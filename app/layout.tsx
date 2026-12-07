@@ -12,7 +12,7 @@ import { AxiomPanelProvider } from "@/lib/contexts/AxiomPanelContext";
 import { Providers } from "@/components/Providers";
 import { ScrollProgress } from "@/components/motion/ScrollProgress";
 import { CommandPalette } from "@/components/CommandPalette";
-import { SITE_URL, defaultOgImage, primaryKeywords, secondaryKeywords } from "@/lib/seo";
+import { SITE_URL, defaultOgImage, defaultOgImageAlt, primaryKeywords, secondaryKeywords } from "@/lib/seo";
 import { PrivacyConsent } from "@/components/PrivacyConsent";
 import { RouteAnnouncer } from "@/components/a11y/RouteAnnouncer";
 
@@ -58,10 +58,11 @@ export const metadata: Metadata = {
     title: "V19 | Change safety for regulated teams",
     description:
       "Your tools can show the changes they approved. V19 shows the changes nobody approved, with evidence your auditor can check. Free to start.",
-    images: [{ url: defaultOgImage, width: 512, height: 512, alt: "Vision XIX Labs" }],
+    images: [{ url: defaultOgImage, width: 1200, height: 630, alt: defaultOgImageAlt }],
   },
   twitter: {
     card: "summary_large_image",
+    images: [{ url: defaultOgImage, width: 1200, height: 630, alt: defaultOgImageAlt }],
     title: "V19 | Change safety for regulated teams",
     description: "Your tools can show the changes they approved. V19 shows the changes nobody approved, with evidence your auditor can check. Free to start.",
   },

@@ -8,6 +8,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { deliverAuditStreams } from "@/lib/audit/auditStreamDeliver";
 import { securityAlerts } from "@/lib/security/securityAlertServer";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -18,7 +19,7 @@ export const POST = (req: NextRequest) => handle(req);
 async function handle(req: NextRequest) {
   const env = loadAppEnv();
   if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
-  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
+  if (!cronBearerMatches(req.headers.get("authorization"), env.cronSecret)) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   const [streams, alerts] = await Promise.all([
     deliverAuditStreams().then((r) => ({ ok: true as const, r }), () => ({ ok: false as const })),
     securityAlerts.run().then((r) => ({ ok: true as const, r }), () => ({ ok: false as const })),

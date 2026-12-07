@@ -13,8 +13,11 @@ vi.mock("@/lib/security/credentialVault", () => ({
 }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("@/lib/agentGateway/gatewayService", () => ({ createGatewayRequest: m.createRequest, getGatewayRequest: m.getRequest }));
+const lane = vi.hoisted(() => ({ turn: vi.fn(), started: vi.fn(), abandon: vi.fn(), finish: vi.fn() }));
+vi.mock("@/lib/deployLanes/laneStore", () => ({ externalGateLaneTurn: lane.turn, markExternalGateStarted: lane.started, abandonExternalGateClaims: lane.abandon, finishExternalGateClaims: lane.finish }));
+beforeEach(() => { lane.turn.mockResolvedValue({ kind: "go", claimId: null }); lane.finish.mockResolvedValue(0); });
 
-import { openAzureDevOpsGate, settleGate, sweepExternalGates } from "../externalGateService";
+import { finishExternalRun, openAzureDevOpsGate, settleGate, sweepExternalGates } from "../externalGateService";
 
 const G = (n: number) => `${String(n).repeat(8)}-1111-2222-3333-444455556666`;
 const H: Record<string, string> = { planurl: "https://dev.azure.com/contoso/", projectid: G(1), hubname: "build", planid: G(2), jobid: G(3), taskinstanceid: G(5), authtoken: "eyJ0eXAiOiJKV1Qi.job-token-value", buildid: "4821" };
@@ -127,5 +130,53 @@ describe("sweepExternalGates", () => {
     m.findMany.mockResolvedValue([gateRow(), gateRow({ id: "gate2", expiresAt: now })]);
     m.getRequest.mockResolvedValue({ status: "pending", mayProceed: false, reason: "awaiting_approval" });
     expect(await sweepExternalGates(now)).toMatchObject({ waiting: 1, gave_up: 1 });
+  });
+});
+
+describe("one deploy at a time (deploy lanes)", () => {
+  it("holds an approved deployment while the environment is busy, without telling Azure anything", async () => {
+    m.getRequest.mockResolvedValue({ status: "approved", mayProceed: true, reason: "approved" });
+    lane.turn.mockResolvedValue({ kind: "wait" });
+    const fetchImpl = vi.fn();
+    expect(await settleGate(gateRow() as never, now, fetchImpl)).toBe("waiting");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(lane.turn).toHaveBeenCalledWith(expect.objectContaining({ id: "gate1" }), now);
+  });
+
+  it("reports on its turn and starts the hold", async () => {
+    m.getRequest.mockResolvedValue({ status: "approved", mayProceed: true, reason: "approved" });
+    lane.turn.mockResolvedValue({ kind: "go", claimId: "claim1" });
+    expect(await settleGate(gateRow() as never, now, vi.fn().mockResolvedValue({ ok: true, status: 204 }))).toBe("reported");
+    expect(lane.started).toHaveBeenCalledWith("org1", "claim1", now);
+  });
+
+  it("never asks the lane about a rejection", async () => {
+    m.getRequest.mockResolvedValue({ status: "rejected", mayProceed: false, reason: "rejected" });
+    await settleGate(gateRow() as never, now, vi.fn().mockResolvedValue({ ok: true, status: 204 }));
+    expect(lane.turn).not.toHaveBeenCalled();
+    expect(lane.started).not.toHaveBeenCalled();
+  });
+
+  it("gives its place back when V19 gives up reporting", async () => {
+    expect(await settleGate(gateRow({ expiresAt: now }) as never, now, vi.fn())).toBe("gave_up");
+    expect(lane.abandon).toHaveBeenCalledWith("org1", "gate1", expect.stringContaining("job token expired"), now);
+  });
+});
+
+describe("finishExternalRun", () => {
+  it("frees the hold of the Azure run V19 let go, matched by its plan id", async () => {
+    m.findMany.mockResolvedValue([{ id: "gate1", label: "contoso · web · run 4821" }]);
+    lane.finish.mockResolvedValue(1);
+    const r = await finishExternalRun("azure_devops", caller, { planId: G(2).toUpperCase() }, now);
+    expect(r).toEqual({ ok: true, runs: 1, freed: 1 });
+    expect(m.findMany.mock.calls[0][0].where).toMatchObject({ organizationId: "org1", provider: "azure_devops", state: "reported", result: "succeeded", externalKey: { startsWith: `${G(2)}:` } });
+    expect(lane.finish).toHaveBeenCalledWith("org1", ["gate1"], "finished in Azure DevOps", now);
+  });
+
+  it("refuses a missing plan id, an unknown result and an unknown tool", async () => {
+    expect(await finishExternalRun("azure_devops", caller, {}, now)).toMatchObject({ ok: false, error: "invalid_plan_id" });
+    expect(await finishExternalRun("azure_devops", caller, { planId: G(2), result: "maybe" }, now)).toMatchObject({ ok: false, error: "invalid_result" });
+    expect(await finishExternalRun("jenkins", caller, {}, now)).toMatchObject({ ok: false, error: "unknown_provider", status: 404 });
+    expect(m.findMany).not.toHaveBeenCalled();
   });
 });

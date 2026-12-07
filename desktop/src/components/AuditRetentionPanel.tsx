@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { desktopClient, type RetentionViewData } from "../lib/desktopClient";
+import { Notice } from "./Notice";
 import { RETENTION_CHOICES, RETENTION_COOLING_OFF_DAYS, retentionErrorText, retentionPeriodText, retentionStopText } from "../../../lib/audit/retentionShared";
 
 const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso)) : null);
@@ -15,6 +16,8 @@ export function AuditRetentionPanel({ role }: { role: string | null | undefined 
   const canPlaceHold = role === "owner" || role === "admin";
   const [view, setView] = useState<RetentionViewData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [accessOnly, setAccessOnly] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [days, setDays] = useState("keep");
@@ -23,8 +26,8 @@ export function AuditRetentionPanel({ role }: { role: string | null | undefined 
   const [release, setRelease] = useState<{ id: string; note: string } | null>(null);
 
   const apply = useCallback((r: Awaited<ReturnType<typeof desktopClient.getAuditRetention>>) => {
-    if (!r.ok) { setError(r.error === "audit_access_required" ? "Retention is visible to owners, admins, security reviewers and read-only members." : "Retention settings couldn't be loaded. Try again shortly."); return; }
-    setError(null); setView(r.data);
+    if (!r.ok) { setAccessOnly(r.error === "audit_access_required"); setError(r.error === "audit_access_required" ? "Retention is visible to owners, admins, security reviewers and read-only members." : "Retention settings couldn't be loaded."); return; }
+    setError(null); setAccessOnly(false); setView(r.data);
     const p = r.data.policy;
     setDays(p.pendingRetentionDays !== null ? String(p.pendingRetentionDays) : p.retentionDays === null ? "keep" : String(p.retentionDays));
     setRequireStreamed(p.requireStreamed);
@@ -52,7 +55,7 @@ export function AuditRetentionPanel({ role }: { role: string | null | undefined 
     <section aria-label="Retention and legal holds" className="mb-6 rounded-lg border border-white/8 p-4 text-[12px]">
       <h3 className="text-[13px] text-zinc-200">Retention and legal holds</h3>
       <p className="mt-1 text-zinc-500">V19 keeps all audit history unless an owner sets a retention period. Old history is then removed hourly in whole sealed windows; each removal is signed, so the seal chain still checks out. A legal hold keeps its date range regardless.</p>
-      {error && <p role="alert" className="mt-2 text-amber-300">{error}</p>}
+      {error && <Notice className="mt-3" tone={accessOnly ? "warning" : "danger"} busy={retrying} onRetry={accessOnly ? undefined : () => { setRetrying(true); void load().finally(() => setRetrying(false)); }}>{error}</Notice>}
       {view && p && (
         <div role="status" className="mt-2 space-y-1 text-zinc-400">
           <p className="text-zinc-200">{p.retentionDays === null ? "Keeping everything." : `Keeping ${retentionPeriodText(p.retentionDays)}.`} {view.activeHoldCount} active legal hold{view.activeHoldCount === 1 ? "" : "s"}. {view.seals.purged} of {view.seals.total} sealed windows removed.</p>

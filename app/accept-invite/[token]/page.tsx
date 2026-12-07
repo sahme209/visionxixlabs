@@ -22,6 +22,7 @@ import { id as ids } from "@/lib/domain/ids";
 import type { CorrelationId } from "@/lib/domain/ids";
 import { claimInvitedOrganizationSeat, type OrganizationSeatClaimRepo } from "@/lib/billing/organizationSeatClaim";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
+import { checkInviteDomain } from "@/lib/iam/emailDomainPolicyServer";
 
 export const dynamic = "force-dynamic";
 
@@ -107,6 +108,25 @@ export default async function AcceptInvitePage({
         </div>
       </div>
     );
+  }
+
+  // Allowed email domains: a link sent before the owner limited invitations can't add an address the
+  // list now excludes. Someone who already joined (a reload of this page) is left alone.
+  const domainCheck = await checkInviteDomain(organizationId, email);
+  if (!domainCheck.ok) {
+    const joined = await Promise.resolve().then(() => prisma.orgMembership.findUnique({ where: { userId_organizationId: { userId: String(ctx.userId), organizationId } }, select: { acceptedAt: true } })).catch(() => null);
+    if (!joined?.acceptedAt) {
+      return (
+        <div className="max-w-xl mx-auto px-4 py-16">
+          <div className="rounded-md border border-white/12 bg-white/2 p-6 text-center">
+            <p className="text-sm text-zinc-200">{domainCheck.error === "email_domain_not_allowed"
+              ? "This workspace only accepts invitations for its company email domains, and this address isn't one of them."
+              : "This invitation couldn't be checked against the workspace's allowed email domains right now. Try again in a minute."}</p>
+            <p className="mt-2 text-xs text-zinc-400">Nothing was changed. Ask a workspace admin to invite your company email address.</p>
+          </div>
+        </div>
+      );
+    }
   }
 
   // Permission check passed. Create or update the membership.

@@ -3,6 +3,7 @@ import type { BusinessOverview as Overview } from "@/lib/founder/founderBusiness
 import { roadmapCandidates } from "@/lib/founder/business";
 import { AutoRefresh } from "./AutoRefresh";
 import { SupportDrafts } from "./SupportDrafts";
+import { formatUtcDay } from "@/lib/status/statusHistory";
 import { ARR_GOAL_CENTS, REVENUE_MULTIPLE, formatMonths, growthPlan, valuationEstimate } from "@/lib/founder/growth";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents < 10_000 ? 2 : 0 }).format(cents / 100);
@@ -192,7 +193,7 @@ export function BusinessOverview({ data, autopilot, lead }: { data: Overview; au
 
         <Section id="enterprise-heading" title="Enterprise and reliability" intro="What enterprise buyers check: uptime from the hourly status checks over 30 days, and how many workspaces use company sign-on, SCIM, enterprise accounts and chat approvals." unavailable={e === null}>
           {e && <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-            <div><dt className="text-xs text-zinc-500">Uptime, 30 days</dt><dd className="tabular-nums text-zinc-50">{e.uptime30Percent === null ? "No checks yet" : `${e.uptime30Percent}%`}</dd>{e.uncheckedHours30 > 0 && <dd className="text-[11px] text-zinc-500">{num(e.uncheckedHours30)} hours not checked</dd>}</div>
+            <div><dt className="text-xs text-zinc-500">{e.uptime30Since ? `Uptime since ${formatUtcDay(e.uptime30Since)}` : "Uptime, 30 days"}</dt><dd className="tabular-nums text-zinc-50">{e.uptime30Percent === null ? "No checks yet" : `${e.uptime30Percent}%`}</dd>{e.uncheckedHours30 > 0 && <dd className="text-[11px] text-zinc-500">{num(e.uncheckedHours30)} hours not checked</dd>}</div>
             <div><dt className="text-xs text-zinc-500">Open status incidents</dt><dd className={`tabular-nums ${e.openStatusIncidents ? "text-zinc-300" : "text-zinc-50"}`}>{num(e.openStatusIncidents)}</dd></div>
             <div><dt className="text-xs text-zinc-500">Workspaces with company sign-on</dt><dd className="tabular-nums text-zinc-50">{num(e.ssoWorkspaces)}</dd></div>
             <div><dt className="text-xs text-zinc-500">Workspaces using SCIM</dt><dd className="tabular-nums text-zinc-50">{num(e.scimWorkspaces)}</dd></div>

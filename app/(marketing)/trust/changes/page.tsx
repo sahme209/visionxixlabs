@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { latestTrustChangeDate } from "@/lib/trust/trustChanges";
+import { TRUST_CHANGES_FEED_PATH, latestTrustChangeDate } from "@/lib/trust/trustChanges";
 import { TrustChangesBrowser } from "./TrustChangesBrowser";
 
 export const dynamic = "force-static";
 
 export const metadata: Metadata = {
+  alternates: { types: { "application/atom+xml": TRUST_CHANGES_FEED_PATH } },
   title: "What changed since your last review — V19 Trust Center",
   description: "Enter the date of your last vendor review of V19 and see every security update, subprocessor change and document revision published since, with links and a CSV for your file.",
 };
@@ -22,8 +23,9 @@ export default function TrustChangesPage() {
       <p className="mt-2 text-[12px] text-zinc-500">Changes published up to {latestTrustChangeDate()}.</p>
       <div className="mt-8"><TrustChangesBrowser /></div>
       <p className="mt-10 text-[12.5px] text-zinc-500">
-        Want to hear about subprocessor changes as they happen? Subscribe to the{" "}
-        <Link href="/trust/subprocessors.xml" className="underline underline-offset-2 hover:text-zinc-200">subprocessor change feed</Link>, or download the{" "}
+        Want to hear about changes as they happen? Subscribe to the{" "}
+        <Link href="/trust/changes.xml" className="underline underline-offset-2 hover:text-zinc-200">Trust Center change feed</Link> for everything on this page, or only the{" "}
+        <Link href="/trust/subprocessors.xml" className="underline underline-offset-2 hover:text-zinc-200">subprocessor change feed</Link>. Or download the{" "}
         <Link href="/trust/review-pack.zip" className="underline underline-offset-2 hover:text-zinc-200">complete security review pack</Link> for the current documents.
       </p>
     </div>

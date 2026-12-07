@@ -8,6 +8,7 @@ import { OrganizationSessionsPanel } from "./OrganizationSessionsPanel";
 import { AuditEvidencePanel } from "@/components/cockpit/AuditEvidencePanel";
 import { AuditStreamsPanel } from "@/components/cockpit/AuditStreamsPanel";
 import { AuditRetentionPanel } from "@/components/cockpit/AuditRetentionPanel";
+import { SealedArchivePanel } from "@/components/cockpit/SealedArchivePanel";
 import { AuditorEvidenceSections } from "@/components/cockpit/AuditorEvidenceSections";
 
 export const dynamic = "force-dynamic";
@@ -50,11 +51,17 @@ export default async function AuditSecurityPage() {
       <h1 className="text-2xl font-medium">Audit &amp; security</h1>
       <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">{canManage ? "Review organization activity and policy decisions, download the evidence your auditor asks for, and manage desktop sessions." : "Review organization activity and policy decisions, and download the audit log and the evidence your auditor asks for. Your role can read this evidence but not change anything; desktop sessions are managed by owners and admins."}</p>
 
-      <dl className="mt-6 grid gap-px overflow-hidden rounded-xl border border-white/8 bg-white/8 sm:grid-cols-3">
-        {[["Active desktop sessions", activeSessions], ["Blocked · last 24h", blockedLastDay], ["Failures · last 24h", failuresLastDay]].map(([label, value]) => (
-          <div key={String(label)} className="bg-[#171717] p-4"><dt className="text-xs text-zinc-500">{label}</dt><dd className="mt-3 text-2xl font-medium tabular-nums">{value}</dd></div>
-        ))}
-      </dl>
+      <section aria-label="Last 24 hours" className="cockpit-brief">
+        <div className="cockpit-gates-head">
+          <p className="cockpit-gates-headline" data-tone={failuresLastDay ? "red" : blockedLastDay ? "amber" : "green"}>{!blockedLastDay && !failuresLastDay ? "Nothing was blocked or failed in the last 24 hours" : [blockedLastDay ? `${blockedLastDay} blocked` : "", failuresLastDay ? `${failuresLastDay} failed` : ""].filter(Boolean).join(" and ") + " in the last 24 hours"}</p>
+          <p className="cockpit-gates-detail">{blockedLastDay || failuresLastDay ? "Blocked means a rule refused the action. Failed means it was allowed and did not finish." : "Every action is recorded as it happens; refusals and failures show here first."}</p>
+        </div>
+        <dl className="cockpit-brief-facts">
+          <div data-tone={blockedLastDay ? "amber" : undefined}><dt>Blocked</dt><dd>{blockedLastDay}</dd><a href="#audit-events-heading" aria-label="Go to recent audit evidence">→</a></div>
+          <div data-tone={failuresLastDay ? "red" : undefined}><dt>Failed</dt><dd>{failuresLastDay}</dd><a href="#audit-events-heading" aria-label="Go to recent audit evidence for failures">→</a></div>
+          <div><dt>Desktop sessions signed in</dt><dd>{activeSessions}</dd>{canManage && <a href="#organization-sessions-heading" aria-label="Go to active desktop sessions">→</a>}</div>
+        </dl>
+      </section>
 
       <SectionTabs label="Audit and security sections" keepMounted items={[
         { id: "activity", label: "Activity", content: <>
@@ -64,11 +71,11 @@ export default async function AuditSecurityPage() {
         <p className="mt-1 text-xs leading-5 text-zinc-400">Download this workspace&apos;s audit records for a security tool or an auditor: time, action, outcome, actor, subject and correlation ID, newest first, up to 10,000 records. The export itself is recorded.</p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="text-xs text-zinc-400">Period
-            <select name="days" defaultValue="30" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100">
+            <select name="days" defaultValue="30" className="mt-1 block">
               <option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
             </select></label>
           <label className="text-xs text-zinc-400">Format
-            <select name="format" defaultValue="csv" className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100">
+            <select name="format" defaultValue="csv" className="mt-1 block">
               <option value="csv">CSV (spreadsheets)</option><option value="ndjson">NDJSON (log tools)</option>
             </select></label>
           <button type="submit" className="cockpit-btn">Download audit log</button>
@@ -81,6 +88,8 @@ export default async function AuditSecurityPage() {
       {(context.roles.includes("owner") || context.roles.includes("admin")) && <AuditStreamsPanel />}
 
       <AuditRetentionPanel isOwner={context.roles.includes("owner")} canPlaceHold={context.roles.includes("owner") || context.roles.includes("admin")} />
+
+      <SealedArchivePanel />
 
         </> },
         ...(canManage ? [{ id: "sessions", label: "Desktop sessions", content: <OrganizationSessionsPanel /> }] : []),

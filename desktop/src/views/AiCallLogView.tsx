@@ -1,5 +1,6 @@
 import { reportedTokenText } from "../lib/aiUsageText";
 import { SkeletonRows } from "../components/SkeletonRows";
+import { Notice } from "../components/Notice";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ViewShell } from "../components/Primitives";
 import { desktopClient } from "../lib/desktopClient";
@@ -176,24 +177,35 @@ function ScopedAiCallLog({ revision, embedded }: { revision: number; embedded: b
 
       {data && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Stat label="Calls" value={num.format(data.summary.total)} tone={data.summary.total > 0 ? "blue" : "muted"} />
+          <Stat label="Calls" value={num.format(data.summary.total)} tone={data.summary.total > 0 ? "blue" : "muted"}>
+            {data.summary.total > 0 && (
+              <span className="ai-call-mix" aria-hidden="true" title="Succeeded, failed, timed out and paused calls">
+                {([["ok", data.summary.ok], ["error", data.summary.error], ["timeout", data.summary.timeout], ["paused", data.summary.shortCircuit]] as const)
+                  .filter(([, n]) => n > 0)
+                  .map(([part, n]) => <i key={part} data-part={part} style={{ flexGrow: n }} />)}
+              </span>
+            )}
+          </Stat>
           <Stat
             label="Succeeded"
             value={successPct === null ? "No calls yet" : `${successPct}%`}
             note={successPct === null ? undefined : `${num.format(data.summary.ok)} of ${num.format(data.summary.ok + data.summary.error + data.summary.timeout)}`}
             tone={successPct === null ? "muted" : aiRateTone(successPct)}
+            share={successPct === null ? undefined : successPct / 100}
           />
           <Stat
             label="Errors and timeouts"
             value={num.format(data.summary.error + data.summary.timeout)}
             note={data.summary.timeout > 0 ? `${num.format(data.summary.timeout)} timed out` : undefined}
             tone={data.summary.error + data.summary.timeout > 0 ? "red" : "muted"}
+            share={data.summary.total > 0 ? (data.summary.error + data.summary.timeout) / data.summary.total : undefined}
           />
           <Stat
             label="Paused calls"
             value={num.format(data.summary.shortCircuit)}
             note="Skipped while a feature recovered"
             tone={data.summary.shortCircuit > 0 ? "amber" : "muted"}
+            share={data.summary.total > 0 ? data.summary.shortCircuit / data.summary.total : undefined}
           />
         </div>
       )}
@@ -220,12 +232,7 @@ function ScopedAiCallLog({ revision, embedded }: { revision: number; embedded: b
       )}
 
       {loading && <div className="glass-card p-4"><SkeletonRows rows={5} label="Loading call log…" /></div>}
-      {!loading && networkError && (
-        <div className="rounded-lg border border-zinc-700/60 bg-zinc-900/40 px-4 py-3 text-sm text-zinc-200 flex items-center gap-2">
-          <span aria-hidden className="h-2 w-2 rounded-full bg-[color:var(--status-red)]" />
-          {networkError}
-        </div>
-      )}
+      {!loading && networkError && <Notice tone="warning" onRetry={() => load()}>{networkError}</Notice>}
       {!loading && errorBody?.error === "migration_pending" && (
         <div className="rounded-lg border border-zinc-700/60 bg-zinc-900/40 px-4 py-3">
           <p className="text-sm font-medium text-zinc-200 mb-1">Service update pending</p>
@@ -365,13 +372,19 @@ function FilterPill({ label, active, onClick }: { label: string; active: boolean
   );
 }
 
-function Stat({ label, value, note, tone }: { label: string; value: string; note?: string; tone: "blue" | AiTone }) {
+function Stat({ label, value, note, tone, share, children }: { label: string; value: string; note?: string; tone: "blue" | AiTone; share?: number; children?: ReactNode }) {
   return (
     <dl className="studio-stat glass-card px-4 py-3 text-zinc-100" data-tone={tone}>
       <dt className="text-xs text-zinc-400">{label}</dt>
       <dd className="mt-1">
         <span className="block text-xl font-semibold tabular-nums">{value}</span>
         {note && <span className="block text-[12px] font-normal text-zinc-500 mt-0.5">{note}</span>}
+        {children}
+        {share !== undefined && (
+          <span className="ai-call-share" aria-hidden="true">
+            {share > 0 && <i style={{ width: `${Math.min(100, share * 100)}%` }} />}
+          </span>
+        )}
       </dd>
     </dl>
   );

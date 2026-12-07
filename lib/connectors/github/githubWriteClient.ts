@@ -361,7 +361,11 @@ export interface CommitFileInput extends GithubMutationAuthority {
 }
 
 /** Creates or updates a single file on `branch` via the Contents API. */
-export async function commitFile(input: CommitFileInput): Promise<GithubWriteResult<{ sha: string; htmlUrl: string }>> {
+/**
+ * `sha` is the new FILE (blob) id, which is what a later edit of the same file must quote. The id of
+ * the commit that carries it is `commitSha`: name that one when telling a person which commit was made.
+ */
+export async function commitFile(input: CommitFileInput): Promise<GithubWriteResult<{ sha: string; fileSha: string; commitSha?: string; commitUrl?: string; htmlUrl: string }>> {
   if(typeof input.beforeWrite!=="function")return{ok:false,error:"github_write_authority_unavailable"};
   if (!isSafeRepositoryPath(input.path)) return { ok: false, error: "invalid_repository_path" };
   if (Buffer.byteLength(input.content, "utf8") > 200_000) return { ok: false, error: "github_file_too_large" };
@@ -388,13 +392,21 @@ export async function commitFile(input: CommitFileInput): Promise<GithubWriteRes
   // its current blob sha to update it, otherwise it refuses with a conflict.
   if (existing.ok) body.sha = existing.data.sha;
 
-  const result = await gh<{ content: { sha: string; html_url: string } }>(
+  const result = await gh<{ content: { sha: string; html_url: string }; commit?: { sha?: unknown; html_url?: unknown } }>(
     `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/contents/${encodedPath}`,
     input.installationToken,
     { method: "PUT", beforeWrite: input.beforeWrite, beforeFetch:input.beforeFetch, signal:input.signal, body },
   );
   if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, data: { sha: result.data.content.sha, htmlUrl: result.data.content.html_url } };
+  const commit = result.data.commit;
+  const commitSha = typeof commit?.sha === "string" && /^[a-f0-9]{40}$/.test(commit.sha) ? commit.sha : undefined;
+  return { ok: true, data: {
+    sha: result.data.content.sha,
+    fileSha: result.data.content.sha,
+    ...(commitSha ? { commitSha } : {}),
+    ...(commitSha && typeof commit?.html_url === "string" && commit.html_url.startsWith("https://github.com/") ? { commitUrl: commit.html_url } : {}),
+    htmlUrl: result.data.content.html_url,
+  } };
 }
 
 export interface GithubMultiEffect {index:number;method:'POST'|'PATCH';path:string;body:unknown}
@@ -1276,4 +1288,60 @@ export async function readChecksForRef(input: {
     ? "no_checks" : anyFailed ? "failure" : anyPending ? "pending" : "success";
   const truncated = (runs.data.total_count ?? checks.length) > runs.data.check_runs.length;
   return { ok: true, data: { ref: input.ref, sha, state, checks, statuses, truncated } };
+}
+
+export interface RewindBranchInput extends GithubMutationAuthority {
+  owner: string;
+  repo: string;
+  branch: string;
+  /** Put the code back to the branch's last commit at or before this time. */
+  before: string;
+  installationToken: string;
+  /** Checked against the files the rewind would change, before anything is written. */
+  refusePath?: (path: string) => boolean;
+}
+
+export interface RewindBranchResult { fromSha: string; toSha: string; newSha: string; files: string[] }
+
+const SHA = /^[a-f0-9]{40}$/;
+
+/**
+ * Rewind a branch to an earlier point WITHOUT rewriting history: a new commit on top of the
+ * current head carries the earlier commit's tree, and the ref moves forward to it (force false).
+ * Rewinding again, or reverting that commit, brings the later work back.
+ */
+export async function rewindBranch(input: RewindBranchInput): Promise<GithubWriteResult<RewindBranchResult>> {
+  if (typeof input.beforeWrite !== "function") return { ok: false, error: "github_write_authority_unavailable" };
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
+  const branch = encodeURIComponent(input.branch);
+  const ref = await gh<{ object?: { sha?: unknown } }>(`${base}/git/ref/heads/${branch}`, input.installationToken);
+  if (!ref.ok) return ref;
+  const head = ref.data.object?.sha;
+  if (typeof head !== "string" || !SHA.test(head)) return { ok: false, error: "github_branch_head_unavailable" };
+  const earlier = await gh<Array<{ sha?: unknown }>>(`${base}/commits?sha=${branch}&until=${encodeURIComponent(input.before)}&per_page=1`, input.installationToken);
+  if (!earlier.ok) return earlier;
+  const toSha = Array.isArray(earlier.data) ? earlier.data[0]?.sha : undefined;
+  if (typeof toSha !== "string" || !SHA.test(toSha)) return { ok: false, error: "rewind_no_earlier_commit" };
+  if (toSha === head) return { ok: false, error: "rewind_nothing_to_undo" };
+  const compare = await gh<{ status?: unknown; files?: Array<{ filename?: unknown; previous_filename?: unknown }> }>(`${base}/compare/${toSha}...${head}`, input.installationToken);
+  if (!compare.ok) return compare;
+  if (compare.data.status !== "ahead") return { ok: false, error: "rewind_point_not_on_branch" };
+  const changed = Array.isArray(compare.data.files) ? compare.data.files : [];
+  if (changed.length >= 300) return { ok: false, error: "rewind_too_large" };
+  const files = [...new Set(changed.flatMap(file => [file.filename, file.previous_filename]).filter((path): path is string => typeof path === "string"))];
+  if (input.refusePath && files.some(input.refusePath)) return { ok: false, error: "rewind_touches_protected_path" };
+  const target = await gh<{ tree?: { sha?: unknown } }>(`${base}/git/commits/${toSha}`, input.installationToken);
+  if (!target.ok) return target;
+  const tree = target.data.tree?.sha;
+  if (typeof tree !== "string" || !SHA.test(tree)) return { ok: false, error: "github_execution_base_unavailable" };
+  const commit = await gh<{ sha?: unknown }>(`${base}/git/commits`, input.installationToken, {
+    method: "POST", beforeWrite: input.beforeWrite,
+    body: { message: `Rewind ${input.branch} to ${toSha.slice(0, 7)}\n\nPuts the code back to how it was at ${toSha}. Made from the V19 Agent; the later commits stay in history.`, tree, parents: [head] },
+  });
+  if (!commit.ok) return commit;
+  const newSha = commit.data.sha;
+  if (typeof newSha !== "string" || !SHA.test(newSha)) return { ok: false, error: "action_outcome_unknown" };
+  const moved = await gh<unknown>(`${base}/git/refs/heads/${branch}`, input.installationToken, { method: "PATCH", beforeWrite: input.beforeWrite, body: { sha: newSha, force: false } });
+  if (!moved.ok) return moved;
+  return { ok: true, data: { fromSha: head, toSha, newSha, files } };
 }

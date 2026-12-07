@@ -6,7 +6,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
   root: here("../../"), plugins: [react(), { name: "fake", enforce: "pre", resolveId(id, importer) {
     if (importer?.endsWith("docs-app/fakeClient.ts")) return null;
-    if (!id.startsWith("/") && /lib\/desktopClient(\.ts)?$/.test(id)) return here("./fakeClient.ts");
+    if (!id.startsWith("/") && (/lib\/desktopClient(\.ts)?$/.test(id) || (/^\.\/desktopClient(\.ts)?$/.test(id) && /src\/lib\//.test(importer ?? "")))) return here("./fakeClient.ts");
     if (id.startsWith("@tauri-apps/")) return here("./tauri.ts");
     return null; } }],
   resolve: { dedupe: ["zod", "react", "react-dom"] },

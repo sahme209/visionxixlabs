@@ -37,6 +37,20 @@ export type DesktopServiceUsage = { available: false } | {
   chargedCents: number;
   reason: "charged" | "before_charging_starts" | "import_grace" | "within_free";
 };
+/** One prepaid AI credit pack on sale. Prices come from the server catalog, never from the app. */
+export interface DesktopCreditPack { sku: string; priceCents: number; creditCents: number; bonusCents: number }
+/** One paid add-on the workspace has, as the cockpit's Paid services list shows it. */
+export interface DesktopPaidService { key: string; name: string; what: string; status: string; next: string; tone: "active" | "ending" | "ended"; manageHref: string; manageLabel: string }
+/** What "This month so far" needs beyond the usage figures. Absent on older servers. */
+export interface DesktopStatementExtras {
+  /** Settled AI cost and calls still settling; null when the records could not be read. */
+  ai: { settledCents: number; pendingCalls: number } | null;
+  /** List-price value of production services not charged this month. */
+  savingsCents: number;
+  /** Null for members who cannot manage billing. */
+  paidServices: DesktopPaidService[] | null;
+  credit: { open: boolean; packs: DesktopCreditPack[] };
+}
 export interface DesktopUsageSummary {
   periodMonth: string;
   /** Accepted members (no per-member charge); null when the count could not be read. Absent on older servers. */
@@ -47,6 +61,7 @@ export interface DesktopUsageSummary {
   aiOutputTokens: number;
   aiCostCents: number;
   billingSnapshot?: DesktopBillingSnapshot;
+  statement?: DesktopStatementExtras;
 }
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -75,6 +90,8 @@ export function parseDesktopUsageSummary(value: unknown): DesktopUsageSummary | 
     && typeof services.reason === "string" && ["charged", "before_charging_starts", "import_grace", "within_free"].includes(services.reason)) {
     base.productionServices = { available: true, services: services.services as number, freeServices: services.freeServices as number, listCents: services.listCents as number, chargedCents: services.chargedCents as number, reason: services.reason as "charged" };
   } else if (services !== undefined) base.productionServices = { available: false };
+  const statement = parseStatementExtras(value.statement);
+  if (statement) base.statement = statement;
   if (value.billingSnapshot === undefined) return base;
   const snapshot = value.billingSnapshot;
   if (!record(snapshot) || snapshot.version !== 1 || typeof snapshot.canManageBilling !== "boolean"
@@ -123,4 +140,30 @@ export function parseDesktopUsageSummary(value: unknown): DesktopUsageSummary | 
     }
   }
   return base;
+}
+
+const text = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
+
+/** A malformed statement extension is dropped whole: the section then shows without it, never with guessed prices. */
+function parseStatementExtras(value: unknown): DesktopStatementExtras | null {
+  if (!record(value) || !count(value.savingsCents) || !record(value.credit) || typeof value.credit.open !== "boolean" || !Array.isArray(value.credit.packs)) return null;
+  const ai = value.ai === null ? null : record(value.ai) && count(value.ai.settledCents) && count(value.ai.pendingCalls)
+    ? { settledCents: value.ai.settledCents, pendingCalls: value.ai.pendingCalls } : undefined;
+  if (ai === undefined) return null;
+  const packs: DesktopCreditPack[] = [];
+  for (const pack of value.credit.packs.slice(0, 12)) {
+    if (!record(pack) || !text(pack.sku, 80) || !count(pack.priceCents) || pack.priceCents === 0 || !count(pack.creditCents) || !count(pack.bonusCents)) return null;
+    packs.push({ sku: pack.sku, priceCents: pack.priceCents, creditCents: pack.creditCents, bonusCents: pack.bonusCents });
+  }
+  let paidServices: DesktopPaidService[] | null = null;
+  if (value.paidServices !== null) {
+    if (!Array.isArray(value.paidServices)) return null;
+    paidServices = [];
+    for (const row of value.paidServices.slice(0, 50)) {
+      if (!record(row) || !text(row.key, 120) || !text(row.name, 120) || !text(row.what, 200) || !text(row.status, 120) || !text(row.next, 400)
+        || !["active", "ending", "ended"].includes(row.tone as string) || !text(row.manageHref, 200) || !row.manageHref.startsWith("/control/") || !text(row.manageLabel, 40)) return null;
+      paidServices.push({ key: row.key, name: row.name, what: row.what, status: row.status, next: row.next, tone: row.tone as DesktopPaidService["tone"], manageHref: row.manageHref, manageLabel: row.manageLabel });
+    }
+  }
+  return { ai, savingsCents: value.savingsCents, paidServices, credit: { open: value.credit.open, packs } };
 }

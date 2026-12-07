@@ -7,6 +7,7 @@ import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
 import { DESKTOP_VERSION } from "../lib/desktopMetadata";
 import { openCockpitPage } from "../lib/cockpitLinks";
 import type { SettingsSection } from "../views/SettingsView";
+import { playbookRoleLabel } from "../lib/releaseLabels";
 
 export { needsYouBadges } from "../lib/needsYouBadges";
 
@@ -65,7 +66,7 @@ export function Sidebar({ onOpenWelcome, open = false, onClose, identity, onOpen
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
-  const role = identity?.role === "owner" ? "Owner" : identity?.role === "admin" ? "Administrator" : identity?.role ? identity.role.replaceAll("_", " ") : undefined;
+  const role = identity?.role === "owner" ? "Owner" : identity?.role === "admin" ? "Administrator" : identity?.role ? playbookRoleLabel(identity.role) : undefined;
 
   return (
     <div className="studio-drawer" hidden={!open} onKeyDown={onKeyDown}>

@@ -437,6 +437,9 @@ model AuditLog {
 
   @@index([leadId])
   @@index([action])
+  // Background jobs ask for "the latest row of this action" or "this action since a date";
+  // (action, createdAt) answers both without sorting every row of that action.
+  @@index([action, createdAt])
   @@index([createdAt])
 }
 
@@ -1183,6 +1186,8 @@ model PipelineStageRun {
   @@unique([runId, ordering])
   @@index([runId, status])
   @@index([runId, costCents])
+  // Abandoned-stage watchdog (/api/cron/pipeline-watchdog) reads running stages by start time.
+  @@index([status, startedAt])
 }
 
 // ---------------------------------------------------------------------------
@@ -1615,6 +1620,8 @@ model OrgMembership {
   customRoleId   String?
   invitedBy      String?
   acceptedAt     DateTime?
+  /// When the member last used this workspace in the browser (written at most every 15 minutes).
+  lastActiveAt   DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -2185,7 +2192,7 @@ model OutboundNotificationRetry {
   evidenceRefs    String[]
   safeActionLabel String?
   safeActionHref  String?
-  status          String // "pending" | "succeeded" | "failed_terminal"
+  status          String // "pending" | "sending" (claimed by a drain) | "succeeded" | "failed_terminal"
   attemptCount    Int       @default(0)
   lastError       String?
   enqueuedAt      DateTime  @default(now())
@@ -2624,7 +2631,7 @@ model DeployApprovalRequest {
   requiredApprovals  Int
   /// [{ userId, at }] distinct approvers, never including requestedBy.
   approvals          Json      @default("[]")
-  /// pending | approved | rejected | used | expired
+  /// pending | approved | rejected | used | expired | voided | closed (V19 closed it: pull request merged, closed or pushed past) | dismissed (a person closed it with a reason)
   status             String    @default("pending")
   /// The environment's approver group when the request was made; null = owners and admins.
   approverGroupId    String?
@@ -2711,6 +2718,19 @@ model SecurityAlertSetting {
   updatedAt      DateTime @updatedAt
 }
 
+/// Admin sign-out: sessions that started before notBefore are ended in this workspace. userId "*" means everyone except exemptUserId.
+model WorkspaceSignOut {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  notBefore      DateTime
+  exemptUserId   String?
+  updatedBy      String
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, userId])
+}
+
 /// Workspace IP allow list: which networks may open the workspace (cockpit, desktop app, optionally API keys).
 model WorkspaceNetworkPolicy {
   organizationId String   @id
@@ -2719,6 +2739,15 @@ model WorkspaceNetworkPolicy {
   /// [{ cidr, label }]
   entries        Json     @default("[]")
   applyToApiKeys Boolean  @default(false)
+  updatedBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// Email domains a workspace may invite from. Empty list = any address (the default). Owners change it.
+model WorkspaceEmailDomainPolicy {
+  organizationId String   @id
+  domains        String[] @default([])
   updatedBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -2792,6 +2821,13 @@ model WorkspaceAgentIdentity {
   /// screens for the person (never approvals, sign-in, people, keys or billing).
   /// Off by default; staging and production actions keep their approval gates.
   appControl     String   @default("off")
+  /// Agent goals: a person may ask the Agent to keep working toward a goal in the
+  /// background, on its own v19/* branches only, with no desktop session open.
+  /// Off by default; merges, deploys and every other gated action still wait for a person.
+  backgroundGoals Boolean @default(false)
+  /// Background model: an approved gateway model the admin chose for background goal
+  /// steps, usually a cheaper one. Null means the same model as the Agent.
+  backgroundModel String?
   updatedBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -2826,6 +2862,58 @@ model AgentRoutine {
 
   @@index([enabled, nextRunAt])
   @@index([organizationId, createdByUserId])
+}
+
+/// A goal a person asked the V19 Agent to keep working toward in the background
+/// (lib/axiom/agentRuntime/goals.ts). It runs in short legs from a cron, as that
+/// person, in Build mode on the Agent's own working branches only, and stops when
+/// it is done, needs a person, runs out of its time or fails three times in a row.
+model AgentGoal {
+  id                  String    @id @default(cuid())
+  organizationId      String
+  createdByUserId     String
+  conversationId      String
+  title               String
+  goal                String
+  repositoryFullName  String?
+  /// active | waiting_person | done | stopped | failed
+  status              String    @default("active")
+  /// The Agent's own to-do list, kept between legs.
+  plan                Json?
+  /// The Agent's hand-off note to its next leg.
+  notes               String?
+  lastSummary         String?
+  legCount            Int       @default(0)
+  consecutiveFailures Int       @default(0)
+  /// Model calls the goal's legs made, and the tokens the provider reported for them.
+  /// Usage evidence only: never a price or a credit debit.
+  modelCalls          Int       @default(0)
+  inputTokens         Int       @default(0)
+  outputTokens        Int       @default(0)
+  /// The admin's background model the last leg asked for; null = the Agent's own model.
+  lastModel           String?
+  nextRunAt           DateTime
+  deadlineAt          DateTime
+  finishedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([status, nextRunAt])
+  @@index([organizationId, createdByUserId, status])
+}
+
+/// A short note a person asked the V19 Agent to remember across chats (a preference,
+/// a convention, a fact about their work). Private to that person in that workspace;
+/// it is added to their own Agent requests and can never change modes, tools or approvals.
+model AgentMemory {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  text           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, userId])
 }
 
 /// A playbook a person taught the Agent by doing a task in the V19 desktop app once.
@@ -2895,10 +2983,17 @@ model ApiKey {
   revokedAt        DateTime?
   /// Revocation reason for the audit trail.
   revokedReason    String?
+  /// When an owner or admin rotated this key (it is replaced at most once).
+  rotatedAt        DateTime?
+  /// The key that replaced this one.
+  replacedById     String?
+  /// When owners and admins were told this key expires within 14 days (once per key).
+  expiryNoticeAt   DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
   @@index([prefix])
+  @@index([expiresAt])
   @@index([organizationId, createdAt])
   @@index([revokedAt])
 }
@@ -3307,9 +3402,14 @@ model Environment {
   tags            String[]        @default([])
   /// Optional ApproverGroup: only its members may approve deploys here (soft reference).
   approverGroupId String?
-  /// Optional change-ticket rule: { provider: "jira" | "servicenow", keyPattern?: string }. Deploys
+  /// Optional change-ticket rule: { provider: "v19" | "jira" | "servicenow", keyPattern?: string }. Deploys
   /// then name a ticket whose latest recorded state is approved. Validated in application code.
   changeTicketRule Json?
+  /// Deploy lane: "off" (several deploys may run at once) or "one_at_a_time" (deploys wait their
+  /// turn, in order, across every repository and pipeline that deploys here).
+  laneMode        String          @default("off")
+  /// Longest a deploy may hold the lane before V19 lets the next one go and raises a conflict (5–720).
+  laneMaxHoldMinutes Int          @default(60)
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -3733,6 +3833,10 @@ model HostingServer {
   ciEnabled           Boolean   @default(false)
   ciCpus              Int       @default(2)
   ciMemoryMb          Int       @default(10240)
+  /// all | newest_main (lib/ci/ciKernel.ts CiScope): which commits this runner tests.
+  ciScope             String    @default("all")
+  /// Agent sandbox runs (lib/agentSandbox): an admin lets the V19 Agent run commands here, on its own branches, with no secrets.
+  agentRunsEnabled    Boolean   @default(false)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -3779,6 +3883,39 @@ model CiJob {
   @@unique([organizationId, repositoryId, commitSha])
   @@index([status, createdAt])
   @@index([organizationId, createdAt])
+}
+
+/// One Agent sandbox run (lib/agentSandbox): commands the V19 Agent asked to run on one of its own branches,
+/// in the V19 Runner's locked-down container, with no secrets. Kept apart from CiJob on purpose: a sandbox
+/// run is never the repository's tests and nothing that reads test results reads this table.
+model AgentSandboxRun {
+  id                String    @id @default(cuid())
+  organizationId    String
+  requestedByUserId String
+  owner             String
+  name              String
+  branch            String
+  commitSha         String
+  /// queued | running | succeeded | failed | cancelled | timed_out
+  status            String    @default("queued")
+  /// A CiPipeline (lib/ci/ciKernel.ts) built by lib/agentSandbox/sandboxKernel.ts; never has secrets.
+  pipeline          Json
+  serverId          String?
+  claimedAt         DateTime?
+  leaseExpiresAt    DateTime?
+  finishedAt        DateTime?
+  durationMs        Int?
+  exitCode          Int?
+  steps             Json?
+  logTail           String?
+  reason            String?
+  cancelRequested   Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, requestedByUserId, status])
+  @@index([status, leaseExpiresAt])
 }
 
 /// A hosting server V19 runs on its own AWS account for a customer who paid for it (lib/hosting/managedServers.ts).
@@ -4256,6 +4393,8 @@ model DeploymentExecution {
 
   @@index([organizationId, createdAt])
   @@index([organizationId, environmentId, createdAt])
+  // The every-minute lane sweep reads running deploys across workspaces by start time.
+  @@index([status, createdAt])
   @@index([organizationId, releaseRequestId, createdAt], map: "DeploymentExecution_releaseRequest_idx")
   @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, workflowRunId])
@@ -6533,6 +6672,27 @@ model AuditRetentionPolicy {
   lastRunStoppedBy     String?
 }
 
+/// One sealed audit window in V19's sealed archive (paid add-on): a write-once bundle in V19's S3
+/// bucket, locked in Object Lock compliance mode until retainUntil. Rows are never updated or deleted.
+model SealedArchiveObject {
+  id             String   @id @default(cuid())
+  organizationId String
+  sequence       Int
+  sealHash       String
+  objectKey      String
+  /// SHA-256 of the uncompressed bundle (what verifyArchiveBundle reads).
+  bundleSha256   String
+  sizeBytes      Int
+  eventCount     Int
+  recordCount    Int
+  retainUntil    DateTime
+  versionId      String?
+  archivedAt     DateTime @default(now())
+
+  @@unique([organizationId, sequence])
+  @@index([organizationId, archivedAt])
+}
+
 /// A legal hold: audit history in its date range (open ends = everything) is never removed by
 /// retention while the hold is active (releasedAt null).
 model AuditLegalHold {
@@ -6610,7 +6770,7 @@ model ExternalDeployGate {
   organizationId   String
   apiKeyId         String
   gatewayRequestId String
-  /// azure_devops | gitlab
+  /// azure_devops | gitlab | harness | octopus
   provider         String
   /// Provider-side identity of this check, unique per provider (Azure: planId:taskInstanceId; GitLab: origin:projectId:deploymentId).
   externalKey      String
@@ -7743,12 +7903,14 @@ model ReleaseEmailDelivery {
   userId         String
   deliveryKey    String
   event          String
-  /// sending | sent | failed
+  /// sending | sent | queued (not reached in time) | failed (retried once) | failed_final | cancelled
   status         String
   createdAt      DateTime @default(now())
 
   @@unique([organizationId, userId, deliveryKey], map: "ReleaseEmailDelivery_key")
   @@index([organizationId, createdAt], map: "ReleaseEmailDelivery_org_idx")
+  // The release email retry job reads queued/failed deliveries by age.
+  @@index([status, createdAt], map: "ReleaseEmailDelivery_status_idx")
 }
 
 /// The built-in secrets store: one encrypted value per workspace, name and environment ("" = every
@@ -7764,9 +7926,96 @@ model ReleaseSecret {
   lastReadAt      DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+  /// V19 Secrets: the current version number (1 for a secret saved before versions existed).
+  version         Int       @default(1)
+  /// Keyed fingerprint of the current value (lib/secrets/secretsKernel.ts); identifies a version, never reveals it. "" before versions existed.
+  fingerprint     String    @default("")
+  /// When the current value was set; rotation reminders count from here.
+  rotatedAt       DateTime?
+  /// Remind owners and admins to rotate after this many days; null = no reminder.
+  rotateEveryDays Int?
+  lastReminderAt  DateTime?
+  description     String    @default("")
 
   @@unique([organizationId, name, environmentId], map: "ReleaseSecret_scope_key")
   @@index([organizationId], map: "ReleaseSecret_org_idx")
+}
+
+/// V19 Secrets: every value a secret has held. The current one's ciphertext is also on ReleaseSecret; a retired
+/// version keeps its ciphertext for SECRET_ROLLBACK_DAYS so it can be restored, then only its fingerprint remains.
+model SecretVersion {
+  id             String    @id @default(cuid())
+  organizationId String
+  name           String
+  environmentId  String    @default("")
+  version        Int
+  /// encryptScopedCredential(value, secretContext(org, name, environment)); null once purged.
+  ciphertext     String?
+  fingerprint    String
+  /// The governed change that put this version in place (Changes), null when applied without one.
+  changeId       String?
+  requestId      String?
+  /// set | rollback
+  source         String    @default("set")
+  createdByUserId String
+  createdAt      DateTime  @default(now())
+  retiredAt      DateTime?
+
+  @@unique([organizationId, name, environmentId, version], map: "SecretVersion_scope_version_key")
+  @@index([organizationId, name], map: "SecretVersion_org_name_idx")
+}
+
+/// V19 Secrets: a request to change a secret (new value, roll back to an earlier version, or delete). It passes
+/// universal change intake as a `secret` change; the new value waits here, encrypted, until the change is applied.
+model SecretChangeRequest {
+  id                String    @id
+  organizationId    String
+  name              String
+  environmentId     String    @default("")
+  /// set | rollback | delete
+  action            String
+  /// The new value, encrypted with secretPendingContext(org, id); cleared once applied, refused or canceled.
+  pendingCiphertext String?
+  fingerprint       String    @default("")
+  rollbackToVersion Int?
+  reason            String    @db.Text
+  /// awaiting_approval | applied | blocked | canceled
+  status            String
+  changeId          String?
+  approvalRequestId String?
+  /// The environment whose rules governed this change (the strictest one for a secret shared by every environment).
+  governedEnvironmentId String?
+  blockedReason     String?
+  blockedDetail     String?
+  appliedVersion    Int?
+  requestedBy       String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  completedAt       DateTime?
+
+  @@index([organizationId, status], map: "SecretChangeRequest_org_status_idx")
+  @@index([organizationId, name], map: "SecretChangeRequest_org_name_idx")
+}
+
+/// V19 Secrets: which workload received which version of a secret, and when. Names and fingerprints only.
+model SecretUse {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  environmentId  String   @default("")
+  version        Int
+  fingerprint    String
+  /// deployment | hosting | batch | runner
+  consumerKind   String
+  /// The workload that keeps reading it: an environment's deploys, a hosting app slot, a batch flow, a repository.
+  consumerKey    String
+  /// The run that read it: a deployment, rollout, batch run or test job id.
+  consumerId     String
+  consumerLabel  String
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, name, createdAt], map: "SecretUse_org_name_idx")
+  @@index([organizationId, consumerId], map: "SecretUse_org_consumer_idx")
 }
 
 /// Native progressive delivery: each decision V19 gave a deploy workflow (wait, advance, promote,
@@ -7887,4 +8136,702 @@ model AgentIdentity {
 
   @@unique([organizationId, kind, value])
   @@index([organizationId])
+}
+
+/// One deploy's place in an environment's deploy lane (lib/deployLanes). Holding states are "turn"
+/// (it is this deploy's turn; nobody else may start) and "active" (deploying). Ended rows are kept as history.
+model DeployLaneClaim {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  /// v19_deploy (desktop/cockpit/agent deploy through V19) | github_run (a GitHub Actions run held by
+  /// the V19 App's deployment protection rule) | external_gate (an outside tool's run gated by V19)
+  source             String
+  /// waiting | turn | active | finished | expired | released | cancelled
+  state              String    @default("waiting")
+  repositoryFullName String
+  ref                String?
+  commitSha          String?
+  /// GitHub Actions run id (github_run) — finished when that run completes.
+  runId              String?
+  /// The GitHub environment name the run asked for (github_run).
+  githubEnvironment  String?
+  /// DeploymentExecution this claim became (v19_deploy).
+  executionId        String?
+  /// ExternalDeployGate this claim belongs to (external_gate): an Azure DevOps, GitLab, Harness or
+  /// Octopus Deploy run already approved in V19, waiting for the environment to be free.
+  externalGateId     String?
+  /// external_gate only: azure_devops | gitlab | harness | octopus
+  provider           String?
+  actorUserId        String?
+  /// Who, as people read it: a V19 member's name or email, or a GitHub login as @login.
+  actorLabel         String
+  /// Rollbacks queue ahead of ordinary deploys (still behind the deploy that is running).
+  isRollback         Boolean   @default(false)
+  requestedAt        DateTime  @default(now())
+  turnAt             DateTime?
+  startedAt          DateTime?
+  endedAt            DateTime?
+  /// Why it ended: run_completed | deploy_completed | hold_expired | turn_expired | released_by_admin | cancelled_by_requester | run_cancelled
+  endReason          String?
+  endedByUserId      String?
+
+  @@index([organizationId, environmentId, state])
+  @@index([organizationId, runId])
+  @@index([organizationId, requestedAt])
+  @@index([externalGateId])
+  // The every-minute lane sweep reads open claims across workspaces.
+  @@index([state])
+}
+
+/// Append-only "who did what, when" log for deploy lanes, per environment.
+model DeployLaneEvent {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  claimId            String?
+  /// queued | turn | cleared | started | finished | expired | released | cancelled | conflict | setting_changed
+  kind               String
+  actorLabel         String
+  repositoryFullName String?
+  ref                String?
+  runId              String?
+  detail             String
+  /// Set on alerts that must be raised once (for example overlap:<execution>:<execution>).
+  dedupeKey          String?
+  at                 DateTime @default(now())
+
+  @@unique([organizationId, dedupeKey])
+  @@index([organizationId, environmentId, at])
+  @@index([organizationId, at])
+}
+/// V19 Batch (docs/product/v19-batch.md): one governed DAG of container tasks that runs on a V19 Hosting server.
+/// `definition` is always the last APPROVED version (lib/batch/batchKernel.ts BatchDefinition); null until the
+/// first change is approved.
+model BatchFlow {
+  id              String    @id @default(cuid())
+  organizationId  String
+  name            String
+  /// draft (no approved version yet) | active | paused
+  status          String    @default("draft")
+  version         Int       @default(0)
+  definition      Json?
+  definitionDigest String?
+  /// The change that produced the current version (evidence for every run).
+  approvedChangeId String?
+  serverId        String?
+  environmentId   String?
+  nextRunAt       DateTime?
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([status, nextRunAt])
+}
+
+/// A proposed definition for a flow. Applied only after someone else approves it (or the solo owner, from desktop).
+model BatchFlowChange {
+  id                String    @id @default(cuid())
+  organizationId    String
+  flowId            String
+  /// The flow version this change was written against; approval refuses it if the flow moved on.
+  baseVersion       Int
+  definition        Json
+  definitionDigest  String
+  /// [{ kind, detail }] what changed against the base version.
+  summary           Json
+  reason            String
+  /// pending | approved | rejected | superseded
+  status            String    @default("pending")
+  requestedByUserId String
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  decisionNote      String?
+  selfApproved      Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+
+  @@index([organizationId, status])
+  @@index([flowId, createdAt])
+}
+
+/// One run of one flow version.
+model BatchRun {
+  id               String    @id @default(cuid())
+  organizationId   String
+  flowId           String
+  version          Int
+  definitionDigest String
+  /// schedule | manual | backfill
+  trigger          String
+  /// The schedule time this run is for (UTC). Manual runs use their start time.
+  logicalDate      DateTime
+  /// queued | running | succeeded | failed | cancelled
+  status           String    @default("queued")
+  requestedByUserId String?
+  slaDueAt         DateTime?
+  slaMissed        Boolean   @default(false)
+  slaAlertedAt     DateTime?
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  /// SHA-256 of the sealed run record (lib/batch/batchKernel.ts runEvidence).
+  evidenceDigest   String?
+  evidence         Json?
+  createdAt        DateTime  @default(now())
+
+  @@unique([flowId, trigger, logicalDate])
+  @@index([organizationId, createdAt])
+  @@index([flowId, status])
+  // The batch sweep reads unfinished runs past their SLA.
+  @@index([status, slaDueAt])
+}
+
+/// One task of one run. Retries reuse the row; every attempt is kept in `attempts`.
+model BatchTaskRun {
+  id             String    @id @default(cuid())
+  organizationId String
+  runId          String
+  flowId         String
+  taskName       String
+  /// waiting | queued | running | succeeded | failed | upstream_failed | cancelled
+  status         String
+  attempt        Int       @default(0)
+  /// Not claimable before this time (retry delay).
+  notBefore      DateTime?
+  serverId       String?
+  leaseExpiresAt DateTime?
+  cancelRequested Boolean  @default(false)
+  exitCode       Int?
+  logTail        String?
+  /// [{ attempt, status, exitCode, reason, startedAt, finishedAt }]
+  attempts       Json      @default("[]")
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([runId, taskName])
+  @@index([organizationId, status, notBefore])
+  @@index([serverId, status])
+  // The batch sweep reads running tasks whose lease expired.
+  @@index([status, leaseExpiresAt])
+}
+
+/// V19 Watch: one service whose release health V19 watches (lib/watch). The service is a repository deployed to an
+/// environment; its HTTP checks run every few minutes and each result is tied to the release that was live then.
+/// rollbackMode: off | notify | rollback. In "rollback" mode a failing release inside the watch window is rolled back
+/// through the governed rollback as rollbackUserId (checked again each time; approvals and change tickets still apply).
+model WatchService {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  name               String
+  environmentId      String
+  repositoryFullName String
+  /// A V19 Hosting app serving this service: its real traffic (5xx and latency) counts toward release health.
+  hostingAppId       String?
+  rollbackMode       String   @default("notify")
+  /// Minutes after a release goes live in which a failing verdict acts (notify or roll back).
+  windowMinutes      Int      @default(30)
+  rollbackUserId     String?
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// One HTTP check of a watched service (HTTPS, public address only, redirects not followed).
+model WatchCheck {
+  id              String    @id @default(cuid())
+  organizationId  String
+  serviceId       String
+  name            String
+  url             String
+  method          String    @default("GET")
+  expectStatusMin Int       @default(200)
+  expectStatusMax Int       @default(399)
+  mustContain     String?
+  timeoutMs       Int       @default(5000)
+  intervalMinutes Int       @default(5)
+  enabled         Boolean   @default(true)
+  lastRunAt       DateTime?
+  lastOk          Boolean?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([organizationId, serviceId])
+  @@index([enabled, lastRunAt])
+}
+
+/// One run of a Watch check. executionId is the deployment that was live for the service when it ran.
+model WatchSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  serviceId      String
+  checkId        String
+  at             DateTime @default(now())
+  ok             Boolean
+  statusCode     Int?
+  latencyMs      Int?
+  /// null when ok; timeout | connection_failed | unexpected_status | missing_text | blocked_address | invalid_url
+  failure        String?
+  executionId    String?
+
+  @@index([checkId, at])
+  @@index([serviceId, at])
+  @@index([organizationId, at])
+}
+
+/// A failing release Watch acted on, once per service and deployment. action: notify | rollback.
+/// outcome: notified | rollback_started | rollback_waiting_approval | rollback_refused | no_earlier_release | actor_unavailable
+model WatchTrigger {
+  id             String   @id @default(cuid())
+  organizationId String
+  serviceId      String
+  executionId    String
+  action         String
+  outcome        String
+  detail         String?
+  rollbackExecutionId String?
+  reasons        Json
+  createdAt      DateTime @default(now())
+
+  @@unique([serviceId, executionId])
+  @@index([organizationId, createdAt])
+}
+
+/// A public status page made from Watch services: /watch/<slug>. Uses V19's own /status engine (daily bars, uptime).
+model WatchStatusPage {
+  id             String   @id @default(cuid())
+  organizationId String
+  slug           String   @unique
+  title          String
+  serviceIds     String[] @default([])
+  published      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// V19 Flags: a feature flag served by V19 (OpenFeature / OFREP). Every change to what a flag serves in an
+/// environment is a governed change (kind feature_flag): freezes, change windows, approvals, staged rollout.
+model V19Flag {
+  id              String    @id @default(cuid())
+  organizationId  String
+  /// Stable key used in code, e.g. "new-checkout". Unique per workspace.
+  key             String
+  name            String
+  description     String    @default("") @db.Text
+  /// boolean | string | number
+  type            String
+  /// { variantName: value } — two to ten variants of the flag's type.
+  variants        Json
+  defaultOnVariant  String
+  defaultOffVariant String
+  createdBy       String
+  archivedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, key])
+  @@index([organizationId])
+}
+
+/// What a V19 flag serves in one environment right now. Only applied governed changes write it.
+model V19FlagState {
+  id              String   @id @default(cuid())
+  organizationId  String
+  flagId          String
+  environmentId   String
+  enabled         Boolean  @default(false)
+  onVariant       String
+  offVariant      String
+  /// Share of targeting keys that get the on variant while enabled (0..100).
+  rolloutPercent  Int      @default(0)
+  /// Bumps on every applied change (OFREP ETag).
+  version         Int      @default(1)
+  /// The governed change that last set this state.
+  lastChangeId    String?
+  updatedAt       DateTime @updatedAt
+
+  @@unique([flagId, environmentId])
+  @@index([organizationId, environmentId])
+}
+
+/// A requested flag change in one environment: turn on (optionally in steps), turn off, or change variants.
+/// Each step is submitted as a governed change; one approval covers every step of the reviewed plan.
+model V19FlagFlip {
+  id              String    @id @default(cuid())
+  organizationId  String
+  flagId          String
+  environmentId   String
+  requestedBy     String
+  enabled         Boolean
+  onVariant       String
+  offVariant      String
+  /// Rollout steps in percent, last is 100 (turning off has [100]).
+  steps           Int[]
+  stepMinutes     Int       @default(15)
+  autoRevert      Boolean   @default(true)
+  reason          String    @db.Text
+  /// sha256 of the canonical desired state (and plan); every step shares it.
+  contentHash     String
+  /// scheduled | awaiting_approval | rolling_out | applied | blocked | reverted | canceled
+  status          String
+  /// Index of the last applied step; -1 before the first.
+  currentStep     Int       @default(-1)
+  scheduledFor    DateTime?
+  nextStepAt      DateTime?
+  /// Why the next step is waiting (freeze, change window, bake time) while status stays rolling_out.
+  holdReason      String?
+  blockedReason   String?
+  blockedDetail   String?
+  /// The governed change of the step in flight or last applied.
+  changeId        String?
+  /// The approval that covers the plan (claimed by the first step).
+  approvalRequestId String?
+  /// The state before the first step, for one-click and automatic revert.
+  previousState   Json
+  revertedReason  String?
+  /// When the first step applied: V19 Watch judges the flag on check runs and traffic from here on.
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([organizationId, status])
+  @@index([flagId, environmentId, createdAt])
+}
+
+/// Preview window (lib/preview/previewKernel.ts): whether the desktop app's preview window is on for a
+/// workspace, and extra hosts an owner or admin registered beside the ones V19 already knows (V19 Hosting
+/// apps and pull request previews, V19 Watch checks). No row means on, with no extra hosts.
+model WorkspacePreviewPolicy {
+  organizationId String   @id
+  enabled        Boolean  @default(true)
+  /// Plain host names (no scheme, port or wildcard), at most 25.
+  addedHosts     String[] @default([])
+  /// Keep a picture of each page looked at. Off until an owner or admin switches it on: pages can show customer data.
+  screenshots    Boolean  @default(false)
+  updatedBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// One look at a registered address in the desktop preview window, by a person or by the Agent for them.
+/// Evidence, never a permission: it records who looked, for how long, at which pages (paths only, no query
+/// strings) and which commit V19 Hosting reported live there. Attached to a deploy approval when the
+/// window was opened from one.
+model PreviewVisit {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  userId             String
+  /// person | agent (the Agent, under App control, for userId)
+  actor              String   @default("person")
+  agentRunId         String?
+  host               String
+  /// The deploy approval this visit was made for (soft reference), with its repository and commit.
+  approvalId         String?
+  /// The pull request this visit was made for (with repositoryFullName), when it was opened from one.
+  pullRequestNumber  Int?
+  /// The Agent gateway request this visit was made for (soft reference).
+  gatewayRequestId   String?
+  environmentId      String?
+  repositoryFullName String?
+  commitSha          String?
+  /// The commit V19 Hosting reported live on the host when the visit was recorded; null when V19 cannot know.
+  liveCommitSha      String?
+  /// same | different | unknown
+  buildMatch         String   @default("unknown")
+  /// The live commit changed between the window opening and the visit being recorded.
+  buildChanged       Boolean  @default(false)
+  startedAt          DateTime
+  endedAt            DateTime
+  seconds            Int
+  /// [{ path, title, at }], at most 40.
+  pages              Json     @default("[]")
+  /// Navigations the window refused: [{ host, reason, at }], at most 20.
+  refused            Json     @default("[]")
+  /// { status, sha256, bytes, ms, textFound } from the desktop's plain request beside the window, or null.
+  probe              Json?
+  createdAt          DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, approvalId])
+  @@index([organizationId, repositoryFullName, commitSha], map: "PreviewVisit_commit_idx")
+  @@index([organizationId, gatewayRequestId], map: "PreviewVisit_gateway_idx")
+}
+
+/// A picture of one page seen during a preview visit, taken by the preview window itself and shrunk to a
+/// JPEG by the desktop app. Kept only when the workspace switched pictures on. `sha256` is computed by the
+/// server over `data` and repeated in the audit entry, so a picture cannot be swapped later unnoticed.
+model PreviewScreenshot {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// PreviewVisit.id (soft reference).
+  visitId        String
+  /// 1-based order within the visit, at most 6.
+  position       Int
+  /// Page path, no query string.
+  path           String
+  takenAt        DateTime
+  width          Int
+  height         Int
+  bytes          Int
+  sha256         String
+  data           Bytes
+  createdAt      DateTime @default(now())
+
+  @@unique([visitId, position])
+  @@index([organizationId, createdAt])
+}
+
+/// Reach recorded on a decision: what one approval's change touched (apps, customers, secrets, flags, runners,
+/// code areas, the last times it shipped) at the moment someone approved or rejected it. `snapshot` is the
+/// ReachData (lib/reach/reach.ts) minus nothing secret: names, versions and commits only. `digest` is its
+/// SHA-256; `seenDigest` is the one the person's screen showed, when they opened the picture.
+model ApprovalReach {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  /// deploy_approval (deploy, merge or bypass) | gateway_request
+  subjectKind        String
+  subjectId          String
+  userId             String
+  /// approve | reject
+  decision           String
+  digest             String
+  /// The digest the person was shown, or null when they did not open the picture.
+  seenDigest         String?
+  /// same | changed | not_opened
+  seen               String
+  snapshot           Json
+  createdAt          DateTime @default(now())
+
+  @@index([organizationId, subjectKind, subjectId])
+  @@index([organizationId, createdAt])
+}
+
+/// V19 On-call: a rotation of workspace members who take turns being paged.
+/// Shifts are `shiftHours` long, starting at `rotationStartAt`, in participant order.
+model OnCallSchedule {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  name               String
+  /// IANA time zone the schedule is shown in (handoffs are absolute instants).
+  timeZone           String   @default("UTC")
+  rotationStartAt    DateTime
+  shiftHours         Int      @default(168)
+  participantUserIds String[] @default([])
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// A member covers a schedule for a window, in place of whoever the rotation names.
+model OnCallOverride {
+  id              String   @id @default(cuid())
+  organizationId  String
+  scheduleId      String
+  userId          String
+  startsAt        DateTime
+  endsAt          DateTime
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  @@index([organizationId, scheduleId, endsAt])
+}
+
+/// Who gets paged, in what order, for which incident severities.
+/// stepsJson: [{ afterMinutes, target: { kind: "schedule" | "user", id } }]
+model OnCallEscalationPolicy {
+  id              String   @id @default(cuid())
+  organizationId  String
+  name            String
+  /// Closed-union severities this policy pages for: low | medium | high | critical.
+  severities      String[] @default(["high", "critical"])
+  stepsJson       Json
+  /// How many extra times the whole policy repeats when nobody acknowledges (0 to 3).
+  repeatTimes     Int      @default(0)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+/// One page per deployment incident: who was paged, whether someone acknowledged it.
+model OnCallPage {
+  id                   String    @id @default(cuid())
+  organizationId       String
+  incidentId           String    @unique
+  policyId             String
+  /// Closed-union: triggered | acknowledged | resolved
+  status               String    @default("triggered")
+  /// Index into the policy's steps, counted across repeats.
+  stepIndex            Int       @default(0)
+  currentUserIds       String[]  @default([])
+  notifiedUserIds      String[]  @default([])
+  triggeredAt          DateTime  @default(now())
+  nextEscalationAt     DateTime?
+  acknowledgedByUserId String?
+  acknowledgedAt       DateTime?
+  resolvedAt           DateTime?
+  updatedAt            DateTime  @updatedAt
+
+  @@index([organizationId, status])
+  @@index([status, nextEscalationAt])
+}
+
+/// Append-only history of a page: triggered, notified, escalated, acknowledged, resolved.
+model OnCallPageEvent {
+  id             String   @id @default(cuid())
+  organizationId String
+  pageId         String
+  /// Closed-union: triggered | notified | escalated | nobody_on_call | acknowledged | resolved
+  kind           String
+  userIds        String[] @default([])
+  /// email | desktop | null
+  channel        String?
+  detail         String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, pageId, createdAt])
+}
+
+/// V19's own change ticket (V19-<number>), beside Jira and ServiceNow. Raised for one environment and
+/// window, approved inside V19 by people other than the requester, accepted by the change-ticket gate
+/// when an environment's rule names provider "v19", and closed by V19 from the deploy made under it
+/// and the incidents raised against that deploy (lib/changeTickets/v19).
+model V19ChangeTicket {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  /// Per-workspace number; the key is "V19-" + number.
+  number             Int
+  title              String
+  summary            String?   @db.Text
+  environmentId      String
+  /// The environment's slug when the ticket was raised (the gate compares it).
+  environmentSlug    String
+  windowStart        DateTime
+  windowEnd          DateTime
+  repositoryFullName String?
+  commitSha          String?
+  rollbackPlan       String?   @db.Text
+  testPlan           String?   @db.Text
+  /// low | medium | high, with the sentences that explain it.
+  risk               String
+  riskReasons        Json      @default("[]")
+  requiredApprovals  Int       @default(1)
+  /// awaiting_approval | approved | rejected | cancelled | closed
+  state              String    @default("awaiting_approval")
+  requestedBy        String
+  /// [{ userId, at, note? }]
+  approvals          Json      @default("[]")
+  decidedBy          String?
+  decisionNote       String?   @db.Text
+  /// The deploy-calendar slot (DeploySlot) booked for this ticket's window, so it shows on the calendar.
+  deploySlotId       String?
+  /// The desktop release plan (TauriDeploymentRequest) it was raised from, when any. Soft reference.
+  releaseRequestId   String?
+  /// { outcome, closedAt, deploymentId, incidentIds, summary } once closed.
+  closure            Json?
+  closedAt           DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([organizationId, number])
+  @@index([organizationId, state, windowStart])
+  @@index([organizationId, environmentId, windowStart])
+}
+
+/// Deploy calendar (docs/product/deploy-calendar.md): a slot a person books to deploy to one environment.
+/// Checked against the release gate's own change window rule when booked and every time it is read, and
+/// reconciled against the deploys that really went out (on time, late, didn't happen). Never deleted:
+/// a cancelled slot keeps who cancelled it and when.
+model DeploySlot {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  title              String
+  repositoryFullName String?
+  ref                String?
+  note               String?
+  startsAt           DateTime
+  endsAt             DateTime
+  bookedByUserId     String?
+  /// Who booked it, as people read it (name or email) at the time.
+  bookedByLabel      String
+  /// booked | cancelled
+  status             String    @default("booked")
+  cancelledAt        DateTime?
+  cancelledByUserId  String?
+  cancelledByLabel   String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([organizationId, startsAt])
+  @@index([organizationId, environmentId, startsAt])
+}
+
+/// One person's calendar subscription link (an iCalendar feed of the workspace's deploy calendar).
+/// Only the SHA-256 of the secret link is kept. A link stops working when it is revoked, when its owner
+/// leaves the workspace, or when an owner or admin turns feeds off.
+model DeployCalendarFeed {
+  id              String    @id @default(cuid())
+  organizationId  String
+  userId          String
+  tokenHash       String    @unique
+  createdAt       DateTime  @default(now())
+  lastReadAt      DateTime?
+  revokedAt       DateTime?
+  revokedByUserId String?
+
+  @@index([organizationId, userId])
+}
+
+/// Workspace rules for the deploy calendar, set by owners and admins in cockpit Governance → Deploy calendar.
+model DeployCalendarPolicy {
+  organizationId  String   @id
+  /// on | off — calendar subscription links
+  feeds           String   @default("on")
+  /// full | busy — busy hides titles, repositories and names in subscribed calendars
+  feedDetail      String   @default("full")
+  /// warn | refuse — a slot that overlaps another booked slot on the same environment
+  overlap         String   @default("warn")
+  updatedAt       DateTime @updatedAt
+  updatedByUserId String?
+}
+
+/// Back office lock (lib/backOffice): passkeys that unlock the founder console and /admin for one
+/// owner email. Only the public key is stored. signCount detects a cloned authenticator.
+model BackOfficePasskey {
+  id           String    @id @default(cuid())
+  email        String
+  credentialId String    @unique
+  publicKey    String // SPKI DER, base64url
+  algorithm    Int // COSE: -7 ES256, -257 RS256
+  signCount    Int       @default(0)
+  label        String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+  revokedAt    DateTime?
+
+  @@index([email])
+}
+
+/// One-time back office challenges: passkey ceremonies and recovery email codes. Only hashes are stored.
+model BackOfficeChallenge {
+  id        String    @id @default(cuid())
+  email     String
+  kind      String // "register" | "authenticate" | "recovery_code"
+  valueHash String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([email, kind])
+  @@index([expiresAt])
 }

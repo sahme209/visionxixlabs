@@ -121,7 +121,12 @@ async function storeCheck(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow
   });
 }
 
-async function connectRow(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow, tokenInput: unknown, deps: ServiceDeps, auditRef: Record<string, unknown>): Promise<ConnectResult> {
+/**
+ * Connects one server. `needsCredential` is set for catalog services that sign in with an account: some
+ * of them list their tools to anyone but refuse every call without one, so a check that passes without
+ * a credential must not count as connected for them.
+ */
+async function connectRow(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow, tokenInput: unknown, deps: ServiceDeps, auditRef: Record<string, unknown>, needsCredential = false): Promise<ConnectResult> {
   const check = deps.check ?? checkMcpServer;
   if (tokenInput !== undefined && tokenInput !== null && tokenInput !== "") {
     const token = normalizeToken(tokenInput);
@@ -137,13 +142,13 @@ async function connectRow(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow
     return { ok: true, status: "connected", serverId: row.id, tools: result.tools.length, readOnlyTools: result.readOnlyTools?.length ?? 0 };
   }
   const first = await check(row.remoteUrl);
-  if (first.outcome === "ok") {
+  if (first.outcome === "ok" && !needsCredential) {
     await storeCheck(repo, ctx, row, first, null, "none");
     await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId: ctx.organizationId }, data: { credentialCiphertext: null, credentialSetAt: null } });
     await deps.audit("connector.connect", `workspace_mcp_server:${row.id}`, { ...auditRef, method: "none", tools: first.tools.length });
     return { ok: true, status: "connected", serverId: row.id, tools: first.tools.length, readOnlyTools: first.readOnlyTools?.length ?? 0 };
   }
-  if (first.outcome !== "needs_credentials") {
+  if (first.outcome !== "needs_credentials" && first.outcome !== "ok") {
     await storeCheck(repo, ctx, row, first, null, row.authKind);
     return { ok: false, error: `check_${first.outcome}`, detail: first.detail };
   }
@@ -173,7 +178,7 @@ export async function connectCatalogConnector(repo: ConnectorRepo, ctx: ActorCon
     if ((await repo.workspaceMcpServer.count({ where: { organizationId: ctx.organizationId } })) >= MAX_CONNECTED_SERVERS) return { ok: false, error: "connector_limit_reached" };
     row = await repo.workspaceMcpServer.create({ data: { organizationId: ctx.organizationId, registryName: `catalog/${entry.id}`, title: entry.name, version: null, remoteUrl: entry.connection.url, transport: "streamable-http", enabled: false, catalogId: entry.id, authKind: entry.auth, addedByUserId: ctx.userId }, select: serverSelect });
   }
-  return connectRow(repo, ctx, row, input.token, deps, { connector: entry.id });
+  return connectRow(repo, ctx, row, input.token, deps, { connector: entry.id }, entry.auth !== "none");
 }
 
 function customRegistryName(url: URL): string {

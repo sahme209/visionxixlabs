@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
-import { createSign, generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, createSign, generateKeyPairSync } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -33,6 +33,54 @@ const verify = (body: string) => {
   writeFileSync(join(dir, "evidence.json"), body);
   return spawnSync(process.execPath, [join(dir, "verify-evidence.mjs"), join(dir, "evidence.json"), "--jwks", join(dir, "keys.json")], { encoding: "utf8" });
 };
+
+describe("pictures in the evidence zip", () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7), Buffer.from([0xff, 0xd9])]);
+  const sha256 = createHash("sha256").update(jpeg).digest("hex");
+  const withLook = buildReleaseEvidencePack({
+    organizationId: "org1", repositoryFullName: "acme/web", commitSha: SHA, generatedAt: "2026-12-03T10:00:00.000Z", deployments: [], checkResults: [], auditEvents: [],
+    previewVisits: [{ id: "pv1", actor: "person", by: "lead@bank.test", host: "staging.bank.test", approvalId: "a1", startedAt: "2026-12-03T08:50:00.000Z", endedAt: "2026-12-03T08:52:00.000Z", seconds: 120, liveCommitSha: SHA, buildMatch: "same", buildChanged: false, pages: [{ path: "/", title: "", at: "2026-12-03T08:50:01.000Z" }], refused: [], answeredStatus: null,
+      pictures: [{ file: "previews/pv1-1.jpg", path: "/", takenAt: "2026-12-03T08:50:03.000Z", sha256, bytes: jpeg.length, width: 1280, height: 800 }] }],
+  });
+  const picDir = mkdtempSync(join(tmpdir(), "v19-evidence-pictures-"));
+  afterAll(() => rmSync(picDir, { recursive: true, force: true }));
+  const run = () => spawnSync(process.execPath, [join(picDir, "verify-evidence.mjs"), join(picDir, "evidence.json")], { encoding: "utf8" });
+  writeFileSync(join(picDir, "verify-evidence.mjs"), VERIFY_SCRIPT);
+  writeFileSync(join(picDir, "evidence.json"), evidenceBody(withLook.pack, withLook.digest));
+
+  it("the verifier checks every picture beside the pack against the hash the digest covers", () => {
+    expect(run().stdout).toContain("NOTE 1 picture(s) named in the pack are not beside it");
+    mkdirSync(join(picDir, "previews"));
+    writeFileSync(join(picDir, "previews", "pv1-1.jpg"), jpeg);
+    const ok = run();
+    expect(ok.stdout).toContain("OK   picture previews/pv1-1.jpg");
+    expect(ok.status).toBe(0);
+    writeFileSync(join(picDir, "previews", "pv1-1.jpg"), Buffer.concat([jpeg, Buffer.from([0])]));
+    const swapped = run();
+    expect(swapped.stdout).toContain("FAIL picture previews/pv1-1.jpg");
+    expect(swapped.status).toBe(1);
+  });
+
+  it("the verifier never opens a file outside previews/", () => {
+    const edited = JSON.parse(evidenceBody(withLook.pack, withLook.digest));
+    edited.previewVisits[0].pictures[0].file = "../../etc/passwd";
+    writeFileSync(join(picDir, "evidence.json"), JSON.stringify(edited));
+    const out = run();
+    expect(out.stdout).toContain("FAIL picture: unexpected file name in the pack");
+    expect(out.status).toBe(1);
+  });
+
+  it("the zip carries only pictures the pack names, and the guide and CSV list them", async () => {
+    const zip = await evidencePackZip(withLook.pack, withLook.digest, null, [{ name: "previews/pv1-1.jpg", data: jpeg }, { name: "previews/other.jpg", data: jpeg }, { name: "../escape.jpg", data: jpeg }]);
+    expect(zip.includes(Buffer.from("previews/pv1-1.jpg"))).toBe(true);
+    expect(zip.includes(Buffer.from("previews/other.jpg"))).toBe(false);
+    expect(zip.includes(Buffer.from("escape.jpg"))).toBe(false);
+    expect(verifyMarkdown(withLook.pack, withLook.digest, null, 1)).toContain("previews/: 1 of the 1 pictures kept with those looks. Each file's SHA-256 is in evidence.json.");
+    expect(verifyMarkdown(withLook.pack, withLook.digest, null, 0)).toContain("the rest are listed in evidence.json");
+    expect(verifyMarkdown(pack, digest, null)).not.toContain("previews/:");
+    expect(packCsvFiles(withLook.pack)["previews.csv"]).toContain(`previews/pv1-1.jpg sha256:${sha256}`);
+  });
+});
 
 describe("evidence pack files", () => {
   it("the shipped verifier accepts an untouched signed pack", () => {
@@ -70,8 +118,8 @@ describe("evidence pack files", () => {
     writeFileSync(path, zip);
     let names: string[];
     try { names = execFileSync("unzip", ["-Z1", path], { encoding: "utf8" }).trim().split("\n").sort(); }
-    catch { names = ["evidence.json", "VERIFY.md", "timeline.csv", "approvals.csv", "checks.csv", "artifacts.csv", "signature.jws", "verify-evidence.mjs"].filter((n) => zip.includes(Buffer.from(n))).sort(); }
-    expect(names).toEqual(["VERIFY.md", "approvals.csv", "artifacts.csv", "checks.csv", "evidence.json", "signature.jws", "timeline.csv", "verify-evidence.mjs"]);
+    catch { names = ["evidence.json", "VERIFY.md", "timeline.csv", "approvals.csv", "checks.csv", "artifacts.csv", "previews.csv", "signature.jws", "verify-evidence.mjs"].filter((n) => zip.includes(Buffer.from(n))).sort(); }
+    expect(names).toEqual(["VERIFY.md", "approvals.csv", "artifacts.csv", "checks.csv", "evidence.json", "previews.csv", "signature.jws", "timeline.csv", "verify-evidence.mjs"]);
     expect(readFileSync(path).subarray(0, 2).toString()).toBe("PK");
   });
 });

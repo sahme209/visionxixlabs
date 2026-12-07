@@ -205,3 +205,30 @@ it("opens on the flight path and opens a stage from its lane", async () => {
   fireEvent.click(lane);
   expect(lane.getAttribute("aria-pressed")).toBe("true");
 });
+
+it("names the only repository instead of offering a one-item picker", async () => {
+  render(createElement(PipelineRunMap));
+  expect((await screen.findByLabelText("Repository")).textContent).toBe("acme/web");
+  expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
+});
+
+it("opens a run asked for from Run history even when it is not in the recent list, and links its deploy record", async () => {
+  const onOpenRecord = vi.fn();
+  render(createElement(PipelineRunMap, { focus: { repository: "acme/web", runId: 55, nonce: 1 }, records: [{ id: "exec_1", repositoryFullName: "acme/web", workflowRunId: "55" }], onOpenRecord }));
+  await waitFor(() => expect(m.run).toHaveBeenCalledWith("acme/web", 55));
+  expect(m.list).toHaveBeenCalledWith("acme/web", null);
+  expect((screen.getByRole("combobox", { name: "Run" }) as HTMLSelectElement).value).toBe("55");
+  fireEvent.click(screen.getByRole("button", { name: "See its deploy record" }));
+  expect(onOpenRecord).toHaveBeenCalledWith("exec_1");
+});
+
+it("remembers a picked repository and says why another one opened", async () => {
+  localStorage.removeItem("v19.runs.repository");
+  m.list.mockResolvedValue({ ok: true, data: { repositories: ["acme/web", "acme/api"], repository: "acme/web", chosenBecause: "running", runs: [{ id: 77, title: "Release", workflowName: "Release", runNumber: 9, status: "running", branch: "main", event: "push", createdAt: at(0), url: null }] } });
+  render(createElement(PipelineRunMap));
+  expect(await screen.findByText(/has a run in progress/)).toBeTruthy();
+  expect(m.list).toHaveBeenCalledWith(null, null);
+  fireEvent.change(screen.getByRole("combobox", { name: "Repository" }), { target: { value: "acme/api" } });
+  expect(localStorage.getItem("v19.runs.repository")).toBe("acme/api");
+  await waitFor(() => expect(m.list).toHaveBeenCalledWith("acme/api", null));
+});

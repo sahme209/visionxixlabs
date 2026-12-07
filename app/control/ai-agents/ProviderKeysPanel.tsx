@@ -63,6 +63,7 @@ export function ProviderKeysPanel() {
         Use your company&apos;s own Anthropic or OpenAI contract. Calls on that provider&apos;s models run on your key and your provider bills you directly.
         V19 charges {percent}% of the provider&apos;s list price from your prepaid balance. Your balance still needs to cover a call at the normal rate before it starts.
         If your provider rejects the key, the call runs on V19&apos;s keys and is billed at the normal credit rate.
+        With an Anthropic key, Agent steps go straight to Anthropic: only the fee is held, and a rejected key stops the step instead of using V19&apos;s keys.
       </p>
       {unavailable && <p role="alert" className="mt-4 text-xs text-amber-300">{unavailable}</p>}
       {message && <p role={message.kind === "error" ? "alert" : "status"} className={`mt-4 text-xs ${message.kind === "error" ? "text-red-300" : "text-zinc-200"}`}>{message.text}</p>}
@@ -85,7 +86,7 @@ export function ProviderKeysPanel() {
                   <button type="button" disabled={busy !== null || !drafts[provider].trim()} onClick={() => void save(provider)}
                     className="cockpit-btn disabled:opacity-50">{busy === provider ? "Saving…" : "Save key"}</button>
                   {saved && <button type="button" disabled={busy !== null} onClick={() => void remove(provider)}
-                    className="text-xs text-zinc-400 underline underline-offset-4 hover:text-zinc-100 disabled:opacity-50">Remove key</button>}
+                    className="cockpit-btn cockpit-btn-quiet disabled:opacity-50">Remove key</button>}
                 </div>
               </div>
             );

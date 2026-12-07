@@ -2,7 +2,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   list: vi.fn(async (): Promise<unknown[]> => []),
-  update: vi.fn(async () => ({})),
+  update: vi.fn(async (_args?: unknown) => ({})),
   audit: vi.fn(async () => true),
   webhook: vi.fn(async () => ({})),
 }));
@@ -41,4 +41,41 @@ it("picks up a renewed endpoint certificate without announcing, and records prob
   expect(m.update).toHaveBeenCalledWith({ where: { id: "c2" }, data: { lastCheckedAt: now, lastError: "timeout" } });
   // The unreachable endpoint's last known certificate has expired: announced.
   expect(m.webhook).toHaveBeenCalledWith(expect.objectContaining({ eventKind: "certificate.expired", data: expect.objectContaining({ name: "down" }) }));
+});
+
+it("probes endpoints a batch at a time, never more than the concurrency limit", async () => {
+  const { CERT_PROBE_CONCURRENCY } = await import("../certificateCheck");
+  m.list.mockResolvedValueOnce(Array.from({ length: 25 }, (_, i) => ({ ...base, id: `c${i}`, name: `n${i}`, source: "endpoint", host: `h${i}.example.com`, port: 443, notAfter: new Date(now.getTime() + 90 * DAY) })));
+  let running = 0, peak = 0;
+  const probe = vi.fn(async () => { running++; peak = Math.max(peak, running); await new Promise((r) => setTimeout(r, 1)); running--; return { ok: false as const, error: "timeout" }; });
+  const r = await checkCertificates(now, probe);
+  expect(r).toEqual({ checked: 25, probed: 25, probeFailures: 25, announced: 0 });
+  expect(peak).toBeGreaterThan(1);
+  expect(peak).toBeLessThanOrEqual(CERT_PROBE_CONCURRENCY);
+});
+
+it("stops starting probes once the budget is spent, but still announces every certificate", async () => {
+  const { CERT_PROBE_BUDGET_MS, CERT_PROBE_CONCURRENCY } = await import("../certificateCheck");
+  const endpoints = Array.from({ length: 15 }, (_, i) => ({ ...base, id: `e${i}`, name: `e${i}`, source: "endpoint", host: `h${i}.example.com`, port: 443, notAfter: new Date(now.getTime() + 90 * DAY) }));
+  const uploaded = { ...base, id: "u1", name: "uploaded", source: "uploaded", notAfter: new Date(now.getTime() + 5 * DAY) };
+  m.list.mockResolvedValueOnce([...endpoints, uploaded]);
+  let t = 0;
+  const probe = vi.fn(async () => { t += CERT_PROBE_BUDGET_MS + 1; return { ok: false as const, error: "timeout" }; });
+  const r = await checkCertificates(now, probe, () => t);
+  expect(r).toEqual({ checked: 16, probed: CERT_PROBE_CONCURRENCY, probeFailures: CERT_PROBE_CONCURRENCY, announced: 1 });
+  // Endpoints not probed keep their last check time, so they come first next run.
+  expect(m.update).not.toHaveBeenCalledWith({ where: { id: "e14" }, data: expect.anything() });
+  expect(m.webhook).toHaveBeenCalledWith(expect.objectContaining({ eventKind: "certificate.expiring", data: expect.objectContaining({ name: "uploaded" }) }));
+});
+
+it("keeps checking the others when one certificate's write fails", async () => {
+  m.list.mockResolvedValueOnce([
+    { ...base, id: "bad", name: "bad", source: "uploaded", notAfter: new Date(now.getTime() + 5 * DAY) },
+    { ...base, id: "good", name: "good", source: "uploaded", notAfter: new Date(now.getTime() + 5 * DAY) },
+  ]);
+  m.update.mockImplementation(async (args: unknown) => { if ((args as { where: { id: string } }).where.id === "bad") throw new Error("db"); return {}; });
+  const r = await checkCertificates(now, vi.fn());
+  expect(r).toEqual({ checked: 2, probed: 0, probeFailures: 0, announced: 1, errors: 1 });
+  expect(m.webhook).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ name: "good" }) }));
+  m.update.mockImplementation(async () => ({}));
 });

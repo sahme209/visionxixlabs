@@ -10,11 +10,12 @@ async function send(payload: object): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return false;
   const response = await fetch("https://api.resend.com/emails", {
+    signal: AbortSignal.timeout(15_000),
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  });
-  return response.ok;
+  }).catch(() => null); // a slow or unreachable mail service reports "not sent" instead of failing the caller
+  return response?.ok ?? false;
 }
 
 function sender(): string {

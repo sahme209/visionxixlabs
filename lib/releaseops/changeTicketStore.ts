@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { decidingRecord, evaluateChangeTicket, parseChangeTicketRule, type ChangeTicketGate } from "./changeTickets";
 import { readServiceNowChange } from "./serviceNowChangeVerifier";
+import { gateRecord, parseApprovals, parseTicketKey } from "@/lib/changeTickets/v19/ticketKernel";
 import { createServiceNowTicketConnectionReader, type ServiceNowTicketConnectionRepository } from "@/lib/desktop/serviceNowTicketConnection";
 
 /**
@@ -36,6 +37,7 @@ export async function changeTicketGate(input: {
   const rule = parseChangeTicketRule(input.changeTicketRule);
   if (rule === null || rule === "unreadable" || !input.ticketKey?.trim()) return evaluateChangeTicket({ rule, ticketKey: input.ticketKey, latest: null, environmentSlug: input.environmentSlug, commitSha: input.commitSha, now: input.now });
   const ticketKey = input.ticketKey.trim();
+  if (rule.provider === "v19") return v19TicketGate({ ...input, ticketKey: ticketKey.toUpperCase() }, rule);
   try {
     const records = await prisma.changeTicketRecord.findMany({
       where: { organizationId: input.organizationId, provider: rule.provider, ticketKey },
@@ -72,6 +74,32 @@ export async function changeTicketGate(input: {
         select: { id: true },
       });
       if (used) return { ok: false, error: "change_ticket_already_used", ticketKey };
+    }
+    return decided;
+  } catch {
+    return { ok: false, error: "change_tickets_unavailable" };
+  }
+}
+
+/**
+ * V19's own change tickets: the ticket row itself is the record. Separation of duties: whoever deploys
+ * must not be one of the people who approved it (the requester can never approve, so a requester may
+ * deploy their own approved change).
+ */
+async function v19TicketGate(input: { organizationId: string; environmentSlug: string; ticketKey: string; commitSha: string | null; now: Date; actorUserId?: string; environmentId?: string; excludeExecutionId?: string }, rule: Exclude<ReturnType<typeof parseChangeTicketRule>, null | "unreadable">): Promise<ChangeTicketGate | { ok: false; error: "change_tickets_unavailable" }> {
+  const number = parseTicketKey(input.ticketKey);
+  if (number === null) return evaluateChangeTicket({ rule, ticketKey: input.ticketKey, latest: null, environmentSlug: input.environmentSlug, commitSha: input.commitSha, now: input.now });
+  try {
+    const t = await prisma.v19ChangeTicket.findUnique({ where: { organizationId_number: { organizationId: input.organizationId, number } }, select: { number: true, state: true, environmentSlug: true, commitSha: true, windowStart: true, windowEnd: true, createdAt: true, updatedAt: true, approvals: true } });
+    const decided = evaluateChangeTicket({ rule, ticketKey: input.ticketKey, latest: t ? gateRecord(t) : null, environmentSlug: input.environmentSlug, commitSha: input.commitSha, now: input.now });
+    if (!decided.ok || !t) return decided;
+    if (input.actorUserId && parseApprovals(t.approvals).some((a) => a.userId === input.actorUserId)) return { ok: false, error: "change_ticket_approved_by_deployer", ticketKey: input.ticketKey };
+    if (input.environmentId && !rule.reusable) {
+      const used = await prisma.deploymentExecution.findFirst({
+        where: { organizationId: input.organizationId, environmentId: input.environmentId, changeTicket: { equals: input.ticketKey, mode: "insensitive" }, ...(input.excludeExecutionId ? { id: { not: input.excludeExecutionId } } : {}), NOT: { status: "completed", conclusion: { not: "success" } } },
+        select: { id: true },
+      });
+      if (used) return { ok: false, error: "change_ticket_already_used", ticketKey: input.ticketKey };
     }
     return decided;
   } catch {

@@ -72,7 +72,7 @@ function StepMark({ step, index, small = false }: { step: SetupGuideStep; index:
 function StepCard({ step, index, children }: { step: SetupGuideStep; index: number; children: ReactNode }) {
   const label = step.done ? "Done" : step.current ? "Next" : "To do";
   return (
-    <section id={step.id} aria-labelledby={`${step.id}-heading`} className={`scroll-mt-24 rounded-2xl bg-[#111111] p-4 ${step.current ? "ring-1 ring-white/15" : ""}`}>
+    <section id={step.id} aria-labelledby={`${step.id}-heading`} className={`cockpit-card scroll-mt-24 ${step.current ? "ring-1 ring-white/15" : ""}`}>
       <div className="flex items-start gap-3">
         <StepMark step={step} index={index} />
         <div className="min-w-0 flex-1">

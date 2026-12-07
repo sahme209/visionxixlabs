@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { regulationPage } from "@/lib/marketing/regulationPages";
 import { createElement } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -6,6 +7,7 @@ import { existsSync } from "node:fs";
 import { TrustClient } from "../TrustClient";
 import { GET } from "../security-questionnaire.csv/route";
 import { SECURITY_QUESTIONNAIRE, questionnaireCsv } from "@/lib/trust/securityQuestionnaire";
+import { SECURITY_POLICIES } from "@/lib/trust/trustCenter";
 
 globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } root = null; rootMargin = ""; thresholds = []; } as unknown as typeof IntersectionObserver;
 afterEach(cleanup);
@@ -16,8 +18,17 @@ describe("security review pack", () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const q of SECURITY_QUESTIONNAIRE) {
       const path = q.reference.split("#")[0];
-      const page = path.startsWith("/trust") ? `app/(marketing)${path}/page.tsx` : path === "/status" ? null : `app${path}/page.tsx`;
-      if (page) expect(existsSync(page), `${q.id} → ${q.reference}`).toBe(true);
+      if (path.startsWith("/change-safety/")) {
+        expect(regulationPage(path.slice("/change-safety/".length)), `${q.id} → ${q.reference}`).toBeDefined();
+        continue;
+      }
+      if (path.startsWith("/trust/policies/")) {
+        expect(SECURITY_POLICIES.some((p) => p.slug === path.slice("/trust/policies/".length)), `${q.id} → ${q.reference}`).toBe(true);
+        continue;
+      }
+      const dir = path.startsWith("/trust") ? `app/(marketing)${path}` : path === "/status" ? null : `app${path}`;
+      // A page, or a route handler for a download such as /status/incidents.csv.
+      if (dir) expect(existsSync(`${dir}/page.tsx`) || existsSync(`${dir}/route.ts`), `${q.id} → ${q.reference}`).toBe(true);
     }
   });
 
@@ -25,8 +36,10 @@ describe("security review pack", () => {
     const answer = (id: string) => SECURITY_QUESTIONNAIRE.find((q) => q.id === id)?.answer;
     expect(answer("GOV-01")).toBe("No"); // no SOC 2 / ISO
     expect(answer("GOV-02")).toBe("No"); // no third-party pen test
+    expect(answer("GOV-09")).toBe("No"); // no FedRAMP authorization
     expect(answer("DAT-03")).toBe("No"); // no customer-managed keys
     expect(answer("BCP-02")).toBe("No"); // no SLA
+    expect(answer("IR-01")).toBe("Partial"); // plan not yet tested in a tabletop
     expect(answer("SDL-04")).toBe("Partial"); // direct Windows installers are not Authenticode-signed
   });
 

@@ -83,11 +83,6 @@ export default function PersonalPage() {
             {INCLUDED.map((line) => <li key={line}>{line}</li>)}
             {starter && <li>{STARTER.bankActions} free AI actions to start, plus {STARTER.monthlyActions} a month, on {STARTER_LABEL}, while this offer lasts</li>}
           </ul>
-          <p className="mt-4 text-xs leading-5 text-zinc-500">
-            For AI at no cost, run the free V19 AI model on your own computer (<Link href="/docs/offline-ai#free-local-model" className="underline underline-offset-4">Free starter AI on this device</Link>).
-            V19's hosted AI is prepaid, from $10, and the cost is shown before each action. Your CI and cloud providers bill you
-            for their own services. There is no personal subscription and no uptime promise.
-          </p>
         </div>
         <div>
           <h2 className="text-xl font-medium tracking-tight text-zinc-100">Using it at work?</h2>
@@ -105,6 +100,11 @@ export default function PersonalPage() {
             <Link href="/plans" className="underline underline-offset-4 hover:text-zinc-200">plans</Link>. No sales call needed.
           </p>
         </div>
+        <p className="text-xs leading-5 text-zinc-500 md:col-span-2">
+          For AI at no cost, run the free V19 AI model on your own computer (<Link href="/docs/offline-ai#free-local-model" className="underline underline-offset-4">Free starter AI on this device</Link>).
+          V19's hosted AI is prepaid, from $10, and the cost is shown before each action. Your CI and cloud providers bill you
+          for their own services. There is no personal subscription and no uptime promise.
+        </p>
       </section>
 
       <section aria-labelledby="personal-why" className="mx-auto max-w-[1080px] px-5 pb-24 sm:px-8">

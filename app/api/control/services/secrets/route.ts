@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { MAX_RELEASE_SECRETS, normalizeSecretName, secretContext, validateSecretInput } from "@/lib/releaseops/releaseSecrets";
 import { encryptScopedCredential } from "@/lib/security/credentialVault";
+import { secretsEnabled } from "@/lib/secrets/secretsKernel";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,6 +16,9 @@ export const runtime = "nodejs";
  * POST (form) — the built-in secrets store. Owners and admins only. Fields: action=set, name, environmentId
  * ("" = every environment), value — or action=delete, id. Setting an existing name replaces its value.
  * Values are encrypted and never returned; the audit log records names only. Redirects back to Services.
+ * While V19 Secrets is on (the default), changes go through the Secrets page instead, so they are versioned
+ * and pass the environment's approvals: this form then changes nothing and says so. It works as before only
+ * with V19_SECRETS=off.
  */
 export async function POST(req: NextRequest) {
   if (!isSameOriginRequest(req)) return NextResponse.json({ ok: false, error: "invalid_request_origin" }, { status: 403 });
@@ -28,6 +32,7 @@ export async function POST(req: NextRequest) {
     url.hash = "secrets";
     return NextResponse.redirect(url, 303);
   };
+  if (secretsEnabled()) return back("moved");
   let form: FormData;
   try { form = await req.formData(); } catch { return back("invalid"); }
   const field = (name: string) => { const v = form.get(name); return typeof v === "string" ? v : ""; };

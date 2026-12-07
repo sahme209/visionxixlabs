@@ -99,6 +99,18 @@ it("blocks new sends while model verification is loading", async () => {
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
   await act(async () => { pending.resolve(ready); });
 });
+it("keeps Send available while a focus recheck of a verified model is in flight", async () => {
+  render(createElement(AgentChatView)); await draft();
+  await waitFor(() => expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false));
+  const pending = deferred<unknown>(); m.client.aiProviderStatus.mockReturnValue(pending.promise);
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(m.client.aiProviderStatus.mock.calls.length).toBeGreaterThan(1));
+  expect(screen.queryByText(/Checking workspace models/)).toBeNull();
+  expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
+  await act(async () => { pending.resolve({ ok: false, error: "unavailable" }); });
+  await screen.findByText(/Workspace models could not be verified/);
+  expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
+});
 it("ignores an old model retry after credential replacement", async () => {
   const old = deferred<unknown>(); m.client.aiProviderStatus.mockResolvedValueOnce({ ok: false, error: "unavailable" }).mockReturnValueOnce(old.promise).mockResolvedValue({ ok: true, data: { ...ready.data, providers: [], policy: { enabled: false, allowedProviders: [], modelSelections: {}, fallbackOrder: [] } } });
   const view = render(createElement(AgentChatView)); await screen.findByText(/Workspace models could not be verified/); fireEvent.click(screen.getByRole("button", { name: "Retry models" }));
@@ -896,7 +908,7 @@ it("searches all saved titles only on request and ignores a response for an edit
   render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));
   fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});
   expect(m.client.listAgentConversations).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button",{name:"Search all saved titles"}));
+  fireEvent.click(screen.getByRole("button",{name:"Search all chats"}));
   expect(m.client.listAgentConversations).toHaveBeenLastCalledWith({query:"Airflow"});
   fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"release"}});
   await act(async()=>{pending.resolve({ok:true,data:{conversations:[{...summary,id:"old-query",title:"Airflow old result"}],nextCursor:null}});});
@@ -910,11 +922,20 @@ it("shows a bounded retryable history error without replacing current chat",asyn
   expect(screen.queryByText("private transport detail")).toBeNull();expect(screen.getByRole("button",{name:"Load older chats"})).toBeTruthy();
 });
 
+it("shows where a search found the words inside a chat",async()=>{
+  const found={...summary,id:"found-chat",title:"Release prep",match:{role:"assistant",excerpt:"…the Airflow DAG import timed out…"}};
+  m.client.listAgentConversations.mockResolvedValueOnce({ok:true,data:{conversations:[summary]}}).mockResolvedValueOnce({ok:true,data:{conversations:[found],nextCursor:null,historyQueryVersion:1,searchesMessages:true}});
+  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));
+  fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});
+  fireEvent.keyDown(screen.getByRole("searchbox",{name:"Search conversations"}),{key:"Enter"});
+  await screen.findByText(/Chats that mention “Airflow” in the title or a message/);
+  expect(screen.getByRole("button",{name:/Release prep.*V19: …the Airflow DAG import timed out…/})).toBeTruthy();
+});
 it("opens a server title match and restores the first chat draft when returning",async()=>{
   const match={...summary,id:"older-chat",title:"Airflow from last month"};
   m.client.listAgentConversations.mockResolvedValueOnce({ok:true,data:{conversations:[summary]}}).mockResolvedValueOnce({ok:true,data:{conversations:[match],nextCursor:null,historyQueryVersion:1}});
   m.client.getAgentConversation.mockImplementation(async id=>({ok:true,data:{...(id===match.id?match:summary),turns:[],actions:[]}}));
-  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});fireEvent.click(screen.getByRole("button",{name:"Search all saved titles"}));
+  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});fireEvent.click(screen.getByRole("button",{name:"Search all chats"}));
   fireEvent.click(await screen.findByRole("button",{name:match.title}));
   await waitFor(()=>expect((screen.getByRole("combobox",{name:"Agent conversation"}) as HTMLSelectElement).value).toBe(match.id));
   fireEvent.change(screen.getByRole("combobox",{name:"Agent conversation"}),{target:{value:summary.id}});
@@ -922,7 +943,7 @@ it("opens a server title match and restores the first chat draft when returning"
 });
 it("does not label an old service's unfiltered response as saved title matches",async()=>{
   m.client.listAgentConversations.mockResolvedValue({ok:true,data:{conversations:[summary]}});
-  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});fireEvent.click(screen.getByRole("button",{name:"Search all saved titles"}));
+  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});fireEvent.click(screen.getByRole("button",{name:"Search all chats"}));
   await screen.findByText(/This service needs an update/);expect(screen.queryByText(/Saved title matches for/)).toBeNull();
 });
 it("restores the chosen Inspect mode after remount without carrying it into another workspace",async()=>{

@@ -1,12 +1,15 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import { Prisma } from "@/lib/prismaClient";
+import { secretsForWorkload } from "@/lib/secrets/secretsStore";
+import { secretEnvKey } from "@/lib/hosting/hostingPlatform";
 import { loadAppEnv } from "@/lib/config/env";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import {
-  appendTail, CI_CONTEXT, CI_FINAL, CI_LEASE_MS, CI_PIPELINE_PATH, CI_QUEUE_EXPIRY_MS, ciStatusFor, ciTarget, cleanStepReports,
-  parsePipeline, type CiJobStatus, type CiPipeline,
+  appendTail, CI_CONTEXT, CI_FINAL, CI_LEASE_MS, CI_PIPELINE_PATH, CI_QUEUE_EXPIRY_MS, CI_SUPERSEDED_REASON, ciScopeOf, ciStatusFor, ciTarget, cleanStepReports,
+  ciRerunRefusal, parsePipeline, someRunnerTakes, supersededJobs, supersededMainJobs, type CiJobStatus, type CiRerunRefusal, type CiPipeline, type CiScope, type CiTarget,
 } from "./ciKernel";
 
 /**
@@ -16,20 +19,20 @@ import {
  */
 
 const GITHUB = "https://api.github.com";
-const headers = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "v19-runner" });
+export const ciGithubHeaders = (token: string) => ({ Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "v19-runner" });
 
-type Server = { id: string; organizationId: string; status: string; ciEnabled?: boolean };
+type Server = { id: string; organizationId: string; status: string; ciEnabled?: boolean; ciScope?: string | null };
 
 export function ciJobPath(jobId: string): string { return `/control/runners/${encodeURIComponent(jobId)}`; }
 
-async function tokenFor(organizationId: string, owner: string, name: string): Promise<string | null> {
+export async function ciGithubToken(organizationId: string, owner: string, name: string): Promise<string | null> {
   const token = await resolveTenantScopedToken(organizationId, { owner, repo: name }).catch(() => null);
   return token?.ok ? token.token : null;
 }
 
 /** Read `.v19/ci.json` at the commit. null when the repository hasn't opted in at that commit. */
-async function readPipeline(token: string, owner: string, name: string, sha: string, fetchImpl: typeof fetch): Promise<{ ok: true; pipeline: CiPipeline } | { ok: false; error: string } | null> {
-  const res = await fetchImpl(`${GITHUB}/repos/${owner}/${name}/contents/${CI_PIPELINE_PATH}?ref=${sha}`, { headers: { ...headers(token), Accept: "application/vnd.github.raw+json" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+export async function readCiPipelineAt(token: string, owner: string, name: string, sha: string, fetchImpl: typeof fetch): Promise<{ ok: true; pipeline: CiPipeline } | { ok: false; error: string } | null> {
+  const res = await fetchImpl(`${GITHUB}/repos/${owner}/${name}/contents/${CI_PIPELINE_PATH}?ref=${sha}`, { headers: { ...ciGithubHeaders(token), Accept: "application/vnd.github.raw+json" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (!res) return { ok: false, error: "github_api_failed" };
   if (res.status === 404) return null;
   if (!res.ok) return { ok: false, error: "github_api_failed" };
@@ -40,11 +43,11 @@ async function readPipeline(token: string, owner: string, name: string, sha: str
 
 /** Post `v19/tests` on the commit. Returns whether GitHub accepted it (the App may not have Commit statuses yet). */
 async function postCiStatus(job: { id: string; organizationId: string; owner: string; name: string; commitSha: string }, status: CiJobStatus, durationMs: number | null, detail: string | null, fetchImpl: typeof fetch = fetch): Promise<"posted" | "not_posted"> {
-  const token = await tokenFor(job.organizationId, job.owner, job.name);
+  const token = await ciGithubToken(job.organizationId, job.owner, job.name);
   if (!token) return "not_posted";
   const { state, description } = ciStatusFor(status, durationMs, detail);
   const target = new URL(ciJobPath(job.id), loadAppEnv().appUrl).toString();
-  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/statuses/${job.commitSha}`, { method: "POST", headers: { ...headers(token), "Content-Type": "application/json" }, body: JSON.stringify({ state, description, context: CI_CONTEXT, target_url: target }), signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/statuses/${job.commitSha}`, { method: "POST", headers: { ...ciGithubHeaders(token), "Content-Type": "application/json" }, body: JSON.stringify({ state, description, context: CI_CONTEXT, target_url: target }), signal: AbortSignal.timeout(15_000) }).catch(() => null);
   return res?.status === 201 ? "posted" : "not_posted";
 }
 
@@ -64,6 +67,36 @@ async function afterFinal(job: { id: string; organizationId: string; owner: stri
 }
 
 /**
+ * A pull request got a new head: stop testing its older ones. A queued job is cancelled at once; a running one is
+ * told to stop at the runner's next report (about 3 seconds). Best-effort, and never touches default-branch jobs.
+ */
+async function supersedeOlderJobs(organizationId: string, repositoryId: string, target: CiTarget, now: Date, scopes: readonly CiScope[] = []): Promise<number> {
+  if (target.event === "push") {
+    // Only when every runner is "newest commit on main": waiting older pushes to the branch give way to this one.
+    if (!scopes.length || scopes.some((scope) => scope === "all")) return 0;
+    const waiting = await prisma.ciJob.findMany({ where: { organizationId, repositoryId, event: "push", ref: target.ref, status: "queued" }, take: 50 });
+    let replaced = 0;
+    for (const job of supersededMainJobs(target, scopes, waiting)) {
+      const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "cancelled", reason: CI_SUPERSEDED_REASON, cancelRequested: true, finishedAt: now } });
+      if (done.count === 1) { replaced++; await afterFinal(job, "cancelled", null, "a newer commit landed on this branch and is tested instead"); }
+    }
+    return replaced;
+  }
+  if (target.event !== "pull_request" || target.prNumber === null) return 0;
+  const open = await prisma.ciJob.findMany({ where: { organizationId, repositoryId, prNumber: target.prNumber, event: "pull_request", status: { in: ["queued", "running"] } }, take: 20 });
+  let stopped = 0;
+  for (const job of supersededJobs(target, open)) {
+    if (job.status === "queued") {
+      const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "cancelled", reason: CI_SUPERSEDED_REASON, cancelRequested: true, finishedAt: now } });
+      if (done.count === 1) { stopped++; await afterFinal(job, "cancelled", null, "a newer commit was pushed to this pull request"); continue; }
+    }
+    const asked = await prisma.ciJob.updateMany({ where: { id: job.id, status: "running", cancelRequested: false }, data: { cancelRequested: true, reason: CI_SUPERSEDED_REASON } });
+    stopped += asked.count;
+  }
+  return stopped;
+}
+
+/**
  * GitHub webhook: queue a test job for this commit in every workspace that registered the repository and has a
  * runner switched on. Best-effort; a repository without `.v19/ci.json` at the commit is left alone.
  */
@@ -73,11 +106,13 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
   const repositories = await prisma.repository.findMany({ where: { provider: "github", remoteOwner: target.owner, remoteName: target.name }, select: { id: true, organizationId: true }, take: 20 });
   let queued = 0;
   for (const repository of repositories) {
-    const runners = await prisma.hostingServer.count({ where: { organizationId: repository.organizationId, status: "active", ciEnabled: true } });
-    if (!runners) continue;
-    const token = await tokenFor(repository.organizationId, target.owner, target.name);
+    const runners = await prisma.hostingServer.findMany({ where: { organizationId: repository.organizationId, status: "active", ciEnabled: true }, select: { ciScope: true }, take: 40 });
+    const scopes = runners.map((runner) => ciScopeOf(runner.ciScope));
+    // No runner would take this event (for example a pull request when the only runner tests main): leave GitHub to it.
+    if (!someRunnerTakes(scopes, target.event)) continue;
+    const token = await ciGithubToken(repository.organizationId, target.owner, target.name);
     if (!token) continue;
-    const parsed = await readPipeline(token, target.owner, target.name, target.commitSha, fetchImpl);
+    const parsed = await readCiPipelineAt(token, target.owner, target.name, target.commitSha, fetchImpl);
     if (!parsed) continue;
     const existing = await prisma.ciJob.findFirst({ where: { organizationId: repository.organizationId, repositoryId: repository.id, commitSha: target.commitSha }, select: { id: true } });
     if (existing) continue;
@@ -89,6 +124,7 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
     }).catch(() => null);
     if (!job) continue; // a parallel delivery queued it first
     queued++;
+    await supersedeOlderJobs(repository.organizationId, repository.id, target, new Date(), scopes).catch(() => undefined);
     if (!parsed.ok) { await afterFinal(job, "failed", null, `${CI_PIPELINE_PATH} is invalid (${parsed.error})`); continue; }
     const posted = await postCiStatus(job, "queued", null, null, fetchImpl).catch(() => "not_posted" as const);
     await prisma.ciJob.update({ where: { id: job.id }, data: { statusPosted: posted } }).catch(() => undefined);
@@ -96,11 +132,14 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
   return queued;
 }
 
-/** A runner asks for work. Oldest queued job of its workspace, claimed atomically. */
-export async function claimCiJob(server: Server, now = new Date()): Promise<{ jobId: string; commitSha: string; repository: string; pipeline: CiPipeline } | null> {
+/**
+ * A runner asks for work, claimed atomically. Default-branch pushes go first (a release waits on them and there are
+ * few), then pull requests, oldest first. "push" sorts after "pull_request", so `event: "desc"` puts pushes first.
+ */
+export async function claimCiJob(server: Server, now = new Date()): Promise<{ jobId: string; commitSha: string; repository: string; pipeline: CiPipeline; secrets: Array<[string, string]> } | null> {
   if (server.status !== "active" || !server.ciEnabled) return null;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const job = await prisma.ciJob.findFirst({ where: { organizationId: server.organizationId, status: "queued", cancelRequested: false }, orderBy: { createdAt: "asc" }, select: { id: true, owner: true, name: true, commitSha: true, pipeline: true } });
+    const job = await prisma.ciJob.findFirst({ where: claimable(server), orderBy: [{ event: "desc" }, { createdAt: "asc" }], select: { id: true, owner: true, name: true, commitSha: true, pipeline: true, event: true } });
     if (!job) return null;
     const won = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "running", serverId: server.id, claimedAt: now, leaseExpiresAt: new Date(now.getTime() + CI_LEASE_MS) } });
     if (won.count !== 1) continue;
@@ -110,9 +149,27 @@ export async function claimCiJob(server: Server, now = new Date()): Promise<{ jo
       continue;
     }
     postCiStatus({ ...job, organizationId: server.organizationId }, "running", null, null).catch(() => undefined);
-    return { jobId: job.id, commitSha: job.commitSha, repository: `${job.owner}/${job.name}`, pipeline: parsed.pipeline };
+    // V19 Secrets: default-branch pushes only, and only secrets shared by every environment (never production's own).
+    const secrets = job.event === "push" && parsed.pipeline.secrets?.length
+      ? (await secretsForWorkload(server.organizationId, parsed.pipeline.secrets, null, { kind: "runner", key: `repo:${job.owner}/${job.name}`, id: job.id, label: `Tests on ${job.owner}/${job.name}` }, now).catch(() => ({ values: [] as Array<[string, string]> }))).values.map(([n, v]) => [secretEnvKey(n), v] as [string, string])
+      : [];
+    return { jobId: job.id, commitSha: job.commitSha, repository: `${job.owner}/${job.name}`, pipeline: parsed.pipeline, secrets };
   }
   return null;
+}
+
+/** The waiting jobs this runner may take: all of its workspace's, or only default-branch pushes. */
+function claimable(server: Server) {
+  return { organizationId: server.organizationId, status: "queued", cancelRequested: false, ...(ciScopeOf(server.ciScope) === "newest_main" ? { event: "push" } : {}) };
+}
+
+/**
+ * How many jobs wait for this runner. A machine that is rented by the hour asks this before it starts, so it
+ * only runs (and only costs) when there is work. 0 when the server isn't switched on for test jobs.
+ */
+export async function waitingCiJobs(server: Server): Promise<number> {
+  if (server.status !== "active" || !server.ciEnabled) return 0;
+  return prisma.ciJob.count({ where: claimable(server) });
 }
 
 async function runningJob(server: Server, jobId: string) {
@@ -128,9 +185,9 @@ export async function ciSourceLink(server: Server, jobId: string, fetchImpl: typ
   if (!job) return { ok: false, error: "job_not_found", status: 404 };
   const fixture = process.env.NODE_ENV !== "production" ? process.env.V19_CI_SOURCE_URL_FIXTURE : undefined;
   if (fixture) return { ok: true, url: fixture };
-  const token = await tokenFor(server.organizationId, job.owner, job.name);
+  const token = await ciGithubToken(server.organizationId, job.owner, job.name);
   if (!token) return { ok: false, error: "github_not_connected", status: 409 };
-  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/tarball/${job.commitSha}`, { headers: headers(token), redirect: "manual", signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/tarball/${job.commitSha}`, { headers: ciGithubHeaders(token), redirect: "manual", signal: AbortSignal.timeout(15_000) }).catch(() => null);
   const location = res?.headers.get("location") ?? "";
   if (!res || res.status < 300 || res.status > 399 || !/^https:\/\/codeload\.github\.com\//.test(location)) return { ok: false, error: "source_unavailable", status: 502 };
   return { ok: true, url: location };
@@ -162,8 +219,11 @@ async function finishCiJob(server: Server, jobId: string, outcome: { status: CiJ
   const job = await prisma.ciJob.findFirst({ where: { id: jobId, organizationId: server.organizationId } });
   if (!job || CI_FINAL.includes(job.status as CiJobStatus)) return;
   const durationMs = now.getTime() - job.createdAt.getTime();
-  const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: job.status }, data: { status: outcome.status, exitCode: outcome.exitCode, reason: outcome.reason, finishedAt: now, durationMs, leaseExpiresAt: null } });
-  if (done.count === 1) await afterFinal(job, outcome.status, durationMs, outcome.reason);
+  // A job V19 stopped because a newer commit arrived keeps that reason, whatever the runner calls the stop.
+  const superseded = outcome.status === "cancelled" && job.reason === CI_SUPERSEDED_REASON;
+  const reason = superseded ? CI_SUPERSEDED_REASON : outcome.reason;
+  const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: job.status }, data: { status: outcome.status, exitCode: outcome.exitCode, reason, finishedAt: now, durationMs, leaseExpiresAt: null } });
+  if (done.count === 1) await afterFinal(job, outcome.status, durationMs, superseded ? "a newer commit was pushed to this pull request" : outcome.reason);
 }
 
 /** 5-minute cron: a runner that went silent loses its job; jobs no runner takes in 6 hours are cancelled. */
@@ -199,14 +259,42 @@ export async function cancelCiJob(organizationId: string, jobId: string, userId:
 }
 
 /**
+ * Run a finished job's tests again on the same commit (a person asked: a flaky test, a runner that died). The same
+ * row goes back to the queue with its results cleared, v19/tests goes back to pending and the merge check re-reads it.
+ */
+export async function rerunCiJob(organizationId: string, jobId: string, userId: string, now = new Date()): Promise<{ ok: true } | { ok: false; error: "job_not_found" | "no_runner" | CiRerunRefusal }> {
+  const job = await prisma.ciJob.findFirst({ where: { id: jobId, organizationId } });
+  if (!job) return { ok: false, error: "job_not_found" };
+  const refusal = ciRerunRefusal(job);
+  if (refusal) return { ok: false, error: refusal };
+  // Only a server that would take this kind of job counts: a main-only runner never picks up a pull request.
+  const runners = await prisma.hostingServer.findMany({ where: { organizationId, status: "active", ciEnabled: true }, select: { ciScope: true }, take: 40 });
+  if (!someRunnerTakes(runners.map((runner) => ciScopeOf(runner.ciScope)), job.event === "pull_request" ? "pull_request" : "push")) return { ok: false, error: "no_runner" };
+  const reset = await prisma.ciJob.updateMany({
+    where: { id: job.id, status: job.status },
+    data: {
+      status: "queued", createdAt: now, serverId: null, claimedAt: null, leaseExpiresAt: null, finishedAt: null, durationMs: null, exitCode: null,
+      steps: Prisma.DbNull, logTail: null, reason: null, cancelRequested: false, githubDurationMs: null, githubWorkflow: null, githubComparedAt: null,
+    },
+  });
+  if (reset.count !== 1) return { ok: false, error: "job_not_finished" };
+  const posted = await postCiStatus(job, "queued", null, null).catch(() => "not_posted" as const);
+  await prisma.ciJob.update({ where: { id: job.id }, data: { statusPosted: posted } }).catch(() => undefined);
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "ci.job_rerun_requested", subjectKind: "ci_job", subjectId: job.id, summary: `Asked V19 Runner to test ${job.owner}/${job.name}@${job.commitSha.slice(0, 12)} again (was ${job.status})`, actorUserId: userId, detailJson: { previousStatus: job.status, previousReason: job.reason } }).catch(() => undefined);
+  const { recheckGithubCommit } = await import("@/lib/connectors/github/githubMergeCheckRun");
+  await recheckGithubCommit(organizationId, `github:${job.owner}/${job.name}`, job.commitSha).catch(() => undefined);
+  return { ok: true };
+}
+
+/**
  * The GitHub Actions wall time for the same commit, read once a job is final and GitHub's runs have finished:
  * the slowest completed workflow run on that commit, from created to last updated (includes queueing).
  */
 export async function compareWithGithub(job: { id: string; organizationId: string; owner: string; name: string; commitSha: string; status: string; githubComparedAt: Date | null; finishedAt: Date | null }, now = new Date(), fetchImpl: typeof fetch = fetch): Promise<void> {
   if (job.githubComparedAt || !CI_FINAL.includes(job.status as CiJobStatus) || !job.finishedAt) return;
-  const token = await tokenFor(job.organizationId, job.owner, job.name);
+  const token = await ciGithubToken(job.organizationId, job.owner, job.name);
   if (!token) return;
-  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/actions/runs?head_sha=${job.commitSha}&per_page=50`, { headers: headers(token), signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/actions/runs?head_sha=${job.commitSha}&per_page=50`, { headers: ciGithubHeaders(token), signal: AbortSignal.timeout(10_000) }).catch(() => null);
   if (!res?.ok) return;
   const body = await res.json().catch(() => null) as { workflow_runs?: Array<{ name?: string; status?: string; created_at?: string; updated_at?: string; event?: string }> } | null;
   const runs = (body?.workflow_runs ?? []).filter((run) => run.event === "pull_request" || run.event === "push");

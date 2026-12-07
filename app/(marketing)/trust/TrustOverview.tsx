@@ -11,7 +11,7 @@ import Link from "next/link";
 import { TRUST_SEARCH_SUGGESTIONS, searchTrust, trustSearchKindLabel } from "@/lib/trust/trustSearch";
 import { SECURITY_UPDATES, securityUpdateKindLabel } from "@/lib/trust/securityUpdates";
 import { useEffect, useMemo, useState } from "react";
-import { PhoneCollapse } from "./PhoneCollapse";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import {
   CONTROL_CATEGORIES,
   CONTROL_LIBRARY_LAST_REVIEWED,
@@ -25,6 +25,8 @@ import {
 import {
   DOCUMENT_LIBRARY_LAST_REVIEWED,
   SUBPROCESSOR_CHANGES,
+  subprocessorChangeTiming,
+  upcomingSubprocessorAdditions,
   TRUST_DOCUMENTS,
   documentAccessLabel,
   documentRequestHref,
@@ -93,7 +95,8 @@ export function ControlBoard() {
   return (
     <div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[1.2fr_2fr]">
-        <div className="surface-glass rounded-2xl p-5">
+        {/* The ring above already gives this count on phones, so the card shows from tablet up. */}
+        <div className="surface-glass hidden rounded-2xl p-5 md:block">
           <p className="text-[12px] text-zinc-400">Controls in place</p>
           <p className="mt-1 text-4xl font-semibold text-white tabular-nums">{counts.in_place}<span className="text-xl text-zinc-500"> / {counts.total}</span></p>
           <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-white/8" role="img" aria-label={`${counts.in_place} in place, ${counts.partial} partly in place, ${counts.not_yet} not yet`}>
@@ -104,7 +107,7 @@ export function ControlBoard() {
           <p className="mt-2 text-[12px] text-zinc-400 tabular-nums">{inPlacePercent}% in place · {counts.partial} partly · {counts.not_yet} not yet</p>
           <p className="mt-3 text-[11.5px] leading-relaxed text-zinc-500">Self-assessed {CONTROL_LIBRARY_LAST_REVIEWED}. Not audited. The gaps are listed on purpose.</p>
         </div>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <ul tabIndex={0} aria-label="Filter by area" className="phone-swipe gap-3 max-md:[&>li]:!basis-[46%] md:grid md:grid-cols-3 lg:grid-cols-5">
           {CONTROL_CATEGORIES.map((c) => {
             const list = TRUST_CONTROLS.filter((t) => t.category === c.id);
             const done = list.filter((t) => t.status === "in_place").length;
@@ -125,9 +128,9 @@ export function ControlBoard() {
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <label className="sr-only" htmlFor="control-search">Search controls</label>
         <input id="control-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search controls, e.g. encryption or CC6.1" className="min-h-10 w-full max-w-sm rounded-full border border-white/10 bg-transparent px-4 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
-        <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Filter by status" className="flex gap-2 max-md:-mx-1 max-md:w-[calc(100%+0.5rem)] max-md:overflow-x-auto max-md:px-1 max-md:pb-1 max-md:[scrollbar-width:none] md:flex-wrap">
           {(["all", "in_place", "partial", "not_yet"] as const).map((s) => (
-            <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className={`min-h-10 rounded-full border px-4 text-[12.5px] transition ${status === s ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/5"}`}>
+            <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className={`min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3 text-[12.5px] transition md:px-4 ${status === s ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/5"}`}>
               {s === "all" ? `All (${counts.total})` : `${controlStatusLabel(s)} (${counts[s]})`}
             </button>
           ))}
@@ -139,7 +142,7 @@ export function ControlBoard() {
       {visible.length === 0 ? (
         <p className="mt-3 rounded-2xl border border-white/8 px-4 py-6 text-center text-[13px] text-zinc-400">No control matches. Try another word or clear the filters.</p>
       ) : (
-        <div className="mt-3"><PhoneCollapse key={`${category}-${status}-${query}`} total={visible.length} noun="controls" limit={4}><ul className="phone-collapse-items grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="mt-3"><PhoneCollapse key={`${category}-${status}-${query}`} total={visible.length} noun="controls" limit={3}><ul className="phone-collapse-items grid grid-cols-1 gap-3 md:grid-cols-2">
           {visible.map((c) => (
             <li key={c.id} id={`control-${c.id}`} className="rounded-2xl border border-white/8 p-4">
               <div className="flex flex-wrap items-center gap-2">
@@ -193,6 +196,26 @@ export function DocumentLibrary() {
   );
 }
 
+/**
+ * Subprocessors announced but not yet in use, so a reviewer sees what they can still object to.
+ * Says plainly when there are none instead of leaving the reader to infer it.
+ */
+export function UpcomingSubprocessors({ today = new Date().toISOString().slice(0, 10) }: { today?: string }) {
+  const upcoming = upcomingSubprocessorAdditions(today);
+  return (
+    <div id="subprocessors-upcoming" className="mt-6 rounded-2xl border border-white/8 px-4 py-3 text-[12.5px]">
+      <span className="font-medium text-zinc-100">Announced, not yet in use</span>
+      {upcoming.length === 0 ? (
+        <span className="block text-zinc-400">None right now. Every subprocessor above is already in use.</span>
+      ) : (
+        <ul className="mt-1 space-y-1">
+          {upcoming.map((c) => <li key={c.id} className="text-zinc-300">{c.subprocessors.join(", ")}: {subprocessorChangeTiming(c)}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function SubprocessorChangeLog() {
   return (
     <div>
@@ -201,6 +224,7 @@ export function SubprocessorChangeLog() {
           <li key={c.id} id={`subprocessor-change-${c.id}`} className="rounded-2xl border border-white/8 px-4 py-3 text-[12.5px]">
             <span className="font-mono text-[11px] text-zinc-500">{c.date} · {c.kind}</span>
             <span className="block text-zinc-300">{c.summary}</span>
+            {subprocessorChangeTiming(c) ? <span className="mt-1 block text-zinc-400">{subprocessorChangeTiming(c)}</span> : null}
           </li>
         ))}
       </ol></PhoneCollapse>
@@ -219,11 +243,11 @@ export function TrustSearch() {
   return (
     <div className="surface-glass rounded-2xl p-5">
       <label htmlFor="trust-search" className="text-[14px] font-semibold text-white">Ask the Trust Center</label>
-      <p className="mt-1 text-[12.5px] text-zinc-400">Searches the published questionnaire answers, controls, documents, subprocessors and policies. It only finds what this page already says.</p>
+      <p className="mt-1 text-[12.5px] text-zinc-400">Searches the published questionnaire answers, controls, documents, subprocessors, policies and change-safety framework mappings. It only finds what V19 already publishes.</p>
       <input id="trust-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. Do you support SSO? Where is data hosted?" autoComplete="off" className="mt-3 min-h-11 w-full rounded-full border border-white/10 bg-transparent px-4 text-[13.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none" />
-      <div role="group" aria-label="Common questions" className="mt-3 flex flex-wrap gap-2">
+      <div role="group" aria-label="Common questions" className="mt-3 flex gap-2 max-md:overflow-x-auto max-md:pb-1 max-md:[scrollbar-width:none] md:flex-wrap">
         {TRUST_SEARCH_SUGGESTIONS.map((s) => (
-          <button key={s} type="button" onClick={() => setQuery(s)} className="min-h-9 rounded-full border border-white/10 px-3 text-[12px] text-zinc-300 hover:bg-white/5">{s}</button>
+          <button key={s} type="button" onClick={() => setQuery(s)} className="min-h-9 shrink-0 whitespace-nowrap rounded-full border border-white/10 px-3 text-[12px] text-zinc-300 hover:bg-white/5">{s}</button>
         ))}
       </div>
       <div aria-live="polite">

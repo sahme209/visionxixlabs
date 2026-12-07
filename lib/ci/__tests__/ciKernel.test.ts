@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendTail, ciStatusFor, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
+import { ciScopeOf, runnerTakes, someRunnerTakes, supersededMainJobs, appendTail, CI_SUPERSEDED_REASON, ciRerunRefusal, ciReasonLabel, ciStatusFor, summarizeRunnerSpeed, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, validRunnerLimits } from "../ciKernel";
 
 const repo = { full_name: "acme/web", name: "web", owner: { login: "acme" }, default_branch: "main" };
 const sha = "a".repeat(40);
@@ -83,5 +83,121 @@ describe("status, speed and logs", () => {
     expect(validRunnerLimits(3, 14_336)).toEqual({ cpus: 3, memoryMb: 14_336 });
     expect(validRunnerLimits(0, 4096)).toBeNull();
     expect(validRunnerLimits(2, 1024)).toBeNull();
+  });
+});
+
+describe("supersededJobs", () => {
+  const old = "b".repeat(40);
+  const open = [
+    { id: "q", prNumber: 7, event: "pull_request", commitSha: old, status: "queued" },
+    { id: "r", prNumber: 7, event: "pull_request", commitSha: "d".repeat(40), status: "running" },
+    { id: "same", prNumber: 7, event: "pull_request", commitSha: sha, status: "queued" },
+    { id: "other", prNumber: 8, event: "pull_request", commitSha: old, status: "queued" },
+    { id: "done", prNumber: 7, event: "pull_request", commitSha: old, status: "succeeded" },
+    { id: "main", prNumber: null, event: "push", commitSha: old, status: "queued" },
+  ];
+  it("picks only unfinished jobs of the same pull request on an older commit", () => {
+    expect(supersededJobs({ event: "pull_request", prNumber: 7, commitSha: sha }, open).map((j) => j.id)).toEqual(["q", "r"]);
+  });
+  it("never supersedes anything for a push to the default branch", () => {
+    expect(supersededJobs({ event: "push", prNumber: null, commitSha: sha }, open)).toEqual([]);
+  });
+});
+
+describe("waitAndRun", () => {
+  const t = (m: number) => new Date(Date.UTC(2026, 11, 6, 10, m));
+  it("splits a finished job into runner wait and run time", () => {
+    const split = waitAndRun(t(0), t(4), t(15));
+    expect(split).toEqual({ waitMs: 240_000, runMs: 660_000 });
+    expect(waitAndRunLabel(split, "succeeded")).toBe("Waited 4m for a runner · ran 11m");
+  });
+  it("counts a queued job's wait up to now, and a job cancelled in the queue has no run", () => {
+    expect(waitAndRunLabel(waitAndRun(t(0).toISOString(), null, null, t(3)), "queued")).toBe("Waiting 3m for a runner");
+    expect(waitAndRunLabel(waitAndRun(t(0), null, t(2)), "cancelled")).toBe("Waited 2m for a runner");
+    expect(waitAndRunLabel(waitAndRun(t(0), t(1), null, t(6)), "running")).toBe("Waited 1m for a runner · running 5m");
+  });
+  it("says nothing for a date it can't read", () => {
+    expect(waitAndRunLabel(waitAndRun("nonsense", null, null), "queued")).toBeNull();
+  });
+});
+
+describe("ciReasonLabel", () => {
+  it("puts stored reasons in plain words", () => {
+    expect(ciReasonLabel(CI_SUPERSEDED_REASON)).toBe("stopped because a newer commit was pushed");
+    expect(ciReasonLabel("pipeline_no_steps")).toBe("pipeline no steps");
+    expect(ciReasonLabel(null)).toBeNull();
+  });
+});
+
+describe("summarizeRunnerSpeed", () => {
+  const t = (m: number) => new Date(Date.UTC(2026, 11, 6, 10, m));
+  const job = (wait: number, run: number, github: number | null, status = "succeeded") => ({ status, createdAt: t(0), claimedAt: t(wait), finishedAt: t(wait + run), durationMs: (wait + run) * 60_000, githubDurationMs: github === null ? null : github * 60_000 });
+  it("is null until a job has passed", () => {
+    expect(summarizeRunnerSpeed([])).toBeNull();
+    expect(summarizeRunnerSpeed([job(1, 10, 30, "failed"), { ...job(1, 10, 30), claimedAt: null }])).toBeNull();
+  });
+  it("gives medians of passing jobs and compares only commits GitHub also timed", () => {
+    const s = summarizeRunnerSpeed([job(1, 11, 57), job(2, 12, null), job(5, 13, 20), job(0, 9, 30, "cancelled")])!;
+    expect(s).toMatchObject({ jobs: 3, toResultMs: 14 * 60_000, waitMs: 2 * 60_000, runMs: 12 * 60_000 });
+    expect(s.paired).toMatchObject({ jobs: 2, v19Ms: 18 * 60_000, githubMs: 57 * 60_000, faster: true });
+    expect(s.paired!.label).toBe("3.2× faster than GitHub (57m)");
+  });
+  it("leaves the comparison out when GitHub's time isn't in, and says slower when it is slower", () => {
+    expect(summarizeRunnerSpeed([job(1, 11, null)])!.paired).toBeNull();
+    expect(summarizeRunnerSpeed([job(10, 20, 10)])!.paired).toMatchObject({ faster: false, label: "3.0× slower than GitHub (10m)" });
+  });
+});
+
+describe("ciRerunRefusal", () => {
+  const pipeline = { steps: [{ name: "Test", run: "npm test" }] };
+  it("lets a failed, timed-out or person-cancelled job run again", () => {
+    for (const status of ["failed", "timed_out"]) expect(ciRerunRefusal({ status, reason: null, pipeline })).toBeNull();
+    expect(ciRerunRefusal({ status: "cancelled", reason: "cancelled_by_person", pipeline })).toBeNull();
+  });
+  it("refuses unfinished, passed, superseded and invalid-pipeline jobs", () => {
+    expect(ciRerunRefusal({ status: "running", reason: null, pipeline })).toBe("job_not_finished");
+    expect(ciRerunRefusal({ status: "queued", reason: null, pipeline })).toBe("job_not_finished");
+    expect(ciRerunRefusal({ status: "succeeded", reason: null, pipeline })).toBe("job_passed");
+    expect(ciRerunRefusal({ status: "cancelled", reason: CI_SUPERSEDED_REASON, pipeline })).toBe("job_superseded");
+    expect(ciRerunRefusal({ status: "failed", reason: "pipeline_no_steps", pipeline: {} })).toBe("pipeline_invalid");
+  });
+});
+
+describe("runner scope", () => {
+  it("reads unknown values as the default", () => {
+    expect(ciScopeOf("newest_main")).toBe("newest_main");
+    for (const v of [undefined, null, "", "push", 1]) expect(ciScopeOf(v)).toBe("all");
+  });
+  it("a main-only runner takes pushes and leaves pull requests", () => {
+    expect(runnerTakes("newest_main", "push")).toBe(true);
+    expect(runnerTakes("newest_main", "pull_request")).toBe(false);
+    expect(runnerTakes("all", "pull_request")).toBe(true);
+    expect(someRunnerTakes([], "push")).toBe(false);
+    expect(someRunnerTakes(["newest_main"], "pull_request")).toBe(false);
+    expect(someRunnerTakes(["newest_main", "all"], "pull_request")).toBe(true);
+  });
+  it("replaces only waiting older pushes to the same branch, and only when every runner is main-only", () => {
+    const target = { event: "push" as const, ref: "main", commitSha: "b".repeat(40) };
+    const open = [
+      { id: "old", event: "push", ref: "main", commitSha: "a".repeat(40), status: "queued" },
+      { id: "running", event: "push", ref: "main", commitSha: "c".repeat(40), status: "running" },
+      { id: "same", event: "push", ref: "main", commitSha: "b".repeat(40), status: "queued" },
+      { id: "other", event: "push", ref: "release", commitSha: "d".repeat(40), status: "queued" },
+      { id: "pr", event: "pull_request", ref: "main", commitSha: "e".repeat(40), status: "queued" },
+    ];
+    expect(supersededMainJobs(target, ["newest_main"], open).map((j) => j.id)).toEqual(["old"]);
+    expect(supersededMainJobs(target, ["newest_main", "all"], open)).toEqual([]);
+    expect(supersededMainJobs(target, [], open)).toEqual([]);
+    expect(supersededMainJobs({ ...target, event: "pull_request" }, ["newest_main"], open)).toEqual([]);
+  });
+});
+
+describe("V19 Secrets names in pipelines", () => {
+  it("keeps valid unique names", () => {
+    const r = parsePipeline(JSON.stringify({ secrets: ["npm_token", "npm_token"], steps: [{ name: "a", run: "b" }] }));
+    expect(r.ok && r.pipeline.secrets).toEqual(["npm_token"]);
+  });
+  it("refuses invalid names", () => {
+    expect(parsePipeline(JSON.stringify({ secrets: ["NPM TOKEN"], steps: [{ name: "a", run: "b" }] }))).toEqual({ ok: false, error: "pipeline_invalid_secrets" });
   });
 });

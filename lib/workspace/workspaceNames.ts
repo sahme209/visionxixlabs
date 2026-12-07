@@ -27,6 +27,37 @@ export function workspaceDisplayLabel(organizationId: string, names: Map<string,
 }
 
 /**
+ * Two workspaces with the same label (two people's "Personal workspace") are told apart by their
+ * owner's name: "Personal workspace · Samir Ahmed". The viewer's own personal workspace keeps its label.
+ */
+export function distinctWorkspaceLabels<T extends { id: string; label: string }>(options: ReadonlyArray<T>, ownerNames: ReadonlyMap<string, string>, personalId?: string): T[] {
+  const count = new Map<string, number>();
+  for (const o of options) count.set(o.label, (count.get(o.label) ?? 0) + 1);
+  return options.map((o) => {
+    if ((count.get(o.label) ?? 0) < 2 || o.id === personalId) return o;
+    const owner = ownerNames.get(o.id);
+    return { ...o, label: owner ? `${o.label} · ${owner}` : `${o.label} · ${o.id.slice(-6)}` };
+  });
+}
+
+/** Owner names for workspaces (first accepted owner), for telling same-named workspaces apart. Best-effort. */
+export async function readWorkspaceOwnerNames(organizationIds: ReadonlyArray<string>): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!organizationIds.length) return out;
+  try {
+    const owners = await prisma.orgMembership.findMany({ where: { organizationId: { in: [...organizationIds] }, role: "owner", acceptedAt: { not: null } }, select: { organizationId: true, userId: true }, orderBy: { createdAt: "asc" }, take: 200 });
+    const users = await prisma.user.findMany({ where: { id: { in: owners.map((o) => o.userId) } }, select: { id: true, name: true, email: true } });
+    for (const o of owners) {
+      if (out.has(o.organizationId)) continue;
+      const u = users.find((x) => x.id === o.userId);
+      const label = u?.name?.trim() || u?.email?.trim();
+      if (label) out.set(o.organizationId, label);
+    }
+  } catch { /* best-effort: same-named workspaces fall back to a short id */ }
+  return out;
+}
+
+/**
  * Names a workspace from the sign-up choice, only if it has no name yet (never overwrites a
  * name an owner set). Audited. Best-effort: never throws, returns whether a name was saved.
  */

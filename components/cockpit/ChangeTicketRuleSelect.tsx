@@ -3,15 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-const LABEL: Record<string, string> = { "": "No change ticket", jira: "Approved Jira ticket", servicenow: "Approved ServiceNow change", "servicenow-verified": "ServiceNow change, checked in ServiceNow" };
-const RULE: Record<string, object | null> = { "": null, jira: { provider: "jira" }, servicenow: { provider: "servicenow" }, "servicenow-verified": { provider: "servicenow", verify: "servicenow" } };
+const LABEL: Record<string, string> = { "": "No change ticket", v19: "Approved V19 change ticket", jira: "Approved Jira ticket", servicenow: "Approved ServiceNow change", "servicenow-verified": "ServiceNow change, checked in ServiceNow" };
+const RULE: Record<string, object | null> = { "": null, v19: { provider: "v19" }, jira: { provider: "jira" }, servicenow: { provider: "servicenow" }, "servicenow-verified": { provider: "servicenow", verify: "servicenow" } };
 const ERRORS: Record<string, string> = {
   workspace_owner_required_to_remove: "Only an owner can loosen, switch or remove a change-ticket rule.",
   workspace_admin_required: "Only owners and admins can change this.",
   environment_changed: "Someone changed this environment. Refresh the page.",
 };
 
-/** Whether deploys to one environment must name an approved Jira or ServiceNow change ticket. */
+/** Whether deploys to one environment must name an approved V19, Jira or ServiceNow change ticket. */
 export function ChangeTicketRuleSelect(props: { environmentId: string; environmentName: string; provider: string | null; canEdit: boolean; isOwner: boolean }) {
   const router = useRouter();
   const [provider, setProvider] = useState(props.provider ?? "");

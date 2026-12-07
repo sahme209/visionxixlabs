@@ -47,7 +47,7 @@ describe("buildSwitchboard", () => {
     const empty = buildSwitchboard({ connections: [] });
     expect(empty.plugs).toEqual([]);
     expect(empty.headline).toBe("Nothing is plugged in yet");
-    expect(empty.stations.map((s) => s.available)).toEqual([2, 4, 3, 8, 18]);
+    expect(empty.stations.map((s) => s.available)).toEqual([2, 4, 3, 8, 20]);
     const scene = buildSwitchboard({ connections: [ok("github"), ok("github"), ok("made_up")] });
     expect(scene.connected).toBe(1);
     expect(scene.stations[0].available).toBe(1);
@@ -72,5 +72,34 @@ describe("renderSwitchboard", () => {
     expect(String(nodes.find((n) => n.type === "svg")!.props["aria-label"])).toBe("3 tools plugged in, 1 needs attention. Source: GitHub. Build and test: nothing plugged in. Approve: nothing plugged in. Deploy: nothing plugged in. Watch: Datadog, PagerDuty.");
     expect(text(nodes.find((n) => n.props.className === "sb-attention")!)).toBe("Datadog Revoked. V19 is not receiving from it or acting in it until it is reconnected below.");
     expect(nodes.some((n) => typeof n.props.onClick === "function")).toBe(false);
+  });
+});
+
+describe("switchboard close-up", () => {
+  const NOW = new Date("2026-12-06T12:00:00Z");
+  it("opens one tool to the second: each recorded moment of the connection and what it does on the path", async () => {
+    const { sbCloseUp } = await import("@/lib/integrations/switchboard");
+    const scene = buildSwitchboard({ connections: [
+      { provider: "github", tone: "ok", state: "Connected", moments: [{ at: "2026-11-02T09:15:04Z", label: "GitHub App installed", tone: "ok" }, { at: "2026-12-06T11:58:41Z", label: "V19 last read it" }, { at: null, label: "Installation removed", tone: "bad" }] },
+      ok("datadog"),
+    ] });
+    const cu = sbCloseUp(scene, "github", NOW, "UTC")!;
+    expect(cu).toMatchObject({ title: "GitHub", kicker: "Source · Connected", tone: "ok" });
+    expect(cu.steps.map((s) => [s.day, s.time, s.label])).toEqual([["Mon 2 Nov", "09:15:04", "GitHub App installed"], ["Sun 6 Dec", "11:58:41", "V19 last read it"]]);
+    expect(cu.facts).toEqual([{ label: "Works at", value: "Source" }, { label: "What it does", value: "Tells V19 things, and V19 acts in it under your approval rules." }, { label: "State now", value: "Connected" }]);
+    const bare = sbCloseUp(scene, "datadog", NOW, "UTC")!;
+    expect(bare.steps).toEqual([]);
+    expect(bare.facts.at(-1)).toEqual({ label: "Recorded moments", value: "None recorded for this connection" });
+    expect(sbCloseUp(scene, "slack", NOW)).toBeNull();
+  });
+  it("stays a still image without a handler and makes each plug a button with one", () => {
+    const scene = buildSwitchboard({ connections: [ok("github"), ok("datadog")] });
+    expect(flat(renderSwitchboard(h, scene)).some((n) => n.props.role === "button")).toBe(false);
+    const picks: Array<string | null> = [];
+    const nodes = flat(renderSwitchboard(h, scene, { selectedId: null, onSelect: (id) => picks.push(id) }));
+    const buttons = nodes.filter((n) => n.props.role === "button");
+    expect(buttons).toHaveLength(scene.plugs.length);
+    (buttons.find((b) => String(b.props["aria-label"]).startsWith("Datadog"))!.props.onClick as () => void)();
+    expect(picks).toEqual(["datadog"]);
   });
 });

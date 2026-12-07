@@ -20,7 +20,7 @@ export async function BlockedReleasesSection({ organizationId, canManage, result
       <h2 id="blocked-releases-heading" className="text-base font-medium">Blocked releases</h2>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Stop a commit from being deployed anywhere, for example when a bug or vulnerability turns up in it after it reached staging. V19 refuses every deployment of a blocked commit: ordinary and automatic deploys, emergency bypasses and rollbacks. The block is recorded in the audit log, and unblocking keeps the record.</p>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
-      {rows === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Blocked releases could not be read.</p> : active.length === 0 ? <p className="cockpit-empty-line mt-3">No releases are blocked.</p> : (
+      {rows === null ? <p role="status" className="cockpit-unread mt-3">Blocked releases could not be read.</p> : active.length === 0 ? <p className="cockpit-empty-line mt-3">No releases are blocked.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {active.map((r) => (
             <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">

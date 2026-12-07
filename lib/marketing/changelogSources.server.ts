@@ -17,6 +17,7 @@ export async function loadMergedPrItems(): Promise<PrChangelogItem[]> {
   const token = process.env.CHANGELOG_GITHUB_TOKEN;
   try {
     const res = await fetch(`https://api.github.com/repos/${SOURCE_REPO}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100`, {
+      signal: AbortSignal.timeout(15_000),
       headers: { Accept: "application/vnd.github+json", "User-Agent": "v19-changelog", "X-GitHub-Api-Version": "2022-11-28", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       next: { revalidate: CHANGELOG_REVALIDATE_SECONDS },
     });

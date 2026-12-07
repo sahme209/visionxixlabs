@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import RegulationPage from "../[regulation]/page";
 import { GET as getSampleCsv } from "../[regulation]/sample-pack.csv/route";
-import { ReadinessCheck, readinessSummary } from "../[regulation]/ReadinessCheck";
+import { ReadinessCheck, readinessCsv, readinessSummary } from "../[regulation]/ReadinessCheck";
 import { READINESS_QUESTIONS, REGULATION_PAGES, regulationControlRows } from "@/lib/marketing/regulationPages";
 import { describeException, samplePack, samplePackCsv } from "@/lib/marketing/samplePack";
 import { REGULATOR_FRAMEWORKS } from "@/lib/compliance/regulatorPack";
@@ -56,6 +56,20 @@ describe("readiness self-check", () => {
     expect(s.gaps.map((g) => g.key)).toEqual(["tested", "reviewed"]);
   });
 
+  it("exports the visitor's own answers as a formula-safe CSV", () => {
+    const controls = controlsFor("sox");
+    const csv = readinessCsv("SOX", controls, { recorded: "yes", tested: "no" });
+    const lines = csv.trim().split("\n");
+    expect(lines[0]).toContain("not an assessment");
+    expect(lines[1]).toBe(`"Framework","Reference","Control","Question","Your answer","What V19 would record"`);
+    expect(lines).toHaveLength(2 + controls.length);
+    expect(csv).toContain(`"Yes, every time"`);
+    expect(csv).toContain(`"No"`);
+    expect(csv).toContain(`"Not answered"`);
+    const risky = readinessCsv("SOX", [{ ...controls[0], name: "=HYPERLINK(1)" }], {});
+    expect(risky).toContain(`"'=HYPERLINK(1)"`);
+  });
+
   it("shows each gap with what V19 records, and starts over", () => {
     const controls = controlsFor("sox");
     render(createElement(ReadinessCheck, { short: "SOX", controls }));
@@ -68,7 +82,25 @@ describe("readiness self-check", () => {
     expect(status).toContain("not done today");
     expect(status).toContain(controls.find((c) => c.key === "tested")!.v19);
     expect(status).toContain("nothing is sent or saved");
+    expect(screen.getByRole("button", { name: "Download your answers (CSV)" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start over" }));
     expect(screen.getByRole("status").textContent).toContain("Answer the questions above");
+  });
+  it("on phones moves to the next unanswered question after each answer", () => {
+    const controls = controlsFor("sox");
+    const { container } = render(createElement(ReadinessCheck, { short: "SOX", controls }));
+    const current = () => [...container.querySelectorAll('.readiness-steps > li')].findIndex((li) => li.getAttribute("data-current") === "true");
+    expect(current()).toBe(0);
+    expect(screen.getByText(`Question 1 of ${controls.length}`)).toBeTruthy();
+    fireEvent.click(screen.getAllByLabelText("Yes, every time")[0]);
+    expect(current()).toBe(1);
+    fireEvent.click(screen.getAllByLabelText("No")[2]);
+    expect(current()).toBe(3); // the next unanswered one after question 3
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(current()).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(current()).toBe(3);
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    expect(current()).toBe(0);
   });
 });

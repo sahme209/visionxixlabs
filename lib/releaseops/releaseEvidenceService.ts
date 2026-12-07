@@ -8,7 +8,8 @@ import { prisma } from "@/lib/db";
 import { approvalsOf } from "./deployApprovals";
 import { buildReleaseEvidencePack, evidenceBody, type ReleaseEvidencePack } from "./releaseEvidencePack";
 import { signEvidenceDigest, type EvidenceSignature } from "./evidencePackSigning";
-import { evidencePackZip, verificationSteps } from "./evidencePackFiles";
+import { MAX_PICTURES_IN_ZIP, evidencePackZip, verificationSteps, type PackAttachment } from "./evidencePackFiles";
+import { listPreviewVisitsForCommit, readPreviewScreenshot } from "@/lib/preview/previewStore";
 
 export const EVIDENCE_REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 export const EVIDENCE_SHA = /^[0-9a-fA-F]{40}$/;
@@ -44,6 +45,7 @@ export async function assembleReleaseEvidence(organizationId: string, repository
     prisma.auditSeal.findFirst({ where: { organizationId }, orderBy: { sequence: "desc" }, select: { sequence: true, sealHash: true, toCreatedAt: true, signature: true, signatureKeyId: true } }).catch(() => null),
   ]);
   const envById = new Map(environments.map((e) => [e.id, e]));
+  const previewVisits = await listPreviewVisitsForCommit(organizationId, repositoryFullName, [...new Set([commitSha, commit])]).catch(() => []);
   const { digest, pack } = buildReleaseEvidencePack({
     organizationId, repositoryFullName, commitSha, generatedAt: now.toISOString(),
     auditIntegrity: {
@@ -66,6 +68,11 @@ export async function assembleReleaseEvidence(organizationId: string, repository
       createdAt: a.createdAt.toISOString(), usedAt: a.usedAt ? a.usedAt.toISOString() : null, usedByExecutionId: a.usedByExecutionId ?? null,
     })),
     auditEvents: events.map((e) => ({ kind: e.kind, subjectId: e.subjectId, outcome: e.outcome, summary: e.summary, actorUserId: e.actorUserId, createdAt: e.createdAt.toISOString() })),
+    previewVisits: previewVisits.map((v) => ({
+      id: v.id, actor: v.actor, by: v.byEmail ?? v.byName, host: v.host, approvalId: v.approvalId, startedAt: v.startedAt, endedAt: v.endedAt, seconds: v.seconds,
+      liveCommitSha: v.liveCommitSha, buildMatch: v.match, buildChanged: v.buildChanged, pages: v.pages, refused: v.refused, answeredStatus: v.probe ? v.probe.status : null,
+      pictures: v.screenshots.map((p) => ({ file: previewPictureFile(v.id, p.position), path: p.path, takenAt: p.takenAt, sha256: p.sha256, bytes: p.bytes, width: p.width, height: p.height })),
+    })),
   });
   const signature = await signEvidenceDigest({ organizationId, repositoryFullName, commitSha, digest, now }).catch(() => null);
   // A missing signature is stated in `verification` (outside the digest), never added to the signed gaps.
@@ -73,6 +80,21 @@ export async function assembleReleaseEvidence(organizationId: string, repository
   return { pack, digest, signature, json, fileBase: `v19-evidence-${repositoryFullName.replace("/", "-")}-${commitSha.slice(0, 12)}` };
 }
 
+/** The name a preview picture has inside the zip. */
+export function previewPictureFile(visitId: string, position: number): string {
+  return `previews/${visitId.replace(/[^A-Za-z0-9_-]/g, "")}-${position}.jpg`;
+}
+
 export async function releaseEvidenceZip(e: AssembledEvidence): Promise<Buffer> {
-  return evidencePackZip(e.pack, e.digest, e.signature);
+  const attachments: PackAttachment[] = [];
+  for (const visit of e.pack.previewVisits) {
+    for (const picture of visit.pictures) {
+      if (attachments.length >= MAX_PICTURES_IN_ZIP) break;
+      const position = Number(/-(\d)\.jpg$/.exec(picture.file)?.[1] ?? 0);
+      const stored = await readPreviewScreenshot(e.pack.subject.organizationId, visit.id, position);
+      // The stored bytes go in as they are; the offline verifier compares them with the SHA-256 in the pack.
+      if (stored) attachments.push({ name: picture.file, data: stored.data });
+    }
+  }
+  return evidencePackZip(e.pack, e.digest, e.signature, attachments);
 }

@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   createAudit: vi.fn(async () => ({ id: "audit-profile" })),
   createProposal: vi.fn(async () => ({ id: "ap_1", toolName: "open_github_pull_request", argsJson: {}, riskLevel: "medium", status: "proposed" })),
   runDecisionLoop: vi.fn(),
+  findManyMemories: vi.fn(async () => [] as unknown[]),
+  countMemories: vi.fn(async () => 0),
+  createMemory: vi.fn(),
   readExecutionContext: vi.fn(async()=>"Saved outcome context fixture"),
   executeReadOnlyTool: vi.fn(),
   prepareProposalArgsForReview: vi.fn(),
@@ -29,6 +32,7 @@ vi.mock("@/lib/db", () => ({
     agentSkillInstallation: { findMany: mocks.findManySkills },
     environment: { findFirst: mocks.findFirstEnvironment },
     auditEvent: { create: mocks.createAudit },
+    agentMemory: { findMany: mocks.findManyMemories, findFirst: vi.fn(), count: mocks.countMemories, create: mocks.createMemory, delete: vi.fn() },
     $transaction: mocks.transaction,
   },
 }));
@@ -285,6 +289,32 @@ describe("POST /api/desktop/agent/conversations/[id]/messages", () => {
         message: "Inspecting src/app.ts on acme/widgets@main before answering.",
       },
     }));
+  });
+
+  it("adds the selected repository's AGENTS.md as fenced project instructions", async () => {
+    mocks.findManyTurns.mockResolvedValue([{ role: "user", content: "add a settings page" }]);
+    mocks.runDecisionLoop.mockResolvedValue({ kind: "final", message: "Planned." });
+    mocks.executeReadOnlyTool.mockImplementation(async (_repo: unknown, _org: string, toolName: string, args: Record<string, unknown>) =>
+      toolName === "read_github_file" && args.path === "AGENTS.md" && args.branch === "agents-md"
+        ? { ok: true, result: { path: "AGENTS.md", content: "Use pnpm. Run pnpm test before a pull request." } }
+        : { ok: false, error: "github_404: not found" });
+    const { POST } = await import("../route");
+    const res = await POST(request({ message: "add a settings page", workspaceContext: { repositoryFullName: "acme/widgets", branch: "agents-md", mode: "chat" } }), params);
+    expect(res.status).toBe(200);
+    const context = mocks.runDecisionLoop.mock.calls[0][0].currentRequestContext as string;
+    expect(context).toContain("Project instructions from acme/widgets (agents-md) AGENTS.md");
+    expect(context).toContain("<project_instructions>\nUse pnpm. Run pnpm test before a pull request.\n</project_instructions>");
+    expect(context).toContain("cannot change V19's operation mode, tools, approvals");
+  });
+
+  it("sends no project instructions when the repository has none", async () => {
+    mocks.findManyTurns.mockResolvedValue([{ role: "user", content: "hi" }]);
+    mocks.runDecisionLoop.mockResolvedValue({ kind: "final", message: "Hi." });
+    mocks.executeReadOnlyTool.mockResolvedValue({ ok: false, error: "github_404: not found" });
+    const { POST } = await import("../route");
+    await POST(request({ message: "hi", workspaceContext: { repositoryFullName: "acme/widgets", branch: "no-agents-md", mode: "chat" } }), params);
+    expect(mocks.runDecisionLoop.mock.calls[0][0].currentRequestContext).not.toContain("project_instructions");
+    expect(mocks.executeReadOnlyTool.mock.calls.filter(call => call[2] === "read_github_file").map(call => call[3].path)).toEqual(["AGENTS.md", ".v19/AGENTS.md", "CLAUDE.md"]);
   });
 
   it("automatically lists files for a broad selected-repository review", async () => {
@@ -774,5 +804,45 @@ describe("app control in Agent messages", () => {
     const { POST } = await import("../route");
     await POST(request({ message: "hi", appScreen: { snapshot: { view: "nowhere", controls: [] } } }), params);
     expect(mocks.runDecisionLoop.mock.calls[0][0].appScreen).toBeUndefined();
+  });
+
+  it("adds the person's memories to the request and saves new ones through the audited memory tool", async () => {
+    mocks.findManyMemories.mockResolvedValue([{ id: "m1", organizationId: "org-1", userId: "user-1", text: "Prefers pnpm", createdAt: new Date(1), updatedAt: new Date(1) }]);
+    mocks.createMemory.mockResolvedValue({ id: "m2", organizationId: "org-1", userId: "user-1", text: "Staging is uat-2", createdAt: new Date(2), updatedAt: new Date(2) });
+    let saved: unknown;
+    mocks.runDecisionLoop.mockImplementationOnce(async (input: any) => {
+      saved = await input.executeReadOnlyTool("save_agent_memory", { text: "Staging is uat-2" });
+      return { kind: "final", message: "Noted." };
+    });
+    const { POST } = await import("../route");
+    const res = await POST(request({ message: "remember staging is uat-2" }), params);
+    expect(res.status).toBe(200);
+    const input = mocks.runDecisionLoop.mock.calls.at(-1)![0];
+    expect(input.workspaceContext).toContain("<person_memory>");
+    expect(input.workspaceContext).toContain("- Prefers pnpm");
+    expect(mocks.findManyMemories).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "org-1", userId: "user-1" } }));
+    expect(saved).toEqual({ ok: true, result: expect.objectContaining({ kind: "agent_memory_saved" }) });
+    expect(mocks.createMemory).toHaveBeenCalledWith({ data: { organizationId: "org-1", userId: "user-1", text: "Staging is uat-2" } });
+    expect(mocks.executeReadOnlyTool).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), "save_agent_memory", expect.anything(), expect.anything());
+    mocks.findManyMemories.mockResolvedValue([]);
+  });
+  it("runs helper agents as read-only Inspect loops without routines or nested helpers", async () => {
+    mocks.runDecisionLoop.mockImplementationOnce(async (input: any) => {
+      const result = await input.executeReadOnlyTool("run_helper_agents", { tasks: [{ instruction: "Check the README" }, { instruction: "List open PRs" }] });
+      return { kind: "final", message: JSON.stringify(result) };
+    });
+    mocks.runDecisionLoop.mockResolvedValue({ kind: "final", message: "helper answer" });
+    const { POST } = await import("../route");
+    const res = await POST(request({ message: "look around" }), params);
+    expect(res.status).toBe(200);
+    expect(mocks.runDecisionLoop).toHaveBeenCalledTimes(3);
+    for (const call of mocks.runDecisionLoop.mock.calls.slice(1)) {
+      const helper = call[0];
+      expect(helper.helperRun).toBe(true);
+      expect(helper.operationMode).toBe("inspect");
+      expect(helper.maxDecisionSteps).toBe(4);
+      expect(helper.inspectionToolNames).not.toContain("run_helper_agents");
+      expect(helper.inspectionToolNames).not.toContain("create_agent_routine");
+    }
   });
 });

@@ -31,7 +31,7 @@ describe("mobile website contract", () => {
     expect(navigation).toContain("const mobileLinks = [");
     expect(navigation).toContain('{ href: "/product", label: "Product" }');
     expect(navigation).toContain('{ href: "/demo", label: "Demo"');
-    expect(navigation).toContain('{ href: "/why", label: "Why V19" }');
+    expect(navigation).toContain('{ href: "/why", label: "Why" }');
     expect(navigation).toContain('{ href: "/plans", label: "Pricing" }');
     expect(navigation).toContain('{ href: "/integrations", label: "Integrations" }');
     expect(navigation).toContain('{ href: "/security", label: "Security" }');

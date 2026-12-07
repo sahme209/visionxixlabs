@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runDueRoutines, type RoutineRunnerDeps } from "../routineRunner";
+import { ROUTINE_CLAIM_BUDGET_MS, runDueRoutines, type RoutineRunnerDeps } from "../routineRunner";
 import type { AgentRoutineRow } from "../routineStore";
 
 function row(over: Partial<AgentRoutineRow> = {}): AgentRoutineRow {
@@ -72,5 +72,16 @@ describe("routine runner", () => {
       saveProposal: vi.fn(async () => ({ ok: false as const, error: "target_unverified" })),
     });
     expect(await runDueRoutines(d)).toMatchObject({ failed: 1, proposals: 0 });
+  });
+
+  it("stops claiming routines once the run's time budget is spent, leaving the rest for the next tick", async () => {
+    const start = new Date("2026-12-05T10:01:00Z").getTime();
+    let t = start;
+    const d = deps([row({ id: "a" }), row({ id: "b" }), row({ id: "c" })], {
+      now: () => new Date(t),
+      runAgent: vi.fn(async () => { t += ROUTINE_CLAIM_BUDGET_MS + 1; return { kind: "final" as const, message: "OK" }; }),
+    });
+    expect(await runDueRoutines(d)).toMatchObject({ claimed: 1, ok: 1 });
+    expect(d.claim).toHaveBeenCalledTimes(1);
   });
 });

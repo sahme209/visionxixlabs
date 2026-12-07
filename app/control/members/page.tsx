@@ -29,7 +29,10 @@ import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { CustomRolesPanel } from "@/components/cockpit/CustomRolesPanel";
 import { RoleTemplatesPanel } from "@/components/cockpit/RoleTemplatesPanel";
 import { findRoleTemplate, templateForRole } from "@/lib/members/roleTemplates";
+import { activityLabel, INACTIVE_AFTER_DAYS, latestActivity, memberActivity, type MemberActivity } from "@/lib/iam/memberActivity";
 import { capabilitiesForRole, DESKTOP_CAPABILITIES, type DesktopCapability } from "@/lib/desktop/desktopAuthorization";
+import { MAX_EMAIL_DOMAINS, membersOutside } from "@/lib/iam/emailDomainPolicy";
+import { readEmailDomains } from "@/lib/iam/emailDomainPolicyServer";
 
 const CAPABILITY_LABEL: Record<DesktopCapability, string> = {
   "workspace:read": "See the workspace",
@@ -49,6 +52,15 @@ function isAdminRole(r: string | null | undefined): boolean {
   return r === "owner" || r === "admin";
 }
 
+const SIGN_OUT_ERRORS: Record<string, string> = {
+  owner_required_for_owner: "Only an owner can sign another owner out. Nothing was changed.",
+  owner_required_for_everyone: "Only an owner can sign everyone out. Nothing was changed.",
+  cannot_sign_out_yourself: "To end your own sessions, use Sign out. Nothing was changed.",
+  member_not_found: "That person isn't a member of this workspace any more. Nothing was changed.",
+  invalid_member: "That member couldn't be read. Nothing was changed.",
+  sign_out_unavailable: "Signing out couldn't be confirmed. It may have partly completed; try again to make sure.",
+};
+
 interface MemberRow {
   id: string;
   userId: string;
@@ -58,6 +70,7 @@ interface MemberRow {
   acceptedAt: Date | null;
   invitedBy: string | null;
   providerScopes: string[];
+  activity: MemberActivity;
 }
 
 const INVITE_ERRORS: Record<string, string> = {
@@ -67,6 +80,15 @@ const INVITE_ERRORS: Record<string, string> = {
   already_member: "That person is already a member of this workspace. Change their role in the list below instead.",
   invite_self: "You're already a member of this workspace, so you can't invite yourself.",
   secret_misconfigured: "Invitations aren't available on this service right now. Contact support.",
+  email_domain_not_allowed: "That address isn't on this workspace's allowed email domains, so no invitation was created. Check the spelling, or ask an owner to add the domain under Allowed email domains.",
+  email_domain_policy_unavailable: "The allowed email domains couldn't be checked, so no invitation was created. Try again in a minute.",
+};
+
+const DOMAIN_ERRORS: Record<string, string> = {
+  owner_required: "Only an owner can change the allowed email domains. Nothing was changed.",
+  too_many_domains: `List at most ${MAX_EMAIL_DOMAINS} domains. Nothing was changed.`,
+  own_domain_missing: "Your own email domain must stay on the list, so your invitations keep working. Nothing was changed.",
+  invalid_payload: "The list couldn't be read. Nothing was changed.",
 };
 
 export default async function TeamPage({
@@ -97,6 +119,7 @@ export default async function TeamPage({
   const noticeRaw = typeof sp.notice === "string" ? sp.notice : "";
   const inviteTemplate = findRoleTemplate(typeof sp.template === "string" ? sp.template : null);
   const errorRaw = typeof sp.error === "string" ? sp.error : "";
+  const entryRaw = typeof sp.entry === "string" ? sp.entry.slice(0, 80) : "";
   // Show an invite link only if it is one this site issued: our own origin and an
   // /accept-invite/ path. Anything else in the address bar could be a planted phishing link.
   const flashed = parseInviteFlash(await Promise.resolve().then(() => cookies()).then((c) => c.get(INVITE_FLASH_COOKIE)?.value).catch(() => undefined));
@@ -143,6 +166,9 @@ export default async function TeamPage({
         })
       : [];
     const emailByUserId = new Map(users.map((u) => [u.id, u.email]));
+    // Last use: browser visits plus paired desktop check-ins in this workspace.
+    const desktopSeen = new Map((userIds.length ? await Promise.resolve().then(() => prisma.desktopSessionRecord.groupBy({ by: ["userId"], where: { organizationId: String(ctx.organizationId), userId: { in: userIds } }, _max: { lastSeenAt: true } })).catch(() => []) : []).map((d) => [d.userId, d._max.lastSeenAt] as const));
+    const now = new Date();
     members = rows.map((r) => ({
       id: r.id,
       userId: String(r.userId),
@@ -152,6 +178,7 @@ export default async function TeamPage({
       acceptedAt: r.acceptedAt,
       invitedBy: r.invitedBy,
       providerScopes: r.providerScopes,
+      activity: memberActivity({ lastActiveAt: latestActivity(r.lastActiveAt, desktopSeen.get(r.userId)), acceptedAt: r.acceptedAt }, now),
     }));
   } catch {
     membersUnavailable = true;
@@ -165,6 +192,9 @@ export default async function TeamPage({
     members.filter((m) => m.acceptedAt).map((m) => m.email), new Date(),
     new Map((await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: { in: ["member.removed", "invite.revoked"] }, createdAt: { gte: new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000) } }, orderBy: { createdAt: "asc" }, take: 200, select: { subjectId: true, createdAt: true } })).catch(() => [])).map((e) => [e.subjectId, e.createdAt] as const)),
   ) : [];
+  // Allowed email domains for invitations: admins see the list, owners change it. null = couldn't read.
+  const emailDomains = canManage ? await readEmailDomains(String(ctx.organizationId)).catch(() => null) : null;
+  const outsideDomains = emailDomains ? membersOutside(members.filter((m) => m.acceptedAt), emailDomains) : [];
   // Ask Axiom access requests (last 30 days). Requests are notifications; admins change roles below.
   const accessRequests = canManage ? await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "access.requested", createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, summary: true, detailJson: true, createdAt: true, correlationId: true } })).catch(() => []) : [];
 
@@ -197,6 +227,11 @@ export default async function TeamPage({
           )}
         </section>
       )}
+      {noticeRaw === "email_domains_saved" && (
+        <section role="status" aria-live="polite" className="mb-6 rounded-md border border-emerald-500/30 bg-emerald-500/6 p-4">
+          <p className="text-[13px] text-emerald-200 ">Allowed email domains saved. New invitations and invitation links already sent now follow the list. Owners and admins got a security alert.</p>
+        </section>
+      )}
       {noticeRaw === "role_updated" && (
         <section role="status" aria-live="polite" className="mb-6 rounded-md border border-emerald-500/30 bg-emerald-500/6 p-4">
           <p className="text-[13px] text-emerald-200 ">Role updated.</p>
@@ -212,9 +247,16 @@ export default async function TeamPage({
           <p className="text-[13px] text-zinc-300 ">Member removed from workspace.</p>
         </section>
       )}
+      {(noticeRaw === "signed_out" || noticeRaw === "signed_out_all") && (
+        <section role="status" aria-live="polite" className="mb-6 rounded-md border border-zinc-500/30 bg-zinc-500/6 p-4">
+          <p className="text-[13px] text-zinc-300 ">{noticeRaw === "signed_out_all"
+            ? "Everyone else is signed out of this workspace. Their browsers ask them to sign in again on the next click, and their paired desktop apps were disconnected. Owners and admins got a security alert."
+            : "Signed out everywhere. Their browsers ask them to sign in again on the next click, and their paired desktop apps were disconnected. Owners and admins got a security alert."}</p>
+        </section>
+      )}
       {errorRaw === "invite_pending" && (
         <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-white/10 bg-white/4 p-4">
-          <p className="text-[13px] text-amber-100">{pendingRefusal ? <>An invitation to <span className="break-all font-medium">{pendingRefusal.email}</span> is already pending. No second link was created.</> : "An invitation to that email is already pending. No second link was created."} Resend to issue a fresh link, or cancel the pending invite.</p>
+          <p className="text-[13px] text-zinc-100">{pendingRefusal ? <>An invitation to <span className="break-all font-medium">{pendingRefusal.email}</span> is already pending. No second link was created.</> : "An invitation to that email is already pending. No second link was created."} Resend to issue a fresh link, or cancel the pending invite.</p>
           {pendingRefusal && (
             <div className="mt-3 flex flex-wrap gap-2">
               <form action="/api/team/invite" method="POST"><input type="hidden" name="email" value={pendingRefusal.email} /><input type="hidden" name="role" value={pendingRefusal.role} /><input type="hidden" name="resend" value="1" /><button type="submit" className="cockpit-btn">Resend invite</button></form>
@@ -225,9 +267,22 @@ export default async function TeamPage({
       )}
       {errorRaw && errorRaw !== "invite_pending" && (
         <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-rose-500/30 bg-rose-500/6 p-4">
-          <p className="text-[13px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : INVITE_ERRORS[errorRaw] ?? "The invitation couldn't be created. Try again; if it keeps happening, contact support."}</p>
+          <p className="text-[13px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : SIGN_OUT_ERRORS[errorRaw] ? SIGN_OUT_ERRORS[errorRaw] : DOMAIN_ERRORS[errorRaw] ? DOMAIN_ERRORS[errorRaw] : errorRaw === "domain_invalid" ? `${entryRaw ? `“${entryRaw}”` : "One entry"} isn't a domain like example.com. Nothing was changed.` : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : INVITE_ERRORS[errorRaw] ?? "The invitation couldn't be created. Try again; if it keeps happening, contact support."}</p>
         </section>
       )}
+
+      {canManage && (() => {
+        const inactive = members.filter((m) => !m.isSelf && m.activity.state === "inactive");
+        if (!inactive.length) return null;
+        return (
+          <section id="inactive-members" aria-labelledby="inactive-members-heading" className="mb-6 rounded-lg border border-white/10 bg-white/3 p-4">
+            <h2 id="inactive-members-heading" className="text-[13px] font-medium text-zinc-100">{inactive.length === 1 ? "1 member hasn't used this workspace" : `${inactive.length} members haven't used this workspace`} in {INACTIVE_AFTER_DAYS}+ days</h2>
+            <p className="mt-1 max-w-2xl text-xs text-zinc-400">Accounts nobody uses are a common audit finding and an easy way in for an attacker. Remove the ones that are no longer needed below, or start an access review, which recommends removing them.</p>
+            <p className="mt-2 break-all text-xs text-zinc-300">{inactive.slice(0, 10).map((m) => m.email).join(", ")}{inactive.length > 10 ? ` and ${inactive.length - 10} more` : ""}</p>
+            <a href="/control/access?tab=reviews" className="mt-3 inline-flex h-8 items-center rounded-lg border border-white/10 px-3 text-xs text-zinc-200 hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">Start an access review</a>
+          </section>
+        );
+      })()}
 
       <SectionTabs label="Members sections" keepMounted items={[{ id: "people", label: "People", count: canManage ? invites.length : 0, content: <>
       {canManage && (() => {
@@ -255,7 +310,7 @@ export default async function TeamPage({
                 <span className="break-all text-zinc-200">{invite.email} <span className="text-xs capitalize text-zinc-500">· {invite.role.replaceAll("_", " ")}</span></span>
                 <span className="flex flex-wrap items-center gap-3 text-xs text-zinc-500">
                   <span title={`Sent ${invite.sentAt.toISOString().slice(0, 16).replace("T", " ")} UTC. Link expires ${invite.expiresAt.toISOString().slice(0, 16).replace("T", " ")} UTC.`}>
-                    {sent.charAt(0).toUpperCase() + sent.slice(1)} · <span className={expiry.soon ? "text-amber-200" : undefined}>link {expiry.text}</span>
+                    {sent.charAt(0).toUpperCase() + sent.slice(1)} · <span className={expiry.soon ? "font-medium text-zinc-200" : undefined}>link {expiry.text}</span>
                   </span>
                   <form action="/api/team/invite" method="POST"><input type="hidden" name="email" value={invite.email} /><input type="hidden" name="role" value={invite.role} /><input type="hidden" name="resend" value="1" /><button type="submit" aria-label={`Resend invitation to ${invite.email}`} className="text-zinc-200 underline underline-offset-2">Resend</button></form>
                   <details className="relative">
@@ -305,6 +360,12 @@ export default async function TeamPage({
                         <>
                           <span className="text-zinc-700 mx-1.5">·</span>
                           <span>joined {m.acceptedAt.toISOString().slice(0, 10)}</span>
+                          {canManage && (
+                            <>
+                              <span className="text-zinc-700 mx-1.5">·</span>
+                              <span className={m.activity.state === "inactive" ? "text-zinc-200 font-medium" : undefined}>{activityLabel(m.activity)}</span>
+                            </>
+                          )}
                         </>
                       ) : (
                         <>
@@ -354,12 +415,37 @@ export default async function TeamPage({
                       </details>
                     </div>
                   )}
+                  {canManage && !m.isSelf && m.acceptedAt && (m.role !== "owner" || currentRole === "owner") && (
+                    <details className="relative w-full sm:w-auto">
+                      <summary className="flex h-8 cursor-pointer list-none items-center rounded-lg border border-white/10 px-3 text-xs text-zinc-300 hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">Sign out everywhere</summary>
+                      <form action="/api/control/members/sign-out" method="POST" className="mt-2 rounded-lg border border-white/10 bg-white/4 p-3">
+                        <input type="hidden" name="userId" value={m.userId} />
+                        <p className="mb-2 max-w-60 break-all text-xs text-zinc-300">Sign {m.email} out of this workspace on every browser and paired desktop app? They stay a member and can sign in again. Use this for a lost laptop or a suspected stolen session.</p>
+                        <button type="submit" className="cockpit-btn">Sign them out</button>
+                      </form>
+                    </details>
+                  )}
                 </div>
               </li>
             ))
           )}
         </ul>
       </section>
+
+      {currentRole === "owner" && members.length > 1 && (
+        <section id="sign-everyone-out" aria-labelledby="sign-everyone-out-heading" className="mb-8 rounded-lg border border-white/10 bg-white/3 p-4">
+          <h2 id="sign-everyone-out-heading" className="text-[13px] font-medium text-zinc-100">Sign everyone else out</h2>
+          <p className="mt-1 max-w-2xl text-xs text-zinc-400">For a suspected breach: ends every other person&apos;s sessions in this workspace on every browser and paired desktop app. You stay signed in. Nobody loses their membership, and everyone can sign in again (with your company sign-in, if it&apos;s required). Owners only; recorded in the audit log and sent to owners and admins as a high security alert.</p>
+          <details className="mt-3">
+            <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-lg border border-white/10 px-3 text-xs text-zinc-200 hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">Sign everyone else out…</summary>
+            <form action="/api/control/members/sign-out" method="POST" className="mt-2 rounded-lg border border-white/10 bg-white/4 p-3">
+              <input type="hidden" name="everyone" value="1" />
+              <p className="mb-2 text-xs text-zinc-300">Everyone except you is signed out right away. Continue?</p>
+              <button type="submit" className="cockpit-btn">Sign everyone else out</button>
+            </form>
+          </details>
+        </section>
+      )}
 
       {/* Invite */}
       {canManage && (
@@ -373,6 +459,32 @@ export default async function TeamPage({
               <TeamInviteButton />
             </div>
           </form>
+        </section>
+      )}
+
+      {canManage && (
+        <section id="email-domains" aria-labelledby="email-domains-heading" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-4">
+          <h2 id="email-domains-heading" className="text-sm font-medium text-zinc-100">Allowed email domains</h2>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-500">Limit invitations to your company email, so a mistyped or personal address never gets a link. A domain also covers its subdomains (example.com allows eu.example.com). Leave it empty to allow any address. Links already sent stop working for addresses the list excludes. People who join through your company sign-in or SCIM follow your identity provider instead. Changes are audited and sent to owners and admins as a security alert.</p>
+          {emailDomains === null ? (
+            <p role="alert" className="mt-3 text-xs text-zinc-300">The list couldn&apos;t be read right now, so new invitations are paused until it can be. Refresh to retry.</p>
+          ) : (
+            <>
+              <p className="mt-3 text-xs text-zinc-300">{emailDomains.length ? <>Invitations go only to <span className="break-all font-medium text-zinc-100">{emailDomains.join(", ")}</span>.</> : "Any email address can be invited."}</p>
+              {outsideDomains.length > 0 && (
+                <p className="mt-2 break-all text-xs text-zinc-400">{outsideDomains.length === 1 ? "1 current member is" : `${outsideDomains.length} current members are`} outside this list and keep their access: {outsideDomains.slice(0, 10).map((m) => m.email).join(", ")}{outsideDomains.length > 10 ? ` and ${outsideDomains.length - 10} more` : ""}. Remove anyone who shouldn&apos;t be here above.</p>
+              )}
+              {currentRole === "owner" ? (
+                <form action="/api/control/members/email-domains" method="POST" className="mt-3 space-y-2">
+                  <label htmlFor="email-domains-input" className="block text-xs text-zinc-400">Domains, separated by commas or new lines (at most {MAX_EMAIL_DOMAINS})</label>
+                  <textarea id="email-domains-input" name="domains" rows={2} maxLength={2000} defaultValue={emailDomains.join(", ")} placeholder="example.com, example.co.uk" className="w-full max-w-xl rounded-lg border border-white/10 bg-[#171717] px-3 py-2 text-xs text-zinc-200 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400" />
+                  <button type="submit" className="cockpit-btn">Save domains</button>
+                </form>
+              ) : (
+                <p className="mt-2 text-xs text-zinc-500">Only an owner can change this list.</p>
+              )}
+            </>
+          )}
         </section>
       )}
 

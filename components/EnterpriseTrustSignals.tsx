@@ -60,8 +60,8 @@ export function EnterpriseTrustSignals() {
         <AnimateOnScroll>
           <div className="text-center mb-14">
             <p className="mono-label inline-flex items-center gap-3 mb-5">
-              <span className="text-brand-coral/90 tabular-nums">EG</span>
-              <span className="h-px w-6 bg-linear-to-r from-brand-coral/60 to-transparent" />
+              <span className="text-zinc-200 tabular-nums">EG</span>
+              <span className="h-px w-6 bg-linear-to-r from-white/30 to-transparent" />
               Enterprise governance
             </p>
             <h2
@@ -71,7 +71,7 @@ export function EnterpriseTrustSignals() {
               Powerful automation.<br className="hidden sm:block" />
               <span className="relative inline-block">
                 Explicit human authority.
-                <span aria-hidden className="absolute left-0 -bottom-0.5 h-[2px] w-full rounded-full bg-linear-to-r from-brand-coral via-amber-400/70 to-transparent" />
+                <span aria-hidden className="absolute left-0 -bottom-0.5 h-[2px] w-full rounded-full bg-linear-to-r from-white/60 via-amber-400/70 to-transparent" />
               </span>
             </h2>
             <p className="text-zinc-400 max-w-lg mx-auto leading-relaxed">
@@ -83,9 +83,9 @@ export function EnterpriseTrustSignals() {
         <div className="grid gap-5 md:grid-cols-3">
           {GOVERNANCE.map((block, idx) => (
             <AnimateOnScroll key={block.title} delay={idx * 100}>
-              <div className="surface-glass rounded-xl p-6 hover:border-brand-coral/20 hover:-translate-y-0.5 transition-all duration-300">
+              <div className="surface-glass rounded-xl p-6 hover:border-white/10 hover:-translate-y-0.5 transition-all duration-300">
                 <div className="flex items-center gap-2.5 mb-4">
-                  <div className="p-1.5 rounded-lg bg-brand-coral/8 border border-brand-coral/15">
+                  <div className="p-1.5 rounded-lg bg-white/4 border border-white/8">
                     {block.icon}
                   </div>
                   <h3 className="text-sm font-semibold tracking-tight">
@@ -95,7 +95,7 @@ export function EnterpriseTrustSignals() {
                 <ul className="space-y-2.5 text-sm text-zinc-400">
                   {block.items.map((item) => (
                     <li key={item} className="flex items-start gap-2.5">
-                      <span className="w-1 h-1 rounded-full bg-brand-coral/70 mt-2 shrink-0" />
+                      <span className="w-1 h-1 rounded-full bg-white/35 mt-2 shrink-0" />
                       <span className="leading-relaxed">{item}</span>
                     </li>
                   ))}

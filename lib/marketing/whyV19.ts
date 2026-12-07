@@ -27,7 +27,7 @@ export interface WhyGroup {
 export const WHY_CLAIM = "Your tools can show the changes they approved. V19 shows the changes nobody approved.";
 
 export const WHY_LEAD =
-  "Auditors and regulators don't ask whether the changes in your pipeline were approved. They ask whether every change to production was, and whether you can prove the list is complete. Each tool you own sees only its own path. V19 joins the approval, the deploy and your cloud's own audit log, and counts every production change no approval explains.";
+  "Auditors and regulators don't ask whether the changes in your pipeline were approved. They ask whether every change to production was, and whether you can prove the list is complete. Each tool you own sees only its own path. V19 takes their place for releases: one system that holds the approval, the deploy and your cloud's own audit log, and counts every production change no approval explains.";
 
 export const WHY_STANDING_LABEL: Record<WhyStanding, string> = {
   holds: "V19 does this today",
@@ -46,6 +46,13 @@ export const WHY_GROUPS: readonly WhyGroup[] = [
         a: "To prove that every production change was approved, including the ones that never went through your pipeline. Today you can prove it only for what passed through each tool. V19's regulator pack lists, for a period, every production change it recorded, every change your cloud logged that no approval explains, and who followed each one up.",
         standing: "holds",
         proof: { label: "What your auditor gets", href: "/change-safety#cs-audit" },
+      },
+      {
+        id: "why-replace",
+        q: "Does V19 replace the tools we have, or sit beside them?",
+        a: "It replaces the release process and the tools that ran it. V19 does the work of a deploy tool such as Harness or Octopus Deploy, of a change-ticket queue, of the approval settings in your CI and of the evidence you collect by hand, and keeps all four as one record. It does not replace your code host, your cloud accounts or the runners your jobs execute on, and Jira, ServiceNow and your monitoring can stay connected while you move.",
+        standing: "holds",
+        proof: { label: "Move your pipelines", href: "/switch" },
       },
       {
         id: "why-every-change",
@@ -77,9 +84,9 @@ export const WHY_GROUPS: readonly WhyGroup[] = [
       {
         id: "why-not-harness-octopus",
         q: "Why not Harness or Octopus?",
-        a: "Both are strong release tools, and each governs what runs through it. Neither reports on changes that went around it, because their model is that everything runs through them. V19 is the referee beside every path. Today V19 gates deploys that run in GitHub Actions; Harness and Octopus deploys can be reported to V19's change API but aren't gated by it.",
+        a: "Both are strong release tools, and each governs what runs through it. Neither reports on changes that went around it, because their model is that everything runs through them. V19 is the referee beside every path. Deploys in GitHub Actions, GitLab, Azure DevOps, Harness and Octopus Deploy can all wait for a V19 decision before they start, under the same approvers, freezes and separation-of-duties rules. The Harness and Octopus connections follow the vendors' published APIs and are tested, but haven't yet run against a live customer account.",
         standing: "partly",
-        proof: { label: "Compare honestly", href: "/compare/harness" },
+        proof: { label: "Deployments in other CI/CD tools", href: "/docs/agent-gateway#other-ci-cd" },
       },
       {
         id: "why-not-build",
@@ -103,16 +110,16 @@ export const WHY_GROUPS: readonly WhyGroup[] = [
       {
         id: "why-go-away",
         q: "What happens if V19 goes away?",
-        a: "Your deploy workflows are plain files in your repositories and run without V19 once the V19 protection rule is removed. Owners can export the workspace's records as JSON, and scheduled evidence packs are already delivered to your own storage bucket. A single-server self-hosted version exists. There is no source-code escrow yet.",
+        a: "Your deploy workflows are plain files in your repositories and run without V19 once the V19 protection rule is removed. An owner can download every record as one ZIP, any day, with no row limit and a checksum per file, and scheduled evidence packs already land in your own storage bucket. A single-server self-hosted version exists. Source-code escrow is offered for annual commitments, but no escrow agent is signed yet.",
         standing: "partly",
-        proof: { label: "Data handling and retention", href: "/trust" },
+        proof: { label: "If you leave V19", href: "/trust/leaving" },
       },
       {
         id: "why-down",
         q: "What if V19 is down during a release?",
-        a: "Today, a deploy to a GitHub environment protected by V19 waits until V19 answers; GitHub fails the job after 30 days. A repository admin can remove the protection rule to release without V19, and that release then has no V19 record. V19 makes no uptime commitment; its live status and history are public.",
-        standing: "not_yet",
-        proof: { label: "Status", href: "/status" },
+        a: "By default it fails closed: the release stops or waits and changes nothing. An owner can set a signed fallback rule for chosen repositories and environments, so after 5 to 240 minutes with no answer from V19 the release goes ahead and is recorded as an emergency change for review. That rule works for jobs that ask V19 through its gate step; a GitHub environment using the V19 App as its protection rule still waits up to 30 days, as GitHub allows, unless an admin uses GitHub's own bypass. V19 flags any removed protection rule the next morning. V19 makes no uptime commitment; its live status and history are public.",
+        standing: "partly",
+        proof: { label: "Ship safely when V19 is down", href: "/docs/break-glass" },
       },
     ],
   },
@@ -154,6 +161,13 @@ export const WHY_GROUPS: readonly WhyGroup[] = [
     id: "audit",
     title: "For your auditor",
     questions: [
+      {
+        id: "why-independent",
+        q: "Can the person who wrote a change approve it?",
+        a: "Not when you turn on the rule. Nobody approves their own request, and a deploy rule can also refuse anyone who wrote, committed or opened the change, or anyone at all when an AI coding agent worked on it. V19 reads every commit since the environment's last deploy and blocks the deploy if it can't read them all. This covers GitHub repositories and V19 Code. People are matched by email, so pair the rule with signed commits.",
+        standing: "holds",
+        proof: { label: "Approval rules", href: "/docs/governance-approvals#rules" },
+      },
       {
         id: "why-complete",
         q: "How do we know the change list is complete?",

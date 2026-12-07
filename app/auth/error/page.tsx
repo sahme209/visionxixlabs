@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export default async function AuthErrorPage() {
   const origin = canonicalAuthOrigin(process.env.NEXTAUTH_URL);
   if (!origin) return <main className="axiom-canvas flex min-h-screen flex-col items-center justify-center gap-6 px-6 text-center text-zinc-100">
-    <Link href="/" aria-label="vxix home"><Image src="/brand/vxix-wordmark.svg" alt="vxix" width={160} height={40} /></Link>
+    <Link href="/" aria-label="V19 home"><Image src="/brand/v19-mark.svg" alt="V19" width={50} height={40} /></Link>
     <h1 className="text-3xl font-normal tracking-tight">Sign-in is temporarily unavailable.</h1>
     <p className="max-w-sm text-sm leading-6 text-zinc-400">Try again later, or contact support if it continues.</p>
     <Link href="/contact" className="inline-flex min-h-11 items-center rounded-lg border border-white/20 px-4 text-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-200">Contact support</Link>

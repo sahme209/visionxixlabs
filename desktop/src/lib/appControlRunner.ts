@@ -113,11 +113,24 @@ export interface AppRunHooks {
   /** Pause between the cursor arriving and the action, so the person can follow. Default 450ms. */
   pace?: number;
   root?: ParentNode;
+  /**
+   * Opens the workspace's preview window on a registered address and reports what it saw.
+   * Absent where there is no preview window (the web preview of the app).
+   */
+  preview?: (step: Extract<AppControlStep, { action: "preview" }>, shouldStop: () => boolean) => Promise<{ ok: true; detail: string } | { ok: false; reason: string }>;
 }
 
 /** Runs one step; returns null on success or a plain-English reason it could not. */
-export async function runAppStep(step: AppControlStep, index: number, hooks: AppRunHooks): Promise<string | null> {
+export async function runAppStep(step: AppControlStep, index: number, hooks: AppRunHooks, notes?: string[]): Promise<string | null> {
   const pace = hooks.pace ?? 450;
+  if (step.action === "preview") {
+    hooks.onStep?.(index, step, null);
+    if (!hooks.preview) return "the preview window is only in the V19 desktop app";
+    const result = await hooks.preview(step, hooks.shouldStop);
+    if (!result.ok) return result.reason;
+    notes?.push(result.detail);
+    return null;
+  }
   if (step.action === "open_view") {
     hooks.onStep?.(index, step, null);
     await sleep(pace);
@@ -163,18 +176,20 @@ export async function runAppStep(step: AppControlStep, index: number, hooks: App
 /** Runs a whole plan, stopping at the first failure or when the person presses Stop. */
 export async function runAppPlan(plan: AppControlPlan, hooks: AppRunHooks): Promise<AppRunReport> {
   const total = plan.steps.length;
+  // What preview steps saw, so the Agent reads the result of its own check as the last app run.
+  const notes: string[] = [];
   for (let index = 0; index < total; index++) {
     if (hooks.shouldStop()) return { outcome: "stopped", done: index, total, detail: "Stopped by the person" };
     let problem: string | null;
     try {
-      problem = await runAppStep(plan.steps[index], index, hooks);
+      problem = await runAppStep(plan.steps[index], index, hooks, notes);
     } catch {
       problem = "the step could not be carried out";
     }
     if (hooks.shouldStop()) return { outcome: "stopped", done: problem ? index : index + 1, total, detail: "Stopped by the person" };
     if (problem) return { outcome: "failed", done: index, total, detail: `Step ${index + 1}: ${problem}` };
   }
-  return { outcome: "completed", done: total, total };
+  return { outcome: "completed", done: total, total, ...(notes.length ? { detail: notes.join(" ").slice(0, 300) } : {}) };
 }
 
 /** Plain-English line for one step, shown in the overlay and the confirm card. */
@@ -182,6 +197,7 @@ export function describeAppStep(step: AppControlStep, labels?: ReadonlyMap<strin
   if (step.note) return step.note;
   if (step.action === "open_view") return `Open ${APP_CONTROL_VIEWS[step.view]}`;
   if (step.action === "wait") return "Wait for the screen";
+  if (step.action === "preview") return `Open ${step.host}${step.path === "/" ? "" : step.path} in the preview window${step.expect ? ` and look for “${step.expect}”` : ""}`;
   const name = labels?.get(step.target) || step.target;
   if (step.action === "click") return `Click “${name}”`;
   if (step.action === "type") return `Type “${step.text.length > 40 ? `${step.text.slice(0, 39)}…` : step.text}” into “${name}”`;

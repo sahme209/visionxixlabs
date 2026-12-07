@@ -454,6 +454,45 @@ export async function advancePipelineRun(runId: string): Promise<void> {
 }
 
 
+/**
+ * A stage still "running" this long after it started was cut off when its
+ * request ended (function limit, crash, deploy). Stages run inside the request
+ * that advances the run, so nothing will ever finish it.
+ */
+export const ABANDONED_STAGE_MS = 15 * 60 * 1000;
+
+/**
+ * Fail stages abandoned mid-run so their runs end as "failed" instead of
+ * showing "running" forever. The stage is never re-run: an executor may have
+ * done part of its work, so running it again could repeat a side effect.
+ * AI coding runs are left out; they have their own claims and reservations.
+ */
+export async function failAbandonedPipelineStages(now: Date = new Date(), limit = 50): Promise<{ failed: number }> {
+  const cutoff = new Date(now.getTime() - ABANDONED_STAGE_MS);
+  const stuck = await prisma.pipelineStageRun.findMany({
+    where: { status: "running", startedAt: { lt: cutoff }, run: { pipelineId: { not: "ai_coding" } } },
+    select: { id: true, stageId: true, stageKind: true, ordering: true, run: { select: { id: true, organizationId: true, pipelineId: true, correlationId: true, triggeredBy: true } } },
+    orderBy: { startedAt: "asc" },
+    take: limit,
+  });
+  let failed = 0;
+  for (const stage of stuck) {
+    const { count } = await prisma.pipelineStageRun.updateMany({
+      where: { id: stage.id, status: "running", startedAt: { lt: cutoff } },
+      data: {
+        status: "failed",
+        completedAt: now,
+        errorMessage: "This step stopped responding before it finished. It was not retried, so nothing runs twice. Start the pipeline again to retry.",
+      },
+    });
+    if (count !== 1) continue;
+    failed++;
+    await emitStageAudit(stage.run, stage, "pipeline.stage_failed", "failure", { error: "stage_abandoned" });
+    try { await advancePipelineRun(stage.run.id); } catch { /* the next sweep or the next decision advances it */ }
+  }
+  return { failed };
+}
+
 type RunRow = { id: string; organizationId: string; pipelineId: string; correlationId: string; triggeredBy: string };
 type StageRow = { id: string; stageId: string; stageKind: string; ordering: number };
 

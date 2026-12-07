@@ -17,7 +17,9 @@ type ResultGroup = "Needs you" | "Recent" | "Go to" | "Do" | "Settings" | "Web c
 
 /** Extra words people type for cockpit pages, so ⌘K finds admin features that live only there. */
 const COCKPIT_KEYWORDS: Record<string, string> = {
-  "/control/insights": "auditor room regulator audit evidence pack dora sox soc2 reports metrics dora four keys",
+  "/control/insights": "reports metrics dora four keys lead time",
+  "/control/audit-security": "auditor room regulator audit evidence pack sox soc2 change report",
+  "/control/runners": "runner runners tests own server github actions ci",
   "/control/hosting": "servers server v19-run managed docker domains tls apps host",
   "/control/code": "v19 code forge pull requests repositories review merge",
   "/control/webhooks": "webhook events endpoint slack discord google chat",
@@ -26,7 +28,7 @@ const COCKPIT_KEYWORDS: Record<string, string> = {
   "/control/import": "migrate harness octopus github actions gitlab jenkins pipelines",
   "/control/changes": "cloud change watch setup",
   "/control/usage-billing": "buy credits invoices payment card",
-  "/control/settings": "browser sessions two-step mfa",
+  "/control/settings": "browser sessions two-step mfa security alerts",
 };
 
 /** Things to do, not just places to go. Each opens the exact screen where the work starts. */
@@ -57,7 +59,7 @@ const COMMANDS: Array<{view: CustomerView; label: string; keywords: string; key?
   {view: "repository-workspace", label: "Open Repositories", keywords: "github repository git files editor changes diff worktree"},
   {view: "deployment-requests", label: "Open Deployments", keywords: "release workspace deploy approvals recovery"},
   {view: "deployment-requests", key: "deployments-runs", label: "Deployments: Runs", keywords: "running runs workflow history follow", description: "Running and recent deployments", intent: {view: "deployment-requests", filter: "runs"}},
-  {view: "deployment-requests", key: "deployments-scheduled", label: "Deployments: Scheduled", keywords: "scheduled approved change window deploy in window", description: "Approved change requests waiting for their window", intent: {view: "deployment-requests", filter: "scheduled"}},
+  {view: "deployment-requests", key: "deployments-scheduled", label: "Deployments: Calendar", keywords: "calendar change calendar freeze window book scheduled approved change window deploy in window", description: "Approved change requests waiting for their window", intent: {view: "deployment-requests", filter: "scheduled"}},
   {view: "deployment-requests", key: "tickets-change-requests", label: "Tickets: Change requests", keywords: "change request planned release change window rollback plan", description: "Plan a change with a window, scope, validation and rollback", intent: {view: "deployment-requests", filter: "releases"}},
   {view: "tickets", label: "Open Tickets", keywords: "incident case change tickets"},
   {view: "changes", label: "Open Changes", keywords: "production changes cloud console drift outside unexplained review mark reviewed governed config flags firewall database"},

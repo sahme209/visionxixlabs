@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import "@/components/marketing/phone-collapse.css";
 import { ROI_DEFAULTS, estimateRoi, usd, type RoiInputs } from "@/lib/marketing/changeSafetyRoi";
 
 type Field = { key: keyof RoiInputs; label: string; unit: string; step: number; percent?: boolean };
@@ -22,6 +23,8 @@ const REVIEW_FIELDS: Field[] = [
 
 export function RoiCalculator() {
   const [inputs, setInputs] = useState<RoiInputs>(ROI_DEFAULTS);
+  // Phones show one group of figures at a time; larger screens show both.
+  const [group, setGroup] = useState<"outage" | "review">("outage");
   const result = useMemo(() => estimateRoi(inputs), [inputs]);
 
   const field = (f: Field) => {
@@ -51,22 +54,35 @@ export function RoiCalculator() {
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-      <form onSubmit={(e) => e.preventDefault()} className="grid gap-8 sm:grid-cols-2" aria-label="Your figures">
-        <fieldset className="grid content-start gap-4">
+      <form onSubmit={(e) => e.preventDefault()} className="roi-groups grid gap-8 md:grid-cols-2" aria-label="Your figures">
+        <div className="flex gap-2 md:hidden" role="group" aria-label="Which figures to show">
+          {([["outage", "Outages"], ["review", "Change board"]] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={group === key}
+              onClick={() => setGroup(key)}
+              className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-full border px-4 text-sm ${group === key ? "border-zinc-100 bg-zinc-100 font-semibold text-zinc-950" : "border-white/15 text-zinc-300 hover:bg-white/5"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <fieldset data-current={group === "outage"} className="grid content-start gap-4">
           <legend className="mb-2 text-base font-medium text-zinc-100">Outages from changes</legend>
           {OUTAGE_FIELDS.map(field)}
         </fieldset>
-        <fieldset className="grid content-start gap-4">
+        <fieldset data-current={group === "review"} className="grid content-start gap-4">
           <legend className="mb-2 text-base font-medium text-zinc-100">Change board time</legend>
           {REVIEW_FIELDS.map(field)}
-          <button
-            type="button"
-            onClick={() => setInputs(ROI_DEFAULTS)}
-            className="mt-2 inline-flex min-h-11 w-fit items-center rounded-full border border-white/15 px-4 text-sm text-zinc-200 hover:bg-white/5"
-          >
-            Reset to example figures
-          </button>
         </fieldset>
+        <button
+          type="button"
+          onClick={() => setInputs(ROI_DEFAULTS)}
+          className="-mt-4 inline-flex min-h-11 w-fit items-center rounded-full border border-white/15 px-4 text-sm text-zinc-200 hover:bg-white/5 md:col-span-2"
+        >
+          Reset to example figures
+        </button>
       </form>
 
       <div className="rounded-2xl border border-white/10 bg-[#111111] p-6 lg:sticky lg:top-24 lg:self-start" aria-live="polite">

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReadinessCheck } from "./ReadinessCheck";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { SAMPLE_ORGANIZATION, describeException, samplePack } from "@/lib/marketing/samplePack";
 import {
   READINESS_QUESTIONS,
@@ -53,7 +54,8 @@ export default async function RegulationPage({ params }: Params) {
       <section aria-labelledby="reg-asks" className="mx-auto max-w-[1080px] px-5 pb-14 sm:px-8">
         <h2 id="reg-asks" className="text-xl font-medium tracking-tight text-zinc-100">What {p.short} asks of change management</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400"><strong className="font-medium text-zinc-200">Applies to:</strong> {p.appliesTo}</p>
-        <ul className="mt-6 divide-y divide-white/8 border-y border-white/8">
+        <PhoneCollapse total={p.asks.length} noun="requirements" limit={3}>
+        <ul className="phone-collapse-items mt-6 divide-y divide-white/8 border-y border-white/8">
           {p.asks.map((a) => (
             <li key={a.cite} className="grid gap-2 py-4 sm:grid-cols-[180px_1fr] sm:gap-6">
               <span className="text-sm font-medium text-zinc-200">{a.cite}</span>
@@ -61,6 +63,7 @@ export default async function RegulationPage({ params }: Params) {
             </li>
           ))}
         </ul>
+        </PhoneCollapse>
         <p className="mt-3 text-xs leading-5 text-zinc-500">Paraphrased. Read the official text linked under Sources.</p>
       </section>
 
@@ -70,8 +73,9 @@ export default async function RegulationPage({ params }: Params) {
           <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
             These are the seven controls in V19&apos;s regulator evidence pack, with the {p.short} reference each is mapped to.
           </p>
+          <p className="mt-4 text-[13px] text-zinc-500 md:hidden">Swipe through all {rows.length} controls.</p>
           <div className="mt-6 overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-left text-sm leading-6">
+            <table className="phone-stack w-full min-w-[720px] border-collapse text-left text-sm leading-6">
               <caption className="sr-only">V19 change controls mapped to {p.short}</caption>
               <thead>
                 <tr className="border-b border-white/10 text-xs text-zinc-500">
@@ -81,13 +85,13 @@ export default async function RegulationPage({ params }: Params) {
                   <th scope="col" className="w-1/4 py-2 font-normal">Evidence in the pack</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody tabIndex={0} aria-label={`${p.short} controls, one card each`} className="phone-swipe">
                 {rows.map((r) => (
-                  <tr key={r.key} className="border-b border-white/5 align-top">
+                  <tr key={r.key} className="border-b border-white/5 align-top max-md:rounded-2xl max-md:border max-md:border-white/10 max-md:bg-[#111111] max-md:!px-4 max-md:!py-4">
                     <th scope="row" className="py-3 pr-4 font-medium text-zinc-200">{r.name}</th>
-                    <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs text-zinc-300">{r.reference}</td>
-                    <td className="py-3 pr-4 text-zinc-300">{r.v19}</td>
-                    <td className="py-3 text-zinc-400">{r.evidence}</td>
+                    <td data-label={`${p.short} reference`} className="whitespace-nowrap py-3 pr-4 font-mono text-xs text-zinc-300">{r.reference}</td>
+                    <td data-label="What V19 does" className="py-3 pr-4 text-zinc-300">{r.v19}</td>
+                    <td data-label="Evidence in the pack" className="py-3 text-zinc-400">{r.evidence}</td>
                   </tr>
                 ))}
               </tbody>
@@ -110,13 +114,14 @@ export default async function RegulationPage({ params }: Params) {
           <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
             Built by V19&apos;s own pack builder from one fictional month at {SAMPLE_ORGANIZATION}: {sample.population.productionDeployments} production deployments, {sample.population.productionGovernedChanges} governed changes, an AI agent action and {sample.population.unexplainedChanges} changes seen only in cloud audit logs. Exceptions are named, never hidden.
           </p>
-          <ul className="mt-6 space-y-4" aria-label={`Sample ${p.short} control coverage`}>
+          <PhoneCollapse total={sample.controls.length} noun="controls" limit={3}>
+          <ul className="phone-collapse-items mt-6 space-y-4" aria-label={`Sample ${p.short} control coverage`}>
             {sample.controls.map((c) => {
               const name = rows.find((r) => r.key === c.key)?.name ?? c.key;
               return (
                 <li key={c.key} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] sm:gap-6">
                   <div>
-                    <span className="flex items-baseline gap-2 text-sm"><span className="text-zinc-200">{name}</span>{c.reference && <span className="font-mono text-xs text-zinc-500">{c.reference}</span>}<span className="ml-auto tabular-nums text-zinc-300">{c.population ? `${c.covered} of ${c.population}` : "No changes in scope"}</span></span>
+                    <span className="flex items-baseline gap-2 text-sm"><span className="min-w-0 text-zinc-200">{name}{c.reference && <span className="ml-2 whitespace-nowrap font-mono text-xs text-zinc-500">{c.reference}</span>}</span><span className="ml-auto shrink-0 whitespace-nowrap tabular-nums text-zinc-300">{c.population ? `${c.covered} of ${c.population}` : "No changes in scope"}</span></span>
                     <span aria-hidden="true" className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/8"><span className="block h-full rounded-full bg-zinc-300" style={{ width: `${c.percent ?? 0}%` }} /></span>
                   </div>
                   <p className="text-sm leading-6 text-zinc-400">{c.exceptions.length === 0 ? "No exceptions." : `Exceptions: ${c.exceptions.map(describeException).join("; ")}.`}</p>
@@ -124,6 +129,7 @@ export default async function RegulationPage({ params }: Params) {
               );
             })}
           </ul>
+          </PhoneCollapse>
           <p className="mt-6 break-all font-mono text-xs text-zinc-500">SHA-256 {sample.digest}</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <a href={`/change-safety/${p.slug}/sample-pack.csv`} className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Download the sample CSV</a>
@@ -134,7 +140,8 @@ export default async function RegulationPage({ params }: Params) {
 
       <section aria-labelledby="reg-pack" className="mx-auto max-w-[1080px] px-5 py-16 sm:px-8">
         <h2 id="reg-pack" className="text-xl font-medium tracking-tight text-zinc-100">Getting the pack for your auditor</h2>
-        <ol className="mt-6 grid gap-4 text-sm leading-6 text-zinc-400 md:grid-cols-3">
+        <p className="mt-2 text-[13px] text-zinc-500 md:hidden">Swipe for all three steps.</p>
+        <ol tabIndex={0} aria-label="Three steps to get the pack" className="phone-swipe mt-4 grid gap-4 text-sm leading-6 text-zinc-400 md:mt-6 md:grid-cols-3">
           <li className="rounded-2xl border border-white/8 p-5"><span className="block text-zinc-200">1. Govern your changes</span>Deploy through V19 and send non-code changes to its API. Optionally send your cloud audit logs so changes made around V19 are caught.</li>
           <li className="rounded-2xl border border-white/8 p-5"><span className="block text-zinc-200">2. Download the pack</span>In the web cockpit open Audit &amp; security → Evidence for auditors, choose {p.short}, a date range of up to 366 days, and JSON or CSV. GRC tools can pull it with an <code className="text-zinc-300">audit:read</code> API key.</li>
           <li className="rounded-2xl border border-white/8 p-5"><span className="block text-zinc-200">3. Hand it over</span>Each control shows its coverage and the exact changes that are exceptions. The file carries a SHA-256 digest so the auditor can confirm it was not edited.</li>

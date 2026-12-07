@@ -100,7 +100,7 @@ export function RunbookLibrary() {
           {data?.canEdit && !draft && <button type="button" onClick={() => { setDraft({ ...EMPTY, steps: [...EMPTY.steps] }); setStatus(null); }} className="cockpit-btn cockpit-btn-primary">New runbook</button>}
         </div>
       </div>
-      {loadError && <p role="status" className="mt-3 text-sm text-zinc-400">Runbooks could not be read.</p>}
+      {loadError && <p role="status" className="cockpit-unread mt-3">Runbooks could not be read.</p>}
       {status?.kind === "saved" && <p role="status" className="mt-3 text-sm text-emerald-300">Saved {status.key}.</p>}
       {data && data.runbooks.length === 0 && !draft && <p className="mt-3 text-sm text-zinc-400">No runbooks yet.{data.canEdit ? " Start from a template below or write your own." : ""}</p>}
 

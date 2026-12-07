@@ -6,6 +6,11 @@ import { PassThrough } from "node:stream";
 import { ZipArchive } from "archiver";
 import { EVIDENCE_DIGEST_COVERS, evidenceBody, type ReleaseEvidencePack } from "./releaseEvidencePack";
 
+/** A file added to the zip beside the pack (a preview picture). `name` is the path named in the pack. */
+export interface PackAttachment { name: string; data: Uint8Array }
+/** Pictures put in one zip. Every picture stays listed in the pack with its SHA-256 whether or not it is in the zip. */
+export const MAX_PICTURES_IN_ZIP = 60;
+
 export interface PackSignatureView { algorithm: "RS256"; jws: string; keyId: string; issuer: string; jwksUri: string; audience: string }
 
 /** Steps an auditor follows, embedded in the JSON as `verification` and written out as VERIFY.md. */
@@ -17,12 +22,14 @@ export function verificationSteps(signature: PackSignatureView | null): string[]
       : "This pack is not signed: the server had no signing key available when it was exported. Rely on the digest and on the audit seal below, and export again once signing is available.",
     "Run `node verify-evidence.mjs evidence.json` (Node 18 or later, no packages needed) to do both checks; add `--jwks keys.json` to check offline against a saved copy of the public keys.",
     "Audit events in the pack are also covered by the workspace's tamper-evident audit seal chain when auditIntegrity.latestSeal is present: compare its sealHash with the one shown under Audit integrity in V19 or held in your own records.",
+    "Pictures of the release running (previews/*.jpg), when the workspace keeps them, are named in previewVisits[].pictures[].file with their SHA-256. The digest covers those hashes, so a changed picture fails the check; the verifier checks every picture it finds beside evidence.json.",
     "Every gap listed in `gaps` is evidence V19 did not have. Absent evidence is reported, never filled in.",
   ];
 }
 
-export function verifyMarkdown(pack: ReleaseEvidencePack, digest: string, signature: PackSignatureView | null): string {
+export function verifyMarkdown(pack: ReleaseEvidencePack, digest: string, signature: PackSignatureView | null, picturesInZip?: number): string {
   const s = pack.summary;
+  const inZip = picturesInZip ?? 0;
   return [
     `# Release evidence: ${pack.subject.repositoryFullName} @ ${pack.subject.commitSha.slice(0, 12)}`,
     "",
@@ -31,6 +38,7 @@ export function verifyMarkdown(pack: ReleaseEvidencePack, digest: string, signat
     `- Deployments: ${s.deployments} (${s.successfulDeployments} successful; reached ${s.environmentsReached.join(", ") || "no environment"})`,
     `- Approvals: ${s.approvals}; checks passed ${s.checksPassed}, not passed ${s.checksFailed}`,
     `- Artifact digests: ${s.artifactDigests}; supply-chain checks (SBOM, provenance, signing, scans): ${s.supplyChainChecks}`,
+    `- Looks at the release running (desktop preview window): ${s.previewVisits}; pictures kept: ${s.previewPictures}`,
     `- Audit events: ${s.auditEvents}`,
     `- Digest (sha256): ${digest}`,
     `- Signature: ${signature ? `RS256, key ${signature.keyId}, public keys at ${signature.jwksUri}` : "not signed"}`,
@@ -46,7 +54,8 @@ export function verifyMarkdown(pack: ReleaseEvidencePack, digest: string, signat
     "## Files",
     "",
     "- evidence.json: the complete pack (the signed record).",
-    "- timeline.csv, approvals.csv, checks.csv, artifacts.csv: the same records for spreadsheets. They are views of evidence.json and are not separately signed.",
+    "- timeline.csv, approvals.csv, checks.csv, artifacts.csv, previews.csv: the same records for spreadsheets. They are views of evidence.json and are not separately signed.",
+    s.previewPictures > 0 ? `- previews/: ${inZip} of the ${s.previewPictures} pictures kept with those looks${inZip < s.previewPictures ? " (the rest are listed in evidence.json with their SHA-256 and can be opened in V19)" : ""}. Each file's SHA-256 is in evidence.json.` : "",
     signature ? "- signature.jws: V19's signature over the digest (also inside evidence.json)." : "",
     "- verify-evidence.mjs: the offline verifier.",
     "",
@@ -58,7 +67,8 @@ export function verifyMarkdown(pack: ReleaseEvidencePack, digest: string, signat
 /** Dependency-free Node verifier shipped inside the zip. Kept in step with evidenceDigest(). */
 export const VERIFY_SCRIPT = `#!/usr/bin/env node
 // Verifies a V19 release evidence pack: node verify-evidence.mjs evidence.json [--jwks keys.json]
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createHash, createPublicKey, createVerify } from "node:crypto";
 
 const args = process.argv.slice(2);
@@ -77,7 +87,7 @@ else {
   const [h, p, sig] = signature.jws.split(".");
   const header = JSON.parse(Buffer.from(h, "base64url").toString("utf8"));
   const payload = JSON.parse(Buffer.from(p, "base64url").toString("utf8"));
-  const jwks = jwksFile ? JSON.parse(readFileSync(jwksFile, "utf8")) : await (await fetch(signature.jwksUri)).json();
+  const jwks = jwksFile ? JSON.parse(readFileSync(jwksFile, "utf8")) : await (await fetch(signature.jwksUri, { signal: AbortSignal.timeout(15_000) })).json();
   const jwk = (jwks.keys || []).find((k) => k.kid === header.kid);
   if (!jwk) { failed = true; console.log("FAIL signature: key " + header.kid + " is not in the published key set"); }
   else {
@@ -87,6 +97,17 @@ else {
     else { failed = true; console.log("FAIL signature: " + (ok ? "the signed claims do not match this pack" : "the signature does not verify")); }
   }
 }
+const pictures = (Array.isArray(pack.previewVisits) ? pack.previewVisits : []).flatMap((v) => Array.isArray(v.pictures) ? v.pictures : []);
+let missing = 0;
+for (const picture of pictures) {
+  if (typeof picture.file !== "string" || !/^previews\\/[A-Za-z0-9_-]+\\.jpg$/.test(picture.file)) { failed = true; console.log("FAIL picture: unexpected file name in the pack"); continue; }
+  const path = join(dirname(file), picture.file);
+  if (!existsSync(path)) { missing += 1; continue; }
+  const actual = createHash("sha256").update(readFileSync(path)).digest("hex");
+  if (actual === picture.sha256) console.log("OK   picture " + picture.file);
+  else { failed = true; console.log("FAIL picture " + picture.file + ": the file does not match the SHA-256 in the pack"); }
+}
+if (missing) console.log("NOTE " + missing + " picture(s) named in the pack are not beside it (not exported in this zip)");
 if (Array.isArray(pack.gaps) && pack.gaps.length) console.log("GAPS " + pack.gaps.length + " (see gaps in the pack)");
 process.exit(failed ? 1 : 0);
 `;
@@ -107,11 +128,15 @@ export function packCsvFiles(pack: ReleaseEvidencePack): Record<string, string> 
     "approvals.csv": toCsv(["id", "environment", "status", "requestedByEmail", "requiredApprovals", "approvedBy", "createdAt", "usedAt", "usedByExecutionId"], pack.approvals.map((a) => ({ ...a, approvedBy: a.approvals.map((x) => `${x.email ?? x.userId} at ${x.at}`).join("; ") }))),
     "checks.csv": toCsv(["reportedAt", "checkKey", "checkVersion", "stage", "environment", "status", "statusReason", "artifactDigest", "runUrl"], pack.checkResults as unknown as Array<Record<string, unknown>>),
     "artifacts.csv": toCsv(["at", "digest", "environment", "recordedBy", "ref"], pack.artifacts as unknown as Array<Record<string, unknown>>),
+    "previews.csv": toCsv(["startedAt", "by", "actor", "host", "seconds", "buildMatch", "buildChanged", "liveCommitSha", "approvalId", "pages", "refused", "answeredStatus", "pictures"], pack.previewVisits.map((v) => ({ ...v, pages: [...new Set(v.pages.map((p) => p.path))].join("; "), refused: v.refused.length, pictures: v.pictures.map((p) => `${p.file} sha256:${p.sha256}`).join("; ") }))),
   };
 }
 
 /** The final JSON (with signature and verification steps) and the zip that carries it. */
-export async function evidencePackZip(pack: ReleaseEvidencePack, digest: string, signature: PackSignatureView | null): Promise<Buffer> {
+export async function evidencePackZip(pack: ReleaseEvidencePack, digest: string, signature: PackSignatureView | null, attachments: readonly PackAttachment[] = []): Promise<Buffer> {
+  // Only files the pack names go in, under the names it gives them.
+  const named = new Set(pack.previewVisits.flatMap((v) => v.pictures.map((p) => p.file)));
+  const pictures = attachments.filter((a) => named.has(a.name)).slice(0, MAX_PICTURES_IN_ZIP);
   const json = evidenceBody(pack, digest, { signature, verification: verificationSteps(signature) });
   const chunks: Buffer[] = [];
   const archive = new ZipArchive({ zlib: { level: 9 } });
@@ -120,7 +145,8 @@ export async function evidencePackZip(pack: ReleaseEvidencePack, digest: string,
   archive.pipe(collector);
   const date = new Date(pack.generatedAt);
   archive.append(json, { name: "evidence.json", date });
-  archive.append(verifyMarkdown(pack, digest, signature), { name: "VERIFY.md", date });
+  archive.append(verifyMarkdown(pack, digest, signature, pictures.length), { name: "VERIFY.md", date });
+  for (const picture of pictures) archive.append(Buffer.from(picture.data), { name: picture.name, date });
   for (const [name, text] of Object.entries(packCsvFiles(pack))) archive.append(text, { name, date });
   if (signature) archive.append(`${signature.jws}\n`, { name: "signature.jws", date });
   archive.append(VERIFY_SCRIPT, { name: "verify-evidence.mjs", date, mode: 0o755 });

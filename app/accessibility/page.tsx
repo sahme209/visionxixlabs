@@ -4,6 +4,7 @@ import { Navigation } from "../../components/Navigation";
 import { Footer } from "../../components/Footer";
 import { ACCESSIBILITY_CRITERIA, ACCESSIBILITY_REVIEWED, ACCESSIBILITY_SHORTCUTS, type ConformanceLevel } from "@/lib/a11y/accessibilityStatement";
 
+import { ReadingContents } from "@/components/marketing/ReadingContents";
 export const metadata: Metadata = {
   title: "Accessibility",
   description: "How V19 meets WCAG 2.2 Level AA today, what is still partial, the keyboard shortcuts in every V19 surface, and how to report a barrier.",
@@ -94,6 +95,7 @@ export default function AccessibilityPage() {
             <P>If something in V19 is hard or impossible to use with your setup, email <a className="text-white underline underline-offset-4" href="mailto:support@visionxixlabs.com?subject=Accessibility%20barrier">support@visionxixlabs.com</a> with the page or screen, what you were trying to do and the assistive technology you use. We read every report, and we can send the information you need in another format.</P>
           </Section>
         </div>
+        <ReadingContents />
       </main>
       <Footer />
     </div>

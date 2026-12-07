@@ -54,15 +54,24 @@ const FAILURE_TEXT: Record<string, string> = {
   workspace_ai_credit_pool_exhausted: "The workspace is out of AI credits.",
   workspace_ai_credit_budget_exceeded: "The workspace's AI credit budget is used up.",
   workspace_ai_invoice_overdue: "AI is paused until an overdue invoice is paid.",
+  workspace_ai_byok_key_failed: "Anthropic rejected the workspace's own key or rate-limited it.",
   agent_tool_not_allowed: "It tried to use a tool the Agent isn't allowed to use here.",
   max_iterations_exceeded: "It ran out of steps before finishing; try a narrower instruction.",
 };
+
+/**
+ * Don't claim another routine after this much of the run has passed. A claim moves
+ * nextRunAt forward, so a routine claimed and then cut off by the 300 s function
+ * limit would silently skip a whole cadence. Unclaimed routines run next tick.
+ */
+export const ROUTINE_CLAIM_BUDGET_MS = 150_000;
 
 export async function runDueRoutines(deps: RoutineRunnerDeps, limit = 8): Promise<RoutineRunSummary> {
   const summary: RoutineRunSummary = { claimed: 0, ok: 0, alerts: 0, proposals: 0, failed: 0, paused: 0 };
   const now = deps.now();
   const due = await deps.findDue(now, limit);
   for (const routine of due) {
+    if (deps.now().getTime() - now.getTime() > ROUTINE_CLAIM_BUDGET_MS) break;
     const spec = { cadence: routine.cadence as AgentRoutineCadence, atHour: routine.atHour, atMinute: routine.atMinute, dayOfWeek: routine.dayOfWeek, timezone: routine.timezone };
     if (!(await deps.claim(routine, nextRoutineRunAt(spec, now)).catch(() => false))) continue;
     summary.claimed += 1;

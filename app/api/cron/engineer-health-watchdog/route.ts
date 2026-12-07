@@ -11,13 +11,14 @@
  * One outbound notification per offending (engineerId, dayBucket) so
  * the hourly tick alerts at most once per UTC day per engineer.
  *
- * Auth: CRON_SECRET bearer when set (matches the other watchdogs).
+ * Auth: Bearer CRON_SECRET (lib/cron/cronAuth); 503 when the secret is unset.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { sendOutboundNotification } from "@/lib/notifications/outboundNotificationLane";
 import { AGENT_WORKFORCE_REGISTRY } from "@/lib/workforce/agentWorkforceRegistry";
+import { cronSecretFromEnv, isCronRequestAuthorized } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,12 +29,10 @@ const BLOCK_RATE_THRESHOLD = 0.5;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
-  const expected = process.env.CRON_SECRET;
-  if (expected) {
-    const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${expected}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
+  // Fail closed: with no CRON_SECRET set, nobody may run this job.
+  if (!cronSecretFromEnv()) return NextResponse.json({ error: "cron_not_configured" }, { status: 503 });
+  if (!isCronRequestAuthorized(req)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const since = new Date(Date.now() - TWENTY_FOUR_HOURS_MS);

@@ -132,7 +132,7 @@ it("shows the selected registry facts and only a verified workflow start time in
   expect(within(dialog).getByText("Protection").nextElementSibling?.textContent).toBe("strong");
   expect(within(dialog).getByText("Open PRs").nextElementSibling?.textContent).toBe("2");
   expect(within(dialog).getByText(commitSha)).toBeTruthy();
-  expect(within(dialog).getByText("completed · success")).toBeTruthy();
+  expect(within(dialog).getByText("Succeeded")).toBeTruthy();
   expect([...dialog.querySelectorAll("time")].map(time => time.dateTime)).toEqual([syncedAtIso, startedAtIso]);
   fireEvent.click(within(dialog).getByRole("button", {name: "Close repository details"}));
   fireEvent.click(screen.getByRole("button", {name: "Inspect fixture/camera"}));

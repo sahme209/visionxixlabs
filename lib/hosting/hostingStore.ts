@@ -15,6 +15,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { announceDeploymentOutcome } from "@/lib/releaseops/deploymentOutcomeEvents";
 import { recordFailedDeploymentIncident, type FailedDeploymentIncidentRepo } from "@/lib/releaseops/failedDeploymentIncident";
 import { pickSecrets, secretContext } from "@/lib/releaseops/releaseSecrets";
+import { recordSecretUses } from "@/lib/secrets/secretsStore";
 import { decryptScopedCredential } from "@/lib/security/credentialVault";
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { canMove, cleanFacts, configPairs, desiredState, executionOutcome, hashToken, redactLogTail, newServerCredential, tokenShapeOk, type RolloutReport, type RolloutRow, type RolloutStatus, type ServerFacts } from "@/lib/hosting/hostingKernel";
@@ -86,17 +87,23 @@ async function finishExecution(organizationId: string, executionId: string | nul
 const ROLLOUT_SELECT = { id: true, slot: true, image: true, commitSha: true, port: true, healthPath: true, domains: true, config: true, status: true, createdAt: true, executionId: true, organizationId: true, buildMode: true, dockerfilePath: true, builtImageId: true, kind: true, logsWatchedUntil: true, environmentId: true, appId: true, removedAt: true, serverId: true,
   canaryState: true, canarySteps: true, canaryStep: true, canaryStepAt: true, canaryStepMinutes: true, canaryAutoRollback: true, canaryStats: true } as const;
 
-/** The secrets an app receives in one environment, decrypted for the agent only. Previews get none. */
-async function secretsFor(organizationId: string, appId: string | null, environmentId: string | null): Promise<Array<[string, string]>> {
+/**
+ * The secrets an app receives in one environment, decrypted for the agent only. Previews get none. V19 Secrets
+ * records which version this rollout received (once per rollout), so a release shows the secrets it ran with.
+ */
+async function secretsFor(organizationId: string, rollout: { id: string; slot: string; appId: string | null; environmentId: string | null }): Promise<Array<[string, string]>> {
+  const { appId, environmentId } = rollout;
   if (!appId || !environmentId) return [];
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId }, select: { secretNames: true } });
   if (!app || app.secretNames.length === 0) return [];
-  const rows = await prisma.releaseSecret.findMany({ where: { organizationId, name: { in: app.secretNames }, environmentId: { in: [environmentId, ""] } }, select: { id: true, name: true, environmentId: true, ciphertext: true } });
+  const rows = await prisma.releaseSecret.findMany({ where: { organizationId, name: { in: app.secretNames }, environmentId: { in: [environmentId, ""] } }, select: { id: true, name: true, environmentId: true, ciphertext: true, version: true, fingerprint: true } });
   const out: Array<[string, string]> = [];
+  const read: typeof rows = [];
   for (const [name, row] of pickSecrets(rows, environmentId)) {
-    try { out.push([secretEnvKey(name), decryptScopedCredential(row.ciphertext, secretContext(organizationId, name, row.environmentId))]); } catch { /* a value that can't be decrypted is skipped */ }
+    try { out.push([secretEnvKey(name), decryptScopedCredential(row.ciphertext, secretContext(organizationId, name, row.environmentId))]); read.push(row); } catch { /* a value that can't be decrypted is skipped */ }
   }
-  if (out.length) await prisma.releaseSecret.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { lastReadAt: new Date() } }).catch(() => undefined);
+  if (out.length) await prisma.releaseSecret.updateMany({ where: { id: { in: read.map((r) => r.id) } }, data: { lastReadAt: new Date() } }).catch(() => undefined);
+  await recordSecretUses(organizationId, read, { kind: "hosting", key: `${appId}:${environmentId}`, id: rollout.id, label: `Hosting app ${rollout.slot}` }).catch(() => 0);
   return out;
 }
 
@@ -169,7 +176,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
       ...(needsBuild ? { build: { tag: buildImageTag(r.slot, r.commitSha), dockerfile: row.dockerfilePath ?? "Dockerfile", sourcePath: `/api/hosting/agent/source?rollout=${encodeURIComponent(r.id)}` } } : {}),
       domains: [...new Set([...(host ? [host] : []), ...r.domains])],
       config: configPairs(r.config),
-      secrets: [...await secretsFor(server.organizationId, row.appId, row.environmentId).catch(() => []), ...databaseEnv(row)],
+      secrets: [...await secretsFor(server.organizationId, { id: r.id, slot: r.slot, appId: row.appId, environmentId: row.environmentId }).catch(() => []), ...databaseEnv(row)],
       watchLogs: watched,
       routing: routingFor(row),
       ...scaleFor(r.slot, row.kind),

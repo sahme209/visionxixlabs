@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appControlPrompt, findPlaybook, firstUnknownTarget, isBlockedAppTarget, parseAppControlPlan, parseAppRunReport, parseAppSnapshot, parsePlaybookInput, playbookValueNames, fillPlaybookValues } from "../appControl";
+import { appControlPrompt, findPlaybook, firstUnknownTarget, firstUnregisteredPreviewHost, isBlockedAppTarget, parseAppControlPlan, parseAppRunReport, parseAppSnapshot, parsePlaybookInput, playbookValueNames, fillPlaybookValues } from "../appControl";
 
 describe("app control policy", () => {
   it("accepts a small plan of open, click, type, select and wait steps", () => {
@@ -121,5 +121,37 @@ describe("playbook values", () => {
     const prompt = appControlPrompt("ask", { view: "agent", controls: [] }, undefined, [{ id: "p1", name: "Deploy", description: "", plan }]);
     expect(prompt).toContain('needs values "Release name", "Environment"');
     expect(prompt).toContain("ask them first instead of guessing");
+  });
+});
+
+describe("the Agent's preview step", () => {
+  const target = { host: "staging.acme.com", url: "https://staging.acme.com/", label: "Web · Staging", source: "hosting" as const, environmentId: "e1", environmentName: "Staging", repositoryFullName: "acme/web", pullRequestNumber: null, liveCommitSha: "abc1234def", liveSince: null };
+
+  it("accepts a preview step with a host, path and expected text", () => {
+    const parsed = parseAppControlPlan({ summary: "Check staging", steps: [{ action: "preview", host: "Staging.acme.com", path: "/health", expect: "ok" }] });
+    expect(parsed).toMatchObject({ ok: true, plan: { steps: [{ action: "preview", host: "staging.acme.com", path: "/health", expect: "ok" }] } });
+  });
+
+  it("refuses a preview step that is really a free address", () => {
+    for (const step of [{ action: "preview", host: "https://user:pw@evil.example/" }, { action: "preview", host: "169.254.169.254" }, { action: "preview", host: "staging.acme.com", path: "//evil.example" }, { action: "preview", url: "https://evil.example" }]) {
+      expect(parseAppControlPlan({ summary: "x", steps: [step] })).toMatchObject({ ok: false, error: "app_control_plan_invalid" });
+    }
+  });
+
+  it("names the first host that is not registered right now, whoever wrote the plan", () => {
+    const parsed = parseAppControlPlan({ summary: "x", steps: [{ action: "preview", host: "staging.acme.com" }, { action: "preview", host: "www.example.org" }] });
+    if (!parsed.ok) throw new Error("plan should parse");
+    expect(firstUnregisteredPreviewHost(parsed.plan, ["staging.acme.com"])).toBe("www.example.org");
+    expect(firstUnregisteredPreviewHost(parsed.plan, ["staging.acme.com", "www.example.org"])).toBeNull();
+    expect(firstUnregisteredPreviewHost(parsed.plan, [])).toBe("staging.acme.com");
+    // A preview step names no on-screen control, so the screen check leaves it alone.
+    expect(firstUnknownTarget(parsed.plan, { view: "agent", controls: [] })).toBeNull();
+  });
+
+  it("offers the preview window only when the workspace has registered addresses", () => {
+    expect(appControlPrompt("ask", { view: "agent", controls: [] })).not.toContain("PREVIEW WINDOW");
+    const prompt = appControlPrompt("ask", { view: "agent", controls: [] }, undefined, [], [target]);
+    expect(prompt).toContain("PREVIEW WINDOW");
+    expect(prompt).toContain("staging.acme.com");
   });
 });

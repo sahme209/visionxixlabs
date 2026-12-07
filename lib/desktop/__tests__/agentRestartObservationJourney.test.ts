@@ -40,7 +40,7 @@ it("actual approval click refreshes durable conversation and restores truthful r
   m.client.approveAgentAction.mockResolvedValue({ ok: true, data: { id: proposal.id, status: "executed", errorMessage: null } });
   const view = render(createElement(AgentChatView)); fireEvent.click(await screen.findByRole("button", { name: "Record approval" }));
   await screen.findByText("ECS restart workflow request recorded"); expect(screen.queryByText(/Restart AWS ECS service — done/)).toBeNull();
-  expect(screen.getByText(/GitHub workflow: tracking unavailable/)).toBeTruthy(); expect(m.client.observeDeploymentExecution).not.toHaveBeenCalled();
+  expect(screen.getByText(/GitHub workflow: Tracking unavailable/)).toBeTruthy(); expect(m.client.observeDeploymentExecution).not.toHaveBeenCalled();
   view.unmount(); render(createElement(AgentChatView)); await screen.findByText("ECS restart workflow request recorded");
   expect(screen.queryByText("trigger_aws_deploy approved and executed.")).toBeNull(); expect(screen.getByText(/Service outcome and application health remain unverified/)).toBeTruthy();
   expect(m.client.approveAgentAction).toHaveBeenCalledOnce();

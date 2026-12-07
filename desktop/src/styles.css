@@ -2452,6 +2452,16 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
 .agent-mention-list li[aria-selected="true"] { background:rgb(var(--neutral-white) / 0.08); color:rgb(var(--neutral-zinc-100)); }
 .agent-mention-name { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; }
 .agent-mention-path { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:rgb(var(--neutral-zinc-500)); }
+.agent-slash-list .agent-mention-name { flex:none; min-width:84px; color:rgb(var(--neutral-zinc-100)); }
+.agent-slash-hint { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:rgb(var(--neutral-zinc-400)); }
+.agent-rewind-confirm { margin-top:8px; border-top:1px solid rgb(var(--neutral-white) / 0.1); padding-top:8px; font-size:12px; line-height:18px; color:rgb(var(--neutral-zinc-300)); }
+.agent-rewind-confirm > div { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
+.agent-rewind-confirm button { border-radius:6px; border:1px solid rgb(var(--neutral-white) / 0.12); padding:4px 10px; font-size:12px; color:rgb(var(--neutral-zinc-200)); }
+.agent-rewind-confirm .agent-rewind-confirm-go { background:rgb(var(--neutral-zinc-100)); color:rgb(var(--neutral-zinc-900, 24 24 27)); border-color:transparent; font-weight:500; }
+.agent-rewind-confirm button:disabled { opacity:.5; }
+.agent-rewind-notice { display:flex; align-items:flex-start; gap:8px; margin:0 0 8px; border-radius:12px; border:1px solid rgb(var(--neutral-white) / 0.1); padding:8px 10px; font-size:12px; line-height:18px; color:rgb(var(--neutral-zinc-200)); }
+.agent-rewind-notice button { margin-left:auto; flex:none; color:rgb(var(--neutral-zinc-400)); }
+.agent-rewind-notice-refused { color:rgb(var(--neutral-zinc-300)); }
 /* The Agent's to-do list, like Claude Code's and Codex's plan. */
 .agent-plan-steps { display:grid; gap:5px; }
 .agent-plan-step { display:flex; align-items:flex-start; gap:8px; color:rgb(var(--neutral-zinc-300)); line-height:1.5; }
@@ -2593,3 +2603,132 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
 html[data-theme="light"] .home-plan-run { background: #171717; color: #fafafa; }
 html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000; }
 @media (prefers-reduced-motion: reduce) { .home-plan-run { transition: none; } }
+.agent-reply-choices { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 4px; }
+.agent-reply-choices button { border-radius:12px; border:1px solid rgb(var(--neutral-white) / 0.14); padding:6px 12px; font-size:13px; line-height:18px; color:rgb(var(--neutral-zinc-100)); background:rgb(var(--neutral-white) / 0.04); text-align:left; }
+.agent-reply-choices button:hover:not(:disabled) { background:rgb(var(--neutral-white) / 0.09); border-color:rgb(var(--neutral-white) / 0.24); }
+.agent-reply-choices button:focus-visible { outline:2px solid rgb(var(--neutral-white) / 0.6); outline-offset:2px; }
+.agent-reply-choices button:disabled { opacity:0.5; cursor:default; }
+
+/* Agent "new era" (December 7, 2026): one slim header row with the workspace context as a pill
+   that opens a panel, a launchpad first screen (greeting, centred composer, task cards under it),
+   and a timeline for live work. */
+.agent-conversation-bar { position: relative; flex-wrap: nowrap; }
+.agent-conversation-spacer { flex: 1 1 auto; }
+.agent-context { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.agent-conversation-bar > :not(.agent-context):not(.agent-conversation-title):not(.agent-conversation-spacer) { flex-shrink: 0; }
+.agent-context-pill { width: auto !important; max-width: min(340px, 100%); min-height: 30px; border-radius: 999px; border: 1px solid rgb(var(--neutral-white) / 0.1); background: rgb(var(--neutral-white) / 0.03); padding: 4px 12px; font-size: 12px; color: #d4d4d8; transition: background-color .12s ease, border-color .12s ease; }
+.agent-context-pill:hover { background: rgb(var(--neutral-white) / 0.06); border-color: rgb(var(--neutral-white) / 0.18); }
+.agent-context-pill > span { display: inline-flex; min-width: 0; align-items: center; gap: 6px; overflow: hidden; }
+.agent-context-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-context-icon { flex-shrink: 0; color: #a1a1aa; }
+.agent-context > div:not([hidden]) { position: absolute; left: 16px; right: 16px; top: calc(100% + 6px); z-index: 30; max-height: 62vh; overflow: auto; border: 1px solid rgb(var(--neutral-white) / 0.1); border-radius: 12px; background: rgb(var(--axiom-surface-2, var(--axiom-surface))); padding: 16px; box-shadow: 0 18px 48px rgb(0 0 0 / 0.5); }
+.agent-context-panel { max-width: 64rem; }
+.agent-conversation-bar > .agent-conversation-title { flex: 1 1 0; min-width: 96px; max-width: 260px; }
+.agent-conversation-bar > .agent-context { min-width: 130px; }
+
+/* Launchpad: the first screen centres the greeting, composer and task cards. */
+.agent-launch { justify-content: center; }
+.agent-launch > .relative { flex: 0 0 auto; }
+.agent-launch [aria-label="Agent conversation messages"] { height: auto; overflow: visible; padding-bottom: 8px; }
+.agent-launch .agent-empty-state { min-height: auto; padding: 0 8px 4px; }
+.agent-empty-eyebrow { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 13px; color: var(--text-muted, #a1a1aa); }
+.agent-launch .agent-empty-title { font-size: 30px; letter-spacing: -0.02em; }
+.agent-launch .agent-composer-box { box-shadow: 0 24px 60px rgb(0 0 0 / 0.35); }
+.agent-launch .agent-composer-box textarea { min-height: 72px; }
+.agent-launch-suggestions { margin-top: 14px; }
+.agent-launch-suggestions .agent-empty-chips { margin-top: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.agent-launch-suggestions .agent-empty-chip { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; align-items: start; text-align: left; border-radius: 12px; padding: 12px 14px; background: rgb(var(--neutral-white) / 0.02); border-color: rgb(var(--neutral-white) / 0.08); }
+.agent-launch-suggestions .agent-empty-chip:hover:not(:disabled) { background: rgb(var(--neutral-white) / 0.05); border-color: rgb(var(--neutral-white) / 0.16); }
+.agent-empty-chip-icon { grid-row: 1 / span 2; margin-top: 1px; color: #a1a1aa; }
+.agent-empty-chip-title { font-size: 13px; font-weight: 500; color: #f4f4f5; }
+.agent-empty-chip-note { font-size: 12px; line-height: 1.45; color: var(--text-muted, #a1a1aa); }
+.agent-launch-suggestions .agent-suggestion-hint { margin-top: 10px; text-align: center; font-size: 12px; color: var(--text-muted, #a1a1aa); }
+@media (max-width: 760px) { .agent-launch-suggestions .agent-empty-chips { grid-template-columns: 1fr; } }
+
+/* Live work as a timeline: a thin rail connects each step. */
+.agent-steps ol { position: relative; gap: 8px; padding-left: 2px; }
+.agent-steps ol::before { content: ""; position: absolute; left: 8px; top: 6px; bottom: 6px; width: 1px; background: rgb(var(--neutral-white) / 0.1); }
+.agent-step { position: relative; }
+.agent-step svg { position: relative; z-index: 1; background: rgb(var(--axiom-surface)); border-radius: 999px; }
+
+/* In Build, Details covers the workspace on the right, not the conversation. */
+.agent-details-over-workspace .agent-details-panel { top: 0; }
+
+:root[data-theme="light"] .agent-context-pill { color: #3f3f46; border-color: rgba(0,0,0,0.12); background: rgba(0,0,0,0.02); }
+:root[data-theme="light"] .agent-context > div:not([hidden]) { background: #fff; border-color: rgba(0,0,0,0.1); box-shadow: 0 18px 48px rgb(0 0 0 / 0.12); }
+:root[data-theme="light"] .agent-empty-chip-title { color: #18181b; }
+:root[data-theme="light"] .agent-launch .agent-composer-box { box-shadow: 0 18px 48px rgb(0 0 0 / 0.08); }
+:root[data-theme="light"] .agent-steps ol::before { background: rgba(0,0,0,0.1); }
+
+/* Agent "new era", round 2 (December 7, 2026): the capsule figure leads the launch screen with a
+   soft halo and leans in while you type; a quiet ambient light sits behind the launch screen; "It can
+   also" offers the things beyond chat (use the app, schedules, watches, build and ship); every reply
+   is signed by the capsule; live work gets a moving sheen. */
+.agent-launch { position: relative; isolation: isolate; }
+.agent-launch::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60% 45% at 50% 32%, rgb(120 150 255 / 0.07), transparent 70%), radial-gradient(40% 30% at 50% 78%, rgb(255 255 255 / 0.025), transparent 70%); }
+.agent-hero-figure { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 112px; height: 72px; margin: 0 auto 6px; animation: agent-hero-rise .7s cubic-bezier(.2,0,0,1) both; }
+.agent-hero-figure::before { content: ""; position: absolute; inset: -6px 2px; border-radius: 999px; background: radial-gradient(closest-side, rgb(140 170 255 / 0.16), transparent); filter: blur(6px); animation: agent-hero-halo 5s ease-in-out infinite; }
+.agent-hero-figure .agent-figure { position: relative; }
+.agent-launch .agent-empty-eyebrow { margin-bottom: 6px; animation: agent-hero-rise .7s .08s cubic-bezier(.2,0,0,1) both; }
+.agent-launch .agent-empty-title { animation: agent-hero-rise .7s .14s cubic-bezier(.2,0,0,1) both; }
+.agent-launch .agent-empty-lede { animation: agent-hero-rise .7s .2s cubic-bezier(.2,0,0,1) both; }
+.agent-launch-suggestions { animation: agent-hero-rise .7s .28s cubic-bezier(.2,0,0,1) both; }
+@keyframes agent-hero-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes agent-hero-halo { 0%, 100% { opacity: .55; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
+
+.agent-launch-abilities { margin: 18px 0 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.agent-launch-abilities-title { font-size: 12px; letter-spacing: .04em; color: var(--text-muted, #a1a1aa); }
+.agent-launch-abilities-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.agent-launch-abilities-row button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 5px 12px; border-radius: 999px; border: 1px solid rgb(var(--neutral-white) / 0.08); background: transparent; font-size: 12px; color: #d4d4d8; transition: background-color .12s ease, border-color .12s ease; }
+.agent-launch-abilities-row button svg { color: #a1a1aa; }
+.agent-launch-abilities-row button:hover:not(:disabled) { background: rgb(var(--neutral-white) / 0.05); border-color: rgb(var(--neutral-white) / 0.16); }
+.agent-launch-abilities-row button:focus-visible { outline: 2px solid var(--focus-ring, #a1a1aa); outline-offset: 2px; }
+.agent-launch-abilities-row button:disabled { opacity: .4; cursor: not-allowed; }
+
+.studio-agent-message-author .agent-message-figure { flex-shrink: 0; }
+
+.agent-steps { position: relative; overflow: hidden; }
+.agent-steps::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgb(106 168 255 / 0.8), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: agent-steps-sheen 1.8s linear infinite; }
+@keyframes agent-steps-sheen { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+
+:root[data-theme="light"] .agent-launch::before { background: radial-gradient(60% 45% at 50% 32%, rgb(90 120 220 / 0.07), transparent 70%); }
+:root[data-theme="light"] .agent-launch-abilities-row button { color: #3f3f46; border-color: rgba(0,0,0,0.12); }
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-hero-figure, .agent-hero-figure::before, .agent-launch .agent-empty-eyebrow, .agent-launch .agent-empty-title, .agent-launch .agent-empty-lede, .agent-launch-suggestions, .agent-steps::after { animation: none !important; }
+}
+
+/* Agent "new era", round 3 (December 7, 2026): calm-instrument touches, kept in the current colours.
+   A faint dot grid sits behind the conversation and brightens toward the composer as the Agent
+   listens (you are typing) and works; while it works a thin line of light runs round the composer;
+   steps read as one signal line that lights up as each step finishes, with a monospace +m:ss time;
+   the launch capsule leans toward the composer while you type. Everything is still with reduced motion. */
+@property --agent-trace-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.agent-chat-column { position: relative; isolation: isolate; }
+.agent-chat-column::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(circle, rgb(var(--neutral-white) / 0.09) 1px, transparent 1.6px); background-size: 24px 24px; background-position: center; -webkit-mask-image: radial-gradient(70% 55% at 50% 86%, #000, transparent 75%); mask-image: radial-gradient(70% 55% at 50% 86%, #000, transparent 75%); opacity: .35; transition: opacity .24s cubic-bezier(.2,0,0,1); }
+.agent-chat-column[data-agent-signal="listening"]::after { opacity: .6; }
+.agent-chat-column[data-agent-signal="working"]::after { opacity: .9; animation: agent-signal-breathe 3.6s ease-in-out infinite; }
+@keyframes agent-signal-breathe { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
+
+.agent-composer-live::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: 12px; padding: 1px; background: conic-gradient(from var(--agent-trace-angle), transparent 0 70%, rgb(140 170 255 / 0.85) 86%, transparent 100%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: agent-composer-trace 2.4s linear infinite; }
+@keyframes agent-composer-trace { to { --agent-trace-angle: 360deg; } }
+
+.agent-step { min-height: 20px; }
+.agent-step-completed::before { content: ""; position: absolute; left: 6px; top: -8px; height: 18px; width: 1px; background: rgb(140 170 255 / 0.55); }
+.agent-step:first-child::before { display: none; }
+.agent-step-running svg { color: rgb(140 170 255); filter: drop-shadow(0 0 4px rgb(140 170 255 / 0.6)); }
+.agent-step-time { margin-left: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-variant-numeric: tabular-nums; color: #71717a; }
+
+.agent-hero-figure .agent-figure { transition: transform .24s cubic-bezier(.2,0,0,1); }
+.agent-hero-figure-leaning .agent-figure { transform: translateY(5px) scale(1.04); }
+.agent-hero-figure-leaning::before { opacity: 1; }
+
+:root[data-theme="light"] .agent-chat-column::after { background-image: radial-gradient(circle, rgba(0,0,0,0.1) 1px, transparent 1.6px); }
+:root[data-theme="light"] .agent-composer-live::after { background: conic-gradient(from var(--agent-trace-angle), transparent 0 70%, rgb(70 100 210 / 0.7) 86%, transparent 100%); }
+:root[data-theme="light"] .agent-step-completed::before { background: rgb(70 100 210 / 0.45); }
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-chat-column[data-agent-signal="working"]::after, .agent-composer-live::after { animation: none !important; }
+  .agent-hero-figure .agent-figure { transition: none; }
+  .agent-hero-figure-leaning .agent-figure { transform: none; }
+}

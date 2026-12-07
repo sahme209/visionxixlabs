@@ -85,11 +85,22 @@ describe("commitFile", () => {
       owner: "acme", repo: "widgets", branch: "feature-x", path: "a.txt", content: "hello", message: "add a.txt", installationToken: "tok",
     });
 
-    expect(result).toEqual({ ok: true, data: { sha: "newsha", htmlUrl: "https://github.com/acme/widgets/blob/feature-x/a.txt" } });
+    expect(result).toEqual({ ok: true, data: { sha: "newsha", fileSha: "newsha", htmlUrl: "https://github.com/acme/widgets/blob/feature-x/a.txt" } });
     const [, putCall] = fetchMock.mock.calls[1] as [string, { body: string }];
     const putBody = JSON.parse(putCall.body);
     expect(putBody.sha).toBeUndefined();
     expect(Buffer.from(putBody.content, "base64").toString("utf8")).toBe("hello");
+  });
+
+  it("reports the commit id apart from the file id, so the commit a person is told about is the real one", async () => {
+    const commitSha = "c491c2cf".padEnd(40, "0");
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(404, { message: "Not Found" }))
+      .mockResolvedValueOnce(jsonResponse(201, { content: { sha: "3c345b9", html_url: "https://github.com/acme/widgets/blob/feature-x/a.txt" }, commit: { sha: commitSha, html_url: `https://github.com/acme/widgets/commit/${commitSha}` } }));
+    const result = await commitFile({ beforeWrite:async()=>{},
+      owner: "acme", repo: "widgets", branch: "feature-x", path: "a.txt", content: "hello", message: "add a.txt", installationToken: "tok",
+    });
+    expect(result).toEqual({ ok: true, data: { sha: "3c345b9", fileSha: "3c345b9", commitSha, commitUrl: `https://github.com/acme/widgets/commit/${commitSha}`, htmlUrl: "https://github.com/acme/widgets/blob/feature-x/a.txt" } });
   });
 
   it("includes the existing file's sha when updating a file that already exists", async () => {

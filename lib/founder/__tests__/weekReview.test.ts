@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { weekReview, type WeekCounts } from "../weekReview";
 
 const now = new Date("2026-12-03T12:00:00Z");
-const zero: WeekCounts = { newWorkspaces: 0, activeWorkspaces: 0, firstTimePayers: 0, netCents: 0, refundedCents: 0, deployments: 0, failedDeployments: 0, aiCalls: 0, supportConversations: 0, passedToYou: 0, incidentsOpened: 0, automaticActions: 0 };
+const zero: WeekCounts = { newWorkspaces: 0, activeWorkspaces: 0, firstTimePayers: 0, netCents: 0, refundedCents: 0, deployments: 0, failedDeployments: 0, aiCalls: 0, supportConversations: 0, passedToYou: 0, incidentsOpened: 0, automaticActions: 0, accountsReached: 0 };
 
 describe("weekReview", () => {
   const w = weekReview(
@@ -41,5 +41,13 @@ describe("weekReview", () => {
 
   it("says so when the week was quiet", () => {
     expect(weekReview(zero, zero, now).highlights).toEqual(["A quiet week: no new paying workspaces, sign-ups, escalations or incidents."]);
+  });
+});
+
+describe("accounts reached", () => {
+  it("says how many accounts the founder reached out to", () => {
+    const w = weekReview({ ...zero, accountsReached: 3 }, { ...zero, accountsReached: 1 }, new Date("2026-12-06T12:00:00Z"));
+    expect(w.highlights).toContain("You reached out to 3 accounts.");
+    expect(w.rows.find((r) => r.key === "accountsReached")).toMatchObject({ tone: "good", group: "Customers", changePct: 200 });
   });
 });

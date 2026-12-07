@@ -25,3 +25,36 @@ export function apiKeyErrorText(error: string | undefined, entry?: string): stri
   }
   return (error && API_KEY_ERRORS[error]) ?? "The key wasn't created. Nothing changed; try again shortly.";
 }
+
+/** The overlap choices when rotating a key, in the order both apps show them. */
+export const ROTATION_OVERLAP_CHOICES: ReadonlyArray<{ hours: 0 | 24 | 168; label: string }> = [
+  { hours: 24, label: "Old key keeps working for 1 day" },
+  { hours: 168, label: "Old key keeps working for 7 days" },
+  { hours: 0, label: "Old key stops working now" },
+];
+
+export const ROTATE_HELP = "Rotate makes a new key with the same name, permissions and IP ranges for the same length of time. Put the new secret where the old one is used before the old key stops working.";
+
+const ROTATE_ERRORS: Record<string, string> = {
+  owner_or_admin_required: "Only workspace owners and admins can rotate API keys.",
+  not_found: "That key no longer exists in this workspace.",
+  overlap_invalid: "Choose how long the old key keeps working.",
+  key_revoked: "That key was already revoked, so there's nothing to rotate. Create a new key instead.",
+  key_expired: "That key has already expired. Create a new key instead.",
+  key_already_rotated: "That key was already rotated. Use its replacement.",
+  too_many_keys: "This workspace already has 20 active keys, so both keys can't overlap. Revoke one first, or rotate with the old key stopping now.",
+  governance_enrolled_credential_increase: "This workspace is enrolled in Governance, so the old and new keys can't overlap. Rotate with the old key stopping now.",
+};
+
+/** What to show when a rotation fails. */
+export function rotateErrorText(error: string | undefined): string {
+  return (error && ROTATE_ERRORS[error]) ?? "The key wasn't rotated. Nothing changed; try again shortly.";
+}
+
+/** Advice for one active key: rotate soon, nobody uses it, or replaced. Null when there is nothing to say. */
+export function keyHealthText(h: { state: string; daysLeft?: number; days?: number | null; endsAt?: Date }): string | null {
+  if (h.state === "expiring_soon") return `expires in ${h.daysLeft} day${h.daysLeft === 1 ? "" : "s"}: rotate it to keep things working`;
+  if (h.state === "unused") return h.days === null || h.days === undefined ? "never used in 30+ days: revoke it if nothing needs it" : `unused for ${h.days} days: revoke it if nothing needs it`;
+  if (h.state === "replaced" && h.endsAt) return `replaced; stops working ${h.endsAt.toLocaleString()}`;
+  return null;
+}

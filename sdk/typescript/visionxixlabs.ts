@@ -155,6 +155,15 @@ export interface SloEnvironmentHealth {
   services: Array<{ service: string; availability: number; remainingBudget: number; remainingBudgetPercent: number | null; burnRate: number | null; lastHourBurnRate: number | null; verdict: string; totalRequests: number; lastResetAt: string | null }>;
   resets: Array<{ service: string; resetAt: string; reason: string }>;
 }
+/** One service's V19 Watch verdict for the release live now ("unknown" = too little data, never healthy). */
+export interface WatchSignal {
+  serviceId: string; service: string; environmentId: string; repositoryFullName: string;
+  verdict: "healthy" | "degraded" | "failing" | "unknown"; reasons: string[];
+  release: { executionId: string; commitSha: string | null; liveSince: string } | null;
+  probes: { runs: number; failed: number; p95Ms: number | null };
+  traffic: { requests: number; errors: number; p95Ms: number | null } | null;
+  checkedAt: string;
+}
 export interface ErrorBudgetReset { environment: string; service: string; resetAt: string; wasExhausted: boolean; verdict: ErrorBudget["verdict"] | null; deploysBlocked: boolean | null }
 export interface ErrorBudget { environment: string; target: number; windowDays: number; gate: boolean; verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; deploysBlocked: boolean; exhausted: string[]; fastBurning: string[]; services: SloServiceBudget[] }
 
@@ -166,7 +175,7 @@ export interface PrivilegedAccessGrant { id: string; userId: string; userLabel: 
 export interface PrivilegedAccessPolicy { enabled: boolean; maxMinutes: number; allowedRoles: Array<PrivilegedAccessGrant["role"]>; breakGlass: boolean; requireTicket: boolean }
 export interface AccessReviewCampaign { id: string; name: string; status: "open" | "completed" | "cancelled"; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; createdByUserId: string; completedAt: string | null; completedByUserId: string | null; digest: string | null; signed: boolean; scheduled?: boolean; progress: { total: number; decided: number; pending: number; keep: number; revoke: number; change: number; percent: number } }
 export interface AuditRetention { policy: { retentionDays: number | null; pendingRetentionDays: number | null; pendingEffectiveAt: string | null; requireStreamed: boolean; updatedAt: string | null; lastRunAt: string | null; lastRunPurged: number; lastRunStoppedBy: string | null }; holds: Array<{ id: string; name: string; reason: string; matter: string | null; fromDate: string | null; toDate: string | null; createdByUserId: string; createdAt: string; releasedAt: string | null; releasedByUserId: string | null; releaseNote: string | null; active: boolean }>; activeHoldCount: number; seals: { total: number; purged: number; oldestKeptFrom: string | null }; next: { cutoff: string | null; windows: number; held: number; stoppedBy: string }; signingKeyConfigured: boolean; streams: { enabled: number }; checkedAt: string }
-export interface EvidenceSchedule { id: string; name: string; framework: "dora" | "sox" | "soc2" | "pci" | "iso27001" | "hipaa" | "hitrust"; cadence: "monthly" | "quarterly" | "annual"; destinationStream: string | null; enabled: boolean; nextRunAt: string; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; createdByUserId: string; createdAt: string }
+export interface EvidenceSchedule { id: string; name: string; framework: "dora" | "sox" | "soc2" | "pci" | "iso27001" | "hipaa" | "hitrust" | "nist80053"; cadence: "monthly" | "quarterly" | "annual"; destinationStream: string | null; enabled: boolean; nextRunAt: string; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; createdByUserId: string; createdAt: string }
 export interface EvidenceDelivery { id: string; scheduleId: string; scheduleName: string; framework: string; period: string; from: string; to: string; digest: string | null; signed: boolean; status: "delivered" | "stored" | "failed"; objectKey: string | null; error: string | null; trigger: "schedule" | "manual"; createdAt: string }
 export interface EvidenceDeliveryPack { format: "v19.evidence-delivery.v1"; delivery: EvidenceDelivery; pack: Record<string, unknown> | null; signature: { algorithm: "RS256"; jws: string } | null }
 /** The workspace's recurring access review schedule (null when none was ever set). */
@@ -553,6 +562,16 @@ export class VisionXIXLabs {
     return this.post(`/api/v1/environments/${encodeURIComponent(environment)}/slo/reset`, { service, reason });
   }
 
+  /**
+   * GET /api/v1/watch/signal — V19 Watch's release-health verdict per watched service (worst first) and `overall`, the
+   * worst of them. Filter by service id, environment slug and/or repository. Scope: release_gate:read.
+   */
+  getWatchSignal(filter: { service?: string; environment?: string; repository?: string } = {}): Promise<{ ok: true; data: { overall: WatchSignal["verdict"]; services: WatchSignal[] } }> {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(filter)) if (v) q.set(k, v);
+    return this.get(`/api/v1/watch/signal${q.size ? `?${q.toString()}` : ""}`);
+  }
+
   /** GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Required scope: deploy:request. */
   getDeployment(id: string): Promise<{ ok: true; data: DeploymentStatus }> {
     return this.get<{ ok: true; data: DeploymentStatus }>(`/api/v1/deployments/${encodeURIComponent(id)}`);
@@ -876,6 +895,32 @@ export class VisionXIXLabs {
     return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/canary`, { environment, action });
   }
 
+  /**
+   * GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight.
+   * To read flag values in an app, use OpenFeature with V19FlagsProvider (below) or any OFREP provider. Scope: flags:read.
+   */
+  listFlags(): Promise<{ ok: true; data: { flags: V19FlagSummary[] } }> {
+    return this.get("/api/v1/flags");
+  }
+
+  /**
+   * POST /api/v1/flags/flips — ask to change what a V19 flag serves in one environment, as the key's owner. Each
+   * step (e.g. steps [10, 50, 100]) passes the environment's freezes, change window, approvals and staged
+   * rollout; one approval covers every step. Turning off returns the flag to its earlier off state. Scope: flags:flip.
+   */
+  requestFlagChange(input: { flagKey: string; environment: string; enabled: boolean; onVariant?: string; offVariant?: string; steps?: number[]; stepMinutes?: number; autoRevert?: boolean; scheduledFor?: string; reason: string }): Promise<{ ok: true; data: V19FlagChange }> {
+    return this.post("/api/v1/flags/flips", input as unknown as Record<string, unknown>);
+  }
+
+  /**
+   * POST /api/v1/flags/signals — report release health for an environment. "unhealthy" returns every V19 flag
+   * change there that is rolling out (or finished within the hour) with automatic revert on to what it served
+   * before. Scope: flags:flip.
+   */
+  reportFlagHealth(input: { environment: string; verdict: "healthy" | "degraded" | "unhealthy"; reasons?: string[]; flagKeys?: string[] }): Promise<{ ok: true; data: { reverted: string[] } }> {
+    return this.post("/api/v1/flags/signals", input as unknown as Record<string, unknown>);
+  }
+
   // ---------------------------------------------------------------- HTTP
 
   private async get<T>(path: string): Promise<T> {
@@ -1034,3 +1079,73 @@ export type AgentCredentialsResponse =
   | { ok: false; error: string };
 export interface AgentRequest { id: string; status: string; mayProceed: boolean; reason: string; policyDecision: string; riskLevel: string; actionDigest: string; expiresAt: string; outcome: string | null }
 export interface AgentRequestResponse { ok: boolean; request?: AgentRequest; error?: string }
+
+/** What a V19 flag serves in one environment. */
+export interface V19FlagServedState { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number }
+
+/** One flag change (listFlags openFlip, requestFlagChange). */
+export interface V19FlagChange {
+  id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string;
+  /** scheduled | awaiting_approval | rolling_out | applied | blocked | reverted | canceled */
+  status: string; currentStep: number; currentPercent: number | null; scheduledFor: string | null; nextStepAt: string | null;
+  holdReason: string | null; blockedReason: string | null; blockedDetail: string | null; revertedReason: string | null; changeId: string | null; approvalRequestId: string | null; createdAt: string; completedAt: string | null;
+}
+
+/** listFlags: one flag and what each environment serves. */
+export interface V19FlagSummary {
+  id: string; key: string; name: string; description: string; type: "boolean" | "string" | "number"; variants: Record<string, boolean | string | number>;
+  defaultOnVariant: string; defaultOffVariant: string; createdAt: string;
+  environments: Array<{ environmentId: string; environment: string; slug: string; tier: string; state: V19FlagServedState; summary: string; version: number; openFlip: V19FlagChange | null }>;
+}
+
+// ---------------------------------------------------------------- OpenFeature
+
+type V19EvalContext = Record<string, unknown> & { targetingKey?: string };
+interface V19Resolution<T> { value: T; variant?: string; reason?: string; errorCode?: string; errorMessage?: string; flagMetadata?: Record<string, string | number | boolean> }
+
+/**
+ * An OpenFeature server provider for V19 Flags. No dependencies: it matches the OpenFeature Provider interface,
+ * so pass it to OpenFeature.setProviderAndWait(new V19FlagsProvider({ apiKey, environment })). It evaluates each
+ * flag through V19's OFREP endpoint (POST /ofrep/v1/evaluate/flags/{key}) with a key holding flags:read. Any
+ * error returns your code default with the OpenFeature error code, so a V19 outage never breaks your app.
+ * Other languages: use the OpenFeature OFREP provider with base URL https://visionxixlabs.com and headers
+ * Authorization: Bearer <key> and X-V19-Environment: <environment>.
+ */
+export class V19FlagsProvider {
+  readonly metadata = { name: "V19 Flags" } as const;
+  readonly runsOn = "server" as const;
+  private readonly baseUrl: string;
+  private readonly fetchImpl: typeof fetch;
+  constructor(private readonly options: { apiKey: string; environment: string; baseUrl?: string; timeoutMs?: number; fetch?: typeof fetch }) {
+    this.baseUrl = (options.baseUrl ?? "https://visionxixlabs.com").replace(/\/+$/, "");
+    this.fetchImpl = options.fetch ?? fetch;
+  }
+
+  resolveBooleanEvaluation(flagKey: string, defaultValue: boolean, context: V19EvalContext): Promise<V19Resolution<boolean>> { return this.resolve(flagKey, defaultValue, context, "boolean"); }
+  resolveStringEvaluation(flagKey: string, defaultValue: string, context: V19EvalContext): Promise<V19Resolution<string>> { return this.resolve(flagKey, defaultValue, context, "string"); }
+  resolveNumberEvaluation(flagKey: string, defaultValue: number, context: V19EvalContext): Promise<V19Resolution<number>> { return this.resolve(flagKey, defaultValue, context, "number"); }
+  resolveObjectEvaluation<T>(flagKey: string, defaultValue: T): Promise<V19Resolution<T>> {
+    return Promise.resolve({ value: defaultValue, reason: "ERROR", errorCode: "TYPE_MISMATCH", errorMessage: "V19 flags are boolean, string or number" });
+  }
+
+  private async resolve<T extends boolean | string | number>(flagKey: string, defaultValue: T, context: V19EvalContext, type: "boolean" | "string" | "number"): Promise<V19Resolution<T>> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.options.timeoutMs ?? 3000);
+    try {
+      const res = await this.fetchImpl(`${this.baseUrl}/ofrep/v1/evaluate/flags/${encodeURIComponent(flagKey)}`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${this.options.apiKey}`, "X-V19-Environment": this.options.environment, "Content-Type": "application/json", "User-Agent": "VisionXIXLabs-OpenFeature/1.0" },
+        body: JSON.stringify({ context: context ?? {} }),
+        signal: controller.signal,
+      });
+      const body = await res.json().catch(() => null) as { value?: unknown; variant?: string; reason?: string; errorCode?: string; errorDetails?: string; metadata?: Record<string, string | number | boolean> } | null;
+      if (!res.ok || !body || body.errorCode) return { value: defaultValue, reason: "ERROR", errorCode: body?.errorCode ?? "GENERAL", errorMessage: body?.errorDetails ?? `HTTP ${res.status}` };
+      if (typeof body.value !== type) return { value: defaultValue, reason: "ERROR", errorCode: "TYPE_MISMATCH", errorMessage: `${flagKey} is not a ${type} flag` };
+      return { value: body.value as T, ...(body.variant ? { variant: body.variant } : {}), ...(body.reason ? { reason: body.reason } : {}), ...(body.metadata ? { flagMetadata: body.metadata } : {}) };
+    } catch (e) {
+      return { value: defaultValue, reason: "ERROR", errorCode: "GENERAL", errorMessage: e instanceof Error ? e.message : "V19 could not be reached" };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}

@@ -2,12 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const m = vi.hoisted(() => ({ session: vi.fn(), findMany: vi.fn(), groups: vi.fn() }));
+const m = vi.hoisted(() => ({ session: vi.fn(), findMany: vi.fn(), groups: vi.fn(), reconcile: vi.fn(async () => new Map()), describe: vi.fn(async () => new Map()) }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.session }));
-vi.mock("@/lib/db", () => ({ prisma: { deployApprovalRequest: { findMany: m.findMany }, approverGroup: { findMany: m.groups }, orgMembership: { findMany: async () => [{ userId: "u1", role: "owner" }, { userId: "u2", role: "admin" }] } } }));
+vi.mock("@/lib/db", () => ({ prisma: { deployApprovalRequest: { findMany: m.findMany }, approverGroup: { findMany: m.groups }, orgMembership: { findMany: async () => [{ userId: "u1", role: "owner" }, { userId: "u2", role: "admin" }] }, user: { findUnique: async () => ({ email: "u2@acme.test" }) } } }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: vi.fn() }));
 vi.mock("@/lib/releaseops/deployRisk", () => ({ deployApprovalsRequired: vi.fn() }));
+vi.mock("@/lib/releaseops/approvalQueue", () => ({ reconcileGithubMergeApprovals: m.reconcile, describeQueue: m.describe }));
 
 import { GET, POST } from "../route";
 
@@ -30,6 +31,15 @@ describe("GET /api/desktop/deploy-approvals", () => {
     m.findMany.mockResolvedValue([row({ id: "voted", approvals: [{ userId: "u2", at: "2026-12-01T11:00:00Z" }] }), row({ id: "open" })]);
     const body = await (await get("?for=me")).json();
     expect(body.data.requests.map((r: { id: string; youApproved: boolean }) => [r.id, r.youApproved])).toEqual([["voted", true], ["open", false]]);
+  });
+
+  it("closes merged pull requests' requests first and says what each one is", async () => {
+    m.session.mockResolvedValue({ userId: "u2", organizationId: "o", role: "admin" });
+    m.findMany.mockResolvedValue([row({ id: "pr", kind: "merge", repositoryFullName: "github:acme/web", requestedBy: "github:dana" })]);
+    m.describe.mockResolvedValueOnce(new Map([["pr", { requester: "dana on GitHub", automatic: true, pull: { number: 4, title: "Fix", url: "u", author: "dana", targetBranch: "main" } }]]));
+    const body = await (await get("?for=me")).json();
+    expect(m.reconcile).toHaveBeenCalledWith("o", expect.objectContaining({ withWriters: true }));
+    expect(body.data.requests[0]).toMatchObject({ id: "pr", requester: "dana on GitHub", automatic: true, pull: { number: 4 } });
   });
 
   it("shows the requester why a request was rejected", async () => {

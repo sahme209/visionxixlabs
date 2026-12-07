@@ -1,0 +1,43 @@
+/**
+ * GET  /api/control/change-tickets   V19 change tickets (V19-<n>) with their progress and closure.
+ * GET  /api/control/change-tickets?slots=1&environmentId=&minutes=60&days=14   Free slots on one environment.
+ * POST /api/control/change-tickets   (same origin)
+ *   create   { title, environmentId, windowStart, windowEnd, summary?, repositoryFullName?, commitSha?, rollbackPlan?, testPlan? }   any member
+ *   approve  { id, note? }   the environment's approvers, never the requester
+ *   reject   { id, note }    the environment's approvers, with a reason
+ *   cancel   { id, note? }   the requester, owners and admins
+ * Shared with the desktop app through lib/changeTickets/v19/ticketHttp.ts.
+ */
+import { NextResponse, type NextRequest } from "next/server";
+import { currentContext } from "@/lib/auth/currentContext";
+import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
+import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
+import { createTicket, decide, readTickets, suggestSlots, type TicketCaller, type TicketHttpOut } from "@/lib/changeTickets/v19/ticketHttp";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+const noStore = { "Cache-Control": "private, no-store" };
+const send = (o: TicketHttpOut) => NextResponse.json(o.body, { status: o.status, headers: noStore });
+
+async function caller(): Promise<TicketCaller | null> {
+  const c = await currentContext();
+  if (!c.isAuthenticated || !c.organizationId || !c.userId || !c.roles.length) return null;
+  return { organizationId: String(c.organizationId), userId: String(c.userId), isAdmin: isAdminOrOwner({ email: c.email, roles: c.roles }) };
+}
+
+export async function GET(req: NextRequest) {
+  const c = await caller();
+  if (!c) return send({ status: 403, body: { ok: false, error: "workspace_membership_required" } });
+  const q = req.nextUrl.searchParams;
+  if (q.get("slots") === "1") return send(await suggestSlots(c, { environmentId: q.get("environmentId"), minutes: q.get("minutes"), days: q.get("days") }));
+  return send(await readTickets(c));
+}
+
+export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) return send({ status: 403, body: { ok: false, error: "invalid_request_origin" } });
+  const c = await caller();
+  if (!c) return send({ status: 403, body: { ok: false, error: "workspace_membership_required" } });
+  const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return send({ status: 400, body: { ok: false, error: "invalid_payload" } });
+  return send(body.action === "create" ? await createTicket(c, body) : await decide(c, body));
+}

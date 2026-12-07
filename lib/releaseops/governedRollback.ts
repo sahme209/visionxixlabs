@@ -20,6 +20,7 @@
  * The rollback is audited with both executions and announced to webhook subscribers.
  */
 import "server-only";
+import { abandonLaneClaim, attachLaneExecution, enterLaneForV19Deploy } from "@/lib/deployLanes/laneStore";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { NextResponse, type NextRequest } from "next/server";
@@ -187,6 +188,11 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
     workflowVariables = { resolved, json };
   }
 
+  // Deploy lane: a rollback still waits for the deploy that is running, but goes ahead of ordinary deploys in line.
+  const lane = await enterLaneForV19Deploy({ organizationId, environmentId, userId: actorUserId, repositoryFullName, ref: sourceRef, commitSha, isRollback: true });
+  if (!lane.ok) return NextResponse.json(lane.body, { status: lane.status });
+  const laneClaimId = lane.claimId;
+
   const reservationRepo = prisma as unknown as DeploymentReservationRepo;
   const reservation = await reserveDeploymentDispatch(reservationRepo, {
     organizationId, idempotencyKey, environmentId, repositoryFullName, sourceRef, sourceKind,
@@ -194,22 +200,27 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
     source: session.source, triggeredByUserId: actorUserId,
   });
   if (!reservation.ok) {
+    await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     const status = reservation.error === "deployment_already_in_progress" || reservation.error === "idempotency_key_conflict" ? 409 : 503;
     return refuse(reservation.error, status);
   }
   const evidence = deploymentEvidence(imageTarget ? "image_deploy" : hostedTarget ? "hosted_deploy" : "workflow_deploy", digest);
   if (reservation.reused) {
+    await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     return NextResponse.json({ ok: true, data: { dispatched: true, rollback: true, rolledBackTo: chosen.id, evidence, execution: serializeDeploymentExecution(reservation.reservation), replayed: true } });
   }
+  await attachLaneExecution(laneClaimId, reservation.reservation.id);
   // Record what this rollback restores and which head commit's workflow runs it BEFORE dispatch:
   // observation checks the run against that head, so without it the run could never count.
   const marked = await prisma.deploymentExecution.updateMany({ where: { id: reservation.reservation.id, organizationId }, data: { rollbackOfExecutionId: chosen.id, dispatchCommitSha: head.data.commitSha, ...(changeTicket && ticket.ticketKey ? { changeTicket: ticket.ticketKey } : {}) } }).then((r) => r.count === 1, () => false);
   if (!marked) {
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     return refuse("deployments_unavailable", 503);
   }
   if (usableApproval && !(await markApprovalUsed(usableApproval.id, reservation.reservation.id).catch(() => false))) {
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     return refuse("deploy_approval_already_used", 409);
   }
   await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id, ...(workflowVariables ? { resolved: workflowVariables.resolved } : {}) });
@@ -219,6 +230,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
     const started = await startHostedRollout({ organizationId, executionId: reservation.reservation.id, target: hostedTarget, image: hostedImage!, digest: digest!, commitSha, config: workflowVariables ? workflowVariables.resolved.map((v) => [v.key, v.value] as [string, string]) : null, branch: sourceKind === "branch" ? sourceRef : null, triggeredByUserId: actorUserId, restoreConfig: true });
     if (!started) {
       await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+      await abandonLaneClaim(organizationId, environmentId, laneClaimId);
       if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
       return refuse("hosting_unavailable", 503);
     }
@@ -257,6 +269,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
       return refuse("deployment_outcome_unknown", 502, { hint: "The provider may have accepted this rollback. Its reservation is retained; review the external outcome before retrying." });
     }
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+    await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
     return refuse("dispatch_failed", 502, { hint: dispatchResult.error });
   }

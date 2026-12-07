@@ -1,0 +1,147 @@
+[
+  {
+    "name": "signed in as owner and read Run on V19",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"canAdminister\":true,\"canOperate\":true,\"userId\":\"u_alice\",\"servers\":[{\"id\":\"srv_e2e\",\"name\":\"batch-box\",\"online\":true}],\"environments\":[{\"id\":\"env_prod\",\"name\":\"Production\",\"tier\":\""
+  },
+  {
+    "name": "a dependency loop is refused",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "a credential-named env value is refused",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "owner proposes a new flow",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"changeId\":\"cmxbub45a004lfh7da2vz7i6e\",\"flowId\":\"cmxbub459004kfh7dejz8h9pv\"}}"
+  },
+  {
+    "name": "an unapproved flow can't run",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "requester can't approve their own change in a team workspace (cockpit)",
+    "ok": true,
+    "detail": "self_approval_desktop_only"
+  },
+  {
+    "name": "a second admin approves version 1",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"status\":\"approved\",\"version\":1}}"
+  },
+  {
+    "name": "an approver can reject a change",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"status\":\"rejected\",\"version\":0}}"
+  },
+  {
+    "name": "operators start runs by hand",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "DAG ran in order and succeeded",
+    "ok": true,
+    "detail": "succeeded"
+  },
+  {
+    "name": "transform failed once then succeeded on retry",
+    "ok": true,
+    "detail": "[{\"reason\":null,\"status\":\"failed\",\"attempt\":1,\"exitCode\":3,\"startedAt\":\"2026-12-06T12:51:17.877Z\",\"finishedAt\":\"2026-12-06T12:51:18.570Z\"},{\"reason\":null,\"status\":\"succeeded\",\"attempt\":2,\"exitCode\":0,\"startedAt\":\"2026-12-06T12:51:27.869Z\",\"finishedAt\":\"2026-12-06T12:51:28.595Z\"}]"
+  },
+  {
+    "name": "task saw its environment (logical date, region, attempt)",
+    "ok": true,
+    "detail": "r at 2026-12-06T12:51:07.871Z\n##v19 V19 Batch 0.7.0 on x64 · nightly-ledger/extract attempt 1 · alpine:3.20\nextract for 2026-12-06T12:51:02.000Z region us attempt 1\n##v19 attempt 1 succeeded (exit 0)\n"
+  },
+  {
+    "name": "order: load started after transform finished",
+    "ok": true,
+    "detail": "2026-12-06T12:51:28.595Z → 2026-12-06T12:51:37.874Z"
+  },
+  {
+    "name": "run sealed with evidence digest naming the approval",
+    "ok": true,
+    "detail": "2d4a5fee39876cc2df479cc30df9f9b2d045a4aedda169fc1e7304ce94842258"
+  },
+  {
+    "name": "a failed task fails the run and blocks downstream",
+    "ok": true,
+    "detail": "failed failed/7 upstream_failed"
+  },
+  {
+    "name": "cancel stops a running container",
+    "ok": true,
+    "detail": "cancelled cancelled"
+  },
+  {
+    "name": "owner freezes production",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"environments\":[\"Production\"],\"skipped\":[],\"startsAt\":\"2026-12-06T12:51:54.456Z\",\"endsAt\":\"2026-12-06T13:51:54.456Z\"}}"
+  },
+  {
+    "name": "a change can be proposed during a freeze",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "approving is held by the freeze",
+    "ok": true,
+    "detail": "environment_frozen"
+  },
+  {
+    "name": "backfill is held by the freeze",
+    "ok": true,
+    "detail": "environment_frozen"
+  },
+  {
+    "name": "freeze ended",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"environments\":[\"Production\"],\"skipped\":[],\"startsAt\":null,\"endsAt\":null}}"
+  },
+  {
+    "name": "after the freeze, version 2 is approved",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"status\":\"approved\",\"version\":2}}"
+  },
+  {
+    "name": "backfill creates one run per schedule time",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"runIds\":[\"cmxbuc8mk005wfh7da15tcxpq\",\"cmxbuc8mr0061fh7dor6uxyk6\",\"cmxbuc8mw0066fh7dh8ipdlz0\"],\"skipped\":0}}"
+  },
+  {
+    "name": "backfill runs succeed on version 2, each for its own day",
+    "ok": true,
+    "detail": "[[\"succeeded\",\"2026-12-04T02:00\",2,4,\"2026-12-04T02:00\"],[\"succeeded\",\"2026-12-05T02:00\",2,4,\"2026-12-05T02:00\"],[\"succeeded\",\"2026-12-06T02:00\",2,4,\"2026-12-06T02:00\"]]"
+  },
+  {
+    "name": "cron sweep marks a run past its SLA",
+    "ok": true,
+    "detail": "{\"ok\":true,\"scheduled\":0,\"lost\":0,\"late\":0,\"ranAt\":\"2026-12-06T12:54:20.294Z\"}"
+  },
+  {
+    "name": "a scheduled run starts and succeeds by itself",
+    "ok": true,
+    "detail": "{\"id\":\"cmxbuf3f0006mfh7djdjcqeqj\",\"organizationId\":\"ws_e383094d4770a80f\",\"flowId\":\"cmxbub4ei0050fh7d6vihuty3\",\"version\":1,\"definitionDigest\":\"4c38cc124ffa4179c74cbcbedb6697fd69b49afd44fa97fed88804b12869f7ea\",\"trigger\":\"schedule\",\"logicalDate\":\"2026-12-06T12:54:00.000Z\",\"status\":\"succeeded\",\"requestedByUserId\":null,\"slaDueAt\":null,\"slaMissed\":false,\"slaAlertedAt\":null,\"startedAt\":\"2026-12-06T12:54:07.913Z\",\"finishedAt\":\"2026-12-06T12:54:08.675Z\",\"evidenceDigest\":\"794144ea030e1e948ad77e5377e41c381b971867fe9d6ef129d08155c00e31fe\",\"createdAt\":\"2026-12-06T12:54:07.885Z\"}"
+  },
+  {
+    "name": "an admin can pause a flow",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"status\":\"paused\"}}"
+  },
+  {
+    "name": "desktop route requires a desktop session",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "every decision is in the audit trail",
+    "ok": true,
+    "detail": "batch.backfill_started|1, batch.change_approved|6, batch.change_proposed|7, batch.change_rejected|1, batch.flow_paused|1, batch.run_cancel_requested|1, batch.run_finished|10, batch.run_started|4, batch.sla_missed|1"
+  }
+]

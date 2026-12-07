@@ -114,7 +114,7 @@ export default function GettingStartedPage() {
                 ))}
                 <p>In desktop builds containing this guide, Documentation provides buttons to open each of these screens. Missing credentials, policy approval or provider validation remain blockers.</p>
                 <ol className="list-decimal list-inside space-y-2 text-zinc-400">
-                    <li>For an everyday change, choose <strong>Deploy</strong> in Deployments. For a release that needs a change window, named owners and a rollback plan, open <strong>Tickets → Change requests</strong>, choose <strong>Plan a release</strong> and capture its operational context. Once submitted, it appears in <strong>Deployments → Scheduled</strong> until its window ends.</li>
+                    <li>For an everyday change, choose <strong>Deploy</strong> in Deployments. For a release that needs a change window, named owners and a rollback plan, open <strong>Tickets → Change requests</strong>, choose <strong>Plan a release</strong> and capture its operational context. Once submitted, it appears in <strong>Deployments → Calendar</strong> until its window ends.</li>
                     <li>Resolve readiness checks, missing permissions, and dependencies.</li>
                     <li>Generate or select the versioned playbook.</li>
                     <li>Collect required approvals and separation-of-duties decisions.</li>

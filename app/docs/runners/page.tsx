@@ -48,8 +48,10 @@ export default function RunnersDocsPage() {
    <p>The V19 merge check counts <code>v19/tests</code> like any other test, so a failing run blocks the merge in V19. Once you add <code>v19/tests</code> as a required check in your branch protection, it blocks the merge on github.com too. If the V19 GitHub App hasn&apos;t been granted <strong>Commit statuses: read and write</strong>, jobs still run and show in V19, marked &quot;not shown on GitHub yet&quot;.</p>
   </DocSection>
 
-  <DocSection id="runners-page" kicker="03" title="Jobs, logs, cancel and speed against GitHub">
-   <p><strong>Runners</strong> lists every job with its result and time. Open a job to see its steps and the last 200 KB of its log. People who may apply changes can <strong>Cancel</strong> a job: a queued job stops at once, a running one within about 3 seconds.</p>
+  <DocSection id="runners-page" kicker="03" title="Jobs, logs, cancel, run again and speed against GitHub">
+   <p><strong>Runners</strong> lists every job with its result and time. Open a job to see its steps and the last 200 KB of its log. People who may apply changes can <strong>Cancel</strong> a job: a queued job stops at once, a running one within about 3 seconds. They can also <strong>Run again</strong> a job that failed, timed out or was cancelled by a person (for example a flaky test or a runner that died): the same commit goes back in the queue, <code>v19/tests</code> on GitHub goes back to pending and the merge check waits for the new result. A job stopped because a newer commit arrived, or one whose <code>.v19/ci.json</code> was invalid, can't run again: test the newer commit, or fix the file in a new commit. The desktop app offers the same on a pull request as <strong>Run tests again</strong>.</p>
+   <p>Each job shows where its time went: how long it <strong>waited for a runner</strong> and how long it <strong>ran</strong>. If the wait is the bigger number, add a second server or raise the limits; if the run is, look at the steps.</p>
+   <p>When a pull request gets a new commit, V19 stops testing the older one by itself: a queued job is cancelled and a running one stops within about 3 seconds, marked &quot;stopped because a newer commit was pushed&quot;. Pushes to the default branch are never stopped this way and are picked up before pull requests, so a release isn&apos;t held up behind a queue of branches.</p>
    <p>After a job finishes, V19 looks up the GitHub Actions runs for the same commit and shows the two times side by side, both measured from the push so both include waiting for a machine. The box at the top compares the median of recent passing runs. When V19 is slower, the page says so.</p>
    <DocFigure src={`${M}/cockpit-runners.webp`} width={1600} height={894} alt="Cockpit Runners page with one server running test jobs, a speed comparison against GitHub Actions and five test jobs" caption="Runners with Northwind Bank's sample data: one server switched on, the speed against GitHub, and test jobs that passed, failed and are still running." />
   </DocSection>
@@ -62,8 +64,19 @@ export default function RunnersDocsPage() {
     <li>A shared cache folder keeps the npm cache between jobs on the same server, which makes later runs faster.</li>
     <li>A runner that stops reporting for 3 minutes loses its job, and a job no runner picks up within 6 hours is cancelled. The status on GitHub says why.</li>
    </ul>
-   <p>Every server change, finished job and cancel request is in the audit log.</p>
+   <p>Every server change, finished job, cancel request and run-again request is in the audit log.</p>
    <Callout variant="info" title="Limits today">Linux only. One job at a time per server; more servers in the workspace share the queue. Jobs don&apos;t get services such as Postgres yet. Builds for macOS and Windows stay on GitHub Actions.</Callout>
+  </DocSection>
+  <DocSection id="agent-runs" kicker="05" title="Let the Agent run commands">
+   <p>The V19 Agent can use the same container to check its own work: install dependencies, run the tests, the type check or a build on a branch it wrote, read the result and fix what failed. An owner or admin allows it per server with <strong>Allow Agent runs</strong> on a server that already runs test jobs, and ticks the two tools under <Link href="/docs/permissions-model" className="underline">AI agents</Link> with <strong>Let the Agent run commands</strong>. It works in Build mode only.</p>
+   <ul className="list-disc space-y-1 pl-5 text-zinc-300">
+    <li>A run is at most 8 commands and 30 minutes, on one of the Agent&apos;s own <code>v19/</code> branches at its current commit. The Agent can&apos;t choose a commit, an image, environment values or secrets.</li>
+    <li>It uses the image, packages and plain values from <code>.v19/ci.json</code> when the branch has one, never its secrets or steps.</li>
+    <li>It gets no V19 secret, no GitHub token and no deploy access, and has the same isolation as a test job.</li>
+    <li>It is not the repository&apos;s tests: it never posts <code>v19/tests</code> and never counts toward a merge.</li>
+    <li>Each person can have 2 runs waiting or running, and a workspace 40 runs in 24 hours. Test jobs go first.</li>
+   </ul>
+   <p>Runners lists every Agent run with its commands and result, and roles that can apply changes can cancel one. Requests, results, cancels and the server switch are in the audit log.</p>
   </DocSection>
   <DocFooterNav />
  </>;

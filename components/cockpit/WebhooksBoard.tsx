@@ -91,7 +91,7 @@ export function WebhooksBoard() {
     try { const res = await fetch("/api/control/webhooks", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }); if (!res.ok) setMessage("The webhook could not be revoked. Try again."); await load(); }
     finally { setBusy(false); }
   }
-  if (data === "error") return <p role="alert" className="mt-8 text-sm text-amber-300">Webhooks could not be loaded. Refresh to try again.</p>;
+  if (data === "error") return <div role="alert" className="cockpit-notice mt-8"><p>Webhooks could not be loaded. Refresh to try again.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!data) return <p role="status" className="cockpit-loading mt-8">Loading webhooks…</p>;
   return (
     <div className="mt-8 space-y-8">

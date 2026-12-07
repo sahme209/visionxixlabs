@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { formatDuration } from "../../../lib/ci/ciKernel";
 import { ExternalLink } from "./Primitives";
 import { desktopClient, type PipelineSpeedData, type PipelineSpeedStat } from "../lib/desktopClient";
 import "./PipelineRunMap.css";
+import { Notice } from "./Notice";
+import { rememberRepository, rememberedRepository, repositoryChoiceNote } from "../lib/runsRepository";
 
 /**
  * Pipeline speed: how long a team's GitHub Actions runs take from push to result over the last
@@ -55,7 +58,7 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
 
   const load = useCallback((repository?: string | null) => {
     setState({ kind: "loading" });
-    Promise.resolve().then(() => desktopClient.pipelineSpeed(repository)).catch(() => ({ ok: false as const, error: "github_unavailable" }))
+    Promise.resolve().then(() => desktopClient.pipelineSpeed(repository, repository ? null : rememberedRepository())).catch(() => ({ ok: false as const, error: "github_unavailable" }))
       .then(res => setState(res.ok ? { kind: "ready", data: res.data } : { kind: "error", error: res.error }));
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -89,16 +92,21 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
           <h2>Pipeline speed · last 7 days</h2>
           <p>How long your GitHub Actions runs take from push to result, and how much of that is waiting.</p>
         </div>
-        {data && data.repositories.length > 1 && (
+        {data && data.repositories.length > 0 && (
           <div className="run-map-pickers">
-            <select aria-label="Repository" value={data.repository ?? ""} onChange={e => load(e.target.value)}>
-              {data.repositories.map(r => <option key={r} value={r}>{r}</option>)}
-            </select>
+            {data.repositories.length > 1
+              ? <select aria-label="Repository" value={data.repository ?? ""} onChange={e => { rememberRepository(e.target.value); load(e.target.value); }}>
+                  {data.repositories.map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              : <span className="run-map-repo" aria-label="Repository">{data.repository}</span>}
           </div>
         )}
       </div>
+      {data && data.repositories.length > 1 && repositoryChoiceNote(data.chosenBecause) && <p className="run-map-note">{repositoryChoiceNote(data.chosenBecause)}</p>}
       {state.kind === "loading" && <p className="run-map-note">Reading the last 7 days of runs from GitHub…</p>}
-      {state.kind === "error" && <p role="alert" className="run-map-note">{ERRORS[state.error] ?? "Pipeline speed could not be read."}{state.error === "github_not_connected" && onConnectGithub ? <> <button type="button" className="link" onClick={onConnectGithub}>Connect GitHub</button></> : null}</p>}
+      {state.kind === "error" && (state.error === "github_not_connected"
+        ? <p role="alert" className="run-map-note">{ERRORS[state.error]}{onConnectGithub ? <> <button type="button" className="link" onClick={onConnectGithub}>Connect GitHub</button></> : null}</p>
+        : <Notice onRetry={() => load()}>{ERRORS[state.error] ?? "Pipeline speed could not be read."}</Notice>)}
       {data && !data.repositories.length && <p className="run-map-note">Connect a GitHub repository to see its pipeline speed.{onConnectGithub ? <> <button type="button" className="link" onClick={onConnectGithub}>Connect GitHub</button></> : null}</p>}
       {report && s && (
         <div className="run-map-body">
@@ -108,6 +116,15 @@ export function PipelineSpeedPanel({ onConnectGithub }: { onConnectGithub?: () =
             <div><dt>Running</dt><dd>{minutes(s.running?.median)}</dd><dd className="sub">{statLine(s.running)}</dd></div>
             <div><dt>Waiting on V19 approvals</dt><dd>{minutes(report.approvalWait?.median)}</dd><dd className="sub">{report.approvalWait ? `${report.approvalWait.count} decided` : "No decided approvals"}</dd></div>
           </dl>
+          {report.v19Runner && (
+            <div className="run-map-gate" aria-label="Tests on your V19 runner">
+              <div>
+                <p className="lead">Tests on your V19 runner: {formatDuration(report.v19Runner.toResultMs)} from push to result</p>
+                <p className="sub">Median of {report.v19Runner.jobs} passing run{report.v19Runner.jobs === 1 ? "" : "s"}: {formatDuration(report.v19Runner.waitMs)} waiting for a runner, {formatDuration(report.v19Runner.runMs)} running.</p>
+                <p className="sub">{report.v19Runner.paired ? `${report.v19Runner.paired.label} on the same ${report.v19Runner.paired.jobs} commit${report.v19Runner.paired.jobs === 1 ? "" : "s"} (${formatDuration(report.v19Runner.paired.v19Ms)} on V19).` : "GitHub's time for the same commits isn't in yet."}</p>
+              </div>
+            </div>
+          )}
           <div className="run-map-gate run-map-saving">
             <div>
               <p className="lead">Runner time V19 can give back: {giveBack(s)}</p>

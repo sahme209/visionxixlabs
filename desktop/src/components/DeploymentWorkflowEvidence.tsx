@@ -1,5 +1,6 @@
 import type { DeploymentExecution } from "../lib/desktopClient";
 import { StatusIconChip, runResultTone, type StatusShape, type StatusTone } from "./StatusBadge";
+import { runStateLabel } from "../lib/releaseLabels";
 
 type TimedExecution = Pick<DeploymentExecution, "status" | "conclusion" | "rollbackStatus" | "evidence"> & Partial<Pick<DeploymentExecution, "workflowRunId" | "lastObservedAt" | "createdAt" | "completedAt">>;
 
@@ -74,7 +75,7 @@ function rollbackText(status: string, runCompleted: boolean): string {
   if (status === "unknown" && !runCompleted) return "Rollback step: not reported yet.";
   if (status === "in_progress") return "Rollback step: running.";
   if (status === "unknown") return "Rollback step: ran. V19 can't confirm what is live after it, so check the environment.";
-  return `Rollback step: reported ${status.replaceAll("_", " ")}. V19 can't confirm what is live after it, so check the environment.`;
+  return `Rollback step: reported ${runStateLabel(status).toLowerCase()}. V19 can't confirm what is live after it, so check the environment.`;
 }
 
 /** Workflow observations are never artifact, application-health or recovery proof. */
@@ -88,7 +89,7 @@ export function DeploymentWorkflowEvidence({ execution }: { execution: TimedExec
       {execution.evidence?.requestedArtifactSignatureVerified && <p className="text-emerald-300/80">Build signature verified by V19 before dispatch (Sigstore, bound to this commit).</p>}
       <p>Workflow run: {execution.workflowRunId || "Not yet identified"}</p>
       <p>Last observed: {observation} · saved observation, not a live check</p>
-      <p className="flex items-center gap-1.5">{(() => { const t = runResultTone(execution.status, execution.conclusion); return <StatusIconChip tone={t.tone} shape={t.shape} size={11}/>; })()}GitHub workflow: {execution.status.replaceAll("_", " ")}{execution.conclusion ? ` · ${execution.conclusion}` : ""}</p>
+      <p className="flex items-center gap-1.5">{(() => { const t = runResultTone(execution.status, execution.conclusion); return <StatusIconChip tone={t.tone} shape={t.shape} size={11}/>; })()}GitHub workflow: {runStateLabel(execution.status, execution.conclusion)}</p>
       <p>{rollbackText(execution.rollbackStatus, execution.status === "completed")}</p>
       <p>V19 records what GitHub reports about the run. It doesn&apos;t independently check the running application.</p>
     </div>

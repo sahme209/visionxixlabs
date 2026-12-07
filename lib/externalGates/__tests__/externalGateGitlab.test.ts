@@ -18,6 +18,9 @@ vi.mock("@/lib/security/credentialVault", () => ({
 vi.mock("@/lib/webhooks/selectDeliveriesForEvent", () => ({ checkWebhookDestination: m.destination }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("@/lib/agentGateway/gatewayService", () => ({ createGatewayRequest: m.createRequest, getGatewayRequest: m.getRequest }));
+const lane = vi.hoisted(() => ({ turn: vi.fn(), started: vi.fn(), abandon: vi.fn(), finish: vi.fn() }));
+vi.mock("@/lib/deployLanes/laneStore", () => ({ externalGateLaneTurn: lane.turn, markExternalGateStarted: lane.started, abandonExternalGateClaims: lane.abandon, finishExternalGateClaims: lane.finish }));
+beforeEach(() => { lane.turn.mockResolvedValue({ kind: "go", claimId: null }); lane.finish.mockResolvedValue(0); });
 
 import { connectGitlab, receiveGitlabDeployment, settleGate } from "../externalGateService";
 import { blockedEvent } from "./gitlabFixtures";
@@ -76,6 +79,15 @@ describe("receiveGitlabDeployment", () => {
     m.findUnique.mockResolvedValue({ id: "gate1", organizationId: "org1", state: "waiting", label: "x" });
     expect(await receiveGitlabDeployment(caller, blockedEvent({ status: "canceled" }), {}, now, vi.fn())).toEqual({ ok: true, ignored: "deployment_canceled" });
     expect(m.updateMany.mock.calls[0][0].data).toMatchObject({ state: "gave_up", lastError: "deployment_canceled_in_gitlab" });
+    expect(lane.abandon).toHaveBeenCalledWith("org1", "gate1", "the deployment was canceled in GitLab", now);
+  });
+
+  it("ends the environment hold when a deployment V19 let go finishes in GitLab", async () => {
+    m.findUnique.mockResolvedValue({ id: "gate1", organizationId: "org1", state: "reported", label: "x" });
+    expect(await receiveGitlabDeployment(caller, blockedEvent({ status: "success" }), {}, now, vi.fn())).toEqual({ ok: true, ignored: "deployment_success" });
+    expect(lane.finish).toHaveBeenCalledWith("org1", ["gate1"], "finished in GitLab", now);
+    await receiveGitlabDeployment(caller, blockedEvent({ status: "failed" }), {}, now, vi.fn());
+    expect(lane.finish).toHaveBeenLastCalledWith("org1", ["gate1"], "ended in GitLab (failed)", now);
   });
 
   it("refuses a deployment another workspace already holds", async () => {

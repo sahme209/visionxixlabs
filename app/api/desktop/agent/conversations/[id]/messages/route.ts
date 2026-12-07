@@ -33,6 +33,9 @@ import type { EnrollmentRepo } from "@/lib/cloud/aws/enrollment/service";
 import { executeReadOnlyTool, isProdEnvironmentTarget, type ToolExecutionRepo, type ProdEnvironmentCheckRepo } from "@/lib/axiom/agentRuntime/toolExecution";
 import { id as idFactory } from "@/lib/domain/ids";
 import { loadWorkspaceMemory, rememberToolContext, workspaceMemoryPrompt, type WorkspaceMemoryRepo } from "@/lib/axiom/agentRuntime/workspaceMemory";
+import { loadProjectInstructions, projectInstructionsPrompt } from "@/lib/axiom/agentRuntime/projectInstructions";
+import { MEMORY_TOOLS, MEMORY_WRITE_TOOLS, memoryPrompt } from "@/lib/axiom/agentRuntime/agentMemory";
+import { executeMemoryTool, listMemories, type MemoryRepo } from "@/lib/axiom/agentRuntime/agentMemoryStore";
 import { prepareProposalArgsForReview } from "@/lib/axiom/agentRuntime/proposalReview";
 import { parseSkillInvocation, resolveInstalledSkillContext, type AgentSkillRepo } from "@/lib/axiom/agentRuntime/skillCatalog";
 import { parseRepositoryFullName } from "@/lib/connectors/github/resolveTenantScopedToken";
@@ -41,15 +44,28 @@ import type { InitialReadOnlyToolCall } from "@/lib/axiom/agentRuntime/decisionL
 
 import { agentImageHistoryNote, parseAgentImages } from "@/lib/ai/agentImages";
 import { APP_CONTROL_TOOL, parseAppRunReport, parseAppSnapshot } from "@/lib/axiom/agentRuntime/appControl";
+import { listPreviewTargets, readPreviewPolicy } from "@/lib/preview/previewStore";
 import { listAgentPlaybooks } from "@/lib/axiom/agentRuntime/agentPlaybooks";
 import { SELF_GATED_SHIPPING_TOOLS } from "@/lib/axiom/agentRuntime/devSandbox";
 import { deployHostingAppForAgent, mergePullRequestForAgent } from "@/lib/axiom/agentRuntime/agentShipping";
 import { ROUTINE_TOOLS } from "@/lib/axiom/agentRuntime/routines";
+import { GOAL_TOOLS } from "@/lib/axiom/agentRuntime/goals";
+import { executeGoalTool, type GoalRepo } from "@/lib/axiom/agentRuntime/goalStore";
+import { HELPER_AGENT_STEPS, HELPER_AGENT_TOOL, helperToolNames, parseHelperTasks, runHelperAgents } from "@/lib/axiom/agentRuntime/helperAgents";
+import { TOOL_REGISTRY } from "@/lib/axiom/agentRuntime/tools";
 import { executeRoutineTool, type RoutineRepo } from "@/lib/axiom/agentRuntime/routineStore";
 import { parseAskFirstRules, type AgentAskFirstRule } from "@/lib/axiom/agentRuntime/approvalRules";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+/** The registered addresses the Agent's preview step may open; none when the preview window is off or unreadable. */
+async function agentPreviewTargets(organizationId: string) {
+  try {
+    const policy = await readPreviewPolicy(organizationId);
+    return policy.enabled ? await listPreviewTargets(organizationId, policy) : [];
+  } catch { return []; }
+}
 
 const AI_ERROR_MESSAGES: Record<string, string> = {
   workspace_ai_disabled: "AI isn't enabled for this workspace yet. A workspace admin can turn it on under AI provider settings.",
@@ -61,6 +77,7 @@ const AI_ERROR_MESSAGES: Record<string, string> = {
   workspace_ai_credit_pool_exhausted: "I couldn't reserve enough available AI credits for this request. No model request was sent for this step. Review Plan & usage; the required request hold may exceed the remaining balance.",
   workspace_ai_credit_budget_exceeded: "This request would exceed the workspace's monthly AI budget. No model request was sent for this step.",
   workspace_ai_invoice_overdue: "AI work is paused because a V19 invoice for this workspace is past due. Deployments are not affected. A workspace owner can pay it from Usage & billing.",
+  workspace_ai_byok_key_failed: "Anthropic didn't accept this workspace's own key (it was rejected or hit its rate limit). Nothing ran on V19's keys. Check the key under V19 Control → AI agents → Bring your own key, or try again shortly.",
   workspace_ai_images_unsupported: "The selected model can't read images. Remove the images, or choose a hosted model with credits or your own key. No model request was sent.",
   workspace_agent_disabled: "The workspace Agent is turned off. An owner or admin can turn it on in V19 Control → AI agents → Set up for building.",
   workspace_agent_policy_unavailable: "I couldn't verify this workspace's Agent permissions, so no AI or tool action was attempted.",
@@ -286,13 +303,28 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         : "Use these selections for this request. Do not ask the user to repeat identifiers already selected.";
       currentRequestContext = `${selectedContext.join("\n")}\n${instruction}`;
     }
+    // AGENTS.md (or .v19/AGENTS.md, CLAUDE.md) in the selected repository, like Codex and Claude Code.
+    if (repositoryFullName && branch && currentRequestContext) {
+      const found = await loadProjectInstructions({ organizationId, repositoryFullName, branch }, async path => {
+        const read = await executeReadOnlyTool(prisma as unknown as ToolExecutionRepo, organizationId, "read_github_file", { repositoryFullName, branch, path }, {
+          principal: { organizationId, userId: String(actor.userId), sessionId: actor.id },
+          repo: prisma as unknown as EnrollmentRepo,
+        });
+        const content = read.ok ? (read.result as { content?: unknown } | null)?.content : undefined;
+        return read.ok ? (typeof content === "string" ? { ok: true, content } : { ok: false, error: "unreadable" }) : { ok: false, error: read.error };
+      }).catch(() => null);
+      if (found) currentRequestContext += `\n\n${projectInstructionsPrompt(found, repositoryFullName, branch)}`;
+      streaming?.abortSignal.throwIfAborted();
+    }
 
 
     const executionContext = await readAgentConversationExecutionContext(request, prisma as unknown as ReleaseOperationPlanRepo, {organizationId,actorUserId:String(actor.userId),sessionId:actor.id}, conversationId);
     streaming?.abortSignal.throwIfAborted();
 
     const memoryRepo = prisma as unknown as WorkspaceMemoryRepo;
-    const workspaceContext = workspaceMemoryPrompt(await loadWorkspaceMemory(memoryRepo, organizationId));
+    // What this person asked the Agent to remember in earlier chats; a read failure never blocks the request.
+    const personMemory = memoryPrompt(await listMemories(prisma as unknown as MemoryRepo, { organizationId, userId: String(actor.userId) }).catch(() => []));
+    const workspaceContext = [workspaceMemoryPrompt(await loadWorkspaceMemory(memoryRepo, organizationId)), personMemory].filter(Boolean).join("\n\n");
     const reviewDeploymentHistory = invokedSkillId === "deployment-history-review";
     const observedEnvironmentIds = new Set<string>();
     const observeAwsEc2 = invokedSkillId === "aws-ec2-observation";
@@ -306,6 +338,28 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         : initialRepositoryGrounding({ message, mode, repositoryFullName, branch, filePath });
     const initialToolCall = grounding && (profile.allowedTools === null || profile.allowedTools.includes(grounding.toolName)) ? grounding : undefined;
     const toolsUsedThisTurn: string[] = [];
+    // Named so helper agents can reuse the exact same governed, audited tool path.
+    const hooks: { readOnly?: Parameters<typeof runDecisionLoop>[0]["executeReadOnlyTool"] } = {};
+    const runHelpers = async (args: Record<string, unknown>) => {
+      const parsed = parseHelperTasks(args);
+      if (!parsed.ok) return { ok: false as const, error: parsed.error };
+      const tools = helperToolNames(TOOL_REGISTRY, new Set([...ROUTINE_TOOLS, ...GOAL_TOOLS, ...MEMORY_WRITE_TOOLS]));
+      const result = await runHelperAgents(parsed.tasks, async (task, index) => {
+        const run = await runDecisionLoop({
+          organizationId, userId: String(actor.userId), correlationId: `${correlationId}:helper:${index + 1}`,
+          transcript: [{ role: "user", content: task.instruction }],
+          workspaceContext, currentRequestContext,
+          inspectionToolNames: inspectionToolNames ? tools.filter(name => inspectionToolNames.includes(name)) : tools,
+          preferredProvider, preferredModel: selectedModel, operationMode: "inspect", helperRun: true,
+          maxDecisionSteps: HELPER_AGENT_STEPS, agentProfile: profile.id,
+          executeReadOnlyTool: (name, toolArgs, research) => hooks.readOnly!(name, toolArgs, research),
+          isProdEnvironmentTarget: (_name, toolArgs) => isProdEnvironmentTarget(prisma as unknown as ProdEnvironmentCheckRepo, organizationId, toolArgs),
+        });
+        streaming?.abortSignal.throwIfAborted();
+        return run.kind === "final" ? { ok: true as const, answer: run.message } : { ok: false as const, error: run.kind === "error" ? run.error : "helper_cannot_propose_changes" };
+      });
+      return { ok: true as const, result };
+    };
     const outcome = await runDecisionLoop({
       organizationId,
       streaming,
@@ -326,8 +380,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       agentProfile: profile.id,
       initialToolCall,
       ...(images.length ? { images } : {}),
-      ...(appScreen ? { appScreen: { ...appScreen, playbooks: await listAgentPlaybooks(organizationId) } } : {}),
-      executeReadOnlyTool: async (toolName, args, research) => {
+      ...(appScreen ? { appScreen: { ...appScreen, playbooks: await listAgentPlaybooks(organizationId), previewTargets: await agentPreviewTargets(organizationId) } } : {}),
+      executeReadOnlyTool: hooks.readOnly = async (toolName, args, research) => {
         toolsUsedThisTurn.push(toolName);
         const historyEnvironmentId = typeof args.environmentId === "string" ? args.environmentId : "";
         const historyScopeMismatch = reviewDeploymentHistory && toolName === "list_deployment_executions" &&
@@ -338,9 +392,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           : awsScopeMismatch ? "observed_aws_account_required" : undefined;
         const result = scopeError
           ? {ok: false as const, error: scopeError}
+          : MEMORY_TOOLS.has(toolName)
+          ? await executeMemoryTool(prisma as unknown as MemoryRepo, { organizationId, userId: String(actor.userId) }, toolName, args, event => appendAuditEvent(prisma as unknown as AuditEventRepo, {
+            organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId), subjectKind: "agent_memory", ...event,
+          }).then(() => undefined))
+          : toolName === HELPER_AGENT_TOOL
+          ? await runHelpers(args)
           : ROUTINE_TOOLS.has(toolName)
           ? await executeRoutineTool(prisma as unknown as RoutineRepo, { organizationId, userId: String(actor.userId), role: actor.role }, toolName, args, event => appendAuditEvent(prisma as unknown as AuditEventRepo, {
             organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId), subjectKind: "agent_routine", ...event,
+          }).then(() => undefined))
+          : GOAL_TOOLS.has(toolName)
+          ? await executeGoalTool(prisma as unknown as GoalRepo, { organizationId, userId: String(actor.userId), role: actor.role }, toolName, args, event => appendAuditEvent(prisma as unknown as AuditEventRepo, {
+            organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId), subjectKind: "agent_goal", ...event,
           }).then(() => undefined))
           : await executeReadOnlyTool(prisma as unknown as ToolExecutionRepo, organizationId, toolName, args, {
             principal: { organizationId, userId: String(actor.userId), sessionId: actor.id },
@@ -452,7 +516,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         organizationId, actorUserId: String(actor.userId), correlationId: String(correlationId),
         kind: "agent.app_control_planned", subjectKind: "agent_conversation", subjectId: conversationId,
         summary: outcome.playbook ? `Agent is running the playbook "${outcome.playbook}"` : `Agent planned ${outcome.plan.steps.length} app step${outcome.plan.steps.length === 1 ? "" : "s"}: ${outcome.plan.summary}`,
-        detailJson: { runId: run.id, mode: outcome.mode, playbook: outcome.playbook ?? null, view: appScreen?.snapshot.view ?? null, steps: outcome.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : `${step.action}:${step.target}`) },
+        detailJson: { runId: run.id, mode: outcome.mode, playbook: outcome.playbook ?? null, view: appScreen?.snapshot.view ?? null, steps: outcome.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : step.action === "preview" ? `preview:${step.host}${step.path}` : `${step.action}:${step.target}`) },
       }).catch(() => undefined);
       return NextResponse.json({ ok: true, data: { reply: outcome.message, proposal: null, usage: outcome.usage ?? null, appRun: { id: run.id, mode: outcome.mode, plan: outcome.plan } } });
     }

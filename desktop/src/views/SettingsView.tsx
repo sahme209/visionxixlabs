@@ -76,10 +76,14 @@ import { AuditLogExport } from "../components/AuditLogExport";
 import { AuditStreamsPanel } from "../components/AuditStreamsPanel";
 import { EvidenceSchedulesPanel } from "../components/EvidenceSchedulesPanel";
 import { PrivilegedAccessPanel } from "../components/PrivilegedAccessPanel";
+import { ReservoirPanel } from "../components/Reservoir";
+import { PlanStatement } from "../components/PlanStatement";
 import { EvidencePackForm } from "../components/EvidencePackDownload";
+import { BRANCH_RULES_CHANGED, RuleCover } from "../components/RuleCover";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
 import { readNeedsYouAlertsEnabled, writeNeedsYouAlertsEnabled } from "../lib/needsYouAlerts";
+import { playbookRoleLabel, sentenceCase } from "../lib/releaseLabels";
 import { markNotificationPrefDirty, notifyResult, openExternal, type NotificationRequestResult } from "../lib/notifications";
 import {
   readDesktopPreferences,
@@ -837,6 +841,7 @@ function WorkspaceAccessOverview({ access, onOpenPermissions }: {
 }
 
 const ROLE_NAMES: Record<NonNullable<VerifiedDesktopIdentity["role"]>, string> = { owner: "Owner", admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer", read_only: "Read only" };
+const roleName = (role: string) => ROLE_NAMES[role as keyof typeof ROLE_NAMES] ?? playbookRoleLabel(role);
 
 function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestSignOut }: PreferenceSectionProps & { identity: VerifiedDesktopIdentity; onRequestSignOut: () => void }) {
   const email = identity.email ?? (identity.kind === "api_key" ? "Administrator key, no email" : "Not on your account");
@@ -845,12 +850,14 @@ function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestS
   return <div>
     <SectionHeading title="Profile" detail="Who is signed in on this computer. Your name and email come from your V19 account, so the app can't change them." />
     <Group label="Signed in as">
+      <div className="settings-profile-facts">
       <InfoRow label="Name" value={identity.displayName?.trim() || "Not set on your account"} />
       <InfoRow label="Email" value={shownEmail} />
       {identity.role && <InfoRow label="Role" value={ROLE_NAMES[identity.role] ?? identity.role} />}
       <InfoRow label="Workspace" value={workspaceName || identity.organizationId} mono={!workspaceName} />
       {workspaceName && <InfoRow label="Workspace ID" value={identity.organizationId} mono />}
       <InfoRow label="Signed in with" value={identity.kind === "desktop_session" ? "Your browser" : "Administrator key"} />
+      </div>
       <ToggleRow title="Hide email address" detail="Shows only the first two letters of your email in this app." enabled={prefs?.hide_email ?? false} disabled={preferencesLocked || !prefs} onToggle={() => prefs && void onSave({ ...prefs, hide_email: !prefs.hide_email })} />
     </Group>
     <Group label="Privacy">
@@ -919,7 +926,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
         <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
       </> : legacy ? <>
         <SummaryCard label="Access model" value={accessModel} detail={access.title} />
-        <SummaryCard label="Access state" value={isNoPlan ? "No plan" : isNoChargeAccess ? "Active" : access.billingStatus.replaceAll("_", " ")} detail={isNoPlan ? "Being signed in doesn't mean you have a trial or paid plan" : isNoChargeAccess ? "Provisioned for this workspace; no billing setup is required" : access.currentPeriodEndsAt ? `Period ends ${new Date(access.currentPeriodEndsAt).toLocaleDateString()}` : "Managed by your workspace agreement"} />
+        <SummaryCard label="Access state" value={isNoPlan ? "No plan" : isNoChargeAccess ? "Active" : sentenceCase(access.billingStatus)} detail={isNoPlan ? "Being signed in doesn't mean you have a trial or paid plan" : isNoChargeAccess ? "Provisioned for this workspace; no billing setup is required" : access.currentPeriodEndsAt ? `Period ends ${new Date(access.currentPeriodEndsAt).toLocaleDateString()}` : "Managed by your workspace agreement"} />
       </> : <>
         <SummaryCard label="Workspace plan" value={usageError?"Couldn't check":"Checking…"} detail={usageError?"The billing service didn't answer, so no plan is assumed":"Shown once the billing service answers"}/>
         <SummaryCard label="Desktop access" value={access.allowed?"Active":access.title} detail={access.message||(access.allowed?"Confirmed when this computer signed in":"")}/>
@@ -960,7 +967,7 @@ function PlanSection({ identity, read }: { identity: VerifiedDesktopIdentity; re
       )}
     </div>
     {usage&&!snapshot&&<p role="status" className="mt-4 text-xs leading-5 text-amber-200">This service version does not report the current plan or allowance. Review them in the cockpit; the access label above is not a current subscription receipt.</p>}
-    <UsageSummaryCard usage={usage} error={usageError}/>
+    <UsageSummaryCard usage={usage} error={usageError} canManage={identity.role==="owner"||identity.role==="admin"} refresh={refresh} refreshing={Boolean(refreshing ?? loading)}/>
   </div>;
 }
 
@@ -973,20 +980,24 @@ function serviceDetail(s: Extract<NonNullable<DesktopUsageSummary["productionSer
   return `${free} ${money(s.chargedCents)} from your prepaid balance.`;
 }
 
-function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:string|null}) {
+function UsageSummaryCard({usage,error,canManage,refresh,refreshing}:{usage:DesktopUsageSummary|null;error:string|null;canManage:boolean;refresh:()=>void;refreshing:boolean}) {
   const allowance=usage?.billingSnapshot?.allowance;
+  const statement=usage?.statement;
   const budget = usage?.billingSnapshot?.budget;
   const limit = budget?.available ? budget.limit : null;
   const money=(cents:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(cents/100);
   return (
     <div className="mt-6">
-      <p className="mb-2 text-xs text-zinc-500">AI usage this month{usage ? ` (${usage.periodMonth})` : ""}</p>
-      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+      {!statement&&(usage||!error)&&<p className="mb-2 text-xs text-zinc-500">AI usage this month{usage ? ` (${usage.periodMonth})` : ""}</p>}
+      {error && <SettingsNotice text={error} />}
       {!usage && !error && <p role="status" className="craft-loading">Loading…</p>}
-      {allowance&&<div className="mb-4 grid gap-4 sm:grid-cols-2">
+      {/* Servers that send the statement get the live statement; older ones keep the cards below. */}
+      {usage&&allowance&&statement&&<PlanStatement usage={usage} statement={statement} allowance={allowance} canManage={canManage&&Boolean(usage.billingSnapshot?.canManageBilling)} refresh={refresh} refreshing={refreshing}/>}
+      {allowance&&!statement&&<div className="mb-4 grid gap-4 sm:grid-cols-2">
         <SummaryCard label="AI allowance remaining" value={allowance.available?money(allowance.includedRemainingCents):"Unavailable"} detail={allowance.available?`${money(allowance.poolCents)} current account allowance · ${money(allowance.heldCents)} held for unresolved requests`:"No zero balance is inferred when the credit service is unavailable"}/>
         <SummaryCard label="Applied paid top-ups" value={allowance.available?money(allowance.addOnCents):"Unavailable"} detail="Only verified paid records increase available credits"/>
       </div>}
+      {allowance?.available && !statement && <ReservoirPanel allowance={{ poolCents: allowance.poolCents, includedRemainingCents: allowance.includedRemainingCents, heldCents: allowance.heldCents }} />}
       {budget && <div className="mb-4">
         <SummaryCard
           label="Monthly workspace AI budget"
@@ -996,13 +1007,13 @@ function UsageSummaryCard({usage,error}:{usage:DesktopUsageSummary|null;error:st
         />
         {limit?.warningReached && <p className="studio-billing-warning mt-2 text-xs">Budget warning threshold reached.</p>}
       </div>}
-      {usage && (usage.productionServices || usage.members !== undefined) && (
+      {usage && !statement && (usage.productionServices || usage.members !== undefined) && (
         <div className="mb-4 grid gap-4 sm:grid-cols-2">
           {usage.productionServices && <SummaryCard label="Production services this month" value={usage.productionServices.available ? String(usage.productionServices.services) : "Unavailable"} detail={!usage.productionServices.available ? "No count is inferred when the deployment records can't be read" : serviceDetail(usage.productionServices, money)} />}
           {usage.members !== undefined && <SummaryCard label="Members" value={usage.members === null ? "Unavailable" : String(usage.members)} detail="No per-member charge. Every role is free." />}
         </div>
       )}
-      {usage && (
+      {usage && !statement && (
         <div className="grid gap-4 sm:grid-cols-3">
           <SummaryCard label="AI invocations" value={usage.aiInvocationCount.toLocaleString()} detail="Agent + automation calls this billing period" />
           <SummaryCard label="Tokens" value={`${(usage.aiInputTokens + usage.aiOutputTokens).toLocaleString()}`} detail={`${usage.aiInputTokens.toLocaleString()} in / ${usage.aiOutputTokens.toLocaleString()} out`} />
@@ -1197,6 +1208,33 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       if (activeScope.current === scope) { setSaving(null); setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: "The member could not be removed. Refresh before trying again." })); }
     }
   }
+  // Sign out everywhere: a member (lost laptop, stolen session) or, for owners, everyone else.
+  const iAmOwner = members?.find((m) => m.userId === currentUserId)?.role === "owner";
+  const [pendingSignOut, setPendingSignOut] = useState<string | null>(null);
+  async function signOutMember(target: string) {
+    setPendingSignOut(null); setPendingRemoval(null); setPendingRole(null); setMemberNote(null); setRoleSaved(null);
+    if (!canManage || savingUserId || target === currentUserId || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
+    const who = target === "*" ? null : members?.find((m) => m.userId === target);
+    const name = who?.displayName || who?.email || "the member";
+    setSaving({ scope, userId: `signout:${target}` });
+    try {
+      const result = await desktopClient.signOutWorkspaceMember(target === "*" ? { everyone: true } : { userId: target });
+      if (activeScope.current !== scope || desktopClient.config !== context || desktopClient.getContextRevision() !== revision) return;
+      setSaving(null);
+      if (!result.ok) {
+        // The service records the sign-out before the audit entry, so an unconfirmed audit still means it happened.
+        if (result.error === "audit_unconfirmed") { setMemberNote(`${target === "*" ? "Everyone else was signed out" : `${name} was signed out`}, but the audit entry couldn't be confirmed. Check the audit log.`); return; }
+        setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "The sign-out couldn't be made. Try again shortly.") })); return;
+      }
+      const ended = result.data.desktopSessionsEnded;
+      const desktop = `${ended} desktop session${ended === 1 ? "" : "s"} ended`;
+      setMemberNote(target === "*"
+        ? `Signed everyone else out of this workspace (${desktop}). They stay members and can sign in again.`
+        : `Signed ${name} out of this workspace everywhere (${desktop}). They stay a member and can sign in again.`);
+    } catch {
+      if (activeScope.current === scope) { setSaving(null); setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: "The sign-out couldn't be made. Try again shortly." })); }
+    }
+  }
   async function cancelInvite(email: string) {
     setPendingCancel(null); setInviteNote(null);
     if (!canManage || savingUserId) return;
@@ -1249,7 +1287,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       setSaving(null);
       // Keep the member list visible; show why the change was refused next to it.
       if (!result.ok) { setRead((prev) => ({ scope, data: prev?.scope === scope ? prev.data : null, error: humanError(result.error, "Workspace role could not be updated. Refresh before trying again.") })); return; }
-      setRoleSaved(`Saved: ${who?.displayName || who?.email || "the member"} is now ${customRoleId ? `${customRoleName(customRoleId)} (custom role narrowing ${role.replaceAll("_", " ")})` : role.replaceAll("_", " ")}.`);
+      setRoleSaved(`Saved: ${who?.displayName || who?.email || "the member"} is now ${customRoleId ? `${customRoleName(customRoleId)} (custom role narrowing ${roleName(role).toLowerCase()})` : roleName(role).toLowerCase()}.`);
       load();
     } catch {
       if (activeScope.current === scope && desktopClient.config === context && desktopClient.getContextRevision() === revision) {
@@ -1260,7 +1298,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
 
   return <div>
     <SectionHeading title="Permissions" detail="Give people only the authority they need. Every write, approval, deployment, and emergency bypass is checked by the service." />
-    <Notice title={`Your role: ${current?.data?.currentRole ? ROLE_NAMES[current.data.currentRole as keyof typeof ROLE_NAMES] ?? current.data.currentRole.replaceAll("_", " ") : error ? "couldn't check" : "checking…"}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
+    <Notice title={`Your role: ${current?.data?.currentRole ? roleName(current.data.currentRole) : error ? "couldn't check" : "checking…"}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
     <PageTabs idPrefix="settings-permissions" label="Permissions pages" tabs={permissionPages} current={permissionPage} onChange={setPermissionPage} className="studio-settings-page-tabs" />
     <PageTabPanel tabsPrefix="settings-permissions" id="people" current={permissionPage} className="studio-settings-section-panel">
     <button data-help-id="settings.workspace.members-refresh" type="button" onClick={load} disabled={Boolean(savingUserId)} className="btn-secondary mb-4 disabled:opacity-50">Refresh members</button>
@@ -1268,6 +1306,7 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     <Group label="Workspace members">
       {error && <div role="alert"><ActionRow title={members === null ? "Couldn't check members" : "That change didn't go through"} detail={error} action={<button data-help-id="settings.workspace.members-retry" type="button" className="btn-secondary" onClick={load} disabled={Boolean(savingUserId)}>Try again</button>} /></div>}
       {members === null && !error && <ActionRow title="Checking…" detail="Reading who is in this workspace and their roles." action={null} />}
+      {members !== null && members.length === 0 && !error && <ActionRow title="No members listed" detail="No workspace members were returned. Refresh members to check again." action={null} />}
       {(members ?? []).map((member) => {
         const isCurrentUser = member.userId === currentUserId;
         const locked = !canManage || member.role === "owner" || isCurrentUser || savingUserId === member.userId;
@@ -1292,11 +1331,12 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
                 <optgroup label="Built-in roles">
                   {ROLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </optgroup>
-                {customRoles.length > 0 && <optgroup label={CUSTOM_ROLE_BASES.has(member.role) ? `Custom roles (narrow ${member.role.replaceAll("_", " ")})` : "Custom roles (not for admins)"}>
+                {customRoles.length > 0 && <optgroup label={CUSTOM_ROLE_BASES.has(member.role) ? `Custom roles (narrow ${roleName(member.role).toLowerCase()})` : "Custom roles (not for admins)"}>
                   {customRoles.map((r) => <option key={r.id} value={`custom:${r.id}`} disabled={!CUSTOM_ROLE_BASES.has(member.role)}>{r.name}</option>)}
                 </optgroup>}
               </select>}
-            {canManage && member.role !== "owner" && !isCurrentUser && <button data-help-id="settings.workspace.member-remove" type="button" aria-label={`Remove ${member.email} from workspace`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setMemberNote(null); setPendingRemoval(member.userId); }} className="btn-secondary btn-sm btn-danger">Remove from workspace</button>}
+            {canManage && !isCurrentUser && (member.role !== "owner" || iAmOwner) && <button data-help-id="settings.workspace.member-sign-out" type="button" aria-label={`Sign ${member.email} out everywhere`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setPendingRemoval(null); setMemberNote(null); setPendingSignOut(member.userId); }} className="btn-secondary btn-sm">{savingUserId === `signout:${member.userId}` ? "Signing out…" : "Sign out everywhere"}</button>}
+            {canManage && member.role !== "owner" && !isCurrentUser && <button data-help-id="settings.workspace.member-remove" type="button" aria-label={`Remove ${member.email} from workspace`} disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setPendingSignOut(null); setMemberNote(null); setPendingRemoval(member.userId); }} className="btn-secondary btn-sm btn-danger">Remove from workspace</button>}
           </div>}
         />;
       })}
@@ -1304,9 +1344,20 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
         const who = members?.find((m) => m.userId === pendingRole.userId);
         if (!who) return null;
         return <div role="group" aria-label="Confirm role change" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-zinc-200">
-          <span>Change {who.displayName || who.email} from {who.customRoleId ? `${customRoleName(who.customRoleId)} (custom)` : who.role.replaceAll("_", " ")} to {pendingRole.customRoleId ? `${customRoleName(pendingRole.customRoleId)} (custom role narrowing ${pendingRole.role.replaceAll("_", " ")})` : pendingRole.role.replaceAll("_", " ")}? This takes effect on their next action.</span>
+          <span>Change {who.displayName || who.email} from {who.customRoleId ? `${customRoleName(who.customRoleId)} (custom)` : roleName(who.role).toLowerCase()} to {pendingRole.customRoleId ? `${customRoleName(pendingRole.customRoleId)} (custom role narrowing ${roleName(pendingRole.role).toLowerCase()})` : roleName(pendingRole.role).toLowerCase()}? This takes effect on their next action.</span>
           <button type="button" onClick={() => void changeRole(pendingRole.userId, pendingRole.role, pendingRole.customRoleId)} disabled={Boolean(savingUserId)} className="btn-secondary btn-sm">Change role</button>
           <button type="button" onClick={() => setPendingRole(null)} className="px-2.5 py-1 text-[12px] text-zinc-400">Cancel</button>
+        </div>;
+      })()}
+      {pendingSignOut && (() => {
+        const who = pendingSignOut === "*" ? null : members?.find((m) => m.userId === pendingSignOut);
+        if (pendingSignOut !== "*" && !who) return null;
+        return <div role="alertdialog" aria-label="Confirm sign-out" className="flex flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-zinc-200">
+          <span>{who
+            ? `Sign ${who.displayName || who.email} out of this workspace everywhere? Every browser where they're signed in stops at their next click, and their paired desktop apps are disconnected now. They stay a member and can sign in again. Owners and admins get a security alert.`
+            : "Sign everyone except you out of this workspace? Every browser stops at the next click and every paired desktop app except yours is disconnected now. Everyone stays a member and can sign in again. Use this for a suspected breach."}</span>
+          <button type="button" onClick={() => void signOutMember(pendingSignOut)} disabled={Boolean(savingUserId)} className="btn-secondary btn-sm btn-danger">{who ? "Sign out everywhere" : "Sign everyone else out"}</button>
+          <button type="button" onClick={() => setPendingSignOut(null)} className="px-2.5 py-1 text-[12px] text-zinc-400">Cancel</button>
         </div>;
       })()}
       {pendingRemoval && (() => {
@@ -1321,12 +1372,13 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
       {roleSaved && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{roleSaved}</p>}
       {memberNote && <p role="status" className="px-4 py-2 text-[12px] text-zinc-300">{memberNote}</p>}
       {canManage && <p className="px-4 py-2 text-[12px] text-zinc-500">Owners can't be removed or changed here, and you can't remove yourself, so a workspace always keeps its owner.</p>}
+      {canManage && iAmOwner && (members?.length ?? 0) > 1 && <ActionRow title="Sign everyone else out" detail="For a suspected breach: ends every session in this workspace except yours. Nobody loses their membership." action={<button data-help-id="settings.workspace.sign-out-everyone" type="button" disabled={Boolean(savingUserId)} onClick={() => { setPendingRole(null); setPendingRemoval(null); setMemberNote(null); setPendingSignOut("*"); }} className="btn-secondary btn-sm btn-danger">{savingUserId === "signout:*" ? "Signing out…" : "Sign everyone else out"}</button>} />}
     </Group>
     {canManage && <Group label="Pending invitations">
       {pendingInvites === null && <ActionRow title="Invitations couldn't be read" detail="Refresh members to try again." action={null} />}
       {pendingInvites !== undefined && pendingInvites !== null && pendingInvites.length === 0 && <ActionRow title="No pending invitations" detail="Invitations appear here until they're accepted, cancelled or expire after 7 days." action={null} />}
       {(pendingInvites ?? []).map((invite) => { const expiry = inviteExpiryLabel(new Date(invite.expiresAt), new Date()); return <ActionRow key={invite.email} title={invite.email}
-        detail={`Invited as ${invite.role.replaceAll("_", " ")} · ${inviteSentLabel(new Date(invite.sentAt), new Date())} · link ${expiry.text}.${expiry.soon ? " Resend to give them another 7 days." : ""}`}
+        detail={`Invited as ${roleName(invite.role).toLowerCase()} · ${inviteSentLabel(new Date(invite.sentAt), new Date())} · link ${expiry.text}.${expiry.soon ? " Resend to give them another 7 days." : ""}`}
         action={busyInvite === invite.email
           ? <span role="status" className="text-[12px] text-zinc-400">{inviteAction === "resend" ? "Resending…" : "Cancelling…"}</span>
           : pendingCancel === invite.email
@@ -1361,7 +1413,7 @@ export function modelProviderLabel(provider: string, modelId: string): string {
     const name = vendor ? GATEWAY_VENDOR_LABELS[vendor] ?? vendor.charAt(0).toUpperCase() + vendor.slice(1) : undefined;
     return name ? `${name} · via V19 model gateway` : "V19 model gateway";
   }
-  return PROVIDER_LABELS[provider] ?? provider.replaceAll("_", " ");
+  return PROVIDER_LABELS[provider] ?? sentenceCase(provider);
 }
 const PROVIDER_LABELS: Record<string, string> = {
   customer_hosted: "Customer-hosted · offline",
@@ -1513,7 +1565,7 @@ function ModelsSection({ canAdminister = true }: { canAdminister?: boolean }) {
       {canAdminister && installationMode === "offline" && policy?.enabled && <div className="flex justify-end border-b border-white/6 px-4 py-3"><button data-help-id="settings.workspace.model-disable-workspace-ai" type="button" disabled={Boolean(savingModel)} onClick={() => void saveModelPolicy({enabled:false,allowedProviders:[],modelSelections:{},fallbackOrder:[]}, "customer_hosted:disable")} className="text-xs text-zinc-300 underline underline-offset-2 disabled:opacity-45">Disable workspace AI</button></div>}
       {canAdminister && providers !== null && loadError === null && unavailableApprovalCount > 0 && <div className="flex items-center justify-between gap-3 border-b border-white/6 p-4 text-xs text-zinc-400"><p>{unavailableApprovalCount} approved Gateway model{unavailableApprovalCount === 1 ? " is" : "s are"} unavailable in the current catalog.</p><button data-help-id="settings.workspace.model-remove-unavailable" type="button" disabled={Boolean(savingModel)} onClick={() => void removeUnavailable()} className="shrink-0 text-zinc-200 underline disabled:opacity-40">Remove unavailable approvals</button></div>}
       {providers === null && loadError === null && <p role="status" className="craft-loading p-4">Checking which models are available…</p>}
-      {loadError !== null && <div role="alert" className="border-b border-white/6"><ActionRow title={errorKind === "save" ? "That change didn't go through" : "Couldn't check models"} detail={loadError} action={<button data-help-id="settings.workspace.model-retry" type="button" className="btn-secondary shrink-0" onClick={() => setAttempt((current) => current + 1)}>Try again</button>} /></div>}
+      {loadError !== null && <div role="alert" className="border-b border-white/6 px-4"><ActionRow title={errorKind === "save" ? "That change didn't go through" : "Couldn't check models"} detail={loadError} action={<button data-help-id="settings.workspace.model-retry" type="button" className="btn-secondary shrink-0" onClick={() => setAttempt((current) => current + 1)}>Try again</button>} /></div>}
       {providers !== null && loadError === null && rows.length === 0 && <p className="p-4 text-sm text-zinc-500">{providers.every((provider) => provider.models.length === 0) ? installationMode === "offline" ? "No accepted local models are available. Ask the deployment operator to review verification and the workspace token budget." : "No AI model is available on this service yet." : "No configured model matches this search."}</p>}
       {rows.slice(catalogOffset, catalogOffset + 50).map((model) => {
         const enabled = Boolean(policy && isModelApproved(policy, model.provider, model.id));
@@ -1584,7 +1636,7 @@ const ADMIN_ONLY = "Only workspace owners and admins can change this.";
 function RoleLimitsNotice({ identity }: { identity: VerifiedDesktopIdentity }) {
   const a = authorityFor(identity);
   if (a.canAdminister) return null;
-  const role = (identity.role ?? "member").replaceAll("_", " ");
+  const role = identity.role ? roleName(identity.role).toLowerCase() : "member";
   return <p role="note" className="mb-4 rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">You're signed in as {role}. You can see environments{a.canDeploy ? " and deploy to them" : ""}. Only owners and admins can change environments, approvals, tags or change windows{a.canDeploy ? "" : ", and your role can't deploy"}.</p>;
 }
 
@@ -1634,6 +1686,7 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
       <Notice title="A safe path by default" detail="Code moves through branch → pull request → verified development deploy → test → production. Selecting an environment never changes another environment's target." />
       <StartDeploymentsHint onOpenDeployments={onOpenDeployments} />
       <div className="mb-4" />
+      <RuleCover revision={environments} onOpenEnvironment={(id) => { setExpandedId(id); requestAnimationFrame(() => document.getElementById(`settings-environment-${id}`)?.scrollIntoView({ block: "start" })); }} />
       <Group label="Workspace environments">
         {environments === null && loadError === null && <ActionRow title="Loading…" detail="Checking your workspace's configured environments." action={null} />}
         {loadError !== null && <div role="alert"><ActionRow
@@ -1664,8 +1717,8 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
           />
         )}
         {createError && <div role="alert"><ActionRow title="Couldn't create the environments" detail={createError} action={<button type="button" className="btn-secondary" disabled={creating || !authority.canAdminister} onClick={() => void createStandardSet()}>Try again</button>} /></div>}
-        {(environments ?? []).map((env) => (
-          <div key={env.id} className="border-b border-white/4.5 last:border-b-0">
+        {(environments ?? []).map((env, index, all) => (
+          <div key={env.id} id={`settings-environment-${env.id}`} className="settings-environment-item scroll-mt-4 border-b border-white/4.5 last:border-b-0" data-open={expandedId === env.id || undefined} data-last-odd={index === all.length - 1 && all.length % 2 === 1 ? "" : undefined}>
             <ActionRow
               title={`${env.name} (${env.tier})${activeFreezeLabel(env.changeWindowRule ?? null, new Date()) ? ` · ${activeFreezeLabel(env.changeWindowRule ?? null, new Date())}` : ""}`}
               detail={`slug: ${env.slug}${env.archivedTenant ? ` · archived tenant ${env.archivedTenant}: no new deployments` : ""}${env.hasApprovalPolicy ? " · approval policy attached" : ""}${env.tags?.length ? ` · ${env.tags.join(" ")}` : ""}`}
@@ -2221,7 +2274,7 @@ function identityProviderStatus(p: IdentityProviderListItem): { label: string; c
   if (p.status === "active") return { label: "Active", className: "bg-emerald-500/15 text-emerald-300" };
   if (p.status === "needs_attention") return { label: "Needs attention", className: "bg-rose-500/15 text-rose-300" };
   if (p.status === "pending") return { label: "Setup not finished", className: "bg-white/4 text-amber-300" };
-  return { label: p.status.replaceAll("_", " "), className: "bg-sky-500/15 text-sky-300" };
+  return { label: sentenceCase(p.status), className: "bg-white/6 text-zinc-300" };
 }
 
 function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
@@ -2600,7 +2653,7 @@ function NewIdentityProviderForm({ onCreated }: { onCreated: () => void }) {
             {busy ? "Saving…" : "Save (pending)"}
           </button>
           {ok && <span className="text-[12px] text-emerald-300">Saved — pending</span>}
-          {!ok && !busy && problems.length > 0 && <span id="identity-provider-save-hint" role="status" className="text-[12px] text-amber-300">{problems[0]}{problems.length > 1 ? ` (${problems.length - 1} more below)` : ""}</span>}
+          {!ok && !busy && problems.length > 0 && <span id="identity-provider-save-hint" role="status" className="text-[12px] text-zinc-400">{problems[0]}{problems.length > 1 ? ` (${problems.length - 1} more below)` : ""}</span>}
         </div>
         {!ok && !busy && problems.length > 1 && <ul aria-label="Still needed before saving" className="list-disc space-y-0.5 pl-5 text-[12px] text-amber-300/90">{problems.slice(1).map((p) => <li key={p}>{p}</li>)}</ul>}
         {error && <SettingsNotice text={error} />}
@@ -2656,7 +2709,7 @@ function ScimPreviewPanel() {
               <ul className="space-y-1">
                 {plan.actions.map((a, i) => (
                   <li key={i} className="text-[12px] text-zinc-300">
-                    <span className="text-zinc-500">{({ grant_role: "Grant role", revoke_role: "Remove role", swap_role: "Change role", deactivate_user: "Deactivate" } as Record<string, string>)[a.kind] ?? a.kind.replaceAll("_", " ")}</span> — {a.userId}{a.role ? ` (${a.role})` : ""}: <span className="text-zinc-500">{a.reason}</span>
+                    <span className="text-zinc-500">{({ grant_role: "Grant role", revoke_role: "Remove role", swap_role: "Change role", deactivate_user: "Deactivate" } as Record<string, string>)[a.kind] ?? sentenceCase(a.kind)}</span> — {a.userId}{a.role ? ` (${roleName(a.role)})` : ""}: <span className="text-zinc-500">{a.reason}</span>
                   </li>
                 ))}
               </ul>
@@ -2730,9 +2783,9 @@ function RepositoriesPanel() {
       {loadError && <div role="alert"><ActionRow title="Couldn't check repositories" detail={loadError} action={<button data-help-id="settings.workspace.repository-retry" type="button" className="btn-secondary" onClick={load}>Try again</button>} /></div>}
       {repositories === null && !loadError && <ActionRow title="Checking…" detail="Reading the repositories registered in this workspace." action={null} />}
       {repositories !== null && repositories.length === 0 && <ActionRow title="No repositories registered" detail="Register one below, then add its deploy rules under Environments → Configure." action={null} />}
-      {(repositories ?? []).map((r) => (
+      {repositories !== null && repositories.length > 0 && <div className="settings-repository-list">{repositories.map((r) => (
         <ActionRow key={r.id} title={r.displayName} detail={`${REPOSITORY_PROVIDER_NAMES[r.provider] ?? r.provider} · default branch ${r.defaultBranch}`} action={null} />
-      ))}
+      ))}</div>}
       <div className="px-4 py-3 space-y-3 border-t border-white/4">
         <div className="grid grid-cols-3 gap-3">
           <label className="block">
@@ -2836,6 +2889,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
       if (!result.ok) { setError(humanError(result.error, "The branch policy couldn't be saved.")); return; }
       setBranchPattern("");
       load();
+      window.dispatchEvent(new Event(BRANCH_RULES_CHANGED));
     } finally {
       setBusy(false);
     }
@@ -2847,6 +2901,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
       const result = await desktopClient.removeBranchPolicy(id);
       if (!result.ok) { setError(humanError(result.error, "The branch policy couldn't be removed.")); return; }
       load();
+      window.dispatchEvent(new Event(BRANCH_RULES_CHANGED));
     } finally {
       setBusy(false);
     }
@@ -3043,7 +3098,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     ? [connectedCloudCount ? `${connectedCloudCount} verified` : "", readOnlyCloudCount ? `${readOnlyCloudCount} read-only connected` : ""].filter(Boolean).join(" · ") || (cloudConnections.some(connection => connection.status === "unavailable") ? "Status unavailable" : "Not connected")
     : unknownState;
   const cloudDetail = cloudConnections
-    ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${connection.status.replaceAll("_", " ")}`).join(" · ")
+    ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${sentenceCase(connection.status).toLowerCase()}`).join(" · ")
     : unreachable ? unknownDetail : "Loading the service-verified state for AWS, Azure, and Google Cloud.";
   const githubState = github
     ? github.status === "installation_recorded" ? "Needs attention · press Finish connection" : formatConnectorState(github.status)
@@ -3131,7 +3186,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
 
   return <div>
     <SectionHeading title="Integration Center" detail="Connect the systems that already run your releases. Each connection shows as connected only after V19 checks it on the server." />
-    {refreshNote && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/4 px-4 py-3 text-xs text-amber-100"><span>{refreshNote}</span><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="btn-secondary">{refreshing ? "Checking…" : "Try again"}</button></div>}
+    {refreshNote && <div role="alert" className="read-notice mb-4"><span aria-hidden="true" className="read-notice-dot" /><p>{refreshNote}</p><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="read-notice-retry">{refreshing ? "Checking…" : "Try again"}</button></div>}
     <PageTabs idPrefix="settings-integrations" label="Integration pages" tabs={integrationPages} current={integrationPage} onChange={setIntegrationPage} className="studio-settings-page-tabs" />
     <PageTabPanel tabsPrefix="settings-integrations" id="connections" current={integrationPage} className="studio-settings-section-panel">
     <p className="mb-4 text-xs leading-5 text-zinc-500">Connect in your browser, then come back: status refreshes when this window is focused again.</p>
@@ -3173,7 +3228,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     <Disclosure className="mt-3 rounded-xl border border-white/[0.07] bg-white/2.5 p-4" buttonClassName="text-sm text-zinc-200" label="Connection diagnostics">
       <p className="mt-1 text-xs leading-5 text-zinc-500">
         {health
-          ? `${health.status.replaceAll("_", " ")} · ${health.summary.healthy} healthy · ${health.summary.degraded} needs attention · ${health.summary.preview} not yet live.`
+          ? `${sentenceCase(health.status)} · ${health.summary.healthy} healthy · ${health.summary.degraded} needs attention · ${health.summary.preview} not yet live.`
           : statusChecked && !refreshing ? "Connection health couldn't be checked. Try again with Refresh verified status." : "Checking the read-only health of connected-system foundations."}
       </p>
       <p className="mt-2 text-[12px] text-zinc-400">This is integration health only. Production release observation remains unavailable until an observability connection is verified.</p>
@@ -3228,15 +3283,15 @@ function ToggleRow({ title, detail, enabled, disabled, onToggle, action }: { tit
 function SelectRow({ title, detail, value, disabled, options, onChange }: { title: string; detail: string; value: string; disabled: boolean; options: Option[]; onChange: (value: string) => void }) { return <ActionRow local title={title} detail={detail} action={<select data-help-id="settings.workspace.preference-select" aria-label={title} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className="rounded-lg border border-white/10 bg-axiom-surface px-3 py-2 text-xs text-zinc-200 outline-hidden disabled:opacity-50">{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>} />; }
 function LockedRow({ title, detail }: { title: string; detail: string }) { return <ActionRow title={title} detail={detail} action={<span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[12px] text-emerald-300"><LockKeyhole className="h-3 w-3" />Always on</span>} />; }
 function Notice({ title, detail }: { title: string; detail: string }) { return <div className="mb-6 rounded-lg border border-white/15 bg-white/4 p-4"><p className="text-sm font-medium text-zinc-100">{title}</p><p className="mt-2 text-xs leading-5 text-zinc-400">{detail}</p></div>; }
-function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-lg border border-white/5 bg-white/1.5 p-4"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-2xl font-semibold capitalize">{value}</p><p className="mt-2 text-sm text-zinc-500">{detail}</p></div>; }
+function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-lg border border-white/5 bg-white/1.5 p-4"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-2xl font-semibold first-letter:uppercase">{value}</p><p className="mt-2 text-sm text-zinc-500">{detail}</p></div>; }
 const formatConnectorState = connectionStatusLabel;
 function IntegrationRow({ name, group, detail, state, action, tone }: { name: string; group: string; detail: string; state: string; action?: ReactNode; tone?: "attention" }) {
   const connected = isVerifiedIntegrationStatus(state);
   const stateClass = tone === "attention"
-    ? "border-white/10 bg-white/4 text-amber-200"
+    ? "border-white/10 bg-white/4 text-zinc-200"
     : connected ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-200" : "border-white/20 bg-white/10 text-zinc-200";
   const provider = ({GitHub:"github",Slack:"slack","Microsoft Teams":"teams",Linear:"linear"} as Record<string,CatalogProvider>)[name];
   const cloudGroup=name==="AWS, Azure & Google Cloud";
-  return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/5 bg-white/1.5 px-4 py-3"><span className={`flex h-8 shrink-0 items-center justify-center rounded-lg border border-white/5 bg-black/20 text-zinc-300 ${cloudGroup?"px-2":"w-8"}`}>{cloudGroup?<ProviderLogoGroup providers={["aws","azure","gcp"]}/>:provider?<ProviderLogo provider={provider}/>:<Link2 className="h-4 w-4" />}</span><div className="min-w-[140px] flex-1"><p className="text-[11px] uppercase tracking-[0.14em] text-zinc-400">{group}</p><p className="mt-0.5 text-sm text-zinc-200">{name}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full border px-2 py-1 text-[11px] ${stateClass}`}>{state}</span>{action}</div></div>;
+  return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/5 bg-white/1.5 px-4 py-3"><span className={`flex h-8 shrink-0 items-center justify-center rounded-lg border border-white/5 bg-black/20 text-zinc-300 ${cloudGroup?"px-2":"w-8"}`}>{cloudGroup?<ProviderLogoGroup providers={["aws","azure","gcp"]}/>:provider?<ProviderLogo provider={provider}/>:<Link2 className="h-4 w-4" />}</span><div className="min-w-[140px] flex-1"><p className="text-[11px] uppercase tracking-[0.14em] text-zinc-400">{group}</p><p className="mt-0.5 text-sm text-zinc-200">{name}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div><div className="flex flex-wrap items-center gap-2"><span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[12px] ${stateClass}`}>{tone === "attention" && <span aria-hidden="true" className="read-notice-dot" />}{state}</span>{action}</div></div>;
 }
 function WebButton({ href, label, standalone = false }: { href: string; label: string; standalone?: boolean }) { return <button data-help-id="settings.workspace.browser-handoff" type="button" onClick={() => void openCockpitPage(href)} className={`${standalone ? "mt-1" : ""} inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6`}>{label}<ChevronRight className="h-3.5 w-3.5" /></button>; }

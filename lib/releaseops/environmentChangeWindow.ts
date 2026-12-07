@@ -159,6 +159,16 @@ function occurrences(rule: ChangeWindowRule, from: number, days: number): Array<
   return weekly(rule.timeZone ?? "UTC", rule.weekdays, rule.utcWindows, from, days);
 }
 
+/**
+ * Change-window occurrences overlapping [from, from + days), as instants. Null when the rule has no
+ * windows (deploys are allowed any time outside freezes). For the change calendar.
+ */
+export function windowsBetween(rule: ChangeWindowRule, from: number, days: number): Array<{ start: number; end: number }> | null {
+  if (rule.utcWindows.length === 0) return null;
+  const to = from + days * DAY;
+  return weekly(rule.timeZone ?? "UTC", rule.weekdays, rule.utcWindows, from, days).filter((o) => o.start < to && o.end > from);
+}
+
 /** Every freeze overlapping [from, from + days): one-off freezes plus recurring ones made concrete. */
 export function freezesBetween(rule: ChangeWindowRule, from: number, days: number): Array<{ startUtc: string; endUtc: string; reason: string }> {
   const to = from + days * DAY;

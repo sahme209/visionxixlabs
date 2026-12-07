@@ -1,5 +1,6 @@
 "use client";
 
+import { createElement } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { PageHero } from "@/components/marketing/PageHero";
@@ -10,12 +11,20 @@ import { SECURITY_QUESTIONNAIRE, QUESTIONNAIRE_LAST_REVIEWED } from "@/lib/trust
 import { SOC2_SELF_ASSESSMENT, SOC2_SELF_ASSESSMENT_LAST_REVIEWED, soc2StatusLabel } from "@/lib/trust/soc2SelfAssessment";
 import { ACCESSIBILITY_REPORT, ACCESSIBILITY_REPORT_LAST_REVIEWED, ACCESSIBILITY_REPORT_METHOD, ACCESSIBILITY_REPORT_SCOPE, accessibilityReportCounts, accessibilityResultLabel } from "@/lib/trust/accessibilityReport";
 import { VENDOR_PROFILE, VENDOR_PROFILE_LAST_REVIEWED, vendorStatusText } from "@/lib/trust/vendorProfile";
+import { REGULATION_PAGES } from "@/lib/marketing/regulationPages";
 import { TRUST_LAST_REVIEWED } from "@/lib/trust/trustProfile";
 import { CSA_STAR, CUSTOMER_CONNECTED_SERVICES, DISCLOSURE, SECURITY_POLICIES, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, SUBPROCESSORS, csaStarStatusText } from "@/lib/trust/trustCenter";
 import { DPA_LAST_REVIEWED, DPA_VERSION } from "@/lib/trust/dpaTemplate";
-import { controlCounts } from "@/lib/trust/controlLibrary";
-import { PhoneCollapse } from "./PhoneCollapse";
-import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, TrustSearch } from "./TrustOverview";
+import { controlCounts, CONTROL_LIBRARY_LAST_REVIEWED } from "@/lib/trust/controlLibrary";
+import "@/lib/trust/openSeal.css";
+import { buildOpenSeal } from "@/lib/trust/openSeal";
+import { renderOpenSeal, type OsH } from "@/lib/trust/openSealRender";
+import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
+import { SHARED_RESPONSIBILITY } from "@/lib/trust/sharedResponsibility";
+import { SUBPROCESSOR_NOTICE_DAYS, subprocessorStartDate } from "@/lib/trust/documentLibrary";
+import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, UpcomingSubprocessors, TrustSearch } from "./TrustOverview";
+
+const SEAL_REVIEWED = new Date(`${CONTROL_LIBRARY_LAST_REVIEWED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 const CONTROL_COUNTS = controlCounts();
 
@@ -63,6 +72,8 @@ const ENTERPRISE: ReadonlyArray<{ title: string; body: string; href: string }> =
 ];
 
 
+const AI_AGENT_ANSWERS = SECURITY_QUESTIONNAIRE.filter((q) => q.domain === "AI agents");
+
 const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; href: string }> = [
   { title: "Security controls", status: `${CONTROL_COUNTS.in_place} of ${CONTROL_COUNTS.total} in place`, body: "Every control with its status, evidence and our SOC 2 and ISO 27001 mapping, searchable, with the gaps shown.", href: "#controls" },
   { title: "Document library", status: "Self-serve", body: "Questionnaires, policies, DPA and reports to download, and a one-click request for the rest.", href: "#documents" },
@@ -70,7 +81,11 @@ const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; 
   { title: "Self-assessments", status: "Published", body: "SOC 2 criteria, the CSA CAIQ v4.1 and WCAG 2.2 AA, each marked as our own assessment with its gaps.", href: "#soc2-self-assessment" },
   { title: "Security policies", status: `Version ${SECURITY_POLICY_VERSION}`, body: `Seven written policies adopted on ${SECURITY_POLICY_ADOPTED}, free to download.`, href: "#policies" },
   { title: "Data processing agreement", status: "Template", body: "Processor terms, security measures, breach notice and transfer clauses, ready for your counsel.", href: "#dpa" },
+  { title: "Incident response", status: "72-hour notice", body: "A written response plan, not yet tested in a tabletop exercise. Notice within 72 hours of a confirmed incident affecting your data, every public incident from the last 12 months as a CSV, and the median time to our first public update over 90 days.", href: "/status#status-past" },
+  { title: "AI agents", status: `${AI_AGENT_ANSWERS.length} answers`, body: "V19's Agent builds only on its own v19/ branches; merging, deploying and anything aimed at production wait for a person, also when it keeps working in the background. Background goals and command runs stay off until an admin turns them on. Governing third-party coding agents is Partial.", href: "/trust/summary#summary-ai-agents" },
   { title: "Subprocessors", status: `${SUBPROCESSORS.length} listed`, body: "Every vendor that handles customer data for the hosted service, with what it receives and where.", href: "#subprocessors" },
+  { title: "Shared responsibility", status: `${SHARED_RESPONSIBILITY.length} areas`, body: "What V19 does, what your team does and what changes if you self-host, with the real status of each control behind it.", href: "/trust/responsibility" },
+  { title: "Evidence for your audit", status: `${REGULATION_PAGES.length} frameworks`, body: "How V19's change records map to SOX, PCI DSS, HIPAA, DORA, SOC 2, ISO 27001, HITRUST and NIST SP 800-53, with the limits of each mapping. We hold none of these certifications.", href: "/change-safety/crosswalk" },
   { title: "If you leave V19", status: "Full export", body: "Every record as a ZIP with no row limit, 30 days to export after closing, refunds, and source-code escrow on request.", href: "/trust/leaving" },
   { title: "Vulnerability disclosure", status: "Open", body: "Scope, rules and good-faith safe harbor for security researchers, with a machine-readable security.txt.", href: "#report-vulnerability" },
 ];
@@ -117,6 +132,10 @@ export function TrustClient() {
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="controls">
         <h2 id="controls" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Security controls</h2>
         <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">The controls V19 is run with, each with what exists today, where to check it and how it maps to SOC 2 and ISO 27001. Filter by area or status, or search for a criterion. <strong className="text-zinc-200">This is our own assessment, not an audit.</strong></p>
+        <div className="craft-seal mt-6" data-palette="neutral">
+          <div className="craft-seal-wide">{renderOpenSeal(createElement as unknown as OsH, buildOpenSeal(), { reviewed: SEAL_REVIEWED })}</div>
+          <div className="craft-seal-compact">{renderOpenSeal(createElement as unknown as OsH, buildOpenSeal({ size: 280 }), { reviewed: SEAL_REVIEWED, maxGaps: 4 })}</div>
+        </div>
         <div className="mt-6"><ControlBoard /></div>
       </section>
 
@@ -128,7 +147,7 @@ export function TrustClient() {
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="security-updates">
         <h2 id="security-updates" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Security updates</h2>
-        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Security and trust changes after they ship, newest first. Nothing planned is listed here. Subprocessor changes have their own <a href="#subprocessor-changes" className="underline underline-offset-2 hover:text-white">change log</a> and feed. Re-reviewing us? See <Link href="/trust/changes" className="underline underline-offset-2 hover:text-white">what changed since your last review</Link>.</p>
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Security and trust changes after they ship, newest first. Nothing planned is listed here. Subprocessor changes have their own <a href="#subprocessor-changes" className="underline underline-offset-2 hover:text-white">change log</a> and feed. Re-reviewing us? See <Link href="/trust/changes" className="underline underline-offset-2 hover:text-white">what changed since your last review</Link>, or subscribe to the <a href="/trust/changes.xml" className="underline underline-offset-2 hover:text-white">change feed</a>.</p>
         <div className="mt-6 max-w-3xl"><SecurityUpdatesLog /></div>
       </section>
 
@@ -142,7 +161,7 @@ export function TrustClient() {
               viewport={{ once: true, amount: 0.3 }}
               transition={{ duration: 0.5, delay: Math.min(i * 0.05, 0.3) }}
               whileHover={{ y: -3, transition: { duration: 0.2 } }}
-              className="public-trust-reveal surface-glass rounded-2xl p-5 hover:border-brand-coral/25 transition-all"
+              className="public-trust-reveal surface-glass rounded-2xl p-5 hover:border-white/12 transition-all"
             >
               <div className="text-2xl text-emerald-300 mb-2 font-mono">{c.symbol}</div>
               <p className="text-[14px] font-semibold text-white">{c.title}</p>
@@ -175,15 +194,17 @@ export function TrustClient() {
 
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="subprocessors">
         <h2 id="subprocessors" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Subprocessors</h2>
-        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Services that process customer data for the hosted V19 service. A new subprocessor is added here before customer data flows to it; the <Link href="/trust/dpa#subprocessors" className="underline underline-offset-2">DPA</Link> gives 14 days&apos; notice. A self-hosted V19 server uses only the services you connect.</p>
-        <div className="mt-6"><PhoneCollapse total={SUBPROCESSORS.length} noun="subprocessors" limit={4}><div tabIndex={0} role="region" aria-label="Subprocessors (scrollable)" className="overflow-x-auto rounded-2xl border border-white/8">
+        <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Services that process customer data for the hosted V19 service. A new subprocessor is added here before customer data flows to it; the <Link href="/trust/dpa#subprocessors" className="underline underline-offset-2">DPA</Link> gives {SUBPROCESSOR_NOTICE_DAYS} days&apos; notice. A self-hosted V19 server uses only the services you connect.</p>
+        <div className="mt-6"><div className="md:overflow-x-auto md:rounded-2xl md:border md:border-white/8">
           <table className="phone-stack w-full text-left text-[13px]" aria-label="Subprocessors">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Service</th><th scope="col" className="px-4 py-3 font-medium">Purpose</th><th scope="col" className="px-4 py-3 font-medium">Data</th><th scope="col" className="px-4 py-3 font-medium">Location</th></tr></thead>
-            <tbody>{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td><td className="px-4 py-3 text-zinc-400">{p.location}</td></tr>)}</tbody>
+            <tbody tabIndex={0} aria-label="Subprocessors, one card each" className="phone-swipe">{SUBPROCESSORS.map((p) => <tr key={p.name} className="border-t border-white/6 align-top max-md:rounded-2xl max-md:border max-md:border-white/10 max-md:bg-[#111111]"><td className="px-4 py-3 text-zinc-100">{p.name}</td><td className="px-4 py-3 text-zinc-300">{p.purpose}</td><td className="px-4 py-3 text-zinc-400">{p.data}</td><td className="px-4 py-3 text-zinc-400">{p.location}{subprocessorStartDate(p.name) ? <span className="mt-1 block text-zinc-300">Handles customer data from {subprocessorStartDate(p.name)}</span> : null}</td></tr>)}</tbody>
           </table>
-        </div></PhoneCollapse></div>
+        </div><p className="mt-2 text-[12px] text-zinc-500 md:hidden">Swipe for all {SUBPROCESSORS.length}.</p></div>
+        <UpcomingSubprocessors />
         <h3 id="subprocessor-changes" className="mt-8 text-[15px] font-semibold text-white">Change log</h3>
         <div className="mt-3"><SubprocessorChangeLog /></div>
+        <p className="mt-2 text-[12.5px] text-zinc-400">Checking only subprocessors since your last review? <Link href="/trust/changes?type=subprocessor" className="underline underline-offset-2 hover:text-white">Filter the change list to subprocessor changes</Link>.</p>
         <h3 className="mt-8 text-[15px] font-semibold text-white">Services you connect or sign in with</h3>
         <p className="mt-1 max-w-3xl text-zinc-400 text-[13px]">These receive data only because you choose them, under your own agreement with that service, so they are not V19 subprocessors.</p>
         <div className="mt-4"><PhoneCollapse total={CUSTOMER_CONNECTED_SERVICES.length} noun="services" limit={3}><ul className="phone-collapse-items grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -194,9 +215,9 @@ export function TrustClient() {
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="hosting-and-health-data">
         <h2 id="hosting-and-health-data" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Hosting region and regulated data</h2>
         <dl className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-3">
-          <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Where it runs</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">The hosted service API runs on Vercel in US East (Washington, D.C.), and the database is Neon PostgreSQL on AWS us-east-1. There is no EU or other regional option yet.</dd></div>
+          <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Where it runs</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">The hosted service API runs on Vercel in US East (Washington, D.C.), and the database is Neon PostgreSQL on AWS us-east-1. From December 21, 2026, V19-run servers and the sealed archive a workspace buys run on AWS us-east-2 (Ohio). There is no EU or other regional option yet.</dd></div>
           <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Health and other regulated data</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">V19 is built for deployment records, not patient or cardholder data. It is not designed to store protected health information (PHI) and V19 does not sign business associate agreements (BAAs). Keep PHI out of prompts, tickets, release notes and connected repositories you point V19 at. Healthcare and payments teams can still use V19 to govern changes to their own systems: the regulator evidence pack maps those changes to the HIPAA Security Rule, HITRUST CSF or PCI DSS.</dd></div>
-          <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Encryption</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">Traffic uses TLS. Connector credentials and your own AI provider keys are encrypted with AES-256-GCM before they are stored; the database is encrypted at rest by Neon. Customer-managed keys are not offered.</dd></div>
+          <div className="surface-glass rounded-2xl p-5"><dt className="text-[14px] font-semibold text-white">Encryption</dt><dd className="mt-2 text-[12.5px] leading-relaxed text-zinc-400">Traffic uses TLS. Connector credentials, your own AI provider keys and V19 Secrets values are encrypted with AES-256-GCM before they are stored; the database is encrypted at rest by Neon. Customer-managed keys are not offered.</dd></div>
         </dl>
       </section>
 
@@ -226,7 +247,7 @@ export function TrustClient() {
           <a href="#data-flow" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Data flow</a>
           <a href="#subprocessors" className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Subprocessors</a>
         </div>
-        <div className="mt-6"><PhoneCollapse total={SECURITY_QUESTIONNAIRE.length} noun="answers" limit={5}><div tabIndex={0} role="region" aria-label="Security questionnaire answers (scrollable)" className="overflow-x-auto rounded-2xl border border-white/8">
+        <div className="mt-6"><PhoneCollapse total={SECURITY_QUESTIONNAIRE.length} noun="answers" limit={3}><div tabIndex={0} role="region" aria-label="Security questionnaire answers (scrollable)" className="overflow-x-auto rounded-2xl border border-white/8">
           <table className="phone-stack w-full text-left text-[13px]" aria-label="Security questionnaire answers">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Question</th><th scope="col" className="px-4 py-3 font-medium">Answer</th><th scope="col" className="px-4 py-3 font-medium">Detail</th></tr></thead>
             <tbody>{SECURITY_QUESTIONNAIRE.map((q) => <tr key={q.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{q.id} · {q.domain}</span>{q.question}</td><td className="px-4 py-3 font-semibold text-zinc-100">{q.answer}</td><td className="px-4 py-3 text-zinc-400"><Link href={q.reference} className="hover:text-zinc-200">{q.detail}</Link></td></tr>)}</tbody>
@@ -240,7 +261,7 @@ export function TrustClient() {
         <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
           <a href="/trust/soc2-self-assessment.csv" download className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-zinc-200 hover:bg-white/6 transition">Download self-assessment (CSV)</a>
         </div>
-        <div className="mt-6"><PhoneCollapse total={SOC2_SELF_ASSESSMENT.length} noun="criteria" limit={4}><div tabIndex={0} role="region" aria-label="SOC 2 self-assessment (scrollable)" className="overflow-x-auto rounded-2xl border border-white/8">
+        <div className="mt-6"><PhoneCollapse total={SOC2_SELF_ASSESSMENT.length} noun="criteria" limit={3}><div tabIndex={0} role="region" aria-label="SOC 2 self-assessment (scrollable)" className="overflow-x-auto rounded-2xl border border-white/8">
           <table className="phone-stack w-full text-left text-[13px]" aria-label="SOC 2 self-assessment">
             <thead className="text-zinc-400"><tr><th scope="col" className="px-4 py-3 font-medium">Criterion</th><th scope="col" className="px-4 py-3 font-medium">Status</th><th scope="col" className="px-4 py-3 font-medium">In V19</th><th scope="col" className="px-4 py-3 font-medium">Known gaps</th></tr></thead>
             <tbody>{SOC2_SELF_ASSESSMENT.map((c) => <tr key={c.id} className="border-t border-white/6 align-top"><td className="px-4 py-3 text-zinc-100"><span className="block text-[11px] font-mono text-zinc-400">{c.id}</span>{c.title}</td><td className={`px-4 py-3 font-semibold ${c.status === "in_place" ? "text-emerald-300" : c.status === "partial" ? "text-zinc-200" : "text-zinc-500"}`}>{soc2StatusLabel(c.status)}</td><td className="px-4 py-3 text-zinc-400"><Link href={c.evidence} className="hover:text-zinc-200">{c.controls}</Link></td><td className="px-4 py-3 text-zinc-400">{c.gaps}</td></tr>)}</tbody>
@@ -308,7 +329,8 @@ export function TrustClient() {
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 py-12" aria-labelledby="report-vulnerability">
         <h2 id="report-vulnerability" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">Report a vulnerability</h2>
         <p className="mt-2 max-w-3xl text-zinc-400 text-[14px]">Tell us through the <Link href="/contact?topic=security" className="underline underline-offset-2">contact page</Link> (the Security topic) with the steps to reproduce and the impact you saw. Our <a href="/.well-known/security.txt" className="underline underline-offset-2">security.txt</a> points here for automated tools.</p>
-        <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <p className="mt-4 text-[13px] text-zinc-500 md:hidden">Swipe for scope, rules and what to expect.</p>
+        <div tabIndex={0} aria-label="Vulnerability disclosure rules" className="phone-swipe mt-3 gap-3 md:mt-6 md:grid md:grid-cols-2">
           {([["In scope", DISCLOSURE.inScope], ["Out of scope", DISCLOSURE.outOfScope], ["Please", DISCLOSURE.rules], ["What to expect", DISCLOSURE.expectations]] as const).map(([title, list]) => (
             <div key={title} className="surface-glass rounded-2xl p-5">
               <h3 className="text-[14px] font-semibold text-white">{title}</h3>

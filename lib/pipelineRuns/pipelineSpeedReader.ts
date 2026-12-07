@@ -19,6 +19,7 @@ import { adviseFromRuns, withFlakyTests, workflowPathsToRead, type AdvisorFindin
 import { tailOf } from "./githubRunReader";
 import { failingTestNames } from "./logTail";
 import type { ProviderJob, ProviderRun } from "./runGraph";
+import { summarizeRunnerSpeed, type RunnerSpeedSummary } from "@/lib/ci/ciKernel";
 
 export const SPEED_WINDOW_DAYS = 7;
 const RUN_PAGES = 3;
@@ -37,6 +38,8 @@ export interface PipelineSpeedReport {
   cancelledByV19: number;
   /** What to change in the workflow files, each with its measured cost (empty when nothing stands out). */
   advice: AdvisorFinding[];
+  /** The same repository's tests on the workspace's own V19 runners in this window; null when none passed yet. */
+  v19Runner?: RunnerSpeedSummary | null;
 }
 
 const cache = new Map<string, { at: number; report: PipelineSpeedReport }>();
@@ -138,7 +141,14 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
   const summary = summarizePipelineSpeed({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch });
   const paths = workflowPathsToRead(samples);
   const texts = await Promise.all(paths.map((path) => getWorkflowText(token.path, path, token.token)));
-  const rawAdvice = adviseFromRuns({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch, workflowFiles: Object.fromEntries(paths.map((p, i) => [p, texts[i]])) });
+  const [owner, name] = repository.split("/");
+  const runnerJobs = await Promise.resolve().then(() => prisma.ciJob.findMany({
+    where: { organizationId, owner: { equals: owner, mode: "insensitive" }, name: { equals: name, mode: "insensitive" }, status: "succeeded", finishedAt: { gte: since } },
+    orderBy: { finishedAt: "desc" }, take: 500,
+    select: { status: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, githubDurationMs: true },
+  })).catch(() => []);
+  const v19Runner = summarizeRunnerSpeed(runnerJobs);
+  const rawAdvice = adviseFromRuns({ samples, windowDays: SPEED_WINDOW_DAYS, defaultBranch, workflowFiles: Object.fromEntries(paths.map((p, i) => [p, texts[i]])), v19Runner });
   // For flaky jobs, read the failed attempts' logs (at most 9 in all) for the test names they report.
   let logBudget = 9;
   const advice = await Promise.all(rawAdvice.map(async (f) => {
@@ -167,6 +177,7 @@ export async function readPipelineSpeed(organizationId: string, repository: stri
     approvalWait: approvalWait(approvals),
     cancelledByV19: cancelled,
     advice,
+    v19Runner,
   };
   if (cache.size > 200) cache.delete(cache.keys().next().value as string);
   cache.set(key, { at: now.getTime(), report });

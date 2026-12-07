@@ -80,6 +80,9 @@ export async function currentContext(): Promise<CurrentContext> {
     if (policy && sessionEndedByPolicy(session as { authAt?: unknown; seenAt?: unknown }, policy, Date.now())) {
       return { isAuthenticated: false, roles: [], sessionExpiredByPolicy: true };
     }
+    // An owner or admin signed this person (or everyone) out of the workspace after this session began.
+    const signedOut = await import("@/lib/auth/workspaceSignOutServer").then(({ workspaceSignOut }) => workspaceSignOut.isSignedOut(String(orgId), String(userId), (session as { authAt?: unknown }).authAt)).catch(() => false);
+    if (signedOut) return { isAuthenticated: false, roles: [], sessionExpiredByPolicy: true };
   }
   // A workspace that requires company sign-in refuses a session that didn't come through its identity provider.
   if (roles.length && await sessionNeedsCompanySignIn(session, { organizationId: String(orgId), email: userEmail, role: roles[0] })) {
@@ -97,6 +100,9 @@ export async function currentContext(): Promise<CurrentContext> {
       networkBlocked: { workspaceId: String(orgId), ip },
     };
   }
+  // Record that the member used the workspace (background, at most every 15 minutes), so stale
+  // accounts can be found. Only reached once every check above has let the request through.
+  if (roles.length) void import("@/lib/iam/memberActivityServer").then(({ recordMemberActivity }) => recordMemberActivity(String(userId), String(orgId))).catch(() => undefined);
   // A preference is never tenant authority. Withhold the selected scope when
   // membership was revoked/pending/unverifiable, including read-only routes.
   if (selectedOrgId && !roles.length) return {

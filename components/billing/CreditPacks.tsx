@@ -10,10 +10,10 @@ const tokens = (n: number) => (n >= 1_000_000 ? `${(Math.round(n / 100_000) / 10
 export function CreditPacks({ organizationId, canManage, open }: { organizationId: string; canManage: boolean; open: boolean }) {
   const packs = ADD_ON_CATALOG.filter((a) => a.category === "ai_credits" && isOfferedAddOn(a) && !isCommitmentSku(a.sku)).sort((a, b) => a.priceCents - b.priceCents);
   return (
-    <section className="mt-6 rounded-2xl border border-white/8 bg-[#171717] p-5 sm:p-7" aria-labelledby="credit-packs-heading">
-      <h2 id="credit-packs-heading" className="text-lg font-medium">Buy AI credits</h2>
+    <section className="mt-6 rounded-xl border border-white/8 bg-[#171717] p-6" aria-labelledby="credit-packs-heading">
+      <h2 id="credit-packs-heading" className="text-[15px] font-semibold">Buy AI credits</h2>
       <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Prepaid, like API credits from model providers: pay once, spend as you use AI, never billed after the fact. Paid credits never expire; larger packs add bonus credit that expires after 12 months. Token counts are estimates for the default model; the cost of each AI action is shown before it runs.</p>
-      <ul className="mt-5 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <ul className="mt-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {packs.map((pack) => {
           const est = packTokenEstimate(pack.deliveredAICreditsCents);
           return (
@@ -39,11 +39,11 @@ export function CreditPacks({ organizationId, canManage, open }: { organizationI
 export function CommitmentOffers({ organizationId, canManage, open, activeUntil }: { organizationId: string; canManage: boolean; open: boolean; activeUntil: string | null }) {
   const tiers = ADD_ON_CATALOG.filter((a) => isCommitmentSku(a.sku)).sort((a, b) => a.priceCents - b.priceCents);
   return (
-    <section className="mt-6 rounded-2xl border border-white/8 bg-[#171717] p-5 sm:p-7" aria-labelledby="commitment-heading">
-      <h2 id="commitment-heading" className="text-lg font-medium">Annual commitment</h2>
+    <section className="mt-6 rounded-xl border border-white/8 bg-[#171717] p-6" aria-labelledby="commitment-heading">
+      <h2 id="commitment-heading" className="text-[15px] font-semibold">Annual commitment</h2>
       <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">For companies: prepay for the year by card or, where your Stripe account offers it, bank payment. Every dollar is credit for AI and production services, never a fee, and it never expires while your account is active. Larger commitments add bonus credit that expires after 12 months. No contract to negotiate; the standard terms apply.</p>
       {activeUntil && <p className="mt-3 text-xs text-zinc-200">Company commitment active until {activeUntil.slice(0, 10)}.</p>}
-      <ul className="mt-5 grid gap-3 sm:grid-cols-3">
+      <ul className="mt-4 grid gap-3 sm:grid-cols-3">
         {tiers.map((t) => (
           <li key={t.sku} className="flex flex-col justify-between gap-4 rounded-xl border border-white/8 bg-[#151515] p-4">
             <div>

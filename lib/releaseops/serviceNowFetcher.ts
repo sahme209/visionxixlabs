@@ -43,6 +43,7 @@ export function createServiceNowFetcher(opts: CreateServiceNowFetcherOptions = {
       url.searchParams.set("sysparm_exclude_reference_link", "true");
 
       const r = await fetchImpl(url.toString(), {
+        signal: AbortSignal.timeout(15_000),
         headers: {
           "Accept": "application/json",
           "Authorization": `Basic ${auth}`,

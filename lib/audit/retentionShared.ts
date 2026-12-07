@@ -60,7 +60,7 @@ export function retentionStopText(stoppedBy: string): string {
     case "retention_off": return "Nothing is removed: this workspace keeps all audit history.";
     case "done": return "Everything older than the retention period has been removed.";
     case "not_old_enough": return "Nothing else is old enough to remove yet.";
-    case "not_streamed": return "Waiting: the next old window hasn't been delivered by an audit stream yet, so it is kept until a copy exists outside V19.";
+    case "not_streamed": return "Waiting: the next old window hasn't been delivered by an audit stream or kept in the sealed archive yet, so it is kept until a copy exists outside V19.";
     case "batch_limit": return "More old history is due; the hourly job removes it in batches.";
     case "signing_key_required": return "Paused: removals need the audit signing key so each one is provable.";
     case "window_altered": return "Stopped: an old window no longer matches its seal, so it was kept as evidence and the integrity alert was sent.";

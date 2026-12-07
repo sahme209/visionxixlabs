@@ -30,7 +30,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     organizationId, actorUserId: userId, correlationId: request.headers.get("x-correlation-id") ?? `playbook_${id}`,
     kind: "agent.playbook_updated", subjectKind: "agent_playbook", subjectId: id,
     summary: result.previousName === result.playbook.name ? `Edited the Agent playbook "${result.playbook.name}" (${result.playbook.plan.steps.length} steps)` : `Edited the Agent playbook "${result.previousName}", now "${result.playbook.name}" (${result.playbook.plan.steps.length} steps)`,
-    detailJson: { name: result.playbook.name, previousName: result.previousName, steps: result.playbook.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : `${step.action}:${step.target}`) },
+    detailJson: { name: result.playbook.name, previousName: result.previousName, steps: result.playbook.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : step.action === "preview" ? `preview:${step.host}` : `${step.action}:${step.target}`) },
   }).catch(() => undefined);
   return NextResponse.json({ ok: true, data: { playbook: result.playbook } });
 }

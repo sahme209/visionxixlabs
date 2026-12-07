@@ -5,7 +5,10 @@
  * content), and the environment's staging rule (lib/changes/blastRadius.ts). It decides nothing.
  *
  * No I/O and no React; blastFieldRender.ts draws the result for the cockpit and the desktop app.
+ * Each stage opens a close-up (bfCloseUp): when it was asked for, when it was applied, when its bake
+ * ends, to the second.
  */
+import { buildCloseUp, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 
 export interface BfPolicy { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number }
 export interface BfChange {
@@ -21,6 +24,8 @@ export type BfStageState = "applied" | "baking" | "approved" | "waiting" | "refu
 export type BfDotState = "ok" | "run" | "bad" | "pending" | "none";
 export interface BfStage { id: string; percent: number; state: BfStageState; title: string; note: string; when: string }
 export interface BfRing { id: string; r: number; percent: number; state: BfStageState; progress: number | null; labelX: number; labelY: number }
+/** What one stage opens. Turned into a close-up by bfCloseUp. */
+export interface BfDetail { title: string; kicker: string; tone: CloseUpTone; steps: CloseUpStepInput[]; facts: CloseUpFact[] }
 export interface BfScene {
   size: number; cx: number; cy: number; radius: number;
   dots: Array<{ x: number; y: number; state: BfDotState }>;
@@ -30,6 +35,8 @@ export interface BfScene {
   headline: string; sub: string;
   tone: "ok" | "run" | "wait" | "bad" | "none";
   counts: Record<BfDotState, number>;
+  /** Keyed by stage id. */
+  details: Record<string, BfDetail>;
 }
 
 const DOTS = 420;
@@ -39,6 +46,8 @@ const REASON: Record<string, string> = {
   first_stage_too_wide: "the first stage was too wide", bake_time_not_elapsed: "the stage before it had not baked long enough",
   stage_not_wider: "it was no wider than what already runs", previous_stage_halted: "an earlier stage was halted",
   previous_stage_failed: "an earlier stage failed", previous_stage_not_applied: "the first stage was not applied yet",
+  contract_violation: "it broke the service contract", production_bypass_only: "emergency bypass only applies to production",
+  deploy_approvals_unavailable: "deploy approvals could not be checked",
 };
 export const refusalText = (reason: string | null) => (reason ? REASON[reason] ?? reason.replaceAll("_", " ") : "refused at the gate");
 
@@ -92,6 +101,33 @@ export function buildBlastField(input: { rollout: BfRollout; now: Date; size?: n
     return { id: s.id, percent: s.blastRadiusPercent, state, title: `${s.blastRadiusPercent}% of the fleet`, note, when: when(s.appliedAt ?? s.createdAt) };
   });
 
+  const details: Record<string, BfDetail> = {};
+  rollout.stages.forEach((s, i) => {
+    const state = stages[i].state;
+    const share = `${s.blastRadiusPercent}% of the fleet`;
+    const steps: CloseUpStepInput[] = [];
+    if (state === "refused") steps.push({ at: s.createdAt, label: `Asked for ${share}, refused at the gate`, note: `Refused because ${refusalText(s.blockedReason)}.`, tone: "bad" });
+    else steps.push({ at: s.createdAt, label: `Asked for ${share}`, note: s.summary || undefined });
+    if (s.appliedAt) steps.push({ at: s.appliedAt, label: `Applied to ${share}`, tone: "ok" });
+    if (state === "baking" && readyAt) steps.push({ at: readyAt.toISOString(), label: "Bake ends, the next stage can be submitted", by: "V19, by itself", planned: true });
+    if (state === "waiting") steps.push({ label: "An approver decides", planned: true });
+    if (state === "approved") steps.push({ label: "Applied by the deploy", planned: true });
+    // No time is stored for a halt, a rollback or a failure; the step says so rather than borrow another time.
+    if (state === "halted") steps.push({ label: s.status === "rolled_back" ? "Rolled back" : "Halted by its health check", tone: "bad" });
+    if (state === "failed") steps.push({ label: "Failed", tone: "bad" });
+    details[s.id] = {
+      title: `${share} · ${rollout.target}`, kicker: `Stage ${i + 1} of ${rollout.stages.length}`,
+      tone: state === "applied" ? "ok" : state === "refused" || state === "halted" || state === "failed" ? "bad" : state === "baking" ? "none" : "wait",
+      steps,
+      facts: [
+        { label: "Environment", value: rollout.environment },
+        { label: "What", value: `${rollout.kind.replaceAll("_", " ")} of ${rollout.target}` },
+        { label: "Rule here", value: `First stage at most ${rollout.policy.firstStageMaxPercent}%, then ${rollout.policy.bakeMinutes} min healthy before widening` },
+        { label: "Change", value: s.id, mono: true },
+      ],
+    };
+  });
+
   // Dots: a sunflower spiral, so equal areas hold equal shares of the fleet.
   const pending = rollout.stages.filter((s) => s.status === "allowed" || s.status === "awaiting_approval").reduce((m, s) => Math.max(m, s.blastRadiusPercent), 0);
   const stoppedAt = stopped ? stopped.blastRadiusPercent : 0;
@@ -127,7 +163,13 @@ export function buildBlastField(input: { rollout: BfRollout; now: Date; size?: n
         : reach > 0 ? "Baked. The next stage can be submitted now."
           : pending > 0 ? (rollout.stages.some((s) => s.status === "allowed") ? "The first stage is past the gate and waits to be applied." : "The first stage waits for approval.") : `Rule here: ${rule}.`;
   const tone: BfScene["tone"] = stopped ? "bad" : baking ? "run" : reach > 0 ? "ok" : pending > 0 ? "wait" : "none";
-  return { size, cx, cy, radius, dots, rings, stages, reach, headline, sub, tone, counts };
+  return { size, cx, cy, radius, dots, rings, stages, reach, headline, sub, tone, counts, details };
+}
+
+/** The close-up for one stage of a staged change: each recorded moment, and the moment its bake ends. */
+export function bfCloseUp(scene: BfScene, stageId: string, now: Date, timeZone?: string): CloseUp | null {
+  const d = scene.details[stageId];
+  return d ? buildCloseUp({ id: stageId, title: d.title, kicker: d.kicker, tone: d.tone, steps: d.steps, facts: d.facts, now, timeZone }) : null;
 }
 
 /** The arc that shows how far a baking stage is through its bake time, starting at the top. */

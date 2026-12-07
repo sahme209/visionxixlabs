@@ -9,5 +9,5 @@ export const runtime = "nodejs";
 export async function GET(request: NextRequest) {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.roles.length) return fail("workspace_membership_required", 403);
-  return handlePipelineSpeed(String(c.organizationId), request.nextUrl.searchParams.get("repository"));
+  return handlePipelineSpeed(String(c.organizationId), request.nextUrl.searchParams.get("repository"), request.nextUrl.searchParams.get("preferred"));
 }

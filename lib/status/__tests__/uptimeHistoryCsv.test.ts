@@ -40,10 +40,12 @@ describe("uptime history CSV", () => {
     expect(rows[4]).toEqual(["2026-12-02", "Overall", "Not checked", "24", "0", "0", "24", "0"]);
   });
 
-  it("adds up to the same uptime the page shows", () => {
-    const operational = rows.slice(1).reduce((n, r) => n + Number(r[5]), 0);
-    const elapsed = rows.slice(1).reduce((n, r) => n + Number(r[3]), 0);
+  it("adds up to the same uptime the page shows, counted from the day checks began", () => {
     const page = uptimeSummary(bars, now);
+    expect(page.since).toBe("2026-12-03");
+    const counted = rows.slice(1).filter((r) => r[0] >= page.since!);
+    const operational = counted.reduce((n, r) => n + Number(r[5]), 0);
+    const elapsed = counted.reduce((n, r) => n + Number(r[3]), 0);
     expect(elapsed).toBe(page.elapsedHours);
     expect(Math.floor((operational / elapsed) * 10000) / 100).toBe(page.operationalPercent);
   });

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ starterBalance: vi.fn(), starterClaim: vi.fn(), starterExtract: vi.fn(), byok: vi.fn(async (_organizationId: string) => null as unknown), credit: vi.fn(), load: vi.fn(), policy: vi.fn(), admission: vi.fn(), extract: vi.fn(), stream: vi.fn(), catalog: vi.fn(), search: vi.fn(), transcribe: vi.fn() }));
+const m = vi.hoisted(() => ({ starterBalance: vi.fn(), starterClaim: vi.fn(), starterExtract: vi.fn(), byok: vi.fn(async (_organizationId: string) => null as unknown), credit: vi.fn(), load: vi.fn(), policy: vi.fn(), admission: vi.fn(), extract: vi.fn(), stream: vi.fn(), catalog: vi.fn(), search: vi.fn(), transcribe: vi.fn(), logged: vi.fn() }));
 vi.mock("@/lib/ai/workspaceByok", () => ({ readWorkspaceByokCredentials: (organizationId: string) => m.byok(organizationId) }));
 vi.mock("@/lib/ai/AIProviderManager", () => ({ getAIProviderManager: () => ({ status: () => [{ configured: true, provider: "vercel_gateway" }], isServiceProviderAvailable: (provider: string) => provider === "vercel_gateway", extractStructuredDataWithAdmission: m.extract, extractStructuredDataStreamingWithAdmission: m.stream, extractStructuredDataStarter: m.starterExtract, searchWebWithAdmission: m.search, transcribeWithAdmission: m.transcribe }) }));
 vi.mock("@/lib/billing/starterActionStore", () => ({ readStarterBalance: m.starterBalance, claimStarterAction: m.starterClaim }));
 vi.mock("@/lib/ai/workspaceProviderPolicy", () => ({ loadWorkspaceAIProviderPolicyWithState: m.load, resolveWorkspaceAIProviderPolicy: m.policy }));
+vi.mock("../agentCallLog", () => ({ loggedAgentCall: async (organizationId: string, note: Record<string, unknown>, run: () => Promise<unknown>) => { try { return await run(); } finally { m.logged(organizationId, { ...note }); } } }));
 vi.mock("@/lib/billing/checkWorkspaceAICredits", () => ({ checkWorkspaceAICredits: m.credit }));
 vi.mock("@/lib/billing/governedExtractAdmission", () => ({ admitGovernedExtract: m.admission }));
 vi.mock("@/lib/ai/gatewayModelCatalog", async original => ({ ...await original<typeof import("@/lib/ai/gatewayModelCatalog")>(), loadGatewayModelCatalog: m.catalog }));
@@ -146,6 +147,15 @@ describe("governed extraction per-call admission", () => {
     expect(m.extract).toHaveBeenCalledTimes(2);
     expect(m.extract.mock.calls.every(call => call[2].maxTokens === 4096)).toBe(true);
     expect(m.admission.mock.invocationCallOrder[0]).toBeLessThan(m.extract.mock.invocationCallOrder[0]);
+  });
+  it("puts each hosted Agent call in the AI call log with its model, and marks a refused one as never sent", async () => {
+    const governed = await resolveGovernedAiCall("org", undefined, "trusted-actor");
+    if (!governed.ok) throw new Error("fixture unavailable");
+    await governed.extract("prompt", "schema", "request:log");
+    expect(m.logged).toHaveBeenLastCalledWith("org", { lane: "agent_chat", model: "vendor/model", sent: true });
+    m.admission.mockRejectedValueOnce(new Error("meter down"));
+    await expect(governed.extract("prompt", "schema", "request:log2")).rejects.toThrow();
+    expect(m.logged).toHaveBeenLastCalledWith("org", expect.objectContaining({ sent: false }));
   });
   it("denied admission and a missing actor never dispatch", async () => {
     await expect(resolveGovernedAiCall("org", undefined, "")).resolves.toMatchObject({ ok: false });

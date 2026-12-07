@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 const ctx = { organizationId: "org1", now: new Date("2026-12-03T00:00:00Z") };
 describe("signal providers", () => {
   it("is a closed set with a descriptor each", () => {
-    expect(SIGNAL_PROVIDERS).toEqual(["argo_cd", "flux", "pagerduty", "opsgenie", "sentry", "datadog", "launchdarkly", "unleash", "jenkins", "prometheus", "incidentio", "rootly", "dynatrace", "newrelic", "honeycomb", "splunk_observability", "checkly", "elastic", "aws_cloudwatch", "azure_monitor", "splunk_oncall", "firehydrant", "grafana_oncall", "circleci", "buildkite", "azure_pipelines"]);
+    expect(SIGNAL_PROVIDERS).toEqual(["argo_cd", "flux", "pagerduty", "opsgenie", "sentry", "datadog", "launchdarkly", "unleash", "jenkins", "prometheus", "incidentio", "rootly", "dynatrace", "newrelic", "honeycomb", "splunk_observability", "checkly", "elastic", "aws_cloudwatch", "azure_monitor", "splunk_oncall", "firehydrant", "grafana_oncall", "circleci", "buildkite", "azure_pipelines", "sonarcloud", "rollbar"]);
     expect(isSignalProvider("sentry")).toBe(true);
     expect(isSignalProvider("__proto__")).toBe(false);
     for (const p of SIGNAL_PROVIDERS) expect(SIGNAL_DESCRIPTORS[p].label).toBeTruthy();

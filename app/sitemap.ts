@@ -47,6 +47,13 @@ const DOC_PAGES = [
   "trust-center",
   "status-notifications",
   "runners",
+  "changes",
+  "pull-requests",
+  "v19-code",
+  "hosting",
+  "change-requests",
+  "watch",
+  "v19-batch",
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -78,6 +85,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/trust/dpa", "monthly", 0.5),
     page("/trust/summary", "monthly", 0.5),
     page("/trust/leaving", "monthly", 0.5),
+    page("/trust/responsibility", "monthly", 0.5),
     page("/trust/questionnaire-assistant", "monthly", 0.5),
     page("/trust/changes", "monthly", 0.5),
     page("/enterprise-readiness", "monthly", 0.7),

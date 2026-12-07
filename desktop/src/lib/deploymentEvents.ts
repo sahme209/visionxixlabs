@@ -7,7 +7,7 @@ export function announceDeploymentStarted() {
 
 /** Fired on window to open one part of the Deploy tab, e.g. the approvals waiting on you. */
 export const DEPLOY_SECTION_EVENT = "v19:deploy-section";
-export type DeploySection = "deploy" | "approvals" | "rings";
+export type DeploySection = "deploy" | "approvals" | "rings" | "secrets";
 
 export function openDeploySection(section: DeploySection) {
   try { window.dispatchEvent(new CustomEvent<DeploySection>(DEPLOY_SECTION_EVENT, { detail: section })); } catch { /* best-effort */ }

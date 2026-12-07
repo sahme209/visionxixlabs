@@ -38,6 +38,8 @@ import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, us
 import { PageTabPanel, PageTabs } from "../components/PageTabs";
 import { RolloutsSection } from "../components/WorkspaceAdminSections";
 import { ScheduledChanges, scheduledChanges } from "../components/ScheduledChanges";
+import { DeployCalendar } from "../components/DeployCalendar";
+import { V19ChangeTickets } from "../components/V19ChangeTickets";
 import { CHANGE_REQUEST_TABS_PREFIX } from "../lib/changeRequestTabs";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
@@ -52,10 +54,12 @@ import { RollbackControl, RunControl } from "../components/deploy/RunControls";
 import { EvidencePackButton } from "../components/EvidencePackDownload";
 import { StatusIconChip, runResultTone } from "../components/StatusBadge";
 import { RunGrid } from "../components/RunGrid";
-import { PipelineRunMap } from "../components/PipelineRunMap";
+import { PipelineRunMap, type PipelineRunFocus } from "../components/PipelineRunMap";
 import { PipelineSpeedPanel } from "../components/PipelineSpeedPanel";
+import { DeployLaneBoard } from "../components/DeployLaneBoard";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
+import { operationKindLabel, operationStatusLabel, playbookRoleLabel, rollbackLabel, runStateLabel, sentenceCase, signalLabel, stepActivationLabel } from "../lib/releaseLabels";
 import { defaultIntakeWindow, intakeServerIssue, isV19ManagedWorkflowInput, pullRequestUrlIssue, repositoryUrlIssue, windowIssue } from "../lib/releaseIntakeValidation";
 
 interface GeneratedPlaybook {
@@ -441,6 +445,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
   const [openedRunId, setOpenedRunId] = useState<string>();
   const [runEvidenceOpen, setRunEvidenceOpen] = useState(true);
   const [runFocusRequest, setRunFocusRequest] = useState(0);
+  const [pipelineFocus, setPipelineFocus] = useState<PipelineRunFocus | null>(null);
   type DeploymentPageTab = "deploy" | "runs" | "scheduled";
   // Tabs keep the page to one stage at a time: Deploy (start a change), Runs (follow it), Scheduled (approved changes waiting for their window).
   const pageTabsId = useId();
@@ -458,16 +463,17 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
   // The Runs count is what is running right now (not the history length), with a gentle pulse while above zero.
   const runningCount = executions.filter(isRunningRun).length;
   const scheduledCount = scheduledChanges(requests, Date.now()).length;
+  const bookedMarks = useMemo(() => scheduledChanges(requests, Date.now()).flatMap(c => { const environment = c.request.releaseContext.scope.targetEnvironment; return environment ? [{ environment, at: new Date(c.start).toISOString(), label: c.request.title }] : []; }), [requests]);
   const pageTabs = useMemo(() => [
     ...(deployArea ? [{ id: "deploy" as const, label: "Deploy", hint: "Start a deployment, decide approvals and roll out by ring" }] : []),
     { id: "runs" as const, label: "Runs", count: runningCount || undefined, live: runningCount > 0,
       countLabel: runningCount ? `${runningCount} running now` : undefined, hint: runningCount ? `${runningCount} running now · follow running and recent deployments` : "Follow running and recent deployments" },
-    { id: "scheduled" as const, label: "Scheduled", count: scheduledCount || undefined, hint: "Approved change requests waiting for their change window" },
+    { id: "scheduled" as const, label: "Calendar", count: scheduledCount || undefined, countLabel: scheduledCount ? `${scheduledCount} approved ${scheduledCount === 1 ? "change" : "changes"} waiting for a window` : undefined, hint: "Who deploys where and when: booked slots, change windows, freezes and approved changes waiting for their window" },
   ], [deployArea, runningCount, scheduledCount]);
   // Runs splits into its own sub-tabs so the page never turns into one long scroll.
-  type RunsSection = "pipeline" | "speed" | "environments" | "rollouts" | "history";
+  type RunsSection = "pipeline" | "lanes" | "speed" | "environments" | "rollouts" | "history";
   const runsSectionsId = useId();
-  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "speed", "environments", "rollouts", "history"], "pipeline"));
+  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "lanes", "speed", "environments", "rollouts", "history"], "pipeline"));
   const setRunsSection = useCallback((next: RunsSection) => { setRunsSectionState(next); writeRememberedTab(RUNS_SECTION_KEY, next); }, []);
   /** Set by the sidebar's failed-run count: opens the newest failed run once runs have loaded. */
   const openFailedRunWhenLoaded = useRef(false);
@@ -481,6 +487,14 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
       if (approvals) { approvals.tabIndex = -1; approvals.focus({ preventScroll: true }); }
     });
   }, [deployArea, setPageTab]);
+  /** Jump from a recorded run to the same GitHub run in Live pipeline, already selected. */
+  const openLivePipeline = useCallback((repository: string, workflowRunId: string) => {
+    const runId = Number(workflowRunId);
+    if (!Number.isSafeInteger(runId) || runId <= 0) return;
+    setPipelineFocus({ repository, runId, nonce: Date.now() });
+    setPageTab("runs");
+    setRunsSection("pipeline");
+  }, [setPageTab, setRunsSection]);
   const openRun = useCallback((executionId: string) => { setPageTab("runs"); setRunsSection("history"); setOpenedRunId(executionId); setRunEvidenceOpen(true); setRunFocusRequest(n => n + 1); }, [setPageTab, setRunsSection]);
   // Sidebar counts and the command menu can open a specific part of this page.
   useEffect(() => {
@@ -899,7 +913,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
           <h1 className="text-2xl font-semibold tracking-tight">{mode === "changes" ? "Change requests" : "Deployments"}</h1>
           <p className="text-sm text-zinc-500 mt-0.5">
             {mode === "changes"
-              ? "Plan a change with a window, scope, validation and rollback. Approved ones wait in Deployments → Scheduled."
+              ? "Plan a change with a window, scope, validation and rollback. Approved ones wait in Deployments → Calendar."
               : "Deploy a change now, follow its run, and deploy scheduled changes when their window opens."}
           </p>
         </div>
@@ -912,7 +926,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
           }} className="btn-secondary btn-quiet">
             Refresh
           </button>
-          {mode === "changes" && <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setRevision(undefined); setShowForm((value) => !value); }} className={deployArea ? "btn-secondary" : "btn-primary"}>
+          {mode === "changes" && <button data-help-id="releases.workspace.intake-toggle" type="button" ref={newRelease} disabled={Boolean(planBlockedReason) && !showForm} aria-describedby={planBlockedReason ? "release-plan-blocked" : undefined} title="For a release that needs a change window, named owners, validation steps and a rollback plan" onClick={event => { if (!showForm) intakeOpener.current = event.currentTarget; invalidateRevisionRead(); setRevision(undefined); setShowForm((value) => !value); }} className={showForm ? "btn-secondary" : "btn-primary"}>
             {!showForm && !deployArea && <Plus size={15} aria-hidden="true" />}
             {showForm ? "Cancel plan" : "Plan a release"}
           </button>}
@@ -932,13 +946,17 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
       <PageTabPanel tabsPrefix={pageTabsId} id="runs" current={shownTab}>
         <PageTabs idPrefix={runsSectionsId} label="Run views" className="studio-sub-tabs" current={runsSection} onChange={setRunsSection} tabs={[
           { id: "pipeline", label: "Live pipeline", hint: "Every stage of a CI run, with gated stages decided here" },
+          { id: "lanes", label: "Who's deploying", hint: "Who is deploying to each environment now, who is next in line, and who did what when" },
           { id: "speed", label: "Speed", hint: "Push to result over 7 days: waiting vs running, and runner time V19 can give back" },
           { id: "environments", label: "By environment", hint: "What is deployed to each environment right now" },
           { id: "rollouts", label: "Live rollouts", hint: "Canary and blue-green rollouts in progress: pause, promote or abort" },
           { id: "history", label: "Run history", hint: "What GitHub reported for recent deploy runs, with rollback and evidence" },
         ]} />
         <PageTabPanel tabsPrefix={runsSectionsId} id="pipeline" current={runsSection}>
-          {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} />}
+          {!showForm && <PipelineRunMap onConnectGithub={onConnectGithub} focus={pipelineFocus} records={executions} onOpenRecord={openRun} />}
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="lanes" current={runsSection}>
+          {!showForm && runsSection === "lanes" && <DeployLaneBoard />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="speed" current={runsSection}>
           {!showForm && runsSection === "speed" && <PipelineSpeedPanel onConnectGithub={onConnectGithub} />}
@@ -977,9 +995,14 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                     <p className="mt-1 text-[12px] text-zinc-500">{new Date(execution.createdAt).toLocaleString()}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    {execution.workflowRunId && /^[1-9]\d*$/.test(execution.workflowRunId) && (
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => openLivePipeline(execution.repositoryFullName, execution.workflowRunId!)}>
+                        Open live pipeline
+                      </button>
+                    )}
                     {execution.workflowUrl && (
                       <ExternalLink href={execution.workflowUrl} className="text-[12px] font-medium text-zinc-300 hover:text-white">
-                        Open workflow run ↗
+                        Open on GitHub ↗
                       </ExternalLink>
                     )}
                     {canRollBackTo(execution, executions) && <RollbackControl execution={execution} onDone={() => { void loadExecutions(); }} />}
@@ -994,10 +1017,11 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
         </PageTabPanel>
       </PageTabPanel>
       <PageTabPanel tabsPrefix={pageTabsId} id="scheduled" current={shownTab}>
-        {shownTab === "scheduled" && <ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
-          onDeploy={deployArea && !deployBlockedReason ? request => { setPageTab("deploy"); openDeployForChange({requestId: request.id, requestTitle: request.title, environment: request.releaseContext.scope.targetEnvironment}); } : undefined} onOpenChanges={() => openChangeRequests("all")} />}
+        {shownTab === "scheduled" && <DeployCalendar changeRequests={bookedMarks} footer={<ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
+          onDeploy={deployArea && !deployBlockedReason ? request => { setPageTab("deploy"); openDeployForChange({requestId: request.id, requestTitle: request.title, environment: request.releaseContext.scope.targetEnvironment}); } : undefined} onOpenChanges={() => openChangeRequests("all")} />} />}
       </PageTabPanel>
       <PageTabPanel tabsPrefix={mode === "changes" ? CHANGE_REQUEST_TABS_PREFIX : pageTabsId} id={mode === "changes" ? "change-requests" : "releases"} current={mode === "changes" ? "change-requests" : shownTab}>
+        {mode === "changes" && !showForm && <V19ChangeTickets active />}
         {resumeIntake && <p role="status" className="glass-card p-3 text-sm text-zinc-300">Your release plan is still in progress. Finish or leave it before opening another saved release.</p>}
         {savedRelease && !entryResolved && <StateCard>Checking the saved release version…</StateCard>}
         {exactUnavailable && <div ref={unavailableEntry} tabIndex={-1} role="region" aria-label="Saved release unavailable">
@@ -1096,7 +1120,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                     <h3 className="release-focus-detail-title">{request.title}</h3>
                     <div className="studio-release-detail-metadata">
                       <span className="studio-release-detail-version">Version {request.version}</span>
-                      <span className="capitalize">{request.status.replaceAll("_", " ")}</span>
+                      <span>{sentenceCase(request.status)}</span>
                     </div>
                     <details className="mt-2 text-[12px] text-zinc-400">
                       <summary data-help-id="releases.workspace.request-identifiers" className="cursor-pointer hover:text-zinc-300">Request identifiers</summary>
@@ -1266,7 +1290,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                             {operationLedger[evidenceKey].map((operation, index) => (
                               <li key={`${request.id}-${operation.kind}-${operation.createdAt}-${index}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2">
                                 <p className="text-[12px] font-medium text-zinc-200">
-                                  {operation.kind.replaceAll("_", " ")} · {operation.status.replaceAll("_", " ")}
+                                  {operationKindLabel(operation.kind)} · {operationStatusLabel(operation.status)}
                                 </p>
                                 <p className="mt-1 text-[12px] leading-4 text-zinc-500">
                                   Recorded <RecordedUtcTime value={operation.createdAt}/> · {operation.attemptCount} attempt{operation.attemptCount === 1 ? "" : "s"}
@@ -1382,7 +1406,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                     <p className="text-xs text-zinc-100">
                       {request.latestPlaybook.status === "superseded"
                         ? `Previous playbook v${request.latestPlaybook.version} was superseded by a request revision.`
-                        : `Latest persisted playbook: v${request.latestPlaybook.version} · ${request.latestPlaybook.status.replaceAll("_", " ")}`}
+                        : `Latest persisted playbook: v${request.latestPlaybook.version} · ${sentenceCase(request.latestPlaybook.status).toLowerCase()}`}
                     </p>
                     <p className="text-[12px] font-mono text-zinc-500 mt-1 break-all">
                       SHA-256 {request.latestPlaybook.contentHash} · stored <RecordedUtcTime value={request.latestPlaybook.createdAt}/>
@@ -1427,8 +1451,8 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
                         <li key={step.id} className="text-xs text-zinc-300 flex gap-2">
                           <span className="font-mono text-zinc-500">{step.order}.</span>
                           <span>
-                            {step.title} · {step.requiredRole.replaceAll("_", " ")}
-                            {step.activation !== "always" ? ` · ${step.activation.replaceAll("_", " ")}` : ""}
+                            {step.title} · {playbookRoleLabel(step.requiredRole)}
+                            {step.activation !== "always" ? ` · ${stepActivationLabel(step.activation)}` : ""}
                             {step.evidenceRequired ? " · evidence required" : ""}
                             {step.validationInstruction ? (
                               <span className="block text-zinc-500 mt-0.5">
@@ -1507,8 +1531,8 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
   const longest = Math.max(1, ...durations.map(entry => entry.seconds));
   const gridItems = runs.slice(0, 30).reverse().map(run => {
     const look = runResultTone(run.status, run.conclusion);
-    const stateLabel = run.conclusion ?? run.status.replaceAll("_", " ");
-    return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel: stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1), ...(onOpenRun ? {onSelect: () => onOpenRun(run.id)} : {})};
+    const stateLabel = runStateLabel(run.status, run.conclusion);
+    return {key: run.id, label: `${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""}`, tone: look.tone, stateLabel, ...(onOpenRun ? {onSelect: () => onOpenRun(run.id)} : {})};
   });
   const open = (label: string, tab: "runs" | "releases", section?: "pipeline" | "environments" | "history", status?: ReleaseStateFilter) =>
     onOpenTab && <button type="button" className="delivery-pulse-open" aria-label={label} onClick={() => onOpenTab(tab, section, status)}><span aria-hidden="true">→</span></button>;
@@ -1739,7 +1763,7 @@ function ReleaseContext({ request, journey, stale, workflow, recordedChange, pro
   const approval = recordedPrReview(context.approval);
   const showApprovalGuidance = !stale && request.status === "submitted" && prerequisitesMet
     && !prReviewNotRequired(context.approval) && !providerDecision;
-  const rollback = context.recovery.rollbackAvailability.replaceAll("_", " ");
+  const rollback = rollbackLabel(context.recovery.rollbackAvailability);
   const validationCount = context.readiness.validationStepCount;
   const plannedValidation = validationCount > 0
     ? `${validationCount} step${validationCount === 1 ? "" : "s"}`
@@ -1899,13 +1923,13 @@ function GitHubEvidenceCard({ evidence }: { evidence: GitHubReleaseEvidence }) {
         {evidence.repositories.map((repository) => (
           <li key={repository.repository} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[12px] text-zinc-300">
             <span className="font-medium text-zinc-100">{repository.repository}</span>
-            <span className="text-zinc-500"> · {repository.state === "observed" ? "read" : "not available"} · branch {repository.branchProtection.replaceAll("_", " ")} · workflow {repository.latestWorkflow.replaceAll("_", " ")}</span>
+            <span className="text-zinc-500"> · {repository.state === "observed" ? "read" : "not available"} · branch {signalLabel(repository.branchProtection)} · workflow {signalLabel(repository.latestWorkflow)}</span>
           </li>
         ))}
         {evidence.pullRequests.map((pullRequest) => (
           <li key={`${pullRequest.repository}-${pullRequest.number}`} className="rounded-md border border-white/5 bg-black/10 px-2.5 py-2 text-[12px] text-zinc-300">
             <span className="font-medium text-zinc-100">{pullRequest.repository} · PR #{pullRequest.number}</span>
-            <span className="text-zinc-500"> · {pullRequest.pullRequestState.replaceAll("_", " ")} · checks {pullRequest.checks.replaceAll("_", " ")}</span>
+            <span className="text-zinc-500"> · {signalLabel(pullRequest.pullRequestState)} · checks {signalLabel(pullRequest.checks)}</span>
           </li>
         ))}
       </ul>
@@ -2331,7 +2355,7 @@ function SelectField({ label, value, onChange, options }: {
       <span>{label}</span>
       <select data-help-id="releases.workspace.select-field" className="w-full rounded-lg bg-zinc-950 border border-white/10 px-3 py-2 text-sm text-white"
         value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => <option key={option} value={option}>{option.replaceAll("_", " ")}</option>)}
+        {options.map((option) => <option key={option} value={option}>{sentenceCase(option)}</option>)}
       </select>
     </label>
   );

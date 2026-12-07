@@ -17,8 +17,10 @@ import { CinematicAxiomDemo } from "@/components/marketing/CinematicAxiomDemo";
 import { AxiomPublicHero } from "@/components/marketing/AxiomPublicHero";
 import { PublicFeatureSection } from "@/components/marketing/PublicFeatureSection";
 import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
+import { ReplacesBand } from "@/components/marketing/ReplacesBand";
 import { WorksWithStrip } from "@/components/marketing/WorksWithStrip";
 import { ScrollStory } from "@/components/marketing/ScrollStory";
+import { GroundTruthSample } from "@/components/marketing/GroundTruthSample";
 import { LaunchFilmSection } from "@/components/marketing/V19Films";
 
 const phases = ["Window", "Scope", "Execution", "Validation", "Recovery"];
@@ -37,13 +39,17 @@ const reasons = [
 export default function Home() {
   return (
     <div className="axiom-canvas min-h-screen text-white">
-      {/* Match the artwork breakpoint in orbit-public.css. */}
-      <link rel="preload" as="image" type="image/avif" href="/images/marketing/axiom-painted-basin-compact-v1.avif" media="(max-width: 700px)" fetchPriority="high" />
       <Navigation />
+      {/* The hero frame's painting is the largest thing in the first view. It is a CSS
+          background, so the browser only finds it after the stylesheet; these hints start it early. */}
+      <link rel="preload" as="image" type="image/avif" fetchPriority="high" href="/images/marketing/axiom-painted-basin-compact-v1.avif" media="(max-width: 900px)" />
+      <link rel="preload" as="image" type="image/avif" fetchPriority="high" href="/images/marketing/axiom-painted-basin-v1.avif" media="(min-width: 901px)" />
       <main>
         <AxiomPublicHero />
 
         <WorksWithStrip />
+
+        <ReplacesBand />
 
         {/* One story, in the order a buyer asks: why it matters, how a change
             moves, what gets recorded, try it, watch it. More screens and the
@@ -51,6 +57,8 @@ export default function Home() {
         <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
           <div className="mx-auto max-w-[1080px]">
             <div className="public-section-intro"><p>Why V19</p><h2 id="public-benefits-title">Your tools show what they approved.<br/><span>V19 shows what nobody did.</span></h2></div>
+            <div className="mt-10"><GroundTruthSample /></div>
+            <p className="mt-3 text-[13px] leading-6 text-zinc-500">Sample data. Top: what your cloud&apos;s audit log says happened. Bottom: what was approved in V19. A change with no line down to an approval is the one nobody approved.</p>
             <div className="mt-10 grid gap-4 md:grid-cols-3">
               {reasons.map((r) => <EvidenceCard key={r.title} icon={<r.icon className="h-5 w-5" />} title={r.title} detail={r.copy} />)}
             </div>
