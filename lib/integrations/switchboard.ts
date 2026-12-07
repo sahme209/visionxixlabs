@@ -62,6 +62,8 @@ export const SB_PROVIDERS: Readonly<Record<string, SbProvider>> = {
   splunk_observability: { name: "Splunk Observability", station: "watch", role: "tells" },
   checkly: { name: "Checkly", station: "watch", role: "tells" },
   elastic: { name: "Elastic", station: "watch", role: "tells" },
+  sonarcloud: { name: "SonarCloud", station: "watch", role: "tells" },
+  rollbar: { name: "Rollbar", station: "watch", role: "tells" },
   aws_cloudwatch: { name: "Amazon CloudWatch alarms", station: "watch", role: "tells" },
   azure_monitor: { name: "Azure Monitor", station: "watch", role: "tells" },
 };
