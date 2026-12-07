@@ -177,7 +177,15 @@ function ScopedAiCallLog({ revision, embedded }: { revision: number; embedded: b
 
       {data && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Stat label="Calls" value={num.format(data.summary.total)} tone={data.summary.total > 0 ? "blue" : "muted"} />
+          <Stat label="Calls" value={num.format(data.summary.total)} tone={data.summary.total > 0 ? "blue" : "muted"}>
+            {data.summary.total > 0 && (
+              <span className="ai-call-mix" aria-hidden="true" title="Succeeded, failed, timed out and paused calls">
+                {([["ok", data.summary.ok], ["error", data.summary.error], ["timeout", data.summary.timeout], ["paused", data.summary.shortCircuit]] as const)
+                  .filter(([, n]) => n > 0)
+                  .map(([part, n]) => <i key={part} data-part={part} style={{ flexGrow: n }} />)}
+              </span>
+            )}
+          </Stat>
           <Stat
             label="Succeeded"
             value={successPct === null ? "No calls yet" : `${successPct}%`}
@@ -361,13 +369,14 @@ function FilterPill({ label, active, onClick }: { label: string; active: boolean
   );
 }
 
-function Stat({ label, value, note, tone }: { label: string; value: string; note?: string; tone: "blue" | AiTone }) {
+function Stat({ label, value, note, tone, children }: { label: string; value: string; note?: string; tone: "blue" | AiTone; children?: ReactNode }) {
   return (
     <dl className="studio-stat glass-card px-4 py-3 text-zinc-100" data-tone={tone}>
       <dt className="text-xs text-zinc-400">{label}</dt>
       <dd className="mt-1">
         <span className="block text-xl font-semibold tabular-nums">{value}</span>
         {note && <span className="block text-[12px] font-normal text-zinc-500 mt-0.5">{note}</span>}
+        {children}
       </dd>
     </dl>
   );
