@@ -17,13 +17,14 @@ export type EngineJobState =
   | "failing"     // the last finished run failed
   | "timed_out"   // a run started and never finished: it ran out of time or the server stopped
   | "late"        // a scheduled time passed with no run
+  | "slowing"     // still succeeding, but the last run took several times its usual time
   | "not_wired"   // the schedule can't reach the job at all
   | "never_ran"   // no run recorded yet (new job, or recording just started)
   | "running"
   | "healthy";
 
-export const STATE_ORDER: readonly EngineJobState[] = ["failing", "timed_out", "late", "not_wired", "never_ran", "running", "healthy"];
-export const URGENT: ReadonlySet<EngineJobState> = new Set(["failing", "timed_out", "late", "not_wired"]);
+export const STATE_ORDER: readonly EngineJobState[] = ["failing", "timed_out", "late", "slowing", "not_wired", "never_ran", "running", "healthy"];
+export const URGENT: ReadonlySet<EngineJobState> = new Set(["failing", "timed_out", "late", "slowing", "not_wired"]);
 
 export interface EngineJobView {
   path: string;
@@ -68,6 +69,17 @@ function ago(ms: number): string {
 
 function clock(d: Date): string {
   return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
+}
+
+/** A run counts as slowing when it took at least this many times the usual time ... */
+export const SLOWING_FACTOR = 3;
+/** ... and at least this long, so a 1 s job taking 4 s is not flagged. */
+export const SLOWING_MIN_MS = 15_000;
+/** Earlier good runs needed before "usual" means anything. */
+const SLOWING_MIN_HISTORY = 3;
+
+function seconds(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`;
 }
 
 function median(values: number[]): number | null {
@@ -119,6 +131,17 @@ export function engineJobView(job: { path: string; schedule: string; notWired?: 
     }
   }
   if (!last) return view("never_ran", "No run recorded yet.", null);
+  if (last.outcome === "ok" && last.durationMs !== null && last.durationMs >= SLOWING_MIN_MS) {
+    const earlier = median(finished.slice(1).filter((r) => r.outcome === "ok" && r.durationMs !== null).map((r) => r.durationMs as number));
+    const earlierCount = finished.slice(1).filter((r) => r.outcome === "ok" && r.durationMs !== null).length;
+    if (earlier !== null && earlierCount >= SLOWING_MIN_HISTORY && earlier > 0 && last.durationMs >= earlier * SLOWING_FACTOR) {
+      return view(
+        "slowing",
+        `The last run worked but took ${seconds(last.durationMs)}, about ${Math.round(last.durationMs / earlier)} times its usual ${seconds(earlier)}.`,
+        "See what it is working through. If the backlog keeps growing, it will reach its time limit; give it a time budget so it stops cleanly and carries on next run.",
+      );
+    }
+  }
   if (last.outcome === "running") return view("running", `Running now, started ${ago(now.getTime() - last.startedAt.getTime())}.`, null);
   return view("healthy", `Ran ${ago(now.getTime() - last.startedAt.getTime())}${last.durationMs !== null ? ` in ${last.durationMs < 1000 ? `${last.durationMs} ms` : `${(last.durationMs / 1000).toFixed(1)} s`}` : ""}.`, null);
 }
@@ -148,7 +171,7 @@ export function engineJobAnchor(path: string): string {
 export const ENGINE_ATTENTION_NAMED = 3;
 
 /**
- * Lines for the operations page's "Needs attention" list: jobs that failed, ran out of time or are late,
+ * Lines for the operations page's "Needs attention" list: jobs that failed, ran out of time, are late or are slowing down,
  * worst first, each linking to the Engine page. Jobs that are knowingly not wired stay on the Engine page
  * only, since they are a known, standing fact rather than something that just went wrong.
  */
@@ -158,14 +181,14 @@ export function engineAttention(
   const href = "/founder/engine";
   if (!overview) return [];
   if (!overview.recorded) return [{ tone: "attention", area: "engine", text: "Scheduled job runs could not be read, so V19 cannot tell whether jobs are running. The run table may still need its migration.", href }];
-  const broken = sortEngineJobs(overview.jobs.filter((j) => j.state === "failing" || j.state === "timed_out" || j.state === "late"));
+  const broken = sortEngineJobs(overview.jobs.filter((j) => URGENT.has(j.state) && j.state !== "not_wired"));
   const named = broken.slice(0, ENGINE_ATTENTION_NAMED).map((j) => ({
-    tone: j.state === "late" ? ("attention" as const) : ("failure" as const),
+    tone: j.state === "failing" || j.state === "timed_out" ? ("failure" as const) : ("attention" as const),
     area: "engine" as const,
     text: `${j.name}: ${j.headline}`,
     href: `${href}#${engineJobAnchor(j.path)}`,
   }));
   const rest = broken.length - named.length;
-  if (rest > 0) named.push({ tone: broken.slice(ENGINE_ATTENTION_NAMED).some((j) => j.state !== "late") ? "failure" : "attention", area: "engine", text: `${rest} more scheduled ${rest === 1 ? "job needs" : "jobs need"} you.`, href });
+  if (rest > 0) named.push({ tone: broken.slice(ENGINE_ATTENTION_NAMED).some((j) => j.state === "failing" || j.state === "timed_out") ? "failure" : "attention", area: "engine", text: `${rest} more scheduled ${rest === 1 ? "job needs" : "jobs need"} you.`, href });
   return named;
 }

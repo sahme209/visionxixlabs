@@ -106,3 +106,31 @@ describe("engineAttention", () => {
     expect(items[0].text).toMatch(/could not be read/);
   });
 });
+
+describe("slowing jobs", () => {
+  const timed = (minAgo: number, ms: number): EngineRun => ({ startedAt: new Date(now.getTime() - minAgo * 60_000), finishedAt: new Date(now.getTime() - minAgo * 60_000 + ms), outcome: "ok", durationMs: ms, note: null });
+
+  it("flags a run that took several times its usual time, with plain numbers", () => {
+    const v = engineJobView(job, [timed(2, 48_000), timed(7, 12_000), timed(12, 11_000), timed(17, 13_000)], now);
+    expect(v.state).toBe("slowing");
+    expect(v.headline).toBe("The last run worked but took 48 s, about 4 times its usual 12 s.");
+    expect(v.nextStep).toMatch(/time budget/);
+    expect(engineAttention({ jobs: [v], recorded: true })).toEqual([
+      { tone: "attention", area: "engine", text: `Webhook queue: ${v.headline}`, href: `/founder/engine#${engineJobAnchor(job.path)}` },
+    ]);
+  });
+
+  it("leaves short jobs, thin history and steady jobs alone", () => {
+    expect(engineJobView(job, [timed(2, 9_000), timed(7, 1_000), timed(12, 1_000), timed(17, 1_000)], now).state).toBe("healthy");
+    expect(engineJobView(job, [timed(2, 48_000), timed(7, 12_000), timed(12, 12_000)], now).state).toBe("healthy");
+    expect(engineJobView(job, [timed(2, 30_000), timed(7, 12_000), timed(12, 12_000), timed(17, 12_000)], now).state).toBe("healthy");
+  });
+
+  it("ranks slowing after late and before not wired", () => {
+    const slow = engineJobView(job, [timed(2, 48_000), timed(7, 12_000), timed(12, 11_000), timed(17, 13_000)], now);
+    const late = engineJobView({ path: "/api/cron/b", schedule: "0 * * * *" }, [run(180, "ok")], now);
+    const nw = engineJobView({ path: "/api/x", schedule: "0 * * * *", notWired: "No." }, [], now);
+    expect(sortEngineJobs([nw, slow, late]).map((j) => j.state)).toEqual(["late", "slowing", "not_wired"]);
+    expect(engineVerdict([slow])).toEqual({ tone: "attention", text: "1 job of 1 needs you." });
+  });
+});

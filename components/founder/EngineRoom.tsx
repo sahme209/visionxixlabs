@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { AutoRefresh } from "./AutoRefresh";
 import type { EngineOverview } from "@/lib/engine/engineOverview.server";
-import { engineJobAnchor, type EngineJobState, type EngineJobView } from "@/lib/engine/engineStatus";
+import { URGENT, engineJobAnchor, type EngineJobState, type EngineJobView } from "@/lib/engine/engineStatus";
 import type { Cadence } from "@/lib/engine/engineSchedule";
 
 const STATE_TEXT: Record<EngineJobState, string> = {
   failing: "Failing",
   timed_out: "Ran out of time",
   late: "Late",
+  slowing: "Slowing down",
   not_wired: "Never scheduled",
   never_ran: "Waiting for a run",
   running: "Running",
@@ -20,6 +21,7 @@ const STATE_DOT: Record<EngineJobState, string> = {
   failing: "bg-rose-400",
   timed_out: "bg-rose-400",
   late: "bg-amber-300",
+  slowing: "bg-amber-300",
   not_wired: "bg-amber-300",
   never_ran: "bg-zinc-600",
   running: "bg-sky-400",
@@ -96,7 +98,7 @@ function JobRow({ job, now }: { job: EngineJobView; now: number }) {
 export function EngineRoom({ overview }: { overview: EngineOverview }) {
   const now = Date.parse(overview.generatedAt);
   const [show, setShow] = useState<"all" | "attention">("all");
-  const urgent = overview.jobs.filter((j) => j.state === "failing" || j.state === "timed_out" || j.state === "late" || j.state === "not_wired");
+  const urgent = overview.jobs.filter((j) => URGENT.has(j.state));
   const rest = overview.jobs.filter((j) => !urgent.includes(j));
   const groups = CADENCE_ORDER.map((c) => ({ cadence: c, jobs: rest.filter((j) => j.cadence === c) })).filter((g) => g.jobs.length);
   const tone = overview.verdict.tone === "failure" ? "text-rose-300" : overview.verdict.tone === "attention" ? "text-amber-200" : "text-emerald-300";
