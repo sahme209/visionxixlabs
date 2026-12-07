@@ -202,3 +202,20 @@ export function DocVideo({ src, poster, label, caption, width = 1280, height = 8
     </figure>
   );
 }
+
+/**
+ * The four answers a reader wants before the details: where it lives, who can use it, what it will never do,
+ * and what it costs. One quiet strip under the header; each guide fills it from its own facts.
+ */
+export function DocGlance({ items }: { items: { label: string; text: ReactNode }[] }) {
+  return (
+    <dl className="doc-glance my-8 grid gap-px overflow-hidden rounded-xl border border-white/8 bg-white/6 sm:grid-cols-2 lg:grid-cols-4">
+      {items.map((item) => (
+        <div key={item.label} className="bg-[#111111] p-4">
+          <dt className="text-xs font-medium text-zinc-400">{item.label}</dt>
+          <dd className="mt-1.5 text-sm leading-6 text-zinc-200">{item.text}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
