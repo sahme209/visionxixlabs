@@ -64,3 +64,10 @@ it("alerts for a production change nobody approved and opens the Changes tab on 
   const alerts = alertsFor([{id: "change:c1", kind: "change", title: "ana changed sg-1 in prod"}]);
   expect(alerts).toEqual([{title: "Production change nobody approved", body: "ana changed sg-1 in prod", intent: {view: "changes", filter: "review"}}]);
 });
+
+it("alerts first, and urgently, when a live release looks unhealthy, and opens Deployments", () => {
+  const watch = {id: "watch:svc1:e9", kind: "watch" as const, title: "Checkout in Production is failing", detail: "3 of 4 check runs failed"};
+  const alerts = alertsFor([approval, watch]);
+  expect(alerts[0]).toEqual({title: "A live release looks unhealthy", body: "Checkout in Production is failing · 3 of 4 check runs failed", intent: {view: "deployment-requests", filter: "runs"}, urgent: true});
+  expect(alerts[1].title).toBe("Approval waiting on you");
+});

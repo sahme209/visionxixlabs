@@ -82,3 +82,20 @@ describe("status headline", () => {
     expect(statusHeadline({ overall: "degraded", components: [] }).title).toBe("Partial degradation");
   });
 });
+
+describe("componentsByUrgency", () => {
+  it("lists down, degraded, not checked, then operational, informational last, keeping ties in order", async () => {
+    const { componentsByUrgency } = await import("../publicStatusBuilder");
+    const list = [
+      { id: "a", verdict: "operational" as const },
+      { id: "b", verdict: "unknown" as const, informational: true },
+      { id: "c", verdict: "degraded" as const },
+      { id: "d", verdict: "operational" as const },
+      { id: "e", verdict: "down" as const },
+      { id: "f", verdict: "unknown" as const },
+    ];
+    expect(componentsByUrgency(list).map((c) => c.id)).toEqual(["e", "c", "f", "a", "d", "b"]);
+    const calm = [{ id: "x", verdict: "operational" as const }, { id: "y", verdict: "operational" as const }];
+    expect(componentsByUrgency(calm).map((c) => c.id)).toEqual(["x", "y"]);
+  });
+});

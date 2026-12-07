@@ -5,7 +5,7 @@ import { StatusDot } from "@/components/cockpit/StatusDot";
 import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
 import { DeployApprovalQueue, type QueueItem } from "@/components/cockpit/DeployApprovalQueue";
 import type { QueueFacts, QueuePull } from "@/lib/releaseops/approvalQueue";
-import { githubPullReviewPath, summarizeApproval, waitedFor } from "@/lib/releaseops/approvalQueueKernel";
+import { approvalUrgency, githubPullReviewPath, sortByUrgency, summarizeApproval, waitedFor } from "@/lib/releaseops/approvalQueueKernel";
 import { Reach } from "@/components/cockpit/Reach";
 import { ApproverGroupsPanel } from "@/components/cockpit/ApproverGroupsPanel";
 import { ChangeTicketRuleSelect } from "@/components/cockpit/ChangeTicketRuleSelect";
@@ -77,7 +77,10 @@ export default async function GovernancePage() {
   const envName = (id: string) => environments.find((e) => e.id === id)?.name ?? "an unknown environment";
   const canDecide = canDecideApprovals({ email: context.email, roles: context.roles });
   const queueFacts = approvalQueue ? await approvalQueue.describeQueue(organizationId, deployApprovals, queuePulls, context.email ?? null).catch(() => new Map<string, QueueFacts>()) : new Map<string, QueueFacts>();
-  const queueItems: QueueItem[] = deployApprovals.map((a) => {
+  // Reach's glance for the first 20, read here so the riskiest request is listed first (rows past 20 read their own).
+  const glances = deployApprovals.length ? await import("@/lib/reach/reachRoute").then((m) => m.readGlances(organizationId, deployApprovals.map((a) => a.id))).catch(() => null) : null;
+  const queueNow = new Date();
+  const queueItems: QueueItem[] = sortByUrgency(deployApprovals, (a) => ({ tone: glances?.[a.id]?.glance.tone ?? null, expiresAt: a.expiresAt, createdAt: a.createdAt }), queueNow).map((a) => {
     const facts = queueFacts.get(a.id);
     const requester = facts?.requester ?? "A member";
     const summary = summarizeApproval({ kind: a.kind, repositoryFullName: a.repositoryFullName, commitSha: a.commitSha, reason: a.reason }, envName(a.environmentId), requester);
@@ -88,12 +91,12 @@ export default async function GovernancePage() {
     return {
       id: a.id, kind: summary.kind, title: facts?.pull?.title ?? summary.title, number, repository: summary.repository, targetBranch: facts?.pull?.targetBranch ?? summary.targetBranch,
       environment: envName(a.environmentId), commitSha: a.commitSha, requester, automatic: facts?.automatic ?? false, waited: waitedFor(a.createdAt), approvals: Array.isArray(a.approvals) ? a.approvals.length : 0, required: a.requiredApprovals,
-      expires: a.expiresAt.toISOString().slice(0, 16).replace("T", " ") + " UTC", approving: summary.approving, wroteIt: facts?.wroteIt === true, isRequester: a.requestedBy === userId,
+      expires: a.expiresAt.toISOString().slice(0, 16).replace("T", " ") + " UTC", soon: approvalUrgency({ expiresAt: a.expiresAt }, queueNow).expiresSoon, approving: summary.approving, wroteIt: facts?.wroteIt === true, isRequester: a.requestedBy === userId,
       decidedBy: mayDecide ? null : a.approverGroupId ? `Members of ${groupById(a.approverGroupId)?.name ?? "the approver group"} decide.` : "Owners and admins decide.",
       reviewHref: github && owner && repo && number ? githubPullReviewPath(owner, repo, number) : null, githubUrl: github ? facts?.pull?.url ?? null : null,
     };
   });
-  const queueExtras = Object.fromEntries(deployApprovals.map((a) => [a.id, <div key={a.id}>{previewVisits.filter((v) => v.approvalId === a.id).slice(0, 3).map((v) => <p key={v.id} className="mt-1 text-xs text-zinc-400">{visitSentence(v)}</p>)}<Reach subject={{ approval: a.id }} /></div>]));
+  const queueExtras = Object.fromEntries(deployApprovals.map((a) => [a.id, <div key={a.id}>{previewVisits.filter((v) => v.approvalId === a.id).slice(0, 3).map((v) => <p key={v.id} className="mt-1 text-xs text-zinc-400">{visitSentence(v)}</p>)}<Reach subject={{ approval: a.id }} glanced={glances?.[a.id]} /></div>]));
   const reviewTime = new Date();
   const unavailable = proposals.filter(p => !p.actionDigest || p.approvalExpiresAt && p.approvalExpiresAt <= reviewTime).length;
   const own = proposals.filter(p => p.proposedByUserId === String(context.userId)).length;
@@ -211,7 +214,7 @@ export default async function GovernancePage() {
       <section aria-labelledby="branch-rules-heading" className="border-t border-white/8 py-6">
         <h2 id="branch-rules-heading" className="scroll-mt-28 text-base font-medium">Branch deploy rules</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">Which branches may deploy to each environment, and what every deploy must show first. Both the desktop app and the cockpit enforce the same rules; removing the last production rule makes production deploys refuse. Every change is in the audit log.</p>
-        {ruleCover ? <RuleCover data={ruleCover} readAt={new Date().toISOString()} rulesAnchor="branch-rules-list" /> : null}
+        {ruleCover ? <RuleCover data={ruleCover} readAt={new Date().toISOString()} rulesAnchor="branch-rules-list" canAdd={canManage} /> : null}
         <div id="branch-rules-list" className="scroll-mt-28"><BranchDeployRulesPanel /></div>
       </section>
       <section aria-labelledby="agent-identities-heading" className="border-t border-white/8 py-6">

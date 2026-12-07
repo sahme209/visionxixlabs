@@ -50,7 +50,7 @@ describe("Prefect", () => {
       ["POST /flow_runs/filter", [{ id: R, deployment_id: P, state_type: "COMPLETED", state_name: "Completed", start_time: "2026-12-06T01:00:00Z" }, { id: R.replace("2222", "3333"), deployment_id: "other", state_type: "FAILED" }]],
     ]);
     const s = new PrefectScheduler("https://p/api", "t", transport);
-    expect(await s.listJobs()).toEqual([{ id: P, name: "ledger", paused: false, canTrigger: true, canPause: true, detail: "1 schedule" }]);
+    expect(await s.listJobs()).toEqual([{ id: P, name: "ledger", paused: false, canTrigger: true, canPause: true, detail: "1 schedule", lastRun: { id: R, state: "Completed", normalized: "succeeded", startedAt: "2026-12-06T01:00:00.000Z", endedAt: null } }]);
     expect(await s.listRuns(P)).toEqual([{ id: R, state: "Completed", normalized: "succeeded", startedAt: "2026-12-06T01:00:00.000Z", endedAt: null }]);
   });
   it("runs a deployment and confirms the run belongs to it", async () => {
@@ -124,7 +124,7 @@ describe("Control-M", () => {
   ] };
   it("groups job instances into jobs and reads runs", async () => {
     const s = new ControlMScheduler("https://c/automation-api", "k", script([["GET /run/jobs/status", statuses]]).transport);
-    expect(await s.listJobs()).toEqual([{ id: "srv::EOD::ledger", name: "ledger", paused: false, canTrigger: true, canPause: true, detail: "EOD on srv" }]);
+    expect(await s.listJobs()).toEqual([{ id: "srv::EOD::ledger", name: "ledger", paused: false, canTrigger: true, canPause: true, detail: "EOD on srv", lastRun: { id: "srv:00a1", state: "Wait Condition", normalized: "queued", startedAt: null, endedAt: null } }]);
     const runs = await s.listRuns("srv::EOD::ledger");
     expect(runs.map((r) => [r.id, r.normalized, r.startedAt])).toEqual([["srv:00a1", "queued", null], ["srv:009z", "succeeded", "2026-12-05T02:00:00"]]);
   });
@@ -194,5 +194,69 @@ describe("Kubernetes CronJobs", () => {
   it("maps provider HTTP errors to stable codes", async () => {
     const s = new KubernetesCronJobScheduler("https://k", "batch", "t", script([["GET cronjobs?limit", {}, 403]]).transport);
     await expect(s.listJobs()).rejects.toThrow("kubernetes_access_denied:403");
+  });
+});
+
+describe("latest run per job, read once with the job list", () => {
+  it("Prefect asks only for runs that happened, for these deployments, and keeps the newest", async () => {
+    const { transport, calls } = script([
+      ["POST /deployments/filter", [{ id: P, name: "ledger", paused: false, schedules: [] }]],
+      ["POST /flow_runs/filter", [
+        { id: R, deployment_id: P, state_type: "FAILED", state_name: "Failed", start_time: "2026-12-06T02:00:00Z" },
+        { id: R.replace("2222", "4444"), deployment_id: P, state_type: "COMPLETED", start_time: "2026-12-06T01:00:00Z" },
+      ]],
+    ]);
+    const [job] = await new PrefectScheduler("https://p/api", "t", transport).listJobs();
+    expect(job.lastRun).toMatchObject({ id: R, normalized: "failed" });
+    expect(calls[1].body).toMatchObject({ deployments: { id: { any_: [P] } }, flow_runs: { state: { type: { any_: expect.not.arrayContaining(["SCHEDULED"]) } } } });
+  });
+  it("Dagster matches runs to the job's repository, and a job name in two repositories needs Dagster to say which", async () => {
+    const inventory = { data: { repositoriesOrError: { nodes: [
+      { name: "repo", location: { name: "loc" }, jobs: [{ name: "ledger", isJob: true, schedules: [] }, { name: "risk", isJob: true, schedules: [] }] },
+      { name: "repo2", location: { name: "loc" }, jobs: [{ name: "risk", isJob: true, schedules: [] }] },
+    ] } } };
+    const runs = { data: { runsOrError: { results: [
+      { runId: "r1", jobName: "risk", status: "FAILURE", startTime: 1764986400 },
+      { runId: "r2", jobName: "ledger", status: "STARTED", startTime: 1764986300 },
+      { runId: "r3", jobName: "risk", repositoryOrigin: { repositoryName: "repo2", repositoryLocationName: "loc" }, status: "SUCCESS", startTime: 1764986200 },
+    ] } } };
+    let n = 0; const bodies = [inventory, runs];
+    const jobs = await new DagsterScheduler("https://d", "t", async () => ({ status: 200, body: bodies[n++] })).listJobs();
+    expect(jobs.map((j) => [j.id, j.lastRun?.id ?? null])).toEqual([["loc::repo::ledger", "r2"], ["loc::repo::risk", null], ["loc::repo2::risk", "r3"]]);
+  });
+  it("Argo reads one workflow list and credits each workflow to its cron workflow or template", async () => {
+    const s = new ArgoScheduler("https://a", "batch", "t", script([
+      ["GET cron-workflows/batch", { items: [{ metadata: { name: "ledger", namespace: "batch" }, spec: {} }] }],
+      ["GET workflow-templates/batch", { items: [{ metadata: { name: "risk", namespace: "batch" } }] }],
+      ["GET workflows/batch?", { items: [
+        { metadata: { name: "ledger-1", labels: { "workflows.argoproj.io/cron-workflow": "ledger", "workflows.argoproj.io/workflow-template": "risk" } }, status: { phase: "Succeeded", startedAt: "2026-12-06T01:00:00Z" } },
+        { metadata: { name: "ledger-2", labels: { "workflows.argoproj.io/cron-workflow": "ledger" } }, status: { phase: "Failed", startedAt: "2026-12-06T02:00:00Z" } },
+      ] }],
+    ]).transport);
+    expect((await s.listJobs()).map((j) => [j.id, j.lastRun?.id ?? null, j.lastRun?.normalized ?? null])).toEqual([["cron:ledger", "ledger-2", "failed"], ["template:risk", null, null]]);
+  });
+  it("Databricks says nothing ran for a job missing from the newest page, and Kubernetes credits Jobs to their CronJob", async () => {
+    const d = new DatabricksScheduler("https://d", "t", script([
+      ["GET jobs/list", { jobs: [{ job_id: 12, settings: { name: "ledger" } }, { job_id: 13, settings: { name: "adhoc" } }] }],
+      ["GET runs/list", { runs: [{ job_id: 12, run_id: 8, state: { life_cycle_state: "RUNNING" }, start_time: 1764986400000 }] }],
+    ]).transport);
+    expect((await d.listJobs()).map((j) => [j.id, j.lastRun?.normalized ?? null])).toEqual([["12", "running"], ["13", null]]);
+    const k = new KubernetesCronJobScheduler("https://k", "batch", "t", script([
+      ["GET cronjobs?limit", { items: [{ metadata: { name: "settle" }, spec: {} }] }],
+      ["GET jobs?limit", { items: [
+        { metadata: { name: "settle-1", ownerReferences: [{ kind: "CronJob", name: "settle" }] }, status: { startTime: "2026-12-06T03:00:00Z", conditions: [{ type: "Complete", status: "True" }] } },
+        { metadata: { name: "settle-2", ownerReferences: [{ kind: "CronJob", name: "settle" }] }, status: { startTime: "2026-12-06T04:00:00Z", conditions: [{ type: "Failed", status: "True" }] } },
+      ] }],
+    ]).transport);
+    expect((await k.listJobs())[0].lastRun).toMatchObject({ id: "settle-2", normalized: "failed" });
+  });
+  it("keeps the job list and claims no run state when the runs read fails", async () => {
+    const s = new KubernetesCronJobScheduler("https://k", "batch", "t", script([
+      ["GET cronjobs?limit", { items: [{ metadata: { name: "settle" }, spec: {} }] }],
+      ["GET jobs?limit", {}, 403],
+    ]).transport);
+    const [job] = await s.listJobs();
+    expect(job.id).toBe("settle");
+    expect("lastRun" in job).toBe(false);
   });
 });

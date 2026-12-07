@@ -330,6 +330,15 @@ export interface FanOutStatusDto {
 /** An audit stream as the API lists it; tokens are never returned. */
 export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
 export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
+/** A V19 Watch service whose live release is failing or degraded (GET /api/desktop/watch). */
+export interface WatchAttention {
+  serviceId: string; service: string; environment: string; repositoryFullName: string;
+  verdict: "failing" | "degraded"; reasons: string[];
+  release: { executionId: string; commitSha: string | null; liveSince: string } | null;
+  previous: { commitSha: string | null } | null;
+  outcome: "notified" | "rollback_started" | "rollback_waiting_approval" | "rollback_refused" | "no_earlier_release" | "actor_unavailable" | null;
+  checkedAt: string;
+}
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 /** V19 On-call, as GET /api/desktop/on-call returns it (same shape as the cockpit's On-call page). */
 export type { SecretsOverview, SecretView } from "../../../lib/secrets/secretsViews";
@@ -345,8 +354,8 @@ export interface OnCallPageRead {
 }
 /** V19 Flags as the desktop app reads them (GET /api/desktop/flags; lib/flags/v19/flagStore.ts FlagView). */
 export interface DesktopFlagFlip {
-  id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; autoRevert: boolean; reason: string; status: string;
-  currentPercent: number | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null;
+  id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string; status: string;
+  currentStep: number; currentPercent: number | null; completedAt: string | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null;
   revertedReason: string | null; createdAt: string;
 }
 export interface DesktopFlag {
@@ -773,6 +782,8 @@ export interface AgentGoalSummary {
   createdByUserId: string;
   /** Model calls so far and the tokens the provider reported for them (not a price). Absent on older servers. */
   usage?: { modelCalls: number; inputTokens: number; outputTokens: number; model: string | null };
+  /** Why a waiting goal waits (a GOAL_WAITING_ERRORS code, e.g. a credit stop), or null. Absent on older servers. */
+  waitingFor?: string | null;
   /** Started by the signed-in person: only they can answer it and set it going again. */
   mine: boolean;
 }
@@ -2028,6 +2039,8 @@ export class DesktopClient {
     proposal: { id: string; requiresIndependentReviewer?: boolean; toolName: string; argsJson: unknown; riskLevel: string; status: string } | null;
     /** Provider-reported token evidence, not a settled customer credit charge. */
     usage: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null;
+    /** The request's id for its receipt (agentRequestReceipt). Absent on older servers. */
+    receiptRef?: string;
   }>> {
     const path = `/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/messages`;
     const body = { message, preferredProvider, workspaceContext, ...(preferredModel ? { preferredModel } : {}), ...(streaming?.onActivity ? {streamFeatures: [AGENT_TOOL_ACTIVITY_FEATURE]} : {}),
@@ -2066,6 +2079,11 @@ export class DesktopClient {
 
   manageAgentRoutine(id: string, action: "pause" | "resume" | "delete"): Promise<ApiResult<unknown>> {
     return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
+  }
+
+  /** What one Agent request cost in AI credit: settled cents, and at most how much is still settling. */
+  agentRequestReceipt(ref: string): Promise<ApiResult<{ chargedCents: number; settlingAtMostCents: number; calls: number; text: string }>> {
+    return this.get(`/api/desktop/agent/receipts/${encodeURIComponent(ref)}`);
   }
 
   /** The person's background goals (owners and admins see all) and whether an admin turned them on. */
@@ -2329,13 +2347,23 @@ export class DesktopClient {
     return this.post("/api/desktop/on-call", { action: "release_cover", id: overrideId });
   }
 
+  /** V19 Watch services whose live release is failing or degraded (healthy ones are left out). Set up in the cockpit. */
+  getWatchAttention(): Promise<ApiResult<{ services: WatchAttention[] }>> {
+    return this.get("/api/desktop/watch");
+  }
+
+  /** Roll a V19 Watch service back to its previous release now, as you: the governed rollback, once per live release. */
+  rollBackWatchService(serviceId: string): Promise<ApiResult<{ outcome: NonNullable<WatchAttention["outcome"]>; detail: string | null; rollbackExecutionId: string | null }>> {
+    return this.post("/api/desktop/watch", { action: "roll_back", serviceId });
+  }
+
   /** V19 change tickets (V19-<n>): list, with progress and whether you can decide each one. */
   getChangeTickets(): Promise<ApiResult<TicketList>> {
     return this.get("/api/desktop/change-tickets");
   }
 
-  /** Raise (action "create"), approve, reject or withdraw a V19 change ticket. */
-  changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string }>> {
+  /** Raise (action "create"), approve, reject, withdraw or review (an emergency) a V19 change ticket. */
+  changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string; preApproved?: boolean; changeType?: string; standardMisfit?: string[] }>> {
     return this.post("/api/desktop/change-tickets", body);
   }
 
@@ -2427,6 +2455,21 @@ export class DesktopClient {
     return this.get("/api/desktop/reservoir");
   }
 
+  /** What differs between two environments for one repository before a promotion (Deployments → Runs → Compare environments). */
+  promotionDiff(fromEnvironmentId: string, toEnvironmentId: string, repository: string): Promise<ApiResult<{ diff: import("../../../lib/promotionDiff/promotionDiffKernel").PromotionDiff }>> {
+    return this.get(`/api/desktop/promotion-diff?from=${encodeURIComponent(fromEnvironmentId)}&to=${encodeURIComponent(toEnvironmentId)}&repository=${encodeURIComponent(repository)}`);
+  }
+
+  /** Live truth: per V19 Watch service, the commit V19 deployed vs the commit the service says it serves (Deployments → Runs → Live truth). */
+  liveTruth(): Promise<ApiResult<{ services: import("../../../lib/watch/liveTruth").LiveTruthRowJson[] }>> {
+    return this.get("/api/desktop/live-truth");
+  }
+
+  /** Read one service's version address now (at most once a minute). */
+  liveTruthCheck(serviceId: string): Promise<ApiResult<{ truth: import("../../../lib/watch/liveTruth").LiveTruthRowJson["truth"] }>> {
+    return this.post("/api/desktop/live-truth", { action: "check", serviceId });
+  }
+
   /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */
   deployLanes(): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneBoardData>> {
     return this.get("/api/desktop/deploy-lanes");
@@ -2490,6 +2533,11 @@ export class DesktopClient {
   /** The approval row's one line (where it lands, how the last times there went), read without the code compare. */
   reachGlance(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ glance: import("../../../lib/reach/reach").ReachGlance; records: ReachRecordView[] }>> {
     return this.get("approval" in subject ? `/api/desktop/reach?glance=1&approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?glance=1&gateway=${encodeURIComponent(subject.gateway)}`);
+  }
+
+  /** The glance line for up to 20 waiting approvals at once (keyed by approval id; unreadable ones left out). */
+  reachGlances(ids: readonly string[]): Promise<ApiResult<{ glances: Record<string, { glance: import("../../../lib/reach/reach").ReachGlance; records: ReachRecordView[] }> }>> {
+    return this.get(`/api/desktop/reach?glances=${ids.slice(0, 20).map(encodeURIComponent).join(",")}`);
   }
 
   /** The reach recorded on these decided requests, with who decided and what it reached then. */
@@ -3449,7 +3497,7 @@ function validOperationUuid(value:string){return typeof value==='string'&&/^[a-f
 
 export type BatchProviderId = "prefect" | "dagster" | "argo_workflows" | "control_m" | "databricks" | "kubernetes_cronjobs";
 export type BatchSchedulerAction = "trigger" | "pause" | "resume";
-export interface BatchSchedulerJob { id: string; name: string; paused: boolean | null; canTrigger: boolean; canPause: boolean; detail: string | null }
+export interface BatchSchedulerJob { id: string; name: string; paused: boolean | null; canTrigger: boolean; canPause: boolean; detail: string | null; /** Newest run seen with the job list: null = none recently; absent = couldn't be read. */ lastRun?: BatchSchedulerRun | null }
 export interface BatchSchedulerRun { id: string; state: string; normalized: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "unknown"; startedAt: string | null; endedAt: string | null }
 export interface BatchEvidenceEntry { id: string; at: string; provider: string; providerLabel: string; jobId: string; action: BatchSchedulerAction; reason: string | null; actor: string | null; status: "requested" | "completed" | "failed" | "refused" | "unknown"; runId: string | null; errorCode: string | null }
 export interface ReleaseSignalsDto {

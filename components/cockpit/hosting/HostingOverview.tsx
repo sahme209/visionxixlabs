@@ -4,17 +4,20 @@
  * one-command server enrollment. Refreshes every 10 seconds.
  */
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { api, errorText, gb, Meter, RolloutPill, ROLLOUT_STATUS, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import { fmtCount, fmtPct } from "./OpsTabs";
 import { DatabasesSection } from "./DataTabs";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
+import { attentionHeadline, attentionItems } from "@/lib/hosting/hostingAttention";
+import { AttentionStrip } from "./AttentionStrip";
+import { Freshness, useLiveRefresh } from "./LiveStatus";
 
 interface Facts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number }
 interface Load { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number }
 export interface OverviewServer { id: string; name: string; status: string; health: string; facts: Facts; lastSeenAt: string | null; enrollmentOpen: boolean; load: Load | null; cpuSeries: number[]; memorySeries: number[] }
-interface AppEnv { targetId: string; environmentId: string; environmentName: string; tier: string; serverName: string; serverHealth: string; url: string | null; running: { commitSha: string; branch: string | null; at: string } | null; last: { status: string; commitSha: string; at: string } | null; canary?: { commitSha: string; percent: number } | null }
-export interface OverviewApp { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; environments: AppEnv[]; openPreviews: number; traffic?: { requests: number; errorRate: number | null; uptime: number | null; lastHour: number[] } }
+interface AppEnv { targetId: string; environmentId: string; environmentName: string; tier: string; serverName: string; serverHealth: string; url: string | null; running: { commitSha: string; branch: string | null; at: string } | null; last: { status: string; commitSha: string; at: string } | null; canary?: { rolloutId?: string; commitSha: string; percent: number; steps?: number[]; step?: number; byHand?: boolean } | null }
+export interface OverviewApp { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; environments: AppEnv[]; openPreviews: number; traffic?: { requests: number; errorRate: number | null; uptime: number | null; lastHour: number[] }; firing?: Array<{ id: string; kind: string; summary: string; startedAt: string; environmentName: string }> }
 interface Legacy { id: string; environmentId: string; repositoryFullName: string; serverId: string; slot: string; port: number; rollouts: Array<{ status: string; commitSha: string; createdAt: string }> }
 export interface OverviewEnv { id: string; name: string; slug: string; tier: string }
 export interface Overview { canEdit: boolean; servers: OverviewServer[]; environments: OverviewEnv[]; targets: Legacy[]; apps: OverviewApp[]; repositories?: Array<{ fullName: string; defaultBranch: string }> }
@@ -35,11 +38,13 @@ export function HostingOverview() {
   const [serverName, setServerName] = useState("");
   const [addingServer, setAddingServer] = useState(false);
 
-  const load = useCallback(async () => {
+  const fetchOverview = useCallback(async () => {
     const r = await api<Overview>("/api/control/hosting");
     if (r.ok) { setData(r.data); setLoadError(false); } else setLoadError(true);
+    return r.ok;
   }, []);
-  useEffect(() => { const first = setTimeout(() => void load(), 0); const t = setInterval(() => void load(), 10_000); return () => { clearTimeout(first); clearInterval(t); }; }, [load]);
+  const live = useLiveRefresh(fetchOverview, 10_000);
+  const load = live.refresh;
 
   async function act(payload: Record<string, unknown>) {
     setBusy(true); setMessage(null);
@@ -61,10 +66,12 @@ export function HostingOverview() {
   const troubled = placements.filter((p) => envState(p.env) === "trouble").length;
   const offline = servers.filter((s) => s.health === "offline").length;
   const requests = data.apps.reduce((n, a) => n + (a.traffic?.requests ?? 0), 0);
-  const headline = troubled > 0 ? `${troubled} environment${troubled === 1 ? "" : "s"} need${troubled === 1 ? "s" : ""} a look`
+  const attention = attentionItems({ servers, apps: data.apps }, new Date());
+  const headline = attentionHeadline(attention) ?? (troubled > 0 ? `${troubled} environment${troubled === 1 ? "" : "s"} need${troubled === 1 ? "s" : ""} a look`
     : offline > 0 ? `${offline} server${offline === 1 ? " is" : "s are"} offline`
     : liveEnvs > 0 ? `Everything placed is live on ${online} server${online === 1 ? "" : "s"}`
-    : data.apps.length > 0 ? "Nothing is deployed yet" : "Servers are ready for a first app";
+    : data.apps.length > 0 ? "Nothing is deployed yet" : "Servers are ready for a first app");
+  const urgent = attention.some((i) => i.level === "now");
 
   return (
     <div className="hosting mt-6 space-y-8">
@@ -79,9 +86,11 @@ export function HostingOverview() {
       {(data.apps.length > 0 || servers.length > 0) && (
         <section aria-label="What runs where" className="cockpit-brief cockpit-fleet">
           <div className="cockpit-gates-head">
-            <p className="cockpit-gates-headline" data-tone={troubled > 0 || offline > 0 ? "amber" : liveEnvs > 0 ? "green" : undefined}>{headline}</p>
+            <p className="cockpit-gates-headline" data-tone={urgent ? "red" : attention.length || troubled > 0 || offline > 0 ? "amber" : liveEnvs > 0 ? "green" : undefined}>{headline}</p>
             <p className="text-[13px] text-zinc-400">{[`${data.apps.length} app${data.apps.length === 1 ? "" : "s"}`, `${liveEnvs} live environment${liveEnvs === 1 ? "" : "s"}`, previews > 0 ? `${previews} open preview${previews === 1 ? "" : "s"}` : null, requests > 0 ? `${fmtCount(requests)} requests in 24 hours` : null].filter(Boolean).join(" · ")}</p>
+            <Freshness at={live.at} failing={live.failing} onRetry={() => void load()} />
           </div>
+          <AttentionStrip items={attention} onChanged={load} />
           {servers.length > 0 && (
             <ol className="cockpit-fleet-lanes" aria-label="Servers and what runs on them">
               {servers.map((s) => {
@@ -177,7 +186,7 @@ export function HostingOverview() {
               const memPct = s.load && s.load.memoryTotalMb ? (s.load.memoryUsedMb / s.load.memoryTotalMb) * 100 : 0;
               const diskPct = s.load && s.load.diskTotalMb ? (s.load.diskUsedMb / s.load.diskTotalMb) * 100 : 0;
               return (
-                <li key={s.id} className="hosting-card p-4">
+                <li key={s.id} id={`server-${s.id}`} className="hosting-card hosting-target p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusDot tone={health.tone} live={s.health === "online"} />
                     <p className="font-medium text-zinc-50">{s.name}</p>

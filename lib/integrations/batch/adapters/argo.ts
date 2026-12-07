@@ -1,5 +1,5 @@
 import { call, isRecord, isoTime, type SchedulerTransport } from "../schedulerHttp";
-import { guarded, JOB_LIMIT, RUN_LIMIT, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
+import { guarded, JOB_LIMIT, newestFirst, RECENT_RUN_LIMIT, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
 
 /**
  * Argo Workflows, one namespace. Jobs are CronWorkflows (`cron:<name>`, can
@@ -11,6 +11,9 @@ const DNS = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
 const LABEL = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
 const STATES: Record<string, NormalizedRunState> = { Pending: "queued", Running: "running", Succeeded: "succeeded", Failed: "failed", Error: "failed" };
 type Ref = { kind: "cron" | "template"; name: string };
+const CRON_LABEL = "workflows.argoproj.io/cron-workflow";
+const TEMPLATE_LABEL = "workflows.argoproj.io/workflow-template";
+const RUN_FIELDS = "fields=items.metadata.name,items.metadata.labels,items.status.phase,items.status.startedAt,items.status.finishedAt";
 
 export class ArgoScheduler implements SchedulerAdapter {
   constructor(private readonly baseUrl: string, private readonly namespace: string, private readonly token: string, private readonly http: SchedulerTransport, private readonly guard?: WriteGuard) {
@@ -44,20 +47,38 @@ export class ArgoScheduler implements SchedulerAdapter {
       if (typeof meta.name !== "string" || !DNS.test(meta.name) || meta.namespace !== ns) continue;
       jobs.push({ id: `template:${meta.name}`, name: meta.name, paused: null, canTrigger: true, canPause: false, detail: "Workflow template" });
     }
-    return jobs.slice(0, JOB_LIMIT);
+    const listed = jobs.slice(0, JOB_LIMIT);
+    const ids = new Set(listed.map((j) => j.id));
+    return withLatestRuns(listed, async () => {
+      // A workflow made from a cron workflow carries both labels; the cron one wins.
+      const tagged = this.items(await this.req("GET", `workflows/${ns}?listOptions.limit=${RECENT_RUN_LIMIT}&${RUN_FIELDS}`)).flatMap((w) => {
+        const run = this.toRun(w); const labels = this.labels(w);
+        const id = typeof labels[CRON_LABEL] === "string" ? `cron:${labels[CRON_LABEL]}` : typeof labels[TEMPLATE_LABEL] === "string" ? `template:${labels[TEMPLATE_LABEL]}` : null;
+        return run && id && ids.has(id) ? [{ jobId: id, run }] : [];
+      });
+      return tagged.sort((a, b) => newestFirst(a.run, b.run));
+    });
+  }
+
+  private labels(w: Record<string, unknown>): Record<string, unknown> {
+    const meta = isRecord(w.metadata) ? w.metadata : {};
+    return isRecord(meta.labels) ? meta.labels : {};
+  }
+  private toRun(w: Record<string, unknown>): SchedulerRun | null {
+    const meta = isRecord(w.metadata) ? w.metadata : {}; const status = isRecord(w.status) ? w.status : {};
+    if (typeof meta.name !== "string") return null;
+    const phase = typeof status.phase === "string" ? status.phase : "Pending";
+    return { id: meta.name, state: phase, normalized: STATES[phase] ?? "unknown", startedAt: isoTime(status.startedAt), endedAt: isoTime(status.finishedAt) };
   }
 
   async listRuns(jobId: string): Promise<SchedulerRun[]> {
     const ref = ArgoScheduler.parseId(jobId);
-    const label = ref.kind === "cron" ? "workflows.argoproj.io/cron-workflow" : "workflows.argoproj.io/workflow-template";
+    const label = ref.kind === "cron" ? CRON_LABEL : TEMPLATE_LABEL;
     const selector = encodeURIComponent(`${label}=${ref.name}`);
-    const body = await this.req("GET", `workflows/${this.namespace}?listOptions.labelSelector=${selector}&listOptions.limit=${RUN_LIMIT}&fields=items.metadata.name,items.metadata.labels,items.status.phase,items.status.startedAt,items.status.finishedAt`);
+    const body = await this.req("GET", `workflows/${this.namespace}?listOptions.labelSelector=${selector}&listOptions.limit=${RUN_LIMIT}&${RUN_FIELDS}`);
     return this.items(body).flatMap((w) => {
-      const meta = isRecord(w.metadata) ? w.metadata : {}; const status = isRecord(w.status) ? w.status : {};
-      const labels = isRecord(meta.labels) ? meta.labels : {};
-      if (typeof meta.name !== "string" || labels[label] !== ref.name) return [];
-      const phase = typeof status.phase === "string" ? status.phase : "Pending";
-      return [{ id: meta.name, state: phase, normalized: STATES[phase] ?? "unknown", startedAt: isoTime(status.startedAt), endedAt: isoTime(status.finishedAt) }];
+      const run = this.labels(w)[label] === ref.name ? this.toRun(w) : null;
+      return run ? [run] : [];
     }).sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""));
   }
 

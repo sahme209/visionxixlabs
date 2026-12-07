@@ -6,7 +6,7 @@ V19 can run a repository's tests on a server you rent instead of GitHub Actions.
 
 ## Set it up
 
-1. Add a server under **Hosting → Add server**. For a machine that only runs tests, add `--runner-only` to the install command it shows. That mode starts no Caddy and opens no ports.
+1. Add a server under **Hosting → Add server**. For a machine that only runs tests, add `--runner-only` to the install command it shows. That mode starts no Caddy and opens no ports. From agent 0.7.2 such a machine also reports its real size (architecture, memory, disk) every minute; earlier versions stopped each cycle at the missing proxy, so the server row kept the facts from when it was first added.
 2. Under **Runners** (`/control/runners`), choose **Run test jobs here** on that server and set its CPU and memory limits for jobs. Only owners and admins can do this.
 3. Add `.v19/ci.json` to the repository:
 
@@ -67,7 +67,7 @@ You don't need to edit `.v19/ci.json` by hand. Under **Runners → Test steps**,
 
 ## Speed against GitHub
 
-After a job finishes, V19 looks up the GitHub Actions workflow runs for the same commit. It takes the slowest completed one, measured from created to last updated, which includes waiting for a machine. Runners shows the two times side by side, plus the median over recent passing runs. V19's time also counts from the push, so both include the queue. If V19 is slower, the page says so.
+After a job finishes, V19 looks up the GitHub Actions workflow runs for the same commit. It takes the slowest one that passed, measured from created to last updated, which includes waiting for a machine. If any run on that commit was cancelled, failed or timed out, GitHub did less work there than V19 did, so V19 shows no comparison for that commit instead of an unfair one (skipped runs are ignored). Runners shows the two times side by side, plus the median over recent passing runs. V19's time also counts from the push, so both include the queue. If V19 is slower, the page says so.
 
 The **Pipeline speed** card (cockpit Runs, desktop Deployments → Runs → Speed) shows the same repository's V19 runner tests under GitHub's numbers once a job has passed: median push to result, split into waiting for a runner and running, and the comparison on commits both systems timed. It shows nothing until then.
 

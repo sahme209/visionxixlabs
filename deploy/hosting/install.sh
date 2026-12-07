@@ -83,7 +83,7 @@ fi
 if [ "$RUNNER_ONLY" = 1 ]; then
   docker rm -f v19-hosting-agent >/dev/null 2>&1 || true
   docker run -d --name v19-hosting-agent --restart unless-stopped --network v19-hosting \
-    -e V19_URL="$V19_URL" -e V19_ENROLLMENT_TOKEN="$TOKEN" \
+    -e V19_URL="$V19_URL" -e V19_ENROLLMENT_TOKEN="$TOKEN" -e V19_RUNNER_ONLY=1 \
     -v /var/run/docker.sock:/var/run/docker.sock -v "$DIR:/data" \
     node:22-alpine node /data/agent.mjs >/dev/null
   echo "V19 Runner agent started (no Caddy, no open ports). Switch it on for test jobs under V19 → Runners."

@@ -32,6 +32,7 @@ import { ENGINEER_DOMAIN_IMPLEMENTATIONS } from "@/lib/workforce/domains";
 import { DOMAIN_RUNNERS, type DomainRunner, type DomainOutcome } from "@/lib/workforce/domains/runners";
 import { persistTickSummary } from "@/lib/workforce/domains/tickLog";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -48,7 +49,7 @@ interface SweepableRunner {
   reportTargetKind: string;
 }
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
   if (!expected) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
   if (!cronBearerMatches(req.headers.get("authorization"), expected)) {
@@ -207,3 +208,5 @@ export async function GET(req: NextRequest) {
     sweptAt: new Date().toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/engineer-domain-tick", scheduledGET);

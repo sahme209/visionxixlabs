@@ -5,6 +5,11 @@ import { SITE_URL } from "@/lib/seo";
 
 /** Documentation pages that render directly (redirect stubs excluded). */
 const DOC_PAGES = [
+  "agent-goals",
+  "flags",
+  "on-call",
+  "preview-window",
+  "secrets",
   "agent-gateway",
   "api-keys",
   "approval-workflow",

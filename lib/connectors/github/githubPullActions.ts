@@ -47,7 +47,7 @@ export interface GithubPullDetail {
   commits: Array<{ sha: string; message: string; author: string; date: string | null }>;
   files: Array<{ path: string; status: string; additions: number; deletions: number; patch: string | null; previousPath: string | null }>;
   filesComplete: boolean;
-  approvals: Array<{ id: string; environment: string; status: string; approvals: number; required: number }>;
+  approvals: Array<{ id: string; environment: string; status: string; approvals: number; required: number; requestedByYou: boolean; youDecided: boolean; /** Members of the approver group that must decide, or null when owners and admins decide. */ groupMemberIds: string[] | null }>;
 }
 
 export async function readGithubPullForV19(input: { organizationId: string; owner: string; name: string; number: number; actorUserId?: string | null }): Promise<{ ok: true; data: GithubPullDetail } | { ok: false; error: ReadError }> {
@@ -62,9 +62,11 @@ export async function readGithubPullForV19(input: { organizationId: string; owne
     const approvalRows = await prisma.deployApprovalRequest.findMany({
       where: { organizationId: input.organizationId, repositoryFullName: githubMergeSubject(input.owner, input.name), commitSha: pull.headSha, kind: MERGE_APPROVAL_KIND, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: "desc" },
-      select: { id: true, status: true, requiredApprovals: true, approvals: true, environmentId: true },
+      select: { id: true, status: true, requiredApprovals: true, approvals: true, environmentId: true, requestedBy: true, approverGroupId: true },
       take: 20,
     });
+    const groupIds = [...new Set(approvalRows.map((row) => row.approverGroupId).filter((id): id is string => Boolean(id)))];
+    const groups = new Map((groupIds.length ? await prisma.approverGroup.findMany({ where: { organizationId: input.organizationId, id: { in: groupIds } }, select: { id: true, memberUserIds: true } }) : []).map((group) => [group.id, group.memberUserIds]));
     const environmentNames = new Map((await prisma.environment.findMany({ where: { organizationId: input.organizationId, id: { in: [...new Set(approvalRows.map((row) => row.environmentId))] } }, select: { id: true, name: true } })).map((environment) => [environment.id, environment.name]));
     return {
       ok: true,
@@ -91,7 +93,7 @@ export async function readGithubPullForV19(input: { organizationId: string; owne
         commits,
         files: files.files,
         filesComplete: files.complete,
-        approvals: approvalRows.map((row) => ({ id: row.id, environment: environmentNames.get(row.environmentId) ?? "an environment", status: row.status, approvals: Array.isArray(row.approvals) ? row.approvals.length : 0, required: row.requiredApprovals })),
+        approvals: approvalRows.map((row) => ({ id: row.id, environment: environmentNames.get(row.environmentId) ?? "an environment", status: row.status, approvals: Array.isArray(row.approvals) ? row.approvals.length : 0, required: row.requiredApprovals, requestedByYou: Boolean(input.actorUserId) && row.requestedBy === input.actorUserId, youDecided: Array.isArray(row.approvals) && (row.approvals as Array<{ userId?: string }>).some((a) => a?.userId === input.actorUserId), groupMemberIds: row.approverGroupId ? groups.get(row.approverGroupId) ?? [] : null })),
       },
     };
   } catch (error) {

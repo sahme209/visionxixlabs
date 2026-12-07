@@ -64,6 +64,9 @@ html[data-theme="light"] .ub {
 .ub-line-label { font-size: 13px; font-weight: 500; color: var(--ub-ink); }
 .ub-line-amount { flex-shrink: 0; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ub-ink); text-align: end; }
 .ub-free { display: flex; justify-content: space-between; gap: 16px; margin-top: 4px; padding: 12px 24px; border-top: 1px dashed var(--ub-rule); font-size: 13px; }
+.ub-preview { display: flex; justify-content: space-between; gap: 16px; padding: 12px 24px; border-top: 1px dashed var(--ub-rule); font-size: 13px; color: var(--ub-ink2); }
+.ub-preview strong { margin-right: 6px; font-weight: 500; color: var(--ub-ink); }
+.ub-preview > span:first-child { max-width: 62ch; }
 .ub-total { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-top: auto; padding: 16px 24px; border-top: 1px solid var(--ub-line); border-radius: 0 0 12px 12px; background: var(--ub-wash); }
 .ub-total b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 

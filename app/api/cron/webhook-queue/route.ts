@@ -15,6 +15,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { processWebhookRetryQueue } from "@/lib/webhooks/processWebhookRetryQueue";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -27,10 +28,12 @@ function isAuthorizedCron(req: NextRequest): boolean {
   return cronBearerMatches(auth, expected);
 }
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   if (!isAuthorizedCron(req)) {
     return NextResponse.json({ ok: false, reason: "unauthorized" }, { status: 401 });
   }
   const result = await processWebhookRetryQueue();
   return NextResponse.json({ ok: true, ...result });
 }
+
+export const GET = withEngineRun("/api/cron/webhook-queue", scheduledGET);

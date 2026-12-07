@@ -8,14 +8,18 @@ import { AutoBuildFields, autoBuildPayload, buildSummary } from "@/components/co
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { durationLabel } from "@/lib/hosting/hostingDisplay";
+import { canRollBackTo, durationLabel, previousGoodRelease } from "@/lib/hosting/hostingDisplay";
 import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, UploadsPanel, type UploadRow } from "./DataTabs";
 import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
+import { Freshness, useLiveRefresh } from "./LiveStatus";
+import { AttentionStrip } from "./AttentionStrip";
+import { ReleaseTracks } from "./ReleaseTrack";
+import { attentionItems } from "@/lib/hosting/hostingAttention";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
-import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, FiringAlerts, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
+import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
 
 interface Rollout {
   id: string; kind: string; environmentId: string | null; slot: string; status: string; reason: string | null; commitSha: string; branch: string | null; buildMode: string; builtImageId: string | null; image: string;
@@ -43,6 +47,11 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "warn" } | null>(notice ? { text: notice, tone: "warn" } : null);
   const [busy, setBusy] = useState(false);
   const [deploy, setDeploy] = useState<DeployDraft | null>(null);
+  // The release a person is about to go back to, confirmed in place (on the environment card or under its row).
+  // Where it was asked (the environment card or a row of the list), so only that one place shows the confirmation.
+  const [pendingRollback, setPending] = useState<{ release: Rollout; at: "card" | "list" } | null>(null);
+  const [rollbackError, setRollbackError] = useState<string | null>(null);
+  const setPendingRollback = useCallback((p: { release: Rollout; at: "card" | "list" } | null) => { setPending(p); setRollbackError(null); }, []);
   const [selectedRollout, setSelected] = useState<string | null>(initialRollout);
   // The selected deployment is part of the address, so a link (from an alert, a chat, the audit log) opens it.
   const setSelectedRollout = useCallback((id: string | null) => {
@@ -68,17 +77,16 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
     return r.ok ? r.data : null;
   }, [appId, initialDeployRef]);
 
+  // Every 3 seconds while something builds or starts, otherwise every 15; paused while the tab is hidden.
+  const activeRef = useRef(false);
+  const live = useLiveRefresh(useCallback(async () => {
+    const d = await load();
+    activeRef.current = d ? [...d.releases, ...d.previews, ...(d.uploads ?? [])].some((r) => IN_PROGRESS.has(r.status)) : false;
+    return d !== null;
+  }, [load]), () => (activeRef.current ? 3000 : 15000));
   useEffect(() => {
-    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
-    const loop = async () => {
-      const d = await load();
-      const active = d ? [...d.releases, ...d.previews, ...(d.uploads ?? [])].some((r) => IN_PROGRESS.has(r.status)) : false;
-      if (!stop) timer = setTimeout(loop, active ? 3000 : 15000);
-    };
-    timer = setTimeout(loop, 0);
     void api<{ servers: OverviewServer[] }>("/api/control/hosting").then((r) => { if (r.ok) setServers(r.data.servers.filter((s) => s.status !== "revoked")); });
-    return () => { stop = true; if (timer) clearTimeout(timer); };
-  }, [load]);
+  }, []);
 
 
 
@@ -143,12 +151,13 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
 
   async function rollback(r: Rollout) {
     if (!r.executionId) return;
-    if (!window.confirm(`Roll back to ${shortSha(r.commitSha)}? The exact image of that deploy runs again; the environment's approval and change-ticket rules apply.`)) return;
     setBusy(true); setMessage(null);
     const res = await api(`/api/control/hosting/apps/${appId}/rollback`, { method: "POST", idempotent: true, json: { executionId: r.executionId } });
     setBusy(false);
-    if (!res.ok) { setMessage({ text: errorText(res.error, `The rollback didn't start (${res.error}).`), tone: "warn" }); return; }
-    setMessage({ text: "Rollback started.", tone: "ok" });
+    // A refusal is shown inside the confirmation the person is looking at, not only at the top of the page.
+    if (!res.ok) { setRollbackError(errorText(res.error, `The rollback didn't start (${res.error}).`)); return; }
+    setPendingRollback(null);
+    setMessage({ text: `Going back to ${shortSha(r.commitSha)}. Traffic switches once it passes the health check; follow it below.`, tone: "ok" });
     const fresh = await load();
     const newest = fresh?.releases.find((x) => x.environmentId === r.environmentId);
     if (newest) setSelectedRollout(newest.id);
@@ -160,6 +169,16 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   const { app } = data;
   const envOrder = data.environments;
   const openPreviews = data.previews.filter((p) => !p.removedAt).length;
+  // The same "Needs you" as the Hosting overview, for this app only; a server's action opens the Server tab.
+  const appAttention = attentionItems({
+    servers: [...new Map(envOrder.filter((e) => e.server).map((e) => [e.server!.id, { id: e.server!.id, name: e.server!.name, health: e.server!.health, lastSeenAt: servers.find((s) => s.id === e.server!.id)?.lastSeenAt ?? null, load: null }])).values()],
+    apps: [{ id: app.id, name: app.name, environments: envOrder.map((e) => ({
+      targetId: e.targetId, environmentName: e.environmentName, tier: e.tier, serverName: e.server?.name ?? "", serverHealth: e.server?.health,
+      running: e.current ? { commitSha: e.current.commitSha, at: e.current.finishedAt ?? e.current.createdAt } : null,
+      last: e.latest ? { id: e.latest.id, status: e.latest.status, commitSha: e.latest.commitSha, at: e.latest.createdAt } : null,
+      canary: e.canary?.canary?.state === "running" ? { rolloutId: e.canary.id, commitSha: e.canary.commitSha, percent: e.canary.canary.percent, steps: e.canary.canary.steps, step: e.canary.canary.step, byHand: e.canary.canary.stepMinutes === null } : null,
+    })), firing: (ops?.alerts?.recent ?? []).filter((a) => a.state === "firing").map((a) => ({ id: a.id, kind: a.kind, summary: a.summary, startedAt: a.startedAt, environmentName: a.environmentName ?? "Preview" })) }],
+  }, new Date(), { serverHref: () => `/control/hosting/apps/${appId}?tab=metrics` });
 
   return (
     <div className="hosting">
@@ -168,6 +187,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         <div className="min-w-0">
           <h1>{app.name}</h1>
           <p className="hosting-mono mt-1 text-xs text-zinc-400">{app.repositoryFullName} · {buildSummary(app)} · port {app.port}</p>
+          <p className="mt-1"><Freshness at={live.at} failing={live.failing} onRetry={() => void live.refresh()} /></p>
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
           {envOrder[0]?.url && <a className="hosting-btn" href={envOrder.find((e) => e.current)?.url ?? envOrder[0].url} target="_blank" rel="noreferrer">Visit ↗</a>}
@@ -178,7 +198,15 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
       {message && <p role="status" className={`mt-4 rounded-lg border p-3 text-sm ${message.tone === "ok" ? "border-emerald-400/30 bg-emerald-400/5 text-emerald-100" : "border-white/10 bg-white/4 text-amber-100"}`}>{message.text}</p>}
 
       <OpsStrip ops={strip} />
-      <FiringAlerts ops={ops} onOpen={() => selectTab("observability")} />
+      <AttentionStrip items={appAttention} onChanged={async () => { await live.refresh(); await loadOps(); }} onLink={(href) => {
+        // Links into this app switch the tab (and select a deployment) in place instead of reloading the page.
+        const url = new URL(href, window.location.origin);
+        if (url.pathname !== `/control/hosting/apps/${appId}`) return false;
+        const t = url.searchParams.get("tab"); const r = url.searchParams.get("rollout");
+        if (t && TABS.some(([id]) => id === t)) selectTab(t as TabId);
+        if (r) setSelectedRollout(r);
+        return true;
+      }} />
 
       <ol className="hosting-pipeline mt-6" aria-label="Environments">
         {envOrder.length === 0 && <li className="hosting-card p-4 text-sm text-zinc-400">This app doesn&apos;t run in any environment yet. Add one under Settings.</li>}
@@ -186,6 +214,8 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
           const next = envOrder[i + 1];
           const latest = env.latest;
           const working = latest && IN_PROGRESS.has(latest.status);
+          const undo = !working && !env.canary ? previousGoodRelease(data.releases, { environmentId: env.environmentId, currentId: env.current?.id ?? null, currentSha: env.current?.commitSha ?? null, canaryId: null }) : null;
+          const confirming = pendingRollback?.at === "card" && pendingRollback.release.id === undo?.id ? pendingRollback.release : null;
           return (
             <li key={env.targetId} className="hosting-card hosting-stage p-4">
               <div className="flex items-center gap-2"><p className="hosting-eyebrow">{env.environmentName}</p><span className="ml-auto">{working ? <RolloutPill status={latest!.status} /> : latest?.status === "failed" ? <RolloutPill status="failed" /> : env.canary?.canary ? <StatusPill label={`Rolling out · ${env.canary.canary.percent}%`} tone="busy" live /> : env.current ? <StatusPill label="Live" tone="ok" live /> : <StatusPill label="Not deployed" tone="idle" />}</span></div>
@@ -199,13 +229,16 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
                   <span className="hosting-meter mt-1.5 block" aria-hidden><span style={{ width: `${env.canary.canary.percent}%` }} /></span>
                 </button>
               )}
+              {working && latest?.rollback && <p className="mt-2 text-xs text-zinc-300">Going back to <span className="hosting-mono text-zinc-100">{shortSha(latest.commitSha)}</span>; {env.current ? <><span className="hosting-mono">{shortSha(env.current.commitSha)}</span> serves until it passes the health check.</> : "nothing changes until it passes the health check."}</p>}
               {env.url && <a href={env.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-300 hover:text-white">{env.url.replace("https://", "")} ↗</a>}
               <div className="mt-3 flex flex-wrap gap-1">
                 <button type="button" className="hosting-btn text-xs" onClick={() => setDeploy({ environmentId: env.environmentId, ref: env.current?.branch ?? "main", changeTicket: "", stabilityReason: "" })}>Deploy</button>
                 {next && env.current?.executionId && env.current.branch && next.current?.commitSha !== env.current.commitSha && (
                   <button type="button" className="hosting-btn text-xs" onClick={() => setDeploy({ environmentId: next.environmentId, ref: env.current!.branch!, promotedFromExecutionId: env.current!.executionId!, fromLabel: `${shortSha(env.current!.commitSha)} from ${env.environmentName}`, changeTicket: "", stabilityReason: "" })}>Promote to {next.environmentName} →</button>
                 )}
+                {undo && !confirming && <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={() => setPendingRollback({ release: undo, at: "card" })} title={`Run ${shortSha(undo.commitSha)} from ${timeAgo(undo.createdAt)} again`}>↶ Back to <span className="hosting-mono">{shortSha(undo.commitSha)}</span></button>}
               </div>
+              {confirming && <RollbackConfirm to={confirming} from={env.current} envName={env.environmentName} busy={busy} error={rollbackError} onConfirm={() => void rollback(confirming)} onCancel={() => setPendingRollback(null)} />}
             </li>
           );
         })}
@@ -220,7 +253,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         ))}
       </div>
       <div role="tabpanel" id={`hosting-panel-${tab}`} aria-labelledby={`hosting-tab-${tab}`} className="mt-6">
-        {tab === "deployments" && <Deployments data={data} selected={selectedRollout} onSelect={setSelectedRollout} onRollback={rollback} onCanary={canaryAct} busy={busy} />}
+        {tab === "deployments" && <Deployments data={data} selected={selectedRollout} onSelect={setSelectedRollout} pendingRollback={pendingRollback} rollbackError={rollbackError} onAskRollback={setPendingRollback} onRollback={rollback} onCanary={canaryAct} busy={busy} />}
         {tab === "observability" && <><ObservabilityTab ops={ops} range={range} setRange={setRange} /><WatchForApp appId={appId} /></>}
         {tab === "analytics" && <AnalyticsTab appId={data.app.id} />}
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
@@ -259,7 +292,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   );
 }
 
-function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; busy: boolean }) {
+function Deployments({ data, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, busy }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; busy: boolean }) {
   const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
   const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
   const canaryIds = new Set(data.environments.map((e) => e.canary?.id).filter(Boolean));
@@ -268,14 +301,17 @@ function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: {
   const shown = selected && data.releases.some((r) => r.id === selected) ? selected : data.releases[0]?.id ?? null;
   if (data.releases.length === 0) return <p className="cockpit-empty-line">No deployments yet. Press Deploy to run the first one.</p>;
   return (
+    <>
+    <ReleaseTracks environments={data.environments} releases={data.releases} currentIds={currentIds as Set<string>} selected={shown} onSelect={onSelect} />
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <ol className="hosting-timeline space-y-1.5" aria-label="Deployments, newest first">
         {data.releases.map((r) => {
           // A healthy deploy that is no longer the environment's current one ran and was replaced by a newer one.
           const replaced = r.status === "healthy" && !currentIds.has(r.id) && !canaryIds.has(r.id);
           const tone = (replaced ? "idle" : r.status === "healthy" ? "ok" : r.status === "failed" ? "bad" : IN_PROGRESS.has(r.status) ? "busy" : "idle") as "ok" | "bad" | "busy" | "idle";
-          const envCurrent = data.environments.find((e) => e.environmentId === r.environmentId)?.current;
-          const canRollback = Boolean(r.executionId) && !currentIds.has(r.id) && !canaryIds.has(r.id) && r.canary?.state !== "rolled_back" && r.commitSha !== envCurrent?.commitSha && (r.status === "superseded" || r.status === "healthy") && r.executionConclusion === "success";
+          const rEnv = data.environments.find((e) => e.environmentId === r.environmentId);
+          const envCurrent = rEnv?.current;
+          const canRollback = !currentIds.has(r.id) && !canaryIds.has(r.id) && canRollBackTo(r, { currentId: envCurrent?.id ?? null, currentSha: envCurrent?.commitSha ?? null, canaryId: rEnv?.canary?.id ?? null });
           return (
             <li key={r.id}>
               <StatusDot tone={tone} live={IN_PROGRESS.has(r.status)} />
@@ -287,7 +323,8 @@ function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: {
                   <span className="mt-1 block text-xs text-zinc-400">{canaryIds.has(r.id) ? "Rolling out gradually beside the live version" : r.canary?.state === "rolled_back" ? "Rolled back during its gradual rollout" : replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
                   {(r.status === "failed" || r.canary?.state === "rolled_back") && r.reason && <span className="mt-1 block text-xs text-red-200">{r.reason}</span>}
                 </button>
-                {canRollback && <button type="button" disabled={busy} className="hosting-btn mt-2 text-xs" onClick={() => onRollback(r)}>Roll back to this</button>}
+                {canRollback && !(pendingRollback?.at === "list" && pendingRollback.release.id === r.id) && <button type="button" disabled={busy} className="hosting-btn mt-2 text-xs" onClick={() => onAskRollback({ release: r, at: "list" })}>Roll back to this</button>}
+                {canRollback && pendingRollback?.at === "list" && pendingRollback.release.id === r.id && <RollbackConfirm to={r} from={envCurrent ?? null} envName={envName(r.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(r)} onCancel={() => onAskRollback(null)} />}
               </div>
             </li>
           );
@@ -302,6 +339,7 @@ function Deployments({ data, selected, onSelect, onRollback, onCanary, busy }: {
         {shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown) && !canaryIds.has(shown)} />}
       </div>
     </div>
+    </>
   );
 }
 const ROLLOUT_LABEL: Record<string, string> = { pending: "Queued", building: "Building", pulling: "Downloading image", starting: "Starting and checking health", healthy: "Live", failed: "Failed; the previous version kept serving", superseded: "Replaced by a newer deploy", removed: "Removed" };
@@ -530,6 +568,25 @@ function Settings({ data, servers, busy, save, automation, onDeleted }: { data: 
       <Section title="Delete app" note="Stops routing every environment and preview of this app. Deployment history and audit records stay.">
         <button type="button" className="hosting-btn hosting-btn-danger" disabled={busy} onClick={async () => { if (window.prompt(`Type ${data.app.slug} to delete this app.`) === data.app.slug && await save({ action: "delete_app", appId: data.app.id }, "Deleted.")) onDeleted(); }}>Delete {data.app.name}</button>
       </Section>
+    </div>
+  );
+}
+
+/** Going back, confirmed in place: from what serves now to what will, how old each is, and what still applies. */
+function RollbackConfirm({ to, from, envName, busy, error, onConfirm, onCancel }: { to: Rollout; from: Rollout | null; envName: string; busy: boolean; error: string | null; onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="hosting-undo" role="group" aria-label={`Roll ${envName} back to ${shortSha(to.commitSha)}`}>
+      <p className="hosting-undo-swap">
+        {from ? <span><span className="hosting-mono">{shortSha(from.commitSha)}</span><span className="hosting-undo-when">now · {timeAgo(from.finishedAt ?? from.createdAt)}</span></span> : <span className="text-zinc-400">nothing</span>}
+        <span aria-hidden className="hosting-undo-arrow">→</span>
+        <span><span className="hosting-mono text-zinc-50">{shortSha(to.commitSha)}</span><span className="hosting-undo-when">{to.branch ? `${to.branch} · ` : ""}{timeAgo(to.createdAt)}</span></span>
+      </p>
+      <p className="mt-2 text-xs text-zinc-400">The exact image of that deploy runs again; nothing is rebuilt. {from ? `${shortSha(from.commitSha)} keeps serving until it passes the health check. ` : ""}{envName}&apos;s approval and change-ticket rules still apply.</p>
+      {error && <p className="mt-2 text-xs text-red-200" role="alert">{error}</p>}
+      <div className="mt-3 flex flex-wrap gap-1">
+        <button type="button" className="hosting-btn hosting-btn-primary text-xs" disabled={busy} autoFocus onClick={onConfirm}>{busy ? "Starting…" : `Roll back ${envName}`}</button>
+        <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={onCancel}>Keep {from ? shortSha(from.commitSha) : "as is"}</button>
+      </div>
     </div>
   );
 }

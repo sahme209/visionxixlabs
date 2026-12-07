@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { buildReach, reachEvidenceLine, rhCloseUp, RH_LANES } from "../reach";
+import { buildReach, flagChangeSentence, reachEvidenceLine, reachGlance, rhCloseUp, RH_LANES, secretChangeSentence } from "../reach";
 import { renderReach, type RhH } from "../reachRender";
 import { reachFixture } from "./reachFixtures";
+import { checkUndo } from "../../undoCheck/undoKernel";
 
 describe("Reach kernel", () => {
   it("fans out one row per lane and says what it reaches", () => {
@@ -88,5 +89,57 @@ describe("Reach kernel", () => {
     expect(html).toContain("Close-up");
     expect(html).toContain("aaaaaaa → bbbbbbb");
     expect(html).toContain("Your decision records this picture.");
+  });
+
+  it("puts the Undo check first in the code lane and says what Roll back won't undo", () => {
+    const base = reachFixture();
+    const undo = checkUndo({ base: base.code.base, files: [{ path: "prisma/migrations/20261207_ref/migration.sql", status: "added", patch: "@@ -0,0 +1,1 @@\n+ALTER TABLE \"Booking\" DROP COLUMN \"booking_ref\";" }] })!;
+    const data = reachFixture({ code: { ...base.code, undo } });
+    const scene = buildReach({ data, width: 900 });
+    const node = scene.nodes.find((n) => n.id === "code:undo")!;
+    expect(scene.nodes.filter((n) => n.lane === "code")[0].id).toBe("code:undo");
+    expect(node).toMatchObject({ label: "Roll back won't undo it", source: "read", tone: "bad" });
+    expect(scene.sub).toContain("Roll back to aaaaaaa will not undo this: drops column booking_ref from Booking.");
+    expect(scene.sub).not.toContain("A clean rollback may not be possible.");
+    expect(scene.hasRead).toBe(true);
+    const close = rhCloseUp(scene, "code:undo", new Date(data.readAt), "UTC")!;
+    const html = renderToStaticMarkup(renderReach(createElement as unknown as RhH, scene, { selectedId: "code:undo", onSelect: () => undefined, closeUp: close }));
+    expect(html).toContain("read from the migration text");
+    expect(html).toContain("Removes: Booking.booking_ref");
+    expect(html).toContain("migration.sql, line 1");
+    expect(html).toContain("It did not run it or look at the older code.");
+  });
+
+  it("keeps the old reach digest-stable when no migration changed (no undo key at all)", () => {
+    expect("undo" in reachFixture().code).toBe(false);
+  });
+});
+
+describe("Reach for a governed secret or flag change", () => {
+  const change = () => reachFixture({
+    subject: { kind: "secret_change", id: "apr_c", repository: null, commit: null, target: "DATABASE_URL", summary: "DATABASE_URL: New value (version 5 → 6)", requestedAt: "2026-12-07T10:00:00.000Z" },
+    secrets: [{ name: "DATABASE_URL", version: 5, shared: false, rotatedAt: "2026-11-20T00:00:00.000Z", rotateEveryDays: null, lastUsedAt: null, lastUsedBy: null, changing: "New value (version 5 → 6)" }],
+    flags: [], runners: [],
+    code: { state: "not_applicable", base: null, files: 0, areas: [], rollback: null, note: "Not a code change: V19 applies it itself once approved." },
+    history: [{ id: "gc_old", commit: null, at: "2026-12-01T11:00:00.000Z", by: "Dana Park", outcome: "rolled_back", incidents: [], rolledBackAt: null, healthFailure: null, note: "Rotate DATABASE_URL" }],
+  });
+
+  it("names the secret, says what changes and calls the history earlier changes", () => {
+    const scene = buildReach({ data: change(), width: 760 });
+    expect(scene.origin).toMatchObject({ title: "DATABASE_URL", sub: "Secret change" });
+    expect(scene.sub).toBe("What changes: DATABASE_URL: New value (version 5 → 6)");
+    expect(scene.rows.find((r) => r.lane === "code")?.empty).toMatch(/Not a code change/);
+    expect(scene.nodes.find((n) => n.id === "secret:DATABASE_URL")?.tone).toBe("wait");
+    const close = rhCloseUp(scene, "ship:gc_old", new Date("2026-12-07T10:05:00Z"))!;
+    expect(close.title).toBe("An earlier change was rolled back");
+    expect(reachGlance(change()).why).toBe("The last change here was rolled back.");
+  });
+
+  it("says what a secret or flag change does in plain words, never the value", () => {
+    expect(secretChangeSentence({ action: "set", rollbackToVersion: null, currentVersion: null })).toBe("First value (version 1)");
+    expect(secretChangeSentence({ action: "rollback", rollbackToVersion: 3, currentVersion: 5 })).toBe("Back to version 3 from version 5");
+    expect(secretChangeSentence({ action: "delete", rollbackToVersion: null, currentVersion: 5 })).toBe("Removed (version 5 stops being handed out)");
+    expect(flagChangeSentence({ enabled: false, steps: [100], stepMinutes: 15, currentlyOn: true, currentPercent: 40 })).toBe("On for 40% → off");
+    expect(flagChangeSentence({ enabled: true, steps: [100], stepMinutes: 15, currentlyOn: false, currentPercent: 0 })).toBe("Off → on for 100%");
   });
 });
