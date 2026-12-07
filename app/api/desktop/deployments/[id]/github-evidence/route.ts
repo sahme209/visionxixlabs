@@ -105,6 +105,7 @@ function githubPath(ref: GithubRepositoryRef): string {
 async function getJson<T>(path: string, token: string): Promise<T | null> {
   try {
     const response = await fetch(`https://api.github.com${path}`, {
+      signal: AbortSignal.timeout(15_000),
       headers: githubHeaders(token),
       cache: "no-store",
     });
