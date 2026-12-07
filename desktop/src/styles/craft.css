@@ -1103,3 +1103,15 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
   .settings-profile-facts > div { border-bottom-width: 1px; }
   .settings-profile-facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+
+/* Round 99: connection feedback sits on the row that was pressed. */
+.integration-row-note {
+  flex-basis: 100%;
+  margin: 0 0 0 44px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--craft-ink-2, #c4c4c8);
+}
