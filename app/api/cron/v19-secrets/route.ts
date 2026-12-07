@@ -8,6 +8,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { tickSecrets } from "@/lib/secrets/secretsStore";
 import { secretsEnabled } from "@/lib/secrets/secretsKernel";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) { return handle(req); }
 async function handle(req: NextRequest): Promise<NextResponse> {
   const env = loadAppEnv();
   if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
-  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
+  if (!cronBearerMatches(req.headers.get("authorization"), env.cronSecret)) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   if (!secretsEnabled()) return NextResponse.json({ ok: true, skipped: "secrets_switched_off" });
   const result = await tickSecrets(new Date(), AbortSignal.timeout(55_000)).catch(() => null);
   if (!result) return NextResponse.json({ ok: false, reason: "secrets_unavailable" }, { status: 503 });

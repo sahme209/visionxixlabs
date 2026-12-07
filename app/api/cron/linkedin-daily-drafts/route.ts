@@ -14,6 +14,7 @@ import { writeGrowthAudit } from "@/lib/growth/audit";
 import { checkHallucination } from "@/lib/growth/hallucinationCheck";
 import { decideAutopilotAction, loadAutopilotPolicy } from "@/lib/growth/autopilot";
 import type { ContentTopicCategory } from "@/lib/growth/growthModels";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // Existing content-planning budget; no image/provider write in this route.
@@ -35,7 +36,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   if (!secret) {
     return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
   }
-  if ((req.headers.get("authorization") ?? "") !== `Bearer ${secret}`) {
+  if (!cronBearerMatches(req.headers.get("authorization"), secret)) {
     return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   }
 

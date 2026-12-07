@@ -8,6 +8,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { checkSilentWatches } from "@/lib/changes/watchSilenceCheck";
 import { checkProtectionDrift } from "@/lib/governance/protectionDriftCheck";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -18,7 +19,7 @@ export const POST = (req: NextRequest) => handle(req);
 async function handle(req: NextRequest) {
   const env = loadAppEnv();
   if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
-  if ((req.headers.get("authorization") ?? "") !== `Bearer ${env.cronSecret}`) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
+  if (!cronBearerMatches(req.headers.get("authorization"), env.cronSecret)) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   try {
     const r = await checkSilentWatches();
     // Independent of the watch check: a failure here is reported, not allowed to hide the other result.
