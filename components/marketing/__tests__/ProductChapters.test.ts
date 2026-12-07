@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { ProductChapters } from "@/components/marketing/ProductChapters";
 
 const chapters = [{ id: "one", label: "One" }, { id: "two", label: "Two" }, { id: "three", label: "Three" }];
-const view = () => render(createElement(ProductChapters, { label: "Parts", chapters }, createElement("p", null, "First part"), createElement("p", null, "Second part"), createElement("p", null, "Third part")));
+const view = () => render(createElement(ProductChapters, { label: "Parts", chapters, children: [createElement("p", { key: 1 }, "First part"), createElement("p", { key: 2 }, "Second part"), createElement("p", { key: 3 }, "Third part")] }));
 
 beforeAll(() => { Element.prototype.scrollIntoView = () => {}; });
 afterEach(() => { cleanup(); window.history.replaceState(null, "", "/"); });
