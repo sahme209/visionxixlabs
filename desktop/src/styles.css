@@ -2732,19 +2732,3 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
   .agent-hero-figure .agent-figure { transition: none; }
   .agent-hero-figure-leaning .agent-figure { transform: none; }
 }
-
-/* Capability bar (round 3): four quiet cells under the launch heading so the Agent's reach is visible
-   at a glance. Numbers in tabular monospace, a hairline of light across the top, current colours only. */
-.agent-reach { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 20px auto 4px; max-width: 640px; border: 1px solid rgb(var(--neutral-white) / 0.08); border-radius: 12px; background: linear-gradient(180deg, rgb(var(--neutral-white) / 0.035), rgb(var(--neutral-white) / 0.01)); overflow: hidden; text-align: left; animation: agent-hero-rise .7s .24s cubic-bezier(.2,0,0,1) both; }
-.agent-reach::before { content: ""; position: absolute; left: 12%; right: 12%; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgb(140 170 255 / 0.55), transparent); }
-.agent-reach-cell { display: flex; flex-direction: column; padding: 12px 14px; }
-.agent-reach-cell + .agent-reach-cell { border-left: 1px solid rgb(var(--neutral-white) / 0.06); }
-.agent-reach-cell dt { order: 2; font-size: 12px; font-weight: 500; color: #e4e4e7; }
-.agent-reach-value { order: 1; margin: 0 0 2px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; color: #fafafa; }
-.agent-reach-note { order: 3; margin: 2px 0 0; font-size: 12px; line-height: 1.35; color: #a1a1aa; }
-@media (max-width: 720px) { .agent-reach { grid-template-columns: repeat(2, minmax(0, 1fr)); } .agent-reach-cell:nth-child(3) { border-left: 0; } .agent-reach-cell:nth-child(n+3) { border-top: 1px solid rgb(var(--neutral-white) / 0.06); } }
-:root[data-theme="light"] .agent-reach { border-color: rgba(0,0,0,0.1); background: linear-gradient(180deg, rgba(0,0,0,0.025), rgba(0,0,0,0.005)); }
-:root[data-theme="light"] .agent-reach-cell + .agent-reach-cell { border-left-color: rgba(0,0,0,0.08); }
-:root[data-theme="light"] .agent-reach-cell dt, :root[data-theme="light"] .agent-reach-value { color: #18181b; }
-:root[data-theme="light"] .agent-reach-note { color: #52525b; }
-@media (prefers-reduced-motion: reduce) { .agent-reach { animation: none !important; } }
