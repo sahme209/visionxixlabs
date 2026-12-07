@@ -51,6 +51,8 @@ function ApprovalPath({ kind, danger, source, commit, gate, state, to }: { kind:
 
 export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environments: EnvironmentListItem[]; refreshKey?: number }) {
   const [toDecide, setToDecide] = useState<DeployApprovalRequestView[]>([]);
+  // "loading" until the first answer, so an empty list is never shown as "nothing waiting" before it is known.
+  const [toDecideState, setToDecideState] = useState<"loading" | "ready" | "failed">("loading");
   const [mine, setMine] = useState<DeployApprovalRequestView[]>([]);
   const [gateway, setGateway] = useState<GatewayApprovalRequestView[]>([]);
   const [toCheck, setToCheck] = useState<GatewayRequestToCheckView[]>([]);
@@ -68,7 +70,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   }, []);
   const load = useCallback(() => {
     loadPreview();
-    void Promise.resolve().then(() => desktopClient.listDeployApprovalsToDecide()).then((r) => { if (r.ok) setToDecide(r.data.requests); }, () => undefined);
+    void Promise.resolve().then(() => desktopClient.listDeployApprovalsToDecide()).then((r) => { if (r.ok) { setToDecide(r.data.requests); setToDecideState("ready"); } else setToDecideState((s) => (s === "ready" ? s : "failed")); }, () => setToDecideState((s) => (s === "ready" ? s : "failed")));
     void Promise.resolve().then(() => desktopClient.listMyDeployApprovals()).then((r) => { if (r.ok) setMine(r.data.requests); }, () => undefined);
     void Promise.resolve().then(() => desktopClient.listGatewayRequestsToDecide()).then((r) => { if (r.ok) { setGateway(r.data.requests); setToCheck(r.data.toCheck ?? []); } }, () => undefined);
   }, [loadPreview]);
@@ -98,7 +100,7 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   return (
     <div id="deploy-approvals" aria-label="Approvals">
       <DeployGroup label="Waiting for your decision">
-        <ApprovalQueue requests={toDecide} envName={envName} preview={preview} onPreviewRecorded={loadPreview} onChanged={load} onReview={setReview} />
+        <ApprovalQueue requests={toDecide} listState={toDecideState} envName={envName} preview={preview} onPreviewRecorded={loadPreview} onChanged={load} onReview={setReview} />
       </DeployGroup>
       {gateway.length > 0 && <DeployGroup label="Releases and agent requests waiting for you">
         {gateway.map((q) => {
