@@ -114,6 +114,8 @@ export interface SupportOverview {
   notSolved: Conversation[];
   /** Unusual-activity alerts the ops watchdog sent in the last 7 days (filled by the server reader). */
   unusualActivity: { label: string; detail: string; at: string }[];
+  /** Version of the answered list, so the founder can mark a conversation answered from this page (filled by the server reader). */
+  answeredVersion: number;
 }
 
 /** Nearest-rank percentile of a list of numbers; null when empty. */
@@ -168,5 +170,47 @@ export function supportOverview(rows: SupportLeadRow[], answered: Record<string,
     knowledgeGaps: knowledgeGaps(list.flatMap((c) => c.docsGaps)),
     notSolved: list.filter((c) => c.rating === "not_solved").slice(0, 10),
     unusualActivity: [],
+    answeredVersion: 0,
   };
+}
+
+/** Hours a conversation has been waiting on the founder, from its last message. */
+export const waitingHours = (c: Conversation, now: Date) => Math.max(0, Math.floor((now.getTime() - Date.parse(c.lastAt)) / 3_600_000));
+export const describeHours = (h: number) => (h < 1 ? "under an hour" : h < 48 ? `${h} hour${h === 1 ? "" : "s"}` : `${Math.floor(h / 24)} days`);
+
+/** The customer's latest words, so the founder sees the ask without opening the conversation. */
+export const lastCustomerText = (c: Conversation, max = 220) => {
+  const t = [...c.messages].reverse().find((m) => m.from === "customer")?.text.replace(/\s+/g, " ").trim() ?? null;
+  return t && t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+
+export type BriefTone = "act" | "watch" | "calm";
+export interface SupportBrief { tone: BriefTone; title: string; detail: string }
+
+/** One sentence at the top of the page: what needs the founder now, or that nothing does. */
+export function supportBrief(o: SupportOverview, now: Date): SupportBrief {
+  const closed = o.selfResolvedPercent === null ? null : `V19 Support closed ${o.selfResolvedPercent}% of finished conversations on its own in the last 30 days.`;
+  if (o.waitingOnYou > 0) {
+    const oldest = o.needsYou[0];
+    const h = oldest ? waitingHours(oldest, now) : 0;
+    const title = `${o.waitingOnYou} ${o.waitingOnYou === 1 ? "conversation is" : "conversations are"} waiting on you`;
+    return { tone: "act", title, detail: `${oldest ? `The oldest has waited ${describeHours(h)}${h >= 24 ? ", over a day" : ""}. ` : ""}Reply from your own email, then mark it answered here.` };
+  }
+  const watch: string[] = [];
+  if (o.unusualActivity.length) watch.push(`${o.unusualActivity.length} unusual ${o.unusualActivity.length === 1 ? "pattern" : "patterns"} this week`);
+  if (o.ratedNotSolved) watch.push(`${o.ratedNotSolved} ${o.ratedNotSolved === 1 ? "answer" : "answers"} rated not solved`);
+  if (o.knowledgeGaps.length) watch.push(`${o.knowledgeGaps.length} ${o.knowledgeGaps.length === 1 ? "doc" : "docs"} worth writing`);
+  if (watch.length) return { tone: "watch", title: "Nothing is waiting on you", detail: `Worth a look: ${watch.join(", ")}.${closed ? ` ${closed}` : ""}` };
+  return { tone: "calm", title: "Nothing needs you", detail: closed ?? "No finished support conversations in the last 30 days yet." };
+}
+
+export interface FlowSegment { key: string; label: string; count: number }
+/** Where the last 30 days of conversations ended up, in the order a conversation moves. */
+export function supportFlow(o: SupportOverview): FlowSegment[] {
+  return [
+    { key: "resolved", label: "Answered by V19 Support", count: o.resolved },
+    { key: "waiting_customer", label: "Waiting for the customer", count: o.waitingOnCustomer },
+    { key: "passed_answered", label: "Passed to you, answered", count: o.passedToYou - o.waitingOnYou },
+    { key: "waiting_you", label: "Waiting on you", count: o.waitingOnYou },
+  ];
 }

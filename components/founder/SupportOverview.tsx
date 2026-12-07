@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { workspaceLabel } from "@/lib/founder/business";
-import { formatDuration, STATUS_TEXT, type Conversation, type ConversationStatus, type CountRow, type SupportOverview } from "@/lib/founder/supportOverview";
+import { describeHours, formatDuration, lastCustomerText, STATUS_TEXT, supportBrief, supportFlow, waitingHours, type Conversation, type ConversationStatus, type CountRow, type SupportOverview } from "@/lib/founder/supportOverview";
+import { AutoRefresh } from "./AutoRefresh";
+import { SupportQueue } from "./SupportQueue";
 
 const STATUS_TONE: Record<ConversationStatus, string> = {
   resolved: "bg-emerald-400/15 text-emerald-200", needs_info: "bg-sky-400/15 text-sky-100", awaiting_confirmation: "bg-sky-400/15 text-sky-100",
@@ -23,18 +25,48 @@ function Stat({ label, value, tone = "text-zinc-50" }: { label: string; value: s
   return <div><dt className="text-xs text-zinc-500">{label}</dt><dd className={`mt-0.5 text-2xl font-semibold tabular-nums ${tone}`}>{value}</dd></div>;
 }
 
-function Counts({ caption, rows }: { caption: string; rows: CountRow[] }) {
+/** Each row as a bar, so the biggest topic is visible at a glance; the number passed to you sits beside it. */
+function Meters({ caption, rows }: { caption: string; rows: CountRow[] }) {
   if (!rows.length) return <p className="mt-3 text-sm text-zinc-400">Nothing yet.</p>;
+  const max = Math.max(...rows.map((r) => r.conversations), 1);
   return (
-    <table className="mt-3 w-full text-left text-sm">
-      <caption className="sr-only">{caption}</caption>
-      <thead className="text-xs text-zinc-500"><tr><th className="py-1 font-normal">{caption}</th><th className="py-1 text-right font-normal">Conversations</th><th className="py-1 text-right font-normal">Passed to you</th></tr></thead>
-      <tbody className="divide-y divide-white/[0.06]">{rows.map((r) => (
-        <tr key={r.label}><td className="py-1.5 text-zinc-200">{r.label}</td><td className="py-1.5 text-right tabular-nums text-zinc-300">{r.conversations}</td><td className={`py-1.5 text-right tabular-nums ${r.passedToYou ? "text-zinc-100" : "text-zinc-500"}`}>{r.passedToYou}</td></tr>
-      ))}</tbody>
-    </table>
+    <ul aria-label={caption} className="mt-3 space-y-2">{rows.map((r) => (
+      <li key={r.label} className="text-sm">
+        <div className="flex items-baseline gap-2">
+          <span className="truncate text-zinc-200">{r.label}</span>
+          {r.passedToYou > 0 && <span className="text-[11px] text-zinc-400">{r.passedToYou} passed to you</span>}
+          <span className="ml-auto tabular-nums text-zinc-300">{r.conversations}</span>
+        </div>
+        <div className="mt-1 h-1.5 rounded-full bg-white/[0.05]" aria-hidden="true"><div className="h-full rounded-full bg-zinc-300/70" style={{ width: `${Math.max(4, (r.conversations / max) * 100)}%` }} /></div>
+      </li>
+    ))}</ul>
   );
 }
+
+const FLOW_TONE: Record<string, string> = { resolved: "bg-emerald-300/70", waiting_customer: "bg-sky-300/50", passed_answered: "bg-zinc-400/60", waiting_you: "bg-white" };
+
+/** Where conversations ended up, as one proportional bar with its legend. */
+function Flow({ o }: { o: SupportOverview }) {
+  const segments = supportFlow(o);
+  const total = segments.reduce((n, s) => n + s.count, 0);
+  return (
+    <div className="mt-4">
+      {total > 0 && (
+        <div className="flex h-2.5 overflow-hidden rounded-full bg-white/[0.05]" aria-hidden="true">
+          {segments.filter((s) => s.count > 0).map((s) => <div key={s.key} className={FLOW_TONE[s.key]} style={{ width: `${(s.count / total) * 100}%` }} />)}
+        </div>
+      )}
+      <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">{segments.map((s) => (
+        <div key={s.key}>
+          <dt className="flex items-center gap-1.5 text-xs text-zinc-400"><span className={`h-2 w-2 rounded-full ${FLOW_TONE[s.key]}`} aria-hidden="true" />{s.label}</dt>
+          <dd className="mt-0.5 text-xl font-semibold tabular-nums text-zinc-50">{s.count}</dd>
+        </div>
+      ))}</dl>
+    </div>
+  );
+}
+
+const BRIEF_DOT: Record<string, string> = { act: "bg-white", watch: "bg-zinc-400", calm: "bg-emerald-300" };
 
 function ConversationList({ list, empty }: { list: Conversation[]; empty: string }) {
   if (!list.length) return <p className="mt-3 text-sm text-zinc-400">{empty}</p>;
@@ -50,39 +82,44 @@ function ConversationList({ list, empty }: { list: Conversation[]; empty: string
   );
 }
 
-/** How V19 Support did over the last 30 days, and what it passed to the founder. */
-export function SupportOverviewView({ overview: o }: { overview: SupportOverview | null }) {
+/** How V19 Support did over the last 30 days. What needs the founder comes first, with its next step on the row. */
+export function SupportOverviewView({ overview: o, now = new Date(), generatedAt }: { overview: SupportOverview | null; now?: Date; generatedAt?: string }) {
+  const brief = o ? supportBrief(o, now) : null;
   return (
     <div className="space-y-5 pb-10">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">V19 Support</h1>
-        <p className="mt-1 max-w-3xl text-sm text-zinc-400">V19 Support is the AI assistant that answers email, in-app chat and the contact form on its own. This page shows its conversations from the last 30 days. It changes nothing: to mark something it passed to you as answered, use Contact requests on <Link href="/founder/operations#contact-requests-heading" className={link}>Run the business</Link>.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">V19 Support</h1>
+          <p className="mt-1 max-w-3xl text-sm text-zinc-400">The AI assistant that answers email, in-app chat and the contact form on its own, over the last 30 days. Marking a conversation answered here is the same as on <Link href="/founder/operations#contact-requests-heading" className={link}>Run the business</Link>.</p>
+        </div>
+        {generatedAt && <AutoRefresh generatedAt={generatedAt} />}
       </div>
-      {o === null ? (
+      {o === null || brief === null ? (
         <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-zinc-300">Support conversations could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : (
         <>
-          <Card id="support-summary-heading" title="Last 30 days">
-            <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-              <Stat label="Conversations" value={String(o.conversations)} />
-              <Stat label="Answered by V19 Support" value={String(o.resolved)} tone="text-emerald-200" />
-              <Stat label="Waiting for the customer" value={String(o.waitingOnCustomer)} />
-              <Stat label="Passed to you" value={String(o.passedToYou)} tone={o.passedToYou ? "text-zinc-100" : "text-zinc-50"} />
-              <Stat label="Still waiting on you" value={String(o.waitingOnYou)} tone={o.waitingOnYou ? "text-zinc-100" : "text-zinc-50"} />
+          <section aria-label="Right now" className={`rounded-2xl border p-5 ${brief.tone === "act" ? "border-white/25 bg-white/[0.04]" : "border-white/8 bg-[#0f0f0f]"}`}>
+            <p className="flex items-center gap-2 text-lg font-medium text-zinc-50"><span className={`h-2 w-2 rounded-full ${BRIEF_DOT[brief.tone]}`} aria-hidden="true" />{brief.title}</p>
+            <p className="mt-1 text-sm text-zinc-300">{brief.detail}</p>
+            {o.needsYou.length > 0 && (
+              <section aria-label="Waiting on you">
+                <SupportQueue initialVersion={o.answeredVersion} items={o.needsYou.map((c) => {
+                  const h = waitingHours(c, now);
+                  return { id: c.id, who: c.name ?? c.email, email: c.email, topic: c.topic ?? "Not classified", reason: c.escalation, ask: lastCustomerText(c), waitingHours: h, waitedText: describeHours(h) };
+                })} />
+              </section>
+            )}
+          </section>
+          <Card id="support-summary-heading" title="Where conversations ended up" intro={`${o.conversations} ${o.conversations === 1 ? "conversation" : "conversations"} in the last 30 days.${o.ignored > 0 ? ` ${o.ignored} unsolicited sales ${o.ignored === 1 ? "message was" : "messages were"} ignored and are not counted.` : ""}`}>
+            <Flow o={o} />
+            <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-white/[0.06] pt-4 sm:grid-cols-3 lg:grid-cols-5">
               <Stat label="Closed without you" value={o.selfResolvedPercent === null ? "No data" : `${o.selfResolvedPercent}%`} />
-            </dl>
-            <p className="mt-3 text-xs text-zinc-500">&ldquo;Closed without you&rdquo; counts finished conversations only: answered by V19 Support, out of those answered plus those passed to you. {o.ignored > 0 ? `${o.ignored} unsolicited sales ${o.ignored === 1 ? "message was" : "messages were"} ignored and are not counted.` : ""}</p>
-          </Card>
-          <Card id="support-quality-heading" title="How good the answers are" intro="Every answered email asks the customer &ldquo;Did this solve it?&rdquo;. A &ldquo;no&rdquo; with a note gets a fresh answer; a second &ldquo;no&rdquo; passes the conversation to you.">
-            <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-              <Stat label="Customers said solved" value={o.solvedRatingPercent === null ? "No ratings yet" : `${o.solvedRatingPercent}%`} tone={o.solvedRatingPercent !== null && o.solvedRatingPercent < 70 ? "text-zinc-100" : "text-zinc-50"} />
-              <Stat label="Rated solved" value={String(o.ratedSolved)} tone="text-emerald-200" />
-              <Stat label="Rated not solved" value={String(o.ratedNotSolved)} tone={o.ratedNotSolved ? "text-zinc-100" : "text-zinc-50"} />
+              <Stat label="Customers said solved" value={o.solvedRatingPercent === null ? "No ratings yet" : `${o.solvedRatingPercent}%`} />
               <Stat label="Typical first reply" value={formatDuration(o.firstReplyMedianSeconds)} />
               <Stat label="Slowest 1 in 10" value={formatDuration(o.firstReplyP90Seconds)} />
               <Stat label={"Owed an \u201cit's fixed\u201d email"} value={String(o.awaitingIncidentFix)} />
             </dl>
-            <p className="mt-3 text-xs text-zinc-500">Reply times run from the customer&apos;s first message to V19 Support&apos;s first answer; contact-form messages wait for the next 5-minute run. Customers told about a live problem get one follow-up email when the status page shows everything working again.</p>
+            <p className="mt-3 text-xs text-zinc-500">&ldquo;Closed without you&rdquo; counts finished conversations: answered by V19 Support, out of those answered plus those passed to you. Ratings come from the &ldquo;Did this solve it?&rdquo; link ({o.ratedSolved} solved, {o.ratedNotSolved} not solved); a second &ldquo;not solved&rdquo; passes the conversation to you. Reply times run from the customer&apos;s first message to the first answer; contact-form messages wait for the next 5-minute run.</p>
           </Card>
           {o.unusualActivity.length > 0 && (
             <Card id="support-unusual-heading" title="Unusual activity (last 7 days)" intro="The hourly ops watchdog compares each day with the two weeks before it and emails you at most once a day per item. It changes nothing.">
@@ -91,13 +128,6 @@ export function SupportOverviewView({ overview: o }: { overview: SupportOverview
               ))}</ul>
             </Card>
           )}
-          <Card id="support-needs-you-heading" title="Waiting on you" intro="Conversations V19 Support passed to you that are not marked answered yet, oldest first. Reply from your own email.">
-            <ConversationList list={o.needsYou} empty="Nothing is waiting on you." />
-          </Card>
-          <div className="grid gap-5 xl:grid-cols-2">
-            <Card id="support-topics-heading" title="What customers asked about"><Counts caption="Topic" rows={o.byTopic} /></Card>
-            <Card id="support-channels-heading" title="Where they wrote from"><Counts caption="Channel" rows={o.byChannel} /></Card>
-          </div>
           <div className="grid gap-5 xl:grid-cols-2">
             <Card id="support-not-solved-heading" title="Answers customers said didn't help" intro="Their own words, newest first. These show where V19 Support's rules or the docs fall short.">
               {o.notSolved.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No &ldquo;not solved&rdquo; ratings in the last 30 days.</p> : (
@@ -120,6 +150,10 @@ export function SupportOverviewView({ overview: o }: { overview: SupportOverview
                 ))}</ul>
               )}
             </Card>
+          </div>
+          <div className="grid gap-5 xl:grid-cols-2">
+            <Card id="support-topics-heading" title="What customers asked about"><Meters caption="Topics" rows={o.byTopic} /></Card>
+            <Card id="support-channels-heading" title="Where they wrote from"><Meters caption="Channels" rows={o.byChannel} /></Card>
           </div>
           <Card id="support-recent-heading" title="Recent conversations" intro="Newest first. Open one to read the whole conversation.">
             <ConversationList list={o.recent} empty="No support conversations in the last 30 days." />
