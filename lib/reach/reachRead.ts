@@ -7,13 +7,18 @@ import "server-only";
  * migration files for the Undo check, lib/undoCheck/undoKernel.ts); when that
  * cannot be read the code lane says why instead of guessing. Each part fails on its own: a lane that
  * could not be read is left empty with a note, never invented.
+ *
+ * A governed change V19 applies itself (a V19 Secrets or V19 Flags change, or any change sent to
+ * /api/v1/changes) asks its approval through a deploy approval named `change:<kind>:<key>`. Its reach is
+ * the secret or flag itself, the apps that receive that secret here, and the earlier governed changes to
+ * the same target in this environment; there is no commit and no diff.
  */
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { previewImpact } from "@/lib/impact/impactKernel";
 import { checkUndo, type UndoInputFile } from "@/lib/undoCheck/undoKernel";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
-import type { ReachData, ReachSubjectKind } from "./reach";
+import { flagChangeSentence, secretChangeSentence, type ReachData, type ReachSubjectKind } from "./reach";
 
 export type ReachSubjectRef = { kind: "approval"; id: string } | { kind: "gateway"; id: string };
 
@@ -63,12 +68,39 @@ async function changedFiles(organizationId: string, repository: string, base: st
 export async function readReach(organizationId: string, ref: ReachSubjectRef, now = new Date(), opts: { code?: boolean } = {}): Promise<ReachData | null> {
   let subject: ReachData["subject"]; let environmentId: string | null; let repository: string | null;
   let gatewayTarget: string | null = null;
+  // A governed change: which change, and the secret or flag it sets.
+  let governed: { id: string; target: string; environmentId: string } | null = null;
+  let secretChange: { name: string; changing: string } | null = null;
+  let flagChange: { flagId: string; changing: string; enabled: boolean; percent: number; updatedAt: string } | null = null;
   if (ref.kind === "approval") {
     const row = await prisma.deployApprovalRequest.findFirst({ where: { id: ref.id, organizationId }, select: { id: true, kind: true, environmentId: true, repositoryFullName: true, commitSha: true, createdAt: true } });
     if (!row) return null;
     const kind: ReachSubjectKind = row.kind === "merge" ? "merge" : row.kind === "bypass" ? "bypass" : "deploy";
     subject = { kind, id: row.id, repository: row.repositoryFullName, commit: row.commitSha, requestedAt: row.createdAt.toISOString() };
     environmentId = row.environmentId; repository = plainRepository(row.repositoryFullName);
+    if (row.repositoryFullName.startsWith("change:")) {
+      const change = await safe(prisma.governedChange.findFirst({ where: { organizationId, approvalRequestId: row.id }, select: { id: true, kind: true, target: true, summary: true, environmentId: true } }), null);
+      governed = change ? { id: change.id, target: change.target, environmentId: change.environmentId } : null;
+      let changeKind: ReachSubjectKind = "change"; let target = change?.target ?? null; let summary = change?.summary.slice(0, 400) ?? null;
+      if (change?.kind === "secret") {
+        const req = await safe(prisma.secretChangeRequest.findFirst({ where: { organizationId, OR: [{ approvalRequestId: row.id }, { changeId: change.id }] }, select: { name: true, environmentId: true, action: true, rollbackToVersion: true } }), null);
+        if (req) {
+          const current = await safe(prisma.releaseSecret.findFirst({ where: { organizationId, name: req.name, environmentId: req.environmentId }, select: { version: true } }), null);
+          const changing = secretChangeSentence({ action: req.action, rollbackToVersion: req.rollbackToVersion, currentVersion: current?.version ?? null });
+          secretChange = { name: req.name, changing }; changeKind = "secret_change"; target = req.name; summary = `${req.name}: ${changing}`;
+        }
+      } else if (change?.kind === "feature_flag") {
+        const flip = await safe(prisma.v19FlagFlip.findFirst({ where: { organizationId, OR: [{ approvalRequestId: row.id }, { changeId: change.id }] }, select: { flagId: true, environmentId: true, enabled: true, steps: true, stepMinutes: true } }), null);
+        const flag = flip ? await safe(prisma.v19Flag.findFirst({ where: { organizationId, id: flip.flagId }, select: { key: true } }), null) : null;
+        if (flip && flag) {
+          const state = await safe(prisma.v19FlagState.findFirst({ where: { organizationId, flagId: flip.flagId, environmentId: flip.environmentId }, select: { enabled: true, rolloutPercent: true, updatedAt: true } }), null);
+          const changing = flagChangeSentence({ enabled: flip.enabled, steps: flip.steps, stepMinutes: flip.stepMinutes, currentlyOn: state?.enabled ?? false, currentPercent: state?.rolloutPercent ?? 0 });
+          flagChange = { flagId: flip.flagId, changing, enabled: state?.enabled ?? false, percent: state?.rolloutPercent ?? 0, updatedAt: (state?.updatedAt ?? row.createdAt).toISOString() };
+          changeKind = "flag_change"; target = flag.key; summary = `${flag.key}: ${changing}`;
+        }
+      }
+      subject = { kind: changeKind, id: row.id, repository: null, commit: null, target, summary, requestedAt: row.createdAt.toISOString() };
+    }
   } else {
     const row = await prisma.agentGatewayRequest.findFirst({ where: { id: ref.id, organizationId }, select: { id: true, environmentId: true, target: true, summary: true, createdAt: true } });
     if (!row) return null;
@@ -84,10 +116,16 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
   // Hosting targets: the repository's own in this environment; for an agent request, the one its target names, else all of them.
   const targets = environment ? await safe(prisma.hostingTarget.findMany({ where: { organizationId, environmentId: environment.id }, select: { id: true, repositoryFullName: true, serverId: true, appId: true, domains: true, instances: true, canarySteps: true }, take: 40 }), []) : [];
   const named = gatewayTarget ? targets.filter((t) => t.repositoryFullName === gatewayTarget) : [];
-  const mine = repository ? targets.filter((t) => t.repositoryFullName === repository) : named.length ? named : gatewayTarget !== null ? targets.slice(0, 8) : [];
+  let mine = repository ? targets.filter((t) => t.repositoryFullName === repository) : named.length ? named : gatewayTarget !== null ? targets.slice(0, 8) : secretChange ? targets : [];
   if (!repository && named.length === 1) repository = named[0].repositoryFullName;
-  const [apps, servers, rollouts] = await Promise.all([
-    safe(prisma.hostingApp.findMany({ where: { organizationId, id: { in: mine.map((t) => t.appId).filter((x): x is string => Boolean(x)) } }, select: { id: true, name: true, secretNames: true } }), []),
+  let apps = await safe(prisma.hostingApp.findMany({ where: { organizationId, id: { in: mine.map((t) => t.appId).filter((x): x is string => Boolean(x)) } }, select: { id: true, name: true, secretNames: true } }), []);
+  // A secret change reaches the apps that receive that secret here, and only those.
+  if (secretChange) {
+    const name = secretChange.name;
+    apps = apps.filter((a) => a.secretNames.includes(name));
+    mine = mine.filter((t) => apps.some((a) => a.id === t.appId));
+  }
+  const [servers, rollouts] = await Promise.all([
     safe(prisma.hostingServer.findMany({ where: { organizationId, id: { in: [...new Set(mine.map((t) => t.serverId))] } }, select: { id: true, name: true, status: true, lastSeenAt: true } }), []),
     safe(prisma.hostingRollout.findMany({ where: { organizationId, targetId: { in: mine.map((t) => t.id) }, kind: "release" }, orderBy: { createdAt: "desc" }, take: 40, select: { id: true, targetId: true, executionId: true, commitSha: true, status: true, canaryState: true, canaryEndedAt: true, triggeredByUserId: true, reason: true, createdAt: true, finishedAt: true } }), []),
   ]);
@@ -99,21 +137,29 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
   });
 
   // Secrets the apps receive here: an environment's own value wins over the shared one.
-  const secretNames = [...new Set(apps.flatMap((a) => a.secretNames))].slice(0, 40);
+  const secretNames = secretChange ? [secretChange.name] : flagChange || governed ? [] : [...new Set(apps.flatMap((a) => a.secretNames))].slice(0, 40);
   const [secretRows, uses] = secretNames.length && environment ? await Promise.all([
     safe(prisma.releaseSecret.findMany({ where: { organizationId, name: { in: secretNames }, environmentId: { in: [environment.id, ""] } }, select: { name: true, environmentId: true, version: true, rotatedAt: true, createdAt: true, rotateEveryDays: true } }), []),
     safe(prisma.secretUse.findMany({ where: { organizationId, name: { in: secretNames }, environmentId: { in: [environment.id, ""] } }, orderBy: { createdAt: "desc" }, take: 200, select: { name: true, consumerLabel: true, createdAt: true } }), []),
   ]) : [[], []];
   const secrets: ReachData["secrets"] = secretNames.flatMap((name) => {
     const own = secretRows.find((s) => s.name === name && s.environmentId === environment?.id); const shared = secretRows.find((s) => s.name === name && s.environmentId === "");
-    const s = own ?? shared; if (!s) return [];
+    const s = own ?? shared;
     const use = uses.find((u) => u.name === name);
-    return [{ name, version: s.version, shared: !own, rotatedAt: iso(s.rotatedAt ?? s.createdAt), rotateEveryDays: s.rotateEveryDays, lastUsedAt: iso(use?.createdAt), lastUsedBy: use?.consumerLabel ?? null }];
+    const changing = secretChange?.name === name ? { changing: secretChange.changing } : {};
+    if (!s) return secretChange?.name === name ? [{ name, version: 0, shared: false, rotatedAt: null, rotateEveryDays: null, lastUsedAt: iso(use?.createdAt), lastUsedBy: use?.consumerLabel ?? null, ...changing }] : [];
+    return [{ name, version: s.version, shared: !own, rotatedAt: iso(s.rotatedAt ?? s.createdAt), rotateEveryDays: s.rotateEveryDays, lastUsedAt: iso(use?.createdAt), lastUsedBy: use?.consumerLabel ?? null, ...changing }];
   });
 
-  const flagStates = environment ? await safe(prisma.v19FlagState.findMany({ where: { organizationId, environmentId: environment.id, enabled: true }, orderBy: { updatedAt: "desc" }, take: 30, select: { flagId: true, enabled: true, rolloutPercent: true, updatedAt: true } }), []) : [];
+  const flagStates = environment && !governed ? await safe(prisma.v19FlagState.findMany({ where: { organizationId, environmentId: environment.id, enabled: true }, orderBy: { updatedAt: "desc" }, take: 30, select: { flagId: true, enabled: true, rolloutPercent: true, updatedAt: true } }), []) : [];
   const flagDefs = flagStates.length ? await safe(prisma.v19Flag.findMany({ where: { organizationId, id: { in: flagStates.map((f) => f.flagId) }, archivedAt: null }, select: { id: true, key: true, name: true } }), []) : [];
-  const flags: ReachData["flags"] = flagStates.flatMap((f) => { const d = flagDefs.find((x) => x.id === f.flagId); return d ? [{ key: d.key, name: d.name, enabled: f.enabled, rolloutPercent: f.rolloutPercent, updatedAt: f.updatedAt.toISOString() }] : []; });
+  let flags: ReachData["flags"] = flagStates.flatMap((f) => { const d = flagDefs.find((x) => x.id === f.flagId); return d ? [{ key: d.key, name: d.name, enabled: f.enabled, rolloutPercent: f.rolloutPercent, updatedAt: f.updatedAt.toISOString() }] : []; });
+
+  // A flag change reaches that flag only: its state now and what the change does to it.
+  if (flagChange) {
+    const def = await safe(prisma.v19Flag.findFirst({ where: { organizationId, id: flagChange.flagId }, select: { key: true, name: true } }), null);
+    flags = def ? [{ key: def.key, name: def.name, enabled: flagChange.enabled, rolloutPercent: flagChange.percent, updatedAt: flagChange.updatedAt, changing: flagChange.changing }] : [];
+  }
 
   const runners: ReachData["runners"] = servers.map((s) => ({ kind: "server" as const, name: s.name, state: s.status, at: iso(s.lastSeenAt), detail: null }));
   if (repository && subject.commit) {
@@ -123,7 +169,7 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
   }
 
   // Code: file names between what runs now and what is asked for.
-  let code: ReachData["code"] = { state: "not_applicable", base: null, files: 0, areas: [], rollback: null, note: null };
+  let code: ReachData["code"] = { state: "not_applicable", base: null, files: 0, areas: [], rollback: null, note: governed || subject.repository?.startsWith("change:") ? "Not a code change: V19 applies it itself once approved." : null };
   if (subject.commit && opts.code !== false) {
     const base = appRows.find((a) => a.liveCommit)?.liveCommit ?? null;
     if (!repository) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: subject.repository?.startsWith("forgejo:") ? "V19 Code changes are listed on the pull request, not here yet." : "Not a repository V19 can compare." };
@@ -142,7 +188,12 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
 
   // History: the last rollouts of this repository here, with what happened after each one.
   let history: ReachData["history"] = [];
-  if (gatewayTarget !== null && environment) {
+  if (governed) {
+    // The last governed changes to the same target here, with how each one ended.
+    const past = await safe(prisma.governedChange.findMany({ where: { organizationId, environmentId: governed.environmentId, target: governed.target, id: { not: governed.id }, status: { in: ["applied", "failed", "rolled_back", "halted"] } }, orderBy: { createdAt: "desc" }, take: HISTORY, select: { id: true, status: true, summary: true, requestedBy: true, appliedAt: true, outcomeAt: true, createdAt: true } }), []);
+    const people = await safe(prisma.user.findMany({ where: { id: { in: [...new Set(past.map((p) => p.requestedBy))] } }, select: { id: true, name: true } }), []);
+    history = past.map((p) => ({ id: p.id, commit: null, at: (p.outcomeAt ?? p.appliedAt ?? p.createdAt).toISOString(), by: people.find((u) => u.id === p.requestedBy)?.name ?? "A workspace member", outcome: p.status === "applied" ? "clean" : p.status === "rolled_back" ? "rolled_back" : p.status === "halted" ? "health_failed" : "failed", incidents: [], rolledBackAt: null, healthFailure: p.status === "halted" ? "V19 halted it and put the previous state back" : null, note: p.summary.slice(0, 160) }));
+  } else if (gatewayTarget !== null && environment) {
     const past = await safe(prisma.agentGatewayRequest.findMany({ where: { organizationId, environmentId: environment.id, target: gatewayTarget, status: "approved", id: { not: subject.id } }, orderBy: { createdAt: "desc" }, take: HISTORY, select: { id: true, decidedAt: true, createdAt: true, outcome: true, outcomeDetail: true, outcomeAt: true } }), []);
     history = past.map((p) => ({ id: p.id, commit: null, at: (p.outcomeAt ?? p.decidedAt ?? p.createdAt).toISOString(), by: null, outcome: p.outcome === "succeeded" ? "clean" : p.outcome === "failed" ? "failed" : "unknown", incidents: [], rolledBackAt: null, healthFailure: null, note: p.outcome ? `The agent reported ${p.outcome}${p.outcomeDetail ? `: ${p.outcomeDetail.slice(0, 160)}` : ""}. That is its own report.` : "The agent did not report a result." }));
   } else if (environment && rollouts.length) {

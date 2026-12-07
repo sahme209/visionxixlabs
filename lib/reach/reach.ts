@@ -17,7 +17,9 @@ import { buildCloseUp, closeUpMoment, type CloseUp, type CloseUpFact, type Close
 import { UNDO_KIND_LABEL, UNDO_VERDICT_LABEL, type UndoReport } from "../undoCheck/undoKernel";
 
 export type ReachSource = "recorded" | "label" | "inferred" | "read";
-export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request";
+/** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
+export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request" | "secret_change" | "flag_change" | "change";
+export const CHANGE_KINDS: ReadonlySet<ReachSubjectKind> = new Set<ReachSubjectKind>(["secret_change", "flag_change", "change"]);
 
 export interface ReachData {
   subject: {
@@ -26,17 +28,19 @@ export interface ReachData {
     repository: string | null;
     /** Full commit the approval covers; null for agent requests. */
     commit: string | null;
-    /** What the agent said it would do (agent requests only). Its own words. */
+    /** What the agent said it would do (agent requests, its own words), or what a governed change does. */
     summary?: string | null;
+    /** The secret name, flag key or target a governed change acts on. */
+    target?: string | null;
     requestedAt: string;
   };
   environment: { id: string; name: string; tier: string } | null;
   apps: Array<{ id: string; name: string; domains: string[]; instances: number; liveCommit: string | null; liveSince: string | null; server: string | null; gradual: boolean }>;
   /** From the environment's labels: tenant:, customer:, region:, ring:. */
   customers: Array<{ key: string; value: string }>;
-  secrets: Array<{ name: string; version: number; shared: boolean; rotatedAt: string | null; rotateEveryDays: number | null; lastUsedAt: string | null; lastUsedBy: string | null }>;
+  secrets: Array<{ name: string; version: number; shared: boolean; rotatedAt: string | null; rotateEveryDays: number | null; lastUsedAt: string | null; lastUsedBy: string | null; /** What this change does to it (secret changes only). */ changing?: string | null }>;
   /** Flags serving something other than off in this environment right now. */
-  flags: Array<{ key: string; name: string; enabled: boolean; rolloutPercent: number; updatedAt: string }>;
+  flags: Array<{ key: string; name: string; enabled: boolean; rolloutPercent: number; updatedAt: string; /** What this change does to it (flag changes only). */ changing?: string | null }>;
   runners: Array<{ kind: "server" | "tests"; name: string; state: string; at: string | null; detail: string | null }>;
   /** File-name reading of the diff from the live commit to the commit under review. */
   code: {
@@ -105,7 +109,9 @@ const OUTCOME_WORD: Record<ReachData["history"][number]["outcome"], string> = {
   clean: "went out cleanly", incident: "had an incident", rolled_back: "was rolled back", failed: "failed to go out", health_failed: "failed its health check", running: "is going out now", unknown: "outcome not recorded",
 };
 const BAD = new Set(["incident", "rolled_back", "failed", "health_failed"]);
-const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request" };
+const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request", secret_change: "Secret change", flag_change: "Flag change", change: "Governed change" };
+/** What one entry of the history row is: a release of code, or an earlier change to the same target. */
+const thing = (data: Pick<ReachData, "subject">) => (CHANGE_KINDS.has(data.subject.kind) ? "change" : "release");
 
 const short = (sha: string | null | undefined) => (sha ? sha.slice(0, 7) : "");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -142,13 +148,14 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
     case "secrets": return data.secrets.map((s) => {
       const overdue = s.rotateEveryDays !== null && s.rotatedAt !== null && Date.parse(data.readAt) - Date.parse(s.rotatedAt) > s.rotateEveryDays * 86_400_000;
       return {
-        id: `secret:${s.name}`, label: s.name, source: "recorded", tone: overdue ? "wait" : "none",
+        id: `secret:${s.name}`, label: s.name, source: "recorded", tone: s.changing || overdue ? "wait" : "none",
         detail: {
-          title: s.name, kicker: "Secret", tone: overdue ? "wait" : "none",
-          steps: [{ at: s.rotatedAt, label: `Version ${s.version} set` }, ...(s.lastUsedAt ? [{ at: s.lastUsedAt, label: "Last handed to a workload", by: s.lastUsedBy ?? undefined }] : [])],
+          title: s.name, kicker: s.changing ? "Secret this change sets" : "Secret", tone: s.changing || overdue ? "wait" : "none",
+          steps: [...(s.version > 0 ? [{ at: s.rotatedAt, label: `Version ${s.version} set` }] : []), ...(s.lastUsedAt ? [{ at: s.lastUsedAt, label: "Last handed to a workload", by: s.lastUsedBy ?? undefined }] : []), ...(s.changing ? [{ at: data.subject.requestedAt, label: s.changing, tone: "wait" as const }] : [])],
           facts: [
+            s.changing ? { label: "This change", value: s.changing } : null,
             { label: "Scope", value: s.shared ? "Shared by every environment" : `Only ${env}` },
-            { label: "Version", value: String(s.version) },
+            { label: "Version", value: s.version > 0 ? String(s.version) : "None yet: this change creates it" },
             s.rotateEveryDays !== null ? { label: "Rotate every", value: `${s.rotateEveryDays} days${overdue ? " (overdue)" : ""}` } : null,
             { label: "Value", value: "Never shown. V19 records names and versions only." },
           ],
@@ -156,11 +163,15 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
       };
     });
     case "flags": return data.flags.map((f) => ({
-      id: `flag:${f.key}`, label: f.enabled && f.rolloutPercent > 0 && f.rolloutPercent < 100 ? `${f.key} ${f.rolloutPercent}%` : f.key, source: "recorded", tone: "none",
+      id: `flag:${f.key}`, label: f.enabled && f.rolloutPercent > 0 && f.rolloutPercent < 100 ? `${f.key} ${f.rolloutPercent}%` : f.key, source: "recorded", tone: f.changing ? "wait" : "none",
       detail: {
-        title: f.name || f.key, kicker: "Flag", tone: "none",
-        steps: [{ at: f.updatedAt, label: f.enabled ? `On in ${env}${f.rolloutPercent < 100 ? ` for ${f.rolloutPercent}%` : ""}` : `Off in ${env}` }],
-        facts: [{ label: "Key", value: f.key, mono: true }, { label: "Why it is here", value: "It serves something in this environment now. Whether this change reads it is not known." }, { label: "Source", value: "Recorded by V19 Flags" }],
+        title: f.name || f.key, kicker: f.changing ? "Flag this change sets" : "Flag", tone: f.changing ? "wait" : "none",
+        steps: [{ at: f.updatedAt, label: f.enabled ? `On in ${env}${f.rolloutPercent < 100 ? ` for ${f.rolloutPercent}%` : ""}` : `Off in ${env}` }, ...(f.changing ? [{ at: data.subject.requestedAt, label: f.changing, tone: "wait" as const }] : [])],
+        facts: [
+          { label: "Key", value: f.key, mono: true },
+          f.changing ? { label: "This change", value: f.changing } : { label: "Why it is here", value: "It serves something in this environment now. Whether this change reads it is not known." },
+          { label: "Source", value: "Recorded by V19 Flags" },
+        ],
       },
     }));
     case "runners": return data.runners.map((r, i) => ({
@@ -232,7 +243,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
     }
     const empty = lane.key === "code"
       ? data.code.state === "read" ? (shown === 0 ? (data.code.files > 0 ? "Only tests and docs changed." : "No file changed since the live commit.") : null)
-        : data.code.state === "not_applicable" ? "No commit to compare." : data.code.note ?? "The diff could not be read."
+        : data.code.state === "not_applicable" ? data.code.note ?? "No commit to compare." : data.code.note ?? "The diff could not be read."
       : shown === 0 ? lane.empty : null;
     rows.push({ lane: lane.key, label: lane.label, y, count: items.length, hidden: items.length - shown, empty });
     y += ROW;
@@ -254,13 +265,14 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
     data.apps.length ? plural(data.apps.length, "app") : null,
     data.customers.filter((c) => c.key === "tenant" || c.key === "customer").length ? plural(data.customers.filter((c) => c.key === "tenant" || c.key === "customer").length, "customer") : null,
     data.secrets.length ? plural(data.secrets.length, "secret") : null,
-    data.flags.length ? plural(data.flags.length, "live flag") : null,
+    data.flags.length ? plural(data.flags.length, data.flags.every((f) => f.enabled) ? "live flag" : "flag") : null,
   ].filter(Boolean) as string[];
   const headline = parts.length ? `Reaches ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} in ${env}` : `Nothing on record in ${env} is tied to this yet`;
   const sensitive = data.code.state === "read" ? data.code.areas.filter((a) => SENSITIVE_AREAS.has(a.area)).map((a) => (AREA_WORD[a.area] ?? a.area).toLowerCase()) : [];
   const sub = data.code.state === "read"
     ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
-    : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}` : data.code.note ?? "";
+    : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}`
+      : CHANGE_KINDS.has(data.subject.kind) && data.subject.summary ? `What changes: ${clip(data.subject.summary, 160)}` : data.code.note ?? "";
   const bad = history.filter((h) => BAD.has(h.outcome));
   const historyLine = history.length === 0
     ? "First time on record here."
@@ -270,7 +282,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
       history.filter((h) => h.outcome === "health_failed").length ? plural(history.filter((h) => h.outcome === "health_failed").length, "failed health check") : null,
       history.filter((h) => h.outcome === "failed").length ? plural(history.filter((h) => h.outcome === "failed").length, "failed rollout") : null,
     ].filter(Boolean).join(", ")}.`;
-  const title = data.subject.repository ? clip(data.subject.repository.replace(/^(github|forgejo):/, "").split("/").pop() ?? data.subject.repository, 22) : "Agent request";
+  const title = data.subject.repository ? clip(data.subject.repository.replace(/^(github|forgejo):/, "").split("/").pop() ?? data.subject.repository, 22) : data.subject.target ? clip(data.subject.target, 22) : "Agent request";
   return {
     width, height,
     origin: { x: 0, y: originY, title, sub: `${SUBJECT_WORD[data.subject.kind]}${data.subject.commit ? ` · ${short(data.subject.commit)}` : ""}` },
@@ -283,7 +295,8 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
 }
 
 function historyDetail(data: ReachData, h: ReachData["history"][number]): RhDetail {
-  const steps: CloseUpStepInput[] = [{ at: h.at, label: h.commit ? `Shipped ${short(h.commit)}` : "Shipped", by: h.by ?? undefined }];
+  const change = thing(data) === "change";
+  const steps: CloseUpStepInput[] = [{ at: h.at, label: change ? "Applied" : h.commit ? `Shipped ${short(h.commit)}` : "Shipped", by: h.by ?? undefined }];
   for (const i of h.incidents) {
     steps.push({ at: i.reportedAt, label: `Incident: ${i.title}`, note: `Severity ${i.severity}`, tone: "bad" });
     if (i.resolvedAt) steps.push({ at: i.resolvedAt, label: "Incident resolved", tone: "ok" });
@@ -291,11 +304,11 @@ function historyDetail(data: ReachData, h: ReachData["history"][number]): RhDeta
   if (h.rolledBackAt) steps.push({ at: h.rolledBackAt, label: "Rolled back", tone: "bad" });
   if (h.healthFailure) steps.push({ at: null, label: `Health check failed: ${h.healthFailure}`, tone: "bad" });
   return {
-    title: `${short(h.commit) || "A release"} ${OUTCOME_WORD[h.outcome]}`, kicker: "Last time", tone: BAD.has(h.outcome) ? "bad" : h.outcome === "clean" ? "ok" : "none", steps,
+    title: `${short(h.commit) || (change ? "An earlier change" : "A release")} ${OUTCOME_WORD[h.outcome]}`, kicker: "Last time", tone: BAD.has(h.outcome) ? "bad" : h.outcome === "clean" ? "ok" : "none", steps,
     facts: [
       data.environment ? { label: "Environment", value: data.environment.name } : null,
       h.note ? { label: "Note", value: h.note } : null,
-      { label: "Source", value: "Recorded by V19 (rollouts, incidents on releases, Watch)" },
+      { label: "Source", value: change ? "Recorded by V19 (governed changes to the same target here)" : "Recorded by V19 (rollouts, incidents on releases, Watch)" },
     ],
   };
 }
@@ -326,8 +339,8 @@ export function reachGlance(data: Omit<ReachData, "digest" | "readAt"> & Partial
   const last = data.history[0];
   const open = data.history.flatMap((h) => h.incidents).filter((i) => !i.resolvedAt && i.status !== "resolved" && i.status !== "closed");
   const anyBad = data.history.some((h) => BAD.has(h.outcome));
-  if (open.length) return { headline: scene.headline, history: scene.history, tone: "bad", why: `An incident from an earlier release here is still open: ${clip(open[0].title, 80)}.` };
-  if (last && BAD.has(last.outcome)) return { headline: scene.headline, history: scene.history, tone: "bad", why: `The last release here ${OUTCOME_WORD[last.outcome]}.` };
+  if (open.length) return { headline: scene.headline, history: scene.history, tone: "bad", why: `An incident from an earlier ${thing(data)} here is still open: ${clip(open[0].title, 80)}.` };
+  if (last && BAD.has(last.outcome)) return { headline: scene.headline, history: scene.history, tone: "bad", why: `The last ${thing(data)} here ${OUTCOME_WORD[last.outcome]}.` };
   if (data.code.state === "read" && data.code.rollback === "needs_plan") return { headline: scene.headline, history: scene.history, tone: "wait", why: "A clean rollback may not be possible." };
   if (anyBad) return { headline: scene.headline, history: scene.history, tone: "wait", why: null };
   return { headline: scene.headline, history: scene.history, tone: data.history.length ? "ok" : "none", why: null };
@@ -342,13 +355,14 @@ export function reachChanges(before: ReachData, after: ReachData, max = 4): stri
   const out: string[] = [];
   const pastIds = new Set(before.history.map((h) => h.id));
   const fresh = after.history.filter((h) => !pastIds.has(h.id));
-  if (fresh.length) out.push(`${fresh.length === 1 ? "A release" : `${fresh.length} releases`} went out here since you looked${BAD.has(fresh[0].outcome) ? `, and the newest ${OUTCOME_WORD[fresh[0].outcome]}` : ""}.`);
+  const noun = thing(after);
+  if (fresh.length) out.push(`${fresh.length === 1 ? `A ${noun}` : `${fresh.length} ${noun}s`} went out here since you looked${BAD.has(fresh[0].outcome) ? `, and the newest ${OUTCOME_WORD[fresh[0].outcome]}` : ""}.`);
   for (const h of after.history) {
     const was = before.history.find((x) => x.id === h.id);
     if (!was) continue;
     const newIncident = h.incidents.find((i) => !was.incidents.some((j) => j.reportedAt === i.reportedAt && j.title === i.title));
-    if (newIncident) out.push(`A new incident on ${h.commit ? short(h.commit) : "an earlier release"}: ${clip(newIncident.title, 80)}.`);
-    else if (was.outcome !== h.outcome) out.push(`${h.commit ? short(h.commit) : "An earlier release"} now ${OUTCOME_WORD[h.outcome]}.`);
+    if (newIncident) out.push(`A new incident on ${h.commit ? short(h.commit) : `an earlier ${noun}`}: ${clip(newIncident.title, 80)}.`);
+    else if (was.outcome !== h.outcome) out.push(`${h.commit ? short(h.commit) : `An earlier ${noun}`} now ${OUTCOME_WORD[h.outcome]}.`);
   }
   for (const app of after.apps) {
     const was = before.apps.find((a) => a.id === app.id);
@@ -388,4 +402,20 @@ export function reachRecordSentence(record: { decision: string; seen: "same" | "
   const nothing = record.reached?.match(/^Nothing on record in (.+) is tied to this yet$/);
   const at = !record.reached ? "" : nothing ? ` At the time nothing on record in ${nothing[1]} was tied to it.` : ` At the time it ${record.reached.replace(/^Reaches /, "reached ")}.`;
   return `${record.by ?? "An approver"} ${verb} ${how}.${at}`;
+}
+
+/** What a governed secret change does, in plain words: "New value (version 4 → 5)", "Back to version 3", "Removed". Never the value. */
+export function secretChangeSentence(input: { action: string; rollbackToVersion: number | null; currentVersion: number | null }): string {
+  if (input.action === "delete") return input.currentVersion ? `Removed (version ${input.currentVersion} stops being handed out)` : "Removed";
+  if (input.action === "rollback") return `Back to version ${input.rollbackToVersion ?? "an earlier one"}${input.currentVersion ? ` from version ${input.currentVersion}` : ""}`;
+  return input.currentVersion ? `New value (version ${input.currentVersion} → ${input.currentVersion + 1})` : "First value (version 1)";
+}
+
+/** What a governed flag change does: "Off → on for 10%, then 50%, 100%, 15 min apart", "On → off". */
+export function flagChangeSentence(input: { enabled: boolean; steps: readonly number[]; stepMinutes: number; currentlyOn: boolean; currentPercent: number }): string {
+  const from = input.currentlyOn ? `On${input.currentPercent < 100 ? ` for ${input.currentPercent}%` : ""}` : "Off";
+  if (!input.enabled) return `${from} → off`;
+  const steps = input.steps.filter((n) => n > 0);
+  if (steps.length <= 1) return `${from} → on for ${steps[0] ?? 100}%`;
+  return `${from} → on for ${steps[0]}%, then ${steps.slice(1).map((n) => `${n}%`).join(", ")}, ${input.stepMinutes} min apart`;
 }
