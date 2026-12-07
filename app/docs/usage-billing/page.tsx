@@ -32,7 +32,7 @@ export default function UsageBillingDocsPage() {
    <Callout variant="info" title="When purchases are not open">If the page says credit purchases are not open yet, no charge can start. Live card payments open only when the workspace operator turns them on.</Callout>
   </DocSection>
   <DocSection id="usage" kicker="02" title="Usage records">
-   <p>Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Times are in UTC.</p>
+   <p>Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Records are grouped by day, newest first, and each day shows what it settled and how many requests are still pending among the records on that page. Times are in UTC.</p>
    <p>FinOps and cost tools can pull the same figures with an API key holding the read-only <code>usage:read</code> scope: <code>GET https://visionxixlabs.com/api/v1/usage?view=analytics&amp;month=2026-12</code> returns the month&apos;s totals by day and by model (or <code>group=provider</code>), and <code>view=records</code> returns 50 calls per page (add <code>format=csv</code> for a spreadsheet). Prompts, who made a call and provider costs are never returned.</p>
   </DocSection>
   <DocSection id="invoices" kicker="03" title="Invoices and payment details">
