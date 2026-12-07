@@ -55,20 +55,25 @@ export async function GET(req: NextRequest) {
     throw err;
   }
 
-  if (stale.length === 0) {
-    return NextResponse.json({ ok: true, expired: 0, sweptAt: new Date().toISOString() });
-  }
+  // No early return when nothing is stale: the snooze pass below must still run.
 
   // Expire each item only if it is STILL pending: someone may approve or
   // reject it between the read above and this write, and a decision must
   // never be overwritten as "expired".
+  // Each write stands alone: one failure must not stop the rest, nor skip the audit rows for the
+  // items already expired, nor the snooze pass below. A failed item is retried next tick.
   const expired: typeof stale = [];
+  let failed = 0;
   for (const item of stale) {
-    const r = await prisma.axiomApprovalItem.updateMany({
-      where: { id: item.id, status: "pending" },
-      data: { status: "expired" },
-    });
-    if (r.count === 1) expired.push(item);
+    try {
+      const r = await prisma.axiomApprovalItem.updateMany({
+        where: { id: item.id, status: "pending" },
+        data: { status: "expired" },
+      });
+      if (r.count === 1) expired.push(item);
+    } catch {
+      failed++;
+    }
   }
 
   // One audit row per expired item so the trail shows what dropped off the
@@ -100,6 +105,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     expired: expired.length,
+    failed,
     reactivated,
     sweptAt: new Date().toISOString(),
   });
