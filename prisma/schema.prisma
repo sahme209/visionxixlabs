@@ -1183,6 +1183,8 @@ model PipelineStageRun {
   @@unique([runId, ordering])
   @@index([runId, status])
   @@index([runId, costCents])
+  // Abandoned-stage watchdog (/api/cron/pipeline-watchdog) reads running stages by start time.
+  @@index([status, startedAt])
 }
 
 // ---------------------------------------------------------------------------
@@ -7822,6 +7824,8 @@ model ReleaseEmailDelivery {
 
   @@unique([organizationId, userId, deliveryKey], map: "ReleaseEmailDelivery_key")
   @@index([organizationId, createdAt], map: "ReleaseEmailDelivery_org_idx")
+  // The release email retry job reads queued/failed deliveries by age.
+  @@index([status, createdAt], map: "ReleaseEmailDelivery_status_idx")
 }
 
 /// The built-in secrets store: one encrypted value per workspace, name and environment ("" = every
@@ -8191,6 +8195,8 @@ model BatchRun {
   @@unique([flowId, trigger, logicalDate])
   @@index([organizationId, createdAt])
   @@index([flowId, status])
+  // The batch sweep reads unfinished runs past their SLA.
+  @@index([status, slaDueAt])
 }
 
 /// One task of one run. Retries reuse the row; every attempt is kept in `attempts`.
@@ -8219,6 +8225,8 @@ model BatchTaskRun {
   @@unique([runId, taskName])
   @@index([organizationId, status, notBefore])
   @@index([serverId, status])
+  // The batch sweep reads running tasks whose lease expired.
+  @@index([status, leaseExpiresAt])
 }
 
 /// V19 Watch: one service whose release health V19 watches (lib/watch). The service is a repository deployed to an
