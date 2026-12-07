@@ -15,7 +15,7 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { buildPublicStatus, statusHeadline, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
 import { prisma } from "@/lib/db";
-import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, uptimeSummary, windowUptime, uptimeWindowsText, UPTIME_WINDOWS_DAYS, type DayBar, type DayState } from "@/lib/status/statusHistory";
+import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, uptimeSummary, uptimeWindows, uptimeWindowsText, formatUtcDay, type DayBar, type DayState } from "@/lib/status/statusHistory";
 import { loadStatusHistory } from "@/lib/status/statusHistory.server";
 import { componentLabel, incidentImpactText, incidentStatusText, STATUS_COMPONENT_IDS } from "@/lib/status/statusComponents";
 import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
@@ -225,19 +225,19 @@ export default async function StatusPage() {
           <h2 id="status-history" className="text-xl font-medium mb-2">Last 90 days</h2>
           {!history || !summary ? <p className="text-sm text-zinc-400">History is not available right now.</p> : <>
             <p className="text-sm text-zinc-400">
-              {summary.operationalPercent === null ? "No hourly checks have been recorded yet." : <>Checked and operational for <span className="text-white tabular-nums">{summary.operationalPercent}%</span> of hours. {summary.uncheckedHours > 0 && <>{summary.uncheckedHours} hours were not checked and are not counted as up.</>}</>}
+              {summary.operationalPercent === null ? "No hourly checks have been recorded yet." : <>{summary.partial && summary.since ? <>Since checks began on {formatUtcDay(summary.since)}: c</> : <>C</>}hecked and operational for <span className="text-white tabular-nums">{summary.operationalPercent}%</span> of hours. {summary.uncheckedHours > 0 && <>{summary.uncheckedHours} hours {summary.partial ? "since then " : ""}were not checked and are not counted as up.</>}</>}
             </p>
             <dl className="mt-4 grid grid-cols-3 gap-3 text-sm sm:max-w-md">
-              {UPTIME_WINDOWS_DAYS.map((d) => (
-                <div key={d} className="rounded-xl border border-white/8 px-3 py-2">
-                  <dt className="text-[11px] text-zinc-400">Last {d} days</dt>
-                  <dd className="tabular-nums text-white">{pct(windowUptime(history.bars, now, d).operationalPercent)}</dd>
+              {uptimeWindows(history.bars, now).map((w) => (
+                <div key={w.label} className="rounded-xl border border-white/8 px-3 py-2">
+                  <dt className="text-[11px] text-zinc-400">{w.label.startsWith("since") ? `S${w.label.slice(1)}` : `Last ${w.label}`}</dt>
+                  <dd className="tabular-nums text-white">{pct(w.percent)}</dd>
                 </div>
               ))}
             </dl>
             <div className="mt-4"><Bars bars={history.bars} now={now} label={`Daily status for the last ${history.bars.length} days`} /></div>
             <div className="mt-2 flex justify-between text-[11px] text-zinc-400"><span>90 days ago</span><span>Today</span></div>
-            <p className="mt-3 text-xs text-zinc-400">The status is checked every hour from inside the service. A grey day had no checks recorded.</p>
+            <p className="mt-3 text-xs text-zinc-400">The status is checked every hour from inside the service. A grey day had no checks recorded. Hours before checks began are left out of the figures; every unchecked hour since then counts against them. The 30 and 90-day figures appear once checks cover those windows.</p>
             <p className="mt-2 text-xs text-zinc-400"><a href="/status/history.csv" download className="underline underline-offset-4 hover:text-white">Download the 90-day history (CSV)</a>, day by day for the overall status and each component, with checked and unchecked hours kept apart.</p>
           </>}
         </section>

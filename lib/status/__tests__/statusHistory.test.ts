@@ -31,10 +31,22 @@ describe("uptime summary", () => {
   it("never counts unchecked hours as up", () => {
     const samples = Array.from({ length: 6 }, (_, h) => at(`2026-11-29T0${h}:05:00Z`));
     const s = uptimeSummary(dailyBars(samples, [], now, 1), now);
-    expect(s).toEqual({ operationalPercent: 100, uncheckedHours: 0, elapsedHours: 6 });
+    expect(s).toEqual({ operationalPercent: 100, uncheckedHours: 0, elapsedHours: 6, since: "2026-11-29", partial: false });
     const gap = uptimeSummary(dailyBars(samples.slice(0, 3), [], now, 1), now);
     expect(gap.operationalPercent).toBe(50);
     expect(gap.uncheckedHours).toBe(3);
+  });
+  it("leaves out hours before checks began but counts every unchecked hour after", () => {
+    // Checks began at 02:00 today; the 89 earlier days and the first two hours are not part of the record.
+    const s = uptimeSummary(dailyBars([at("2026-11-29T02:05:00Z"), at("2026-11-29T03:05:00Z")], [], now), now);
+    expect(s).toEqual({ operationalPercent: 50, uncheckedHours: 2, elapsedHours: 4, since: "2026-11-29", partial: true });
+  });
+  it("never trims a gap after checks began, so a stopped sampler still counts against uptime", () => {
+    const bars = dailyBars([at("2026-11-20T00:05:00Z"), at("2026-11-29T05:05:00Z")], [], now);
+    const s = uptimeSummary(bars, now);
+    expect(s.since).toBe("2026-11-20");
+    expect(s.elapsedHours).toBe(9 * 24 + 6);
+    expect(s.operationalPercent).toBeLessThan(1);
   });
   it("reports no figure before any check exists", () => {
     expect(uptimeSummary(dailyBars([], [], now), now).operationalPercent).toBeNull();
@@ -92,8 +104,11 @@ describe("per-component history and durations", () => {
   it("windows uptime and formats incident durations", async () => {
     const { windowUptime, incidentDuration, dailyBars } = await import("../statusHistory");
     const bars = dailyBars([{ takenAt: at(0), overall: "operational" }], [], now, 90);
-    expect(windowUptime(bars, now, 1)).toMatchObject({ elapsedHours: 6, uncheckedHours: 5 });
-    expect(windowUptime(bars, now, 7).elapsedHours).toBe(6 * 24 + 6);
+    expect(windowUptime(bars, now, 1)).toMatchObject({ elapsedHours: 6, uncheckedHours: 5, partial: false });
+    // Checks began today, so a 7-day window covers only today and says so.
+    expect(windowUptime(bars, now, 7)).toMatchObject({ elapsedHours: 6, partial: true, since: "2026-12-03" });
+    const older = dailyBars([{ takenAt: new Date(Date.UTC(2026, 9, 1)), overall: "operational" }, { takenAt: at(0), overall: "operational" }], [], now, 90);
+    expect(windowUptime(older, now, 7)).toMatchObject({ elapsedHours: 6 * 24 + 6, partial: false });
     expect(incidentDuration(at(0), new Date(at(0).getTime() + 35 * 60_000), now)).toBe("35 min");
     expect(incidentDuration(at(0), new Date(at(0).getTime() + 134 * 60_000), now)).toBe("2 h 14 min");
     expect(incidentDuration(new Date(Date.UTC(2026, 10, 30, 1)), null, now)).toBe("3 d 4 h");
@@ -102,8 +117,12 @@ describe("per-component history and durations", () => {
     const { uptimeWindowsText, dailyBars, windowUptime } = await import("../statusHistory");
     const bars = dailyBars([{ takenAt: at(0), overall: "operational" }], [], now, 90);
     const text = uptimeWindowsText(bars, now);
-    expect(text).toMatch(/^7 days .+ · 30 days .+ · 90 days .+ checked and operational$/);
-    expect(text).toContain(`7 days ${windowUptime(bars, now, 7).operationalPercent}%`);
+    // Checks began today: no window is covered yet, so only a "since" figure is shown.
+    expect(text).toBe(`since Dec 3 ${windowUptime(bars, now, 90).operationalPercent}% checked and operational`);
+    const tenDays = dailyBars([{ takenAt: new Date(Date.UTC(2026, 10, 23)), overall: "operational" }, { takenAt: at(0), overall: "operational" }], [], now, 90);
+    expect(uptimeWindowsText(tenDays, now)).toMatch(/^7 days .+% · since Nov 23 .+% checked and operational$/);
+    const full = dailyBars([{ takenAt: new Date(Date.UTC(2026, 8, 5)), overall: "operational" }, { takenAt: at(0), overall: "operational" }], [], now, 90);
+    expect(uptimeWindowsText(full, now)).toMatch(/^7 days .+ · 30 days .+ · 90 days .+ checked and operational$/);
     expect(uptimeWindowsText(dailyBars([], [], now, 90), now)).toBe("7 days no data · 30 days no data · 90 days no data checked and operational");
   });
 });
