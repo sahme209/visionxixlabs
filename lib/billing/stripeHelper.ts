@@ -271,6 +271,10 @@ export type CreditInvoiceDispatch =
 export async function createStripeCreditInvoice(input: {
   purchaseId: string; organizationId: string; email: string; companyName: string;
   amountCents: number; existingCustomerId: string | null; daysUntilDue: number; purpose: string;
+  /** Shown on the invoice; defaults to the net-30 wording. */
+  description?: string;
+  /** The customer's purchase order number, printed on the invoice. */
+  poNumber?: string | null;
 }): Promise<CreditInvoiceDispatch> {
   const mode = creditCheckoutMode();
   if (!mode) return { ok: false, outcome: "not_dispatched", reason: "Invoicing is closed until AI credit sales are open." };
@@ -287,7 +291,8 @@ export async function createStripeCreditInvoice(input: {
     const invoice = await stripe.invoices.create({
       customer: customerId, collection_method: "send_invoice", days_until_due: input.daysUntilDue, currency: "usd",
       auto_advance: false, pending_invoice_items_behavior: "exclude", metadata,
-      description: "V19 prepaid AI credit, net 30",
+      description: input.description ?? "V19 prepaid AI credit, net 30",
+      ...(input.poNumber ? { custom_fields: [{ name: "PO number", value: input.poNumber }] } : {}),
     }, { idempotencyKey: key("invoice") });
     await stripe.invoiceItems.create({
       customer: customerId, invoice: invoice.id, amount: input.amountCents, currency: "usd",
