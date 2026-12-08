@@ -101,13 +101,13 @@ describe("customer key server", () => {
     if (target === "TrentService.GenerateDataKey") return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64"), CiphertextBlob: "d3JhcHBlZA==" }), { status: 200 });
     return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64") }), { status: 200 });
   }) as unknown as typeof fetch;
-  let clock = new Date("2026-12-08T10:00:00Z");
+  let clock = new Date();
   const deps: CustomerKeyDeps = { fetchImpl, sign: async () => "jwt", now: () => clock };
   const ctx = secretContext("ws_1", "DB_URL", "env_1");
 
   beforeEach(() => {
     for (const t of Object.values(h.tables)) t.length = 0;
-    h.audits.length = 0; calls.length = 0; kmsUp = true; clock = new Date("2026-12-08T10:00:00Z");
+    h.audits.length = 0; calls.length = 0; kmsUp = true; clock = new Date();
     forgetCachedDataKeys();
     process.env.V19_CUSTOMER_KEYS = "on";
     h.tables.releaseSecret.push({ id: "rs1", organizationId: "ws_1", name: "DB_URL", environmentId: "env_1", ciphertext: encryptScopedCredential("postgres://x", ctx) });
