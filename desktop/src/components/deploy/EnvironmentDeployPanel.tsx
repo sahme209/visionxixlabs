@@ -368,7 +368,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
         const kind = deployFixFor(readinessCode, environment) ?? (readiness?.blockers ?? []).map((b) => deployFixFor(b.error, environment)).find(Boolean) ?? null;
         if (!kind || !deployRepo) return null;
         const chosen = deployRepositories.find((repository) => repository.displayName === deployRepo);
-        return <DeployFix kind={kind} environment={environment} environments={environments} repositoryFullName={deployRepo} repositoryId={chosen?.id ?? null} defaultBranch={chosen?.defaultBranch || "main"} onFixed={() => void checkReadiness()} />;
+        return <DeployFix kind={kind} environment={environment} environments={environments} repositoryFullName={deployRepo} repositoryId={chosen?.id ?? null} defaultBranch={chosen?.defaultBranch || "main"} missing={readinessCode === "ecs_workflow_missing" || readinessCode === "workflow_file_missing"} onFixed={() => void checkReadiness()} />;
       })()}
       {readiness?.risk && <p aria-label="Deployment risk" className={`text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
       {readiness?.guard && <GuardRulesNote report={readiness.guard} />}

@@ -22,7 +22,9 @@ export type DeployFixKind = "workflow_target" | "production_rule" | "build_diges
 
 export function deployFixFor(code: string | null | undefined, environment: Pick<EnvironmentListItem, "tier">): DeployFixKind | null {
   switch (code) {
-    case "deployment_target_not_configured": return "workflow_target";
+    case "deployment_target_not_configured":
+    case "ecs_workflow_missing":
+    case "workflow_file_missing": return "workflow_target";
     case "branch_policy_production_policy_required": return environment.tier === "prod" ? "production_rule" : null;
     case "branch_policy_promotion_artifact_unverified":
     case "artifact_digest_required": return "build_digest";
@@ -74,10 +76,22 @@ export function RegisterRepositoryInline({ onRegistered }: { onRegistered: (disp
   </div>;
 }
 
-/** The workflow V19 dispatches for this environment, typed once here instead of in Settings. */
-function WorkflowTargetFix({ environment, repositoryFullName, onFixed }: { environment: EnvironmentListItem; repositoryFullName: string; onFixed: () => void }) {
+/** The workflow V19 dispatches for this environment, picked from the repository's own workflows (or typed). */
+function WorkflowTargetFix({ environment, repositoryFullName, defaultBranch, reason, onFixed }: { environment: EnvironmentListItem; repositoryFullName: string; defaultBranch: string; reason: "none" | "missing"; onFixed: () => void }) {
   const [file, setFile] = useState("deploy.yml");
+  const [files, setFiles] = useState<string[] | null>(null);
   const [state, setState] = useState<{ working: boolean; error: string | null }>({ working: false, error: null });
+  useEffect(() => {
+    let live = true;
+    Promise.resolve().then(() => desktopClient.listGithubWorkflows(repositoryFullName, defaultBranch)).then((r) => {
+      if (!live) return;
+      const names = r.ok ? r.data.files.map((f) => f.name).filter((name) => /\.ya?ml$/.test(name)) : [];
+      setFiles(names);
+      const pick = deployWorkflowGuess(names);
+      if (pick) setFile(pick);
+    }, () => { if (live) setFiles([]); });
+    return () => { live = false; };
+  }, [repositoryFullName, defaultBranch]);
   async function save() {
     setState({ working: true, error: null });
     const result = await desktopClient.saveWorkflowTarget({ environmentId: environment.id, repositoryFullName, workflowFile: file.trim() }).catch(() => null);
@@ -86,13 +100,26 @@ function WorkflowTargetFix({ environment, repositoryFullName, onFixed }: { envir
     onFixed();
   }
   return <div>
-    <p>{environment.name} doesn&apos;t know which GitHub Actions workflow deploys {repositoryFullName}. Name the file in .github/workflows; V19 runs it with the environment, commit and approval.</p>
+    <p>{reason === "missing"
+      ? <>The workflow {environment.name} runs isn&apos;t in {repositoryFullName} at this commit. Pick the GitHub Actions workflow that deploys it; V19 runs it with the environment, commit and approval.</>
+      : <>{environment.name} doesn&apos;t know which GitHub Actions workflow deploys {repositoryFullName}. Pick the file in .github/workflows; V19 runs it with the environment, commit and approval.</>}</p>
     <div className="mt-2 flex flex-wrap items-center gap-2">
-      <input aria-label="Deploy workflow file" value={file} onChange={(event) => setFile(event.target.value)} spellCheck={false} className={`${field} max-w-xs font-mono`} />
+      {files && files.length > 0
+        ? <select aria-label="Deploy workflow file" value={file} onChange={(event) => setFile(event.target.value)} className={`${field} max-w-xs font-mono`}>
+            {(files.includes(file) ? files : [file, ...files]).map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        : <input aria-label="Deploy workflow file" value={file} onChange={(event) => setFile(event.target.value)} spellCheck={false} className={`${field} max-w-xs font-mono`} />}
       <button type="button" className="btn-secondary btn-sm" disabled={state.working || !file.trim()} onClick={() => void save()}>{state.working ? "Saving…" : "Use this workflow"}</button>
     </div>
+    {files === null && <p className="mt-2 text-zinc-500">Reading the repository&apos;s workflows…</p>}
+    {files !== null && files.length === 0 && <p className="mt-2 text-zinc-500">V19 couldn&apos;t list workflows in this repository, so type the file name.</p>}
     {state.error && <p role="alert" className="mt-2 text-amber-300">{state.error}</p>}
   </div>;
+}
+
+/** The likeliest deploy workflow among the repository's files: one named for V19 or for deploying. */
+export function deployWorkflowGuess(names: readonly string[]): string | null {
+  return names.find((n) => /^v19[-_]?deploy/i.test(n)) ?? names.find((n) => /deploy/i.test(n)) ?? null;
 }
 
 function ProductionRuleFix({ environment, environments, repositoryId, defaultBranch, onFixed }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; repositoryId: string | null; defaultBranch: string; onFixed: () => void }) {
@@ -150,14 +177,16 @@ function BuildDigestFix({ environments }: { environments: EnvironmentListItem[] 
   </div>;
 }
 
-export function DeployFix({ kind, environment, environments, repositoryFullName, repositoryId, defaultBranch, onFixed }: {
+export function DeployFix({ kind, environment, environments, repositoryFullName, repositoryId, defaultBranch, missing = false, onFixed }: {
   kind: DeployFixKind; environment: EnvironmentListItem; environments: EnvironmentListItem[];
-  repositoryFullName: string; repositoryId: string | null; defaultBranch: string; onFixed: () => void;
+  repositoryFullName: string; repositoryId: string | null; defaultBranch: string;
+  /** True when the refusal was a workflow file the repository doesn't have (not "none chosen yet"). */
+  missing?: boolean; onFixed: () => void;
 }) {
   const from = promotionSourceFor(environments);
   return <div data-testid={`deploy-fix-${kind}`} className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-[12px] text-zinc-300" aria-label="How to fix this">
     <p className="mb-1 font-medium text-zinc-100">Fix it here</p>
-    {kind === "workflow_target" && <WorkflowTargetFix environment={environment} repositoryFullName={repositoryFullName} onFixed={onFixed} />}
+    {kind === "workflow_target" && <WorkflowTargetFix environment={environment} repositoryFullName={repositoryFullName} defaultBranch={defaultBranch} reason={missing ? "missing" : "none"} onFixed={onFixed} />}
     {kind === "production_rule" && <ProductionRuleFix environment={environment} environments={environments} repositoryId={repositoryId} defaultBranch={defaultBranch} onFixed={onFixed} />}
     {kind === "build_digest" && <BuildDigestFix environments={environments} />}
     {kind === "promotion" && <p>{environment.name} takes a commit only after it succeeded in {from?.name ?? "an earlier environment"}. Choose that deployment under <em>Promote from an earlier deployment</em> above, then check readiness again. Not there yet? Deploy this commit to {from?.name ?? "the earlier environment"} first.</p>}

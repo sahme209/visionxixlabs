@@ -11,6 +11,7 @@ import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 
 import { deployWorkflowFit, verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
 import { v19WorkflowInputs, workflowFitMessage } from "@/lib/releaseops/workflowDispatchFit";
+import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployWorkflowTemplate";
 import { workflowVariablesEnabled } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentExecution";
 import { NextResponse, type NextRequest } from "next/server";
@@ -163,6 +164,14 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (emergencyBypass) {
     const promotion = await checkLegacyEcsPromotionRequirement(prisma as unknown as DeploymentPolicyRepo, {organizationId,environmentId,owner:parsed.owner,repo:parsed.repo,sourceRefs:[sourceRef]});
     if (!promotion.ok) return NextResponse.json({ok:false,error:promotion.error}, {status:409});
+  }
+  if (!imageTarget && !workflowTarget) {
+    // Default target: V19's ECS deploy workflow must be in the repository at this commit (same check as Deploy).
+    const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
+    if (reference.ok) {
+      const present = await workflowFileAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: AWS_ECS_DEPLOY_WORKFLOW_FILENAME, installationToken: token.token });
+      if (present === "missing") return NextResponse.json({ ok: false, error: "ecs_workflow_missing", workflowFile: AWS_ECS_DEPLOY_WORKFLOW_FILENAME }, { status: 409 });
+    }
   }
 
   const decision = emergencyBypass
