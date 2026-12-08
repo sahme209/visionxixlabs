@@ -88,3 +88,30 @@ install the helper only asked for an Ollama setup.
   meanwhile. Once the device model is ready, questions stay on the device.
 - Tests: `lib/desktop/__tests__/v19HelperOrb.test.ts` (top-bar placement, no floating, dock, install constant),
   `lib/v19Helper/__tests__/helperServer.test.ts` (desktop answers on first open, desktop pages only).
+
+## Round 7 (December 8, 2026): answers the question, in its own words
+
+The desktop 0.1.43 re-test found the helper pasting docs text back instead of answering. When no model was
+reachable it showed the whole best-matching docs entry (up to 1,500 characters), often about something next to
+the question. Now:
+
+- **V19's own model is grounded in the docs.** `docsExcerpts` (`lib/v19Helper/docsAnswer.ts`) ranks whole docs
+  entries with the support assistant's own ranking, then keeps each entry's opening sentence plus the sentences
+  that carry the question's words (long sentences cut to their first clause; at most three excerpts, never
+  release notes from `/docs/whats-new`). The prompt gives them under "From the V19 docs" and tells the model to
+  answer directly in its own words and never paste them back. This applies to the server model (`V19_AI_URL`)
+  and to V19 AI on the device: the desktop first asks `POST /api/desktop/v19-helper` with `mode: "docs"` for the
+  excerpts (best-effort; without them it still answers).
+- **Without a model it still answers the question.** `composeDocsAnswer` uses, in order: a plain-words answer for
+  the common questions (`lib/v19Helper/helperIntents.ts`: who are you, what to set up first, getting something
+  approved and shipped, rolling back, inviting a teammate, the audit log, platforms, connecting GitHub,
+  environments, what the Agent is, what needs my attention), each written for the surface the person is on,
+  checked against its linked docs page and offering to open that page; for "What can I do here?" what the page is
+  for (desktop and cockpit pages now carry a purpose sentence); otherwise the best docs entry cut to those
+  sentences (at most 480 characters). When the docs don't cover the question it says so plainly instead of
+  answering something else. It is still labelled "From the docs", and only the docs it used are listed.
+- A pasted secret gets the support assistant's fixed answer and never reaches any model.
+
+Keep each plain-words answer true to its `href` page; change it when the screen or the page changes. Tests:
+`lib/v19Helper/__tests__/docsAnswer.test.ts` asks the real questions from the re-test, every starter question on
+every desktop page, and holds the answers short, on topic and never a pasted docs entry.
