@@ -519,5 +519,5 @@ Production DNS still changes only with Samir's explicit yes.
 - Kernel `lib/hosting/hostingRequestLog.ts`, store `lib/hosting/hostingRequestLogStore.ts`, route
   `GET /api/control/hosting/apps/<id>/requests?range=&status=&environment=&find=&before=` (workspace members), UI
   `components/cockpit/hosting/RequestLogView.tsx`. Servers must update to agent 0.9.0 to send request lines; older
-  agents keep working and the tab says no lines were logged. Migration `20261208090000_hosting_request_logs` must be
+  agents keep working and the tab says no lines were logged. Migration `20261208093000_hosting_request_logs` must be
   applied to production with the deploy.
