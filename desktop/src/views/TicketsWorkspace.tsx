@@ -48,6 +48,12 @@ export function TicketsWorkspace({ onOpenChangeRequests, requestedSection, ...pr
     return subscribeNavigationIntent(apply);
   }, []);
   const showTickets = useCallback(() => setSection("tickets"), []);
+  // Recovery → "Open this incident": show the ticket list with that incident selected.
+  const [requestedIncident, setRequestedIncident] = useState<{ id: string; nonce: number }>();
+  const openIncident = useCallback((id: string) => {
+    setRequestedIncident(current => ({ id, nonce: (current?.nonce ?? 0) + 1 }));
+    setSection("tickets");
+  }, []);
   // The tab row moves into the newly shown panel, so keep keyboard focus on the chosen tab.
   const refocus = useRef(false);
   const choose = useCallback((next: TicketsSection) => {
@@ -66,9 +72,9 @@ export function TicketsWorkspace({ onOpenChangeRequests, requestedSection, ...pr
     <OnCallView active={active} revision={props.revision} subTabs={tabs} />
   </PageTabPanel>;
   if (section === "recovery") return <PageTabPanel tabsPrefix={PREFIX} id="recovery" current={section} className="flex min-h-0 flex-1 flex-col">
-    <RecoveryView active={active} revision={props.revision} subTabs={tabs} onShowTickets={showTickets} />
+    <RecoveryView active={active} revision={props.revision} subTabs={tabs} onShowTickets={showTickets} onOpenIncident={openIncident} />
   </PageTabPanel>;
   return <PageTabPanel tabsPrefix={PREFIX} id="tickets" current={section} className="flex min-h-0 flex-1 flex-col">
-    <TicketsDirectoryView {...props} onShowTickets={showTickets} active={active} subTabs={tabs} />
+    <TicketsDirectoryView {...props} onShowTickets={showTickets} active={active} subTabs={tabs} requestedIncident={requestedIncident} />
   </PageTabPanel>;
 }

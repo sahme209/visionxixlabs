@@ -9,7 +9,11 @@ import { Recovery } from "../components/Recovery";
 import { Notice } from "../components/Notice";
 import "./TicketsDirectoryView.css";
 
-export function RecoveryView({ active, revision, subTabs, onShowTickets }: { active: boolean; revision?: unknown; subTabs?: ReactNode; onShowTickets?: () => void }) {
+export function RecoveryView({ active, revision, subTabs, onShowTickets, onOpenIncident }: {
+  active: boolean; revision?: unknown; subTabs?: ReactNode; onShowTickets?: () => void;
+  /** Opens one incident in the ticket list. */
+  onOpenIncident?: (id: string) => void;
+}) {
   const [data, setData] = useState<RecoveryData | null>();
   const load = useCallback(async () => {
     setData(undefined);
@@ -26,7 +30,7 @@ export function RecoveryView({ active, revision, subTabs, onShowTickets }: { act
     {data === undefined && <p className="mt-4 text-xs text-zinc-400">Loading incidents…</p>}
     {data === null && <Notice tone="danger" onRetry={() => void load()}>Couldn't read deployment incidents.</Notice>}
     {data && <div className="mt-2 overflow-y-auto pb-6">
-      <Recovery data={data} />
+      <Recovery data={data} onOpenIncident={onOpenIncident} onShowAll={onShowTickets} />
       {data.incidents.length === 0 && <p className="text-xs text-zinc-400">Incidents appear here when someone reports one from Tickets.</p>}
     </div>}
   </section>;
