@@ -6,6 +6,8 @@ vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: db.au
 vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: db.level }));
 const hooks = vi.hoisted(() => ({ dispatch: vi.fn() }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: hooks.dispatch }));
+const guard = vi.hoisted(() => ({ report: vi.fn(async () => null as unknown) }));
+vi.mock("@/lib/guard/guardServer", () => ({ guardReport: guard.report }));
 import { createGatewayRequest, decideGatewayRequest, getGatewayRequest, recordGatewayOutcome } from "../gatewayService";
 
 const caller = { organizationId: "org", apiKeyId: "key" };
@@ -175,6 +177,39 @@ describe("agent gateway webhooks", () => {
     db.findFirst.mockResolvedValueOnce(row({ status: "approved", environmentId: "prod-phi", actionKind: "flag_change", expiresAt: new Date(t + 3_600_000) }));
     db.envFind.mockResolvedValueOnce({ name: "prod-phi", changeWindowRuleJson: { weekdays: ["Mon"], utcWindows: [], freezes: [{ startUtc: new Date(t - 60_000).toISOString(), endUtc: new Date(t + 3_600_000).toISOString(), reason: "Incident" }] } });
     expect(await getGatewayRequest(caller, "r1")).toMatchObject({ mayProceed: false, reason: "deployment_freeze_active" });
+  });
+
+  it("production guard round 3: an approved deploy into a guarded production environment waits while it is unhealthy", async () => {
+    const t = Date.now();
+    const approved = (note: string | null = null) => row({ status: "approved", environmentId: "env-prod", decisionNote: note, expiresAt: new Date(t + 3_600_000) });
+    const guarded = { id: "env-prod", organizationId: "org", slug: "prod", name: "Production", tier: "prod", tags: ["guard:strict"], changeWindowRuleJson: null };
+    const rule = (r: string, status: string) => ({ rule: r, status, why: `${r} ${status}`, fix: null });
+    const fire = { verdict: "blocked", rules: [rule("watched", "met"), rule("proven_below", "not_applicable"), rule("no_fire", "broken"), rule("someone_on_call", "met")] };
+
+    db.findFirst.mockResolvedValueOnce(approved()); db.envFind.mockResolvedValue(guarded); guard.report.mockResolvedValueOnce(fire);
+    expect(await getGatewayRequest(caller, "r1")).toMatchObject({ mayProceed: false, reason: "production_guard_holds", guard: { message: expect.stringMatching(/waits until production is healthy/) } });
+    expect(guard.report).toHaveBeenCalledWith(expect.objectContaining({ id: "env-prod", tags: ["guard:strict"] }), null, expect.any(Date));
+
+    // The approver's note saying what it fixes lets a fix out (fix forward).
+    db.findFirst.mockResolvedValueOnce(approved("Fixes the checkout 500s from release 41")); guard.report.mockResolvedValueOnce(fire);
+    expect(await getGatewayRequest(caller, "r1")).toMatchObject({ mayProceed: true, guardFixForward: true });
+
+    // Watch or on-call missing: refused, not held.
+    db.findFirst.mockResolvedValueOnce(approved("Fixes the checkout 500s from release 41")); guard.report.mockResolvedValueOnce({ verdict: "blocked", rules: [rule("watched", "broken"), rule("no_fire", "met")] });
+    expect(await getGatewayRequest(caller, "r1")).toMatchObject({ mayProceed: false, reason: "production_guard_refuses" });
+
+    // V19 can't build the report: unknown holds.
+    db.findFirst.mockResolvedValueOnce(approved()); guard.report.mockRejectedValueOnce(new Error("db"));
+    expect(await getGatewayRequest(caller, "r1")).toMatchObject({ mayProceed: false, reason: "production_guard_holds" });
+
+    // Healthy: goes ahead. Not guarded: the guard is never read.
+    db.findFirst.mockResolvedValueOnce(approved()); guard.report.mockResolvedValueOnce({ verdict: "clear", rules: [rule("watched", "met"), rule("no_fire", "met"), rule("someone_on_call", "met")] });
+    expect(await getGatewayRequest(caller, "r1")).toMatchObject({ mayProceed: true });
+    guard.report.mockClear();
+    db.findFirst.mockResolvedValueOnce(approved()); db.envFind.mockResolvedValue({ ...guarded, tags: [] });
+    expect(await getGatewayRequest(caller, "r1")).toMatchObject({ mayProceed: true });
+    expect(guard.report).not.toHaveBeenCalled();
+    db.envFind.mockResolvedValue(null);
   });
 });
 

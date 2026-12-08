@@ -116,4 +116,17 @@ describe("withDefaultSlo", () => {
     expect(withDefaultSlo(["guard:strict"])).toEqual({ tags: ["guard:strict", GUARD_DEFAULT_SLO_TAG], added: true });
     expect(withDefaultSlo(["slo:99.5", "guard:strict"])).toEqual({ tags: ["slo:99.5", "guard:strict"], added: false });
   });
+
+  it("round 3: the guard for agents and other tools holds a fire, refuses missing setup and takes the approver's note as the fix", async () => {
+    const { gatewayGuardStep } = await import("../guardKernel");
+    const rule = (r: string, status: string) => ({ rule: r, status, why: `${r} is ${status}.`, fix: null }) as never;
+    const report = (...rules: never[]) => ({ verdict: "blocked" as const, rules });
+    const fire = report(rule("watched", "met"), rule("proven_below", "not_applicable"), rule("no_fire", "broken"), rule("someone_on_call", "met"));
+    expect(gatewayGuardStep(fire, null)).toMatchObject({ proceed: false, reason: "production_guard_holds", message: expect.stringMatching(/approval note/) });
+    expect(gatewayGuardStep(fire, "x".repeat(FIX_REASON_MIN_LENGTH))).toEqual({ proceed: true, fixForward: true });
+    expect(gatewayGuardStep(report(rule("watched", "broken"), rule("no_fire", "broken")), "x".repeat(40))).toMatchObject({ proceed: false, reason: "production_guard_refuses" });
+    expect(gatewayGuardStep(report(rule("someone_on_call", "unknown")), null)).toMatchObject({ proceed: false, reason: "production_guard_holds" });
+    expect(gatewayGuardStep(null, "x".repeat(40))).toMatchObject({ proceed: false, reason: "production_guard_holds" });
+    expect(gatewayGuardStep({ verdict: "clear", rules: [rule("watched", "met"), rule("proven_below", "not_applicable")] }, null)).toEqual({ proceed: true, fixForward: false });
+  });
 });

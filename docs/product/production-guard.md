@@ -79,10 +79,25 @@ it lowers the chance a bad release reaches customers.
   never changed. The cockpit panel says the target and where it is counted from.
 - No migration.
 
+## Round 3: every way into production
+
+- V19 Hosting deploys (Deploy button, Git auto-deploy, deploy hooks) already run through `runGovernedDeploy`, so the
+  guard held them from round 1; round 3 lets a person fix forward from the cockpit: `guardFixReason` passes through
+  `governedAppDeploy` and `/api/control/hosting/apps/<id>/deploy`, and the Deploy dialog stays open on a guard
+  refusal with the guard's sentence and, for `guard_fix_reason_required`, a "What this deploy fixes" box. Hosting
+  previews, folder uploads and release addresses run on the preview server and never touch production.
+- Agent gateway (`getGatewayRequest`, which AI agents and all four external gates poll): an approved deploy-like
+  request naming a guarded production environment runs `gatewayGuardStep` (pure, `guardKernel.ts`) each time it is
+  read. Fire or unknown → `mayProceed: false`, reason `production_guard_holds` (external gates keep waiting, like a
+  freeze); Watch or on-call missing → `production_guard_refuses` (reported as failed). The fix-forward reason is the
+  approver's decision note (20+ characters). The soak rule is not checked here: V19 doesn't see the commit or where
+  it ran. Requests that name no workspace environment are not guarded.
+- External gates write `lastError: production_guard_holds` while held and audit `guard.external_held` once when a
+  hold starts.
+- No migration.
+
 ## Next rounds
 
-- Guard on V19 Hosting deploys and external gates (Azure DevOps, GitLab, Harness, Octopus) — round 1 covers V19's
-  governed deploys.
 - Slow-burn and fast-burn pages through V19 On-call, with the alert-noise report (alerts nobody acted on).
 - Guard line in desktop Deployments environment header and Needs you when a guarded environment is on fire.
 - Guard rules in the release evidence pack.

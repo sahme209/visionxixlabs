@@ -1,5 +1,5 @@
 /**
- * POST /api/control/hosting/apps/<appId>/deploy   { environmentId, ref, refKind?: "branch"|"tag", promotedFromExecutionId?, changeTicket?, stabilityReason? }
+ * POST /api/control/hosting/apps/<appId>/deploy   { environmentId, ref, refKind?: "branch"|"tag", promotedFromExecutionId?, changeTicket?, stabilityReason?, guardFixReason? }
  * Header: Idempotency-Key. Deploys (or promotes) the app into one environment as the signed-in person, through
  * the same governed deploy as the desktop app: approvals, freezes, change tickets, branch policies and audit all
  * apply. The emergency bypass is not available here.
@@ -23,6 +23,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   return governedAppDeploy({
     organizationId: String(c.organizationId), userId: String(c.userId), appId, url: request.url, signal: request.signal,
     idempotencyKey: request.headers.get("idempotency-key") ?? "",
-    input: { environmentId: str("environmentId") ?? "", ref: str("ref")?.trim() || "main", refKind: body?.refKind === "tag" ? "tag" : "branch", promotedFromExecutionId: str("promotedFromExecutionId"), changeTicket: str("changeTicket"), stabilityReason: str("stabilityReason") },
+    input: { environmentId: str("environmentId") ?? "", ref: str("ref")?.trim() || "main", refKind: body?.refKind === "tag" ? "tag" : "branch", promotedFromExecutionId: str("promotedFromExecutionId"), changeTicket: str("changeTicket"), stabilityReason: str("stabilityReason"), guardFixReason: str("guardFixReason") },
   });
 }

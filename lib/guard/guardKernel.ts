@@ -187,3 +187,31 @@ export function guardGateDecision(report: GuardReport | null, fixReason: string)
   if (!report) return { ok: false, error: "guard_unavailable", message: "The production guard couldn't check this environment. Try again in a minute.", rules: [] };
   return guardDecision(report, fixReason);
 }
+
+// ---------- agents and other CI/CD tools (Agent gateway) ----------
+
+/**
+ * Why an approved Agent gateway request may not go ahead on a guarded production environment. "holds" waits (the
+ * fire goes out, or V19 can read the facts again); "refuses" needs someone to set something up (Watch, on-call),
+ * so a waiting deployment in another tool is told no at once instead of waiting until its token runs out.
+ */
+export type GatewayGuardReason = "production_guard_holds" | "production_guard_refuses";
+export type GatewayGuardStep =
+  | { proceed: true; fixForward: boolean }
+  | { proceed: false; reason: GatewayGuardReason; message: string; rules: Array<{ rule: GuardRule; why: string; fix: string | null }> };
+
+/**
+ * The guard for a deploy that runs outside V19 (an AI agent, Azure DevOps, GitLab, Harness, Octopus). V19 does not
+ * see the commit or where it ran, so "proven below production" is not checked here; the other three rules are.
+ * A fix forward is the approver's own note: at least FIX_REASON_MIN_LENGTH characters saying what it fixes.
+ */
+export function gatewayGuardStep(report: GuardReport | null, decisionNote: string | null | undefined): GatewayGuardStep {
+  const d = guardGateDecision(report, decisionNote ?? "");
+  if (d.ok) return { proceed: true, fixForward: d.fixForward };
+  if (d.error === "guard_unavailable") return { proceed: false, reason: "production_guard_holds", message: `${d.message} The deploy waits until V19 can check.`, rules: d.rules };
+  if (d.error === "guard_fix_reason_required") {
+    const why = d.rules[0]?.why ?? "Production is unhealthy.";
+    return { proceed: false, reason: "production_guard_holds", message: `${why} The deploy waits until production is healthy again. A fix can go out now when the person approving it says what it fixes in the approval note (at least ${FIX_REASON_MIN_LENGTH} characters).`, rules: d.rules };
+  }
+  return { proceed: false, reason: "production_guard_refuses", message: d.message, rules: d.rules };
+}
