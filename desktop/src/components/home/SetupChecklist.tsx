@@ -13,16 +13,18 @@ export type SetupState = Record<SetupStepId, boolean | null> & { notes?: Partial
 
 const STEPS: { id: SetupStepId; title: string; detail: string; action: string; destination: SetupDestination }[] = [
   { id: "github", title: "Connect GitHub", detail: "Choose the repositories V19 can read and deploy from. GitLab and V19 Code work too.", action: "Connect GitHub", destination: "integrations" },
-  { id: "environments", title: "Create environments", detail: "Staging and production to start; production gets a rule that a second person approves each deploy.", action: "Create environments", destination: "environments" },
-  { id: "deploy", title: "Deploy once", detail: "Deploy a branch to development. V19 checks readiness first and keeps a receipt.", action: "Open Deploy", destination: "deployments" },
+  { id: "environments", title: "Create environments", detail: "Staging and Production. Production deploys need a second person's approval, and only take a commit that passed Staging (merged pull request, passing tests).", action: "Create environments", destination: "environments" },
+  { id: "deploy", title: "Deploy once", detail: "Deploy your main branch to Staging. V19 checks readiness first, helps with anything missing, and keeps a receipt.", action: "Open Deploy", destination: "deployments" },
   { id: "approver", title: "Add an approver", detail: "Production approvals must come from an owner or admin other than the person deploying.", action: "Invite a teammate", destination: "permissions" },
 ];
 
 const hiddenKey = (workspace: string) => `v19.home.setup-hidden.${workspace}`;
 
 /**
- * Creates Staging and Production and gives Production a one-approver rule (a new environment has
- * none). Stops at the first refusal and says which part did not happen; nothing is retried.
+ * Creates Staging and Production, gives Production a one-approver rule (a new environment has
+ * none) and, once a repository is registered, the recommended Production deploy rule (default
+ * branch, merged pull request, passing tests, promoted from Staging). Stops at the first refusal and
+ * says which part did not happen; nothing is retried.
  */
 export async function createStarterEnvironments(): Promise<{ ok: true } | { ok: false; message: string }> {
   for (const env of STARTER_ENVIRONMENTS) {
@@ -33,6 +35,9 @@ export async function createStarterEnvironments(): Promise<{ ok: true } | { ok: 
       if (!rule?.ok) return { ok: false, message: "Production was created, but its approval rule could not be set. Set it in Environments before deploying." };
     }
   }
+  // With no repository yet this adds nothing; Deploy offers the same rule once one is registered.
+  const deployRule = await desktopClient.applyRecommendedProductionRules().catch(() => null);
+  if (!deployRule?.ok) return { ok: false, message: "Staging and Production were created, but Production's deploy rule could not be added. Deploy offers it again when you deploy to Production." };
   return { ok: true };
 }
 

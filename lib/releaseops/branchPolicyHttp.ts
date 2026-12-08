@@ -17,6 +17,7 @@ import {
   normalizeRequiredCheckNames,
   type BranchEnvironmentPolicyRepo,
 } from "@/lib/releaseops/branchEnvironmentPolicyResponder";
+import { promotionSourceFor, recommendedProductionRules } from "@/lib/onboarding/recommendedProductionRule";
 
 export interface BranchPolicyCaller { organizationId: string; userId: string; isAdmin: boolean }
 export interface BranchPolicyHttpOut { status: number; body: unknown }
@@ -108,4 +109,48 @@ export async function auditBranchPolicyRemoved(ctx: BranchPolicyCaller, id: stri
       subjectId: id, summary: `Removed branch policy "${branchPattern}" from ${source}`, actorUserId: ctx.userId,
     });
   } catch { /* best-effort, matches policy creation */ }
+}
+
+/**
+ * Adds the recommended Production rule (lib/onboarding/recommendedProductionRule.ts) for every
+ * GitHub repository and production environment that has no rule yet: the default branch only, a
+ * merged pull request, passing tests, promoted from Staging. Each rule goes through createBranchPolicy,
+ * so the production check and the audit entry are the same as a rule added by hand. Never changes or
+ * removes an existing rule. `only` narrows it to one repository or environment (the one-click fix on
+ * a refused Production deploy).
+ */
+export async function applyRecommendedProductionRules(
+  ctx: BranchPolicyCaller,
+  source: BranchPolicySource,
+  only?: { repositoryId?: string; environmentId?: string },
+): Promise<BranchPolicyHttpOut> {
+  if (!ctx.isAdmin) return fail("workspace_admin_required", 403);
+  let repositories: Array<{ id: string; defaultBranch: string }>;
+  let environments: Array<{ id: string; name: string; tier: string; slug: string }>;
+  let existing: Array<{ repositoryId: string; environmentId: string }>;
+  try {
+    [repositories, environments, existing] = await Promise.all([
+      prisma.repository.findMany({ where: { organizationId: ctx.organizationId, provider: "github" }, select: { id: true, defaultBranch: true }, take: 200 }),
+      prisma.environment.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true, tier: true, slug: true }, take: 200 }),
+      prisma.branchEnvironmentPolicy.findMany({ where: { organizationId: ctx.organizationId }, select: { repositoryId: true, environmentId: true }, take: 2000 }),
+    ]);
+  } catch {
+    return fail("branch_policies_unavailable", 503);
+  }
+  const environmentsOut = environments.map((e) => ({ ...e, tier: String(e.tier) }));
+  const from = promotionSourceFor(environmentsOut);
+  const rules = recommendedProductionRules({ repositories, environments: environmentsOut, existing, only });
+  const created: string[] = [];
+  for (const rule of rules) {
+    const r = await createBranchPolicy(ctx, rule, source);
+    const body = r.body as { ok?: boolean; error?: string; data?: { id?: string } };
+    if (!body?.ok) return { status: r.status, body: { ok: false, error: body?.error ?? "branch_policy_create_failed", data: { created: created.length } } };
+    if (body.data?.id) created.push(body.data.id);
+  }
+  return { status: 200, body: { ok: true, data: {
+    created: created.length,
+    promotesFrom: from ? from.name : null,
+    // Why nothing was added, so the caller can say what to do next.
+    reason: created.length > 0 ? null : !from ? "no_staging" : repositories.length === 0 ? "no_repository" : environmentsOut.some((e) => e.tier === "prod") ? "already_has_rule" : "no_production",
+  } } };
 }

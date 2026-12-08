@@ -40,4 +40,11 @@ describe("serializeDeploymentExecution", () => {
       updatedAt: "2026-10-07T20:01:00.000Z",
     });
   });
+
+  it("carries the build digest of a listed workflow deploy, so promotion can tell which deploys have one", () => {
+    const base = { id: "e", organizationId: "o", idempotencyKey: null, environmentId: "env_stage", repositoryFullName: "acme/web", sourceRef: "main", sourceKind: "branch", sourceCommitSha: "abc", branchPolicyId: null, promotedFromExecutionId: null, pullRequestUrl: null, workflowRunId: null, workflowUrl: null, source: "desktop", triggeredByUserId: "u", status: "completed", conclusion: "success", rollbackStatus: "not_started", lastObservedAt: null, completedAt: null, createdAt: new Date(0), updatedAt: new Date(0) } satisfies DeploymentExecutionRow;
+    expect(serializeDeploymentExecution({ ...base, deployMode: "workflow", artifactDigest: "sha256:aa" }).evidence).toMatchObject({ requestedOperation: "workflow_deploy", requestedArtifactDigest: "sha256:aa" });
+    expect(serializeDeploymentExecution({ ...base, deployMode: "workflow", artifactDigest: null }).evidence.requestedArtifactDigest).toBeUndefined();
+    expect(serializeDeploymentExecution({ ...base, deployMode: "restart", artifactDigest: "sha256:aa" }).evidence.requestedArtifactDigest).toBeUndefined();
+  });
 });

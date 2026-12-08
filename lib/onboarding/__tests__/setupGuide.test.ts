@@ -56,4 +56,14 @@ describe("starter environments", () => {
     expect(environmentCreateError("forbidden_role")).toMatch(/owner or admin/);
     expect(environmentCreateError(undefined)).toMatch(/Nothing was changed/);
   });
+
+  it("tells a company owner who is still alone to invite a second approver", () => {
+    const facts = { sourceConnections: 1, environments: 2, deployments: 1, approvers: 1, soloOwner: true, company: true };
+    const details = { source: null, environments: [], lastDeploy: null, members: 1, approvers: 1 };
+    const team = buildSetupGuide(facts, details).steps.find((s) => s.id === "team")!;
+    expect(team.done).toBe(false);
+    expect(team.summary).toMatch(/^Only you so far\..*Invite one/);
+    expect(buildSetupGuide(facts, { ...details, pendingApprovers: 1 }).steps.find((s) => s.id === "team")!.summary).toMatch(/waiting to be accepted/);
+  });
 });
+

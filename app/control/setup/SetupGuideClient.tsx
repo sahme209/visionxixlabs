@@ -131,6 +131,14 @@ function EnvironmentsStep({ existing, canManage }: { existing: string[]; canMana
         }
       }
     }
+    // The recommended Production deploy rule (default branch, merged PR, passing tests, promoted from
+    // Staging) for each registered repository; adds nothing until a repository is registered.
+    const deployRule = await fetch("/api/control/branch-policies/recommended", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => null);
+    if (!deployRule?.ok) {
+      setState({ working: false, error: "Staging and Production were created, but Production's deploy rule could not be added. The desktop app offers it again when you deploy to Production." });
+      router.refresh();
+      return;
+    }
     setState({ working: false, error: null });
     router.refresh();
   }
@@ -146,7 +154,7 @@ function EnvironmentsStep({ existing, canManage }: { existing: string[]; canMana
         <Link href="/control/import" className={missing.length ? textLink : secondary}>Import from Harness or Octopus</Link>
         {existing.length > 0 && <Link href="/control/governance" className={textLink}>Set approval rules</Link>}
       </div>
-      {missing.length > 0 && <p className="mt-2 text-xs text-zinc-500">Production is created with an approval rule: each deploy waits for one owner or admin other than the person deploying. You can raise it later in Governance.</p>}
+      {missing.length > 0 && <p className="mt-2 text-xs text-zinc-500">Production is created with an approval rule: each deploy waits for one owner or admin other than the person deploying. Its deploy rule takes only your main branch from a merged pull request with passing tests, after the same commit succeeded in Staging. You can change both later.</p>}
       {state.error && <p role="alert" className="mt-2 text-xs text-zinc-200">{state.error}</p>}
     </div>
   );
