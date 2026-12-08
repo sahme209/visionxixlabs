@@ -16,7 +16,8 @@ vi.mock("../../../desktop/src/lib/desktopClient", async (orig) => {
     saveWorkflowTarget: m.saveTarget, createApiKey: m.createKey, createEnvironment: m.createEnv, setEnvironmentApprovals: m.approvals,
   }) };
 });
-import { DeployFix, RegisterRepositoryInline, deployFixFor } from "../../../desktop/src/components/deploy/DeployFixes";
+import { decideSelfServiceMint } from "../../security/selfServiceApiKeyPolicy";
+import { DeployFix, REPORTING_KEY_DAYS, RegisterRepositoryInline, deployFixFor } from "../../../desktop/src/components/deploy/DeployFixes";
 import { createStarterEnvironments } from "../../../desktop/src/components/home/SetupChecklist";
 import { humanError } from "../../../desktop/src/lib/errorMessages";
 
@@ -79,7 +80,9 @@ describe("DeployFix", () => {
     expect(screen.getByText(/\\"checkKey\\":\\"web-image\\"/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Create a reporting key" }));
     await screen.findByText("v19_live_example");
-    expect(m.createKey).toHaveBeenCalledWith(expect.objectContaining({ scopes: ["checks:report"] }));
+    expect(m.createKey).toHaveBeenCalledWith(expect.objectContaining({ scopes: ["checks:report"], expiresInDays: REPORTING_KEY_DAYS }));
+    // The request must pass the server's own self-service policy, not just the mock.
+    expect(decideSelfServiceMint({ ...m.createKey.mock.calls[0][0], activeKeys: 0 }, new Date()).ok).toBe(true);
   });
 });
 

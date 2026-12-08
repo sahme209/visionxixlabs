@@ -113,13 +113,16 @@ function ProductionRuleFix({ environment, environments, repositoryId, defaultBra
   </div>;
 }
 
+/** Self-service keys last at most 90 days (lib/security/selfServiceApiKeyPolicy.ts MAX_EXPIRY_DAYS). */
+export const REPORTING_KEY_DAYS = 90;
+
 /** The build-once digest: what to add, a key that can only report results, and the CI step. */
 function BuildDigestFix({ environments }: { environments: EnvironmentListItem[] }) {
   const [key, setKey] = useState<{ working: boolean; plaintext: string | null; error: string | null }>({ working: false, plaintext: null, error: null });
   const from = promotionSourceFor(environments);
   async function createKey() {
     setKey({ working: true, plaintext: null, error: null });
-    const result = await desktopClient.createApiKey({ name: "CI build reporting", scopes: ["checks:report"], expiresInDays: 365, env: "live" }).catch(() => null);
+    const result = await desktopClient.createApiKey({ name: "CI build reporting", scopes: ["checks:report"], expiresInDays: REPORTING_KEY_DAYS, env: "live" }).catch(() => null);
     setKey(result?.ok ? { working: false, plaintext: result.data.apiKey.plaintext, error: null } : { working: false, plaintext: null, error: humanError(result?.error ?? "unavailable", "The key couldn't be created. Owners and admins can create one in Settings → API keys.") });
   }
   const snippet = [
@@ -135,7 +138,7 @@ function BuildDigestFix({ environments }: { environments: EnvironmentListItem[] 
       <li>Add the build-once check: web cockpit → Checks → Start from the library → <em>Same image in every environment</em>. It reports under the key <code className="font-mono">web-image</code>. <button type="button" className="ml-1 underline" onClick={() => void open(`${cockpitOrigin()}/control/checks`).catch(() => undefined)}>Open Checks ↗</button></li>
       <li>Give CI a key that can only report check results.{" "}
         {key.plaintext
-          ? <span className="block mt-1">Save it now as the GitHub secret <code className="font-mono">V19_API_KEY</code>; it isn&apos;t shown again: <code className="select-all break-all font-mono text-zinc-200">{key.plaintext}</code></span>
+          ? <span className="block mt-1">Save it now as the GitHub secret <code className="font-mono">V19_API_KEY</code>; it isn&apos;t shown again and expires in {REPORTING_KEY_DAYS} days: <code className="select-all break-all font-mono text-zinc-200">{key.plaintext}</code></span>
           : <button type="button" className="btn-secondary btn-sm ml-1" disabled={key.working} onClick={() => void createKey()}>{key.working ? "Creating…" : "Create a reporting key"}</button>}
         {key.error && <span role="alert" className="block text-amber-300">{key.error}</span>}
       </li>
