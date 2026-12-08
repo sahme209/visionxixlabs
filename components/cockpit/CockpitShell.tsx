@@ -13,6 +13,7 @@ import { signOut } from "next-auth/react";
 import { Bell, ChevronDown, CircleHelp, LogOut, Menu, Search, X } from "lucide-react";
 import { COCKPIT_NAV_GROUPS as groups, COCKPIT_NAV_ITEMS, COCKPIT_TABS, cockpitPathActive } from "./cockpitNavigation";
 import { CockpitCommandMenu } from "./CockpitCommandMenu";
+import { CockpitSideOffer } from "./CockpitSideOffer";
 import { cockpitPageLabel } from "@/lib/cockpit/pageTitle";
 import { useTabIndicator } from "./useTabIndicator";
 import { useLiveReviewQueue } from "./useLiveReviewQueue";
@@ -171,6 +172,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
         <nav aria-label="V19 cockpit" className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
           {groups.map(group => <div key={group.label}><p className="mb-2 px-3 text-[11px] font-medium uppercase tracking-[0.12em] text-zinc-400">{group.label}</p>{group.items.map(({href,label,icon:Icon}) => <Link key={href} href={href} onClick={() => setMenuOpen(false)} aria-current={active(href) ? "page" : undefined} className={`flex min-h-[34px] items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-[13px] transition ${active(href) ? "bg-white/8 text-white" : "text-zinc-400 hover:bg-white/4 hover:text-zinc-100"}`}><Icon aria-hidden size={15} strokeWidth={1.6} />{label}</Link>)}</div>)}
         </nav>
+        <CockpitSideOffer open={menuOpen} onNavigate={() => setMenuOpen(false)} />
       </div>
     </div>
     <main id="cockpit-content" className="cockpit-content w-full min-w-0 px-4 py-4 sm:px-8 [&_h1]:text-lg [&_h1]:font-medium [&_h1]:tracking-[-0.035em] [&_h1]:leading-tight [&_h2]:tracking-tight"><div key={pathname} className="cockpit-page-in">{children}</div></main>

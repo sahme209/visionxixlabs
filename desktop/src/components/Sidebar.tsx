@@ -1,7 +1,10 @@
 import { BookOpen, Building2, Command, CreditCard, ExternalLink, KeyRound, Layers, Link2, ScrollText, Server, ShieldCheck, Users, X } from "lucide-react";
 import { workspaceLabel } from "../lib/workspaceLabel";
-import { useEffect, useRef, type ComponentType, type KeyboardEvent, type SVGProps } from "react";
-import type { VerifiedDesktopIdentity } from "../lib/desktopClient";
+import { useCallback, useEffect, useRef, type ComponentType, type KeyboardEvent, type SVGProps } from "react";
+import { desktopClient, type VerifiedDesktopIdentity } from "../lib/desktopClient";
+import { SideOfferCard } from "../../../components/billing/SideOfferCard";
+import type { SideOffer } from "../../../lib/billing/sideOfferCard";
+import { useSideOffer } from "../../../lib/billing/useSideOffer";
 import type { CustomerView } from "../App";
 import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
 import { DESKTOP_VERSION } from "../lib/desktopMetadata";
@@ -40,6 +43,17 @@ export const MENU_COCKPIT: readonly { path: string; label: string; detail: strin
 
 /** Every page in the tab row; the menu must not list any of them (a test checks). */
 export const TAB_ROW_LABELS: readonly string[] = ["Home", ...CUSTOMER_NAVIGATION.flatMap(group => group.items.map(item => item.label)).filter(label => label !== "Documentation")];
+
+/** The side menu's one card (lib/billing/sideOffer.ts). Actions open the cockpit page in the browser. */
+function DesktopSideOffer({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
+  const load = useCallback(async (): Promise<SideOffer[] | null> => {
+    const result = await desktopClient.sideOffers();
+    return result.ok ? result.data.offers : null;
+  }, []);
+  const { offer, dismiss } = useSideOffer(open, load);
+  if (!offer) return null;
+  return <SideOfferCard offer={offer} onDismiss={dismiss} onOpen={(href) => { onNavigate(); void openCockpitPage(href).catch(() => undefined); }} />;
+}
 
 export function Sidebar({ onOpenWelcome, open = false, onClose, identity, onOpenSettings, onOpenDocs, onOpenCommands }: {
   activeView?: CustomerView; onNavigate?: (view: CustomerView) => void; onOpenWelcome?: () => void; homeVisible?: boolean;
@@ -113,6 +127,7 @@ export function Sidebar({ onOpenWelcome, open = false, onClose, identity, onOpen
             </button>}
           </nav>
         </div>
+        <DesktopSideOffer open={open} onNavigate={close} />
         <p className="studio-drawer-version">V19 {DESKTOP_VERSION}</p>
       </aside>
     </div>
