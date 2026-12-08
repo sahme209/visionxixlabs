@@ -29,6 +29,7 @@ import { AGENT_WORKFORCE_REGISTRY } from "@/lib/workforce/agentWorkforceRegistry
 import { runEngineerAgi, persistEngineerAgiResult } from "@/lib/workforce/engineerAgi";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
 import { withEngineRun } from "@/lib/engine/engineRun.server";
+import { shuffleInPlace } from "@/lib/cron/fairOrder";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -58,6 +59,9 @@ async function scheduledGET(req: NextRequest) {
       _count: { _all: true },
     });
     activeOrgRows = grouped as unknown as typeof activeOrgRows;
+    // Random order each run: the deadline then leaves out different
+    // workspaces each time instead of always the same tail.
+    shuffleInPlace(activeOrgRows);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/relation .* does not exist|table .* does not exist/i.test(msg)) {
@@ -128,6 +132,8 @@ async function scheduledGET(req: NextRequest) {
     ok: true,
     workspaces: activeOrgRows.length,
     perWorkspaceBudget: PER_WORKSPACE_BUDGET,
+    // Workspaces the deadline left for the next run.
+    deferredWorkspaces: activeOrgRows.length - Object.keys(perWorkspace).length,
     totalRan,
     durationMs: Date.now() - startedAt,
     perWorkspace,
