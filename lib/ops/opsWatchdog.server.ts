@@ -108,9 +108,11 @@ async function carryOut(r: OpsRepair, now: Date): Promise<void> {
       if (errors.length) throw new Error(`${errors.length} of ${r.jobs.length} escalation(s) failed: ${errors[0]}`);
       return;
     }
-    case "take_status_sample":
-      await takeStatusSample();
+    case "take_status_sample": {
+      const sample = await takeStatusSample();
+      if (!sample.recorded) throw new Error("status sample could not be saved");
       return;
+    }
     case "run_customer_notices": {
       const out = await runCustomerNotices("watchdog");
       if (!out.ok) throw new Error("customer notices did not complete");

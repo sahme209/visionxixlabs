@@ -14,8 +14,14 @@ export const maxDuration = 60;
 async function scheduledGET(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
   if (!expected || !cronBearerMatches(req.headers.get("authorization"), expected)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const sample = await takeStatusSample();
-  return NextResponse.json({ ok: true, ...sample });
+  try {
+    const sample = await takeStatusSample();
+    // A sample that could not be saved is a failed run, so the Engine page and the
+    // ops watchdog see it; the incident checks above it still ran.
+    return NextResponse.json({ ok: sample.recorded, ...sample }, { status: sample.recorded ? 200 : 500 });
+  } catch {
+    return NextResponse.json({ ok: false, error: "status_unavailable" }, { status: 500 });
+  }
 }
 
 export const GET = withEngineRun("/api/cron/status-sample", scheduledGET);
