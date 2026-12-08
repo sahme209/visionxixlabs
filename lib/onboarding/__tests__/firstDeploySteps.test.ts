@@ -23,6 +23,17 @@ describe("first deployment steps", () => {
     // A team of two where only one can approve still needs a second approver.
     expect(firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 1, approvers: 1, soloOwner: false }).find((s) => s.id === "team")).toMatchObject({ title: "Add an approver", done: false });
   });
+  it("is done once someone other than the person looking can approve Production", () => {
+    const base = { sourceConnections: 1, environments: 2, deployments: 1 };
+    // The viewer is one of two approvers: one other, done.
+    expect(firstDeploySteps({ ...base, approvers: 2, otherApprovers: 1 }).find((s) => s.id === "team")!.done).toBe(true);
+    // The viewer is the group's only member: nobody else can approve.
+    expect(firstDeploySteps({ ...base, approvers: 1, otherApprovers: 0 }).find((s) => s.id === "team")!.done).toBe(false);
+    // The viewer is not an approver (an operator deploying): one approver is someone else.
+    expect(firstDeploySteps({ ...base, approvers: 1, otherApprovers: 1 }).find((s) => s.id === "team")!.done).toBe(true);
+    expect(firstDeploySteps({ ...base, approvers: 1 }).find((s) => s.id === "team")!.detail).toMatch(/who can approve but not deploy or change settings/);
+  });
+
   it("keeps Add an approver open in a company workspace until a second owner or admin exists", () => {
     const company = firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 1, approvers: 1, soloOwner: true, company: true });
     expect(company.find((s) => s.id === "team")).toMatchObject({ title: "Add an approver", done: false });

@@ -4,18 +4,26 @@ import { desktopClient } from "../../lib/desktopClient";
 import { SampleFirstDeploy } from "../../../../components/shared/SampleFirstDeploy";
 import { orderActionFirst } from "../../../../lib/ui/actionFirst";
 import { STARTER_ENVIRONMENTS } from "../../../../lib/onboarding/setupGuide";
+import { letApproveErrorMessage } from "../../../../lib/onboarding/productionApprovers";
+import { openApproverInvite } from "../../lib/memberCockpit";
 
 export type SetupStepId = "github" | "environments" | "deploy" | "approver";
 export type SetupDestination = "integrations" | "environments" | "deployments" | "permissions";
 
 /** null = could not be checked (shown as not done, never as done). notes = what the workspace records say about a step. */
-export type SetupState = Record<SetupStepId, boolean | null> & { notes?: Partial<Record<SetupStepId, string>>; titles?: Partial<Record<SetupStepId, string>> };
+export type SetupState = Record<SetupStepId, boolean | null> & {
+  notes?: Partial<Record<SetupStepId, string>>; titles?: Partial<Record<SetupStepId, string>>;
+  /** Members who joined as approvers and cannot approve Production yet. */
+  approverCandidates?: { userId: string; name: string }[];
+  /** The signed-in person is an owner, the only role that can let them. */
+  canLetApprove?: boolean;
+};
 
 const STEPS: { id: SetupStepId; title: string; detail: string; action: string; destination: SetupDestination }[] = [
   { id: "github", title: "Connect GitHub", detail: "Choose the repositories V19 can read and deploy from. GitLab and V19 Code work too.", action: "Connect GitHub", destination: "integrations" },
   { id: "environments", title: "Create environments", detail: "Staging and Production. Production deploys need a second person's approval, and only take a commit that passed Staging (merged pull request, passing tests).", action: "Create environments", destination: "environments" },
   { id: "deploy", title: "Deploy once", detail: "Deploy your main branch to Staging. V19 checks readiness first, helps with anything missing, and keeps a receipt.", action: "Open Deploy", destination: "deployments" },
-  { id: "approver", title: "Add an approver", detail: "Production approvals must come from an owner or admin other than the person deploying.", action: "Invite a teammate", destination: "permissions" },
+  { id: "approver", title: "Add an approver", detail: "Production approvals must come from someone other than the person deploying. Invite an approver: they can approve, but not deploy or change settings.", action: "Invite an approver", destination: "permissions" },
 ];
 
 const hiddenKey = (workspace: string) => `v19.home.setup-hidden.${workspace}`;
@@ -62,6 +70,9 @@ export async function readSetupState(): Promise<SetupState> {
       // A one-person workspace's last step reads "Approve your own deploys" (solo self-approval).
       if (typeof step.title === "string" && step.title && step.title !== STEPS.find(item => item.id === id)?.title) state.titles = { ...state.titles, [id]: step.title };
     }
+    const candidates = result.data.approverCandidates;
+    if (Array.isArray(candidates)) state.approverCandidates = candidates.filter(c => typeof c?.userId === "string" && typeof c?.name === "string").slice(0, 5);
+    if (result.data.canLetApprove === true) state.canLetApprove = true;
     return state;
   } catch {
     return unchecked;
@@ -73,16 +84,20 @@ export async function readSetupState(): Promise<SetupState> {
  * Open steps are listed first and finished ones last. Hidden once every step is done, or when the
  * person hides it for this workspace.
  */
-export function SetupChecklist({ workspace, active = true, onOpen, read = readSetupState, createStarter = createStarterEnvironments }: {
+export function SetupChecklist({ workspace, active = true, onOpen, read = readSetupState, createStarter = createStarterEnvironments, inviteApprover = openApproverInvite, letApprove = (userId: string) => desktopClient.letApproveProduction(userId) }: {
   workspace: string;
   active?: boolean;
   onOpen: (destination: SetupDestination) => void;
   read?: () => Promise<SetupState>;
   createStarter?: () => Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Opens the invite form with the Approver role chosen; false when it could not be opened. */
+  inviteApprover?: (organizationId: string) => Promise<boolean>;
+  letApprove?: (userId: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const [state, setState] = useState<SetupState | undefined>();
   const [starter, setStarter] = useState<{ working: boolean; message: string | null }>({ working: false, message: null });
   const [reload, setReload] = useState(0);
+  const [approver, setApprover] = useState<{ working: string | null; message: string | null }>({ working: null, message: null });
   const [sampleOpen, setSampleOpen] = useState(false);
   const recordSample = useCallback(async (headHash: string) => { await desktopClient.recordSampleDeploy(headHash).catch(() => undefined); }, []);
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(hiddenKey(workspace)) === "1"; } catch { return false; } });
@@ -103,6 +118,19 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
     setStarter({ working: false, message: result.ok ? null : result.message });
     setReload(n => n + 1);
   };
+  const invite = async () => {
+    // Falls back to Settings → Workspace when the browser hand-off cannot be made.
+    const opened = await inviteApprover(workspace).catch(() => false);
+    if (!opened) onOpen("permissions");
+  };
+  const allow = async (userId: string) => {
+    setApprover({ working: userId, message: null });
+    const result = await letApprove(userId).catch(() => ({ ok: false as const, error: undefined }));
+    setApprover({ working: null, message: result.ok ? null : letApproveErrorMessage("error" in result ? result.error : undefined) });
+    setReload(n => n + 1);
+  };
+  const candidates = state.canLetApprove ? state.approverCandidates ?? [] : [];
+  const stepAction = (step: typeof STEPS[number]) => step.id === "approver" ? invite() : onOpen(step.destination);
   return <section aria-labelledby="home-setup-title" className="studio-home-setup">
     <div className="studio-home-setup-heading">
       <div>
@@ -123,7 +151,7 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
       <SampleFirstDeploy onComplete={recordSample} next={<div className="studio-home-setup-sample-next">
         <h4>Now do it for real</h4>
         <p>{doneCount} of {STEPS.length} setup steps done in this workspace. Each real deploy keeps a receipt like this one.</p>
-        {next && <button type="button" className="studio-home-setup-primary" onClick={() => onOpen(next.destination)}>{next.id === "environments" && state.environments === false ? "Create environments" : next.action}</button>}
+        {next && <button type="button" className="studio-home-setup-primary" onClick={() => void stepAction(next)}>{next.id === "environments" && state.environments === false ? "Create environments" : next.action}</button>}
       </div>} />
     </div>}
     <ol>
@@ -138,13 +166,19 @@ export function SetupChecklist({ workspace, active = true, onOpen, read = readSe
             {!done && <p>{step.detail}</p>}
             {state.notes?.[step.id] && <p className="studio-home-setup-note">{state.notes[step.id]}</p>}
             {step.id === "environments" && starter.message && <p role="alert" className="studio-home-setup-error">{starter.message}</p>}
+            {step.id === "approver" && approver.message && <p role="alert" className="studio-home-setup-error">{approver.message}</p>}
           </div>
           {!done && (step.id === "environments" && state.environments === false
             ? <div className="studio-home-setup-actions">
                 <button type="button" className={step.id === next?.id ? "studio-home-setup-primary" : "studio-home-setup-secondary"} disabled={starter.working} onClick={createEnvironments}>{starter.working ? "Creating…" : "Create Staging and Production"}</button>
                 <button type="button" className="studio-home-setup-link" onClick={() => onOpen(step.destination)}>Set up myself</button>
               </div>
-            : <button type="button" className={step.id === next?.id ? "studio-home-setup-primary" : "studio-home-setup-secondary"} onClick={() => onOpen(step.destination)}>{step.action}</button>)}
+            : step.id === "approver" && candidates.length
+              ? <div className="studio-home-setup-actions">
+                  {candidates.map((c, i) => <button key={c.userId} type="button" className={i === 0 && step.id === next?.id ? "studio-home-setup-primary" : "studio-home-setup-secondary"} disabled={approver.working !== null} onClick={() => void allow(c.userId)}>{approver.working === c.userId ? "Saving…" : `Let ${c.name} approve Production`}</button>)}
+                  <button type="button" className="studio-home-setup-link" onClick={() => void invite()}>Invite an approver</button>
+                </div>
+              : <button type="button" className={step.id === next?.id ? "studio-home-setup-primary" : "studio-home-setup-secondary"} onClick={() => void stepAction(step)}>{step.action}</button>)}
         </li>;
       })}
     </ol>

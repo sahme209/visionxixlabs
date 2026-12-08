@@ -12,7 +12,7 @@ export default async function FirstDeployPage() {
   const context = await currentContext();
   if (!context.isAuthenticated) redirect("/auth/signin?callbackUrl=/control/first-deploy");
   if (!context.organizationId) redirect("/control/workspaces");
-  const facts = await readFirstDeployFacts(String(context.organizationId));
+  const facts = await readFirstDeployFacts(String(context.organizationId), context.userId ? String(context.userId) : null);
   return (
     <div className="w-full min-w-0">
       <h1 className="text-2xl font-medium tracking-tight">See V19 govern a release, with sample data</h1>

@@ -8,7 +8,9 @@
  * GET /api/desktop/setup, so both show the same progress.
  * Pure. A step is done only when its record exists; nothing is inferred.
  */
-export interface FirstDeployFacts { sourceConnections: number; environments: number; deployments: number; /** Accepted owners and admins, who can approve production. */ approvers: number;
+export interface FirstDeployFacts { sourceConnections: number; environments: number; deployments: number; /** People who can approve Production: its approver group's members, or accepted owners and admins. */ approvers: number;
+  /** The same, without the person looking (who deploys and never approves their own deploy). Unset when unknown. */
+  otherApprovers?: number;
   /** The owner is the workspace's only accepted member, so they may approve their own deploys after a fresh sign-in (solo self-approval). */
   soloOwner?: boolean;
   /** Set up "for a company" at sign-up. A company keeps "Add an approver" open until a second owner
@@ -23,7 +25,7 @@ export function firstDeploySteps(f: FirstDeployFacts): FirstDeployStep[] {
     { id: "deploy", title: "Deploy once", detail: "Install the desktop app, pick a repository and environment, and deploy with an approval and a receipt.", href: "/control/setup#deploy", action: "See how", done: f.deployments > 0 },
     f.soloOwner && f.approvers <= 1 && !f.company
       ? { id: "team", title: "Approve your own deploys", detail: "It's just you, so you approve your own production deploys after a fresh sign-in, recorded as self-approved. Once you invite someone, approvals come from a person other than the one deploying.", href: "/control/setup#team", action: "Invite a teammate", done: true }
-      : { id: "team", title: "Add an approver", detail: "Users are free. Production approvals must come from an owner or admin other than the person deploying.", href: "/control/setup#team", action: "Invite an approver", done: f.approvers > 1 },
+      : { id: "team", title: "Add an approver", detail: "Users are free. Production approvals must come from someone other than the person deploying: invite an approver, who can approve but not deploy or change settings.", href: "/control/setup#team", action: "Invite an approver", done: (f.otherApprovers ?? f.approvers - 1) >= 1 },
   ];
 }
 

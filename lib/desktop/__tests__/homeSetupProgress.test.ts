@@ -20,6 +20,15 @@ it("maps the cockpit's four steps and summaries onto Home", async () => {
   });
 });
 
+it("carries the members an owner can let approve Production, and only says so for an owner", async () => {
+  client.setupProgress.mockResolvedValue({ ok: true, data: { done: 3, total: 4, approverCandidates: [{ userId: "u_m", name: "Morgan Lee" }, { userId: 7, name: "bad" }], canLetApprove: true, steps: [
+    { id: "team", done: false, summary: "Morgan Lee joined as an approver." },
+  ] } });
+  expect(await readSetupState()).toMatchObject({ approver: false, approverCandidates: [{ userId: "u_m", name: "Morgan Lee" }], canLetApprove: true });
+  client.setupProgress.mockResolvedValue({ ok: true, data: { done: 3, total: 4, approverCandidates: [], canLetApprove: false, steps: [] } });
+  expect((await readSetupState()).canLetApprove).toBeUndefined();
+});
+
 it("leaves every step unchecked when setup cannot be read", async () => {
   const unchecked = { github: null, environments: null, deploy: null, approver: null };
   client.setupProgress.mockResolvedValue({ ok: false, error: "setup_unavailable" });
