@@ -1908,7 +1908,7 @@ export class DesktopClient {
     return this.delete(`/api/desktop/environments/service-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
   }
 
-  triggerAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; stabilityReason?: string; changeTicket?: string; releaseRequestId?: string; idempotencyKey: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; dispatched: boolean; execution: DeploymentExecution | null; trackingAvailable: boolean; policyId: string | null; sourceRef: string; sourceKind: "branch" | "tag"; governanceMode: "policy_enforced" | "emergency_bypass" }>> {
+  triggerAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; stabilityReason?: string; guardFixReason?: string; changeTicket?: string; releaseRequestId?: string; idempotencyKey: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; dispatched: boolean; execution: DeploymentExecution | null; trackingAvailable: boolean; policyId: string | null; sourceRef: string; sourceKind: "branch" | "tag"; governanceMode: "policy_enforced" | "emergency_bypass" }>> {
     const { idempotencyKey, ...body } = input;
     return this.post("/api/desktop/environments/deploy", body, { "Idempotency-Key": idempotencyKey });
   }
@@ -1963,7 +1963,7 @@ export class DesktopClient {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string; releaseRequestId?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; provenance?: { signer: string; sourceRepository: string; sourceCommit: string; predicateType: string; slsa: boolean }; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; agentsInChange?: string[]; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string; releaseRequestId?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; provenance?: { signer: string; sourceRepository: string; sourceCommit: string; predicateType: string; slsa: boolean }; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; agentsInChange?: string[]; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] }; guard?: GuardReportView }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
@@ -3600,3 +3600,7 @@ function repositoryQuery(repository?: string | null, preferred?: string | null):
   if (repository) return `?repository=${encodeURIComponent(repository)}`;
   return preferred ? `?preferred=${encodeURIComponent(preferred)}` : "";
 }
+
+export type GuardRuleStatus = "met" | "broken" | "unknown" | "not_applicable";
+/** The production guard report a deploy readiness check returns when the environment has the guard on. */
+export interface GuardReportView { verdict: "clear" | "blocked" | "unknown"; rules: Array<{ rule: string; status: GuardRuleStatus; why: string; fix: string | null }> }

@@ -1,0 +1,77 @@
+# Production guard — the V19 production standard
+
+December 8, 2026. Round 1 of "upgrade 3": monitoring that prevents production issues instead of reporting them.
+
+## The new way of thinking
+
+Most teams treat monitoring as a smoke alarm: it rings after customers are hurt, and a person decides what to do.
+The teams with the fewest incidents work the other way round. They write down the conditions under which a
+release may go out, and the tooling refuses anything that breaks them. V19 now ships that standard as code.
+
+The V19 production standard, for a production environment with the guard on (`guard:strict`):
+
+1. **Every release is watched.** No release goes out unless a V19 Watch check watches it and will tell someone or
+   roll back when it fails.
+2. **Proven below production first.** The exact commit already ran successfully in a lower environment for the soak
+   time (default 30 minutes, `guard-soak:<10..1440>`), and Watch there is not failing it.
+3. **Never deploy into a fire.** While production is failing in Watch, burning its error budget at a paging rate, or
+   has an open high or critical incident, only rollbacks and stated fixes go out (fix forward, reason of 20+
+   characters, audited `guard.fix_forward`).
+4. **Someone is on call.** At least one on-call rotation has a person on it, so every alert reaches a human.
+
+Already enforced beside it: spent error budget stops releases (`error_budget_exhausted`), change windows and
+freezes, approvals and separation of duties, the stability warning.
+
+Hard rules: anything V19 cannot read is "unknown" and **holds** the deploy (`guard_unavailable`); rollbacks never
+pass through the guard; the audited emergency bypass still skips it, as it skips every gate; switching the guard off
+is audited (`guard.switched_off`) and raises a security alert. Never describe the guard as preventing all incidents:
+it lowers the chance a bad release reaches customers.
+
+## Research (sources checked December 8, 2026)
+
+- Google SRE workbook, chapter 5 "Alerting on SLOs" (sre.google/workbook/alerting-on-slos): multiwindow,
+  multi-burn-rate alerts. Page at 14.4x burn over 1 hour (2% of a 30-day budget) and 6x over 6 hours (5%), each with
+  a short window at 1/12 of the long one so the alert clears soon after the fix; ticket at 1x over 3 days.
+- Google SRE workbook, appendix B "Example error budget policy" (sre.google/workbook/error-budget-policy): when the
+  budget is spent, halt changes except P0 fixes and security fixes until the service is back within its SLO.
+- Datadog Deployment Gates (docs.datadoghq.com/deployment_gates) and Watchdog Faulty Deployment Detection
+  (docs.datadoghq.com/watchdog/faulty_deployment_detection): gate a rollout on monitors and on automatic detection of
+  a new version's errors versus the previous one.
+- Grafana Cloud's multi-window multi-burn-rate guide (grafana.com blog, 2025-02-28) and Datadog/Splunk burn-rate
+  monitor docs: the same 14.4x/6x thresholds are the industry default.
+- Progressive delivery (Argo Rollouts analysis, Flagger, Spinnaker Kayenta): promote only after a canary or a lower
+  stage passes automated analysis for a bake time. V19 Hosting already has gradual rollouts with automatic rollback;
+  the soak rule brings the bake time to every deploy target.
+- Alert fatigue (Google SRE book "Monitoring distributed systems", PagerDuty incident response guide): page only on
+  symptoms customers feel, every page must be actionable and reach a person. Hence "Someone is on call" and Watch's
+  "a failing release must tell someone".
+
+## Audit of V19 before this round
+
+| Area | What existed | Gap |
+|---|---|---|
+| V19 Watch | HTTPS checks per release, verdict, notify/rollback, status pages, signal API | Nothing required a release to be watched |
+| Error budgets | `slo:` tags, hourly samples API, exhausted budget blocks prod, 14.4x 1-hour burn after a deploy recommends rollback | Single window only (no slow burn); budgets only by API |
+| Hosting | Gradual rollouts with automatic rollback, release health, alerts, errors, vitals | Only for V19 Hosting apps |
+| Live truth | Claimed vs serving commit | Advisory only |
+| Gates | Windows/freezes, approvals, stability warning, ring gates (commit in ring N-1) | No soak time, no "production is on fire" gate, no on-call requirement |
+| On-call | Rotations, escalation, ack | Not tied to deploys |
+
+## Round 1 (this change)
+
+- `lib/guard/guardKernel.ts` (pure rules, deploy decision), `lib/guard/guardServer.ts` (facts, on/off, audit).
+- Deploy gate in `lib/releaseops/governedDeploy.ts` after the blocked-release check; desktop preflight returns the
+  report (`guard`) and blockers; desktop Deploy shows the four rules and a fix-forward reason box.
+- Error budgets gain the slow burn (`slowBurning`: 6 hours at 6x and the last hour at 6x).
+- Cockpit Watch → Production guard (`components/cockpit/watch/ProductionGuardPanel.tsx`, `/api/control/guard`).
+- Security alert `production_guard_off`. Docs `/docs/watch#production-guard`, demo step `11w2`.
+- No migration: the guard is environment tags.
+
+## Next rounds
+
+- Automatic error budgets from what V19 already sees (Watch probes, Hosting traffic) so no API wiring is needed.
+- Guard on V19 Hosting deploys and external gates (Azure DevOps, GitLab, Harness, Octopus) — round 1 covers V19's
+  governed deploys.
+- Slow-burn and fast-burn pages through V19 On-call, with the alert-noise report (alerts nobody acted on).
+- Guard line in desktop Deployments environment header and Needs you when a guarded environment is on fire.
+- Guard rules in the release evidence pack.

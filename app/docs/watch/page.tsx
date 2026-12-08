@@ -66,6 +66,17 @@ export default function WatchDocsPage() {
    <p><code>GET /api/v1/watch/signal</code> returns one verdict per service, filtered by <code>service</code>, <code>environment</code> or <code>repository</code>. It needs an <Link href="/docs/api-keys" className="underline underline-offset-2">API key</Link> with the <code>release_gate:read</code> scope. The SDKs have it as <code>getWatchSignal</code> (TypeScript and Swift), <code>get_watch_signal</code> (Python) and <code>GetWatchSignal</code> (Go).</p>
    <p>Check results are kept for 90 days. Changes to services, checks and status pages, checks run by hand and rollbacks started from Watch are recorded in the audit log.</p>
   </DocSection>
+  <DocSection id="production-guard" kicker="08" title="Production guard: stop bad releases before they go out">
+   <p>Monitoring tells you about a problem once customers feel it. The <strong>production guard</strong> turns the habits that keep teams out of incidents into rules V19 enforces. An owner or admin switches it on for a production environment at the top of the Watch page, with a soak time (10 to 1,440 minutes, 30 by default). From then on, every deploy to that environment needs all four:</p>
+   <ul className="list-disc space-y-1 pl-5">
+    <li><strong>Every release is watched.</strong> The repository has a Watch service here with a check switched on, set to tell you or roll back when a release fails.</li>
+    <li><strong>Proven below production first.</strong> The exact commit already deployed successfully to a lower environment (staging, QA and so on) at least the soak time ago, and Watch there is not failing it.</li>
+    <li><strong>Never deploy into a fire.</strong> Production is not failing in Watch, not burning its error budget at a paging rate (14.4 times too fast in the last hour, or 6 times too fast over six hours and still in the last hour), and has no open high or critical incident. A deploy that fixes the problem can still go out with a written reason of at least 20 characters; it is recorded as <code>guard.fix_forward</code>.</li>
+    <li><strong>Someone is on call.</strong> At least one <Link href="/docs/on-call" className="underline underline-offset-2">on-call rotation</Link> has a person on it.</li>
+   </ul>
+   <p>Readiness in the desktop app (Deployments, an environment, <strong>Check readiness</strong>) lists the four rules with what holds each one up and what to do next, such as how many more minutes the commit needs in staging. Anything V19 can&apos;t read holds the deploy as <code>guard_unavailable</code>: a guard that opens when its data is missing is not a guard. Rollbacks never pass through the guard, so undoing a release is always one step away, and the audited emergency bypass still works as it does for every other gate.</p>
+   <p>The guard sits beside the other release gates (approvals, change windows and freezes, the spent error budget) rather than replacing them. Switching it on is recorded as <code>guard.switched_on</code>; switching it off is recorded as <code>guard.switched_off</code> and raises a security alert. It lowers the chance of a bad release reaching your customers; no rule can promise that none ever will.</p>
+  </DocSection>
   <DocFooterNav />
  </>;
 }

@@ -28,6 +28,8 @@ import { checkSeparation, separationRequiredBeforeApproval } from "@/lib/release
 import { describeAgents } from "@/lib/releaseops/agentAuthorship";
 import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
+import { guardGateDecision, guardPolicyFor, type GuardReport } from "@/lib/guard/guardKernel";
+import { guardReport } from "@/lib/guard/guardServer";
 import { decideVersionRule } from "@/lib/releaseops/versionRule";
 import { readReleaseRequestId } from "@/lib/releaseops/releaseRequestLink";
 import { checkReleaseRequestLink } from "@/lib/releaseops/releaseRequestLinkServer";
@@ -191,6 +193,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   const blockers: Array<{ error: string; message?: string; requiredApprovals?: number }> = [];
   /** AI coding agents seen in the change, when a separation rule made V19 look. */
   let agentsInChange: string[] = [];
+  /** The production guard's rules for this deploy, when the environment has the guard on. */
+  let guard: GuardReport | null = null;
   // Same version rule and blocked-release checks the deploy applies, bypass or not.
   const versionRule = decideVersionRule(environment.tags, sourceKind, sourceRef);
   if (!versionRule.ok) blockers.push({ error: versionRule.error, message: versionRule.message });
@@ -258,6 +262,12 @@ export async function POST(request: NextRequest): Promise<Response> {
       if (budget === undefined) blockers.push({ error: "slo_storage_unavailable" });
       else if (budget && budget.policy.gate && budget.evaluation.verdict === "exhausted") blockers.push({ error: "error_budget_exhausted", message: `${budget.evaluation.exhausted.join(", ")} spent the whole error budget for the last ${budget.policy.windowDays} days.` });
     }
+    // Production guard: the same rules the deploy applies. A fire alone asks for a fix-forward reason at deploy time.
+    if (environment.tier === "prod" && guardPolicyFor(environment.tags, environment.tier)) {
+      guard = await guardReport(environment, { repositoryFullName, commitSha: decision.sourceCommitSha }).catch(() => null);
+      const verdict = guardGateDecision(guard, "");
+      if (!verdict.ok) blockers.push({ error: verdict.error, message: verdict.message });
+    }
   }
 
   const ticketRule = parseChangeTicketRule(environment.changeTicketRule);
@@ -283,7 +293,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     ok: true,
     data: {
       ...(risk ? { risk: { level: risk.level, reasons: risk.reasons } } : {}),
-      ready: blockers.filter((b) => b.error !== "stability_reason_required").length === 0,
+      ready: blockers.filter((b) => b.error !== "stability_reason_required" && b.error !== "guard_fix_reason_required").length === 0,
+      ...(guard ? { guard } : {}),
       blockers,
       ...(bypassAgreed ? { bypassAgreed } : {}),
       databaseChanges,

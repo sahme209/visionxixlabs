@@ -36,6 +36,22 @@ describe("evaluateErrorBudget", () => {
     const tiny = evaluateErrorBudget({ policy, samples: [base, { service: "api", hourStart: hour(0), good: 40, total: 50 }], now });
     expect(tiny.fastBurning).toEqual([]);
   });
+  it("flags a slow burn only when six hours and the last hour both run at 6x or more", () => {
+    const base = { service: "api", hourStart: hour(48), good: 100_000_000, total: 100_000_000 };
+    const sixHours = [0, 1, 2, 3, 4, 5].map((h) => ({ service: "api", hourStart: hour(h), good: 9_920, total: 10_000 }));
+    const r = evaluateErrorBudget({ policy, samples: [base, ...sixHours], now });
+    expect(r.services[0]!.sixHourBurnRate).toBeCloseTo(8);
+    expect(r.slowBurning).toEqual(["api"]);
+    expect(r.fastBurning).toEqual([]);
+    expect(r.verdict).toBe("burning_fast");
+    // Fixed in the last hour: the six-hour rate is still high, but the short window turns the alert off.
+    const fixed = evaluateErrorBudget({ policy, samples: [base, ...sixHours.slice(1), { service: "api", hourStart: hour(0), good: 10_000, total: 10_000 }], now });
+    expect(fixed.slowBurning).toEqual([]);
+    // A fast burn is reported once, as fast.
+    const fast = evaluateErrorBudget({ policy, samples: [base, ...sixHours.slice(1), { service: "api", hourStart: hour(0), good: 9_000, total: 10_000 }], now });
+    expect(fast.fastBurning).toEqual(["api"]);
+    expect(fast.slowBurning).toEqual([]);
+  });
   it("ignores samples outside the window or in the future", () => {
     const r = evaluateErrorBudget({ policy, samples: [{ service: "api", hourStart: hour(24 * 40), good: 0, total: 1_000 }, { service: "api", hourStart: hour(-3), good: 0, total: 1_000 }], now });
     expect(r.verdict).toBe("no_data");
