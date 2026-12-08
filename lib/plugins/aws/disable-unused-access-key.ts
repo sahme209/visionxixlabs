@@ -15,6 +15,7 @@
 import crypto from "node:crypto";
 import {withGithubAbort} from "@/lib/connectors/github/boundedGithubRead";
 import { IAMClient, UpdateAccessKeyCommand } from "@aws-sdk/client-iam";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import { registerExecutionPlugin } from "../executionRegistry";
 import { getCredentialProvider } from "../credentials";
 import type { ExecutionPluginContext, PluginResult } from "../types";
@@ -37,6 +38,7 @@ type IAMCreds = {
 function createIAMClient(creds: IAMCreds): IAMClient {
   const region = creds.region ?? "us-east-1";
   return new IAMClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region,
     maxAttempts:1,
     credentials: {

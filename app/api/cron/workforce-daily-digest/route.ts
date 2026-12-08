@@ -15,6 +15,7 @@ import { buildDailyDigest, persistDailyDigest, readDailyDigest } from "@/lib/wor
 import { readSlackConfig, postSlackMessage } from "@/lib/workforce/domains/slackNotify";
 import { mayDeliverTenantNotification } from "@/lib/governance/intelligence/enrolledRefusal";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,7 +24,7 @@ export const maxDuration = 120;
 const HARD_DEADLINE_MS = 110_000;
 const ACTIVE_WINDOW_DAYS = 30;
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   // Sends messages to every workspace's Slack: never run it without the cron secret.
   const expected = process.env.CRON_SECRET;
   const auth = req.headers.get("authorization") ?? "";
@@ -111,3 +112,5 @@ export async function GET(req: NextRequest) {
     digestedAt: new Date().toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/workforce-daily-digest", scheduledGET);

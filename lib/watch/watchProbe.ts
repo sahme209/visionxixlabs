@@ -12,9 +12,9 @@ import { addressAllowed, checkUrlOk, type ProbeResult } from "./watchKernel";
 const MAX_BODY = 64 * 1024;
 export const WATCH_USER_AGENT = "V19-Watch/1.0 (+https://visionxixlabs.com)";
 
-class BlockedAddress extends Error {}
+export class BlockedAddress extends Error {}
 
-const guardedLookup: LookupFunction = (hostname, options, callback) => {
+export const guardedLookup: LookupFunction = (hostname, options, callback) => {
   dnsLookup(hostname, { ...options, all: true }, (err, addresses: LookupAddress[]) => {
     if (err) return callback(err, "", 4);
     if (!addressAllowed(addresses.map((a) => a.address))) return callback(new BlockedAddress("blocked_address"), "", 4);

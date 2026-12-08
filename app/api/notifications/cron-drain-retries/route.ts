@@ -16,11 +16,12 @@ import { retryReleaseEmails } from "@/lib/releaseops/releaseEmailNotificationsSe
 import { loadAppEnv } from "@/lib/config/env";
 import { resolveCorrelationId, apiOk } from "@/lib/api";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest)  { return handle(req); }
+async function scheduledGET(req: NextRequest)  { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest) {
@@ -58,3 +59,5 @@ async function handle(req: NextRequest) {
     { correlationId, safetyContract: "notification_read_only" },
   );
 }
+
+export const GET = withEngineRun("/api/notifications/cron-drain-retries", scheduledGET);

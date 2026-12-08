@@ -15,6 +15,8 @@
  *   routing             { redirects, headers, protect, password? }  password: omit to keep, null to remove (owners and admins)
  *   alerts_test         {}  -> where the test message was delivered          (owners and admins)
  *   run_job             { name }                                             (members who may deploy)
+ *   open_release        { releaseId } -> its own address and when it stops    (members who may deploy)
+ *   clear_build_cache   {}  the next build of each environment runs every step (owners and admins)
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
@@ -23,8 +25,10 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority";
 import { saveAlertSettings, sendTestAlert } from "@/lib/hosting/hostingAlertsStore";
 import { saveRouting } from "@/lib/hosting/hostingRoutingStore";
+import { openReleaseAddress } from "@/lib/hosting/hostingReleaseAddressStore";
+import { clearBuildCache } from "@/lib/hosting/hostingBuildCacheStore";
 import { saveLogDrain, testLogDrain } from "@/lib/hosting/hostingLogDrainStore";
-import { appOperations, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
+import { appOperations, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setAutoDeployWaitChecks, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -52,8 +56,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 }
 
-type Result = { ok: true; url?: string; runId?: string; webhookSecret?: string; delivered?: string[]; secret?: string; drainDelivered?: boolean; drainError?: string | null } | { ok: false; error: string; key?: string; index?: number };
-const STATUS: Record<string, number> = { no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409 };
+type Result = { ok: true; url?: string | null; endsAt?: string; reused?: boolean; runId?: string; webhookSecret?: string; delivered?: string[]; secret?: string; drainDelivered?: boolean; drainError?: string | null } | { ok: false; error: string; key?: string; index?: number };
+const STATUS: Record<string, number> = { no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409, auto_deploy_off: 409 };
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ appId: string }> }) {
   if (!isSameOriginRequest(request)) return fail("cross_origin_refused", 403);
@@ -64,13 +68,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   let body: Record<string, unknown>;
   try { body = JSON.parse(text) as Record<string, unknown>; } catch { return fail("invalid_payload", 400); }
   const { appId } = await params;
-  if (body.action !== "run_job" && !ctx.isAdmin) return fail("workspace_admin_required", 403);
+  if (body.action !== "run_job" && body.action !== "open_release" && !ctx.isAdmin) return fail("workspace_admin_required", 403);
   try {
     let result: Result;
     switch (body.action) {
       case "scale": result = await updateScale(ctx, appId, body.targetId, body); break;
       case "gradual_rollout": result = await setGradualRollout(ctx, appId, body.targetId, body); break;
       case "auto_deploy": result = await setAutoDeploy(ctx, appId, body.targetId, body.branch ?? null); break;
+      case "auto_deploy_wait_checks": result = await setAutoDeployWaitChecks(ctx, appId, body.targetId, body.on); break;
       case "deploy_hook_create": result = await createDeployHook(ctx, appId, body.targetId, body.branch, request.nextUrl.origin); break;
       case "deploy_hook_delete": result = await deleteDeployHook(ctx, appId, body.targetId); break;
       case "jobs": result = await setJobs(ctx, appId, body.jobs); break;
@@ -81,16 +86,23 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "routing": result = await saveRouting(ctx, appId, body); break;
       case "log_drain": result = await saveLogDrain(ctx, appId, body); break;
       case "log_drain_test": result = await testLogDrain(ctx, appId); break;
+      case "clear_build_cache": result = await clearBuildCache(ctx, appId); break;
       case "run_job": {
         const actor = await resolveCockpitDeployActor(ctx.organizationId, ctx.userId);
         if (!actor.ok) return fail(actor.error, actor.status);
         result = await requestJobRun(ctx, appId, body.name);
         break;
       }
+      case "open_release": {
+        const actor = await resolveCockpitDeployActor(ctx.organizationId, ctx.userId);
+        if (!actor.ok) return fail(actor.error, actor.status);
+        result = await openReleaseAddress(ctx, appId, body.releaseId);
+        break;
+      }
       default: return fail("invalid_action", 400);
     }
     if (!result.ok) return fail(result.error, STATUS[result.error] ?? 422, { ...(result.key ? { key: result.key } : {}), ...(result.index !== undefined ? { index: result.index } : {}) });
-    return NextResponse.json({ ok: true, data: { ...(result.url ? { url: result.url } : {}), ...(result.runId ? { runId: result.runId } : {}), ...(result.webhookSecret ? { webhookSecret: result.webhookSecret } : {}), ...(result.delivered ? { delivered: result.delivered } : {}), ...(result.secret ? { secret: result.secret } : {}), ...(result.drainDelivered !== undefined ? { drainDelivered: result.drainDelivered, drainError: result.drainError ?? null } : {}) } }, { headers: noStore });
+    return NextResponse.json({ ok: true, data: { ...(result.url ? { url: result.url } : {}), ...(result.endsAt ? { endsAt: result.endsAt, reused: Boolean(result.reused) } : {}), ...(result.runId ? { runId: result.runId } : {}), ...(result.webhookSecret ? { webhookSecret: result.webhookSecret } : {}), ...(result.delivered ? { delivered: result.delivered } : {}), ...(result.secret ? { secret: result.secret } : {}), ...(result.drainDelivered !== undefined ? { drainDelivered: result.drainDelivered, drainError: result.drainError ?? null } : {}) } }, { headers: noStore });
   } catch {
     return fail("hosting_unavailable", 503);
   }

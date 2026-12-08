@@ -33,3 +33,42 @@ export const BATCH_SCHEDULERS: readonly BatchSchedulerInfo[] = [
 ];
 
 export const batchSchedulerInfo = (id: BatchProviderId) => BATCH_SCHEDULERS.find((s) => s.id === id)!;
+
+type RunState = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "unknown";
+
+/** Plain words for a run's state, the same on every scheduler. */
+export const RUN_WORD: Record<RunState, string> = { failed: "Failed", unknown: "Outcome unknown", running: "Running", queued: "Waiting", succeeded: "Succeeded", cancelled: "Cancelled" };
+export const RUN_DOT: Record<RunState, string> = { failed: "bg-rose-400", unknown: "bg-zinc-500", running: "bg-sky-400", queued: "bg-zinc-400", succeeded: "bg-emerald-400", cancelled: "bg-zinc-600" };
+
+/** Lower = needs a person sooner. Failed first, then unknown, running, waiting; no run last. */
+export function urgency(state: RunState | null | undefined, paused: boolean | null): number {
+  const rank: Record<RunState, number> = { failed: 0, unknown: 1, running: 2, queued: 3, succeeded: 5, cancelled: 5 };
+  return state ? rank[state] : paused ? 4 : 6;
+}
+
+/** True when the timestamp carries a zone. Control-M times don't, so they're never turned into "x ago". */
+const zoned = (iso: string) => /(Z|[+-]\d\d:?\d\d)$/.test(iso);
+
+/** "just now", "4 min ago", "3 h ago", "2 d ago"; zone-less times stay as written. */
+export function ago(iso: string | null, now = Date.now()): string {
+  if (!iso) return "not started";
+  if (!zoned(iso)) return `${iso.slice(0, 16).replace("T", " ")} (scheduler time)`;
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  if (!Number.isFinite(s)) return "—";
+  if (s < 45) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86_400)} d ago`;
+}
+
+/** "4m 12s", "1h 03m"; null when either end can't be read. */
+export function duration(startIso: string | null, endIso: string | null, now = Date.now()): string | null {
+  if (!startIso) return null;
+  const end = endIso ? Date.parse(endIso) : now;
+  const ms = end - Date.parse(startIso);
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const sec = Math.round(ms / 1000);
+  if (sec < 60) return `${sec}s`;
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, "0")}s`;
+  return `${Math.floor(sec / 3600)}h ${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}m`;
+}

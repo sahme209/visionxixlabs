@@ -25,6 +25,7 @@ import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { matchesPublicStripePrice } from "./publicStripePrice";
+import { AXIOM_APP_ICON_URL } from "../brandAssets";
 import {
   stripePriceEnvKey,
   type BillingInterval,
@@ -271,6 +272,10 @@ export type CreditInvoiceDispatch =
 export async function createStripeCreditInvoice(input: {
   purchaseId: string; organizationId: string; email: string; companyName: string;
   amountCents: number; existingCustomerId: string | null; daysUntilDue: number; purpose: string;
+  /** Shown on the invoice; defaults to the net-30 wording. */
+  description?: string;
+  /** The customer's purchase order number, printed on the invoice. */
+  poNumber?: string | null;
 }): Promise<CreditInvoiceDispatch> {
   const mode = creditCheckoutMode();
   if (!mode) return { ok: false, outcome: "not_dispatched", reason: "Invoicing is closed until AI credit sales are open." };
@@ -287,7 +292,8 @@ export async function createStripeCreditInvoice(input: {
     const invoice = await stripe.invoices.create({
       customer: customerId, collection_method: "send_invoice", days_until_due: input.daysUntilDue, currency: "usd",
       auto_advance: false, pending_invoice_items_behavior: "exclude", metadata,
-      description: "V19 prepaid AI credit, net 30",
+      description: input.description ?? "V19 prepaid AI credit, net 30",
+      ...(input.poNumber ? { custom_fields: [{ name: "PO number", value: input.poNumber }] } : {}),
     }, { idempotencyKey: key("invoice") });
     await stripe.invoiceItems.create({
       customer: customerId, invoice: invoice.id, amount: input.amountCents, currency: "usd",
@@ -318,6 +324,27 @@ export async function recoverAddOnCheckoutSession(input: AddOnCheckoutBinding & 
   }
 }
 
+/**
+ * The line a buyer reads on Stripe's page: "V19 AI credit, $10" rather than an internal pack name.
+ * Other add-ons keep their own name, led by "V19" so the payment is recognisable on a card statement.
+ */
+export function checkoutItemName(displayName: string, priceCents: number): string {
+  const dollars = priceCents % 100 === 0 ? `$${(priceCents / 100).toLocaleString("en-US")}` : `$${(priceCents / 100).toFixed(2)}`;
+  if (/^AI credits\b/.test(displayName)) return `V19 AI credit, ${dollars}`;
+  return /^V19\b/.test(displayName) ? displayName : `V19 ${displayName}`;
+}
+
+/** The V19 app icon on the site the buyer came from; only for https sites Stripe can fetch. */
+export function checkoutImageUrl(successUrl: string): string | null {
+  try {
+    const url = new URL(successUrl);
+    if (url.protocol !== "https:" || url.hostname === "localhost" || url.hostname.endsWith(".local")) return null;
+    return `${url.origin}${AXIOM_APP_ICON_URL}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function createAddOnCheckoutSession(input: CreateAddOnCheckoutInput): Promise<AddOnCheckoutResult> {
   const mode = creditCheckoutMode();
   if (!mode) {
@@ -341,14 +368,17 @@ export async function createAddOnCheckoutSession(input: CreateAddOnCheckoutInput
       organizationId: input.organizationId,
       sku: input.sku,
     };
+    const image = checkoutImageUrl(input.successUrl);
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
+      // Card only: a company buyer should not be offered pay-later, crypto or wallet sign-up (Link) at checkout.
+      payment_method_types: ["card"],
       line_items: [{
         quantity: 1,
         price_data: {
           currency: "usd",
           unit_amount: input.priceCents,
-          product_data: { name: input.displayName, metadata: { sku: input.sku } },
+          product_data: { name: checkoutItemName(input.displayName, input.priceCents), ...(image ? { images: [image] } : {}), metadata: { sku: input.sku } },
         },
       }],
       customer_email: input.email,

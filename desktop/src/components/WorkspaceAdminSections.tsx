@@ -1,4 +1,5 @@
 import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, ROTATE_HELP, ROTATION_OVERLAP_CHOICES, apiKeyErrorText, keyHealthText, rotateErrorText } from "../../../lib/security/apiKeyCopy";
+import { KeyLifelines } from "./KeyLifelines";
 import { Notice } from "./Notice";
 import { keyHealth } from "../../../lib/security/apiKeyRotation";
 import { useCallback, useEffect, useState } from "react";
@@ -160,6 +161,13 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
           <div className="mt-2 flex gap-2"><button type="button" className={button} onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setRotated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
         </div>
       )}
+      {load.state === "ready" && load.data.apiKeys.length > 0 && <KeyLifelines keys={load.data.apiKeys} onNeed={(need) => {
+        const k = load.data.apiKeys.find((x) => x.id === need.keyId);
+        if (!k) return;
+        setError(null);
+        if (need.kind === "rotate") { setConfirmRevoke(null); setRotating(k.id); } else { setRotating(null); setConfirmRevoke(k.id); }
+        document.getElementById(`key-${k.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }} />}
       <section aria-labelledby="api-keys-active-title">
         <div className="flex items-center justify-between gap-3">
           <h3 id="api-keys-active-title" className="text-sm text-zinc-200">Active keys{load.state === "ready" ? <span className="ml-2 text-xs text-zinc-500">{active.length} of 20</span> : null}</h3>
@@ -174,7 +182,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
                 const expiry = expiryText(k.expiresAt, now);
                 const advice = keyHealthText(keyHealth({ createdAt: new Date(k.createdAt), expiresAt: k.expiresAt ? new Date(k.expiresAt) : null, revokedAt: null, rotatedAt: k.rotatedAt ? new Date(k.rotatedAt) : null, lastUsedAt: k.lastUsedAt ? new Date(k.lastUsedAt) : null }, new Date(now)));
                 return (
-                  <div key={k.id} className="flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
+                  <div key={k.id} id={`key-${k.id}`} className="flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-zinc-200">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span>{k.env === "test" && <span className="ml-2 rounded border border-white/10 px-1.5 text-[12px] text-zinc-400">test</span>}</p>
                       <p className="mt-1 text-xs text-zinc-500"><span title={k.scopes.map((id) => `${id}: ${SCOPE_LABEL.get(id) ?? id}`).join("\n")}>{k.scopes.length === 1 ? k.scopes[0] : `${k.scopes.length} permissions`}</span> · created by {k.createdBy} · {k.lastUsedAt ? `last used ${when(k.lastUsedAt)}` : "never used"} · <span className={expiry.tone}>{expiry.text}</span>{k.allowedCidrs.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>
@@ -197,7 +205,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
             </div>
           )}
         </div>
-        {error && !creating && <p role="alert" className="mt-3 text-xs text-amber-300">{error}</p>}
+        {error && !creating && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-zinc-200"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-red)]" />{error}</p>}
       </section>
       {creating && (
         <section aria-labelledby="api-keys-new-title" className={`${panel} p-4`}>

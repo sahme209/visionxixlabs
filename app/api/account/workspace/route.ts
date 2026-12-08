@@ -5,7 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { WORKSPACE_COOKIE } from "@/lib/auth/workspaceSelection";
-import { BROWSER_NAVIGATION_FIELDS, browserNavigationIntentPath, matchesBrowserNavigationMembership, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
+import { BROWSER_NAVIGATION_FIELDS, BROWSER_NAVIGATION_OPTIONAL_FIELDS, browserNavigationIntentPath, matchesBrowserNavigationMembership, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
 export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ ok: false, error: "invalid_origin" }, { status: 403 });
@@ -23,8 +23,9 @@ export async function POST(request: NextRequest) {
   let intent = null;
   if (extended) {
     const allowed = new Set<string>([...BROWSER_NAVIGATION_FIELDS, "returnIntent"]);
-    if (!form || [...form.keys()].some(key => !allowed.has(key)) || [...allowed].some(key => form.getAll(key).length !== 1) || form.get("returnIntent") !== "members_handoff") return NextResponse.json({ ok: false, error: "invalid_navigation_intent" }, { status: 400 });
-    intent = parseBrowserNavigationIntent(Object.fromEntries(BROWSER_NAVIGATION_FIELDS.map(key => [key, form.get(key)])), Date.now());
+    const optional = new Set<string>(BROWSER_NAVIGATION_OPTIONAL_FIELDS);
+    if (!form || [...form.keys()].some(key => !allowed.has(key) && !optional.has(key)) || [...allowed].some(key => form.getAll(key).length !== 1) || [...optional].some(key => form.getAll(key).length > 1) || form.get("returnIntent") !== "members_handoff") return NextResponse.json({ ok: false, error: "invalid_navigation_intent" }, { status: 400 });
+    intent = parseBrowserNavigationIntent(Object.fromEntries([...BROWSER_NAVIGATION_FIELDS, ...BROWSER_NAVIGATION_OPTIONAL_FIELDS].map(key => [key, form.get(key)])), Date.now());
     if (!intent) return NextResponse.json({ ok: false, error: "invalid_navigation_intent" }, { status: 400 });
     if (intent.expectedUserId !== userId) return NextResponse.json({ ok: false, error: "navigation_account_mismatch" }, { status: 403 });
   }

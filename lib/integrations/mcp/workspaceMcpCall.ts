@@ -129,11 +129,11 @@ export async function callWorkspaceMcpTool(repo: WorkspaceMcpRepo, organizationI
   } catch { return { ok: false, error: "mcp_server_unreachable" }; }
   let authorization: string | null = null;
   if (row.credentialCiphertext && row.id) {
-    let credential = openCredential(organizationId, row.id, row.credentialCiphertext);
+    let credential = await openCredential(organizationId, row.id, row.credentialCiphertext);
     if (oauthNeedsRefresh(credential) && credential) {
       credential = await (deps.refreshOAuth ?? refreshConnectorOAuth)({ serverUrl: row.remoteUrl, redirectUrl: connectorOAuthRedirectUrl(), credential });
       if (!credential) return { ok: false, error: "connector_sign_in_expired: an admin needs to connect it again in Apps & Skills → Connectors" };
-      try { await repo.workspaceMcpServer.updateMany?.({ where: { id: row.id, organizationId }, data: { credentialCiphertext: sealCredential(organizationId, row.id, credential), credentialSetAt: new Date() } }); } catch { /* the refreshed token still works for this call */ }
+      try { await repo.workspaceMcpServer.updateMany?.({ where: { id: row.id, organizationId }, data: { credentialCiphertext: await sealCredential(organizationId, row.id, credential), credentialSetAt: new Date() } }); } catch { /* the refreshed token still works for this call */ }
     }
     authorization = authorizationHeader(credential);
     if (!authorization) return { ok: false, error: "connector_sign_in_expired: an admin needs to connect it again in Apps & Skills → Connectors" };

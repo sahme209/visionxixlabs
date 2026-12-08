@@ -16,6 +16,7 @@ import { fireGitDeployTriggersForDelivery } from "@/lib/releaseops/gitDeployTrig
 import { handlePreviewDeliveryNow } from "@/lib/releaseops/previewEnvironmentsServer";
 import { handleHostingPreviewDelivery } from "@/lib/hosting/hostingApps";
 import { handleHostingPushDelivery } from "@/lib/hosting/hostingOpsStore";
+import { checkEventSha, handleHostingCheckDelivery } from "@/lib/hosting/hostingCheckGateStore";
 import { handleAutoCancelDelivery } from "@/lib/pipelineRuns/pipelineSpeedReader";
 import { handleGithubMergeCheckDelivery } from "@/lib/connectors/github/githubMergeCheckRun";
 import { purgeInstallationTokenCache } from "@/lib/connectors/github/githubAppAuth";
@@ -108,6 +109,14 @@ export async function POST(req: NextRequest): Promise<Response> {
       after(async () => { try { await handleGithubMergeCheckDelivery(eventKind, payload); } catch { /* the 5-minute run catches up */ } });
     } catch (err) {
       console.error("[GitHub Webhook] merge check could not be scheduled:", err instanceof Error ? err.name : "unknown");
+    }
+  }
+  // V19 Hosting "Wait for checks": a finished check or status on a commit an environment waits on deploys or holds it.
+  if (r.status < 500 && process.env.V19_HOSTING_WAIT_CHECKS !== "off" && checkEventSha(eventKind, payload)) {
+    try {
+      after(async () => { try { await handleHostingCheckDelivery(eventKind, payload); } catch { /* the 5-minute run catches up */ } });
+    } catch (err) {
+      console.error("[GitHub Webhook] hosting check gate could not be scheduled:", err instanceof Error ? err.name : "unknown");
     }
   }
   // V19 Runner: a new pull request head (same repository only) or a push to the default branch queues a test job

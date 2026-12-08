@@ -9,7 +9,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { encryptScopedCredential } from "@/lib/security/credentialVault";
+import { encryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
 import { SIGNAL_DESCRIPTORS, publicSignalError, type SignalProvider } from "@/lib/integrations/signals/signalProviders";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -51,7 +51,7 @@ export async function saveSignalConnection(caller: SignalConnectionCaller, provi
     const inventoryCount = await descriptor.probe(input.settings, input.secret, { organizationId, now: new Date() });
     await caller.assertCurrent();
     const connectionId = existing?.id ?? randomUUID();
-    const encryptedCredential = encryptScopedCredential(JSON.stringify(input.secret), connectionCredentialContext({ organizationId, provider, connectionId }));
+    const encryptedCredential = await encryptSecretValue(organizationId, JSON.stringify(input.secret), connectionCredentialContext({ organizationId, provider, connectionId }));
     const metadata: SignalMetadata = { ...input.settings, inventoryCount };
     const validatedAt = new Date();
     await prisma.$transaction(async (tx) => {

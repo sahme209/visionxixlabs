@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { INCIDENT_TRANSITIONS, planTransition, type IncidentStatus, type IncidentTransition } from "@/lib/releaseops/deploymentIncidentLifecycle";
 
@@ -32,6 +32,9 @@ const errorText: Record<string, string> = {
   workspace_changed: "Your workspace changed. Reload the page and start again in the selected workspace.",
   auth_required: "Sign in again to continue. Your note is kept.",
 };
+/** Sent by the Recovery picture: open this incident's actions where they already are on the page. */
+export const OPEN_INCIDENT = "v19:open-incident";
+
 const notConfirmed = "The change was not confirmed. Your input is kept; trying again uses the same request.";
 const button = "rounded-md border border-white/15 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-60";
 
@@ -62,6 +65,18 @@ export function IncidentActions({ incidentId, reference }: { incidentId: string;
       setDetail(body.data);
     } catch { setLoadError("Couldn't load this incident. Try again."); }
   }, [incidentId]);
+
+  // Recovery's close-up opens an incident's actions here and brings them into view.
+  const anchor = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      if ((event as CustomEvent<{ incidentId?: string }>).detail?.incidentId !== incidentId) return;
+      setOpen(true); void load();
+      requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+    };
+    window.addEventListener(OPEN_INCIDENT, onOpen);
+    return () => window.removeEventListener(OPEN_INCIDENT, onOpen);
+  }, [incidentId, load]);
 
   function attemptFor(kind: string, input: unknown) {
     const key = kind + JSON.stringify(input);
@@ -97,7 +112,7 @@ export function IncidentActions({ incidentId, reference }: { incidentId: string;
     } finally { setBusy(false); }
   }
 
-  if (!open) return <button type="button" className={button} onClick={() => { setOpen(true); if (!detail) void load(); }} aria-label={`Investigate incident ${reference}`}>Investigate</button>;
+  if (!open) return <><span ref={anchor} data-incident-actions={incidentId} /><button type="button" className={button} onClick={() => { setOpen(true); if (!detail) void load(); }} aria-label={`Investigate incident ${reference}`}>Investigate</button></>;
 
   const actions = detail ? allowedStatusActions(detail.status) : [];
   const ownerLabel = !detail ? "" : detail.owner.state === "assigned" ? detail.owner.displayName : detail.owner.state === "unassigned" ? "Unassigned" : "No longer in this workspace";

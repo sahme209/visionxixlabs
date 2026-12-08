@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailWroteChange, groupApprovals, parseMergeReason, requesterLabel, staleMergeApproval, summarizeApproval, waitedFor } from "../approvalQueueKernel";
+import { approvalUrgency, emailWroteChange, groupApprovals, sortByUrgency, parseMergeReason, requesterLabel, staleMergeApproval, summarizeApproval, waitedFor } from "../approvalQueueKernel";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -49,5 +49,30 @@ describe("approval queue kernel", () => {
     expect(waitedFor("2026-12-07T09:48:00Z", now)).toBe("12 min ago");
     expect(waitedFor("2026-12-07T07:00:00Z", now)).toBe("3 h ago");
     expect(waitedFor("2026-12-04T10:00:00Z", now)).toBe("3 days ago");
+  });
+});
+
+describe("approval urgency", () => {
+  const now = new Date("2026-12-07T12:00:00Z");
+  const at = (min: number) => new Date(now.getTime() + min * 60_000).toISOString();
+  it("ranks where something went wrong first, then expiring soon, then look closer, then the rest", () => {
+    const items = [
+      { id: "ok", tone: "ok" as const, expiresAt: at(600), createdAt: at(-300) },
+      { id: "wait", tone: "wait" as const, expiresAt: at(600), createdAt: at(-10) },
+      { id: "soon", tone: "ok" as const, expiresAt: at(40), createdAt: at(-5) },
+      { id: "bad", tone: "bad" as const, expiresAt: at(600), createdAt: at(-1) },
+      { id: "unknown", tone: null, expiresAt: at(600), createdAt: at(-400) },
+    ];
+    expect(sortByUrgency(items, (i) => i, now).map((i) => i.id)).toEqual(["bad", "soon", "wait", "unknown", "ok"]);
+  });
+  it("says when it expires within two hours, never for expired or later ones", () => {
+    expect(approvalUrgency({ expiresAt: at(40) }, now).expiresSoon).toBe("Expires in 40 min");
+    expect(approvalUrgency({ expiresAt: at(110) }, now).expiresSoon).toBe("Expires in 2 h");
+    expect(approvalUrgency({ expiresAt: at(130) }, now).expiresSoon).toBeNull();
+    expect(approvalUrgency({ expiresAt: at(-5) }, now).expiresSoon).toBeNull();
+  });
+  it("keeps the longest wait first among equals", () => {
+    const items = [{ id: "new", createdAt: at(-1) }, { id: "old", createdAt: at(-90) }].map((i) => ({ ...i, tone: "ok" as const, expiresAt: at(600) }));
+    expect(sortByUrgency(items, (i) => i, now).map((i) => i.id)).toEqual(["old", "new"]);
   });
 });

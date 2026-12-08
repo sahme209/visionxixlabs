@@ -6,6 +6,8 @@ import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { deleteWorkspaceProviderKey, listWorkspaceProviderKeys, saveWorkspaceProviderKey } from "@/lib/ai/workspaceByok";
 import { BYOK, isByokProvider, validByokKey } from "@/lib/ai/workspaceByokPolicy";
+import { readAnthropicByokHealthFacts } from "@/lib/ai/workspaceByokHealth";
+import { byokKeyHealth } from "@/lib/ai/byokKeyHealthKernel";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +41,14 @@ export async function GET(): Promise<NextResponse> {
   if (!ctx) return NextResponse.json({ ok: false, error: "workspace_owner_required" }, { status: 403 });
   try {
     const keys = await listWorkspaceProviderKeys(ctx.organizationId);
-    return NextResponse.json({ ok: true, data: { keys, providers: BYOK.providers, feeRate: BYOK.feeRate } }, { headers: { "cache-control": "no-store" } });
+    const anthropic = keys.find((k) => k.provider === "anthropic");
+    // Health is extra: if it can't be read, the keys still show and the card says so.
+    const health = anthropic
+      ? await Promise.resolve().then(() => readAnthropicByokHealthFacts(ctx.organizationId, anthropic.updatedAt))
+        .then((facts) => ({ anthropic: { ...byokKeyHealth(facts), steps30d: facts.steps30d, providerListCents30d: facts.providerListCents30d, v19FeeCents30d: facts.v19FeeCents30d } }))
+        .catch(() => ({ anthropic: null }))
+      : {};
+    return NextResponse.json({ ok: true, data: { keys, health, providers: BYOK.providers, feeRate: BYOK.feeRate } }, { headers: { "cache-control": "no-store" } });
   } catch {
     return NextResponse.json({ ok: false, error: "provider_keys_unavailable" }, { status: 503 });
   }

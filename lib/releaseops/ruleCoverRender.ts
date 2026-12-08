@@ -10,6 +10,8 @@ export interface CvRenderOptions {
   selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null;
   /** Takes the viewer to the rules list from a close-up. */
   onOpenRules?: () => void;
+  /** Given when the viewer may add rules: a ring without a rule then offers to add one for exactly that pair. */
+  onAddRule?: (repositoryId: string, environmentId: string) => void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -55,6 +57,11 @@ export function renderRuleCover(h: CvH, scene: CvScene, opts: CvRenderOptions = 
 
   const key = (cls: string, label: string) => h("span", { key: label, className: "cv-key" }, h("i", { className: cls }), label);
   const picked = opts.closeUp;
+  // The next step sits in the close-up: add the missing rule for exactly this pair, or go and read the ones it has.
+  const pickedCell = picked ? scene.cells.find((c) => c.id === picked.id) : undefined;
+  const pickedAction = pickedCell && pickedCell.state !== "ruled" && opts.onAddRule
+    ? { label: "Add a rule here", onClick: () => opts.onAddRule?.(pickedCell.repositoryId, pickedCell.environmentId) }
+    : opts.onOpenRules ? { label: "Go to the rules", onClick: () => opts.onOpenRules?.() } : null;
   const hidden = [scene.hiddenRows > 0 ? `${scene.hiddenRows} more ${scene.hiddenRows === 1 ? "repository" : "repositories"}` : null, scene.hiddenColumns > 0 ? `${scene.hiddenColumns} more ${scene.hiddenColumns === 1 ? "environment" : "environments"}` : null].filter(Boolean).join(" and ");
   return h("section", { className: "cv", "aria-label": "Cover" },
     h("div", { className: "cv-head" },
@@ -66,6 +73,6 @@ export function renderRuleCover(h: CvH, scene: CvScene, opts: CvRenderOptions = 
     h("div", { className: "cv-scroll" },
       h("svg", { className: "cv-svg", width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}`, role: opts.onSelect ? "group" : "img", "aria-label": `${scene.headline}. ${scene.sub}` }, ...svg)),
     opts.onSelect && scene.cells.length > 0 && !picked ? h("p", { className: "cu-hint" }, "Each ring has nine segments, one per control. Click a ring to see which ones are required.") : null,
-    picked ? renderCloseUp(h, picked, { onClose: () => opts.onSelect?.(null), action: opts.onOpenRules ? { label: "Go to the rules", onClick: () => opts.onOpenRules?.() } : null }) : null,
+    picked ? renderCloseUp(h, picked, { onClose: () => opts.onSelect?.(null), action: pickedAction }) : null,
     hidden ? h("p", { className: "cv-more" }, `${hidden} are counted above and listed in the rules below.`) : null);
 }

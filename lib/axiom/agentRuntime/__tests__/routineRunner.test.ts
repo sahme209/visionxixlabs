@@ -55,8 +55,17 @@ describe("routine runner", () => {
     expect(await runDueRoutines(d)).toMatchObject({ claimed: 0 });
     expect(d.runAgent).not.toHaveBeenCalled();
   });
+  it("pauses at once when a run stops for AI credit, and says how to go on", async () => {
+    const d = deps([row()], { runAgent: vi.fn(async () => ({ kind: "error" as const, error: "workspace_ai_credit_pool_exhausted" })) });
+    expect(await runDueRoutines(d)).toMatchObject({ failed: 1, paused: 1 });
+    expect(d.record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ consecutiveFailures: 1, pause: true }));
+    const notice = (d.notify as ReturnType<typeof vi.fn>).mock.calls[0][1] as { subject: string; text: string };
+    expect(notice.text).toContain("doesn't have enough AI credit for the next step");
+    expect(notice.text).toContain("then press Resume on the routine");
+    expect(notice.text).not.toContain("once that's fixed");
+  });
   it("counts failures and pauses after the third in a row", async () => {
-    const d = deps([row({ consecutiveFailures: 2 })], { runAgent: vi.fn(async () => ({ kind: "error" as const, error: "workspace_ai_credit_pool_exhausted" })) });
+    const d = deps([row({ consecutiveFailures: 2 })], { runAgent: vi.fn(async () => ({ kind: "error" as const, error: "max_iterations_exceeded" })) });
     expect(await runDueRoutines(d)).toMatchObject({ failed: 1, paused: 1 });
     expect(d.record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ status: "failed", consecutiveFailures: 3, pause: true }));
     expect(d.notify).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ subject: "Routine paused: Errors" }));

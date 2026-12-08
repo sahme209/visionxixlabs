@@ -36,11 +36,13 @@ import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
+import { isSandboxWorkspace } from "@/lib/workspace/workspaceKind";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) { return handle(req); }
+async function scheduledGET(req: NextRequest) { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -64,7 +66,15 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   const orgGroups = await prisma.pipelineRun.groupBy({
     by: ["organizationId"],
   }).catch(() => [] as Array<{ organizationId: string }>);
-  const orgs = orgGroups.map((g) => ({ id: g.organizationId }));
+  // Live per-connector telemetry is not wired yet; snapshotForOrg() is a
+  // sample fixture. Only the sandbox/demo workspaces may get it. Real
+  // workspaces used to receive daily `connector.health_changed` webhooks
+  // built from those sample numbers (a fake "Postgres stale"), so they are
+  // skipped until real telemetry exists (same rule as /api/v1/connectors/health).
+  const orgs = orgGroups
+    .map((g) => ({ id: g.organizationId }))
+    .filter((o) => isSandboxWorkspace(o.id));
+  const skippedNoTelemetry = orgGroups.length - orgs.length;
   const now = new Date();
   let scanned = 0;
   let transitionsTotal = 0;
@@ -131,6 +141,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   return NextResponse.json({
     ok: true,
     scannedOrgs: scanned,
+    skippedNoTelemetry,
     transitionsTotal,
     webhooksFired,
     tickAt: now.toISOString(),
@@ -212,3 +223,5 @@ function djb2(s: string): number {
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
   return h;
 }
+
+export const GET = withEngineRun("/api/cron/connector-health-scan", scheduledGET);

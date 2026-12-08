@@ -21,6 +21,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { STSClient, GetCallerIdentityCommand } from "@aws-sdk/client-sts";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,7 @@ export async function POST(req: NextRequest) {
   }
 
   const sts = new STSClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region,
     credentials: { accessKeyId, secretAccessKey },
   });

@@ -47,3 +47,17 @@ describe("balance meter parts", () => {
     expect(balanceParts({ totalCents: 0, usedCents: 0, heldCents: 0 })).toEqual({ usedPct: 0, heldPct: 0, leftPct: 0 });
   });
 });
+
+describe("From July 2027 preview", () => {
+  const base = { ai: { settledCents: 0, pendingCalls: 0 }, savingsCents: 0, paidServices: undefined, members: 3 };
+  it("says what a month like this would cost once charging starts, while today's charge stays zero", () => {
+    const s = buildMonthStatement({ ...base, services: { services: 29, freeServices: 25, chargedCents: 0, listCents: 6000, reason: "before_charging_starts" }, savingsCents: 6000 });
+    expect(s.preview).toEqual({ label: "From 1 July 2027", detail: "A month like this one at today's published prices: 29 services, 25 free, 4 services paid. Nothing is charged for services before then.", cents: 6000 });
+    expect(s.totalCents).toBe(0);
+  });
+  it("has no preview inside the free services, once charged, or when the count is unread", () => {
+    expect(buildMonthStatement({ ...base, services: { services: 4, freeServices: 25, chargedCents: 0, listCents: 0, reason: "within_free" } }).preview).toBeNull();
+    expect(buildMonthStatement({ ...base, services: { services: 29, freeServices: 25, chargedCents: 6000, listCents: 6000, reason: "charged" } }).preview).toBeNull();
+    expect(buildMonthStatement({ ...base, services: null }).preview).toBeNull();
+  });
+});

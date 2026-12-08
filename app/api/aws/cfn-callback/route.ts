@@ -23,6 +23,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { STSClient, AssumeRoleCommand, GetCallerIdentityCommand } from "@aws-sdk/client-sts";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import { prisma } from "@/lib/db";
 import { verifyStarterToken } from "@/lib/starterToken";
 import { loadAppEnv } from "@/lib/config/env";
@@ -97,6 +98,7 @@ export async function POST(req: NextRequest) {
   }
 
   const broker = new STSClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region,
     credentials: {
       accessKeyId: env.awsBrokerAccessKeyId,
@@ -126,6 +128,7 @@ export async function POST(req: NextRequest) {
         throw new Error("AssumeRole returned no credentials");
       }
       const tenant = new STSClient({
+        ...AWS_REQUEST_TIMEOUTS,
         region,
         credentials: {
           accessKeyId: creds.AccessKeyId,

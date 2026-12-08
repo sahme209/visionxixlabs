@@ -29,6 +29,8 @@ export interface QueueItem {
   approvals: number;
   required: number;
   expires: string;
+  /** "Expires in 40 min" when it runs out within two hours, else null. */
+  soon?: string | null;
   approving: string;
   wroteIt: boolean;
   isRequester: boolean;
@@ -89,7 +91,7 @@ export function DeployApprovalQueue({ items, extras }: { items: QueueItem[]; /**
     if (action === "dismiss") return "Dismissed.";
     if (action === "reject") return "Rejected. The requester sees your reason.";
     if (data?.status !== "approved") return `You approved (${data?.approvals ?? 1} of ${data?.requiredApprovals ?? item.required}). Waiting for the other approvers.`;
-    return item.kind === "merge" ? "Approved. The merge check updates on the pull request within seconds." : item.kind === "bypass" ? "Agreed. The requester can make this one emergency deployment within the hour." : "Approved. The requester can deploy this commit once in the next 24 hours.";
+    return item.kind === "merge" ? "Approved, it can merge now. The merge check on the pull request updates within seconds." : item.kind === "bypass" ? "Agreed. The requester can make this one emergency deployment within the hour." : "Approved. The requester can deploy this commit once in the next 24 hours.";
   }
 
   function start(id: string, action: Action) {
@@ -159,7 +161,7 @@ export function DeployApprovalQueue({ items, extras }: { items: QueueItem[]; /**
                   <li key={item.id} className="caq-row" data-open={action ? "true" : undefined} data-selected={selected.has(item.id) ? "true" : undefined}>
                     <span className="caq-check">{canDecide && <input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Select ${item.title}`} />}</span>
                     <div className="caq-body">
-                      <p className="caq-title">{item.kind === "bypass" && <span className="caq-chip" data-danger="true">Emergency bypass</span>}<span>{item.title}</span>{item.number && <span className="caq-number">#{item.number}</span>}</p>
+                      <p className="caq-title">{item.kind === "bypass" && <span className="caq-chip" data-danger="true">Emergency bypass</span>}{item.soon && <span className="caq-chip" data-soon="true">{item.soon}</span>}<span>{item.title}</span>{item.number && <span className="caq-number">#{item.number}</span>}</p>
                       <p className="caq-meta"><span className="font-mono">{item.repository}</span>{item.targetBranch ? <> → <span className="font-mono">{item.targetBranch}</span> · feeds {item.environment}</> : <> → {item.environment}</>} · <span className="font-mono" title={item.commitSha}>{item.commitSha.slice(0, 7)}</span></p>
                       <p className="caq-meta">Asked by {item.requester}{item.automatic ? " (V19 asked automatically when the merge check found it waiting for approval)" : ""} · {item.waited} · {item.approvals} of {item.required} approval{item.required === 1 ? "" : "s"} · expires {item.expires}</p>
                       {item.wroteIt && <p className="caq-note" data-tone="info">{wroteChangeSentence(item.number)}</p>}

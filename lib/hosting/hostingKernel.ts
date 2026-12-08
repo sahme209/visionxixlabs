@@ -4,6 +4,7 @@
  * A hosting server runs a small agent that PULLS what should run from V19. V19 never logs in to the
  * server and stores only SHA-256 hashes of the enrollment token and the agent's credential.
  */
+import { parseBuildStats, type BuildStats } from "@/lib/hosting/hostingBuildCache";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { IMAGE_REPOSITORY_RE, REPOSITORY_RE } from "@/lib/releaseops/serviceTargets";
 
@@ -80,6 +81,12 @@ export function cleanFacts(raw: unknown): ServerFacts {
 }
 
 /** Remove secret-looking values and keep the last lines, so logs never carry credentials into V19. */
+/** One runtime log line with secret-looking values removed: the log-tail rules plus JSON-style "password": "…" pairs. */
+export function redactRuntimeLine(text: string): string {
+  const json = String(text).replace(/("[^"\n]{0,80}(secret|token|password|passwd|api[_-]?key|private[_-]?key|credential|authorization|cookie)[^"\n]{0,80}")\s*:\s*"(?:[^"\\\n]|\\.)*"/gi, '$1:"[removed]"');
+  return redactLogTail(json.replace(/\n/g, " ")).slice(0, 500);
+}
+
 export function redactLogTail(text: string): string {
   const lines = String(text).replace(/\r/g, "").split("\n").slice(-200).map((line) => line
     .replace(/\b(authorization)\b[\s:=]+((bearer|basic|token)\s+)?\S+/gi, "$1 [removed]")
@@ -92,7 +99,7 @@ export function redactLogTail(text: string): string {
   return joined.length > MAX_LOG_TAIL_CHARS ? joined.slice(joined.length - MAX_LOG_TAIL_CHARS) : joined;
 }
 
-export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string; builtImageId?: string }
+export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string; builtImageId?: string; buildStats?: BuildStats }
 export const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts | null; rollouts: RolloutReport[] } | { ok: false; error: "invalid_report" } {
   if (!raw || typeof raw !== "object") return { ok: false, error: "invalid_report" };
@@ -110,6 +117,7 @@ export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts |
       ...(typeof x.reason === "string" ? { reason: x.reason.replace(/[^\x20-\x7E]/g, " ").slice(0, 300) } : {}),
       ...(typeof x.logTail === "string" ? { logTail: redactLogTail(x.logTail) } : {}),
       ...(typeof x.builtImageId === "string" && IMAGE_ID_RE.test(x.builtImageId) ? { builtImageId: x.builtImageId } : {}),
+      ...(() => { const stats = parseBuildStats(x.buildStats); return stats ? { buildStats: stats } : {}; })(),
     });
   }
   return { ok: true, facts: r.facts === undefined ? null : cleanFacts(r.facts), rollouts };
@@ -120,6 +128,24 @@ export function canMove(from: RolloutStatus, to: RolloutStatus): boolean {
   if (TERMINAL.includes(from)) return false;
   const order: Record<RolloutStatus, number> = { pending: 0, building: 1, pulling: 2, starting: 3, healthy: 4, failed: 4, superseded: 4, removed: 4 };
   return order[to] > order[from] || (to === from && !TERMINAL.includes(to));
+}
+
+/** A server V19 has not heard from for this long is treated as gone for rollouts in flight. */
+export const ROLLOUT_SERVER_QUIET_MS = 30 * 60_000;
+/** A rollout in flight with no change for this long, on a quiet server, is closed as failed. */
+export const ROLLOUT_STALL_MS = 60 * 60_000;
+export const ROLLOUT_IN_FLIGHT: readonly RolloutStatus[] = ["pending", "building", "pulling", "starting"];
+export const ROLLOUT_STALLED_REASON = "V19 stopped hearing from the hosting server before this deploy finished, so it was closed as failed. Deploy again once the server is back.";
+
+/**
+ * True when a rollout should be closed as failed: still in flight, unchanged for an hour, on a
+ * server that has been silent for half an hour (or never reported). A server that is still
+ * reporting keeps its rollouts, however long a build takes.
+ */
+export function isStalledRollout(rollout: { status: string; updatedAt: Date }, serverLastSeenAt: Date | null, now: Date): boolean {
+  if (!ROLLOUT_IN_FLIGHT.includes(rollout.status as RolloutStatus)) return false;
+  if (now.getTime() - rollout.updatedAt.getTime() < ROLLOUT_STALL_MS) return false;
+  return serverLastSeenAt === null || now.getTime() - serverLastSeenAt.getTime() >= ROLLOUT_SERVER_QUIET_MS;
 }
 
 /** How a finished rollout completes its deployment record. */

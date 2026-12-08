@@ -10,12 +10,13 @@ import { loadAppEnv } from "@/lib/config/env";
 import { sweepExternalGates } from "@/lib/externalGates/externalGateService";
 import { sweepDeployLanes } from "@/lib/deployLanes/laneStore";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) { return handle(req); }
+async function scheduledGET(req: NextRequest) { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -23,8 +24,11 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   if (!env.cronSecret) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
   if (!cronBearerMatches(req.headers.get("authorization"), env.cronSecret)) return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   const signal = AbortSignal.timeout(55_000);
-  const counts = await sweepExternalGates(new Date(), signal);
   // Deploy lanes ride the same every-minute run: free finished holds, move lines on, raise overlaps.
-  const lanes = await sweepDeployLanes(new Date(), signal).catch(() => null);
-  return NextResponse.json({ ok: true, ...counts, lanes });
+  // The two sweeps are independent, so a failing gate sweep never stops lanes moving (or the reverse).
+  const [gates, lanes] = await Promise.allSettled([sweepExternalGates(new Date(), signal), sweepDeployLanes(new Date(), signal)]);
+  if (gates.status === "rejected") return NextResponse.json({ ok: false, reason: "external_gates_unavailable", lanes: lanes.status === "fulfilled" ? lanes.value : null }, { status: 503 });
+  return NextResponse.json({ ok: true, ...gates.value, lanes: lanes.status === "fulfilled" ? lanes.value : null });
 }
+
+export const GET = withEngineRun("/api/cron/external-gates", scheduledGET);

@@ -7,6 +7,8 @@ const { runBillingNotices, runOnboardingNudges, runActivationNudges } = vi.hoist
 vi.mock("@/lib/billing/billingNotices.server", () => ({ runBillingNotices }));
 vi.mock("@/lib/onboarding/onboardingNudges.server", () => ({ runOnboardingNudges }));
 vi.mock("@/lib/onboarding/activationNudges.server", () => ({ runActivationNudges }));
+const { runWeeklyChangeRecords } = vi.hoisted(() => ({ runWeeklyChangeRecords: vi.fn(async () => 4) }));
+vi.mock("@/lib/changes/weeklyChangeRecord.server", () => ({ runWeeklyChangeRecords }));
 const { logAudit } = vi.hoisted(() => ({ logAudit: vi.fn(async () => {}) }));
 vi.mock("@/lib/security/auditLog", () => ({ logAudit }));
 import { GET } from "../route";
@@ -22,7 +24,7 @@ describe("customer notices cron", () => {
   it("runs billing notices, onboarding nudges and activation nudges", async () => {
     process.env.CRON_SECRET = "s";
     const body = await (await GET(req("Bearer s"))).json();
-    expect(body).toEqual({ ok: true, billingSent: 1, onboardingSent: 2, activationSent: 3 });
+    expect(body).toEqual({ ok: true, billingSent: 1, onboardingSent: 2, activationSent: 3, changeRecordsSent: 4 });
     expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "customer_notices_ran", metadata: expect.objectContaining({ trigger: "cron" }) }));
   });
   it("keeps running onboarding when billing fails", async () => {
@@ -38,5 +40,11 @@ describe("customer notices cron", () => {
     const body = await (await GET(req("Bearer s"))).json();
     expect(body).toMatchObject({ ok: false, billingSent: 1, onboardingSent: 2, activationSent: null });
     expect(logAudit).not.toHaveBeenCalled();
+  });
+  it("a failed weekly change record never marks the daily notices as missed", async () => {
+    process.env.CRON_SECRET = "s";
+    runWeeklyChangeRecords.mockRejectedValueOnce(new Error("db"));
+    const body = await (await GET(req("Bearer s"))).json();
+    expect(body).toMatchObject({ ok: true, changeRecordsSent: null });
   });
 });

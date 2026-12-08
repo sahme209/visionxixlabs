@@ -16,12 +16,13 @@ export interface V19BatchApi {
 
 interface Task { name: string; command: string; dependsOn: string[]; retries: number; retryDelaySeconds: number; timeoutMinutes: number }
 interface Definition { name: string; serverId: string; environmentId: string | null; schedule: string | null; image: string; slaMinutes: number | null; maxActiveRuns: number; env: Record<string, string>; tasks: Task[] }
-interface RunRow { id: string; status: string; trigger: string; logicalDate: string; slaMissed: boolean; startedAt: string | null; finishedAt: string | null; version?: number; evidenceDigest?: string | null }
+interface RunRow { id: string; status: string; trigger: string; logicalDate: string; slaMissed: boolean; startedAt: string | null; finishedAt: string | null; createdAt?: string; version?: number; evidenceDigest?: string | null; retryOfRunId?: string | null; retryForDate?: string | null }
 interface ChangeRow { id: string; flowId: string; flowName?: string; baseVersion: number; summary: Array<{ kind: string; detail: string }>; reason: string; requestedByUserId: string; createdAt: string; definitionDigest: string; mine?: boolean; status?: string; selfApproved?: boolean; decidedAt?: string | null; definition?: Definition }
 interface FlowRow { id: string; name: string; status: string; version: number; schedule: string | null; taskCount: number; slaMinutes: number | null; nextRunAt: string | null; definition: Definition | null; recentRuns: RunRow[]; pendingChangeId: string | null; serverId: string | null }
-interface Overview { canAdminister: boolean; canOperate: boolean; userId: string; servers: Array<{ id: string; name: string; online: boolean }>; environments: Array<{ id: string; name: string; tier: string }>; flows: FlowRow[]; pendingChanges: ChangeRow[] }
+interface Overview { canAdminister: boolean; canOperate: boolean; userId: string; servers: Array<{ id: string; name: string; online: boolean }>; environments: Array<{ id: string; name: string; tier: string }>; flows: FlowRow[]; pendingChanges: ChangeRow[]; needsYou?: NeedsYouItem[] }
+interface NeedsYouItem { kind: "failed" | "late" | "approval" | "server_offline"; flowId: string; flowName: string; runId?: string; changeId?: string; since: string; mine?: boolean }
 interface Attempt { attempt: number; status: string; exitCode: number | null; reason: string | null; startedAt: string | null; finishedAt: string | null }
-interface TaskRun { id: string; taskName: string; status: string; attempt: number; exitCode: number | null; logTail: string | null; attempts: Attempt[]; notBefore: string | null }
+interface TaskRun { id: string; taskName: string; status: string; attempt: number; exitCode: number | null; logTail: string | null; attempts: Attempt[]; notBefore: string | null; startedAt?: string | null; finishedAt?: string | null }
 interface RunDetail { run: RunRow & { definitionDigest?: string }; tasks: TaskRun[] }
 interface FlowDetail { flow: { id: string; definitionDigest: string | null }; runs: RunRow[]; changes: ChangeRow[] }
 
@@ -32,8 +33,16 @@ const card = "rounded-xl border border-white/8 bg-white/[0.03]";
 const field = "mt-1 w-full rounded-md border border-white/10 bg-black/25 px-2.5 py-1.5 text-[13px] text-zinc-100 outline-none focus:border-white/25";
 const label = "block text-[12px] text-zinc-400";
 const TONE: Record<string, string> = { succeeded: "text-emerald-300", failed: "text-rose-300", upstream_failed: "text-rose-300/80", running: "text-sky-300", queued: "text-zinc-300", waiting: "text-zinc-500", cancelled: "text-zinc-500", active: "text-emerald-300", paused: "text-zinc-400", draft: "text-zinc-400" };
-const WORD: Record<string, string> = { succeeded: "Succeeded", failed: "Failed", upstream_failed: "Upstream failed", running: "Running", queued: "Queued", waiting: "Waiting", cancelled: "Cancelled", active: "Active", paused: "Paused", draft: "Waiting for first approval", schedule: "Scheduled", manual: "By hand", backfill: "Backfill" };
+const WORD: Record<string, string> = { succeeded: "Succeeded", failed: "Failed", upstream_failed: "Upstream failed", running: "Running", queued: "Queued", waiting: "Waiting", cancelled: "Cancelled", active: "Active", paused: "Paused", draft: "Waiting for first approval", schedule: "Scheduled", manual: "By hand", backfill: "Backfill", retry: "Retry" };
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC" : "—");
+/** "4 min ago" / "in 2 h", exact UTC time on hover. */
+const ago = (iso: string | null | undefined, now = Date.now()) => {
+  if (!iso) return "—";
+  const d = Math.round((Date.parse(iso) - now) / 1000), a = Math.abs(d);
+  const t = a < 45 ? "seconds" : a < 3600 ? `${Math.round(a / 60)} min` : a < 86_400 ? `${Math.round(a / 3600)} h` : `${Math.round(a / 86_400)} d`;
+  return a < 45 ? (d > 0 ? "in a moment" : "just now") : d > 0 ? `in ${t}` : `${t} ago`;
+};
+function When({ iso, now }: { iso: string | null | undefined; now?: number }) { return <time dateTime={iso ?? undefined} title={when(iso)}>{ago(iso, now)}</time>; }
 const duration = (a: string | null, b: string | null) => { if (!a || !b) return "—"; const s = Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 1000)); return s < 90 ? `${s}s` : `${Math.round(s / 60)}m`; };
 const say = (r: { error: string; message?: string | null }) => r.message || BATCH_ERROR_TEXT[r.error] || `Something went wrong (${r.error}).`;
 
@@ -57,12 +66,18 @@ export function V19BatchPanel({ api }: { api: V19BatchApi }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ flowId?: string; definition?: Definition } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [focusRun, setFocusRun] = useState<{ flowId: string; runId: string } | null>(null);
+  const [loadedAt, setLoadedAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     const r = await api.read<Overview>("");
-    if (r.ok) { setData(r.data); setLoadError(null); } else setLoadError(say(r));
+    if (r.ok) { setData(r.data); setLoadError(null); setLoadedAt(Date.now()); } else setLoadError(say(r));
   }, [api]);
   useEffect(() => { void load(); const t = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 15_000); return () => clearInterval(t); }, [load]);
+  // Relative times ("4 min ago") stay true without a reload.
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 20_000); return () => clearInterval(t); }, []);
+  const openRun = useCallback((flowId: string, runId: string) => { setEditing(null); setSelected(flowId); setFocusRun({ flowId, runId }); }, []);
 
   const act = useCallback(async <T,>(body: Record<string, unknown>, done: string): Promise<T | null> => {
     setBusy(true); setNotice(null);
@@ -88,6 +103,10 @@ export function V19BatchPanel({ api }: { api: V19BatchApi }) {
       {data.canOperate && data.servers.length > 0 && <button type="button" className={data.pendingChanges.length > 0 || flow ? secondary : primary} onClick={() => { setEditing({}); setSelected(null); }} data-help-id="batches.v19.new">New flow</button>}
     </header>
 
+    <NeedsYou data={data} busy={busy} now={now} stale={loadError ? loadedAt : 0} api={api}
+      onOpenRun={openRun} onReview={() => document.getElementById("v19-batch-pending")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+      onRetry={(item) => void act<{ runId: string; rerun: string[] }>({ action: "retry", runId: item.runId }, `Retrying the failed tasks of ${item.flowName}. Tasks that already succeeded are not run again.`).then((r) => r && openRun(item.flowId, r.runId))} />
+
     {notice && <p role={notice.tone === "error" ? "alert" : "status"} className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-[13px] text-zinc-200"><span aria-hidden="true" className={`h-1.5 w-1.5 flex-none rounded-full ${notice.tone === "error" ? "bg-rose-400" : "bg-emerald-400"}`} />{notice.text}</p>}
 
     {data.servers.length === 0 && <section className={`${card} p-5`}>
@@ -112,7 +131,7 @@ export function V19BatchPanel({ api }: { api: V19BatchApi }) {
           <span className="flex items-center justify-between gap-2"><span className="truncate text-[13px] font-medium text-zinc-100">{f.name}</span><Status value={f.status} /></span>
           <span className="mt-1.5 flex items-center justify-between gap-2 text-[12px] text-zinc-500"><span>{f.schedule ? `${f.schedule} UTC` : "By hand"} · {f.taskCount} task{f.taskCount === 1 ? "" : "s"}</span><RunStrip runs={f.recentRuns} /></span>
         </button></li>)}</ul>
-      {flow ? <FlowPanel key={flow.id} flow={flow} data={data} api={api} busy={busy} act={act} onEdit={(definition) => setEditing({ flowId: flow.id, definition })} />
+      {flow ? <FlowPanel key={flow.id} flow={flow} data={data} api={api} busy={busy} act={act} now={now} focusRunId={focusRun?.flowId === flow.id ? focusRun.runId : null} onEdit={(definition) => setEditing({ flowId: flow.id, definition })} />
         : <div className={`${card} grid place-items-center p-8 text-[13px] text-zinc-500`}>Choose a flow to see its tasks, runs and evidence.</div>}
     </div>}
     {data.flows.length === 0 && data.servers.length > 0 && !editing && <section className={`${card} p-5`}>
@@ -120,6 +139,42 @@ export function V19BatchPanel({ api }: { api: V19BatchApi }) {
       <p className="mt-1 text-[13px] leading-5 text-zinc-400">A flow is a few container tasks with dependencies, retries, a schedule and an SLA. Create one and send it for approval; it starts running once someone else approves it.</p>
     </section>}
   </div>;
+}
+
+/**
+ * What needs a person now, urgent first, with the action right there: a failure to retry or read, a run past its SLA,
+ * a server that stopped checking in, a change waiting for someone's approval. Computed on the server from the latest
+ * state, so a failure disappears as soon as a newer run exists.
+ */
+function NeedsYou({ data, busy, now, stale, api, onOpenRun, onRetry, onReview }: { data: Overview; busy: boolean; now: number; stale: number; api: V19BatchApi; onOpenRun: (flowId: string, runId: string) => void; onRetry: (item: NeedsYouItem & { runId: string }) => void; onReview: () => void }) {
+  const items = (data.needsYou ?? []).filter((i) => !(i.kind === "approval" && i.mine));
+  const live = stale ? <span className="text-rose-300">Couldn't refresh · showing what V19 had <When iso={new Date(stale).toISOString()} now={now} /></span> : <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" />Live</span>;
+  if (!data.flows.length) return null;
+  if (!items.length) return <section aria-label="Needs you" className="flex items-center justify-between gap-3 rounded-xl border border-white/8 bg-white/[0.03] px-4 py-3">
+    <p className="flex items-center gap-2.5 text-[13px] text-zinc-200"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-400" />All clear. Nothing needs you right now.</p>
+    <p className="text-[12px] text-zinc-500">{live}</p>
+  </section>;
+  const text = (i: NeedsYouItem) => i.kind === "failed" ? <><b className="font-medium text-zinc-100">{i.flowName}</b> failed <When iso={i.since} now={now} /></>
+    : i.kind === "late" ? <><b className="font-medium text-zinc-100">{i.flowName}</b> is past its SLA, started <When iso={i.since} now={now} /></>
+    : i.kind === "server_offline" ? <><b className="font-medium text-zinc-100">{i.flowName}</b>: its server stopped checking in, so scheduled runs won't start</>
+    : <>A change to <b className="font-medium text-zinc-100">{i.flowName}</b> waits for your approval, sent <When iso={i.since} now={now} /></>;
+  const dot: Record<NeedsYouItem["kind"], string> = { failed: "bg-rose-400", late: "bg-rose-300", server_offline: "bg-zinc-300", approval: "bg-sky-300" };
+  return <section aria-labelledby="v19-batch-needs" className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+    <div className="flex items-center justify-between gap-3 px-1">
+      <h3 id="v19-batch-needs" className="text-[13px] font-medium text-zinc-100">Needs you <span className="text-zinc-500">· {items.length}</span></h3>
+      <p className="text-[12px] text-zinc-500">{live}</p>
+    </div>
+    <ul className="mt-2 space-y-1.5">{items.slice(0, 6).map((i, n) => <li key={`${i.kind}:${i.runId ?? i.changeId ?? i.flowId}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-white/6 bg-black/20 px-3 py-2">
+      <p className="flex min-w-0 items-center gap-2.5 text-[13px] text-zinc-300"><span aria-hidden="true" className={`h-2 w-2 flex-none rounded-full ${dot[i.kind]}`} /><span className="min-w-0">{text(i)}</span></p>
+      <span className="flex gap-2">
+        {i.kind === "failed" && i.runId && data.canOperate && <button type="button" className={n === 0 ? primary : secondary} disabled={busy} onClick={() => onRetry(i as NeedsYouItem & { runId: string })}>Retry failed tasks</button>}
+        {(i.kind === "failed" || i.kind === "late") && i.runId && <button type="button" className={secondary} onClick={() => onOpenRun(i.flowId, i.runId!)}>{i.kind === "failed" ? "See what failed" : "Open run"}</button>}
+        {i.kind === "server_offline" && api.openHosting && <button type="button" className={secondary} onClick={api.openHosting}>Check the server</button>}
+        {i.kind === "approval" && <button type="button" className={n === 0 ? primary : secondary} onClick={onReview}>Review</button>}
+      </span>
+    </li>)}</ul>
+    {items.length > 6 && <p className="mt-2 px-1 text-[12px] text-zinc-500">And {items.length - 6} more below.</p>}
+  </section>;
 }
 
 function PendingChange({ change, busy, api, prominent, onDecide }: { change: ChangeRow; busy: boolean; api: V19BatchApi; prominent: boolean; onDecide: (decision: "approve" | "reject", note: string) => void }) {
@@ -140,9 +195,10 @@ function PendingChange({ change, busy, api, prominent, onDecide }: { change: Cha
   </li>;
 }
 
-function FlowPanel({ flow, data, api, busy, act, onEdit }: { flow: FlowRow; data: Overview; api: V19BatchApi; busy: boolean; act: <T>(body: Record<string, unknown>, done: string) => Promise<T | null>; onEdit: (definition: Definition) => void }) {
+function FlowPanel({ flow, data, api, busy, act, now, focusRunId, onEdit }: { flow: FlowRow; data: Overview; api: V19BatchApi; busy: boolean; act: <T>(body: Record<string, unknown>, done: string) => Promise<T | null>; now: number; focusRunId: string | null; onEdit: (definition: Definition) => void }) {
   const [detail, setDetail] = useState<FlowDetail | null>(null);
-  const [runId, setRunId] = useState<string | null>(null);
+  const [runId, setRunId] = useState<string | null>(focusRunId);
+  useEffect(() => { if (focusRunId) setRunId(focusRunId); }, [focusRunId]);
   const [backfill, setBackfill] = useState(false);
   const load = useCallback(async () => { const r = await api.read<FlowDetail>(`flow=${encodeURIComponent(flow.id)}`); if (r.ok) setDetail(r.data); }, [api, flow.id]);
   useEffect(() => { void load(); }, [load, flow.recentRuns]);
@@ -160,7 +216,7 @@ function FlowPanel({ flow, data, api, busy, act, onEdit }: { flow: FlowRow; data
         <p className="mt-0.5 text-[12px] text-zinc-500">{def?.schedule ? `${def.schedule} UTC · next ${when(flow.nextRunAt)}` : "Runs by hand"}{def ? ` · ${def.image}` : ""}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {data.canOperate && flow.status === "active" && <button type="button" className={data.pendingChanges.length > 0 ? secondary : primary} disabled={busy} onClick={() => void act<{ runId: string }>({ action: "run", flowId: flow.id }, "Run started. Your server picks it up within about 10 seconds.").then((r) => r && setRunId(r.runId))}>Run now</button>}
+        {data.canOperate && flow.status === "active" && <button type="button" className={data.pendingChanges.length > 0 || (data.needsYou?.length ?? 0) > 0 ? secondary : primary} disabled={busy} onClick={() => void act<{ runId: string }>({ action: "run", flowId: flow.id }, "Run started. Your server picks it up within about 10 seconds.").then((r) => r && setRunId(r.runId))}>Run now</button>}
         {data.canAdminister && flow.status === "active" && def?.schedule && <button type="button" className={secondary} onClick={() => setBackfill((v) => !v)} aria-expanded={backfill}>Backfill</button>}
         {data.canOperate && editable && !flow.pendingChangeId && <button type="button" className={secondary} onClick={() => onEdit(editable)}>{def ? "Propose a change" : "Propose again"}</button>}
         {data.canAdminister && flow.status !== "draft" && <button type="button" className={secondary} disabled={busy} onClick={() => void act({ action: flow.status === "paused" ? "resume" : "pause", flowId: flow.id }, flow.status === "paused" ? "Resumed." : "Paused. Scheduled runs stop until you resume.")}>{flow.status === "paused" ? "Resume" : "Pause"}</button>}
@@ -183,16 +239,9 @@ function FlowPanel({ flow, data, api, busy, act, onEdit }: { flow: FlowRow; data
     <div className="mt-5">
       <p className="text-[11px] uppercase tracking-[0.12em] text-zinc-500">Runs</p>
       {!detail ? <p className="mt-2 text-[12px] text-zinc-500">Loading runs…</p> : detail.runs.length === 0 ? <p className="mt-2 text-[12px] text-zinc-500">No runs yet.</p> :
-        <table className="mt-2 w-full text-left text-[12px]"><thead className="text-zinc-500"><tr><th className="py-1 font-normal">For</th><th className="font-normal">Trigger</th><th className="font-normal">Status</th><th className="font-normal">Took</th><th className="font-normal">Evidence</th></tr></thead>
-          <tbody>{detail.runs.map((r) => <tr key={r.id} className={`cursor-pointer border-t border-white/6 hover:bg-white/[0.03] ${r.id === runId ? "bg-white/[0.05]" : ""}`} onClick={() => setRunId(r.id)}>
-            <td className="py-1.5"><button type="button" className="text-left text-zinc-200 underline-offset-2 hover:underline" onClick={() => setRunId(r.id)}>{when(r.logicalDate)}</button></td>
-            <td className="text-zinc-400">{WORD[r.trigger] ?? r.trigger} · v{r.version}</td>
-            <td><Status value={r.status} />{r.slaMissed && <span className="ml-1.5 text-[11px] text-rose-300">SLA missed</span>}</td>
-            <td className="text-zinc-400">{duration(r.startedAt, r.finishedAt)}</td>
-            <td className="font-mono text-[11px] text-zinc-500">{r.evidenceDigest ? r.evidenceDigest.slice(0, 12) : "—"}</td>
-          </tr>)}</tbody></table>}
+        <RunTimeline runs={detail.runs} selected={runId} now={now} onSelect={setRunId} />}
     </div>
-    {runId && <RunPanel key={runId} runId={runId} api={api} canOperate={data.canOperate} busy={busy} act={act} onChanged={load} />}
+    {runId && <RunPanel key={runId} runId={runId} api={api} canOperate={data.canOperate} busy={busy} act={act} now={now} onChanged={load} onOpenRun={setRunId} />}
 
     {detail && detail.changes.length > 0 && <details className="mt-5">
       <summary className="cursor-pointer text-[12px] text-zinc-400">Change history ({detail.changes.length})</summary>
@@ -204,34 +253,82 @@ function FlowPanel({ flow, data, api, busy, act, onEdit }: { flow: FlowRow; data
   </section>;
 }
 
-function RunPanel({ runId, api, canOperate, busy, act, onChanged }: { runId: string; api: V19BatchApi; canOperate: boolean; busy: boolean; act: <T>(body: Record<string, unknown>, done: string) => Promise<T | null>; onChanged: () => void }) {
+const BAR: Record<string, string> = { succeeded: "bg-emerald-400/75", failed: "bg-rose-400/80", timed_out: "bg-rose-400/80", upstream_failed: "bg-rose-400/30", running: "bg-sky-400/80", queued: "bg-zinc-500/60", waiting: "bg-zinc-700", cancelled: "bg-zinc-600" };
+const end = (r: { status: string; finishedAt: string | null }, now: number) => (r.finishedAt ? Date.parse(r.finishedAt) : r.status === "running" ? now : null);
+
+/** Runs as bars on one scale (how long each took), newest first; a running bar grows live. */
+function RunTimeline({ runs, selected, now, onSelect }: { runs: RunRow[]; selected: string | null; now: number; onSelect: (id: string) => void }) {
+  const span = (r: RunRow) => { const a = r.startedAt ? Date.parse(r.startedAt) : null, b = end(r, now); return a && b ? Math.max(1, b - a) : 0; };
+  const longest = Math.max(1, ...runs.map(span));
+  return <ol className="mt-2 space-y-1" aria-label="Runs, newest first">{runs.slice(0, 20).map((r) => {
+    const w = span(r), forDate = r.retryForDate ?? (r.trigger === "retry" ? null : r.logicalDate);
+    return <li key={r.id}><button type="button" onClick={() => onSelect(r.id)} aria-current={r.id === selected || undefined}
+      className={`grid w-full grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-white/[0.04] ${r.id === selected ? "bg-white/[0.06]" : ""}`}>
+      <span className="min-w-0">
+        <span className="block truncate text-zinc-200"><When iso={r.createdAt ?? r.startedAt ?? r.logicalDate} now={now} /></span>
+        <span className="block truncate text-[11px] text-zinc-500">{WORD[r.trigger] ?? r.trigger}{r.version ? ` · v${r.version}` : ""}{forDate && r.trigger !== "manual" ? ` · for ${when(forDate)}` : ""}</span>
+      </span>
+      <span className="relative h-2.5 rounded-[3px] bg-white/[0.04]" aria-hidden="true">
+        <span className={`absolute inset-y-0 left-0 rounded-[3px] ${BAR[r.status] ?? "bg-zinc-600"} ${r.status === "running" ? "motion-safe:animate-pulse" : ""}`} style={{ width: w ? `${Math.max(2, (w / longest) * 100)}%` : "2%" }} />
+      </span>
+      <span className="flex items-center gap-2 whitespace-nowrap"><Status value={r.status} />{r.slaMissed && <span className="text-[11px] text-rose-300">SLA missed</span>}<span className="w-10 text-right text-zinc-500">{duration(r.startedAt, r.finishedAt ?? (r.status === "running" ? new Date(now).toISOString() : null))}</span></span>
+    </button></li>;
+  })}</ol>;
+}
+
+function RunPanel({ runId, api, canOperate, busy, act, now, onChanged, onOpenRun }: { runId: string; api: V19BatchApi; canOperate: boolean; busy: boolean; act: <T>(body: Record<string, unknown>, done: string) => Promise<T | null>; now: number; onChanged: () => void; onOpenRun: (id: string) => void }) {
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [tick, setTick] = useState(() => Date.now());
   const finishedRef = useRef(false);
   const load = useCallback(async () => {
     const r = await api.read<RunDetail>(`run=${encodeURIComponent(runId)}`);
     if (!r.ok) return;
     setDetail(r.data);
+    setTick(Date.now());
     const done = !["queued", "running"].includes(r.data.run.status);
     if (done && !finishedRef.current) { finishedRef.current = true; onChanged(); }
     setOpen((o) => o ?? (r.data.tasks.find((t) => t.status === "failed") ?? r.data.tasks.find((t) => t.status === "running"))?.taskName ?? null);
   }, [api, runId, onChanged]);
   useEffect(() => { void load(); const t = setInterval(() => { if (!finishedRef.current) void load(); }, 3000); return () => clearInterval(t); }, [load]);
   if (!detail) return <p className="mt-3 text-[12px] text-zinc-500">Loading run…</p>;
-  const active = detail.run.status === "queued" || detail.run.status === "running";
-  return <div className="mt-3 rounded-md border border-white/8 p-3" aria-label="Run details">
+  const run = detail.run;
+  const active = run.status === "queued" || run.status === "running";
+  const clock = active ? Math.max(now, tick) : now;
+  // One time scale for the whole run: every attempt of every task is a bar on it.
+  const bars = detail.tasks.map((t) => {
+    const done = t.attempts.map((a) => ({ status: a.status, from: a.startedAt ? Date.parse(a.startedAt) : null, to: a.finishedAt ? Date.parse(a.finishedAt) : null, n: a.attempt, exit: a.exitCode, reason: a.reason }));
+    const current = t.status === "running" && t.startedAt ? [{ status: "running", from: Date.parse(t.startedAt), to: clock, n: t.attempt, exit: null, reason: null }] : [];
+    return { t, segs: [...done, ...current].filter((x) => x.from !== null && x.to !== null) as Array<{ status: string; from: number; to: number; n: number; exit: number | null; reason: string | null }> };
+  });
+  const all = bars.flatMap((b) => b.segs);
+  const t0 = all.length ? Math.min(...all.map((x) => x.from)) : 0, t1 = all.length ? Math.max(...all.map((x) => x.to), active ? clock : 0) : 1;
+  const pos = (x: number) => `${((x - t0) / Math.max(1, t1 - t0)) * 100}%`;
+  const failed = detail.tasks.filter((t) => t.status !== "succeeded").length;
+  const retryable = canOperate && (run.status === "failed" || run.status === "cancelled") && failed > 0;
+  return <div className="mt-3 rounded-xl border border-white/8 bg-black/10 p-3" aria-label="Run details">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-[12px] text-zinc-300">Run for {when(detail.run.logicalDate)} · <Status value={detail.run.status} /></p>
-      {canOperate && active && <button type="button" className={secondary} disabled={busy} onClick={() => void act({ action: "cancel", runId }, "Cancel requested. Running tasks stop within seconds.").then(() => void load())}>Cancel run</button>}
+      <p className="text-[12px] text-zinc-300"><Status value={run.status} /> <span className="text-zinc-500">· {WORD[run.trigger] ?? run.trigger} · started <When iso={run.startedAt ?? run.createdAt} now={now} />{run.retryForDate ? ` · data for ${when(run.retryForDate)}` : run.trigger !== "manual" ? ` · for ${when(run.logicalDate)}` : ""}</span>
+        {run.retryOfRunId && <> <button type="button" className="text-[12px] text-zinc-400 underline underline-offset-2 hover:text-zinc-200" onClick={() => onOpenRun(run.retryOfRunId!)}>retry of an earlier run</button></>}</p>
+      <span className="flex gap-2">
+        {retryable && <button type="button" className={primary} disabled={busy} onClick={() => void act<{ runId: string }>({ action: "retry", runId }, `Retrying ${failed} task${failed === 1 ? "" : "s"} on the same approved version. Tasks that succeeded are not run again.`).then((r) => r && onOpenRun(r.runId))}>Retry failed tasks</button>}
+        {canOperate && active && <button type="button" className={secondary} disabled={busy} onClick={() => void act({ action: "cancel", runId }, "Cancel requested. Running tasks stop within seconds.").then(() => void load())}>Cancel run</button>}
+      </span>
     </div>
-    <ul className="mt-2 divide-y divide-white/6">{detail.tasks.map((t) => <li key={t.id}>
-      <button type="button" className="flex w-full items-center justify-between gap-2 py-1.5 text-left" aria-expanded={open === t.taskName} onClick={() => setOpen(open === t.taskName ? null : t.taskName)}>
-        <span className="text-[12px] text-zinc-200">{t.taskName}</span>
-        <span className="text-[11px] text-zinc-500"><Status value={t.status} />{t.attempt > 1 ? ` · attempt ${t.attempt}` : ""}{t.exitCode !== null ? ` · exit ${t.exitCode}` : ""}{t.status === "queued" && t.notBefore ? ` · retry ${when(t.notBefore)}` : ""}</span>
+    <ul className="mt-3 space-y-0.5">{bars.map(({ t, segs }) => <li key={t.id}>
+      <button type="button" className="grid w-full grid-cols-[minmax(0,8rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-1.5 py-1 text-left hover:bg-white/[0.04]" aria-expanded={open === t.taskName} onClick={() => setOpen(open === t.taskName ? null : t.taskName)}>
+        <span className="truncate text-[12px] text-zinc-200">{t.taskName}</span>
+        <span className="relative h-3 rounded-[3px] bg-white/[0.03]" aria-hidden="true">
+          {segs.map((g, k) => <span key={k} title={`Attempt ${g.n}: ${WORD[g.status] ?? g.status}${g.exit !== null ? ` (exit ${g.exit})` : ""}${g.reason ? ` · ${g.reason}` : ""}`}
+            className={`absolute inset-y-0 rounded-[3px] ${BAR[g.status] ?? "bg-zinc-600"} ${g.status === "running" ? "motion-safe:animate-pulse" : ""}`} style={{ left: pos(g.from), width: `max(3px, calc(${pos(g.to)} - ${pos(g.from)}))` }} />)}
+          {!segs.length && <span className={`absolute inset-y-0 left-0 w-full rounded-[3px] ${t.status === "succeeded" ? "border border-dashed border-emerald-400/40" : t.status === "upstream_failed" ? "border border-dashed border-rose-400/30" : ""}`} />}
+        </span>
+        <span className="text-[11px] text-zinc-500"><Status value={t.status} />{!segs.length && t.status === "succeeded" ? " · carried over" : ""}{t.attempt > 1 ? ` · attempt ${t.attempt}` : ""}{t.exitCode !== null ? ` · exit ${t.exitCode}` : ""}{t.status === "queued" && t.notBefore ? ` · retry ${ago(t.notBefore, clock)}` : ""}</span>
       </button>
-      {open === t.taskName && <pre className="mb-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-black/40 p-2.5 font-mono text-[11px] leading-4 text-zinc-300">{t.logTail?.trim() || "No output yet."}</pre>}
+      {open === t.taskName && <pre className="mb-2 ml-1.5 max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-black/40 p-2.5 font-mono text-[11px] leading-4 text-zinc-300">{t.logTail?.trim() || "No output yet."}</pre>}
     </li>)}</ul>
-    {detail.run.evidenceDigest && <p className="mt-2 text-[11px] text-zinc-500">Sealed: SHA-256 <span className="font-mono text-zinc-400">{detail.run.evidenceDigest}</span> over this version's approval and every attempt.</p>}
+    {all.length > 0 && <p className="mt-1.5 flex justify-between px-1.5 text-[11px] text-zinc-600"><span>{when(new Date(t0).toISOString())}</span><span>{active ? "now" : when(new Date(t1).toISOString())}</span></p>}
+    {run.evidenceDigest && <p className="mt-2 text-[11px] text-zinc-500">Sealed: SHA-256 <span className="font-mono text-zinc-400">{run.evidenceDigest}</span> over this version's approval and every attempt.</p>}
   </div>;
 }
 

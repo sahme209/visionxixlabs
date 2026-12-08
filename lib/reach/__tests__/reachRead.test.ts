@@ -8,10 +8,13 @@ const db = vi.hoisted(() => ({
   hostingApp: { findMany: vi.fn() },
   hostingServer: { findMany: vi.fn() },
   hostingRollout: { findMany: vi.fn() },
-  releaseSecret: { findMany: vi.fn() },
+  releaseSecret: { findMany: vi.fn(), findFirst: vi.fn() },
+  governedChange: { findFirst: vi.fn(), findMany: vi.fn() },
+  secretChangeRequest: { findFirst: vi.fn() },
+  v19FlagFlip: { findFirst: vi.fn() },
   secretUse: { findMany: vi.fn() },
-  v19FlagState: { findMany: vi.fn() },
-  v19Flag: { findMany: vi.fn() },
+  v19FlagState: { findMany: vi.fn(), findFirst: vi.fn() },
+  v19Flag: { findMany: vi.fn(), findFirst: vi.fn() },
   ciJob: { findFirst: vi.fn() },
   release: { findMany: vi.fn() },
   watchTrigger: { findMany: vi.fn() },
@@ -80,6 +83,8 @@ describe("readReach", () => {
     expect(data!.flags.map((f) => f.key)).toEqual(["new-checkout"]);
     expect(data!.runners.map((r) => r.name)).toEqual(["prod-1", "V19 Runner tests"]);
     expect(data!.code).toMatchObject({ state: "read", base: LIVE, files: 2, rollback: "needs_plan" });
+    // GitHub sent no text for the migration, so the Undo check says it could not read it rather than guessing.
+    expect(data!.code.undo).toMatchObject({ verdict: "not_checked", files: [{ path: "prisma/migrations/x/migration.sql", state: "not_checked" }] });
     expect(String((fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][0])).toContain(`/repos/acme/web/compare/${LIVE}...${HEAD}`);
     expect(data!.history.map((h) => [h.commit, h.outcome, h.by])).toEqual([[LIVE, "clean", "Dana Park"], [OLD, "incident", "V19, by itself"]]);
     expect(data!.digest).toMatch(/^[a-f0-9]{64}$/);
@@ -142,4 +147,57 @@ describe("recordReachDecision", () => {
     db.deployApprovalRequest.findFirst.mockRejectedValue(new Error("down"));
     expect(await recordReachDecision({ organizationId: "org_1", userId: "u_1", subject: { kind: "approval", id: "apr_1" }, decision: "approve" })).toBeNull();
   });
+
+  it("reads the migration text GitHub sends and records what Roll back would not undo", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ files: [
+      { filename: "prisma/migrations/20261207_ref/migration.sql", status: "added", patch: "@@ -0,0 +1,2 @@\n+ALTER TABLE \"Booking\" ADD COLUMN \"code\" TEXT;\n+ALTER TABLE \"Booking\" DROP COLUMN \"booking_ref\";" },
+      { filename: "app/page.tsx", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" },
+    ] }), { status: 200 })));
+    const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
+    expect(data!.code.undo).toMatchObject({ verdict: "old_code_breaks", counts: { destroys: 1, safe: 1 } });
+    expect(data!.code.undo!.findings[0]).toMatchObject({ object: "Booking.booking_ref", line: 2 });
+  });
 });
+
+describe("readReach for a governed secret or flag change", () => {
+  const changeRow = { id: "apr_c", kind: "deploy", environmentId: "env_prod", repositoryFullName: "change:secret:0123456789abcdef", commitSha: "d".repeat(40), createdAt: T("2026-12-07T10:00:00Z") };
+  beforeEach(() => {
+    db.deployApprovalRequest.findFirst.mockResolvedValue(changeRow);
+    db.hostingApp.findMany.mockResolvedValue([{ id: "app_web", name: "Web", secretNames: ["DATABASE_URL"] }, { id: "app_api", name: "API", secretNames: ["OTHER"] }]);
+    db.governedChange.findMany.mockResolvedValue([
+      { id: "gc_old", status: "rolled_back", summary: "Rotate DATABASE_URL", requestedBy: "u_dana", appliedAt: T("2026-12-01T10:00:00Z"), outcomeAt: T("2026-12-01T11:00:00Z"), createdAt: T("2026-12-01T09:00:00Z") },
+    ]);
+  });
+
+  it("reaches the secret, only the apps that receive it, and the last changes to it, with no commit or diff", async () => {
+    db.governedChange.findFirst.mockResolvedValue({ id: "gc_1", kind: "secret", target: "secret:DATABASE_URL", summary: "secret change", environmentId: "env_prod" });
+    db.secretChangeRequest.findFirst.mockResolvedValue({ name: "DATABASE_URL", environmentId: "env_prod", action: "set", rollbackToVersion: null });
+    db.releaseSecret.findFirst.mockResolvedValue({ version: 5 });
+    const r = (await readReach("org", { kind: "approval", id: "apr_c" }, T("2026-12-07T10:05:00Z")))!;
+    expect(r.subject).toMatchObject({ kind: "secret_change", repository: null, commit: null, target: "DATABASE_URL", summary: "DATABASE_URL: New value (version 5 → 6)" });
+    expect(r.apps.map((a) => a.name)).toEqual(["Web"]);
+    expect(r.secrets).toEqual([expect.objectContaining({ name: "DATABASE_URL", version: 5, changing: "New value (version 5 → 6)" })]);
+    expect(r.flags).toEqual([]);
+    expect(r.code).toMatchObject({ state: "not_applicable", note: expect.stringMatching(/Not a code change/) });
+    expect(db.ciJob.findFirst).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(db.governedChange.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ target: "secret:DATABASE_URL", id: { not: "gc_1" } }) }));
+    expect(r.history).toEqual([expect.objectContaining({ id: "gc_old", outcome: "rolled_back", by: "Dana Park" })]);
+  });
+
+  it("reaches only the flag a flag change sets, with its state now and the plan", async () => {
+    db.deployApprovalRequest.findFirst.mockResolvedValue({ ...changeRow, repositoryFullName: "change:feature_flag:0123456789abcdef" });
+    db.governedChange.findFirst.mockResolvedValue({ id: "gc_2", kind: "feature_flag", target: "flag:new-checkout", summary: "flag change", environmentId: "env_prod" });
+    db.v19FlagFlip.findFirst.mockResolvedValue({ flagId: "f1", environmentId: "env_prod", enabled: true, steps: [10, 50, 100], stepMinutes: 15 });
+    db.v19Flag.findFirst.mockResolvedValue({ key: "new-checkout", name: "New checkout" });
+    db.v19FlagState.findFirst.mockResolvedValue(null);
+    db.governedChange.findMany.mockResolvedValue([]);
+    const r = (await readReach("org", { kind: "approval", id: "apr_c" }, T("2026-12-07T10:05:00Z")))!;
+    expect(r.subject).toMatchObject({ kind: "flag_change", target: "new-checkout" });
+    expect(r.flags).toEqual([expect.objectContaining({ key: "new-checkout", enabled: false, changing: "Off → on for 10%, then 50%, 100%, 15 min apart" })]);
+    expect(r.apps).toEqual([]);
+    expect(r.secrets).toEqual([]);
+    expect(db.v19FlagState.findMany).not.toHaveBeenCalled();
+  });
+});
+

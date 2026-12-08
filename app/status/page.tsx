@@ -9,13 +9,14 @@
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import "@/components/marketing/phone-collapse.css";
 import { StatusSubscribe } from "@/components/status/StatusSubscribe";
+import { StatusLiveRefresh } from "@/components/status/StatusLiveRefresh";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
-import { buildPublicStatus, statusHeadline, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
+import { buildPublicStatus, componentsByUrgency, statusHeadline, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
 import { prisma } from "@/lib/db";
-import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, uptimeSummary, uptimeWindows, uptimeWindowsText, formatUtcDay, type DayBar, type DayState } from "@/lib/status/statusHistory";
+import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, maintenanceTimingText, uptimeSummary, uptimeWindows, uptimeWindowsText, formatUtcDay, type DayBar, type DayState } from "@/lib/status/statusHistory";
 import { loadStatusHistory } from "@/lib/status/statusHistory.server";
 import { componentLabel, incidentImpactText, incidentStatusText, STATUS_COMPONENT_IDS } from "@/lib/status/statusComponents";
 import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
@@ -82,13 +83,15 @@ async function loadMaintenance(): Promise<MaintenanceView[]> {
   }
 }
 
-function MaintenanceCard({ m, labels }: { m: MaintenanceView; labels: ReadonlyMap<string, string> }) {
+function MaintenanceCard({ m, labels, now }: { m: MaintenanceView; labels: ReadonlyMap<string, string>; now: Date }) {
   const affected = m.components.map((c) => labels.get(c) ?? c);
+  const timing = maintenanceTimingText(m.status, m.scheduledFor, m.scheduledUntil, now);
   return (
     <article id={`maintenance-${m.id}`} className="rounded-2xl border border-white/8 bg-white/2 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-[15px] font-medium text-white"><Link href={`/status/maintenance/${encodeURIComponent(m.id)}`} className="hover:underline underline-offset-4">{m.title}</Link></h3>
         <span className="rounded-full border border-white/15 px-2.5 py-0.5 text-xs text-zinc-300">{m.status === "in_progress" ? "In progress" : "Scheduled"}</span>
+        {timing && <span className="ml-auto text-sm font-medium tabular-nums text-white">{timing}</span>}
       </div>
       <p className="mt-1 text-xs text-zinc-400">{utc(m.scheduledFor)} to {utc(m.scheduledUntil)}{affected.length ? ` · affects ${affected.join(", ")}` : ""}</p>
       <p className="mt-3 text-sm leading-6 text-zinc-300">{m.body}</p>
@@ -160,16 +163,31 @@ export default async function StatusPage() {
             </h1>
             {headline.note && <p className="mt-2 text-sm text-zinc-300">{headline.note}</p>}
             <p className="text-xs text-zinc-400 mt-3 tabular-nums">
-              Last checked <time dateTime={report.generatedAt}>{utc(new Date(report.generatedAt))}</time> · refreshed every minute
+              <StatusLiveRefresh generatedAt={report.generatedAt} label={utc(new Date(report.generatedAt))} />
             </p>
           </div>
           <a href="#status-subscribe" className="public-feature-action ml-auto !mt-0 hidden shrink-0 sm:inline-flex">Get incident updates</a>
         </div>
 
+        {open.length > 0 && (
+          <section aria-labelledby="status-open" className="mb-12">
+            <h2 id="status-open" className="text-xl font-medium mb-4">Open incidents</h2>
+            <div className="space-y-3">{open.map((i) => <IncidentCard key={i.id} i={i} labels={labels} now={now} />)}</div>
+          </section>
+        )}
+
+        {maintenance.length > 0 && (
+          <section aria-labelledby="status-maintenance" className="mb-12">
+            <h2 id="status-maintenance" className="text-xl font-medium mb-4">Scheduled maintenance</h2>
+            <div className="space-y-3">{maintenance.map((m) => <MaintenanceCard key={m.id} m={m} labels={labels} now={now} />)}</div>
+            <p className="mt-3 text-xs text-zinc-400">Windows start and finish on their own at the times shown. Checks keep running during maintenance, so anything they measure still shows in Components below. <a href={MAINTENANCE_CALENDAR_PATH} className="underline underline-offset-4 hover:text-white">Add these to your calendar</a>.</p>
+          </section>
+        )}
+
         <section aria-labelledby="status-components">
         <h2 id="status-components" className="scroll-mt-24 text-xl font-medium mb-6">Components</h2>
         <div className="public-status-components max-md:!gap-2.5">
-          {report.components.map((c) => {
+          {componentsByUrgency(report.components).map((c) => {
             const CIcon = ICON[c.verdict];
             return (
               <article
@@ -205,21 +223,6 @@ export default async function StatusPage() {
           })}
         </div>
         </section>
-
-        {open.length > 0 && (
-          <section aria-labelledby="status-open" className="mt-12">
-            <h2 id="status-open" className="text-xl font-medium mb-4">Open incidents</h2>
-            <div className="space-y-3">{open.map((i) => <IncidentCard key={i.id} i={i} labels={labels} now={now} />)}</div>
-          </section>
-        )}
-
-        {maintenance.length > 0 && (
-          <section aria-labelledby="status-maintenance" className="mt-12">
-            <h2 id="status-maintenance" className="text-xl font-medium mb-4">Scheduled maintenance</h2>
-            <div className="space-y-3">{maintenance.map((m) => <MaintenanceCard key={m.id} m={m} labels={labels} />)}</div>
-            <p className="mt-3 text-xs text-zinc-400">Windows start and finish on their own at the times shown. Checks keep running during maintenance, so anything they measure still shows above. <a href={MAINTENANCE_CALENDAR_PATH} className="underline underline-offset-4 hover:text-white">Add these to your calendar</a>.</p>
-          </section>
-        )}
 
         <section aria-labelledby="status-history" className="mt-12">
           <h2 id="status-history" className="text-xl font-medium mb-2">Last 90 days</h2>

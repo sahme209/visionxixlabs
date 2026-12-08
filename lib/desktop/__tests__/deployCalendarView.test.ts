@@ -87,3 +87,53 @@ describe("Deployments → Calendar: moving a refused slot", () => {
     expect((within(form).getByRole("button", { name: "Book slot" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
+
+describe("Deployments → Calendar: right now, clear times and moving", () => {
+  beforeEach(() => { for (const f of Object.values(m)) f.mockReset(); });
+  afterEach(cleanup);
+
+  it("puts your open slot first with Deploy now, which opens Deploy on that environment", async () => {
+    const open = data({ slots: [{ id: "s_open", environmentId: "env_stg", title: "api v2", startsAt: iso(now - 10 * 60_000), endsAt: iso(now + 50 * 60_000), bookedBy: "Dana Park", bookedByUserId: "u1", status: "booked", createdAt: iso(now) }] });
+    m.calendar.mockResolvedValue({ ok: true, data: open });
+    const onDeploy = vi.fn();
+    render(createElement(DeployCalendar, { onDeploy }));
+    const item = (await screen.findByText(/Your slot for api v2 on Staging is open for/)).closest("li")!;
+    expect(item.getAttribute("data-tone")).toBe("running");
+    expect(within(item).getByText("You")).toBeTruthy();
+    fireEvent.click(within(item).getByRole("button", { name: "Deploy now" }));
+    expect(onDeploy).toHaveBeenCalledWith("env_stg");
+  });
+
+  it("offers clear times as one-tap choices that fill the start", async () => {
+    m.calendar.mockResolvedValue({ ok: true, data: data() });
+    render(createElement(DeployCalendar));
+    fireEvent.click(await screen.findByRole("button", { name: "Book a slot" }));
+    const form = screen.getByRole("form", { name: "Book a deploy slot" });
+    expect(within(form).getByText(/No clear time on Production/)).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText("Environment"), { target: { value: "env_stg" } });
+    const chips = within(within(form).getByRole("group")).getAllByRole("button");
+    expect(chips.length).toBe(4);
+    fireEvent.click(chips[1]);
+    expect(chips[1].getAttribute("aria-pressed")).toBe("true");
+    expect(within(form).getByText("Inside Staging's change window the whole time.")).toBeTruthy();
+  });
+
+  it("moves your slot the gate now refuses: books the new time first, then cancels the old one", async () => {
+    const refused = data({ slots: [{ id: "s_frozen", environmentId: "env_prod", title: "card-portal", repositoryFullName: "acme/card-portal", startsAt: iso(now + 86_400_000), endsAt: iso(now + 86_400_000 + 3_600_000), bookedBy: "Dana Park", bookedByUserId: "u1", status: "booked", createdAt: iso(now) }] });
+    m.calendar.mockResolvedValue({ ok: true, data: refused });
+    render(createElement(DeployCalendar));
+    const item = (await screen.findByText(/Your slot for card-portal on Production in .* falls where the gate would refuse/)).closest("li")!;
+    fireEvent.click(within(item).getByRole("button", { name: "Find a new time" }));
+    const form = screen.getByRole("form", { name: "Find a new time for card-portal" });
+    expect((within(form).getByLabelText(/What you're deploying/) as HTMLInputElement).value).toBe("card-portal");
+    fireEvent.change(within(form).getByLabelText("Environment"), { target: { value: "env_stg" } });
+    fireEvent.click(within(within(form).getByRole("group")).getAllByRole("button")[0]);
+    m.book.mockResolvedValue({ ok: true, data: { verdict: "clear", slot: { id: "s_new", environmentId: "env_stg", title: "card-portal", startsAt: iso(now + 3_600_000), endsAt: iso(now + 7_200_000), bookedBy: "Dana Park", status: "booked", createdAt: iso(now) } } });
+    m.cancel.mockResolvedValue({ ok: true, data: { cancelled: true } });
+    fireEvent.click(within(form).getByRole("button", { name: "Move to this time" }));
+    await waitFor(() => expect(m.cancel).toHaveBeenCalledWith("s_frozen"));
+    expect(m.book.mock.invocationCallOrder[0]).toBeLessThan(m.cancel.mock.invocationCallOrder[0]);
+    expect(m.book).toHaveBeenCalledWith(expect.objectContaining({ repositoryFullName: "acme/card-portal" }));
+    expect(await screen.findByText(/^Moved card-portal to Staging/)).toBeTruthy();
+  });
+});

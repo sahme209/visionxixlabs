@@ -15,11 +15,29 @@ describe("SupportOverviewView", () => {
   it("shows counts, what waits on the founder and links to transcripts", () => {
     render(createElement(SupportOverviewView, { overview: supportOverview([legal, solved], {}) }));
     expect(screen.getByRole("heading", { name: "V19 Support" })).toBeTruthy();
-    const waiting = screen.getByRole("region", { name: "Waiting on you" });
-    expect(within(waiting).getByRole("link", { name: "Dana" }).getAttribute("href")).toBe("/founder/support/x");
+    const waiting = screen.getByRole("region", { name: "1 customer waiting on you" });
+    expect(within(waiting).getByText("Dana")).toBeTruthy();
+    expect(within(waiting).getByRole("link", { name: "Read the whole conversation" }).getAttribute("href")).toBe("/founder/support/x");
     expect(within(waiting).getByText(/Legal matter/)).toBeTruthy();
+    expect(within(waiting).getByRole("button", { name: "Let V19 AI draft the reply" })).toBeTruthy();
+    expect(within(waiting).getByRole("link", { name: "Reply from my email" }).getAttribute("href")).toContain("mailto:x%40acme.test");
     expect(screen.getByText("50%")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Run the business" }).getAttribute("href")).toBe("/founder/operations#contact-requests-heading");
+  });
+
+  it("opens with one sentence on what needs the founder, above the cards to answer", () => {
+    render(createElement(SupportOverviewView, { overview: supportOverview([legal, solved], {}), now: "2026-12-02T12:00:00.000Z" }));
+    const right = screen.getByRole("region", { name: "Right now" });
+    expect(within(right).getByText("1 conversation is waiting on you")).toBeTruthy();
+    expect(within(right).getByText(/waited 26 hours, over a day/)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Where conversations ended up" })).getByText("Answered by V19 Support")).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Topics" })).toBeTruthy();
+  });
+
+  it("is calm when nothing needs the founder", () => {
+    render(createElement(SupportOverviewView, { overview: supportOverview([solved], {}) }));
+    expect(screen.getByText("Nothing needs you")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Mark answered" })).toBeNull();
   });
 
   it("says when nothing could be read instead of showing zeros", () => {
@@ -42,6 +60,8 @@ describe("SupportTranscript", () => {
     expect(screen.getByText("I have a legal question.")).toBeTruthy();
     expect(screen.getByText(/^V19 Support \(AI\)/)).toBeTruthy();
     expect(screen.getByText("Not marked answered yet.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Let V19 AI draft the reply" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Read the whole conversation" })).toBeNull();
     expect(screen.getByText("Passed to the founder.")).toBeTruthy();
     expect(screen.getByText(/reworded 1 of these replies/)).toBeTruthy();
   });

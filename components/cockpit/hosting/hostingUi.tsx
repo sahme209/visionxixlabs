@@ -97,6 +97,7 @@ export const HOSTING_ERRORS: Record<string, string> = {
   canary_last_step: "This is the last step before 100%. Use Promote to give it all traffic.",
   canary_changed: "The rollout moved on while you were looking (a step ended, or someone else acted). The page now shows where it stands.",
   github_not_connected: "Connect GitHub for this workspace first (Integrations).",
+  github_token_unavailable: "V19 couldn't reach GitHub to confirm that commit just now. Check GitHub is connected under Integrations, then try again.",
   github_unavailable: "GitHub didn't answer. Try again in a moment.",
   ref_not_found: "That branch or tag doesn't exist in the repository.",
   source_ref_moved: "The branch moved on since that deploy. Deploy the branch instead of promoting.",
@@ -107,6 +108,14 @@ export const HOSTING_ERRORS: Record<string, string> = {
   hosting_server_not_connected: "The server for this environment isn't connected. Check it under Servers.",
   idempotency_key_required: "The request was incomplete. Try again.",
   rollback_not_available: "That deployment can't be rolled back to.",
+  rollback_target_not_pinned: "That deploy has no exact image V19 can run again (it was never pinned to one commit and image digest), so it can't be rolled back to. Pick another, or deploy that commit.",
+  rollback_target_is_current: "That version is already what serves now.",
+  rollback_target_not_successful: "That deploy didn't finish successfully, so it can't be rolled back to.",
+  rollback_target_not_found: "That deploy no longer exists. Refresh to see the current list.",
+  release_not_found: "That deploy no longer exists. Refresh to see the current list.",
+  release_never_ran: "Only a deploy that went live can open on its own address.",
+  release_cannot_be_copied: "V19 can't run an exact copy of this deploy: its image isn't pinned to a digest and V19 doesn't build this app on its servers.",
+  release_blocked: "That version is blocked from release, so it can't run again.",
   hosting_unavailable: "Hosting is briefly unavailable. Try again.",
   not_running: "Live output is only available while this version runs.",
   cross_origin_refused: "Refresh the page and try again.",
@@ -133,6 +142,8 @@ export const HOSTING_ERRORS: Record<string, string> = {
   variable_value_invalid: "Variable values can be up to 4096 characters.",
   too_many_variables: "Up to 100 variables per scope.",
   scope_invalid: "One of the variables applies to an environment this app doesn't run in.",
+  role_cannot_triage_issues: "Owners, admins, operators and security reviewers can resolve or ignore errors.",
+  issue_not_found: "That error is gone: it was not seen for 30 days.",
 };
 export function errorText(code: string | undefined, fallback = "That didn't work. Try again."): string {
   return (code && HOSTING_ERRORS[code]) || fallback;

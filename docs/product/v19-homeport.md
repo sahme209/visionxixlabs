@@ -32,6 +32,10 @@ Free, Let's Encrypt, GitHub's free runners). No compliance claims (no "SOC 2").
 7. **Report back.** Status, the last log lines (bounded, with secret-looking values removed), health and
    server facts (architecture, Docker version, disk, memory). The deployment record in V19 completes from
    that report, so history, DORA metrics, promotion and webhooks work as for any other deploy.
+   If the server goes silent mid-deploy (no check-in for 30 minutes and no change to the rollout for an hour),
+   the 15-minute pipeline watchdog closes the rollout as failed so its deployment doesn't stay "in progress"
+   for ever; release deploys raise the usual failed-deploy alert. Nothing is re-run; deploy again once the
+   server is back. A server that keeps checking in keeps its rollouts, however long a build takes.
 8. **Roll back.** The existing Rollback action redeploys the previous successful digest to the same slot.
 
 ## Apps (the Vercel/Render-style layer)
@@ -168,6 +172,172 @@ whether pull requests get previews. It is placed into environments (environment 
   19% of requests (live 0.9%) was rolled back in about a minute; timed 20% → 60% → promoted; manual Next step and
   CLI promote; an agent restart mid-rollout picked it back up at 60%.
 
+## Needs you and live freshness (December 7, upgrade round D)
+
+- **Needs you.** Under the Hosting headline, the few things to act on, most urgent first, each with its one next
+  action beside it (pure kernel `lib/hosting/hostingAttention.ts`, UI `components/cockpit/hosting/AttentionStrip.tsx`).
+  *Now*: an alert still firing (down, server errors, slow), a server with apps on it that stopped checking in, a
+  failed production deploy, a disk 97%+ full. *Waiting on you*: a gradual rollout moved by hand (its next step or
+  "Send all traffic" runs right there, with "Moving to 60%…" then "Done" feedback), a server whose install command
+  hasn't been run. *Worth a look*: a failed deploy outside production, a 90%+ disk, 5%+ server errors over 24 hours
+  (50+ requests) with no error alert already firing. Production before other tiers, oldest first; four shown, the
+  rest behind "Show N more". Timed rollouts are not listed: they move and roll back on their own. Links open the
+  exact deployment (`?tab=deployments&rollout=`), the Observability tab or the server card (outlined on arrival).
+  The headline counts them ("1 thing needs you now, 1 waiting on you").
+- **Nothing stale.** Hosting and each app page show "Live · updated 4s ago", turn grey after 45 seconds without
+  fresh data and say "Couldn't refresh · showing what V19 saw 2 min ago" with Refresh now when a refresh fails.
+  Polling pauses while the tab is hidden and refreshes the moment it is shown (`LiveStatus.tsx`).
+- The overview API now carries each app's firing alerts and, per environment, the last rollout id and the gradual
+  rollout's steps and whether it is moved by hand.
+
+## Needs you on each app and the release track (December 7, upgrade round E)
+
+- **Needs you on the app page.** The same list as the Hosting overview, for this app only, replaces the red alert
+  bar under the traffic strip: firing alerts, the server it runs on stopping, failed deploys, a gradual rollout
+  waiting for a person (its next step or "Send all traffic" runs in place) and a high error rate. Its links switch
+  this page's own tab instead of reloading (See why opens the exact deployment, See the server opens the Server
+  tab). A hand-moved step on an offline server says it takes effect when the server checks in again.
+- **Release track.** At the top of Deployments, each environment's last 16 releases sit on one line from the
+  oldest shown to now: the live one ringed green, earlier ones as small grey dots, failures as red squares,
+  rollbacks struck through, a gradual rollout half filled and a deploy in progress blue. Each mark is a button named
+  with its commit, branch, outcome and age (shown on hover and focus), so nothing depends on colour alone; pressing
+  it opens that deployment's output below, the same as the list. Pure layout `releaseTrack` in
+  `lib/hosting/hostingDisplay.ts`, UI `components/cockpit/hosting/ReleaseTrack.tsx`.
+
+## Instant rollback, in place (December 7, upgrade round F)
+
+- **Back to the last good release.** Each environment card offers "↶ Back to <commit>" whenever an earlier release
+  of that environment can run again: the newest one whose run finished successfully, that served (healthy or later
+  replaced), that a gradual rollout didn't take back, and that is a different commit from what serves now
+  (`previousGoodRelease` and `canRollBackTo` in `lib/hosting/hostingDisplay.ts`; the Deployments list uses the same
+  rule for "Roll back to this"). It isn't offered while a deploy or a gradual rollout is under way.
+- **Confirmed where you pressed.** No browser pop-up: the card (or the list row) opens a short confirmation showing
+  what serves now → what will run, with each one's branch and age, and says the exact image runs again with nothing
+  rebuilt, the current version keeps serving until the old one passes the health check, and the environment's
+  approval and change-ticket rules still apply. "Keep <commit>" closes it.
+- **Plain words when refused,** inside that confirmation: no pinned image, already serving, GitHub unreachable,
+  blocked release and the other refusals of `lib/releaseops/governedRollback.ts` each have their own sentence.
+- While it runs, the card says "Going back to <commit>; <current> serves until it passes the health check."
+
+## Every release on its own address (December 7, upgrade round G)
+
+- **One address per release, forever.** Selecting a deployment that went live shows a strip above its output:
+  "Open <commit> on its own address". V19 runs a copy of exactly that release on the app's preview server at
+  `<app>-r-<7 characters of the release id>.<server IP>.sslip.io`. The address is derived from the release, so a
+  link shared today opens the same release next week (`releaseAddressSlot` in `lib/hosting/hostingReleaseAddress.ts`).
+- **The same bytes when possible.** The copy reuses the image the preview server already built, else the release's
+  digest-pinned registry image, else a build of the same commit with the same Dockerfile (apps V19 builds on its
+  servers). A tag that isn't pinned, or a release that never went live, is refused in plain words
+  (`releaseAddressPlan`).
+- **Like a preview, never like production.** The copy runs with the first environment's plain variables plus
+  `V19_PREVIEW=1` and `V19_RELEASE_COPY_OF=<environment>`, never secrets and never the app's databases; it sits behind
+  the preview password when one is set, and it never reports to GitHub.
+- **Live and short-lived.** The strip shows Starting (pulsing), the address as a link with Copy address and
+  "Stops in 23 h", why it failed with Try again, or Stopped with Open it again (same address). A copy runs for 24
+  hours; the newest three per app keep running and opening a fourth stops the oldest. Expiry is applied each time
+  the preview server checks in. A live copy shows "own address" on its row in the list.
+- Who: members who may deploy (`open_release` on `POST /api/control/hosting/apps/<app>/ops`). Audit
+  `hosting.release_opened` names the commit, the environment it was released to and whether the same image ran.
+- Kind `snapshot` in `HostingRollout`, served by `readDesiredState` beside previews and folder deploys; no agent change.
+
+## Build cache: faster deploys (December 7, upgrade round H)
+
+- **Unchanged steps are reused.** Builds on a server reuse the Docker layers of earlier builds wherever the inputs
+  did not change. Zero-config Node, Next.js and static-site builds copy `package.json` and the lockfile before the
+  rest of the source and install dependencies from those alone, so a code-only change never reinstalls them
+  (`installFirst` in `lib/hosting/zeroConfig.ts`; monorepo workspaces still install after copying everything).
+- **Next.js starts from its own cache.** A zero-config Next.js build starts from the previous build of the same
+  environment's `.next/cache`. The server tags each such build `v19-cache/<slot>:latest` (images labelled
+  `v19.build-cache`) and passes it to the next build of that slot as the `V19_BUILD_CACHE` build argument; a first
+  build starts from the base image with an empty cache. Never another environment's cache, never a pull request's.
+- **What each build took, on the deployment.** Above a deployment's output a strip says "Built in 38 s", how many
+  steps were reused, whether the Next.js cache was reused or saved, and how it compares with the environment's
+  build before ("1 min 12 s faster"), with a bar of the reused share and small bars of that environment's recent
+  builds (this one marked, the reused share in green). Wording in `lib/hosting/hostingBuildCache.ts`
+  (`buildSummary`, `previousBuild`, `buildHistory`).
+- **Clear build cache.** Settings → Build cache (owners and admins, confirmed in place) bumps
+  `HostingApp.buildCacheGeneration`; each server's next build of each environment then runs every step (`nocache`)
+  and drops that environment's cache image, and the strip says "Clean build". Nothing running changes. Audit
+  `hosting.build_cache_cleared`; action `clear_build_cache` on `POST /api/control/hosting/apps/<app>/ops`.
+- Agent 0.8.0 reports `buildStats` (`seconds`, `steps`, `cachedSteps`, `frameworkCache`, `fresh`) with the built
+  image; V19 checks and stores it on `HostingRollout.buildStats`. Builds from older agents show no strip.
+- Migration `20261207220000_hosting_build_cache` must be applied to production with the deploy (without it rollout
+  reads fail).
+
+## Why a deploy failed, in plain words (December 7, upgrade round I)
+
+- **The cause, not the exit code.** A failed deployment opens with a card above its output: where it failed
+  (building, downloading the image, starting, health check), the cause in one sentence ("package.json has no "build"
+  script", "The app listens on port 3000, but V19 sends traffic to 8080", "The app needs DATABASE_URL, which this
+  environment doesn't set"), what to do about it, and the one output line that shows it. It also says which version
+  kept serving.
+- **One next step, one press.** When the cause has a fix in V19 the card has a button for it: the setting opens with
+  that field in view and focused (build command, Dockerfile path, root directory, image, port, health check path),
+  Environment for a missing variable, Scaling for memory, or the deploy dialog for another try when a registry didn't
+  answer or the server ran out of memory while building. Settings, variables and Scaling are offered to owners and
+  admins only. Code problems (a type error, an import that isn't installed, a lockfile out of sync) say what to change
+  and offer no button.
+- **Everywhere the failure shows.** The same sentence replaces the raw reason in the deployment list, sits on the
+  environment's card (press it to open that deployment) and leads the "Needs you" item for the failed deploy.
+- **Honest by design.** It names a cause only when a line of output says so; otherwise it says what is known ("The
+  build command failed (exit code 2)") and quotes the build's last error line. It never guesses at a fix it can't
+  point to. Rules in `lib/hosting/hostingFailure.ts` (`explainFailure`, `announcedPort`), read from the server's
+  reason, the app's last output and the newest 200 build and app log lines of the 8 newest failed deploys. No
+  migration and no agent change.
+
+## Custom domains set up like Vercel (December 7, upgrade round J)
+
+- **The exact record, not a hint.** Each custom domain on the Domains tab says where it stands in one line ("Needs a
+  DNS record", "Points elsewhere", "Stray IPv6 record", "Issuing HTTPS", "Ready") and, while it needs a change, shows
+  the record as a table: what to do (add, change to, remove), type, the name to type ("@" for the bare domain, "app"
+  for app.example.com), the value, and what the domain answers today. Name and value have copy buttons. The zone is
+  named, so people know which DNS settings to open.
+- **The mistakes that block HTTPS, named.** A domain that points at another address (often a previous host or a
+  proxy such as Cloudflare left on), one that points at this server and another address at once (visitors land on
+  either), and an IPv6 (AAAA) record left behind (browsers and the certificate check may use it and never reach the
+  server) each get their own sentence. Once DNS is right it moves to HTTPS: issuing, the server's own error if the
+  certificate failed, or ready with the certificate's end date.
+- **Never a guess.** When the DNS lookup doesn't answer in time it says so ("Couldn't look this domain up just now")
+  instead of saying no record exists. "Check again" looks every domain up at once and the tab says when it last did.
+- **The right address.** An environment's "Visit" link uses a custom domain only once it is ready over HTTPS;
+  until then it uses the default address, so the link always reaches the app.
+- **The partner domain.** A bare domain offers "Add www.example.com too", and www.example.com offers the bare domain,
+  when the environment doesn't have it yet (owners and admins, up to 5 domains per environment).
+- **Needs you.** A domain that needs a DNS change shows on the app page's "Needs you" with a link to its records.
+  The Hosting overview doesn't look DNS up, so it isn't listed there. Rules in `lib/hosting/hostingDomainSetup.ts`
+  (`domainSetup`, `recordName`, `domainNeedsYou`); A and AAAA are looked up on each read of the app page. No migration
+  and no agent change.
+
+## What each environment gets, like Vercel's variables view (December 8, upgrade round K)
+
+- **One table instead of one list per environment.** The Environment tab opens with "What each environment gets":
+  one row per variable and one column per environment, holding exactly what a deploy hands the app, in deploy order:
+  the environment's variables, then app variables for all environments, then app variables for that environment, then
+  V19 secrets. Each cell names where its value comes from and, when it replaces a lower layer, which one it wins over.
+  Secrets show "Secret · value hidden"; their values never leave the server side.
+- **Gaps first.** A variable set in some environments but not others is a gap. Production gaps come first, then other
+  environments, each with a sentence ("Production doesn't have STRIPE_KEY, which Staging has."). A secret only counts
+  where it has a value for that environment (or for all).
+- **What the next deploy changes.** Each rollout keeps the plain variables it ran with, so the table marks what the
+  next deploy adds, changes or removes compared with the version running now, and says how many. Secrets are never
+  marked changed (their running values aren't kept), and nothing is marked when nothing runs or the running version
+  predates recording them ("Running version unknown"). PORT and V19_* are set by V19 and left out.
+- **From a failed deploy to the row.** "Add DATABASE_URL" on a failed deploy's explanation opens this tab with that
+  row highlighted, or says it isn't set in any environment yet. Saving app variables refreshes the table at once.
+  Rule in `lib/hosting/hostingVariableMatrix.ts` (`variableMatrix`), returned as `variableMatrix` with the app. No
+  migration and no agent change.
+
+## Close a gap or apply changes in one press (December 8, upgrade round L)
+
+- **Use the nearest environment's value.** A cell that is "Not set" while another environment has a plain value offers
+  "Use Staging's value" (the button names the environment it copies from, and its tooltip shows the value). It saves an
+  app variable for that environment only; the table refreshes at once. It copies from the nearest environment by tier
+  (a gap in Development takes Staging's value before Production's) and never copies a secret. Owners and admins only.
+- **Deploy to apply.** Each sentence saying "The next deploy to Staging changes 2 variables" carries a "Deploy to apply"
+  button that opens the deploy dialog for that environment with the branch it runs now; the deploy itself goes through
+  the usual checks and approvals. `copySource`, `gapNotes` and `pendingNotes` in `lib/hosting/hostingVariableMatrix.ts`.
+  No migration and no agent change.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).
@@ -204,3 +374,202 @@ Production DNS still changes only with Samir's explicit yes.
 4. Custom build commands without a Dockerfile (buildpacks); autoscaling across servers; alerts by email or
    Slack on crash or downtime.
 5. Offer to customers (only after V19's own site has run on it stably).
+
+## Paste a .env file (December 8, upgrade round M)
+
+- **Paste .env** in App variables (Environment tab) takes the lines of a `.env` file and a target (all environments or
+  one). Nothing is saved until the person presses Save; before that V19 shows one sentence on what saving does ("Saving
+  adds 3 variables and changes 1 for Staging") and marks each line New, Changes (with the old value) or Already set.
+- It reads blank lines and `#` comments, `export NAME=value`, `"double quotes"` with `\n`, `\t`, `\"` and `\\`,
+  `'single quotes'` as written, and an unquoted value up to ` #`. When a name appears twice, the last line wins and V19
+  says so. At most 500 lines are read.
+- Lines it can't use are listed by line number and skipped: no `NAME=value`, an invalid name, `PORT` or `V19_*` (V19
+  sets those), a value over 4,096 characters, or a quote that is never closed.
+- A line that looks like a credential, by its name (password, secret, token, private, API key, `*_KEY`,
+  `DATABASE_URL`, `*_DSN`) or its value (known key shapes, a URL with a password), is held back with its value hidden,
+  because app variables are stored and shown as plain text. The person adds it as a V19 secret under Variables &
+  secrets, or ticks "Save as plain text anyway" on purpose.
+- Saving can't push one target past 100 variables; V19 says so instead of saving. The save goes through the same
+  variables save as editing by hand (owners and admins), and the "What each environment gets" table shows the change
+  on the next deploy. Kernel `lib/hosting/hostingEnvPaste.ts`. No migration.
+
+## Find any deployment fast (December 8, upgrade round N)
+
+- The Deployments tab has a finder above the list: a search box (press `/` to jump to it, Escape clears it), outcome
+  chips (All, Live, In progress, Failed, Replaced) and, when there is more than one, an environment and a branch menu.
+- Search matches the start of a commit, the branch, who started the deploy, the environment name and the failure
+  reason (for example "memory"). Every word must match, and case does not matter.
+- The outcome is what a deployment is now: Live includes a version rolling out gradually; Failed includes a gradual
+  rollout that was rolled back; Replaced is a deploy that ran and was replaced by a newer one.
+- Each chip and menu entry shows how many deployments it holds under the other filters, and chips with none are dimmed,
+  so no choice leads to an empty list by surprise. One sentence says what is shown ("Showing 2 of 37: failed
+  deployments in Production"), with Clear filters. The newest match opens on the right.
+- Filters are part of the address (`env`, `outcome`, `branch`, `find`), so a filtered list can be shared. The finder
+  covers the app's newest 150 deployments, the same ones the list shows. Kernel `lib/hosting/hostingDeployFinder.ts`.
+  No migration.
+
+## Commit titles on deployments (December 8, upgrade round O)
+
+- Each deployment in the list and the running commit on each environment card show the commit's title (the first
+  line of its message, cut at 100 characters, full title on hover), read from GitHub with the workspace's GitHub App.
+  The finder also matches words in the title and the commit's author.
+- Read-only and best-effort: V19 lists up to 3 branches (100 commits each) and then asks for up to 8 single commits
+  per page load, and the page never waits more than 2.5 seconds for them. Titles are kept in server memory (a commit's
+  message never changes); a commit GitHub couldn't answer for is asked again after 10 minutes. The message body is never
+  stored. When GitHub can't be asked, deployments show without titles; nothing is guessed.
+- Switch off with `V19_HOSTING_COMMIT_INFO=off`. Kernel `lib/hosting/hostingCommitInfo.ts`, reader
+  `lib/hosting/hostingCommitInfoStore.ts`. No migration.
+
+## Speed Insights (December 8, upgrade round P)
+
+- The app page has a Speed tab: Core Web Vitals measured in real visitors' browsers. LCP, INP, CLS, FCP and TTFB are
+  each shown as the 75th percentile (the value 3 in 4 visits beat), rated with Google's thresholds (LCP good ≤ 2.5 s,
+  poor > 4 s; INP ≤ 200 ms / > 500 ms; CLS ≤ 0.1 / > 0.25; FCP ≤ 1.8 s / > 3 s; TTFB ≤ 0.8 s / > 1.8 s). One sentence
+  names the metric that most needs work, or says all is well. Pages are listed slowest first (top 10), with desktop
+  beside mobile. Ranges 24 hours, 7 days and 30 days; one environment at a time (the most production-like first) or all.
+- A number needs at least 5 measurements; fewer says "not enough visits yet", never a number.
+- The person adds one line to the app's pages (shown with Copy on the tab):
+  `<script defer src="https://<V19 address>/v19/speed.js" data-app="<app id>"></script>`. The script sends one small
+  beacon when the page is hidden. Nothing about the visitor is kept: no IP, cookie, user agent or id, only the path,
+  device class (desktop or mobile) and the numbers. Paths keep no query or fragment, and segments that look like ids
+  (numbers, UUIDs, long hex or tokens) become `:id`.
+- A measurement counts only when the page's own address (Origin, else Referer) is one of the app's environment
+  addresses: its custom domains or its default address. Anything else is dropped. Each app takes at most 1,200
+  measurements a minute per V19 instance; measurements are kept 30 days.
+- Intake `POST /api/hosting/vitals` (public, always 204), reader `/api/control/hosting/apps/<id>/speed` (workspace
+  members). Kernel `lib/hosting/hostingVitals.ts`, store `lib/hosting/hostingVitalsStore.ts`, script `public/v19/speed.js`.
+  Switch the intake off with `V19_HOSTING_SPEED=off`.
+- Migration `20261208050000_hosting_speed_insights` (table `HostingVitalSample`) must be applied to production with the
+  deploy. Without it the intake drops measurements and the Speed tab cannot load.
+
+## Wait for checks before Git auto-deploy (December 8, upgrade round Q)
+
+- Each environment with Git auto-deploy has a "Wait for checks to pass" switch on the app's Settings → Git and deploy
+  hooks card (owners and admins; off by default). With it on, a push is not deployed at once: its commit waits until
+  every GitHub check run and commit status on it has passed, then deploys through every rule of the environment, as
+  the member who turned auto-deploy on, exactly like an ordinary auto-deploy.
+- A failed check (failure, cancelled, timed out, error) means the commit is not deployed; the card and the audit trail
+  name the check ("Not deployed: Tests failed on abc1234"). Neutral and skipped count as passed. V19's own statuses
+  (`v19/*` and `V19 Hosting / …`) never count, so V19 never waits on itself.
+- A newer push replaces a waiting commit. When the checks pass V19 reads the branch again; if it moved on, the newer
+  commit waits for its own checks instead of the older one being deployed.
+- A commit with no checks at all deploys after 3 minutes and says so ("GitHub reported no checks"), never "passed".
+  Checks still running after 2 hours, or 2 hours of GitHub not answering, give up without deploying.
+- The card shows one line for the newest push: waiting with a count ("Waiting for checks on abc1234: 3 of 5 done"),
+  deploy started, not deployed and why, or refused by the environment's rules.
+- GitHub's check suite, check run and status webhooks trigger the look at once; `/api/cron/hosting-checks` runs every
+  5 minutes as a fallback. A commit is claimed before it is deployed and the deploy is keyed by commit, so a webhook
+  and the sweep together deploy it once. Turning the switch off drops a waiting commit (push again or deploy by hand).
+- Audit `hosting.auto_deploy_waiting`, `hosting.auto_deploy_held`, `hosting.auto_deploy_wait_checks_on|off`, plus the
+  existing `hosting.auto_deploy_started|refused`. Kernel `lib/hosting/hostingCheckGate.ts`, store
+  `lib/hosting/hostingCheckGateStore.ts`. Switch off with `V19_HOSTING_WAIT_CHECKS=off`.
+- Migration `20261208060000_hosting_wait_for_checks` (new `HostingTarget` columns) must be applied to production with
+  the deploy. Without it hosting environment reads fail.
+
+## Usage (December 8, upgrade round R)
+
+- Each app has a Usage tab, like Vercel's Usage page, over 7, 30 or 90 days by UTC day: one sentence (requests and
+  data sent, the change on the period before when that period was fully counted, the busiest day), tiles for
+  requests, data sent, the server error rate (5xx share, 4xx shown beside it), deploys (failed ones counted) and build
+  time on your servers (Dockerfile builds only, from each build's own timing), a bar per day with server errors in
+  red, and a table by environment (most production-like first) with every preview, folder upload and release address
+  together as "Previews".
+- Days still inside the 7 days of per-minute traffic samples are summed from those samples, so they are exact and
+  cover days before daily totals were kept. Older days come from `HostingUsageDay`: every minute's traffic report adds
+  to its slot's UTC day total (kept 400 days, pruned daily). Each day is read from exactly one source, never both.
+- Honest gaps: a day with nothing recorded counts as zero only after counting began; before that the tab says "Counted
+  from <date>" instead of showing zeros as if measured. No price is ever shown: V19 runs on the workspace's own
+  servers and does not bill for traffic or build time.
+- Kernel `lib/hosting/hostingUsage.ts`, store `lib/hosting/hostingUsageStore.ts`, route
+  `GET /api/control/hosting/apps/<id>/usage?range=7d|30d|90d` (workspace members; refreshes every minute).
+- Migration `20261208080000_hosting_usage_days` (new `HostingUsageDay` table) must be applied to production with the
+  deploy. Without it the daily totals are not kept (traffic samples still are) and the Usage tab fails to load.
+
+## Activity (December 8, upgrade round S)
+
+- Each app has an Activity tab, like a Vercel project's Activity feed: every release and folder upload of the app and
+  every audited change to it (settings, build cache, redirects and access, environments and servers, variables,
+  copies and limits, gradual rollouts and their steps, scheduled jobs, Git auto-deploy and wait-for-checks, deploy
+  hooks, alerts and log drains, crashes and outages, previews), newest first and grouped by the reader's day.
+- Each line has a plain title, who did it ("V19" when it acted on its own, "A former member" when the person has
+  left), the audit summary or the failure reason, the time, and an Open button that goes to the tab the line is about;
+  a deploy opens its own logs.
+- Chips per kind (Deploys, Settings, Variables, Scaling and jobs, Git, Health and alerts, Previews) show counts of
+  what is loaded ("100+" while older activity exists); the search box matches every word typed against title, detail
+  and person. Back-to-back identical changes by the same person on one day fold into one line with "N times".
+- The newest page refreshes every 30 seconds (paused in a hidden tab); "Show older activity" loads 100 more at a time.
+  Only entries about this app or its environments are read, and variable values are never part of a summary.
+- Kernel `lib/hosting/hostingActivity.ts`, store `lib/hosting/hostingActivityStore.ts`, route
+  `GET /api/control/hosting/apps/<id>/activity?before=<time>` (workspace members), UI
+  `components/cockpit/hosting/ActivityTab.tsx`. No migration.
+
+## Request logs (December 8, upgrade round T)
+
+- Logs now opens on **Requests**, like Vercel's request logs: each line has the time, environment, method and path,
+  status, duration and size, newest first. "Build and app output" (the earlier live logs) is the other segment.
+- Agent 0.9.0 reads each minute of the proxy's access log and sends, per environment, every server error (up to 30 a
+  minute), client errors (up to 10), slow requests of 1 second or more (up to 10) and a fair random sample of 10 of the
+  rest, marked "sampled". The line above the table says what is held against the requests served ("Holds all 12
+  server errors, ... plus a sample of 40 other requests out of 9,000 served"), and says when only some were kept.
+- Filters: environment, All / Server errors / Client errors / Slow, 1 hour / 24 hours / 3 days, and a search box that
+  understands a status (502), a status class (5xx), a method (POST) and a path. Pressing a path searches for it. The
+  newest page refreshes every 15 seconds (paused in a hidden tab); "Show older requests" loads 200 more at a time.
+- Privacy: paths have ids replaced and no query string; no visitor address, header, cookie or body is sent or stored.
+  Lines are kept 3 days (`HostingRequestSample`, pruned by `storeTraffic`), and are removed with the workspace.
+- Kernel `lib/hosting/hostingRequestLog.ts`, store `lib/hosting/hostingRequestLogStore.ts`, route
+  `GET /api/control/hosting/apps/<id>/requests?range=&status=&environment=&find=&before=` (workspace members), UI
+  `components/cockpit/hosting/RequestLogView.tsx`. Servers must update to agent 0.9.0 to send request lines; older
+  agents keep working and the tab says no lines were logged. Migration `20261208093000_hosting_request_logs` must be
+  applied to production with the deploy.
+
+## Runtime logs (December 8, upgrade round U)
+
+- Logs has a **Runtime** segment, like Vercel's runtime logs: what each live app printed, always on (no "watch"
+  needed), newest first. Each line shows the time, level (Error, Warning, Info), the text, the environment, the
+  release commit that printed it and, with more than one copy running, which copy.
+- Agent 0.10.0 reads each running container's output every minute (Docker log timestamps, stdout and stderr) and
+  sends up to 60 lines per environment, errors first. The level comes from the text (error, exception, fatal, JSON
+  logger levels 50/60 are errors; warn/40 are warnings; stderr lines like "timeout" or "refused" are warnings). The
+  app's own secret values are masked on the server before sending, and V19 masks anything that still looks like a
+  password, token, bearer header or connection-string password before storing. When a minute had more, one "left
+  out" line says how many, and it stays visible under every filter.
+- Filters: environment, All / Errors / Warnings and errors, 1 hour / 24 hours / 3 days, and a search that needs every
+  word (case-insensitive). The sentence above says how much is held and how much was left out. The newest page
+  refreshes every 15 seconds (paused in a hidden tab); "Show older lines" loads 200 more at a time.
+- **App output** on any request in Requests opens the lines that environment printed within 30 seconds of that
+  request, oldest first, with the line closest in time marked.
+- Lines are kept 3 days (`HostingRuntimeLog`, pruned by `storeTraffic`) and removed with the workspace. Kernel
+  `lib/hosting/hostingRuntimeLog.ts`, store `lib/hosting/hostingRuntimeLogStore.ts`, route
+  `GET /api/control/hosting/apps/<id>/runtime-logs?range=&level=&environment=&find=&before=&around=&slot=`
+  (workspace members), UI `components/cockpit/hosting/RuntimeLogView.tsx`. Servers must update to agent 0.10.0;
+  older agents keep working and the view says nothing was printed. Migration `20261208100000_hosting_runtime_logs`
+  must be applied to production with the deploy.
+
+## Errors grouped into issues (December 8, upgrade round V)
+
+- Logs has an **Errors** segment, like Vercel's and Sentry's issue lists: every error line an app printed is
+  grouped with the others that differ only in ids, numbers, times, quoted values, emails or addresses (so
+  `order 18233 failed for user 3f2a…` and `order 9 failed for user 7d2a…` are one issue). JSON logs are grouped by
+  their message and error name. Stack-frame lines (`at foo (file.js:1:2)`, `File "…"`, `Traceback`) never start an
+  issue of their own.
+- Each issue shows its first line, the environment, how many times (all time and the last 24 hours), when it was
+  first and last seen and in which release, and a **New** (first seen in the last 24 hours) or **Came back** pill.
+  Filters: Open / Resolved / Ignored / All with counts, environment, a search that needs every word, and sort by
+  last seen, most often or newest. It refreshes every 30 seconds (paused in a hidden tab).
+- **Show lines** opens Runtime filtered to that issue in its environment over the 3 days kept, with "left out"
+  lines still shown. **Resolve** marks it fixed: if the app prints it again it reopens as "Came back" and alerts.
+  **Ignore** keeps counting it but never alerts. **Reopen** undoes either. Owners, admins, operators and security
+  reviewers can triage; every change is in the Activity tab (`hosting.issue_status`).
+- **Alerts:** a new alert rule, "A new kind of error appears" (on by default, also for settings saved earlier),
+  tells email, Slack and the signed webhook (`kind: "new_error"`) when an environment prints an error it never
+  printed before or a resolved one comes back, naming the release. At most one such alert per environment every 10
+  minutes; the message says how many more appeared that minute. Previews never alert. The first minute after this
+  release, environments that were already printing errors have them recorded quietly instead of alerting.
+- Counts are honest floors: issues come from the runtime log (at most 60 lines a minute per environment, errors
+  first), and the sentence says so. Issues nobody has seen for 30 days are forgotten; lines go after 3 days.
+- Kernel `lib/hosting/hostingErrorGroups.ts` (fingerprint, title, grouping, sentences), store
+  `lib/hosting/hostingErrorGroupStore.ts` (called from `storeTraffic` on each agent report), routes
+  `GET|POST /api/control/hosting/apps/<id>/issues`, runtime filter `&issue=<fingerprint>`, UI
+  `components/cockpit/hosting/ErrorIssuesView.tsx`. No agent update needed (works with agent 0.10.0). Migration
+  `20261208110000_hosting_error_groups` (new `HostingErrorGroup` table, `fingerprint` column on
+  `HostingRuntimeLog`) must be applied to production with the deploy.

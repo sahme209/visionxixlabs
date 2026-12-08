@@ -12,7 +12,7 @@ import { activeFreezes } from "@/lib/releaseops/deploymentFreeze";
 import { readSoloWorkspaceFacts, soloSelfApprovalDecision, type SoloWorkspaceRepo } from "@/lib/releaseops/soloSelfApproval";
 import {
   BATCH_LEASE_MS, BATCH_MAX_BACKFILL_RUNS, TASK_FINAL, afterFailedAttempt, appendTail, attemptsOf, backfillTimes, definitionDigest,
-  initialTaskStates, nextScheduledRun, parseDefinition, propagate, runEvidence, runStatusOf, slaDueAt, summarizeChange,
+  attentionItems, initialTaskStates, nextScheduledRun, parseDefinition, propagate, retryTaskStates, runEvidence, runStatusOf, slaDueAt, summarizeChange,
   type AttemptRecord, type BatchDefinition, type RunStatus, type TaskState, type TaskStatus,
 } from "./batchKernel";
 
@@ -62,11 +62,12 @@ export async function batchOverview(actor: BatchActor) {
     prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, tier: true }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], take: 100 }),
   ]);
   const flowIds = flows.map((f) => f.id);
-  const recent = flowIds.length ? await prisma.batchRun.findMany({ where: { flowId: { in: flowIds } }, orderBy: { logicalDate: "desc" }, take: Math.min(flowIds.length * 12, 1000), select: { id: true, flowId: true, status: true, trigger: true, logicalDate: true, slaMissed: true, finishedAt: true, startedAt: true } }) : [];
+  const recent = flowIds.length ? await prisma.batchRun.findMany({ where: { flowId: { in: flowIds } }, orderBy: { logicalDate: "desc" }, take: Math.min(flowIds.length * 12, 1000), select: { id: true, flowId: true, status: true, trigger: true, logicalDate: true, slaMissed: true, finishedAt: true, startedAt: true, createdAt: true, retryOfRunId: true, retryForDate: true } }) : [];
   const now = new Date();
+  const online = (s: { lastSeenAt: Date | null }) => Boolean(s.lastSeenAt && now.getTime() - s.lastSeenAt.getTime() < 5 * 60_000);
   return {
     canAdminister: isAdmin(actor), canOperate: canOperate(actor), userId: actor.userId,
-    servers: servers.map((s) => ({ id: s.id, name: s.name, online: Boolean(s.lastSeenAt && now.getTime() - s.lastSeenAt.getTime() < 5 * 60_000) })),
+    servers: servers.map((s) => ({ id: s.id, name: s.name, online: online(s) })),
     environments,
     flows: flows.map((f) => {
       const def = definitionOf(f.definition);
@@ -77,6 +78,13 @@ export async function batchOverview(actor: BatchActor) {
         nextRunAt: f.status === "active" ? f.nextRunAt : null, definition: def,
         recentRuns: runs, pendingChangeId: changes.find((c) => c.flowId === f.id)?.id ?? null,
       };
+    }),
+    needsYou: attentionItems({
+      flows: flows.map((f) => ({ id: f.id, name: f.name, status: f.status, serverId: f.serverId, schedule: definitionOf(f.definition)?.schedule ?? null })),
+      runs: recent,
+      changes: changes.map((c) => ({ id: c.id, flowId: c.flowId, flowName: flows.find((f) => f.id === c.flowId)?.name ?? "", createdAt: c.createdAt, mine: c.requestedByUserId === actor.userId })),
+      // A flow's server that isn't an active server any more counts as offline.
+      serversOnline: Object.fromEntries(flows.filter((f) => f.serverId).map((f) => { const srv = servers.find((x) => x.id === f.serverId); return [f.serverId as string, srv ? online(srv) : false]; })),
     }),
     pendingChanges: changes.map((c) => ({ id: c.id, flowId: c.flowId, flowName: flows.find((f) => f.id === c.flowId)?.name ?? "", baseVersion: c.baseVersion, summary: c.summary, reason: c.reason, requestedByUserId: c.requestedByUserId, createdAt: c.createdAt, definition: c.definition, definitionDigest: c.definitionDigest, mine: c.requestedByUserId === actor.userId })),
   };
@@ -260,6 +268,51 @@ export async function backfillBatchFlow(actor: BatchActor, flowId: string, input
   return { ok: true, data: { runIds, skipped: times.length - runIds.length } };
 }
 
+/**
+ * Retry from failure: a new run of the SAME approved version as a finished run, re-running only the tasks that did
+ * not succeed there (succeeded tasks are carried over and not run again). One retry per run; the retry can itself be
+ * retried. Tasks get the retried run's data date as V19_LOGICAL_DATE.
+ */
+export async function retryBatchRun(actor: BatchActor, runId: string, now = new Date()): Promise<Result<{ runId: string; rerun: string[]; carried: string[] }>> {
+  if (!canOperate(actor)) return fail("operator_required", 403);
+  const run = await prisma.batchRun.findFirst({ where: { id: runId, organizationId: actor.organizationId } });
+  if (!run) return fail("run_not_found", 404);
+  if (run.status !== "failed" && run.status !== "cancelled") return fail("run_not_retryable", 409);
+  const flow = await prisma.batchFlow.findFirst({ where: { id: run.flowId, organizationId: actor.organizationId } });
+  if (!flow) return fail("flow_not_found", 404);
+  if (flow.status !== "active") return fail("flow_not_active", 409);
+  const already = await prisma.batchRun.findFirst({ where: { retryOfRunId: run.id }, select: { id: true } });
+  if (already) return fail("run_already_retried", 409);
+  // The run's own version, from the change that approved that exact digest; a retry never picks up a newer definition.
+  const change = await approvedChangeFor(run.flowId, run.definitionDigest);
+  const def = definitionOf(change?.definition);
+  if (!def) return fail("run_version_unavailable", 409);
+  const tasks = await prisma.batchTaskRun.findMany({ where: { runId: run.id } });
+  const plan = retryTaskStates(def, tasks.map((t) => ({ name: t.taskName, status: t.status as TaskStatus })));
+  if (!plan) return fail("run_not_retryable", 409);
+  const forDate = run.retryForDate ?? run.logicalDate;
+  let newId: string;
+  try {
+    newId = await prisma.$transaction(async (tx) => {
+      const created = await tx.batchRun.create({ data: {
+        organizationId: run.organizationId, flowId: run.flowId, version: run.version, definitionDigest: run.definitionDigest, trigger: "retry",
+        logicalDate: new Date(Math.floor(now.getTime() / 1000) * 1000), retryOfRunId: run.id, retryForDate: forDate, requestedByUserId: actor.userId,
+        slaDueAt: run.trigger === "backfill" ? null : slaDueAt(def, now),
+      } });
+      await tx.batchTaskRun.createMany({ data: plan.states.map((st) => ({
+        organizationId: run.organizationId, runId: created.id, flowId: run.flowId, taskName: st.name, status: st.status,
+        ...(st.status === "succeeded" ? { finishedAt: now, logTail: `##v19 succeeded in run ${run.id}; carried over, not run again\n` } : {}),
+      })) });
+      return created.id;
+    });
+  } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === "P2002") return fail("run_already_retried", 409);
+    throw err;
+  }
+  await audit(actor.organizationId, "batch.run_retried", run.flowId, `Retried the failed tasks of batch flow ${flow.name} version ${run.version}: ${plan.rerun.join(", ")}`, actor.userId, { runId: newId, retryOfRunId: run.id, rerun: plan.rerun, carried: plan.carried, version: run.version, surface: actor.surface });
+  return { ok: true, data: { runId: newId, rerun: plan.rerun, carried: plan.carried } };
+}
+
 export async function cancelBatchRun(actor: BatchActor, runId: string, now = new Date()): Promise<Result<{ status: string }>> {
   if (!canOperate(actor)) return fail("operator_required", 403);
   const run = await prisma.batchRun.findFirst({ where: { id: runId, organizationId: actor.organizationId } });
@@ -302,6 +355,7 @@ async function settleRun(runId: string, now: Date, cancelled = false): Promise<v
     approvedChangeId: runChange?.id ?? null, approvedByUserId: runChange?.decidedByUserId ?? null, selfApproved: runChange?.selfApproved ?? false,
     trigger: run.trigger, logicalDate: run.logicalDate.toISOString(), status, slaMissed, serverId: servers[0] ?? null,
     tasks: finalTasks.map((t) => ({ name: t.taskName, status: t.status, attempts: attemptsOf(t.attempts) })),
+    ...(run.retryOfRunId ? { retryOfRunId: run.retryOfRunId } : {}),
   });
   const done = await prisma.batchRun.updateMany({ where: { id: runId, status: { in: ["queued", "running"] } }, data: { status, finishedAt: now, slaMissed, evidenceDigest: digest, evidence: record as object } });
   if (done.count !== 1) return;
@@ -367,7 +421,7 @@ export async function claimBatchTask(server: AgentServer, now = new Date()): Pro
       : [];
     return {
       taskRunId: c.id, runId: run.id, flow: def.name, task: task.name, attempt, image: def.image, command: task.command, timeoutMinutes: task.timeoutMinutes,
-      env: { ...def.env, V19_RUN_ID: run.id, V19_TASK: task.name, V19_ATTEMPT: String(attempt), V19_LOGICAL_DATE: run.logicalDate.toISOString(), V19_FLOW: def.name },
+      env: { ...def.env, V19_RUN_ID: run.id, V19_TASK: task.name, V19_ATTEMPT: String(attempt), V19_LOGICAL_DATE: (run.retryForDate ?? run.logicalDate).toISOString(), V19_FLOW: def.name },
       secrets,
     };
   }

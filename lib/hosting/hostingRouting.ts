@@ -113,9 +113,9 @@ export function validateRouting(raw: Record<string, unknown>): { ok: true; rules
   return { ok: true, rules: { redirects: cleanR as Redirect[], headers: cleanH as HeaderRule[], protect, firewall: { blockIps, allowIps } }, password };
 }
 
-/** Whether a slot sits behind the password: previews and folder deployments always (when one is set), other environments by scope. */
+/** Whether a slot sits behind the password: previews, folder deployments and release copies always (when one is set), other environments by scope. */
 export function protectedSlot(scope: ProtectionScope, kind: string, tier: string | null): boolean {
-  if (kind === "preview" || kind === "upload") return true;
+  if (kind === "preview" || kind === "upload" || kind === "snapshot") return true;
   return scope === "non_production" && tier !== "prod";
 }
 

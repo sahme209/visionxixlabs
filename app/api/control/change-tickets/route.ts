@@ -3,16 +3,22 @@
  * GET  /api/control/change-tickets?slots=1&environmentId=&minutes=60&days=14   Free slots on one environment.
  * POST /api/control/change-tickets   (same origin)
  *   create   { title, environmentId, windowStart, windowEnd, summary?, repositoryFullName?, commitSha?, rollbackPlan?, testPlan? }   any member
+ *   preview  { same fields as create, title optional }   any member; the risk it would get, nothing saved
  *   approve  { id, note? }   the environment's approvers, never the requester
  *   reject   { id, note }    the environment's approvers, with a reason
  *   cancel   { id, note? }   the requester, owners and admins
+ *   review   { id, note }    an emergency's after-the-fact review: its environment's approvers, never the requester
+ *   standard_propose { name, environmentId, maxMinutes, description?, repositoryFullName?, rollbackPlan? }   owners and admins
+ *   standard_approve { id }  a second owner or admin, never the proposer
+ *   standard_retire  { id }  owners and admins
+ * create also takes changeType normal | standard (with standardChangeId) | emergency (with emergencyReason).
  * Shared with the desktop app through lib/changeTickets/v19/ticketHttp.ts.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
-import { createTicket, decide, readTickets, suggestSlots, type TicketCaller, type TicketHttpOut } from "@/lib/changeTickets/v19/ticketHttp";
+import { createTicket, decide, manageStandard, previewTicket, readTickets, suggestSlots, type TicketCaller, type TicketHttpOut } from "@/lib/changeTickets/v19/ticketHttp";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -39,5 +45,5 @@ export async function POST(req: NextRequest) {
   if (!c) return send({ status: 403, body: { ok: false, error: "workspace_membership_required" } });
   const body = await req.json().catch(() => null) as Record<string, unknown> | null;
   if (!body || typeof body !== "object" || Array.isArray(body)) return send({ status: 400, body: { ok: false, error: "invalid_payload" } });
-  return send(body.action === "create" ? await createTicket(c, body) : await decide(c, body));
+  return send(body.action === "create" ? await createTicket(c, body) : body.action === "preview" ? await previewTicket(c, body) : typeof body.action === "string" && body.action.startsWith("standard_") ? await manageStandard(c, body) : await decide(c, body));
 }

@@ -1,0 +1,250 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { describe, expect, it, vi, beforeEach } from "vitest";
+
+const h = vi.hoisted(() => {
+  process.env.CREDENTIAL_ENCRYPTION_KEY = "test-only-credential-key-that-is-long-enough-for-aes-gcm";
+  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [] };
+  const match = (row: Record<string, any>, where: Record<string, any>) => Object.entries(where).every(([k, v]) => (v && typeof v === "object" && "not" in v ? row[k] !== v.not : v && typeof v === "object" && "in" in v ? v.in.includes(row[k]) : row[k] === v));
+  const model = (name: string) => ({
+    findUnique: async ({ where }: any) => tables[name].find((r) => match(r, where)) ?? null,
+    findMany: async ({ where }: any) => tables[name].filter((r) => match(r, where)).map((r) => ({ ...r })),
+    create: async ({ data }: any) => { tables[name].push({ ...data }); return data; },
+    updateMany: async ({ where, data }: any) => { const rows = tables[name].filter((r) => match(r, where)); rows.forEach((r) => Object.assign(r, data)); return { count: rows.length }; },
+    deleteMany: async ({ where }: any) => { const before = tables[name].length; tables[name] = tables[name].filter((r) => !match(r, where)); return { count: before - tables[name].length }; },
+  });
+  const prisma = Object.fromEntries(Object.keys(tables).map((n) => [n, model(n)]));
+  const audits: Array<{ kind: string; detailJson: any }> = [];
+  return { tables, prisma, audits };
+});
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
+vi.mock("@/lib/credentials/credentialSigner", () => ({ signDeployToken: async () => "jwt" }));
+vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: async (_db: unknown, e: any) => { h.audits.push(e); return true; } }));
+
+import {
+  CUSTOMER_KEY_INPUT_TEXT, customerKeyPolicies, customerKeySentence, dataKeyId, decryptWithDataKey, encryptWithDataKey,
+  envelopeKeyId, isCustomerKeyEnvelope, signV4, validateCustomerKeyInput,
+} from "../customerKey";
+import { decryptSecretValue, encryptSecretValue, forgetCachedDataKeys, readCustomerKey, removeCustomerKey, saveCustomerKey, type CustomerKeyDeps } from "../customerKeyServer";
+import { encryptScopedCredential, decryptScopedCredential } from "../credentialVault";
+import { secretContext } from "@/lib/releaseops/releaseSecrets";
+import { readFileSync } from "node:fs";
+import { byokEncryptionContext } from "@/lib/ai/workspaceByokPolicy";
+import { readWorkspaceByokCredentials } from "@/lib/ai/workspaceByok";
+import { openCredential, sealCredential } from "@/lib/integrations/connectorMarketplace/connectorCredentials";
+import { connectorCredentialContext } from "@/lib/integrations/connectorMarketplace/connectorCredentialContext";
+import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
+
+const KEY = new Uint8Array(32).fill(7);
+const KEY_ARN = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab";
+const ROLE_ARN = "arn:aws:iam::123456789012:role/v19-customer-key";
+
+describe("customer key rules", () => {
+  it("signs requests exactly like AWS's published SigV4 example", () => {
+    const headers = signV4({
+      method: "GET", host: "iam.amazonaws.com", path: "/", query: "Action=ListUsers&Version=2010-05-08",
+      headers: { "content-type": "application/x-www-form-urlencoded; charset=utf-8" }, body: "",
+      region: "us-east-1", service: "iam", amzDate: "20150830T123600Z",
+      credentials: { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY" },
+    });
+    expect(headers.authorization).toContain("Signature=5d672d79c15b13162d9279b0855cfba6789a8edb4c82c400e06b5924a6f2b5d7");
+  });
+
+  it("refuses aliases, bad ARNs and a key in another region", () => {
+    expect(validateCustomerKeyInput({ region: "us-east-1", roleArn: ROLE_ARN, keyArn: KEY_ARN })).toEqual({ ok: true, value: { region: "us-east-1", roleArn: ROLE_ARN, keyArn: KEY_ARN } });
+    expect(validateCustomerKeyInput({ region: "us-east-1", roleArn: ROLE_ARN, keyArn: "arn:aws:kms:us-east-1:123456789012:alias/mine" })).toEqual({ ok: false, error: "key_alias_not_allowed" });
+    expect(validateCustomerKeyInput({ region: "us-west-2", roleArn: ROLE_ARN, keyArn: KEY_ARN })).toEqual({ ok: false, error: "key_region_mismatch" });
+    expect(validateCustomerKeyInput({ region: "us-east-1", roleArn: "role", keyArn: KEY_ARN })).toEqual({ ok: false, error: "role_arn_invalid" });
+    expect(validateCustomerKeyInput({ region: "nowhere", roleArn: ROLE_ARN, keyArn: KEY_ARN })).toEqual({ ok: false, error: "region_invalid" });
+    expect(Object.keys(CUSTOMER_KEY_INPUT_TEXT)).toHaveLength(5);
+  });
+
+  it("binds every value to its record and its data key", () => {
+    const id = dataKeyId("wrapped");
+    const v = encryptWithDataKey(KEY, id, "s3cret", "ctx-a");
+    expect(isCustomerKeyEnvelope(v)).toBe(true);
+    expect(envelopeKeyId(v)).toBe(id);
+    expect(v).not.toContain("s3cret");
+    expect(decryptWithDataKey(KEY, v, "ctx-a")).toBe("s3cret");
+    expect(() => decryptWithDataKey(KEY, v, "ctx-b")).toThrow();
+    expect(() => decryptWithDataKey(new Uint8Array(32).fill(8), v, "ctx-a")).toThrow();
+    expect(isCustomerKeyEnvelope(encryptScopedCredential("x", "c"))).toBe(false);
+  });
+
+  it("gives policies limited to this workspace's subject and encryption context", () => {
+    const p = customerKeyPolicies({ issuerHost: "visionxixlabs.com/oidc", workspaceId: "ws_1", roleArn: ROLE_ARN, accountId: "123456789012" });
+    const trust = JSON.parse(p.trustPolicy);
+    expect(trust.Statement[0].Condition.StringEquals["visionxixlabs.com/oidc:sub"]).toBe("org:ws_1:customer-key");
+    const key = JSON.parse(p.keyPolicyStatement);
+    expect(key.Action).toEqual(["kms:GenerateDataKey", "kms:Decrypt"]);
+    expect(key.Condition.StringEquals["kms:EncryptionContext:v19_workspace"]).toBe("ws_1");
+  });
+
+  it("says plainly what the owner controls", () => {
+    const base = { region: null, keyArn: null, roleArn: null, lastUsedAt: null, lastError: null, lastErrorAt: null };
+    expect(customerKeySentence({ ...base, configured: false, status: null })).toMatch(/its own keys/);
+    expect(customerKeySentence({ ...base, configured: true, status: "unreachable" })).toMatch(/can't reach/);
+  });
+});
+
+describe("customer key server", () => {
+  let kmsUp = true;
+  const calls: string[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    calls.push(String(url));
+    if (String(url).includes("sts.")) return new Response("<AccessKeyId>A</AccessKeyId><SecretAccessKey>S</SecretAccessKey><SessionToken>T</SessionToken>", { status: 200 });
+    if (!kmsUp) return new Response(JSON.stringify({ __type: "DisabledException" }), { status: 400 });
+    const target = (init.headers as Record<string, string>)["x-amz-target"];
+    const body = JSON.parse(String(init.body));
+    expect(body.EncryptionContext).toEqual({ v19_workspace: "ws_1", v19_purpose: "secrets" });
+    if (target === "TrentService.GenerateDataKey") return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64"), CiphertextBlob: "d3JhcHBlZA==" }), { status: 200 });
+    return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64") }), { status: 200 });
+  }) as unknown as typeof fetch;
+  let clock = new Date("2026-12-08T10:00:00Z");
+  const deps: CustomerKeyDeps = { fetchImpl, sign: async () => "jwt", now: () => clock };
+  const ctx = secretContext("ws_1", "DB_URL", "env_1");
+
+  beforeEach(() => {
+    for (const t of Object.values(h.tables)) t.length = 0;
+    h.audits.length = 0; calls.length = 0; kmsUp = true; clock = new Date("2026-12-08T10:00:00Z");
+    forgetCachedDataKeys();
+    process.env.V19_CUSTOMER_KEYS = "on";
+    h.tables.releaseSecret.push({ id: "rs1", organizationId: "ws_1", name: "DB_URL", environmentId: "env_1", ciphertext: encryptScopedCredential("postgres://x", ctx) });
+  });
+
+  const save = () => saveCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", raw: { region: "us-east-1", roleArn: ROLE_ARN, keyArn: KEY_ARN } }, deps);
+
+  it("is off until switched on, and only for owners", async () => {
+    process.env.V19_CUSTOMER_KEYS = "";
+    expect(await save()).toEqual({ ok: false, error: "not_available" });
+    process.env.V19_CUSTOMER_KEYS = "on";
+    expect(await saveCustomerKey({ organizationId: "ws_1", role: "admin", userId: "u1", raw: {} }, deps)).toEqual({ ok: false, error: "owner_required" });
+    expect((await readCustomerKey("ws_1")).configured).toBe(false);
+  });
+
+  it("checks the key, moves existing secrets onto it and reads them back", async () => {
+    expect(await save()).toEqual({ ok: true, moved: 1, failed: 0 });
+    const stored = h.tables.releaseSecret[0].ciphertext;
+    expect(isCustomerKeyEnvelope(stored)).toBe(true);
+    expect(() => decryptScopedCredential(stored, ctx)).toThrow();
+    expect(await decryptSecretValue("ws_1", stored, ctx, deps)).toBe("postgres://x");
+    const fresh = await encryptSecretValue("ws_1", "new", ctx, deps);
+    expect(isCustomerKeyEnvelope(fresh)).toBe(true);
+    expect(h.audits.map((a) => a.kind)).toEqual(["customer_key.configured"]);
+    expect(h.tables.workspaceCustomerKey[0].wrappedDataKey).toBe("d3JhcHBlZA==");
+    expect(JSON.stringify(h.tables.workspaceCustomerKey[0])).not.toContain(Buffer.from(KEY).toString("base64"));
+    expect(await save()).toEqual({ ok: false, error: "already_configured" });
+  });
+
+  it("refuses a key that doesn't work and keeps nothing", async () => {
+    kmsUp = false;
+    const r = await save();
+    expect(r).toMatchObject({ ok: false, error: "key_check_failed", detail: "kms_generate_http_400_DisabledException" });
+    expect(h.tables.workspaceCustomerKey).toHaveLength(0);
+    expect(isCustomerKeyEnvelope(h.tables.releaseSecret[0].ciphertext)).toBe(false);
+  });
+
+  it("can't read once the customer turns the key off, and alerts once a day", async () => {
+    await save();
+    const stored = h.tables.releaseSecret[0].ciphertext;
+    forgetCachedDataKeys(); kmsUp = false;
+    await expect(decryptSecretValue("ws_1", stored, ctx, deps)).rejects.toThrow(/customer_key_unreachable/);
+    await expect(decryptSecretValue("ws_1", stored, ctx, deps)).rejects.toThrow();
+    expect(h.audits.filter((a) => a.kind === "customer_key.unreachable")).toHaveLength(1);
+    expect((await readCustomerKey("ws_1")).status).toBe("unreachable");
+    kmsUp = true;
+    expect(await decryptSecretValue("ws_1", stored, ctx, deps)).toBe("postgres://x");
+    expect(h.audits.at(-1)?.kind).toBe("customer_key.reachable_again");
+  });
+
+  it("removing moves secrets back to V19's keys; refused while unreachable unless abandoned", async () => {
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toMatchObject({ ok: false, error: "key_unreachable" });
+    kmsUp = true;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toEqual({ ok: true, moved: 1, lost: 0 });
+    expect(decryptScopedCredential(h.tables.releaseSecret[0].ciphertext, ctx)).toBe("postgres://x");
+    expect(h.tables.workspaceCustomerKey).toHaveLength(0);
+  });
+
+  it("abandoning an unreachable key deletes only the values it alone could open", async () => {
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toEqual({ ok: true, moved: 0, lost: 1 });
+    expect(h.tables.releaseSecret).toHaveLength(0);
+    expect(h.audits.at(-1)).toMatchObject({ kind: "customer_key.removed", detailJson: { abandoned: true, lost: 1 } });
+  });
+
+  it("seals the workspace's own AI provider keys with the customer key too, and moves them back on removal", async () => {
+    const bctx = byokEncryptionContext("ws_1", "anthropic");
+    h.tables.workspaceProviderKey.push({ organizationId: "ws_1", provider: "anthropic", encryptedKey: encryptScopedCredential("sk-ant-key", bctx) });
+    expect(await save()).toEqual({ ok: true, moved: 2, failed: 0 });
+    expect(isCustomerKeyEnvelope(h.tables.workspaceProviderKey[0].encryptedKey)).toBe(true);
+    expect(await readWorkspaceByokCredentials("ws_1", { workspaceProviderKey: h.prisma.workspaceProviderKey } as never)).toEqual({ anthropic: [{ apiKey: "sk-ant-key" }] });
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toEqual({ ok: true, moved: 2, lost: 0 });
+    expect(decryptScopedCredential(h.tables.workspaceProviderKey[0].encryptedKey, bctx)).toBe("sk-ant-key");
+  });
+
+  it("seals the Agent's connector sign-ins with the customer key, moves them back, and disables them if the key is abandoned", async () => {
+    const cctx = connectorCredentialContext("ws_1", "srv_1");
+    const token = { kind: "token" as const, token: "conn-token-123" };
+    h.tables.workspaceMcpServer.push({ id: "srv_1", organizationId: "ws_1", enabled: true, credentialCiphertext: await sealCredential("ws_1", "srv_1", token) });
+    expect(await save()).toEqual({ ok: true, moved: 2, failed: 0 });
+    expect(isCustomerKeyEnvelope(h.tables.workspaceMcpServer[0].credentialCiphertext)).toBe(true);
+    expect(await openCredential("ws_1", "srv_1", h.tables.workspaceMcpServer[0].credentialCiphertext)).toEqual(token);
+    expect(await openCredential("ws_2", "srv_1", h.tables.workspaceMcpServer[0].credentialCiphertext)).toBeNull();
+    expect(isCustomerKeyEnvelope(await sealCredential("ws_1", "srv_1", token))).toBe(true);
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toEqual({ ok: true, moved: 2, lost: 0 });
+    expect(JSON.parse(decryptScopedCredential(h.tables.workspaceMcpServer[0].credentialCiphertext, cctx))).toEqual(token);
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toEqual({ ok: true, moved: 0, lost: 2 });
+    expect(h.tables.workspaceMcpServer[0]).toMatchObject({ credentialCiphertext: null, enabled: false, lastCheckOutcome: "sign_in_lost" });
+  });
+
+  it("seals signal, Batches and Airflow connection credentials with the customer key, leaves other integrations alone, and pauses them if the key is abandoned", async () => {
+    const pctx = connectionCredentialContext({ organizationId: "ws_1", provider: "pagerduty", connectionId: "c_pd" });
+    const sctx = connectionCredentialContext({ organizationId: "ws_1", provider: "slack", connectionId: "c_sl" });
+    h.tables.tenantIntegrationConnection.push(
+      { id: "c_pd", organizationId: "ws_1", provider: "pagerduty", status: "active", encryptedCredential: encryptScopedCredential('{"token":"pd-token"}', pctx) },
+      { id: "c_sl", organizationId: "ws_1", provider: "slack", status: "active", encryptedCredential: encryptScopedCredential("xoxb-token", sctx) },
+    );
+    expect(await save()).toEqual({ ok: true, moved: 2, failed: 0 });
+    const [pd, sl] = h.tables.tenantIntegrationConnection;
+    expect(isCustomerKeyEnvelope(pd.encryptedCredential)).toBe(true);
+    expect(await decryptSecretValue("ws_1", pd.encryptedCredential, pctx, deps)).toBe('{"token":"pd-token"}');
+    expect(decryptScopedCredential(sl.encryptedCredential, sctx)).toBe("xoxb-token");
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toEqual({ ok: true, moved: 2, lost: 0 });
+    expect(decryptScopedCredential(pd.encryptedCredential, pctx)).toBe('{"token":"pd-token"}');
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toEqual({ ok: true, moved: 0, lost: 2 });
+    expect(pd).toMatchObject({ encryptedCredential: "", status: "needs_attention" });
+    expect(sl.status).toBe("active");
+  });
+
+  it("moves a self-hosted Forgejo token with the customer key", async () => {
+    const fctx = connectionCredentialContext({ organizationId: "ws_1", provider: "forgejo", connectionId: "c_fj" });
+    h.tables.tenantIntegrationConnection.push({ id: "c_fj", organizationId: "ws_1", provider: "forgejo", status: "active", encryptedCredential: encryptScopedCredential('{"baseUrl":"https://code.example.com","token":"fj"}', fctx) });
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    const [fj] = h.tables.tenantIntegrationConnection;
+    expect(isCustomerKeyEnvelope(fj.encryptedCredential)).toBe(true);
+    expect(await decryptSecretValue("ws_1", fj.encryptedCredential, fctx, deps)).toContain("code.example.com");
+  });
+
+  it("without a customer key, V19 Secrets keep using V19's own keys", async () => {
+    const v = await encryptSecretValue("ws_1", "plain", ctx, deps);
+    expect(isCustomerKeyEnvelope(v)).toBe(false);
+    expect(await decryptSecretValue("ws_1", v, ctx, deps)).toBe("plain");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("every V19 Secrets read and write goes through the customer key helpers", () => {
+    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
+      const src = readFileSync(f, "utf8");
+      expect(src, f).toMatch(/SecretValue\(/);
+      expect(src, f).not.toMatch(/(en|de)cryptScopedCredential\([^)]*secret/i);
+    }
+  });
+});

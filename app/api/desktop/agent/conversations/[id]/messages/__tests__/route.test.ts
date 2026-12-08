@@ -549,7 +549,8 @@ describe("POST /api/desktop/agent/conversations/[id]/messages", () => {
     const response = await POST(request({ message: "list environments" }), params);
     const body = await response.json();
     expect(body.data).toMatchObject({ proposal: null, issue: "workspace_ai_credit_pool_exhausted" });
-    expect(body.data.reply).toMatch(/reserve.*available AI credits/i);
+    expect(body.data.reply).toMatch(/enough available AI credit for this step/i);
+    expect(body.data.reply).not.toMatch(/out of AI credit/i);
     expect(body.data.reply).toMatch(/No model request was sent/i);
     expect(body.data.reply).not.toMatch(/used its available|model response|after retrying/i);
     expect(mocks.createProposal).not.toHaveBeenCalled();

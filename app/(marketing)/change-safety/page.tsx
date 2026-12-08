@@ -75,6 +75,7 @@ export default function ChangeSafetyPage() {
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link href={signInTo("/control")} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Start free</Link>
+          <Link href="/check" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Check your last 90 days, free</Link>
           <a href="#estimate" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Estimate your saving</a>
         </div>
         <HeroFigure kind="gate" />
@@ -168,6 +169,7 @@ export default function ChangeSafetyPage() {
           <li><strong className="font-medium text-zinc-200">Free to start.</strong> Users, projects, environments and deployments are never charged.</li>
           <li><strong className="font-medium text-zinc-200">Coming from Harness or Octopus?</strong> <Link href="/switch" className="underline underline-offset-4 hover:text-zinc-200">Paste a pipeline</Link> and V19 creates your environments.</li>
           <li><strong className="font-medium text-zinc-200">Security review.</strong> Answers, data handling and retention are on the <Link href="/trust" className="underline underline-offset-4 hover:text-zinc-200">trust page</Link>.</li>
+          <li><strong className="font-medium text-zinc-200">Look back first.</strong> <Link href="/check" className="underline underline-offset-4 hover:text-zinc-200">Check the last 90 days</Link> of your AWS, Azure or Google Cloud audit log in your browser, with no account, and see which changes no pipeline made.</li>
           <li><strong className="font-medium text-zinc-200">Watch first.</strong> Send your audit logs (one template on AWS or Azure, no code) and see your unexplained production changes before you gate anything. <Link href="/docs/audit-logs#changes-outside-v19" className="underline underline-offset-4 hover:text-zinc-200">How to set it up</Link>.</li>
         </ul>
       </section>

@@ -316,3 +316,47 @@ export function freezeSpans(environments: readonly CalendarEnvironment[], from: 
   }
   return out;
 }
+
+/* ── Openings: times the gate would let a deploy through ──────────── */
+
+const QUARTER = 15 * MINUTE;
+const ceilQuarter = (t: number) => Math.ceil(t / QUARTER) * QUARTER;
+
+/**
+ * The next times a slot of `minutes` on this environment would be clear: inside the change window the
+ * whole time, outside every freeze, and clear of other booked slots. Found with the same checkSlot the
+ * booking uses, so a suggestion is never one the booking would warn about or refuse. Spread out (each at
+ * least three hours after the one before) so the choices aren't four neighbouring quarter hours.
+ */
+export function suggestOpenings(input: { environment: CalendarEnvironment; minutes: number; from: Date; slots: readonly CalendarSlot[]; policy: CalendarPolicy; limit?: number; days?: number }): Array<{ startsAt: string; endsAt: string }> {
+  const len = Math.max(SLOT_MIN_MINUTES, Math.min(SLOT_MAX_MINUTES, Math.floor(input.minutes))) * MINUTE;
+  const limit = Math.max(1, Math.min(8, input.limit ?? 4));
+  const stop = input.from.getTime() + Math.max(1, Math.min(BOOK_AHEAD_DAYS, input.days ?? 14)) * DAY;
+  const gap = Math.max(len, 3 * 60 * MINUTE);
+  const out: Array<{ startsAt: string; endsAt: string }> = [];
+  let t = ceilQuarter(input.from.getTime() + MINUTE);
+  for (let guard = 0; guard < 4000 && t < stop && out.length < limit; guard++) {
+    const check = checkSlot({ environment: input.environment, startsAt: new Date(t), endsAt: new Date(t + len), slots: input.slots, policy: { ...input.policy, overlap: "refuse" } });
+    const f = check.fit;
+    let next = t + QUARTER;
+    if (check.verdict === "clear") {
+      out.push({ startsAt: new Date(t).toISOString(), endsAt: new Date(t + len).toISOString() });
+      next = ceilQuarter(t + gap);
+    } else if (f.kind === "unreadable") break;
+    else if (f.kind === "closed_at_start") { if (!f.nextOpen) break; next = ceilQuarter(Date.parse(f.nextOpen)); }
+    else if (f.kind === "frozen_at_start") next = ceilQuarter(Date.parse(f.endsAt));
+    else if (f.kind === "closes_during" || f.kind === "frozen_during") next = ceilQuarter(Date.parse(f.at));
+    else if (check.overlaps.length > 0) next = ceilQuarter(Math.max(...check.overlaps.map((s) => Date.parse(s.endsAt))));
+    t = Math.max(next, t + QUARTER);
+  }
+  return out;
+}
+
+/** "Today 14:00", "Tomorrow 09:30", or the day and time further out. */
+export function dayAndTime(iso: string, now: Date, timeZone?: string): string {
+  const day = (d: Date) => d.toLocaleDateString("en-GB", timeZone ? { timeZone } : {});
+  const at = new Date(iso);
+  if (day(at) === day(now)) return `Today ${clockTime(iso, timeZone)}`;
+  if (day(at) === day(new Date(now.getTime() + DAY))) return `Tomorrow ${clockTime(iso, timeZone)}`;
+  return calendarTime(iso, timeZone);
+}

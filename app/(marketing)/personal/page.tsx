@@ -51,7 +51,7 @@ export default function PersonalPage() {
           <Link href="/download" className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Download V19, free</Link>
           <a href="#start" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Pick a starting point</a>
         </div>
-        <p className="mt-3 text-xs text-zinc-500">No card. Create a free account, choose Just me, and download the desktop app.</p>
+        <p className="mt-3 text-xs text-zinc-500">No card. Download the app, choose Create account, then Just me.</p>
         <HeroFigure kind="padlock" />
       </section>
 

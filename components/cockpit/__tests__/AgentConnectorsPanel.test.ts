@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { createElement } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentConnectorsPanel } from "../AgentConnectorsPanel";
 
 const linear = { id: "linear", name: "Linear", publisher: "Linear", category: "Project management", status: "official", auth: "oauth", summary: "Issues and projects", connection: { kind: "remote", url: "https://mcp.linear.app/mcp" }, state: "connected", mode: "reads", serverId: "s1", toolCount: 12, readOnlyToolCount: 7, request: null };
@@ -13,13 +13,14 @@ const reply = (body: unknown) => Promise.resolve({ json: () => Promise.resolve(b
 beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-it("lists connectors with connected ones first, and lets an admin change the Agent rule", async () => {
-  fetchMock.mockImplementation((_url: string, init?: RequestInit) => reply(init?.method === "POST" ? { ok: true, data: {} } : board(true)));
+it("shows connectors in use apart from the rest, and lets an admin change the Agent rule at once", async () => {
+  fetchMock.mockImplementation((_url: string, init?: RequestInit) => init?.method === "POST" ? new Promise(() => {}) : reply(board(true)));
   render(createElement(AgentConnectorsPanel));
   const rule = await screen.findByRole("combobox", { name: "What the Agent may do with Linear" });
-  const names = screen.getAllByRole("row").slice(1).map((row) => row.textContent ?? "");
-  expect(names[0]).toContain("Linear");
+  expect(within(screen.getByRole("list", { name: "Connectors in use" })).getByText("Linear")).toBeTruthy();
+  expect(within(screen.getByRole("list", { name: "Connectors to add" })).getByText("Jira")).toBeTruthy();
   fireEvent.change(rule, { target: { value: "ask" } });
+  expect((rule as HTMLSelectElement).value).toBe("ask");
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/control/connectors", expect.objectContaining({ method: "POST" })));
   const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST")!;
   expect(JSON.parse(post[1].body)).toMatchObject({ action: "set_mode", mode: "ask" });
@@ -39,4 +40,23 @@ it("explains a failed read inside the list with Try again", async () => {
   render(createElement(AgentConnectorsPanel));
   fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("combobox", { name: "What the Agent may do with Linear" })).toBeTruthy();
+});
+
+it("puts a broken connection at the top with one button that reconnects it", async () => {
+  const broken = { ...linear, state: "needs_reconnect", lastCheck: { at: "2026-12-07T09:00:00Z", outcome: "needs_credentials", detail: null } };
+  fetchMock.mockImplementation((_url: string, init?: RequestInit) => reply(init?.method === "POST" ? { ok: true, data: { status: "connected", tools: 12, readOnlyTools: 7 } } : { ok: true, data: { connectors: [jira, broken], custom: [], canManage: true } }));
+  render(createElement(AgentConnectorsPanel));
+  const panel = (await screen.findByRole("heading", { name: /Needs you/ })).closest("section")!;
+  expect(within(panel).getByText("Linear stopped working")).toBeTruthy();
+  expect(within(panel).getByText(/Its sign-in expired/)).toBeTruthy();
+  fireEvent.click(within(panel).getByRole("button", { name: "Connect again" }));
+  await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST" && JSON.parse(init.body).action === "connect" && JSON.parse(init.body).connectorId === "linear")).toBe(true));
+});
+
+it("says when V19 last confirmed a connection and that nothing needs the person", async () => {
+  const fresh = { ...linear, lastCheck: { at: new Date(Date.now() - 5 * 60_000).toISOString(), outcome: "ok", detail: null } };
+  fetchMock.mockImplementation(() => reply({ ok: true, data: { connectors: [jira, fresh], custom: [], canManage: true } }));
+  render(createElement(AgentConnectorsPanel));
+  expect(await screen.findByText(/Checked 5 min ago/)).toBeTruthy();
+  expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
 });

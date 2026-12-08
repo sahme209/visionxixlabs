@@ -18,11 +18,12 @@ import { resolveCorrelationId, apiOk } from "@/lib/api";
 import { isFlagEnabled } from "@/lib/flags/featureFlagStore";
 import type { OrganizationId } from "@/lib/domain/ids";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest)  { return handle(req); }
+async function scheduledGET(req: NextRequest)  { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest) {
@@ -55,10 +56,15 @@ async function handle(req: NextRequest) {
   const outcomes: Array<{ tenantId: string; sent: boolean; reason?: string; total: number }> = [];
 
   for (const tenantId of tenantIds) {
+    // A flag that can't be read skips this tenant only; the others still get their digest.
     const flagOn = await isFlagEnabled({
       organizationId: String(tenantId),
       key: "notifications.weekly_digest",
-    });
+    }).catch(() => null);
+    if (flagOn === null) {
+      outcomes.push({ tenantId: String(tenantId), sent: false, reason: "flag_unreadable:notifications.weekly_digest", total: 0 });
+      continue;
+    }
     if (!flagOn) {
       outcomes.push({
         tenantId: String(tenantId),
@@ -112,3 +118,5 @@ function resolveActiveTenantIds(): OrganizationId[] {
   if (!raw) return [];
   return raw.split(",").map((s) => s.trim()).filter(Boolean) as unknown as OrganizationId[];
 }
+
+export const GET = withEngineRun("/api/notifications/cron-weekly-digest", scheduledGET);

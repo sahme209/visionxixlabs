@@ -19,6 +19,7 @@ import { prisma } from "@/lib/db";
 import { decryptCredential } from "@/lib/security/credentialVault";
 import { loadAppEnv } from "@/lib/config/env";
 import { STSClient, AssumeRoleCommand, GetCallerIdentityCommand } from "@aws-sdk/client-sts";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -91,6 +92,7 @@ export async function GET() {
   }
 
   const broker = new STSClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region: creds.region,
     credentials: {
       accessKeyId: env.awsBrokerAccessKeyId,
@@ -113,6 +115,7 @@ export async function GET() {
       });
     }
     const tenant = new STSClient({
+      ...AWS_REQUEST_TIMEOUTS,
       region: creds.region,
       credentials: {
         accessKeyId: sessionCreds.AccessKeyId,

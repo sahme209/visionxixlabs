@@ -10,7 +10,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
   CLOSED_INCIDENT_STATUSES, PAGE_LOOKBACK_MS, escalationAt, issueAckToken, onCallTokenSecret, parseSteps, policyFor,
-  renderPageEmail, resolveTarget, verifyAckToken, type IncidentCause, type PageEventKind, type PolicyStep,
+  renderCoverEmail, renderPageEmail, resolveTarget, verifyAckToken, type IncidentCause, type PageEventKind, type PolicyStep,
 } from "./onCallKernel";
 
 export function onCallPagingEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -91,6 +91,17 @@ async function notify(input: {
   await event(input.organizationId, input.pageId, "notified", input.userIds, emailed.length ? "email" : null,
     emailed.length === input.userIds.length ? "Emailed and shown in the V19 desktop app" : `Shown in the V19 desktop app; email sent to ${emailed.length} of ${input.userIds.length}`);
   return emailed;
+}
+
+/** Email the person whose shift someone else just covered. Best effort: never blocks the cover itself. */
+export async function sendCoverNotice(input: { toUserId: string; coverName: string; scheduleName: string; from: string; until: string }, send: SendEmail = resendSend): Promise<boolean> {
+  try {
+    const user = await prisma.user.findFirst({ where: { id: input.toUserId, emailVerifiedAt: { not: null } }, select: { email: true } });
+    if (!user) return false;
+    return await send(user.email, renderCoverEmail(input));
+  } catch {
+    return false;
+  }
 }
 
 type Policy = { id: string; severities: string[]; stepsJson: unknown; repeatTimes: number; createdAt: Date };

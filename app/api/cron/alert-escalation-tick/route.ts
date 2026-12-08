@@ -26,6 +26,7 @@ import {
 import type { AlertEscalationRepo } from "@/lib/alerts/alertEscalationRepo";
 import { isMissingTable } from "@/lib/connectors/setupDigestResponder";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -42,7 +43,7 @@ function shuffled<T>(items: T[]): T[] {
   return out;
 }
 
-export async function GET(req: NextRequest)  { return handle(req); }
+async function scheduledGET(req: NextRequest)  { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -112,3 +113,5 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     perOrg,
   });
 }
+
+export const GET = withEngineRun("/api/cron/alert-escalation-tick", scheduledGET);

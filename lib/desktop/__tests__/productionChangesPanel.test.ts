@@ -75,3 +75,23 @@ it("says plainly when changes can't be read, and reports the count as unknown", 
   expect((await screen.findByRole("alert")).textContent).toMatch(/could not be read/);
   expect(onReviewCount).toHaveBeenLastCalledWith(undefined);
 });
+
+it("looks back 90 days from a picked audit log file, read in the window and never sent", async () => {
+  m.get.mockResolvedValue(data({ counts: { unexplained30d: 0, observed30d: 0, halted30d: 0, blocked30d: 0, watchedEnvironments: 0 }, watches: [], observed: [] }));
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  render(createElement(ProductionChangesPanel, { active: true }));
+  fireEvent.click(await screen.findByRole("button", { name: "look back at the last 90 days" }));
+  expect(screen.getByText(/aws cloudtrail lookup-events/)).toBeTruthy();
+  const rec = (id: string, arn: string, name: string) => ({ eventID: id, eventTime: "2026-12-01T10:00:00Z", eventSource: "iam.amazonaws.com", eventName: name, recipientAccountId: "123456789012", readOnly: false, userIdentity: { type: "AssumedRole", arn } });
+  const text = JSON.stringify({ Records: [rec("1", "arn:aws:sts::123456789012:assumed-role/github-deploy/run-1", "UpdateRole"), rec("2", "arn:aws:iam::123456789012:user/bob", "AttachRolePolicy")] });
+  const file = new File([text], "v19-check.json", { type: "application/json" });
+  fireEvent.change(screen.getByLabelText("Audit log export"), { target: { files: [file] } });
+  expect(await screen.findByText(/2 changes of 2 in one day were made outside your pipeline, by 2 identities\./)).toBeTruthy();
+  fireEvent.change(screen.getByRole("textbox", { name: /Your pipeline identities/ }), { target: { value: "github-deploy" } });
+  expect(await screen.findByText(/1 change of 2 in one day was made outside your pipeline, by 1 identity\./)).toBeTruthy();
+  expect(screen.getByRole("list", { name: "Sensitive changes outside the pipeline" }).textContent).toContain("user/bob");
+  fireEvent.click(screen.getByRole("button", { name: "Watch this account from now on" }));
+  expect(m.open).toHaveBeenCalled();
+  expect(fetchSpy).not.toHaveBeenCalled();
+  fetchSpy.mockRestore();
+});

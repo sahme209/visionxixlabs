@@ -29,7 +29,7 @@ export function renderReach(h: RhH, scene: RhScene, opts: RhRenderOptions = {}) 
   svg.push(h("text", { key: "ot", className: "rh-origin-title", x: ox + 14, y: n(oy - 3) }, scene.origin.title));
   svg.push(h("text", { key: "os", className: "rh-origin-sub", x: ox + 14, y: n(oy + 14) }, scene.origin.sub));
   for (const node of scene.nodes) {
-    const parts: unknown[] = [h("title", { key: "t" }, `${node.label} (${node.source === "inferred" ? "inferred from file names" : node.source === "label" ? "from an environment label" : "recorded"})`)];
+    const parts: unknown[] = [h("title", { key: "t" }, `${node.label} (${node.source === "inferred" ? "inferred from file names" : node.source === "read" ? "read from the migration text" : node.source === "label" ? "from an environment label" : "recorded"})`)];
     parts.push(h("rect", { key: "p", className: "rh-pill", "data-source": node.source, "data-tone": node.tone, x: n(node.x), y: n(node.y - PILL_H / 2), width: node.w, height: PILL_H, rx: PILL_H / 2 }));
     parts.push(h("circle", { key: "d", className: "rh-dot", "data-source": node.source, "data-tone": node.tone, cx: n(node.x + 11), cy: n(node.y), r: 3 }));
     parts.push(h("text", { key: "x", className: "rh-node", x: n(node.x + 19), y: n(node.y + 4) }, node.label));
@@ -60,6 +60,7 @@ export function renderReach(h: RhH, scene: RhScene, opts: RhRenderOptions = {}) 
       h("div", { className: "rh-keys" },
         key("rh-key-recorded", "recorded by V19"),
         key("rh-key-label", "from an environment label"),
+        scene.hasRead ? key("rh-key-read", "read from the migration text") : null,
         scene.hasInferred ? key("rh-key-inferred", "inferred from file names") : null)),
     h("div", { className: "rh-scroll" },
       h("svg", { className: "rh-svg", width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}`, role: opts.onSelect ? "group" : "img", "aria-label": `${scene.headline}. ${scene.history}` }, ...svg)),
