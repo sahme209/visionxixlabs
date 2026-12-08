@@ -16,6 +16,7 @@
 import { buildCloseUp, closeUpMoment, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 import { UNDO_KIND_LABEL, UNDO_VERDICT_LABEL, type UndoReport } from "../undoCheck/undoKernel";
 import { KUBE_RULES, KUBE_VERDICT_LABEL, type KubeReviewReport } from "../kubeReview/kubeReviewRules";
+import { DEP_RULES, DEP_VERDICT_LABEL, type DepReviewReport } from "../depReview/depReviewRules";
 
 export type ReachSource = "recorded" | "label" | "inferred" | "read";
 /** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
@@ -55,6 +56,8 @@ export interface ReachData {
     undo?: UndoReport;
     /** Kubernetes change review: what the manifests in the diff do to the cluster. Absent when no manifest changed. */
     kube?: KubeReviewReport;
+    /** Dependency change review: what the lockfiles in the diff will install that they did not before. Absent when no lockfile changed. */
+    deps?: DepReviewReport;
   };
   /** The last times this repository (or, for agent requests, this target) shipped to this environment, newest first. */
   history: Array<{
@@ -185,7 +188,7 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
         facts: [r.detail ? { label: "Detail", value: r.detail } : null, { label: "Source", value: r.kind === "tests" ? "Recorded by V19 Runner" : "Recorded by V19 Hosting" }],
       },
     }));
-    case "code": return data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs").map((a): LaneItem => ({
+    case "code": return data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.deps ? [depsItem(data, data.code.deps)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs" && !(a.area === "dependencies" && data.code.deps && data.code.deps.verdict !== "not_checked")).map((a): LaneItem => ({
       id: `code:${a.area}`, label: AREA_WORD[a.area] ?? a.area, source: "inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none",
       detail: {
         title: AREA_WORD[a.area] ?? a.area, kicker: "Code, inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none", steps: [],
@@ -253,6 +256,39 @@ function kubeItem(data: ReachData, kube: KubeReviewReport): LaneItem {
   };
 }
 
+const DEP_TONE: Record<DepReviewReport["verdict"], RhTone> = { stop: "bad", look: "wait", routine: "ok", not_checked: "wait" };
+const CHANGE_WORD: Record<DepReviewReport["changes"][number]["change"], string> = { added: "new", removed: "removed", upgraded: "up", downgraded: "down", changed: "changed" };
+
+/** The dependency change review as a node in the code lane: its verdict, each finding with the package and the fix, the version changes and what was not read. */
+function depsItem(data: ReachData, deps: DepReviewReport): LaneItem {
+  const tone = DEP_TONE[deps.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = deps.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${DEP_RULES[f.rule].label}${f.action === "block" ? " (policy: stop)" : ""}`, note: `${f.why} ${f.fix} (${f.file.split("/").slice(-2).join("/")})`,
+    tone: f.action === "block" ? "bad" as const : "wait" as const,
+  }));
+  if (deps.findings.length > 8) steps.push({ at: null, label: `${deps.findings.length - 8} more not shown` });
+  const total = deps.counts.added + deps.counts.removed + deps.counts.upgraded + deps.counts.downgraded;
+  const listed = deps.changes.slice(0, 8)
+    .map((c) => `${c.name} ${c.from && c.to ? `${c.from} → ${c.to}` : c.to ?? c.from} (${CHANGE_WORD[c.change]}${c.direct ? ", direct" : ""})`).join(", ");
+  const read = deps.files.filter((f) => f.state === "read");
+  return {
+    id: "code:deps", label: DEP_VERDICT_LABEL[deps.verdict], source: "read", tone,
+    detail: {
+      title: DEP_VERDICT_LABEL[deps.verdict], kicker: "Dependency change review", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: deps.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        listed ? { label: "Versions", value: `${listed}${total > 8 ? `, and ${total - 8} more` : ""}` } : null,
+        read.length ? { label: "Read", value: read.map((f) => `${f.path.split("/").slice(-2).join("/")} (${f.packages} packages)`).join(", ") } : null,
+        deps.policy.off.length || deps.policy.changed.length || deps.policy.registries.length ? { label: "Environment policy", value: [deps.policy.off.length ? `off: ${deps.policy.off.join(", ")}` : null, ...deps.policy.changed.map((c) => `${c.rule}: ${c.action}`), deps.policy.registries.length ? `registries: ${deps.policy.registries.join(", ")}` : null].filter(Boolean).join("; ") } : null,
+        ...deps.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").slice(-2).join("/"), value: f.note as string })),
+        { label: "How V19 knows", value: "It read the lockfiles at both commits and compared them package by package. It installed nothing, looked nothing up and did not check for known vulnerabilities." },
+      ],
+    },
+  };
+}
+
 export function buildReach(input: { data: ReachData; width: number }): RhScene {
   const { data } = input;
   const width = Math.max(520, Math.round(input.width));
@@ -301,7 +337,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
   const headline = parts.length ? `Reaches ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} in ${env}` : `Nothing on record in ${env} is tied to this yet`;
   const sensitive = data.code.state === "read" ? data.code.areas.filter((a) => SENSITIVE_AREAS.has(a.area)).map((a) => (AREA_WORD[a.area] ?? a.area).toLowerCase()) : [];
   const sub = data.code.state === "read"
-    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.kube && data.code.kube.verdict !== "routine" ? ` ${data.code.kube.sentence}` : ""}${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
+    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.kube && data.code.kube.verdict !== "routine" ? ` ${data.code.kube.sentence}` : ""}${data.code.deps && (data.code.deps.verdict === "stop" || data.code.deps.verdict === "look") ? ` ${data.code.deps.sentence}` : ""}${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
     : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}`
       : CHANGE_KINDS.has(data.subject.kind) && data.subject.summary ? `What changes: ${clip(data.subject.summary, 160)}` : data.code.note ?? "";
   const bad = history.filter((h) => BAD.has(h.outcome));

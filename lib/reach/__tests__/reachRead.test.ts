@@ -193,6 +193,26 @@ describe("readReach: Kubernetes change review", () => {
   });
 });
 
+describe("readReach: dependency change review", () => {
+  const lock = (next: string, extra: Record<string, unknown> = {}) => JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { next: "*" } }, "node_modules/next": { version: next, resolved: `https://registry.npmjs.org/next/-/next-${next}.tgz`, integrity: `sha512-${next}` }, ...extra } });
+  it("reads the lockfile at both commits beside the Kubernetes review, using the environment's tags", async () => {
+    db.environment.findFirst.mockResolvedValue({ id: "env_prod", name: "Production", tier: "prod", tags: ["dep-registry:npm.corp.example"] });
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      calls.push(url);
+      if (url.includes("/compare/")) return new Response(JSON.stringify({ files: [{ filename: "package-lock.json", status: "modified" }, { filename: "pnpm-lock.yaml", status: "modified" }] }), { status: 200 });
+      if (url.includes(`ref=${LIVE}`)) return new Response(lock("15.2.0"), { status: 200 });
+      return new Response(lock("16.0.1", { "node_modules/x": { version: "1.0.0", resolved: "https://npm.corp.example/x/-/x-1.0.0.tgz" } }), { status: 200 });
+    }));
+    const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
+    expect(calls.filter((u) => u.includes("/contents/package-lock.json"))).toHaveLength(2);
+    expect(calls.some((u) => u.includes("/contents/pnpm-lock.yaml"))).toBe(false);
+    expect(data!.code.deps).toMatchObject({ verdict: "look", counts: { added: 1, upgraded: 1, majors: 1 }, policy: { registries: ["npm.corp.example"] } });
+    expect(data!.code.deps!.findings.map((f) => f.rule)).toEqual(["major-bump"]);
+    expect(data!.code.deps!.files.map((f) => f.state)).toEqual(["read", "not_checked"]);
+  });
+});
+
 describe("readReach for a governed secret or flag change", () => {
   const changeRow = { id: "apr_c", kind: "deploy", environmentId: "env_prod", repositoryFullName: "change:secret:0123456789abcdef", commitSha: "d".repeat(40), createdAt: T("2026-12-07T10:00:00Z") };
   beforeEach(() => {
