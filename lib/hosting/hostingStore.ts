@@ -29,7 +29,7 @@ import { canaryPercent } from "@/lib/hosting/hostingCanary";
 import { RELEASE_ADDRESS_HOURS } from "@/lib/hosting/hostingReleaseAddress";
 import type { AnalyticsSample } from "@/lib/hosting/hostingAnalytics";
 import type { DatabaseReport } from "@/lib/hosting/hostingDatabases";
-import { jobsOf, limitsLabel, mergeConfig, TRAFFIC_RETENTION_MS, variablesOf, type JobResult, type RuntimeEvent, type SlotTraffic } from "@/lib/hosting/hostingOps";
+import { jobsOf, limitsLabel, mergeConfig, REQUEST_LOG_RETENTION_MS, TRAFFIC_RETENTION_MS, variablesOf, type JobResult, type RuntimeEvent, type SlotTraffic } from "@/lib/hosting/hostingOps";
 import { dayStart, USAGE_RETENTION_DAYS } from "@/lib/hosting/hostingUsage";
 
 export type HostingServerRow = NonNullable<Awaited<ReturnType<typeof prisma.hostingServer.findUnique>>>;
@@ -283,7 +283,19 @@ async function storeTraffic(server: HostingServerRow, traffic: SlotTraffic[], no
   }));
   if (data.length) await prisma.hostingSlotSample.createMany({ data });
   if (now.getMinutes() % 10 === 0) await prisma.hostingSlotSample.deleteMany({ where: { serverId: server.id, at: { lt: new Date(now.getTime() - TRAFFIC_RETENTION_MS) } } });
+  await storeRequestLog(server, traffic.filter((t) => owners.has(t.slot)), now).catch(() => undefined);
   await addUsageDays(server.organizationId, data.map((d) => ({ slot: d.slot, appId: owners.get(d.slot)?.appId ?? null, requests: d.requests, bytesOut: d.bytesOut, status4xx: d.status4xx, status5xx: d.status5xx })), now).catch(() => undefined);
+}
+
+/** The minute's request log lines. A time far from V19's own clock (a server clock gone wrong) is replaced by now. */
+async function storeRequestLog(server: HostingServerRow, traffic: SlotTraffic[], now: Date): Promise<void> {
+  const t = now.getTime();
+  const data = traffic.flatMap((s) => (s.requestLog ?? []).map((l) => ({
+    organizationId: server.organizationId, serverId: server.id, slot: s.slot, at: new Date(l.at > t - 10 * 60_000 && l.at < t + 2 * 60_000 ? l.at : t),
+    method: l.method, path: l.path, status: l.status, ms: l.ms, bytes: l.bytes, kind: l.kind,
+  })));
+  if (data.length) await prisma.hostingRequestSample.createMany({ data });
+  if (now.getMinutes() % 10 === 5) await prisma.hostingRequestSample.deleteMany({ where: { serverId: server.id, at: { lt: new Date(t - REQUEST_LOG_RETENTION_MS) } } });
 }
 
 /** Adds this minute's traffic to each slot's UTC day total, so usage outlives the 7 days of per-minute samples. */

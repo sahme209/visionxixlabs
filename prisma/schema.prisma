@@ -4122,6 +4122,27 @@ model HostingSlotSample {
   @@index([at])
 }
 
+/// One request from a slot's request log: every server error and slow request (capped per minute) and a sample of
+/// the rest. Path has ids replaced and no query; no IP address or header is kept. Kept 3 days.
+model HostingRequestSample {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  serverId       String
+  slot           String
+  at             DateTime
+  method         String
+  path           String
+  status         Int
+  ms             Int?
+  bytes          Int      @default(0)
+  /// error (5xx) | client (4xx) | slow (1 s or more) | sample
+  kind           String
+
+  @@index([organizationId, slot, at])
+  @@index([serverId, at])
+  @@index([at])
+}
+
 /// One slot's traffic on one UTC day, kept 400 days so the Usage tab can go past the 7 days of per-minute samples.
 model HostingUsageDay {
   id             String   @id @default(cuid())
