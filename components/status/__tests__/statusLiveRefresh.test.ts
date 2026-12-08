@@ -15,3 +15,13 @@ describe("checkAgeText", () => {
     expect(checkAgeText(at("2026-12-07T23:00:00Z"), at("2026-12-07T22:59:30Z"))).toBe("just now");
   });
 });
+
+describe("pages that keep themselves current", () => {
+  it("an open incident page and an upcoming or running maintenance page refresh; finished ones stay still", async () => {
+    const { readFileSync } = await import("node:fs");
+    const incident = readFileSync("app/status/incidents/[id]/page.tsx", "utf8");
+    expect(incident).toMatch(/\{!i\.resolvedAt && \([\s\S]*?<StatusLiveRefresh /);
+    const maintenance = readFileSync("app/status/maintenance/[id]/page.tsx", "utf8");
+    expect(maintenance).toMatch(/\{timing && \([\s\S]*?<StatusLiveRefresh /);
+  });
+});

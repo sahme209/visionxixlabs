@@ -22,7 +22,7 @@ export type FailureCause =
 /** Where the fix is: the app's build settings, its port or health path, the environment's variables, its memory, or simply another try. */
 export type FailureFix =
   | { action: "settings"; field: "build" | "dockerfile" | "image" | "port" | "health" | "root"; label: string }
-  | { action: "variables"; label: string }
+  | { action: "variables"; label: string; variable?: string }
   | { action: "scaling"; label: string }
   | { action: "deploy_again"; label: string };
 
@@ -165,7 +165,7 @@ export function explainFailure(input: FailureInput): FailureExplanation | null {
   const variable = lastVariable(lines, /(?:environment variable|env(?:ironment)? var(?:iable)?|config(?:uration)? (?:key|value))\s*['"`]?([A-Z][A-Z0-9_]{2,})['"`]?\s*(?:is )?(?:missing|required|not set|undefined|must be)|\b([A-Z][A-Z0-9_]{2,})\b[^\n]{0,40}\b(?:is (?:not set|missing|required|undefined)|must be set|environment variable (?:missing|required))|Missing required (?:env(?:ironment)? )?(?:variable|var)s?:?\s*['"`]?([A-Z][A-Z0-9_]{2,})/);
   if (variable) {
     const name = variable.m[1] ?? variable.m[2] ?? variable.m[3];
-    return out("missing_variable", `The app needs ${name}, which this environment doesn't set`, `Add ${name} to the environment's variables (or as a secret if it is one), then deploy again.`, variable.line, { action: "variables", label: `Add ${name}` });
+    return out("missing_variable", `The app needs ${name}, which this environment doesn't set`, `Add ${name} to the environment's variables (or as a secret if it is one), then deploy again.`, variable.line, { action: "variables", label: `Add ${name}`, variable: name });
   }
   if (exited) {
     const startMissing = lastMatch(lines, /Cannot find module '([^']+)'|Error: Cannot find module|exec: "?([^":]+)"?: (?:executable file not found|no such file)|sh: \d*:? ?([\w./-]+): not found|command not found/i);

@@ -3,19 +3,22 @@ import "server-only";
  * V19 Hosting apps for the cockpit: list, create and configure apps, read one app's deployments, previews,
  * logs, domains and metrics, and turn GitHub pull requests into previews. Composes hostingPlatform.ts with Prisma.
  */
-import { resolve4 } from "node:dns/promises";
+import { resolve4, resolve6 } from "node:dns/promises";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
-import { cleanFacts, domainPointsAt, serverHealth, validateHostingTarget } from "@/lib/hosting/hostingKernel";
+import { domainSetup } from "@/lib/hosting/hostingDomainSetup";
+import { cleanFacts, configPairs, domainPointsAt, serverHealth, validateHostingTarget } from "@/lib/hosting/hostingKernel";
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
-import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, buildsOnServer, type AppInput, type BuildMode, type RouteStatus } from "@/lib/hosting/hostingPlatform";
+import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, buildsOnServer, secretEnvKey, type AppInput, type BuildMode, type RouteStatus } from "@/lib/hosting/hostingPlatform";
 import { releaseAddressEndsAt, releaseAddressSlot, releaseAddressState } from "@/lib/hosting/hostingReleaseAddress";
 import { AUTO_DOCKERFILE } from "@/lib/hosting/zeroConfig";
 import { canaryPercent, describeCanaryPolicy } from "@/lib/hosting/hostingCanary";
 import { canaryView } from "@/lib/hosting/hostingCanaryStore";
 import { explainFailure } from "@/lib/hosting/hostingFailure";
 import { parseBuildStats } from "@/lib/hosting/hostingBuildCache";
+import { variableMatrix } from "@/lib/hosting/hostingVariableMatrix";
+import { variablesOf } from "@/lib/hosting/hostingOps";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -25,9 +28,12 @@ async function audit(ctx: { organizationId: string; userId: string | null }, kin
   await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind, subjectKind: "hosting_app", subjectId, summary, actorUserId: ctx.userId, ...(detailJson ? { detailJson } : {}) }).catch(() => undefined);
 }
 
-async function lookup(domain: string): Promise<string[]> {
-  try { return await Promise.race([resolve4(domain), new Promise<string[]>((_, reject) => setTimeout(() => reject(new Error("timeout")), 2000))]); }
-  catch { return []; }
+/** A domain's answers: [] when it has no such record, null when the lookup didn't finish (timeout, resolver failure). */
+async function lookupStrict(domain: string, resolve: (d: string) => Promise<string[]>): Promise<string[] | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([resolve(domain), new Promise<string[]>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 2000); })]); }
+  catch (e) { const code = (e as { code?: string }).code; return code === "ENOTFOUND" || code === "ENODATA" ? [] : null; }
+  finally { if (timer) clearTimeout(timer); }
 }
 
 function routeStatusOf(raw: unknown): RouteStatus[] {
@@ -257,7 +263,10 @@ export async function appDetail(organizationId: string, appId: string, now = new
       canary: canaryView(r, r.canaryEndedByUserId ? (userById.get(r.canaryEndedByUserId) ?? "a former member") : null),
       failure: r.status === "failed" ? explainFailure({ reason: r.reason, logTail: r.logTail, lines: failedLines.get(r.id) ?? [], port: r.port, healthPath: r.healthPath, buildMode: r.buildMode }) : null };
   };
-  const domainChecks = await Promise.all(targets.flatMap((t) => t.domains.map(async (domain) => ({ targetId: t.id, domain, dns: domainPointsAt(await lookup(domain), serverById.get(t.serverId)?.facts.publicIp) }))));
+  const domainChecks = await Promise.all(targets.flatMap((t) => t.domains.map(async (domain) => {
+    const [ipv4, ipv6] = await Promise.all([lookupStrict(domain, resolve4), lookupStrict(domain, resolve6)]);
+    return { targetId: t.id, domain, ipv4, ipv6, dns: domainPointsAt(ipv4 ?? [], serverById.get(t.serverId)?.facts.publicIp) };
+  })));
   const environmentsView = targets.map((t) => {
     const env = envById.get(t.environmentId);
     const server = serverById.get(t.serverId);
@@ -269,11 +278,14 @@ export async function appDetail(organizationId: string, appId: string, now = new
     const host = defaultHost(t.slot, server?.facts.publicIp);
     const domains = [...(host ? [{ domain: host, kind: "default" as const }] : []), ...t.domains.map((d) => ({ domain: d, kind: "custom" as const }))].map((d) => {
       const tls = routes.find((r) => r.domain === d.domain) ?? null;
-      return { ...d, dns: d.kind === "default" ? "points_here" : (domainChecks.find((c) => c.targetId === t.id && c.domain === d.domain)?.dns ?? "unknown_server_ip"), https: tls };
+      const check = d.kind === "custom" ? domainChecks.find((c) => c.targetId === t.id && c.domain === d.domain) : undefined;
+      return { ...d, dns: d.kind === "default" ? "points_here" : (check?.dns ?? "unknown_server_ip"), https: tls,
+        setup: d.kind === "custom" ? domainSetup({ domain: d.domain, publicIp: server?.facts.publicIp, ipv4: check?.ipv4 ?? null, ipv6: check?.ipv6 ?? null, https: tls, siblings: t.domains }) : null };
     });
     return { targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", environmentSlug: env?.slug ?? "", tier: env?.tier ?? "dev", slot: t.slot,
       server: server ? { id: server.id, name: server.name, health: server.health, publicIp: server.facts.publicIp ?? null } : null,
-      url: (() => { const d = domains.find((x) => x.kind === "custom") ?? domains[0]; return d ? `https://${d.domain}` : null; })(), domains,
+      // A custom domain is the address only once it reaches this server over HTTPS; until then the default address is.
+      url: (() => { const d = domains.find((x) => x.kind === "custom" && x.setup?.step === "ready") ?? domains.find((x) => x.kind === "default") ?? domains[0]; return d ? `https://${d.domain}` : null; })(), domains,
       current: current ? rolloutView(current) : null, canary: canary ? rolloutView(canary) : null, latest: releases[0] ? rolloutView(releases[0]) : null,
       gradualRollout: { steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback, describe: describeCanaryPolicy({ steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback }) },
       variables: (variables.find((v) => v.environmentId === t.environmentId)?.list ?? []).map((v) => ({ key: v.key, value: v.value })) };
@@ -318,6 +330,16 @@ export async function appDetail(organizationId: string, appId: string, now = new
     metrics,
     availableSecrets: secretNames,
     allEnvironments: environments,
+    // What each environment gets, variable by variable (names of secrets only, never their values).
+    variableMatrix: variableMatrix({
+      environments: environmentsView.map((e) => {
+        const running = e.current ? rollouts.find((r) => r.id === e.current!.id) : undefined;
+        return { environmentId: e.environmentId, environmentName: e.environmentName, tier: e.tier, variables: e.variables,
+          running: running && Array.isArray(running.config) ? configPairs(running.config).filter(([k]) => !/^(PORT|V19_[A-Z0-9_]*)$/.test(k)) : null };
+      }),
+      appVariables: variablesOf(app.variables),
+      secrets: app.secretNames.map((n) => ({ key: secretEnvKey(n), environmentIds: secrets.filter((s) => s.name === n).map((s) => s.environmentId) })),
+    }),
   };
 }
 

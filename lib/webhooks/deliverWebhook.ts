@@ -19,6 +19,7 @@ import { prisma } from "@/lib/db";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { signWebhookPayload } from "@/lib/security/webhookSignatureValidator";
+import { decryptField } from "@/lib/security/fieldEncryption";
 import { classifyDeliveryOutcome } from "./classifyDeliveryOutcome";
 import { computeWebhookRetry } from "./computeWebhookRetry";
 import { buildWebhookHeaders, serializeEnvelope, type WebhookEnvelope } from "./buildWebhookPayload";
@@ -160,12 +161,15 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
     outcomeInput = { httpStatus: null, invalidUrl: true };
   } else if (endpoint.revokedAt !== null) {
     outcomeInput = { httpStatus: null, endpointDisabled: true };
+  } else if (signingSecret(endpoint.secret) === null) {
+    // The stored signing secret could not be decrypted: never sign with anything else.
+    outcomeInput = { httpStatus: null, endpointDisabled: true };
   } else {
     // Discord, Google Chat and Slack incoming-webhook addresses get a readable message in their
     // own format; every other address gets the canonical signed envelope.
     const chat = chatDestination(endpoint.url);
     const body = chat ? chatMessageBody(chat, envelope) : serializeEnvelope(envelope);
-    const signatureHex = signWebhookPayload(endpoint.secret, body, envelope.timestampSec);
+    const signatureHex = signWebhookPayload(signingSecret(endpoint.secret) as string, body, envelope.timestampSec);
     const headers = buildWebhookHeaders({
       signatureHex,
       timestampSec: envelope.timestampSec,
@@ -299,4 +303,9 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
     nextAttemptAt,
     finalDeadletter,
   };
+}
+
+/** Webhook signing secrets are stored encrypted (enc:v1); older rows are plain and still work. */
+function signingSecret(stored: string): string | null {
+  try { return decryptField(stored); } catch { return null; }
 }

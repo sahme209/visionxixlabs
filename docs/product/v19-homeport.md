@@ -285,6 +285,48 @@ whether pull requests get previews. It is placed into environments (environment 
   reason, the app's last output and the newest 200 build and app log lines of the 8 newest failed deploys. No
   migration and no agent change.
 
+## Custom domains set up like Vercel (December 7, upgrade round J)
+
+- **The exact record, not a hint.** Each custom domain on the Domains tab says where it stands in one line ("Needs a
+  DNS record", "Points elsewhere", "Stray IPv6 record", "Issuing HTTPS", "Ready") and, while it needs a change, shows
+  the record as a table: what to do (add, change to, remove), type, the name to type ("@" for the bare domain, "app"
+  for app.example.com), the value, and what the domain answers today. Name and value have copy buttons. The zone is
+  named, so people know which DNS settings to open.
+- **The mistakes that block HTTPS, named.** A domain that points at another address (often a previous host or a
+  proxy such as Cloudflare left on), one that points at this server and another address at once (visitors land on
+  either), and an IPv6 (AAAA) record left behind (browsers and the certificate check may use it and never reach the
+  server) each get their own sentence. Once DNS is right it moves to HTTPS: issuing, the server's own error if the
+  certificate failed, or ready with the certificate's end date.
+- **Never a guess.** When the DNS lookup doesn't answer in time it says so ("Couldn't look this domain up just now")
+  instead of saying no record exists. "Check again" looks every domain up at once and the tab says when it last did.
+- **The right address.** An environment's "Visit" link uses a custom domain only once it is ready over HTTPS;
+  until then it uses the default address, so the link always reaches the app.
+- **The partner domain.** A bare domain offers "Add www.example.com too", and www.example.com offers the bare domain,
+  when the environment doesn't have it yet (owners and admins, up to 5 domains per environment).
+- **Needs you.** A domain that needs a DNS change shows on the app page's "Needs you" with a link to its records.
+  The Hosting overview doesn't look DNS up, so it isn't listed there. Rules in `lib/hosting/hostingDomainSetup.ts`
+  (`domainSetup`, `recordName`, `domainNeedsYou`); A and AAAA are looked up on each read of the app page. No migration
+  and no agent change.
+
+## What each environment gets, like Vercel's variables view (December 8, upgrade round K)
+
+- **One table instead of one list per environment.** The Environment tab opens with "What each environment gets":
+  one row per variable and one column per environment, holding exactly what a deploy hands the app, in deploy order:
+  the environment's variables, then app variables for all environments, then app variables for that environment, then
+  V19 secrets. Each cell names where its value comes from and, when it replaces a lower layer, which one it wins over.
+  Secrets show "Secret · value hidden"; their values never leave the server side.
+- **Gaps first.** A variable set in some environments but not others is a gap. Production gaps come first, then other
+  environments, each with a sentence ("Production doesn't have STRIPE_KEY, which Staging has."). A secret only counts
+  where it has a value for that environment (or for all).
+- **What the next deploy changes.** Each rollout keeps the plain variables it ran with, so the table marks what the
+  next deploy adds, changes or removes compared with the version running now, and says how many. Secrets are never
+  marked changed (their running values aren't kept), and nothing is marked when nothing runs or the running version
+  predates recording them ("Running version unknown"). PORT and V19_* are set by V19 and left out.
+- **From a failed deploy to the row.** "Add DATABASE_URL" on a failed deploy's explanation opens this tab with that
+  row highlighted, or says it isn't set in any environment yet. Saving app variables refreshes the table at once.
+  Rule in `lib/hosting/hostingVariableMatrix.ts` (`variableMatrix`), returned as `variableMatrix` with the app. No
+  migration and no agent change.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).

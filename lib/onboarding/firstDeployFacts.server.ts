@@ -9,6 +9,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import type { FirstDeployFacts } from "./firstDeploySteps";
+import { PERSONAL_WORKSPACE_NAME } from "@/lib/workspace/workspaceUse";
 import type { SetupDetails } from "./setupGuide";
 import type { FirstDeploy } from "./firstReceipt";
 import { deploymentOutcomeLabel } from "@/lib/releaseops/deploymentOutcomeLabel";
@@ -29,7 +30,10 @@ export async function readFirstDeployFacts(organizationId: string): Promise<Firs
     // same rule as the approval itself, so the step is done exactly when self-approval is allowed.
     const members = await prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null } }, take: 2, select: { role: true } });
     const soloOwner = members.length === 1 && members[0].role === "owner";
-    return { sourceConnections: github + gitlab + forgejo, environments, deployments, approvers, soloOwner };
+    // "A company" at sign-up names the workspace; "Just me" keeps "Personal workspace" (workspaceUse.ts).
+    const profile = await prisma.workspaceProfile.findUnique({ where: { organizationId }, select: { name: true } });
+    const company = Boolean(profile?.name?.trim()) && profile!.name.trim() !== PERSONAL_WORKSPACE_NAME;
+    return { sourceConnections: github + gitlab + forgejo, environments, deployments, approvers, soloOwner, company };
   } catch {
     return null;
   }

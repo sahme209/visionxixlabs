@@ -36,6 +36,8 @@ export interface AttentionEnv {
   running: { commitSha: string; at: string | Date } | null;
   last: { id?: string; status: string; commitSha: string; at: string | Date; why?: string | null } | null;
   canary?: { rolloutId?: string; commitSha: string; percent: number; steps?: number[]; step?: number; byHand?: boolean } | null;
+  /** Custom domains that need a DNS change from a person (only the app page looks DNS up). */
+  domainsNeedingDns?: Array<{ domain: string; headline: string }>;
 }
 export interface AttentionApp {
   id: string; name: string; environments: AttentionEnv[];
@@ -111,6 +113,13 @@ export function attentionItems(input: { servers: AttentionServer[]; apps: Attent
           title: `Deploy of ${short(env.last.commitSha)} to ${app.name} ${env.environmentName} failed`,
           detail: (env.last.why ? `${env.last.why}. ` : "") + (env.running ? `${env.environmentName} still serves ${short(env.running.commitSha)}, so users see no change.` : `Nothing is serving ${env.environmentName} yet.`),
           action: { kind: "link", label: "See why", href: appHref(app.id, "deployments", env.last.id) } });
+      }
+      const dns = env.domainsNeedingDns ?? [];
+      if (dns.length) {
+        items.push({ key: `dns:${env.targetId}`, level: "you", tier: env.tier, since: null,
+          title: dns.length === 1 ? `${dns[0].domain} needs a DNS change` : `${dns.length} domains on ${app.name} ${env.environmentName} need a DNS change`,
+          detail: dns.length === 1 ? `${dns[0].headline}. Visitors can't reach ${app.name} ${env.environmentName} there until it's done.` : `${dns.map((d) => d.domain).slice(0, 3).join(", ")}${dns.length > 3 ? ` and ${dns.length - 3} more` : ""}. The exact records are on the Domains tab.`,
+          action: { kind: "link", label: dns.length === 1 ? "See the record to change" : "See the records", href: appHref(app.id, "domains") } });
       }
       const c = env.canary;
       if (c?.byHand && c.rolloutId && c.steps?.length) {

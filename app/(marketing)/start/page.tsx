@@ -66,7 +66,12 @@ export default async function StartPage({ searchParams }: { searchParams?: Promi
 
       <section aria-labelledby="start-options" className="mx-auto max-w-[1080px] px-5 py-16 sm:px-8">
         <h2 id="start-options" className="text-xl font-medium tracking-tight text-zinc-100">If your situation is different</h2>
-        <ul className="mt-6 grid gap-4 md:grid-cols-3">
+        <ul className="mt-6 grid gap-4 md:grid-cols-2">
+          <li className="rounded-2xl border border-white/8 p-6">
+            <h3 className="text-base text-zinc-100">Check your own cloud first, no account needed</h3>
+            <p className="mt-2 text-sm leading-6 text-zinc-400">Run one read-only command on AWS, Azure or Google Cloud and see the last 90 days of changes nobody approved. It runs in your browser and nothing is uploaded.</p>
+            <Link href="/check" className="mt-3 inline-block text-sm text-zinc-200 underline underline-offset-4 hover:text-white">Run the free check</Link>
+          </li>
           <li className="rounded-2xl border border-white/8 p-6">
             <h3 className="text-base text-zinc-100">Can&apos;t install software at work yet?</h3>
             <p className="mt-2 text-sm leading-6 text-zinc-400">Run the whole first deploy in the browser with sample data. Nothing is created in a real workspace.</p>
