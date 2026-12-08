@@ -10,6 +10,7 @@
  * never hidden.
  */
 import { createHash, createHmac } from "node:crypto";
+import { ACCOUNT_KEPT } from "./accountDeletion";
 
 export const DELETION_GRACE_DAYS = 7;
 /** A run gives up after this many passes that still left rows behind. */
@@ -61,7 +62,7 @@ export function deletionRefusal(f: RequestFacts): DeletionRefusal | null {
 
 export const REFUSAL_TEXT: Record<DeletionRefusal, string> = {
   owner_required: "Only a workspace owner can delete the workspace.",
-  personal_workspace: "Your personal workspace can't be deleted here yet. Shared workspaces can.",
+  personal_workspace: "Your personal workspace is deleted together with your account. Use Delete my account below.",
   confirm_mismatch: "Type the workspace ID exactly as shown to confirm.",
   legal_hold_active: "A legal hold is active on this workspace's audit log. Release it in Audit & security first.",
   cancel_plan_first: "This workspace has a paid plan that will bill again. Cancel it in Usage & billing first.",
@@ -115,6 +116,8 @@ export interface DeletionReceipt {
   startedAt: string;
   finishedAt: string;
   status: "completed" | "incomplete";
+  /** True when this deletion also removed the person's own sign-in account (round 6). */
+  account: boolean;
   totalRows: number;
   tables: Array<{ table: string; rows: number }>;
   notRemoved: Array<{ table: string; reason: string }>;
@@ -123,8 +126,9 @@ export interface DeletionReceipt {
 
 export function buildReceipt(input: {
   workspaceId: string; workspaceName: string | null; requestedEmail: string; requestedAt: Date; scheduledFor: Date; startedAt: Date; finishedAt: Date;
-  status: "completed" | "incomplete"; removed: Record<string, number>; failed: Record<string, string>;
+  status: "completed" | "incomplete"; removed: Record<string, number>; failed: Record<string, string>; account?: boolean;
 }): DeletionReceipt {
+  const account = input.account === true;
   const tables = Object.entries(input.removed).filter(([, n]) => n > 0).map(([table, rows]) => ({ table, rows })).sort((a, b) => a.table.localeCompare(b.table));
   return {
     schema: RECEIPT_SCHEMA,
@@ -136,12 +140,13 @@ export function buildReceipt(input: {
     startedAt: input.startedAt.toISOString(),
     finishedAt: input.finishedAt.toISOString(),
     status: input.status,
+    account,
     totalRows: tables.reduce((s, t) => s + t.rows, 0),
     tables,
     notRemoved: input.status === "incomplete" ? Object.entries(input.failed).map(([table, reason]) => ({ table, reason })).sort((a, b) => a.table.localeCompare(b.table)) : [],
     kept: [
       "This receipt (workspace ID, name, who asked, when, row counts per table; no workspace content).",
-      "People's own sign-in accounts, which may belong to other workspaces.",
+      ...(account ? ACCOUNT_KEPT : ["People's own sign-in accounts, which may belong to other workspaces."]),
       "Invoices and payment records held by Stripe.",
       "Database backups, which expire on the provider's schedule.",
     ],
@@ -169,7 +174,9 @@ export function signReceiptDigest(digest: string, key: string | null | undefined
 export function receiptEmail(r: DeletionReceipt, digest: string, signature: string | null): { subject: string; text: string } {
   const name = r.workspaceName ?? r.workspaceId;
   const lines = [
-    r.status === "completed" ? `V19 deleted the workspace "${name}" and its data.` : `V19 deleted most of the workspace "${name}", but some rows could not be removed. V19 has been told and will finish it by hand.`,
+    r.account
+      ? (r.status === "completed" ? `V19 deleted your account, your personal workspace "${name}" and its data. You can no longer sign in with ${r.requestedBy}.` : `V19 deleted most of your account and personal workspace "${name}", but some rows could not be removed. V19 has been told and will finish it by hand.`)
+      : (r.status === "completed" ? `V19 deleted the workspace "${name}" and its data.` : `V19 deleted most of the workspace "${name}", but some rows could not be removed. V19 has been told and will finish it by hand.`),
     "",
     `Workspace ID: ${r.workspaceId}`,
     `Asked for by: ${r.requestedBy} on ${r.requestedAt}`,
@@ -187,7 +194,8 @@ export function receiptEmail(r: DeletionReceipt, digest: string, signature: stri
     "",
     "Sent by V19.",
   ];
-  return { subject: r.status === "completed" ? `Deleted: ${name} (V19 receipt)` : `Mostly deleted: ${name} (V19 receipt)`, text: lines.join("\n") };
+  const what = r.account ? "your V19 account" : name;
+  return { subject: r.status === "completed" ? `Deleted: ${what} (V19 receipt)` : `Mostly deleted: ${what} (V19 receipt)`, text: lines.join("\n") };
 }
 
 export function scheduledEmail(input: { workspaceName: string; workspaceId: string; by: string; at: Date; link: string }): { subject: string; text: string } {
@@ -209,12 +217,14 @@ export function scheduledEmail(input: { workspaceName: string; workspaceId: stri
 /** What Settings shows. */
 export interface DeletionView {
   status: DeletionStatus | "none";
+  /** The open request also deletes the requester's account. */
+  account: boolean;
   scheduledFor: string | null;
   requestedBy: string | null;
   canCancel: boolean;
 }
 
-export function deletionView(row: { status: string; scheduledFor: Date; requestedEmail: string } | null): DeletionView {
-  if (!row || row.status === "cancelled") return { status: "none", scheduledFor: null, requestedBy: null, canCancel: false };
-  return { status: row.status as DeletionStatus, scheduledFor: row.scheduledFor.toISOString(), requestedBy: row.requestedEmail, canCancel: canCancel(row) };
+export function deletionView(row: { status: string; scheduledFor: Date; requestedEmail: string; accountUserId?: string | null } | null): DeletionView {
+  if (!row || row.status === "cancelled") return { status: "none", account: false, scheduledFor: null, requestedBy: null, canCancel: false };
+  return { status: row.status as DeletionStatus, account: Boolean(row.accountUserId), scheduledFor: row.scheduledFor.toISOString(), requestedBy: row.requestedEmail, canCancel: canCancel(row) };
 }

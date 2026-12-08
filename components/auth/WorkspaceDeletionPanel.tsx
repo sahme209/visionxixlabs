@@ -6,7 +6,7 @@ interface Loaded { status: "none" | "scheduled" | "deleting" | "completed" | "in
 
 const ERRORS: Record<string, string> = {
   owner_required: "Only a workspace owner can delete the workspace.",
-  personal_workspace: "Your personal workspace can't be deleted here yet. Shared workspaces can.",
+  personal_workspace: "Your personal workspace is deleted together with your account. Use Delete my account below.",
   confirm_mismatch: "Type the workspace ID exactly as shown to confirm.",
   legal_hold_active: "A legal hold is active on this workspace's audit log. Release it in Audit & security first.",
   cancel_plan_first: "This workspace has a paid plan that will bill again. Cancel it in Usage & billing first.",
@@ -42,7 +42,7 @@ export function WorkspaceDeletionPanel() {
   return (
     <section id="workspace-deletion" className="mt-6 rounded-xl border border-white/8 bg-[#171717] p-6" aria-labelledby="workspace-deletion-heading">
       <h2 id="workspace-deletion-heading" className="text-base font-medium">Delete this workspace</h2>
-      <p className="mt-2 max-w-2xl text-xs leading-6 text-zinc-400">Removes every record V19 keeps for this workspace: members, API keys, connections, deployments, audit history and everything else. Nothing is removed for 7 days, and any owner can cancel until then. Afterwards every owner gets a receipt by email listing how many records left each table, signed by V19. People&apos;s own sign-in accounts, invoices held by Stripe and database backups (until they expire) are not part of it.</p>
+      <p className="mt-2 max-w-2xl text-xs leading-6 text-zinc-400">Removes every record V19 keeps for this workspace: members, API keys, connections, deployments, audit history and everything else. Nothing is removed for 7 days, and any owner can cancel until then. Afterwards every owner gets a receipt by email listing how many records left each table, signed by V19. People&apos;s own sign-in accounts (each person deletes theirs under Delete my account), invoices held by Stripe and database backups (until they expire) are not part of it.</p>
       {data.status === "scheduled" ? (
         <div className="mt-4 text-sm">
           <p className="text-zinc-100">Scheduled for {when}, asked for by <span className="break-all">{data.requestedBy}</span>.</p>

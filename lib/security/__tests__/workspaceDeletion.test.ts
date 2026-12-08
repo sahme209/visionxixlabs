@@ -112,7 +112,7 @@ describe("deletionView", () => {
     const at = new Date("2026-12-15T00:00:00Z");
     expect(deletionView(null).status).toBe("none");
     expect(deletionView({ status: "cancelled", scheduledFor: at, requestedEmail: "x" }).status).toBe("none");
-    expect(deletionView({ status: "scheduled", scheduledFor: at, requestedEmail: "x" })).toEqual({ status: "scheduled", scheduledFor: at.toISOString(), requestedBy: "x", canCancel: true });
+    expect(deletionView({ status: "scheduled", scheduledFor: at, requestedEmail: "x" })).toEqual({ status: "scheduled", account: false, scheduledFor: at.toISOString(), requestedBy: "x", canCancel: true });
     expect(deletionView({ status: "deleting", scheduledFor: at, requestedEmail: "x" }).canCancel).toBe(false);
   });
 });

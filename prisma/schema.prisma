@@ -8970,6 +8970,9 @@ model WorkspaceDeletion {
   workspaceName    String?
   requestedBy      String
   requestedEmail   String
+  /// Set when this is a "delete my account" request: after the personal workspace, the person's
+  /// own rows and sign-in account are removed too (round 6).
+  accountUserId    String?
   /// Owners' verified emails at request time: they get the receipt after the memberships are gone.
   notifyEmails     String[]  @default([])
   requestedAt      DateTime  @default(now())
@@ -8994,4 +8997,5 @@ model WorkspaceDeletion {
 
   @@index([workspaceId, status])
   @@index([status, scheduledFor])
+  @@index([accountUserId, status])
 }
