@@ -6048,6 +6048,8 @@ model InboundWebhookDelivery {
   @@unique([provider, deliveryId])
   @@index([organizationId, receivedAt])
   @@index([organizationId, provider, eventKind])
+  // Daily cross-workspace protection-drift read (provider + event kind over the last 90 days).
+  @@index([provider, eventKind, receivedAt], map: "InboundWebhookDelivery_provider_kind_received_idx")
 }
 
 /// TAURI intake is tenant-scoped; raw secrets are prohibited from payloadJson.
