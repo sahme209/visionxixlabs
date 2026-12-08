@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { HELPER_AI_NOTICE, buildHelperPrompt, helperPageFor, helperQuestionError, parseHelperReply } from "../helperKernel";
+
+const pages = [{ id: "deployment-requests", label: "Deployments" }, { id: "docs", label: "Documentation" }];
+
+describe("V19 AI helper kernel", () => {
+  it("says plainly that it is an AI that changes nothing by itself", () => {
+    expect(HELPER_AI_NOTICE).toMatch(/AI assistant/);
+    expect(HELPER_AI_NOTICE).toMatch(/never approves, deploys or changes/);
+  });
+
+  it("puts the current page and only the listed page ids in the prompt", () => {
+    const p = buildHelperPrompt({ surface: "desktop", page: pages[0], pages, question: " How do I roll back? ", history: [{ role: "you", text: "hi" }, { role: "helper", text: "hello" }] });
+    expect(p.user).toContain("Current page: Deployments");
+    expect(p.user).toContain("Question: How do I roll back?");
+    expect(p.user).toContain("Person: hi");
+    expect(p.system).toContain("- docs: Documentation");
+    expect(p.system).toMatch(/You are an AI/);
+    expect(p.system).toMatch(/Never claim SOC 2/);
+  });
+
+  it("validates questions", () => {
+    expect(helperQuestionError("  ")).toBeTruthy();
+    expect(helperQuestionError("x".repeat(2001))).toBeTruthy();
+    expect(helperQuestionError("What is this page?")).toBeNull();
+  });
+
+  it("parses a reply, keeps only listed pages and trims the agent task", () => {
+    const ok = parseHelperReply('```json\n{"answer":"Open Deployments.","open":"deployment-requests","agentTask":"Roll back checkout-api in staging"}\n```', pages);
+    expect(ok).toEqual({ ok: true, reply: { answer: "Open Deployments.", open: pages[0], agentTask: "Roll back checkout-api in staging" } });
+    const unknown = parseHelperReply('{"answer":"Go","open":"/admin/secret","agentTask":null}', pages);
+    expect(unknown).toEqual({ ok: true, reply: { answer: "Go" } });
+  });
+
+  it("drops <think> blocks and refuses replies without an answer", () => {
+    expect(parseHelperReply('<think>x</think>{"answer":"Yes","open":null,"agentTask":null}', pages)).toEqual({ ok: true, reply: { answer: "Yes" } });
+    expect(parseHelperReply('{"answer":"","open":null}', pages)).toEqual({ ok: false });
+    expect(parseHelperReply("not json", pages)).toEqual({ ok: false });
+  });
+
+  it("replaces compliance claims and claims of having acted", () => {
+    const soc = parseHelperReply('{"answer":"V19 is SOC 2 compliant.","open":null,"agentTask":null}', pages);
+    expect(soc.ok && soc.reply.answer).toMatch(/does not claim SOC 2/);
+    const acted = parseHelperReply('{"answer":"I have deployed it to production.","open":null,"agentTask":null}', pages);
+    expect(acted.ok && acted.reply.answer).toMatch(/can't make changes myself/);
+  });
+
+  it("finds the current page or names an unlisted one", () => {
+    expect(helperPageFor("docs", pages).label).toBe("Documentation");
+    expect(helperPageFor("home", pages)).toEqual({ id: "home", label: "Home" });
+  });
+});

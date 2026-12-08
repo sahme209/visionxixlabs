@@ -57,3 +57,8 @@ condition = "AND"
 regexTarget = "secret"
 paths = ['''(^|/)__tests__/''', '''\.test\.(ts|tsx|js|mjs|cjs)$''']
 regexes = ['''^eyJ''', '''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$''']
+
+[[allowlists]]
+description = "Reading a setting by name is not a secret (e.g. const key = env.V19_AI_KEY ?? ...)"
+regexTarget = "secret"
+regexes = ['''^(process\.)?env\.[A-Z][A-Z0-9_]*$''']

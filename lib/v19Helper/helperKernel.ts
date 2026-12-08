@@ -1,0 +1,115 @@
+/**
+ * V19 AI helper — the small assistant that sits on every desktop and cockpit screen.
+ *
+ * Pure. It builds the prompt for V19's own model (the `v19-ai` slot, never a paid
+ * third-party service) and checks the reply before anything is shown:
+ * - the answer is plain text, trimmed and capped;
+ * - "open a page" is only honoured for a page the caller listed;
+ * - "hand this to the Agent" is only a drafted request: the Agent and its
+ *   approval rules still decide, so the helper itself never changes anything;
+ * - replies that claim compliance certificates or claim to have done an
+ *   action are replaced with an honest sentence.
+ */
+
+export type HelperSurface = "desktop" | "cockpit";
+export type HelperPage = { id: string; label: string; hint?: string };
+export type HelperTurn = { role: "you" | "helper"; text: string };
+
+export type HelperReply = {
+  answer: string;
+  /** A page the person can open with one click. Always one of the listed pages. */
+  open?: HelperPage;
+  /** A request the person can hand to the V19 Agent (desktop) to carry out under its usual approvals. */
+  agentTask?: string;
+};
+
+export const HELPER_NAME = "V19 AI";
+/** Shown under the panel title on every surface. */
+export const HELPER_AI_NOTICE = "An AI assistant on V19's own model. It can be wrong, and it never approves, deploys or changes anything by itself.";
+export const HELPER_MAX_QUESTION = 2_000;
+const MAX_ANSWER = 1_500;
+const MAX_TASK = 600;
+const MAX_HISTORY = 4;
+
+/** JSON schema the local model is held to (Ollama `format`). */
+export const HELPER_SCHEMA = {
+  type: "object",
+  properties: {
+    answer: { type: "string" },
+    open: { type: ["string", "null"] },
+    agentTask: { type: ["string", "null"] },
+  },
+  required: ["answer", "open", "agentTask"],
+  additionalProperties: false,
+} as const;
+
+export function helperQuestionError(question: string): string | null {
+  const q = question.trim();
+  if (!q) return "Type a question first.";
+  if (q.length > HELPER_MAX_QUESTION) return `Keep it under ${HELPER_MAX_QUESTION.toLocaleString("en-US")} characters.`;
+  return null;
+}
+
+export function buildHelperPrompt(input: {
+  surface: HelperSurface;
+  page: HelperPage;
+  pages: readonly HelperPage[];
+  question: string;
+  history?: readonly HelperTurn[];
+}): { system: string; user: string } {
+  const where = input.surface === "desktop" ? "the V19 desktop app" : "the V19 cockpit (web)";
+  const pages = input.pages.map(p => `- ${p.id}: ${p.label}${p.hint ? ` (${p.hint})` : ""}`).join("\n");
+  const system = [
+    `You are V19 AI, the built-in assistant in ${where}. V19 is a change-safety and deployment-governance product: deployments, approvals, tickets, audit evidence, runbooks, an AI Agent.`,
+    "You are an AI. If asked, say so plainly. Answer briefly in plain words (at most 6 sentences).",
+    "You cannot click, approve, deploy, merge or change anything yourself. Never say you did.",
+    input.surface === "desktop"
+      ? "If the person wants something done, put a short, complete instruction for the V19 Agent in agentTask; the Agent asks for approval where the workspace rules require it."
+      : "If the person wants something done, put a short instruction in agentTask; they can run it with the V19 Agent in the desktop app, where approvals apply.",
+    "If a page would help, put its id in open. Use only these page ids:",
+    pages,
+    "Never claim SOC 2, HIPAA or ISO certification, uptime promises or prices you were not given. If you don't know, say so and suggest Documentation.",
+    'Reply with JSON only: {"answer": string, "open": page id or null, "agentTask": string or null}.',
+  ].join("\n");
+  const recent = (input.history ?? []).slice(-MAX_HISTORY)
+    .map(t => `${t.role === "you" ? "Person" : "V19 AI"}: ${t.text.slice(0, 600)}`).join("\n");
+  const user = [
+    `Current page: ${input.page.label}${input.page.hint ? ` — ${input.page.hint}` : ""}`,
+    recent ? `Earlier in this chat:\n${recent}` : "",
+    `Question: ${input.question.trim().slice(0, HELPER_MAX_QUESTION)}`,
+  ].filter(Boolean).join("\n\n");
+  return { system, user };
+}
+
+const COMPLIANCE_CLAIM = /\b(soc ?2|hipaa|iso ?27001|fedramp)\b[^.]{0,60}\b(compliant|certified|certification|attested)\b/i;
+const ACTION_CLAIM = /\bI(?:'ve| have)? (?:just )?(?:approved|deployed|merged|deleted|rolled back|changed|updated|created|saved|turned (?:on|off))\b/i;
+
+/** Pulls the first JSON object out of a reply (models sometimes wrap it in text or a code fence). */
+function firstJsonObject(raw: string): unknown {
+  const text = raw.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  try { return JSON.parse(text); } catch { /* fall through */ }
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try { return JSON.parse(text.slice(start, end + 1)); } catch { return null; }
+}
+
+export function parseHelperReply(raw: string, pages: readonly HelperPage[]): { ok: true; reply: HelperReply } | { ok: false } {
+  const value = firstJsonObject(raw);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false };
+  const record = value as Record<string, unknown>;
+  if (typeof record.answer !== "string" || !record.answer.trim()) return { ok: false };
+  let answer = record.answer.replace(/\s+\n/g, "\n").trim();
+  if (answer.length > MAX_ANSWER) answer = `${answer.slice(0, MAX_ANSWER - 1).trimEnd()}…`;
+  if (COMPLIANCE_CLAIM.test(answer)) answer = "V19 does not claim SOC 2, HIPAA or ISO certification. The Trust Center explains what V19 does and doesn't promise.";
+  else if (ACTION_CLAIM.test(answer)) answer = "I can't make changes myself. I can point you to the right page or draft a request for the V19 Agent, which asks for approval where your workspace requires it.";
+  const openId = typeof record.open === "string" ? record.open.trim() : "";
+  const page = openId ? pages.find(p => p.id === openId) : undefined;
+  const task = typeof record.agentTask === "string" ? record.agentTask.trim().slice(0, MAX_TASK) : "";
+  return { ok: true, reply: { answer, ...(page ? { open: page } : {}), ...(task ? { agentTask: task } : {}) } };
+}
+
+/** The page the person is on, from the listed pages (falls back to a named, unlisted page). */
+export function helperPageFor(id: string, pages: readonly HelperPage[], fallbackLabel = "Home"): HelperPage {
+  return pages.find(p => p.id === id) ?? { id, label: fallbackLabel };
+}
