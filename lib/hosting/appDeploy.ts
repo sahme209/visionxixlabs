@@ -12,6 +12,8 @@ import { createCockpitGithubWriteGuard, resolveCockpitDeployActor } from "@/lib/
 
 export interface AppDeployInput {
   environmentId: string; ref: string; refKind?: "branch" | "tag"; promotedFromExecutionId?: string; changeTicket?: string; stabilityReason?: string;
+  /** Production guard fix forward: what this deploy fixes (at least 20 characters), audited as guard.fix_forward. */
+  guardFixReason?: string;
 }
 
 export async function governedAppDeploy(opts: { organizationId: string; userId: string; appId: string; input: AppDeployInput; idempotencyKey: string; signal?: AbortSignal; url?: string }): Promise<NextResponse> {
@@ -32,6 +34,7 @@ export async function governedAppDeploy(opts: { organizationId: string; userId: 
       ...(input.promotedFromExecutionId ? { promotedFromExecutionId: input.promotedFromExecutionId } : {}),
       ...(input.changeTicket ? { changeTicket: input.changeTicket } : {}),
       ...(input.stabilityReason ? { stabilityReason: input.stabilityReason } : {}),
+      ...(input.guardFixReason ? { guardFixReason: input.guardFixReason.slice(0, 500) } : {}),
     }),
   }) as unknown as NextRequest;
   return runGovernedDeploy(inner, actor.actor, (profile) => createCockpitGithubWriteGuard(inner, { organizationId, userId }, profile));

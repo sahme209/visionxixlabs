@@ -55,7 +55,9 @@ const TABS = [["deployments", "Deployments"], ["observability", "Observability"]
 type TabId = (typeof TABS)[number][0];
 const IN_PROGRESS = new Set(["pending", "building", "pulling", "starting"]);
 
-type DeployDraft = { environmentId: string; ref: string; promotedFromExecutionId?: string; fromLabel?: string; changeTicket: string; stabilityReason: string };
+type DeployDraft = { environmentId: string; ref: string; promotedFromExecutionId?: string; fromLabel?: string; changeTicket: string; stabilityReason: string;
+  /** Set when the production guard held the deploy: its sentence, and whether a fix-forward reason can let it through. */
+  guard?: { message: string; fixable: boolean }; guardFixReason?: string };
 
 export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRollout = null }: { appId: string; initialTab: string; initialDeployRef: string; notice: string; initialRollout?: string | null }) {
   const router = useRouter();
@@ -167,8 +169,10 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
 
   async function runDeploy(d: DeployDraft) {
     setBusy(true); setMessage(null);
-    const r = await api<{ executionId?: string }>(`/api/control/hosting/apps/${appId}/deploy`, { method: "POST", idempotent: true, json: { environmentId: d.environmentId, ref: d.ref, promotedFromExecutionId: d.promotedFromExecutionId, changeTicket: d.changeTicket || undefined, stabilityReason: d.stabilityReason || undefined } });
+    const r = await api<{ executionId?: string }>(`/api/control/hosting/apps/${appId}/deploy`, { method: "POST", idempotent: true, json: { environmentId: d.environmentId, ref: d.ref, promotedFromExecutionId: d.promotedFromExecutionId, changeTicket: d.changeTicket || undefined, stabilityReason: d.stabilityReason || undefined, guardFixReason: d.guardFixReason?.trim() || undefined } });
     setBusy(false);
+    // The production guard held it: keep the dialog open with the reason, and the fix-forward box when that is the way through.
+    if (!r.ok && r.error.startsWith("guard_")) { setDeploy({ ...d, guard: { message: r.message ?? errorText(r.error), fixable: r.error === "guard_fix_reason_required" } }); return; }
     if (!r.ok) { setMessage({ text: errorText(r.error, `The deploy didn't start (${r.error}).`), tone: "warn" }); return; }
     setDeploy(null); setMessage({ text: d.promotedFromExecutionId ? "Promotion started. Follow it below." : "Deploy started. Follow it below.", tone: "ok" });
     setTab("deployments");
@@ -329,7 +333,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
             <h2 id="hosting-deploy-title" className="text-base font-medium">{deploy.promotedFromExecutionId ? "Promote" : "Deploy"} {app.name}</h2>
             <p className="mt-1 text-xs text-zinc-400">{deploy.promotedFromExecutionId ? `Runs ${deploy.fromLabel}, the same release, in the next environment.` : "V19 resolves the branch to one commit, checks the environment's rules, then the server builds (or pulls) and switches traffic only after the health check passes."}</p>
             <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); void runDeploy(deploy); }}>
-              <label className="hosting-field">Environment<select className="hosting-input" value={deploy.environmentId} disabled={Boolean(deploy.promotedFromExecutionId)} onChange={(e) => setDeploy({ ...deploy, environmentId: e.target.value })}>{envOrder.map((e) => <option key={e.environmentId} value={e.environmentId}>{e.environmentName}</option>)}</select></label>
+              <label className="hosting-field">Environment<select className="hosting-input" value={deploy.environmentId} disabled={Boolean(deploy.promotedFromExecutionId)} onChange={(e) => setDeploy({ ...deploy, environmentId: e.target.value, guard: undefined, guardFixReason: undefined })}>{envOrder.map((e) => <option key={e.environmentId} value={e.environmentId}>{e.environmentName}</option>)}</select></label>
               <label className="hosting-field">Branch or tag<input className="hosting-input hosting-mono" value={deploy.ref} disabled={Boolean(deploy.promotedFromExecutionId)} onChange={(e) => setDeploy({ ...deploy, ref: e.target.value })} required autoFocus={!deploy.promotedFromExecutionId} /></label>
               <details className="text-xs text-zinc-400"><summary className="cursor-pointer text-zinc-300">Change ticket and stability reason</summary>
                 <div className="mt-3 space-y-3">
@@ -337,9 +341,16 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
                   <label className="hosting-field">Reason to deploy during a stability warning<input className="hosting-input" value={deploy.stabilityReason} onChange={(e) => setDeploy({ ...deploy, stabilityReason: e.target.value })} /></label>
                 </div>
               </details>
+              {deploy.guard && (
+                <div className="space-y-2 rounded-md border border-zinc-700 p-3 text-xs" role="status">
+                  <p className="font-medium text-zinc-200">Held by the production guard</p>
+                  <p className="text-zinc-400">{deploy.guard.message}</p>
+                  {deploy.guard.fixable && <label className="hosting-field">What this deploy fixes (fix forward, at least 20 characters, recorded in the audit log)<textarea className="hosting-input" rows={2} maxLength={500} value={deploy.guardFixReason ?? ""} onChange={(e) => setDeploy({ ...deploy, guardFixReason: e.target.value })} /></label>}
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" className="hosting-btn" onClick={() => setDeploy(null)}>Cancel</button>
-                <button type="submit" className="hosting-btn hosting-btn-primary" disabled={busy || !deploy.environmentId || !deploy.ref.trim()}>{busy ? "Starting…" : deploy.promotedFromExecutionId ? "Promote" : "Deploy"}</button>
+                <button type="submit" className="hosting-btn hosting-btn-primary" disabled={busy || !deploy.environmentId || !deploy.ref.trim() || (deploy.guard?.fixable === true && (deploy.guardFixReason ?? "").trim().length < 20)}>{busy ? "Starting…" : deploy.guard?.fixable ? "Fix forward" : deploy.promotedFromExecutionId ? "Promote" : "Deploy"}</button>
               </div>
             </form>
           </div>

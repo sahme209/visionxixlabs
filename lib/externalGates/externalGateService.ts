@@ -175,8 +175,13 @@ export async function settleGate(gate: GateRow, now = new Date(), fetchImpl: typ
   // Approved: with one deploy at a time on its environment, it also waits for its turn in the lane.
   const lane = result === "succeeded" ? await externalGateLaneTurn(gate, now) : null;
   if (result === "wait" || lane?.kind === "wait") {
+    // Held by the production guard: say why on the gate, and audit it once when the hold starts.
+    const guardHeld = view?.reason === "production_guard_holds";
+    if (guardHeld && gate.lastError !== "production_guard_holds") {
+      await audit(gate.organizationId, "guard.external_held", gate.id, `production guard holds the ${PROVIDER_LABEL[gate.provider] ?? gate.provider} deployment (${gate.label}): ${"guard" in view && view.guard ? view.guard.message : "production isn't healthy"}`);
+    }
     // Touch it so the sweeper rotates through every waiting gate.
-    await prisma.externalDeployGate.updateMany({ where: { id: gate.id, state: "waiting" }, data: { updatedAt: now } }).catch(() => null);
+    await prisma.externalDeployGate.updateMany({ where: { id: gate.id, state: "waiting" }, data: { updatedAt: now, lastError: guardHeld ? "production_guard_holds" : gate.lastError === "production_guard_holds" ? null : gate.lastError } }).catch(() => null);
     return "waiting";
   }
 
