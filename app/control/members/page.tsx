@@ -34,6 +34,8 @@ import { MAX_EMAIL_DOMAINS, membersOutside } from "@/lib/iam/emailDomainPolicy";
 import { readEmailDomains } from "@/lib/iam/emailDomainPolicyServer";
 import { Keyholders } from "@/components/cockpit/Keyholders";
 import { AccessMap } from "@/components/cockpit/AccessMap";
+import { RoleChangeForm } from "@/components/cockpit/RoleChangeForm";
+import { explainCell } from "@/lib/iam/accessMap";
 import { effectiveRole } from "@/lib/iam/privilegedAccess";
 
 const CAPABILITY_LABEL: Record<DesktopCapability, string> = {
@@ -234,6 +236,19 @@ export default async function TeamPage({
       now: now.toISOString(),
     };
   })() : null;
+  // Role change preview: who can bypass production gates now, so the preview can count the change in.
+  const bypassCap = { id: "deploy:production_bypass", label: CAPABILITY_LABEL["deploy:production_bypass"] };
+  const bypassHolderIds = accessMap && accessMap.customRolesKnown && accessMap.elevationsKnown
+    ? new Set(accessMap.members.filter((am) => explainCell(am, bypassCap, accessMap).can).map((am) => am.id))
+    : null;
+  const rolePreviewFor = (id: string) => {
+    const am = accessMap?.members.find((x) => x.id === id);
+    if (!accessMap || !am) return null;
+    return {
+      member: am, capabilities: accessMap.capabilities, roleCapabilities: accessMap.roleCapabilities, roleLabels: accessMap.roleLabels,
+      otherBypassHolders: bypassHolderIds ? [...bypassHolderIds].filter((x) => x !== id).length : null,
+    };
+  };
 
   return (
     <div className="w-full min-w-0">
@@ -406,23 +421,14 @@ export default async function TeamPage({
                   </div>
                   {canManage && !m.isSelf && m.role !== "owner" && (
                     <div className="flex items-center gap-2 flex-wrap">
-                      <form action="/api/team/role" method="POST" className="flex items-center gap-1.5">
-                        {navigation && <><input type="hidden" name="returnIntent" value="members_handoff" />{BROWSER_NAVIGATION_FIELDS.map(key => <input key={key} type="hidden" name={key} value={navigation[key]} />)}</>}
-                        <input type="hidden" name="membershipId" value={m.id} />
-                        <select
-                          name="role"
-                          defaultValue={m.role}
-                          className="h-8 rounded-lg border border-white/10 bg-[#171717] px-2 text-xs text-zinc-200 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400"
-                          aria-label={`Role for ${m.email}`}
-                        >
-                          {ASSIGNABLE_ROLES.map((r) => (
-                            <option key={r} value={r}>{ROLE_LABEL[r].label}</option>
-                          ))}
-                        </select>
-                        <button type="submit" className="cockpit-btn">
-                          Update
-                        </button>
-                      </form>
+                      <RoleChangeForm
+                        membershipId={m.id}
+                        email={m.email}
+                        currentRole={m.role}
+                        options={ASSIGNABLE_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r].label }))}
+                        hidden={navigation ? [["returnIntent", "members_handoff"], ...BROWSER_NAVIGATION_FIELDS.map((key): [string, string] => [key, String(navigation[key])])] : []}
+                        preview={rolePreviewFor(m.id)}
+                      />
                       {/* Two steps: opening the disclosure is not a removal; only the confirm button submits. */}
                       <details className="relative w-full sm:w-auto">
                         <summary className="flex h-8 cursor-pointer list-none items-center rounded-lg border border-white/10 px-3 text-xs text-rose-300 hover:bg-rose-500/10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-rose-400">Remove</summary>
