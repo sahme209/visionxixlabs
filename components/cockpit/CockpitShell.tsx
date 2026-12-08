@@ -1,6 +1,9 @@
 "use client";
 
 import { V19Helper } from "./V19Helper";
+import { V19HelperOrb } from "../../desktop/src/components/V19HelperOrb";
+import { HELPER_NAME } from "@/lib/v19Helper/helperKernel";
+import { cockpitHelperPage } from "@/lib/v19Helper/cockpitHelperPages";
 import { installHoverTips } from "@/lib/ui/hoverTips";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -41,6 +44,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
   const pathname = usePathname() ?? "";
   const [commandRequest, setCommandRequest] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [helperOpen, setHelperOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
   const tabRow = useRef<HTMLElement>(null);
@@ -122,6 +126,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={openCommands} aria-keyshortcuts="Meta+K Control+K" aria-label="Search and commands" className="flex h-8 items-center gap-2 rounded-md border border-white/10 px-2 text-left text-xs text-zinc-300 hover:bg-white/5 md:w-[260px] md:px-3"><Search aria-hidden size={14} /><span className="hidden md:inline">Search and commands</span><kbd aria-hidden="true" className="ml-auto hidden rounded-sm border border-white/15 px-1.5 py-0.5 text-[12px] text-zinc-400 md:inline">⌘K</kbd></button>
+          <V19HelperOrb name={HELPER_NAME} pageLabel={cockpitHelperPage(pathname).label} open={helperOpen} onToggle={() => setHelperOpen(value => !value)} />
           {reviewKnown && <details ref={reviewMenu.ref} onKeyDown={reviewMenu.onKeyDown} className="relative">
             <summary aria-label={reviewLabel} title={reviewLabel} className={iconButton}>
               <Bell aria-hidden size={15} />
@@ -170,6 +175,6 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
     </div>
     <main id="cockpit-content" className="cockpit-content w-full min-w-0 px-4 py-4 sm:px-8 [&_h1]:text-lg [&_h1]:font-medium [&_h1]:tracking-[-0.035em] [&_h1]:leading-tight [&_h2]:tracking-tight"><div key={pathname} className="cockpit-page-in">{children}</div></main>
     <CockpitCommandMenu onSignOut={endSession} openRequest={commandRequest} review={review} />
-    <V19Helper />
+    <V19Helper open={helperOpen} onClose={() => setHelperOpen(false)} />
   </div>;
 }

@@ -1,53 +1,82 @@
-import { V19HelperOrb } from "./V19HelperOrb";
 import { useEffect, useRef, useState } from "react";
+import { open as openExternal } from "@tauri-apps/plugin-shell";
 import { AgentFigure, type AgentFigureState } from "./AgentFigure";
-import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
-import { askLocalV19AiHelper, localV19AiStatus, type LocalV19AiStatus } from "../lib/v19AiLocal";
+import { V19_HELPER_PANEL_ID, focusV19HelperLauncher } from "./V19HelperOrb";
+import { dockV19HelperPanel, undockV19HelperPanel } from "./v19HelperDock";
+import { askLocalV19AiHelper, installLocalV19Ai, localV19AiStatus, type LocalV19AiStatus } from "../lib/v19AiLocal";
+import { pairedDesktopPost } from "../lib/desktopPairedApi";
+import { openCockpitPage } from "../lib/cockpitLinks";
 import {
   HELPER_AI_NOTICE, HELPER_NAME, HELPER_SCHEMA, buildHelperPrompt, helperPageFor, helperQuestionError, helperStarters, parseHelperReply,
-  type HelperPage, type HelperReply, type HelperTurn,
+  type HelperReply, type HelperTurn,
 } from "../../../lib/v19Helper/helperKernel";
+import { DESKTOP_HELPER_PAGES } from "../../../lib/v19Helper/desktopHelperPages";
 import { visibleHeadings } from "../../../lib/v19Helper/onScreen";
 import "./V19Helper.css";
 
-/** Every desktop destination the helper may offer, plus Home. */
-export const DESKTOP_HELPER_PAGES: HelperPage[] = [
-  { id: "home", label: "Home", hint: "start here, plan a release" },
-  ...CUSTOMER_NAVIGATION.flatMap(group => group.items.map(item => ({ id: item.id, label: item.label, ...("title" in item ? { hint: item.title } : {}) }))),
-];
+export { DESKTOP_HELPER_PAGES };
 
-type Entry = { role: "you"; text: string } | { role: "helper"; reply: HelperReply };
+type Source = "device" | "v19_ai" | "docs";
+type Entry = { role: "you"; text: string } | { role: "helper"; reply: HelperReply; source: Source; sources?: { title: string; href: string }[] };
+type ServerAnswer = { reply: HelperReply; source: "v19_ai" | "docs"; sources: { title: string; href: string }[] };
+type Install = { state: "idle" } | { state: "downloading" } | { state: "failed"; message: string };
+
+const OLLAMA_DOWNLOAD = "https://ollama.com/download";
 
 /**
- * V19 AI on every desktop screen: a small launcher at the bottom right and a side panel.
- * Runs on V19's own model on this device (the local `v19-ai` slot): $0, nothing leaves the machine.
+ * V19 AI on every desktop screen: a launcher in the top bar (V19HelperOrb, placed by TopBar) and a
+ * side panel docked beside the page. Works on first open: with V19's own model on this device (the
+ * local `v19-ai` slot) it answers there, $0 and nothing leaves the machine; until then it answers
+ * through the V19 server (V19's own model there, else the docs; still $0) and offers one-click setup.
  * It answers, opens pages and drafts requests for the V19 Agent; it never acts by itself.
  */
-export function V19Helper({ currentView, onOpenPage, onAskAgent, onOpenModels }: {
+export function V19Helper({ open, onClose, currentView, onOpenPage, onAskAgent, onOpenModels }: {
+  open: boolean;
+  onClose: () => void;
   currentView: string;
   onOpenPage: (id: string) => void;
   onAskAgent: (text: string) => void;
   onOpenModels: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<LocalV19AiStatus | null>(null);
+  const [install, setInstall] = useState<Install>({ state: "idle" });
   const [entries, setEntries] = useState<Entry[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const launcher = useRef<HTMLButtonElement>(null);
   const page = helperPageFor(currentView, DESKTOP_HELPER_PAGES);
+  const onDevice = status?.state === "ready";
 
   useEffect(() => {
     if (!open) return;
     let live = true;
+    dockV19HelperPanel(".workspace-topbar");
     void localV19AiStatus().then(s => { if (live) setStatus(s); });
     input.current?.focus();
-    return () => { live = false; };
+    return () => { live = false; undockV19HelperPanel(); };
   }, [open]);
 
-  function close() { setOpen(false); launcher.current?.focus(); }
+  function close() { onClose(); focusV19HelperLauncher(); }
+
+  async function askServer(question: string, history: HelperTurn[]): Promise<Entry | string> {
+    const r = await pairedDesktopPost<ServerAnswer>("/api/desktop/v19-helper", { question, view: page.id, history, onScreen: visibleHeadings() });
+    if (!r.ok) return r.error && !r.error.includes("_") ? r.error : "V19 AI couldn't answer right now.";
+    const parsed = parseHelperReply(JSON.stringify({ answer: r.data.reply.answer, open: r.data.reply.open?.id ?? null, agentTask: r.data.reply.agentTask ?? null }), DESKTOP_HELPER_PAGES);
+    if (!parsed.ok) return "V19 AI answered in an unexpected format. Try asking another way.";
+    return { role: "helper", reply: parsed.reply, source: r.data.source, sources: r.data.sources.slice(0, 3) };
+  }
+
+  async function askDevice(question: string, history: HelperTurn[]): Promise<Entry | string | null> {
+    const prompt = buildHelperPrompt({ surface: "desktop", page, pages: DESKTOP_HELPER_PAGES, question, history, onScreen: visibleHeadings() });
+    const result = await askLocalV19AiHelper(prompt, HELPER_SCHEMA, status ?? undefined);
+    if (!result.ok) {
+      if (result.notReady) { setStatus(await localV19AiStatus()); return null; }
+      return result.message;
+    }
+    const parsed = parseHelperReply(result.content, DESKTOP_HELPER_PAGES);
+    return parsed.ok ? { role: "helper", reply: parsed.reply, source: "device" } : "V19 AI answered in an unexpected format. Try asking another way.";
+  }
 
   async function ask(asked?: string) {
     const question = (asked ?? draft).trim();
@@ -58,24 +87,30 @@ export function V19Helper({ currentView, onOpenPage, onAskAgent, onOpenModels }:
     const history: HelperTurn[] = entries.map(e => e.role === "you" ? { role: "you", text: e.text } : { role: "helper", text: e.reply.answer });
     setEntries(list => [...list, { role: "you", text: question }]);
     setDraft("");
-    const prompt = buildHelperPrompt({ surface: "desktop", page, pages: DESKTOP_HELPER_PAGES, question, history, onScreen: visibleHeadings() });
-    const result = await askLocalV19AiHelper(prompt, HELPER_SCHEMA, status ?? undefined);
-    setBusy(false);
-    if (!result.ok) {
-      if (result.notReady) setStatus(await localV19AiStatus());
-      setError(result.message);
-      return;
+    try {
+      // The device model when it's there; otherwise (or if it has just gone away) the V19 server.
+      const answer = (onDevice ? await askDevice(question, history) : null) ?? await askServer(question, history);
+      if (typeof answer === "string") setError(answer);
+      else setEntries(list => [...list, answer]);
+    } finally {
+      setBusy(false);
     }
-    const parsed = parseHelperReply(result.content, DESKTOP_HELPER_PAGES);
-    if (!parsed.ok) { setError("V19 AI answered in an unexpected format. Try asking another way."); return; }
-    setEntries(list => [...list, { role: "helper", reply: parsed.reply }]);
   }
 
-  const figure: AgentFigureState = busy ? "thinking" : status && status.state !== "ready" ? "blocked" : "idle";
+  async function setUpOnDevice() {
+    setInstall({ state: "downloading" });
+    const result = await installLocalV19Ai();
+    if (!result.ok) { setInstall({ state: "failed", message: result.message }); setStatus(await localV19AiStatus()); return; }
+    setStatus(result.status);
+    setInstall(result.status.state === "ready" ? { state: "idle" } : { state: "failed", message: "The download finished but V19 AI isn't ready yet. Try again." });
+  }
 
-  return <>
-    {!open && <V19HelperOrb ref={launcher} name={HELPER_NAME} pageLabel={page.label} onOpen={() => setOpen(true)} />}
-    {open && <aside className="v19-helper-panel" role="complementary" aria-label={`${HELPER_NAME} assistant`}
+  const figure: AgentFigureState = busy || install.state === "downloading" ? "thinking" : "idle";
+  const where = onDevice ? "runs on this device, $0" : "free, V19's own model or the docs";
+
+  if (!open) return null;
+  return (
+    <aside id={V19_HELPER_PANEL_ID} className="v19-helper-panel" role="complementary" aria-label={`${HELPER_NAME} assistant`}
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <header className="v19-helper-head">
         <AgentFigure state={figure} size={32} />
@@ -86,20 +121,20 @@ export function V19Helper({ currentView, onOpenPage, onAskAgent, onOpenModels }:
         {entries.length > 0 && <button type="button" className="v19-helper-new" onClick={() => { setEntries([]); setError(null); input.current?.focus(); }} disabled={busy}>New chat</button>}
         <button type="button" className="v19-helper-close" aria-label={`Close ${HELPER_NAME}`} onClick={close}>×</button>
       </header>
-      <p className="v19-helper-context">On this page: <strong>{page.label}</strong> · runs on this device, $0</p>
+      <p className="v19-helper-context">On this page: <strong>{page.label}</strong> · {where}</p>
       <div className="v19-helper-log" aria-live="polite">
-        {entries.length === 0 && status?.state === "ready" && <>
+        {entries.length === 0 && <>
           <p className="text-[13px] text-zinc-400">Ask how something on {page.label} works, where to find a setting, or what to do next. To get something done, I draft it for the Agent, which asks for approval where your workspace requires it.</p>
           <div className="v19-helper-starters">{helperStarters(page).map(q => <button key={q} type="button" disabled={busy} onClick={() => void ask(q)}>{q}</button>)}</div>
         </>}
-        {status && status.state !== "ready" && <div className="v19-helper-setup">
-          <p>{status.state === "not_running" ? "V19 AI runs on this device through Ollama, which isn't running yet." : status.state === "slot_missing" ? "Ollama is running, but V19's own model isn't installed yet (about 2.7 GB, once)." : "V19 AI isn't available in this build."}</p>
-          {status.state !== "unavailable" && <button type="button" className="btn-secondary mt-2" onClick={onOpenModels}>Set up V19 AI</button>}
-        </div>}
         {entries.map((entry, index) => entry.role === "you"
           ? <p key={index} className="v19-helper-you">{entry.text}</p>
           : <div key={index} className="v19-helper-answer">
+            {entry.source === "docs" && <p className="v19-helper-source">From the docs</p>}
             <p>{entry.reply.answer}</p>
+            {entry.sources && entry.sources.length > 0 && <ul className="mt-1 text-[12px]">{entry.sources.map(s => <li key={s.href}>
+              <button type="button" className="text-left text-zinc-300 underline hover:text-white" onClick={() => void openCockpitPage(s.href)}>{s.title}</button>
+            </li>)}</ul>}
             {(entry.reply.open || entry.reply.agentTask) && <div className="mt-2 flex flex-wrap gap-2">
               {entry.reply.open && entry.reply.open.id !== page.id && <button type="button" className="btn-secondary" onClick={() => onOpenPage(entry.reply.open!.id)}>Open {entry.reply.open.label}</button>}
               {entry.reply.agentTask && <button type="button" className="btn-primary" onClick={() => onAskAgent(entry.reply.agentTask!)}>Hand to the Agent</button>}
@@ -108,14 +143,31 @@ export function V19Helper({ currentView, onOpenPage, onAskAgent, onOpenModels }:
           </div>)}
         {busy && <p className="text-[12px] text-zinc-500">Thinking…</p>}
         {error && <p role="alert" className="text-[12px] text-red-300">{error}</p>}
+        {status && !onDevice && status.state !== "unavailable" && <div className="v19-helper-setup">
+          {install.state === "downloading"
+            ? <p role="status">Downloading V19 AI to this device (about 2.7 GB, once). Keep asking meanwhile; answers come from the V19 server until it&apos;s ready.</p>
+            : status.state === "slot_missing"
+              ? <p>For fuller, private answers, put V19&apos;s own model on this device. It&apos;s free and nothing you ask leaves the machine.</p>
+              : <p>For fuller, private answers, V19 AI can run on this device through the free Ollama app. Install and open Ollama, then come back here.</p>}
+          {install.state === "failed" && <p role="alert" className="mt-1 text-[12px] text-red-300">{install.message}</p>}
+          {install.state !== "downloading" && <div className="v19-helper-setup-actions">
+            {status.state === "slot_missing"
+              ? <button type="button" className="btn-secondary" onClick={() => void setUpOnDevice()}>Download V19 AI (2.7 GB)</button>
+              : <>
+                <button type="button" className="btn-secondary" onClick={() => void openExternal(OLLAMA_DOWNLOAD)}>Get Ollama</button>
+                <button type="button" className="btn-secondary" onClick={() => void localV19AiStatus().then(setStatus)}>Check again</button>
+              </>}
+            <button type="button" className="text-[12px] text-zinc-400 underline hover:text-white" onClick={onOpenModels}>Model settings</button>
+          </div>}
+        </div>}
       </div>
       <form className="v19-helper-compose" onSubmit={event => { event.preventDefault(); void ask(); }}>
         <label className="sr-only" htmlFor="v19-helper-input">Ask {HELPER_NAME}</label>
-        <textarea id="v19-helper-input" ref={input} rows={2} value={draft} disabled={busy || status?.state !== "ready"}
+        <textarea id="v19-helper-input" ref={input} rows={2} value={draft} disabled={busy}
           placeholder={`Ask about ${page.label}…`} onChange={event => setDraft(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void ask(); } }} />
-        <button type="submit" className="btn-primary" disabled={busy || status?.state !== "ready" || !draft.trim()}>Ask</button>
+        <button type="submit" className="btn-primary" disabled={busy || !draft.trim()}>Ask</button>
       </form>
-    </aside>}
-  </>;
+    </aside>
+  );
 }
