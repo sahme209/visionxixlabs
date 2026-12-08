@@ -748,8 +748,23 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     && requestedDraft.identityKey === JSON.stringify(identity));
   const homeDraftReady = active && ownsHomeDraft && Boolean(conversationId)
     && !loadingConversation && !sending && !pendingProposal && !decidingId;
+  // A hand-off that sends at once (Home's plan hand-off, Ask the Agent) gets its own fresh chat when the
+  // open one already has messages or an unsent draft: otherwise it would wait behind that draft, and the
+  // person could send the stale draft (about another repository) instead of the hand-off. The old draft is
+  // kept with its own conversation by newConversation.
+  const freshChatFor = useRef<AgentDraftRequest | null>(null);
+  useEffect(() => {
+    if (!homeDraftReady || !requestedDraft?.send) return;
+    if (!input.trim() && turns.length === 0) return;
+    if (freshChatFor.current === requestedDraft) return;
+    freshChatFor.current = requestedDraft;
+    void newConversation();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- newConversation reads the latest state; run once per draft.
+  }, [homeDraftReady, requestedDraft, input, turns.length]);
   useEffect(() => {
     if (!homeDraftReady || !requestedDraft || input.trim()) return;
+    // Wait for the fresh chat above (if it can't start, its error shows and New chat picks the hand-off up).
+    if (requestedDraft.send && turns.length > 0) return;
     if (requestedDraft.context !== desktopClient.config || requestedDraft.revision !== desktopClient.getContextRevision()) return;
     if (!requestedDraft.keepMode) setOperationMode("inspect");
     setComposerMode("chat");
@@ -758,7 +773,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     if (requestedDraft.send && conversationId) pendingResend.current = { conversationId, text: requestedDraft.text.trim() };
     onDraftLoaded?.(requestedDraft);
     composerRef.current?.focus();
-  }, [homeDraftReady, requestedDraft, input, onDraftLoaded, conversationId]);
+  }, [homeDraftReady, requestedDraft, input, onDraftLoaded, conversationId, turns.length]);
 
   useEffect(() => {
     if (!active || !requestedAirflow || !conversationId || loadingConversation || sending || pendingProposal || decidingId) return;
