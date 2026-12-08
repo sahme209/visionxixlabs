@@ -28,7 +28,7 @@ import { saveRouting } from "@/lib/hosting/hostingRoutingStore";
 import { openReleaseAddress } from "@/lib/hosting/hostingReleaseAddressStore";
 import { clearBuildCache } from "@/lib/hosting/hostingBuildCacheStore";
 import { saveLogDrain, testLogDrain } from "@/lib/hosting/hostingLogDrainStore";
-import { appOperations, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
+import { appOperations, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setAutoDeployWaitChecks, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 type Result = { ok: true; url?: string | null; endsAt?: string; reused?: boolean; runId?: string; webhookSecret?: string; delivered?: string[]; secret?: string; drainDelivered?: boolean; drainError?: string | null } | { ok: false; error: string; key?: string; index?: number };
-const STATUS: Record<string, number> = { no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409 };
+const STATUS: Record<string, number> = { no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409, auto_deploy_off: 409 };
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ appId: string }> }) {
   if (!isSameOriginRequest(request)) return fail("cross_origin_refused", 403);
@@ -75,6 +75,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "scale": result = await updateScale(ctx, appId, body.targetId, body); break;
       case "gradual_rollout": result = await setGradualRollout(ctx, appId, body.targetId, body); break;
       case "auto_deploy": result = await setAutoDeploy(ctx, appId, body.targetId, body.branch ?? null); break;
+      case "auto_deploy_wait_checks": result = await setAutoDeployWaitChecks(ctx, appId, body.targetId, body.on); break;
       case "deploy_hook_create": result = await createDeployHook(ctx, appId, body.targetId, body.branch, request.nextUrl.origin); break;
       case "deploy_hook_delete": result = await deleteDeployHook(ctx, appId, body.targetId); break;
       case "jobs": result = await setJobs(ctx, appId, body.jobs); break;

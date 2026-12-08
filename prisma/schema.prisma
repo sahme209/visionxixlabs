@@ -4065,6 +4065,15 @@ model HostingTarget {
   /// Git auto-deploy: a push to this branch deploys it here, through every gate, as autoDeployUserId (checked again each time).
   autoDeployBranch   String?
   autoDeployUserId   String?
+  /// Wait for checks: a push is deployed only once the commit's GitHub checks pass (failed = not deployed).
+  autoDeployWaitChecks   Boolean   @default(false)
+  /// The pushed commit waiting on its checks (a newer push replaces it) and since when.
+  autoDeployPendingSha   String?
+  autoDeployPendingSince DateTime?
+  /// Last word on the newest waiting commit: waiting | deployed | held | gave_up | refused, with a plain sentence.
+  autoDeployCheckState   String?
+  autoDeployCheckNote    String?
+  autoDeployCheckAt      DateTime?
   /// Deploy hook: SHA-256 of the secret URL token; a POST deploys this environment's branch as deployHookUserId.
   deployHookHash     String?  @unique
   deployHookUserId   String?
@@ -4080,6 +4089,7 @@ model HostingTarget {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
+  @@index([autoDeployPendingSha])
   @@unique([environmentId, repositoryFullName])
   @@unique([serverId, slot])
   @@index([organizationId])

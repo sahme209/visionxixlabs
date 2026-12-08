@@ -292,3 +292,9 @@ a.hosting-address-url:hover { text-decoration: underline; }
 .hosting-speed-headline[data-tone="warn"] { border-left-color: var(--h-warn); }
 .hosting-speed-headline[data-tone="bad"] { border-left-color: var(--h-bad); }
 .hosting-kpis-5 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+
+/* Wait for checks (Git auto-deploy, round Q): the toggle and the one line saying what happened to the newest push. */
+.hosting-check-gate { border-top: 1px solid var(--h-line); padding-top: 10px; }
+.hosting-check-gate input[type="checkbox"] { width: 14px; height: 14px; accent-color: #e4e4e7; }
+.hosting-check-gate-line { display: flex; align-items: baseline; gap: 8px; border: 1px solid var(--h-line-strong); border-radius: 6px; padding: 6px 10px; font-size: 12px; transition: border-color .18s; }
+.hosting-check-gate-line .hosting-dot { transform: translateY(-1px); }
