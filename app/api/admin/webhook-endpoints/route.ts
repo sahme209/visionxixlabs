@@ -27,6 +27,7 @@ import {
   normalizeEventKinds,
 } from "@/lib/webhooks/webhookEventKinds";
 import { validateWebhookUrl } from "@/lib/webhooks/selectDeliveriesForEvent";
+import { recordV19Access } from "@/lib/security/v19Access";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 
 export const dynamic = "force-dynamic";
@@ -114,6 +115,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch { /* best-effort */ }
+  await recordV19Access({ organizationId: body.organizationId, by: session.user.email, surface: "webhook_endpoint_created", entityRef: `webhook_endpoint:${row.id}` });
 
   return NextResponse.json({
     ok: true,
