@@ -7,7 +7,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { decryptField, encryptField } from "@/lib/security/fieldEncryption";
+import { openHostingDatabasePassword, sealHostingDatabasePassword } from "@/lib/hosting/hostingDatabasePassword";
 import { backupsOf, backupToken, BACKUP_FILE_RE, connectionUrl, databaseServes, databaseSlug, KIND_LABEL, maskedUrl, MAX_DATABASES_PER_WORKSPACE, restoreOf, validateDatabaseInput, type DatabaseKind, type DatabaseReport } from "@/lib/hosting/hostingDatabases";
 
 type Ctx = { organizationId: string; userId: string };
@@ -18,8 +18,8 @@ async function audit(ctx: { organizationId: string; userId: string | null }, kin
   await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind, subjectKind: "hosting_database", subjectId: db.id, summary, actorUserId: ctx.userId, ...(detailJson ? { detailJson } : {}) }).catch(() => undefined);
 }
 
-function passwordOf(row: Pick<Row, "passwordCiphertext">): string | null {
-  try { return decryptField(row.passwordCiphertext); } catch { return null; }
+function passwordOf(row: Pick<Row, "organizationId" | "slug" | "passwordCiphertext">): Promise<string | null> {
+  return openHostingDatabasePassword(row.organizationId, row.slug, row.passwordCiphertext);
 }
 
 /** Every database of the workspace, for the cockpit (never the password). */
@@ -64,9 +64,9 @@ export async function createDatabase(ctx: Ctx, raw: Record<string, unknown>): Pr
   const refError = await checkRefs(ctx.organizationId, input.serverId, input.environmentId, input.appIds);
   if (refError) return { ok: false, error: refError };
   if ((await prisma.hostingDatabase.count({ where: { organizationId: ctx.organizationId, status: { not: "removed" } } })) >= MAX_DATABASES_PER_WORKSPACE) return { ok: false, error: "too_many_databases" };
-  let ciphertext: string;
-  try { ciphertext = encryptField(randomBytes(24).toString("base64url")); } catch { return { ok: false, error: "encryption_unavailable" }; }
   const slug = databaseSlug(input.name, randomBytes(4).toString("hex"));
+  let ciphertext: string;
+  try { ciphertext = await sealHostingDatabasePassword(ctx.organizationId, slug, randomBytes(24).toString("base64url")); } catch { return { ok: false, error: "encryption_unavailable" }; }
   const row = await prisma.hostingDatabase.create({ data: {
     organizationId: ctx.organizationId, serverId: input.serverId, environmentId: input.environmentId, kind: input.kind, slug, name: input.name, passwordCiphertext: ciphertext,
     appIds: input.appIds, envVar: input.envVar, backupsEnabled: input.backupsEnabled, backupHourUtc: input.backupHourUtc, backupKeep: input.backupKeep, createdByUserId: ctx.userId,
@@ -117,7 +117,7 @@ export async function requestRestore(ctx: Ctx, id: unknown, file: unknown): Prom
 export async function revealDatabaseUrl(ctx: Ctx, id: unknown): Promise<{ ok: true; url: string } | { ok: false; error: DatabaseError }> {
   const db = await findDb(ctx, id);
   if (!db) return { ok: false, error: "database_not_found" };
-  const pw = passwordOf(db);
+  const pw = await passwordOf(db);
   if (!pw) return { ok: false, error: "encryption_unavailable" };
   await audit(ctx, "hosting.database_url_revealed", db, `Showed the connection URL of ${db.name}`);
   return { ok: true, url: connectionUrl(db.kind as DatabaseKind, db.slug, pw) };
@@ -144,7 +144,7 @@ export async function desiredDatabases(server: ServerRef, now = new Date()) {
   const remove: Array<{ id: string; slug: string }> = [];
   for (const r of rows) {
     if (r.status === "removing") { remove.push({ id: r.id, slug: r.slug }); continue; }
-    const password = passwordOf(r);
+    const password = await passwordOf(r);
     if (!password) continue;
     databases.push({ id: r.id, slug: r.slug, kind: r.kind, password, backup: { token: backupToken(r, now), keep: r.backupKeep }, restore: restoreOf(r.restoreRequest) });
   }
@@ -154,9 +154,11 @@ export async function desiredDatabases(server: ServerRef, now = new Date()) {
 /** Connection URLs a release on this server receives, by rollout. */
 export async function databaseEnvLoader(server: ServerRef) {
   const rows = await prisma.hostingDatabase.findMany({ where: { serverId: server.id, organizationId: server.organizationId, status: { notIn: ["removing", "removed"] } } }).catch(() => []);
+  // Opened once per load, so the per-rollout loader stays synchronous.
+  const passwords = new Map(await Promise.all(rows.map(async (db) => [db.id, await passwordOf(db)] as const)));
   return (rollout: { appId: string | null; environmentId: string | null; kind: string }): Array<[string, string]> => rows
     .filter((db) => databaseServes(db, { ...rollout, serverId: server.id }))
-    .flatMap((db) => { const pw = passwordOf(db); return pw ? [[db.envVar, connectionUrl(db.kind as DatabaseKind, db.slug, pw)] as [string, string]] : []; });
+    .flatMap((db) => { const pw = passwords.get(db.id); return pw ? [[db.envVar, connectionUrl(db.kind as DatabaseKind, db.slug, pw)] as [string, string]] : []; });
 }
 
 export async function applyDatabaseReports(server: ServerRef, reports: DatabaseReport[], now = new Date()): Promise<void> {

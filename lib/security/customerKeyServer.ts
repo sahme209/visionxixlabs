@@ -15,6 +15,7 @@ import { connectionVaultContext } from "@/lib/externalGates/gateConnectionContex
 import { auditStreamTokenContext, isSealedAuditStreamToken } from "@/lib/audit/auditStreamTokenContext";
 import { decryptField } from "@/lib/security/fieldEncryption";
 import { isSealedWebhookSecret, webhookSecretContext } from "@/lib/webhooks/webhookSecretContext";
+import { hostingDatabasePasswordContext, isSealedHostingDatabasePassword } from "@/lib/hosting/hostingDatabasePasswordContext";
 import { HOSTING_DESTINATION_KEYS, hostingDestinationContext, isSealedHostingDestination, type HostingDestinationColumn } from "@/lib/hosting/hostingDestinationContext";
 
 /**
@@ -167,10 +168,10 @@ export async function decryptSecretValue(org: string, value: string, context: st
 
 // ---- Every stored value of the workspace, for moving between keys ----
 
-interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey" | "workspaceMcpServer" | "tenantIntegrationConnection" | "externalGateConnection" | "auditStream" | "webhookEndpoint" | "hostingApp"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey" | "credentialCiphertext" | "encryptedCredential" | "tokenEncrypted" | "secret" | "hostingJson"; value: string; context: string; column?: HostingDestinationColumn; key?: string }
+interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey" | "workspaceMcpServer" | "tenantIntegrationConnection" | "externalGateConnection" | "auditStream" | "webhookEndpoint" | "hostingApp" | "hostingDatabase"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey" | "credentialCiphertext" | "encryptedCredential" | "tokenEncrypted" | "secret" | "hostingJson" | "passwordCiphertext"; value: string; context: string; column?: HostingDestinationColumn; key?: string }
 
 async function storedValues(org: string): Promise<Stored[]> {
-  const [current, versions, pending, providerKeys, connectors, integrations, gateConnections, auditStreams, webhookEndpoints, hostingApps] = await Promise.all([
+  const [current, versions, pending, providerKeys, connectors, integrations, gateConnections, auditStreams, webhookEndpoints, hostingApps, hostingDatabases] = await Promise.all([
     db.releaseSecret.findMany({ where: { organizationId: org }, select: { id: true, name: true, environmentId: true, ciphertext: true } }),
     db.secretVersion.findMany({ where: { organizationId: org, ciphertext: { not: null } }, select: { id: true, name: true, environmentId: true, ciphertext: true } }),
     db.secretChangeRequest.findMany({ where: { organizationId: org, pendingCiphertext: { not: null } }, select: { id: true, pendingCiphertext: true } }),
@@ -181,6 +182,7 @@ async function storedValues(org: string): Promise<Stored[]> {
     db.auditStream.findMany({ where: { organizationId: org, tokenEncrypted: { not: null } }, select: { id: true, name: true, tokenEncrypted: true } }),
     db.webhookEndpoint.findMany({ where: { organizationId: org, revokedAt: null }, select: { id: true, secret: true } }),
     db.hostingApp.findMany({ where: { organizationId: org }, select: { id: true, alerts: true, logDrain: true } }),
+    db.hostingDatabase.findMany({ where: { organizationId: org, status: { not: "removed" } }, select: { id: true, slug: true, passwordCiphertext: true } }),
   ]);
   return [
     ...current.map((r: any) => ({ table: "releaseSecret" as const, id: r.id, where: { id: r.id }, field: "ciphertext" as const, value: r.ciphertext, context: secretContext(org, r.name, r.environmentId) })),
@@ -193,6 +195,7 @@ async function storedValues(org: string): Promise<Stored[]> {
     ...auditStreams.map((r: any) => ({ table: "auditStream" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "tokenEncrypted" as const, value: r.tokenEncrypted, context: auditStreamTokenContext(org, r.name) })),
     ...webhookEndpoints.filter((r: any) => r.secret).map((r: any) => ({ table: "webhookEndpoint" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "secret" as const, value: r.secret, context: webhookSecretContext(org) })),
     ...hostingApps.flatMap((r: any) => hostingDestinations(org, r)),
+    ...hostingDatabases.filter((r: any) => r.passwordCiphertext).map((r: any) => ({ table: "hostingDatabase" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "passwordCiphertext" as const, value: r.passwordCiphertext, context: hostingDatabasePasswordContext(org, r.slug) })),
   ];
 }
 
@@ -225,6 +228,7 @@ function readV19Value(s: Stored): string {
   if (s.table === "auditStream" && !isSealedAuditStreamToken(s.value)) return decryptField(s.value);
   if (s.table === "webhookEndpoint" && !isSealedWebhookSecret(s.value)) return decryptField(s.value);
   if (s.table === "hostingApp" && !isSealedHostingDestination(s.value)) return decryptField(s.value);
+  if (s.table === "hostingDatabase" && !isSealedHostingDatabasePassword(s.value)) return decryptField(s.value);
   return decryptScopedCredential(s.value, s.context);
 }
 
@@ -305,6 +309,7 @@ export async function removeCustomerKey(input: { organizationId: string; role: s
       else if (s.table === "hostingApp") await swapHostingValue(s, (json) => s.column === "logDrain"
         ? { ...json, url: null, secret: null, lastOk: false, lastError: "Its address was encrypted with a key that was abandoned. Save the log drain again.", lastAt: new Date().toISOString() }
         : { ...json, [s.key!]: null, ...(s.key === "webhookSecret" || s.key === "webhookUrl" ? { webhookUrl: null, webhookSecret: null } : {}) }).catch(() => undefined);
+      else if (s.table === "hostingDatabase") await db.hostingDatabase.updateMany({ where: s.where, data: { reason: "password_lost: its password was encrypted with a key that was abandoned, so V19 can no longer hand it to the server or linked apps. Restore a backup into a new database, then remove this one." } }).catch(() => undefined);
       else if (s.table === "externalGateConnection") await db.externalGateConnection.updateMany({ where: s.where, data: { revokedAt: new Date() } }).catch(() => undefined);
       else await db[s.table].updateMany({ where: s.where, data: { [s.field]: null } }).catch(() => undefined);
       lost++;
