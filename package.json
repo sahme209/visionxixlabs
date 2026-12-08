@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/ensure-docs-index.mjs && npm run check:vercel-build && npm run db:generate && npm run typecheck:production && next build --webpack",
+    "build": "node scripts/ensure-docs-index.mjs && npm run check:vercel-build && npm run db:generate && npm run typecheck:production && NEXT_TRACE_SPAN_THRESHOLD_MS=5000 next build --webpack",
     "check:vercel-build": "node scripts/check-vercel-build.mjs",
     "db:migrate:deploy": "node scripts/migration-deploy-preflight.mjs && prisma migrate deploy",
     "postinstall": "npm run db:generate && node -e \"const f=require('fs');if(f.existsSync('app/docs')&&f.existsSync('scripts/ensure-docs-index.mjs'))import('./scripts/ensure-docs-index.mjs').then(m=>m.default()).catch(e=>console.warn('docs index not written:',e.message))\"",

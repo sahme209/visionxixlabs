@@ -2,7 +2,8 @@
  * GET/POST /api/cron/seal-audit (hourly). Seals every workspace's new audit events into its
  * hash-chained seal, so the audit trail is tamper-evident without anyone pressing a button. Then applies
  * each workspace's audit retention policy (lib/audit/retentionService.ts): only workspaces whose owners
- * set a retention period, never under a legal hold, and only with the audit signing key.
+ * set a retention period, never under a legal hold, and only with the audit signing key. Last, it
+ * deletes workspaces whose owners asked for it once the 7-day grace has passed (workspaceDeletionServer.ts).
  * Bearer CRON_SECRET; 503 when the secret is unset.
  */
 import { NextResponse, type NextRequest } from "next/server";
@@ -12,7 +13,7 @@ import { sealOrganizationAudit } from "@/lib/audit/sealService";
 import { auditRetention } from "@/lib/audit/retentionServer";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
 import { withEngineRun } from "@/lib/engine/engineRun.server";
-
+import { runDueDeletions } from "@/lib/security/workspaceDeletionServer";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 const PAGE = 500;
@@ -52,5 +53,7 @@ async function handle(req: NextRequest) {
     if (Date.now() - startedAt > TIME_BUDGET_MS) break;
     try { const r = await auditRetention.run(organizationId); retentionRuns++; retentionPurged += r.purged; } catch { retentionFailed++; }
   }
-  return NextResponse.json({ ok: true, workspaces: orgs.size, sealed, unchanged, failed, deferred, retention: { runs: retentionRuns, windowsRemoved: retentionPurged, failed: retentionFailed }, ranAt: new Date().toISOString() });
+  // Workspaces whose owners asked for deletion and whose 7-day grace has passed (data security round 4).
+  const deletions = await runDueDeletions(Math.max(30_000, TIME_BUDGET_MS - (Date.now() - startedAt)));
+  return NextResponse.json({ ok: true, workspaces: orgs.size, sealed, unchanged, failed, deferred, retention: { runs: retentionRuns, windowsRemoved: retentionPurged, failed: retentionFailed }, deletions, ranAt: new Date().toISOString() });
 }

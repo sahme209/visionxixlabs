@@ -1092,6 +1092,29 @@ export async function getRepositoryHardeningFacts(input: { owner: string; repo: 
   } };
 }
 
+/** One commit's message and author, as GitHub reports them. Read-only. */
+export interface CommitSummary { sha: string; message: string; author: string | null }
+type RawCommit = { sha?: unknown; commit?: { message?: unknown; author?: { name?: unknown } | null } | null; author?: { login?: unknown } | null };
+function commitSummary(c: RawCommit): CommitSummary | null {
+  if (typeof c.sha !== "string" || !/^[0-9a-f]{40}$/.test(c.sha) || typeof c.commit?.message !== "string") return null;
+  const login = typeof c.author?.login === "string" ? c.author.login : null;
+  const name = typeof c.commit.author?.name === "string" ? c.commit.author.name : null;
+  return { sha: c.sha, message: c.commit.message.slice(0, 2000), author: (login ?? name)?.slice(0, 80) ?? null };
+}
+
+/**
+ * Messages and authors of up to 100 commits: the newest reachable from `ref` (a branch), or exactly `ref` when it
+ * is a commit. Bounded (2 MB, the caller's signal); never writes.
+ */
+export async function listCommitSummaries(input: { owner: string; repo: string; ref: string; installationToken: string; signal: AbortSignal; single?: boolean }): Promise<GithubWriteResult<CommitSummary[]>> {
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/commits`;
+  const path = input.single ? `${base}/${encodeURIComponent(input.ref)}` : `${base}?sha=${encodeURIComponent(input.ref)}&per_page=100`;
+  const r = await gh<RawCommit | RawCommit[]>(path, input.installationToken, { bounded: { signal: input.signal, maxBytes: 2_000_000 } });
+  if (!r.ok) return { ok: false, error: `commits_unavailable: ${r.error}` };
+  const list = Array.isArray(r.data) ? r.data : [r.data];
+  return { ok: true, data: list.map(commitSummary).filter((c): c is CommitSummary => c !== null) };
+}
+
 /** GitHub's own verification of a commit's signature (GPG, SSH or S/MIME). */
 export async function getCommitSignature(input: { owner: string; repo: string; commitSha: string; installationToken: string }): Promise<GithubWriteResult<{ verified: boolean; reason: string }>> {
   const r = await gh<{ commit?: { verification?: { verified?: boolean; reason?: string } } }>(

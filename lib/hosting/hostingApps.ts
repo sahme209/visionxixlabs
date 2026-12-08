@@ -3,6 +3,8 @@ import "server-only";
  * V19 Hosting apps for the cockpit: list, create and configure apps, read one app's deployments, previews,
  * logs, domains and metrics, and turn GitHub pull requests into previews. Composes hostingPlatform.ts with Prisma.
  */
+import { commitInfoFor } from "./hostingCommitInfoStore";
+import type { CommitInfo } from "./hostingCommitInfo";
 import { resolve4, resolve6 } from "node:dns/promises";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -239,12 +241,14 @@ export async function appDetail(organizationId: string, appId: string, now = new
   const serverIds = [...new Set([...targets.map((t) => t.serverId), ...rollouts.map((r) => r.serverId), ...(app.previewServerId ? [app.previewServerId] : [])])];
   const executionIds = rollouts.map((r) => r.executionId).filter((id): id is string => Boolean(id));
   const userIds = [...new Set(rollouts.flatMap((r) => [r.triggeredByUserId, r.canaryEndedByUserId]).filter((id): id is string => Boolean(id)))];
-  const [servers, executions, users, samples, variables] = await Promise.all([
+  const [servers, executions, users, samples, variables, commits] = await Promise.all([
     prisma.hostingServer.findMany({ where: { id: { in: serverIds }, organizationId }, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, routeStatus: true } }),
     executionIds.length ? prisma.deploymentExecution.findMany({ where: { id: { in: executionIds }, organizationId }, select: { id: true, status: true, conclusion: true, rollbackOfExecutionId: true, promotedFromExecutionId: true, artifactDigest: true } }) : Promise.resolve([]),
     userIds.length ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : Promise.resolve([]),
     prisma.hostingMetricSample.findMany({ where: { organizationId, serverId: { in: serverIds }, at: { gt: new Date(now.getTime() - 6 * 3600_000) } }, orderBy: { at: "asc" }, take: 2000, select: { serverId: true, at: true, cpuPercent: true, memoryUsedMb: true, memoryTotalMb: true, diskUsedMb: true, diskTotalMb: true, apps: true } }),
     Promise.all(targets.map(async (t) => ({ environmentId: t.environmentId, list: await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId: t.environmentId }).catch(() => []) }))),
+    // Commit titles from GitHub, best-effort and bounded: the page never waits more than 2.5 seconds for them.
+    commitInfoFor(organizationId, rollouts.filter((r) => r.kind === "release" || r.kind === "preview").map((r) => ({ repo: r.repositoryFullName, sha: r.commitSha, branch: r.branch }))).catch(() => new Map<string, CommitInfo>()),
   ]);
   // Failed deploys get a plain-words explanation, read from the end of their build and app output (newest 8 only).
   const failedIds = rollouts.filter((r) => r.status === "failed").slice(0, 8).map((r) => r.id);
@@ -260,6 +264,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
       executionId: r.executionId, rollback: Boolean(execution?.rollbackOfExecutionId), promoted: Boolean(execution?.promotedFromExecutionId), executionStatus: execution?.status ?? null, executionConclusion: execution?.conclusion ?? null,
       triggeredBy: r.triggeredByUserId ? (userById.get(r.triggeredByUserId) ?? null) : null, createdAt: r.createdAt, startedAt: r.startedAt, finishedAt: r.finishedAt, removedAt: r.removedAt,
       logsWatched: Boolean(r.logsWatchedUntil && r.logsWatchedUntil > now), buildStats: parseBuildStats(r.buildStats),
+      commit: commits.get(`${r.repositoryFullName.toLowerCase()}@${r.commitSha}`) ?? null,
       canary: canaryView(r, r.canaryEndedByUserId ? (userById.get(r.canaryEndedByUserId) ?? "a former member") : null),
       failure: r.status === "failed" ? explainFailure({ reason: r.reason, logTail: r.logTail, lines: failedLines.get(r.id) ?? [], port: r.port, healthPath: r.healthPath, buildMode: r.buildMode }) : null };
   };

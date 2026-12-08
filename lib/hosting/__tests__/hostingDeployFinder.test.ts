@@ -3,7 +3,7 @@ import { EMPTY_FINDER, filterReleases, finderFacets, finderOutcome, finderSummar
 
 const at = (m: number) => new Date(Date.UTC(2026, 11, 8, 10, m)).toISOString();
 const R: FinderRelease[] = [
-  { id: "r6", environmentId: "stg", status: "building", commitSha: "aaa1111", branch: "feature/login", createdAt: at(6), triggeredBy: "Samir" },
+  { id: "r6", environmentId: "stg", status: "building", commitSha: "aaa1111", branch: "feature/login", createdAt: at(6), triggeredBy: "Samir", commit: { title: "Add passkey sign-in", author: "lee" } },
   { id: "r5", environmentId: "prd", status: "healthy", commitSha: "bbb2222", branch: "main", createdAt: at(5), triggeredBy: "Dana", canary: { state: "running" } },
   { id: "r4", environmentId: "prd", status: "failed", commitSha: "ccc3333", branch: "main", createdAt: at(4), failure: { title: "The build ran out of memory" } },
   { id: "r3", environmentId: "stg", status: "healthy", commitSha: "ddd4444", branch: "main", createdAt: at(3), triggeredBy: "Samir" },
@@ -30,6 +30,7 @@ describe("filterReleases", () => {
     expect(filterReleases(R, { ...EMPTY_FINDER, find: "memory" }, ctx).map((r) => r.id)).toEqual(["r4"]);
     expect(filterReleases(R, { ...EMPTY_FINDER, find: "samir staging" }, ctx).map((r) => r.id)).toEqual(["r6", "r3"]);
     expect(filterReleases(R, { ...EMPTY_FINDER, find: "samir production" }, ctx)).toEqual([]);
+    expect(filterReleases(R, { ...EMPTY_FINDER, find: "passkey lee" }, ctx).map((r) => r.id)).toEqual(["r6"]);
   });
 });
 
