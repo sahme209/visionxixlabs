@@ -29,7 +29,7 @@ async function caller(): Promise<OnCallCaller | null> {
 export async function GET() {
   const c = await caller();
   if (!c) return send({ status: 403, body: { ok: false, error: "workspace_membership_required" } });
-  return send(await readOnCall(c));
+  return send(await readOnCall(c, { noise: true }));
 }
 
 export async function POST(req: NextRequest) {

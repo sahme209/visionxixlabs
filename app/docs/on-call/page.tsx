@@ -42,7 +42,11 @@ export default function OnCallDocsPage() {
    <p>Every page names what opened the incident: the release, or the deployment run with its repository, branch, commit, environment, who started it, the pull request and the workflow run. Incidents open by hand in Tickets, or by themselves when a deployment fails. On a production environment with the <Link href="/docs/watch#production-guard" className={a}>production guard</Link> on, they also open by themselves when V19 Watch fails a service (high) or the error budget burns too fast (high) or too slowly (medium; add medium to the policy&apos;s severities to page for it), and close by themselves when that clears.</p>
   </DocSection>
 
-  <DocSection id="limits" kicker="04" title="What it does not do yet">
+  <DocSection id="noise" kicker="04" title="Is the paging worth it">
+   <p>Owners and admins see <strong>On-call → Noise</strong> in the cockpit: the last 30 days of pages from every source (the <Link href="/docs/watch#production-guard" className={a}>production guard</Link>, failed deployments, and incidents a person reported), with how many were answered, how many closed on their own before anyone answered, how many escalated and the median time to answer. A source where most pages closed unanswered is marked <em>mostly unanswered</em>: the signal cleared by itself, so either the alert is too tight or nobody was really on call. Incidents paged three or more times under the same title are listed as paged again and again. The report only describes what happened; it never mutes an alert or changes a policy. If V19 can&apos;t read it, the tab says so rather than showing an empty, quiet-looking report.</p>
+  </DocSection>
+
+  <DocSection id="limits" kicker="05" title="What it does not do yet">
    <ul className="list-disc space-y-1 pl-5">
     <li>Pages go to the desktop app and email only. No SMS, phone calls or mobile push yet.</li>
     <li>Incidents from PagerDuty or Opsgenie keep paging through those tools, not through V19 On-call.</li>
