@@ -186,10 +186,30 @@ describe("runner side", () => {
 
 describe("sweep and cancel", () => {
   it("times out silent runs and cancels runs no server took", async () => {
-    m.runFindMany.mockResolvedValueOnce([{ id: "stale1234567", organizationId: "org" }]).mockResolvedValueOnce([{ id: "old123456789", organizationId: "org" }]);
+    m.runFindMany.mockResolvedValueOnce([{ id: "stale1234567", organizationId: "org" }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: "old123456789", organizationId: "org" }]);
     m.runFindFirst.mockResolvedValueOnce({ ...run, id: "stale1234567" }).mockResolvedValueOnce({ ...run, id: "old123456789", status: "queued" });
     expect(await sweepSandboxRuns(new Date("2026-12-07T11:00:00Z"))).toEqual({ timedOut: 1, expired: 1 });
     expect(m.runUpdateMany.mock.calls.map((c) => [c[0].data.status, c[0].data.reason])).toEqual([["timed_out", "runner_stopped_reporting"], ["cancelled", "no_runner_available"]]);
+  });
+  it("closes a run still going past the longest time limit even while its runner keeps reporting", async () => {
+    const now = new Date("2026-12-07T11:00:00Z");
+    m.runFindMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: "long12345678", organizationId: "org" }]).mockResolvedValueOnce([]);
+    m.runFindFirst.mockResolvedValueOnce({ ...run, id: "long12345678" });
+    expect(await sweepSandboxRuns(now)).toEqual({ timedOut: 1, expired: 0 });
+    expect(m.runFindMany.mock.calls[1]![0].where).toMatchObject({ status: "running", claimedAt: { lt: new Date("2026-12-07T10:25:00Z") } });
+    expect(m.runUpdateMany.mock.calls.at(-1)![0].data).toMatchObject({ status: "timed_out", reason: "ran_past_its_time_limit" });
+  });
+  it("keeps closing the other runs when one fails to close", async () => {
+    m.runFindMany.mockResolvedValueOnce([{ id: "bad123456789", organizationId: "org" }, { id: "ok1234567890", organizationId: "org" }]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    m.runFindFirst.mockRejectedValueOnce(new Error("db down")).mockResolvedValueOnce({ ...run, id: "ok1234567890" });
+    expect(await sweepSandboxRuns(new Date("2026-12-07T11:00:00Z"))).toEqual({ timedOut: 1, expired: 0 });
+  });
+  it("stops a run whose runner keeps reporting past its own time limit", async () => {
+    m.runFindFirst.mockResolvedValue(run);
+    const late = new Date(created.getTime() + 36 * 60_000);
+    expect(await reportSandboxRun(server, "sbx_cabc12345678", { log: "still going\n" }, late)).toEqual({ ok: true, cancel: true });
+    expect(m.runUpdate.mock.calls[0]![0].data.leaseExpiresAt).toBeUndefined();
+    expect(m.runUpdateMany.mock.calls.at(-1)![0].data).toMatchObject({ status: "timed_out", reason: "ran_past_its_time_limit" });
   });
   it("cancels a waiting run at once and a running one at the runner's next report", async () => {
     m.runFindFirst.mockResolvedValue({ ...run, status: "queued" });

@@ -12,11 +12,10 @@ import { logAudit } from "@/lib/security/auditLog";
 import { listAdminEmails, isPlatformAdmin } from "@/lib/auth/platformAdmin";
 import { withBackOfficeLinks } from "@/lib/backOffice/backOfficeKernel";
 import { sendSupportEmail } from "@/lib/supportAgent/tools.server";
-import { loadAppEnv } from "@/lib/config/env";
 import { shouldAlert } from "@/lib/ops/opsWatchdog";
 import { readEngineOverview, type EngineOverview } from "./engineOverview.server";
 import { composeEngineAlert, engineAlertJobs } from "./engineStatus";
-import { ENGINE_RECOVERY_ACTION, ENGINE_RECOVERY_RESULT_ACTION, RECOVERY_SAFE, planEngineRecovery, recoveryNote, rerunConfigured } from "./engineRecovery";
+import { ENGINE_RECOVERY_ACTION, ENGINE_RECOVERY_RESULT_ACTION, RECOVERY_SAFE, planEngineRecovery, recoveryNote, rerunConfigured, engineBaseUrl } from "./engineRecovery";
 
 export { ENGINE_RECOVERY_ACTION, ENGINE_RECOVERY_RESULT_ACTION };
 
@@ -46,8 +45,8 @@ export interface EngineAlertDeps {
 
 function liveRerun(): EngineAlertDeps["rerun"] {
   const secret = process.env.CRON_SECRET?.trim();
-  const base = loadAppEnv().appUrl.trim().replace(/\/+$/, "");
-  if (!secret || !rerunConfigured(secret, base)) return null;
+  const base = engineBaseUrl(process.env);
+  if (!secret || !base || !rerunConfigured(secret, base)) return null;
   return async (path) => {
     try {
       const res = await fetch(`${base}${path}`, {

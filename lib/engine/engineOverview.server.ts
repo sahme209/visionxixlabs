@@ -2,11 +2,10 @@ import "server-only";
 
 import vercelConfig from "@/vercel.json";
 import { prisma } from "@/lib/db";
-import { loadAppEnv } from "@/lib/config/env";
 import { engineJobView, engineVerdict, sortEngineJobs, type EngineJobView, type EngineRun } from "./engineStatus";
 import {
   ENGINE_RECOVERY_ACTION, ENGINE_RECOVERY_RESULT_ACTION, RECOVERY_SAFE,
-  planEngineRecovery, recoveryLine, rerunConfigured, type RecoveryTry,
+  planEngineRecovery, recoveryLine, rerunConfigured, engineBaseUrl, type RecoveryTry,
 } from "./engineRecovery";
 
 /**
@@ -62,7 +61,7 @@ async function withRecovery(jobs: EngineJobView[], now: Date): Promise<EngineJob
       if (l && l.attempt === m.attempt && typeof m.outcome === "string") l.outcome = m.outcome;
     }
   }
-  const canRerun = rerunConfigured(process.env.CRON_SECRET, loadAppEnv().appUrl);
+  const canRerun = rerunConfigured(process.env.CRON_SECRET, engineBaseUrl(process.env) ?? "");
   const decisions = new Map(
     planEngineRecovery(jobs, attempts, now, canRerun ? RECOVERY_SAFE : new Set()).map((d) => [d.job.path, d]),
   );

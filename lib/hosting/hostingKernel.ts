@@ -124,6 +124,24 @@ export function canMove(from: RolloutStatus, to: RolloutStatus): boolean {
   return order[to] > order[from] || (to === from && !TERMINAL.includes(to));
 }
 
+/** A server V19 has not heard from for this long is treated as gone for rollouts in flight. */
+export const ROLLOUT_SERVER_QUIET_MS = 30 * 60_000;
+/** A rollout in flight with no change for this long, on a quiet server, is closed as failed. */
+export const ROLLOUT_STALL_MS = 60 * 60_000;
+export const ROLLOUT_IN_FLIGHT: readonly RolloutStatus[] = ["pending", "building", "pulling", "starting"];
+export const ROLLOUT_STALLED_REASON = "V19 stopped hearing from the hosting server before this deploy finished, so it was closed as failed. Deploy again once the server is back.";
+
+/**
+ * True when a rollout should be closed as failed: still in flight, unchanged for an hour, on a
+ * server that has been silent for half an hour (or never reported). A server that is still
+ * reporting keeps its rollouts, however long a build takes.
+ */
+export function isStalledRollout(rollout: { status: string; updatedAt: Date }, serverLastSeenAt: Date | null, now: Date): boolean {
+  if (!ROLLOUT_IN_FLIGHT.includes(rollout.status as RolloutStatus)) return false;
+  if (now.getTime() - rollout.updatedAt.getTime() < ROLLOUT_STALL_MS) return false;
+  return serverLastSeenAt === null || now.getTime() - serverLastSeenAt.getTime() >= ROLLOUT_SERVER_QUIET_MS;
+}
+
 /** How a finished rollout completes its deployment record. */
 export function executionOutcome(status: RolloutStatus): { status: "queued" | "in_progress" | "completed"; conclusion: "success" | "failure" | "cancelled" | null } {
   if (status === "healthy") return { status: "completed", conclusion: "success" };
