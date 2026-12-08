@@ -9,7 +9,7 @@ vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => m.ctx 
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: () => true }));
 vi.mock("@/lib/auth/platformAdmin", () => ({ isAdminOrOwner: ({ roles }: { roles: string[] }) => roles.includes("owner") || roles.includes("admin") }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
-vi.mock("@/lib/security/credentialVault", () => ({ encryptScopedCredential: m.encrypt }));
+vi.mock("@/lib/security/customerKeyServer", () => ({ encryptSecretValue: async (_org: string, v: string, ctx: string) => m.encrypt(v, ctx) }));
 vi.mock("@/lib/db", () => ({ prisma: { environment: { findFirst: m.env }, releaseSecret: { findUnique: m.find, findFirst: m.findFirst, count: m.count, upsert: m.upsert, deleteMany: m.del } } }));
 
 const post = (fields: Record<string, string>) => new NextRequest("https://visionxixlabs.com/api/control/services/secrets", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) });

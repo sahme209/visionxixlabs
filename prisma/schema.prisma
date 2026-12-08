@@ -9028,3 +9028,24 @@ model WorkspaceDeletion {
   @@index([status, scheduledFor])
   @@index([accountUserId, status])
 }
+
+/// Customer-managed key (data security round 7): the workspace's V19 Secrets values are encrypted with a data
+/// key that only the customer's own AWS KMS key can unwrap. Only the wrapped copy is stored.
+model WorkspaceCustomerKey {
+  organizationId String    @id
+  provider       String    @default("aws_kms")
+  region         String
+  roleArn        String
+  keyArn         String
+  /// Base64 CiphertextBlob from KMS GenerateDataKey; useless without the customer's key.
+  wrappedDataKey String
+  /// First 8 hex of sha256(wrappedDataKey); written into every v4 envelope.
+  dataKeyId      String
+  status         String    @default("active")
+  lastUsedAt     DateTime?
+  lastError      String?
+  lastErrorAt    DateTime?
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}

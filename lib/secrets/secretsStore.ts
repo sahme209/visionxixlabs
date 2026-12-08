@@ -6,7 +6,8 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { recordOutcome, submitChange } from "@/lib/changes/changeIntake";
 import { MAX_RELEASE_SECRETS, normalizeSecretName, pickSecrets, secretContext, validateSecretInput } from "@/lib/releaseops/releaseSecrets";
-import { decryptScopedCredential, encryptScopedCredential, fingerprintSecretValue } from "@/lib/security/credentialVault";
+import { fingerprintSecretValue } from "@/lib/security/credentialVault";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
 import {
   SECRET_ROLLBACK_DAYS, SECRET_SUBMITTER, SECRET_USE_LOOKBACK_DAYS, checkReason, checkRotateEveryDays, consumersOf, describeSecretChange,
   governingEnvironment, reminderDue, rotationComplete, rotationState, secretChangeContent, secretFingerprintContext, secretPendingContext,
@@ -143,7 +144,7 @@ export async function requestSecretChange(ctx: SecretsCaller, input: SecretChang
     const governed = governingEnvironment(envs, environmentId);
     await prisma.secretChangeRequest.create({ data: {
       id, organizationId: ctx.organizationId, name, environmentId, action, reason: reason.value, status: "awaiting_approval", fingerprint, rollbackToVersion,
-      pendingCiphertext: action === "set" ? encryptScopedCredential(value, secretPendingContext(ctx.organizationId, id)) : null,
+      pendingCiphertext: action === "set" ? await encryptSecretValue(ctx.organizationId, value, secretPendingContext(ctx.organizationId, id)) : null,
       governedEnvironmentId: governed?.id ?? null, requestedBy: ctx.userId,
     } });
     await audit(ctx.organizationId, "secret.change_requested", name, describeSecretChange({ action, name, scope: scopeLabel(environmentId, envs), fingerprint, rollbackToVersion, reason: reason.value }), ctx.userId, { requestId: id, environmentId, action, fingerprint, rollbackToVersion });
@@ -240,7 +241,7 @@ async function applyRequest(req: RequestRow, changeId: string | null, now: Date)
   // A secret saved before versions existed gets its first version recorded now, so it can be restored.
   if (existing && !(await prisma.secretVersion.findFirst({ where: { organizationId: org, name: req.name, environmentId: req.environmentId, version: existing.version }, select: { id: true } }))) {
     let fp = existing.fingerprint;
-    if (!fp) { try { fp = fingerprintSecretValue(decryptScopedCredential(existing.ciphertext, context), secretFingerprintContext(org)); } catch { fp = "fp_unreadable"; } }
+    if (!fp) { try { fp = fingerprintSecretValue(await decryptSecretValue(org, existing.ciphertext, context), secretFingerprintContext(org)); } catch { fp = "fp_unreadable"; } }
     await prisma.secretVersion.create({ data: { organizationId: org, name: req.name, environmentId: req.environmentId, version: existing.version, ciphertext: existing.ciphertext, fingerprint: fp, source: "set", createdByUserId: existing.createdByUserId, createdAt: existing.updatedAt } }).catch(() => undefined);
   }
 
@@ -258,7 +259,7 @@ async function applyRequest(req: RequestRow, changeId: string | null, now: Date)
   let ciphertext: string;
   if (req.action === "set") {
     if (!req.pendingCiphertext) { await closeRequest(req.id, changeId, "blocked", now, "The new value is no longer held.", "value_missing"); return; }
-    ciphertext = encryptScopedCredential(decryptScopedCredential(req.pendingCiphertext, secretPendingContext(org, req.id)), context);
+    ciphertext = await encryptSecretValue(org, await decryptSecretValue(org, req.pendingCiphertext, secretPendingContext(org, req.id)), context);
   } else {
     const target = await prisma.secretVersion.findFirst({ where: { organizationId: org, name: req.name, environmentId: req.environmentId, version: req.rollbackToVersion! }, select: { ciphertext: true } });
     if (!target?.ciphertext) { await closeRequest(req.id, changeId, "blocked", now, "That version is no longer kept.", "version_purged"); return; }
@@ -345,7 +346,7 @@ export async function secretsForWorkload(organizationId: string, names: readonly
   const values: Array<[string, string]> = [];
   const read: ChosenRow[] = [];
   for (const [name, row] of chosen) {
-    try { values.push([name, decryptScopedCredential(row.ciphertext, secretContext(organizationId, name, row.environmentId))]); read.push(row); } catch { /* a value that can't be decrypted is skipped */ }
+    try { values.push([name, await decryptSecretValue(organizationId, row.ciphertext, secretContext(organizationId, name, row.environmentId))]); read.push(row); } catch { /* a value that can't be decrypted is skipped */ }
   }
   const missing = wanted.filter((n) => !chosen.has(n));
   const fresh = read.length ? await recordSecretUses(organizationId, read, consumer, now) : 0;
