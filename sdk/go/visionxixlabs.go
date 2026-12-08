@@ -2065,6 +2065,57 @@ func (c *Client) RemoveHostingVariable(ctx context.Context, app, key, environmen
 	return &out.Data, nil
 }
 
+// HostingReleaseStart is the governed deploy PromoteHostingRelease and RedeployHostingApp started. Follow ReleaseID
+// with GetHostingRelease.
+type HostingReleaseStart struct {
+	Kind            string  `json:"kind"`
+	Environment     string  `json:"environment"`
+	Ref             string  `json:"ref"`
+	CommitSha       *string `json:"commitSha"`
+	ExecutionID     *string `json:"executionId"`
+	ReleaseID       *string `json:"releaseId"`
+	FromEnvironment *string `json:"fromEnvironment"`
+	Message         string  `json:"message"`
+}
+
+func (c *Client) startHostingRelease(ctx context.Context, app string, body map[string]any, idempotencyKey string) (*HostingReleaseStart, error) {
+	var out struct {
+		Data HostingReleaseStart `json:"data"`
+	}
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/releases", body, &out, map[string]string{"Idempotency-Key": idempotencyKey}); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// PromoteHostingRelease runs the release live in from (empty: the nearest environment below to that has one) in to,
+// the same commit, as a governed deploy acting as the key's owner. Every gate applies; no emergency bypass. An error
+// with code deploy_approval_required means people were asked to approve: call again with the same idempotencyKey
+// once they have. Scope: deploy:request (explicit).
+func (c *Client) PromoteHostingRelease(ctx context.Context, app, to, from, changeTicket, idempotencyKey string) (*HostingReleaseStart, error) {
+	body := map[string]any{"to": to}
+	if from != "" {
+		body["from"] = from
+	}
+	if changeTicket != "" {
+		body["changeTicket"] = changeTicket
+	}
+	return c.startHostingRelease(ctx, app, body, idempotencyKey)
+}
+
+// RedeployHostingApp deploys the branch live in environment again (or ref), e.g. so changed variables apply. Same
+// rules as PromoteHostingRelease. Scope: deploy:request (explicit).
+func (c *Client) RedeployHostingApp(ctx context.Context, app, environment, ref, changeTicket, idempotencyKey string) (*HostingReleaseStart, error) {
+	body := map[string]any{"environment": environment}
+	if ref != "" {
+		body["ref"] = ref
+	}
+	if changeTicket != "" {
+		body["changeTicket"] = changeTicket
+	}
+	return c.startHostingRelease(ctx, app, body, idempotencyKey)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
 	return c.doWithHeaders(ctx, method, path, body, out, nil)
 }
