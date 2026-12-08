@@ -4,6 +4,8 @@ import { backOfficeEntryUrl } from "@/lib/backOffice/backOfficeKernel";
 import "@/components/cockpit/cockpit.css";
 import "@/components/cockpit/setupAssist.css";
 import { headers } from "next/headers";
+import type { Metadata } from "next";
+import { cockpitPageTitle } from "@/lib/cockpit/pageTitle";
 import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { CockpitShell } from "@/components/cockpit/CockpitShell";
@@ -11,6 +13,10 @@ import { prisma } from "@/lib/db";
 import { deriveWorkspaceIdFromEmail } from "@/lib/auth/workspaceId";
 import { readReviewQueue } from "@/lib/cockpit/reviewQueue";
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: cockpitPageTitle((await headers()).get("x-axiom-cockpit-path")) };
+}
 export default async function ControlLayout({children}: {children: React.ReactNode}) {
   const context = await currentContext();
   if (!context.isAuthenticated || !context.email) {

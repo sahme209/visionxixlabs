@@ -23,6 +23,7 @@ import type { CorrelationId } from "@/lib/domain/ids";
 import { claimInvitedOrganizationSeat, type OrganizationSeatClaimRepo } from "@/lib/billing/organizationSeatClaim";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { checkInviteDomain } from "@/lib/iam/emailDomainPolicyServer";
+import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
 
 export const dynamic = "force-dynamic";
 
@@ -39,13 +40,13 @@ export default async function AcceptInvitePage({
       <div className="max-w-xl mx-auto px-4 py-16">
         <div className="rounded-md border border-rose-500/20 bg-rose-500/4 p-6 text-center">
           <ExclamationTriangleIcon className="h-8 w-8 text-rose-300 mx-auto mb-3" />
-          <p className="text-[14px] text-zinc-100 font-mono mb-2">
-            {validation.error === "expired" ? "this invite has expired" :
-              validation.error === "bad_signature" ? "invite signature invalid" :
-              "invite link malformed"}
+          <p className="text-[15px] font-medium text-zinc-100 mb-2">
+            {validation.error === "expired" ? "This invitation has expired" :
+              validation.error === "bad_signature" ? "This invitation link isn't genuine" :
+              "This invitation link is incomplete"}
           </p>
-          <p className="text-[12px] text-zinc-400">
-            Ask the workspace admin to mint a fresh invitation.
+          <p className="text-[13px] leading-6 text-zinc-400">
+            {validation.error === "malformed" || validation.error !== "expired" && validation.error !== "bad_signature" ? "Check that you copied the whole link, or ask the person who invited you to send a new one." : "Ask the person who invited you to send a new invitation from Members."}
           </p>
         </div>
       </div>
@@ -62,8 +63,8 @@ export default async function AcceptInvitePage({
       <div className="max-w-xl mx-auto px-4 py-16">
         <div className="rounded-md border border-rose-500/20 bg-rose-500/4 p-6 text-center">
           <ExclamationTriangleIcon className="h-8 w-8 text-rose-300 mx-auto mb-3" />
-          <p className="text-[14px] text-zinc-100 font-mono mb-2">{revocation === "unverifiable" ? "this invite could not be verified right now" : "this invite is no longer valid"}</p>
-          <p className="text-[12px] text-zinc-400">Ask the workspace admin to send a new invitation.</p>
+          <p className="text-[15px] font-medium text-zinc-100 mb-2">{revocation === "unverifiable" ? "This invitation couldn't be checked right now" : "This invitation was cancelled"}</p>
+          <p className="text-[13px] leading-6 text-zinc-400">{revocation === "unverifiable" ? "Nothing was changed. Try the link again in a minute." : "Ask the person who invited you to send a new invitation."}</p>
         </div>
       </div>
     );
@@ -74,7 +75,8 @@ export default async function AcceptInvitePage({
   // Not signed in? Send them through auth and bring them back here.
   if (!ctx.isAuthenticated || !ctx.email) {
     // Let a new teammate create an account for the invited email right here (no desktop app needed).
-    return <InviteSignup token={token} email={email} role={ROLE_LABEL[role as InviteRole]?.label ?? role} workspaceLabel="your team's V19 workspace" />;
+    const { workspaceName, inviterName } = await inviteNames(organizationId, invitedByUserId);
+    return <InviteSignup token={token} email={email} role={ROLE_LABEL[role as InviteRole]?.label ?? role} roleDescription={ROLE_LABEL[role as InviteRole]?.description} workspaceLabel={workspaceName ?? "your team's V19 workspace"} inviterName={inviterName} />;
   }
 
   // Signed in as a different email? Friendly explanation.
@@ -83,14 +85,14 @@ export default async function AcceptInvitePage({
       <div className="max-w-xl mx-auto px-4 py-16">
         <div className="rounded-md border border-white/20 bg-white/4 p-6 text-center">
           <ExclamationTriangleIcon className="h-8 w-8 text-zinc-300 mx-auto mb-3" />
-          <p className="text-[14px] text-zinc-100 font-mono mb-2">
-            this invite is for <span className="text-emerald-300">{email}</span>
+          <p className="text-[15px] font-medium text-zinc-100 mb-2">
+            This invitation is for <span className="text-zinc-100">{email}</span>
           </p>
-          <p className="text-[12px] text-zinc-400 mb-4">
-            You&apos;re signed in as <span className="font-mono text-zinc-300">{ctx.email}</span>. Sign out and back in with the invited email to accept.
+          <p className="text-[13px] leading-6 text-zinc-400 mb-4">
+            You&apos;re signed in as <span className="text-zinc-200">{ctx.email}</span>. Sign out, then open this link again and sign in with the invited email to accept.
           </p>
-          <Link href="/api/auth/signout" className="text-[11px] font-mono uppercase tracking-wider px-3 py-1.5 rounded-full border border-white/30 text-zinc-200 hover:text-white hover:border-white/60 hover:bg-white/10 transition-colors">
-            sign out →
+          <Link href="/api/auth/signout" className="inline-flex min-h-9 items-center rounded-lg border border-white/20 px-4 text-[13px] font-medium text-zinc-100 hover:border-white/40 hover:bg-white/5 transition-colors">
+            Sign out
           </Link>
         </div>
       </div>
@@ -168,8 +170,8 @@ export default async function AcceptInvitePage({
       <div className="max-w-xl mx-auto px-4 py-16">
         <div className="rounded-md border border-rose-500/20 bg-rose-500/4 p-6 text-center">
           <ExclamationTriangleIcon className="h-8 w-8 text-rose-300 mx-auto mb-3" />
-          <p className="text-[14px] text-zinc-100 font-mono mb-2">{result === "seat_limit" ? "workspace seat limit reached" : "membership creation failed"}</p>
-          <p className="text-[12px] text-zinc-400">{result === "seat_limit" ? "A workspace owner can add a seat from Plan & Usage, then you can retry this link." : "Retry shortly or ask a workspace owner to review access."}</p>
+          <p className="text-[15px] font-medium text-zinc-100 mb-2">{result === "seat_limit" ? "This workspace has no free seat" : "You couldn't be added just now"}</p>
+          <p className="text-[13px] leading-6 text-zinc-400">{result === "seat_limit" ? "A workspace owner can add a seat in Usage & billing, then open this link again." : "Nothing was changed. Open this link again in a minute, or ask a workspace owner to check your access."}</p>
         </div>
       </div>
     );
@@ -180,17 +182,17 @@ export default async function AcceptInvitePage({
     <div className="max-w-xl mx-auto px-4 py-16">
       <div className="rounded-md border border-emerald-500/30 bg-emerald-500/6 p-6 text-center">
         <ShieldCheckIcon className="h-8 w-8 text-emerald-300 mx-auto mb-3" />
-        <p className="text-[15px] text-zinc-100 font-mono mb-2">
-          {result === "created" ? "Welcome to the workspace" : "You're already a member of this workspace"}
+        <p className="text-[17px] font-medium text-zinc-100 mb-2">
+          {result === "created" ? `Welcome to ${(await inviteNames(organizationId, invitedByUserId)).workspaceName ?? "the workspace"}` : "You're already a member of this workspace"}
         </p>
-        <p className="text-[12px] text-zinc-400 mb-1">
-          Your role: <span className="text-emerald-300">{ROLE_LABEL[currentRole]?.label ?? "Member"}</span>
+        <p className="text-[13px] text-zinc-400 mb-1">
+          Your role: <span className="text-zinc-100">{ROLE_LABEL[currentRole]?.label ?? "Member"}</span>
         </p>
-        <p className="text-[11px] text-zinc-500 leading-relaxed mb-4">
+        <p className="text-[13px] text-zinc-500 leading-6 mb-5">
           {ROLE_LABEL[currentRole]?.description}
         </p>
-        <form action="/api/account/workspace" method="post"><input type="hidden" name="organizationId" value={organizationId} /><button type="submit" className="text-[11px] font-mono uppercase tracking-wider px-4 py-2 rounded-full border border-emerald-500/30 text-emerald-100 hover:text-white hover:border-emerald-500/60 hover:bg-emerald-500/15 transition-colors inline-block">
-          Open workspace →
+        <form action="/api/account/workspace" method="post"><input type="hidden" name="organizationId" value={organizationId} /><button type="submit" className="inline-flex min-h-10 items-center rounded-lg bg-white px-5 text-[14px] font-medium text-zinc-950 hover:bg-zinc-200 transition-colors">
+          Open the workspace
         </button></form>
       </div>
     </div>
@@ -201,4 +203,15 @@ export default async function AcceptInvitePage({
 async function recentlyAudited(organizationId: string, email: string): Promise<boolean> {
   const rows = await Promise.resolve().then(() => prisma.secureAuditRecord.findMany({ where: { organizationId, action: "members.invite", occurredAt: { gte: new Date(Date.now() - 10 * 60_000) } }, select: { detail: true }, take: 50 })).catch(() => []);
   return rows.some((r) => { const d = r.detail as Record<string, unknown> | null; return d?.action === "team_invite_accepted" && d.email === email && d.result === "created"; });
+}
+
+/** The workspace's chosen name and the inviter's name, so the page says who is asking. Best-effort: unreadable means "not shown". */
+async function inviteNames(organizationId: string, invitedByUserId: string | undefined): Promise<{ workspaceName: string | null; inviterName: string | null }> {
+  const [names, inviter] = await Promise.all([
+    Promise.resolve().then(() => readWorkspaceNames([organizationId])).catch(() => null),
+    invitedByUserId ? Promise.resolve().then(() => prisma.user.findUnique({ where: { id: String(invitedByUserId) }, select: { name: true, email: true } })).catch(() => null) : Promise.resolve(null),
+  ]);
+  const workspaceName = names?.get(organizationId) ?? null;
+  const inviterName = inviter ? (inviter.name?.trim() || inviter.email) : null;
+  return { workspaceName: workspaceName?.trim() || null, inviterName };
 }

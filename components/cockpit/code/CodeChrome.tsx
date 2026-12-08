@@ -20,10 +20,11 @@ export function Pill({ children, tone = "zinc" }: { children: ReactNode; tone?: 
   return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-medium leading-4 ${tones[tone]}`}>{children}</span>;
 }
 
-export function CodeUnavailable({ title, message, action }: { title: string; message: string; action?: { href: string; label: string } }) {
+export function CodeUnavailable({ title, message, action, heading = "h1" }: { title: string; message: string; action?: { href: string; label: string }; /** "h2" when the page already has its own header (one h1 per page). */ heading?: "h1" | "h2" }) {
+  const Heading = heading;
   return (
     <section className="max-w-2xl rounded-2xl border border-white/10 bg-white/[0.02] p-6">
-      <h1 className="text-xl font-medium">{title}</h1>
+      <Heading className="text-xl font-medium">{title}</Heading>
       <p className="mt-2 text-[13px] leading-6 text-zinc-400">{message}</p>
       {action && <Link href={action.href} className="cockpit-btn cockpit-btn-primary mt-4">{action.label}</Link>}
     </section>

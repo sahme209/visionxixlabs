@@ -10,6 +10,7 @@ import { signOut } from "next-auth/react";
 import { Bell, ChevronDown, CircleHelp, LogOut, Menu, Search, X } from "lucide-react";
 import { COCKPIT_NAV_GROUPS as groups, COCKPIT_NAV_ITEMS, COCKPIT_TABS, cockpitPathActive } from "./cockpitNavigation";
 import { CockpitCommandMenu } from "./CockpitCommandMenu";
+import { cockpitPageLabel } from "@/lib/cockpit/pageTitle";
 import { useTabIndicator } from "./useTabIndicator";
 import { useLiveReviewQueue } from "./useLiveReviewQueue";
 import { reviewCountsByHref, reviewQueueItems, type CockpitReviewQueue } from "@/lib/cockpit/reviewQueueItems";
@@ -117,7 +118,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
             </div>
           </details>
           <span aria-hidden="true" className="hidden text-zinc-500 sm:inline">/</span>
-          <span className="hidden truncate text-[13px] font-semibold text-white sm:inline">{current?.label ?? "V19 Control"}</span>
+          <span className="hidden truncate text-[13px] font-semibold text-white sm:inline">{current?.label ?? cockpitPageLabel(pathname)}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={openCommands} aria-keyshortcuts="Meta+K Control+K" aria-label="Search and commands" className="flex h-8 items-center gap-2 rounded-md border border-white/10 px-2 text-left text-xs text-zinc-300 hover:bg-white/5 md:w-[260px] md:px-3"><Search aria-hidden size={14} /><span className="hidden md:inline">Search and commands</span><kbd aria-hidden="true" className="ml-auto hidden rounded-sm border border-white/15 px-1.5 py-0.5 text-[12px] text-zinc-400 md:inline">⌘K</kbd></button>
