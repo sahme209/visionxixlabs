@@ -20,7 +20,7 @@ Self-assessment, not an audit. V19 does not claim SOC 2 or HIPAA compliance and 
 2. One master credential key with no key id: no way to rotate without re-encrypting everything at once, and no rollback. **Round 1: keyring with key ids and per-record derived keys.**
 3. Customer webhook signing secrets and the internal webhook signing private keys were plain text at rest. **Round 1 encrypts new webhook secrets; round 3 rewrites existing rows encrypted on their next delivery.**
 4. Customers can't see who in V19 (people, Agent, support) read their data. **Round 2: back-office views and changes are in the customer's audit log.**
-5. No one-click "delete my workspace and its data" with a receipt. **Round 2.**
+5. No one-click "delete my workspace and its data" with a receipt. **Round 4: owners schedule it themselves, 7-day grace, signed receipt by email.**
 6. No plain-words Data security page for buyers. **Round 2, with the Trust Center.**
 7. Customer-managed keys (bring your own KMS key). **Later round.**
 
@@ -43,3 +43,17 @@ Limits, stated plainly: only these back-office surfaces record so far; direct da
 ## Round 3 — old webhook secrets encrypted (December 8, 2026)
 
 Webhook endpoints created before round 1 still held their signing secret in plain text. On the endpoint's next delivery, `encryptLegacySecret` (`lib/webhooks/deliverWebhook.ts`) rewrites it with `encryptField`, only when `FIELD_ENCRYPTION_KEY` is set, only after checking the encrypted copy reads back to the same secret, and only if the row still holds that plain value (compare-and-swap). The customer's secret does not change, so their signature checks keep working. Best-effort: a failed rewrite never affects the delivery. An endpoint that never delivers again keeps its plain secret until it does. Tests: `lib/webhooks/__tests__/legacySecretEncryption.test.ts`. No migration.
+
+## Round 4 — delete a workspace yourself, with a receipt (December 8, 2026)
+
+An owner opens cockpit Settings → Security → "Delete this workspace", types the workspace ID and schedules it. Refused (in this order) for anyone but an owner (membership role, never an elevation), the person's own personal workspace (not yet supported), a mistyped ID, a request already open, an active audit legal hold, a plan that could not be read, and a paid plan that will bill again (cancel it first). Every owner is emailed; audit `workspace.deletion_scheduled` (high security alert) and `workspace.deletion_cancelled` (medium). Nothing is removed for 7 days and any owner can cancel until then. A legal hold placed during the grace period stops it and tells the owners.
+
+After the grace period the hourly `/api/cron/seal-audit` job (`runDueDeletions`, `lib/security/workspaceDeletionServer.ts`) deletes every row with that `organizationId` in every table listed in `lib/security/workspaceDataTables.ts` (264 tables; a test fails when a new model with `organizationId` is not listed), access first (API keys, memberships, desktop sessions, AI keys). It runs in passes until a pass removes nothing and nothing failed; a failure with no progress, or 12 passes, ends it as **incomplete**, with the tables named in the receipt and an email to V19 to finish by hand. One run at a time works on a deletion (10-minute lease); a run that runs out of time resumes next hour.
+
+The receipt (`v19-workspace-deletion-receipt/1`, `buildReceipt` in `lib/security/workspaceDeletion.ts`) lists rows removed per table, never content, plus what is kept: the receipt itself, people's own sign-in accounts, Stripe's invoices, and database backups until they expire. Its SHA-256 digest over canonical JSON is HMAC-signed with `AUDIT_SIGNING_KEY` when set (otherwise the email says "not signed"); it is emailed to the owners recorded at request time with the JSON attached and kept in `WorkspaceDeletion` (keyed by `workspaceId`, so the deletion never removes it).
+
+The audit tables stay append-only. Migration `20261208020000_workspace_deletion` lets a transaction that runs `set_config('v19.audit_erase', 'on', true)` delete or update them; only audit retention and workspace deletion do that. Before it, audit retention's own deletes were refused by the trigger. Legacy Bot task history tables keep their own immutability triggers, so a workspace with rows there ends as incomplete and is finished by hand.
+
+Not covered yet: rows in tables without an `organizationId` column that are not removed by a cascade, and deleting a personal workspace or a person's own account.
+
+Migration `20261208020000_workspace_deletion` must be applied to production with the deploy; without it the panel says it is unavailable and the hourly job does nothing.

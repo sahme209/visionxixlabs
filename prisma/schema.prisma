@@ -8959,3 +8959,39 @@ model EngineJobRun {
   @@index([job, startedAt])
   @@index([startedAt])
 }
+
+/// An owner's request to delete a workspace and all of its data (data security round 4). Nothing is
+/// removed for 7 days and any owner can cancel. Kept after the data is gone as the receipt: row counts
+/// per table, never workspace content. Keyed by workspaceId (not organizationId) so the deletion
+/// itself never removes it.
+model WorkspaceDeletion {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  workspaceName    String?
+  requestedBy      String
+  requestedEmail   String
+  /// Owners' verified emails at request time: they get the receipt after the memberships are gone.
+  notifyEmails     String[]  @default([])
+  requestedAt      DateTime  @default(now())
+  scheduledFor     DateTime
+  /// scheduled | cancelled | deleting | completed | incomplete
+  status           String
+  cancelledAt      DateTime?
+  cancelledBy      String?
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  /// One run at a time works on a deletion.
+  leaseUntil       DateTime?
+  passes           Int       @default(0)
+  /// Rows removed so far, per table.
+  removed          Json?
+  /// Tables whose delete failed in the last pass, with a short reason.
+  failed           Json?
+  receipt          Json?
+  receiptDigest    String?
+  receiptSignature String?
+  updatedAt        DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([status, scheduledFor])
+}
