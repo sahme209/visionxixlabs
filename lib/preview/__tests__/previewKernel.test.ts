@@ -257,7 +257,7 @@ describe("what a look is for", () => {
   });
 });
 
-import { agoWords, lookIsEarlier, lookReason, lookSummary, orderChangesToCheck, visitSentence as sentence } from "../previewKernel";
+import { agoWords, lookIsEarlier, lookReason, lookSummary, orderChangesToCheck, lookSubjectLabel, groupLooksBySubject, type PreviewVisitView, visitSentence as sentence } from "../previewKernel";
 
 describe("one line for all the looks on a subject", () => {
   const now = new Date("2026-12-07T12:00:00.000Z");
@@ -345,5 +345,53 @@ describe("one line for all the looks on a subject", () => {
       { id: "failed", outcome: "failed", visits: [1] }, { id: "unseen2", outcome: "succeeded", visits: [] },
     ];
     expect(orderChangesToCheck(rows).map((row) => row.id)).toEqual(["failed", "unseen", "unseen2", "seen"]);
+  });
+});
+
+describe("the looks across a workspace, by what they were for", () => {
+  const now = new Date("2026-12-08T12:00:00.000Z");
+  const head = "a".repeat(40);
+  const old = "b".repeat(40);
+  let n = 0;
+  const visit = (over: Partial<PreviewVisitView> = {}): PreviewVisitView => ({
+    id: `v${++n}`, host: "staging.acme.com", actor: "person", byName: "Dana", byYou: false, approvalId: null, pullRequestNumber: null,
+    gatewayRequestId: null, repositoryFullName: "acme/web", commitSha: head, liveCommitSha: head, match: "same", buildChanged: false,
+    startedAt: "2026-12-08T11:50:00.000Z", seconds: 60, pages: [], refusedCount: 0, probe: null, screenshots: [], ...over,
+  });
+
+  it("says what each look was for in words", () => {
+    expect(lookSubjectLabel(visit({ pullRequestNumber: 42 }))).toBe("Pull request #42 in acme/web");
+    expect(lookSubjectLabel(visit({ approvalId: "ap1" }))).toBe("Approval for acme/web @aaaaaaa");
+    expect(lookSubjectLabel(visit({ gatewayRequestId: "gw1", repositoryFullName: null, commitSha: null }))).toBe("Agent gateway request");
+  });
+
+  it("groups looks by subject, newest subject first, each said as one line", () => {
+    const groups = groupLooksBySubject([
+      visit({ approvalId: "ap1", startedAt: "2026-12-08T09:00:00.000Z" }),
+      visit({ pullRequestNumber: 7, byName: "Lee" }),
+      visit({ approvalId: "ap1", byYou: true, startedAt: "2026-12-08T10:00:00.000Z" }),
+    ], now);
+    expect(groups.map((group) => group.label)).toEqual(["Pull request #7 in acme/web", "Approval for acme/web @aaaaaaa"]);
+    expect(groups[0]!.summary.line).toBe("Seen running by Lee, 9 min ago, serving this commit.");
+    expect(groups[1]!.visits).toHaveLength(2);
+    expect(groups[1]!.summary.line).toBe("Seen running by Dana and you, 2 h ago, serving this commit.");
+  });
+
+  it("counts pull request looks before a later push as earlier ones, never as the latest commit", () => {
+    const [group] = groupLooksBySubject([
+      visit({ pullRequestNumber: 7, commitSha: old, startedAt: "2026-12-08T09:00:00.000Z" }),
+      visit({ pullRequestNumber: 7, commitSha: head, byName: "Lee" }),
+    ], now);
+    expect(group!.summary.line).toBe("Seen running by Lee, 9 min ago, serving this commit. 1 earlier look was at an older commit.");
+  });
+
+  it("keeps an address that served something else amber and an unknown build grey, never 'serving this commit'", () => {
+    expect(groupLooksBySubject([visit({ approvalId: "a", match: "different" })], now)[0]!.summary.state).toBe("different");
+    expect(groupLooksBySubject([visit({ approvalId: "b", match: "unknown" })], now)[0]!.summary.state).toBe("unsure");
+  });
+
+  it("says Agent request looks as plain looks, with no commit to compare", () => {
+    const [group] = groupLooksBySubject([visit({ gatewayRequestId: "gw1", commitSha: null, match: "unknown" })], now);
+    expect(group!.summary.line).toBe("Seen running by Dana, 9 min ago.");
   });
 });

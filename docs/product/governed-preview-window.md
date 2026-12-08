@@ -98,6 +98,8 @@ The line is worked out from the recorded looks each time it is shown (`lookSumma
 
 **Agent changes to check** lists what needs eyes first: a result the agent reported as not succeeded, then changes nobody has seen running, then the rest.
 
+**In the cockpit.** Governance → Preview window → "What has been seen running" lists the workspace's looks by what they were for, newest first: one line per approval, pull request or Agent gateway request (for example "Pull request #7 in acme/web" and under it "Seen running by Lee, 3 min ago, serving this commit."), with every look, its pages and its pictures one press away (`groupLooksBySubject`). A pull request there is compared with the newest commit anyone looked at, so a look before a later push is counted as an earlier one. The dot is green when a look saw the commit, amber only when the address was serving something else, and grey when V19 cannot know. The Agent gateway page says each request's looks the same way, and each look keeps when it happened against the decision (before it, after it was approved, after the agent reported). A look at an agent's request records that someone opened that environment's address, never what the agent changed.
+
 ## Pictures of the pages
 
 A list of paths says where someone went. A picture says what they saw. An owner or admin can switch on **Keep pictures** in cockpit → Governance → Preview window. It is **off by default**, because a staging page can show customer data and a workspace should decide that on purpose.

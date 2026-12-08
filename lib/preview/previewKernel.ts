@@ -517,6 +517,46 @@ export function orderChangesToCheck<T extends { outcome: string | null; visits: 
   return requests.map((request, index) => ({ request, index })).sort((a, b) => rank(a.request) - rank(b.request) || a.index - b.index).map((entry) => entry.request);
 }
 
+// ---------- the looks across a workspace, by what they were for ----------
+
+/** What a look was for, in words: "Pull request #42 in acme/web", "Approval for acme/web @3f9c2a1", "Agent gateway request". */
+export function lookSubjectLabel(visit: Pick<PreviewVisitView, "approvalId" | "pullRequestNumber" | "gatewayRequestId" | "repositoryFullName" | "commitSha">): string {
+  if (visit.pullRequestNumber) return `Pull request #${visit.pullRequestNumber}${visit.repositoryFullName ? ` in ${visit.repositoryFullName}` : ""}`;
+  if (visit.gatewayRequestId) return "Agent gateway request";
+  if (visit.approvalId) return `Approval${visit.repositoryFullName ? ` for ${visit.repositoryFullName}` : ""}${visit.commitSha ? ` @${visit.commitSha.slice(0, 7)}` : ""}`;
+  return "A look";
+}
+
+export interface LookGroup<V extends PreviewVisitView = PreviewVisitView> {
+  key: string;
+  label: string;
+  /** Newest first. */
+  visits: V[];
+  summary: LookSummary;
+  latestAt: Date;
+}
+
+/**
+ * The looks in a workspace grouped by what they were for, each said as one line, newest subject first. A
+ * pull request is compared with the newest commit anyone looked at there, so looks before a later push are
+ * counted as earlier ones; an Agent request has no commit, so its looks are simply looks.
+ */
+export function groupLooksBySubject<V extends PreviewVisitView>(visits: readonly V[], now: Date = new Date()): LookGroup<V>[] {
+  const byKey = new Map<string, V[]>();
+  for (const visit of visits) {
+    const key = visit.pullRequestNumber ? `pr:${visit.repositoryFullName ?? ""}#${visit.pullRequestNumber}`
+      : visit.gatewayRequestId ? `gateway:${visit.gatewayRequestId}`
+      : visit.approvalId ? `approval:${visit.approvalId}` : `visit:${visit.id}`;
+    byKey.set(key, [...(byKey.get(key) ?? []), visit]);
+  }
+  return [...byKey.entries()].map(([key, group]) => {
+    const sorted = [...group].sort((a, b) => lookEndedAt(b).getTime() - lookEndedAt(a).getTime());
+    const newest = sorted[0]!;
+    const expected = newest.gatewayRequestId ? null : newest.commitSha;
+    return { key, label: lookSubjectLabel(newest), visits: sorted, summary: lookSummary(sorted, expected, now), latestAt: lookEndedAt(newest) };
+  }).sort((a, b) => b.latestAt.getTime() - a.latestAt.getTime());
+}
+
 // ---------- the Agent's preview step ----------
 
 export const PREVIEW_MAX_EXPECT = 120;

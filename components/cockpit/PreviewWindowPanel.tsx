@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  PREVIEW_MAX_ADDED_HOSTS, PREVIEW_MAX_SCREENSHOTS, PREVIEW_POLICY_ERROR_LABEL, PREVIEW_SOURCE_LABEL, cleanPreviewHost, picturesWords, visitSentence,
+  PREVIEW_MAX_ADDED_HOSTS, PREVIEW_MAX_SCREENSHOTS, PREVIEW_POLICY_ERROR_LABEL, PREVIEW_SOURCE_LABEL, agoWords, cleanPreviewHost, groupLooksBySubject, lookEndedAt, picturesWords, visitSentence,
   type PreviewPolicy, type PreviewPolicyError, type PreviewTarget, type PreviewVisitView,
 } from "@/lib/preview/previewKernel";
 
@@ -15,6 +15,8 @@ const ERRORS: Record<string, string> = {
   cross_origin_refused: "Open the cockpit from its own address and try again.",
 };
 const DOT = { same: "bg-emerald-400", different: "bg-amber-400", unknown: "bg-zinc-500" } as const;
+// One dot per subject: only "the address was serving something else" is amber; not knowing is grey, never a warning.
+const SUMMARY_DOT = { seen: DOT.same, different: DOT.different, unsure: DOT.unknown, earlier: DOT.unknown, none: DOT.unknown } as const;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
@@ -106,16 +108,27 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
       </div>
 
       <div>
-        <h3 className="text-sm font-medium">Recent visits</h3>
-        <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Who looked at which address, for how long, and whether it was serving the commit under review. Pages are kept by path only, with a picture when pictures are kept. The Agent can look too when App control allows it (AI agents); its visits are marked.</p>
+        <h3 className="text-sm font-medium">What has been seen running</h3>
+        <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Each line is one change people looked at: an approval, a pull request or an Agent gateway request, newest first. Open it for every look: who, which address, how long, which pages by path, and whether it was serving the commit under review, with a picture when pictures are kept. The Agent can look too when App control allows it (AI agents); its looks are marked.</p>
         {visits.length === 0 ? <p className="cockpit-empty mt-3">No visit is recorded yet. In the desktop app, open Deployments, then Approvals, and choose See it running on a waiting approval.</p> : (
-          <ul className="mt-3 divide-y divide-white/[0.07] border-y border-white/[0.07]">
-            {visits.slice(0, 20).map((visit) => (
-              <li key={visit.id} className="flex items-start gap-3 py-3">
+          <ul aria-label="Changes seen running" className="mt-3 divide-y divide-white/[0.07] border-y border-white/[0.07]">
+            {groupLooksBySubject(visits.slice(0, 40)).slice(0, 12).map((group) => (
+              <li key={group.key} className="py-3">
+                <details>
+                  <summary className="flex cursor-pointer list-none items-start gap-3">
+                    <span aria-hidden="true" className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${SUMMARY_DOT[group.summary.state]}`} />
+                    <span className="min-w-0">
+                      <span className="block text-sm leading-5">{group.label}</span>
+                      <span data-look-state={group.summary.state} className="mt-0.5 block text-xs text-zinc-400">{group.summary.line} <span className="text-zinc-500 underline decoration-white/20 underline-offset-2">{group.visits.length === 1 ? "Show the look" : `Show all ${group.visits.length} looks`}</span></span>
+                    </span>
+                  </summary>
+                  <ul aria-label={`Looks on ${group.label}`} className="mt-2 ml-4.5 space-y-1">
+                    {group.visits.map((visit) => (
+              <li key={visit.id} className="flex items-start gap-3 py-2">
                 <span aria-hidden="true" className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${visit.buildChanged ? DOT.different : DOT[visit.match]}`} />
                 <div className="min-w-0">
                   <p className="text-sm leading-5">{visitSentence(visit)}</p>
-                  <p className="mt-0.5 text-xs text-zinc-400">{when(visit.startedAt)}{visit.pullRequestNumber ? ` · on pull request #${visit.pullRequestNumber}` : visit.gatewayRequestId ? " · on an Agent gateway request" : visit.approvalId ? " · on a deploy approval" : ""}{visit.repositoryFullName && visit.commitSha ? <> · for {visit.repositoryFullName} <span className="font-mono">@{visit.commitSha.slice(0, 12)}</span></> : ""}{visit.refusedCount ? ` · ${visit.refusedCount} refused` : ""} · {[...new Set(visit.pages.map((page) => page.path))].slice(0, 5).join(", ")}{visit.screenshots.length ? ` · ${picturesWords(visit.screenshots.length)}` : ""}</p>
+                  <p className="mt-0.5 text-xs text-zinc-400">{agoWords(lookEndedAt(visit))} ({when(visit.startedAt)}){visit.commitSha ? <> · at <span className="font-mono">{visit.commitSha.slice(0, 12)}</span></> : ""}{visit.refusedCount ? ` · ${visit.refusedCount} refused` : ""} · {[...new Set(visit.pages.map((page) => page.path))].slice(0, 5).join(", ")}{visit.screenshots.length ? ` · ${picturesWords(visit.screenshots.length)}` : ""}</p>
                   {visit.screenshots.length > 0 && (
                     <ul aria-label={`Pictures from this visit to ${visit.host}`} className="mt-2 flex flex-wrap gap-2">
                       {visit.screenshots.map((shot) => {
@@ -130,6 +143,9 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
                       })}
                     </ul>)}
                 </div>
+              </li>))}
+                  </ul>
+                </details>
               </li>))}
           </ul>)}
         <p className="mt-2 text-xs text-zinc-500">Green: serving the commit under review. Amber: a different commit. Grey: V19 does not deploy that address, so it cannot say.</p>
