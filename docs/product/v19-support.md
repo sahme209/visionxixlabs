@@ -4,7 +4,7 @@ V19 Support answers customers on three channels and resolves common problems wit
 
 | Channel | Entry point | Reply |
 |---|---|---|
-| Contact form | `POST /api/contact` queues a `CONTACT_RESOLUTION` AgentJob; it runs right after the response and every 5 minutes via `/api/agents/run` (stops claiming after 200 s, leaving the rest for the next run; maintenance windows still run if the job read fails) | Email |
+| Contact form | `POST /api/contact` queues a `CONTACT_RESOLUTION` AgentJob; it runs right after the response and every 5 minutes via `/api/agents/run` (stops claiming after 200 s, leaving the rest for the next run; maintenance windows still run if the job read fails; a job that comes back after its answer was saved on the request is closed without answering again, and a failed "completed" write after sending never turns into a retry) | Email |
 | Email to support@ | Resend `email.received` webhook → `POST /api/support/inbound-email` (Svix-signed) | Email in the same thread |
 | In-app chat | Chat bubble → "Talk to V19 Support" → `POST /api/support/agent` | Chat |
 

@@ -7,7 +7,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/security/auditLog";
-import { handleSupportMessage } from "./conversation.server";
+import { handleSupportMessage, readSupportPayload } from "./conversation.server";
 
 const MAX_JOBS_PER_RUN = 10;
 const MAX_ATTEMPTS = 3;
@@ -17,6 +17,20 @@ const MAX_ATTEMPTS = 3;
  * Unclaimed jobs stay pending for the next run.
  */
 export const CONTACT_JOBS_BUDGET_MS = 200_000;
+
+/**
+ * True when V19 Support already saved a reply on this contact lead at or after the job
+ * was created. A job can come back after its answer went out (the "completed" write
+ * failed, or the run was cut off and the ops watchdog requeued it); answering again
+ * would email the customer twice. Limit: if the reply was sent but saving it on the
+ * lead also failed, this cannot see it.
+ */
+export function alreadyAnswered(fullPayload: unknown, jobCreatedAt: Date): boolean {
+  const since = jobCreatedAt.getTime();
+  return readSupportPayload(fullPayload, "contact_form").messages.some(
+    (m) => m.role === "v19_support" && Date.parse(m.at) >= since,
+  );
+}
 
 export function unescapeFormText(s: unknown): string {
   return String(s ?? "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
@@ -51,6 +65,11 @@ export async function processContactJobs(opts: { leadId?: string; clock?: () => 
         results.push({ id: job.id, status: "failed", error: "Contact record unavailable" });
         continue;
       }
+      if (alreadyAnswered(lead.fullPayload, job.createdAt)) {
+        await prisma.agentJob.update({ where: { id: job.id }, data: { status: "completed", result: { status: "already_answered" } as object } });
+        results.push({ id: job.id, status: "already_answered" });
+        continue;
+      }
       const p = (lead.fullPayload as Record<string, unknown>) || {};
       const topic = unescapeFormText(p.topic);
       const handled = await handleSupportMessage({
@@ -61,8 +80,15 @@ export async function processContactJobs(opts: { leadId?: string; clock?: () => 
         subject: topic && topic !== "Not specified" ? topic : "",
         text: unescapeFormText(p.message),
       });
-      await prisma.agentJob.update({ where: { id: job.id }, data: { status: "completed", result: { status: handled.result.status, intent: handled.result.intent, actions: handled.result.actions, delivered: handled.delivered } as object } });
-      results.push({ id: job.id, status: "completed" });
+      // The answer has gone out: never turn a failed "completed" write into a retry, which
+      // would answer (and email) again. Left "running", the watchdog requeues it and the
+      // already-answered check above closes it without sending.
+      try {
+        await prisma.agentJob.update({ where: { id: job.id }, data: { status: "completed", result: { status: handled.result.status, intent: handled.result.intent, actions: handled.result.actions, delivered: handled.delivered } as object } });
+        results.push({ id: job.id, status: "completed" });
+      } catch {
+        results.push({ id: job.id, status: "answered_unsaved" });
+      }
     } catch (e) {
       const retry = job.attempts + 1 < MAX_ATTEMPTS;
       // Bookkeeping is best-effort per job: if it fails too, the job stays "running" and
