@@ -596,6 +596,90 @@ def cmd_host_deploy(args: argparse.Namespace) -> None:
     sys.exit(EXIT_OK if status.get("status") == "healthy" else EXIT_COMMAND_FAILED)
 
 
+def _reraise(e: BaseException) -> NoReturn:
+    raise e
+
+
+HOST_RELEASE_DONE = {"live", "rolling_out", "failed", "replaced", "removed"}
+
+
+def _host_release(args: argparse.Namespace, start: Any, verb: str) -> None:
+    """Start a governed promote or redeploy, wait for approval when people must approve, then follow it to live.
+
+    Exits 0 when live (or rolling out gradually), 1 when it failed or --timeout passed, 3 when V19 refused it
+    (the reason is printed), 4 when V19 could not be reached.
+    """
+    key = (args.idempotency_key or f"vxl-host-{uuid.uuid4().hex}").strip()
+    if not IDEMPOTENCY_KEY_MIN <= len(key) <= IDEMPOTENCY_KEY_MAX:
+        die(f"--idempotency-key must be {IDEMPOTENCY_KEY_MIN} to {IDEMPOTENCY_KEY_MAX} characters (got {len(key)}).")
+    client = make_client(args.api_key, args.base_url)
+    deadline = time.time() + args.timeout
+    told = False
+    while True:
+        try:
+            started = start(client, key)
+            break
+        except VXLApiError as e:
+            if e.code != "deploy_approval_required" or args.no_wait:
+                handle_api_call(lambda: _reraise(e))
+            if not told:
+                sys.stderr.write(color(f"{e.server_message or 'Waiting for approval.'}\n", ANSI_DIM))
+                sys.stderr.write(color(f"Waiting for approval (retry key {key}); Ctrl-C stops waiting, the request stays open.\n", ANSI_DIM))
+                told = True
+            if time.time() >= deadline:
+                sys.stderr.write(color(f"vxl: still waiting for approval after {args.timeout}s. Run again with --idempotency-key {key} once it is approved.\n", ANSI_RED))
+                sys.exit(EXIT_COMMAND_FAILED)
+            time.sleep(args.poll_seconds)
+        except OSError as e:
+            handle_api_call(lambda: _reraise(e))
+    data = started.get("data") or {}
+    release_id = data.get("releaseId")
+    if not args.json:
+        print(color(str(data.get("message") or f"{verb} started."), ANSI_BOLD))
+    if args.no_wait or not release_id:
+        if args.json:
+            emit_json(data)
+        elif not release_id:
+            print(color("Follow it in V19 → Hosting → Deployments.", ANSI_DIM))
+        sys.exit(EXIT_OK)
+    release: Dict[str, Any] = {}
+    last_state = None
+    while time.time() < deadline:
+        release = handle_api_call(lambda: client.get_hosting_release(args.app, release_id)).get("data", {}).get("release") or {}
+        state = release.get("state")
+        if state != last_state and not args.json:
+            print(color(f"  {_STATE_WORD.get(state, state)}", _STATE_COLOR.get(state, ANSI_DIM)))
+            last_state = state
+        if state in HOST_RELEASE_DONE:
+            break
+        time.sleep(args.poll_seconds)
+    state = release.get("state")
+    if args.json:
+        emit_json({**data, "release": release})
+    elif state == "live":
+        print(color(f"✓ Live in {data.get('environment')}" + (f" at {release.get('url')}" if release.get("url") else ""), ANSI_GREEN))
+    elif state == "rolling_out":
+        print(color(f"✓ Rolling out gradually in {data.get('environment')} ({release.get('canaryPercent')}% of traffic). Move it on with vxl host canary {args.app}.", ANSI_GREEN))
+    elif state == "failed":
+        failure = release.get("failure") or {}
+        print(color(f"✗ Failed: {failure.get('title') or release.get('reason') or 'see vxl host inspect ' + args.app + ' ' + release_id}", ANSI_RED))
+    elif state in ("replaced", "removed"):
+        print(color(f"✗ Another release replaced it before it went live (vxl host ls {args.app}).", ANSI_RED))
+    else:
+        print(color(f"✗ Still {_STATE_WORD.get(state, state or 'starting')} after {args.timeout}s. Follow it with vxl host inspect {args.app} {release_id}.", ANSI_RED))
+    sys.exit(EXIT_OK if state in ("live", "rolling_out") else EXIT_COMMAND_FAILED)
+
+
+def cmd_host_promote(args: argparse.Namespace) -> None:
+    """Run the release live in one environment in another (POST /api/v1/hosting/apps/{app}/releases). Scope: deploy:request."""
+    _host_release(args, lambda client, key: client.promote_hosting_release(args.app, args.to, key, from_environment=args.source, change_ticket=args.change_ticket), "Promotion")
+
+
+def cmd_host_redeploy(args: argparse.Namespace) -> None:
+    """Deploy the branch live in an environment again, or another branch (POST /api/v1/hosting/apps/{app}/releases). Scope: deploy:request."""
+    _host_release(args, lambda client, key: client.redeploy_hosting_app(args.app, args.env, key, ref=args.ref, change_ticket=args.change_ticket), "Deploy")
+
+
 def _pct(rate) -> str:
     return "-" if rate is None else f"{rate * 100:.1f}%"
 
@@ -1867,6 +1951,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_canary.add_argument("action", nargs="?", choices=["advance", "promote", "rollback"], help="Leave out to show status.")
     p_host_canary.add_argument("--app", required=True, help="The hosted app's slug (or id).")
     p_host_canary.add_argument("--env", default=None, help="Environment slug (or id); required with an action.")
+    for name, help_text in (
+        ("promote", "Run the release live in one environment in another, e.g. staging to production, through every gate; waits for approval, then follows it to live (needs deploy:request). Exits 3 when V19 refuses."),
+        ("redeploy", "Deploy the branch live in an environment again (or --ref), e.g. so changed variables apply; waits for approval, then follows it to live (needs deploy:request). Exits 3 when V19 refuses."),
+    ):
+        p_rel = p_host_sub.add_parser(name, help=help_text)
+        p_rel.add_argument("app", help="The hosted app's slug (or id).")
+        if name == "promote":
+            p_rel.add_argument("--to", required=True, help="Environment to promote into (slug, name or id).")
+            p_rel.add_argument("--from", dest="source", default=None, help="Environment whose live release to promote; default: the nearest one below --to that has one.")
+        else:
+            p_rel.add_argument("--env", required=True, help="Environment to deploy again (slug, name or id).")
+            p_rel.add_argument("--ref", default=None, help="Branch to deploy instead of the one live there.")
+        p_rel.add_argument("--change-ticket", default=None, help="Approved change ticket, when the environment needs one.")
+        p_rel.add_argument("--no-wait", action="store_true", help="Return as soon as V19 answers: don't wait for approval or follow the release.")
+        p_rel.add_argument("--timeout", type=int, default=1800, help="Seconds to wait for approval and the release together (default 1800).")
+        p_rel.add_argument("--poll-seconds", type=int, default=10, help="Seconds between checks (default 10).")
+        p_rel.add_argument("--idempotency-key", default=None, help="Reuse to pick up an earlier request after it is approved (8–200 characters).")
     p_host_sub.add_parser("apps", help="List hosted apps, their environments, addresses and what is live (needs hosting:read).")
     p_host_ls = p_host_sub.add_parser("ls", help="List an app's releases, newest first, with state, commit and health (needs hosting:read).")
     p_host_ls.add_argument("app", help="The hosted app's slug (or id).")
@@ -2002,6 +2103,10 @@ def dispatch(args: argparse.Namespace) -> None:
             return cmd_host_deploy(args)
         if args.host_cmd == "canary":
             return cmd_host_canary(args)
+        if args.host_cmd == "promote":
+            return cmd_host_promote(args)
+        if args.host_cmd == "redeploy":
+            return cmd_host_redeploy(args)
         if args.host_cmd == "apps":
             return cmd_host_apps(args)
         if args.host_cmd == "ls":

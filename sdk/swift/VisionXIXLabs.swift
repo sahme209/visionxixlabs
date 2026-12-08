@@ -647,6 +647,22 @@ public struct VisionXIXLabs {
         try await post("/api/v1/hosting/apps/\(app)/env", body: ["key": key, "value": value, "environment": environment, "plain": plain])
     }
 
+    /// POST /api/v1/hosting/apps/{app}/releases — promote: run the release live in `from` (nil: the nearest environment below `to` that has one) in `to`, the same commit, as a governed deploy acting as the key's owner. Every gate applies; no emergency bypass. A 409 `deploy_approval_required` means people were asked to approve: call again with the same `idempotencyKey` once they have. Scope: `deploy:request` (explicit).
+    public func promoteHostingRelease(app: String, to: String, from: String? = nil, changeTicket: String? = nil, idempotencyKey: String) async throws -> HostingReleaseStartResponse {
+        var body: [String: Any] = ["to": to]
+        if let from { body["from"] = from }
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        return try await post("/api/v1/hosting/apps/\(app)/releases", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/releases — redeploy the branch live in `environment` (or `ref`), e.g. so changed variables apply. Same rules as `promoteHostingRelease`. Scope: `deploy:request` (explicit).
+    public func redeployHostingApp(app: String, environment: String, ref: String? = nil, changeTicket: String? = nil, idempotencyKey: String) async throws -> HostingReleaseStartResponse {
+        var body: [String: Any] = ["environment": environment]
+        if let ref { body["ref"] = ref }
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        return try await post("/api/v1/hosting/apps/\(app)/releases", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
+    }
+
     /// DELETE /api/v1/hosting/apps/{app}/env?key=&environment= — remove one app variable from one environment or "*". Scope: `hosting:variables`.
     public func removeHostingVariable(app: String, key: String, environment: String) async throws -> HostingVariableChangeResponse {
         var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/hosting/apps/\(app)/env"), resolvingAgainstBaseURL: false)
@@ -1257,6 +1273,21 @@ public struct HostingEnvResponse: Decodable {
 public struct HostingVariableChangeResponse: Decodable {
     public struct Place: Decodable { public let id: String; public let name: String; public let slug: String }
     public struct Payload: Decodable { public let app: Place; public let key: String; public let environment: Place?; public let change: String; public let message: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingReleaseStartResponse: Decodable {
+    public struct Payload: Decodable {
+        public let kind: String
+        public let environment: String
+        public let ref: String
+        public let commitSha: String?
+        public let executionId: String?
+        public let releaseId: String?
+        public let fromEnvironment: String?
+        public let message: String
+    }
     public let ok: Bool
     public let data: Payload
 }

@@ -719,3 +719,26 @@ Logs.
   `changeHostingVariable` in `lib/hosting/hostingApiStore.ts`, `POST` and `DELETE /api/v1/hosting/apps/<app>/env`.
   SDK `setHostingVariable` / `removeHostingVariable` in TypeScript, Python, Go and Swift. No migration, no agent
   update. Deploying, promoting and rolling back stay in the desktop app and cockpit, where approvals apply.
+
+## Promote and redeploy from the terminal (December 8, upgrade round AD)
+
+- **Like `vercel promote` and `vercel redeploy`:** `vxl host promote <app> --to <environment> [--from <environment>]`
+  runs what is live in one environment in another, the same commit and the same built image when the server has it.
+  With no `--from`, the source is the nearest environment below the target that has a live release (dev, test, qa,
+  uat, stage, preprod, prod). `vxl host redeploy <app> --env <environment> [--ref <branch>]` runs the live branch (or
+  another) again, so changed variables apply.
+- **Governed, never a shortcut:** both hand exactly the fields the cockpit's Deploy and Promote buttons send to the
+  shared governed deploy, acting as the API key's owner (`deploy:request` scope). Approvals for exactly this commit,
+  change windows, freezes, change tickets, branch policies, checks and the production guard all apply. A key never
+  gets the emergency bypass or the guard's fix forward, and its owner can't approve their own key's deploy.
+  Rollbacks stay in the desktop app and cockpit, where a person sees what they undo.
+- **Waits like a person would:** when approvals are needed, approvers are asked in V19 → Deployments → Approvals in the
+  owner's name ("from the terminal (vxl host promote)"), the command says so once, and the same Idempotency-Key picks
+  the deploy up once they approve. Then it follows the release until it is live or fails.
+- **Plain refusals:** the branch moved on since the source went live, outside the change window, frozen, change ticket
+  needed, nothing live below, already live there: each is one sentence with what to do next.
+- Kernel `lib/hosting/hostingPromote.ts` (`planRelease`, `planRefusalSentence`, `gateRefusalSentence`), store
+  `startHostingRelease` in `lib/hosting/hostingPromoteStore.ts`, `POST /api/v1/hosting/apps/<app>/releases`. Shared
+  approval request `lib/releaseops/apiKeyDeployApproval.ts` (also used by `POST /api/v1/deployments`). SDK
+  `promoteHostingRelease` / `redeployHostingApp` in TypeScript, Python, Go and Swift. No migration, no new scope, no
+  agent update.
