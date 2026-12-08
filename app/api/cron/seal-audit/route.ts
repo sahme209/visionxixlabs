@@ -20,7 +20,7 @@ const PAGE = 500;
 /** Leave headroom under maxDuration; the next hourly run picks up any deferred workspaces. */
 const TIME_BUDGET_MS = 240_000;
 /** Workspaces sealed at once. Each workspace's chain is independent, so they never contend. */
-export const SEAL_CONCURRENCY = 4;
+const SEAL_CONCURRENCY = 4;
 
 function shuffled<T>(items: T[]): T[] {
   const out = [...items];

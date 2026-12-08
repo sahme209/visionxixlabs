@@ -7,7 +7,9 @@ vi.mock("@/lib/db", () => ({ prisma: { auditEvent: { groupBy: m.groups }, secure
 vi.mock("@/lib/audit/retentionServer", () => ({ auditRetention: { run: m.run } }));
 vi.mock("@/lib/audit/sealService", () => ({ sealOrganizationAudit: m.seal }));
 vi.mock("@/lib/security/workspaceDeletionServer", () => ({ runDueDeletions: m.deletions }));
-import { GET, SEAL_CONCURRENCY } from "../route";
+import { GET } from "../route";
+/** Mirrors SEAL_CONCURRENCY in the route (route files may only export route fields). */
+const SEAL_CONCURRENCY = 4;
 
 const call = (auth?: string) => GET(new NextRequest("http://localhost/api/cron/seal-audit", { headers: auth ? { authorization: auth } : {} }));
 beforeEach(() => { vi.clearAllMocks(); m.secret = "s3cret"; m.seal.mockResolvedValueOnce({ ok: true, sealed: { sequence: 3 } }).mockResolvedValueOnce({ ok: true, sealed: null }); });
