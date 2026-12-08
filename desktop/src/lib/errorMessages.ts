@@ -206,6 +206,15 @@ const MESSAGES: Record<string, string> = {
   scheduler_unreachable: "V19 couldn't reach the scheduler. Check the URL and that it accepts connections from the internet.",
   scheduler_timeout: "The scheduler didn't answer in time. If you started an action, check the scheduler before trying again.",
   kubernetes_ca_invalid: "Paste the cluster CA as a PEM certificate (-----BEGIN CERTIFICATE----- …).",
+  airflow_unavailable: "V19 couldn't reach your Airflow. Check that it is running and reachable from the internet, then try again.",
+  airflow_auth_failed: "Airflow refused V19's sign-in. Update the Airflow user or token in Batches → Connection.",
+  airflow_auth_response_invalid: "Airflow answered the sign-in in a way V19 doesn't recognise. Check the Airflow URL points at the Airflow API.",
+  airflow_api_failed: "Airflow answered with an error. Check Airflow's own logs, then try again.",
+  airflow_connection_invalid: "The saved Airflow connection is incomplete. Reconnect it in Batches → Connection.",
+  airflow_connection_changed: "The Airflow connection changed while V19 was reading it. Try again.",
+  airflow_not_connected: "Airflow isn't connected yet. Connect it in Batches → Connection.",
+  airflow_private_host_blocked: "That Airflow address is on a private network. V19 only connects to publicly reachable HTTPS endpoints.",
+  airflow_host_not_allowed: "That Airflow host isn't on this workspace's allowed list. An owner or admin can add it in network policy.",
 };
 
 /** Transport failures from fetch (Chromium, WebKit, Firefox) and the native HTTP client. */
