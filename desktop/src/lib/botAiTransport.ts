@@ -10,6 +10,9 @@ const messages:Record<string,string>={
  bot_ai_input_invalid:"Save the task and review the AI task scope before continuing.",
  bot_ai_rate_limited:"Too many AI task requests. Wait briefly, then check the existing AI task.",
  bot_ai_execution_disabled:"AI tasks are not enabled for this service yet.",
+ bot_ai_credits_needed:"This workspace has no AI credit left, so nothing was sent. Add credit in Usage & billing, then send again.",
+ bot_ai_credit_check_unavailable:"V19 could not read this workspace's AI credit, so nothing was sent. Try again in a moment.",
+ bot_ai_lane_unsupported:"Runbook sends need V19's hosted AI, which this installation does not use. Nothing was sent.",
 };
 /** Dedicated paired transport: no cookie fallback, complete-body deadline or stale-context success. */
 export async function botAiRequest<T>(context:Context,method:"GET"|"POST"|"DELETE",path:string,body:unknown,validate:(value:unknown)=>value is T,signal?:AbortSignal):Promise<SavedBotTaskResult<T>> {
