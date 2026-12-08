@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
-import { encryptScopedCredential } from "@/lib/security/credentialVault";
+import { encryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
 import { AirflowClient, validateAirflowBaseUrl, type AirflowCredential } from "@/lib/integrations/airflow/airflowClient";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -70,7 +70,7 @@ export async function PUT(request: NextRequest): Promise<Response> {
     const validation = await new AirflowClient(baseUrl, credential).validate();
     await currentAuthority(request, session, "PUT");
     const connectionId = existing?.id ?? randomUUID();
-    const encryptedCredential = encryptScopedCredential(JSON.stringify(credential), connectionCredentialContext({ organizationId, provider: "airflow", connectionId }));
+    const encryptedCredential = await encryptSecretValue(organizationId, JSON.stringify(credential), connectionCredentialContext({ organizationId, provider: "airflow", connectionId }));
     const metadata = { baseUrl, version: validation.version, dagCount: validation.dagCount, authMode: credential.authMode, apiVersion: "v2" };
     const validatedAt = new Date();
     const connection = await prisma.$transaction(async tx => {
