@@ -1,3 +1,4 @@
+import { V19HelperOrb } from "./V19HelperOrb";
 import { useEffect, useRef, useState } from "react";
 import { AgentFigure, type AgentFigureState } from "./AgentFigure";
 import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
@@ -73,9 +74,7 @@ export function V19Helper({ currentView, onOpenPage, onAskAgent, onOpenModels }:
   const figure: AgentFigureState = busy ? "thinking" : status && status.state !== "ready" ? "blocked" : "idle";
 
   return <>
-    {!open && <button ref={launcher} type="button" className="v19-helper-launcher" onClick={() => setOpen(true)} aria-label={`Ask ${HELPER_NAME} about ${page.label}`}>
-      <AgentFigure state="idle" size={20} /><span>Ask {HELPER_NAME}</span>
-    </button>}
+    {!open && <V19HelperOrb ref={launcher} name={HELPER_NAME} pageLabel={page.label} onOpen={() => setOpen(true)} />}
     {open && <aside className="v19-helper-panel" role="complementary" aria-label={`${HELPER_NAME} assistant`}
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <header className="v19-helper-head">
