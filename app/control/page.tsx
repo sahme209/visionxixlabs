@@ -29,6 +29,7 @@ import { readReviewWaits } from "@/lib/cockpit/reviewWaits";
 type Overview = {
   pendingActions: number;
   members: number;
+  managers: number;
   activeIntegrations: number;
   integrationsNeedingAttention: number;
   environments: number;
@@ -36,14 +37,15 @@ type Overview = {
 
 async function readOverview(organizationId: string): Promise<Overview | null> {
   try {
-    const [pendingActions, members, activeIntegrations, integrationsNeedingAttention, environments] = await Promise.all([
+    const [pendingActions, members, managers, activeIntegrations, integrationsNeedingAttention, environments] = await Promise.all([
       prisma.agentActionProposal.count({ where: { organizationId, status: "proposed" } }),
       prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null } } }),
+      prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null }, role: { in: ["owner", "admin"] } } }),
       prisma.tenantIntegrationConnection.count({ where: { organizationId, status: "active" } }),
       prisma.tenantIntegrationConnection.count({ where: { organizationId, status: "needs_attention" } }),
       prisma.environment.count({ where: { organizationId } }),
     ]);
-    return { pendingActions, members, activeIntegrations, integrationsNeedingAttention, environments };
+    return { pendingActions, members, managers, activeIntegrations, integrationsNeedingAttention, environments };
   } catch {
     return null;
   }
@@ -128,6 +130,8 @@ export default async function ControlOverviewPage() {
           firewallWarnings: attention?.firewallWarnings ?? 0,
           stabilityElevated: stability?.level === "elevated",
           frozen: attention?.frozen.length ?? 0,
+          // Only owners and admins can invite a second admin, so only they are asked to.
+          ...(overview && context.roles.some((role) => role === "owner" || role === "admin") ? { people: { members: overview.members, managers: overview.managers } } : {}),
         });
         const row = (id: OverviewNeedId, tone: string) => {
           switch (id) {
@@ -136,6 +140,7 @@ export default async function ControlOverviewPage() {
             case "policyChanges": return attention && <li key={id} data-tone={tone}><Link href="/control/governance#policy-as-code-heading">{attention.pendingPolicyChanges} policy change {attention.pendingPolicyChanges === 1 ? "request awaits" : "requests await"} a second approver</Link></li>;
             case "firewall": return attention && <li key={id} data-tone={tone}><Link href="/control/agent-gateway#agent-firewall-heading">{attention.firewallWarnings} agent firewall {attention.firewallWarnings === 1 ? "warning" : "warnings"} to review</Link></li>;
             case "stability": return stability && <li key={id} data-tone={tone} role="status"><span><b className="font-medium text-zinc-200">Stability warning.</b> {stability.message} Production deployments ask for a reason while this warning is active. <Link href="/control/insights#insights-stability">See Insights</Link></span></li>;
+            case "people": return overview && <li key={id} data-tone={tone}><Link href="/control/members#invite-heading">{overview.managers === 0 ? "Nobody can manage this workspace" : "Only one person can manage this workspace"}: invite a second admin so a lost laptop or a holiday doesn't lock everyone out</Link></li>;
             case "frozen": return attention?.frozen.map((f) => <li key={`frozen-${f.name}`} data-tone={tone}><span><a href="#deployment-freeze-heading">{f.name} is frozen</a>: {f.reason}, until {new Date(f.until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. Deployments there are refused.</span></li>);
           }
         };
