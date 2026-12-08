@@ -6,6 +6,7 @@ import {realpathSync,statSync} from 'node:fs';
 const io=vi.hoisted(()=>({client:null as any,auth:vi.fn(),audit:vi.fn()}));
 vi.mock('@/lib/db',()=>({get prisma(){return io.client}}));
 vi.mock('@/lib/desktop/resolveRequestDesktopSession',()=>({resolveRequestDesktopSession:io.auth}));
+vi.mock('@/lib/security/customerKeyServer',()=>({decryptSecretValue:async()=>JSON.stringify({accessToken:'expired-synthetic',refreshToken:'synthetic-refresh',expiresAt:1}),encryptSecretValue:async()=>'synthetic-rotated-cipher'}));
 vi.mock('@/lib/security/credentialVault',()=>({decryptScopedCredential:()=>JSON.stringify({accessToken:'expired-synthetic',refreshToken:'synthetic-refresh',expiresAt:1}),encryptScopedCredential:()=> 'synthetic-rotated-cipher'}));
 vi.mock('@/lib/audit/secureAudit',()=>({record:io.audit}));
 import {POST} from '../route';
