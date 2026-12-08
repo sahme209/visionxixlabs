@@ -996,6 +996,28 @@ writes it as a comment (`# KEY=`) for you to fill in locally. Scope `hosting:rea
 
 SDKs: `listHostingEnv(app)` (TypeScript, Swift), `list_hosting_env` (Python), `ListHostingEnv` (Go).
 
+#### Add, change or remove one variable: `vxl host env add` / `rm`
+
+```bash
+vxl host env add web FEATURE_X on --env production   # one environment (slug, name or id)
+vxl host env add web LOG_LEVEL --all < level.txt     # every environment; the value comes from stdin, out of shell history
+vxl host env rm web FEATURE_X --env production
+```
+
+| Method / path | Body / query | Response |
+|---|---|---|
+| `POST /api/v1/hosting/apps/{app}/env` | `{ key, value, environment: "<slug\|id\|name>" \| "*", plain? }` | `{ ok, data: { app, key, environment: null \| { id, name, slug }, change, message } }` |
+| `DELETE /api/v1/hosting/apps/{app}/env` | `?key=KEY&environment=<slug\|id\|name>\|*` | same |
+
+`change` is `added`, `updated`, `unchanged` or `removed`; `message` says it in one sentence. Scope `hosting:variables`,
+and only a key owned by a current workspace owner or admin can use it (`hosting_admin_only` otherwise), the same people
+who can change App variables in the cockpit. App variables are plain text, so a credential-looking name or value is
+refused with `looks_like_secret` unless `plain: true` (`--plain`); put credentials in V19 Secrets. A change applies from
+the next deploy; nothing running restarts. The value is never echoed back or written to the audit log, only the name and
+where it was set. If someone saves the app's variables at the same moment the answer is `changed_meanwhile` (409); run
+it again. SDKs: `setHostingVariable` / `removeHostingVariable` (TypeScript, Swift), `set_hosting_variable` /
+`remove_hosting_variable` (Python), `SetHostingVariable` / `RemoveHostingVariable` (Go).
+
 ## Webhook signature verification
 
 When you register a webhook endpoint, the platform returns a `secret`

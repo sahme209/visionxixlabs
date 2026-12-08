@@ -102,6 +102,9 @@ export type ApiKeyScope =
   | "flags:*"
   // V19 Hosting from the terminal: apps, releases, release health, what changed and logs (read-only; never variable values)
   | "hosting:read"
+  // V19 Hosting from the terminal: add, change or remove one app variable (vxl host env add, rm). Keys of owners and
+  // admins only; never a V19 secret; applies from the next deploy; audited without the value.
+  | "hosting:variables"
   // Usage export for FinOps tools: AI usage records and monthly totals (read-only; no prompts or identities)
   | "usage:read"
   // Catch-all (Enterprise only — admin route must verify before granting)
@@ -130,6 +133,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "secrets:read",
   "usage:read",
   "hosting:read",
+  "hosting:variables",
   "flags:read", "flags:flip", "flags:*",
   "*",
 ]);

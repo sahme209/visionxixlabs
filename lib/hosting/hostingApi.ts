@@ -3,8 +3,9 @@
  * `inspect` and `logs` call. Pure; safe in the browser. IO: hostingApiStore.ts.
  *
  * Rules:
- * - Read-only: nothing here changes an app, a release or a server. Rollbacks stay in the desktop app and cockpit,
- *   where approvals and change tickets apply.
+ * - Read-only, except one app variable at a time (`vxl host env add|rm`, its own `hosting:variables` scope, keys of
+ *   owners and admins only; rules in hostingVariableEdit.ts). Nothing here deploys, rolls back or changes a server.
+ *   Rollbacks stay in the desktop app and cockpit, where approvals and change tickets apply.
  * - Never a secret's value, an email address or a server address beyond the app's own public URL. Plain variable
  *   values appear only on the env read (`vxl host env`), which is what they are for; secrets appear there by name.
  * - Following logs goes by the line's own number, not its time, so a minute that arrives late is never skipped.

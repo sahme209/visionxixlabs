@@ -690,6 +690,17 @@ class VisionXIXLabs:
         plain values and where they come from, V19 secrets by name only (value None). Scope: hosting:read."""
         return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/env")
 
+    def set_hosting_variable(self, app: str, key: str, value: str, environment: str, plain: bool = False) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id)
+        or "*" for every environment. A credential-looking name or value is refused unless plain=True (credentials
+        belong in V19 Secrets). Applies from the next deploy. Scope: hosting:variables, key of an owner or admin."""
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/env", {"key": key, "value": value, "environment": environment, "plain": bool(plain)})
+
+    def remove_hosting_variable(self, app: str, key: str, environment: str) -> Dict[str, Any]:
+        """DELETE /api/v1/hosting/apps/{app}/env — remove one app variable from one environment or "*".
+        Scope: hosting:variables, key of an owner or admin."""
+        return self._execute("DELETE", f"/api/v1/hosting/apps/{quote(app, safe='')}/env?{urlencode({'key': key, 'environment': environment})}", None)
+
     # ------------------------------- internals
 
     def list_flags(self) -> Dict[str, Any]:
