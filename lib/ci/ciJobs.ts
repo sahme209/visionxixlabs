@@ -232,14 +232,20 @@ export async function sweepCiJobs(now = new Date()): Promise<{ timedOut: number;
   const stale = await prisma.ciJob.findMany({ where: { status: "running", leaseExpiresAt: { lt: now } }, take: 50 });
   const old = await prisma.ciJob.findMany({ where: { status: "queued", createdAt: { lt: new Date(now.getTime() - CI_QUEUE_EXPIRY_MS) } }, take: 50 });
   let timedOut = 0, expired = 0;
+  // Each job is closed on its own: one that fails to close is picked up again next tick and never
+  // holds up the rest.
   for (const job of stale) {
-    const durationMs = now.getTime() - job.createdAt.getTime();
-    const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "running" }, data: { status: "timed_out", reason: "runner_stopped_reporting", finishedAt: now, durationMs, leaseExpiresAt: null } });
-    if (done.count === 1) { timedOut++; await afterFinal(job, "timed_out", durationMs, "the runner stopped reporting"); }
+    try {
+      const durationMs = now.getTime() - job.createdAt.getTime();
+      const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "running" }, data: { status: "timed_out", reason: "runner_stopped_reporting", finishedAt: now, durationMs, leaseExpiresAt: null } });
+      if (done.count === 1) { timedOut++; await afterFinal(job, "timed_out", durationMs, "the runner stopped reporting"); }
+    } catch { /* next tick */ }
   }
   for (const job of old) {
-    const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "cancelled", reason: "no_runner_available", finishedAt: now } });
-    if (done.count === 1) { expired++; await afterFinal(job, "cancelled", null, "no V19 runner picked it up within 6 hours"); }
+    try {
+      const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "cancelled", reason: "no_runner_available", finishedAt: now } });
+      if (done.count === 1) { expired++; await afterFinal(job, "cancelled", null, "no V19 runner picked it up within 6 hours"); }
+    } catch { /* next tick */ }
   }
   return { timedOut, expired };
 }
