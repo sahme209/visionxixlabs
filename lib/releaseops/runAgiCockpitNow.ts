@@ -51,7 +51,7 @@ export async function runAgiCockpitNowForOrganization(orgId: string, actorUserId
       return response.body.ok ? { ok: true } : { ok: false, reason: response.body.error };
     },
   };
-  const scopedRepo: AutonomousTickRepo = { ...(prisma as unknown as AutonomousTickRepo), organization: { async findMany() { return [{ id: orgId }]; } } };
+  const scopedRepo: AutonomousTickRepo = { ...(prisma as unknown as AutonomousTickRepo), orgMembership: { async findMany() { return [{ organizationId: orgId }]; } } };
   const report = await runAutonomousTick(scopedRepo, runners, { config: { advisorMaxAgeHours: 0.0001, triageMaxAgeHours: 0.0001, remediationMaxAgeHours: 0.0001, policyProposalMaxAgeHours: 0.0001, proactiveSuggestionMaxAgeHours: 0.0001 } });
   if (!report.ok) return NextResponse.json(report, { status: 503 });
   const orgReport: OrgTickReport | undefined = report.perOrg[0];

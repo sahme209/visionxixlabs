@@ -36,8 +36,11 @@ function makeRepo(): Stub {
     _triageByIncident: new Map(),
     _remediationByIncident: new Map(),
     _policyByOrg: new Map(),
-    organization: {
-      async findMany() { return stub._orgs; },
+    orgMembership: {
+      async findMany({ take }) {
+        const ids = stub._orgs.map((o) => ({ organizationId: o.id }));
+        return take ? ids.slice(0, take) : ids;
+      },
     },
     release: {
       async findMany({ where, take }) {
@@ -98,6 +101,21 @@ describe("runAutonomousTick — empty", () => {
     if (!r.ok) throw new Error("expected ok");
     expect(r.orgCount).toBe(0);
     expect(r.totalRuns).toBe(0);
+  });
+});
+
+describe("runAutonomousTick — workspace listing", () => {
+  it("lists workspaces from memberships; there is no Organization model", async () => {
+    const stub = makeRepo();
+    expect((stub as unknown as { organization?: unknown }).organization).toBeUndefined();
+    let args: unknown = null;
+    stub.orgMembership.findMany = async (a) => { args = a; return [{ organizationId: "o1" }, { organizationId: "" }]; };
+    const { runners, calls } = makeRunners();
+    const r = await runAutonomousTick(stub, runners, { now: NOW });
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.orgCount).toBe(1);
+    expect(calls.policy).toEqual([{ org: "o1" }]);
+    expect(args).toMatchObject({ distinct: ["organizationId"], take: 100 });
   });
 });
 

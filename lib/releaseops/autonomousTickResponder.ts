@@ -43,8 +43,15 @@ export interface RecentRow {
 }
 
 export interface AutonomousTickRepo {
-  organization: {
-    findMany(args: { select: { id: boolean }; take?: number }): Promise<OrgRow[]>;
+  /** There is no Organization table: a workspace exists through its
+   *  memberships, so the tick lists distinct workspace ids from there. */
+  orgMembership: {
+    findMany(args: {
+      select: { organizationId: true };
+      distinct: ["organizationId"];
+      orderBy: { organizationId: "asc" };
+      take?: number;
+    }): Promise<Array<{ organizationId: string }>>;
   };
   release: {
     findMany(args: {
@@ -196,7 +203,16 @@ export async function runAutonomousTick(
   const config: TickConfig = { ...DEFAULT_CONFIG, ...(opts.config ?? {}) };
 
   try {
-    const orgs = await safe(() => repo.organization.findMany({ select: { id: true }, take: config.maxOrgsPerTick }), []);
+    const memberships = await safe(() => repo.orgMembership.findMany({
+      select: { organizationId: true },
+      distinct: ["organizationId"],
+      orderBy: { organizationId: "asc" },
+      take: config.maxOrgsPerTick,
+    }), []);
+    const orgs: OrgRow[] = memberships
+      .map((m) => m.organizationId)
+      .filter((id): id is string => typeof id === "string" && id.length > 0)
+      .map((id) => ({ id }));
 
     const perOrg: OrgTickReport[] = [];
     let totalRuns = 0;
