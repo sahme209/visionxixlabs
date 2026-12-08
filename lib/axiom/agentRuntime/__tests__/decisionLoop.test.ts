@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../governedAiCall", () => ({ resolveGovernedAiCall: mocks.resolveGovernedAiCall }));
 vi.mock("../agentIdentityPolicy", () => ({ readWorkspaceAgentIdentity: mocks.readWorkspaceAgentIdentity }));
 
-import { resolveAgentEffortProfile, runDecisionLoop } from "../decisionLoop";
+import { LAST_STEP_INSTRUCTION, resolveAgentEffortProfile, runDecisionLoop } from "../decisionLoop";
 import { AccountedDecisionMalformed } from "@/lib/ai/accountedDecisionMalformed";
 
 function governed(extractImpl: (text: string, schemaHint: string, correlationId: string) => Promise<unknown>) {
@@ -962,6 +962,17 @@ describe("runDecisionLoop Build mode", () => {
     const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Deploy" }], operationMode: "deepops", executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
     expect(result.kind).toBe("final");
     expect(result.kind === "final" && result.message).toContain("Switch this chat to Build mode");
+  });
+
+  it("tells the model on the last allowed step to answer from what it found instead of calling another tool", async () => {
+    const prompts: string[] = [];
+    mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: ["list_environments"] });
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return prompts.length === 1 ? { action: "call_tool", toolName: "list_environments", args: {}, message: "Checking environments." } : { action: "respond", message: "Development has no deploy target yet." }; }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Why did my deploy fail?" }], operationMode: "inspect", executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(result).toMatchObject({ kind: "final" });
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).not.toContain(LAST_STEP_INSTRUCTION.trim());
+    expect(prompts[1]).toContain(LAST_STEP_INSTRUCTION.trim());
   });
 
   it("plans before building: Plan mode reads, never writes, and asks for sign-off", async () => {
