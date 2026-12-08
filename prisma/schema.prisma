@@ -7967,6 +7967,8 @@ model SecretVersion {
 
   @@unique([organizationId, name, environmentId, version], map: "SecretVersion_scope_version_key")
   @@index([organizationId, name], map: "SecretVersion_org_name_idx")
+  // The 5-minute secrets run drops values retired past the rollback window, across workspaces.
+  @@index([retiredAt], map: "SecretVersion_retired_idx")
 }
 
 /// V19 Secrets: a request to change a secret (new value, roll back to an earlier version, or delete). It passes
@@ -7998,6 +8000,8 @@ model SecretChangeRequest {
   completedAt       DateTime?
 
   @@index([organizationId, status], map: "SecretChangeRequest_org_status_idx")
+  // The 5-minute secrets run reads open requests across workspaces.
+  @@index([status, updatedAt], map: "SecretChangeRequest_status_updated_idx")
   @@index([organizationId, name], map: "SecretChangeRequest_org_name_idx")
 }
 
