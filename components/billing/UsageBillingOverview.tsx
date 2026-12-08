@@ -1,4 +1,6 @@
 import Link from "next/link";
+import type { MonthReceipt, ReceiptLine } from "@/lib/billing/monthReceipt";
+import { moneyText } from "@/lib/billing/requestReceipt";
 import type { ReactNode } from "react";
 import { balanceParts, statementMoney, type MonthStatement } from "@/lib/billing/monthStatement";
 
@@ -77,3 +79,28 @@ export function MeterCard({ id, title, value, unit, pct, meterLabel, aside, chil
     </section>
   );
 }
+
+function ReceiptRow({ line }: { line: ReceiptLine }) {
+  return (
+    <li>
+      {line.href.startsWith("?") ? <Link href={line.href} scroll={false}><p className="ub-line-label">{line.label}</p><p className="ub-note">{line.detail}</p></Link> : <a href={line.href}><p className="ub-line-label">{line.label}</p><p className="ub-note">{line.detail}</p></a>}
+      <span className="ub-line-amount">{line.amount}</span>
+    </li>
+  );
+}
+
+/** Every dollar charged this month, one line each, linked to where it came from. */
+export function ReceiptCard({ receipt, month }: { receipt: MonthReceipt; month: string }) {
+  return (
+    <section className="ub-card ub-statement ub-receipt" aria-labelledby="receipt-heading">
+      <header><h2 id="receipt-heading" className="ub-title">{month} receipt</h2><span className="ub-note">Every charge this month, with where it came from</span></header>
+      <h3 className="ub-receipt-group">Paid by card</h3>
+      {!receipt.cardRead ? <p className="ub-note ub-receipt-empty">Payments couldn&apos;t be read.</p> : receipt.card.length === 0 ? <p className="ub-note ub-receipt-empty">Nothing paid by card this month.</p> : <ul className="ub-lines">{receipt.card.map((line) => <ReceiptRow key={line.key} line={line} />)}</ul>}
+      <h3 className="ub-receipt-group">Taken from your balance</h3>
+      <ul className="ub-lines">{receipt.balance.map((line) => <ReceiptRow key={line.key} line={line} />)}</ul>
+      <p className="ub-total ub-total-card"><span>Paid by card{receipt.invoicedCents > 0 ? ` · ${moneyText(receipt.invoicedCents)} more on invoice` : ""}</span><b>{receipt.cardCents === null ? "Unavailable" : moneyText(receipt.cardCents)}</b></p>
+      <p className="ub-total ub-total-quiet"><span>Taken from your balance</span><b>{receipt.balanceCents === null ? "Unavailable" : moneyText(receipt.balanceCents)}</b></p>
+    </section>
+  );
+}
+
