@@ -66,8 +66,8 @@ export function Footer({showCta = true}: {showCta?: boolean} = {}) {
         <section className="site-footer-cta mx-auto max-w-[1280px] px-5 pb-16 pt-8 sm:px-8 lg:px-10" aria-labelledby="footer-cta-heading">
           <div className="site-footer-cta-panel flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div>
-              <h2 id="footer-cta-heading" className="text-2xl font-medium tracking-tight text-zinc-100">Engineering intent, under control.</h2>
-              <p className="mt-3 max-w-[46ch] text-sm leading-relaxed text-zinc-400">Free to start, with unlimited users. Review, approve and record your first production change today.</p>
+              <h2 id="footer-cta-heading" className="text-2xl font-medium tracking-tight text-zinc-100">Ship every change from one place.</h2>
+              <p className="mt-3 max-w-[46ch] text-sm leading-relaxed text-zinc-400">Free to start, with unlimited users. Run your first approved, recorded production change today.</p>
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <Link href="/download" prefetch={false} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Download V19</Link>

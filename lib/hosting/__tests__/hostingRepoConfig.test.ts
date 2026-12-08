@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { applyRepoConfig, fromFileLabel, parseRepoConfig } from "../hostingRepoConfig";
+import { autoBuildContext, detectBuild, labelled, type AutoBuildSettings } from "../zeroConfig";
+import { createTar, readTar } from "../tarStrip";
+import { explainFailure } from "../hostingFailure";
+
+const base: AutoBuildSettings = { rootDirectory: "", installCommand: null, buildCommand: null, startCommand: null, port: 3000 };
+const next = JSON.stringify({ dependencies: { next: "15.1.0" }, scripts: { build: "next build", start: "next start" } });
+function detect(files: Record<string, string>, settings: Partial<AutoBuildSettings> = {}) {
+  return detectBuild(Object.keys(files), new Map(Object.entries(files)), { ...base, ...settings });
+}
+
+describe("parseRepoConfig", () => {
+  it("reads the three commands, null and $schema", () => {
+    expect(parseRepoConfig('{"$schema":"https://visionxixlabs.com/v19.schema.json","buildCommand":"  npm run build:prod ","startCommand":null}'))
+      .toEqual({ ok: true, config: { buildCommand: "npm run build:prod", startCommand: null } });
+    expect(parseRepoConfig("{}")).toEqual({ ok: true, config: {} });
+  });
+  it("refuses bad JSON, non-objects and bad commands in one sentence", () => {
+    const bad = parseRepoConfig("{ buildCommand: x }");
+    expect(bad.ok).toBe(false);
+    expect(!bad.ok && bad.problem).toMatch(/^is not valid JSON/);
+    expect(parseRepoConfig("[]")).toEqual({ ok: false, problem: expect.stringMatching(/^must be one JSON object/) });
+    expect(parseRepoConfig('{"buildCommand":""}')).toEqual({ ok: false, problem: expect.stringMatching(/^buildCommand must be a command/) });
+    expect(parseRepoConfig('{"installCommand":"npm ci\\nrm -rf /"}').ok).toBe(false);
+    expect(parseRepoConfig(JSON.stringify({ startCommand: "x".repeat(501) })).ok).toBe(false);
+    expect(parseRepoConfig(JSON.stringify({ buildCommand: 3 })).ok).toBe(false);
+    expect(parseRepoConfig(" ".repeat(17 * 1024) + "{}")).toEqual({ ok: false, problem: "is larger than 16 KB." });
+  });
+  it("names settings that live elsewhere, and unknown ones, instead of ignoring them", () => {
+    expect(parseRepoConfig('{"redirects":[]}')).toEqual({ ok: false, problem: 'can\'t set "redirects". Set redirects in the app\'s Settings → Redirects and headers.' });
+    expect(parseRepoConfig('{"env":{"A":"1"}}')).toEqual({ ok: false, problem: expect.stringContaining("V19 Secrets") });
+    expect(parseRepoConfig('{"buildComand":"npm run build"}')).toEqual({ ok: false, problem: 'has a setting V19 doesn\'t know: "buildComand". It can set installCommand, buildCommand and startCommand.' });
+  });
+});
+
+describe("applyRepoConfig", () => {
+  it("lets the file win per command and leaves the rest to Settings", () => {
+    const s = { installCommand: "npm i", buildCommand: "npm run b", startCommand: "node x" };
+    expect(applyRepoConfig(s, { buildCommand: "pnpm build", startCommand: null })).toEqual({ settings: { installCommand: "npm i", buildCommand: "pnpm build", startCommand: null }, fromFile: ["buildCommand", "startCommand"] });
+    expect(applyRepoConfig(s, {})).toEqual({ settings: s, fromFile: [] });
+    expect(fromFileLabel(["buildCommand"])).toBe("build command from v19.json");
+    expect(fromFileLabel(["installCommand", "buildCommand", "startCommand"])).toBe("install, build and start commands from v19.json");
+    expect(fromFileLabel([])).toBeNull();
+  });
+});
+
+describe("v19.json in an Automatic build", () => {
+  it("builds with the file's commands over Settings and says so in the build log", () => {
+    const d = detect({ "package.json": next, "package-lock.json": "", "v19.json": '{"buildCommand":"npm run build:prod"}' }, { buildCommand: "npm run build:settings" });
+    expect(d.dockerfile).toContain("npm run build:prod");
+    expect(d.dockerfile).not.toContain("build:settings");
+    expect(d.summary).toBe("Next.js 15 · npm · Node 22 · build command from v19.json");
+    expect(d.fromFile).toEqual(["buildCommand"]);
+    expect(labelled(d)).toContain('LABEL v19.detected="Next.js 15 · npm · Node 22 · build command from v19.json"');
+  });
+  it("null in the file brings back the detected command even when Settings names one", () => {
+    const d = detect({ "package.json": next, "v19.json": '{"startCommand":null}' }, { startCommand: "node custom.js" });
+    expect(d.start).toBe("npm run start");
+  });
+  it("reads the file in the app's root directory only", () => {
+    const files = { "apps/web/package.json": next, "v19.json": '{"buildCommand":"top"}', "apps/web/v19.json": '{"buildCommand":"inner"}' };
+    const d = detect(files, { rootDirectory: "apps/web" });
+    expect(d.build).toBe("inner");
+    const none = detect({ "apps/web/package.json": next, "v19.json": '{"buildCommand":"top"}' }, { rootDirectory: "apps/web" });
+    expect(none.build).toBe("npm run build");
+    expect(none.fromFile).toBeUndefined();
+  });
+  it("commands in the file move the build off the folder's Dockerfile, like Settings", () => {
+    const d = detect({ Dockerfile: "FROM busybox\n", "package.json": JSON.stringify({ scripts: { start: "node ." } }), "v19.json": '{"startCommand":"node server.mjs"}' });
+    expect(d.repoDockerfile).toBeUndefined();
+    expect(d.start).toBe("node server.mjs");
+    const kept = detect({ Dockerfile: "FROM busybox\n", "v19.json": '{"$schema":"x"}' });
+    expect(kept.repoDockerfile).toBe("Dockerfile");
+  });
+  it("fails the build at once with the file's problem, never building with the wrong commands", () => {
+    const d = detect({ "package.json": next, "v19.json": '{"redirects":[]}' });
+    expect(d.framework).toBe("unknown");
+    expect(d.summary).toBe("v19.json not valid");
+    expect(d.dockerfile).toContain("v19.json: can't set 'redirects'. Set redirects in the app's Settings");
+    const injected = detect({ "package.json": next, "v19.json": '{ "a": $(touch /x) `id` }' });
+    expect(injected.dockerfile).not.toMatch(/\$\(|`/);
+    expect(d.dockerfile).toContain("exit 1");
+  });
+  it("is read from the real source archive", () => {
+    const tar = createTar([{ name: "package.json", content: next }, { name: "v19.json", content: '{"installCommand":"npm ci --omit=optional"}' }]);
+    const { tar: out, detected } = autoBuildContext(tar, base);
+    expect(detected.fromFile).toEqual(["installCommand"]);
+    expect(readTar(out, (n) => n === ".v19/Dockerfile").files.get(".v19/Dockerfile")).toContain("npm ci --omit=optional");
+  });
+  it("explains the failed build in plain words", () => {
+    const e = explainFailure({ port: 3000, healthPath: "/", buildMode: "auto", reason: "build failed (a step exited with code 1): v19.json: has a setting V19 doesn't know: \"buildComand\". It can set installCommand, buildCommand and startCommand.", lines: ["Step 3/3 : RUN [\"sh\", \"-c\", \"echo ...\"]", "v19.json: has a setting V19 doesn't know: \"buildComand\". It can set installCommand, buildCommand and startCommand."] })!;
+    expect(e.cause).toBe("repo_config_invalid");
+    expect(e.title).toBe("v19.json in the repository isn't valid");
+    expect(e.detail).toContain('v19.json has a setting V19 doesn\'t know: "buildComand"');
+  });
+});

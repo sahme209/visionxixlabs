@@ -13,7 +13,7 @@ export type FailureStage = "build" | "download" | "start" | "health";
 
 export type FailureCause =
   | "missing_script" | "module_not_found" | "lockfile_out_of_sync" | "out_of_memory" | "compile_error" | "dockerfile_not_found"
-  | "file_not_in_repo" | "registry_unreachable" | "build_failed"
+  | "file_not_in_repo" | "registry_unreachable" | "build_failed" | "repo_config_invalid"
   | "image_not_found" | "image_access_denied" | "image_gone"
   | "missing_variable" | "start_command_wrong" | "app_crashed"
   | "listens_on_other_port" | "listens_on_localhost" | "no_answer" | "health_path_missing" | "health_path_error"
@@ -115,6 +115,8 @@ export function explainFailure(input: FailureInput): FailureExplanation | null {
   }
 
   if (stage === "build") {
+    const config = find(/v19\.json: (.+)$/);
+    if (config) return out("repo_config_invalid", "v19.json in the repository isn't valid", `The build stopped before it started: v19.json ${config.m[1]} Fix the file, commit it and deploy again; or remove it to use the app's Settings.`, config.line, null);
     const script = find(/Missing script:?\s*"?([\w:.-]+)"?|missing script:?\s*([\w:.-]+)/i);
     if (script) {
       const name = script.m[1] ?? script.m[2];

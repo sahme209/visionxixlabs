@@ -253,3 +253,11 @@ function rollUp(all: StatusComponent[]): StatusVerdict {
   if (components.every((c) => c.verdict === "operational")) return "operational";
   return "unknown";
 }
+
+/**
+ * The browser tab title for /status: the same headline the page shows, first, so a tab in the
+ * background says what is happening ("Major outage · V19 status") without being opened.
+ */
+export function statusTabTitle(report: Pick<PublicStatusReport, "overall" | "components">): string {
+  return `${statusHeadline(report).title} · V19 status`;
+}
