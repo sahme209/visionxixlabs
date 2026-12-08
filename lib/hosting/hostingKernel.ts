@@ -81,6 +81,12 @@ export function cleanFacts(raw: unknown): ServerFacts {
 }
 
 /** Remove secret-looking values and keep the last lines, so logs never carry credentials into V19. */
+/** One runtime log line with secret-looking values removed: the log-tail rules plus JSON-style "password": "…" pairs. */
+export function redactRuntimeLine(text: string): string {
+  const json = String(text).replace(/("[^"\n]{0,80}(secret|token|password|passwd|api[_-]?key|private[_-]?key|credential|authorization|cookie)[^"\n]{0,80}")\s*:\s*"(?:[^"\\\n]|\\.)*"/gi, '$1:"[removed]"');
+  return redactLogTail(json.replace(/\n/g, " ")).slice(0, 500);
+}
+
 export function redactLogTail(text: string): string {
   const lines = String(text).replace(/\r/g, "").split("\n").slice(-200).map((line) => line
     .replace(/\b(authorization)\b[\s:=]+((bearer|basic|token)\s+)?\S+/gi, "$1 [removed]")

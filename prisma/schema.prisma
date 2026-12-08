@@ -4144,6 +4144,27 @@ model HostingRequestSample {
 }
 
 /// One slot's traffic on one UTC day, kept 400 days so the Usage tab can go past the 7 days of per-minute samples.
+/// What an app's live version printed (V19 Hosting runtime logs): up to 60 lines a minute per slot, errors first,
+/// with Docker's timestamp and a level read from the text. Secret-looking values are removed before storing. Kept 3 days.
+model HostingRuntimeLog {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  serverId       String
+  slot           String
+  /// The release that printed it (null for the marker line that counts lines left out).
+  rolloutId      String?
+  at             DateTime
+  /// error | warn | info | dropped
+  level          String
+  text           String
+  /// Which copy of the app printed it (1-based).
+  copy           Int      @default(1)
+
+  @@index([organizationId, slot, at])
+  @@index([serverId, at])
+  @@index([at])
+}
+
 model HostingUsageDay {
   id             String   @id @default(cuid())
   organizationId String

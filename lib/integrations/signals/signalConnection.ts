@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
 import { SIGNAL_DESCRIPTORS, type SignalProvider, type SignalSettings } from "./signalProviders";
 
@@ -18,7 +18,7 @@ export async function loadSignalConnection(organizationId: string, provider: Sig
   if (!stored) throw new Error(`${provider}_connection_invalid`);
   const current = await prisma.tenantIntegrationConnection.findUnique({ where });
   if (!current || current.id !== row.id || current.status !== "active" || current.revokedAt || current.updatedAt.getTime() !== row.updatedAt.getTime() || current.encryptedCredential !== row.encryptedCredential) throw new Error(`${provider}_connection_changed`);
-  const secret = JSON.parse(decryptScopedCredential(row.encryptedCredential, connectionCredentialContext({ organizationId, provider, connectionId: row.id }))) as Record<string, unknown>;
+  const secret = JSON.parse(await decryptSecretValue(organizationId, row.encryptedCredential, connectionCredentialContext({ organizationId, provider, connectionId: row.id }))) as Record<string, unknown>;
   const settingsInput = Object.fromEntries(Object.entries(stored).filter(([k, v]) => k !== "inventoryCount" && typeof v === "string"));
   if (settingsInput.region === "de") settingsInput.region = "eu";
   const parsed = await SIGNAL_DESCRIPTORS[provider].parse({ ...settingsInput, ...secret });
