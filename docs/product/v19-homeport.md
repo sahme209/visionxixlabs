@@ -441,3 +441,27 @@ Production DNS still changes only with Samir's explicit yes.
   Switch the intake off with `V19_HOSTING_SPEED=off`.
 - Migration `20261208050000_hosting_speed_insights` (table `HostingVitalSample`) must be applied to production with the
   deploy. Without it the intake drops measurements and the Speed tab cannot load.
+
+## Wait for checks before Git auto-deploy (December 8, upgrade round Q)
+
+- Each environment with Git auto-deploy has a "Wait for checks to pass" switch on the app's Settings → Git and deploy
+  hooks card (owners and admins; off by default). With it on, a push is not deployed at once: its commit waits until
+  every GitHub check run and commit status on it has passed, then deploys through every rule of the environment, as
+  the member who turned auto-deploy on, exactly like an ordinary auto-deploy.
+- A failed check (failure, cancelled, timed out, error) means the commit is not deployed; the card and the audit trail
+  name the check ("Not deployed: Tests failed on abc1234"). Neutral and skipped count as passed. V19's own statuses
+  (`v19/*` and `V19 Hosting / …`) never count, so V19 never waits on itself.
+- A newer push replaces a waiting commit. When the checks pass V19 reads the branch again; if it moved on, the newer
+  commit waits for its own checks instead of the older one being deployed.
+- A commit with no checks at all deploys after 3 minutes and says so ("GitHub reported no checks"), never "passed".
+  Checks still running after 2 hours, or 2 hours of GitHub not answering, give up without deploying.
+- The card shows one line for the newest push: waiting with a count ("Waiting for checks on abc1234: 3 of 5 done"),
+  deploy started, not deployed and why, or refused by the environment's rules.
+- GitHub's check suite, check run and status webhooks trigger the look at once; `/api/cron/hosting-checks` runs every
+  5 minutes as a fallback. A commit is claimed before it is deployed and the deploy is keyed by commit, so a webhook
+  and the sweep together deploy it once. Turning the switch off drops a waiting commit (push again or deploy by hand).
+- Audit `hosting.auto_deploy_waiting`, `hosting.auto_deploy_held`, `hosting.auto_deploy_wait_checks_on|off`, plus the
+  existing `hosting.auto_deploy_started|refused`. Kernel `lib/hosting/hostingCheckGate.ts`, store
+  `lib/hosting/hostingCheckGateStore.ts`. Switch off with `V19_HOSTING_WAIT_CHECKS=off`.
+- Migration `20261208060000_hosting_wait_for_checks` (new `HostingTarget` columns) must be applied to production with
+  the deploy. Without it hosting environment reads fail.

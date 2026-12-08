@@ -23,7 +23,7 @@ export interface OpsEnv {
   targetId: string; environmentId: string; environmentName: string; tier: string; slot: string;
   scale: { instances: number; cpuLimit: number | null; memoryLimitMb: number | null };
   gradualRollout?: { steps: number[]; stepMinutes: number | null; autoRollback: boolean; describe: string };
-  autoDeploy: { branch: string; actsAs: string | null } | null; deployHook: { branch: string | null; actsAs: string | null } | null; runJobs: boolean;
+  autoDeploy: { branch: string; actsAs: string | null; waitChecks: boolean; checks: { state: string; note: string; at: string | null; waitingSha: string | null } | null } | null; deployHook: { branch: string | null; actsAs: string | null } | null; runJobs: boolean;
   traffic: { summary: Summary; points: TrafficPoint[]; topPaths: TopPath[]; lastSampleAt: string | null };
 }
 export interface Ops {
@@ -388,6 +388,31 @@ export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; b
   );
 }
 
+// ---------- Wait for checks (Git auto-deploy) ----------
+const GATE_TONE: Record<string, Tone> = { waiting: "busy", deployed: "ok", held: "bad", gave_up: "bad", refused: "warn" };
+function CheckGate({ env, canEdit, act, busy }: { env: OpsEnv; canEdit: boolean; act: OpsAction; busy: boolean }) {
+  const a = env.autoDeploy;
+  if (!a) return null;
+  const c = a.checks;
+  return (
+    <div className="hosting-check-gate mt-2">
+      <label className="flex items-center gap-2 text-sm text-zinc-200">
+        <input type="checkbox" checked={a.waitChecks} disabled={!canEdit || busy}
+          onChange={(e) => void act({ action: "auto_deploy_wait_checks", targetId: env.targetId, on: e.currentTarget.checked }, e.currentTarget.checked ? `Pushes to ${a.branch} now wait for their checks before deploying to ${env.environmentName}.` : `Pushes to ${a.branch} deploy to ${env.environmentName} right away again.`)} />
+        Wait for checks to pass
+      </label>
+      <p className="mt-1 text-xs text-zinc-400">{a.waitChecks ? "A push deploys only once every GitHub check on its commit passes. A failed check means no deploy; a newer push replaces a waiting one." : "Every push deploys right away, even if its tests later fail."}</p>
+      {a.waitChecks && c && (
+        <p className="hosting-check-gate-line mt-2 text-xs" role="status">
+          <StatusDot tone={GATE_TONE[c.state] ?? "idle"} live={c.state === "waiting"} />
+          <span className="text-zinc-200">{c.note}</span>
+          {c.at && <span className="text-zinc-500"> · {timeAgo(c.at)}</span>}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ---------- Automation (Settings) ----------
 export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const [branch, setBranch] = useState<Record<string, string>>({});
@@ -408,6 +433,7 @@ export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsA
                     <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm"><StatusPill label={`On · ${env.autoDeploy.branch}`} tone="ok" /><span className="text-xs text-zinc-400">as {env.autoDeploy.actsAs ?? "nobody"}</span>
                       {ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act({ action: "auto_deploy", targetId: env.targetId, branch: null }, `Auto-deploy to ${env.environmentName} turned off.`)}>Turn off</button>}</p>
                   ) : <p className="mt-1.5 text-sm text-zinc-400">Off. Turn it on to deploy every push to a branch.</p>}
+                  {env.autoDeploy && <CheckGate env={env} canEdit={ops.canEdit} act={act} busy={busy} />}
                   {ops.canEdit && !env.autoDeploy && (
                     <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void act({ action: "auto_deploy", targetId: env.targetId, branch: b }, `Every push to ${b} now deploys to ${env.environmentName}.`); }}>
                       <input className="hosting-input hosting-input-inline hosting-mono w-40" aria-label={`Branch that deploys to ${env.environmentName}`} value={b} onChange={(e) => setBranch({ ...branch, [env.targetId]: e.target.value })} />

@@ -12,6 +12,7 @@ import {
   type TopPath, type TrafficPoint,
 } from "@/lib/hosting/hostingOps";
 import { deployOutcome, governedAppDeploy } from "@/lib/hosting/appDeploy";
+import { queueForChecks, startPushDeploy } from "@/lib/hosting/hostingCheckGateStore";
 import { alertSettingsView, recentAlerts } from "@/lib/hosting/hostingAlertsStore";
 import { routingView } from "@/lib/hosting/hostingRoutingStore";
 import { logDrainView } from "@/lib/hosting/hostingLogDrainStore";
@@ -66,7 +67,10 @@ export async function appOperations(organizationId: string, appId: string, range
     return {
       targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", tier: env?.tier ?? "dev", slot: t.slot,
       scale: { instances: t.instances, cpuLimit: t.cpuLimit, memoryLimitMb: t.memoryLimitMb },
-      autoDeploy: t.autoDeployBranch ? { branch: t.autoDeployBranch, actsAs: t.autoDeployUserId ? (userById.get(t.autoDeployUserId) ?? "a former member") : null } : null,
+      autoDeploy: t.autoDeployBranch ? {
+        branch: t.autoDeployBranch, actsAs: t.autoDeployUserId ? (userById.get(t.autoDeployUserId) ?? "a former member") : null, waitChecks: t.autoDeployWaitChecks,
+        checks: t.autoDeployCheckState && t.autoDeployCheckNote ? { state: t.autoDeployCheckState, note: t.autoDeployCheckNote, at: t.autoDeployCheckAt, waitingSha: t.autoDeployPendingSha } : null,
+      } : null,
       deployHook: t.deployHookHash ? { branch: t.deployHookBranch, actsAs: t.deployHookUserId ? (userById.get(t.deployHookUserId) ?? "a former member") : null } : null,
       runJobs: t.runJobs,
       gradualRollout: { steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback, describe: describeCanaryPolicy({ steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback }) },
@@ -124,9 +128,25 @@ export async function setAutoDeploy(ctx: Ctx, appId: string, targetId: unknown, 
   if (!app || !target) return { ok: false as const, error: "target_not_found" };
   const off = branch === null || branch === "";
   if (!off && !validBranch(branch)) return { ok: false as const, error: "branch_invalid" };
-  await prisma.hostingTarget.update({ where: { id: target.id }, data: off ? { autoDeployBranch: null, autoDeployUserId: null } : { autoDeployBranch: branch as string, autoDeployUserId: ctx.userId } });
+  await prisma.hostingTarget.update({ where: { id: target.id }, data: off ? { autoDeployBranch: null, autoDeployUserId: null, autoDeployPendingSha: null, autoDeployPendingSince: null, autoDeployCheckState: null, autoDeployCheckNote: null } : { autoDeployBranch: branch as string, autoDeployUserId: ctx.userId } });
   const env = await envName(ctx.organizationId, target.environmentId);
   await audit(ctx, off ? "hosting.auto_deploy_off" : "hosting.auto_deploy_on", app.id, off ? `Turned off Git auto-deploy of ${app.name} to ${env}` : `Pushes to ${branch as string} now deploy ${app.name} to ${env}, through every environment rule, as the member who turned it on`, { targetId: target.id, branch: off ? null : branch });
+  return { ok: true as const };
+}
+
+/** Wait for checks: pushes deploy only once the commit's GitHub checks pass. Turning it off lets a waiting commit go now. */
+export async function setAutoDeployWaitChecks(ctx: Ctx, appId: string, targetId: unknown, on: unknown) {
+  if (typeof on !== "boolean") return { ok: false as const, error: "invalid_payload" };
+  const app = await ownedApp(ctx.organizationId, appId);
+  const target = app ? await ownedTarget(ctx.organizationId, app.id, targetId) : null;
+  if (!app || !target) return { ok: false as const, error: "target_not_found" };
+  if (!target.autoDeployBranch) return { ok: false as const, error: "auto_deploy_off" };
+  const waiting = target.autoDeployPendingSha;
+  await prisma.hostingTarget.update({ where: { id: target.id }, data: on ? { autoDeployWaitChecks: true } : { autoDeployWaitChecks: false, autoDeployPendingSha: null, autoDeployPendingSince: null, autoDeployCheckState: null, autoDeployCheckNote: null } });
+  const env = await envName(ctx.organizationId, target.environmentId);
+  await audit(ctx, on ? "hosting.auto_deploy_wait_checks_on" : "hosting.auto_deploy_wait_checks_off", app.id,
+    on ? `Pushes to ${target.autoDeployBranch} now deploy ${app.name} to ${env} only after the commit's GitHub checks pass` : `Pushes to ${target.autoDeployBranch} deploy ${app.name} to ${env} without waiting for checks again${waiting ? `; the waiting commit ${waiting.slice(0, 12)} was dropped (push again or deploy it by hand)` : ""}`,
+    { targetId: target.id, on });
   return { ok: true as const };
 }
 
@@ -227,12 +247,13 @@ export async function handleHostingPushDelivery(eventKind: string, payload: unkn
       results.push({ targetId: t.id, outcome: "unchanged" });
       continue;
     }
-    const res = await governedAppDeploy({ organizationId: t.organizationId, userId: t.autoDeployUserId as string, appId: t.appId as string, idempotencyKey: `hosting-push:${t.id}:${d.commitSha}`, input: { environmentId: t.environmentId, ref: d.branch } }).catch(() => null);
-    const outcome = res ? await deployOutcome(res) : { ok: false, error: "deploy_unavailable", status: 503, executionId: null, approvalRequired: false };
-    const env = await envName(t.organizationId, t.environmentId);
-    await audit({ organizationId: t.organizationId, userId: t.autoDeployUserId }, outcome.ok ? "hosting.auto_deploy_started" : "hosting.auto_deploy_refused", t.appId as string,
-      outcome.ok ? `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) started a deploy to ${env}` : `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) did not deploy to ${env}: ${outcome.approvalRequired ? "an approval is required first" : (outcome.error ?? "refused")}`,
-      { targetId: t.id, commitSha: d.commitSha, executionId: outcome.executionId, error: outcome.error });
+    if (t.autoDeployWaitChecks) {
+      // Deploys once the commit's checks pass (webhook or the 5-minute sweep); a newer push replaces it.
+      await queueForChecks(t, d.branch, d.commitSha);
+      results.push({ targetId: t.id, outcome: "waiting_for_checks" });
+      continue;
+    }
+    const outcome = await startPushDeploy(t, d.branch, d.commitSha);
     results.push({ targetId: t.id, outcome: outcome.ok ? "deploying" : (outcome.error ?? "refused") });
   }
   return results;
