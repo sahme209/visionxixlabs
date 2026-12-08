@@ -161,7 +161,28 @@ answer inside the signed pack for that commit, not from someone's memory.
   see their commit.
 - No migration.
 
+
+## Round 7: the guard in the regulator evidence pack
+
+The release pack answers for one commit; a regulator or auditor tests a whole period. The regulator evidence pack
+(DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA, HITRUST, NIST SP 800-53) now carries `productionGuard` beside its
+controls:
+
+- `checks`, `passed`, `fixForward`, `held` and `guardedEnvironments` from the period's `guard.release_checked` and
+  guard `release.gate_refused` audit rows on production environments (`regulatorGuardDecision` reads each row and
+  drops other gates' refusals and malformed details), with every decision listed (`decisions`).
+- `unchecked`: production deployments to an environment the guard was deciding for (from its first decision there
+  in the period) with no passed or fix-forward check for that environment, repository and commit made before the
+  deployment (one minute of slack, since both happen in the same request). Rollbacks (`rollbackOfExecutionId`) and
+  emergency bypasses are never guarded, so they are left out. A guard switched off part-way shows its later deploys
+  here; the sentence says "the guard was off then, or the record is missing" rather than guessing.
+- It informs the controls (proven below production is testing evidence, a stated fix is a documented emergency)
+  without changing their coverage numbers. The pack stays `version: 1`; the guard is part of its digest.
+- The CSV adds two comment lines (counts, and the unchecked deployments or "every ... has a guard check"); the
+  Auditor Room shows a Production guard section when the guard decided anything in the period.
+- Reading the guard rows is not best-effort: an unreadable list fails the pack (503) rather than reporting guarded
+  deployments as unchecked. More than 20,000 guard rows marks the pack truncated.
+
 ## Next rounds
 
-- Guard decisions in the regulator evidence pack (per framework control, "deployed into a healthy, watched production").
 - Burn pages via On-call alert-noise report across all incident sources.
