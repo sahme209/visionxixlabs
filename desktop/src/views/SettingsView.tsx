@@ -415,7 +415,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenDeployme
           {active === "agents" && <AgentsSection {...preferenceControls} />}
           {active === "models" && <ModelsSection canAdminister={identity.kind === "api_key" || !identity.role || identity.role === "owner" || identity.role === "admin"} />}
           {active === "ai-calls" && <AiCallLogView embedded />}
-          {active === "permissions" && <PermissionsSection identity={identity} />}
+          {active === "permissions" && <PermissionsSection identity={identity} hideOwnEmail={prefs?.hide_email ?? false} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
           {active === "identity" && <IdentityPages identity={identity} />}
@@ -821,9 +821,14 @@ function WorkspaceAccessOverview({ access, onOpenPermissions }: {
 const ROLE_NAMES: Record<NonNullable<VerifiedDesktopIdentity["role"]>, string> = { owner: "Owner", admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer", read_only: "Read only" };
 const roleName = (role: string) => ROLE_NAMES[role as keyof typeof ROLE_NAMES] ?? playbookRoleLabel(role);
 
+/** "Hide email address": only the first two letters and the domain, wherever your own email shows. */
+export function maskEmail(email: string): string {
+  return email.includes("@") ? email.replace(/^(.{2}).*(@.*)$/, "$1••••$2") : email;
+}
+
 function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestSignOut }: PreferenceSectionProps & { identity: VerifiedDesktopIdentity; onRequestSignOut: () => void }) {
   const email = identity.email ?? (identity.kind === "api_key" ? "Administrator key, no email" : "Not on your account");
-  const shownEmail = prefs?.hide_email && email.includes("@") ? email.replace(/^(.{2}).*(@.*)$/, "$1••••$2") : email;
+  const shownEmail = prefs?.hide_email ? maskEmail(email) : email;
   const workspaceName = identity.workspaceName?.trim();
   return <div>
     <SectionHeading title="Profile" detail="Who is signed in on this computer. Your name and email come from your V19 account, so the app can't change them." />
@@ -1097,7 +1102,7 @@ const permissionPages: ReadonlyArray<{ id: PermissionPage; label: string }> = [
   { id: "roles", label: "Roles and what they allow" },
 ];
 
-function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity }) {
+function PermissionsSection({ identity, hideOwnEmail = false }: { identity: VerifiedDesktopIdentity; hideOwnEmail?: boolean }) {
   const context = desktopClient.config;
   const {organizationId, userId} = identity;
   const revision = desktopClient.getContextRevision();
@@ -1294,8 +1299,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
         const locked = !canManage || member.role === "owner" || isCurrentUser || savingUserId === member.userId;
         return <ActionRow
           key={member.userId}
-          title={member.displayName || member.email}
-          detail={`${member.email}${isCurrentUser ? " · You" : ""} · ${ROLE_SUMMARIES[member.role]}${member.customRoleId ? ` Custom role: ${customRoleName(member.customRoleId)} (narrows it).` : ""}`}
+          title={member.displayName || (isCurrentUser && hideOwnEmail ? maskEmail(member.email) : member.email)}
+          detail={`${isCurrentUser && hideOwnEmail ? maskEmail(member.email) : member.email}${isCurrentUser ? " · You" : ""} · ${ROLE_SUMMARIES[member.role]}${member.customRoleId ? ` Custom role: ${customRoleName(member.customRoleId)} (narrows it).` : ""}`}
           action={<div className="flex items-center gap-2">{member.role === "owner"
             ? <span className="rounded-full border border-white/10 px-2.5 py-1 text-[11px] uppercase tracking-wider text-zinc-400">Owner</span>
             : <select data-help-id="settings.workspace.member-role"
