@@ -102,29 +102,56 @@ function isNotYetAvailable(error: unknown): boolean {
   return candidate.status === 404 || candidate.statusCode === 404;
 }
 
+/** Each provider lookup may take this long before the event is left pending for the next run. */
+export const GATEWAY_LOOKUP_TIMEOUT_MS = 10_000;
+/** Stop starting lookups after this long, inside the route's 60 s limit. The rest stay pending. */
+export const GATEWAY_RECONCILE_BUDGET_MS = 40_000;
+
+const lookupTimedOut = Symbol("gateway_lookup_timed_out");
+
+async function withinLookupTime<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(lookupTimedOut), GATEWAY_LOOKUP_TIMEOUT_MS); })]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function reconcilePendingGatewayUsage(
   repository: GatewayUsageRepository = prisma as unknown as GatewayUsageRepository,
   lookup: GenerationLookup = (id) => gateway.getGenerationInfo({ id }),
   limit = 100,
+  clock: () => number = Date.now,
 ): Promise<GatewayUsageReconciliationResult> {
   assertOnlineAIDispatch();
   denyIsolatedUnsupportedOperation();
-  const pending = await repository.usageEvent.findMany({
-    where: {
-      provider: "vercel_gateway",
-      billingStatus: "pending",
-      externalUsageId: { not: null },
-    },
-    select: { id: true, externalUsageId: true, metadata: true },
-    orderBy: { createdAt: "asc" },
-    take: Math.max(1, Math.min(500, Math.floor(limit))),
-  });
+  const take = Math.max(1, Math.min(500, Math.floor(limit)));
+  const where = {
+    provider: "vercel_gateway",
+    billingStatus: "pending",
+    externalUsageId: { not: null },
+  };
+  const select = { id: true, externalUsageId: true, metadata: true };
+  // Half the oldest and half the newest. Oldest-first alone let events that never settle (a receipt the
+  // gateway no longer has, a mismatch) fill every run, so newer usage stayed pending indefinitely.
+  const [oldest, newest] = await Promise.all([
+    repository.usageEvent.findMany({ where, select, orderBy: { createdAt: "asc" }, take: Math.ceil(take / 2) }),
+    take > 1 ? repository.usageEvent.findMany({ where, select, orderBy: { createdAt: "desc" }, take: Math.floor(take / 2) }) : Promise.resolve([] as PendingGatewayUsage[]),
+  ]);
+  const seen = new Set<string>();
+  const pending = [...oldest, ...newest].filter((event) => !seen.has(event.id) && (seen.add(event.id), true));
 
   let settled = 0;
   let deferred = 0;
   let failed = 0;
+  const startedAt = clock();
 
   for (const event of pending) {
+    if (clock() - startedAt > GATEWAY_RECONCILE_BUDGET_MS) {
+      deferred++;
+      continue;
+    }
     if (!event.externalUsageId) {
       failed++;
       continue;
@@ -132,7 +159,7 @@ export async function reconcilePendingGatewayUsage(
     try {
       denyIsolatedUnsupportedOperation();
       assertOnlineAIDispatch();
-      const generation = await lookup(event.externalUsageId);
+      const generation = await withinLookupTime(lookup(event.externalUsageId));
       denyIsolatedUnsupportedOperation();
       // Cost evidence must identify the exact request captured on this event.
       // A mismatched receipt leaves both usage and its reservation pending.
@@ -142,7 +169,7 @@ export async function reconcilePendingGatewayUsage(
       settled++;
     } catch (error) {
       if (error === usageAlreadySettled) continue;
-      if (isNotYetAvailable(error)) deferred++;
+      if (error === lookupTimedOut || isNotYetAvailable(error)) deferred++;
       else failed++;
     }
   }
