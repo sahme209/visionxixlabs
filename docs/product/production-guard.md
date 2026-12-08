@@ -96,8 +96,30 @@ it lowers the chance a bad release reaches customers.
   hold starts.
 - No migration.
 
+## Round 4: production signals reach a person
+
+The guard required someone on call, but nothing paged them: a failing Watch service or a burning error budget only
+sent a webhook. Now, on every environment with the guard on, the Watch cron (after the checks and the automatic error
+budgets) runs `syncGuardPages` (`lib/guard/guardPagesServer.ts`, kernel `guardPages.ts`, kill switch
+`V19_GUARD_PAGES=off`):
+
+- One incident per signal: a failing V19 Watch service (high, linked to the release Watch is judging), a fast burn
+  (high) and a slow burn (medium), both linked to the latest successful deploy. A service burning fast doesn't also
+  page for its slow burn. Reporter `v19_production_guard`, ids `grdinc_<kind><environment><signal><minute>`.
+- V19 On-call pages those incidents through the workspace's escalation policy (severity matching as for any
+  incident: high and critical by default, so a slow burn pages only when the policy includes medium), escalates them
+  and closes the page when the incident closes.
+- The incident resolves itself when its signal clears. A failed read never resolves anything. When a person resolves
+  one or marks it won't fix while the signal is still on, V19 doesn't open it again for 6 hours.
+- These incidents are left out of the guard's own "never deploy into a fire" count, since the signal behind them is
+  already counted. They do show on Tickets, in deploy risk and stability warnings like any incident.
+- Audit `guard.incident_opened` / `guard.incident_resolved`. Each environment is isolated; 45 s budget, then deferred.
+- Alert-noise report: cockpit Watch → Production guard says how the guard's pages in the last 30 days were handled
+  (`guardPageNoise`, `pageNoiseLine`): answered, closed on their own before anyone answered, still open, and a plain
+  warning when most went unanswered (at least four, half or more unanswered). Unreadable is said, never "no pages".
+- No migration.
+
 ## Next rounds
 
-- Slow-burn and fast-burn pages through V19 On-call, with the alert-noise report (alerts nobody acted on).
 - Guard line in desktop Deployments environment header and Needs you when a guarded environment is on fire.
 - Guard rules in the release evidence pack.

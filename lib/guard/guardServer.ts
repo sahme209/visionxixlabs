@@ -10,6 +10,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
 import { sloPolicyFor } from "@/lib/slo/errorBudgetPolicy";
 import { readWatchSignals } from "@/lib/watch/watchStore";
+import { GUARD_INCIDENT_PREFIX } from "./guardPages";
 import { evaluateGuard, guardPolicyFor, soakValid, withDefaultSlo, withGuardTags, type GuardFacts, type GuardReport, type WatchVerdictLike } from "./guardKernel";
 
 const SERIOUS = ["high", "critical"];
@@ -44,10 +45,13 @@ async function burnFacts(organizationId: string, env: Env, now: Date): Promise<G
   return { fast: budget.evaluation.fastBurning, slow: budget.evaluation.slowBurning ?? [] };
 }
 
-/** Open high or critical incidents whose release (a Release or a deployment) belongs to this environment. */
+/**
+ * Open high or critical incidents whose release (a Release or a deployment) belongs to this environment. Incidents the
+ * guard opened itself (`grdinc_`) are left out: the Watch or burn signal behind them is already counted.
+ */
 async function incidentFacts(organizationId: string, environmentId: string): Promise<GuardFacts["incidents"]> {
   return settle(async () => {
-    const open = await prisma.deploymentIncident.findMany({ where: { organizationId, status: "open", severity: { in: SERIOUS } }, select: { title: true, severity: true, releaseId: true }, orderBy: { reportedAt: "desc" }, take: 200 });
+    const open = await prisma.deploymentIncident.findMany({ where: { organizationId, status: "open", severity: { in: SERIOUS }, NOT: { id: { startsWith: GUARD_INCIDENT_PREFIX } } }, select: { title: true, severity: true, releaseId: true }, orderBy: { reportedAt: "desc" }, take: 200 });
     if (!open.length) return [];
     const ids = [...new Set(open.map((i) => i.releaseId))];
     const [releases, runs] = await Promise.all([

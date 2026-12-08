@@ -3,13 +3,15 @@
 /**
  * Cockpit Watch → Production guard. For each production environment: whether the guard is on, its soak time, and the
  * four rules with what holds them up right now. Owners and admins switch it on or off (POST /api/control/guard,
- * audited guard.*; switching off is a security alert). The same rules hold every deploy to that environment.
+ * audited guard.*; switching off is a security alert). The same rules hold every deploy to that environment. While the
+ * guard is on, a failing Watch service or an error-budget burn pages whoever is on call; the last line says how those
+ * pages were handled in the last 30 days (unreadable is said, never shown as "no pages").
  */
 import { useCallback, useEffect, useState } from "react";
 import { GUARD_RULE_TEXT, MAX_SOAK_MINUTES, MIN_SOAK_MINUTES, type GuardReport, type RuleStatus } from "@/lib/guard/guardKernel";
 
 type Row = { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; sloTarget: number | null; report: GuardReport | null };
-type Data = { canManage: boolean; environments: Row[] };
+type Data = { canManage: boolean; environments: Row[]; pages?: { line: string } | null };
 
 const DOT: Record<RuleStatus, string> = { met: "bg-emerald-400", broken: "bg-rose-400", unknown: "bg-zinc-500", not_applicable: "bg-zinc-600" };
 const STATUS: Record<RuleStatus, string> = { met: "Holds", broken: "Broken", unknown: "Can't check", not_applicable: "Per deploy" };
@@ -37,6 +39,10 @@ export function ProductionGuardPanel() {
       <p className="mt-1 max-w-3xl text-sm leading-6 text-zinc-400">
         Monitoring tells you about a problem after customers feel it. The guard stops the usual causes before a release goes out. With it on, a production deploy needs four things: the release is watched by V19 Watch, the same commit has already run below production for the soak time, production isn&apos;t already failing, and someone is on call. Anything V19 can&apos;t check holds the deploy. Rollbacks are never held, a fix can go out during an incident with a written reason, and an audited emergency bypass still works.
       </p>
+      <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-400">
+        While the guard is on, a failing V19 Watch service or an error budget burning too fast or too slowly opens an incident, and V19 On-call pages whoever is on call. The incident closes itself when the signal clears.
+      </p>
+      {data && (data.pages ? <p className="mt-2 text-xs leading-5 text-zinc-300">{data.pages.line}</p> : <p className="cockpit-unread mt-2">How the guard&apos;s pages were handled could not be read right now.</p>)}
       {error && <p role="status" className="cockpit-unread mt-3">{error}</p>}
       {data && !data.environments.length && <p className="cockpit-empty-line mt-3">No production environment yet. The guard appears here once one exists.</p>}
       {data && data.environments.length > 0 && (
