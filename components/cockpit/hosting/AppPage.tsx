@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { canRollBackTo, durationLabel, previousGoodRelease } from "@/lib/hosting/hostingDisplay";
 import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, UploadsPanel, type UploadRow } from "./DataTabs";
-import { api, DNS_STATE, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
+import { api, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
 import { Freshness, useLiveRefresh } from "./LiveStatus";
 import { AttentionStrip } from "./AttentionStrip";
@@ -21,6 +21,7 @@ import { ReleaseAddress, type ReleaseAddressView } from "./ReleaseAddress";
 import { BuildStrip, ClearBuildCache } from "./BuildCache";
 import { FailureCard } from "./FailureCard";
 import type { FailureExplanation, FailureFix } from "@/lib/hosting/hostingFailure";
+import { domainNeedsYou, type DomainRecord, type DomainSetup, type DomainStep } from "@/lib/hosting/hostingDomainSetup";
 import type { BuildStats } from "@/lib/hosting/hostingBuildCache";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
@@ -34,7 +35,7 @@ interface Rollout {
   buildStats?: BuildStats | null;
   failure?: FailureExplanation | null;
 }
-interface Domain { domain: string; kind: "default" | "custom"; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null }
+interface Domain { domain: string; kind: "default" | "custom"; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null; setup: DomainSetup | null }
 interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; canary?: Rollout | null; gradualRollout?: GradualRollout; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
 interface Point { at: string; cpuPercent: number; memoryPercent: number; diskPercent: number }
 interface Metrics { serverId: string; serverName: string; points: Point[]; latest: { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number } | null; apps: Array<{ slot: string; points: Array<{ at: string; cpuPercent: number | null; memoryMb: number | null }> }> }
@@ -193,6 +194,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
       targetId: e.targetId, environmentName: e.environmentName, tier: e.tier, serverName: e.server?.name ?? "", serverHealth: e.server?.health,
       running: e.current ? { commitSha: e.current.commitSha, at: e.current.finishedAt ?? e.current.createdAt } : null,
       last: e.latest ? { id: e.latest.id, status: e.latest.status, commitSha: e.latest.commitSha, at: e.latest.createdAt, why: e.latest.status === "failed" ? (e.latest.failure?.title ?? null) : null } : null,
+      domainsNeedingDns: e.domains.flatMap((d) => (d.setup && domainNeedsYou(d.setup.step) ? [{ domain: d.domain, headline: d.setup.headline }] : [])),
       canary: e.canary?.canary?.state === "running" ? { rolloutId: e.canary.id, commitSha: e.canary.commitSha, percent: e.canary.canary.percent, steps: e.canary.canary.steps, step: e.canary.canary.step, byHand: e.canary.canary.stepMinutes === null } : null,
     })), firing: (ops?.alerts?.recent ?? []).filter((a) => a.state === "firing").map((a) => ({ id: a.id, kind: a.kind, summary: a.summary, startedAt: a.startedAt, environmentName: a.environmentName ?? "Preview" })) }],
   }, new Date(), { serverHref: () => `/control/hosting/apps/${appId}?tab=metrics` });
@@ -282,7 +284,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
         {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
         {tab === "logs" && <LiveLogs data={data} />}
-        {tab === "domains" && <Domains data={data} busy={busy} save={settings} />}
+        {tab === "domains" && <Domains data={data} busy={busy} save={settings} reload={load} />}
         {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
         {tab === "settings" && <Settings key={JSON.stringify(data.app)} focusField={focusField} onFocused={() => setFocusField(null)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
@@ -428,29 +430,89 @@ function Section({ title, children, note }: { title: string; children: ReactNode
 
 type Save = (payload: Record<string, unknown>, done: string) => Promise<boolean>;
 
-function Domains({ data, busy, save }: { data: Detail; busy: boolean; save: Save }) {
+const DOMAIN_PILL: Record<DomainStep, string> = {
+  waiting_server: "Waiting for the server", dns_unknown: "Couldn't check DNS", add_record: "Needs a DNS record", fix_record: "Points elsewhere",
+  remove_ipv6: "Stray IPv6 record", waiting_https: "Issuing HTTPS", https_failed: "HTTPS not ready", ready: "Ready",
+};
+const RECORD_ACTION: Record<DomainRecord["action"], string> = { add: "Add", change: "Change to", remove: "Remove" };
+
+function CopyValue({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button type="button" className="hosting-record-copy hosting-mono" aria-label={`Copy ${label}`} onClick={() => { void navigator.clipboard?.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
+      {value}<span className="text-[12px] text-zinc-500">{copied ? "Copied" : "Copy"}</span>
+    </button>
+  );
+}
+
+function DomainSetupCard({ domain, setup, onAddPartner, busy }: { domain: string; setup: DomainSetup; onAddPartner: (() => void) | null; busy: boolean }) {
+  return (
+    <div className="hosting-domain-setup" data-tone={setup.tone}>
+      <p className="text-sm font-medium text-zinc-100">{setup.headline}</p>
+      {setup.detail && <p className="mt-1 text-xs text-zinc-400">{setup.detail}</p>}
+      {setup.records.length > 0 && (
+        <table className="hosting-record-table mt-3" aria-label={`DNS records for ${domain}`}>
+          <thead><tr><th scope="col">Do</th><th scope="col">Type</th><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Answers today</th></tr></thead>
+          <tbody>
+            {setup.records.map((r) => (
+              <tr key={`${r.type}:${r.value}`}>
+                <td>{RECORD_ACTION[r.action]}</td>
+                <td className="hosting-mono">{r.type}</td>
+                <td><CopyValue value={r.name} label={`the name for ${domain}`} /></td>
+                <td>{r.action === "remove" ? <span className="hosting-mono text-zinc-300">{r.value}</span> : <CopyValue value={r.value} label={`the address for ${domain}`} />}</td>
+                <td className="hosting-mono text-zinc-400">{r.now.length ? r.now.join(", ") : "nothing"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {setup.records.length > 0 && <p className="mt-2 text-xs text-zinc-500">In the DNS settings for <span className="hosting-mono text-zinc-300">{setup.zone}</span>. {setup.records.some((r) => r.name === "@") && <> Name &ldquo;@&rdquo; means {setup.zone} itself.</>}</p>}
+      {onAddPartner && setup.partner && <button type="button" disabled={busy} className="hosting-btn hosting-btn-quiet mt-3 text-xs" onClick={onAddPartner}>Add {setup.partner} too</button>}
+    </div>
+  );
+}
+
+function Domains({ data, busy, save, reload }: { data: Detail; busy: boolean; save: Save; reload: () => Promise<unknown> }) {
   const [adding, setAdding] = useState<Record<string, string>>({});
+  const [checking, setChecking] = useState(false);
+  const [checkedAt, setCheckedAt] = useState<number>(() => Date.now());
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15000); return () => clearInterval(t); }, []);
+  useEffect(() => { setCheckedAt(Date.now()); }, [data]);
+  const hasCustom = data.environments.some((e) => e.domains.some((d) => d.kind === "custom"));
   return (
     <div className="space-y-4">
+      {hasCustom && (
+        <div className="flex flex-wrap items-center justify-end gap-3 text-xs text-zinc-400">
+          <span aria-live="polite">{checking ? "Looking up DNS…" : `DNS checked ${timeAgo(new Date(checkedAt))}`}</span>
+          <button type="button" className="hosting-btn text-xs" disabled={checking} onClick={async () => { setChecking(true); await reload(); setChecking(false); setCheckedAt(Date.now()); }}>Check again</button>
+        </div>
+      )}
       {data.environments.map((env) => {
         const custom = env.domains.filter((d) => d.kind === "custom").map((d) => d.domain);
         const place = (domains: string[]) => save({ action: "place_app", appId: data.app.id, environmentId: env.environmentId, serverId: env.server?.id, domains }, "Domains saved. The server picks them up within a minute.");
         return (
-          <Section key={env.targetId} title={env.environmentName} note={env.server?.publicIp ? <>Point an A record for your domain at <span className="hosting-mono text-zinc-200">{env.server.publicIp}</span>. HTTPS certificates are issued and renewed automatically once it does.</> : "The server hasn't reported its public address yet."}>
+          <Section key={env.targetId} title={env.environmentName} note={env.server?.publicIp ? <>Custom domains point at <span className="hosting-mono text-zinc-200">{env.server.publicIp}</span> with an A record. HTTPS certificates are issued and renewed on their own.</> : "The server hasn't reported its public address yet."}>
             <ul className="divide-y divide-white/[0.07]">
               {env.domains.map((d) => {
-                const dns = DNS_STATE[d.dns] ?? DNS_STATE.unknown_server_ip;
                 const https = d.https ? (d.https.ok ? { label: `HTTPS valid${d.https.validTo ? ` until ${new Date(d.https.validTo).toLocaleDateString()}` : ""}`, tone: "ok" as const } : { label: "HTTPS not ready", tone: "warn" as const }) : { label: "HTTPS check pending", tone: "idle" as const };
+                const setup = d.kind === "custom" ? d.setup : null;
+                const partnerFits = Boolean(setup?.partner) && custom.length < 5;
                 return (
                   <li key={d.domain} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
                     <a href={`https://${d.domain}`} target="_blank" rel="noreferrer" className="hosting-mono text-zinc-100 hover:underline">{d.domain}</a>
                     {d.kind === "default" && <span className="hosting-pill py-0 text-[12px]">default address</span>}
                     <span className="ml-auto flex flex-wrap gap-2">
-                      {d.kind === "custom" && <StatusPill label={dns.label} tone={dns.tone} />}
-                      <StatusPill label={https.label} tone={https.tone} />
+                      {setup ? <StatusPill label={DOMAIN_PILL[setup.step]} tone={setup.tone} /> : <StatusPill label={https.label} tone={https.tone} />}
                     </span>
-                    {d.https && !d.https.ok && d.https.error && <p className="w-full text-xs text-amber-200">{d.https.error}</p>}
                     {d.kind === "custom" && data.canEdit && <button type="button" disabled={busy} className="hosting-btn hosting-btn-quiet text-xs" onClick={() => void place(custom.filter((x) => x !== d.domain))}>Remove</button>}
+                    {setup && (setup.step !== "ready" || (partnerFits && data.canEdit)) && (
+                      <div className="w-full">
+                        {setup.step === "ready"
+                          ? <p className="text-xs text-zinc-400">{setup.detail} <button type="button" disabled={busy} className="ml-1 text-zinc-200 underline-offset-2 hover:underline" onClick={() => void place([...custom, setup.partner!])}>Add {setup.partner} too</button></p>
+                          : <DomainSetupCard domain={d.domain} setup={setup} busy={busy} onAddPartner={data.canEdit && partnerFits ? () => void place([...custom, setup.partner!]) : null} />}
+                      </div>
+                    )}
                   </li>
                 );
               })}

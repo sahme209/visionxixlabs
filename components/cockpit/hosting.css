@@ -248,3 +248,13 @@ a.hosting-address-url:hover { text-decoration: underline; }
 .hosting-failure-line { margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: rgba(0, 0, 0, .35); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; color: #fecaca; white-space: pre-wrap; word-break: break-word; }
 .hosting-field-flash { animation: hosting-field-flash 1.2s ease; border-radius: 6px; }
 @keyframes hosting-field-flash { 0% { box-shadow: 0 0 0 2px rgba(255, 255, 255, .35); } 100% { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0); } }
+
+/* Custom domain setup: the record to add, change or remove, with copy buttons (round J). */
+.hosting-domain-setup { margin-top: 2px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--h-line); background: var(--h-raised); }
+.hosting-domain-setup[data-tone="warn"] { border-color: var(--h-line-strong); }
+.hosting-record-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.hosting-record-table th { text-align: left; font-weight: 500; color: #a1a1aa; padding: 0 10px 6px 0; }
+.hosting-record-table td { padding: 6px 10px 6px 0; border-top: 1px solid var(--h-line); color: #e4e4e7; vertical-align: middle; }
+.hosting-record-copy { display: inline-flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--h-line); background: rgba(0, 0, 0, .3); color: #f4f4f5; font-size: 12px; transition: border-color .12s; }
+.hosting-record-copy:hover { border-color: rgba(255, 255, 255, .22); }
+.hosting-record-copy:focus-visible { outline: 2px solid rgba(255, 255, 255, .5); outline-offset: 2px; }

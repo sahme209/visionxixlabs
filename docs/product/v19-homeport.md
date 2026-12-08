@@ -285,6 +285,29 @@ whether pull requests get previews. It is placed into environments (environment 
   reason, the app's last output and the newest 200 build and app log lines of the 8 newest failed deploys. No
   migration and no agent change.
 
+## Custom domains set up like Vercel (December 7, upgrade round J)
+
+- **The exact record, not a hint.** Each custom domain on the Domains tab says where it stands in one line ("Needs a
+  DNS record", "Points elsewhere", "Stray IPv6 record", "Issuing HTTPS", "Ready") and, while it needs a change, shows
+  the record as a table: what to do (add, change to, remove), type, the name to type ("@" for the bare domain, "app"
+  for app.example.com), the value, and what the domain answers today. Name and value have copy buttons. The zone is
+  named, so people know which DNS settings to open.
+- **The mistakes that block HTTPS, named.** A domain that points at another address (often a previous host or a
+  proxy such as Cloudflare left on), one that points at this server and another address at once (visitors land on
+  either), and an IPv6 (AAAA) record left behind (browsers and the certificate check may use it and never reach the
+  server) each get their own sentence. Once DNS is right it moves to HTTPS: issuing, the server's own error if the
+  certificate failed, or ready with the certificate's end date.
+- **Never a guess.** When the DNS lookup doesn't answer in time it says so ("Couldn't look this domain up just now")
+  instead of saying no record exists. "Check again" looks every domain up at once and the tab says when it last did.
+- **The right address.** An environment's "Visit" link uses a custom domain only once it is ready over HTTPS;
+  until then it uses the default address, so the link always reaches the app.
+- **The partner domain.** A bare domain offers "Add www.example.com too", and www.example.com offers the bare domain,
+  when the environment doesn't have it yet (owners and admins, up to 5 domains per environment).
+- **Needs you.** A domain that needs a DNS change shows on the app page's "Needs you" with a link to its records.
+  The Hosting overview doesn't look DNS up, so it isn't listed there. Rules in `lib/hosting/hostingDomainSetup.ts`
+  (`domainSetup`, `recordName`, `domainNeedsYou`); A and AAAA are looked up on each read of the app page. No migration
+  and no agent change.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).
