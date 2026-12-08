@@ -191,7 +191,7 @@ export function summarizeHistory(events: readonly HistoryEvent[], pipeline: read
   let headline: string;
   if (total === 0) headline = "No changes found in this file.";
   else if (outside === 0) headline = `All ${plural(total, "change")} in ${span} were made by the pipeline identities you named.`;
-  else headline = `${plural(outside, "change")} of ${total.toLocaleString("en-US")} in ${span} were made outside your pipeline, by ${plural(outsideIdentities, "identity", "identities")}.`;
+  else headline = `${plural(outside, "change")} of ${total.toLocaleString("en-US")} in ${span} ${outside === 1 ? "was" : "were"} made outside your pipeline, by ${plural(outsideIdentities, "identity", "identities")}.`;
   return { total, outside, byPipeline: total - outside, firstAt: first === null ? null : new Date(first), lastAt: last === null ? null : new Date(last), days, sources: [...sources], accounts: [...accounts], outsideIdentities, sensitiveOutside, actors, findings, headline };
 }
 
