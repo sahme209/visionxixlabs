@@ -767,6 +767,14 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     if (requestedDraft.send && turns.length > 0) return;
     if (requestedDraft.context !== desktopClient.config || requestedDraft.revision !== desktopClient.getContextRevision()) return;
     if (!requestedDraft.keepMode) setOperationMode("inspect");
+    // The hand-off names its repository: select it, so the chip and the request agree. Only a repository
+    // in the verified catalog is chosen; otherwise the person's own selection stays.
+    const handedRepository = requestedDraft.repository && repositoryOptions.find(option => option.fullName.toLowerCase() === requestedDraft.repository!.toLowerCase());
+    if (handedRepository) {
+      preferredRepository.current = handedRepository.fullName;
+      manualRepositoryRef.current = false;
+      setManualRepository(false); setRepositoryFullName(handedRepository.fullName);
+    } else if (requestedDraft.repository && !repositoryOptions.length) preferredRepository.current = requestedDraft.repository;
     setComposerMode("chat");
     setInput(requestedDraft.text);
     // Home's "Ask the Agent" and plan hand-off send right away; other drafts wait for the person.

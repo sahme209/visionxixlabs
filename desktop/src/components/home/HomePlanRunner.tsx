@@ -48,7 +48,7 @@ export function HomePlanRunner({ target, changeWindowRule, deployBlockedReason, 
   active?: boolean;
   onOpenRelease?: (release: SavedReleaseLink) => void;
   onOpenDeployments: () => void;
-  onHandOff: (text: string) => void;
+  onHandOff: (text: string, repository?: string) => void;
   onClose: () => void;
 }) {
   const steps = useMemo(() => planSteps(target), [target]);
@@ -316,7 +316,7 @@ export function HomePlanRunner({ target, changeWindowRule, deployBlockedReason, 
         });
       case "agent":
         return button(state.kind === "done" ? "Hand off again" : "Hand off", () => {
-          onHandOff(handoffText(target, outcomes.filter((outcome) => outcome.step !== "agent")));
+          onHandOff(handoffText(target, outcomes.filter((outcome) => outcome.step !== "agent")), target.repository || undefined);
           setStep("agent", { kind: "done", message: "Sent to the Agent with every step's outcome so far. Its answer is in the Agent tab." });
         });
     }

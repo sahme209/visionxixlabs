@@ -72,7 +72,7 @@ interface WelcomeViewProps {
   /** Set when this person can't deploy or roll back: the plan's deploy and rollback steps show it. */
   deployBlockedReason?: string;
   /** Sends a plan's goal and progress to the Agent, which answers right away. */
-  onHandOff?: (text: string) => void;
+  onHandOff?: (text: string, repository?: string) => void;
   /** The Gravity picture of what is waiting on this person; renders nothing when nothing is. */
   needsYouArea?: ReactNode;
 }
