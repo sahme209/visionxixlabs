@@ -116,3 +116,7 @@ The Jira credential (`TenantIntegrationConnection`, provider `jira`) is now writ
 ## Round 15 — ServiceNow and Outlook under your own key (December 8, 2026)
 
 ServiceNow and Outlook connection credentials now use `encryptSecretValue`/`decryptSecretValue` at every read and write (tenant connection store, refresh persistence, desktop ticket connection, Outlook connection store and actions), so both are listed in `CUSTOMER_KEY_CONNECTION_PROVIDERS` and move with the workspace's own key. The ServiceNow refreshed token is sealed before its transaction; Outlook seals inside its transaction because the connection id is set there. PKCE verifiers stay on V19's keys. GitLab still uses V19's keys (next round). No migration.
+
+## Round 16 — GitLab under your own key (December 8, 2026)
+
+GitLab project tokens (pending registration, read activation, revocation and every evidence read in `lib/releaseops/gitlab*.ts`) now go through `encryptSecretValue`/`decryptSecretValue`, so `gitlab` is listed in `CUSTOMER_KEY_CONNECTION_PROVIDERS`. With this, every built-in connection that stores a credential in `TenantIntegrationConnection` moves with the workspace's own key (GitHub uses the GitHub App and stores none there). Still on V19's keys: deploy-gate connections (`ExternalGateConnection`: Azure DevOps, GitLab, Harness, Octopus), PKCE verifiers and webhook signing secrets. No migration.
