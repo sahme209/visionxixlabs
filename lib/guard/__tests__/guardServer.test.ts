@@ -82,6 +82,12 @@ describe("setGuard", () => {
     expect(m.envUpdate).toHaveBeenLastCalledWith({ where: { id: "e" }, data: { tags: [] } });
     expect(m.audit).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "guard.switched_off", actorUserId: "u1" }));
   });
+  it("gives an environment with no error budget a 99.9% target when the guard goes on", async () => {
+    m.envFind.mockResolvedValueOnce({ id: "e", slug: "production", tier: "prod", tags: [] });
+    await setGuard(ctx, "e", { on: true });
+    expect(m.envUpdate).toHaveBeenLastCalledWith({ where: { id: "e" }, data: { tags: ["guard:strict", "slo:99.9"] } });
+    expect(m.audit).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "guard.switched_on", summary: expect.stringContaining("99.9% added") }));
+  });
   it("does nothing when nothing changes", async () => {
     m.envFind.mockResolvedValueOnce({ id: "e", slug: "production", tier: "prod", tags: ["guard:strict"] });
     expect(await setGuard(ctx, "e", { on: true })).toEqual({ ok: true });

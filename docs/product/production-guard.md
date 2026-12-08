@@ -67,9 +67,20 @@ it lowers the chance a bad release reaches customers.
 - Security alert `production_guard_off`. Docs `/docs/watch#production-guard`, demo step `11w2`.
 - No migration: the guard is environment tags.
 
+## Round 2: error budgets that count themselves
+
+- `lib/slo/autoSamples.ts` (pure hourly counts) and `lib/slo/autoSamplesServer.ts` (`syncAutoSlo`), run by the Watch
+  cron every 5 minutes after the checks (`V19_AUTO_SLO=off` stops it). For each `slo:`-tagged environment, each Watch
+  service becomes the sample service `<name> (V19 Watch)`: check runs (good when passed) plus Hosting requests
+  (good unless 5xx) for the current hour and the two before. Both sources are added, never swapped, so an hour only
+  grows and re-sending is safe under the "never lower failures" rule. Samples go through `recordSloSamples`, so the
+  fast-burn rollback alert works the same. Per-environment isolation, 45 s budget, then deferred.
+- Switching the guard on adds `slo:99.9` when the environment has no target (`withDefaultSlo`); an existing target is
+  never changed. The cockpit panel says the target and where it is counted from.
+- No migration.
+
 ## Next rounds
 
-- Automatic error budgets from what V19 already sees (Watch probes, Hosting traffic) so no API wiring is needed.
 - Guard on V19 Hosting deploys and external gates (Azure DevOps, GitLab, Harness, Octopus) — round 1 covers V19's
   governed deploys.
 - Slow-burn and fast-burn pages through V19 On-call, with the alert-noise report (alerts nobody acted on).
