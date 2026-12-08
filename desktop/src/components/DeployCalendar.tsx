@@ -6,7 +6,7 @@
  * on the slot at once. Subscribe in your own calendar with a personal link. Owners and admins set the
  * rules in the cockpit, Governance → Deploy calendar.
  */
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import "./DeployLaneBoard.css";
 import "./DeployCalendar.css";
 import {
@@ -46,9 +46,9 @@ export function DeployCalendar({ footer, changeRequests = [], onDeploy }: {
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
-  // Open booking form; `replacing` is a slot of yours being moved to a new time, `environmentId` the
-  // environment Deploy sent here ("Book a slot" on an environment that needs one).
-  const [booking, setBookingState] = useState<{ replacing?: CalendarSlot; environmentId?: string } | null>(null);
+  // Open booking form; `replacing` is a slot of yours being moved to a new time, `preset` an open window picked on the picture,
+  // `environmentId` the environment Deploy sent here ("Book a slot" on an environment that needs one).
+  const [booking, setBookingState] = useState<{ replacing?: CalendarSlot; preset?: { environmentId: string; startsAt: Date; key: number }; environmentId?: string } | null>(null);
   // Deploy may have asked before this mounted (Deployments switches tabs first): take it once, then listen.
   const [askedFor, setAskedFor] = useState<string | null>(() => takePendingCalendarBooking());
   useEffect(() => {
@@ -110,9 +110,9 @@ export function DeployCalendar({ footer, changeRequests = [], onDeploy }: {
       {state.kind === "loading" && <p className="dl-empty">Reading the calendar…</p>}
       {state.kind === "error" && <Notice onRetry={() => void load()}>{CALENDAR_ERRORS[state.error] ?? humanError(state.error, CALENDAR_ERRORS.deploy_calendar_unavailable)}</Notice>}
       {data && data.environments.length === 0 && <p className="dl-empty">No environments yet. Add them under Settings → Environments; each one gets its own row on the calendar.</p>}
-      {data && booking && data.environments.length > 0 && <BookSlot key={booking.replacing?.id ?? booking.environmentId ?? "new"} data={data} now={now} replacing={booking.replacing} environmentId={booking.environmentId} onBooked={async (message) => { setNotice(message); setBooking(false); await load(); setRefreshKey((k) => k + 1); }} />}
+      {data && booking && data.environments.length > 0 && <BookSlot key={booking.replacing?.id ?? booking.preset?.key ?? booking.environmentId ?? "new"} data={data} now={now} replacing={booking.replacing} preset={booking.preset} environmentId={booking.environmentId} onBooked={async (message) => { setNotice(message); setBooking(false); await load(); setRefreshKey((k) => k + 1); }} />}
 
-      {data && data.environments.length > 0 && <OpenWaterPanel booked={changeRequests} slots={bars} daysBack={1} days={14} refreshKey={refreshKey} />}
+      {data && data.environments.length > 0 && <OpenWaterPanel booked={changeRequests} slots={bars} daysBack={1} days={14} refreshKey={refreshKey} onBook={(environmentId, startsAt) => { setBookingState({ preset: { environmentId, startsAt, key: Date.now() } }); setNotice(null); }} />}
 
       {data && upcoming.length > 0 && (
         <div>
@@ -189,13 +189,21 @@ function RightNow({ items, onDeploy, onMove }: { items: NowItem[]; onDeploy?: (e
   );
 }
 
-function BookSlot({ data, now, replacing, environmentId: askedEnvironmentId, onBooked }: { data: DeployCalendarData; now: Date; replacing?: CalendarSlot; environmentId?: string; onBooked: (message: string) => Promise<void> }) {
+function BookSlot({ data, now, replacing, preset, environmentId: askedEnvironmentId, onBooked }: { data: DeployCalendarData; now: Date; replacing?: CalendarSlot; preset?: { environmentId: string; startsAt: Date }; environmentId?: string; onBooked: (message: string) => Promise<void> }) {
   const readAt = new Date(data.readAt);
   const start0 = nextQuarter(readAt);
+  const form = useRef<HTMLFormElement>(null);
+  // Opened from an open window on the picture: bring the form into view with the cursor on what is still to say.
+  useEffect(() => {
+    if (!preset) return;
+    form.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    form.current?.querySelector<HTMLInputElement>("input[required]")?.focus({ preventScroll: true });
+  }, [preset]);
   const replacingMinutes = replacing ? Math.round((Date.parse(replacing.endsAt) - Date.parse(replacing.startsAt)) / 60_000) : null;
-  const [environmentId, setEnvironmentId] = useState(replacing?.environmentId ?? askedEnvironmentId ?? data.environments[0]?.id ?? "");
+  const [environmentId, setEnvironmentId] = useState(replacing?.environmentId ?? (preset && data.environments.some((e) => e.id === preset.environmentId) ? preset.environmentId : undefined) ?? askedEnvironmentId ?? data.environments[0]?.id ?? "");
   // Start on the first clear time, so the form opens ready to book; fall back to the next quarter hour.
   const [first] = useState(() => {
+    if (preset) return preset.startsAt;
     const e = data.environments.find((x) => x.id === environmentId);
     const o = e ? suggestOpenings({ environment: e, minutes: replacingMinutes ?? 60, from: now, slots: data.slots.filter((x) => x.id !== replacing?.id), policy: data.policy, limit: 1 })[0] : undefined;
     return o ? new Date(o.startsAt) : start0;
@@ -240,7 +248,7 @@ function BookSlot({ data, now, replacing, environmentId: askedEnvironmentId, onB
     await onBooked(`Booked ${r.data.slot.title} on ${env.name}, ${slotWhen(r.data.slot)}.${r.data.verdict === "warn" ? " It needs a look: see the note under it." : ""}`);
   };
   return (
-    <form className="dl-settings dc-form" onSubmit={(e) => void submit(e)} aria-label={replacing ? `Find a new time for ${replacing.title}` : "Book a deploy slot"}>
+    <form ref={form} className="dl-settings dc-form" onSubmit={(e) => void submit(e)} aria-label={replacing ? `Find a new time for ${replacing.title}` : "Book a deploy slot"}>
       {replacing && <p className="dl-sentence">Finding a new time for {replacing.title}, now {slotWhen(replacing)}. The old slot is cancelled once the new one is booked.</p>}
       <div className="dc-grid">
         <label>Environment<select value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)}>{data.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>

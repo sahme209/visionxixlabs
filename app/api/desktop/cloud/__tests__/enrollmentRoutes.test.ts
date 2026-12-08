@@ -5,6 +5,8 @@ vi.mock("@/lib/db", () => ({ prisma: new Proxy({}, { get: (_target, key) => mock
 // Not enrolled in Governance (enrolled refusal is tested with the policy kernel and team/connection routes).
 vi.mock("@/lib/governance/intelligence/enrolledRefusal", () => ({ workspaceUnenrolled: async () => true }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: mocks.resolve }));
+// No customer key in this fixture: the helpers fall through to V19's own vault.
+vi.mock("@/lib/security/customerKeyServer", async () => { const v = await import("@/lib/security/credentialVault"); return { encryptSecretValue: async (_org: string, plain: string, context: string) => v.encryptScopedCredential(plain, context), decryptSecretValue: async (_org: string, cipher: string, context: string) => v.decryptScopedCredential(cipher, context) }; });
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: vi.fn(async () => true) }));
 vi.mock("@/lib/cloud/aws/enrollment/stsValidation", () => ({ assertAwsEnrollmentConfigured: mocks.configured, validateEnrollmentRole: mocks.validate, readEnrollmentInventory: mocks.read }));
 import { POST as start } from "../aws/enrollment/route";
