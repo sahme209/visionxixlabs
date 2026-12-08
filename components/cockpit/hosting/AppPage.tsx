@@ -13,6 +13,7 @@ import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, SpeedTab, UploadsPanel, UsageTab, type UploadRow } from "./DataTabs";
 import { ActivityTab } from "./ActivityTab";
 import { RequestLogView } from "./RequestLogView";
+import { RuntimeLogView } from "./RuntimeLogView";
 import { api, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
 import { Freshness, useLiveRefresh } from "./LiveStatus";
@@ -493,16 +494,17 @@ function Previews({ data, selected, onSelect }: { data: Detail; selected: string
   );
 }
 
-/** Logs: the request log (errors, slow requests and a sample) or one environment's build, deploy and app output. */
+/** Logs: the request log (errors, slow requests and a sample), what the live app printed, or one environment's build, deploy and app output. */
 function LogsTab({ data }: { data: Detail }) {
-  const [view, setView] = useState<"requests" | "output">("requests");
+  const [view, setView] = useState<"requests" | "runtime" | "output">("requests");
   return (
     <div className="space-y-4">
       <div className="hosting-segment" role="group" aria-label="Kind of log">
         <button type="button" aria-pressed={view === "requests"} onClick={() => setView("requests")}>Requests</button>
+        <button type="button" aria-pressed={view === "runtime"} onClick={() => setView("runtime")}>Runtime</button>
         <button type="button" aria-pressed={view === "output"} onClick={() => setView("output")}>Build and app output</button>
       </div>
-      {view === "requests" ? <RequestLogView appId={data.app.id} /> : <LiveLogs data={data} />}
+      {view === "requests" ? <RequestLogView appId={data.app.id} /> : view === "runtime" ? <RuntimeLogView appId={data.app.id} /> : <LiveLogs data={data} />}
     </div>
   );
 }

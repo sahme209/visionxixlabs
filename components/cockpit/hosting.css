@@ -313,7 +313,7 @@ a.hosting-address-url:hover { text-decoration: underline; }
 @media (hover: none) { .hosting-activity-open { opacity: 1; } }
 
 /* Request logs (round T): status in its colour, slow durations marked, sampled lines quieter. */
-.hosting-requests { table-layout: fixed; min-width: 760px; }
+.hosting-requests { table-layout: fixed; min-width: 852px; }
 .hosting-requests td { vertical-align: middle; }
 .hosting-requests td:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
 .hosting-request-path { color: #e4e4e7; text-align: left; transition: color .12s; }
@@ -326,3 +326,23 @@ a.hosting-address-url:hover { text-decoration: underline; }
 .hosting-request-status[data-tone="idle"] { color: var(--h-muted); }
 .hosting-requests td[data-slow] { color: var(--h-warn); }
 .hosting-requests tr[data-kind="sample"] td { color: var(--h-muted); }
+
+/* Runtime logs (round U): one line per row, level as a quiet label, errors marked by colour and a neutral edge. */
+.hosting-runtime { list-style: none; margin: 0; padding: 0; min-width: 640px; }
+.hosting-runtime li { display: grid; grid-template-columns: 76px 76px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 6px 12px; border-top: 1px solid var(--h-line); font-size: 13px; transition: background-color .12s; }
+.hosting-runtime li:first-child { border-top: 0; }
+.hosting-runtime li:hover { background: rgba(255, 255, 255, .03); }
+.hosting-runtime time { font-size: 12px; color: var(--h-muted); white-space: nowrap; }
+.hosting-runtime-level { font-size: 12px; color: var(--h-muted); white-space: nowrap; }
+.hosting-runtime-level[data-level="error"] { color: var(--h-bad); }
+.hosting-runtime-level[data-level="warn"] { color: var(--h-warn); }
+.hosting-runtime-text { color: #e4e4e7; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }
+.hosting-runtime li[data-level="error"] { box-shadow: inset 2px 0 0 rgba(248, 113, 113, .55); }
+.hosting-runtime li[data-level="dropped"] .hosting-runtime-text { color: var(--h-muted); font-style: italic; }
+.hosting-runtime li[data-closest] { background: rgba(255, 255, 255, .05); box-shadow: inset 2px 0 0 var(--h-line-strong); }
+.hosting-runtime-meta { display: flex; gap: 8px; font-size: 12px; color: var(--h-muted); white-space: nowrap; }
+.hosting-request-output { font-size: 12px; color: var(--h-muted); padding: 2px 8px; border: 1px solid var(--h-line-strong); border-radius: 6px; transition: color .12s, border-color .12s; white-space: nowrap; }
+.hosting-request-output:hover, .hosting-request-output[aria-expanded="true"] { color: #fff; }
+.hosting-requests tr[data-open] td { background: rgba(255, 255, 255, .03); }
+.hosting-request-around > td { padding: 12px 16px 16px !important; background: rgba(0, 0, 0, .2); }
+.hosting-request-around .hosting-runtime { min-width: 0; border: 1px solid var(--h-line); border-radius: 6px; }

@@ -11,7 +11,8 @@ const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const TIER_ORDER = ["prod", "preprod", "stage", "uat", "qa", "test", "dev"];
 const PREVIEW_KINDS = ["preview", "upload", "snapshot"];
 
-export async function appRequests(organizationId: string, appId: string, f: RequestFilters, now = new Date()) {
+/** One app's environments (production first, then Previews) and which slot belongs to which, for the log views. */
+export async function appSlots(organizationId: string, appId: string, environment: string) {
   if (!ID_RE.test(appId)) return null;
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId }, select: { id: true } });
   if (!app) return null;
@@ -27,9 +28,16 @@ export async function appRequests(organizationId: string, appId: string, f: Requ
   const slotEnv = new Map<string, string>();
   for (const t of targets) slotEnv.set(t.slot, envRows.find((e) => e.id === t.environmentId)?.name ?? "Environment");
   for (const p of previews) slotEnv.set(p.slot, "Preview");
-  const slots = f.environment === "all" ? [...slotEnv.keys()]
-    : f.environment === "previews" ? previews.map((p) => p.slot)
-    : targets.filter((t) => t.environmentId === f.environment).map((t) => t.slot);
+  const slots = environment === "all" ? [...slotEnv.keys()]
+    : environment === "previews" ? previews.map((p) => p.slot)
+    : targets.filter((t) => t.environmentId === environment).map((t) => t.slot);
+  return { environments, slotEnv, slots };
+}
+
+export async function appRequests(organizationId: string, appId: string, f: RequestFilters, now = new Date()) {
+  const scope = await appSlots(organizationId, appId, f.environment);
+  if (!scope) return null;
+  const { environments, slotEnv, slots } = scope;
 
   const from = new Date(now.getTime() - REQUEST_RANGES[f.range]);
   const base: Where = { organizationId, slot: { in: slots }, at: { gte: from } };
@@ -59,7 +67,7 @@ export async function appRequests(organizationId: string, appId: string, f: Requ
   const page = rows.slice(0, REQUEST_PAGE);
   return {
     environments,
-    lines: page.map((r) => ({ id: r.id.toString(), at: r.at.toISOString(), method: r.method, path: r.path, status: r.status, ms: r.ms, bytes: r.bytes, kind: r.kind, environment: slotEnv.get(r.slot) ?? "" })),
+    lines: page.map((r) => ({ id: r.id.toString(), at: r.at.toISOString(), method: r.method, path: r.path, status: r.status, ms: r.ms, bytes: r.bytes, kind: r.kind, environment: slotEnv.get(r.slot) ?? "", slot: r.slot })),
     next: rows.length > REQUEST_PAGE ? cursorOf(page[page.length - 1]!.at, page[page.length - 1]!.id) : null,
     counts,
     sentence: coverageSentence(counts, totals, RANGE_LABEL[f.range]),

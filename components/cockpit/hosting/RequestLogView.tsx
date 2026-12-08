@@ -4,12 +4,13 @@
  * a sample of the rest, newest first. Filters for environment, status and time, and one search box that takes a
  * status ("502", "5xx"), a method ("POST") or part of a path. Refreshes every 15 seconds while showing the newest.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { RuntimeAround } from "./RuntimeLogView";
 import { api, errorText } from "./hostingUi";
 
 type Range = "1h" | "24h" | "3d";
 type Status = "all" | "5xx" | "4xx" | "slow";
-interface Line { id: string; at: string; method: string; path: string; status: number; ms: number | null; bytes: number; kind: "error" | "client" | "slow" | "sample"; environment: string }
+interface Line { id: string; at: string; method: string; path: string; status: number; ms: number | null; bytes: number; kind: "error" | "client" | "slow" | "sample"; environment: string; slot: string }
 interface Page { environments: Array<{ id: string; name: string }>; lines: Line[]; next: string | null; sentence: string }
 
 const STATUS: Array<[Status, string]> = [["all", "All"], ["5xx", "Server errors"], ["4xx", "Client errors"], ["slow", "Slow"]];
@@ -56,6 +57,7 @@ function Results({ appId, query, filtered, onEnvironments, onPath, onClear }: { 
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   const olderCount = useRef(0);
   useEffect(() => { olderCount.current = older.length; }, [older.length]);
 
@@ -91,11 +93,12 @@ function Results({ appId, query, filtered, onEnvironments, onPath, onClear }: { 
       {!lines.length ? <p className="cockpit-empty-line">No logged requests match. {filtered && <button type="button" className="text-zinc-200 underline underline-offset-2" onClick={onClear}>Clear the filters</button>}</p> : (
         <div className="hosting-card overflow-x-auto">
           <table className="hosting-table hosting-requests" aria-label="Request log">
-            <colgroup><col className="w-[120px]" /><col className="w-[130px]" /><col /><col className="w-[84px]" /><col className="w-[96px]" /><col className="w-[80px]" /></colgroup>
-            <thead><tr><th scope="col">Time</th><th scope="col">Environment</th><th scope="col">Request</th><th scope="col" className="num">Status</th><th scope="col" className="num">Duration</th><th scope="col" className="num">Size</th></tr></thead>
+            <colgroup><col className="w-[120px]" /><col className="w-[130px]" /><col /><col className="w-[84px]" /><col className="w-[96px]" /><col className="w-[80px]" /><col className="w-[92px]" /></colgroup>
+            <thead><tr><th scope="col">Time</th><th scope="col">Environment</th><th scope="col">Request</th><th scope="col" className="num">Status</th><th scope="col" className="num">Duration</th><th scope="col" className="num">Size</th><th scope="col"><span className="sr-only">App output</span></th></tr></thead>
             <tbody>
               {lines.map((l) => (
-                <tr key={l.id} data-kind={l.kind}>
+                <Fragment key={l.id}>
+                <tr data-kind={l.kind} data-open={open === l.id ? "" : undefined}>
                   <td className="hosting-mono whitespace-nowrap text-zinc-400" title={new Date(l.at).toLocaleString()}>{new Date(l.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
                   <td className="whitespace-nowrap text-zinc-400">{l.environment}</td>
                   <td className="hosting-mono max-w-0 truncate" title={`${l.method} ${l.path}`}>
@@ -106,7 +109,14 @@ function Results({ appId, query, filtered, onEnvironments, onPath, onClear }: { 
                   <td className="num"><span className="hosting-request-status" data-tone={tone(l.status)}>{l.status}</span></td>
                   <td className="num hosting-mono" data-slow={l.ms !== null && l.ms >= 1000 ? "" : undefined}>{dur(l.ms)}</td>
                   <td className="num hosting-mono text-zinc-400">{size(l.bytes)}</td>
+                  <td className="text-right">
+                    <button type="button" className="hosting-request-output" aria-expanded={open === l.id} aria-controls={`out-${l.id}`} onClick={() => setOpen(open === l.id ? null : l.id)}>{open === l.id ? "Hide output" : "App output"}</button>
+                  </td>
                 </tr>
+                {open === l.id && (
+                  <tr className="hosting-request-around" id={`out-${l.id}`}><td colSpan={7}><RuntimeAround appId={appId} at={l.at} slot={l.slot} /></td></tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

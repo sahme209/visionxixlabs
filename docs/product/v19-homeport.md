@@ -521,3 +521,26 @@ Production DNS still changes only with Samir's explicit yes.
   `components/cockpit/hosting/RequestLogView.tsx`. Servers must update to agent 0.9.0 to send request lines; older
   agents keep working and the tab says no lines were logged. Migration `20261208093000_hosting_request_logs` must be
   applied to production with the deploy.
+
+## Runtime logs (December 8, upgrade round U)
+
+- Logs has a **Runtime** segment, like Vercel's runtime logs: what each live app printed, always on (no "watch"
+  needed), newest first. Each line shows the time, level (Error, Warning, Info), the text, the environment, the
+  release commit that printed it and, with more than one copy running, which copy.
+- Agent 0.10.0 reads each running container's output every minute (Docker log timestamps, stdout and stderr) and
+  sends up to 60 lines per environment, errors first. The level comes from the text (error, exception, fatal, JSON
+  logger levels 50/60 are errors; warn/40 are warnings; stderr lines like "timeout" or "refused" are warnings). The
+  app's own secret values are masked on the server before sending, and V19 masks anything that still looks like a
+  password, token, bearer header or connection-string password before storing. When a minute had more, one "left
+  out" line says how many, and it stays visible under every filter.
+- Filters: environment, All / Errors / Warnings and errors, 1 hour / 24 hours / 3 days, and a search that needs every
+  word (case-insensitive). The sentence above says how much is held and how much was left out. The newest page
+  refreshes every 15 seconds (paused in a hidden tab); "Show older lines" loads 200 more at a time.
+- **App output** on any request in Requests opens the lines that environment printed within 30 seconds of that
+  request, oldest first, with the line closest in time marked.
+- Lines are kept 3 days (`HostingRuntimeLog`, pruned by `storeTraffic`) and removed with the workspace. Kernel
+  `lib/hosting/hostingRuntimeLog.ts`, store `lib/hosting/hostingRuntimeLogStore.ts`, route
+  `GET /api/control/hosting/apps/<id>/runtime-logs?range=&level=&environment=&find=&before=&around=&slot=`
+  (workspace members), UI `components/cockpit/hosting/RuntimeLogView.tsx`. Servers must update to agent 0.10.0;
+  older agents keep working and the view says nothing was printed. Migration `20261208100000_hosting_runtime_logs`
+  must be applied to production with the deploy.

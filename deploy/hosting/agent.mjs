@@ -55,6 +55,10 @@
 // 10), slow requests (1 s or more, up to 10) and a random sample of the rest (up to 10) are reported with their
 // time, method, path (ids replaced, query removed), status, duration and size. No IP address, header or query is sent.
 //
+// Runtime logs: each minute, what the live version printed (all copies) is reported with Docker's own timestamp and a
+// level read from the text (error, warning, info): up to 60 lines a minute per app environment, errors first, with a
+// count of lines left out. V19 Secrets are masked before sending, and V19 removes secret-looking values again.
+//
 // Zero dependencies: Node's own http client talks to the Docker Engine API over /var/run/docker.sock.
 import http from "node:http";
 import tls from "node:tls";
@@ -63,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.9.0";
+const VERSION = "0.10.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -876,6 +880,52 @@ function requestLog(lines) {
   return Object.entries(picked).flatMap(([kind, list]) => list.map((l) => ({ at: l.at, method: l.method, path: l.path, status: l.status, ms: Number.isFinite(l.ms) ? Math.round(l.ms) : null, bytes: l.size, kind })));
 }
 
+// What the live version printed this minute, for the runtime log: Docker's timestamp per line, errors kept first.
+const RUNTIME_CAP = 60;
+const runtimeSince = new Map(); // rolloutId|container -> ms of the newest line already reported
+const slotMask = new Map(); // slot -> masks the current version's V19 Secrets
+function levelOf(text, stderr) {
+  if (/\b(fatal|panic|error|exception|unhandled|uncaught|traceback)\b/i.test(text) || /"level":\s*"?(error|fatal|50|60)\b/i.test(text)) return "error";
+  if (/\bwarn(ing)?\b/i.test(text) || /"level":\s*"?(warn|40)\b/i.test(text)) return "warn";
+  return stderr && /\b(err|failed|denied|refused|timeout)\b/i.test(text) ? "warn" : "info";
+}
+function frames(buf) {
+  const out = [];
+  for (let i = 0; i + 8 <= buf.length;) {
+    const size = buf.readUInt32BE(i + 4);
+    if (buf[i] > 2 || i + 8 + size > buf.length) { out.push({ text: buf.subarray(i).toString("utf8"), stderr: false }); break; }
+    out.push({ text: buf.subarray(i + 8, i + 8 + size).toString("utf8"), stderr: buf[i] === 2 }); i += 8 + size;
+  }
+  return out;
+}
+async function runtimeLog(slot, r) {
+  const lines = [];
+  const mask = slotMask.get(slot) ?? ((l) => l);
+  for (const [copy, name] of r.containers.entries()) {
+    const key = `${r.rolloutId}|${name}`;
+    const since = runtimeSince.get(key) ?? Date.now() - 60_000;
+    const res = await docker("GET", `/containers/${name}/logs?stdout=1&stderr=1&timestamps=1&since=${(since / 1000).toFixed(3)}&tail=2000`, undefined, { raw: true }).catch(() => null);
+    if (!res || res.status >= 300) continue;
+    let newest = since;
+    for (const f of frames(res.body)) {
+      for (const line of f.text.replace(/\r/g, "").split("\n")) {
+        const m = /^(\d{4}-\d{2}-\d{2}T[0-9:.]+Z) (.*)$/.exec(line);
+        if (!m || !m[2].trim()) continue;
+        const at = Date.parse(m[1]);
+        if (!(at > since)) continue;
+        newest = Math.max(newest, at);
+        const text = mask(m[2]).slice(0, 1000);
+        lines.push({ at, level: levelOf(text, f.stderr), text, copy: copy + 1 });
+      }
+    }
+    runtimeSince.set(key, newest);
+  }
+  if (runtimeSince.size > 500) for (const k of [...runtimeSince.keys()].slice(0, runtimeSince.size - 500)) runtimeSince.delete(k);
+  const rank = { error: 0, warn: 1, info: 2 };
+  const kept = lines.length <= RUNTIME_CAP ? lines : [...lines].sort((a, b) => rank[a.level] - rank[b.level] || a.at - b.at).slice(0, RUNTIME_CAP);
+  return { rolloutId: r.rolloutId, lines: kept.sort((a, b) => a.at - b.at), dropped: lines.length - kept.length };
+}
+
 async function traffic() {
   const out = [];
   analyticsOut.length = 0;
@@ -910,7 +960,7 @@ async function traffic() {
       const cp = await probe(slot, { containers: r.canary.containers, port: r.canary.port, healthPath: r.canary.healthPath });
       versions = [{ rolloutId: r.rolloutId, role: "stable", ...stat(r.containers), probeOk: p.ok }, { rolloutId: r.canary.rolloutId, role: "canary", ...stat(r.canary.containers), probeOk: cp.ok }];
     }
-    out.push({ slot, ...(versions ? { versions } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, requestLog: requestLog(lines), probeOk: p.ok, probeMs: p.ms });
+    out.push({ slot, ...(versions ? { versions } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, requestLog: requestLog(lines), runtimeLog: r.containers.length ? await runtimeLog(slot, r).catch(() => undefined) : undefined, probeOk: p.ok, probeMs: p.ms });
   }
   return out;
 }
@@ -1509,6 +1559,7 @@ async function loop() {
             (async () => { await reconcile(s.slot, s.current); await tendCanary(s.slot, s); await tidy(s.slot, s); })()
               .catch((e) => log(`${s.slot}: ${e.message}`)).finally(() => { if (inflight.get(s.slot) === "reconcile") inflight.delete(s.slot); });
           }
+          slotMask.set(s.slot, masker(secretPairs(s.current.secrets)));
           if (s.current.watchLogs) await streamAppLogs(s.slot, s.current).catch(() => undefined);
           scheduleJobs(s, now);
         }
