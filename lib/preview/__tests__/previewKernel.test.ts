@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PREVIEW_MAX_ADDED_HOSTS, PREVIEW_MAX_PAGES, agentPreviewPrompt, buildMatch, buildMatchSentence, buildPreviewTargets, cleanPreviewHost, cleanPreviewPath,
   decidePreviewNavigation, durationWords, parseAgentPreviewStep, validatePreviewPolicy, validatePreviewVisit, visitSentence, type PreviewTargetInput,
-  GATEWAY_LOOK_PHASE_LABEL, cleanPreviewRepository, gatewayLookPhase, sameRepository,
+  GATEWAY_LOOK_PHASE_LABEL, cleanPreviewRepository, gatewayLookPhase, lookTone, sameRepository,
 } from "../previewKernel";
 
 const input = (over: Partial<PreviewTargetInput>): PreviewTargetInput => ({ host: "staging.acme.com", label: "Web · Staging", source: "hosting", environmentId: "env1", environmentName: "Staging", repositoryFullName: "acme/web", pullRequestNumber: null, liveCommitSha: null, liveSince: null, ...over });
@@ -393,5 +393,13 @@ describe("the looks across a workspace, by what they were for", () => {
   it("says Agent request looks as plain looks, with no commit to compare", () => {
     const [group] = groupLooksBySubject([visit({ gatewayRequestId: "gw1", commitSha: null, match: "unknown" })], now);
     expect(group!.summary.line).toBe("Seen running by Dana, 9 min ago.");
+  });
+});
+
+describe("the colour of a look summary", () => {
+  it("is green only for a look at this commit, amber only for an address serving something else, grey otherwise, never red", () => {
+    expect(lookTone("seen")).toBe("green");
+    expect(lookTone("different")).toBe("amber");
+    expect((["unsure", "earlier", "none"] as const).map(lookTone)).toEqual(["grey", "grey", "grey"]);
   });
 });

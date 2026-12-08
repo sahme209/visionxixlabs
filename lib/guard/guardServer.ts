@@ -8,8 +8,9 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
+import { sloPolicyFor } from "@/lib/slo/errorBudgetPolicy";
 import { readWatchSignals } from "@/lib/watch/watchStore";
-import { evaluateGuard, guardPolicyFor, soakValid, withGuardTags, type GuardFacts, type GuardReport, type WatchVerdictLike } from "./guardKernel";
+import { evaluateGuard, guardPolicyFor, soakValid, withDefaultSlo, withGuardTags, type GuardFacts, type GuardReport, type WatchVerdictLike } from "./guardKernel";
 
 const SERIOUS = ["high", "critical"];
 
@@ -98,14 +99,14 @@ export async function guardReport(env: Env, deploy: { repositoryFullName: string
   return evaluateGuard({ now, soakMinutes: policy.soakMinutes, repositoryFullName: deploy?.repositoryFullName ?? null, watch, proof, burn, incidents, staffedRotations });
 }
 
-export interface GuardEnvironmentRow { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; report: GuardReport | null }
+export interface GuardEnvironmentRow { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; sloTarget: number | null; report: GuardReport | null }
 
 /** Every production environment with its guard state and, where it is on, the environment-wide report. */
 export async function guardOverview(organizationId: string, now = new Date()): Promise<GuardEnvironmentRow[]> {
   const envs = await prisma.environment.findMany({ where: { organizationId, tier: "prod" }, orderBy: [{ displayOrder: "asc" }, { slug: "asc" }], take: 50, select: { id: true, organizationId: true, slug: true, name: true, tier: true, tags: true } });
   return Promise.all(envs.map(async (e) => {
     const policy = guardPolicyFor(e.tags, e.tier);
-    return { environmentId: e.id, slug: e.slug, name: e.name, on: !!policy, soakMinutes: policy?.soakMinutes ?? 30, report: policy ? await guardReport(e, null, now) : null };
+    return { environmentId: e.id, slug: e.slug, name: e.name, on: !!policy, soakMinutes: policy?.soakMinutes ?? 30, sloTarget: sloPolicyFor(e.tags)?.target ?? null, report: policy ? await guardReport(e, null, now) : null };
   }));
 }
 
@@ -118,10 +119,14 @@ export async function setGuard(ctx: { organizationId: string; userId: string }, 
   if (env.tier !== "prod") return { ok: false, error: "not_production" };
   const before = guardPolicyFor(env.tags, env.tier);
   let tags: string[];
+  let sloAdded = false;
   if (setting.on) {
     const soak = setting.soakMinutes ?? before?.soakMinutes ?? 30;
     if (!soakValid(soak)) return { ok: false, error: "soak_invalid" };
     tags = withGuardTags(env.tags, { on: true, soakMinutes: soak });
+    // A guard without an error budget can't see a slow burn: switching on gives the environment a 99.9% target
+    // (fed automatically from V19 Watch) unless it already has one.
+    if (!before) ({ tags, added: sloAdded } = withDefaultSlo(tags));
   } else {
     tags = withGuardTags(env.tags, { on: false });
   }
@@ -129,9 +134,9 @@ export async function setGuard(ctx: { organizationId: string; userId: string }, 
   if (JSON.stringify(tags) === JSON.stringify(env.tags)) return { ok: true };
   await prisma.environment.update({ where: { id: env.id }, data: { tags } });
   const kind = !before && after ? "guard.switched_on" : before && !after ? "guard.switched_off" : "guard.soak_changed";
-  const summary = kind === "guard.switched_on" ? `Production guard switched on for ${env.slug} (soak ${after!.soakMinutes} minutes)`
+  const summary = kind === "guard.switched_on" ? `Production guard switched on for ${env.slug} (soak ${after!.soakMinutes} minutes${sloAdded ? ", error budget target 99.9% added" : ""})`
     : kind === "guard.switched_off" ? `Production guard switched off for ${env.slug}`
     : `Production guard soak for ${env.slug} changed from ${before!.soakMinutes} to ${after!.soakMinutes} minutes`;
-  try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind, subjectKind: "environment", subjectId: env.id, summary, actorUserId: ctx.userId, detailJson: { before: before ?? null, after: after ?? null } }); } catch { /* best-effort */ }
+  try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind, subjectKind: "environment", subjectId: env.id, summary, actorUserId: ctx.userId, detailJson: { before: before ?? null, after: after ?? null, sloAdded } }); } catch { /* best-effort */ }
   return { ok: true };
 }

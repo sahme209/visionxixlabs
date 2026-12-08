@@ -2,7 +2,7 @@ import {jiraRecordedScopesSchema} from '@/lib/integrations/jira/jiraRecordedScop
 import 'server-only';
 import {z} from 'zod';
 import {sha256ContentHash} from '@/lib/tauri/contentHash';
-import {encryptScopedCredential} from '@/lib/security/credentialVault';
+import {encryptSecretValue} from '@/lib/security/customerKeyServer';
 import {connectionCredentialContext} from '../tenantAuthorization';
 import {withGithubAbort} from '@/lib/connectors/github/boundedGithubRead';
 import {jiraTicketWriteBindingSchema,type JiraTicketWriteBinding} from './jiraTicketWriteAuthorization';
@@ -25,12 +25,13 @@ export function createJiraTicketWriteConnection(repo:JiraTicketWriteRepository,p
  async readBinding(signal:AbortSignal){try{return(await snapshot(repo,signal)).binding}catch{throw Error('jira_ticket_write_connection_unavailable')}},
  async persistUpgrade(rawBinding:Readonly<JiraTicketWriteBinding>,rawToken:Readonly<JiraOAuthToken>,signal:AbortSignal){let dispatched=false;try{const expected=jiraTicketWriteBindingSchema.parse(rawBinding),token=z.object({accessToken:secret,refreshToken:secret,expiresAt:z.number().int().safe(),scopes:scopesSchema}).strict().parse(rawToken);
   if(!token.scopes.includes('write:jira-work'))fail();
+  // Sealed before the transaction: sealing may call the workspace's own key.
+  const encryptedCredential=z.string().min(1).max(262144).parse(await encryptSecretValue(expected.organizationId,JSON.stringify({accessToken:token.accessToken,refreshToken:token.refreshToken,expiresAt:token.expiresAt,cloudId:expected.siteId}),connectionCredentialContext({organizationId:expected.organizationId,provider:'jira',connectionId:expected.connectionId})));
   return await withGithubAbort(repo.$transaction(async tx=>{
    const before=await snapshot(tx,signal);if(sha256ContentHash(before.binding)!==sha256ContentHash(expected))fail();
    const members=await withGithubAbort(tx.$queryRaw<Array<{organizationId:string;userId:string;role:string;acceptedAt:Date|null}>>`SELECT "organizationId","userId","role","acceptedAt" FROM "OrgMembership" WHERE "organizationId"=${expected.organizationId} AND "userId"=${expected.userId} FOR SHARE`,signal);
    if(members.length!==1||members[0].organizationId!==expected.organizationId||members[0].userId!==expected.userId||!members[0].acceptedAt||!['owner','admin'].includes(members[0].role))fail();
    const latest=await snapshot(tx,signal);if(sha256ContentHash(latest.binding)!==sha256ContentHash(expected))fail();const time=clock();if(!Number.isSafeInteger(time)||time<0||token.expiresAt<=time||token.expiresAt>time+86400000)fail();
-   const encryptedCredential=z.string().min(1).max(262144).parse(encryptScopedCredential(JSON.stringify({accessToken:token.accessToken,refreshToken:token.refreshToken,expiresAt:token.expiresAt,cloudId:expected.siteId}),connectionCredentialContext({organizationId:expected.organizationId,provider:'jira',connectionId:expected.connectionId})));
    const row=latest.row;signal.throwIfAborted();dispatched=true;const result=await withGithubAbort(tx.tenantIntegrationConnection.updateMany({where:{id:row.id,organizationId:row.organizationId,provider:'jira',status:'active',revokedAt:null,consentedByUserId:expected.userId,externalAccountId:expected.siteId,updatedAt:row.updatedAt,encryptedCredential:row.encryptedCredential,scopesJson:{equals:row.scopesJson}},data:{status:'active',encryptedCredential,scopesJson:token.scopes,lastValidatedAt:new Date(time),updatedAt:new Date(Math.max(time,row.updatedAt.getTime()+1))}}),signal);
    if(result.count===0){dispatched=false;fail()}if(result.count!==1)fail();signal.throwIfAborted();return{connectionId:row.id};
   }),signal);

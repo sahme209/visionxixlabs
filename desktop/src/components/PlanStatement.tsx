@@ -6,6 +6,10 @@
  * Stripe's page in the browser. Card details never enter this app, and credit is added only
  * after Stripe confirms the payment.
  *
+ * Under the total, one quiet row says what was paid by card this month (packs and paid add-ons,
+ * net of refunds), kept apart from the balance; it opens to the same lines as the cockpit's
+ * month receipt, each one a step from its row in the cockpit's Credit transactions.
+ *
  * The layout kernels (monthStatement, reservoir, creditSuggestion) and the stylesheet are shared
  * with the cockpit. A figure that could not be read says so; it is never shown as zero.
  */
@@ -15,14 +19,15 @@ import "../../../components/billing/usageBilling.css";
 import { balanceParts, buildMonthStatement, statementMoney as money, type StatementLine } from "../../../lib/billing/monthStatement";
 import { buildReservoir, type RvDay } from "../../../lib/billing/reservoir";
 import { suggestCreditPack } from "../../../lib/billing/creditSuggestion";
-import type { DesktopAIAllowance, DesktopStatementExtras, DesktopUsageSummary } from "../../../lib/desktop/desktopBillingSummary";
+import { moneyText } from "../../../lib/billing/requestReceipt";
+import type { DesktopAIAllowance, DesktopCardReceipt, DesktopStatementExtras, DesktopUsageSummary } from "../../../lib/desktop/desktopBillingSummary";
 import { cockpitOrigin } from "../lib/cockpitOrigin";
 import { desktopClient } from "../lib/desktopClient";
 import { humanError } from "../lib/errorMessages";
 import { Notice } from "./Notice";
 import { Reservoir } from "./Reservoir";
 
-type Opened = StatementLine["key"] | "credit" | null;
+type Opened = StatementLine["key"] | "credit" | "card" | null;
 
 const stripeHosted = (value: string): string | null => {
   try {
@@ -124,6 +129,10 @@ export function PlanStatement({ usage, statement, allowance, canManage, refresh,
           {month.freeCents > 0 && <p className="ub-free"><span><span className="ub-dot" data-tone="green" aria-hidden="true" />Free this month: production services at list price, not charged</span><span className="ub-line-amount">{money(month.freeCents)}</span></p>}
           {month.preview && <p className="ub-preview" data-statement-preview><span><strong>{month.preview.label}</strong> {month.preview.detail}</span><span className="ub-line-amount">{money(month.preview.cents)} a month</span></p>}
           <p className="ub-total"><span>Taken from your balance this month</span><b>{month.totalCents === null ? "Unavailable" : money(month.totalCents)}</b></p>
+          {statement.receipt && <button type="button" className="ub-card-paid" aria-expanded={opened === "card"} aria-controls="plan-statement-open" onClick={() => toggle("card")}>
+            <span>Paid by card this month<span className="ub-chevron" aria-hidden="true" /></span>
+            <span className="ub-line-amount">{statement.receipt.cardCents === null ? "Unavailable" : moneyText(statement.receipt.cardCents)}</span>
+          </button>}
         </section>
       </div>
 
@@ -160,6 +169,7 @@ export function PlanStatement({ usage, statement, allowance, canManage, refresh,
             ))}
           </ul>
         </section>}
+        {opened === "card" && statement.receipt && <CardReceipt receipt={statement.receipt} month={monthName.split(" ")[0]} />}
         {opened === "members" && <section className="ub-card ub-open" aria-label="Members">
           <p className="ub-meter-value" style={{ marginTop: 0 }}>{usage.members === null || usage.members === undefined ? "Unavailable" : usage.members}<small>{usage.members === 1 ? "person" : "people"}</small></p>
           <p className="ub-note">No per-member charge. Every role is free, so invite everyone who reviews or approves.</p>
@@ -167,6 +177,24 @@ export function PlanStatement({ usage, statement, allowance, canManage, refresh,
       </div>
     </div>
   );
+}
+
+/** The card side of the month's receipt: the same lines as the cockpit, each a step from its row there. */
+function CardReceipt({ receipt, month }: { receipt: DesktopCardReceipt; month: string }) {
+  return <section className="ub-card ub-open" aria-label={`Paid by card in ${month}`}>
+    <header><p className="ub-title">Paid by card in {month}</p><span className="ub-note">Credit packs and paid services, after refunds. Kept apart from what your balance paid.</span></header>
+    {!receipt.read ? <p className="ub-note">Payments couldn&apos;t be read. No amount is inferred.</p>
+      : receipt.lines.length === 0 ? <p className="ub-note">Nothing paid by card this month.</p>
+      : <ul className="ub-open-rows">
+        {receipt.lines.map((line) => (
+          <li key={line.id}>
+            <div><p className="ub-line-label">{line.label}</p><p className="ub-note">{line.detail}</p></div>
+            <span className="flex shrink-0 items-start gap-4"><span className="ub-line-amount">{line.amount}</span><OpenInCockpit href={`/control/usage-billing${line.listed ? `#tx-${line.id}` : "#transactions-heading"}`} label="See it" /></span>
+          </li>
+        ))}
+      </ul>}
+    {receipt.invoicedCents > 0 && <p className="ub-note mt-3">{moneyText(receipt.invoicedCents)} more was added on invoice and is paid when the invoice is.</p>}
+  </section>;
 }
 
 function OpenInCockpit({ href, label }: { href: string; label: string }) {

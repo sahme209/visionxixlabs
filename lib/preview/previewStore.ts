@@ -248,6 +248,36 @@ export async function listPreviewVisitsForPull(organizationId: string, repositor
   return rows.map((row) => visitView(row, people, viewerId, shots.get(row.id) ?? []));
 }
 
+/**
+ * The looks on a set of open pull requests, for the pull request list: keyed `owner/repo#n` (lower case), oldest first.
+ * The same rows `listPreviewVisitsForPull` counts for one pull request (looks recorded on it, plus approval looks at its
+ * head commit). One query for the whole list; an empty map while the table or its round 3 columns are not there yet.
+ */
+export async function listPreviewVisitsForPulls(organizationId: string, pulls: ReadonlyArray<{ repository: string; number: number; headSha: string | null }>, viewerId: string | null): Promise<Map<string, PreviewVisitView[]>> {
+  const byPull = new Map<string, PreviewVisitView[]>();
+  if (pulls.length === 0) return byPull;
+  const names = [...new Set(pulls.flatMap((p) => [p.repository, `github:${p.repository}`, `forgejo:${p.repository}`]))];
+  const numbers = [...new Set(pulls.map((p) => p.number))];
+  const heads = [...new Set(pulls.map((p) => p.headSha).filter((sha): sha is string => !!sha))];
+  let rows: VisitRow[];
+  try {
+    rows = await prisma.previewVisit.findMany({
+      where: { organizationId, repositoryFullName: { in: names, mode: "insensitive" }, OR: [{ pullRequestNumber: { in: numbers } }, ...(heads.length ? [{ commitSha: { in: heads }, approvalId: { not: null } }] : [])] },
+      orderBy: { createdAt: "asc" }, take: 400, select: VISIT_SELECT,
+    });
+  } catch { return byPull; }
+  if (rows.length === 0) return byPull;
+  const people = await namesOf(rows.map((r) => r.userId));
+  const bare = (name: string | null) => (name ?? "").replace(/^(github|forgejo):/i, "").toLowerCase();
+  for (const pull of pulls) {
+    const repo = pull.repository.toLowerCase();
+    const head = pull.headSha?.toLowerCase() ?? null;
+    const mine = rows.filter((row) => bare(row.repositoryFullName) === repo && (row.pullRequestNumber === pull.number || (!!head && !!row.approvalId && (row.commitSha ?? "").toLowerCase() === head)));
+    if (mine.length) byPull.set(`${repo}#${pull.number}`, mine.map((row) => visitView(row, people, viewerId)));
+  }
+  return byPull;
+}
+
 /** The looks made for a set of Agent gateway requests, by request, oldest first. */
 export async function listPreviewVisitsForGatewayRequests(organizationId: string, requestIds: string[], viewerId: string | null): Promise<Map<string, PreviewVisitView[]>> {
   const byRequest = new Map<string, PreviewVisitView[]>();

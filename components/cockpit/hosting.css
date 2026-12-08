@@ -383,3 +383,12 @@ a.hosting-address-url:hover { text-decoration: underline; }
 .hosting-link { color: inherit; text-decoration: underline; text-decoration-color: var(--h-line-strong); text-underline-offset: 3px; transition: color .12s; }
 .hosting-link:hover { color: #fff; }
 .hosting-health-issue { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+/* Usage → This month: share of the monthly limit, the rest of the month at this pace, 50% and 75% marks. */
+.hosting-month { padding: 12px 14px; border: 1px solid var(--h-line-strong); border-radius: 12px; }
+.hosting-month-bar { position: relative; height: 8px; margin-top: 10px; border-radius: 6px; background: var(--h-line-strong); overflow: hidden; }
+.hosting-month-bar .used { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--h-ok); transition: width .24s; }
+.hosting-month[data-tone="warn"] .hosting-month-bar .used { background: var(--h-warn); }
+.hosting-month[data-tone="bad"] .hosting-month-bar .used { background: var(--h-bad); }
+.hosting-month-bar .pace { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(161, 161, 170, .45) 0 3px, transparent 3px 6px); }
+.hosting-month-bar i { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(9, 9, 11, .7); }

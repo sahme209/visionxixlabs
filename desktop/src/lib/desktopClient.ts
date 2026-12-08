@@ -443,7 +443,9 @@ export interface GithubPullRepository {
   repository: string;
   ok: boolean;
   error?: string;
-  pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests?: string | null }>;
+  pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests?: string | null;
+    /** Who has seen the change running in the preview window, as one line (older servers leave it out; null when nobody looked). */
+    look?: { state: "seen" | "different" | "unsure" | "earlier" | "none"; line: string } | null }>;
 }
 
 /** One GitHub pull request as V19 shows it. */

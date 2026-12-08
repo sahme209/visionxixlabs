@@ -4,6 +4,7 @@ import { desktopClient, type GithubPullDetail, type GithubPullRepository } from 
 import { RUNNER_TESTS_ANCHOR, RunnerTestResult } from "./RunnerTestResult";
 import { PreviewLook, subjectCandidates, type PreviewData, type PreviewSubject } from "../deploy/PreviewBeforeApproval";
 import { runnerTestsBadge } from "../../../../lib/ci/ciKernel";
+import { lookTone } from "../../../../lib/preview/previewKernel";
 import { freshnessLabel, laneCounts, PULL_LANE_ORDER, PULL_LANES, triagePulls, type PullLane, type PullLaneInfo } from "../../../../lib/connectors/github/pullTriage";
 import { Notice } from "../Notice";
 
@@ -41,6 +42,15 @@ function TestsBadge({ status }: { status?: string | null }) {
   if (!badge) return null;
   const colour = badge.tone === "green" ? "text-emerald-300" : badge.tone === "red" ? "text-rose-300" : badge.tone === "blue" ? "text-sky-300" : "text-zinc-400";
   return <span className={`text-xs ${colour}`}>{badge.label}</span>;
+}
+
+const LOOK_COLOUR = { green: { dot: "bg-emerald-400", text: "text-emerald-200/80" }, amber: { dot: "bg-amber-400", text: "text-amber-200/80" }, grey: { dot: "bg-zinc-500", text: "text-zinc-400" } } as const;
+
+/** Who has seen the change running in the preview window, as one line; nothing when nobody looked. */
+function SeenRunning({ look }: { look?: GithubPullRepository["pulls"][number]["look"] }) {
+  if (!look) return null;
+  const colour = LOOK_COLOUR[lookTone(look.state)];
+  return <span data-look-state={look.state} className={`mt-0.5 flex items-start gap-1.5 text-xs ${colour.text}`}><span aria-hidden="true" className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${colour.dot}`} />{look.line}</span>;
 }
 
 /** One file's diff, coloured by line. */
@@ -237,8 +247,8 @@ export function PullRequestsPanel({ active }: { active: boolean }) {
             const info = PULL_LANES[rowLane];
             return (
               <li key={`${repository}#${pull.number}`} className="border-t border-white/5 first:border-t-0">
-                <button type="button" onClick={() => setOpen({ repository, number: pull.number, showTests: rowLane === "tests_failed" })} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-white/[0.03]" aria-label={`${pull.title}, ${repository} #${pull.number}. ${info.nextStep}`}>
-                  <span className="flex min-w-0 items-start gap-2"><GitPullRequest size={15} className={`mt-0.5 shrink-0 ${LANE_COLOUR[info.tone]}`} aria-hidden="true" /><span className="min-w-0"><span className="block truncate text-sm">{pull.title}</span><span className="text-xs text-zinc-500"><span className="font-mono">{repository}</span> #{pull.number} by {pull.author || "unknown"} into {pull.targetBranch}</span></span></span>
+                <button type="button" onClick={() => setOpen({ repository, number: pull.number, showTests: rowLane === "tests_failed" })} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-white/[0.03]" aria-label={`${pull.title}, ${repository} #${pull.number}. ${info.nextStep}${pull.look ? `. ${pull.look.line}` : ""}`}>
+                  <span className="flex min-w-0 items-start gap-2"><GitPullRequest size={15} className={`mt-0.5 shrink-0 ${LANE_COLOUR[info.tone]}`} aria-hidden="true" /><span className="min-w-0"><span className="block truncate text-sm">{pull.title}</span><span className="text-xs text-zinc-500"><span className="font-mono">{repository}</span> #{pull.number} by {pull.author || "unknown"} into {pull.targetBranch}</span><SeenRunning look={pull.look} /></span></span>
                   <span className="flex shrink-0 flex-col items-end gap-0.5">
                     <span className={`text-xs ${LANE_COLOUR[info.tone]}`}>{info.nextStep}</span>
                     {/* The next step already says the merge check's state; only the test result adds something (and not when it is the reason). */}

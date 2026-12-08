@@ -11,7 +11,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "GET /api/desktop/github/pulls", allowApiKey: false, requireWorkspaceMembership: true, requiredCapability: "github:read" });
   if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
   try {
-    return NextResponse.json({ ok: true, data: await listGithubPullsForV19(String(session.organizationId)) });
+    return NextResponse.json({ ok: true, data: await listGithubPullsForV19(String(session.organizationId), { viewerId: session.userId }) });
   } catch {
     return NextResponse.json({ ok: false, error: "pull_requests_unavailable" }, { status: 503 });
   }

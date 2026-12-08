@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+vi.mock("@/lib/security/customerKeyServer", async () => { const v = await import("@/lib/security/credentialVault"); return { encryptSecretValue: async (_o: string, p: string, c: string) => v.encryptScopedCredential(p, c), decryptSecretValue: async (_o: string, x: string, c: string) => v.decryptScopedCredential(x, c) }; });
 const mocks=vi.hoisted(()=>({currentContext:vi.fn(),consume:vi.fn(),matches:vi.fn(),callback:vi.fn(),trustedReturn:vi.fn(),exchange:vi.fn(),findUnique:vi.fn(),create:vi.fn(),encrypt:vi.fn()}));
 vi.mock("@/lib/auth/currentContext",()=>({currentContext:mocks.currentContext}));
 vi.mock("@/lib/integrations/jira/jiraAuthorization",()=>({consumeJiraAuthorization:mocks.consume}));

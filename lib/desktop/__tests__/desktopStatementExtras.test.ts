@@ -26,3 +26,28 @@ it.each([
   expect(parsed?.aiInvocationCount).toBe(1);
   expect(parsed?.statement).toBeUndefined();
 });
+
+const receipt = {
+  read: true, cardCents: 4750, invoicedCents: 50000,
+  lines: [
+    { id: "p1", label: "$40 AI credit", detail: "3 Dec · paid by card", amount: "$40", listed: true },
+    { id: "p2", label: "$10 AI credit", detail: "5 Dec · paid $10, $2.50 refunded", amount: "$7.50", listed: false },
+  ],
+};
+
+it("reads the card receipt, and an older server without it", () => {
+  expect(parseDesktopUsageSummary({ ...base, statement })?.statement?.receipt).toBeUndefined();
+  expect(parseDesktopUsageSummary({ ...base, statement: { ...statement, receipt } })?.statement?.receipt).toEqual(receipt);
+  expect(parseDesktopUsageSummary({ ...base, statement: { ...statement, receipt: { ...receipt, cardCents: null } } })?.statement?.receipt?.cardCents).toBeNull();
+});
+
+it.each([
+  ["a negative total", { ...receipt, cardCents: -1 }],
+  ["a line without a label", { ...receipt, lines: [{ ...receipt.lines[0], label: "" }] }],
+  ["an unread receipt that still claims lines", { ...receipt, read: false, cardCents: null }],
+  ["an unread receipt that still claims a total", { read: false, lines: [], cardCents: 0, invoicedCents: 0 }],
+])("drops only the receipt on %s, keeping the statement", (_name, bad) => {
+  const parsed = parseDesktopUsageSummary({ ...base, statement: { ...statement, receipt: bad } })?.statement;
+  expect(parsed?.ai).toEqual(statement.ai);
+  expect(parsed?.receipt).toBeUndefined();
+});

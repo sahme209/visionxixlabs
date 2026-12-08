@@ -4,6 +4,7 @@ import { connectionCredentialContext } from "../../tenantAuthorization";
 const m = vi.hoisted(() => ({ sites: vi.fn() }));
 vi.mock("../jiraOAuth", async original => ({ ...await original<typeof import("../jiraOAuth")>(), readJiraAccessibleSites: m.sites }));
 import { activateJiraReadConnection, type JiraReadActivationRepository } from "../jiraReadActivation";
+vi.mock("@/lib/security/customerKeyServer", async () => { const v = await import("@/lib/security/credentialVault"); return { encryptSecretValue: async (_o: string, p: string, c: string) => v.encryptScopedCredential(p, c), decryptSecretValue: async (_o: string, x: string, c: string) => v.decryptScopedCredential(x, c) }; });
 const actor = { organizationId: "tenant", userId: "owner", canManageConnections: true };
 const revision = "2026-10-24T12:00:00.000Z", now = Date.parse(revision), cloudId = "12345678-1234-4234-8234-123456789abc";
 const site = { id: cloudId, name: "Fixture", url: "https://fixture.atlassian.net", scopes: ["read:jira-work"] };

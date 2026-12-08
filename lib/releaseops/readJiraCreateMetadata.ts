@@ -2,7 +2,7 @@ import {jiraRecordedScopesSchema} from '@/lib/integrations/jira/jiraRecordedScop
 import "server-only";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
 import { collectJiraCreateMetadata } from "./jiraCreateMetadata";
 import { refreshStoredJiraConnection, JiraRefreshPersistenceOutcomeUnknown, type JiraRefreshRepository } from "@/lib/integrations/jira/jiraRefreshPersistence";
@@ -109,7 +109,7 @@ export async function readJiraCreateMetadata(input: {
     const scopes = scopeSchema.safeParse(connection.scopesJson);
     if (!scopes.success || !(scopes.data.includes("read:jira-work") ||
       ["read:issue-meta:jira", "read:avatar:jira", "read:field-configuration:jira"].every(scope => scopes.data.includes(scope)))) return unavailable();
-    let parsed = credentialSchema.safeParse(JSON.parse(decryptScopedCredential(connection.encryptedCredential,
+    let parsed = credentialSchema.safeParse(JSON.parse(await decryptSecretValue(organizationId, connection.encryptedCredential,
       connectionCredentialContext({ organizationId, provider: "jira", connectionId: connection.id }))));
     if (!parsed.success) return unavailable();
     if (authorization && connection.externalAccountId !== parsed.data.cloudId) return unavailable();
@@ -131,7 +131,7 @@ export async function readJiraCreateMetadata(input: {
       connection = await untilAbort(lookup(), signal);
       if (!connection || connection.status !== "active" || connection.revokedAt) return unavailable();
       owned(connection);
-      parsed = credentialSchema.safeParse(JSON.parse(decryptScopedCredential(connection.encryptedCredential,
+      parsed = credentialSchema.safeParse(JSON.parse(await decryptSecretValue(organizationId, connection.encryptedCredential,
         connectionCredentialContext({ organizationId, provider: "jira", connectionId: connection.id }))));
       if (!parsed.success || parsed.data.expiresAt <= Date.now() || parsed.data.cloudId !== originalCloudId ||
         connection.externalAccountId !== originalCloudId ||

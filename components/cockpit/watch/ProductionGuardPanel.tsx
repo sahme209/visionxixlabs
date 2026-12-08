@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { GUARD_RULE_TEXT, MAX_SOAK_MINUTES, MIN_SOAK_MINUTES, type GuardReport, type RuleStatus } from "@/lib/guard/guardKernel";
 
-type Row = { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; report: GuardReport | null };
+type Row = { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; sloTarget: number | null; report: GuardReport | null };
 type Data = { canManage: boolean; environments: Row[] };
 
 const DOT: Record<RuleStatus, string> = { met: "bg-emerald-400", broken: "bg-rose-400", unknown: "bg-zinc-500", not_applicable: "bg-zinc-600" };
@@ -81,6 +81,11 @@ function EnvironmentRow({ row, canManage, onChanged }: { row: Row; canManage: bo
           ))}
         </ul>
       )}
+      <p className="mt-2 text-xs leading-5 text-zinc-400">
+        {row.sloTarget !== null
+          ? `Error budget: ${row.sloTarget}% target, counted every 5 minutes from this environment's V19 Watch checks and V19 Hosting traffic.`
+          : "No error budget yet. Switching the guard on sets a 99.9% target, counted automatically from V19 Watch and V19 Hosting."}
+      </p>
       {!row.on && <p className="mt-2 text-xs leading-5 text-zinc-500">Without the guard, the other gates (approvals, change windows, freezes, error budget) still apply.</p>}
       {canManage && (
         <div className="mt-3 flex flex-wrap items-end gap-3">
