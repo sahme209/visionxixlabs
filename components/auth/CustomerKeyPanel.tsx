@@ -104,8 +104,8 @@ export function CustomerKeyPanel() {
           <button type="button" onClick={() => void showPolicies()} className="rounded-md border border-white/20 px-3 py-1.5 text-sm text-zinc-100">Show the policies</button>
           {policies && (
             <div className="grid gap-3 md:grid-cols-2">
-              <div><p>Trust policy for the role</p><pre className="mt-1 max-h-64 overflow-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200">{policies.trustPolicy}</pre></div>
-              <div><p>Statement for the key policy</p><pre className="mt-1 max-h-64 overflow-auto rounded-md bg-black/40 p-3 font-mono text-[11px] text-zinc-200">{policies.keyPolicyStatement}</pre></div>
+              <div><p>Trust policy for the role</p><pre className="mt-1 max-h-64 overflow-auto rounded-md bg-black/40 p-3 font-mono text-xs text-zinc-200">{policies.trustPolicy}</pre></div>
+              <div><p>Statement for the key policy</p><pre className="mt-1 max-h-64 overflow-auto rounded-md bg-black/40 p-3 font-mono text-xs text-zinc-200">{policies.keyPolicyStatement}</pre></div>
             </div>
           )}
           <label className="block">Key ARN<input value={keyArn} onChange={(e) => setKeyArn(e.target.value)} autoComplete="off" spellCheck={false} placeholder="arn:aws:kms:us-east-1:123456789012:key/…" className={input} /></label>
