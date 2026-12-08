@@ -19,7 +19,7 @@ import { prisma } from "@/lib/db";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { signWebhookPayload } from "@/lib/security/webhookSignatureValidator";
-import { decryptField } from "@/lib/security/fieldEncryption";
+import { decryptField, encryptField, isEncryptedValue, isEncryptionConfigured } from "@/lib/security/fieldEncryption";
 import { classifyDeliveryOutcome } from "./classifyDeliveryOutcome";
 import { computeWebhookRetry } from "./computeWebhookRetry";
 import { buildWebhookHeaders, serializeEnvelope, type WebhookEnvelope } from "./buildWebhookPayload";
@@ -170,6 +170,7 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
     const chat = chatDestination(endpoint.url);
     const body = chat ? chatMessageBody(chat, envelope) : serializeEnvelope(envelope);
     const signatureHex = signWebhookPayload(signingSecret(endpoint.secret) as string, body, envelope.timestampSec);
+    await encryptLegacySecret(endpoint.id, endpoint.secret);
     const headers = buildWebhookHeaders({
       signatureHex,
       timestampSec: envelope.timestampSec,
@@ -306,6 +307,23 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
 }
 
 /** Webhook signing secrets are stored encrypted (enc:v1); older rows are plain and still work. */
+/**
+ * Endpoints created before secrets were encrypted still hold the signing
+ * secret in plain text. The first delivery rewrites it encrypted. The write
+ * only lands if the row still holds the same plain value (compare-and-swap),
+ * and the encrypted copy is checked to read back to the same secret first.
+ * Best-effort: a failed rewrite never affects the delivery.
+ */
+export async function encryptLegacySecret(endpointId: string, stored: string): Promise<boolean> {
+  if (isEncryptedValue(stored) || !isEncryptionConfigured()) return false;
+  try {
+    const sealed = encryptField(stored);
+    if (!isEncryptedValue(sealed) || decryptField(sealed) !== stored) return false;
+    const res = await prisma.webhookEndpoint.updateMany({ where: { id: endpointId, secret: stored }, data: { secret: sealed } });
+    return res.count === 1;
+  } catch { return false; }
+}
+
 function signingSecret(stored: string): string | null {
   try { return decryptField(stored); } catch { return null; }
 }
