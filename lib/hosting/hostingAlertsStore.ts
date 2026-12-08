@@ -8,7 +8,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { Resend } from "resend";
 import { prisma } from "@/lib/db";
-import { decryptField, encryptField } from "@/lib/security/fieldEncryption";
+import { openHostingDestination, sealHostingDestination } from "@/lib/hosting/hostingDestinationSecret";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
   applyAlertInput, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, NOTICE_QUIET_MS, renderAlert, ruleEnabled, storedSettingsOf,
@@ -24,20 +24,17 @@ function origin(): string {
   return "https://visionxixlabs.com";
 }
 
-function dec(v: string | null): string | null {
-  if (!v) return null;
-  try { return decryptField(v); } catch { return null; }
-}
-
 /** Settings with destinations decrypted, for delivery only. */
-function plainSettings(raw: unknown): StoredAlertSettings {
+async function plainSettings(organizationId: string, appId: string, raw: unknown): Promise<StoredAlertSettings> {
   const s = storedSettingsOf(raw);
-  return { ...s, slackUrl: dec(s.slackUrl), webhookUrl: dec(s.webhookUrl), webhookSecret: dec(s.webhookSecret) };
+  const open = (key: "slackUrl" | "webhookUrl" | "webhookSecret") => openHostingDestination(organizationId, appId, "alerts", key, s[key]);
+  const [slackUrl, webhookUrl, webhookSecret] = await Promise.all([open("slackUrl"), open("webhookUrl"), open("webhookSecret")]);
+  return { ...s, slackUrl, webhookUrl, webhookSecret };
 }
 
 /** What the cockpit may see: no URLs or secrets, only hints. */
-export function alertSettingsView(raw: unknown) {
-  const s = plainSettings(raw);
+export async function alertSettingsView(organizationId: string, appId: string, raw: unknown) {
+  const s = await plainSettings(organizationId, appId, raw);
   return { email: s.email, environments: s.environments, rules: s.rules, slack: destinationHint(s.slackUrl), webhook: destinationHint(s.webhookUrl) };
 }
 
@@ -119,7 +116,7 @@ async function scopeFor(organizationId: string, serverId: string, slot: string):
     prisma.environment.findFirst({ where: { id: target.environmentId, organizationId }, select: { name: true, tier: true } }),
   ]);
   if (!app) return null;
-  const settings = plainSettings(app.alerts);
+  const settings = await plainSettings(organizationId, app.id, app.alerts);
   if (!environmentWatched(settings.environments, String(env?.tier ?? "dev"))) return null;
   return { organizationId, appId: app.id, appName: app.name, targetId: target.id, slot, environmentName: env?.name ?? "An environment", settings };
 }
@@ -243,7 +240,7 @@ export async function alertOnUsageLimit(organizationId: string, appId: string, s
     const order = ["prod", "production", "preprod", "stage", "staging", "uat", "qa", "test", "dev"];
     const rank = (envId: string) => { const i = order.indexOf(String(envs.find((e) => e.id === envId)?.tier ?? "").toLowerCase()); return i < 0 ? order.length : i; };
     const t = [...targets].sort((a, b) => rank(a.environmentId) - rank(b.environmentId))[0]!;
-    const scope: Scope = { organizationId, appId, appName: app.name, targetId: t.id, slot: t.slot, environmentName: "Usage", settings: plainSettings(app.alerts) };
+    const scope: Scope = { organizationId, appId, appName: app.name, targetId: t.id, slot: t.slot, environmentName: "Usage", settings: await plainSettings(organizationId, app.id, app.alerts) };
     if (!ruleEnabled(scope.settings.rules, "usage_limit")) return false;
     const alert = await prisma.hostingAlert.create({ data: { organizationId, appId, targetId: t.id, slot: t.slot, kind: "usage_limit", state: "notice", summary, startedAt: now, resolvedAt: now } });
     await announce(scope, { id: alert.id, kind: "usage_limit", startedAt: alert.startedAt }, "notice", summary);
@@ -264,7 +261,7 @@ export async function saveAlertSettings(ctx: Ctx, appId: string, raw: Record<str
   if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, alerts: true } });
   if (!app) return { ok: false, error: "app_not_found" };
-  const current = plainSettings(app.alerts);
+  const current = await plainSettings(ctx.organizationId, app.id, app.alerts);
   const applied = applyAlertInput(current, raw);
   if (!applied.ok) return applied;
   const next = applied.settings;
@@ -272,9 +269,9 @@ export async function saveAlertSettings(ctx: Ctx, appId: string, raw: Record<str
   if (applied.newWebhookSecret) { secret = `v19whs_${randomBytes(24).toString("base64url")}`; next.webhookSecret = secret; }
   const stored = {
     ...next,
-    slackUrl: next.slackUrl ? encryptField(next.slackUrl) : null,
-    webhookUrl: next.webhookUrl ? encryptField(next.webhookUrl) : null,
-    webhookSecret: next.webhookSecret ? encryptField(next.webhookSecret) : null,
+    slackUrl: next.slackUrl ? await sealHostingDestination(ctx.organizationId, app.id, "alerts", "slackUrl", next.slackUrl) : null,
+    webhookUrl: next.webhookUrl ? await sealHostingDestination(ctx.organizationId, app.id, "alerts", "webhookUrl", next.webhookUrl) : null,
+    webhookSecret: next.webhookSecret ? await sealHostingDestination(ctx.organizationId, app.id, "alerts", "webhookSecret", next.webhookSecret) : null,
   };
   await prisma.hostingApp.update({ where: { id: app.id }, data: { alerts: { ...stored, rules: { ...stored.rules } } as object } });
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
@@ -289,7 +286,7 @@ export async function sendTestAlert(ctx: Ctx, appId: string): Promise<{ ok: true
   if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, alerts: true } });
   if (!app) return { ok: false, error: "app_not_found" };
-  const settings = plainSettings(app.alerts);
+  const settings = await plainSettings(ctx.organizationId, app.id, app.alerts);
   if (!settings.email && !settings.slackUrl && !settings.webhookUrl) return { ok: false, error: "no_alert_destinations" };
   const message = renderAlert({ id: `test_${randomBytes(6).toString("hex")}`, kind: "down", state: "firing", appName: app.name, environmentName: "Production", summary: "This is a test alert from V19 Hosting. Nothing is wrong.", url: appUrl(app.id), at: new Date(), test: true });
   const delivered = await deliver(ctx.organizationId, settings, message);

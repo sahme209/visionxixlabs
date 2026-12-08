@@ -5,7 +5,7 @@ import "server-only";
  */
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { decryptField, encryptField } from "@/lib/security/fieldEncryption";
+import { openHostingDestination, sealHostingDestination } from "@/lib/hosting/hostingDestinationSecret";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { destinationHint } from "@/lib/hosting/hostingAlerts";
 import { publicHost } from "@/lib/hosting/hostingAlertsStore";
@@ -16,33 +16,34 @@ const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SEND_TIMEOUT_MS = 4000;
 type Ctx = { organizationId: string; userId: string };
 
-function dec(v: string | null): string | null {
-  if (!v) return null;
-  try { return decryptField(v); } catch { return null; }
-}
-function plain(raw: unknown): StoredDrain {
+async function plain(organizationId: string, appId: string, raw: unknown): Promise<StoredDrain> {
   const d = drainOf(raw);
-  return { ...d, url: dec(d.url), secret: dec(d.secret) };
+  const [url, secret] = await Promise.all([openHostingDestination(organizationId, appId, "logDrain", "url", d.url), openHostingDestination(organizationId, appId, "logDrain", "secret", d.secret)]);
+  return { ...d, url, secret };
 }
-function stored(d: StoredDrain) {
-  return { ...d, url: d.url ? encryptField(d.url) : null, secret: d.secret ? encryptField(d.secret) : null, streams: [...d.streams] };
+async function stored(organizationId: string, appId: string, d: StoredDrain) {
+  const [url, secret] = await Promise.all([
+    d.url ? sealHostingDestination(organizationId, appId, "logDrain", "url", d.url) : null,
+    d.secret ? sealHostingDestination(organizationId, appId, "logDrain", "secret", d.secret) : null,
+  ]);
+  return { ...d, url, secret, streams: [...d.streams] };
 }
 
-export function logDrainView(raw: unknown) {
-  return drainView(plain(raw), destinationHint);
+export async function logDrainView(organizationId: string, appId: string, raw: unknown) {
+  return drainView(await plain(organizationId, appId, raw), destinationHint);
 }
 
 export async function saveLogDrain(ctx: Ctx, appId: string, raw: Record<string, unknown>): Promise<{ ok: true; secret?: string } | { ok: false; error: string }> {
   if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, logDrain: true } });
   if (!app) return { ok: false, error: "app_not_found" };
-  const applied = applyDrainInput(plain(app.logDrain), raw);
+  const applied = applyDrainInput(await plain(ctx.organizationId, app.id, app.logDrain), raw);
   if (!applied.ok) return applied;
   const next = applied.drain;
   let secret: string | undefined;
   if (next.url && (applied.urlChanged || !next.secret)) { secret = `v19lds_${randomBytes(24).toString("base64url")}`; next.secret = secret; }
   if (!next.url) next.secret = null;
-  await prisma.hostingApp.update({ where: { id: app.id }, data: { logDrain: stored(next) } });
+  await prisma.hostingApp.update({ where: { id: app.id }, data: { logDrain: await stored(ctx.organizationId, app.id, next) } });
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId: ctx.organizationId, kind: "hosting.log_drain_changed", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
     summary: next.url ? `Log drain for ${app.name} sends ${next.streams.join(", ")} logs to ${destinationHint(next.url)}` : `Log drain for ${app.name} removed`,
@@ -72,7 +73,7 @@ export async function testLogDrain(ctx: Ctx, appId: string): Promise<{ ok: true;
   if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, slug: true, logDrain: true } });
   if (!app) return { ok: false, error: "app_not_found" };
-  const d = plain(app.logDrain);
+  const d = await plain(ctx.organizationId, app.id, app.logDrain);
   if (!d.url || !d.secret) return { ok: false, error: "no_log_drain" };
   const now = new Date();
   const body = drainBody(app, [{ rolloutId: "test", stream: "app", text: "This is a test line from V19 Hosting.", slot: "test", environment: null, commitSha: "", kind: "test" }], now);
@@ -94,7 +95,7 @@ export async function forwardLogs(organizationId: string, batches: LogBatch[], n
     const envs = new Map((envIds.length ? await prisma.environment.findMany({ where: { id: { in: envIds }, organizationId }, select: { id: true, slug: true } }) : []).map((e) => [e.id, e.slug]));
     const byId = new Map(rollouts.map((r) => [r.id, r]));
     await Promise.allSettled(apps.map(async (app) => {
-      const d = plain(app.logDrain);
+      const d = await plain(organizationId, app.id, app.logDrain);
       if (!d.url || !d.secret) return;
       const lines: DrainLine[] = [];
       for (const b of batches) {
