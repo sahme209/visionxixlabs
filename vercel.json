@@ -114,10 +114,6 @@
       "schedule": "20 1 * * *"
     },
     {
-      "path": "/api/cron/ai-cost-rollup",
-      "schedule": "25 1 * * *"
-    },
-    {
       "path": "/api/cron/engineer-domain-tick",
       "schedule": "30 1 * * *"
     },
