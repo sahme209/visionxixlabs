@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { Rocket } from "lucide-react";
 import { announceDeploymentStarted } from "../../lib/deploymentEvents";
 import { open } from "@tauri-apps/plugin-shell";
-import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
+import { desktopClient, type DeploymentExecution, type GuardReportView, type GuardRuleStatus, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { deploymentObservationState } from "../../lib/deploymentObservationState";
 import { findRollbackTarget, rollbackCommitMatches, type RollbackTarget } from "../../../../lib/releaseops/rollbackTarget";
@@ -121,6 +121,9 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   const [bypassReason, setBypassReason] = useState("");
   const [stabilityRequired, setStabilityRequired] = useState(false);
   const [stabilityReason, setStabilityReason] = useState("");
+  /** The production guard found production unhealthy: only a stated fix (fix forward) or a rollback goes out. */
+  const [guardFixRequired, setGuardFixRequired] = useState(false);
+  const [guardFixReason, setGuardFixReason] = useState("");
   const [changeTicket, setChangeTicket] = useState(prefillChangeTicket ?? "");
   const [ticketRequired, setTicketRequired] = useState<string | null>(prefillChangeTicket ? "v19" : null);
   /** The release request (Deployments) this deploy carries out, if any; recorded on the deployment. */
@@ -223,10 +226,12 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
         ...common(),
         ...(emergencyBypass ? { emergencyBypass: true, bypassReason } : {}),
         ...(stabilityRequired && stabilityReason.trim() ? { stabilityReason: stabilityReason.trim() } : {}),
+        ...(guardFixRequired && guardFixReason.trim() ? { guardFixReason: guardFixReason.trim() } : {}),
         idempotencyKey: deployOperationRef.current.key,
       });
       if (!result.ok && result.error.startsWith("change_ticket_")) setTicketRequired((current) => current ?? "a");
       if (!result.ok && result.error === "stability_warning_active") setStabilityRequired(true);
+      if (!result.ok && result.error === "guard_fix_reason_required") setGuardFixRequired(true);
       setNextWindowOpen(result.ok ? null : nextOpeningAfterRefusal(result.error, environment.changeWindowRule ?? null, new Date()));
       setApprovalNeeded(!result.ok && result.error === "deploy_approval_required");
       setBypassAgreementNeeded(!result.ok && result.error === "bypass_second_person_required");
@@ -260,6 +265,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       const result = await desktopClient.preflightAwsDeploy({ ...common(), ...(emergencyBypass ? { emergencyBypass: true, bypassReason } : {}) });
       if (!result.ok) { setReadinessCode(result.error); setReadinessError(humanError(result.error, "This deployment isn't ready, and V19 couldn't say why. Try again shortly.")); return; }
       setReadiness(result.data);
+      if ((result.data.blockers ?? []).some((b) => b.error === "guard_fix_reason_required")) setGuardFixRequired(true);
       // Readiness is the latest word on the bypass agreement: show the request only while it's still missing.
       if (emergencyBypass) setBypassAgreementNeeded((result.data.blockers ?? []).some((b) => b.error === "bypass_second_person_required"));
       setTicketRequired(result.data.changeTicketRequired ?? (prefillChangeTicket ? "v19" : null));
@@ -339,6 +345,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {ticketRequired && <label className="block text-xs text-zinc-400">{ticketRequired === "v19" ? "V19 change ticket (for example V19-12)" : ticketRequired === "servicenow" ? "ServiceNow change number (for example CHG0012345)" : ticketRequired === "jira" ? "Jira change ticket (for example OPS-123)" : "Change ticket"}. {ticketRequired === "v19" ? "It must be approved in Tickets → Change requests for this environment, and you can't be one of its approvers." : "It must be approved in your change system for this environment."}
         <input data-help-id="deployments.deploy.change-ticket" value={changeTicket} onChange={(event) => setChangeTicket(event.target.value)} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs text-zinc-200 outline-hidden" />
       </label>}
+      {guardFixRequired && <textarea aria-label="What this deploy fixes" value={guardFixReason} onChange={(event) => setGuardFixReason(event.target.value)} placeholder="Production is unhealthy, so only a fix goes out. Say what this deploy fixes (at least 20 characters). It is recorded in the audit log. To undo the last release instead, use Roll back." className="min-h-16 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
       {stabilityRequired && <textarea aria-label="Reason to deploy during the stability warning" value={stabilityReason} onChange={(event) => setStabilityReason(event.target.value)} placeholder="Why this production deployment should go out now (at least 10 characters). It is recorded in the audit log." className="min-h-16 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
       <div className="flex flex-wrap gap-2">
         <button data-help-id="deployments.deploy.readiness" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void checkReadiness()} disabled={!deployAuthority.canDeploy || checkingReadiness || deploying || !deployRepo || !sourceRef.trim() || bypassReasonShort} className="btn-secondary">
@@ -364,9 +371,10 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
         return <DeployFix kind={kind} environment={environment} environments={environments} repositoryFullName={deployRepo} repositoryId={chosen?.id ?? null} defaultBranch={chosen?.defaultBranch || "main"} onFixed={() => void checkReadiness()} />;
       })()}
       {readiness?.risk && <p aria-label="Deployment risk" className={`text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
+      {readiness?.guard && <GuardRulesNote report={readiness.guard} />}
       {readiness?.blockers && readiness.blockers.length > 0 && (
         <ul aria-label="What still blocks this deployment" className="space-y-1 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-[12px] text-amber-200">
-          {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? (b.message ?? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.`) : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.message ?? humanError(b.error, "This deployment is blocked by a workspace rule.")}</li>)}
+          {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? (b.message ?? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.`) : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.error === "guard_fix_reason_required" ? "Production is unhealthy. Roll back, or say what this deploy fixes when you dispatch it." : b.message ?? humanError(b.error, "This deployment is blocked by a workspace rule.")}</li>)}
         </ul>
       )}
       {readiness && (
@@ -404,6 +412,26 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       )}
       {!scheduledDeploy && nextWindowOpen && !deploying && deployAuthority.canDeploy && <button type="button" onClick={() => { setScheduledDeploy({ at: nextWindowOpen, form: deployFormKey }); setDeployError(null); }} className="btn-secondary btn-sm self-start">Deploy when the window opens ({new Date(nextWindowOpen).toUTCString().replace(":00 GMT", " UTC")})</button>}
       {scheduledDeploy && <p role="status" className="text-[12px] text-zinc-300">Scheduled for {new Date(scheduledDeploy.at).toUTCString().replace(":00 GMT", " UTC")}. Keep V19 open and signed in: it sends this deployment then, and every gate (policy, checks, rings, window, approvals) is checked again. <button type="button" onClick={() => setScheduledDeploy(null)} className="underline underline-offset-2">Cancel</button></p>}
+    </div>
+  );
+}
+
+const GUARD_DOT: Record<GuardRuleStatus, string> = { met: "bg-emerald-400", broken: "bg-rose-400", unknown: "bg-zinc-500", not_applicable: "bg-zinc-600" };
+const GUARD_TITLE: Record<string, string> = { watched: "Every release is watched", proven_below: "Proven below production first", no_fire: "Never deploy into a fire", someone_on_call: "Someone is on call" };
+
+/** The production guard's four rules for this deploy (environment tagged guard:strict), each with what holds it up. */
+function GuardRulesNote({ report }: { report: GuardReportView }) {
+  return (
+    <div aria-label="Production guard" className="space-y-1 rounded-lg border border-white/10 px-3 py-2 text-[12px]">
+      <p className="font-medium text-zinc-200">Production guard{report.verdict === "clear" ? ": every rule holds" : ""}</p>
+      <ul className="space-y-1">
+        {report.rules.map((r) => (
+          <li key={r.rule} className="text-zinc-400">
+            <span className="inline-flex items-center gap-2 text-zinc-200"><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${GUARD_DOT[r.status]}`} />{GUARD_TITLE[r.rule] ?? r.rule}</span>
+            <span className="block pl-3.5">{r.why}{r.fix ? ` ${r.fix}` : ""}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

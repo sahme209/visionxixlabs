@@ -71,6 +71,7 @@ const ALWAYS: Record<string, SecurityAlertRule> = {
   "privileged_access.policy_updated": { id: "elevation_policy_changed", title: "Privileged access rules were changed", severity: "medium" },
   "governance.outage_fallback_issued": { id: "outage_fallback", title: "An outage fallback was issued", severity: "high" },
   "governance.emergency_change": { id: "emergency_change", title: "A change was made under the outage fallback rule", severity: "high" },
+  "guard.switched_off": { id: "production_guard_off", title: "The production guard was switched off", severity: "high" },
   "governance.agent_identity_removed": { id: "agent_identity_removed", title: "An AI coding agent identity was removed", severity: "medium" },
   "workforce.api_key_created": { id: "api_key_created", title: "A new API key was made", severity: "medium" },
 };

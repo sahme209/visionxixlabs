@@ -9,19 +9,27 @@
  * deployment (the last hour spending budget 14.4x faster than allowed, the SRE paging threshold) means
  * the deployment most likely caused it. An owner or admin can reset a service's budget with a reason; from
  * then on, hours that started before the reset no longer count for that service.
+ *
+ * Two burn alerts, in the multiwindow style of the Google SRE workbook (chapter 5) adapted to hourly samples: a fast
+ * burn is the last hour at 14.4x or more (about 2% of a 30-day budget in an hour); a slow burn is the last six hours
+ * at 6x or more AND the last hour still at 6x or more (about 5% in six hours, and not already over). The short window
+ * keeps an alert from staying on for hours after the cause is fixed.
  */
 import { computeSloReport, type SloReport } from "./sloErrorBudget";
 
 export interface SloPolicy { target: number; windowDays: number; gate: boolean }
 export interface SloSampleRow { service: string; hourStart: Date; good: number; total: number }
-export interface ServiceBudget { service: string; report: SloReport; lastHourBurnRate: number | null }
+export interface ServiceBudget { service: string; report: SloReport; lastHourBurnRate: number | null; sixHourBurnRate: number | null }
 export interface BudgetReset { service: string; resetAt: Date }
-export interface BudgetEvaluation { verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; services: ServiceBudget[]; exhausted: string[]; fastBurning: string[] }
+export interface BudgetEvaluation { verdict: "healthy" | "burning_fast" | "exhausted" | "no_data"; services: ServiceBudget[]; exhausted: string[]; fastBurning: string[]; slowBurning: string[] }
 
 /** Burn rate that spends a 30-day budget in about two days: page-worthy, and a rollback signal right after a deploy. */
 export const FAST_BURN_RATE = 14.4;
 /** Too few requests in an hour to say anything about burn. */
 export const MIN_HOURLY_REQUESTS = 100;
+/** Burn rate over six hours that spends about 5% of a 30-day budget: page-worthy when the last hour agrees. */
+export const SLOW_BURN_RATE = 6;
+export const SLOW_BURN_HOURS = 6;
 
 export function sloPolicyFor(tags: readonly string[] | null | undefined): SloPolicy | null {
   if (!Array.isArray(tags)) return null;
@@ -61,10 +69,16 @@ export function evaluateErrorBudget(input: { policy: SloPolicy; samples: readonl
     const recent = rows.filter((r) => r.hourStart.getTime() >= lastHour - 3_600_000);
     const latest = recent.sort((a, b) => b.hourStart.getTime() - a.hourStart.getTime())[0];
     const lastHourBurnRate = latest && latest.total >= MIN_HOURLY_REQUESTS ? ((latest.total - Math.min(latest.good, latest.total)) / latest.total) / (1 - input.policy.target) : null;
-    services.push({ service, report, lastHourBurnRate });
+    const sixStart = input.now.getTime() - SLOW_BURN_HOURS * 3_600_000;
+    const six = rows.filter((r) => r.hourStart.getTime() >= sixStart);
+    const sixTotal = six.reduce((n, r) => n + r.total, 0);
+    const sixBad = six.reduce((n, r) => n + (r.total - Math.min(r.good, r.total)), 0);
+    const sixHourBurnRate = sixTotal >= MIN_HOURLY_REQUESTS ? (sixBad / sixTotal) / (1 - input.policy.target) : null;
+    services.push({ service, report, lastHourBurnRate, sixHourBurnRate });
   }
   const exhausted = services.filter((s) => s.report.verdict === "exhausted").map((s) => s.service);
   const fastBurning = services.filter((s) => (s.lastHourBurnRate ?? 0) >= FAST_BURN_RATE).map((s) => s.service);
-  const verdict = services.length === 0 ? "no_data" : exhausted.length ? "exhausted" : services.some((s) => s.report.verdict === "burning_fast") || fastBurning.length ? "burning_fast" : "healthy";
-  return { verdict, services, exhausted, fastBurning };
+  const slowBurning = services.filter((s) => !fastBurning.includes(s.service) && (s.sixHourBurnRate ?? 0) >= SLOW_BURN_RATE && (s.lastHourBurnRate ?? 0) >= SLOW_BURN_RATE).map((s) => s.service);
+  const verdict = services.length === 0 ? "no_data" : exhausted.length ? "exhausted" : services.some((s) => s.report.verdict === "burning_fast") || fastBurning.length || slowBurning.length ? "burning_fast" : "healthy";
+  return { verdict, services, exhausted, fastBurning, slowBurning };
 }

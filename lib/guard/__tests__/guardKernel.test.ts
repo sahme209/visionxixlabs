@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import { evaluateGuard, FIX_REASON_MIN_LENGTH, guardDecision, guardGateDecision, guardPolicyFor, withGuardTags, type GuardFacts } from "../guardKernel";
+
+const now = new Date("2026-12-08T12:00:00Z");
+const minsAgo = (m: number) => new Date(now.getTime() - m * 60_000);
+
+const healthy: GuardFacts = {
+  now, soakMinutes: 30, repositoryFullName: "acme/api",
+  watch: [{ service: "API", repositoryFullName: "acme/api", enabledChecks: 2, rollbackMode: "rollback", verdict: "healthy" }],
+  proof: [{ environment: "Staging", completedAt: minsAgo(45), watchVerdict: "healthy" }],
+  burn: "none", incidents: [], staffedRotations: 1,
+};
+const rule = (f: GuardFacts, r: string) => evaluateGuard(f).rules.find((x) => x.rule === r)!;
+
+describe("guardPolicyFor / withGuardTags", () => {
+  it("is on only for production with the tag, and reads a sane soak", () => {
+    expect(guardPolicyFor(["guard:strict"], "prod")).toEqual({ soakMinutes: 30 });
+    expect(guardPolicyFor(["guard:strict", "guard-soak:120"], "prod")).toEqual({ soakMinutes: 120 });
+    expect(guardPolicyFor(["guard:strict", "guard-soak:2"], "prod")).toEqual({ soakMinutes: 30 });
+    expect(guardPolicyFor(["guard:strict"], "stage")).toBeNull();
+    expect(guardPolicyFor(["slo:99.9"], "prod")).toBeNull();
+    expect(guardPolicyFor(null, "prod")).toBeNull();
+  });
+  it("adds and removes only guard tags, keeping the rest in order", () => {
+    expect(withGuardTags(["slo:99.9", "guard-soak:60"], { on: true, soakMinutes: 45 })).toEqual(["slo:99.9", "guard:strict", "guard-soak:45"]);
+    expect(withGuardTags(["slo:99.9"], { on: true, soakMinutes: 30 })).toEqual(["slo:99.9", "guard:strict"]);
+    expect(withGuardTags(["a", "guard:strict", "guard-soak:45", "b"], { on: false })).toEqual(["a", "b"]);
+  });
+});
+
+describe("evaluateGuard", () => {
+  it("is clear when every rule holds", () => {
+    const r = evaluateGuard(healthy);
+    expect(r.verdict).toBe("clear");
+    expect(r.rules.map((x) => x.status)).toEqual(["met", "met", "met", "met"]);
+  });
+
+  it("watched: needs a service for this repository, an enabled check, and a mode that acts", () => {
+    expect(rule({ ...healthy, watch: [] }, "watched").status).toBe("broken");
+    expect(rule({ ...healthy, repositoryFullName: "acme/web" }, "watched").why).toContain("acme/web");
+    expect(rule({ ...healthy, repositoryFullName: "ACME/API" }, "watched").status).toBe("met");
+    expect(rule({ ...healthy, watch: [{ ...healthy.watch![0]!, enabledChecks: 0 }] }, "watched").why).toContain("no check switched on");
+    expect(rule({ ...healthy, watch: [{ ...healthy.watch![0]!, rollbackMode: "off" }] }, "watched").why).toContain("tell nobody");
+    expect(rule({ ...healthy, watch: null }, "watched").status).toBe("unknown");
+  });
+
+  it("proven below: needs the soak time on a non-failing lower environment", () => {
+    expect(rule({ ...healthy, proof: [] }, "proven_below").status).toBe("broken");
+    const young = rule({ ...healthy, proof: [{ environment: "Staging", completedAt: minsAgo(12), watchVerdict: "healthy" }] }, "proven_below");
+    expect(young.status).toBe("broken");
+    expect(young.fix).toBe("Wait about 18 more minutes.");
+    const failing = rule({ ...healthy, proof: [{ environment: "Staging", completedAt: minsAgo(90), watchVerdict: "failing" }] }, "proven_below");
+    expect(failing.status).toBe("broken");
+    expect(failing.why).toContain("failing this commit in Staging");
+    // One environment failing, another soaked and fine: proven.
+    expect(rule({ ...healthy, proof: [{ environment: "QA", completedAt: minsAgo(90), watchVerdict: "failing" }, { environment: "Staging", completedAt: minsAgo(40), watchVerdict: null }] }, "proven_below").status).toBe("met");
+    expect(rule({ ...healthy, proof: null }, "proven_below").status).toBe("unknown");
+    expect(rule({ ...healthy, proof: undefined }, "proven_below").status).toBe("not_applicable");
+  });
+
+  it("no fire: Watch failing, a fast or slow burn, or a serious open incident breaks it", () => {
+    expect(rule({ ...healthy, watch: [{ ...healthy.watch![0]!, verdict: "failing" }] }, "no_fire").why).toContain("API is failing");
+    expect(rule({ ...healthy, watch: [{ ...healthy.watch![0]!, verdict: "degraded" }] }, "no_fire").status).toBe("met");
+    expect(rule({ ...healthy, burn: { fast: ["checkout"], slow: [] } }, "no_fire").why).toContain("14.4x");
+    expect(rule({ ...healthy, burn: { fast: [], slow: ["checkout"] } }, "no_fire").why).toContain("six hours");
+    expect(rule({ ...healthy, incidents: [{ title: "Payments down", severity: "critical" }] }, "no_fire").why).toContain("Payments down");
+    expect(rule({ ...healthy, burn: null }, "no_fire").status).toBe("unknown");
+    expect(rule({ ...healthy, incidents: null }, "no_fire").status).toBe("unknown");
+  });
+
+  it("someone on call: needs a staffed rotation", () => {
+    expect(rule({ ...healthy, staffedRotations: 0 }, "someone_on_call").status).toBe("broken");
+    expect(rule({ ...healthy, staffedRotations: null }, "someone_on_call").status).toBe("unknown");
+  });
+
+  it("the environment view has no deploy in hand and judges every service", () => {
+    const r = evaluateGuard({ ...healthy, repositoryFullName: null, proof: undefined, watch: [...healthy.watch!, { service: "Web", repositoryFullName: "acme/web", enabledChecks: 0, rollbackMode: "notify", verdict: "unknown" }] });
+    expect(r.rules.find((x) => x.rule === "proven_below")!.status).toBe("not_applicable");
+    expect(r.rules.find((x) => x.rule === "watched")!.why).toContain("Web");
+    expect(r.verdict).toBe("blocked");
+  });
+});
+
+describe("guardDecision", () => {
+  const fire: GuardFacts = { ...healthy, burn: { fast: ["api"], slow: [] } };
+  const reason = "Fixes the null pointer in checkout totals (PR 1290)";
+  it("lets a clear deploy through", () => {
+    expect(guardDecision(evaluateGuard(healthy), "")).toEqual({ ok: true, fixForward: false });
+  });
+  it("asks for a fix-forward reason when production is the only problem, and accepts one", () => {
+    const d = guardDecision(evaluateGuard(fire), "");
+    expect(d.ok).toBe(false);
+    if (!d.ok) expect(d.error).toBe("guard_fix_reason_required");
+    expect(guardDecision(evaluateGuard(fire), "x".repeat(FIX_REASON_MIN_LENGTH - 1)).ok).toBe(false);
+    expect(guardDecision(evaluateGuard(fire), reason)).toEqual({ ok: true, fixForward: true });
+  });
+  it("a reason never covers another broken rule", () => {
+    const d = guardDecision(evaluateGuard({ ...fire, proof: [] }), reason);
+    expect(d.ok).toBe(false);
+    if (!d.ok) { expect(d.error).toBe("guard_rules_broken"); expect(d.rules.map((r) => r.rule)).toEqual(["proven_below", "no_fire"]); }
+  });
+  it("no report at all holds the deploy", () => {
+    expect(guardGateDecision(null, reason)).toMatchObject({ ok: false, error: "guard_unavailable" });
+    expect(guardGateDecision(evaluateGuard(healthy), "")).toEqual({ ok: true, fixForward: false });
+  });
+  it("unknown holds the deploy, even with a reason", () => {
+    const d = guardDecision(evaluateGuard({ ...healthy, staffedRotations: null }), reason);
+    expect(d.ok).toBe(false);
+    if (!d.ok) expect(d.error).toBe("guard_unavailable");
+  });
+});

@@ -36,6 +36,8 @@ import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
+import { guardGateDecision, guardPolicyFor } from "@/lib/guard/guardKernel";
+import { guardReport } from "@/lib/guard/guardServer";
 import { assessDeployRisk, deployApprovalsRequired, type DeployRiskAssessment } from "@/lib/releaseops/deployRisk";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalClaim } from "@/lib/releaseops/deployApprovals";
@@ -108,6 +110,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     emergencyBypass?: unknown;
     bypassReason?: unknown;
     stabilityReason?: unknown;
+    guardFixReason?: unknown;
     changeTicket?: unknown;
     releaseRequestId?: unknown;
   } | null;
@@ -347,6 +350,19 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   const block = await blockedReleaseFor(organizationId, repositoryFullName, policy.sourceCommitSha);
   if (block === undefined) return NextResponse.json({ ok: false, error: "blocked_releases_unavailable" }, { status: 503 });
   if (block) return gateRefusal(organizationId, environmentId, repositoryFullName, blockedReleaseRefusal(policy.sourceCommitSha, block), 409, String(session.userId));
+
+  // Production guard (guard:strict): the release is watched, proven below production for the soak time, production
+  // is not already on fire (a stated fix may go out) and someone is on call. Anything unreadable holds the deploy.
+  // An audited emergency bypass skips it, as it skips the other gates; rollbacks never pass through here.
+  if (!emergencyBypass && environment.tier === "prod" && guardPolicyFor(environment.tags, environment.tier)) {
+    const guardFixReason = typeof body?.guardFixReason === "string" ? body.guardFixReason.trim().slice(0, 500) : "";
+    const report = await guardReport(environment, { repositoryFullName, commitSha: policy.sourceCommitSha }).catch(() => null);
+    const decision = guardGateDecision(report, guardFixReason);
+    if (!decision.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, { error: decision.error, message: decision.message, guardRules: decision.rules }, decision.error === "guard_unavailable" ? 503 : 409, String(session.userId));
+    if (decision.fixForward) {
+      try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "guard.fix_forward", subjectKind: "environment", subjectId: environmentId, summary: `Fix forward into unhealthy ${environment.slug}: ${repositoryFullName}@${policy.sourceCommitSha.slice(0, 12)}. Reason: ${guardFixReason}`, actorUserId: String(session.userId), detailJson: { repositoryFullName, commitSha: policy.sourceCommitSha, reason: guardFixReason } }); } catch { /* best-effort */ }
+    }
+  }
 
   // Blocking deployment checks for earlier stages must have passed in CI for this exact commit.
   // An audited emergency bypass skips them, as it skips branch policy.

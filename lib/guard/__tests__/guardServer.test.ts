@@ -1,0 +1,91 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+const m = vi.hoisted(() => ({
+  envFind: vi.fn(), envUpdate: vi.fn(), envFindMany: vi.fn(async (): Promise<unknown[]> => []),
+  watchServices: vi.fn(async (): Promise<unknown[]> => []), checkGroups: vi.fn(async (): Promise<unknown[]> => []),
+  incidents: vi.fn(async (): Promise<unknown[]> => []), releases: vi.fn(async (): Promise<unknown[]> => []), runs: vi.fn(async (...args: any[]): Promise<unknown[]> => (args.length ? [] : [])),
+  rotations: vi.fn(async (): Promise<unknown[]> => [{ participantUserIds: ["u1"] }]),
+  signals: vi.fn(async (...args: any[]): Promise<unknown[]> => (args.length ? [] : [])), budget: vi.fn(async (): Promise<unknown> => null), audit: vi.fn(async (...args: unknown[]) => args.length >= 0),
+}));
+vi.mock("@/lib/db", () => ({ prisma: {
+  environment: { findFirst: m.envFind, update: m.envUpdate, findMany: m.envFindMany },
+  watchService: { findMany: m.watchServices }, watchCheck: { groupBy: m.checkGroups },
+  deploymentIncident: { findMany: m.incidents }, release: { findMany: m.releases },
+  deploymentExecution: { findMany: m.runs }, onCallSchedule: { findMany: m.rotations },
+} }));
+vi.mock("@/lib/watch/watchStore", () => ({ readWatchSignals: m.signals }));
+vi.mock("@/lib/slo/sloSampleStore", () => ({ readErrorBudget: m.budget }));
+vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: (_r: unknown, input: unknown) => m.audit(input) }));
+
+const { guardReport, setGuard } = await import("../guardServer");
+const now = new Date("2026-12-08T12:00:00Z");
+const env = { id: "env_p", organizationId: "org", slug: "production", name: "Production", tier: "prod", tags: ["guard:strict"] };
+
+beforeEach(() => { vi.clearAllMocks(); });
+
+describe("guardReport", () => {
+  it("is null when the guard is off", async () => {
+    expect(await guardReport({ ...env, tags: [] }, null, now)).toBeNull();
+  });
+
+  it("reads watch, proof, burn, incidents on this environment and on-call into one report", async () => {
+    m.watchServices.mockResolvedValue([{ id: "s1", name: "API", repositoryFullName: "acme/api", rollbackMode: "rollback" }]);
+    m.checkGroups.mockResolvedValue([{ serviceId: "s1", _count: { _all: 1 } }]);
+    m.signals.mockImplementation(async (_o: unknown, filter: { environmentId?: string }) => filter.environmentId
+      ? [{ serviceId: "s1", environmentId: "env_p", verdict: "healthy", release: null }]
+      : [{ serviceId: "s2", environmentId: "env_s", verdict: "healthy", release: { commitSha: "abc" } }]);
+    m.runs.mockImplementation(async (args: { where: { id?: unknown } }) => args.where.id ? [{ id: "run_other", environmentId: "env_s" }] : [{ environmentId: "env_s", completedAt: new Date(now.getTime() - 40 * 60_000) }]);
+    m.envFindMany.mockResolvedValue([{ id: "env_s", name: "Staging", tier: "stage" }]);
+    m.incidents.mockResolvedValue([{ title: "Staging is slow", severity: "high", releaseId: "run_other" }]);
+    const r = await guardReport(env, { repositoryFullName: "acme/api", commitSha: "ABC" }, now);
+    expect(r?.verdict).toBe("clear");
+    expect(r?.rules.find((x) => x.rule === "proven_below")?.why).toContain("Staging for 40 minutes and Watch there says healthy");
+  });
+
+  it("an open serious incident on this environment breaks no-fire; a failed read is unknown", async () => {
+    m.incidents.mockResolvedValue([{ title: "Checkout down", severity: "critical", releaseId: "run_here" }]);
+    m.runs.mockResolvedValue([{ id: "run_here", environmentId: "env_p" }]);
+    const r = await guardReport(env, null, now);
+    expect(r?.rules.find((x) => x.rule === "no_fire")).toMatchObject({ status: "broken", why: expect.stringContaining("Checkout down") });
+    m.rotations.mockRejectedValueOnce(new Error("db"));
+    m.budget.mockResolvedValueOnce(undefined);
+    const u = await guardReport(env, null, now);
+    expect(u?.rules.find((x) => x.rule === "someone_on_call")?.status).toBe("unknown");
+    expect(u?.rules.find((x) => x.rule === "no_fire")?.status).toBe("unknown");
+    expect(u?.verdict).toBe("unknown");
+  });
+});
+
+describe("setGuard", () => {
+  const ctx = { organizationId: "org", userId: "u1" };
+  it("refuses non-production and bad soak times", async () => {
+    m.envFind.mockResolvedValueOnce({ id: "e", slug: "staging", tier: "stage", tags: [] });
+    expect(await setGuard(ctx, "e", { on: true })).toEqual({ ok: false, error: "not_production" });
+    m.envFind.mockResolvedValueOnce({ id: "e", slug: "production", tier: "prod", tags: [] });
+    expect(await setGuard(ctx, "e", { on: true, soakMinutes: 5 })).toEqual({ ok: false, error: "soak_invalid" });
+    m.envFind.mockResolvedValueOnce(null);
+    expect(await setGuard(ctx, "e", { on: true })).toEqual({ ok: false, error: "not_found" });
+    expect(m.envUpdate).not.toHaveBeenCalled();
+  });
+  it("switches on, changes soak and switches off, auditing each", async () => {
+    m.envFind.mockResolvedValueOnce({ id: "e", slug: "production", tier: "prod", tags: ["slo:99.9"] });
+    await setGuard(ctx, "e", { on: true, soakMinutes: 60 });
+    expect(m.envUpdate).toHaveBeenLastCalledWith({ where: { id: "e" }, data: { tags: ["slo:99.9", "guard:strict", "guard-soak:60"] } });
+    expect(m.audit).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "guard.switched_on" }));
+    m.envFind.mockResolvedValueOnce({ id: "e", slug: "production", tier: "prod", tags: ["slo:99.9", "guard:strict", "guard-soak:60"] });
+    await setGuard(ctx, "e", { on: true, soakMinutes: 30 });
+    expect(m.audit).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "guard.soak_changed", summary: expect.stringContaining("from 60 to 30") }));
+    m.envFind.mockResolvedValueOnce({ id: "e", slug: "production", tier: "prod", tags: ["guard:strict"] });
+    await setGuard(ctx, "e", { on: false });
+    expect(m.envUpdate).toHaveBeenLastCalledWith({ where: { id: "e" }, data: { tags: [] } });
+    expect(m.audit).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "guard.switched_off", actorUserId: "u1" }));
+  });
+  it("does nothing when nothing changes", async () => {
+    m.envFind.mockResolvedValueOnce({ id: "e", slug: "production", tier: "prod", tags: ["guard:strict"] });
+    expect(await setGuard(ctx, "e", { on: true })).toEqual({ ok: true });
+    expect(m.envUpdate).not.toHaveBeenCalled();
+    expect(m.audit).not.toHaveBeenCalled();
+  });
+});
