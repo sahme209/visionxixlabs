@@ -2,7 +2,7 @@ import "server-only";
 import type {OrgRole, Prisma, PrismaClient} from "@/lib/prismaClient";
 import {hasDesktopCapability} from "@/lib/desktop/desktopAuthorization";
 import {connectionCredentialContext} from "@/lib/integrations/tenantAuthorization";
-import {decryptScopedCredential, encryptScopedCredential} from "@/lib/security/credentialVault";
+import {decryptSecretValue, encryptSecretValue} from "@/lib/security/customerKeyServer";
 import {gitlabProjectCredentialSchema, lockGitLabEvidenceAuthority, readStoredGitLabAuthority, type EvidenceBinding} from "./gitlabScopedEvidence";
 import {readGitLabProjectTokenEvidence} from "./gitlabTokenScopeEvidence";
 
@@ -37,7 +37,7 @@ export async function activateGitLabReadConnection(
     };
     const original = await db.$transaction(readExactGrant, {isolationLevel: "RepeatableRead", maxWait: 1_000, timeout: 2_000});
     const context = connectionCredentialContext({organizationId, connectionId, provider: "gitlab"});
-    const credential = gitlabProjectCredentialSchema.parse(JSON.parse(decryptScopedCredential(original.encryptedCredential, context)));
+    const credential = gitlabProjectCredentialSchema.parse(JSON.parse(await decryptSecretValue(organizationId, original.encryptedCredential, context)));
     if (credential.repositoryId !== repositoryId || credential.projectId !== original.connection.externalAccountId || credential.owner !== original.repository.remoteOwner
       || credential.name !== original.repository.remoteName || credential.expiresAt <= Date.now()) throw new Error();
 
@@ -48,7 +48,7 @@ export async function activateGitLabReadConnection(
       verifierToken,
     }, {signal, fetchImpl});
     const expiresAt = Math.min(credential.expiresAt, proof.expiresAt);
-    const encryptedCredential = encryptScopedCredential(JSON.stringify({...credential, expiresAt}), context);
+    const encryptedCredential = await encryptSecretValue(organizationId, JSON.stringify({...credential, expiresAt}), context);
     signal.throwIfAborted();
 
     return await db.$transaction(async tx => {
