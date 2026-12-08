@@ -31,3 +31,11 @@ Self-assessment, not an audit. V19 does not claim SOC 2 or HIPAA compliance and 
 - **Webhook secrets.** New endpoints store the signing secret encrypted; delivery decrypts it and refuses to sign (endpoint treated as disabled for that attempt) if it cannot.
 
 No migration. No production key was changed.
+
+## Round 2 — V19 access to your data (December 8, 2026)
+
+When someone at V19 opens a workspace's account summary in the back office (`/founder/workspaces/<id>`), creates an API key for it, or adds or removes a webhook endpoint for it, V19 writes a record into that customer's own audit log (`v19_access.workspace_viewed`, `v19_access.api_key_minted`, `v19_access.webhook_endpoint_changed`, actor kind `external`, detail `{ by, surface }`, never the data that was looked at). Kernel `lib/security/v19Access.ts`; page views count once per person per workspace per UTC day; recording is best-effort and never blocks the back-office action.
+
+Customers see it in cockpit Audit & security → Activity → "V19 access to your data" (last 90 days, at most 50 rows): what was done, the V19 person (a `@visionxixlabs.com` address by name, anything else as "V19 staff") and the time. A log that cannot be read says so; it is never shown as "nobody". The records are ordinary audit records, so they also go to audit streams, exports and sealing.
+
+Limits, stated plainly: only these back-office surfaces record so far; direct database access by an operator (for example through the Neon console) is not seen by the application and is not listed. Covered by `lib/security/__tests__/v19Access.test.ts` and demo step `8j`.

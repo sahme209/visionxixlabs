@@ -12,6 +12,7 @@ import { authOptions } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin/auth";
 import { prisma } from "@/lib/db";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
+import { recordV19Access } from "@/lib/security/v19Access";
 import { id as idFactory } from "@/lib/domain/ids";
 
 export const dynamic = "force-dynamic";
@@ -63,6 +64,7 @@ export async function DELETE(
         detail: { name: row.name, url: row.url, reason, revokedBy: session.user.email },
       });
     } catch { /* best-effort */ }
+    await recordV19Access({ organizationId: row.organizationId, by: session.user.email, surface: "webhook_endpoint_revoked", entityRef: `webhook_endpoint:${id}` });
   }
 
   return NextResponse.json({ ok: true });

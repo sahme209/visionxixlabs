@@ -8381,6 +8381,8 @@ model LiveTruthReading {
 
   @@index([serviceId, at])
   @@index([organizationId, at])
+  /// The 5-minute run prunes readings past 30 days across every workspace.
+  @@index([at])
 }
 
 /// One HTTP check of a watched service (HTTPS, public address only, redirects not followed).

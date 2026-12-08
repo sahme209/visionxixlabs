@@ -19,6 +19,7 @@ import { isAdminEmail } from "@/lib/admin/auth";
 import { prisma } from "@/lib/db";
 import { mintApiKeyRecord } from "@/lib/security/mintApiKeyRecord";
 import { normalizeScopes } from "@/lib/security/apiKeyScope";
+import { recordV19Access } from "@/lib/security/v19Access";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +77,7 @@ export async function POST(req: NextRequest) {
     expiresAt,
     correlationId,
   });
+  await recordV19Access({ organizationId: body.organizationId, by: session.user.email, surface: "api_key_minted", entityRef: `api_key:${result.apiKeyId}` });
 
   return NextResponse.json({
     ok: true,

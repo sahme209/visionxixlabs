@@ -308,6 +308,25 @@ whether pull requests get previews. It is placed into environments (environment 
   (`domainSetup`, `recordName`, `domainNeedsYou`); A and AAAA are looked up on each read of the app page. No migration
   and no agent change.
 
+## What each environment gets, like Vercel's variables view (December 8, upgrade round K)
+
+- **One table instead of one list per environment.** The Environment tab opens with "What each environment gets":
+  one row per variable and one column per environment, holding exactly what a deploy hands the app, in deploy order:
+  the environment's variables, then app variables for all environments, then app variables for that environment, then
+  V19 secrets. Each cell names where its value comes from and, when it replaces a lower layer, which one it wins over.
+  Secrets show "Secret · value hidden"; their values never leave the server side.
+- **Gaps first.** A variable set in some environments but not others is a gap. Production gaps come first, then other
+  environments, each with a sentence ("Production doesn't have STRIPE_KEY, which Staging has."). A secret only counts
+  where it has a value for that environment (or for all).
+- **What the next deploy changes.** Each rollout keeps the plain variables it ran with, so the table marks what the
+  next deploy adds, changes or removes compared with the version running now, and says how many. Secrets are never
+  marked changed (their running values aren't kept), and nothing is marked when nothing runs or the running version
+  predates recording them ("Running version unknown"). PORT and V19_* are set by V19 and left out.
+- **From a failed deploy to the row.** "Add DATABASE_URL" on a failed deploy's explanation opens this tab with that
+  row highlighted, or says it isn't set in any environment yet. Saving app variables refreshes the table at once.
+  Rule in `lib/hosting/hostingVariableMatrix.ts` (`variableMatrix`), returned as `variableMatrix` with the app. No
+  migration and no agent change.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).

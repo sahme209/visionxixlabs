@@ -15,7 +15,48 @@ export const CREDIT_INVOICE = {
   purpose: "axiom_credit_invoice",
 } as const;
 
-export type CreditInvoiceStatus = "open" | "paid" | "void" | "uncollectible";
+/**
+ * Invoice first, credit when paid. For a company's first purchase (procurement wants an invoice and a
+ * purchase order number before paying): V19 sends a Stripe invoice and adds the credit only when it is
+ * paid. Nothing is owed before payment and nothing pauses if it is never paid, so it needs no payment
+ * history; it does need the owner's verified company email, and at most a few can wait at once.
+ */
+export const PREPAY_INVOICE = {
+  sku: "invoice_prepay_credit",
+  netDays: 30,
+  minInvoiceCents: 10_000,
+  maxInvoiceCents: 2_500_000,
+  maxAwaiting: 3,
+  /** Stored CreditInvoice status while it waits: never "open", so it is never owed, overdue or a receivable. */
+  awaitingStatus: "awaiting_payment",
+} as const;
+
+export type CreditInvoiceStatus = "open" | "paid" | "void" | "uncollectible" | "awaiting_payment";
+
+export type PrepayInvoiceEligibility =
+  | { eligible: true }
+  | { eligible: false; reason: "no_company_domain" | "too_many_awaiting" };
+
+export function prepayInvoiceEligibility(f: { domain: string | null; awaiting: number }): PrepayInvoiceEligibility {
+  if (!f.domain) return { eligible: false, reason: "no_company_domain" };
+  if (f.awaiting >= PREPAY_INVOICE.maxAwaiting) return { eligible: false, reason: "too_many_awaiting" };
+  return { eligible: true };
+}
+
+/** Whole dollars from $100 to $25,000. */
+export function validPrepayAmount(amountCents: unknown): amountCents is number {
+  return typeof amountCents === "number" && Number.isSafeInteger(amountCents) && amountCents % 100 === 0
+    && amountCents >= PREPAY_INVOICE.minInvoiceCents && amountCents <= PREPAY_INVOICE.maxInvoiceCents;
+}
+
+/** A purchase order number as typed, or null when blank. Letters, digits and - _ . / # and spaces, up to 40. */
+export function purchaseOrderNumber(raw: unknown): string | null | "invalid" {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "string") return "invalid";
+  const value = raw.trim().replace(/\s+/g, " ");
+  if (!value) return null;
+  return /^[A-Za-z0-9][A-Za-z0-9 _\-./#]{0,39}$/.test(value) ? value : "invalid";
+}
 
 export interface CreditInvoiceFacts {
   /** Company domain of the owner's verified email, or null. */
