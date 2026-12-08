@@ -11,13 +11,37 @@ vi.mock("../connection", () => ({ loadAirflowClient: async () => ({ connectionId
 vi.mock("../automationExecutor", () => ({ executeAirflowAutomation: mocks.execute }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: vi.fn() }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: async () => undefined }));
-import { runAirflowAutomationTick } from "../automationTick";
+import { AIRFLOW_TICK_BUDGET_MS, runAirflowAutomationTick } from "../automationTick";
 
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.rules.mockResolvedValue([]);
   mocks.executions.mockImplementation(async ({ where }) => where.status === "failed" ? [{ id: "retry-1", decidedByUserId: "approver-1" }] : []);
   mocks.runs.mockResolvedValue([]);
+});
+
+describe("Airflow tick limits", () => {
+  it("keeps going after a retry throws, and counts it", async () => {
+    mocks.executions.mockImplementation(async ({ where }) => where.status === "failed" ? [{ id: "retry-1", decidedByUserId: "a" }, { id: "retry-2", decidedByUserId: "a" }] : []);
+    mocks.execute.mockRejectedValueOnce(new Error("db down")).mockResolvedValueOnce({ ok: true, result: {} });
+    expect(await runAirflowAutomationTick()).toMatchObject({ actions: 1, errors: 1 });
+    expect(mocks.execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("follows only recent deployments, newest first, at most 100", async () => {
+    const now = new Date("2026-12-08T00:00:00Z");
+    await runAirflowAutomationTick(now);
+    const reconcile = mocks.executions.mock.calls.map(([args]) => args).find((a) => a.where.status === "succeeded");
+    expect(reconcile).toMatchObject({ orderBy: { completedAt: "desc" }, take: 100, where: { completedAt: { gte: new Date("2026-11-24T00:00:00Z") } } });
+  });
+
+  it("stops starting new workspaces once the time budget is spent", async () => {
+    let t = 0;
+    mocks.execute.mockImplementation(async () => { t = AIRFLOW_TICK_BUDGET_MS + 1; return { ok: true, result: {} }; });
+    expect(await runAirflowAutomationTick(new Date(), () => t)).toMatchObject({ organizations: 1, deferred: 0, actions: 1 });
+    // Budget already spent when the run starts: nothing runs, the workspace is deferred.
+    expect(await runAirflowAutomationTick(new Date(), () => (t += AIRFLOW_TICK_BUDGET_MS + 1))).toMatchObject({ deferred: 1, actions: 0 });
+  });
 });
 
 describe("Airflow tick recorded outcomes", () => {
