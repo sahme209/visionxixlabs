@@ -15,7 +15,7 @@ import { readReviewQueue } from "@/lib/cockpit/reviewQueue";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: cockpitPageTitle((await headers()).get("x-axiom-cockpit-path")) };
+  return { title: { absolute: cockpitPageTitle((await headers()).get("x-axiom-cockpit-path")) } };
 }
 export default async function ControlLayout({children}: {children: React.ReactNode}) {
   const context = await currentContext();
