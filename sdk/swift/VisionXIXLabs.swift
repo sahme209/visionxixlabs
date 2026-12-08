@@ -637,6 +637,11 @@ public struct VisionXIXLabs {
         return try await get("/api/v1/hosting/apps/\(app)/logs", query: query)
     }
 
+    /// GET /api/v1/hosting/apps/{app}/env — what each environment of the app starts with: plain values and where they come from; V19 secrets by name only (`secret` true, `value` nil). Scope: `hosting:read`.
+    public func listHostingEnv(app: String) async throws -> HostingEnvResponse {
+        try await get("/api/v1/hosting/apps/\(app)/env")
+    }
+
     /// GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight. To read flag values in an app, use the OpenFeature OFREP provider. Scope: `flags:read`.
     public func listFlags() async throws -> V19FlagsResponse {
         try await get("/api/v1/flags")
@@ -1218,6 +1223,16 @@ public struct HostingLogsResponse: Decodable {
         public let ms: Int?
     }
     public struct Payload: Decodable { public let kind: String; public let lines: [Line]; public let cursor: String?; public let more: Bool }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingEnvResponse: Decodable {
+    public struct Cell: Decodable { public let source: String; public let secret: Bool; public let value: String? }
+    public struct Environment: Decodable { public let id: String; public let name: String; public let slug: String; public let tier: String }
+    public struct Variable: Decodable { public let key: String; public let missingIn: [String]; public let values: [String: Cell?] }
+    public struct App: Decodable { public let id: String; public let name: String; public let slug: String }
+    public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let variables: [Variable] }
     public let ok: Bool
     public let data: Payload
 }

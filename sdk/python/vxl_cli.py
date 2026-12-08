@@ -65,7 +65,7 @@ import sys
 import time
 import uuid
 from datetime import datetime
-from typing import Any, Dict, NoReturn, Optional
+from typing import Any, Dict, List, NoReturn, Optional
 
 # The sibling SDK file is part of this package; import it relative to
 # this script's directory so the CLI works no matter where it's symlinked.
@@ -777,6 +777,101 @@ def _log_line(kind: str, line: Dict[str, Any]) -> str:
     tag = {"error": color("ERROR", ANSI_RED), "warn": color("WARN ", ANSI_AMBER), "dropped": color("GAP  ", ANSI_DIM)}.get(level, color("INFO ", ANSI_DIM))
     copy = f" #{line.get('copy')}" if line.get("copy") not in (None, 0, 1) else ""
     return f"{color(at, ANSI_DIM)}  {env}{copy}  {tag}  {line.get('text')}"
+
+
+_ENV_SOURCE = {"environment": "environment", "app_all": "app, all environments", "app_env": "app, this environment", "secret": "V19 secret"}
+_PLAIN_VALUE_RE = re.compile(r"^[A-Za-z0-9_./:@,+=-]*$")
+
+
+def _env_quote(value: str) -> str:
+    """A value as a .env line writes it: bare when safe, otherwise double-quoted with escapes."""
+    if _PLAIN_VALUE_RE.match(value):
+        return value
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r") + '"'
+
+
+def _pick_env(environments: List[Dict[str, Any]], ref: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The environment named by slug or id (case-insensitive); with no name, the first (development before production)."""
+    if not environments:
+        return None
+    if not ref:
+        return environments[0]
+    for e in environments:
+        if ref.lower() in (str(e.get("slug", "")).lower(), str(e.get("id", "")).lower(), str(e.get("name", "")).lower()):
+            return e
+    return None
+
+
+def env_file_text(app: Dict[str, Any], env: Dict[str, Any], variables: List[Dict[str, Any]]) -> str:
+    """The .env file `vxl host env pull` writes: plain values only; secrets are named in a comment, never valued."""
+    lines = [f"# {app.get('name') or app.get('slug')} · {env.get('name')} — written by vxl host env pull", "# Plain variables only. V19 secrets are never downloaded.", ""]
+    secrets = []
+    for v in variables:
+        cell = (v.get("values") or {}).get(env.get("id"))
+        if not cell:
+            continue
+        if cell.get("secret"):
+            secrets.append(str(v.get("key")))
+            continue
+        lines.append(f"{v.get('key')}={_env_quote(str(cell.get('value') or ''))}")
+    if secrets:
+        lines += ["", "# V19 secrets this environment also gets (set them yourself for local runs):"] + [f"# {k}=" for k in secrets]
+    return "\n".join(lines) + "\n"
+
+
+def cmd_host_env_ls(args: argparse.Namespace) -> None:
+    """List what each environment starts with (GET /api/v1/hosting/apps/{app}/env). Scope: hosting:read."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.list_hosting_env(args.app)).get("data") or {}
+    envs = data.get("environments") or []
+    if args.env:
+        one = _pick_env(envs, args.env)
+        if not one:
+            sys.stderr.write(f"No environment {args.env!r} for this app. It has: {', '.join(str(e.get('slug')) for e in envs) or 'none'}.\n")
+            sys.exit(1)
+        envs = [one]
+    variables = data.get("variables") or []
+    if args.json:
+        emit_json({"environments": envs, "variables": variables})
+        return
+    if not variables:
+        print("No variables yet. Add them in V19 → Hosting → the app → Environment.")
+        return
+    for e in envs:
+        print(color(str(e.get("name") or e.get("slug")), ANSI_BOLD))
+        width = max([len(str(v.get("key"))) for v in variables] + [3])
+        for v in variables:
+            cell = (v.get("values") or {}).get(e.get("id"))
+            if not cell:
+                if e.get("id") in (v.get("missingIn") or []):
+                    print(f"  {str(v.get('key')).ljust(width)}  " + color("missing here (set in another environment)", ANSI_AMBER))
+                continue
+            shown = color("(secret, not shown)", ANSI_DIM) if cell.get("secret") else str(cell.get("value") or "")
+            if len(shown) > 60 and not cell.get("secret"):
+                shown = shown[:57] + "..."
+            print(f"  {str(v.get('key')).ljust(width)}  {shown}  " + color(_ENV_SOURCE.get(str(cell.get('source')), str(cell.get('source'))), ANSI_DIM))
+
+
+def cmd_host_env_pull(args: argparse.Namespace) -> None:
+    """Write an environment's plain variables to a local .env file (secrets named, never valued). Scope: hosting:read."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.list_hosting_env(args.app)).get("data") or {}
+    envs = data.get("environments") or []
+    env = _pick_env(envs, args.env)
+    if not env:
+        sys.stderr.write((f"No environment {args.env!r} for this app. It has: {', '.join(str(e.get('slug')) for e in envs) or 'none'}." if args.env else "This app has no environments yet.") + "\n")
+        sys.exit(1)
+    text = env_file_text(data.get("app") or {"slug": args.app}, env, data.get("variables") or [])
+    if args.file == "-":
+        sys.stdout.write(text)
+        return
+    if os.path.exists(args.file) and not args.yes:
+        sys.stderr.write(f"{args.file} already exists. Add --yes to replace it, or --file - to print instead.\n")
+        sys.exit(1)
+    with open(args.file, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    count = sum(1 for line in text.splitlines() if line and not line.startswith("#"))
+    print(f"Wrote {count} variable{'s' if count != 1 else ''} from {env.get('name')} to {args.file}.")
 
 
 def cmd_host_logs(args: argparse.Namespace) -> None:
@@ -1751,6 +1846,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_logs.add_argument("--lines", type=int, default=100, help="How many lines to start with (1-200, default 100).")
     p_host_logs.add_argument("--follow", "-f", action="store_true", help="Keep printing new lines until Ctrl+C.")
     p_host_logs.add_argument("--poll-seconds", type=float, default=5, help=argparse.SUPPRESS)
+    p_host_env = p_host_sub.add_parser("env", help="Read an app's variables per environment, or pull them into a local .env file (needs hosting:read).")
+    p_host_env_sub = p_host_env.add_subparsers(dest="host_env_cmd", required=True)
+    p_host_env_ls = p_host_env_sub.add_parser("ls", help="List each environment's variables: plain values and where they come from; secrets by name only.")
+    p_host_env_ls.add_argument("app", help="The hosted app's slug (or id).")
+    p_host_env_ls.add_argument("--env", default=None, help="Only this environment (slug, name or id).")
+    p_host_env_pull = p_host_env_sub.add_parser("pull", help="Write an environment's plain variables to a .env file; secrets are named, never downloaded.")
+    p_host_env_pull.add_argument("app", help="The hosted app's slug (or id).")
+    p_host_env_pull.add_argument("--env", default=None, help="Which environment (default: the first, development before production).")
+    p_host_env_pull.add_argument("--file", default=".env.local", help="Where to write (default .env.local; - prints instead).")
+    p_host_env_pull.add_argument("--yes", action="store_true", help="Replace the file if it already exists.")
 
     p_audit = sub.add_parser("audit", help="Audit log commands (needs audit:read).")
     p_audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)
@@ -1855,6 +1960,8 @@ def dispatch(args: argparse.Namespace) -> None:
             return cmd_host_inspect(args)
         if args.host_cmd == "logs":
             return cmd_host_logs(args)
+        if args.host_cmd == "env":
+            return cmd_host_env_pull(args) if args.host_env_cmd == "pull" else cmd_host_env_ls(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
     if args.cmd == "runbook":

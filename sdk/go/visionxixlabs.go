@@ -1984,6 +1984,44 @@ func (c *Client) ReadHostingLogs(ctx context.Context, app string, query HostingL
 	return &out.Data, nil
 }
 
+// HostingEnvCell is one variable in one environment. Value is nil for a V19 secret (never sent).
+type HostingEnvCell struct {
+	Source string  `json:"source"`
+	Secret bool    `json:"secret"`
+	Value  *string `json:"value"`
+}
+
+// HostingEnvVariables is what each environment of an app starts with; Values is keyed by environment id (nil = not set there).
+type HostingEnvVariables struct {
+	App struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	} `json:"app"`
+	Environments []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Tier string `json:"tier"`
+	} `json:"environments"`
+	Variables []struct {
+		Key       string                     `json:"key"`
+		MissingIn []string                   `json:"missingIn"`
+		Values    map[string]*HostingEnvCell `json:"values"`
+	} `json:"variables"`
+}
+
+// ListHostingEnv returns an app's variables per environment: plain values, secrets by name only. Scope: hosting:read.
+func (c *Client) ListHostingEnv(ctx context.Context, app string) (*HostingEnvVariables, error) {
+	var out struct {
+		Data HostingEnvVariables `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
 	return c.doWithHeaders(ctx, method, path, body, out, nil)
 }

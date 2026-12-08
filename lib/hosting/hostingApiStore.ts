@@ -7,7 +7,10 @@ import "server-only";
  */
 import { prisma } from "@/lib/db";
 import { cleanFacts } from "@/lib/hosting/hostingKernel";
-import { defaultHost } from "@/lib/hosting/hostingPlatform";
+import { defaultHost, secretEnvKey } from "@/lib/hosting/hostingPlatform";
+import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
+import { variableMatrix, type VariableSource } from "@/lib/hosting/hostingVariableMatrix";
+import { variablesOf } from "@/lib/hosting/hostingOps";
 import { commitInfoFor } from "@/lib/hosting/hostingCommitInfoStore";
 import type { CommitInfo } from "@/lib/hosting/hostingCommitInfo";
 import { appReleaseHealth, type ReleaseHealthView } from "@/lib/hosting/hostingReleaseHealthStore";
@@ -237,4 +240,47 @@ export async function readHostingLogs(organizationId: string, appRef: string, q:
     cursor: nextCursor([...rows.map((r) => r.id), ...(newest ? [newest.id] : [])], q.after),
     more: rows.length === q.lines,
   };
+}
+
+export interface EnvVariableCell { source: VariableSource; secret: boolean; value: string | null }
+export interface EnvVariableRow { key: string; values: Record<string, EnvVariableCell | null>; missingIn: string[] }
+
+/**
+ * What each environment of an app starts with, variable by variable (what `vxl host env ls` prints and `env pull`
+ * writes): plain values with where they come from, V19 secrets by name only, never their values.
+ */
+export async function hostingEnvVariables(organizationId: string, appRef: string): Promise<
+  | { ok: true; app: AppRow; environments: Array<{ id: string; name: string; slug: string; tier: string }>; variables: EnvVariableRow[] }
+  | { ok: false; error: "app_not_found" }
+> {
+  const found = await resolveHostingApp(organizationId, appRef);
+  if (!found) return { ok: false, error: "app_not_found" };
+  const app = await prisma.hostingApp.findFirst({ where: { id: found.id, organizationId }, select: { variables: true, secretNames: true } });
+  if (!app) return { ok: false, error: "app_not_found" };
+  const targets = await prisma.hostingTarget.findMany({ where: { organizationId, appId: found.id }, select: { environmentId: true } });
+  const envIds = [...new Set(targets.map((t) => t.environmentId))];
+  const [envs, secrets, lists] = await Promise.all([
+    envIds.length ? prisma.environment.findMany({ where: { organizationId, id: { in: envIds } }, select: { id: true, name: true, slug: true, tier: true } }) : Promise.resolve([]),
+    app.secretNames.length ? prisma.releaseSecret.findMany({ where: { organizationId, name: { in: app.secretNames } }, select: { name: true, environmentId: true }, take: 500 }) : Promise.resolve([]),
+    Promise.all(envIds.map(async (id) => ({ id, list: await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId: id }) }))),
+  ]);
+  const environments = [...envs].sort((a, b) => tierRank(b.tier) - tierRank(a.tier));
+  const listById = new Map(lists.map((l) => [l.id, l.list]));
+  const matrix = variableMatrix({
+    environments: environments.map((e) => ({ environmentId: e.id, environmentName: e.name, tier: e.tier, running: null,
+      variables: (listById.get(e.id) ?? []).map((v) => ({ key: v.key, value: v.value })) })),
+    appVariables: variablesOf(app.variables),
+    secrets: app.secretNames.map((n) => ({ key: secretEnvKey(n), environmentIds: secrets.filter((x) => x.name === n).map((x) => x.environmentId ?? "") })),
+  });
+  const variables = matrix.rows.map((row) => ({
+    key: row.key,
+    missingIn: row.missingIn,
+    values: Object.fromEntries(environments.map((e) => {
+      const c = row.cells[e.id];
+      if (!c || !c.source) return [e.id, null];
+      const secret = c.source === "secret";
+      return [e.id, { source: c.source, secret, value: secret ? null : c.value }];
+    })),
+  }));
+  return { ok: true, app: found, environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, tier: e.tier })), variables };
 }

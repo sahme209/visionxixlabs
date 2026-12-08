@@ -685,6 +685,11 @@ class VisionXIXLabs:
                 params[key] = value
         return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/logs?{urlencode(params)}")
 
+    def list_hosting_env(self, app: str) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/env — what each environment of the app starts with, variable by variable:
+        plain values and where they come from, V19 secrets by name only (value None). Scope: hosting:read."""
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/env")
+
     # ------------------------------- internals
 
     def list_flags(self) -> Dict[str, Any]:

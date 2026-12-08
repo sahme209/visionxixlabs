@@ -5,7 +5,8 @@
  * Rules:
  * - Read-only: nothing here changes an app, a release or a server. Rollbacks stay in the desktop app and cockpit,
  *   where approvals and change tickets apply.
- * - Never a variable value, secret, email address or server address beyond the app's own public URL.
+ * - Never a secret's value, an email address or a server address beyond the app's own public URL. Plain variable
+ *   values appear only on the env read (`vxl host env`), which is what they are for; secrets appear there by name.
  * - Following logs goes by the line's own number, not its time, so a minute that arrives late is never skipped.
  */
 

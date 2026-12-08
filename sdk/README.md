@@ -977,6 +977,25 @@ SDKs: `listHostingApps()` / `listHostingReleases(app, { environment, limit })` /
 named arguments), `list_hosting_apps` / `list_hosting_releases` / `get_hosting_release` / `read_hosting_logs`
 (Python), `ListHostingApps` / `ListHostingReleases` / `GetHostingRelease` / `ReadHostingLogs` (Go).
 
+### Variables from the terminal: `vxl host env`
+
+```bash
+vxl host env ls web                         # every environment's variables: value and where it comes from
+vxl host env ls web --env production        # one environment; gaps say "missing here"
+vxl host env pull web                       # .env.local from the first environment (development before production)
+vxl host env pull web --env staging --yes   # replace an existing file; --file - prints instead
+```
+
+| Method / path | Response |
+|---|---|
+| `GET /api/v1/hosting/apps/{app}/env` | `{ ok, data: { app, environments: [{ id, name, slug, tier }], variables: [{ key, missingIn, values: { <environmentId>: null \| { source, secret, value } } }] } }` |
+
+`source` is `environment`, `app_all` (the app, all environments), `app_env` (the app, that environment) or `secret`.
+A V19 secret comes back with `secret: true` and `value: null`: its value never leaves V19 this way, and `env pull`
+writes it as a comment (`# KEY=`) for you to fill in locally. Scope `hosting:read`; read-only.
+
+SDKs: `listHostingEnv(app)` (TypeScript, Swift), `list_hosting_env` (Python), `ListHostingEnv` (Go).
+
 ## Webhook signature verification
 
 When you register a webhook endpoint, the platform returns a `secret`
