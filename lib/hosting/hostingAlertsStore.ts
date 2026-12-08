@@ -213,6 +213,20 @@ export async function alertOnNewError(organizationId: string, serverId: string, 
   } catch { /* best-effort */ }
 }
 
+/**
+ * A release looks clearly worse than the one before it, half an hour after it went live. Told once per release:
+ * any such notice for this environment since the release went live means it was already told.
+ */
+export async function alertOnWorseRelease(organizationId: string, serverId: string, slot: string, summary: string, liveFrom: Date, rolloutId: string, now = new Date()): Promise<void> {
+  try {
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope) return;
+    const told = await prisma.hostingAlert.findFirst({ where: { appId: scope.appId, slot, kind: "release_worse", startedAt: { gte: liveFrom } }, select: { id: true } });
+    if (told) return;
+    await notice(scope, "release_worse", summary, now, rolloutId);
+  } catch { /* best-effort */ }
+}
+
 // ---------- cockpit ----------
 
 export async function recentAlerts(organizationId: string, appId: string) {

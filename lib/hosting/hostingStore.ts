@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, routingOf } from "@/lib/hosting/hostingRouting";
 import { alertOnEvent, alertOnFailedDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
+import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
 import { forwardLogs } from "@/lib/hosting/hostingLogDrainStore";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -392,6 +393,7 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     await storeTraffic(server, extra.traffic, now).catch(() => undefined);
     await recordCanaryTraffic(server.id, server.organizationId, extra.traffic, now).catch(() => undefined);
     await alertOnTraffic(server.organizationId, server.id, extra.traffic.map((t) => t.slot), now);
+    await checkReleaseRegressions(server.organizationId, server.id, extra.traffic.map((t) => t.slot), now).catch(() => undefined);
   }
   if (extra.events?.length) await storeEvents(server, extra.events, now).catch(() => undefined);
   if (extra.jobs?.length) await storeJobResults(server, extra.jobs, now).catch(() => undefined);

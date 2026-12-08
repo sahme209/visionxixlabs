@@ -4,7 +4,7 @@
  * Release health on Deployments: a short flag on each release in the list (new errors, errors or 5xx clearly up)
  * and a card in the detail with the numbers next to the release before and the kinds of error first seen in it.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./hostingUi";
 import { percent, perHour } from "@/lib/hosting/hostingReleaseHealth";
 
@@ -51,8 +51,10 @@ const VERDICT_WORD: Record<ReleaseHealthEntry["verdict"], string> = {
   first: "Nothing to compare with yet", too_soon: "Too new to compare", not_known: "Not known",
 };
 
-export function ReleaseHealthCard({ health, onShowLines, onOpenErrors, onSelect }: {
+export function ReleaseHealthCard({ health, onShowLines, onOpenErrors, onSelect, action }: {
   health: ReleaseHealthEntry | undefined;
+  /** Shown under the sentence: "Roll back to …" when this live release is worse and the one before can run again. */
+  action?: ReactNode;
   onShowLines: (issue: ReleaseHealthEntry["issues"][number], environmentId: string) => void;
   onOpenErrors: () => void;
   onSelect: (releaseId: string) => void;
@@ -70,6 +72,7 @@ export function ReleaseHealthCard({ health, onShowLines, onOpenErrors, onSelect 
         <span className="hosting-health-verdict text-xs">{VERDICT_WORD[health.verdict]}</span>
       </div>
       <p className="mt-2 text-sm text-zinc-300">{health.sentence}</p>
+      {action && <div className="mt-3">{action}</div>}
       {showTable && (
         <table className="hosting-health-table mt-3 w-full text-sm">
           <thead><tr><th scope="col" className="sr-only">Measure</th><th scope="col">This release</th><th scope="col">{health.previous ? <button type="button" className="hosting-link hosting-mono" onClick={() => onSelect(health.previous!.id)}>{health.previous.commitSha.slice(0, 7)}</button> : "Before"}</th></tr></thead>

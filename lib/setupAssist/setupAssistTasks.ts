@@ -219,6 +219,7 @@ export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
       { name: "crashes", label: "A copy crashes", kind: "boolean" },
       { name: "deployFailed", label: "A deploy fails", kind: "boolean" },
       { name: "newErrors", label: "A new kind of error appears", kind: "boolean" },
+      { name: "releaseWorse", label: "A release looks worse than the one before", kind: "boolean" },
       { name: "environments", label: "Environments", kind: "select", options: ["all", "not_dev", "production"] },
       { name: "email", label: "Email", kind: "boolean" },
       { name: "slackUrl", label: "Slack webhook", kind: "secret" },

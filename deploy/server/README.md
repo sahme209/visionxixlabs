@@ -99,3 +99,18 @@ A third argument `sha256:...` makes `deploy.sh` refuse any image with a differen
   cutover; at the cutover it becomes `true` here and Vercel's crons are removed in the same step.
 - Production DNS changes only with Samir's explicit yes, after 7 clean days of the hidden copy.
 - Lower the DNS TTL to 5 minutes a day before the cutover so going back to Vercel takes minutes.
+
+## V19 AI on this server (our own model, $0)
+
+The cockpit's "Ask V19 AI" helper and V19 Support use V19's own model when `V19_AI_URL` is set, and
+fall back to docs answers otherwise. To run it here (needs about 3.5 GB free memory, so the Oracle VM,
+not the 2 GB AWS website box):
+
+1. Add `COMPOSE_PROFILES=v19-ai` to `.env`, then `docker compose up -d v19-ai v19-ai-pull`
+   (the pull runs once: it downloads `hf.co/visionxixlabs19/v19-ai-4b-gguf:Q4_K_M` and names it `v19-ai`).
+2. Set `V19_AI_URL=http://v19-ai:11434` in `production.env` (and `staging.env`), then redeploy.
+3. Check: `docker compose exec production node -e "fetch('http://v19-ai:11434/api/tags').then(r=>r.text()).then(console.log)"`
+   lists `v19-ai:latest`.
+
+It has no public port; only the app containers reach it. Pin `V19_AI_OLLAMA_IMAGE` to the tested
+version once installed.

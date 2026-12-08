@@ -4,12 +4,14 @@ const now = new Date("2026-12-08T12:00:00Z");
 const at = (h: number) => new Date(now.getTime() - h * 3_600_000);
 const runtimeWheres: unknown[] = [];
 let linesFail = false;
+const alerts: Array<{ slot: string; summary: string; rolloutId: string }> = [];
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/hosting/hostingAlertsStore", () => ({ alertOnWorseRelease: async (_o: string, _s: string, slot: string, summary: string, _from: Date, rolloutId: string) => { alerts.push({ slot, summary, rolloutId }); } }));
 vi.mock("@/lib/db", () => ({
   prisma: {
     hostingApp: { findFirst: async ({ where }: { where: { id: string; organizationId: string } }) => (where.id === "app1" && where.organizationId === "ws1" ? { id: "app1" } : null) },
-    hostingTarget: { findMany: async () => [{ slot: "web-stg", environmentId: "e-stg" }] },
-    environment: { findMany: async () => [{ id: "e-stg", name: "Staging" }] },
+    hostingTarget: { findMany: async () => [{ id: "t1", slot: "web-stg", environmentId: "e-stg", appId: "app1" }] },
+    environment: { findMany: async () => [{ id: "e-stg", name: "Staging" }], findFirst: async () => ({ name: "Staging" }) },
     hostingRollout: {
       findMany: async () => [
         { id: "new", environmentId: "e-stg", commitSha: "bbbbbbb222", status: "healthy", canaryState: null, startedAt: at(2.1), finishedAt: at(2), canaryEndedAt: null },
@@ -28,7 +30,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { appReleaseHealth } from "../hostingReleaseHealthStore";
+import { appReleaseHealth, checkReleaseRegressions } from "../hostingReleaseHealthStore";
 
 describe("appReleaseHealth", () => {
   it("compares each release with the one before, scoped to the workspace", async () => {
@@ -59,5 +61,25 @@ describe("appReleaseHealth", () => {
     // The 5xx share is still known, so it is compared on that alone.
     expect(h.new!.serverErrorShare).toBe(0.001);
     expect(h.new!.verdict).toBe("similar");
+  });
+});
+
+describe("checkReleaseRegressions", () => {
+  it("alerts once the live release has served 30 minutes and is clearly worse", async () => {
+    alerts.length = 0;
+    // "new" went live at 10:00; at 10:35 it has served 35 minutes.
+    const later = new Date(at(2).getTime() + 35 * 60_000);
+    await checkReleaseRegressions("ws1", "srv1", ["web-stg"], later);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.rolloutId).toBe("new");
+    expect(alerts[0]!.summary).toMatch(/^Release bbbbbbb looks worse than the one before it\./);
+  });
+
+  it("does nothing off the 5-minute beat or outside the half hour", async () => {
+    alerts.length = 0;
+    await checkReleaseRegressions("ws1", "srv1", ["web-stg"], new Date(at(2).getTime() + 36 * 60_000));
+    await checkReleaseRegressions("ws1", "srv1", ["web-stg"], new Date(at(2).getTime() + 20 * 60_000));
+    await checkReleaseRegressions("ws1", "srv1", ["web-stg"], now);
+    expect(alerts).toHaveLength(0);
   });
 });

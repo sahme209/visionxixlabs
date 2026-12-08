@@ -7,8 +7,9 @@ import "server-only";
  */
 import { prisma } from "@/lib/db";
 import { RUNTIME_LOG_RETENTION_MS, TRAFFIC_RETENTION_MS } from "@/lib/hosting/hostingOps";
+import { alertOnWorseRelease } from "@/lib/hosting/hostingAlertsStore";
 import {
-  compareRelease, coveredSpan, HEALTH_RELEASES, releaseWindows,
+  compareRelease, coveredSpan, HEALTH_RELEASES, releaseCheckDue, releaseWindows, worseReleaseSummary,
   type ReleaseHealth, type ReleaseWindow, type WindowNumbers,
 } from "@/lib/hosting/hostingReleaseHealth";
 
@@ -48,10 +49,29 @@ export async function appReleaseHealth(organizationId: string, appId: string, no
   const list = [...needed.values()];
   if (!list.length) return {};
 
+  const { numbersOf, issuesOf } = await measure(organizationId, slotOf, list, shown.map((w) => w.releaseId), now);
+
+  const out: Record<string, ReleaseHealthView> = {};
+  for (const w of shown) {
+    const prev = w.previousId ? needed.get(w.previousId) ?? null : null;
+    const health = compareRelease(numbersOf(w), prev ? numbersOf(prev) : null, prev?.commitSha ?? null, envNames.get(w.environmentId) ?? "this environment");
+    out[w.releaseId] = {
+      ...health, releaseId: w.releaseId, environmentId: w.environmentId, current: w.current,
+      previous: prev ? { id: prev.releaseId, commitSha: prev.commitSha } : null,
+      issues: (issuesOf.get(w.releaseId) ?? []).slice(0, 5),
+    };
+  }
+  return out;
+}
+
+type Issue = ReleaseHealthView["issues"][number];
+
+/** Error lines, traffic and first-seen issues for each window (issues only for `issueReleaseIds`). */
+async function measure(organizationId: string, slotOf: Map<string, string>, list: ReleaseWindow[], issueReleaseIds: string[], now: Date) {
   const logged = list.map((w) => ({ w, span: coveredSpan(w, now, RUNTIME_LOG_RETENTION_MS) })).filter((x): x is { w: ReleaseWindow; span: { from: Date; to: Date } } => !!x.span);
   const [issues, lines, traffic] = await Promise.all([
     prisma.hostingErrorGroup.findMany({
-      where: { organizationId, firstRolloutId: { in: shown.map((w) => w.releaseId) } }, orderBy: [{ count: "desc" }, { firstSeenAt: "asc" }], take: 500,
+      where: { organizationId, firstRolloutId: { in: issueReleaseIds } }, orderBy: [{ count: "desc" }, { firstSeenAt: "asc" }], take: 500,
       select: { id: true, title: true, status: true, fingerprint: true, count: true, firstRolloutId: true },
     }).catch(() => []),
     logged.length ? prisma.hostingRuntimeLog.groupBy({
@@ -67,7 +87,7 @@ export async function appReleaseHealth(organizationId: string, appId: string, no
   ]);
   const linesOf = new Map((lines ?? []).map((l) => [l.rolloutId ?? "", l._count._all]));
   const trafficOf = new Map(traffic);
-  const issuesOf = new Map<string, ReleaseHealthView["issues"]>();
+  const issuesOf = new Map<string, Issue[]>();
   for (const i of issues) {
     const k = i.firstRolloutId ?? "";
     const arr = issuesOf.get(k) ?? [];
@@ -87,15 +107,33 @@ export async function appReleaseHealth(organizationId: string, appId: string, no
     };
   };
 
-  const out: Record<string, ReleaseHealthView> = {};
-  for (const w of shown) {
-    const prev = w.previousId ? needed.get(w.previousId) ?? null : null;
-    const health = compareRelease(numbersOf(w), prev ? numbersOf(prev) : null, prev?.commitSha ?? null, envNames.get(w.environmentId) ?? "this environment");
-    out[w.releaseId] = {
-      ...health, releaseId: w.releaseId, environmentId: w.environmentId, current: w.current,
-      previous: prev ? { id: prev.releaseId, commitSha: prev.commitSha } : null,
-      issues: (issuesOf.get(w.releaseId) ?? []).slice(0, 5),
-    };
+  return { numbersOf, issuesOf };
+}
+
+/**
+ * Every 5 minutes, from storeTraffic: a release that has served one of these environments for 30 to 60 minutes and
+ * is clearly worse than the one before it raises one "release looks worse" alert. Best-effort.
+ */
+export async function checkReleaseRegressions(organizationId: string, serverId: string, slots: string[], now = new Date()): Promise<void> {
+  if (now.getUTCMinutes() % 5 !== 0) return;
+  const targets = await prisma.hostingTarget.findMany({ where: { organizationId, serverId, slot: { in: [...new Set(slots)] }, appId: { not: null } }, select: { id: true, slot: true, environmentId: true, appId: true } });
+  for (const t of targets) {
+    try {
+      const rollouts = await prisma.hostingRollout.findMany({
+        where: { organizationId, targetId: t.id, kind: "release", status: "healthy" }, orderBy: { createdAt: "desc" }, take: 10,
+        select: { id: true, environmentId: true, commitSha: true, status: true, canaryState: true, startedAt: true, finishedAt: true, canaryEndedAt: true },
+      });
+      const windows = releaseWindows(rollouts.map((r) => ({ ...r, environmentId: t.environmentId })), now);
+      const cur = windows.find((w) => w.current);
+      if (!cur || !releaseCheckDue(cur, now)) continue;
+      const prev = windows.find((w) => w.releaseId === cur.previousId);
+      if (!prev) continue;
+      const slotOf = new Map([[t.environmentId, t.slot]]);
+      const { numbersOf } = await measure(organizationId, slotOf, [cur, prev], [cur.releaseId], now);
+      const env = await prisma.environment.findFirst({ where: { id: t.environmentId, organizationId }, select: { name: true } });
+      const health = compareRelease(numbersOf(cur), numbersOf(prev), prev.commitSha, env?.name ?? "this environment");
+      if (health.verdict !== "worse") continue;
+      await alertOnWorseRelease(organizationId, serverId, t.slot, worseReleaseSummary(cur.commitSha, health), cur.from, cur.releaseId, now);
+    } catch { /* best-effort */ }
   }
-  return out;
 }

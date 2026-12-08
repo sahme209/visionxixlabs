@@ -104,3 +104,24 @@ describe("span", () => {
     expect(span(60_000)).toBe("1 minute"); expect(span(90 * 60_000)).toBe("2 hours"); expect(span(3 * 86_400_000)).toBe("3 days");
   });
 });
+
+describe("worse release alert", () => {
+  it("is due once the release has served alone for 30 to 60 minutes", async () => {
+    const { releaseCheckDue } = await import("../hostingReleaseHealth");
+    const w = (mins: number, current = true, previousId: string | null = "p") => ({ from: new Date(now.getTime() - mins * 60_000), current, previousId });
+    expect(releaseCheckDue(w(29), now)).toBe(false);
+    expect(releaseCheckDue(w(30), now)).toBe(true);
+    expect(releaseCheckDue(w(59), now)).toBe(true);
+    expect(releaseCheckDue(w(60), now)).toBe(false);
+    expect(releaseCheckDue(w(40, false), now)).toBe(false);
+    expect(releaseCheckDue(w(40, true, null), now)).toBe(false);
+  });
+
+  it("names the release and how to go back", async () => {
+    const { worseReleaseSummary } = await import("../hostingReleaseHealth");
+    const h = compareRelease(n({ errorLines: 120, liveMs: 30 * 60_000, errorMs: 30 * 60_000 }), n({ errorLines: 6 }), "aaaaaaa1", "Staging");
+    const s = worseReleaseSummary("e93b2f17c0", h);
+    expect(s).toMatch(/^Release e93b2f1 looks worse than the one before it\. 240 error lines an hour over 30 minutes live/);
+    expect(s).toMatch(/roll back from Deployments\.$/);
+  });
+});
