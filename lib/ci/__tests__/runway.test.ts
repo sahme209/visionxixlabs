@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildRunway, rwCloseUp } from "../runway";
+import { buildRunway, rwCloseUp, rwMayRerun } from "../runway";
+import { renderRunway, type RwH } from "../runwayRender";
 import { RW_DATA, RW_NOW } from "./runwayFixtures";
 
 const scene = (hours = 6, data = RW_DATA) => buildRunway({ data, now: RW_NOW, width: 1100, hours, timeZone: "UTC" });
@@ -99,5 +100,35 @@ describe("Runway", () => {
 
   it("returns no close-up for a run it does not show", () => {
     expect(rwCloseUp(scene(), "nope", RW_NOW)).toBeNull();
+  });
+
+  it("offers to run a failed run again only where the server would agree, and only to people who may", () => {
+    expect(rwMayRerun({ status: "failed", reason: null, pipelineSteps: ["Test"] })).toBe(true);
+    expect(rwMayRerun({ status: "timed_out", reason: null, pipelineSteps: ["Test"] })).toBe(true);
+    expect(rwMayRerun({ status: "succeeded", reason: null, pipelineSteps: ["Test"] })).toBe(false);
+    expect(rwMayRerun({ status: "running", reason: null, pipelineSteps: ["Test"] })).toBe(false);
+    expect(rwMayRerun({ status: "cancelled", reason: "superseded_by_newer_commit", pipelineSteps: ["Test"] })).toBe(false);
+    expect(rwMayRerun({ status: "failed", reason: null, pipelineSteps: [] })).toBe(false);
+
+    type Node = { type: string; props: Record<string, unknown>; children: unknown[] };
+    const h = ((type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children })) as unknown as RwH;
+    const find = (node: unknown, cls: string): Node | null => {
+      if (!node || typeof node !== "object") return null;
+      if (Array.isArray(node)) { for (const c of node) { const f = find(c, cls); if (f) return f; } return null; }
+      const n = node as Node;
+      if (n.props?.className === cls) return n;
+      return find(n.children, cls);
+    };
+    const s = scene();
+    const failed = Object.keys(s.details).find((id) => s.details[id]!.rerun)!;
+    const passed = Object.keys(s.details).find((id) => !s.details[id]!.rerun)!;
+    const label = (id: string, onRerun?: (id: string) => void) =>
+      find(renderRunway(h, s, { selectedId: id, onSelect: () => {}, closeUp: rwCloseUp(s, id, RW_NOW, "UTC"), onOpen: () => {}, onRerun }), "cu-act")?.children[0];
+    let asked = "";
+    expect(label(failed, (id) => { asked = id; })).toBe("Run tests again");
+    (find(renderRunway(h, s, { selectedId: failed, onSelect: () => {}, closeUp: rwCloseUp(s, failed, RW_NOW, "UTC"), onRerun: (id) => { asked = id; } }), "cu-act")!.props.onClick as () => void)();
+    expect(asked).toBe(failed);
+    expect(label(failed)).toBe("Open the run");
+    expect(label(passed, () => {})).toBe("Open the run");
   });
 });

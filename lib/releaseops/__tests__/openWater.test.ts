@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OW_MAX_BANDS, OW_MAX_STEPS, buildOpenWater, owCloseUp, type OwEnvironment } from "../openWater";
+import { OW_MAX_BANDS, OW_MAX_STEPS, buildOpenWater, owBookable, owCloseUp, type OwEnvironment } from "../openWater";
 
 // Wed 9 Dec 2026, 14:40 UTC; the rail starts Sun 6 Dec 00:00 UTC and runs 7 days.
 const NOW = new Date("2026-12-09T14:40:00Z");
@@ -130,5 +130,22 @@ describe("open water", () => {
     const live = owCloseUp(scene, today?.id as string, NOW, "UTC");
     expect(live?.steps.map((s) => s.state)).toEqual(["done", "now", "next"]);
     expect(live?.facts).toContainEqual({ label: "Open for", value: "3 h 20 min" });
+  });
+
+  it("offers a slot only in an open window that has not ended, starting no sooner than the next quarter hour", () => {
+    const scene = build([prod]);
+    const segs = scene.bands[0]!.segments;
+    const open = segs.filter((x) => x.state === "open");
+    const today = open.find((x) => Date.parse(x.from) <= NOW.getTime() && Date.parse(x.to) > NOW.getTime())!;
+    const later = open.find((x) => Date.parse(x.from) > NOW.getTime())!;
+    const earlier = open.find((x) => Date.parse(x.to) <= NOW.getTime())!;
+    const closed = segs.find((x) => x.state === "closed")!;
+    expect(owBookable(scene, today.id, NOW)).toEqual({ environmentId: "prod", startsAt: "2026-12-09T15:00:00.000Z" });
+    expect(owBookable(scene, later.id, NOW)).toEqual({ environmentId: "prod", startsAt: later.from });
+    expect(owBookable(scene, earlier.id, NOW)).toBeNull();
+    expect(owBookable(scene, closed.id, NOW)).toBeNull();
+    expect(owBookable(scene, "out:prod:0", NOW)).toBeNull();
+    // With under a quarter hour of the window left there is nothing to book.
+    expect(owBookable(scene, today.id, new Date("2026-12-09T17:50:00Z"))).toBeNull();
   });
 });
