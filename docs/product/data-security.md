@@ -18,10 +18,10 @@ Self-assessment, not an audit. V19 does not claim SOC 2 or HIPAA compliance and 
 
 1. Personal and health identifiers (SSNs, card numbers, MRNs, dates of birth, member ids, IBANs) could reach a model provider inside Agent context. **Fixed in round 1.**
 2. One master credential key with no key id: no way to rotate without re-encrypting everything at once, and no rollback. **Round 1: keyring with key ids and per-record derived keys.**
-3. Customer webhook signing secrets and the internal webhook signing private keys were plain text at rest. **Round 1 encrypts new webhook secrets; round 3 rewrites existing rows encrypted on their next delivery.**
+3. Customer webhook signing secrets and the internal webhook signing private keys were plain text at rest. **Round 1 encrypts new webhook secrets; round 3 rewrites existing rows encrypted on their next delivery.** The internal ES256 signing keys (`WebhookSigningKey.privateKeyPem`) have no code path that creates or reads rows yet (only the public JWKS read); encrypt them with `encryptField` when that signer is wired.
 4. Customers can't see who in V19 (people, Agent, support) read their data. **Round 2: back-office views and changes are in the customer's audit log.**
 5. No one-click "delete my workspace and its data" with a receipt. **Round 4: owners schedule it themselves, 7-day grace, signed receipt by email.**
-6. No plain-words Data security page for buyers. **Round 2, with the Trust Center.**
+6. No plain-words Data security page for buyers. **Round 5: /trust/data.**
 7. Customer-managed keys (bring your own KMS key). **Later round.**
 
 ## Round 1 (this change)
@@ -57,3 +57,7 @@ The audit tables stay append-only. Migration `20261208020000_workspace_deletion`
 Not covered yet: rows in tables without an `organizationId` column that are not removed by a cascade, and deleting a personal workspace or a person's own account.
 
 Migration `20261208020000_workspace_deletion` must be applied to production with the deploy; without it the panel says it is unavailable and the hourly job does nothing.
+
+## Round 5 — a plain-words data page (December 8, 2026)
+
+`/trust/data` ("How V19 protects your data") says in plain words what V19 keeps and how it is locked, what is taken out before an AI model sees anything, when someone at V19 looks at a workspace (and what that list does not cover), how to export everything and how an owner deletes a workspace with a signed receipt, followed by what we don't promise (no SOC 2, no HIPAA claim, no BAA; minimization is not a guarantee; backups; personal workspaces and accounts not yet deletable in the product). Text lives in `lib/trust/dataProtection.ts`; the Trust Center has a card for it, it is in the sitemap, `/trust/leaving` step 3 now names self-serve deletion, `/docs/settings#delete-workspace` explains the panel, and the security update `2026-12-08-delete-workspace-with-receipt` covers round 4. Tests: `app/(marketing)/trust/__tests__/dataProtection.test.ts` (no certification or guarantee claim, every link exists). No migration.

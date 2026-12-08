@@ -86,6 +86,7 @@ const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; 
   { title: "Subprocessors", status: `${SUBPROCESSORS.length} listed`, body: "Every vendor that handles customer data for the hosted service, with what it receives and where.", href: "#subprocessors" },
   { title: "Shared responsibility", status: `${SHARED_RESPONSIBILITY.length} areas`, body: "What V19 does, what your team does and what changes if you self-host, with the real status of each control behind it.", href: "/trust/responsibility" },
   { title: "Evidence for your audit", status: `${REGULATION_PAGES.length} frameworks`, body: "How V19's change records map to SOX, PCI DSS, HIPAA, DORA, SOC 2, ISO 27001, HITRUST and NIST SP 800-53, with the limits of each mapping. We hold none of these certifications.", href: "/change-safety/crosswalk" },
+  { title: "How we protect your data", status: "Plain words", body: "What we keep and how it is encrypted, what is taken out before AI, when someone at V19 looks at your workspace, and deleting it yourself with a signed receipt.", href: "/trust/data" },
   { title: "If you leave V19", status: "Full export", body: "Every record as a ZIP with no row limit, 30 days to export after closing, refunds, and source-code escrow on request.", href: "/trust/leaving" },
   { title: "Vulnerability disclosure", status: "Open", body: "Scope, rules and good-faith safe harbor for security researchers, with a machine-readable security.txt.", href: "#report-vulnerability" },
 ];
