@@ -31,14 +31,14 @@ async function audit(ctx: { organizationId: string; userId: string | null }, kin
 }
 
 /** A domain's answers: [] when it has no such record, null when the lookup didn't finish (timeout, resolver failure). */
-async function lookupStrict(domain: string, resolve: (d: string) => Promise<string[]>): Promise<string[] | null> {
+export async function lookupStrict(domain: string, resolve: (d: string) => Promise<string[]>): Promise<string[] | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try { return await Promise.race([resolve(domain), new Promise<string[]>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 2000); })]); }
   catch (e) { const code = (e as { code?: string }).code; return code === "ENOTFOUND" || code === "ENODATA" ? [] : null; }
   finally { if (timer) clearTimeout(timer); }
 }
 
-function routeStatusOf(raw: unknown): RouteStatus[] {
+export function routeStatusOf(raw: unknown): RouteStatus[] {
   return Array.isArray(raw) ? (raw as RouteStatus[]).filter((r) => r && typeof r.domain === "string") : [];
 }
 
