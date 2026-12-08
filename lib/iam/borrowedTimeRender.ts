@@ -10,6 +10,8 @@ import { closeUpPick, renderCloseUp } from "../closeUp/closeUpRender";
 export interface BtRenderOptions {
   /** The loan whose close-up is open, and how to open another; without `onSelect` the picture is a still image. */
   selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null;
+  /** The viewer's next step on the open loan (give it back, review it...), shown as the close-up's button. */
+  action?: { label: string; onClick: () => void } | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -78,6 +80,6 @@ export function renderBorrowedTime(h: BtH, scene: BtScene, opts: BtRenderOptions
     h("div", { className: "bt-scroll" },
       h("svg", { className: "bt-svg", width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}`, role: opts.onSelect ? "group" : "img", "aria-label": `${scene.headline}. ${scene.sub}` }, ...svg)),
     opts.onSelect && scene.rows.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a loan to see it to the second.") : null,
-    opts.closeUp ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onSelect?.(null) }) : null,
+    opts.closeUp ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onSelect?.(null), action: opts.action ?? null }) : null,
     scene.hidden > 0 ? h("p", { className: "bt-more" }, `${scene.hidden} earlier ${scene.hidden === 1 ? "loan is" : "loans are"} in History.`) : null);
 }
