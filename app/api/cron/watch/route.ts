@@ -13,6 +13,7 @@ import { governedWatchRollback } from "@/lib/watch/watchRollback";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
 import { withEngineRun } from "@/lib/engine/engineRun.server";
 import { syncAutoSlo } from "@/lib/slo/autoSamplesServer";
+import { guardPagesEnabled, syncGuardPages } from "@/lib/guard/guardPagesServer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,7 +31,9 @@ async function handle(req: NextRequest) {
     const result = await runWatch({ probe, rollback: governedWatchRollback });
     // Budgets are fed after the checks ran, and a budget failure never turns the check run into an error.
     const budgets = process.env.V19_AUTO_SLO === "off" ? { skipped: true as const } : await syncAutoSlo().catch(() => ({ unavailable: true as const }));
-    return NextResponse.json({ ...result, budgets, ok: true, ranAt: new Date().toISOString() });
+    // Then production signals on guarded environments open (or resolve) the incidents V19 On-call pages for.
+    const guardPages = !guardPagesEnabled() ? { skipped: true as const } : await syncGuardPages().catch(() => ({ unavailable: true as const }));
+    return NextResponse.json({ ...result, budgets, guardPages, ok: true, ranAt: new Date().toISOString() });
   } catch {
     return NextResponse.json({ ok: false, reason: "watch_unavailable" }, { status: 503 });
   }
