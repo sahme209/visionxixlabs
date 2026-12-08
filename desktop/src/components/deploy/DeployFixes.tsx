@@ -143,7 +143,7 @@ function BuildDigestFix({ environments }: { environments: EnvironmentListItem[] 
         {key.error && <span role="alert" className="block text-amber-300">{key.error}</span>}
       </li>
       <li>After your deploy job builds the image, add this step (with <code className="font-mono">IMAGE_DIGEST</code> set to the image&apos;s sha256 digest and <code className="font-mono">V19_URL</code> to {cockpitOrigin()}):
-        <pre className="mt-1 overflow-x-auto rounded-md bg-black/40 p-2 font-mono text-[11px] text-zinc-300">{snippet}</pre>
+        <pre className="mt-1 overflow-x-auto rounded-md bg-black/40 p-2 font-mono text-xs text-zinc-300">{snippet}</pre>
       </li>
     </ol>
     <p className="mt-2">Then deploy that commit to {from?.name ?? "Staging"} again, choose that deployment under <em>Promote from an earlier deployment</em> (it shows &ldquo;build digest recorded&rdquo;), and check readiness.</p>
