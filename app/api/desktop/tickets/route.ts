@@ -1,3 +1,4 @@
+import {deploymentRunStatus} from "@/lib/releaseops/deploymentRunStatus";
 import {incidentResponseTargets} from "@/lib/releaseops/incidentResponseTargets";
 import {incidentOwners} from "@/lib/releaseops/incidentAssignments";
 import {NextResponse, type NextRequest} from "next/server";
@@ -174,6 +175,36 @@ export async function GET(request: NextRequest) {
       });
       const release = await readRelease();
       const validRelease = release && release.id === incident.releaseId && release.organizationId === organizationId ? release : null;
+      // A failed V19 deploy with no release record links its incident to the deployment run itself
+      // (recordFailedDeploymentIncident). Show that run instead of calling the link unverifiable.
+      if (!release) {
+        const execution = await prisma.deploymentExecution.findFirst({
+          where: {id: incident.releaseId, organizationId},
+          select: {id: true, organizationId: true, sourceRef: true, sourceCommitSha: true, status: true, conclusion: true, rollbackStatus: true},
+        });
+        if (execution && execution.id === incident.releaseId && execution.organizationId === organizationId) {
+          const current = await readIncident();
+          if (!await stillOwns()) return reply({ok: false, error: "desktop_session_changed"}, 403);
+          if (!current || current.id !== incidentId || current.organizationId !== organizationId ||
+            current.releaseId !== incident.releaseId || current.status !== incident.status) return reply({ok: false, error: "incident_release_unavailable"}, 409);
+          const shape = incidentReleaseShape.shape.release.shape;
+          const commit = shape.commit.safeParse(execution.sourceCommitSha);
+          const incidentStatus = incidentReleaseShape.shape.incidentStatus.safeParse(incident.status);
+          return reply({ok: true, data: incidentReleaseSchema.parse({
+            workspaceId: organizationId, actorId: actor.userId, incidentId,
+            incidentStatus: incidentStatus.success ? incidentStatus.data : "unknown",
+            ...(evidenceRequested ? {evidence: {state: "missing"}} : {}),
+            ...(recoveryRequested ? {recovery: {state: "missing"}} : {}),
+            ...(sourcesRequested && actor.capabilities.includes("github:read") ? {sources: {state: "unavailable"}} : {}),
+            linkedTo: "deployment",
+            release: {
+              id: execution.id, tag: execution.sourceRef?.slice(0, 120) ?? null,
+              commit: commit.success ? commit.data : null,
+              status: deploymentRunStatus(execution),
+            },
+          })});
+        }
+      }
       const canReadSources = sourcesRequested && actor.capabilities.includes("github:read");
       const [evidence, recovery, sources] = await Promise.all([
         evidenceRequested && validRelease ? prisma.releaseEvidencePack.findFirst({
@@ -359,3 +390,4 @@ async function readIncidentRecovery(source: {
   if (!commit.success || !commit.data) return {state: "unavailable"};
   return {state: "recorded", releaseId: reference, tag: target.releaseTag?.slice(0, 120) ?? null, commit: commit.data};
 }
+

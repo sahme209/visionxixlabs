@@ -1,8 +1,8 @@
 import {NextRequest} from "next/server";
 import {beforeEach, expect, it, vi} from "vitest";
 
-const ports = vi.hoisted(() => ({resolve: vi.fn(), changes: vi.fn(), incidents: vi.fn(), findTicket: vi.fn(), releases: vi.fn(), incident: vi.fn(), release: vi.fn(), evidence:vi.fn(), audit:vi.fn(), triage:vi.fn(), apps:vi.fn(), environments:vi.fn()}));
-vi.mock("@/lib/db", () => ({prisma: {application:{findMany:ports.apps},environment:{findMany:ports.environments},incidentTriage:{findFirst:ports.triage},auditEvent:{findMany:ports.audit},releaseEvidencePack:{findFirst:ports.evidence},changeTicket: {findMany: ports.changes, findFirst: ports.findTicket}, release: {findMany: ports.releases, findFirst: ports.release}, deploymentIncident: {findMany: ports.incidents, findFirst: ports.incident}}}));
+const ports = vi.hoisted(() => ({resolve: vi.fn(), changes: vi.fn(), incidents: vi.fn(), findTicket: vi.fn(), releases: vi.fn(), incident: vi.fn(), release: vi.fn(), evidence:vi.fn(), audit:vi.fn(), triage:vi.fn(), apps:vi.fn(), environments:vi.fn(), execution:vi.fn()}));
+vi.mock("@/lib/db", () => ({prisma: {application:{findMany:ports.apps},environment:{findMany:ports.environments},incidentTriage:{findFirst:ports.triage},auditEvent:{findMany:ports.audit},releaseEvidencePack:{findFirst:ports.evidence},changeTicket: {findMany: ports.changes, findFirst: ports.findTicket}, release: {findMany: ports.releases, findFirst: ports.release}, deploymentIncident: {findMany: ports.incidents, findFirst: ports.incident}, deploymentExecution: {findFirst: ports.execution}}}));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({resolveRequestDesktopSession: ports.resolve}));
 import {GET} from "../route";
 
@@ -118,6 +118,30 @@ it("reads the canonical ReleaseOps record through the current incident and retur
     workspaceId:actor.organizationId,actorId:actor.userId,incidentId:"same-id",incidentStatus:"open",
     release:{id:"release-1",tag:"v2.14.0",commit:"a".repeat(40),status:"failed"},
   }});
+});
+
+it("shows the failed deployment run when the incident links a run rather than a release record", async () => {
+  ports.incident.mockResolvedValue({...incident, releaseId: "run-1"});
+  ports.release.mockResolvedValue(null);
+  ports.execution.mockResolvedValue({id: "run-1", organizationId: actor.organizationId, sourceRef: "main",
+    sourceCommitSha: "b".repeat(40), status: "completed", conclusion: "failure", rollbackStatus: "not_started"});
+  const response = await GET(request("?deploymentIncidentId=same-id"));
+  expect(response.status).toBe(200);
+  expect(ports.execution).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({where: {id: "run-1", organizationId: actor.organizationId}}));
+  expect(await response.json()).toEqual({ok: true, data: {
+    workspaceId: actor.organizationId, actorId: actor.userId, incidentId: "same-id", incidentStatus: "open",
+    linkedTo: "deployment", release: {id: "run-1", tag: "main", commit: "b".repeat(40), status: "failed"},
+  }});
+});
+
+it("still refuses when neither a release nor a deployment run in this workspace matches", async () => {
+  ports.incident.mockResolvedValue({...incident, releaseId: "run-1"});
+  ports.release.mockResolvedValue(null);
+  ports.execution.mockResolvedValue({id: "run-1", organizationId: "foreign", sourceRef: "main", sourceCommitSha: null,
+    status: "completed", conclusion: "failure", rollbackStatus: null});
+  const response = await GET(request("?deploymentIncidentId=same-id"));
+  expect(response.status).not.toBe(200);
+  expect((await response.json()).data).toBeUndefined();
 });
 
 it.each(["foreign incident", "foreign release", "changed link", "closed incident", "changed actor"] as const)(
