@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
  * (V19 Code) appear beside them once that server is connected.
  */
 export default async function CodeHomePage({ searchParams }: { searchParams?: Promise<{ source?: string | string[]; check?: string | string[] }> }) {
-  const { organizationId, canManage } = await codePageContext("/control/code");
+  const { organizationId, userId, canManage } = await codePageContext("/control/code");
   const params = await searchParams;
   const requested = params?.source;
   const workspace = await loadCodeWorkspace(organizationId).catch(() => null);
@@ -47,7 +47,7 @@ export default async function CodeHomePage({ searchParams }: { searchParams?: Pr
       <div className="space-y-6">
         {header}
         {switcher}
-        <GithubPullRequests organizationId={organizationId} filter={pullCheckFilter(params?.check)} />
+        <GithubPullRequests organizationId={organizationId} viewerId={userId} filter={pullCheckFilter(params?.check)} />
         {!workspace && canManage && <p className="text-xs text-zinc-500">Keeping code on your own Git server? <Link href="/control/integrations/forgejo" className="underline underline-offset-4 hover:text-white">Connect V19 Code</Link> and its repositories appear here too.</p>}
       </div>
     );

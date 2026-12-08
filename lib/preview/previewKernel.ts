@@ -474,6 +474,15 @@ function namesWords(visits: readonly LookFacts[]): string {
 }
 
 /**
+ * The colour a look summary is shown in. Green only when someone saw the commit under review; amber only when the
+ * address was serving something else; grey when V19 cannot say, for an earlier commit, or for no look. Never red:
+ * a missing look is a plain fact, never a warning or a block.
+ */
+export function lookTone(state: LookSummary["state"]): "green" | "amber" | "grey" {
+  return state === "seen" ? "green" : state === "different" ? "amber" : "grey";
+}
+
+/**
  * Everything recorded on one subject as one sentence: who has seen it running, how long ago, and whether what
  * they saw was the commit under review. `expectedCommitSha` is null for a subject without a commit (an agent's request).
  * A statement of what is recorded, never a verdict: no look is not a fault.

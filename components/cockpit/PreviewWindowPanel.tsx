@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  PREVIEW_MAX_ADDED_HOSTS, PREVIEW_MAX_SCREENSHOTS, PREVIEW_POLICY_ERROR_LABEL, PREVIEW_SOURCE_LABEL, agoWords, cleanPreviewHost, groupLooksBySubject, lookEndedAt, picturesWords, visitSentence,
+  PREVIEW_MAX_ADDED_HOSTS, PREVIEW_MAX_SCREENSHOTS, PREVIEW_POLICY_ERROR_LABEL, PREVIEW_SOURCE_LABEL, agoWords, cleanPreviewHost, groupLooksBySubject, lookEndedAt, lookTone, picturesWords, visitSentence,
   type PreviewPolicy, type PreviewPolicyError, type PreviewTarget, type PreviewVisitView,
 } from "@/lib/preview/previewKernel";
 
@@ -16,7 +16,7 @@ const ERRORS: Record<string, string> = {
 };
 const DOT = { same: "bg-emerald-400", different: "bg-amber-400", unknown: "bg-zinc-500" } as const;
 // One dot per subject: only "the address was serving something else" is amber; not knowing is grey, never a warning.
-const SUMMARY_DOT = { seen: DOT.same, different: DOT.different, unsure: DOT.unknown, earlier: DOT.unknown, none: DOT.unknown } as const;
+const SUMMARY_DOT = { green: DOT.same, amber: DOT.different, grey: DOT.unknown } as const;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
@@ -116,7 +116,7 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
               <li key={group.key} className="py-3">
                 <details>
                   <summary className="flex cursor-pointer list-none items-start gap-3">
-                    <span aria-hidden="true" className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${SUMMARY_DOT[group.summary.state]}`} />
+                    <span aria-hidden="true" className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${SUMMARY_DOT[lookTone(group.summary.state)]}`} />
                     <span className="min-w-0">
                       <span className="block text-sm leading-5">{group.label}</span>
                       <span data-look-state={group.summary.state} className="mt-0.5 block text-xs text-zinc-400">{group.summary.line} <span className="text-zinc-500 underline decoration-white/20 underline-offset-2">{group.visits.length === 1 ? "Show the look" : `Show all ${group.visits.length} looks`}</span></span>
