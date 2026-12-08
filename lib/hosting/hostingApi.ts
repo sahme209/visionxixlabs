@@ -1,0 +1,96 @@
+/**
+ * V19 Hosting from the terminal (pure): the query rules for the read-only public API that `vxl host apps`, `ls`,
+ * `inspect` and `logs` call. Pure; safe in the browser. IO: hostingApiStore.ts.
+ *
+ * Rules:
+ * - Read-only: nothing here changes an app, a release or a server. Rollbacks stay in the desktop app and cockpit,
+ *   where approvals and change tickets apply.
+ * - Never a variable value, secret, email address or server address beyond the app's own public URL.
+ * - Following logs goes by the line's own number, not its time, so a minute that arrives late is never skipped.
+ */
+
+export const REF_RE = /^[A-Za-z0-9_-]{1,64}$/;
+export const RELEASES_DEFAULT = 20;
+export const RELEASES_MAX = 50;
+export const LOG_LINES_DEFAULT = 100;
+export const LOG_LINES_MAX = 200;
+/** How far back the first read of `vxl host logs` looks (lines are kept 3 days). */
+export const LOG_FIRST_WINDOW_MS = 24 * 3600_000;
+
+export type LogKind = "runtime" | "requests";
+export interface LogQuery {
+  kind: LogKind;
+  /** Environment slug or id, "previews", or null for all. */
+  environment: string | null;
+  /** runtime: "error" (errors only) or "warn" (warnings and errors). */
+  level: "error" | "warn" | null;
+  /** requests: server errors, client errors or slow (1 s or more). */
+  status: "5xx" | "4xx" | "slow" | null;
+  /** Words that must all appear (runtime text, or request path). */
+  find: string;
+  /** Only lines after this line number (from the previous answer's `cursor`), oldest first. */
+  after: bigint | null;
+  lines: number;
+}
+
+export function parseLimit(raw: string | null, fallback: number, max: number): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, max) : fallback;
+}
+
+export function parseRef(raw: string | null): string | null {
+  return raw && REF_RE.test(raw) ? raw : null;
+}
+
+export function parseLogQuery(q: URLSearchParams): { ok: true; query: LogQuery } | { ok: false; error: "invalid_kind" | "invalid_environment" | "invalid_after" } {
+  const kindRaw = q.get("kind") ?? "runtime";
+  if (kindRaw !== "runtime" && kindRaw !== "requests") return { ok: false, error: "invalid_kind" };
+  const envRaw = q.get("environment");
+  if (envRaw !== null && envRaw !== "" && !REF_RE.test(envRaw)) return { ok: false, error: "invalid_environment" };
+  const afterRaw = q.get("after");
+  if (afterRaw !== null && afterRaw !== "" && !/^\d{1,19}$/.test(afterRaw)) return { ok: false, error: "invalid_after" };
+  const level = q.get("level");
+  const status = q.get("status");
+  return {
+    ok: true,
+    query: {
+      kind: kindRaw,
+      environment: envRaw ? envRaw : null,
+      level: kindRaw === "runtime" && (level === "error" || level === "warn") ? level : null,
+      status: kindRaw === "requests" && (status === "5xx" || status === "4xx" || status === "slow") ? status : null,
+      find: (q.get("find") ?? "").replace(/[^\x21-\x7E ]/g, "").trim().slice(0, 120),
+      after: afterRaw ? BigInt(afterRaw) : null,
+      lines: parseLimit(q.get("lines"), LOG_LINES_DEFAULT, LOG_LINES_MAX),
+    },
+  };
+}
+
+/** The words of `find`, at most 5, for "every word must appear". */
+export function findWords(find: string): string[] {
+  return find.split(/\s+/).filter(Boolean).slice(0, 5);
+}
+
+/** The line number to follow from: the highest seen, or the one asked after when nothing new came. */
+export function nextCursor(ids: bigint[], after: bigint | null): string | null {
+  let max = after;
+  for (const id of ids) if (max === null || id > max) max = id;
+  return max === null ? null : max.toString();
+}
+
+/** A person's name for a script's output: never an email address. */
+export function personName(name: string | null | undefined): string | null {
+  const n = (name ?? "").trim();
+  return n && !n.includes("@") ? n.slice(0, 80) : null;
+}
+
+export type ReleaseState = "live" | "rolling_out" | "building" | "failed" | "replaced" | "removed";
+
+/** One word for where a release stands, from its rollout status and whether it serves its environment now. */
+export function releaseState(r: { status: string; canaryState: string | null }, liveId: string | null, id: string): ReleaseState {
+  if (r.status === "healthy" && r.canaryState === "running") return "rolling_out";
+  if (r.status === "healthy" && id === liveId) return "live";
+  if (r.status === "failed") return "failed";
+  if (r.status === "removed") return "removed";
+  if (r.status === "pending" || r.status === "building" || r.status === "pulling" || r.status === "starting") return "building";
+  return "replaced";
+}
