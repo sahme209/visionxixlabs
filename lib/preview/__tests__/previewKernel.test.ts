@@ -269,7 +269,7 @@ describe("one line for all the looks on a subject", () => {
   });
 
   it("says nobody has looked, without calling it a fault", () => {
-    expect(lookSummary([], head, now)).toEqual({ state: "none", line: "Nobody has seen this running yet.", current: 0, earlier: 0 });
+    expect(lookSummary([], head, now)).toEqual({ state: "none", line: "Nobody has seen this running yet.", short: "Nobody has seen this running yet.", current: 0, earlier: 0 });
   });
 
   it("names who saw the commit under review and how long ago, the reader last", () => {
@@ -303,13 +303,26 @@ describe("one line for all the looks on a subject", () => {
 
   it("treats looks before the latest push as earlier, not as a look at this commit", () => {
     const all = lookSummary([look({ commitSha: old }), look({ commitSha: old, byName: "Lee" })], head, now);
-    expect(all).toEqual({ state: "earlier", line: "Nobody has seen the latest commit running. All 2 looks were at an earlier commit.", current: 0, earlier: 2 });
-    expect(lookSummary([look({ commitSha: old })], head, now).line).toBe("Nobody has seen the latest commit running. The 1 look was at an earlier commit.");
+    expect(all).toEqual({ state: "earlier", line: "Nobody has seen the latest commit running. All 2 looks were at an earlier commit.", short: "Only seen at an earlier commit, by Dana and Lee, 4 min ago.", current: 0, earlier: 2 });
+    expect(lookSummary([look({ commitSha: old })], head, now).line).toBe("Nobody has seen the latest commit running. The only look was at an earlier commit.");
     const mixed = lookSummary([look({ commitSha: old, byName: "Lee" }), look()], head, now);
     expect(mixed.line).toBe("Seen running by Dana, 4 min ago, serving this commit. 1 earlier look was at an older commit.");
     expect(lookIsEarlier({ commitSha: old }, head)).toBe(true);
     expect(lookIsEarlier({ commitSha: null }, head)).toBe(false);
     expect(lookIsEarlier({ commitSha: old }, null)).toBe(false);
+  });
+
+  it("says the same fact in a few words for a list row, people first", () => {
+    expect(lookSummary([look({ byYou: true }), look()], head, now).short).toBe("Dana and you saw this commit running, 4 min ago.");
+    expect(lookSummary([look({ byYou: true })], head, now).short).toBe("You saw this commit running, 4 min ago.");
+    expect(lookSummary([look({ actor: "agent", byYou: true })], head, now).short).toBe("The Agent (for you) saw this commit running, 4 min ago.");
+    expect(lookSummary([look({ match: "different" })], head, now).short).toBe("Dana looked 4 min ago, but it was serving another commit.");
+    expect(lookSummary([look({ match: "unknown", byName: "Lee" })], head, now).short).toBe("Lee looked 4 min ago, but V19 can't say which commit it was serving.");
+    expect(lookSummary([look({ commitSha: null, match: "unknown" })], null, now).short).toBe("Dana saw it running, 4 min ago.");
+    // Never "serving this commit" in the short form unless someone saw exactly that.
+    for (const visit of [look({ match: "different" }), look({ match: "unknown" }), look({ commitSha: old })]) {
+      expect(lookSummary([visit], head, now).short).not.toContain("saw this commit");
+    }
   });
 
   it("is a plain look for a subject without a commit", () => {

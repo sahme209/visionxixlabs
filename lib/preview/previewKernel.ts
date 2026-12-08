@@ -452,6 +452,8 @@ export interface LookSummary {
   /** seen: someone saw the commit under review. different: the address was serving something else. unsure: V19 cannot say what it was serving. earlier: every look was at an earlier commit. none: no look. */
   state: "seen" | "different" | "unsure" | "earlier" | "none";
   line: string;
+  /** The same fact in a few words, for a row in a list ("Dana and you saw this commit running, 4 min ago."). */
+  short: string;
   /** Looks that are about the commit under review now. */
   current: number;
   /** Looks taken before the latest push. */
@@ -488,11 +490,18 @@ export function lookTone(state: LookSummary["state"]): "green" | "amber" | "grey
  * A statement of what is recorded, never a verdict: no look is not a fault.
  */
 export function lookSummary(visits: readonly LookFacts[], expectedCommitSha: string | null | undefined, now: Date = new Date()): LookSummary {
-  if (visits.length === 0) return { state: "none", line: "Nobody has seen this running yet.", current: 0, earlier: 0 };
+  if (visits.length === 0) return { state: "none", line: "Nobody has seen this running yet.", short: "Nobody has seen this running yet.", current: 0, earlier: 0 };
   const current = visits.filter((visit) => !lookIsEarlier(visit, expectedCommitSha));
   const earlier = visits.length - current.length;
   if (current.length === 0) {
-    return { state: "earlier", line: `Nobody has seen the latest commit running. ${earlier === 1 ? "The 1 look was" : `All ${earlier} looks were`} at an earlier commit.`, current: 0, earlier };
+    const last = visits.reduce((a, b) => (lookEndedAt(b).getTime() > lookEndedAt(a).getTime() ? b : a));
+    return {
+      state: "earlier",
+      line: `Nobody has seen the latest commit running. ${earlier === 1 ? "The only look was" : `All ${earlier} looks were`} at an earlier commit.`,
+      short: `Only seen at an earlier commit, by ${namesWords(visits)}, ${agoWords(lookEndedAt(last), now)}.`,
+      current: 0,
+      earlier,
+    };
   }
   const ended = (visit: LookFacts) => lookEndedAt(visit).getTime();
   const latest = current.reduce((a, b) => (ended(b) > ended(a) ? b : a));
@@ -500,12 +509,15 @@ export function lookSummary(visits: readonly LookFacts[], expectedCommitSha: str
   const who = namesWords(sawIt.length > 0 ? sawIt : current);
   const whenWords = agoWords(new Date(ended(sawIt.length > 0 ? sawIt.reduce((a, b) => (ended(b) > ended(a) ? b : a)) : latest)), now);
   const more = earlier > 0 ? ` ${earlier} earlier look${earlier === 1 ? " was" : "s were"} at an older commit.` : "";
-  if (sawIt.length > 0) return { state: "seen", line: `Seen running by ${who}, ${whenWords}, serving this commit.${more}`, current: current.length, earlier };
+  // The short form leads with the people ("Dana and you saw…"); "you" alone reads as "You saw…".
+  const subject = who === "you" ? "You" : who.charAt(0).toUpperCase() + who.slice(1);
+  if (sawIt.length > 0) return { state: "seen", line: `Seen running by ${who}, ${whenWords}, serving this commit.${more}`, short: `${subject} saw this commit running, ${whenWords}.`, current: current.length, earlier };
   // Without a commit to compare, the look is simply a look; with one, say plainly that it was not confirmed.
-  if (!expectedCommitSha) return { state: "seen", line: `Seen running by ${who}, ${whenWords}.`, current: current.length, earlier };
+  if (!expectedCommitSha) return { state: "seen", line: `Seen running by ${who}, ${whenWords}.`, short: `${subject} saw it running, ${whenWords}.`, current: current.length, earlier };
   const different = current.some((visit) => visit.match === "different" || visit.buildChanged);
   const why = different ? "but the address was not serving this commit" : "but V19 cannot say the address was serving this commit";
-  return { state: different ? "different" : "unsure", line: `Looked at by ${who}, ${whenWords}, ${why}.${more}`, current: current.length, earlier };
+  const shortWhy = different ? "it was serving another commit" : "V19 can't say which commit it was serving";
+  return { state: different ? "different" : "unsure", line: `Looked at by ${who}, ${whenWords}, ${why}.${more}`, short: `${subject} looked ${whenWords}, but ${shortWhy}.`, current: current.length, earlier };
 }
 
 /**

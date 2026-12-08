@@ -254,7 +254,7 @@ export async function listGithubPullsForV19(organizationId: string, options: { v
         const visits = looks.get(`${repo.repository.toLowerCase()}#${pull.number}`);
         if (!visits?.length) continue;
         const summary = lookSummary(visits, pull.headSha || null);
-        pull.look = { state: summary.state, line: summary.line };
+        pull.look = { state: summary.state, line: summary.short };
       }
     } catch { /* best-effort: the list still shows without looks */ }
   }
