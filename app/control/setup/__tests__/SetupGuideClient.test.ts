@@ -61,4 +61,28 @@ describe("SetupGuideClient", () => {
     expect(screen.queryByRole("button", { name: /Create/ })).toBeNull();
     expect(screen.getAllByText(/Only an owner or admin can do this step/).length).toBeGreaterThan(0);
   });
+
+  it("offers an owner 'Let <name> approve Production' and posts it, with the Approver invite as a link", async () => {
+    const team = buildSetupGuide({ sourceConnections: 1, environments: 2, deployments: 1, approvers: 1, otherApprovers: 0 }, { source: null, environments: [], lastDeploy: null, members: 2, approvers: 1, otherApprovers: 0, candidates: [{ userId: "u_m", name: "Morgan Lee" }] });
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, data: { groupName: "Production approvers", approvers: 3, changed: true } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(createElement(SetupGuideClient, { guide: team, environments: ["Staging", "Production"], canManage: true, isOwner: true, candidates: [{ userId: "u_m", name: "Morgan Lee" }] }));
+    expect(screen.getByText(/^Morgan Lee joined as an approver\./)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Invite an approver" }).getAttribute("href")).toBe("/control/members?template=approver#invite-heading");
+    fireEvent.click(screen.getByRole("button", { name: "Let Morgan Lee approve Production" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith("/api/control/approvers/production", expect.objectContaining({ method: "POST", body: JSON.stringify({ userId: "u_m" }) }));
+  });
+
+  it("shows why letting someone approve was refused, and offers it only to an owner", async () => {
+    const team = buildSetupGuide({ sourceConnections: 1, environments: 2, deployments: 1, approvers: 1 }, { source: null, environments: [], lastDeploy: null, members: 2, approvers: 1 });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false, error: "no_production" }), { status: 409 })));
+    const { unmount } = render(createElement(SetupGuideClient, { guide: team, environments: [], canManage: true, isOwner: true, candidates: [{ userId: "u_m", name: "Morgan Lee" }] }));
+    fireEvent.click(screen.getByRole("button", { name: "Let Morgan Lee approve Production" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/no Production environment yet/);
+    unmount();
+    render(createElement(SetupGuideClient, { guide: team, environments: [], canManage: true, isOwner: false, candidates: [{ userId: "u_m", name: "Morgan Lee" }] }));
+    expect(screen.queryByRole("button", { name: /approve Production/ })).toBeNull();
+    expect(screen.getByText("An owner chooses who approves Production.")).toBeTruthy();
+  });
 });

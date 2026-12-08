@@ -1,4 +1,5 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
+import { manageMembership, openWorkspaceMemberCockpit } from "../lib/memberCockpit";
 import { UNLABELLED_WORKSPACE } from "../lib/workspaceLabel";
 import { LocalV19AiPanel } from "../components/LocalV19AiPanel";
 import { AgentGuardSetup } from "../components/AgentGuardSetup";
@@ -12,7 +13,6 @@ import { SignalProviderConnections } from "../components/SignalProviderConnectio
 import { AiCallLogView } from "./AiCallLogView";
 import { activeFreezeLabel, authorityFor, windowStatusText, type EnvironmentListItem } from "../components/deploy/deployShared";
 import {ProviderLogo,ProviderLogoGroup,type CatalogProvider} from "../components/CatalogIcon";
-import { browserNavigationIntentPath, parseBrowserNavigationIntent } from "../../../lib/desktop/browserNavigationIntent";
 import { Disclosure } from "../components/Disclosure";
 import { connectionStatusLabel, isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentation";
 import {type DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
@@ -679,29 +679,6 @@ function WorkspaceIdFact({id}: {id: string}) {
 type MembershipRead = { currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[]; customRoles?: WorkspaceCustomRole[]; customRolesAvailable?: boolean; pendingInvites?: PendingWorkspaceInvite[] | null };
 /** Built-in roles a custom role can narrow (owners and admins always keep their full role). */
 const CUSTOM_ROLE_BASES = new Set<WorkspaceMember["role"]>(["operator", "security_reviewer", "finance_viewer", "read_only"]);
-
-function manageMembership(read: MembershipRead | null | undefined) {
-  if (!read?.capabilities?.includes("members:manage")) return undefined;
-  const self = read.members.find(member => member.userId === read.currentUserId);
-  return self?.acceptedAt && self.updatedAt ? self : undefined;
-}
-
-async function openWorkspaceMemberCockpit(organizationId: string, expectedUserId: string, owns: () => boolean) {
-  if (!owns()) return false;
-  const fresh = await desktopClient.listWorkspaceMembers();
-  if (!owns() || !fresh.ok || fresh.data.currentUserId !== expectedUserId) return false;
-  const currentMember = manageMembership(fresh.data);
-  const now = Date.now();
-  const hint = currentMember && parseBrowserNavigationIntent({
-    destination: "members", expectedUserId, organizationId, membershipAcceptedAt: currentMember.acceptedAt,
-    membershipUpdatedAt: currentMember.updatedAt, issuedAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 300_000).toISOString(),
-  }, now);
-  if (!hint || !owns()) return false;
-  // The browser rechecks authentication and the exact workspace and membership.
-  await open(`${cockpitOrigin()}${browserNavigationIntentPath(hint)}`);
-  return true;
-}
 
 function useWorkspaceAccessOverview(identity: VerifiedDesktopIdentity) {
   const paired = identity.kind === "desktop_session";
