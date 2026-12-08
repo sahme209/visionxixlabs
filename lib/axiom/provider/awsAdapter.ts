@@ -17,6 +17,7 @@ import type {
   ApplyActionResult,
 } from "./types";
 import { adapterError } from "./types";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 // ---------------------------------------------------------------------------
 // AWS Adapter — production-ready, delegates to existing modules
@@ -37,7 +38,7 @@ export class AWSAdapter implements CloudProviderAdapter {
 
       // STS GetCallerIdentity — lightweight auth check, no IAM permissions needed
       const { STSClient, GetCallerIdentityCommand } = await import("@aws-sdk/client-sts");
-      const sts = new STSClient({ credentials: creds, region: "us-east-1" });
+      const sts = new STSClient({ ...AWS_REQUEST_TIMEOUTS, credentials: creds, region: "us-east-1" });
       const identity = await sts.send(new GetCallerIdentityCommand({}));
 
       // EC2 DescribeRegions — confirms read access and lists available regions

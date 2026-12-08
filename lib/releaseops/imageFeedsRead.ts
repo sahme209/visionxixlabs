@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { DescribeImagesCommand, ECRClient } from "@aws-sdk/client-ecr";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import { signDeployToken } from "@/lib/credentials/credentialSigner";
 import { issuerUrl, TOKEN_TTL_SECONDS } from "@/lib/credentials/deployToken";
 import {
@@ -30,7 +31,7 @@ export const defaultFeedReadDeps: FeedReadDeps = {
   fetchImpl: fetch,
   sign: signDeployToken,
   ecrDescribe: async ({ region, repository, registryId, credentials }) => {
-    const client = new ECRClient({ region, credentials, maxAttempts: 1 });
+    const client = new ECRClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials, maxAttempts: 1 });
     const out = await client.send(new DescribeImagesCommand({ repositoryName: repository, ...(registryId ? { registryId } : {}), filter: { tagStatus: "TAGGED" }, maxResults: 1000 }), { abortSignal: AbortSignal.timeout(TIMEOUT_MS) });
     return (out.imageDetails ?? []).map((d) => ({ tags: d.imageTags ?? [], digest: d.imageDigest ?? "", pushedAt: d.imagePushedAt ? d.imagePushedAt.toISOString() : null }));
   },

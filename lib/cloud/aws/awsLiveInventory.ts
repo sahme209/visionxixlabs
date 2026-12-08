@@ -29,6 +29,7 @@ import {
 } from "@aws-sdk/client-ec2";
 import { S3Client, ListBucketsCommand, GetPublicAccessBlockCommand } from "@aws-sdk/client-s3";
 import { RDSClient, DescribeDBInstancesCommand } from "@aws-sdk/client-rds";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 import { loadAppEnv } from "@/lib/config/env";
 import type { OrganizationId, SnapshotId } from "@/lib/domain/ids";
@@ -76,6 +77,7 @@ export async function runLiveAwsInventory(input: AwsLiveInventoryInput): Promise
 
   // 1) Assume the customer role.
   const broker = new STSClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region: input.region,
     credentials: {
       accessKeyId: process.env.AWS_CONNECTOR_BROKER_ACCESS_KEY_ID!,
@@ -110,7 +112,7 @@ export async function runLiveAwsInventory(input: AwsLiveInventoryInput): Promise
   const credentials = { accessKeyId, secretAccessKey, sessionToken };
   const ec2 = new EC2Client({ region: input.region, credentials });
   const s3 = new S3Client({ region: input.region, credentials });
-  const rds = new RDSClient({ region: input.region, credentials });
+  const rds = new RDSClient({ ...AWS_REQUEST_TIMEOUTS, region: input.region, credentials });
 
   const snapshotId = id.snapshot(`snp_live_${Date.now().toString(36)}`);
   const resources: PreviewSnapshot["resources"] = [];

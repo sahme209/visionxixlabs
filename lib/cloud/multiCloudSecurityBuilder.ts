@@ -22,6 +22,7 @@ import {
   type SecuritySeverity,
 } from "./multiCloudSecurityModel";
 import type { OrganizationId, UserId } from "@/lib/domain/ids";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 
@@ -93,7 +94,7 @@ async function runAws(env: ReturnType<typeof loadAppEnv>): Promise<SecurityCloud
   }
   try {
     const { GuardDutyClient, ListDetectorsCommand, ListFindingsCommand, GetFindingsCommand } = await import("@aws-sdk/client-guardduty");
-    const c = new GuardDutyClient({ region: resolved.region, credentials: resolved.credentials });
+    const c = new GuardDutyClient({ ...AWS_REQUEST_TIMEOUTS, region: resolved.region, credentials: resolved.credentials });
     const det = await withTimeout(c.send(new ListDetectorsCommand({})), DEFAULT_TIMEOUT_MS, "gd.list_detectors");
     const detectorId = (det.DetectorIds ?? [])[0];
     if (!detectorId) {

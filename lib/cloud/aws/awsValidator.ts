@@ -14,6 +14,7 @@
 
 import "server-only";
 import { STSClient, AssumeRoleCommand, GetCallerIdentityCommand } from "@aws-sdk/client-sts";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import { loadAppEnv } from "@/lib/config/env";
 import {
   requireAwsRoleArn,
@@ -96,6 +97,7 @@ export async function validateAwsConnection(opts: ValidateInput): Promise<AwsVal
         return failure("AssumeRole returned no credentials.", "aws.assume_role_empty", "assume_role_failed");
       }
       const tenantClient = new STSClient({
+        ...AWS_REQUEST_TIMEOUTS,
         region: opts.input.region,
         credentials: {
           accessKeyId: creds.AccessKeyId,
@@ -149,6 +151,7 @@ export async function validateAwsConnection(opts: ValidateInput): Promise<AwsVal
 function brokerClient(region: string): STSClient {
   const env = process.env;
   return new STSClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region,
     credentials: {
       accessKeyId:     env.AWS_CONNECTOR_BROKER_ACCESS_KEY_ID!,
