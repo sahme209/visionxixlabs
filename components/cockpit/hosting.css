@@ -369,3 +369,17 @@ a.hosting-address-url:hover { text-decoration: underline; }
   .hosting-issue-head { grid-template-columns: minmax(0, 1fr) auto; }
   .hosting-issue-seen { grid-column: 1 / -1; white-space: normal; }
 }
+/* Release health on Deployments (round W). */
+.hosting-health-pill[data-tone="bad"] { border-color: rgba(248, 113, 113, .35); color: #fecaca; }
+.hosting-health-verdict { color: var(--h-muted); }
+.hosting-health[data-verdict="worse"] { border-color: rgba(248, 113, 113, .3); }
+.hosting-health[data-verdict="worse"] .hosting-health-verdict { color: #fecaca; }
+.hosting-health[data-verdict="better"] .hosting-health-verdict { color: #a7f3d0; }
+.hosting-health-table { border-collapse: collapse; }
+.hosting-health-table th, .hosting-health-table td { padding: 6px 8px; border-top: 1px solid var(--h-line); text-align: left; font-weight: 400; font-size: 13px; }
+.hosting-health-table thead th { border-top: 0; font-size: 12px; color: var(--h-muted); }
+.hosting-health-table tbody th { color: #d4d4d8; }
+.hosting-health-table td { color: #f4f4f5; }
+.hosting-link { color: inherit; text-decoration: underline; text-decoration-color: var(--h-line-strong); text-underline-offset: 3px; transition: color .12s; }
+.hosting-link:hover { color: #fff; }
+.hosting-health-issue { display: flex; align-items: center; gap: 10px; min-width: 0; }
