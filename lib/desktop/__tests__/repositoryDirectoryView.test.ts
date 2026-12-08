@@ -324,3 +324,14 @@ it("says Unavailable with the reason and fix when GitHub couldn't be read, inste
   expect(within(liveRow).getByText("100+")).toBeTruthy();
   expect(screen.getByRole("button", {name: "No workflow runs", description: "1 loaded"})).toBeTruthy();
 });
+
+it("opens a repository's details from a press anywhere on its row", async () => {
+  vi.spyOn(desktopClient, "listRepositories").mockResolvedValue({ok: true, data});
+  render(createElement(RepositoryDirectoryView, {active: true, canRead: true, onOpenLocal: vi.fn()}));
+  const inspect = await screen.findByRole("button", {name: "Inspect fixture/gallery"});
+  const row = inspect.closest("tr")!;
+  fireEvent.click(within(row).getByText("gallery"));
+  expect(screen.getByRole("dialog", {name: "Repository details for fixture/gallery"})).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("button", {name: "Close repository details"}), {key: "Escape"});
+  expect(document.activeElement).toBe(inspect);
+});

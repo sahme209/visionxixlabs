@@ -672,6 +672,31 @@ class VisionXIXLabs:
         before, what changed since it (from GitHub) and why it failed, if it did. Scope: hosting:read."""
         return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases/{quote(release_id, safe='')}")
 
+    def promote_hosting_release(self, app: str, to: str, idempotency_key: str, from_environment: Optional[str] = None,
+                                change_ticket: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/releases — run the release live in one environment (default: the nearest
+        one below `to` that has one) in `to`: the same commit, as a governed deploy acting as the key's owner. Every
+        gate applies and there is no emergency bypass. A 409 deploy_approval_required means people were asked to
+        approve; call again with the same idempotency_key once they have. Scope: deploy:request (explicit)."""
+        body: Dict[str, Any] = {"to": to}
+        if from_environment:
+            body["from"] = from_environment
+        if change_ticket:
+            body["changeTicket"] = change_ticket
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases", body, {"Idempotency-Key": idempotency_key})
+
+    def redeploy_hosting_app(self, app: str, environment: str, idempotency_key: str, ref: Optional[str] = None,
+                             change_ticket: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/releases — deploy the branch live in `environment` again (or `ref`), so
+        changed variables apply. A governed deploy acting as the key's owner; same rules as promote_hosting_release.
+        Scope: deploy:request (explicit)."""
+        body: Dict[str, Any] = {"environment": environment}
+        if ref:
+            body["ref"] = ref
+        if change_ticket:
+            body["changeTicket"] = change_ticket
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases", body, {"Idempotency-Key": idempotency_key})
+
     def read_hosting_logs(self, app: str, kind: str = "runtime", environment: Optional[str] = None, level: Optional[str] = None,
                           status: Optional[str] = None, find: Optional[str] = None, after: Optional[str] = None, lines: Optional[int] = None) -> Dict[str, Any]:
         """GET /api/v1/hosting/apps/{app}/logs — runtime output (kind="runtime") or logged requests

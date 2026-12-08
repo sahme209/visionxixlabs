@@ -1,15 +1,14 @@
 /**
  * GET /api/cron/releaseops-autonomous-tick — Phase 513.
  *
- * Vercel cron triggers this hourly. The tick orchestrator scans
- * every org and autonomously runs the four AGI engines (advisor,
+ * Vercel cron triggers this daily (vercel.json). The tick scans
+ * workspaces in random order within a 240 s budget and autonomously runs the four AGI engines (advisor,
  * triage, remediation, policy proposal) for subjects that lack a
  * recent run.
  *
  * Auth: Vercel cron sends a header with the deployment-internal
- * cron secret. We trust the request when CRON_SECRET matches.
- * Outside that, the endpoint is unauthenticated for ops tools to
- * trigger manually with the secret in the query string.
+ * cron secret. We trust the request only when the Authorization
+ * header carries CRON_SECRET; anything else is refused.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -245,7 +244,11 @@ async function scheduledGET(req: NextRequest): Promise<Response> {
           reportJson: report as unknown as object,
         },
       });
-      for (const org of report.perOrg) {
+    } catch {
+      // Swallow — never block tick on persistence.
+    }
+    for (const org of report.perOrg) {
+      try {
         const orgOk = org.advisorRuns.filter((r) => r.outcome === "ok").length
           + org.triageRuns.filter((r) => r.outcome === "ok").length
           + org.remediationRuns.filter((r) => r.outcome === "ok").length
@@ -255,7 +258,8 @@ async function scheduledGET(req: NextRequest): Promise<Response> {
           + org.triageRuns.filter((r) => r.outcome === "error").length
           + org.remediationRuns.filter((r) => r.outcome === "error").length
           + (org.policyProposalRun?.outcome === "error" ? 1 : 0)
-          + (org.proactiveSuggestionRun?.outcome === "error" ? 1 : 0);
+          + (org.proactiveSuggestionRun?.outcome === "error" ? 1 : 0)
+          + (org.error ? 1 : 0);
         const orgSkip = org.advisorRuns.filter((r) => r.outcome === "skipped").length
           + org.triageRuns.filter((r) => r.outcome === "skipped").length
           + org.remediationRuns.filter((r) => r.outcome === "skipped").length
@@ -272,9 +276,9 @@ async function scheduledGET(req: NextRequest): Promise<Response> {
             reportJson: org as unknown as object,
           },
         });
+      } catch {
+        // One workspace's log failing must not drop the others' logs.
       }
-    } catch {
-      // Swallow — never block tick on persistence.
     }
   }
 

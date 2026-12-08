@@ -94,8 +94,10 @@ function inFilter(record: TicketRecord, filter: Filter, userId?:string) {
     : ["pending", "in_progress", "approved"].includes(record.status);
 }
 
-export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpenSavedDraft, onPrepareRemediation, onParkedDraftsChange, active = true, subTabs, onShowTickets}: {
+export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpenSavedDraft, onPrepareRemediation, onParkedDraftsChange, active = true, subTabs, onShowTickets, requestedIncident}: {
   active?: boolean;
+  /** An incident to select once the list has loaded (Recovery → "Open this incident"); each nonce is used once. */
+  requestedIncident?: {id: string; nonce: number};
   /** Called when "Assigned to me" opens this list, so the Tickets page shows the Tickets sub-tab. */
   onShowTickets?: () => void;
   /** Page sub-tabs (Tickets / Production changes), shown under the heading. */
@@ -228,6 +230,19 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   // Action first inside the selected tab: mine and urgent work, then the rest; recorded (newest-first) order within each stage.
   const visible = orderActionFirst(filtered.filter(record => ticketTab(record) === pageTab), record => ticketStage(record, identity.userId));
   const loadedIncidents = (data?.records ?? []).flatMap(record => record.kind === "incident" ? [record] : []);
+  // Select a requested incident once it is loaded, clearing anything that would hide it.
+  const handledRequest = useRef(0);
+  useEffect(() => {
+    if (!requestedIncident || !data || handledRequest.current === requestedIncident.nonce) return;
+    handledRequest.current = requestedIncident.nonce;
+    const record = data.records.find(row => row.kind === "incident" && row.id === requestedIncident.id);
+    if (!record) return;
+    setQuery(""); setClassification(""); setOwnerFilter(""); setFacets(emptyTicketFacets); setFilter("all");
+    setPageTab(ticketTab(record));
+    focusDetails.current = true;
+    setSelected(key(record));
+  }, [requestedIncident, data, setPageTab]);
+
   const recovery = loadedIncidents.length ? incidentRecoveryMetrics(loadedIncidents) : null;
   const severityMix = incidentSeverities.map(severity => ({severity, count: (data?.records ?? []).filter(record => record.kind === "incident" && record.severity === severity
     && inFilter(record,filter,identity.userId) && matchesTicketFacets(record,facets) && ticketSearchText(record).includes(needle)).length})).filter(part => part.count > 0);

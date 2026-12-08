@@ -1018,6 +1018,37 @@ where it was set. If someone saves the app's variables at the same moment the an
 it again. SDKs: `setHostingVariable` / `removeHostingVariable` (TypeScript, Swift), `set_hosting_variable` /
 `remove_hosting_variable` (Python), `SetHostingVariable` / `RemoveHostingVariable` (Go).
 
+### Promote and redeploy from the terminal: `vxl host promote` / `vxl host redeploy`
+
+With a key that has the `deploy:request` scope. Both start an ordinary governed deploy as the key's owner, so every gate
+a person meets in the cockpit applies: approvals for exactly this commit, change windows and freezes, change tickets,
+branch policies and the production guard. A key never gets the emergency bypass, and its owner can't approve their own
+key's deploy. Rollbacks stay in the desktop app and cockpit.
+
+```bash
+vxl host promote web --to production                  # what is live in the nearest environment below, same commit
+vxl host promote web --to production --from staging   # name the source
+vxl host redeploy web --env staging                   # the live branch again, so changed variables apply
+vxl host redeploy web --env preview --ref feature/x   # another branch
+vxl host promote web --to production --no-wait --json # return at once
+```
+
+By default the command waits: when approvals are needed it says so once and waits for them with the same
+Idempotency-Key, then follows the release until it is live (exit 0) or fails (exit 1). A refusal exits 3 with the
+reason in plain words. `--change-ticket V19-12` passes a change ticket; `--timeout` (1800 s) bounds the wait.
+
+| Method & path | Body | Response |
+|---|---|---|
+| `POST /api/v1/hosting/apps/{app}/releases` | `{ to, from? }` (promote) or `{ environment, ref? }` (redeploy), optional `changeTicket`; header `Idempotency-Key` (8–200 characters) | `{ ok, data: { kind, environment, ref, commitSha, executionId, releaseId, fromEnvironment, message } }` |
+
+Refusals: `404 environment_not_found` / `source_environment_not_found`, `409 nothing_to_promote`, `nothing_live`,
+`no_branch`, `already_live`, `same_environment`; and from the governed deploy `409 deploy_approval_required` (with
+`approvalRequestId`; approvers are asked in V19 → Deployments → Approvals), `branch_policy_promotion_commit_mismatch`
+(the branch moved on since the source went live), `outside_change_window`, `deployment_freeze_active`,
+`change_ticket_required`. Each carries `message`, one sentence that says what to do next. Send the same Idempotency-Key
+again to pick up the deploy once approved. SDKs: `promoteHostingRelease` / `redeployHostingApp` (TypeScript, Swift),
+`promote_hosting_release` / `redeploy_hosting_app` (Python), `PromoteHostingRelease` / `RedeployHostingApp` (Go).
+
 ## Webhook signature verification
 
 When you register a webhook endpoint, the platform returns a `secret`

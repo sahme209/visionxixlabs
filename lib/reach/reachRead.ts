@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { previewImpact } from "@/lib/impact/impactKernel";
 import { checkUndo, type UndoInputFile } from "@/lib/undoCheck/undoKernel";
+import { readKubeReview } from "@/lib/kubeReview/kubeReviewRead";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { flagChangeSentence, secretChangeSentence, type ReachData, type ReachSubjectKind } from "./reach";
 
@@ -46,7 +47,8 @@ function plainRepository(repository: string): string | null {
   return repository.replace(/^github:/, "");
 }
 
-async function changedFiles(organizationId: string, repository: string, base: string, head: string): Promise<{ files: UndoInputFile[] } | { note: string }> {
+type ChangedFile = UndoInputFile & { previousPath: string | null };
+async function changedFiles(organizationId: string, repository: string, base: string, head: string): Promise<{ files: ChangedFile[]; token: string; owner: string; repo: string } | { note: string }> {
   const ref = parseRepositoryFullName(repository);
   if (!ref) return { note: "Not a GitHub repository V19 can compare." };
   const token = await resolveTenantScopedToken(organizationId, ref).catch(() => ({ ok: false as const }));
@@ -57,10 +59,23 @@ async function changedFiles(organizationId: string, repository: string, base: st
       cache: "no-store", signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
     if (!res.ok) return { note: res.status === 404 ? "GitHub could not compare the live commit with this one." : "GitHub did not answer the compare request." };
-    const body = await res.json() as { files?: Array<{ filename?: unknown; status?: unknown; patch?: unknown }> };
-    return { files: (body.files ?? []).flatMap((f) => typeof f.filename === "string" && f.filename ? [{ path: f.filename, status: typeof f.status === "string" ? f.status : null, patch: typeof f.patch === "string" ? f.patch : null }] : []) };
+    const body = await res.json() as { files?: Array<{ filename?: unknown; status?: unknown; patch?: unknown; previous_filename?: unknown }> };
+    const files = (body.files ?? []).flatMap((f) => typeof f.filename === "string" && f.filename ? [{ path: f.filename, status: typeof f.status === "string" ? f.status : null, patch: typeof f.patch === "string" ? f.patch : null, previousPath: typeof f.previous_filename === "string" ? f.previous_filename : null }] : []);
+    return { files, token: token.token, owner: ref.owner, repo: ref.repo };
   } catch {
     return { note: "GitHub did not answer in time." };
+  }
+}
+
+async function lastDeployedCommit(organizationId: string, environmentId: string, repository: string): Promise<string | null> {
+  try {
+    const row = await prisma.deploymentExecution.findFirst({
+      where: { organizationId, environmentId, repositoryFullName: { in: [repository, `github:${repository}`] }, status: "completed", conclusion: "success", sourceCommitSha: { not: null } },
+      orderBy: { createdAt: "desc" }, select: { sourceCommitSha: true },
+    });
+    return row?.sourceCommitSha && /^[0-9a-f]{40}$/i.test(row.sourceCommitSha) ? row.sourceCommitSha.toLowerCase() : null;
+  } catch {
+    return null;
   }
 }
 
@@ -171,7 +186,9 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
   // Code: file names between what runs now and what is asked for.
   let code: ReachData["code"] = { state: "not_applicable", base: null, files: 0, areas: [], rollback: null, note: governed || subject.repository?.startsWith("change:") ? "Not a code change: V19 applies it itself once approved." : null };
   if (subject.commit && opts.code !== false) {
-    const base = appRows.find((a) => a.liveCommit)?.liveCommit ?? null;
+    // What runs here now: the V19 Hosting app's live commit, else the last pipeline deploy V19 recorded as successful
+    // (Kubernetes, ECS and other targets deployed through a workflow have no V19 Hosting app).
+    const base = appRows.find((a) => a.liveCommit)?.liveCommit ?? (repository && environment ? await lastDeployedCommit(organizationId, environment.id, repository) : null);
     if (!repository) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: subject.repository?.startsWith("forgejo:") ? "V19 Code changes are listed on the pull request, not here yet." : "Not a repository V19 can compare." };
     else if (!base) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: "Nothing from this repository runs here yet, so there is no live commit to compare with." };
     else if (base === subject.commit) code = { state: "read", base, files: 0, areas: [], rollback: "likely_clean", note: null };
@@ -180,7 +197,9 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
       if ("files" in read) {
         const p = previewImpact(read.files.map((f) => f.path));
         const undo = checkUndo({ files: read.files, base });
-        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(undo ? { undo } : {}) };
+        // Kubernetes change review: what the manifests in the diff do to the cluster. Fails on its own.
+        const kube = await readKubeReview({ token: read.token, owner: read.owner, repo: read.repo, base, head: subject.commit, files: read.files, tags: environment?.tags ?? [] }).catch(() => null);
+        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(undo ? { undo } : {}), ...(kube ? { kube } : {}) };
       }
       else code = { state: "unavailable", base, files: 0, areas: [], rollback: null, note: read.note };
     }

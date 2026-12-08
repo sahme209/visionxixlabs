@@ -58,7 +58,17 @@ Every node says where it comes from:
 - **Recorded** (solid outline): a fact V19 stored.
 - **From an environment label** (outline, no fill): `tenant:acme` says who the environment serves, not a list of accounts.
 - **Inferred** (dashed outline): the code lane only, a guess from file names. V19 does not read or run the code.
-- **Read from the migration text** (dotted outline): the Undo check below. V19 read the SQL the release adds; it did not run it.
+- **Read from the change's own text** (dotted outline): the Kubernetes change review and the Undo check below. V19 read the manifests or the SQL the release changes; it did not apply or run them.
+
+## Kubernetes change review (December 8)
+
+When the diff touches YAML that holds Kubernetes objects, the code lane starts with a node that says what the
+change does to the cluster. V19 fetches each manifest at the live commit and at the commit under review
+(GitHub contents, at most 12 files of 200 KB), compares them object by object and reports only what the change
+introduces. Kernel `lib/kubeReview/kubeReviewKernel.ts`, fetch `kubeReviewRead.ts`; full rule list and tags in
+`docs/product/kubernetes-change-review.md`. When no V19 Hosting app runs the repository, the live commit is the
+last pipeline deploy V19 recorded as successful there, so Kubernetes, ECS and other workflow deploys get a code
+lane too.
 
 ## Undo check: will Roll back actually work?
 
@@ -183,6 +193,8 @@ not a gap, the same rule as looks in the preview window.
 - Hosting, secrets, flags and runners are V19's own products. A workspace that deploys elsewhere sees those
   lanes empty with a reason; customers, code and history still come from approvals, environments and GitHub.
 - Merge approvals on V19 Code show everything except the code lane.
+- The Kubernetes review reads plain manifests and Kustomize files as written; it does not render Helm charts or
+  build Kustomize overlays, and says so for each template it skips.
 - The row's one line is read without the code compare, so it never mentions code; the full picture does.
 - History covers the last ten V19 Hosting releases of the repository in that environment. Releases made
   outside V19 Hosting are not counted.
