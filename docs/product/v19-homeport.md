@@ -634,3 +634,28 @@ Logs.
   store `lib/hosting/hostingUsageLimitsStore.ts` (`checkUsageLimits`, called from `applyAgentReport`),
   `appMonthTotals` in `lib/hosting/hostingUsageStore.ts`, `alertOnUsageLimit` in `lib/hosting/hostingAlertsStore.ts`.
   Rules `monthlyRequests` / `monthlyGb` live in the app's alert settings. No migration, no agent update.
+
+## What changed in a release (December 8, upgrade round Z)
+
+- **Like the commit list on a Vercel deployment, but between releases:** selecting a release on Deployments shows
+  **What changed**: the commits it has that the release before it in the same environment didn't (newest first,
+  first line of each message and its author, at most 20 with GitHub's own total for the rest), the files with the
+  most changed lines (8, with GitHub's 300-file cap said as "300+ files"), and a link to the full comparison on
+  GitHub. A rollback or another line of history also lists the commits the release before had that this one
+  doesn't.
+- **Rollback confirmations name what leaves:** every "Roll back" confirmation (environment card, release list,
+  release health card) says "Takes out 3 commits" (and "brings back N" when histories differ) with up to three
+  of the leaving commits by name.
+- **Honest answers:** the release before is the newest one in the same environment that finished and served, never
+  a rolled-back gradual rollout. The first release says there is nothing to compare with; releases built from
+  different repositories are never compared; the same commit is "no code changed" without asking GitHub. When the
+  workspace's GitHub access can't read the repository, or GitHub doesn't answer within 4 seconds, what changed is
+  "not known", never "nothing".
+- Read-only, through the workspace's own GitHub access (`compareCommits` in
+  `lib/connectors/github/githubWriteClient.ts`, 6 MB bound, patches dropped at once: only file names and line
+  counts are kept, never code). Answers for two commits are kept in memory. Switch off with
+  `V19_HOSTING_RELEASE_CHANGES=off`.
+- Kernel `lib/hosting/hostingReleaseChanges.ts` (`summarizeChanges`, `rollbackLine`, `compareUrl`), store
+  `lib/hosting/hostingReleaseChangesStore.ts` (`releaseChanges`), route
+  `GET /api/control/hosting/apps/<app>/release-changes?release=<id>[&against=<id>]`, UI
+  `components/cockpit/hosting/ReleaseChanges.tsx`. No migration, no agent update.
