@@ -392,3 +392,18 @@ Production DNS still changes only with Samir's explicit yes.
 - Saving can't push one target past 100 variables; V19 says so instead of saving. The save goes through the same
   variables save as editing by hand (owners and admins), and the "What each environment gets" table shows the change
   on the next deploy. Kernel `lib/hosting/hostingEnvPaste.ts`. No migration.
+
+## Find any deployment fast (December 8, upgrade round N)
+
+- The Deployments tab has a finder above the list: a search box (press `/` to jump to it, Escape clears it), outcome
+  chips (All, Live, In progress, Failed, Replaced) and, when there is more than one, an environment and a branch menu.
+- Search matches the start of a commit, the branch, who started the deploy, the environment name and the failure
+  reason (for example "memory"). Every word must match, and case does not matter.
+- The outcome is what a deployment is now: Live includes a version rolling out gradually; Failed includes a gradual
+  rollout that was rolled back; Replaced is a deploy that ran and was replaced by a newer one.
+- Each chip and menu entry shows how many deployments it holds under the other filters, and chips with none are dimmed,
+  so no choice leads to an empty list by surprise. One sentence says what is shown ("Showing 2 of 37: failed
+  deployments in Production"), with Clear filters. The newest match opens on the right.
+- Filters are part of the address (`env`, `outcome`, `branch`, `find`), so a filtered list can be shared. The finder
+  covers the app's newest 150 deployments, the same ones the list shows. Kernel `lib/hosting/hostingDeployFinder.ts`.
+  No migration.

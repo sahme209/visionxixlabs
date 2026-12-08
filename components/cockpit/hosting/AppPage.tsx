@@ -17,6 +17,7 @@ import { Freshness, useLiveRefresh } from "./LiveStatus";
 import { AttentionStrip } from "./AttentionStrip";
 import { ReleaseTracks } from "./ReleaseTrack";
 import { attentionItems } from "@/lib/hosting/hostingAttention";
+import { EMPTY_FINDER, filterReleases, finderFacets, finderSummary, FINDER_OUTCOMES, isFiltered, parseFinder, writeFinder, type FinderState } from "@/lib/hosting/hostingDeployFinder";
 import { ReleaseAddress, type ReleaseAddressView } from "./ReleaseAddress";
 import { BuildStrip, ClearBuildCache } from "./BuildCache";
 import { FailureCard } from "./FailureCard";
@@ -332,16 +333,78 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
   const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
   const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
   const canaryIds = new Set(data.environments.map((e) => e.canary?.id).filter(Boolean));
-  const shownRollout = data.releases.find((r) => r.id === selected) ?? data.releases[0];
+  // Filters live in the address, so a filtered list can be shared; read once on mount.
+  const [finder, setFinderState] = useState<FinderState>(EMPTY_FINDER);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { setFinderState(parseFinder(new URL(window.location.href).searchParams)); }, []);
+  const finderCtx = useMemo(() => ({
+    currentIds: new Set(data.environments.flatMap((e) => [e.current?.id, e.canary?.id]).filter((id): id is string => Boolean(id))),
+    envNames: new Map(data.environments.map((e) => [e.environmentId, e.environmentName])),
+  }), [data.environments]);
+  const listed = useMemo(() => filterReleases(data.releases, finder, finderCtx), [data.releases, finder, finderCtx]);
+  const facets = useMemo(() => finderFacets(data.releases, finder, finderCtx, data.environments.map((e) => e.environmentId)), [data.releases, finder, finderCtx, data.environments]);
+  const summary = finderSummary(listed.length, data.releases.length, finder, finderCtx);
+  const setFinder = (next: FinderState) => {
+    setFinderState(next);
+    const url = new URL(window.location.href); writeFinder(url.searchParams, next); window.history.replaceState(null, "", url.toString());
+    // Show the newest match on the right, so the detail always belongs to the list beside it.
+    const first = filterReleases(data.releases, next, finderCtx)[0];
+    if (first && first.id !== selected) onSelect(first.id);
+  };
+  // "/" jumps to the search box, as on most developer tools; never while typing somewhere else.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+      e.preventDefault(); searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const fallback = listed[0] ?? data.releases[0];
+  const shownRollout = data.releases.find((r) => r.id === selected) ?? fallback;
   const shownEnv = data.environments.find((e) => e.environmentId === shownRollout?.environmentId);
-  const shown = selected && data.releases.some((r) => r.id === selected) ? selected : data.releases[0]?.id ?? null;
+  const shown = selected && data.releases.some((r) => r.id === selected) ? selected : fallback?.id ?? null;
   if (data.releases.length === 0) return <p className="cockpit-empty-line">No deployments yet. Press Deploy to run the first one.</p>;
   return (
     <>
     <ReleaseTracks environments={data.environments} releases={data.releases} currentIds={currentIds as Set<string>} selected={shown} onSelect={onSelect} />
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-      <ol className="hosting-timeline space-y-1.5" aria-label="Deployments, newest first">
-        {data.releases.map((r) => {
+      <div className="min-w-0 space-y-3">
+      {data.releases.length > 1 && (
+        <div className="hosting-finder" role="search" aria-label="Find a deployment">
+          <input ref={searchRef} type="search" className="hosting-input mt-0" value={finder.find} maxLength={200} placeholder="Find by commit, branch, person or error   /" aria-label="Find a deployment by commit, branch, person or error"
+            onChange={(e) => setFinder({ ...finder, find: e.target.value })} onKeyDown={(e) => { if (e.key === "Escape" && finder.find) { e.stopPropagation(); setFinder({ ...finder, find: "" }); } }} />
+          <div className="hosting-segment hosting-finder-outcomes" role="group" aria-label="Outcome">
+            {FINDER_OUTCOMES.map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={finder.outcome === id} disabled={id !== "all" && finder.outcome !== id && facets.outcomes[id] === 0} onClick={() => setFinder({ ...finder, outcome: id })}>
+                {label} <span className="hosting-finder-count">{facets.outcomes[id]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {facets.environments.length > 1 && (
+              <select className="hosting-input hosting-input-inline mt-0" aria-label="Environment" value={finder.env} onChange={(e) => setFinder({ ...finder, env: e.target.value })}>
+                <option value="all">Every environment</option>
+                {facets.environments.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.count})</option>)}
+              </select>
+            )}
+            {facets.branches.length > 1 && (
+              <select className="hosting-input hosting-input-inline hosting-mono mt-0" aria-label="Branch" value={finder.branch} onChange={(e) => setFinder({ ...finder, branch: e.target.value })}>
+                <option value="all">Every branch</option>
+                {facets.branches.map((b) => <option key={b.name} value={b.name}>{b.name} ({b.count})</option>)}
+              </select>
+            )}
+          </div>
+          {summary && (
+            <p className="flex flex-wrap items-center gap-2 text-xs text-zinc-400" aria-live="polite">
+              <span>{summary}</span>
+              <button type="button" className="hosting-btn hosting-btn-quiet text-xs" onClick={() => setFinder(EMPTY_FINDER)}>Clear filters</button>
+            </p>
+          )}
+        </div>
+      )}
+      <ol className="hosting-timeline space-y-1.5" aria-label={isFiltered(finder) ? "Matching deployments, newest first" : "Deployments, newest first"}>
+        {listed.map((r) => {
           // A healthy deploy that is no longer the environment's current one ran and was replaced by a newer one.
           const replaced = r.status === "healthy" && !currentIds.has(r.id) && !canaryIds.has(r.id);
           const tone = (replaced ? "idle" : r.status === "healthy" ? "ok" : r.status === "failed" ? "bad" : IN_PROGRESS.has(r.status) ? "busy" : "idle") as "ok" | "bad" | "busy" | "idle";
@@ -366,6 +429,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
           );
         })}
       </ol>
+      </div>
       <div className="min-w-0 space-y-4">
         {shownRollout?.canary && (
           <CanaryPanel envName={envName(shownRollout.environmentId)} canary={shownRollout.canary} newSha={shownRollout.commitSha} busy={busy}

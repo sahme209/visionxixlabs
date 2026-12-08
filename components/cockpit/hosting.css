@@ -276,3 +276,9 @@ a.hosting-address-url:hover { text-decoration: underline; }
 .hosting-paste { padding: 12px; border: 1px solid var(--h-line-strong); border-radius: 12px; margin-bottom: 12px; }
 .hosting-paste-box { min-height: 8rem; resize: vertical; font-size: 12px; }
 .hosting-paste-held td { background: rgba(255, 255, 255, .02); }
+
+/* Deployments: find any deployment (round N). */
+.hosting-finder { display: grid; gap: 8px; }
+.hosting-finder-outcomes { flex-wrap: wrap; }
+.hosting-finder-count { margin-left: 4px; font-size: 12px; color: var(--h-muted); font-variant-numeric: tabular-nums; }
+.hosting-segment button[aria-pressed="true"] .hosting-finder-count { color: #d4d4d8; }
