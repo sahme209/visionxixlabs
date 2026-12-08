@@ -19,6 +19,14 @@ export const maxDuration = 300;
 const PAGE = 500;
 /** Leave headroom under maxDuration; the next hourly run picks up any deferred workspaces. */
 const TIME_BUDGET_MS = 240_000;
+/** Workspaces sealed at once. Each workspace's chain is independent, so they never contend. */
+export const SEAL_CONCURRENCY = 4;
+
+function shuffled<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
 
 export const GET = withEngineRun("/api/cron/seal-audit", (req: NextRequest) => handle(req));
 export const POST = (req: NextRequest) => handle(req);
@@ -40,20 +48,37 @@ async function handle(req: NextRequest) {
     }
   }
   let sealed = 0, unchanged = 0, failed = 0, deferred = 0;
-  for (const organizationId of [...orgs].sort()) {
-    if (Date.now() - startedAt > TIME_BUDGET_MS) { deferred++; continue; }
-    try {
-      const r = await sealOrganizationAudit(organizationId);
-      if (!r.ok) failed++; else if (r.sealed) sealed++; else unchanged++;
-    } catch { failed++; }
-  }
+  // Random order, a few at a time: a backlog cut short by the time limit defers different workspaces
+  // each hour instead of always the same alphabetical tail.
+  const queue = shuffled([...orgs]);
+  const worker = async () => {
+    for (let organizationId = queue.shift(); organizationId !== undefined; organizationId = queue.shift()) {
+      if (Date.now() - startedAt > TIME_BUDGET_MS) { deferred++; continue; }
+      try {
+        const r = await sealOrganizationAudit(organizationId);
+        if (!r.ok) failed++; else if (r.sealed) sealed++; else unchanged++;
+      } catch { failed++; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SEAL_CONCURRENCY, queue.length) }, worker));
+  // Retention and deletions each run even if the part before them could not: a failed policy read
+  // must never hold back a workspace deletion whose grace has passed.
   let retentionRuns = 0, retentionPurged = 0, retentionFailed = 0;
-  const policies: Array<{ organizationId: string }> = await prisma.auditRetentionPolicy.findMany({ where: { OR: [{ retentionDays: { not: null } }, { pendingRetentionDays: { not: null } }] }, select: { organizationId: true }, orderBy: { lastRunAt: { sort: "asc", nulls: "first" } }, take: 500 });
-  for (const { organizationId } of policies) {
-    if (Date.now() - startedAt > TIME_BUDGET_MS) break;
-    try { const r = await auditRetention.run(organizationId); retentionRuns++; retentionPurged += r.purged; } catch { retentionFailed++; }
-  }
+  let retentionError: string | undefined;
+  try {
+    const policies: Array<{ organizationId: string }> = await prisma.auditRetentionPolicy.findMany({ where: { OR: [{ retentionDays: { not: null } }, { pendingRetentionDays: { not: null } }] }, select: { organizationId: true }, orderBy: { lastRunAt: { sort: "asc", nulls: "first" } }, take: 500 });
+    for (const { organizationId } of policies) {
+      if (Date.now() - startedAt > TIME_BUDGET_MS) break;
+      try { const r = await auditRetention.run(organizationId); retentionRuns++; retentionPurged += r.purged; } catch { retentionFailed++; }
+    }
+  } catch { retentionError = "retention_unavailable"; }
   // Workspaces whose owners asked for deletion and whose 7-day grace has passed (data security round 4).
-  const deletions = await runDueDeletions(Math.max(30_000, TIME_BUDGET_MS - (Date.now() - startedAt)));
-  return NextResponse.json({ ok: true, workspaces: orgs.size, sealed, unchanged, failed, deferred, retention: { runs: retentionRuns, windowsRemoved: retentionPurged, failed: retentionFailed }, deletions, ranAt: new Date().toISOString() });
+  let deletions: Awaited<ReturnType<typeof runDueDeletions>> | { error: string };
+  let deletionsFailed = false;
+  try { deletions = await runDueDeletions(Math.max(30_000, TIME_BUDGET_MS - (Date.now() - startedAt))); }
+  catch { deletions = { error: "deletions_unavailable" }; deletionsFailed = true; }
+  // A part that could not run at all is a failed run (the Engine page and watchdog see it); the
+  // parts that did run keep their work.
+  const partFailed = deletionsFailed || retentionError !== undefined;
+  return NextResponse.json({ ok: !partFailed, workspaces: orgs.size, sealed, unchanged, failed, deferred, retention: { runs: retentionRuns, windowsRemoved: retentionPurged, failed: retentionFailed, ...(retentionError ? { error: retentionError } : {}) }, deletions, ranAt: new Date().toISOString() }, { status: partFailed ? 500 : 200 });
 }
