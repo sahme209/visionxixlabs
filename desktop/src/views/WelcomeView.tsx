@@ -15,7 +15,7 @@ import { z } from "zod";
 import { HOME_DRAFT_MAX_LENGTH, type HomePlanningContext, type HomePlanningIntent } from "../lib/agentDraftRequest";
 import { desktopClient, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { HomePlanRunner } from "../components/home/HomePlanRunner";
-import { environmentFromText, goalFromText, repositoryFromText, sourceFromText, type PlanTarget } from "../lib/homePlan";
+import { environmentFromText, environmentMentioned, goalFromText, repositoryFromText, sourceFromText, type PlanTarget } from "../lib/homePlan";
 import { SetupChecklist, type SetupDestination } from "../components/home/SetupChecklist";
 import { FirstReceipt } from "../components/home/FirstReceipt";
 import { WorkspaceUseCard } from "../components/home/WorkspaceUseCard";
@@ -249,8 +249,16 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
       // What the goal names wins; the chips fill in what it doesn't name.
       const repositoryChoice = repositoryFromText(text, loaded.repositories ?? []) ?? (loaded.repositories?.includes(repository) ? repository : undefined)
         ?? (loaded.repositories?.length === 1 ? loaded.repositories[0] : undefined);
-      const environmentChoice = environmentFromText(text, loaded.environments ?? []) ?? loaded.environments?.find(item => item.id === environmentId);
+      const namedEnvironment = environmentFromText(text, loaded.environments ?? []);
+      // A goal that names an environment V19 can't pick out uniquely must not run against the chip's choice.
+      const unclearEnvironment = !namedEnvironment && environmentMentioned(text, loaded.environments ?? []);
+      const environmentChoice = namedEnvironment ?? (unclearEnvironment ? undefined : loaded.environments?.find(item => item.id === environmentId));
       const missing = [!repositoryChoice && "repository", !environmentChoice && "environment"].filter(Boolean);
+      if (unclearEnvironment && loaded.environments?.length) {
+        setPlanNote("Your goal names an environment, but more than one (or none) of this workspace's environments fits it. Choose the environment for this plan, or use its exact name in the goal.");
+        if (repositoryChoice) setRepository(repositoryChoice);
+        return;
+      }
       if (!repositoryChoice || !environmentChoice) {
         const unavailable = (!repositoryChoice && !loaded.repositories?.length) || (!environmentChoice && !loaded.environments?.length);
         setPlanNote(unavailable

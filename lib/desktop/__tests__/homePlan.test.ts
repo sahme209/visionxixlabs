@@ -9,7 +9,7 @@ const client = vi.hoisted(() => ({
   listDeploymentExecutions: vi.fn(), rollbackDeployment: vi.fn(), observeDeploymentExecution: vi.fn(),
 }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: client }));
-import { environmentFromText, goalFromText, handoffText, needsChangeRequest, planSteps, repositoryFromText, runStatusText, sourceFromText, type PlanTarget } from "../../../desktop/src/lib/homePlan";
+import { environmentFromText, environmentMentioned, goalFromText, handoffText, needsChangeRequest, planSteps, repositoryFromText, runStatusText, sourceFromText, type PlanTarget } from "../../../desktop/src/lib/homePlan";
 import { HomePlanRunner } from "../../../desktop/src/components/home/HomePlanRunner";
 
 const environments = [
@@ -28,6 +28,17 @@ describe("reading a goal", () => {
     expect(environmentFromText("ship it somewhere", environments)).toBeUndefined();
     expect(environmentFromText("prod", [...environments, { id: "e4", slug: "prod-eu", name: "Prod EU", tier: "production" }])?.id).toBe("e3");
     expect(environmentFromText("production", [{ id: "a", slug: "a", name: "A", tier: "production" }, { id: "b", slug: "b", name: "B", tier: "production" }])).toBeUndefined();
+  });
+  it("reads a name at the end of a sentence", () => {
+    expect(environmentFromText("Deploy main to Development.", environments)?.id).toBe("e1");
+    expect(environmentFromText("Roll back acme/web in staging.", environments)?.id).toBe("e2");
+    expect(repositoryFromText("Ship acme/web.", ["acme/payments-api", "acme/web"])).toBe("acme/web");
+  });
+  it("knows when a goal names an environment it can't pick out, so the plan won't use another one", () => {
+    const twoProd = [{ id: "a", slug: "a", name: "A", tier: "production" }, { id: "b", slug: "b", name: "B", tier: "production" }];
+    expect(environmentMentioned("deploy to production", twoProd)).toBe(true);
+    expect(environmentMentioned("deploy to b", twoProd)).toBe(true);
+    expect(environmentMentioned("ship it somewhere", environments)).toBe(false);
   });
   it("finds the repository by full or short name", () => {
     expect(repositoryFromText("roll back payments-api in staging", ["acme/payments-api", "acme/web"])).toBe("acme/payments-api");

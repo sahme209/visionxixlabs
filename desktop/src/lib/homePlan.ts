@@ -37,7 +37,9 @@ export function needsChangeRequest(environment: PlanEnvironment): boolean {
   return tier !== "dev" && tier !== "development";
 }
 
-const words = (text: string) => text.toLowerCase().split(/[^a-z0-9._/-]+/).filter(Boolean);
+// Dots, slashes and dashes belong inside names (acme/checkout-web, v1.2), not at a word's ends:
+// "Deploy to Development." must still name Development.
+const words = (text: string) => text.toLowerCase().split(/[^a-z0-9._/-]+/).map((word) => word.replace(/^[._/-]+|[._/-]+$/g, "")).filter(Boolean);
 const PROD_WORDS = new Set(["prod", "production", "live"]);
 const STAGE_WORDS = new Set(["stage", "staging", "preprod", "pre-prod", "uat"]);
 const DEV_WORDS = new Set(["dev", "development", "sandbox"]);
@@ -57,6 +59,14 @@ export function environmentFromText<T extends PlanEnvironment>(text: string, env
     return matches.length === 1 ? matches[0] : undefined;
   }
   return undefined;
+}
+
+/** True when the goal names an environment (any slug, name or tier word) even if not one V19 can pick out
+ *  uniquely. Then the plan must not quietly fall back to another chosen environment. */
+export function environmentMentioned(text: string, environments: readonly PlanEnvironment[]): boolean {
+  const typed = words(text);
+  if (environments.some((environment) => typed.includes(environment.slug.toLowerCase()) || typed.includes(environment.name.toLowerCase()))) return true;
+  return typed.some((word) => PROD_WORDS.has(word) || STAGE_WORDS.has(word) || DEV_WORDS.has(word));
 }
 
 /** The repository the goal names by its full name or its short name. Only an unambiguous match. */
