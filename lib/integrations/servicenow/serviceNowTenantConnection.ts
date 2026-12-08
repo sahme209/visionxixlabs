@@ -3,7 +3,7 @@ import 'server-only';
 import {z} from 'zod';
 import {randomUUID} from 'node:crypto';
 import {serviceNowInstanceOriginSchema} from '@/lib/releaseops/serviceNowTicketLifecycleContract';
-import {decryptScopedCredential,encryptScopedCredential} from '@/lib/security/credentialVault';
+import {decryptSecretValue,encryptSecretValue} from '@/lib/security/customerKeyServer';
 import {connectionCredentialContext} from '../tenantAuthorization';
 import {sha256ContentHash} from '@/lib/tauri/contentHash';
 import {withGithubAbort} from '@/lib/connectors/github/boundedGithubRead';
@@ -29,8 +29,8 @@ export function createServiceNowTenantConnectionAdapter(repo:ServiceNowTenantRep
   await authority(actor,signal);const row=rowSchema.parse(await withGithubAbort(tx.tenantIntegrationConnection.findUnique({where:{organizationId_provider:{organizationId:actor.organizationId,provider:'servicenow'}},select}),signal));
   if(row.organizationId!==actor.organizationId||row.consentedByUserId!==actor.userId||!Number.isFinite(row.updatedAt.getTime()))fail();
   const context=connectionCredentialContext({organizationId:actor.organizationId,provider:'servicenow',connectionId:row.id});
-  let decrypted=JSON.parse(decryptScopedCredential(row.encryptedCredential,context)),refreshClaim:{claimId:string;claimDigest:string}|null=null;
-  if(row.status==='needs_attention'){if(!allowRefreshRecovery)fail();const claim=z.object({kind:z.literal('servicenow_refresh_claim_v1'),claimId:z.string().uuid(),originalEncryptedCredential:z.string().min(1).max(262144)}).strict().parse(decrypted);if(claim.originalEncryptedCredential===row.encryptedCredential)fail();refreshClaim={claimId:claim.claimId,claimDigest:sha256ContentHash(row.encryptedCredential)};decrypted=JSON.parse(decryptScopedCredential(claim.originalEncryptedCredential,context))}
+  let decrypted=JSON.parse(await decryptSecretValue(actor.organizationId,row.encryptedCredential,context)),refreshClaim:{claimId:string;claimDigest:string}|null=null;
+  if(row.status==='needs_attention'){if(!allowRefreshRecovery)fail();const claim=z.object({kind:z.literal('servicenow_refresh_claim_v1'),claimId:z.string().uuid(),originalEncryptedCredential:z.string().min(1).max(262144)}).strict().parse(decrypted);if(claim.originalEncryptedCredential===row.encryptedCredential)fail();refreshClaim={claimId:claim.claimId,claimDigest:sha256ContentHash(row.encryptedCredential)};decrypted=JSON.parse(await decryptSecretValue(actor.organizationId,claim.originalEncryptedCredential,context))}
   const envelope=envelopeSchema.parse(decrypted);
   if(envelope.registration.organizationId!==actor.organizationId||envelope.registration.instanceOrigin!==row.externalAccountId)fail();await authority(actor,signal);return{row,envelope,context,refreshClaim};
  }
@@ -48,7 +48,7 @@ export function createServiceNowTenantConnectionAdapter(repo:ServiceNowTenantRep
    if(current){const loaded=await load(tx,actor,signal);saved=loaded.row;if(saved.status!=='pending'||loaded.envelope.token!==null||input.expectedRevision!==saved.updatedAt.toISOString())fail()}else if(input.expectedRevision!==undefined)fail();
    const clock=now();if(!Number.isSafeInteger(clock)||clock<0)fail();const revision=new Date(Math.max(clock,saved?saved.updatedAt.getTime()+1:clock));
    const connectionId=saved?.id??randomUUID(),registration=serviceNowRegistrationSchema.parse({organizationId:actor.organizationId,registrationId:randomUUID(),revision:revision.toISOString(),instanceOrigin:input.instanceOrigin,clientId:input.clientId,clientSecret:input.clientSecret,redirectUri:'https://visionxixlabs.com/api/integrations/servicenow/callback',scope:'axiom.change_management'});
-   const encryptedCredential=z.string().min(1).max(262144).parse(encryptScopedCredential(JSON.stringify({kind:'servicenow_tenant_oauth_v1',registration,token:null}),connectionCredentialContext({organizationId:actor.organizationId,provider:'servicenow',connectionId})));
+   const encryptedCredential=z.string().min(1).max(262144).parse(await encryptSecretValue(actor.organizationId,JSON.stringify({kind:'servicenow_tenant_oauth_v1',registration,token:null}),connectionCredentialContext({organizationId:actor.organizationId,provider:'servicenow',connectionId})));
    await authority(actor,signal);
    const data={status:'pending',encryptedCredential,externalAccountId:registration.instanceOrigin,scopesJson:registration.scope.split(' '),lastValidatedAt:null,updatedAt:revision};
    if(saved){const changed=await withGithubAbort(tx.tenantIntegrationConnection.updateMany({where:{id:saved.id,organizationId:actor.organizationId,provider:'servicenow',status:'pending',revokedAt:null,consentedByUserId:actor.userId,updatedAt:saved.updatedAt,encryptedCredential:saved.encryptedCredential},data}),signal);if(changed.count!==1)fail()}
@@ -65,7 +65,7 @@ export function createServiceNowTenantConnectionAdapter(repo:ServiceNowTenantRep
    if(!['active','needs_attention'].includes(row.status)||row.updatedAt.toISOString()!==input.expectedRevision||priorToken.scopes.join(' ')!==envelope.registration.scope||row.status==='active'&&envelope.registration.scope!=='axiom.change_management'||envelope.registration.journalProofNamespace&&envelope.registration.journalProofNamespace!==input.apiNamespace)fail();
    const time=now();if(!Number.isSafeInteger(time)||time<0)fail();const revision=new Date(Math.max(time,row.updatedAt.getTime()+1)),registration=serviceNowRegistrationSchema.parse({...envelope.registration,revision:revision.toISOString(),scope:'axiom.change_management axiom.change_evidence_read',journalProofNamespace:input.apiNamespace});
    const recoveryHistory=refreshClaim?z.array(recoveryEntrySchema).max(16).parse([...(envelope.recoveryHistory??[]),{kind:'servicenow_refresh_outcome_unknown',...refreshClaim,previousRevision:row.updatedAt.toISOString(),requestedAt:revision.toISOString(),actorUserId:actor.userId}]):envelope.recoveryHistory;
-   const cipher=z.string().min(1).max(262144).parse(encryptScopedCredential(JSON.stringify({...envelope,registration,...(recoveryHistory?{recoveryHistory}:{})}),context));await authority(actor,signal);
+   const cipher=z.string().min(1).max(262144).parse(await encryptSecretValue(actor.organizationId,JSON.stringify({...envelope,registration,...(recoveryHistory?{recoveryHistory}:{})}),context));await authority(actor,signal);
    const changed=await withGithubAbort(tx.tenantIntegrationConnection.updateMany({where:{id:row.id,organizationId:actor.organizationId,provider:'servicenow',status:row.status,revokedAt:null,consentedByUserId:actor.userId,updatedAt:row.updatedAt,encryptedCredential:row.encryptedCredential},data:{status:'pending',encryptedCredential:cipher,scopesJson:[...priorToken.scopes],lastValidatedAt:null,updatedAt:revision}}),signal);if(changed.count!==1)fail();signal.throwIfAborted();return{status:'pending' as const,connectionId:row.id,configurationRevision:revision.toISOString()};
   }),signal);
  }catch{throw Error('servicenow_proof_consent_unavailable')}},
@@ -79,7 +79,7 @@ export function createServiceNowTenantConnectionAdapter(repo:ServiceNowTenantRep
    await lockAdmin(tx,actor,signal);
    const{row,envelope,context}=await load(tx,actor,signal);
    if(row.status!=='pending'||sha256ContentHash(envelope.registration)!==sha256ContentHash(registration))fail();
-   const cipher=z.string().min(1).max(262144).parse(encryptScopedCredential(JSON.stringify({...envelope,kind:'servicenow_tenant_oauth_v1',registration,token}),context));
+   const cipher=z.string().min(1).max(262144).parse(await encryptSecretValue(actor.organizationId,JSON.stringify({...envelope,kind:'servicenow_tenant_oauth_v1',registration,token}),context));
    await authority(actor,signal);const current=now();if(!Number.isSafeInteger(current)||current<time||token.expiresAt<=current)fail();
    const result=await withGithubAbort(tx.tenantIntegrationConnection.updateMany({where:{id:row.id,organizationId:actor.organizationId,provider:'servicenow',status:'pending',revokedAt:null,consentedByUserId:actor.userId,externalAccountId:row.externalAccountId,updatedAt:row.updatedAt,encryptedCredential:row.encryptedCredential},data:{status:'active',encryptedCredential:cipher,externalAccountId:registration.instanceOrigin,scopesJson:registration.scope.split(' '),lastValidatedAt:new Date(current),updatedAt:new Date(current)}}),signal);
    if(result.count!==1)fail();signal.throwIfAborted();return{connectionId:row.id};

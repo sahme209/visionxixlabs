@@ -2,7 +2,7 @@ import {serviceNowGrantedScopesSchema,SERVICE_NOW_PROOF_SCOPE} from '@/lib/integ
 import 'server-only';
 import {z} from 'zod';
 import {withGithubAbort} from '@/lib/connectors/github/boundedGithubRead';
-import {decryptScopedCredential} from '@/lib/security/credentialVault';
+import {decryptSecretValue} from '@/lib/security/customerKeyServer';
 import {connectionCredentialContext} from '@/lib/integrations/tenantAuthorization';
 import {serviceNowStoredConnectionSchema,serviceNowStoredConnectionEnvelopeSchema} from '@/lib/integrations/servicenow/serviceNowTenantConnection';
 import type {ServiceNowTicketScope} from '@/lib/releaseops/serviceNowTicketLifecycleStore';
@@ -15,7 +15,7 @@ export function createServiceNowTicketConnectionReader(repo:ServiceNowTicketConn
  const fail=():never=>{throw Error('servicenow_scoped_connection_unavailable')};
  async function load(scope:Readonly<ServiceNowTicketScope>,signal:AbortSignal){signal.throwIfAborted();const raw=await withGithubAbort(repo.tenantIntegrationConnection.findUnique({where:{organizationId_provider:{organizationId:scope.organizationId,provider:'servicenow'}},select}),signal);signal.throwIfAborted();if(raw===null)return null;
   const row=serviceNowStoredConnectionSchema.extend({lastValidatedAt:z.date().nullable(),scopesJson:serviceNowGrantedScopesSchema}).parse(raw);if(row.organizationId!==scope.organizationId)fail();if(row.status==='pending')return null;
-  const envelope=serviceNowStoredConnectionEnvelopeSchema.parse(JSON.parse(decryptScopedCredential(row.encryptedCredential,connectionCredentialContext({organizationId:scope.organizationId,provider:'servicenow',connectionId:row.id})))),time=now();
+  const envelope=serviceNowStoredConnectionEnvelopeSchema.parse(JSON.parse(await decryptSecretValue(scope.organizationId,row.encryptedCredential,connectionCredentialContext({organizationId:scope.organizationId,provider:'servicenow',connectionId:row.id})))),time=now();
   if(!Number.isSafeInteger(time)||time<0||!row.lastValidatedAt||row.lastValidatedAt.getTime()>time||time-row.lastValidatedAt.getTime()>86400000||envelope.registration.organizationId!==scope.organizationId||envelope.registration.instanceOrigin!==row.externalAccountId||!envelope.token||envelope.token.expiresAt<=time+15000||serviceNowGrantedScopesSchema.parse(envelope.token.scopes).join(' ')!==row.scopesJson.join(' ')||envelope.token.scopes.join(' ')!==envelope.registration.scope)fail();
   signal.throwIfAborted();return{row,envelope};
  }
