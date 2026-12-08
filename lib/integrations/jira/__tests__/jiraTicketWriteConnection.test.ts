@@ -1,6 +1,7 @@
 import {beforeEach,expect,it,vi} from 'vitest';
 const vault=vi.hoisted(()=>({encrypt:vi.fn()}));vi.mock('@/lib/security/credentialVault',()=>({encryptScopedCredential:vault.encrypt}));
 import {createJiraTicketWriteConnection} from '../jiraTicketWriteConnection';
+vi.mock("@/lib/security/customerKeyServer", async () => { const v = await import("@/lib/security/credentialVault"); return { encryptSecretValue: async (_o: string, p: string, c: string) => v.encryptScopedCredential(p, c), decryptSecretValue: async (_o: string, x: string, c: string) => v.decryptScopedCredential(x, c) }; });
 const now=Date.parse('2030-01-01T00:00:00Z'),site='01234567-89ab-4cde-8fab-0123456789ab',actor={organizationId:'org',userId:'owner',canManageConnections:true};
 const row={id:'connection',organizationId:'org',provider:'jira',status:'active',revokedAt:null,consentedByUserId:'owner',externalAccountId:site,updatedAt:new Date(now-1000),scopesJson:['read:jira-work','offline_access'],encryptedCredential:'old-cipher'};
 const find=vi.fn(),update=vi.fn(),members=vi.fn(),current=vi.fn();const tx={tenantIntegrationConnection:{findUnique:find,updateMany:update},$queryRaw:members},repo={...tx,$transaction:async(f:any)=>f(tx)};

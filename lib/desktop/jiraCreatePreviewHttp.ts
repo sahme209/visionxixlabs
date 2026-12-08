@@ -8,7 +8,7 @@ import {consumeToken} from '@/lib/api/rateLimiter';
 import {withGithubAbort} from '@/lib/connectors/github/boundedGithubRead';
 import {readJiraCreateMetadata} from '@/lib/releaseops/readJiraCreateMetadata';
 import {readJiraSelfIdentity} from '@/lib/integrations/jira/jiraSelfIdentity';
-import {decryptScopedCredential} from '@/lib/security/credentialVault';
+import {decryptSecretValue} from '@/lib/security/customerKeyServer';
 import {prepareJiraCreatePreview,jiraCreatePreviewValuesSchema} from '@/lib/releaseops/jiraCreatePreview';
 
 const enabled = () => process.env.AXIOM_JIRA_CREATE_PREVIEW_ENABLED === 'true';
@@ -84,7 +84,7 @@ export async function handleJiraCreatePreview(request:NextRequest):Promise<Respo
           connectionId:discovery.connectionId,connectionRevision:discovery.connectionRevision},signal,{
           readActor:async()=>{const current=await readCurrentActor();return current?{...current,sessionId:actor.id}:null},
           readConnection:organizationId=>prisma.tenantIntegrationConnection.findUnique({where:{organizationId_provider:{organizationId,provider:'jira'}}}),
-          decrypt:decryptScopedCredential,fetch,
+          decrypt:(cipher,context,organizationId)=>decryptSecretValue(organizationId,cipher,context),fetch,
         });
       } catch(error) {
         return fail(error instanceof Error&&error.message==='jira_reporter_permission_required'?'jira_reporter_permission_required':'jira_reporter_identity_unavailable',409);
