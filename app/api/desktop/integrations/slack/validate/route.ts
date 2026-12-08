@@ -5,7 +5,7 @@ import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   let token: string;
   try {
     await currentAuthority();
-    token = decryptScopedCredential(connection.encryptedCredential, connectionCredentialContext({ organizationId: session.organizationId, provider: "slack", connectionId: connection.id }));
+    token = await decryptSecretValue(session.organizationId, connection.encryptedCredential, connectionCredentialContext({ organizationId: session.organizationId, provider: "slack", connectionId: connection.id }));
   } catch { return finish(false, "slack_credential_unavailable"); }
   try {
     await currentAuthority();
