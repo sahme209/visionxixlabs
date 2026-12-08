@@ -573,3 +573,26 @@ Production DNS still changes only with Samir's explicit yes.
   `components/cockpit/hosting/ErrorIssuesView.tsx`. No agent update needed (works with agent 0.10.0). Migration
   `20261208110000_hosting_error_groups` (new `HostingErrorGroup` table, `fingerprint` column on
   `HostingRuntimeLog`) must be applied to production with the deploy.
+
+## Release health on Deployments (December 8, upgrade round W)
+
+Like Vercel's and Sentry's release comparison, each release now says whether it made things worse, without opening
+Logs.
+
+- **In the list:** a release that served an environment on its own gets a short flag when kinds of error first
+  appeared in it ("2 new errors") or when its error lines or 5xx share are clearly up against the release before
+  ("errors up 18×", "5xx up 6×"). Clearly means at least twice as many and a real margin (6 more error lines an
+  hour, or half a percentage point more 5xx), so noise stays quiet.
+- **In the detail:** the Release health card gives error lines an hour and the share of requests answered 5xx for
+  this release and the one before (press its commit to select it), a sentence saying worse, better or about the
+  same, and up to five errors first seen in it with **Show lines** (Logs → Runtime with only that error's lines)
+  and **Open Errors**.
+- A release is compared over the time it served alone: from going live (or from the end of its gradual rollout)
+  until the next release took over. Failed releases, ones replaced before they started and rolled-back gradual
+  rollouts get no numbers. Under 15 minutes live it says it's too new; once the logs (3 days) or traffic (7 days)
+  are gone it says not known, never zero. Error lines are at least this many (60 a minute are kept per
+  environment, errors first); 5xx counts are the environment's while the release served it.
+- Kernel `lib/hosting/hostingReleaseHealth.ts`, store `lib/hosting/hostingReleaseHealthStore.ts` (newest 12
+  releases per app), route `GET /api/control/hosting/apps/<id>/release-health` (read once when releases change and
+  every minute while the tab is visible), UI `components/cockpit/hosting/ReleaseHealth.tsx`. No migration, no agent
+  update.

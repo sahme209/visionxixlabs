@@ -14,6 +14,7 @@ import { AnalyticsTab, SpeedTab, UploadsPanel, UsageTab, type UploadRow } from "
 import { ActivityTab } from "./ActivityTab";
 import { RequestLogView } from "./RequestLogView";
 import { RuntimeLogView, type RuntimeIssueFilter } from "./RuntimeLogView";
+import { ReleaseHealthCard, ReleaseHealthPill, useReleaseHealth } from "./ReleaseHealth";
 import { ErrorIssuesView } from "./ErrorIssuesView";
 import { api, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
@@ -68,6 +69,8 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   const [focusField, setFocusField] = useState<string | null>(null);
   // The variable a failed deploy says is missing: the Environment tab opens with its row highlighted.
   const [focusVariable, setFocusVariable] = useState<string | null>(null);
+  // The issue release health asked to see: the Logs tab opens on its lines.
+  const [logsIssue, setLogsIssue] = useState<RuntimeIssueFilter | null>(null);
   // The release a person is about to go back to, confirmed in place (on the environment card or under its row).
   // Where it was asked (the environment card or a row of the list), so only that one place shows the confirmation.
   const [pendingRollback, setPending] = useState<{ release: Rollout; at: "card" | "list" } | null>(null);
@@ -136,7 +139,14 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   function selectTab(id: TabId) {
     setTab(id);
     const url = new URL(window.location.href); url.searchParams.set("tab", id); url.searchParams.delete("deploy"); url.searchParams.delete("notice");
+    if (id !== "logs") setLogsIssue(null);
     window.history.replaceState(null, "", url.toString());
+  }
+
+  /** Release health's "Show lines" and "Open Errors": the Logs tab opens on that view. */
+  function openLogs(view: "runtime" | "errors") {
+    const url = new URL(window.location.href); url.searchParams.set("tab", "logs"); url.searchParams.set("logs", view); window.history.replaceState(null, "", url.toString());
+    setTab("logs");
   }
 
   /** The one next step a failed deploy names: open the setting, the variables, Scaling, or a fresh deploy of the same branch. */
@@ -290,7 +300,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         ))}
       </div>
       <div role="tabpanel" id={`hosting-panel-${tab}`} aria-labelledby={`hosting-tab-${tab}`} className="mt-6">
-        {tab === "deployments" && <Deployments data={data} reload={load} selected={selectedRollout} onSelect={setSelectedRollout} pendingRollback={pendingRollback} rollbackError={rollbackError} onAskRollback={setPendingRollback} onRollback={rollback} onCanary={canaryAct} onFix={fixFailure} busy={busy} />}
+        {tab === "deployments" && <Deployments data={data} reload={load} selected={selectedRollout} onSelect={setSelectedRollout} pendingRollback={pendingRollback} rollbackError={rollbackError} onAskRollback={setPendingRollback} onRollback={rollback} onCanary={canaryAct} onFix={fixFailure} busy={busy} onShowIssue={(issue) => { setLogsIssue(issue); openLogs("runtime"); }} onOpenErrors={() => openLogs("errors")} />}
         {tab === "observability" && <><ObservabilityTab ops={ops} range={range} setRange={setRange} /><WatchForApp appId={appId} /></>}
         {tab === "analytics" && <AnalyticsTab appId={data.app.id} />}
         {tab === "speed" && <SpeedTab appId={data.app.id} />}
@@ -299,7 +309,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
         {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
-        {tab === "logs" && <LogsTab data={data} />}
+        {tab === "logs" && <LogsTab data={data} initialIssue={logsIssue} />}
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} reload={load} />}
         {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} focusVariable={focusVariable} onFocused={() => setFocusVariable(null)}
           canCopy={Boolean(ops?.canEdit)}
@@ -339,7 +349,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   );
 }
 
-function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, onFix, busy }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; onFix: (r: Rollout, fix: FailureFix) => void; busy: boolean }) {
+function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, onFix, busy, onShowIssue, onOpenErrors }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; onFix: (r: Rollout, fix: FailureFix) => void; busy: boolean; onShowIssue: (issue: RuntimeIssueFilter) => void; onOpenErrors: () => void }) {
   const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
   const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
   const canaryIds = new Set(data.environments.map((e) => e.canary?.id).filter(Boolean));
@@ -370,6 +380,8 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
     };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Release health is read on its own (it counts logs and traffic), again whenever a release goes live or is replaced.
+  const health = useReleaseHealth(data.app.id, data.releases.map((r) => `${r.id}:${r.status}:${r.canary?.state ?? ""}`).join(","));
   const fallback = listed[0] ?? data.releases[0];
   const shownRollout = data.releases.find((r) => r.id === selected) ?? fallback;
   const shownEnv = data.environments.find((e) => e.environmentId === shownRollout?.environmentId);
@@ -428,7 +440,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
                 <button type="button" className="block w-full text-left" onClick={() => onSelect(r.id)} aria-pressed={shown === r.id}>
                   <span className="flex flex-wrap items-center gap-2 text-sm"><span className="hosting-mono text-zinc-100">{shortSha(r.commitSha)}</span><span className="text-zinc-400">{r.branch ?? ""}</span><span className="text-zinc-500">→ {envName(r.environmentId)}</span>
                     {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[12px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[12px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[12px]">promoted</span>}{r.address?.state === "live" && <span className="hosting-pill py-0 text-[12px]">own address</span>}
-                    {r.canary && <span className="hosting-pill py-0 text-[12px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}</span>
+                    {r.canary && <span className="hosting-pill py-0 text-[12px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}<ReleaseHealthPill health={health[r.id]} /></span>
                   {r.commit?.title && <span className="hosting-commit-title mt-1 block text-sm text-zinc-200" title={r.commit.title}>{r.commit.title}</span>}
                   <span className="mt-1 block text-xs text-zinc-400">{canaryIds.has(r.id) ? "Rolling out gradually beside the live version" : r.canary?.state === "rolled_back" ? "Rolled back during its gradual rollout" : replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
                   {(r.status === "failed" || r.canary?.state === "rolled_back") && (r.failure?.title ?? r.reason) && <span className="mt-1 block text-xs text-red-200">{r.failure?.title ?? r.reason}</span>}
@@ -451,6 +463,8 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
           <FailureCard failure={shownRollout.failure} canEdit={data.canEdit} onFix={(fix) => onFix(shownRollout, fix)}
             previousSha={(() => { const cur = shownEnv?.current; return cur && new Date(cur.createdAt) < new Date(shownRollout.createdAt) ? shortSha(cur.commitSha) : null; })()} />
         )}
+        {shownRollout && shownRollout.id === shown && <ReleaseHealthCard health={health[shownRollout.id]} onSelect={onSelect} onOpenErrors={onOpenErrors}
+          onShowLines={(i, environmentId) => onShowIssue({ fingerprint: i.fingerprint, title: i.title, environmentId })} />}
         {shownRollout && shownRollout.id === shown && <BuildStrip release={shownRollout} releases={data.releases} />}
         {shownRollout && shownRollout.id === shown && <ReleaseAddress key={`address-${shownRollout.id}`} appId={data.app.id} release={shownRollout} hasPreviewServer={Boolean(data.app.previewServerId)} onChanged={reload} />}
         {shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown) && !canaryIds.has(shown)} />}
@@ -499,13 +513,14 @@ function Previews({ data, selected, onSelect }: { data: Detail; selected: string
 type LogsView = "requests" | "runtime" | "errors" | "output";
 const LOGS_VIEWS: readonly LogsView[] = ["requests", "runtime", "errors", "output"];
 
-function LogsTab({ data }: { data: Detail }) {
+function LogsTab({ data, initialIssue = null }: { data: Detail; initialIssue?: RuntimeIssueFilter | null }) {
   // Alerts about a new error link straight here (?tab=logs&logs=errors). The tab renders after the app loads, in the browser.
   const [view, setViewState] = useState<LogsView>(() => {
+    if (initialIssue) return "runtime";
     const v = typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get("logs");
     return v && (LOGS_VIEWS as readonly string[]).includes(v) ? (v as LogsView) : "requests";
   });
-  const [issue, setIssue] = useState<RuntimeIssueFilter | null>(null);
+  const [issue, setIssue] = useState<RuntimeIssueFilter | null>(initialIssue);
   const setView = (v: LogsView) => {
     setViewState(v); if (v !== "runtime") setIssue(null);
     const url = new URL(window.location.href); if (v === "requests") url.searchParams.delete("logs"); else url.searchParams.set("logs", v); window.history.replaceState(null, "", url.toString());
