@@ -5,8 +5,8 @@
  * Rules:
  * - The outcome of a deployment is what it is now (trackOutcome): live, rolling out, in progress, failed (a failed
  *   build or a gradual rollout rolled back) or replaced by a newer one. Nothing is guessed.
- * - Every search word must match something on the deployment: the start of its commit, its branch, who started it,
- *   its environment, or why it failed. Case does not matter.
+ * - Every search word must match something on the deployment: the start of its commit, the commit's title or
+ *   author, its branch, who started it, its environment, or why it failed. Case does not matter.
  * - Counts on each outcome reflect the other filters, so a chip never promises rows that aren't there.
  * - The filters live in the address (env, outcome, branch, find) so a filtered list can be shared.
  */
@@ -22,6 +22,7 @@ export const EMPTY_FINDER: FinderState = { env: "all", outcome: "all", branch: "
 export interface FinderRelease {
   id: string; environmentId: string | null; status: string; commitSha: string; branch: string | null; createdAt: string | Date;
   triggeredBy?: string | null; reason?: string | null; failure?: { title?: string | null } | null; canary?: { state?: string | null } | null;
+  commit?: { title: string; author: string | null } | null;
 }
 export interface FinderContext { currentIds: ReadonlySet<string>; envNames: ReadonlyMap<string, string> }
 
@@ -41,7 +42,7 @@ function words(find: string): string[] {
 function matchesWords(r: FinderRelease, ws: string[], ctx: FinderContext): boolean {
   if (!ws.length) return true;
   const sha = r.commitSha.toLowerCase();
-  const hay = [r.branch, r.triggeredBy, r.environmentId ? ctx.envNames.get(r.environmentId) : null, r.failure?.title, r.reason].filter(Boolean).join("\n").toLowerCase();
+  const hay = [r.branch, r.triggeredBy, r.commit?.title, r.commit?.author, r.environmentId ? ctx.envNames.get(r.environmentId) : null, r.failure?.title, r.reason].filter(Boolean).join("\n").toLowerCase();
   return ws.every((w) => sha.startsWith(w) || hay.includes(w));
 }
 
