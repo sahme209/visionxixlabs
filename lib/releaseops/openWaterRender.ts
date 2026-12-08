@@ -9,6 +9,8 @@ import { closeUpPick, renderCloseUp } from "../closeUp/closeUpRender";
 export interface OwRenderOptions {
   /** The mark or stretch whose close-up is open, and how to open another; without `onSelect` the picture is a still image. */
   selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null;
+  /** Books a slot in the open window whose close-up is open; given only when that stretch can still be booked. */
+  onBook?: () => void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -80,7 +82,7 @@ export function renderOpenWater(h: OwH, scene: OwScene, opts: OwRenderOptions = 
     h("div", { className: "ow-scroll" },
       h("svg", { className: "ow-svg", width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}`, role: opts.onSelect ? "group" : "img", "aria-label": `${scene.headline}. ${scene.sub}` }, ...svg)),
     opts.onSelect && scene.bands.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a dot, a tick or a stretch to see it to the second.") : null,
-    opts.closeUp ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onSelect?.(null) }) : null,
+    opts.closeUp ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onSelect?.(null), action: opts.onBook ? { label: "Book a slot here", onClick: opts.onBook } : null }) : null,
     h("ul", { className: "ow-now-list" }, ...scene.bands.map((band) => h("li", { key: band.id }, h("i", { className: "ow-dot", "data-state": band.nowState }), h("b", null, band.name), h("span", null, band.now)))),
     scene.refusals.length > 0 ? h("p", { className: "ow-more" }, `Turned away: ${scene.refusals.map((r) => `${r.label.toLowerCase()} ${r.count}`).join(" · ")}`) : null,
     scene.hidden > 0 ? h("p", { className: "ow-more" }, `${scene.hidden} more ${scene.hidden === 1 ? "environment is" : "environments are"} not drawn.`) : null);
