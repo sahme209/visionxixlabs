@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { etagMatches, statuspageEtag } from "./statuspageEtag";
 import { prisma } from "@/lib/db";
 import { SITE_URL } from "@/lib/seo";
 import { buildPublicStatus } from "./publicStatusBuilder";
 import {
   STATUSPAGE_LIST_LIMIT,
+  STATUSPAGE_SUMMARY_PATH,
   statuspageEndpoints,
   type StatusIncidentInput,
   type StatusMaintenanceInput,
@@ -50,9 +52,21 @@ export const STATUSPAGE_HEADERS = {
   "access-control-allow-origin": "*",
 } as const;
 
-/** A route handler serving one Statuspage endpoint. */
+/**
+ * A route handler serving one Statuspage endpoint. Each answer carries an ETag of its exact
+ * bytes (leaving out only the time of the check); a poller that sends it back in If-None-Match
+ * gets 304 with no body while nothing else changed. The tag is computed from the freshly built
+ * feed on every request, so a 304 is never stale.
+ */
 export function statuspageRoute(path: StatuspagePath) {
-  return async function GET() {
-    return NextResponse.json((await loadStatuspageEndpoints())[path], { headers: STATUSPAGE_HEADERS });
+  return async function GET(request?: Request) {
+    const endpoints = await loadStatuspageEndpoints();
+    const body = JSON.stringify(endpoints[path]);
+    const etag = statuspageEtag(body, endpoints[STATUSPAGE_SUMMARY_PATH].page.updated_at);
+    const headers = { ...STATUSPAGE_HEADERS, etag, "access-control-expose-headers": "etag" };
+    if (etagMatches(request?.headers.get("if-none-match") ?? null, etag)) {
+      return new NextResponse(null, { status: 304, headers });
+    }
+    return new NextResponse(body, { status: 200, headers: { ...headers, "content-type": "application/json" } });
   };
 }
