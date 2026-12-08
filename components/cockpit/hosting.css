@@ -271,3 +271,8 @@ a.hosting-address-url:hover { text-decoration: underline; }
 .hosting-matrix-next-removed { color: #a1a1aa; }
 .hosting-matrix-note { padding: 6px 10px; border-radius: 6px; border: 1px solid var(--h-line); color: #e4e4e7; }
 .hosting-matrix-note-focus { border-color: var(--h-line-strong); }
+
+/* Paste a .env (round M) */
+.hosting-paste { padding: 12px; border: 1px solid var(--h-line-strong); border-radius: 12px; margin-bottom: 12px; }
+.hosting-paste-box { min-height: 8rem; resize: vertical; font-size: 12px; }
+.hosting-paste-held td { background: rgba(255, 255, 255, .02); }
