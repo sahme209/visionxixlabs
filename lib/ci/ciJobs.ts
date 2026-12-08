@@ -10,6 +10,7 @@ import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantS
 import {
   appendTail, CI_CONTEXT, CI_FINAL, CI_LEASE_MS, CI_PIPELINE_PATH, CI_QUEUE_EXPIRY_MS, CI_SUPERSEDED_REASON, ciScopeOf, ciStatusFor, ciTarget, cleanStepReports,
   ciRerunRefusal, parsePipeline, someRunnerTakes, supersededJobs, supersededMainJobs, type CiJobStatus, type CiRerunRefusal, type CiPipeline, type CiScope, type CiTarget,
+  githubYardstick,
 } from "./ciKernel";
 
 /**
@@ -231,14 +232,20 @@ export async function sweepCiJobs(now = new Date()): Promise<{ timedOut: number;
   const stale = await prisma.ciJob.findMany({ where: { status: "running", leaseExpiresAt: { lt: now } }, take: 50 });
   const old = await prisma.ciJob.findMany({ where: { status: "queued", createdAt: { lt: new Date(now.getTime() - CI_QUEUE_EXPIRY_MS) } }, take: 50 });
   let timedOut = 0, expired = 0;
+  // Each job is closed on its own: one that fails to close is picked up again next tick and never
+  // holds up the rest.
   for (const job of stale) {
-    const durationMs = now.getTime() - job.createdAt.getTime();
-    const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "running" }, data: { status: "timed_out", reason: "runner_stopped_reporting", finishedAt: now, durationMs, leaseExpiresAt: null } });
-    if (done.count === 1) { timedOut++; await afterFinal(job, "timed_out", durationMs, "the runner stopped reporting"); }
+    try {
+      const durationMs = now.getTime() - job.createdAt.getTime();
+      const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "running" }, data: { status: "timed_out", reason: "runner_stopped_reporting", finishedAt: now, durationMs, leaseExpiresAt: null } });
+      if (done.count === 1) { timedOut++; await afterFinal(job, "timed_out", durationMs, "the runner stopped reporting"); }
+    } catch { /* next tick */ }
   }
   for (const job of old) {
-    const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "cancelled", reason: "no_runner_available", finishedAt: now } });
-    if (done.count === 1) { expired++; await afterFinal(job, "cancelled", null, "no V19 runner picked it up within 6 hours"); }
+    try {
+      const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "cancelled", reason: "no_runner_available", finishedAt: now } });
+      if (done.count === 1) { expired++; await afterFinal(job, "cancelled", null, "no V19 runner picked it up within 6 hours"); }
+    } catch { /* next tick */ }
   }
   return { timedOut, expired };
 }
@@ -288,7 +295,7 @@ export async function rerunCiJob(organizationId: string, jobId: string, userId: 
 
 /**
  * The GitHub Actions wall time for the same commit, read once a job is final and GitHub's runs have finished:
- * the slowest completed workflow run on that commit, from created to last updated (includes queueing).
+ * the yardstick `githubYardstick` picks (the slowest passing run, only when nothing there was cancelled or failed).
  */
 export async function compareWithGithub(job: { id: string; organizationId: string; owner: string; name: string; commitSha: string; status: string; githubComparedAt: Date | null; finishedAt: Date | null }, now = new Date(), fetchImpl: typeof fetch = fetch): Promise<void> {
   if (job.githubComparedAt || !CI_FINAL.includes(job.status as CiJobStatus) || !job.finishedAt) return;
@@ -296,17 +303,12 @@ export async function compareWithGithub(job: { id: string; organizationId: strin
   if (!token) return;
   const res = await fetchImpl(`${GITHUB}/repos/${job.owner}/${job.name}/actions/runs?head_sha=${job.commitSha}&per_page=50`, { headers: ciGithubHeaders(token), signal: AbortSignal.timeout(10_000) }).catch(() => null);
   if (!res?.ok) return;
-  const body = await res.json().catch(() => null) as { workflow_runs?: Array<{ name?: string; status?: string; created_at?: string; updated_at?: string; event?: string }> } | null;
+  const body = await res.json().catch(() => null) as { workflow_runs?: Array<{ name?: string; status?: string; conclusion?: string | null; created_at?: string; updated_at?: string; event?: string }> } | null;
   const runs = (body?.workflow_runs ?? []).filter((run) => run.event === "pull_request" || run.event === "push");
   const pending = runs.some((run) => run.status !== "completed");
   // Wait for GitHub to finish, but not forever: after a day, record whatever there is (possibly nothing).
   if (pending && now.getTime() - job.finishedAt.getTime() < 24 * 3600_000) return;
-  let best: { name: string; ms: number } | null = null;
-  for (const run of runs) {
-    if (run.status !== "completed" || !run.created_at || !run.updated_at) continue;
-    const ms = Date.parse(run.updated_at) - Date.parse(run.created_at);
-    if (Number.isFinite(ms) && ms > 0 && (!best || ms > best.ms)) best = { name: String(run.name ?? "workflow").slice(0, 100), ms };
-  }
+  const best = githubYardstick(runs);
   await prisma.ciJob.update({ where: { id: job.id }, data: { githubComparedAt: now, githubDurationMs: best?.ms ?? null, githubWorkflow: best?.name ?? null } }).catch(() => undefined);
 }
 

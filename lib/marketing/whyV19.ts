@@ -185,3 +185,33 @@ export const WHY_GROUPS: readonly WhyGroup[] = [
     ],
   },
 ];
+
+/** One step of the "why" ladder: a question with its place in the chain and the question asked next. */
+export interface WhyLadderStep extends WhyQuestion {
+  step: number;
+  groupId: string;
+  next: { id: string; q: string } | null;
+}
+
+/** Every question in the order buyers ask them, each pointing at the next one. */
+export function whyLadder(groups: readonly WhyGroup[] = WHY_GROUPS): WhyLadderStep[] {
+  const flat = groups.flatMap((g) => g.questions.map((q) => ({ q, groupId: g.id })));
+  return flat.map(({ q, groupId }, i) => {
+    const after = flat[i + 1]?.q;
+    return { ...q, step: i + 1, groupId, next: after ? { id: after.id, q: after.q } : null };
+  });
+}
+
+/** Where V19 is thin today, weakest first, so a buyer sees the gaps before the strengths. */
+export function whyGaps(groups: readonly WhyGroup[] = WHY_GROUPS): WhyLadderStep[] {
+  const rank: Record<WhyStanding, number> = { not_yet: 0, partly: 1, holds: 2 };
+  return whyLadder(groups)
+    .filter((s) => s.standing !== "holds")
+    .sort((a, b) => rank[a.standing] - rank[b.standing] || a.step - b.step);
+}
+
+export function whyStandingCounts(groups: readonly WhyGroup[] = WHY_GROUPS): Record<WhyStanding, number> {
+  const counts: Record<WhyStanding, number> = { holds: 0, partly: 0, not_yet: 0 };
+  for (const g of groups) for (const q of g.questions) counts[q.standing] += 1;
+  return counts;
+}

@@ -10,7 +10,7 @@
  * Honesty rules: too little data is "unknown", never "healthy"; an hour with no check run is "not checked" on a status
  * page; latency alone never rolls anything back.
  */
-import { isPrivateAddress } from "@/lib/hosting/hostingAlerts";
+import { isPrivateAddress } from "../hosting/hostingAlerts";
 
 // ---------- settings ----------
 
@@ -246,6 +246,49 @@ export function worstVerdict(verdicts: readonly WatchVerdict[]): WatchVerdict {
   const order: WatchVerdict[] = ["failing", "degraded", "unknown", "healthy"];
   for (const v of order) if (verdicts.includes(v)) return v;
   return "unknown";
+}
+
+// ---------- the board: urgent first, one next action in place ----------
+
+const URGENCY: Record<WatchVerdict, number> = { failing: 0, degraded: 1, unknown: 2, healthy: 3 };
+/** Sort key: failing first, then degraded, not enough data, healthy; ties keep their order. */
+export function urgencyRank(verdict: WatchVerdict): number { return URGENCY[verdict]; }
+
+/** A past release's verdict from its own check runs only (traffic is judged on the live release). */
+export function releaseRowVerdict(row: { runs: number; failed: number }): WatchVerdict {
+  if (row.runs < MIN_RUNS_TO_JUDGE) return "unknown";
+  if (row.failed === 0) return "healthy";
+  return row.failed * 2 >= row.runs ? "failing" : "degraded";
+}
+
+/** A person can run a check by hand at most this often, so "Run now" can't be used to hammer a site. */
+export const RUN_NOW_COOLDOWN_MS = 30_000;
+export function canRunNow(lastRunAt: Date | null, now: Date): boolean {
+  return !lastRunAt || now.getTime() - lastRunAt.getTime() >= RUN_NOW_COOLDOWN_MS;
+}
+
+export type NextAction =
+  | { kind: "roll_back"; label: string; detail: string }
+  | { kind: "rollback_in_progress"; label: string; detail: string }
+  | { kind: "add_check"; label: string; detail: string }
+  | { kind: "resume_checks"; label: string; detail: string }
+  | { kind: "none" };
+
+/**
+ * The one thing to do next for a watched service, shown where the eye already is. Rolling back is offered only when
+ * the live release is failing or degraded and there is an earlier release to go back to; once Watch or a person has
+ * started a rollback for this release it says so instead of offering a second one.
+ */
+export function nextAction(input: { verdict: WatchVerdict; checks: number; enabledChecks: number; hasPrevious: boolean; previousCommit: string | null; currentOutcome: TriggerOutcome | null; canManage: boolean }): NextAction {
+  if (input.currentOutcome === "rollback_started") return { kind: "rollback_in_progress", label: "Rollback started", detail: "Watch keeps checking the release that comes back." };
+  if (input.currentOutcome === "rollback_waiting_approval") return { kind: "rollback_in_progress", label: "Rollback waits for an approval", detail: "An approver decides it in Approvals; nothing else is needed from Watch." };
+  if ((input.verdict === "failing" || input.verdict === "degraded") && input.hasPrevious && input.canManage) {
+    const to = input.previousCommit ? input.previousCommit.slice(0, 7) : "the previous release";
+    return { kind: "roll_back", label: `Roll back to ${to}`, detail: "Runs the governed rollback as you: approvals, change tickets and freezes still apply." };
+  }
+  if (input.checks === 0) return input.canManage ? { kind: "add_check", label: "Add the first check", detail: "Watch needs one address to check before it can judge a release." } : { kind: "none" };
+  if (input.enabledChecks === 0) return input.canManage ? { kind: "resume_checks", label: "Every check is paused", detail: "Turn one back on so new releases are judged." } : { kind: "none" };
+  return { kind: "none" };
 }
 
 // ---------- status pages (V19's own /status engine) ----------

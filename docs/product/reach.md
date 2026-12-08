@@ -58,6 +58,41 @@ Every node says where it comes from:
 - **Recorded** (solid outline): a fact V19 stored.
 - **From an environment label** (outline, no fill): `tenant:acme` says who the environment serves, not a list of accounts.
 - **Inferred** (dashed outline): the code lane only, a guess from file names. V19 does not read or run the code.
+- **Read from the migration text** (dotted outline): the Undo check below. V19 read the SQL the release adds; it did not run it.
+
+## Undo check: will Roll back actually work?
+
+Added 7 December 2026 (thread "Build what deploy teams wish existed", memo
+https://claude.ai/artifact/N3tNDXKTui6f45zx5Gv8hh). Rolling back redeploys the older code; it never reverses a
+schema change. Teams learn this during an outage: a release drops `booking_ref`, the old code still reads it,
+and the rollback crashes too. GitHub, Harness, Octopus and Argo CD all treat rollback as "redeploy the earlier
+artifact" and none reads the schema change on the approval.
+
+When the diff contains migration files, `lib/undoCheck/undoKernel.ts` reads the lines each migration adds
+(GitHub's compare already returns them, so no extra call) and sorts every statement, splitting Prisma's combined
+`ALTER TABLE` actions:
+
+| Kind | Examples | What it means after a roll back |
+|---|---|---|
+| Removes | `DROP COLUMN`, `DROP TABLE`, `TRUNCATE`, `DELETE`, dropping a view or function | Older code that uses it fails, and the data is gone |
+| Renames | `RENAME COLUMN`, `RENAME TO`, renaming an enum value | Older code still uses the old name |
+| Rewrites data | `UPDATE`, changing a column's type | The code comes back, the data does not |
+| Tightens a rule | `SET NOT NULL`, a required column with no default, unique index, foreign key or check | Older code's writes may be refused |
+| Adds | new tables, optional columns, indexes, enum values, loosening a rule | Older code keeps working |
+| Not recognised | anything else, `CREATE OR REPLACE` | Check by hand |
+
+The code lane gets one node first ("Roll back won't undo it", "Roll back keeps data changed", "Roll back:
+writes may fail", "Roll back should work", or partly / not checked) and the line under the headline carries the
+sentence, for example: "Roll back to 3f2a91c will not undo this: drops column booking_ref from Booking. Older
+code that reads or writes it will fail, and the data in it is gone." The close-up lists each finding with its
+file and line and the safer way (add first, remove in a later release). The result is part of the reach snapshot
+and digest, so it is recorded with the decision.
+
+Honesty: it never says "safe". A migration written as code (Rails, Alembic, Knex), a file GitHub sent without
+text, and a statement it does not recognise are counted as not checked, never as harmless, and are named in the
+sentence. It reads Postgres and MySQL spellings; other dialects may show as not recognised. Editing a migration
+that already exists is flagged too, because databases that ran it will not run the new text. It is evidence for
+the approver, never a block.
 
 An empty lane says it found nothing on record ("No V19 secret is handed to it here"), never that nothing
 is affected. When the diff cannot be read the code lane says why (GitHub not connected, no live commit yet,
@@ -82,11 +117,73 @@ the code areas and the secrets as `name@version`. Recording never blocks or chan
 the response, and a records outage loses only the record. The picture then shows "Reach recorded with an
 approval · time · digest".
 
+## Secret and flag changes (December 7)
+
+A V19 Secrets or V19 Flags change that needs approval waits in the same Approvals list as a deploy (it is
+a deploy approval named `change:<kind>:<key>`). Reach now reads it as what it is instead of a repository:
+
+- the change itself: "DATABASE_URL: New value (version 5 → 6)", "Back to version 3 from version 5",
+  "new-checkout: Off → on for 10%, then 50%, 100%, 15 min apart". Never the value.
+- a secret change reaches the secret and only the V19 Hosting apps that receive it in that environment;
+  a flag change reaches that flag, with its state now. Other secrets and flags are left out.
+- the code lane says "Not a code change: V19 applies it itself once approved." There is no compare and
+  no runner result.
+- the beads are the last governed changes to the same secret or flag there (applied, rolled back, halted,
+  failed), so a red dot means the last change to this secret went wrong.
+
+Any other governed change sent to `/api/v1/changes` shows its own summary and the same history.
+Kernel `secretChangeSentence` / `flagChangeSentence` in `lib/reach/reach.ts`; reader `lib/reach/reachRead.ts`.
+
+## The riskiest approval first (December 7)
+
+The approvals list reads every row's glance in one call (`/api/desktop/reach?glances=…` and
+`/api/control/reach?glances=…`, up to 20, without the GitHub compare; the cockpit reads them on the server)
+and orders each group with `sortByUrgency` (`lib/releaseops/approvalQueueKernel.ts`):
+
+1. where something already went wrong (red dot: open incident, or the last release there went wrong),
+2. what expires within two hours, marked "Expires in 40 min" on the row,
+3. where Reach says look closer (amber dot),
+4. everything else, including rows Reach couldn't read.
+
+Ties go to whoever waited longest. Rows never move between groups (emergency bypasses stay first), and a row
+past the first 20 reads its own glance and keeps its place. Ordering only decides what you read first; it
+never approves, refuses or hides anything.
+
+## At a glance, before anyone clicks (December 7)
+
+Every waiting approval row carries one line from the same data, read without the GitHub compare so a long
+list stays quick: where the change lands ("Reaches 1 app, 1 customer, 2 secrets and 1 live flag in
+Production") and how the last times there went, with a dot. The dot is red when the last release there went
+wrong or an incident from an earlier one is still open, amber when an earlier one went wrong or the diff may
+not roll back cleanly, green when the record is clean and grey when there is none; the line says the reason
+in words, so it reads without colour. "See what it touches" opens the full picture. This is the same row in
+desktop Deployments → Approvals and cockpit Governance → Approvals and Agent gateway.
+
+## Changed since you looked
+
+While the picture is open, V19 reads it again every minute. If anything moved, a notice on top of the
+picture says what, in plain words: a release went out (and how it went), an app now runs another commit, a
+secret moved version, a flag turned on or off or changed its reach, a new incident, changed customer labels,
+a test result. The picture on screen stays as it was until the person chooses "Show the new picture"; only
+then does the decision send the newer digest. Deciding without looking again is recorded as **changed**,
+never as **same**.
+
+## Decided requests and the evidence pack
+
+Your own requests in Deployments → Approvals show, for each decision, who decided, whether they had opened
+what it touched, and what it reached at that moment. The release evidence pack (`v19.release-evidence/v3`)
+carries the reach recorded on each of the commit's deploy approvals in `reach` (apps, customer labels,
+secrets as `name@version`, live flags, inferred code areas, how many of the last releases there went wrong,
+the digest and `seen`), counted in the summary, in the timeline as `reach.recorded`, and as `reach.csv`.
+An approval given after the picture changed is listed as a gap; an approval given without opening it is
+not a gap, the same rule as looks in the preview window.
+
 ## Limits
 
 - Hosting, secrets, flags and runners are V19's own products. A workspace that deploys elsewhere sees those
   lanes empty with a reason; customers, code and history still come from approvals, environments and GitHub.
 - Merge approvals on V19 Code show everything except the code lane.
+- The row's one line is read without the code compare, so it never mentions code; the full picture does.
 - History covers the last ten V19 Hosting releases of the repository in that environment. Releases made
   outside V19 Hosting are not counted.
 

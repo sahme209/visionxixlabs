@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { decryptScopedCredential, encryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
 import { refuseNewConnectionWhenEnrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -74,7 +74,8 @@ export async function saveForgejoConnection(input: {
     select: { id: true, updatedAt: true },
   });
   const connectionId = existing?.id ?? randomUUID();
-  const encryptedCredential = encryptScopedCredential(
+  const encryptedCredential = await encryptSecretValue(
+    input.organizationId,
     JSON.stringify(credential),
     connectionCredentialContext({ organizationId: input.organizationId, provider: PROVIDER, connectionId }),
   );
@@ -137,7 +138,8 @@ export async function loadForgejoCredential(organizationId: string): Promise<For
     select: { id: true, status: true, revokedAt: true, encryptedCredential: true },
   });
   if (!row || row.status !== "active" || row.revokedAt) return null;
-  return forgejoCredentialSchema.parse(JSON.parse(decryptScopedCredential(
+  return forgejoCredentialSchema.parse(JSON.parse(await decryptSecretValue(
+    organizationId,
     row.encryptedCredential,
     connectionCredentialContext({ organizationId, provider: PROVIDER, connectionId: row.id }),
   )));

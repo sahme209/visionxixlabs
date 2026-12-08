@@ -13,6 +13,7 @@ import {
 import { registerExecutionPlugin } from "../executionRegistry";
 import { getCredentialProvider } from "../credentials";
 import type { ExecutionPluginContext, PluginResult } from "../types";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 /** Returns start/end dates for a window: [today - daysBack - windowDays, today - daysBack) */
 function getDateRange(daysBack: number, windowDays: number): { start: string; end: string } {
@@ -66,6 +67,7 @@ async function run(
 
   // Cost Explorer API is global — us-east-1 is the required endpoint.
   const client = new CostExplorerClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region: "us-east-1",
     credentials: {
       accessKeyId: creds.accessKeyId,

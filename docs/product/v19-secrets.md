@@ -36,6 +36,21 @@ The integrations stay the default. Teams that keep secrets in Vault or a cloud m
 
 Audit kinds: `secret.change_requested`, `secret.change_blocked`, `secret.change_canceled`, `secret.rotated`, `secret.restored`, `secret.deleted`, `secret.policy_set`, `secret.rotation_due`, `secret.read_by_workload`.
 
+## How the screens read (December 7, round 2)
+
+Both screens open on **Needs you**: one line per secret that needs a person, most urgent first, each with its one next step right on the line (`lib/secrets/secretsAttention.ts`, pure, tested):
+
+1. Production shares its value with a non-production environment → set a production value.
+2. The latest change was refused within the last 7 days → the old value is still live, rotate again.
+3. Rotation overdue → rotate now.
+4. Rotation not finished (workloads still on an older version) → open where they redeploy or rerun (Runs, Hosting, Batches, Runners).
+5. A change waits for approval → open approvals.
+6. Rotation due within 7 days.
+
+A secret with a waiting change isn't asked to rotate again. When nothing needs anyone, the screen says so in one line.
+
+Each secret shows a **version rail**: its kept versions left to right, with every workload drawn under the version it last received, so an unfinished rotation is visible at a glance. Restore sits on the old version itself. In the cockpit, the change form opens on the line or card where it was asked for, and the result appears there too. Both screens refresh every 30 seconds and say when they were last updated.
+
 ## Where it lives
 
 - Cockpit `/control/secrets` (owners and admins): add, rotate, restore, delete, rotation reminders, which workloads use which version, recent changes. The old Services → Secrets form hands over to this page while V19 Secrets is on.
@@ -50,8 +65,14 @@ Audit kinds: `secret.change_requested`, `secret.change_blocked`, `secret.change_
 
 Migration `20261206163000_v19_secrets` (adds version columns to `ReleaseSecret` and the `SecretVersion`, `SecretChangeRequest` and `SecretUse` tables) must be applied to production before this ships. Existing secrets start at version 1. Their fingerprint (and so the reuse warning) is recorded on their first change through V19 Secrets.
 
+The 5-minute run (`tickSecrets`) has three independent parts: applying approved requests, rotation reminders (one email per workspace, at most 10 seconds to send) and dropping values past the 30-day restore window. One part failing never stops the others; the run reports failure only when all three fail. Migration `20261208010000_secrets_sweep_indexes` adds the two indexes those cross-workspace reads use (`SecretChangeRequest(status, updatedAt)`, `SecretVersion(retiredAt)`); without it the run still works, just slower.
+
 ## Not built yet
 
 - Dynamic (short-lived) database credentials, as Vault issues them.
 - Syncing values out to Vault or a cloud manager.
 - Reading values from the CLI or SDKs (deliberately: only workloads receive values).
+
+## Your own encryption key (December 8, 2026)
+
+An owner can have this workspace's secret values encrypted with a key in their own AWS KMS instead of V19's keys (Settings → Security → Your own encryption key). Values written before are moved onto it; turning the key off in AWS makes them unreadable to V19 until it is back. Details, limits and the rollout switch `V19_CUSTOMER_KEYS` are in `docs/product/data-security.md` (round 7).

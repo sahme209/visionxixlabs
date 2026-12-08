@@ -27,21 +27,24 @@ permissions:
   contents: read
 
 jobs:
-  # Type check and Vitest share two jobs (Vitest in 2 shards; shard 1 also type checks), running in
-  # parallel with the build. Same commands and coverage. Measured Dec 1-5, 2026: 94% of runner waits
-  # happened while this repository already ran 15+ of the 20 jobs a free account may run at once, and
-  # each job spent about a minute installing dependencies. Two fewer jobs per run frees two runner
-  # slots and that install time; the build job stays the longest, so a run takes no longer.
-  vitest:
-    name: ${{ matrix.shard == 1 && 'Type check + Vitest (1/2)' || 'Vitest (2/2)' }}
-    if: github.event_name != 'pull_request' || vars.V19_CI_RELEASE_LANE != 'on'
+  # One job, one runner. Measured Dec 7, 2026 (18:20-18:50 UTC, about 100 jobs waiting): GitHub was
+  # running only 4 to 9 of this repository's jobs at a time and starting about two a minute, so pull
+  # requests waited up to 110 minutes. A run used to need four runners (two Vitest shards, the build
+  # and a job that only collected their results), each installing dependencies again. Now it needs
+  # one: a quarter of the runner starts and two fewer installs per run. Same commands, same coverage,
+  # same required check name. The steps run in order and stop at the first failure (Vitest still runs
+  # after a failed type check, so one run reports both); once it starts, a run takes about 20 minutes.
+  test:
+    name: Typecheck + Vitest
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
+    timeout-minutes: 45
     steps:
+      - name: Paused while a release uses the runners
+        if: github.event_name == 'pull_request' && vars.V19_CI_RELEASE_LANE == 'on'
+        run: |
+          echo "::error::CI is paused for pull requests while a release uses the runners (V19_CI_RELEASE_LANE=on). After the release, use Re-run all jobs here or push again."
+          exit 1
+
       - name: Check out source
         uses: actions/checkout@v7
 
@@ -60,7 +63,7 @@ jobs:
         run: npm ci --prefix desktop
 
       - name: Type check
-        if: matrix.shard == 1
+        id: typecheck
         env:
           # The generated Prisma/application graph exceeds Node's default heap.
           NODE_OPTIONS: --max-old-space-size=8192
@@ -69,32 +72,9 @@ jobs:
           npm run typecheck
 
       # Runs even when the type check failed, so one run reports both results.
-      - name: Run Vitest shard
-        if: ${{ !cancelled() }}
-        run: npx vitest run --reporter=dot --shard=${{ matrix.shard }}/2
-
-  build:
-    name: Build and offline checks
-    if: github.event_name != 'pull_request' || vars.V19_CI_RELEASE_LANE != 'on'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v7
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          # Match the existing Vercel production runtime and current cloud SDK support.
-          node-version: "24"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      # Root acceptance tests import desktop code; install its locked dependency graph too.
-      - name: Install desktop acceptance dependencies
-        run: npm ci --prefix desktop
+      - name: Run Vitest
+        if: ${{ !cancelled() && steps.typecheck.conclusion != 'skipped' }}
+        run: npx vitest run --reporter=dot
 
       - name: Run offline auth recovery evidence tests
         run: python3 -m unittest discover -s scripts/tests -p 'test_auth_recovery_evidence.py' -v
@@ -135,24 +115,6 @@ jobs:
       - name: Required compiled login and download journeys
         timeout-minutes: 6
         run: node scripts/check-compiled-product-journeys.mjs
-
-  # Keeps the required status check name stable: passes only if every job passed.
-  test:
-    name: Typecheck + Vitest
-    runs-on: ubuntu-latest
-    if: always()
-    needs: [vitest, build]
-    steps:
-      - name: All checks passed
-        env:
-          RELEASE_LANE: ${{ github.event_name == 'pull_request' && vars.V19_CI_RELEASE_LANE == 'on' }}
-        run: |
-          if [ "$RELEASE_LANE" = true ]; then
-            echo "::error::CI is paused for pull requests while a release uses the runners (V19_CI_RELEASE_LANE=on). After the release, use Re-run all jobs here or push again."
-            exit 1
-          fi
-          test "${{ needs.vitest.result }}" = success
-          test "${{ needs.build.result }}" = success
 
   # Build-once provenance for V19's own releases: on main, report the digest of the exact source
   # archive for this commit to V19, so V19 can promote the same build from staging to production

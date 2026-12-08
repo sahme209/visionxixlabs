@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  serverGap,
   bootScript, launchClientToken, machineAction, MANAGED_SERVER, MANAGED_SERVER_SIZES, managedServerButton, managedServerDates, managedServerPhase,
   managedServersLive, managedServersRenewable, managedServersWaitReason, paidUntil, renewalReminderDue, validManagedServerName, type PeriodPurchase,
 } from "../managedServers";
@@ -126,5 +127,16 @@ describe("what the free part saved", () => {
     expect(serviceSavingsCents({ services: 12, freeServices: 10, listCents: 3000, chargedCents: 0, reason: "before_charging_starts" })).toBe(15000 + 3000);
     expect(serviceSavingsCents({ services: 12, freeServices: 10, listCents: 3000, chargedCents: 3000, reason: "charged" })).toBe(15000);
     expect(serviceSavingsCents({ services: 0, freeServices: 10, listCents: 0, chargedCents: 0, reason: "within_free" })).toBe(0);
+  });
+});
+
+describe("the workspace's own reason for a V19-run server", () => {
+  it("names the hosted apps that have no server yet, with the free way first", () => {
+    expect(serverGap(["web"], 0)).toBe("Your app web has no server to run on yet. Add any server you rent for free, or let V19 start one with no cloud account of your own.");
+    expect(serverGap(["web", "api"], 2)).toBe("Your apps web and api have no server to run on yet. Add them to one of your servers for free, or let V19 start one.");
+    expect(serverGap(["a", "b", "c", "d", "e"], 1)).toMatch(/^Your apps a, b, c and 2 more have no server/);
+  });
+  it("names nothing when every app has a server", () => {
+    expect(serverGap([], 0)).toBeNull();
   });
 });

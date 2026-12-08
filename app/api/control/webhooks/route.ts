@@ -7,6 +7,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { record as auditRecord } from "@/lib/audit/secureAudit";
 import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
+import { encryptField } from "@/lib/security/fieldEncryption";
 import { normalizeEventKinds } from "@/lib/webhooks/webhookEventKinds";
 import { checkWebhookDestination } from "@/lib/webhooks/selectDeliveriesForEvent";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
@@ -60,7 +61,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Governance M04: a new outbound destination waits while the workspace is enrolled.
     if (!await workspaceUnenrolled(ctx.organizationId)) return fail("governance_enrolled_destination_increase", 409);
     const secret = randomBytes(32).toString("hex");
-    const row = await prisma.webhookEndpoint.create({ data: { organizationId: ctx.organizationId, name: parsed.data.name, url: parsed.data.url, secret, subscribedEvents: events as unknown as object, createdBy: ctx.email ?? ctx.userId }, select: { id: true, name: true, url: true, createdAt: true } });
+    const row = await prisma.webhookEndpoint.create({ data: { organizationId: ctx.organizationId, name: parsed.data.name, url: parsed.data.url, secret: encryptField(secret), subscribedEvents: events as unknown as object, createdBy: ctx.email ?? ctx.userId }, select: { id: true, name: true, url: true, createdAt: true } });
     await audit(ctx, "webhook.create", row.id, { url: row.url, events });
     return NextResponse.json({ ok: true, data: { ...row, subscribedEvents: events, secret } }, { status: 201, headers: noStore });
   } catch {

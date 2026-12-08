@@ -1,4 +1,5 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
+import { manageMembership, openWorkspaceMemberCockpit } from "../lib/memberCockpit";
 import { UNLABELLED_WORKSPACE } from "../lib/workspaceLabel";
 import { LocalV19AiPanel } from "../components/LocalV19AiPanel";
 import { AgentGuardSetup } from "../components/AgentGuardSetup";
@@ -12,7 +13,6 @@ import { SignalProviderConnections } from "../components/SignalProviderConnectio
 import { AiCallLogView } from "./AiCallLogView";
 import { activeFreezeLabel, authorityFor, windowStatusText, type EnvironmentListItem } from "../components/deploy/deployShared";
 import {ProviderLogo,ProviderLogoGroup,type CatalogProvider} from "../components/CatalogIcon";
-import { browserNavigationIntentPath, parseBrowserNavigationIntent } from "../../../lib/desktop/browserNavigationIntent";
 import { Disclosure } from "../components/Disclosure";
 import { connectionStatusLabel, isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentation";
 import {type DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
@@ -23,6 +23,7 @@ import { EnvironmentConfigurationPanel } from "../components/EnvironmentConfigur
 import { RolloutStrategyHelper } from "../components/RolloutStrategyHelper";
 import { AuditIntegrityPanel } from "../components/AuditIntegrityPanel";
 import { AuditRetentionPanel } from "../components/AuditRetentionPanel";
+import { Keyholders } from "../components/Keyholders";
 import {AzureGuidedConnection} from "../components/AzureGuidedConnection";
 import {AwsGuidedConnection} from "../components/AwsGuidedConnection";
 import {GcpGuidedConnection} from "../components/GcpGuidedConnection";
@@ -79,7 +80,7 @@ import { PrivilegedAccessPanel } from "../components/PrivilegedAccessPanel";
 import { ReservoirPanel } from "../components/Reservoir";
 import { PlanStatement } from "../components/PlanStatement";
 import { EvidencePackForm } from "../components/EvidencePackDownload";
-import { BRANCH_RULES_CHANGED, RuleCover } from "../components/RuleCover";
+import { BRANCH_RULES_CHANGED, BRANCH_RULE_REQUESTED, RuleCover, takeRequestedBranchRule } from "../components/RuleCover";
 import { branchPolicyBlockers, deployTargetProblems, identityProviderProblems, planSummary } from "../lib/settingsForms";
 import { normalizeAiProviderStatus, toggleApprovedModel, setApprovedGatewayDefault, removeUnavailableGatewayApprovals, isModelApproved, isConcreteGatewayModelId, type ModelPolicy, type ProviderModels } from "../lib/aiProviderStatus";
 import { readNeedsYouAlertsEnabled, writeNeedsYouAlertsEnabled } from "../lib/needsYouAlerts";
@@ -678,29 +679,6 @@ function WorkspaceIdFact({id}: {id: string}) {
 type MembershipRead = { currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[]; customRoles?: WorkspaceCustomRole[]; customRolesAvailable?: boolean; pendingInvites?: PendingWorkspaceInvite[] | null };
 /** Built-in roles a custom role can narrow (owners and admins always keep their full role). */
 const CUSTOM_ROLE_BASES = new Set<WorkspaceMember["role"]>(["operator", "security_reviewer", "finance_viewer", "read_only"]);
-
-function manageMembership(read: MembershipRead | null | undefined) {
-  if (!read?.capabilities?.includes("members:manage")) return undefined;
-  const self = read.members.find(member => member.userId === read.currentUserId);
-  return self?.acceptedAt && self.updatedAt ? self : undefined;
-}
-
-async function openWorkspaceMemberCockpit(organizationId: string, expectedUserId: string, owns: () => boolean) {
-  if (!owns()) return false;
-  const fresh = await desktopClient.listWorkspaceMembers();
-  if (!owns() || !fresh.ok || fresh.data.currentUserId !== expectedUserId) return false;
-  const currentMember = manageMembership(fresh.data);
-  const now = Date.now();
-  const hint = currentMember && parseBrowserNavigationIntent({
-    destination: "members", expectedUserId, organizationId, membershipAcceptedAt: currentMember.acceptedAt,
-    membershipUpdatedAt: currentMember.updatedAt, issuedAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 300_000).toISOString(),
-  }, now);
-  if (!hint || !owns()) return false;
-  // The browser rechecks authentication and the exact workspace and membership.
-  await open(`${cockpitOrigin()}${browserNavigationIntentPath(hint)}`);
-  return true;
-}
 
 function useWorkspaceAccessOverview(identity: VerifiedDesktopIdentity) {
   const paired = identity.kind === "desktop_session";
@@ -1303,6 +1281,10 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
     <PageTabPanel tabsPrefix="settings-permissions" id="people" current={permissionPage} className="studio-settings-section-panel">
     <button data-help-id="settings.workspace.members-refresh" type="button" onClick={load} disabled={Boolean(savingUserId)} className="btn-secondary mb-4 disabled:opacity-50">Refresh members</button>
     {canManage && ownMember?.acceptedAt && ownMember.updatedAt && <button data-help-id="settings.workspace.members-cockpit" type="button" onClick={() => void manageInCockpit()} disabled={openingBrowser === scope || Boolean(savingUserId)} className="btn-secondary mb-4 ml-2 disabled:opacity-50">{openingBrowser === scope ? "Opening…" : "Invite people (opens browser)"}</button>}
+    {canManage && members && members.some((m) => m.activity) && <Keyholders
+      members={members.filter((m) => m.acceptedAt).map((m) => ({ id: m.userId, label: m.displayName || m.email, role: m.role, self: m.userId === currentUserId, activity: m.activity ?? "unknown", joinedAt: m.acceptedAt, lastActiveAt: m.lastActiveAt ?? null }))}
+      invites={pendingInvites ?? null}
+      actionFor={(kind) => kind === "second_admin" ? { onClick: () => void openCockpitPage("/control/members#invite-heading") } : kind === "inactive" || kind === "inactive_power" ? { onClick: () => void openCockpitPage("/control/access?tab=reviews") } : kind === "outside_domains" ? { onClick: () => void openCockpitPage("/control/members#email-domains") } : null} />}
     <Group label="Workspace members">
       {error && <div role="alert"><ActionRow title={members === null ? "Couldn't check members" : "That change didn't go through"} detail={error} action={<button data-help-id="settings.workspace.members-retry" type="button" className="btn-secondary" onClick={load} disabled={Boolean(savingUserId)}>Try again</button>} /></div>}
       {members === null && !error && <ActionRow title="Checking…" detail="Reading who is in this workspace and their roles." action={null} />}
@@ -1686,7 +1668,7 @@ function EnvironmentsSection({ identity, onOpenDeployments }: { identity: Verifi
       <Notice title="A safe path by default" detail="Code moves through branch → pull request → verified development deploy → test → production. Selecting an environment never changes another environment's target." />
       <StartDeploymentsHint onOpenDeployments={onOpenDeployments} />
       <div className="mb-4" />
-      <RuleCover revision={environments} onOpenEnvironment={(id) => { setExpandedId(id); requestAnimationFrame(() => document.getElementById(`settings-environment-${id}`)?.scrollIntoView({ block: "start" })); }} />
+      <RuleCover revision={environments} canAdd={authority.canAdminister} onOpenEnvironment={(id) => { setExpandedId(id); requestAnimationFrame(() => document.getElementById(`settings-environment-${id}`)?.scrollIntoView({ block: "start" })); }} />
       <Group label="Workspace environments">
         {environments === null && loadError === null && <ActionRow title="Loading…" detail="Checking your workspace's configured environments." action={null} />}
         {loadError !== null && <div role="alert"><ActionRow
@@ -2857,6 +2839,22 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
   useEffect(() => { load(); }, [load]);
   useEffect(() => { window.addEventListener(REPOSITORIES_CHANGED, load); return () => window.removeEventListener(REPOSITORIES_CHANGED, load); }, [load]);
 
+  // The Cover picture asked for a rule here: start the form on that repository and put the cursor in
+  // the branch pattern, the one field still to fill.
+  const form = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const take = () => {
+      if (!fixedEnvironmentId) return;
+      const wanted = takeRequestedBranchRule(fixedEnvironmentId);
+      if (!wanted) return;
+      setRepositoryId(wanted);
+      requestAnimationFrame(() => { const input = form.current?.querySelector<HTMLInputElement>("input"); input?.scrollIntoView({ block: "center" }); input?.focus(); });
+    };
+    take();
+    window.addEventListener(BRANCH_RULE_REQUESTED, take);
+    return () => window.removeEventListener(BRANCH_RULE_REQUESTED, take);
+  }, [fixedEnvironmentId]);
+
   const shownPolicies = (policies ?? []).filter(policy => !fixedEnvironmentId || policy.environmentId === fixedEnvironmentId);
   const selectedEnvironment = environments.find((environment) => environment.id === environmentId);
   const isProductionPolicy = selectedEnvironment?.tier === "prod";
@@ -2932,7 +2930,7 @@ function BranchPoliciesPanel({ fixedEnvironmentId }: { fixedEnvironmentId?: stri
               {environments.map((environment) => <option key={environment.id} value={environment.id}>{environment.name} · {environment.tier}</option>)}
             </select>
           </label>}
-          <LabeledInput label="Branch pattern" placeholder="release/*" value={branchPattern} onChange={setBranchPattern} />
+          <div ref={form}><LabeledInput label="Branch pattern" placeholder="release/*" value={branchPattern} onChange={setBranchPattern} /></div>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {[
@@ -3034,6 +3032,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
   const [linearValidationNote, setLinearValidationNote] = useState<string | null>(null);
   const [connectingProvider, setConnectingProvider] = useState<"github" | "slack" | "teams" | "linear" | null>(null);
   const [connectionNote, setConnectionNote] = useState<string | null>(null);
+  const [connectionNoteFor, setConnectionNoteFor] = useState<"github" | "slack" | "teams" | "linear" | null>(null);
 
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const integrationMounted = useRef(true);
@@ -3101,7 +3100,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     ? cloudConnections.map((connection) => `${connection.provider.toUpperCase()} ${sentenceCase(connection.status).toLowerCase()}`).join(" · ")
     : unreachable ? unknownDetail : "Loading the service-verified state for AWS, Azure, and Google Cloud.";
   const githubState = github
-    ? github.status === "installation_recorded" ? "Needs attention · press Finish connection" : formatConnectorState(github.status)
+    ? github.status === "installation_recorded" ? "One step left" : formatConnectorState(github.status)
     : unknownState;
   const githubDetail = github
     ? github.status === "validated_read_only"
@@ -3147,7 +3146,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
   async function connectProvider(provider: "github" | "slack" | "teams" | "linear") {
     const owned = connectionActionOwnership(); if (!owned() || verifiedIntegrationContext.current !== desktopClient.config) return;
     setConnectingProvider(provider);
-    setConnectionNote(null);
+    setConnectionNote(null); setConnectionNoteFor(provider);
     try {
       const result = await desktopClient.startIntegrationConnection(provider);
       if (!owned()) return;
@@ -3184,6 +3183,10 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     return <button data-help-id="settings.workspace.connection-consent-open" type="button" disabled={connectingProvider !== null} onClick={() => void connectProvider(provider)} className="btn-primary disabled:opacity-50">{connectingProvider === provider ? "Opening…" : "Connect ↗"}</button>;
   };
 
+  // Feedback lands on the row the person just pressed, not under the list.
+  const rowNote = (provider: "github" | "slack" | "teams" | "linear", validation: string | null) =>
+    [connectionNoteFor === provider ? connectionNote : null, validation].filter(Boolean).join(" ") || null;
+
   return <div>
     <SectionHeading title="Integration Center" detail="Connect the systems that already run your releases. Each connection shows as connected only after V19 checks it on the server." />
     {refreshNote && <div role="alert" className="read-notice mb-4"><span aria-hidden="true" className="read-notice-dot" /><p>{refreshNote}</p><button data-help-id="settings.workspace.connections-retry" type="button" disabled={refreshing} onClick={() => void loadCloudConnections()} className="read-notice-retry">{refreshing ? "Checking…" : "Try again"}</button></div>}
@@ -3191,17 +3194,12 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
     <PageTabPanel tabsPrefix="settings-integrations" id="connections" current={integrationPage} className="studio-settings-section-panel">
     <p className="mb-4 text-xs leading-5 text-zinc-500">Connect in your browser, then come back: status refreshes when this window is focused again.</p>
     <div className="space-y-3">
-      <IntegrationRow name="GitHub" group="Source control" detail={githubDetail} state={githubState} tone={github?.status === "validation_overdue" || unreachable ? "attention" : undefined} action={providerAction("github", github?.status ?? "not_connected", github?.status === "installation_recorded" || github?.status === "validation_overdue", validatingGitHub, validateGitHub)} />
-      <IntegrationRow name="Slack" group="Collaboration" detail="Release notifications with channels:read and chat:write. Consent is not active access until V19 validates the token server-side." state={integrationStatus ? formatConnectorState(providerStatus("slack")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("slack", providerStatus("slack"), slackCanValidate, validatingSlack, validateSlack)} />
-      <IntegrationRow name="Microsoft Teams" group="Collaboration" detail="Verifies Microsoft workspace identity with PKCE. Message permissions remain separately gated." state={integrationStatus ? formatConnectorState(providerStatus("teams")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("teams", providerStatus("teams"), teamsCanValidate, validatingTeams, validateTeams)} />
+      <IntegrationRow name="GitHub" group="Source control" detail={githubDetail} state={githubState} tone={github?.status === "validation_overdue" || unreachable ? "attention" : undefined} action={providerAction("github", github?.status ?? "not_connected", github?.status === "installation_recorded" || github?.status === "validation_overdue", validatingGitHub, validateGitHub)} note={rowNote("github", githubValidationNote)} />
+      <IntegrationRow name="Slack" group="Collaboration" detail="Release notifications with channels:read and chat:write. Consent is not active access until V19 validates the token server-side." state={integrationStatus ? formatConnectorState(providerStatus("slack")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("slack", providerStatus("slack"), slackCanValidate, validatingSlack, validateSlack)} note={rowNote("slack", slackValidationNote)} />
+      <IntegrationRow name="Microsoft Teams" group="Collaboration" detail="Verifies Microsoft workspace identity with PKCE. Message permissions remain separately gated." state={integrationStatus ? formatConnectorState(providerStatus("teams")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("teams", providerStatus("teams"), teamsCanValidate, validatingTeams, validateTeams)} note={rowNote("teams", teamsValidationNote)} />
       <OutlookIntegrationCard />
-      <IntegrationRow name="Linear" group="Work management" detail="Governed issue delegation with read and issues:create scopes, short-lived tokens, and automatic refresh rotation." state={integrationStatus ? formatConnectorState(providerStatus("linear")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("linear", providerStatus("linear"), linearCanValidate, validatingLinear, validateLinear)} />
+      <IntegrationRow name="Linear" group="Work management" detail="Governed issue delegation with read and issues:create scopes, short-lived tokens, and automatic refresh rotation." state={integrationStatus ? formatConnectorState(providerStatus("linear")) : unknownState} tone={unreachable ? "attention" : undefined} action={providerAction("linear", providerStatus("linear"), linearCanValidate, validatingLinear, validateLinear)} note={rowNote("linear", linearValidationNote)} />
     </div>
-    {connectionNote && <p role="status" className="mt-3 text-xs text-zinc-400">{connectionNote}</p>}
-    {githubValidationNote && <p className="mt-3 text-xs text-zinc-400">{githubValidationNote}</p>}
-    {slackValidationNote && <p className="mt-3 text-xs text-zinc-400">{slackValidationNote}</p>}
-    {teamsValidationNote && <p className="mt-3 text-xs text-zinc-400">{teamsValidationNote}</p>}
-    {linearValidationNote && <p className="mt-3 text-xs text-zinc-400">{linearValidationNote}</p>}
     </PageTabPanel>
     <PageTabPanel tabsPrefix="settings-integrations" id="signals" current={integrationPage} className="studio-settings-section-panel">
       <SignalProviderConnections />
@@ -3285,13 +3283,13 @@ function LockedRow({ title, detail }: { title: string; detail: string }) { retur
 function Notice({ title, detail }: { title: string; detail: string }) { return <div className="mb-6 rounded-lg border border-white/15 bg-white/4 p-4"><p className="text-sm font-medium text-zinc-100">{title}</p><p className="mt-2 text-xs leading-5 text-zinc-400">{detail}</p></div>; }
 function SummaryCard({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="rounded-lg border border-white/5 bg-white/1.5 p-4"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-2xl font-semibold first-letter:uppercase">{value}</p><p className="mt-2 text-sm text-zinc-500">{detail}</p></div>; }
 const formatConnectorState = connectionStatusLabel;
-function IntegrationRow({ name, group, detail, state, action, tone }: { name: string; group: string; detail: string; state: string; action?: ReactNode; tone?: "attention" }) {
+function IntegrationRow({ name, group, detail, state, action, tone, note }: { name: string; group: string; detail: string; state: string; action?: ReactNode; tone?: "attention"; note?: string | null }) {
   const connected = isVerifiedIntegrationStatus(state);
   const stateClass = tone === "attention"
     ? "border-white/10 bg-white/4 text-zinc-200"
     : connected ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-200" : "border-white/20 bg-white/10 text-zinc-200";
   const provider = ({GitHub:"github",Slack:"slack","Microsoft Teams":"teams",Linear:"linear"} as Record<string,CatalogProvider>)[name];
   const cloudGroup=name==="AWS, Azure & Google Cloud";
-  return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/5 bg-white/1.5 px-4 py-3"><span className={`flex h-8 shrink-0 items-center justify-center rounded-lg border border-white/5 bg-black/20 text-zinc-300 ${cloudGroup?"px-2":"w-8"}`}>{cloudGroup?<ProviderLogoGroup providers={["aws","azure","gcp"]}/>:provider?<ProviderLogo provider={provider}/>:<Link2 className="h-4 w-4" />}</span><div className="min-w-[140px] flex-1"><p className="text-[11px] uppercase tracking-[0.14em] text-zinc-400">{group}</p><p className="mt-0.5 text-sm text-zinc-200">{name}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div><div className="flex flex-wrap items-center gap-2"><span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[12px] ${stateClass}`}>{tone === "attention" && <span aria-hidden="true" className="read-notice-dot" />}{state}</span>{action}</div></div>;
+  return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/5 bg-white/1.5 px-4 py-3"><span className={`flex h-8 shrink-0 items-center justify-center rounded-lg border border-white/5 bg-black/20 text-zinc-300 ${cloudGroup?"px-2":"w-8"}`}>{cloudGroup?<ProviderLogoGroup providers={["aws","azure","gcp"]}/>:provider?<ProviderLogo provider={provider}/>:<Link2 className="h-4 w-4" />}</span><div className="min-w-[140px] flex-1"><p className="text-[11px] uppercase tracking-[0.14em] text-zinc-400">{group}</p><p className="mt-0.5 text-sm text-zinc-200">{name}</p><p className="mt-1 text-xs leading-5 text-zinc-500">{detail}</p></div><div className="flex flex-wrap items-center gap-2"><span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[12px] ${stateClass}`}>{tone === "attention" && <span aria-hidden="true" className="read-notice-dot" />}{state}</span>{action}</div>{note && <p role="status" className="integration-row-note">{note}</p>}</div>;
 }
 function WebButton({ href, label, standalone = false }: { href: string; label: string; standalone?: boolean }) { return <button data-help-id="settings.workspace.browser-handoff" type="button" onClick={() => void openCockpitPage(href)} className={`${standalone ? "mt-1" : ""} inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/6`}>{label}<ChevronRight className="h-3.5 w-3.5" /></button>; }

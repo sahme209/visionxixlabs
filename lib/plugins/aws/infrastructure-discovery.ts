@@ -10,6 +10,7 @@ import { RDSClient, DescribeDBInstancesCommand } from "@aws-sdk/client-rds";
 import { registerExecutionPlugin } from "../executionRegistry";
 import { getCredentialProvider } from "../credentials";
 import type { ExecutionPluginContext, PluginResult } from "../types";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 export type InfraDiscoveryResult = {
   ec2Count: number;
@@ -47,6 +48,7 @@ async function run(input: Record<string, unknown>, ctx: ExecutionPluginContext):
   const region = creds.region ?? "us-east-1";
 
   const sharedConfig = {
+    ...AWS_REQUEST_TIMEOUTS,
     region,
     credentials: {
       accessKeyId: creds.accessKeyId,

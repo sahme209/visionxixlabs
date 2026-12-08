@@ -62,7 +62,7 @@ export default function Home() {
             <div className="mt-10 grid gap-4 md:grid-cols-3">
               {reasons.map((r) => <EvidenceCard key={r.title} icon={<r.icon className="h-5 w-5" />} title={r.title} detail={r.copy} />)}
             </div>
-            <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet.</p>
+            <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/check" className="underline underline-offset-4 hover:text-zinc-200">See it for your own cloud in five minutes</Link>: a free 90-day check that runs in your browser, no account. <Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet. <Link href="/proof" className="underline underline-offset-4 hover:text-zinc-200">Our own release record</Link>: V19 ships V19.</p>
           </div>
         </section>
 
@@ -114,9 +114,9 @@ export default function Home() {
         <section className="mx-auto max-w-[1128px] px-6 py-24 text-center">
           <div className="craft-closing rounded-xl bg-[#171615] px-6 py-16">
             <h2 className="text-4xl leading-tight">Start with your next release.</h2>
-            <p className="mx-auto mt-5 max-w-xl text-base leading-6 text-zinc-400">Free to start. Download the desktop app, connect GitHub and run your first governed deployment.</p>
+            <p className="mx-auto mt-5 max-w-xl text-base leading-6 text-zinc-400">Free to start, no card. Install the app, connect GitHub and run your first governed deployment in about ten minutes.</p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-6">
-              <Link href="/download" className="orbit-primary">Download V19 <ArrowRightIcon className="ml-2 h-4 w-4" /></Link>
+              <Link href="/start" className="orbit-primary">Start free <ArrowRightIcon className="ml-2 h-4 w-4" /></Link>
               <Link href="/plans" className="orbit-secondary">See plans <ArrowRightIcon className="h-4 w-4" /></Link>
             </div>
           </div>

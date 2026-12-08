@@ -3,6 +3,10 @@ import {NextRequest} from 'next/server';
 const m=vi.hoisted(()=>({auth:vi.fn(),find:vi.fn(),upsert:vi.fn(),update:vi.fn(),cas:vi.fn(),create:vi.fn(),automations:vi.fn(),validate:vi.fn(),audit:vi.fn(),decrypt:vi.fn(),url:vi.fn()}));
 vi.mock('@/lib/desktop/resolveRequestDesktopSession',()=>({resolveRequestDesktopSession:m.auth}));
 vi.mock('@/lib/security/credentialVault',()=>({encryptScopedCredential:()=> 'new-cipher',decryptScopedCredential:m.decrypt}));
+vi.mock("@/lib/security/customerKeyServer", async () => {
+  const vault = await import("@/lib/security/credentialVault");
+  return { encryptSecretValue: async (_o: string, v: string, c: string) => vault.encryptScopedCredential(v, c), decryptSecretValue: async (_o: string, v: string, c: string) => vault.decryptScopedCredential(v, c) };
+});
 vi.mock('@/lib/releaseops/auditEventResponder',()=>({appendAuditEvent:m.audit}));
 vi.mock('@/lib/integrations/airflow/airflowClient',()=>({validateAirflowBaseUrl:m.url,AirflowClient:class {validate=m.validate}}));
 vi.mock('@/lib/db',()=>{const model={findUnique:m.find,upsert:m.upsert,update:m.update,updateMany:m.cas,create:m.create};return{prisma:{tenantIntegrationConnection:model,durableAgentWorkflow:{findMany:async()=>[]},airflowAutomation:{updateMany:m.automations},$transaction:async(fn:any)=>typeof fn==='function'?fn({tenantIntegrationConnection:model,airflowAutomation:{updateMany:m.automations}}):Promise.all(fn)}}});

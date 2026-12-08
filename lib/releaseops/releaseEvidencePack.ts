@@ -61,6 +61,18 @@ export interface PackPreviewVisit {
   answeredStatus: number | null;
   pictures: PackPreviewPicture[];
 }
+/**
+ * What a change touched when someone decided its deploy approval (V19 Reach), recorded with the decision:
+ * apps, customer labels, secrets by name and version (never a value), live flags, code areas inferred from
+ * file names, and how the last releases there went. `seen` says whether the person deciding had opened that
+ * picture ("same"), opened one that changed before they decided ("changed"), or not opened it.
+ */
+export interface PackReachRecord {
+  id: string; approvalId: string; by: string; decision: "approve" | "reject"; recordedAt: string; digest: string;
+  seen: "same" | "changed" | "not_opened"; environment: string | null;
+  apps: string[]; customers: string[]; secrets: string[]; flags: string[]; codeAreas: string[];
+  lastTimes: number; lastTimesWentWrong: number;
+}
 export interface PackAuditEvent { kind: string; subjectId: string; outcome: string; summary: string; actorUserId: string | null; createdAt: string }
 export interface ReleaseEvidencePackInput {
   organizationId: string; repositoryFullName: string; commitSha: string; generatedAt: string;
@@ -69,12 +81,13 @@ export interface ReleaseEvidencePackInput {
   changeTickets?: PackChangeTicketRecord[];
   auditIntegrity?: PackAuditIntegrity;
   previewVisits?: PackPreviewVisit[];
+  reach?: PackReachRecord[];
 }
 export interface ReleaseEvidencePack {
   format: typeof EVIDENCE_PACK_FORMAT;
   subject: { organizationId: string; repositoryFullName: string; commitSha: string };
   generatedAt: string;
-  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number; artifactDigests: number; supplyChainChecks: number; previewVisits: number; previewPictures: number };
+  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number; artifactDigests: number; supplyChainChecks: number; previewVisits: number; previewPictures: number; reachRecords: number };
   gaps: string[];
   deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[]; approvals: PackApproval[]; changeTickets: PackChangeTicketRecord[];
   /** Image digests recorded for this commit by deployments and by build-once artifact checks. */
@@ -83,6 +96,8 @@ export interface ReleaseEvidencePack {
   supplyChain: PackCheckResult[];
   /** Looks taken at this commit running, in the desktop preview window. Empty when nobody looked there. */
   previewVisits: PackPreviewVisit[];
+  /** What each change touched when its approval was decided (V19 Reach). Empty when none was recorded. */
+  reach: PackReachRecord[];
   /** Everything above in one chronological list. */
   timeline: PackTimelineEntry[];
   auditIntegrity: PackAuditIntegrity | null;
@@ -125,7 +140,8 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   const previewVisits = [...(input.previewVisits ?? [])]
     .map((v) => ({ ...v, pictures: [...v.pictures].sort(by((p) => p.file)) }))
     .sort(by((v) => `${v.startedAt}\u0000${v.id}`));
-  const timeline = buildTimeline(deployments, checkResults, auditEvents, approvals, changeTickets, previewVisits);
+  const reach = [...(input.reach ?? [])].sort(by((r) => `${r.recordedAt}\u0000${r.id}`));
+  const timeline = buildTimeline(deployments, checkResults, auditEvents, approvals, changeTickets, previewVisits, reach);
   const auditIntegrity = input.auditIntegrity ?? null;
   const successful = deployments.filter((d) => d.status === "completed" && d.conclusion === "success");
   const gaps: string[] = [];
@@ -143,6 +159,8 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   else if (auditIntegrity && auditIntegrity.eventsNotYetSealed > 0) gaps.push(`${auditIntegrity.eventsNotYetSealed} of these audit events are newer than the latest audit seal; they will be covered by the next seal.`);
   const otherBuild = [...new Set(previewVisits.filter((v) => v.buildMatch === "different" || v.buildChanged).map((v) => v.host))].sort();
   if (otherBuild.length) gaps.push(`A look at the running release was recorded while ${otherBuild.join(", ")} was serving a different commit, or the commit changed during the look. What was seen there was not this commit.`);
+  const changedUnder = reach.filter((r) => r.decision === "approve" && r.seen === "changed");
+  if (changedUnder.length) gaps.push(`${changedUnder.length === 1 ? "One approval was" : `${changedUnder.length} approvals were`} given after what the change touched had changed since the approver looked (${changedUnder.map((r) => r.by).join(", ")}). The pack keeps what it touched at the moment of the decision.`);
   const pack: ReleaseEvidencePack = {
     format: EVIDENCE_PACK_FORMAT,
     subject: { organizationId: input.organizationId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha.toLowerCase() },
@@ -159,8 +177,9 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
       supplyChainChecks: supplyChain.length,
       previewVisits: previewVisits.length,
       previewPictures: previewVisits.reduce((n, v) => n + v.pictures.length, 0),
+      reachRecords: reach.length,
     },
-    gaps, deployments, checkResults, auditEvents, approvals, changeTickets, artifacts, supplyChain, previewVisits, timeline, auditIntegrity,
+    gaps, deployments, checkResults, auditEvents, approvals, changeTickets, artifacts, supplyChain, previewVisits, reach, timeline, auditIntegrity,
   };
   // The digest covers the evidence, not the generation time, so re-exporting the same records matches.
   // Hashed after a JSON round trip, so the digest is exactly what an auditor recomputes from the file.
@@ -183,8 +202,17 @@ export function previewVisitSummary(v: PackPreviewVisit): string {
   return `${who} ${v.host} in the preview window for ${v.seconds}s, ${pages} page${pages === 1 ? "" : "s"}, ${build}${v.answeredStatus !== null ? `, answered ${v.answeredStatus}` : ""}${v.pictures.length ? `, ${v.pictures.length} picture${v.pictures.length === 1 ? "" : "s"} kept` : ""}`;
 }
 
-function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = []): PackTimelineEntry[] {
+/** One line for a Reach record, the same wherever the pack lists it. */
+export function reachRecordSummary(r: PackReachRecord): string {
+  const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+  const parts = [r.apps.length ? plural(r.apps.length, "app") : null, r.customers.length ? plural(r.customers.length, "customer label") : null, r.secrets.length ? plural(r.secrets.length, "secret") : null, r.flags.length ? plural(r.flags.length, "live flag") : null].filter(Boolean);
+  const seen = r.seen === "same" ? "the picture they saw" : r.seen === "changed" ? "it had changed since they looked" : "they had not opened it";
+  return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"} (${seen})`;
+}
+
+function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = []): PackTimelineEntry[] {
   const t: PackTimelineEntry[] = [];
+  for (const r of reach) t.push({ at: r.recordedAt, kind: "reach.recorded", summary: reachRecordSummary(r), ref: r.approvalId });
   for (const v of previews) t.push({ at: v.startedAt, kind: "preview.visited", summary: previewVisitSummary(v), ref: v.id });
   for (const a of approvals) {
     t.push({ at: a.createdAt, kind: "approval.requested", summary: `Deploy approval requested for ${a.environment} by ${a.requestedByEmail ?? a.requestedBy} (${a.requiredApprovals} needed)`, ref: a.id });

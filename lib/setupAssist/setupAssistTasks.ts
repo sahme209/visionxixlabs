@@ -210,7 +210,7 @@ export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
     id: "hosting_alerts",
     title: "Hosting alerts",
     surface: "cockpit",
-    purpose: "Choose when V19 alerts about a hosting app (environment down, error rate above a percentage over 5 minutes, p95 latency above some milliseconds, crashes, failed deploys), for which environments, and whether by email. Slack and webhook addresses are secrets: never fill them; say where the person creates a Slack incoming webhook (Slack app settings → Incoming Webhooks) and that they paste it into the form.",
+    purpose: "Choose when V19 alerts about a hosting app (environment down, error rate above a percentage over 5 minutes, p95 latency above some milliseconds, crashes, failed deploys, a new kind of error in what the app prints), for which environments, and whether by email. Slack and webhook addresses are secrets: never fill them; say where the person creates a Slack incoming webhook (Slack app settings → Incoming Webhooks) and that they paste it into the form.",
     example: "Tell us if production is down or slower than 800 ms, not for dev",
     fields: [
       { name: "down", label: "Environment goes down", kind: "boolean" },
@@ -218,6 +218,7 @@ export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
       { name: "p95Ms", label: "p95 slower than (ms)", kind: "number", min: 10, max: 600000 },
       { name: "crashes", label: "A copy crashes", kind: "boolean" },
       { name: "deployFailed", label: "A deploy fails", kind: "boolean" },
+      { name: "newErrors", label: "A new kind of error appears", kind: "boolean" },
       { name: "environments", label: "Environments", kind: "select", options: ["all", "not_dev", "production"] },
       { name: "email", label: "Email", kind: "boolean" },
       { name: "slackUrl", label: "Slack webhook", kind: "secret" },

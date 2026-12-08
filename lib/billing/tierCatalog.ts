@@ -43,8 +43,9 @@ export interface TierSpec {
 export const TIER_CATALOG: TierSpec[] = [
   {
     tier: "trial",
-    label: "14-day trial",
-    description: "Full feature access for evaluation. Caps prevent runaway spend. Converts to 'starter' if no plan is selected before expiry.",
+    // The 14-day trial is retired: a workspace with no plan is on Free, with no end date and no card.
+    label: "Free",
+    description: "Free, with no end date and no card. You pay only from a prepaid balance, for AI as you use it and for paid services you choose.",
     caps: {
       autonomyCyclesPerDay: 48,
       stagedRunbooks: 25,

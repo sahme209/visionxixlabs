@@ -8,7 +8,7 @@ import "server-only";
 import { gateway } from "ai";
 import { prisma } from "@/lib/db";
 import { applyMargin } from "./aiBillingMargin";
-import { byokFeeCents } from "@/lib/ai/workspaceByokPolicy";
+import { byokAllowanceMonthStart, byokFeeAfterAllowance, byokFeeCents } from "@/lib/ai/workspaceByokPolicy";
 
 export interface PendingGatewayUsage {
   id: string;
@@ -102,29 +102,56 @@ function isNotYetAvailable(error: unknown): boolean {
   return candidate.status === 404 || candidate.statusCode === 404;
 }
 
+/** Each provider lookup may take this long before the event is left pending for the next run. */
+export const GATEWAY_LOOKUP_TIMEOUT_MS = 10_000;
+/** Stop starting lookups after this long, inside the route's 60 s limit. The rest stay pending. */
+export const GATEWAY_RECONCILE_BUDGET_MS = 40_000;
+
+const lookupTimedOut = Symbol("gateway_lookup_timed_out");
+
+async function withinLookupTime<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(lookupTimedOut), GATEWAY_LOOKUP_TIMEOUT_MS); })]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function reconcilePendingGatewayUsage(
   repository: GatewayUsageRepository = prisma as unknown as GatewayUsageRepository,
   lookup: GenerationLookup = (id) => gateway.getGenerationInfo({ id }),
   limit = 100,
+  clock: () => number = Date.now,
 ): Promise<GatewayUsageReconciliationResult> {
   assertOnlineAIDispatch();
   denyIsolatedUnsupportedOperation();
-  const pending = await repository.usageEvent.findMany({
-    where: {
-      provider: "vercel_gateway",
-      billingStatus: "pending",
-      externalUsageId: { not: null },
-    },
-    select: { id: true, externalUsageId: true, metadata: true },
-    orderBy: { createdAt: "asc" },
-    take: Math.max(1, Math.min(500, Math.floor(limit))),
-  });
+  const take = Math.max(1, Math.min(500, Math.floor(limit)));
+  const where = {
+    provider: "vercel_gateway",
+    billingStatus: "pending",
+    externalUsageId: { not: null },
+  };
+  const select = { id: true, externalUsageId: true, metadata: true };
+  // Half the oldest and half the newest. Oldest-first alone let events that never settle (a receipt the
+  // gateway no longer has, a mismatch) fill every run, so newer usage stayed pending indefinitely.
+  const [oldest, newest] = await Promise.all([
+    repository.usageEvent.findMany({ where, select, orderBy: { createdAt: "asc" }, take: Math.ceil(take / 2) }),
+    take > 1 ? repository.usageEvent.findMany({ where, select, orderBy: { createdAt: "desc" }, take: Math.floor(take / 2) }) : Promise.resolve([] as PendingGatewayUsage[]),
+  ]);
+  const seen = new Set<string>();
+  const pending = [...oldest, ...newest].filter((event) => !seen.has(event.id) && (seen.add(event.id), true));
 
   let settled = 0;
   let deferred = 0;
   let failed = 0;
+  const startedAt = clock();
 
   for (const event of pending) {
+    if (clock() - startedAt > GATEWAY_RECONCILE_BUDGET_MS) {
+      deferred++;
+      continue;
+    }
     if (!event.externalUsageId) {
       failed++;
       continue;
@@ -132,7 +159,7 @@ export async function reconcilePendingGatewayUsage(
     try {
       denyIsolatedUnsupportedOperation();
       assertOnlineAIDispatch();
-      const generation = await lookup(event.externalUsageId);
+      const generation = await withinLookupTime(lookup(event.externalUsageId));
       denyIsolatedUnsupportedOperation();
       // Cost evidence must identify the exact request captured on this event.
       // A mismatched receipt leaves both usage and its reservation pending.
@@ -142,7 +169,7 @@ export async function reconcilePendingGatewayUsage(
       settled++;
     } catch (error) {
       if (error === usageAlreadySettled) continue;
-      if (isNotYetAvailable(error)) deferred++;
+      if (error === lookupTimedOut || isNotYetAvailable(error)) deferred++;
       else failed++;
     }
   }
@@ -179,10 +206,16 @@ export async function settleGatewayGenerationInTransaction(transaction: GatewayU
   const reservation = transaction.aIUsageReservation
     ? await transaction.aIUsageReservation.findUnique({ where: { usageEventId: event.id }, select: { id: true, organizationId: true, reservedCents: true } })
     : null;
+  // Own-key calls: the first part of each month's list price has no fee. Needs a
+  // real transaction to read this month's use under a per-workspace lock; without
+  // one (synthetic fixtures) the full fee applies, which is never less than the
+  // allowance would charge.
+  const allowance = tx && reservation && generation.isByok === true ? await byokAllowanceInTransaction(tx, reservation.organizationId, providerCostCents, generation) : null;
   // A customer debit is never allowed to exceed the budget explicitly
   // reserved before this generation. Any provider overrun is platform
   // cost to investigate, not an unapproved customer charge.
-  const billedCents = reservation ? Math.min(computedBilledCents, reservation.reservedCents) : computedBilledCents;
+  const chargeable = allowance ? allowance.billedCents : computedBilledCents;
+  const billedCents = reservation ? Math.min(chargeable, reservation.reservedCents) : chargeable;
   if (reservation && transaction.aIUsageReservation) {
     const reservationUpdate = await transaction.aIUsageReservation.updateMany({
       where: {
@@ -205,8 +238,32 @@ export async function settleGatewayGenerationInTransaction(transaction: GatewayU
       costCents: providerCostCents,
       billedCents,
       billingStatus: "settled",
+      ...(allowance && allowance.freeListCents > 0 ? { metadata: { ...metadataObject(event.metadata), byokFreeListCents: allowance.freeListCents } } : {}),
     },
   });
   if (usageUpdate.count !== 1) throw usageAlreadySettled;
   if(coding)await settleCodingLedger(tx!,workspace!.id,event.id,generation.id,providerCostCents);
+}
+
+function metadataObject(metadata: unknown): Record<string, unknown> {
+  return metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata as Record<string, unknown> : {};
+}
+
+/**
+ * The own-key charge for one call after this month's free allowance. Takes a
+ * per-workspace lock for the rest of the transaction so two settlements can't
+ * both spend the same allowance.
+ */
+async function byokAllowanceInTransaction(tx: Prisma.TransactionClient, organizationId: string, providerCostCents: number, generation: GatewayGenerationUsage, now: Date = new Date()): Promise<{ billedCents: number; freeListCents: number }> {
+  const upstream = generation.upstreamInferenceCost;
+  if (typeof upstream !== "number") throw new Error("invalid_gateway_cost");
+  await tx.$queryRawUnsafe('SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext($1))', `byok_allowance_${organizationId}`);
+  const rows = await tx.$queryRawUnsafe<Array<{ used: bigint | number | null }>>(
+    'SELECT COALESCE(SUM(("metadata"->>\'byokFreeListCents\')::bigint),0) AS used FROM "UsageEvent" WHERE "organizationId"=$1 AND "createdAt">=$2 AND "billingStatus"=\'settled\' AND ("metadata"->>\'byokFreeListCents\') IS NOT NULL',
+    organizationId, byokAllowanceMonthStart(now),
+  );
+  const used = Number(rows[0]?.used ?? 0);
+  if (!Number.isSafeInteger(used) || used < 0) throw new Error("byok_allowance_invalid");
+  const { feeCents, freeListCents } = byokFeeAfterAllowance(centsFromUsd(upstream), used);
+  return { billedCents: providerCostCents + feeCents, freeListCents };
 }

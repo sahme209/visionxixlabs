@@ -44,7 +44,7 @@ function required(rule: CvRule): Record<CvControl, boolean> {
 export type CvState = "ruled" | "refused" | "open";
 
 export interface CvCell {
-  id: string; x: number; y: number; state: CvState;
+  id: string; repositoryId: string; environmentId: string; x: number; y: number; state: CvState;
   /** One flag per control in CV_CONTROLS order; all false without a rule. */
   on: boolean[]; count: number;
   /** "main", or "main +1" when more rules apply; "" without a rule. */
@@ -79,7 +79,16 @@ export function buildRuleCover(input: CvInput): CvScene {
   const { data } = input;
   const width = Math.max(560, Math.round(input.width));
   const envs = data.environments.slice(0, CV_MAX_COLUMNS);
-  const repos = data.repositories.slice(0, CV_MAX_ROWS);
+  // Urgent first: a repository whose production refuses deploys, then the ones with the most unchecked
+  // environments. Repositories that are fully covered keep the order they were given in.
+  const enabledPair = new Set(data.rules.filter((r) => r.enabled).map((r) => cvCellId(r.repositoryId, r.environmentId)));
+  const gaps = (repoId: string) => {
+    let refusedHere = 0, openHere = 0;
+    for (const e of data.environments) if (!enabledPair.has(cvCellId(repoId, e.id))) { if (isProd(String(e.tier))) refusedHere += 1; else openHere += 1; }
+    return { refusedHere, openHere };
+  };
+  const ranked = data.repositories.map((r, i) => ({ r, i, ...gaps(r.id) })).sort((a, b) => b.refusedHere - a.refusedHere || b.openHere - a.openHere || a.i - b.i).map((x) => x.r);
+  const repos = ranked.slice(0, CV_MAX_ROWS);
   const colW = Math.min(180, (width - LABEL_W) / Math.max(1, envs.length));
   const columns: CvColumn[] = envs.map((e, i) => ({ id: e.id, name: e.name, tier: cvTierLabel(String(e.tier)), production: isProd(String(e.tier)), x: LABEL_W + colW * i + colW / 2 }));
   const rows: CvRow[] = repos.map((r, i) => ({ id: r.id, name: r.name, y: TOP + ROW_H * i + ROW_H / 2 }));
@@ -106,7 +115,7 @@ export function buildRuleCover(input: CvInput): CvScene {
       const label = state === "ruled"
         ? `${repo.name} to ${env.name}: ${first!.branchPattern} must show ${count} of ${CV_CONTROLS.length} controls${active.length > 1 ? `, and ${active.length - 1} more ${active.length === 2 ? "rule" : "rules"}` : ""}`
         : state === "refused" ? `${repo.name} to ${env.name}: no rule, so every deploy is refused` : `${repo.name} to ${env.name}: no rule, so deploys are not checked`;
-      cells.push({ id, x: column.x, y: row.y, state, on, count, caption, label });
+      cells.push({ id, repositoryId: repo.id, environmentId: env.id, x: column.x, y: row.y, state, on, count, caption, label });
       details[id] = detailOf(repo.name, env.name, state, all, envName);
     }
   }

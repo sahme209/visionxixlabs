@@ -52,6 +52,7 @@ import {
   type WebAclSummary,
 } from "./awsServiceInventoryModel";
 import type { OrganizationId, UserId } from "@/lib/domain/ids";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_ITEMS = 100;
@@ -135,7 +136,7 @@ async function runLambda(
 ): Promise<AwsServiceInventoryReport["lambda"]> {
   try {
     const { LambdaClient, ListFunctionsCommand } = await import("@aws-sdk/client-lambda");
-    const c = new LambdaClient({ region, credentials });
+    const c = new LambdaClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials });
     const res = await withTimeout(c.send(new ListFunctionsCommand({ MaxItems: MAX_ITEMS })), DEFAULT_TIMEOUT_MS, "lambda.list");
     const functions = (res.Functions ?? []).map((f): LambdaFunctionSummary => ({
       name: f.FunctionName ?? "unknown",
@@ -168,7 +169,7 @@ async function runRds(
 ): Promise<AwsServiceInventoryReport["rds"]> {
   try {
     const { RDSClient, DescribeDBInstancesCommand, DescribeDBSnapshotsCommand } = await import("@aws-sdk/client-rds");
-    const c = new RDSClient({ region, credentials });
+    const c = new RDSClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials });
     const res = await withTimeout(c.send(new DescribeDBInstancesCommand({ MaxRecords: MAX_ITEMS })), DEFAULT_TIMEOUT_MS, "rds.list");
 
     // Pull recent snapshots once and lookup per instance.
@@ -243,7 +244,7 @@ async function runIam(
 ): Promise<AwsServiceInventoryReport["iam"]> {
   try {
     const { IAMClient, ListUsersCommand, ListRolesCommand, ListMFADevicesCommand, ListAttachedUserPoliciesCommand, ListAccessKeysCommand, GetRoleCommand } = await import("@aws-sdk/client-iam");
-    const c = new IAMClient({ region: "us-east-1", credentials });
+    const c = new IAMClient({ ...AWS_REQUEST_TIMEOUTS, region: "us-east-1", credentials });
     const limitations: string[] = [];
 
     // Users
@@ -522,7 +523,7 @@ async function runMessaging(
   let sqsQueues: SqsQueueSummary[] = [];
   try {
     const { SNSClient, ListTopicsCommand } = await import("@aws-sdk/client-sns");
-    const c = new SNSClient({ region, credentials });
+    const c = new SNSClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials });
     const res = await withTimeout(c.send(new ListTopicsCommand({})), DEFAULT_TIMEOUT_MS, "sns.list");
     snsTopics = (res.Topics ?? []).slice(0, MAX_ITEMS).map((t) => ({
       arn: t.TopicArn ?? "unknown",
@@ -533,7 +534,7 @@ async function runMessaging(
   }
   try {
     const { SQSClient, ListQueuesCommand } = await import("@aws-sdk/client-sqs");
-    const c = new SQSClient({ region, credentials });
+    const c = new SQSClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials });
     const res = await withTimeout(c.send(new ListQueuesCommand({ MaxResults: MAX_ITEMS })), DEFAULT_TIMEOUT_MS, "sqs.list");
     sqsQueues = (res.QueueUrls ?? []).map((url) => ({
       url,
@@ -565,7 +566,7 @@ async function runPatchCompliance(
 ): Promise<AwsServiceInventoryReport["patchCompliance"]> {
   try {
     const { SSMClient, DescribeInstancePatchStatesCommand, DescribeInstanceInformationCommand } = await import("@aws-sdk/client-ssm");
-    const c = new SSMClient({ region, credentials });
+    const c = new SSMClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials });
 
     // First list instances managed by SSM.
     const infoRes = await withTimeout(
@@ -658,7 +659,7 @@ async function runLogGroups(
 ): Promise<AwsServiceInventoryReport["logGroups"]> {
   try {
     const { CloudWatchLogsClient, DescribeLogGroupsCommand } = await import("@aws-sdk/client-cloudwatch-logs");
-    const c = new CloudWatchLogsClient({ region, credentials });
+    const c = new CloudWatchLogsClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials });
     const res = await withTimeout(c.send(new DescribeLogGroupsCommand({ limit: 50 })), DEFAULT_TIMEOUT_MS, "logs.list");
     const raw = res.logGroups ?? [];
     const groups: CloudWatchLogGroupSummary[] = raw.map((g): CloudWatchLogGroupSummary => ({
@@ -695,7 +696,7 @@ async function runCertificates(
 ): Promise<AwsServiceInventoryReport["certificates"]> {
   try {
     const { ACMClient, ListCertificatesCommand, DescribeCertificateCommand } = await import("@aws-sdk/client-acm");
-    const c = new ACMClient({ region, credentials });
+    const c = new ACMClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials });
     const listRes = await withTimeout(c.send(new ListCertificatesCommand({ MaxItems: 100 })), DEFAULT_TIMEOUT_MS, "acm.list");
     const summaries = listRes.CertificateSummaryList ?? [];
     const items: AcmCertificateSummary[] = await Promise.all(summaries.slice(0, 50).map(async (s) => {
@@ -752,7 +753,7 @@ async function runGuardDuty(
 ): Promise<AwsServiceInventoryReport["threats"]> {
   try {
     const { GuardDutyClient, ListDetectorsCommand, ListFindingsCommand, GetFindingsCommand } = await import("@aws-sdk/client-guardduty");
-    const c = new GuardDutyClient({ region, credentials });
+    const c = new GuardDutyClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials });
     const detRes = await withTimeout(c.send(new ListDetectorsCommand({})), DEFAULT_TIMEOUT_MS, "guardduty.list_detectors");
     const detectorId = (detRes.DetectorIds ?? [])[0];
     if (!detectorId) {
@@ -829,7 +830,7 @@ async function runSecrets(
 ): Promise<AwsServiceInventoryReport["secrets"]> {
   try {
     const { SecretsManagerClient, ListSecretsCommand } = await import("@aws-sdk/client-secrets-manager");
-    const c = new SecretsManagerClient({ region, credentials });
+    const c = new SecretsManagerClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials });
     const res = await withTimeout(c.send(new ListSecretsCommand({ MaxResults: 100 })), DEFAULT_TIMEOUT_MS, "secrets.list");
     const items: SecretSummary[] = (res.SecretList ?? []).map((s): SecretSummary => {
       const lastChanged = s.LastChangedDate ? new Date(s.LastChangedDate) : undefined;
@@ -870,7 +871,7 @@ async function runBackups(
 ): Promise<AwsServiceInventoryReport["backups"]> {
   try {
     const { BackupClient, ListBackupVaultsCommand } = await import("@aws-sdk/client-backup");
-    const c = new BackupClient({ region, credentials });
+    const c = new BackupClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials });
     const res = await withTimeout(c.send(new ListBackupVaultsCommand({ MaxResults: 100 })), DEFAULT_TIMEOUT_MS, "backup.list_vaults");
     const vaults: BackupVaultSummary[] = (res.BackupVaultList ?? []).map((v): BackupVaultSummary => {
       const count = v.NumberOfRecoveryPoints ?? 0;

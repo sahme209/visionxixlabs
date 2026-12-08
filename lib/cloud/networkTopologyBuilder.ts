@@ -19,6 +19,7 @@ import "server-only";
 import { loadAppEnv } from "@/lib/config/env";
 import { getAwsConfig } from "./aws/awsConfig";
 import { resolveAwsCredentials } from "./aws/awsCredentialResolver";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import {
   getAzureConfig,
   resolveAzureClientId,
@@ -126,7 +127,7 @@ async function extractAwsTopology(): Promise<{ nodes: TopologyNode[]; edges: Top
     return { nodes, edges, stats: emptyStats("aws", "blocked", [`EC2 SDK import failed: ${redact(errMessage(err))}`]) };
   }
 
-  const ec2 = new EC2Client({ region: resolved.region, credentials: resolved.credentials });
+  const ec2 = new EC2Client({ ...AWS_REQUEST_TIMEOUTS, region: resolved.region, credentials: resolved.credentials });
   const vpcInternetSet = new Set<string>();
 
   // IGWs first so we can mark VPCs as internet-facing.

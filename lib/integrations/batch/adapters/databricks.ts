@@ -1,5 +1,5 @@
 import { call, isRecord, isoTime, str, type SchedulerTransport } from "../schedulerHttp";
-import { guarded, JOB_LIMIT, RUN_LIMIT, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
+import { guarded, JOB_LIMIT, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
 
 /**
  * Databricks Jobs (Jobs API 2.2, AWS, Azure or GCP workspace). Run now is
@@ -12,6 +12,14 @@ const ID = /^[1-9][0-9]{0,18}$/;
 const LIFE: Record<string, NormalizedRunState> = { QUEUED: "queued", PENDING: "queued", BLOCKED: "queued", WAITING_FOR_RETRY: "queued", RUNNING: "running", TERMINATING: "running" };
 const RESULT: Record<string, NormalizedRunState> = { SUCCESS: "succeeded", SUCCESS_WITH_FAILURES: "failed", FAILED: "failed", TIMEDOUT: "failed", UPSTREAM_FAILED: "failed", MAXIMUM_CONCURRENT_RUNS_REACHED: "failed", CANCELED: "cancelled", UPSTREAM_CANCELED: "cancelled", EXCLUDED: "cancelled" };
 const PAUSABLE = ["schedule", "trigger", "continuous"] as const;
+
+function toRun(r: Record<string, unknown>): SchedulerRun {
+  const s = isRecord(r.state) ? r.state : {};
+  const life = typeof s.life_cycle_state === "string" ? s.life_cycle_state : "UNKNOWN";
+  const result = typeof s.result_state === "string" ? s.result_state : null;
+  const normalized = result ? RESULT[result] ?? "unknown" : LIFE[life] ?? (life === "INTERNAL_ERROR" ? "failed" : life === "SKIPPED" ? "cancelled" : "unknown");
+  return { id: String(r.run_id), state: result ?? life, normalized, startedAt: isoTime(r.start_time), endedAt: typeof r.end_time === "number" && r.end_time > 0 ? isoTime(r.end_time) : null };
+}
 
 export class DatabricksScheduler implements SchedulerAdapter {
   constructor(private readonly baseUrl: string, private readonly token: string, private readonly http: SchedulerTransport, private readonly guard?: WriteGuard) {}
@@ -28,13 +36,21 @@ export class DatabricksScheduler implements SchedulerAdapter {
     const body = await this.req("GET", `list?limit=${JOB_LIMIT}`);
     if (!isRecord(body)) throw new Error("databricks_response_invalid");
     const jobs = Array.isArray(body.jobs) ? body.jobs.filter(isRecord) : [];
-    return jobs.flatMap((j) => {
+    const listed: SchedulerJob[] = jobs.flatMap((j) => {
       const id = typeof j.job_id === "number" && Number.isSafeInteger(j.job_id) ? String(j.job_id) : null;
       const settings = isRecord(j.settings) ? j.settings : {};
       if (!id) return [];
       const p = DatabricksScheduler.pausable(settings);
       const detail = p?.key === "schedule" && typeof p.block.quartz_cron_expression === "string" ? `Schedule ${p.block.quartz_cron_expression.slice(0, 80)}` : p?.key === "trigger" ? "Trigger" : p?.key === "continuous" ? "Continuous" : "Manual only";
       return [{ id, name: str(settings.name) ?? `Job ${id}`, paused: p ? p.block.pause_status === "PAUSED" : null, canTrigger: true, canPause: Boolean(p), detail }];
+    });
+    const ids = new Set(listed.map((j) => j.id));
+    // One page of the workspace's newest runs (Databricks caps a page at 25). A job
+    // with no run in it shows "no recent run", never a guessed state.
+    return withLatestRuns(listed, async () => {
+      const recent = await this.req("GET", `runs/list?limit=${RUN_LIMIT}`);
+      if (!isRecord(recent)) throw new Error("databricks_response_invalid");
+      return (Array.isArray(recent.runs) ? recent.runs.filter(isRecord) : []).flatMap((r) => typeof r.run_id === "number" && typeof r.job_id === "number" && ids.has(String(r.job_id)) ? [{ jobId: String(r.job_id), run: toRun(r) }] : []);
     });
   }
 
@@ -44,12 +60,7 @@ export class DatabricksScheduler implements SchedulerAdapter {
     if (!isRecord(body)) throw new Error("databricks_response_invalid");
     const runs = Array.isArray(body.runs) ? body.runs.filter(isRecord) : [];
     return runs.flatMap((r) => {
-      if (typeof r.run_id !== "number" || r.job_id !== id) return [];
-      const s = isRecord(r.state) ? r.state : {};
-      const life = typeof s.life_cycle_state === "string" ? s.life_cycle_state : "UNKNOWN";
-      const result = typeof s.result_state === "string" ? s.result_state : null;
-      const normalized = result ? RESULT[result] ?? "unknown" : LIFE[life] ?? (life === "INTERNAL_ERROR" ? "failed" : life === "SKIPPED" ? "cancelled" : "unknown");
-      return [{ id: String(r.run_id), state: result ?? life, normalized, startedAt: isoTime(r.start_time), endedAt: typeof r.end_time === "number" && r.end_time > 0 ? isoTime(r.end_time) : null }];
+      return typeof r.run_id === "number" && r.job_id === id ? [toRun(r)] : [];
     });
   }
 

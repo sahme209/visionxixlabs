@@ -43,12 +43,30 @@ export const MOVE_ERROR_TEXT: Record<string, string> = {
   move_unavailable: "V19 couldn't do this right now. Try again shortly.",
 };
 
+const ORDER: Record<ItemState, number> = { blocked: 0, work: 1, ready: 2 };
+
+/** Blockers first, then what needs a look, then what is ready; same order as the server within each. */
+export function sortReadiness(items: ReadinessItem[]): ReadinessItem[] {
+  return items.map((item, index) => ({ item, index })).sort((a, b) => ORDER[a.item.state] - ORDER[b.item.state] || a.index - b.index).map(({ item }) => item);
+}
+
+/** One line of counts, e.g. "1 blocked · 2 need a look · 5 ready". */
+export function readinessSummary(items: ReadinessItem[]): string {
+  const count = (state: ItemState) => items.filter((i) => i.state === state).length;
+  const parts = [
+    count("blocked") ? `${count("blocked")} blocked` : "",
+    count("work") ? `${count("work")} ${count("work") === 1 ? "needs" : "need"} a look` : "",
+    count("ready") ? `${count("ready")} ready` : "",
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
+
 const errorText = (code: unknown) => MOVE_ERROR_TEXT[String(code)] ?? MOVE_ERROR_TEXT.move_unavailable;
 
-export function ForgejoMoveRepository() {
+export function ForgejoMoveRepository({ initialMode = "rehearsal" }: { initialMode?: Mode }) {
   const [repositories, setRepositories] = useState<string[] | null>(null);
   const [repository, setRepository] = useState("");
-  const [mode, setMode] = useState<Mode>("rehearsal");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [targetOwner, setTargetOwner] = useState("");
   const [targetName, setTargetName] = useState("");
   const [githubToken, setGithubToken] = useState("");
@@ -69,19 +87,21 @@ export function ForgejoMoveRepository() {
 
   function reset() { setPlan(null); setResult(null); setMismatch(null); setMessage(""); }
 
-  async function check() {
+  async function check(over?: { mode: Mode; targetName: string }) {
     if (!repository) return;
+    const useMode = over?.mode ?? mode;
+    const useName = over ? over.targetName : targetName;
     setBusy("plan");
     setResult(null); setMismatch(null); setMessage("");
     try {
-      const query = new URLSearchParams({ repository, mode });
+      const query = new URLSearchParams({ repository, mode: useMode });
       if (targetOwner.trim()) query.set("targetOwner", targetOwner.trim());
-      if (targetName.trim()) query.set("targetName", targetName.trim());
+      if (useName.trim()) query.set("targetName", useName.trim());
       const j = await (await fetch(`/api/dashboard/forgejo-move?${query}`, { cache: "no-store" })).json();
       if (!j?.ok) { setPlan(null); setMessage(errorText(j?.error)); return; }
       setPlan(j.data);
       if (!targetOwner) setTargetOwner(j.data.target.owner);
-      if (!targetName) setTargetName(j.data.target.name);
+      if (!useName) setTargetName(j.data.target.name);
     } catch {
       setMessage(errorText("move_unavailable"));
     } finally {
@@ -113,6 +133,13 @@ export function ForgejoMoveRepository() {
     } finally {
       setBusy("");
     }
+  }
+
+  /** After a matching rehearsal: switch to a real move of the same repository and check it straight away. */
+  function moveNow() {
+    setMode("move");
+    setTargetName("");
+    void check({ mode: "move", targetName: "" });
   }
 
   const canStart = Boolean(plan?.readiness.canStart) && (plan?.mode !== "move" || /^[!-~]{20,255}$/.test(githubToken.trim()));
@@ -178,8 +205,11 @@ export function ForgejoMoveRepository() {
           <h3 className="text-[12px] font-medium text-zinc-200">
             {plan.mode === "move" ? "Move" : "Rehearse"} {plan.repository} → {plan.target.owner}/{plan.target.name}
           </h3>
+          <p className="mt-1 text-[12px] text-zinc-400">
+            {plan.readiness.canStart ? "Ready to start" : "Can't start yet"}<span className="text-zinc-600"> · </span>{readinessSummary(plan.readiness.items)}
+          </p>
           <ul className="mt-2 space-y-1.5">
-            {plan.readiness.items.map((item) => (
+            {sortReadiness(plan.readiness.items).map((item) => (
               <li key={item.id} className="text-[12px] leading-5 text-zinc-300">
                 <span className={STATE_TEXT[item.state].tone}>{STATE_TEXT[item.state].label}</span>
                 <span className="text-zinc-500"> · </span>
@@ -229,7 +259,14 @@ export function ForgejoMoveRepository() {
           {result.protectedBranch && <p>{result.protectedBranch} is protected: no direct pushes, and v19/merge-check must pass to merge.</p>}
           {typeof result.rulesCopied === "number" && <p>{result.rulesCopied} deploy rule{result.rulesCopied === 1 ? "" : "s"} carried over.</p>}
           {result.pushMirror && <p>GitHub now receives every change from V19 Code, on each push and hourly. Point your team&apos;s clones at V19 Code next.</p>}
-          {result.mode === "rehearsal" && <p className="text-zinc-400">Look around the copy in Code, then delete it on your server when you&apos;re done.</p>}
+          {result.mode === "rehearsal" && (
+            <>
+              <p className="text-zinc-400">Look around the copy in Code, then delete it on your server when you&apos;re done.</p>
+              <button type="button" className="cockpit-btn cockpit-btn-primary mt-2 disabled:opacity-50" disabled={busy !== ""} onClick={moveNow}>
+                Now move {result.repository}
+              </button>
+            </>
+          )}
         </div>
       )}
     </section>

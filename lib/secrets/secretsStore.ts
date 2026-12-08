@@ -6,7 +6,8 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { recordOutcome, submitChange } from "@/lib/changes/changeIntake";
 import { MAX_RELEASE_SECRETS, normalizeSecretName, pickSecrets, secretContext, validateSecretInput } from "@/lib/releaseops/releaseSecrets";
-import { decryptScopedCredential, encryptScopedCredential, fingerprintSecretValue } from "@/lib/security/credentialVault";
+import { fingerprintSecretValue } from "@/lib/security/credentialVault";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
 import {
   SECRET_ROLLBACK_DAYS, SECRET_SUBMITTER, SECRET_USE_LOOKBACK_DAYS, checkReason, checkRotateEveryDays, consumersOf, describeSecretChange,
   governingEnvironment, reminderDue, rotationComplete, rotationState, secretChangeContent, secretFingerprintContext, secretPendingContext,
@@ -143,7 +144,7 @@ export async function requestSecretChange(ctx: SecretsCaller, input: SecretChang
     const governed = governingEnvironment(envs, environmentId);
     await prisma.secretChangeRequest.create({ data: {
       id, organizationId: ctx.organizationId, name, environmentId, action, reason: reason.value, status: "awaiting_approval", fingerprint, rollbackToVersion,
-      pendingCiphertext: action === "set" ? encryptScopedCredential(value, secretPendingContext(ctx.organizationId, id)) : null,
+      pendingCiphertext: action === "set" ? await encryptSecretValue(ctx.organizationId, value, secretPendingContext(ctx.organizationId, id)) : null,
       governedEnvironmentId: governed?.id ?? null, requestedBy: ctx.userId,
     } });
     await audit(ctx.organizationId, "secret.change_requested", name, describeSecretChange({ action, name, scope: scopeLabel(environmentId, envs), fingerprint, rollbackToVersion, reason: reason.value }), ctx.userId, { requestId: id, environmentId, action, fingerprint, rollbackToVersion });
@@ -240,7 +241,7 @@ async function applyRequest(req: RequestRow, changeId: string | null, now: Date)
   // A secret saved before versions existed gets its first version recorded now, so it can be restored.
   if (existing && !(await prisma.secretVersion.findFirst({ where: { organizationId: org, name: req.name, environmentId: req.environmentId, version: existing.version }, select: { id: true } }))) {
     let fp = existing.fingerprint;
-    if (!fp) { try { fp = fingerprintSecretValue(decryptScopedCredential(existing.ciphertext, context), secretFingerprintContext(org)); } catch { fp = "fp_unreadable"; } }
+    if (!fp) { try { fp = fingerprintSecretValue(await decryptSecretValue(org, existing.ciphertext, context), secretFingerprintContext(org)); } catch { fp = "fp_unreadable"; } }
     await prisma.secretVersion.create({ data: { organizationId: org, name: req.name, environmentId: req.environmentId, version: existing.version, ciphertext: existing.ciphertext, fingerprint: fp, source: "set", createdByUserId: existing.createdByUserId, createdAt: existing.updatedAt } }).catch(() => undefined);
   }
 
@@ -258,7 +259,7 @@ async function applyRequest(req: RequestRow, changeId: string | null, now: Date)
   let ciphertext: string;
   if (req.action === "set") {
     if (!req.pendingCiphertext) { await closeRequest(req.id, changeId, "blocked", now, "The new value is no longer held.", "value_missing"); return; }
-    ciphertext = encryptScopedCredential(decryptScopedCredential(req.pendingCiphertext, secretPendingContext(org, req.id)), context);
+    ciphertext = await encryptSecretValue(org, await decryptSecretValue(org, req.pendingCiphertext, secretPendingContext(org, req.id)), context);
   } else {
     const target = await prisma.secretVersion.findFirst({ where: { organizationId: org, name: req.name, environmentId: req.environmentId, version: req.rollbackToVersion! }, select: { ciphertext: true } });
     if (!target?.ciphertext) { await closeRequest(req.id, changeId, "blocked", now, "That version is no longer kept.", "version_purged"); return; }
@@ -345,7 +346,7 @@ export async function secretsForWorkload(organizationId: string, names: readonly
   const values: Array<[string, string]> = [];
   const read: ChosenRow[] = [];
   for (const [name, row] of chosen) {
-    try { values.push([name, decryptScopedCredential(row.ciphertext, secretContext(organizationId, name, row.environmentId))]); read.push(row); } catch { /* a value that can't be decrypted is skipped */ }
+    try { values.push([name, await decryptSecretValue(organizationId, row.ciphertext, secretContext(organizationId, name, row.environmentId))]); read.push(row); } catch { /* a value that can't be decrypted is skipped */ }
   }
   const missing = wanted.filter((n) => !chosen.has(n));
   const fresh = read.length ? await recordSecretUses(organizationId, read, consumer, now) : 0;
@@ -357,32 +358,49 @@ export async function secretsForWorkload(organizationId: string, names: readonly
 
 // ---------- the 5-minute run ----------
 
-/** Apply approved requests, close refused ones, send rotation reminders and drop old values past the rollback window. */
+/**
+ * Apply approved requests, close refused ones, send rotation reminders and drop old values past the rollback window.
+ * The three parts are independent: a failing read in one never stops the others (old values are still dropped when
+ * the reminder read fails). Throws only when every part failed, so the run is reported as failed.
+ */
 export async function tickSecrets(now = new Date(), deadline?: AbortSignal): Promise<{ advanced: number; reminded: number; purged: number; failed: number }> {
-  let advanced = 0, reminded = 0, failed = 0;
-  const open = await prisma.secretChangeRequest.findMany({ where: { status: "awaiting_approval" }, orderBy: { updatedAt: "asc" }, take: 200, select: { id: true } });
-  for (const r of open) {
-    if (deadline?.aborted) break;
-    try { await advanceSecretChange(r.id, now); advanced++; } catch { failed++; }
-  }
-  const withPolicy = await prisma.releaseSecret.findMany({ where: { rotateEveryDays: { not: null } }, take: 2000, select: { id: true, organizationId: true, name: true, environmentId: true, createdAt: true, rotatedAt: true, rotateEveryDays: true, lastReminderAt: true } });
-  const dueByOrg = new Map<string, typeof withPolicy>();
-  for (const s of withPolicy) if (reminderDue(s, now)) dueByOrg.set(s.organizationId, [...(dueByOrg.get(s.organizationId) ?? []), s]);
-  for (const [organizationId, due] of dueByOrg) {
-    if (deadline?.aborted) break;
-    const claimed = await prisma.releaseSecret.updateMany({ where: { id: { in: due.map((d) => d.id) } }, data: { lastReminderAt: now } }).catch(() => ({ count: 0 }));
-    if (!claimed.count) continue;
-    reminded += due.length;
-    const envs = await environmentsOf(organizationId).catch(() => [] as EnvRow[]);
-    const lines = due.map((d) => `- ${d.name} (${scopeLabel(d.environmentId, envs)}): due ${rotationState(d, now).dueAt?.toISOString().slice(0, 10)}, rotate every ${d.rotateEveryDays} days`);
-    for (const d of due) await audit(organizationId, "secret.rotation_due", d.name, `Secret ${d.name} (${scopeLabel(d.environmentId, envs)}) is due for rotation (every ${d.rotateEveryDays} days)`, null, { secretId: d.id });
-    await remind(organizationId, `${due.length} secret${due.length === 1 ? " is" : "s are"} due for rotation`, `These V19 secrets are past their rotation date:\n${lines.join("\n")}\n\nSet a new value in the cockpit (Secrets). In production it goes through your approval rules, and V19 shows which deployments and apps still run the old value until they redeploy.`);
-  }
-  const purged = await prisma.secretVersion.updateMany({ where: { ciphertext: { not: null }, retiredAt: { lt: new Date(now.getTime() - SECRET_ROLLBACK_DAYS * 86_400_000) } }, data: { ciphertext: null } }).catch(() => ({ count: 0 }));
-  // A value waiting for an approval that can no longer come is not kept either.
-  await prisma.secretChangeRequest.updateMany({ where: { status: { not: "awaiting_approval" }, pendingCiphertext: { not: null } }, data: { pendingCiphertext: null } }).catch(() => undefined);
-  return { advanced, reminded, purged: purged.count, failed };
+  let advanced = 0, reminded = 0, failed = 0, purged = 0;
+  let partsFailed = 0;
+  try {
+    const open = await prisma.secretChangeRequest.findMany({ where: { status: "awaiting_approval" }, orderBy: { updatedAt: "asc" }, take: 200, select: { id: true } });
+    for (const r of open) {
+      if (deadline?.aborted) break;
+      try { await advanceSecretChange(r.id, now); advanced++; } catch { failed++; }
+    }
+  } catch { partsFailed++; }
+  try {
+    const withPolicy = await prisma.releaseSecret.findMany({ where: { rotateEveryDays: { not: null } }, take: 2000, select: { id: true, organizationId: true, name: true, environmentId: true, createdAt: true, rotatedAt: true, rotateEveryDays: true, lastReminderAt: true } });
+    const dueByOrg = new Map<string, typeof withPolicy>();
+    for (const s of withPolicy) if (reminderDue(s, now)) dueByOrg.set(s.organizationId, [...(dueByOrg.get(s.organizationId) ?? []), s]);
+    for (const [organizationId, due] of dueByOrg) {
+      if (deadline?.aborted) break;
+      try {
+        const claimed = await prisma.releaseSecret.updateMany({ where: { id: { in: due.map((d) => d.id) } }, data: { lastReminderAt: now } }).catch(() => ({ count: 0 }));
+        if (!claimed.count) continue;
+        reminded += due.length;
+        const envs = await environmentsOf(organizationId).catch(() => [] as EnvRow[]);
+        const lines = due.map((d) => `- ${d.name} (${scopeLabel(d.environmentId, envs)}): due ${rotationState(d, now).dueAt?.toISOString().slice(0, 10)}, rotate every ${d.rotateEveryDays} days`);
+        for (const d of due) await audit(organizationId, "secret.rotation_due", d.name, `Secret ${d.name} (${scopeLabel(d.environmentId, envs)}) is due for rotation (every ${d.rotateEveryDays} days)`, null, { secretId: d.id });
+        await remind(organizationId, `${due.length} secret${due.length === 1 ? " is" : "s are"} due for rotation`, `These V19 secrets are past their rotation date:\n${lines.join("\n")}\n\nSet a new value in the cockpit (Secrets). In production it goes through your approval rules, and V19 shows which deployments and apps still run the old value until they redeploy.`);
+      } catch { failed++; }
+    }
+  } catch { partsFailed++; }
+  try {
+    purged = (await prisma.secretVersion.updateMany({ where: { ciphertext: { not: null }, retiredAt: { lt: new Date(now.getTime() - SECRET_ROLLBACK_DAYS * 86_400_000) } }, data: { ciphertext: null } })).count;
+    // A value waiting for an approval that can no longer come is not kept either.
+    await prisma.secretChangeRequest.updateMany({ where: { status: { not: "awaiting_approval" }, pendingCiphertext: { not: null } }, data: { pendingCiphertext: null } });
+  } catch { partsFailed++; }
+  if (partsFailed === 3) throw new Error("secrets_tick_failed");
+  return { advanced, reminded, purged, failed };
 }
+
+/** How long one reminder email may take before the run moves on. */
+export const SECRET_REMINDER_SEND_TIMEOUT_MS = 10_000;
 
 /** Email the workspace's owners and admins. Best-effort. */
 async function remind(organizationId: string, subject: string, text: string): Promise<void> {
@@ -393,6 +411,9 @@ async function remind(organizationId: string, subject: string, text: string): Pr
     const users = await prisma.user.findMany({ where: { id: { in: members.map((m) => m.userId) } }, select: { email: true }, take: 20 });
     const to = users.map((u) => u.email).filter(Boolean);
     if (!to.length) return;
-    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: `V19 Secrets: ${subject}`, text: `${text}\n\nSent by V19 Secrets. Secret values are never included in email.` });
+    const send = new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: `V19 Secrets: ${subject}`, text: `${text}\n\nSent by V19 Secrets. Secret values are never included in email.` });
+    // A mail service that never answers must not hold the 5-minute run.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([send, new Promise((resolve) => { timer = setTimeout(resolve, SECRET_REMINDER_SEND_TIMEOUT_MS); })]).finally(() => clearTimeout(timer));
   } catch { /* best-effort */ }
 }

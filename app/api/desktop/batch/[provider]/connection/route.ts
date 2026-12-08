@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
-import { encryptScopedCredential } from "@/lib/security/credentialVault";
+import { encryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
 import { BATCH_DESCRIPTORS, isBatchProvider, publicBatchError, type BatchMetadata, type BatchProvider } from "@/lib/integrations/batch/batchProviders";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -76,7 +76,7 @@ export async function PUT(request: NextRequest, ctx: Ctx): Promise<Response> {
     const inventoryCount = await descriptor.probe(input);
     await assertSameManager(request, "PUT", provider, session);
     const connectionId = existing?.id ?? randomUUID();
-    const encryptedCredential = encryptScopedCredential(JSON.stringify({ token: input.token, ...(input.ca ? { ca: input.ca } : {}) }), connectionCredentialContext({ organizationId, provider, connectionId }));
+    const encryptedCredential = await encryptSecretValue(organizationId, JSON.stringify({ token: input.token, ...(input.ca ? { ca: input.ca } : {}) }), connectionCredentialContext({ organizationId, provider, connectionId }));
     const metadata: BatchMetadata = { baseUrl: input.baseUrl, ...(input.namespace ? { namespace: input.namespace } : {}), inventoryCount, actionsEnabled, ...(input.ca ? { customCa: true } : {}) };
     const validatedAt = new Date();
     await prisma.$transaction(async (tx) => {

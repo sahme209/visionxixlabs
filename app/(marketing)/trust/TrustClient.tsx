@@ -22,7 +22,7 @@ import { renderOpenSeal, type OsH } from "@/lib/trust/openSealRender";
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import { SHARED_RESPONSIBILITY } from "@/lib/trust/sharedResponsibility";
 import { SUBPROCESSOR_NOTICE_DAYS, subprocessorStartDate } from "@/lib/trust/documentLibrary";
-import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, UpcomingSubprocessors, TrustSearch } from "./TrustOverview";
+import { ControlBoard, DocumentLibrary, SecurityUpdatesLog, SubprocessorChangeLog, TrustLiveStatus, TrustSinceLastVisit, UpcomingSubprocessors, TrustSearch } from "./TrustOverview";
 
 const SEAL_REVIEWED = new Date(`${CONTROL_LIBRARY_LAST_REVIEWED}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -86,6 +86,7 @@ const AT_A_GLANCE: ReadonlyArray<{ title: string; status: string; body: string; 
   { title: "Subprocessors", status: `${SUBPROCESSORS.length} listed`, body: "Every vendor that handles customer data for the hosted service, with what it receives and where.", href: "#subprocessors" },
   { title: "Shared responsibility", status: `${SHARED_RESPONSIBILITY.length} areas`, body: "What V19 does, what your team does and what changes if you self-host, with the real status of each control behind it.", href: "/trust/responsibility" },
   { title: "Evidence for your audit", status: `${REGULATION_PAGES.length} frameworks`, body: "How V19's change records map to SOX, PCI DSS, HIPAA, DORA, SOC 2, ISO 27001, HITRUST and NIST SP 800-53, with the limits of each mapping. We hold none of these certifications.", href: "/change-safety/crosswalk" },
+  { title: "How we protect your data", status: "Plain words", body: "What we keep and how it is encrypted, what is taken out before AI, when someone at V19 looks at your workspace, and deleting it yourself with a signed receipt.", href: "/trust/data" },
   { title: "If you leave V19", status: "Full export", body: "Every record as a ZIP with no row limit, 30 days to export after closing, refunds, and source-code escrow on request.", href: "/trust/leaving" },
   { title: "Vulnerability disclosure", status: "Open", body: "Scope, rules and good-faith safe harbor for security researchers, with a machine-readable security.txt.", href: "#report-vulnerability" },
 ];
@@ -117,7 +118,7 @@ export function TrustClient() {
       <section className="relative z-10 mx-auto max-w-6xl px-6 md:px-10 pb-12" aria-labelledby="at-a-glance">
         <h2 id="at-a-glance" className="text-2xl md:text-3xl font-bold tracking-[-0.02em]">At a glance</h2>
         <p className="mt-2 text-zinc-400 text-[14px]">Last reviewed {TRUST_LAST_REVIEWED}.</p>
-        <div className="mt-6"><TrustLiveStatus /></div>
+        <div className="mt-6 grid gap-3"><TrustSinceLastVisit /><TrustLiveStatus /></div>
         <div className="mt-6"><TrustSearch /></div>
         <div className="mt-6"><PhoneCollapse total={AT_A_GLANCE.length} noun="topics" limit={4}><div className="phone-collapse-items grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {AT_A_GLANCE.map((g) => (

@@ -1,6 +1,6 @@
 // Kept free of desktopClient imports: the cockpit (website build) imports this file,
 // and desktopClient pulls in Tauri plugins the website image does not install.
-export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb" | "splunk_observability" | "checkly" | "elastic" | "aws_cloudwatch" | "azure_monitor" | "splunk_oncall" | "firehydrant" | "grafana_oncall" | "circleci" | "buildkite" | "azure_pipelines" | "sonarcloud" | "rollbar";
+export type SignalProviderId = "argo_cd" | "flux" | "pagerduty" | "opsgenie" | "sentry" | "datadog" | "launchdarkly" | "unleash" | "jenkins" | "prometheus" | "incidentio" | "rootly" | "dynatrace" | "newrelic" | "honeycomb" | "splunk_observability" | "checkly" | "elastic" | "aws_cloudwatch" | "azure_monitor" | "splunk_oncall" | "firehydrant" | "grafana_oncall" | "circleci" | "buildkite" | "azure_pipelines" | "sonarcloud" | "rollbar" | "statuspage" | "terraform_cloud";
 
 /**
  * The connection form for every read-only release-signal provider, grouped as both apps show them.
@@ -13,7 +13,7 @@ export const SIGNAL_GROUPS: readonly SignalGroup[] = ["Errors & monitoring", "Cl
 const GROUP: Record<SignalProviderId, SignalGroup> = {
   argo_cd: "Deploy & GitOps", flux: "Deploy & GitOps",
   pagerduty: "Incidents & on-call", opsgenie: "Incidents & on-call", incidentio: "Incidents & on-call", rootly: "Incidents & on-call", splunk_oncall: "Incidents & on-call", firehydrant: "Incidents & on-call", grafana_oncall: "Incidents & on-call",
-  sentry: "Errors & monitoring", datadog: "Errors & monitoring", dynatrace: "Errors & monitoring", newrelic: "Errors & monitoring", honeycomb: "Errors & monitoring", prometheus: "Errors & monitoring", splunk_observability: "Errors & monitoring", checkly: "Errors & monitoring", elastic: "Errors & monitoring", sonarcloud: "Errors & monitoring", rollbar: "Errors & monitoring",
+  sentry: "Errors & monitoring", datadog: "Errors & monitoring", dynatrace: "Errors & monitoring", newrelic: "Errors & monitoring", honeycomb: "Errors & monitoring", prometheus: "Errors & monitoring", splunk_observability: "Errors & monitoring", checkly: "Errors & monitoring", elastic: "Errors & monitoring", sonarcloud: "Errors & monitoring", rollbar: "Errors & monitoring", statuspage: "Errors & monitoring", terraform_cloud: "Deploy & GitOps",
   aws_cloudwatch: "Cloud alarms (no stored keys)", azure_monitor: "Cloud alarms (no stored keys)",
   launchdarkly: "Feature flags", unleash: "Feature flags",
   jenkins: "CI systems", circleci: "CI systems", buildkite: "CI systems", azure_pipelines: "CI systems",
@@ -48,5 +48,7 @@ export const SIGNAL_PROVIDER_FORMS: ReadonlyArray<{ id: SignalProviderId; label:
   { id: "azure_pipelines", label: "Azure Pipelines", purpose: "Newest build per pipeline", fields: [{ name: "org", label: "Organization", placeholder: "acme" }, { name: "project", label: "Project", placeholder: "Online Shop" }, { name: "token", label: "Personal access token (Build: Read)", secret: true }] },
   { id: "sonarcloud", label: "SonarCloud", purpose: "Quality gate of one project", fields: [{ name: "projectKey", label: "Project key", placeholder: "acme_web" }, { name: "branch", label: "Only branch (optional)", placeholder: "main", optional: true }, { name: "token", label: "User token (read-only)", secret: true }] },
   { id: "rollbar", label: "Rollbar", purpose: "Active errors in one environment", fields: [{ name: "environment", label: "Environment", placeholder: "production" }, { name: "token", label: "Project access token (read)", secret: true }] },
+  { id: "statuspage", label: "Statuspage", purpose: "Component health of a public status page", note: "No key needed. Use it for a vendor you depend on (for example githubstatus) or your own page; only pages on statuspage.io are read.", fields: [{ name: "page", label: "Page name (the part before .statuspage.io)", placeholder: "githubstatus" }] },
+  { id: "terraform_cloud", label: "HCP Terraform", purpose: "Newest run of one workspace", fields: [{ name: "workspaceId", label: "Workspace ID (ws-…)", placeholder: "ws-AbCdEf123456" }, { name: "token", label: "Read-only team or user token", secret: true }] },
   { id: "jenkins", label: "Jenkins", purpose: "Jobs and their last build", fields: [{ name: "baseUrl", label: "Jenkins URL", placeholder: "https://ci.example.com" }, { name: "user", label: "User", placeholder: "v19-reader" }, { name: "token", label: "API token (Overall/Read, Job/Read)", secret: true }] },
 ];

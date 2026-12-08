@@ -70,6 +70,7 @@ export type AuditAction =
   | "auditor_room.requested"
   | "auditor_room.viewed"
   | "auditor_room.closed"
+  | "auditor_room.refunded"
   | "sealed_archive.requested"
   | "sealed_archive.archived"
   | "sealed_archive.refused"
@@ -104,6 +105,7 @@ export type AuditAction =
   // Billing — Phase 382.
   | "billing.usage_recorded"
   | "billing.credit_invoice_issued"
+  | "billing.prepay_invoice_issued"
   // Harness / Octopus importer.
   | "environment.imported"
   | "environment.approvals_changed"
@@ -156,12 +158,18 @@ export type AuditAction =
   // Bring your own key (workspace provider keys). Detail never includes the key.
   | "ai.provider_key_stored"
   | "ai.provider_key_removed"
+  // Anthropic turned the workspace key away on a direct Agent step (detail: provider, kind).
+  | "ai.provider_key_rejected"
   | "workforce.api_key_revoked"
   | "workforce.api_key_authenticated"
   | "workforce.api_key_denied"
   // Outbound webhook delivery — Phase 395.
   | "workforce.webhook_endpoint_created"
   | "workforce.webhook_endpoint_revoked"
+  // V19 staff reached into a customer workspace (lib/security/v19Access.ts).
+  | "v19_access.workspace_viewed"
+  | "v19_access.api_key_minted"
+  | "v19_access.webhook_endpoint_changed"
   | "workforce.webhook_event_dispatched"
   | "workforce.webhook_delivered"
   | "workforce.webhook_retry_scheduled"

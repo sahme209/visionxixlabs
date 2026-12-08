@@ -3,7 +3,7 @@ import "server-only";
 import {assertNoGovernanceEnrollmentForMutation} from "@/lib/governance/intelligence/enrollmentMetadata";
 import {withGithubAbort} from "@/lib/connectors/github/boundedGithubRead";
 import { prisma } from "@/lib/db";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
 import { AirflowClient, validateAirflowBaseUrl, type AirflowCredential,type AirflowMutationAuthority } from "./airflowClient";
 
@@ -48,7 +48,7 @@ export async function loadAirflowClient(organizationId: string, mutation?:Airflo
   // disconnected or replaced while that validation was outstanding.
   await currentConnection(mutationSignal);
   if(mutationSignal)await beforeWrite(mutationSignal);
-  const raw = decryptScopedCredential(connection.encryptedCredential, connectionCredentialContext({ organizationId, provider: "airflow", connectionId: connection.id }));
+  const raw = await decryptSecretValue(organizationId, connection.encryptedCredential, connectionCredentialContext({ organizationId, provider: "airflow", connectionId: connection.id }));
   const credential = JSON.parse(raw) as AirflowCredential;
   return {
     client: new AirflowClient(baseUrl, credential, authority ? {beforeWrite, signal: mutationSignal} : undefined),

@@ -5,7 +5,7 @@ import {Bell, BookOpen, Bookmark, GitCompareArrows, CircleHelp, Command, GitBran
 import {useDismissibleDetails} from "../lib/useDismissibleDetails";
 import type { CustomerView, View } from "../App";
 import type { VerifiedDesktopIdentity } from "../lib/desktopClient";
-import type { NeedsYouCounts } from "../lib/needsYouCounts";
+import { needsYouKnown, type NeedsYouCounts } from "../lib/needsYouCounts";
 import type { NavigationIntent } from "../lib/navigationIntent";
 import type { DesktopUsageRead } from "../lib/useDesktopUsage";
 import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
@@ -75,7 +75,7 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
   const needs = [...needsYouBadges("deployment-requests", needsYou), ...needsYouBadges("tickets", needsYou), ...needsYouBadges("changes", needsYou)]
     .sort((a, b) => (a.tone === "red" ? 0 : 1) - (b.tone === "red" ? 0 : 1));
   const needsTotal = needs.reduce((sum, badge) => sum + badge.count, 0);
-  const needsKnown = !!needsYou && (needsYou.approvals !== undefined || needsYou.failedRuns !== undefined || needsYou.tickets !== undefined || needsYou.changes !== undefined || needsYou.pages !== undefined);
+  const needsKnown = !!needsYou && needsYouKnown(needsYou);
   const needsTone = needs[0]?.tone;
   const needsSummary = needsTotal ? `Needs you: ${plural(needsTotal, "item", "items")}` : "Nothing needs you";
 

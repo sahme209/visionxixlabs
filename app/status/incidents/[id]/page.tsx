@@ -9,8 +9,9 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { prisma } from "@/lib/db";
 import { componentLabel, incidentImpactText, incidentStatusText } from "@/lib/status/statusComponents";
-import { incidentDuration } from "@/lib/status/statusHistory";
+import { incidentDuration, latestUpdateText } from "@/lib/status/statusHistory";
 import { firstPublicUpdateText, incidentOpenedBy } from "@/lib/status/incidentRegisterCsv";
+import { StatusLiveRefresh } from "@/components/status/StatusLiveRefresh";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   const now = new Date();
   const affected = Array.isArray(i.components) ? i.components.filter((c): c is string => typeof c === "string").map(componentLabel) : [];
   const status = incidentStatusText(i.status);
+  const latest = latestUpdateText(i.updates, i.resolvedAt, now);
   return (
     <div className="axiom-canvas min-h-screen text-zinc-200">
       <Navigation />
@@ -50,6 +52,17 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           <div><dt className="text-xs text-zinc-400">{i.resolvedAt ? "Lasted" : "Ongoing for"}</dt><dd className="text-white">{incidentDuration(i.startedAt, i.resolvedAt, now)}</dd></div>
         </dl>
         <p className="mt-4 text-sm text-zinc-400">Opened by {incidentOpenedBy(i.createdByUserId) === "Automatic check" ? "an automatic check" : "the V19 team"}{affected.length ? ` · Affected: ${affected.join(", ")}` : ""}{` · ${firstPublicUpdateText(i.startedAt, i.updates)}`}</p>
+        {!i.resolvedAt && (
+          // While it is still open, a tab left on this page picks up new updates by itself.
+          <p className="mt-2 text-xs text-zinc-400"><StatusLiveRefresh generatedAt={now.toISOString()} label={utc(now)} /></p>
+        )}
+        {latest && (
+          <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.03] px-5 py-4">
+            <p className="text-sm text-white">{latest}. Newest updates are listed first.</p>
+            <Link href="/status#status-subscribe" className="public-feature-action ml-auto !mt-0">Email me the next updates</Link>
+            <a href="/status/feed.xml" className="text-sm text-zinc-300 underline underline-offset-4 hover:text-white">Incident feed</a>
+          </div>
+        )}
         <h2 className="mt-12 text-xl font-medium text-white">Updates</h2>
         <ol className="mt-4 space-y-6 border-l border-white/10 pl-6">
           {i.updates.map((u) => (

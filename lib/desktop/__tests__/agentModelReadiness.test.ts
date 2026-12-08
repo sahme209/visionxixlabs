@@ -2,7 +2,8 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-const m = vi.hoisted(() => ({ invoke: vi.fn(), preferences: vi.fn(), client: { subscribeContext: () => () => {}, getContextRevision: () => 0, config: {} as { sessionToken?: string }, hasAuth: vi.fn(), verifyCurrentCredential: vi.fn(), listWorkspaceMembers: vi.fn(), listAgentConversations: vi.fn(), getAgentConversation: vi.fn(), aiProviderStatus: vi.fn(), listAgentSkills: vi.fn(), listGithubRepositories: vi.fn(), listGithubBranches: vi.fn(), listGithubFiles: vi.fn(), listEnvironments: vi.fn(), sendAgentMessage: vi.fn(), createAgentConversation: vi.fn(), forkAgentConversation: vi.fn(), approveAgentAction: vi.fn(), rejectAgentAction: vi.fn(), deploymentRequests: vi.fn(), listDeploymentExecutions: vi.fn(), airflowConnection: vi.fn(), listAirflowAutomations: vi.fn() } }));
+const m = vi.hoisted(() => ({ invoke: vi.fn(), preferences: vi.fn(), client: { subscribeContext: () => () => {}, getContextRevision: () => 0, config: {} as { sessionToken?: string }, hasAuth: vi.fn(), verifyCurrentCredential: vi.fn(), listWorkspaceMembers: vi.fn(), listAgentConversations: vi.fn(), getAgentConversation: vi.fn(), aiProviderStatus: vi.fn(), listAgentSkills: vi.fn(), listGithubRepositories: vi.fn(), listGithubBranches: vi.fn(), listGithubFiles: vi.fn(), listEnvironments: vi.fn(), sendAgentMessage: vi.fn(), createAgentConversation: vi.fn(), forkAgentConversation: vi.fn(), approveAgentAction: vi.fn(), rejectAgentAction: vi.fn(), deploymentRequests: vi.fn(), listDeploymentExecutions: vi.fn(), airflowConnection: vi.fn(), listAirflowAutomations: vi.fn(), usageSummary: vi.fn(), creditCheckout: vi.fn() }, shellOpen: vi.fn() }));
+vi.mock("@tauri-apps/plugin-shell", () => ({ open: m.shellOpen }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: m.invoke }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: m.client }));
 vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: vi.fn(), useUpdateMenuCheck: () => {} }));
@@ -854,12 +855,46 @@ it("searches saved conversation titles and retains separate drafts while switchi
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
 it("retains a blocked request for explicit draft restoration and opens the correct settings",async()=>{
- const settings=vi.fn();m.client.sendAgentMessage.mockResolvedValue({ok:true,data:{reply:"AI credits exhausted",proposal:null,usage:null,issue:"workspace_ai_credit_pool_exhausted"}});
+ const settings=vi.fn();m.client.sendAgentMessage.mockResolvedValue({ok:true,data:{reply:"Model not allowed",proposal:null,usage:null,issue:"workspace_ai_model_not_allowed"}});
  render(createElement(AgentChatView,{onOpenSettings:settings}));await draft();fireEvent.click(screen.getByRole("button",{name:"Send"}));
  fireEvent.click(await screen.findByRole("button",{name:"Restore request draft"}));
  expect((screen.getByRole("textbox", {name:"Agent request"}) as HTMLTextAreaElement).value).toBe("Keep this unsent request");
- fireEvent.click(screen.getByRole("button",{name:"Review plan & usage"}));expect(settings).toHaveBeenCalledWith("plan");
+ fireEvent.click(screen.getByRole("button",{name:"Review model settings"}));expect(settings).toHaveBeenCalledWith("models");
  expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1);
+});
+describe("when a step stops for credit",()=>{
+ const pack={sku:"ai_credits_10",priceCents:1000,creditCents:1000,bonusCents:0};
+ const usage=(addOnCents:number,canManageBilling=true)=>({ok:true,data:{periodMonth:"2026-12",aiInvocationCount:3,aiInputTokens:1,aiOutputTokens:1,aiCostCents:0,
+  billingSnapshot:{version:1,plan:{available:false},canManageBilling,allowance:{available:true,baseCents:0,addOnCents,poolCents:addOnCents,usedCents:0,heldCents:0,includedRemainingCents:addOnCents ? addOnCents : 0,overagePolicy:"block"}},
+  statement:{ai:null,savingsCents:0,paidServices:null,credit:{open:true,packs:[pack]}}}});
+ const outOfCredit={ok:true,data:{reply:"Out of credit",proposal:null,usage:null,issue:"workspace_ai_credit_pool_exhausted"}};
+ it("shows a calm offer instead of a failure, pays on Stripe and continues the same request once",async()=>{
+  m.client.sendAgentMessage.mockResolvedValueOnce(outOfCredit);
+  m.client.usageSummary.mockResolvedValueOnce(usage(0)).mockResolvedValue(usage(1000));
+  m.client.creditCheckout.mockResolvedValue({ok:true,data:{url:"https://checkout.stripe.com/c/pay/fixture"}});
+  m.shellOpen.mockResolvedValue(undefined);
+  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Send"}));
+  const card=await screen.findByTestId("agent-credit-stop");
+  expect(screen.queryByText("Request needs attention")).toBeNull();
+  expect(card.textContent).toContain("nothing was charged");
+  fireEvent.click(await within(card).findByRole("button",{name:"Add $10 of credit"}));
+  await waitFor(()=>expect(m.shellOpen).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/fixture"));
+  fireEvent.click(await within(card).findByRole("button",{name:"I've paid, check now"}));
+  fireEvent.click(await within(card).findByRole("button",{name:"Continue where I stopped"}));
+  await waitFor(()=>expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(2));
+  expect(m.client.sendAgentMessage.mock.calls[1][1]).toBe("Keep this unsent request");
+ });
+ it("tells a member who can add credit and keeps the request",async()=>{
+  m.client.sendAgentMessage.mockResolvedValueOnce(outOfCredit);
+  m.client.usageSummary.mockResolvedValue(usage(0,false));
+  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Send"}));
+  const card=await screen.findByTestId("agent-credit-stop");
+  await within(card).findByText(/owner or admin can add credit/);
+  expect(within(card).queryByRole("button",{name:/of credit$/})).toBeNull();
+  fireEvent.click(within(card).getByRole("button",{name:"Edit the request"}));
+  expect((screen.getByRole("textbox", {name:"Agent request"}) as HTMLTextAreaElement).value).toBe("Keep this unsent request");
+  expect(m.client.creditCheckout).not.toHaveBeenCalled();expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1);
+ });
 });
 it("does not pull a reader down during streaming and offers explicit jump to latest",async()=>{
  const pending=deferred<unknown>();m.client.sendAgentMessage.mockReturnValue(pending.promise);

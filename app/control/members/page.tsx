@@ -18,8 +18,7 @@
 import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
-import { secondAdminPrompt } from "@/lib/members/secondAdmin";
-import { INVITE_FLASH_COOKIE, INVITE_PENDING_COOKIE, INVITE_LIFETIME_DAYS, inviteExpiryLabel, inviteSentLabel, parseInviteFlash, pendingAdminInvites, pendingInvites } from "@/lib/members/pendingInvites";
+import { INVITE_FLASH_COOKIE, INVITE_PENDING_COOKIE, INVITE_LIFETIME_DAYS, inviteExpiryLabel, inviteSentLabel, parseInviteFlash, pendingInvites } from "@/lib/members/pendingInvites";
 import { cookies } from "next/headers";
 import { ROLE_LABEL, ASSIGNABLE_ROLES, type InviteRole } from "@/lib/workforce/domains/inviteLinks";
 import { BROWSER_NAVIGATION_FIELDS, matchesBrowserNavigationMembership, parseBrowserNavigationArrival, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
@@ -29,10 +28,11 @@ import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { CustomRolesPanel } from "@/components/cockpit/CustomRolesPanel";
 import { RoleTemplatesPanel } from "@/components/cockpit/RoleTemplatesPanel";
 import { findRoleTemplate, templateForRole } from "@/lib/members/roleTemplates";
-import { activityLabel, INACTIVE_AFTER_DAYS, latestActivity, memberActivity, type MemberActivity } from "@/lib/iam/memberActivity";
+import { activityLabel, latestActivity, memberActivity, type MemberActivity } from "@/lib/iam/memberActivity";
 import { capabilitiesForRole, DESKTOP_CAPABILITIES, type DesktopCapability } from "@/lib/desktop/desktopAuthorization";
 import { MAX_EMAIL_DOMAINS, membersOutside } from "@/lib/iam/emailDomainPolicy";
 import { readEmailDomains } from "@/lib/iam/emailDomainPolicyServer";
+import { Keyholders } from "@/components/cockpit/Keyholders";
 
 const CAPABILITY_LABEL: Record<DesktopCapability, string> = {
   "workspace:read": "See the workspace",
@@ -71,6 +71,7 @@ interface MemberRow {
   invitedBy: string | null;
   providerScopes: string[];
   activity: MemberActivity;
+  lastActiveAt: Date | null;
 }
 
 const INVITE_ERRORS: Record<string, string> = {
@@ -178,6 +179,7 @@ export default async function TeamPage({
       acceptedAt: r.acceptedAt,
       invitedBy: r.invitedBy,
       providerScopes: r.providerScopes,
+      lastActiveAt: latestActivity(r.lastActiveAt, desktopSeen.get(r.userId)),
       activity: memberActivity({ lastActiveAt: latestActivity(r.lastActiveAt, desktopSeen.get(r.userId)), acceptedAt: r.acceptedAt }, now),
     }));
   } catch {
@@ -202,8 +204,16 @@ export default async function TeamPage({
     <div className="w-full min-w-0">
       <header><h1>Members</h1><p className="mt-1 text-sm leading-6 text-zinc-400">Invite teammates and manage roles in your workspace.</p></header>
 
+      {canManage && (() => {
+        const outsideIds = new Set(outsideDomains.map((m) => m.id));
+        return <Keyholders
+          members={members.filter((m) => m.acceptedAt).map((m) => ({ id: m.id, label: m.email, role: m.role, self: m.isSelf, activity: m.activity.state, joinedAt: m.acceptedAt?.toISOString() ?? null, lastActiveAt: m.lastActiveAt?.toISOString() ?? null, outsideDomains: outsideIds.has(m.id) }))}
+          invites={invites.map((i) => ({ email: i.email, role: i.role, sentAt: i.sentAt.toISOString(), expiresAt: i.expiresAt.toISOString() }))}
+          accessRequests={accessRequests.length} />;
+      })()}
+
       {accessRequests.length > 0 && (
-        <section aria-label="Access requests" className="mb-6 rounded-md border border-sky-400/20 bg-sky-400/4 p-4">
+        <section id="access-requests" aria-label="Access requests" className="mb-6 rounded-md border border-sky-400/20 bg-sky-400/4 p-4">
           <h2 className="text-sm font-medium text-zinc-100">Access requests</h2>
           <p className="mt-1 text-xs text-zinc-400">Members asked through Ask V19. Nothing has changed; adjust a role below if you agree.</p>
           <ul className="mt-3 space-y-2">{accessRequests.map((r) => {
@@ -271,32 +281,7 @@ export default async function TeamPage({
         </section>
       )}
 
-      {canManage && (() => {
-        const inactive = members.filter((m) => !m.isSelf && m.activity.state === "inactive");
-        if (!inactive.length) return null;
-        return (
-          <section id="inactive-members" aria-labelledby="inactive-members-heading" className="mb-6 rounded-lg border border-white/10 bg-white/3 p-4">
-            <h2 id="inactive-members-heading" className="text-[13px] font-medium text-zinc-100">{inactive.length === 1 ? "1 member hasn't used this workspace" : `${inactive.length} members haven't used this workspace`} in {INACTIVE_AFTER_DAYS}+ days</h2>
-            <p className="mt-1 max-w-2xl text-xs text-zinc-400">Accounts nobody uses are a common audit finding and an easy way in for an attacker. Remove the ones that are no longer needed below, or start an access review, which recommends removing them.</p>
-            <p className="mt-2 break-all text-xs text-zinc-300">{inactive.slice(0, 10).map((m) => m.email).join(", ")}{inactive.length > 10 ? ` and ${inactive.length - 10} more` : ""}</p>
-            <a href="/control/access?tab=reviews" className="mt-3 inline-flex h-8 items-center rounded-lg border border-white/10 px-3 text-xs text-zinc-200 hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400">Start an access review</a>
-          </section>
-        );
-      })()}
-
       <SectionTabs label="Members sections" keepMounted items={[{ id: "people", label: "People", count: canManage ? invites.length : 0, content: <>
-      {canManage && (() => {
-        const prompt = { ...secondAdminPrompt(members), pendingAdminInvites: pendingAdminInvites(invites) };
-        return prompt.show ? (
-          <section aria-labelledby="second-admin-heading" className="mb-6 rounded-xl border border-white/10 bg-white/2 p-4">
-            <h2 id="second-admin-heading" className="text-sm font-medium text-zinc-100">Add a second admin</h2>
-            <p className="mt-1 text-xs leading-5 text-zinc-400">Only one person can manage this workspace right now. Invite a second owner or admin so someone else can change roles, approve policy changes that need two people, rotate keys and keep billing paid if you are away. Users are free.</p>
-            {prompt.pendingAdminInvites > 0 && <p className="mt-2 text-xs text-zinc-300">{prompt.pendingAdminInvites} admin {prompt.pendingAdminInvites === 1 ? "invitation is" : "invitations are"} waiting to be accepted.</p>}
-            <a href="#invite-heading" className="mt-2 inline-flex text-xs text-zinc-200 underline underline-offset-4">Invite an admin below</a>
-          </section>
-        ) : null;
-      })()}
-
       {canManage && invites.length > 0 && (
         <section aria-labelledby="pending-invites-heading" className="mb-6">
           <h2 id="pending-invites-heading" className="mb-3 text-sm font-medium text-zinc-100">Pending invitations</h2>

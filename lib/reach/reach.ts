@@ -6,16 +6,20 @@
  *
  * Every node says where it comes from. "recorded" is a fact V19 stored (an app's live commit, a secret's
  * version, an incident on a release); "label" comes from a label someone set on the environment (tenant:acme);
- * "inferred" is a guess from file names (the code lane). The picture never mixes them up and never
+ * "inferred" is a guess from file names (the code lane); "read" is V19 reading the change's own text (the Undo
+ * check on its SQL migrations, lib/undoCheck/undoKernel.ts). The picture never mixes them up and never
  * claims more than its records: an empty lane says it found nothing, not that nothing is affected.
  *
  * Pure layout: no I/O and no clock. Drawn by reachRender.ts; ReachData is declared here so the desktop
  * app imports no server code. Each node and bead opens a close-up (rhCloseUp).
  */
 import { buildCloseUp, closeUpMoment, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
+import { UNDO_KIND_LABEL, UNDO_VERDICT_LABEL, type UndoReport } from "../undoCheck/undoKernel";
 
-export type ReachSource = "recorded" | "label" | "inferred";
-export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request";
+export type ReachSource = "recorded" | "label" | "inferred" | "read";
+/** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
+export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request" | "secret_change" | "flag_change" | "change";
+export const CHANGE_KINDS: ReadonlySet<ReachSubjectKind> = new Set<ReachSubjectKind>(["secret_change", "flag_change", "change"]);
 
 export interface ReachData {
   subject: {
@@ -24,17 +28,19 @@ export interface ReachData {
     repository: string | null;
     /** Full commit the approval covers; null for agent requests. */
     commit: string | null;
-    /** What the agent said it would do (agent requests only). Its own words. */
+    /** What the agent said it would do (agent requests, its own words), or what a governed change does. */
     summary?: string | null;
+    /** The secret name, flag key or target a governed change acts on. */
+    target?: string | null;
     requestedAt: string;
   };
   environment: { id: string; name: string; tier: string } | null;
   apps: Array<{ id: string; name: string; domains: string[]; instances: number; liveCommit: string | null; liveSince: string | null; server: string | null; gradual: boolean }>;
   /** From the environment's labels: tenant:, customer:, region:, ring:. */
   customers: Array<{ key: string; value: string }>;
-  secrets: Array<{ name: string; version: number; shared: boolean; rotatedAt: string | null; rotateEveryDays: number | null; lastUsedAt: string | null; lastUsedBy: string | null }>;
+  secrets: Array<{ name: string; version: number; shared: boolean; rotatedAt: string | null; rotateEveryDays: number | null; lastUsedAt: string | null; lastUsedBy: string | null; /** What this change does to it (secret changes only). */ changing?: string | null }>;
   /** Flags serving something other than off in this environment right now. */
-  flags: Array<{ key: string; name: string; enabled: boolean; rolloutPercent: number; updatedAt: string }>;
+  flags: Array<{ key: string; name: string; enabled: boolean; rolloutPercent: number; updatedAt: string; /** What this change does to it (flag changes only). */ changing?: string | null }>;
   runners: Array<{ kind: "server" | "tests"; name: string; state: string; at: string | null; detail: string | null }>;
   /** File-name reading of the diff from the live commit to the commit under review. */
   code: {
@@ -44,6 +50,8 @@ export interface ReachData {
     rollback: "likely_clean" | "needs_plan" | null;
     /** Why the diff could not be read, in plain words. */
     note: string | null;
+    /** Undo check: what Roll back would and would not undo, read from the migration SQL. Absent when no migration changed. */
+    undo?: UndoReport;
   };
   /** The last times this repository (or, for agent requests, this target) shipped to this environment, newest first. */
   history: Array<{
@@ -82,6 +90,8 @@ export interface RhScene {
   headline: string; sub: string; history: string;
   /** True when at least one node is a guess from file names. */
   hasInferred: boolean;
+  /** True when the Undo check read the change's migrations. */
+  hasRead: boolean;
   details: Record<string, RhDetail>;
 }
 
@@ -99,7 +109,9 @@ const OUTCOME_WORD: Record<ReachData["history"][number]["outcome"], string> = {
   clean: "went out cleanly", incident: "had an incident", rolled_back: "was rolled back", failed: "failed to go out", health_failed: "failed its health check", running: "is going out now", unknown: "outcome not recorded",
 };
 const BAD = new Set(["incident", "rolled_back", "failed", "health_failed"]);
-const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request" };
+const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request", secret_change: "Secret change", flag_change: "Flag change", change: "Governed change" };
+/** What one entry of the history row is: a release of code, or an earlier change to the same target. */
+const thing = (data: Pick<ReachData, "subject">) => (CHANGE_KINDS.has(data.subject.kind) ? "change" : "release");
 
 const short = (sha: string | null | undefined) => (sha ? sha.slice(0, 7) : "");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -109,7 +121,9 @@ const textWidth = (label: string) => [...label].reduce((w, ch) => w + (/[A-Z0-9%
 const pillWidth = (label: string) => Math.round(textWidth(label) + PILL_PAD + 6);
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : "");
 
-function laneItems(data: ReachData, lane: RhLane): Array<{ id: string; label: string; source: ReachSource; tone: RhTone; detail: RhDetail }> {
+type LaneItem = { id: string; label: string; source: ReachSource; tone: RhTone; detail: RhDetail };
+
+function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
   const env = data.environment?.name ?? "this environment";
   switch (lane) {
     case "apps": return data.apps.map((a) => ({
@@ -134,13 +148,14 @@ function laneItems(data: ReachData, lane: RhLane): Array<{ id: string; label: st
     case "secrets": return data.secrets.map((s) => {
       const overdue = s.rotateEveryDays !== null && s.rotatedAt !== null && Date.parse(data.readAt) - Date.parse(s.rotatedAt) > s.rotateEveryDays * 86_400_000;
       return {
-        id: `secret:${s.name}`, label: s.name, source: "recorded", tone: overdue ? "wait" : "none",
+        id: `secret:${s.name}`, label: s.name, source: "recorded", tone: s.changing || overdue ? "wait" : "none",
         detail: {
-          title: s.name, kicker: "Secret", tone: overdue ? "wait" : "none",
-          steps: [{ at: s.rotatedAt, label: `Version ${s.version} set` }, ...(s.lastUsedAt ? [{ at: s.lastUsedAt, label: "Last handed to a workload", by: s.lastUsedBy ?? undefined }] : [])],
+          title: s.name, kicker: s.changing ? "Secret this change sets" : "Secret", tone: s.changing || overdue ? "wait" : "none",
+          steps: [...(s.version > 0 ? [{ at: s.rotatedAt, label: `Version ${s.version} set` }] : []), ...(s.lastUsedAt ? [{ at: s.lastUsedAt, label: "Last handed to a workload", by: s.lastUsedBy ?? undefined }] : []), ...(s.changing ? [{ at: data.subject.requestedAt, label: s.changing, tone: "wait" as const }] : [])],
           facts: [
+            s.changing ? { label: "This change", value: s.changing } : null,
             { label: "Scope", value: s.shared ? "Shared by every environment" : `Only ${env}` },
-            { label: "Version", value: String(s.version) },
+            { label: "Version", value: s.version > 0 ? String(s.version) : "None yet: this change creates it" },
             s.rotateEveryDays !== null ? { label: "Rotate every", value: `${s.rotateEveryDays} days${overdue ? " (overdue)" : ""}` } : null,
             { label: "Value", value: "Never shown. V19 records names and versions only." },
           ],
@@ -148,11 +163,15 @@ function laneItems(data: ReachData, lane: RhLane): Array<{ id: string; label: st
       };
     });
     case "flags": return data.flags.map((f) => ({
-      id: `flag:${f.key}`, label: f.enabled && f.rolloutPercent > 0 && f.rolloutPercent < 100 ? `${f.key} ${f.rolloutPercent}%` : f.key, source: "recorded", tone: "none",
+      id: `flag:${f.key}`, label: f.enabled && f.rolloutPercent > 0 && f.rolloutPercent < 100 ? `${f.key} ${f.rolloutPercent}%` : f.key, source: "recorded", tone: f.changing ? "wait" : "none",
       detail: {
-        title: f.name || f.key, kicker: "Flag", tone: "none",
-        steps: [{ at: f.updatedAt, label: f.enabled ? `On in ${env}${f.rolloutPercent < 100 ? ` for ${f.rolloutPercent}%` : ""}` : `Off in ${env}` }],
-        facts: [{ label: "Key", value: f.key, mono: true }, { label: "Why it is here", value: "It serves something in this environment now. Whether this change reads it is not known." }, { label: "Source", value: "Recorded by V19 Flags" }],
+        title: f.name || f.key, kicker: f.changing ? "Flag this change sets" : "Flag", tone: f.changing ? "wait" : "none",
+        steps: [{ at: f.updatedAt, label: f.enabled ? `On in ${env}${f.rolloutPercent < 100 ? ` for ${f.rolloutPercent}%` : ""}` : `Off in ${env}` }, ...(f.changing ? [{ at: data.subject.requestedAt, label: f.changing, tone: "wait" as const }] : [])],
+        facts: [
+          { label: "Key", value: f.key, mono: true },
+          f.changing ? { label: "This change", value: f.changing } : { label: "Why it is here", value: "It serves something in this environment now. Whether this change reads it is not known." },
+          { label: "Source", value: "Recorded by V19 Flags" },
+        ],
       },
     }));
     case "runners": return data.runners.map((r, i) => ({
@@ -163,7 +182,7 @@ function laneItems(data: ReachData, lane: RhLane): Array<{ id: string; label: st
         facts: [r.detail ? { label: "Detail", value: r.detail } : null, { label: "Source", value: r.kind === "tests" ? "Recorded by V19 Runner" : "Recorded by V19 Hosting" }],
       },
     }));
-    case "code": return data.code.state === "read" ? data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs").map((a) => ({
+    case "code": return data.code.state === "read" ? [...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs").map((a): LaneItem => ({
       id: `code:${a.area}`, label: AREA_WORD[a.area] ?? a.area, source: "inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none",
       detail: {
         title: AREA_WORD[a.area] ?? a.area, kicker: "Code, inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none", steps: [],
@@ -173,8 +192,34 @@ function laneItems(data: ReachData, lane: RhLane): Array<{ id: string; label: st
           { label: "How V19 knows", value: "A guess from file names only. V19 did not read the code or run it." },
         ],
       },
-    })) : [];
+    }))] : [];
   }
+}
+
+const UNDO_TONE: Record<UndoReport["verdict"], RhTone> = { old_code_breaks: "bad", data_stays_changed: "wait", old_writes_may_fail: "wait", unclear: "wait", not_checked: "wait", additive: "ok" };
+
+/** The Undo check as a node in the code lane: its verdict, each finding with its line and the safer way, and what was not read. */
+function undoItem(data: ReachData, undo: UndoReport): LaneItem {
+  const tone = UNDO_TONE[undo.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = undo.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${UNDO_KIND_LABEL[f.kind]}${f.object ? `: ${f.object}` : ""}`, note: `${f.why}${f.saferWay ? ` Safer: ${f.saferWay}` : ""} (${f.file.split("/").slice(-2).join("/")}, line ${f.line})`,
+    tone: f.kind === "destroys" || f.kind === "renames" ? "bad" as const : "wait" as const,
+  }));
+  if (undo.findings.length > 8) steps.push({ at: null, label: `${undo.findings.length - 8} more not shown` });
+  return {
+    id: "code:undo", label: UNDO_VERDICT_LABEL[undo.verdict], source: "read", tone,
+    detail: {
+      title: UNDO_VERDICT_LABEL[undo.verdict], kicker: "Undo check", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: undo.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        { label: "Read", value: `${plural(undo.files.filter((f) => f.state === "read").length, "migration file")}, ${plural(Object.values(undo.counts).reduce((a, b) => a + b, 0), "statement")}` },
+        ...undo.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").slice(-2).join("/"), value: f.note as string })),
+        { label: "How V19 knows", value: "It read the SQL text the release adds, statement by statement. It did not run it or look at the older code." },
+      ],
+    },
+  };
 }
 
 export function buildReach(input: { data: ReachData; width: number }): RhScene {
@@ -198,7 +243,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
     }
     const empty = lane.key === "code"
       ? data.code.state === "read" ? (shown === 0 ? (data.code.files > 0 ? "Only tests and docs changed." : "No file changed since the live commit.") : null)
-        : data.code.state === "not_applicable" ? "No commit to compare." : data.code.note ?? "The diff could not be read."
+        : data.code.state === "not_applicable" ? data.code.note ?? "No commit to compare." : data.code.note ?? "The diff could not be read."
       : shown === 0 ? lane.empty : null;
     rows.push({ lane: lane.key, label: lane.label, y, count: items.length, hidden: items.length - shown, empty });
     y += ROW;
@@ -220,13 +265,14 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
     data.apps.length ? plural(data.apps.length, "app") : null,
     data.customers.filter((c) => c.key === "tenant" || c.key === "customer").length ? plural(data.customers.filter((c) => c.key === "tenant" || c.key === "customer").length, "customer") : null,
     data.secrets.length ? plural(data.secrets.length, "secret") : null,
-    data.flags.length ? plural(data.flags.length, "live flag") : null,
+    data.flags.length ? plural(data.flags.length, data.flags.every((f) => f.enabled) ? "live flag" : "flag") : null,
   ].filter(Boolean) as string[];
   const headline = parts.length ? `Reaches ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} in ${env}` : `Nothing on record in ${env} is tied to this yet`;
   const sensitive = data.code.state === "read" ? data.code.areas.filter((a) => SENSITIVE_AREAS.has(a.area)).map((a) => (AREA_WORD[a.area] ?? a.area).toLowerCase()) : [];
   const sub = data.code.state === "read"
-    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
-    : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}` : data.code.note ?? "";
+    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
+    : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}`
+      : CHANGE_KINDS.has(data.subject.kind) && data.subject.summary ? `What changes: ${clip(data.subject.summary, 160)}` : data.code.note ?? "";
   const bad = history.filter((h) => BAD.has(h.outcome));
   const historyLine = history.length === 0
     ? "First time on record here."
@@ -236,19 +282,21 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
       history.filter((h) => h.outcome === "health_failed").length ? plural(history.filter((h) => h.outcome === "health_failed").length, "failed health check") : null,
       history.filter((h) => h.outcome === "failed").length ? plural(history.filter((h) => h.outcome === "failed").length, "failed rollout") : null,
     ].filter(Boolean).join(", ")}.`;
-  const title = data.subject.repository ? clip(data.subject.repository.replace(/^(github|forgejo):/, "").split("/").pop() ?? data.subject.repository, 22) : "Agent request";
+  const title = data.subject.repository ? clip(data.subject.repository.replace(/^(github|forgejo):/, "").split("/").pop() ?? data.subject.repository, 22) : data.subject.target ? clip(data.subject.target, 22) : "Agent request";
   return {
     width, height,
     origin: { x: 0, y: originY, title, sub: `${SUBJECT_WORD[data.subject.kind]}${data.subject.commit ? ` · ${short(data.subject.commit)}` : ""}` },
     laneX, rows, nodes, beads, beadY,
     headline, sub, history: historyLine,
     hasInferred: nodes.some((n) => n.source === "inferred"),
+    hasRead: nodes.some((n) => n.source === "read"),
     details,
   };
 }
 
 function historyDetail(data: ReachData, h: ReachData["history"][number]): RhDetail {
-  const steps: CloseUpStepInput[] = [{ at: h.at, label: h.commit ? `Shipped ${short(h.commit)}` : "Shipped", by: h.by ?? undefined }];
+  const change = thing(data) === "change";
+  const steps: CloseUpStepInput[] = [{ at: h.at, label: change ? "Applied" : h.commit ? `Shipped ${short(h.commit)}` : "Shipped", by: h.by ?? undefined }];
   for (const i of h.incidents) {
     steps.push({ at: i.reportedAt, label: `Incident: ${i.title}`, note: `Severity ${i.severity}`, tone: "bad" });
     if (i.resolvedAt) steps.push({ at: i.resolvedAt, label: "Incident resolved", tone: "ok" });
@@ -256,11 +304,11 @@ function historyDetail(data: ReachData, h: ReachData["history"][number]): RhDeta
   if (h.rolledBackAt) steps.push({ at: h.rolledBackAt, label: "Rolled back", tone: "bad" });
   if (h.healthFailure) steps.push({ at: null, label: `Health check failed: ${h.healthFailure}`, tone: "bad" });
   return {
-    title: `${short(h.commit) || "A release"} ${OUTCOME_WORD[h.outcome]}`, kicker: "Last time", tone: BAD.has(h.outcome) ? "bad" : h.outcome === "clean" ? "ok" : "none", steps,
+    title: `${short(h.commit) || (change ? "An earlier change" : "A release")} ${OUTCOME_WORD[h.outcome]}`, kicker: "Last time", tone: BAD.has(h.outcome) ? "bad" : h.outcome === "clean" ? "ok" : "none", steps,
     facts: [
       data.environment ? { label: "Environment", value: data.environment.name } : null,
       h.note ? { label: "Note", value: h.note } : null,
-      { label: "Source", value: "Recorded by V19 (rollouts, incidents on releases, Watch)" },
+      { label: "Source", value: change ? "Recorded by V19 (governed changes to the same target here)" : "Recorded by V19 (rollouts, incidents on releases, Watch)" },
     ],
   };
 }
@@ -275,4 +323,99 @@ export function rhCloseUp(scene: RhScene, id: string, now: Date, timeZone?: stri
 export function reachEvidenceLine(record: { recordedAt: string; digest: string; decision: string; seen: "same" | "changed" | "not_opened" }, timeZone?: string): string {
   const seen = record.seen === "same" ? "the picture the approver saw" : record.seen === "changed" ? "it changed after they looked; the newer one was kept" : "they did not open the picture";
   return `Reach recorded with ${record.decision === "reject" ? "a rejection" : "an approval"} · ${closeUpMoment(record.recordedAt, timeZone)} · ${record.digest.slice(0, 8)}, ${seen}`;
+}
+
+/**
+ * The approval row's one line, read before anyone opens the picture: where the change lands and what the
+ * last times there did. `tone` puts the eye on the risky ones: "bad" when the last release here went wrong
+ * or an incident from one is still open, "wait" when an earlier one went wrong or the diff may not roll back
+ * cleanly, "ok" when the record is clean, "none" when there is no record yet. Built from the same data
+ * as the picture (code may be left out for speed: then nothing is said about it).
+ */
+export interface ReachGlance { headline: string; history: string; tone: "bad" | "wait" | "ok" | "none"; why: string | null }
+
+export function reachGlance(data: Omit<ReachData, "digest" | "readAt"> & Partial<Pick<ReachData, "digest" | "readAt">>): ReachGlance {
+  const scene = buildReach({ data: { ...data, digest: data.digest ?? "", readAt: data.readAt ?? "" }, width: 760 });
+  const last = data.history[0];
+  const open = data.history.flatMap((h) => h.incidents).filter((i) => !i.resolvedAt && i.status !== "resolved" && i.status !== "closed");
+  const anyBad = data.history.some((h) => BAD.has(h.outcome));
+  if (open.length) return { headline: scene.headline, history: scene.history, tone: "bad", why: `An incident from an earlier ${thing(data)} here is still open: ${clip(open[0].title, 80)}.` };
+  if (last && BAD.has(last.outcome)) return { headline: scene.headline, history: scene.history, tone: "bad", why: `The last ${thing(data)} here ${OUTCOME_WORD[last.outcome]}.` };
+  if (data.code.state === "read" && data.code.rollback === "needs_plan") return { headline: scene.headline, history: scene.history, tone: "wait", why: "A clean rollback may not be possible." };
+  if (anyBad) return { headline: scene.headline, history: scene.history, tone: "wait", why: null };
+  return { headline: scene.headline, history: scene.history, tone: data.history.length ? "ok" : "none", why: null };
+}
+
+/**
+ * What changed between the picture someone opened and the one V19 reads now, in plain words, newest facts
+ * first, at most `max`. Says "Some details changed" when the digests differ but no listed fact did.
+ */
+export function reachChanges(before: ReachData, after: ReachData, max = 4): string[] {
+  if (before.digest === after.digest) return [];
+  const out: string[] = [];
+  const pastIds = new Set(before.history.map((h) => h.id));
+  const fresh = after.history.filter((h) => !pastIds.has(h.id));
+  const noun = thing(after);
+  if (fresh.length) out.push(`${fresh.length === 1 ? `A ${noun}` : `${fresh.length} ${noun}s`} went out here since you looked${BAD.has(fresh[0].outcome) ? `, and the newest ${OUTCOME_WORD[fresh[0].outcome]}` : ""}.`);
+  for (const h of after.history) {
+    const was = before.history.find((x) => x.id === h.id);
+    if (!was) continue;
+    const newIncident = h.incidents.find((i) => !was.incidents.some((j) => j.reportedAt === i.reportedAt && j.title === i.title));
+    if (newIncident) out.push(`A new incident on ${h.commit ? short(h.commit) : `an earlier ${noun}`}: ${clip(newIncident.title, 80)}.`);
+    else if (was.outcome !== h.outcome) out.push(`${h.commit ? short(h.commit) : `An earlier ${noun}`} now ${OUTCOME_WORD[h.outcome]}.`);
+  }
+  for (const app of after.apps) {
+    const was = before.apps.find((a) => a.id === app.id);
+    if (!was) out.push(`${app.name} now serves this environment.`);
+    else if (was.liveCommit !== app.liveCommit && app.liveCommit) out.push(`${app.name} is now running ${short(app.liveCommit)}${was.liveCommit ? ` instead of ${short(was.liveCommit)}` : ""}.`);
+  }
+  for (const app of before.apps) if (!after.apps.some((a) => a.id === app.id)) out.push(`${app.name} no longer serves this environment.`);
+  for (const s of after.secrets) {
+    const was = before.secrets.find((x) => x.name === s.name);
+    if (!was) out.push(`Secret ${s.name} is now handed to it (v${s.version}).`);
+    else if (was.version !== s.version) out.push(`Secret ${s.name} moved from v${was.version} to v${s.version}.`);
+  }
+  for (const f of after.flags) {
+    const was = before.flags.find((x) => x.key === f.key);
+    if (!was) out.push(`Flag ${f.name} turned on here.`);
+    else if (was.rolloutPercent !== f.rolloutPercent) out.push(`Flag ${f.name} now reaches ${f.rolloutPercent}%.`);
+  }
+  for (const f of before.flags) if (!after.flags.some((x) => x.key === f.key)) out.push(`Flag ${f.name} turned off here.`);
+  if (before.code.state === "read" && after.code.state === "read" && (before.code.files !== after.code.files || before.code.base !== after.code.base)) out.push(`The diff is now ${plural(after.code.files, "file")} since ${short(after.code.base)}.`);
+  const labels = (d: ReachData) => d.customers.map((c) => `${c.key}:${c.value}`).sort().join(",");
+  if (labels(before) !== labels(after)) out.push("The environment's customer labels changed.");
+  for (const r of after.runners) {
+    const was = before.runners.find((x) => x.kind === r.kind && x.name === r.name);
+    if (was && was.state !== r.state) out.push(`${r.name} is now ${r.state}.`);
+  }
+  return out.length ? out.slice(0, max) : ["Some details changed since you looked."];
+}
+
+/**
+ * One sentence for a decision already made, for the approvals lists: who decided, whether they had opened
+ * what it touched, and what it reached at that moment. "Dana approved after looking at what it touched.
+ * At the time it reached 2 apps and 3 secrets in Production."
+ */
+export function reachRecordSentence(record: { decision: string; seen: "same" | "changed" | "not_opened"; by?: string | null; reached?: string | null }): string {
+  const verb = record.decision === "reject" ? "rejected" : "approved";
+  const how = record.seen === "same" ? "after looking at what it touched" : record.seen === "changed" ? "after looking, though what it touched changed before they decided" : "without opening what it touched";
+  const nothing = record.reached?.match(/^Nothing on record in (.+) is tied to this yet$/);
+  const at = !record.reached ? "" : nothing ? ` At the time nothing on record in ${nothing[1]} was tied to it.` : ` At the time it ${record.reached.replace(/^Reaches /, "reached ")}.`;
+  return `${record.by ?? "An approver"} ${verb} ${how}.${at}`;
+}
+
+/** What a governed secret change does, in plain words: "New value (version 4 → 5)", "Back to version 3", "Removed". Never the value. */
+export function secretChangeSentence(input: { action: string; rollbackToVersion: number | null; currentVersion: number | null }): string {
+  if (input.action === "delete") return input.currentVersion ? `Removed (version ${input.currentVersion} stops being handed out)` : "Removed";
+  if (input.action === "rollback") return `Back to version ${input.rollbackToVersion ?? "an earlier one"}${input.currentVersion ? ` from version ${input.currentVersion}` : ""}`;
+  return input.currentVersion ? `New value (version ${input.currentVersion} → ${input.currentVersion + 1})` : "First value (version 1)";
+}
+
+/** What a governed flag change does: "Off → on for 10%, then 50%, 100%, 15 min apart", "On → off". */
+export function flagChangeSentence(input: { enabled: boolean; steps: readonly number[]; stepMinutes: number; currentlyOn: boolean; currentPercent: number }): string {
+  const from = input.currentlyOn ? `On${input.currentPercent < 100 ? ` for ${input.currentPercent}%` : ""}` : "Off";
+  if (!input.enabled) return `${from} → off`;
+  const steps = input.steps.filter((n) => n > 0);
+  if (steps.length <= 1) return `${from} → on for ${steps[0] ?? 100}%`;
+  return `${from} → on for ${steps[0]}%, then ${steps.slice(1).map((n) => `${n}%`).join(", ")}, ${input.stepMinutes} min apart`;
 }

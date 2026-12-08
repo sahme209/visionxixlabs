@@ -8,13 +8,17 @@
  * Merge requests whose pull request was merged, closed or pushed past are closed by the server before
  * the list is read (lib/releaseops/approvalQueue.ts). When you wrote part of a pull request your approval
  * can't count (two-person rule), so the row says so instead of offering Approve.
+ *
+ * Inside each group the riskiest request comes first (lib/releaseops/approvalQueueKernel.ts sortByUrgency):
+ * Reach's glance for every row is read in one call, then where something already went wrong, then what
+ * expires within two hours, then where Reach says look closer, then the longest wait.
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ExternalLink, FileDiff, Archive, X } from "lucide-react";
 import { desktopClient, type DeployApprovalRequestView } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { openExternal } from "../../lib/notifications";
-import { groupApprovals, summarizeApproval, waitedFor, wroteChangeSentence } from "../../../../lib/releaseops/approvalQueueKernel";
+import { approvalUrgency, groupApprovals, sortByUrgency, summarizeApproval, waitedFor, wroteChangeSentence } from "../../../../lib/releaseops/approvalQueueKernel";
 import { ReachBeforeApproval } from "./ReachBeforeApproval";
 import { PreviewBeforeApproval, type PreviewData } from "./PreviewBeforeApproval";
 import { lookReason } from "../../../../lib/preview/previewKernel";
@@ -56,7 +60,19 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
     const summary = summarizeApproval({ kind: q.kind ?? "deploy", repositoryFullName: q.repositoryFullName, commitSha: q.commitSha, reason: q.reason ?? "" }, env, q.yours ? "you" : requester);
     return { q, env, requester, summary: q.pull ? { ...summary, title: q.pull.title, number: q.pull.number, targetBranch: q.pull.targetBranch } : summary };
   }), [requests, envName]);
-  const groups = groupApprovals(rows.map((row) => ({ ...row, kind: row.q.kind })));
+  // One read for every row's Reach glance, so the queue can order by it (rows past 20 read their own).
+  const glanceIds = rows.map((row) => row.q.id).slice(0, 20).join(",");
+  const [glances, setGlances] = useState<{ ids: string; map: Record<string, { glance: import("../../../../lib/reach/reach").ReachGlance; records: import("../../lib/desktopClient").ReachRecordView[] }> | "failed" } | null>(null);
+  useEffect(() => {
+    if (!glanceIds) return;
+    let live = true;
+    void Promise.resolve().then(() => desktopClient.reachGlances(glanceIds.split(","))).then((r) => { if (live) setGlances({ ids: glanceIds, map: r.ok ? r.data.glances : "failed" }); }, () => { if (live) setGlances({ ids: glanceIds, map: "failed" }); });
+    return () => { live = false; };
+  }, [glanceIds]);
+  const glanceMap = glances && glances.ids === glanceIds ? glances.map : null;
+  const glanceFor = (id: string) => (!glanceIds.split(",").includes(id) ? undefined : glanceMap === null ? null : glanceMap === "failed" ? "failed" as const : glanceMap[id] ?? "failed" as const);
+  const toneFor = (id: string) => { const g = glanceFor(id); return g && g !== "failed" ? g.glance.tone : null; };
+  const groups = groupApprovals(rows.map((row) => ({ ...row, kind: row.q.kind }))).map((group) => ({ ...group, items: sortByUrgency(group.items, (row) => ({ tone: toneFor(row.q.id), expiresAt: row.q.expiresAt, createdAt: row.q.createdAt })) }));
   const voted = requests.filter((q) => q.youApproved);
 
   // Rows a bulk approval can include: never an emergency bypass, never one you can't count for.
@@ -145,12 +161,14 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                 const github = q.repositoryFullName.startsWith("github:");
                 // The approver's own look at this commit, offered as a ready reason (recorded like any typed one).
                 const ownLook = action === "approve" && preview ? lookReason(preview.visits.filter((visit) => visit.approvalId === q.id), q.commitSha) : null;
+                const soon = approvalUrgency({ expiresAt: q.expiresAt }).expiresSoon;
                 return (
                   <li key={q.id} className="aq-row" data-kind={summary.kind} data-open={action ? "true" : undefined} data-selected={selected.has(q.id) ? "true" : undefined}>
                     <label className="aq-check"><input type="checkbox" checked={selected.has(q.id)} onChange={() => toggle(q.id)} aria-label={`Select ${summary.title}`} /></label>
                     <div className="aq-body">
                       <p className="aq-title">
                         {summary.kind === "bypass" && <span className="aq-chip" data-danger="true">Emergency bypass</span>}
+                        {soon && <span className="aq-chip" data-soon="true">{soon}</span>}
                         <span className="aq-title-text">{summary.title}</span>
                         {summary.number && <span className="aq-number">#{summary.number}</span>}
                       </p>
@@ -163,6 +181,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                       <p className="aq-meta">
                         Asked by {requester}{q.automatic ? " (V19 asked automatically when the merge check found it waiting for approval)" : ""} · {waitedFor(q.createdAt)} · {q.approvals} of {q.requiredApprovals} approval{q.requiredApprovals === 1 ? "" : "s"} · expires {when(q.expiresAt)}
                       </p>
+                      <ReachBeforeApproval subject={{ approval: q.id }} glanced={glanceFor(q.id)} onSeen={(digest) => setReachSeen((m) => ({ ...m, [q.id]: digest }))} />
                       {q.wroteIt && <p className="aq-note" data-tone="info">{wroteChangeSentence(summary.number)}</p>}
                       {q.yours && <p className="aq-note">Your own request. You're the only member of this workspace, so you approve it yourself. It's recorded as self-approved and needs a sign-in from the last 12 hours.</p>}
                       {action && (
@@ -177,7 +196,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                         </div>
                       )}
                       {errors[q.id] && <p role="alert" className="aq-error">{errors[q.id]}</p>}
-                      {action === "approve" && <ReachBeforeApproval subject={{ approval: q.id }} onSeen={(digest) => setReachSeen((m) => ({ ...m, [q.id]: digest }))} />}
+
                       {action === "approve" && preview && <PreviewBeforeApproval approval={q} data={preview} onRecorded={onPreviewRecorded} />}
                     </div>
                     <div className="aq-actions">

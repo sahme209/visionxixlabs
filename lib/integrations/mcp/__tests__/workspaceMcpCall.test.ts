@@ -1,5 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
+vi.mock("@/lib/security/customerKeyServer", async () => {
+  const vault = await import("@/lib/security/credentialVault");
+  return { encryptSecretValue: async (_o: string, v: string, c: string) => vault.encryptScopedCredential(v, c), decryptSecretValue: async (_o: string, v: string, c: string) => vault.decryptScopedCredential(v, c) };
+});
 vi.mock("server-only", () => ({}));
 import { callWorkspaceMcpTool, listAgentMcpTools, validMcpArguments, type McpServerRow } from "../workspaceMcpCall";
 

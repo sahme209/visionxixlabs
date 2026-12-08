@@ -31,6 +31,7 @@ import "server-only";
 import { loadAppEnv } from "@/lib/config/env";
 import { getAwsConfig } from "./awsConfig";
 import { resolveAwsCredentials } from "./awsCredentialResolver";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 const CALL_TIMEOUT_MS = 12_000;
 const DEFAULT_LOOKBACK_MINUTES = 60;
@@ -109,6 +110,7 @@ export async function extractCloudTrailEvents(opts?: { lookbackMinutes?: number 
   }
 
   const client = new CloudTrailClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region: resolved.region,
     credentials: resolved.credentials,
   });

@@ -20,6 +20,7 @@ import { record as auditRecord } from "@/lib/audit/secureAudit";
 import { id as ids } from "@/lib/domain/ids";
 import type { CorrelationId } from "@/lib/domain/ids";
 import { cronSecretFromEnv, isCronRequestAuthorized } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,7 +28,7 @@ export const maxDuration = 60;
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   // Fail closed: with no CRON_SECRET set, nobody may run this job.
   if (!cronSecretFromEnv()) return NextResponse.json({ error: "cron_not_configured" }, { status: 503 });
   if (!isCronRequestAuthorized(req)) {
@@ -110,3 +111,5 @@ export async function GET(req: NextRequest) {
     sweptAt: new Date().toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/expire-approvals", scheduledGET);

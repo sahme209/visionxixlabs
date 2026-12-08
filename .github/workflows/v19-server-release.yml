@@ -21,9 +21,12 @@
 # The server is reached over SSH with repository secrets V19_SERVER_HOST, V19_SERVER_SSH_KEY and
 # V19_SERVER_KNOWN_HOSTS (user: variable V19_SERVER_USER, default deploy). Without them the deploy
 # environments refuse; server-image still works. Each deploy copies the commit's server files, writes the
-# slot's settings from Vercel's production settings (NEXTAUTH_URL and V19_CRON_ENABLED set for this
-# server; crons stay off unless the variable V19_SERVER_CRON_ENABLED is true, which happens only at the
-# DNS cutover), and logs in to the registry with this run's token only.
+# slot's settings (NEXTAUTH_URL and V19_CRON_ENABLED set for this server; crons stay off unless the
+# variable V19_SERVER_CRON_ENABLED is true, which happens only at the DNS cutover), and logs in to the
+# registry with this run's token only. Settings come from Vercel's production settings until the variable
+# V19_SERVER_SETTINGS_SOURCE says otherwise: "compare" reports what V19 is missing, "v19" reads the
+# environment's settings from V19 itself (scripts/v19-server-release/settings-from-v19.mjs, secret
+# V19_SERVER_SETTINGS_KEY with pipeline:read and secrets:read) so Vercel can be cancelled.
 name: V19 server release
 on:
   workflow_dispatch:
@@ -215,26 +218,64 @@ jobs:
           ssh v19-server 'install -d -m 750 /opt/v19 /opt/v19/sites'
           scp -q deploy/server/docker-compose.yml deploy/server/Caddyfile deploy/server/deploy.sh v19-server:/opt/v19/
           ssh v19-server 'chmod 750 /opt/v19/deploy.sh && cd /opt/v19 && umask 077 && touch .env production.env staging.env'
-      - name: Settings for ${{ needs.preflight.outputs.slot }} (from Vercel production; values are never printed)
+      - name: Settings for ${{ needs.preflight.outputs.slot }} (values are never printed)
         env:
+          # vercel (today): Vercel's production settings. compare: still Vercel, and reports which settings
+          # V19 is missing or holds differently (names only). v19: the environment's settings in V19 itself
+          # (configuration variables + V19 Secrets), so the server no longer needs Vercel.
+          SOURCE: ${{ vars.V19_SERVER_SETTINGS_SOURCE || 'vercel' }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          V19_SETTINGS_KEY: ${{ secrets.V19_SERVER_SETTINGS_KEY }}
+          V19_API_URL: ${{ vars.V19_API_URL || 'https://visionxixlabs.com' }}
+          EXECUTION: ${{ inputs.v19_execution }}
         run: |
           set -euo pipefail
-          for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do [ -n "${!v}" ] || { echo "::error::Repository secret $v is not set"; exit 1; }; done
           umask 077
-          npx --yes vercel@50.1.6 env pull "$RUNNER_TEMP/settings.env" --yes --environment=production --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" >/dev/null
-          {
-            # Vercel's own runtime variables describe Vercel, not this server; this server's values follow.
-            grep -vE '^(VERCEL|VERCEL_[A-Z0-9_]*|NEXTAUTH_URL|NODE_ENV|V19_CRON_ENABLED)=' "$RUNNER_TEMP/settings.env" | grep -E '^[A-Za-z_][A-Za-z0-9_]*=' || true
-            echo "NODE_ENV=production"
-            echo "NEXTAUTH_URL=$PUBLIC_URL"
-            echo "V19_CRON_ENABLED=$CRON_ENABLED"
-          } > "$RUNNER_TEMP/slot.env"
-          echo "$(wc -l < "$RUNNER_TEMP/slot.env") settings for $SLOT at $PUBLIC_URL; scheduled jobs here: $CRON_ENABLED."
-          ssh v19-server "umask 077 && cat > /opt/v19/$SLOT.env.new && mv /opt/v19/$SLOT.env.new /opt/v19/$SLOT.env" < "$RUNNER_TEMP/slot.env"
-          rm -f "$RUNNER_TEMP/settings.env" "$RUNNER_TEMP/slot.env"
+          case "$SOURCE" in vercel|compare|v19) ;; *) echo "::error::V19_SERVER_SETTINGS_SOURCE must be vercel, compare or v19 (not '$SOURCE')."; exit 1 ;; esac
+          # Vercel's own runtime variables describe Vercel, not this server; this server's values follow.
+          host_free() { grep -vE '^(VERCEL|VERCEL_[A-Z0-9_]*|NEXTAUTH_URL|NODE_ENV|V19_CRON_ENABLED)=' "$1" | grep -E '^[A-Za-z_][A-Za-z0-9_]*=' || true; }
+          keys() { cut -d= -f1 "$1" | sort -u; }
+          if [ "$SOURCE" != v19 ]; then
+            for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do [ -n "${!v}" ] || { echo "::error::Repository secret $v is not set"; exit 1; }; done
+            npx --yes vercel@50.1.6 env pull "$RUNNER_TEMP/settings.env" --yes --environment=production --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" >/dev/null
+            host_free "$RUNNER_TEMP/settings.env" > "$RUNNER_TEMP/base.env"
+          fi
+          if [ "$SOURCE" != vercel ]; then
+            code=0; node scripts/v19-server-release/settings-from-v19.mjs "$STAGE" "$EXECUTION" "$RUNNER_TEMP/v19.env" || code=$?
+            if [ "$SOURCE" = compare ]; then
+              if [ "$code" = 0 ]; then
+                missing=$(comm -23 <(keys "$RUNNER_TEMP/base.env") <(keys "$RUNNER_TEMP/v19.env") | paste -sd, -)
+                extra=$(comm -13 <(keys "$RUNNER_TEMP/base.env") <(keys "$RUNNER_TEMP/v19.env") | paste -sd, -)
+                differ=$(comm -12 <(comm -23 <(sort "$RUNNER_TEMP/base.env") <(sort "$RUNNER_TEMP/v19.env") | cut -d= -f1 | sort -u) <(keys "$RUNNER_TEMP/v19.env") | paste -sd, -)
+                echo "### Settings in V19 compared with Vercel" >> "$GITHUB_STEP_SUMMARY"
+                echo "Missing in V19: ${missing:-none}. Only in V19: ${extra:-none}. Different value: ${differ:-none}." | tee -a "$GITHUB_STEP_SUMMARY"
+                [ -z "$missing$differ" ] && echo "V19 holds every setting with the same value: V19_SERVER_SETTINGS_SOURCE can be set to v19." | tee -a "$GITHUB_STEP_SUMMARY"
+              else
+                echo "::warning::Could not read the settings from V19 for comparison; this deploy uses Vercel's settings as before."
+              fi
+            elif [ "$code" = 0 ]; then
+              cp "$RUNNER_TEMP/v19.env" "$RUNNER_TEMP/base.env"
+            elif [ "$code" = 2 ] && ssh v19-server "test -s /opt/v19/$SLOT.env"; then
+              # V19 is the website this server runs: if it can't answer, keep the settings the slot already has.
+              echo "::warning::V19 could not be reached; $SLOT keeps the settings already on the server."
+              touch "$RUNNER_TEMP/keep"
+            else
+              exit 1
+            fi
+          fi
+          if [ ! -e "$RUNNER_TEMP/keep" ]; then
+            {
+              cat "$RUNNER_TEMP/base.env"
+              echo "NODE_ENV=production"
+              echo "NEXTAUTH_URL=$PUBLIC_URL"
+              echo "V19_CRON_ENABLED=$CRON_ENABLED"
+            } > "$RUNNER_TEMP/slot.env"
+            echo "$(wc -l < "$RUNNER_TEMP/slot.env") settings for $SLOT at $PUBLIC_URL from $([ "$SOURCE" = v19 ] && echo V19 || echo Vercel); scheduled jobs here: $CRON_ENABLED."
+            ssh v19-server "umask 077 && cat > /opt/v19/$SLOT.env.new && mv /opt/v19/$SLOT.env.new /opt/v19/$SLOT.env" < "$RUNNER_TEMP/slot.env"
+          fi
+          rm -f "$RUNNER_TEMP/settings.env" "$RUNNER_TEMP/base.env" "$RUNNER_TEMP/v19.env" "$RUNNER_TEMP/slot.env" "$RUNNER_TEMP/keep"
       - name: Registry login for this deploy only
         run: echo "${{ secrets.V19_REGISTRY_TOKEN || github.token }}" | ssh v19-server "docker login '$REGISTRY' -u '$REGISTRY_USER' --password-stdin >/dev/null"
       - name: Production runs only what staging ran

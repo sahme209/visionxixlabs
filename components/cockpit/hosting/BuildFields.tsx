@@ -19,10 +19,10 @@ export function AutoBuildFields({ value, onChange }: { value: AutoBuildValue; on
         Python (Django, FastAPI, Flask) and Go. npm, pnpm, Yarn and Bun are recognized from the lockfile. If the folder has its own
         Dockerfile, V19 builds with it. The build log shows what was detected. Leave a command empty to use the detected one.
       </p>
-      <label className="hosting-field">Root directory (monorepos)<input className="hosting-input hosting-mono" value={value.rootDirectory} onChange={set("rootDirectory")} placeholder="repository root, or e.g. apps/web" /></label>
+      <label className="hosting-field" data-fix="root">Root directory (monorepos)<input className="hosting-input hosting-mono" value={value.rootDirectory} onChange={set("rootDirectory")} placeholder="repository root, or e.g. apps/web" /></label>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="hosting-field">Install command<input className="hosting-input hosting-mono" value={value.installCommand} onChange={set("installCommand")} placeholder="detected" /></label>
-        <label className="hosting-field">Build command<input className="hosting-input hosting-mono" value={value.buildCommand} onChange={set("buildCommand")} placeholder="detected" /></label>
+        <label className="hosting-field" data-fix="build">Build command<input className="hosting-input hosting-mono" value={value.buildCommand} onChange={set("buildCommand")} placeholder="detected" /></label>
         <label className="hosting-field">Start command<input className="hosting-input hosting-mono" value={value.startCommand} onChange={set("startCommand")} placeholder="detected" /></label>
       </div>
     </div>

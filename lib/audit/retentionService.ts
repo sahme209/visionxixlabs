@@ -183,6 +183,8 @@ export function createAuditRetentionService(db: Db, deps: RetentionDeps) {
           const check = await windowIntact(tx, organizationId, seal, key!);
           if (!check.ok) return { ok: false as const };
           const where = { organizationId, createdAt: { gt: seal.fromCreatedAt, lte: seal.toCreatedAt } };
+          // The audit tables refuse UPDATE/DELETE unless this transaction says it is an erase (migration 20261208020000).
+          if (typeof tx.$executeRaw === "function") await tx.$executeRaw`SELECT set_config('v19.audit_erase', 'on', true)`;
           await tx.auditEvent.deleteMany({ where });
           if (seal.version === 2) await tx.secureAuditRecord.deleteMany({ where });
           const claimed = await tx.auditSeal.updateMany({ where: { id: seal.id, purgedAt: null }, data: { purgedAt: at, purgedEventCount: check.events, purgedRecordCount: check.records, purgeSignature: signPurge(seal.sealHash, at, key!) } });

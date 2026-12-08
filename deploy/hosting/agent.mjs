@@ -44,6 +44,21 @@
 // Backups: pg_dump (custom format) or a Redis RDB snapshot into the backups volume, keeping the newest N; restores
 // replace the current data from one of them. Deleting a database removes its container, data and backups.
 //
+// Build cache: Docker reuses the layers of earlier builds on this server (steps whose inputs did not change). A
+// zero-config Next.js build also starts from the previous build of the same slot: after a build whose image carries
+// the label v19.build-cache, it is tagged v19-cache/<slot>:latest and the next build of that slot gets it as the
+// V19_BUILD_CACHE build argument (never another slot's). V19 sends a cache generation per app; when it changes
+// ("Clear build cache") the next build of each slot runs every step (nocache) and drops that slot's cache image.
+// Each build reports seconds, steps and steps reused, which the cockpit shows on the deployment.
+//
+// Request logs: each minute, every request the app answered with a server error (up to 30), client errors (up to
+// 10), slow requests (1 s or more, up to 10) and a random sample of the rest (up to 10) are reported with their
+// time, method, path (ids replaced, query removed), status, duration and size. No IP address, header or query is sent.
+//
+// Runtime logs: each minute, what the live version printed (all copies) is reported with Docker's own timestamp and a
+// level read from the text (error, warning, info): up to 60 lines a minute per app environment, errors first, with a
+// count of lines left out. V19 Secrets are masked before sending, and V19 removes secret-looking values again.
+//
 // Zero dependencies: Node's own http client talks to the Docker Engine API over /var/run/docker.sock.
 import http from "node:http";
 import tls from "node:tls";
@@ -52,11 +67,13 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.7.1";
+const VERSION = "0.10.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
 const CADDY = "v19-hosting-caddy";
+// Set by install.sh --runner-only: no proxy on this machine, so nothing to route and no certificates to check.
+const RUNNER_ONLY = process.env.V19_RUNNER_ONLY === "1";
 const DOCKER_SOCKET = "/var/run/docker.sock";
 const HEALTH_TIMEOUT_MS = 180_000;
 const BUILD_TIMEOUT_MS = 30 * 60_000;
@@ -246,16 +263,41 @@ async function pull(image, rolloutId) {
   if (res.status !== 200 || failure) throw new Error(`pull failed: ${failure?.error ?? `status ${res.status}`}`.slice(0, 280));
 }
 
+// Which cache generation each slot last built with (see "Build cache" above).
+const BUILD_CACHE_FILE = path.join(DATA, "build-cache.json");
+function readBuildCache() { try { const v = JSON.parse(fs.readFileSync(BUILD_CACHE_FILE, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }
+function saveBuildGeneration(slot, generation) {
+  const all = readBuildCache(); all[slot] = generation;
+  try { fs.writeFileSync(BUILD_CACHE_FILE, JSON.stringify(all), { mode: 0o600 }); } catch { /* best-effort */ }
+}
+const cacheImage = (slot) => `v19-cache/${slot}:latest`;
+
 async function build(rollout) {
   const { tag, dockerfile, sourcePath } = rollout.build;
+  const slot = rollout.slot;
+  const generation = Number.isInteger(rollout.build.cacheGeneration) && rollout.build.cacheGeneration >= 0 ? rollout.build.cacheGeneration : 0;
+  const fresh = (readBuildCache()[slot] ?? 0) !== generation;
+  let cacheFrom = null;
+  if (fresh) await docker("DELETE", `/images/${encodeURIComponent(cacheImage(slot))}?noprune=1`).catch(() => null);
+  else if ((await docker("GET", `/images/${encodeURIComponent(cacheImage(slot))}/json`).catch(() => null))?.status === 200) cacheFrom = cacheImage(slot);
   emit(rollout.rolloutId, "build", rollout.kind === "upload" ? `Downloading the uploaded folder (${rollout.commitSha.slice(0, 12)}) from V19` : `Downloading source of commit ${rollout.commitSha.slice(0, 12)} from V19`);
   const tar = await v19("GET", sourcePath, undefined, CRED, { raw: true, timeoutMs: 120_000 });
   emit(rollout.rolloutId, "build", `Building with ${dockerfile} (${Math.max(1, Math.round(tar.length / 1024))} KB of source)`);
-  let imageId = null; let error = null; let lastOutput = "";
-  const query = `t=${encodeURIComponent(tag)}&dockerfile=${encodeURIComponent(dockerfile)}&rm=1&forcerm=1&labels=${encodeURIComponent(JSON.stringify({ "v19.hosting.commit": rollout.commitSha }))}`;
+  emit(rollout.rolloutId, "build", fresh ? "Build cache cleared: running every step and starting the framework cache from nothing" : cacheFrom ? "Reusing layers from earlier builds and the framework cache of the previous build" : "Reusing layers from earlier builds on this server where nothing changed");
+  let imageId = null; let error = null; let lastOutput = ""; let steps = 0; let cachedSteps = 0;
+  const startedAt = Date.now();
+  const query = `t=${encodeURIComponent(tag)}&dockerfile=${encodeURIComponent(dockerfile)}&rm=1&forcerm=1&labels=${encodeURIComponent(JSON.stringify({ "v19.hosting.commit": rollout.commitSha }))}`
+    + (fresh ? "&nocache=1" : "") + (cacheFrom ? `&buildargs=${encodeURIComponent(JSON.stringify({ V19_BUILD_CACHE: cacheFrom }))}` : "");
   const res = await docker("POST", `/build?${query}`, tar, { timeoutMs: BUILD_TIMEOUT_MS, onLine: (line) => {
     let m = null; try { m = JSON.parse(line); } catch { emit(rollout.rolloutId, "build", line); return; }
-    if (m.stream) { emit(rollout.rolloutId, "build", m.stream); const t = m.stream.replace(/\u001b\[[0-9;]*m/g, "").trim(); if (t && !/^(---> |Step \d+\/\d+ :)/.test(t)) lastOutput = t; }
+    if (m.stream) {
+      emit(rollout.rolloutId, "build", m.stream);
+      const t = m.stream.replace(/\u001b\[[0-9;]*m/g, "").trim();
+      const step = /^Step (\d+)\/(\d+) :/.exec(t);
+      if (step) steps = Math.max(steps, Number(step[2]));
+      if (/^---> Using cache$/.test(t)) cachedSteps += 1;
+      if (t && !/^(---> |Step \d+\/\d+ :)/.test(t)) lastOutput = t;
+    }
     if (m.status) emit(rollout.rolloutId, "build", `${m.status}${m.progress ? ` ${m.progress}` : ""}`);
     if (m.aux?.ID) imageId = m.aux.ID;
     if (m.error) { error = m.error; emit(rollout.rolloutId, "build", `ERROR: ${m.error}`); }
@@ -267,8 +309,18 @@ async function build(rollout) {
   }
   if (!imageId) { const inspect = await docker("GET", `/images/${encodeURIComponent(tag)}/json`); imageId = inspect.json?.Id; }
   if (!IMAGE_ID_RE.test(String(imageId))) throw new Error("build finished without an image");
-  emit(rollout.rolloutId, "build", `Built image ${imageId.slice(0, 19)}`);
-  return imageId;
+  const seconds = Math.round((Date.now() - startedAt) / 1000);
+  // Keep this build's framework cache for the next build of the same slot (only images V19 generated carry the label).
+  const labels = (await docker("GET", `/images/${imageId}/json`).catch(() => null))?.json?.Config?.Labels ?? {};
+  let frameworkCache = null;
+  if (labels["v19.build-cache"]) {
+    await docker("POST", `/images/${imageId}/tag?repo=${encodeURIComponent(`v19-cache/${slot}`)}&tag=latest`).catch(() => null);
+    frameworkCache = cacheFrom ? "used" : "started";
+  }
+  saveBuildGeneration(slot, generation);
+  const stats = { seconds, steps, cachedSteps: Math.min(cachedSteps, steps), frameworkCache, fresh };
+  emit(rollout.rolloutId, "build", `Built image ${imageId.slice(0, 19)} in ${seconds} s${steps ? ` (${stats.cachedSteps} of ${steps} steps reused)` : ""}`);
+  return { imageId, stats };
 }
 
 function slotEnv(slot) {
@@ -417,6 +469,7 @@ function routingLines(routing) {
   return handlers.length ? [...matchers, "  route {", ...handlers, "  }"] : matchers;
 }
 let lastCaddyfile = "";
+let lastRouteError = "";
 let lastTlsCheck = 0;
 let routeLock = Promise.resolve();
 function routeCaddy() {
@@ -484,8 +537,9 @@ async function apply(slot, next) {
   let builtImageId;
   if (next.build) {
     await report([{ rolloutId: id, status: "building" }]);
-    try { builtImageId = await build(next); image = builtImageId; } catch (e) { return fail(e.message); }
-    await report([{ rolloutId: id, status: "pulling", builtImageId }]);
+    let buildStats;
+    try { ({ imageId: builtImageId, stats: buildStats } = await build({ ...next, slot })); image = builtImageId; } catch (e) { return fail(e.message); }
+    await report([{ rolloutId: id, status: "pulling", builtImageId, buildStats }]);
   } else {
     await report([{ rolloutId: id, status: "pulling" }]);
     try { await pull(image, id); } catch (e) { return fail(e.message); }
@@ -747,7 +801,7 @@ function readAccess(slot) {
       if (!j || typeof j.status !== "number") continue;
       const h = j.request?.headers || {};
       const first = (k) => (Array.isArray(h[k]) ? String(h[k][0] ?? "") : "");
-      out.push({ status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri),
+      out.push({ at: Number.isFinite(Number(j.ts)) ? Math.round(Number(j.ts) * 1000) : Date.now(), status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri),
         ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || ""), upstream: String(j.upstream || "").split(":")[0] });
     } catch { /* partial line */ }
   }
@@ -809,6 +863,69 @@ function analyticsOf(slot, lines) {
   return { slot, pageViews, visitors, topPages: top(pages, "path", 20), referrers: top(refs, "host", 20), devices: Object.fromEntries(devices), browsers: Object.fromEntries(browsers), os: Object.fromEntries(oses) };
 }
 
+// Which requests of this minute go into the request log: all errors and slow ones (capped), plus a small sample.
+const LOG_CAPS = { error: 30, client: 10, slow: 10, sample: 10 };
+const SLOW_MS = 1000;
+function requestLog(lines) {
+  const picked = { error: [], client: [], slow: [], sample: [] };
+  let rest = 0;
+  for (const l of lines) {
+    const kind = l.status >= 500 ? "error" : l.status >= 400 ? "client" : Number.isFinite(l.ms) && l.ms >= SLOW_MS ? "slow" : "sample";
+    if (kind !== "sample") { if (picked[kind].length < LOG_CAPS[kind]) picked[kind].push(l); continue; }
+    // Reservoir sampling: every ordinary request has the same chance of being kept.
+    rest++;
+    if (picked.sample.length < LOG_CAPS.sample) picked.sample.push(l);
+    else { const i = Math.floor(Math.random() * rest); if (i < LOG_CAPS.sample) picked.sample[i] = l; }
+  }
+  return Object.entries(picked).flatMap(([kind, list]) => list.map((l) => ({ at: l.at, method: l.method, path: l.path, status: l.status, ms: Number.isFinite(l.ms) ? Math.round(l.ms) : null, bytes: l.size, kind })));
+}
+
+// What the live version printed this minute, for the runtime log: Docker's timestamp per line, errors kept first.
+const RUNTIME_CAP = 60;
+const runtimeSince = new Map(); // rolloutId|container -> ms of the newest line already reported
+const slotMask = new Map(); // slot -> masks the current version's V19 Secrets
+function levelOf(text, stderr) {
+  if (/\b(fatal|panic|error|exception|unhandled|uncaught|traceback)\b/i.test(text) || /"level":\s*"?(error|fatal|50|60)\b/i.test(text)) return "error";
+  if (/\bwarn(ing)?\b/i.test(text) || /"level":\s*"?(warn|40)\b/i.test(text)) return "warn";
+  return stderr && /\b(err|failed|denied|refused|timeout)\b/i.test(text) ? "warn" : "info";
+}
+function frames(buf) {
+  const out = [];
+  for (let i = 0; i + 8 <= buf.length;) {
+    const size = buf.readUInt32BE(i + 4);
+    if (buf[i] > 2 || i + 8 + size > buf.length) { out.push({ text: buf.subarray(i).toString("utf8"), stderr: false }); break; }
+    out.push({ text: buf.subarray(i + 8, i + 8 + size).toString("utf8"), stderr: buf[i] === 2 }); i += 8 + size;
+  }
+  return out;
+}
+async function runtimeLog(slot, r) {
+  const lines = [];
+  const mask = slotMask.get(slot) ?? ((l) => l);
+  for (const [copy, name] of r.containers.entries()) {
+    const key = `${r.rolloutId}|${name}`;
+    const since = runtimeSince.get(key) ?? Date.now() - 60_000;
+    const res = await docker("GET", `/containers/${name}/logs?stdout=1&stderr=1&timestamps=1&since=${(since / 1000).toFixed(3)}&tail=2000`, undefined, { raw: true }).catch(() => null);
+    if (!res || res.status >= 300) continue;
+    let newest = since;
+    for (const f of frames(res.body)) {
+      for (const line of f.text.replace(/\r/g, "").split("\n")) {
+        const m = /^(\d{4}-\d{2}-\d{2}T[0-9:.]+Z) (.*)$/.exec(line);
+        if (!m || !m[2].trim()) continue;
+        const at = Date.parse(m[1]);
+        if (!(at > since)) continue;
+        newest = Math.max(newest, at);
+        const text = mask(m[2]).slice(0, 1000);
+        lines.push({ at, level: levelOf(text, f.stderr), text, copy: copy + 1 });
+      }
+    }
+    runtimeSince.set(key, newest);
+  }
+  if (runtimeSince.size > 500) for (const k of [...runtimeSince.keys()].slice(0, runtimeSince.size - 500)) runtimeSince.delete(k);
+  const rank = { error: 0, warn: 1, info: 2 };
+  const kept = lines.length <= RUNTIME_CAP ? lines : [...lines].sort((a, b) => rank[a.level] - rank[b.level] || a.at - b.at).slice(0, RUNTIME_CAP);
+  return { rolloutId: r.rolloutId, lines: kept.sort((a, b) => a.at - b.at), dropped: lines.length - kept.length };
+}
+
 async function traffic() {
   const out = [];
   analyticsOut.length = 0;
@@ -843,7 +960,7 @@ async function traffic() {
       const cp = await probe(slot, { containers: r.canary.containers, port: r.canary.port, healthPath: r.canary.healthPath });
       versions = [{ rolloutId: r.rolloutId, role: "stable", ...stat(r.containers), probeOk: p.ok }, { rolloutId: r.canary.rolloutId, role: "canary", ...stat(r.canary.containers), probeOk: cp.ok }];
     }
-    out.push({ slot, ...(versions ? { versions } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, probeOk: p.ok, probeMs: p.ms });
+    out.push({ slot, ...(versions ? { versions } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, requestLog: requestLog(lines), runtimeLog: r.containers.length ? await runtimeLog(slot, r).catch(() => undefined) : undefined, probeOk: p.ok, probeMs: p.ms });
   }
   return out;
 }
@@ -1442,6 +1559,7 @@ async function loop() {
             (async () => { await reconcile(s.slot, s.current); await tendCanary(s.slot, s); await tidy(s.slot, s); })()
               .catch((e) => log(`${s.slot}: ${e.message}`)).finally(() => { if (inflight.get(s.slot) === "reconcile") inflight.delete(s.slot); });
           }
+          slotMask.set(s.slot, masker(secretPairs(s.current.secrets)));
           if (s.current.watchLogs) await streamAppLogs(s.slot, s.current).catch(() => undefined);
           scheduleJobs(s, now);
         }
@@ -1449,7 +1567,11 @@ async function loop() {
       // After a restart, wait until every live app is adopted again before rewriting the proxy, so a restart
       // or agent upgrade never takes sites offline for a moment.
       const live = desired.slots.filter((s) => s.current && valid(s.slot, s.current)).map((s) => s.slot);
-      if (live.every((slot) => running.has(slot)) || Date.now() - agentStartedAt > 120_000) await routeCaddy();
+      // A machine that only runs test jobs has no proxy. And a proxy that is down must never stop the facts and
+      // metrics below from reaching V19, or the server page keeps showing a machine that is long gone.
+      if (!RUNNER_ONLY && (live.every((slot) => running.has(slot)) || Date.now() - agentStartedAt > 120_000)) {
+        await routeCaddy().then(() => { lastRouteError = ""; }, (e) => { if (e.message !== lastRouteError) log(`routing failed: ${e.message}`); lastRouteError = e.message; });
+      }
       const extra = {};
       // Once per clock minute, so every minute of traffic lands in its own sample (no gaps in the charts).
       const thisMinute = Math.floor(Date.now() / 60_000);

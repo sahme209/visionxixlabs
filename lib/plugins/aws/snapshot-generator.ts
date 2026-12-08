@@ -25,6 +25,7 @@ import type {
   StorageResource,
   StorageClass,
 } from "@/lib/axiom/cloudSnapshot";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 // ---------------------------------------------------------------------------
 // Static cost map — conservative monthly USD estimates for common instance types.
@@ -141,6 +142,7 @@ export async function generateAWSSnapshot(creds: AWSCredentials): Promise<CloudS
   const defaultRegion = creds.region ?? "us-east-1";
 
   const ec2Client = new EC2Client({
+    ...AWS_REQUEST_TIMEOUTS,
     region: defaultRegion,
     credentials: {
       accessKeyId: creds.accessKeyId,
@@ -150,6 +152,7 @@ export async function generateAWSSnapshot(creds: AWSCredentials): Promise<CloudS
   });
 
   const s3Client = new S3Client({
+    ...AWS_REQUEST_TIMEOUTS,
     region: defaultRegion,
     credentials: {
       accessKeyId: creds.accessKeyId,

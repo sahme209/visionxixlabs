@@ -16,6 +16,7 @@ import { deploymentObservationState } from "../../lib/deploymentObservationState
 import { findRollbackTarget, rollbackCommitMatches, type RollbackTarget } from "../../../../lib/releaseops/rollbackTarget";
 import { isScheduledDeployDue, nextOpeningAfterRefusal } from "../../../../lib/releaseops/scheduledDeploy";
 import { ReleaseHealthPanel } from "../ReleaseHealthPanel";
+import { DeployFix, RegisterRepositoryInline, deployFixFor } from "./DeployFixes";
 import { DeploymentWorkflowEvidence } from "../DeploymentWorkflowEvidence";
 import { RollbackControl, RunControl } from "./RunControls";
 import { viewerRestriction } from "../../lib/viewerAccess";
@@ -100,13 +101,15 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged, 
     </div>);
 }
 
-export function EnvironmentDeployPanel({ environment, environments, identity, executions, onDeployed, linkReleaseRequestId }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity; executions: DeploymentExecution[]; onDeployed: () => void; /** A change request to link, from Deploy in window. Applied once it is among the open requests. */ linkReleaseRequestId?: string }) {
+export function EnvironmentDeployPanel({ environment, environments, identity, executions, onDeployed, linkReleaseRequestId, prefillChangeTicket }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity; executions: DeploymentExecution[]; onDeployed: () => void; /** A change request to link, from Deploy in window. Applied once it is among the open requests. */ linkReleaseRequestId?: string; /** A V19 change ticket to deploy under, from Tickets → Change requests. */ prefillChangeTicket?: string }) {
   const deployAuthority = authorityFor(identity);
   const environmentId = environment.id;
   const remembered = deployFormMemory.get(environmentId);
   const [deployRepo, setDeployRepo] = useState(remembered?.repo ?? "");
   const deployOperationRef = useRef<{ fingerprint: string; key: string } | null>(null);
-  const [deployRepositories, setDeployRepositories] = useState<Array<{ id: string; displayName: string; provider: string }>>([]);
+  const [deployRepositories, setDeployRepositories] = useState<Array<{ id: string; displayName: string; provider: string; defaultBranch?: string }>>([]);
+  const [repositoriesLoaded, setRepositoriesLoaded] = useState(false);
+  const [repositoriesVersion, setRepositoriesVersion] = useState(0);
   const [sourceRef, setSourceRef] = useState(remembered?.sourceRef ?? "main");
   const [sourceKind, setSourceKind] = useState<"branch" | "tag">(remembered?.sourceKind ?? "branch");
   const [pullRequestNumber, setPullRequestNumber] = useState("");
@@ -118,8 +121,8 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   const [bypassReason, setBypassReason] = useState("");
   const [stabilityRequired, setStabilityRequired] = useState(false);
   const [stabilityReason, setStabilityReason] = useState("");
-  const [changeTicket, setChangeTicket] = useState("");
-  const [ticketRequired, setTicketRequired] = useState<string | null>(null);
+  const [changeTicket, setChangeTicket] = useState(prefillChangeTicket ?? "");
+  const [ticketRequired, setTicketRequired] = useState<string | null>(prefillChangeTicket ? "v19" : null);
   /** The release request (Deployments) this deploy carries out, if any; recorded on the deployment. */
   const [releaseRequestId, setReleaseRequestId] = useState("");
   const [openReleaseRequests, setOpenReleaseRequests] = useState<Array<{ id: string; title: string }> | "unavailable">([]);
@@ -137,6 +140,8 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   const [rollbackPrepared, setRollbackPrepared] = useState(false);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [readinessError, setReadinessError] = useState<string | null>(null);
+  /** The refusal code behind readinessError, so Deploy can offer the fix in place. */
+  const [readinessCode, setReadinessCode] = useState<string | null>(null);
   const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [deploying, setDeploying] = useState(false);
   /** A deployment held until the change window opens. Lives only while the app is open; every gate is checked again when it is sent. */
@@ -154,14 +159,19 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   useEffect(() => {
     let live = true;
     Promise.resolve().then(() => desktopClient.listBlockingDeploymentChecks()).then((r) => { if (live) setBlockingChecks(r.ok ? r.data.checks : "unavailable"); }, () => { if (live) setBlockingChecks("unavailable"); });
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    let live = true;
     void Promise.resolve().then(() => desktopClient.listRepositories()).then((repositories) => {
       if (!live || !repositories.ok) return;
       const github = repositories.data.repositories.filter((repository) => repository.provider === "github");
       setDeployRepositories(github);
+      setRepositoriesLoaded(true);
       setDeployRepo((current) => current || github[0]?.displayName || "");
     }, () => undefined);
     return () => { live = false; };
-  }, []);
+  }, [repositoriesVersion]);
 
   const bypassReasonShort = emergencyBypass && bypassReason.trim().length < BYPASS_REASON_MIN_LENGTH;
   const parsedPr = () => (pullRequestNumber.trim() ? Number(pullRequestNumber) : undefined);
@@ -243,16 +253,16 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
 
   async function checkReadiness() {
     // A fresh check replaces the last refusal (for example a certificate that has since been fixed).
-    setCheckingReadiness(true); setReadinessError(null); setReadiness(null); setDeployError(null);
+    setCheckingReadiness(true); setReadinessError(null); setReadinessCode(null); setReadiness(null); setDeployError(null);
     try {
       const pr = parsedPr();
       if (pr !== undefined && (!Number.isInteger(pr) || pr <= 0)) { setReadinessError("Pull request number must be a positive whole number."); return; }
       const result = await desktopClient.preflightAwsDeploy({ ...common(), ...(emergencyBypass ? { emergencyBypass: true, bypassReason } : {}) });
-      if (!result.ok) { setReadinessError(humanError(result.error, "This deployment isn't ready, and V19 couldn't say why. Try again shortly.")); return; }
+      if (!result.ok) { setReadinessCode(result.error); setReadinessError(humanError(result.error, "This deployment isn't ready, and V19 couldn't say why. Try again shortly.")); return; }
       setReadiness(result.data);
       // Readiness is the latest word on the bypass agreement: show the request only while it's still missing.
       if (emergencyBypass) setBypassAgreementNeeded((result.data.blockers ?? []).some((b) => b.error === "bypass_second_person_required"));
-      setTicketRequired(result.data.changeTicketRequired ?? null);
+      setTicketRequired(result.data.changeTicketRequired ?? (prefillChangeTicket ? "v19" : null));
       if (result.data.blockers?.some((b) => b.error === "deploy_approval_required")) setApprovalNeeded(true);
     } finally {
       setCheckingReadiness(false);
@@ -267,11 +277,12 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
     <div className="space-y-3 px-4 py-3" aria-label={`Deploy to ${environment.name}`}>
       {!deployAuthority.canDeploy && <p id={`deploy-blocked-${environment.id}`} role="note" className="rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">{viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can."}</p>}
       <details className="text-[12px] text-zinc-500"><summary className="cursor-pointer">Check readiness first: V19 checks every gate before anything runs.</summary><p className="mt-1">It then starts this environment's deploy for the repository: your own workflow if one is set for it, an image target if one is set, otherwise the bundled AWS ECS workflow. Check readiness shows which one will run. Targets, policies and approvals are set in Settings → Environments.</p></details>
+      {repositoriesLoaded && deployRepositories.length === 0 && <RegisterRepositoryInline onRegistered={(name) => { setDeployRepo(name); setRepositoriesVersion((n) => n + 1); }} />}
       <div className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[1.4fr_1fr_0.65fr_0.65fr]">
         <label className="block">
           <span className="mb-1 block text-[12px] text-zinc-500">Repository</span>
           <select data-help-id="deployments.deploy.repository" value={deployRepo} onChange={(event) => { setDeployRepo(event.target.value); setReadiness(null); }} className={field}>
-            {deployRepositories.length === 0 && <option value="">Register a GitHub repository first</option>}
+            {deployRepositories.length === 0 && <option value="">No repository registered yet</option>}
             {deployRepositories.map((repository) => <option key={repository.id} value={repository.displayName}>{repository.displayName}</option>)}
           </select>
         </label>
@@ -345,6 +356,13 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {readiness?.sbomChange && <SbomChangeNote change={readiness.sbomChange} />}
       {readiness?.agentsInChange && readiness.agentsInChange.length > 0 && <p aria-label="AI coding agents in this change" className="text-[12px] text-zinc-300">Written with AI coding agents: <span className="font-medium">{readiness.agentsInChange.join(", ")}</span>. This environment&apos;s deploy rule asks for an approval from someone who didn&apos;t direct or write the change.</p>}
       {readinessError && <Notice>{readinessError}</Notice>}
+      {(() => {
+        // A refusal Deploy can fix in place: the readiness refusal first, else the first blocker it knows.
+        const kind = deployFixFor(readinessCode, environment) ?? (readiness?.blockers ?? []).map((b) => deployFixFor(b.error, environment)).find(Boolean) ?? null;
+        if (!kind || !deployRepo) return null;
+        const chosen = deployRepositories.find((repository) => repository.displayName === deployRepo);
+        return <DeployFix kind={kind} environment={environment} environments={environments} repositoryFullName={deployRepo} repositoryId={chosen?.id ?? null} defaultBranch={chosen?.defaultBranch || "main"} onFixed={() => void checkReadiness()} />;
+      })()}
       {readiness?.risk && <p aria-label="Deployment risk" className={`text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
       {readiness?.blockers && readiness.blockers.length > 0 && (
         <ul aria-label="What still blocks this deployment" className="space-y-1 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-[12px] text-amber-200">

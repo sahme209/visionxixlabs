@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
-import { decryptScopedCredential, encryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
 import {
   BYOK, byokEncryptionContext, byokLastFour, isByokProvider, validByokKey,
   type ByokProvider, type GatewayByokCredentials,
@@ -33,7 +33,8 @@ export async function saveWorkspaceProviderKey(
   repo: Repo = prisma,
 ): Promise<WorkspaceProviderKeyView> {
   if (!isByokProvider(input.provider) || !validByokKey(input.provider, input.key)) throw new Error("byok_key_invalid");
-  const encryptedKey = encryptScopedCredential(input.key, byokEncryptionContext(input.organizationId, input.provider));
+  // With the workspace's own encryption key set up, the provider key is sealed with it too.
+  const encryptedKey = await encryptSecretValue(input.organizationId, input.key, byokEncryptionContext(input.organizationId, input.provider));
   const lastFour = byokLastFour(input.key);
   const row = await repo.workspaceProviderKey.upsert({
     where: { organizationId_provider: { organizationId: input.organizationId, provider: input.provider } },
@@ -64,7 +65,7 @@ export async function readWorkspaceByokCredentials(organizationId: string | unde
   const out: GatewayByokCredentials = {};
   for (const row of rows) {
     if (!isByokProvider(row.provider)) continue;
-    const apiKey = decryptScopedCredential(row.encryptedKey, byokEncryptionContext(organizationId, row.provider));
+    const apiKey = await decryptSecretValue(organizationId, row.encryptedKey, byokEncryptionContext(organizationId, row.provider));
     out[row.provider] = [{ apiKey }];
   }
   return out;
