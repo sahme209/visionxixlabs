@@ -2022,6 +2022,49 @@ func (c *Client) ListHostingEnv(ctx context.Context, app string) (*HostingEnvVar
 	return &out.Data, nil
 }
 
+// HostingVariableChange is what SetHostingVariable and RemoveHostingVariable report; never the value.
+type HostingVariableChange struct {
+	App struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	} `json:"app"`
+	Key         string `json:"key"`
+	Environment *struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	} `json:"environment"`
+	Change  string `json:"change"`
+	Message string `json:"message"`
+}
+
+// SetHostingVariable adds or changes one app variable in one environment (slug, name or id) or "*" for every
+// environment. A credential-looking name or value is refused unless plain is true. Applies from the next deploy.
+// Scope: hosting:variables, on a key owned by a workspace owner or admin.
+func (c *Client) SetHostingVariable(ctx context.Context, app, key, value, environment string, plain bool) (*HostingVariableChange, error) {
+	var out struct {
+		Data HostingVariableChange `json:"data"`
+	}
+	body := map[string]any{"key": key, "value": value, "environment": environment, "plain": plain}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// RemoveHostingVariable removes one app variable from one environment or "*". Scope: hosting:variables.
+func (c *Client) RemoveHostingVariable(ctx context.Context, app, key, environment string) (*HostingVariableChange, error) {
+	var out struct {
+		Data HostingVariableChange `json:"data"`
+	}
+	q := url.Values{"key": {key}, "environment": {environment}}
+	if err := c.do(ctx, "DELETE", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
 	return c.doWithHeaders(ctx, method, path, body, out, nil)
 }

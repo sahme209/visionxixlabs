@@ -874,6 +874,44 @@ def cmd_host_env_pull(args: argparse.Namespace) -> None:
     print(f"Wrote {count} variable{'s' if count != 1 else ''} from {env.get('name')} to {args.file}.")
 
 
+def _env_scope(args: argparse.Namespace) -> str:
+    if bool(args.env) == bool(args.all):
+        sys.stderr.write("Say where: --env <environment> for one environment, or --all for every environment.\n")
+        sys.exit(1)
+    return "*" if args.all else args.env
+
+
+def cmd_host_env_add(args: argparse.Namespace) -> None:
+    """Add or change one app variable (POST /api/v1/hosting/apps/{app}/env). Scope: hosting:variables.
+    With no value on the command line it is read from standard input, so it stays out of shell history."""
+    scope = _env_scope(args)
+    value = args.value
+    if value is None:
+        if sys.stdin.isatty():
+            sys.stderr.write(f"Value for {args.key} (then Enter): ")
+            sys.stderr.flush()
+            value = sys.stdin.readline().rstrip("\r\n")
+        else:
+            value = sys.stdin.read().rstrip("\r\n")
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.set_hosting_variable(args.app, args.key, value, scope, args.plain)).get("data") or {}
+    if args.json:
+        emit_json(data)
+        return
+    print(color(str(data.get("message") or "Saved."), ANSI_GREEN if data.get("change") != "unchanged" else ANSI_DIM))
+
+
+def cmd_host_env_rm(args: argparse.Namespace) -> None:
+    """Remove one app variable (DELETE /api/v1/hosting/apps/{app}/env). Scope: hosting:variables."""
+    scope = _env_scope(args)
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.remove_hosting_variable(args.app, args.key, scope)).get("data") or {}
+    if args.json:
+        emit_json(data)
+        return
+    print(color(str(data.get("message") or "Removed."), ANSI_GREEN))
+
+
 def cmd_host_logs(args: argparse.Namespace) -> None:
     """Print an app's runtime output or logged requests, and keep printing new lines with --follow
     (GET /api/v1/hosting/apps/{app}/logs). Scope: hosting:read. Ctrl+C stops following and exits 0."""
@@ -1846,7 +1884,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_logs.add_argument("--lines", type=int, default=100, help="How many lines to start with (1-200, default 100).")
     p_host_logs.add_argument("--follow", "-f", action="store_true", help="Keep printing new lines until Ctrl+C.")
     p_host_logs.add_argument("--poll-seconds", type=float, default=5, help=argparse.SUPPRESS)
-    p_host_env = p_host_sub.add_parser("env", help="Read an app's variables per environment, or pull them into a local .env file (needs hosting:read).")
+    p_host_env = p_host_sub.add_parser("env", help="Read an app's variables per environment or pull them into a local .env file (hosting:read); add or remove one (hosting:variables).")
     p_host_env_sub = p_host_env.add_subparsers(dest="host_env_cmd", required=True)
     p_host_env_ls = p_host_env_sub.add_parser("ls", help="List each environment's variables: plain values and where they come from; secrets by name only.")
     p_host_env_ls.add_argument("app", help="The hosted app's slug (or id).")
@@ -1856,6 +1894,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_env_pull.add_argument("--env", default=None, help="Which environment (default: the first, development before production).")
     p_host_env_pull.add_argument("--file", default=".env.local", help="Where to write (default .env.local; - prints instead).")
     p_host_env_pull.add_argument("--yes", action="store_true", help="Replace the file if it already exists.")
+    p_host_env_add = p_host_env_sub.add_parser("add", help="Add or change one app variable (needs hosting:variables, key of an owner or admin). Applies from the next deploy.")
+    p_host_env_add.add_argument("app", help="The hosted app's slug (or id).")
+    p_host_env_add.add_argument("key", help="The variable's name, like FEATURE_X.")
+    p_host_env_add.add_argument("value", nargs="?", default=None, help="Its value. Leave it out to type it or pipe it in, so it stays out of shell history.")
+    p_host_env_add.add_argument("--env", default=None, help="One environment (slug, name or id).")
+    p_host_env_add.add_argument("--all", action="store_true", help="Every environment of the app.")
+    p_host_env_add.add_argument("--plain", action="store_true", help="Save it even though it looks like a credential (credentials belong in V19 Secrets).")
+    p_host_env_rm = p_host_env_sub.add_parser("rm", help="Remove one app variable (needs hosting:variables, key of an owner or admin).")
+    p_host_env_rm.add_argument("app", help="The hosted app's slug (or id).")
+    p_host_env_rm.add_argument("key", help="The variable's name.")
+    p_host_env_rm.add_argument("--env", default=None, help="One environment (slug, name or id).")
+    p_host_env_rm.add_argument("--all", action="store_true", help="The value set for every environment.")
 
     p_audit = sub.add_parser("audit", help="Audit log commands (needs audit:read).")
     p_audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)
@@ -1961,7 +2011,7 @@ def dispatch(args: argparse.Namespace) -> None:
         if args.host_cmd == "logs":
             return cmd_host_logs(args)
         if args.host_cmd == "env":
-            return cmd_host_env_pull(args) if args.host_env_cmd == "pull" else cmd_host_env_ls(args)
+            return {"pull": cmd_host_env_pull, "add": cmd_host_env_add, "rm": cmd_host_env_rm}.get(args.host_env_cmd, cmd_host_env_ls)(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
     if args.cmd == "runbook":

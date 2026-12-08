@@ -1181,3 +1181,38 @@ class HostDeployPackTests(unittest.TestCase):
         self.assertIn("missing here", text)
         self.assertIn("(secret, not shown)", text)
         self.assertNotIn("Development", text)
+
+    def test_host_env_add_and_rm(self) -> None:
+        calls: list = []
+
+        class FakeClient:
+            def set_hosting_variable(self, app: str, key: str, value: str, environment: str, plain: bool = False) -> Dict[str, Any]:
+                calls.append(("set", app, key, value, environment, plain))
+                return {"ok": True, "data": {"change": "added", "message": f"Added {key} in Production. It applies from the next deploy."}}
+
+            def remove_hosting_variable(self, app: str, key: str, environment: str) -> Dict[str, Any]:
+                calls.append(("rm", app, key, environment))
+                return {"ok": True, "data": {"change": "removed", "message": f"Removed {key} in every environment. It applies from the next deploy."}}
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "FEATURE_X", "on", "--env", "production"]))
+            vxl_cli.cmd_host_env_rm(parse(["host", "env", "rm", "web", "FEATURE_X", "--all"]))
+        self.assertEqual(calls[0], ("set", "web", "FEATURE_X", "on", "production", False))
+        self.assertEqual(calls[1], ("rm", "web", "FEATURE_X", "*"))
+        self.assertIn("Added FEATURE_X in Production", out.getvalue())
+        self.assertNotIn(" on", out.getvalue().replace("in Production", ""))
+
+        # No value on the command line: read from a pipe, so it stays out of shell history.
+        stdin = StringIO("from-pipe\n")
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stdin", stdin), patch("sys.stdout", StringIO()):
+            vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "TOKEN_NAME", "--all", "--plain"]))
+        self.assertEqual(calls[2], ("set", "web", "TOKEN_NAME", "from-pipe", "*", True))
+
+        # Where is required, and only one of --env and --all.
+        for argv in (["host", "env", "add", "web", "A", "1"], ["host", "env", "rm", "web", "A", "--env", "dev", "--all"]):
+            with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+                fn = vxl_cli.cmd_host_env_add if argv[2] == "add" else vxl_cli.cmd_host_env_rm
+                fn(parse(argv))
+        self.assertEqual(len(calls), 3)

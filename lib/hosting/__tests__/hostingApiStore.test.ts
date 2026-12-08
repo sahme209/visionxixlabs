@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const db = {
   app: vi.fn(), targets: vi.fn(), envs: vi.fn(), servers: vi.fn(), liveFirst: vi.fn(), rollouts: vi.fn(), users: vi.fn(), executions: vi.fn(),
-  runtime: vi.fn(), runtimeNewest: vi.fn(), requests: vi.fn(), requestsNewest: vi.fn(), chunks: vi.fn(), secrets: vi.fn(),
+  runtime: vi.fn(), runtimeNewest: vi.fn(), requests: vi.fn(), requestsNewest: vi.fn(), chunks: vi.fn(), secrets: vi.fn(), save: vi.fn(), audit: vi.fn(),
 };
 vi.mock("@/lib/db", () => ({
   prisma: {
-    hostingApp: { findFirst: (a: unknown) => db.app(a), findMany: async () => [{ id: "app1", name: "Web", slug: "web", repositoryFullName: "acme/web" }] },
+    hostingApp: { findFirst: (a: unknown) => db.app(a), findMany: async () => [{ id: "app1", name: "Web", slug: "web", repositoryFullName: "acme/web" }], updateMany: (a: unknown) => db.save(a) },
     hostingTarget: { findMany: (a: unknown) => db.targets(a) },
     environment: { findMany: (a: unknown) => db.envs(a) },
     hostingServer: { findMany: (a: unknown) => db.servers(a) },
@@ -20,6 +20,7 @@ vi.mock("@/lib/db", () => ({
     releaseSecret: { findMany: (a: unknown) => db.secrets(a) },
   },
 }));
+vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: async (_r: unknown, e: unknown) => { db.audit(e); return true; } }));
 vi.mock("@/lib/releaseops/deploymentConfigSnapshot", () => ({
   resolveDeploymentVariables: async (_r: unknown, q: { environmentId: string }) => q.environmentId === "env-prod" ? [{ key: "API_URL", value: "https://api.acme.test" }] : [{ key: "API_URL", value: "http://localhost:4000" }, { key: "DEBUG", value: "1" }],
 }));
@@ -167,5 +168,35 @@ describe("hosting API store", () => {
     expect(secret.values["env-dev"]).toBeNull();
     expect(JSON.stringify(r)).not.toMatch(/sk_|STRIPE_KEY":"[^"]/);
     expect((await hostingEnvVariables("org", "../x")).ok).toBe(false);
+  });
+
+  it("changes one app variable only if nobody saved meanwhile, and audits the name, never the value", async () => {
+    const { changeHostingVariable } = await import("../hostingApiStore");
+    const stamp = new Date(Date.UTC(2026, 11, 8, 9));
+    db.app.mockImplementation(async (a: { select?: Record<string, unknown> }) => a.select?.updatedAt
+      ? { variables: { "*": { LOG_LEVEL: "info" } }, updatedAt: stamp }
+      : { id: "app1", name: "Web", slug: "web" });
+    db.save.mockResolvedValue({ count: 1 });
+    const actor = { userId: "u1", apiKeyId: "k1" };
+    const out = await changeHostingVariable("org", actor, "web", { action: "set", key: "FEATURE_X", value: "on", environment: "production", plain: false });
+    expect(out).toMatchObject({ ok: true, change: "added", environment: { slug: "production" }, message: "Added FEATURE_X in Production. It applies from the next deploy." });
+    const save = db.save.mock.calls[0]![0] as { where: Record<string, unknown>; data: { variables: unknown } };
+    expect(save.where).toMatchObject({ id: "app1", organizationId: "org", updatedAt: stamp });
+    expect(save.data.variables).toEqual({ "*": { LOG_LEVEL: "info" }, "env-prod": { FEATURE_X: "on" } });
+    const entry = db.audit.mock.calls[0]![0] as { detailJson: unknown; summary: string; actorUserId: string };
+    expect(entry.actorUserId).toBe("u1");
+    expect(JSON.stringify(entry)).not.toContain("\"on\"");
+    expect(entry.detailJson).toMatchObject({ names: ["env-prod:FEATURE_X"], via: "api_key", apiKeyId: "k1" });
+
+    // A credential-looking value is held back; an unknown environment is refused; nothing is saved.
+    db.save.mockClear();
+    expect(await changeHostingVariable("org", actor, "web", { action: "set", key: "STRIPE_KEY", value: "sk_live_x", environment: "*", plain: false })).toMatchObject({ ok: false, error: "looks_like_secret" });
+    expect(await changeHostingVariable("org", actor, "web", { action: "set", key: "A", value: "1", environment: "staging", plain: false })).toMatchObject({ ok: false, error: "environment_not_found" });
+    expect(db.save).not.toHaveBeenCalled();
+
+    // Somebody saved in between twice: the change is not forced through.
+    db.save.mockResolvedValue({ count: 0 });
+    expect(await changeHostingVariable("org", actor, "web", { action: "remove", key: "LOG_LEVEL", environment: "*" })).toMatchObject({ ok: false, error: "changed_meanwhile" });
+    expect(db.save).toHaveBeenCalledTimes(2);
   });
 });
