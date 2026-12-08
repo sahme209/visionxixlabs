@@ -18,7 +18,11 @@ export async function appRuntimeLogs(organizationId: string, appId: string, f: R
   const slots = f.around !== null ? (f.slot && slotEnv.has(f.slot) ? [f.slot] : []) : scope.slots;
 
   const w = runtimeWindow(f, now.getTime());
-  const base: Where = { organizationId, slot: { in: slots }, at: w.to ? { gte: w.from, lte: w.to } : { gte: w.from } };
+  const base: Where = {
+    organizationId, slot: { in: slots }, at: w.to ? { gte: w.from, lte: w.to } : { gte: w.from },
+    // One issue's lines, plus the left-out markers so its count never looks complete when lines were dropped.
+    ...(f.issue !== null ? { OR: [{ fingerprint: f.issue }, { level: "dropped" }] } : {}),
+  };
   const and: Where[] = [];
   // Left-out markers always show, so a filtered view never hides that lines are missing.
   if (f.level === "error") and.push({ level: { in: ["error", "dropped"] } });

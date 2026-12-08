@@ -8,8 +8,9 @@ const NOW = Date.UTC(2026, 11, 8, 10, 0, 0);
 
 describe("parseRuntimeFilters", () => {
   it("falls back to safe defaults", () => {
-    expect(parseRuntimeFilters(new URLSearchParams("range=9y&level=debug&environment=../x&before=abc&around=nope&slot=web"), NOW))
-      .toEqual({ range: "24h", level: "all", environment: "all", find: "", before: null, around: null, slot: null });
+    expect(parseRuntimeFilters(new URLSearchParams("range=9y&level=debug&environment=../x&before=abc&around=nope&slot=web&issue=XYZ"), NOW))
+      .toEqual({ range: "24h", level: "all", environment: "all", find: "", before: null, around: null, slot: null, issue: null });
+    expect(parseRuntimeFilters(new URLSearchParams("issue=0123456789abcdef"), NOW).issue).toBe("0123456789abcdef");
     expect(parseRuntimeFilters(new URLSearchParams("range=1h&level=error&environment=previews&find=time%00out%20orders&before=1765180800000_9"), NOW))
       .toMatchObject({ range: "1h", level: "error", environment: "previews", find: "timeout orders", before: { at: 1765180800000, id: BigInt(9) } });
   });

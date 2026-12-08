@@ -20,6 +20,8 @@ export type RuntimeFilters = {
   /** A request's time (ms): only lines within 30 s of it, from `slot` when given. */
   around: number | null;
   slot: string | null;
+  /** Only the lines of one issue (hostingErrorGroups.fingerprint). */
+  issue: string | null;
 };
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -35,6 +37,7 @@ export function parseRuntimeFilters(q: URLSearchParams, now = Date.now()): Runti
   const aroundRaw = Number(q.get("around"));
   const around = Number.isFinite(aroundRaw) && aroundRaw > 0 && aroundRaw <= now + 120_000 && aroundRaw >= now - REQUEST_RANGES["3d"] - AROUND_MS ? Math.floor(aroundRaw) : null;
   const slot = q.get("slot");
+  const issue = q.get("issue");
   return {
     range: r && r in REQUEST_RANGES ? (r as RequestRange) : "24h",
     level: lv === "error" || lv === "warn" ? lv : "all",
@@ -43,6 +46,7 @@ export function parseRuntimeFilters(q: URLSearchParams, now = Date.now()): Runti
     before: m ? { at: Number(m[1]), id: BigInt(m[2]!) } : null,
     around,
     slot: around !== null && slot && SLOT_RE.test(slot) ? slot : null,
+    issue: issue && /^[0-9a-f]{16}$/.test(issue) ? issue : null,
   };
 }
 

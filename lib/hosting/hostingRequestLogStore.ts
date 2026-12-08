@@ -26,12 +26,14 @@ export async function appSlots(organizationId: string, appId: string, environmen
   if (previews.length) environments.push({ id: "previews", name: "Previews" });
 
   const slotEnv = new Map<string, string>();
-  for (const t of targets) slotEnv.set(t.slot, envRows.find((e) => e.id === t.environmentId)?.name ?? "Environment");
-  for (const p of previews) slotEnv.set(p.slot, "Preview");
+  /** The environment filter value that shows a slot ("previews" for preview slots). */
+  const slotEnvId = new Map<string, string>();
+  for (const t of targets) { slotEnv.set(t.slot, envRows.find((e) => e.id === t.environmentId)?.name ?? "Environment"); slotEnvId.set(t.slot, t.environmentId); }
+  for (const p of previews) { slotEnv.set(p.slot, "Preview"); slotEnvId.set(p.slot, "previews"); }
   const slots = environment === "all" ? [...slotEnv.keys()]
     : environment === "previews" ? previews.map((p) => p.slot)
     : targets.filter((t) => t.environmentId === environment).map((t) => t.slot);
-  return { environments, slotEnv, slots };
+  return { environments, slotEnv, slotEnvId, slots };
 }
 
 export async function appRequests(organizationId: string, appId: string, f: RequestFilters, now = new Date()) {

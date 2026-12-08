@@ -72,6 +72,7 @@ const RULES: Record<string, KindRule> = {
   "hosting.alert_firing": { category: "health", title: "An alert fired", tab: "observability" },
   "hosting.alert_resolved": { category: "health", title: "An alert cleared", tab: "observability" },
   "hosting.alert_notice": { category: "health", title: "Sent an alert notice", tab: "observability" },
+  "hosting.issue_status": { category: "health", title: "Resolved, ignored or reopened an error", tab: null },
   "hosting.log_drain_changed": { category: "health", title: "Changed log drains", tab: "observability" },
   "hosting.app_crashed": { category: "health", title: "The app crashed", tab: "observability" },
   "hosting.app_out_of_memory": { category: "health", title: "The app ran out of memory", tab: "observability" },

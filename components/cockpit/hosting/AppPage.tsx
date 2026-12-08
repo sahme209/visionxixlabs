@@ -13,7 +13,8 @@ import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, SpeedTab, UploadsPanel, UsageTab, type UploadRow } from "./DataTabs";
 import { ActivityTab } from "./ActivityTab";
 import { RequestLogView } from "./RequestLogView";
-import { RuntimeLogView } from "./RuntimeLogView";
+import { RuntimeLogView, type RuntimeIssueFilter } from "./RuntimeLogView";
+import { ErrorIssuesView } from "./ErrorIssuesView";
 import { api, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
 import { Freshness, useLiveRefresh } from "./LiveStatus";
@@ -495,16 +496,32 @@ function Previews({ data, selected, onSelect }: { data: Detail; selected: string
 }
 
 /** Logs: the request log (errors, slow requests and a sample), what the live app printed, or one environment's build, deploy and app output. */
+type LogsView = "requests" | "runtime" | "errors" | "output";
+const LOGS_VIEWS: readonly LogsView[] = ["requests", "runtime", "errors", "output"];
+
 function LogsTab({ data }: { data: Detail }) {
-  const [view, setView] = useState<"requests" | "runtime" | "output">("requests");
+  // Alerts about a new error link straight here (?tab=logs&logs=errors). The tab renders after the app loads, in the browser.
+  const [view, setViewState] = useState<LogsView>(() => {
+    const v = typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get("logs");
+    return v && (LOGS_VIEWS as readonly string[]).includes(v) ? (v as LogsView) : "requests";
+  });
+  const [issue, setIssue] = useState<RuntimeIssueFilter | null>(null);
+  const setView = (v: LogsView) => {
+    setViewState(v); if (v !== "runtime") setIssue(null);
+    const url = new URL(window.location.href); if (v === "requests") url.searchParams.delete("logs"); else url.searchParams.set("logs", v); window.history.replaceState(null, "", url.toString());
+  };
   return (
     <div className="space-y-4">
       <div className="hosting-segment" role="group" aria-label="Kind of log">
         <button type="button" aria-pressed={view === "requests"} onClick={() => setView("requests")}>Requests</button>
         <button type="button" aria-pressed={view === "runtime"} onClick={() => setView("runtime")}>Runtime</button>
+        <button type="button" aria-pressed={view === "errors"} onClick={() => setView("errors")}>Errors</button>
         <button type="button" aria-pressed={view === "output"} onClick={() => setView("output")}>Build and app output</button>
       </div>
-      {view === "requests" ? <RequestLogView appId={data.app.id} /> : view === "runtime" ? <RuntimeLogView appId={data.app.id} /> : <LiveLogs data={data} />}
+      {view === "requests" ? <RequestLogView appId={data.app.id} />
+        : view === "runtime" ? <RuntimeLogView key={issue?.fingerprint ?? "all"} appId={data.app.id} issue={issue} onClearIssue={() => setIssue(null)} />
+        : view === "errors" ? <ErrorIssuesView appId={data.app.id} onShowLines={(i) => { setIssue({ fingerprint: i.fingerprint, title: i.title, environmentId: i.environmentId }); setView("runtime"); }} />
+        : <LiveLogs data={data} />}
     </div>
   );
 }

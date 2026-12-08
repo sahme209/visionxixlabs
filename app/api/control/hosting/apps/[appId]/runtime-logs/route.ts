@@ -1,5 +1,5 @@
 /**
- * GET /api/control/hosting/apps/<appId>/runtime-logs?range=1h|24h|3d&level=all|error|warn&environment=<id>|previews|all&find=<words>&before=<cursor>&around=<ms>&slot=<slot>
+ * GET /api/control/hosting/apps/<appId>/runtime-logs?range=1h|24h|3d&level=all|error|warn&environment=<id>|previews|all&find=<words>&before=<cursor>&around=<ms>&slot=<slot>&issue=<fingerprint>
  * What one app printed, newest first, 200 at a time: up to 60 lines a minute per environment (errors first, secrets
  * masked) plus a marker for any left out, with a sentence on how much that is. `around` + `slot` read the 30 seconds
  * either side of one request.
