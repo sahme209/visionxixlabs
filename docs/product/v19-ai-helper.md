@@ -51,3 +51,16 @@ No migration.
 - The text only fills the Agent box (`offerAgentDraft` without `send`). Nothing is sent or run until the person presses
   Send, and the workspace's approval rules still decide. A link can never approve, deploy or change anything.
 
+## Round 5 (December 8, 2026): a launcher in the Agent Core family
+
+- The plain "Ask V19 AI" pill is replaced on desktop and cockpit by one shared launcher,
+  `desktop/src/components/V19HelperOrb.tsx` (styles `V19HelperOrb.css`). It is a 56px instrument dial with a tick ring,
+  a cool light sweeping round it, a faint ring that travels out every few seconds and the Agent capsule at the centre
+  whose light breathes. It matches the Agent Core look.
+- The name ("Ask V19 AI", "READY · <page>") slides out beside the dial on hover or keyboard focus. When the dial first
+  appears the name shows for a few seconds, then tucks away, so it never stays over the page.
+- Cool light only (no amber). With reduced motion it is drawn once and stays still. The button's accessible name stays
+  "Ask V19 AI about <page>".
+- The component uses no React hooks, because the cockpit imports it across the desktop package boundary.
+  Test: `lib/desktop/__tests__/v19HelperOrb.test.ts`.
+

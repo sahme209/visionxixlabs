@@ -1,0 +1,64 @@
+/* V19 AI launcher: an instrument dial from the Agent Core family. Cool light only, no amber, no glare. */
+.v19-orb {
+  position: fixed; right: 16px; bottom: 16px; z-index: 60;
+  display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; cursor: pointer;
+}
+.v19-orb-dial {
+  position: relative; display: block; width: 56px; height: 56px; border-radius: 999px;
+  box-shadow: 0 0 0 1px rgb(156 212 255 / 0.16), 0 10px 28px rgb(0 0 0 / 0.55), 0 0 24px rgb(110 180 255 / 0.12);
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+/* A faint ring travels out every few seconds so the dial reads as alive, not as a static badge. */
+.v19-orb-dial::after {
+  content: ""; position: absolute; inset: 0; border-radius: 999px; border: 1px solid rgb(156 212 255 / 0.4);
+  opacity: 0; animation: v19-orb-ping 7s ease-out 1.2s infinite; pointer-events: none;
+}
+.v19-orb-dial svg { display: block; }
+.v19-orb-rim { stroke: rgb(255 255 255 / 0.12); stroke-width: 1; }
+.v19-orb-ticks line { stroke: rgb(255 255 255 / 0.2); stroke-width: 0.8; stroke-linecap: round; }
+.v19-orb-ticks line[data-major] { stroke: rgb(255 255 255 / 0.42); stroke-width: 1; }
+.v19-orb-track { fill: none; stroke: rgb(255 255 255 / 0.09); stroke-width: 1.2; }
+.v19-orb-sweep { transform-origin: 32px 32px; animation: v19-orb-spin 7s linear infinite; }
+.v19-orb-sweep path { fill: none; stroke-width: 2; stroke-linecap: round; }
+.v19-orb-spark { fill: #e3f3ff; }
+.v19-orb-echo { stroke: rgb(156 212 255 / 0.35); }
+.v19-orb-inner { fill: none; stroke: rgb(156 212 255 / 0.22); stroke-width: 0.8; stroke-dasharray: 1 2.6; transform-origin: 32px 32px; animation: v19-orb-spin 18s linear infinite reverse; }
+.v19-orb-rail { stroke: rgb(228 228 231 / 0.55); stroke-width: 1.2; stroke-linecap: round; }
+.v19-orb-capsule { fill: #050607; stroke: #f4f4f5; stroke-width: 1.6; }
+.v19-orb-light { fill: #9cd4ff; animation: v19-orb-breathe 3.2s ease-in-out infinite; }
+
+.v19-orb-label {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 1px; padding: 7px 12px; border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 0.1); background: rgb(12 14 17 / 0.94); color: #f4f4f5; white-space: nowrap;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45); backdrop-filter: blur(8px);
+  opacity: 0; transform: translateX(8px); pointer-events: none; transition: opacity .18s ease, transform .18s ease;
+}
+.v19-orb-name { font-size: 13px; font-weight: 500; line-height: 16px; }
+.v19-orb-sub { font-size: 12px; line-height: 16px; color: #a1a1aa; }
+.v19-orb-ready { color: #9cd4ff; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+
+.v19-orb:hover .v19-orb-dial, .v19-orb:focus-visible .v19-orb-dial {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 1px rgb(156 212 255 / 0.34), 0 12px 30px rgb(0 0 0 / 0.6), 0 0 30px rgb(110 180 255 / 0.22);
+}
+.v19-orb:hover .v19-orb-sweep, .v19-orb:focus-visible .v19-orb-sweep { animation-duration: 2.4s; }
+.v19-orb:hover .v19-orb-label, .v19-orb:focus-visible .v19-orb-label { opacity: 1; transform: none; }
+/* Once, when it first appears, the name shows for a few seconds and then tucks away. */
+.v19-orb-label { animation: v19-orb-intro 4.4s ease 0.6s backwards; }
+.v19-orb:focus-visible { outline: none; }
+.v19-orb:focus-visible .v19-orb-dial { outline: 2px solid #e4e4e7; outline-offset: 3px; }
+.v19-orb:active .v19-orb-dial { transform: scale(0.97); }
+
+:root[data-theme="light"] .v19-orb-label { background: rgb(255 255 255 / 0.96); color: #18181b; border-color: rgb(0 0 0 / 0.12); box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); }
+:root[data-theme="light"] .v19-orb-ready { color: #1d6fb8; }
+
+@keyframes v19-orb-spin { to { transform: rotate(360deg); } }
+@keyframes v19-orb-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes v19-orb-intro { 0% { opacity: 0; transform: translateX(8px); } 8%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(8px); } }
+@keyframes v19-orb-ping { 0% { opacity: 0.5; transform: scale(1); } 22% { opacity: 0; transform: scale(1.55); } 100% { opacity: 0; transform: scale(1.55); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .v19-orb-sweep, .v19-orb-inner, .v19-orb-light, .v19-orb-dial::after, .v19-orb-label { animation: none; }
+  .v19-orb-light { opacity: 1; }
+  .v19-orb-dial, .v19-orb-label { transition: none; }
+}

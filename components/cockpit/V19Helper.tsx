@@ -5,6 +5,7 @@
  * (the panel says which). $0 per question. It opens pages and drafts requests for the Agent in the
  * desktop app; it never approves, deploys or changes anything. Route: /api/control/v19-helper.
  */
+import { V19HelperOrb } from "../../desktop/src/components/V19HelperOrb";
 import { AgentFigure } from "../../desktop/src/components/AgentFigure";
 import "../../desktop/src/components/V19Helper.css";
 import Link from "next/link";
@@ -60,9 +61,7 @@ export function V19Helper() {
   }
 
   return <>
-    {!open && <button ref={launcher} type="button" className="v19-helper-launcher" onClick={() => setOpen(true)} aria-label={`Ask ${HELPER_NAME} about ${page.label}`}>
-      <AgentFigure state="idle" size={20} /><span>Ask {HELPER_NAME}</span>
-    </button>}
+    {!open && <V19HelperOrb ref={launcher} name={HELPER_NAME} pageLabel={page.label} onOpen={() => setOpen(true)} />}
     {open && <aside className="v19-helper-panel" aria-label={`${HELPER_NAME} assistant`} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <header className="v19-helper-head">
         <AgentFigure state={busy ? "thinking" : "idle"} size={32} />
