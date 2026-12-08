@@ -215,3 +215,20 @@ export function gatewayGuardStep(report: GuardReport | null, decisionNote: strin
   }
   return { proceed: false, reason: "production_guard_refuses", message: d.message, rules: d.rules };
 }
+
+// ---------- release evidence (round 6) ----------
+
+/** What the deploy gate keeps with a commit, so the release evidence pack can show what the guard saw. */
+export interface GuardEvidence { commitSha: string; soakMinutes: number; rules: Array<{ rule: GuardRule; status: RuleStatus; why: string }> }
+
+/** The rules as the guard saw them for this deploy. No rules when the report couldn't be built at all. */
+export function guardEvidence(report: GuardReport | null, soakMinutes: number, commitSha: string): GuardEvidence {
+  return { commitSha: commitSha.toLowerCase(), soakMinutes, rules: report ? report.rules.map((r) => ({ rule: r.rule, status: r.status, why: r.why })) : [] };
+}
+
+/** The audit line for a deploy the guard let through. */
+export function guardCheckedSummary(environment: string, repositoryFullName: string, commitSha: string, fixForward: boolean): string {
+  return fixForward
+    ? `Production guard let ${repositoryFullName}@${commitSha.slice(0, 12)} into ${environment} as a stated fix while production was unhealthy`
+    : `Production guard checked ${repositoryFullName}@${commitSha.slice(0, 12)} for ${environment}: all four rules held`;
+}

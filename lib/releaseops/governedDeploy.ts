@@ -36,7 +36,7 @@ import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
-import { guardGateDecision, guardPolicyFor } from "@/lib/guard/guardKernel";
+import { guardCheckedSummary, guardEvidence, guardGateDecision, guardPolicyFor } from "@/lib/guard/guardKernel";
 import { guardReport } from "@/lib/guard/guardServer";
 import { assessDeployRisk, deployApprovalsRequired, type DeployRiskAssessment } from "@/lib/releaseops/deployRisk";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
@@ -53,9 +53,9 @@ import { decideRepoHardeningGate, repoHardeningEnabled } from "@/lib/releaseops/
 import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
-async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
+async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string, detail?: Record<string, unknown>): Promise<NextResponse> {
   try {
-    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.gate_refused", subjectKind: "environment", subjectId: environmentId, outcome: "rejected", summary: `Deployment of ${repositoryFullName} refused at a release gate: ${body.error}`, actorUserId: actorUserId ?? null, detailJson: { reason: body.error, repositoryFullName } });
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.gate_refused", subjectKind: "environment", subjectId: environmentId, outcome: "rejected", summary: `Deployment of ${repositoryFullName} refused at a release gate: ${body.error}`, actorUserId: actorUserId ?? null, detailJson: { ...(detail ?? {}), reason: body.error, repositoryFullName } });
   } catch { /* best-effort */ }
   try {
     await dispatchWebhookEvent({ organizationId, eventKind: "deployment.blocked", data: { environmentId, repositoryFullName, reason: body.error, ...(typeof body.nextOpen === "object" && body.nextOpen ? { nextOpen: body.nextOpen } : {}), ...(typeof body.freezeReason === "string" ? { freezeReason: body.freezeReason } : {}) }, fireImmediately: true });
@@ -355,11 +355,15 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   // Production guard (guard:strict): the release is watched, proven below production for the soak time, production
   // is not already on fire (a stated fix may go out) and someone is on call. Anything unreadable holds the deploy.
   // An audited emergency bypass skips it, as it skips the other gates; rollbacks never pass through here.
-  if (!emergencyBypass && environment.tier === "prod" && guardPolicyFor(environment.tags, environment.tier)) {
+  const guardPolicy = !emergencyBypass && environment.tier === "prod" ? guardPolicyFor(environment.tags, environment.tier) : null;
+  if (guardPolicy) {
     const guardFixReason = typeof body?.guardFixReason === "string" ? body.guardFixReason.trim().slice(0, 500) : "";
     const report = await guardReport(environment, { repositoryFullName, commitSha: policy.sourceCommitSha }).catch(() => null);
     const decision = guardGateDecision(report, guardFixReason);
-    if (!decision.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, { error: decision.error, message: decision.message, guardRules: decision.rules }, decision.error === "guard_unavailable" ? 503 : 409, String(session.userId));
+    // What the guard saw is kept with the commit, so the release evidence pack can show it (round 6).
+    const evidence = guardEvidence(report, guardPolicy.soakMinutes, policy.sourceCommitSha);
+    if (!decision.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, { error: decision.error, message: decision.message, guardRules: decision.rules }, decision.error === "guard_unavailable" ? 503 : 409, String(session.userId), { ...evidence });
+    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "guard.release_checked", subjectKind: "environment", subjectId: environmentId, summary: guardCheckedSummary(environment.slug, repositoryFullName, policy.sourceCommitSha, decision.fixForward), actorUserId: String(session.userId), detailJson: { ...evidence, repositoryFullName, decision: decision.fixForward ? "fix_forward" : "clear", ...(decision.fixForward ? { reason: guardFixReason } : {}) } }); } catch { /* best-effort */ }
     if (decision.fixForward) {
       try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "guard.fix_forward", subjectKind: "environment", subjectId: environmentId, summary: `Fix forward into unhealthy ${environment.slug}: ${repositoryFullName}@${policy.sourceCommitSha.slice(0, 12)}. Reason: ${guardFixReason}`, actorUserId: String(session.userId), detailJson: { repositoryFullName, commitSha: policy.sourceCommitSha, reason: guardFixReason } }); } catch { /* best-effort */ }
     }

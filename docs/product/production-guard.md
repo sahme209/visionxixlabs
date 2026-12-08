@@ -136,6 +136,32 @@ pure; route `GET /api/desktop/guard` over `guardOverview`, desktop sessions with
   problems on Home, alerts from the background, and opens On-call when only a rotation is missing, Deploy otherwise.
 - No migration.
 
+## Round 6: the guard in the release evidence pack
+
+An auditor asking "how do you know production was healthy and the release proven when it went out?" now gets the
+answer inside the signed pack for that commit, not from someone's memory.
+
+- `runGovernedDeploy` records what the guard decided for every deploy it checks: `guard.release_checked` (decision
+  `clear` or `fix_forward`, with the reason) when it lets the deploy through, and its refusals through the existing
+  `release.gate_refused` row, now carrying the same detail. The detail (`guardEvidence`, pure) is the commit, the soak
+  and the four rules as the guard saw them (rule, status, why; no fix text). Rules are empty when V19 couldn't build
+  the report at all.
+- The release evidence pack (`v19.release-evidence/v3`, same format version, as with Reach) gains `productionGuard`:
+  one record per decision for this repository and commit (`packGuardRecord` reads the audit rows and drops anything
+  malformed or for another commit, repository or gate), `summary.guardChecks`, timeline entries `guard.passed`,
+  `guard.fix_forward`, `guard.held` (`guardRecordSummary`), and `guard.csv` in the zip. Deployments carry
+  `rollbackOf` when they were rollbacks.
+- Gap: once the guard decided anything for the commit, a production deployment (not a rollback) the guard never let
+  through is named, "the guard was off there, or it was an emergency bypass". Workspaces that don't use the guard
+  get no new gap. Switching the guard off is already audited and alerted.
+- Honesty: the guard letting a deploy through is not the deploy going out; other gates still apply and the
+  deployments list says what happened. Reading the guard records is not best-effort: if they can't be read the export
+  fails, so the signed pack never wrongly says "no guard check recorded".
+- External deploys (Agent gateway, Azure DevOps, GitLab, Harness, Octopus) are not in the commit's pack: V19 doesn't
+  see their commit.
+- No migration.
+
 ## Next rounds
 
-- Guard rules in the release evidence pack.
+- Guard decisions in the regulator evidence pack (per framework control, "deployed into a healthy, watched production").
+- Burn pages via On-call alert-noise report across all incident sources.
