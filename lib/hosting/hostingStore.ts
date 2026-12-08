@@ -16,7 +16,7 @@ import { announceDeploymentOutcome } from "@/lib/releaseops/deploymentOutcomeEve
 import { recordFailedDeploymentIncident, type FailedDeploymentIncidentRepo } from "@/lib/releaseops/failedDeploymentIncident";
 import { pickSecrets, secretContext } from "@/lib/releaseops/releaseSecrets";
 import { recordSecretUses } from "@/lib/secrets/secretsStore";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { canMove, cleanFacts, configPairs, desiredState, executionOutcome, hashToken, isStalledRollout, ROLLOUT_IN_FLIGHT, ROLLOUT_SERVER_QUIET_MS, ROLLOUT_STALL_MS, ROLLOUT_STALLED_REASON, redactLogTail, newServerCredential, tokenShapeOk, type RolloutReport, type RolloutRow, type RolloutStatus, type ServerFacts } from "@/lib/hosting/hostingKernel";
 import { buildImageTag, defaultHost, MAX_LOG_CHUNKS_PER_ROLLOUT, METRIC_RETENTION_MS, secretEnvKey, type LogBatch, type MetricsSample, type RouteStatus } from "@/lib/hosting/hostingPlatform";
@@ -102,7 +102,7 @@ async function secretsFor(organizationId: string, rollout: { id: string; slot: s
   const out: Array<[string, string]> = [];
   const read: typeof rows = [];
   for (const [name, row] of pickSecrets(rows, environmentId)) {
-    try { out.push([secretEnvKey(name), decryptScopedCredential(row.ciphertext, secretContext(organizationId, name, row.environmentId))]); read.push(row); } catch { /* a value that can't be decrypted is skipped */ }
+    try { out.push([secretEnvKey(name), await decryptSecretValue(organizationId, row.ciphertext, secretContext(organizationId, name, row.environmentId))]); read.push(row); } catch { /* a value that can't be decrypted is skipped */ }
   }
   if (out.length) await prisma.releaseSecret.updateMany({ where: { id: { in: read.map((r) => r.id) } }, data: { lastReadAt: new Date() } }).catch(() => undefined);
   await recordSecretUses(organizationId, read, { kind: "hosting", key: `${appId}:${environmentId}`, id: rollout.id, label: `Hosting app ${rollout.slot}` }).catch(() => 0);
