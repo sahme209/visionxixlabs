@@ -6,7 +6,7 @@ import {record as recordAudit} from '@/lib/audit/secureAudit';
 import {id as idFactory} from '@/lib/domain/ids';
 import {connectionCredentialContext} from '@/lib/integrations/tenantAuthorization';
 import {consumeTenantIntegrationAuthorization,type TenantConnectionRepo} from '@/lib/integrations/tenantConnectionRepo';
-import {encryptScopedCredential} from '@/lib/security/credentialVault';
+import {encryptSecretValue} from '@/lib/security/customerKeyServer';
 import {matchesTrustedIntegrationCallbackUrl,trustedAxiomUrl,trustedIntegrationCallbackUrl} from '@/lib/integrations/trustedCallbackUrl';
 import {hasRequiredScopes,splitGrantedScopes} from '@/lib/integrations/grantedScopes';
 import {createValidationProviderIo} from '@/lib/integrations/validationProviderIo';
@@ -53,7 +53,7 @@ export async function GET(request:NextRequest):Promise<Response>{
  const connectionId=existing?.id??randomUUID();
  try{
   await current();
-  const encryptedCredential=encryptScopedCredential(token.access_token,connectionCredentialContext({organizationId,provider:'slack',connectionId}));
+  const encryptedCredential=await encryptSecretValue(organizationId,token.access_token,connectionCredentialContext({organizationId,provider:'slack',connectionId}));
   await prisma.$transaction(async tx=>{
    await current();
    const data={status:'pending',encryptedCredential,externalAccountId:token.team.id,scopesJson:grantedScopes,consentedByUserId:attempt.initiatedByUserId,consentedAt:new Date(),lastValidatedAt:null,revokedAt:null};
