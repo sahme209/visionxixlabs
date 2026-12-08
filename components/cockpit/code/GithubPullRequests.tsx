@@ -5,6 +5,8 @@ import { listGithubPullsForV19 } from "@/lib/connectors/github/githubPullActions
 import { githubPullPath } from "@/lib/connectors/github/githubMergeCheckRun";
 import { runnerTestsBadge } from "@/lib/ci/ciKernel";
 import { PULL_LANES, pullLane, triagePulls, type PullLaneInfo } from "@/lib/connectors/github/pullTriage";
+import { lookTone } from "@/lib/preview/previewKernel";
+import type { PullLook } from "@/lib/connectors/github/githubPullActions";
 
 const LANE_COLOUR: Record<PullLaneInfo["tone"], string> = { red: "text-rose-300", green: "text-emerald-300", blue: "text-sky-300", neutral: "text-zinc-400" };
 
@@ -32,12 +34,21 @@ function RunnerTests({ status }: { status?: string | null }) {
   return <span className={`text-xs ${colour}`}>{badge.label}</span>;
 }
 
+const LOOK_COLOUR = { green: { dot: "bg-emerald-400", text: "text-emerald-200/80" }, amber: { dot: "bg-amber-400", text: "text-amber-200/80" }, grey: { dot: "bg-zinc-500", text: "text-zinc-400" } } as const;
+
+/** Who has seen the change running in the preview window, as one line; nothing when nobody looked. */
+function SeenRunning({ look }: { look: PullLook | null | undefined }) {
+  if (!look) return null;
+  const colour = LOOK_COLOUR[lookTone(look.state)];
+  return <span data-look-state={look.state} className={`mt-0.5 flex items-start gap-1.5 text-xs ${colour.text}`}><span aria-hidden="true" className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${colour.dot}`} />{look.line}</span>;
+}
+
 /**
  * Open pull requests on the workspace's GitHub repositories, each opening V19's review, approve and
  * merge page. Summary cards filter the list by merge check (`&check=success|failure|pending`).
  */
-export async function GithubPullRequests({ organizationId, filter }: { organizationId: string; filter?: PullCheckFilter }) {
-  const data = await listGithubPullsForV19(organizationId).catch(() => null);
+export async function GithubPullRequests({ organizationId, viewerId = null, filter }: { organizationId: string; viewerId?: string | null; filter?: PullCheckFilter }) {
+  const data = await listGithubPullsForV19(organizationId, { viewerId }).catch(() => null);
   const all = (data?.repositories ?? []).flatMap((repo) => repo.pulls);
   const tally = (state: string | null) => all.filter((pull) => pull.mergeCheck === state).length;
   const cards: Array<{ label: string; value: number; tone?: "green" | "red" | "amber"; href: string; active: boolean }> = [
@@ -87,7 +98,7 @@ export async function GithubPullRequests({ organizationId, filter }: { organizat
                   <li key={pull.number} className="flex flex-wrap items-center justify-between gap-3 border-t border-white/5 px-4 py-3 first:border-t-0">
                     <Link href={githubPullPath(owner, name, pull.number)} className="flex min-w-0 items-start gap-2 hover:text-white">
                       <GitPullRequest className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
-                      <span className="min-w-0"><span className="block truncate text-sm text-zinc-100">{pull.title}</span><span className="text-xs text-zinc-500">#{pull.number} by {pull.author || "unknown"} into {pull.targetBranch}{pull.draft ? " · draft" : ""}</span></span>
+                      <span className="min-w-0"><span className="block truncate text-sm text-zinc-100">{pull.title}</span><span className="text-xs text-zinc-500">#{pull.number} by {pull.author || "unknown"} into {pull.targetBranch}{pull.draft ? " · draft" : ""}</span><SeenRunning look={pull.look} /></span>
                     </Link>
                     <span className="flex shrink-0 flex-col items-end gap-0.5">
                       <span className={`text-xs ${LANE_COLOUR[PULL_LANES[pullLane(pull)].tone]}`}>{PULL_LANES[pullLane(pull)].nextStep}</span>

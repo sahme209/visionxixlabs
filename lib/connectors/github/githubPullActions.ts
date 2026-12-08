@@ -213,9 +213,12 @@ export async function mergeGithubPullFromV19(input: { organizationId: string; us
 }
 
 /** Open pull requests across the workspace's GitHub repositories, newest first. */
-export async function listGithubPullsForV19(organizationId: string): Promise<{ repositories: Array<{ repository: string; ok: boolean; error?: string; pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests: string | null }> }> }> {
+/** The pull request list's one line about who has seen the change running (see `lookSummary`). */
+export interface PullLook { state: "seen" | "different" | "unsure" | "earlier" | "none"; line: string }
+
+export async function listGithubPullsForV19(organizationId: string, options: { viewerId?: string | null } = {}): Promise<{ repositories: Array<{ repository: string; ok: boolean; error?: string; pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests: string | null; look: PullLook | null }> }> }> {
   const repositories = await prisma.repository.findMany({ where: { organizationId, provider: "github" }, orderBy: [{ remoteOwner: "asc" }, { remoteName: "asc" }], select: { remoteOwner: true, remoteName: true }, take: 25 });
-  const out: Array<{ repository: string; ok: boolean; error?: string; pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests: string | null }> }> = [];
+  const out: Array<{ repository: string; ok: boolean; error?: string; pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests: string | null; look: PullLook | null }> }> = [];
   for (const { remoteOwner: owner, remoteName: name } of repositories) {
     const repository = `${owner}/${name}`;
     const token = await resolveTenantScopedToken(organizationId, { owner, repo: name }).catch(() => null);
@@ -226,7 +229,7 @@ export async function listGithubPullsForV19(organizationId: string): Promise<{ r
       const withStatus = await Promise.all(pulls.slice(0, 20).map(async (pull) => {
         const statuses = await client.readStatuses(pull.headSha).catch(() => []);
         const mine = statuses.find((status) => status.context === "v19/merge-check");
-        return { number: pull.number, title: pull.title, author: pull.authorLogin, targetBranch: pull.targetBranch, headSha: pull.headSha, draft: pull.draft, mergeCheck: mine?.state ?? null, tests: null as string | null };
+        return { number: pull.number, title: pull.title, author: pull.authorLogin, targetBranch: pull.targetBranch, headSha: pull.headSha, draft: pull.draft, mergeCheck: mine?.state ?? null, tests: null as string | null, look: null as PullLook | null };
       }));
       out.push({ repository, ok: true, pulls: withStatus });
     } catch (error) {
@@ -239,6 +242,21 @@ export async function listGithubPullsForV19(organizationId: string): Promise<{ r
     const jobs = await prisma.ciJob.findMany({ where: { organizationId, commitSha: { in: shas } }, orderBy: { createdAt: "asc" }, select: { owner: true, name: true, commitSha: true, status: true } }).catch(() => []);
     const byKey = new Map(jobs.map((job) => [`${job.owner}/${job.name}@${job.commitSha}`.toLowerCase(), job.status]));
     for (const repo of out) for (const pull of repo.pulls) pull.tests = byKey.get(`${repo.repository}@${pull.headSha}`.toLowerCase()) ?? null;
+  }
+  // Who has seen each change running (preview window), as the one line the pull request page leads with. Only where
+  // someone looked: the list never says "nobody has seen this" (that stays on the page, beside the button to look).
+  const open = out.flatMap((repo) => repo.pulls.map((pull) => ({ repository: repo.repository, number: pull.number, headSha: pull.headSha || null })));
+  if (open.length) {
+    try {
+      const [{ listPreviewVisitsForPulls }, { lookSummary }] = await Promise.all([import("@/lib/preview/previewStore"), import("@/lib/preview/previewKernel")]);
+      const looks = await listPreviewVisitsForPulls(organizationId, open, options.viewerId ?? null);
+      for (const repo of out) for (const pull of repo.pulls) {
+        const visits = looks.get(`${repo.repository.toLowerCase()}#${pull.number}`);
+        if (!visits?.length) continue;
+        const summary = lookSummary(visits, pull.headSha || null);
+        pull.look = { state: summary.state, line: summary.line };
+      }
+    } catch { /* best-effort: the list still shows without looks */ }
   }
   return { repositories: out };
 }

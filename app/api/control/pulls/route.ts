@@ -13,7 +13,7 @@ export async function GET() {
   const ctx = await member();
   if (!ctx) return reply(401, { ok: false, error: "auth_required" });
   try {
-    return reply(200, { ok: true, data: await listGithubPullsForV19(ctx.organizationId) });
+    return reply(200, { ok: true, data: await listGithubPullsForV19(ctx.organizationId, { viewerId: ctx.userId }) });
   } catch {
     return reply(503, { ok: false, error: "pull_requests_unavailable" });
   }
