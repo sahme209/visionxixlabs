@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 /**
  * V19's own write-once bucket for the sealed 7-year archive. Configured only by environment
@@ -32,7 +33,7 @@ export interface ArchiveStore {
 }
 
 export function awsArchiveStore(config: ArchiveAwsConfig): ArchiveStore {
-  const client = new S3Client({ region: config.region, credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey }, maxAttempts: 2, followRegionRedirects: false });
+  const client = new S3Client({ region: config.region, credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey }, maxAttempts: 2, followRegionRedirects: false, ...AWS_REQUEST_TIMEOUTS });
   return {
     async put({ key, body, retainUntil }) {
       const gz = gzipSync(Buffer.from(body, "utf8"));
