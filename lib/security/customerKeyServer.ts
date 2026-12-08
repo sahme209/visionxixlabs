@@ -7,6 +7,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { secretContext } from "@/lib/releaseops/releaseSecrets";
 import { secretPendingContext } from "@/lib/secrets/secretsKernel";
 import { byokEncryptionContext, isByokProvider } from "@/lib/ai/workspaceByokPolicy";
+import { connectorCredentialContext } from "@/lib/integrations/connectorMarketplace/connectorCredentialContext";
 import { decryptScopedCredential, encryptScopedCredential } from "./credentialVault";
 import {
   accountIdOfRole, amzDate, customerKeyPolicies, customerKeySubject, dataKeyId, DATA_KEY_CACHE_MS, decryptWithDataKey,
@@ -151,20 +152,22 @@ export async function decryptSecretValue(org: string, value: string, context: st
 
 // ---- Every stored value of the workspace, for moving between keys ----
 
-interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey"; value: string; context: string }
+interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey" | "workspaceMcpServer"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey" | "credentialCiphertext"; value: string; context: string }
 
 async function storedValues(org: string): Promise<Stored[]> {
-  const [current, versions, pending, providerKeys] = await Promise.all([
+  const [current, versions, pending, providerKeys, connectors] = await Promise.all([
     db.releaseSecret.findMany({ where: { organizationId: org }, select: { id: true, name: true, environmentId: true, ciphertext: true } }),
     db.secretVersion.findMany({ where: { organizationId: org, ciphertext: { not: null } }, select: { id: true, name: true, environmentId: true, ciphertext: true } }),
     db.secretChangeRequest.findMany({ where: { organizationId: org, pendingCiphertext: { not: null } }, select: { id: true, pendingCiphertext: true } }),
     db.workspaceProviderKey.findMany({ where: { organizationId: org }, select: { provider: true, encryptedKey: true } }),
+    db.workspaceMcpServer.findMany({ where: { organizationId: org, credentialCiphertext: { not: null } }, select: { id: true, credentialCiphertext: true } }),
   ]);
   return [
     ...current.map((r: any) => ({ table: "releaseSecret" as const, id: r.id, where: { id: r.id }, field: "ciphertext" as const, value: r.ciphertext, context: secretContext(org, r.name, r.environmentId) })),
     ...versions.map((r: any) => ({ table: "secretVersion" as const, id: r.id, where: { id: r.id }, field: "ciphertext" as const, value: r.ciphertext, context: secretContext(org, r.name, r.environmentId) })),
     ...pending.map((r: any) => ({ table: "secretChangeRequest" as const, id: r.id, where: { id: r.id }, field: "pendingCiphertext" as const, value: r.pendingCiphertext, context: secretPendingContext(org, r.id) })),
     ...providerKeys.filter((r: any) => isByokProvider(r.provider)).map((r: any) => ({ table: "workspaceProviderKey" as const, id: r.provider, where: { organizationId: org, provider: r.provider }, field: "encryptedKey" as const, value: r.encryptedKey, context: byokEncryptionContext(org, r.provider) })),
+    ...connectors.map((r: any) => ({ table: "workspaceMcpServer" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "credentialCiphertext" as const, value: r.credentialCiphertext, context: connectorCredentialContext(org, r.id) })),
   ];
 }
 
@@ -237,6 +240,7 @@ export async function removeCustomerKey(input: { organizationId: string; role: s
     for (const s of await storedValues(org)) {
       if (!isCustomerKeyEnvelope(s.value)) continue;
       if (s.table === "releaseSecret" || s.table === "workspaceProviderKey") await db[s.table].deleteMany({ where: s.where }).catch(() => undefined);
+      else if (s.table === "workspaceMcpServer") await db.workspaceMcpServer.updateMany({ where: s.where, data: { credentialCiphertext: null, enabled: false, lastCheckOutcome: "sign_in_lost", lastCheckDetail: "Its sign-in was encrypted with a key that was abandoned. Connect it again." } }).catch(() => undefined);
       else await db[s.table].updateMany({ where: s.where, data: { [s.field]: null } }).catch(() => undefined);
       lost++;
     }

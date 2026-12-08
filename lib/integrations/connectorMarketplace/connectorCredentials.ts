@@ -16,7 +16,8 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { auth, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { decryptScopedCredential, encryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
+import { connectorCredentialContext as context } from "./connectorCredentialContext";
 import { isNonPublicAddress } from "@/lib/security/publicAddress";
 
 export const OAUTH_PENDING_MS = 10 * 60 * 1000;
@@ -27,16 +28,15 @@ export type StoredCredential =
   | { kind: "token"; token: string }
   | { kind: "oauth"; client?: OAuthClientInformationMixed; tokens?: OAuthTokens & { obtainedAt: number }; verifier?: string; pendingExpiresAt?: number };
 
-const context = (organizationId: string, serverId: string) => `connector:${organizationId}:${serverId}`;
-
-export function sealCredential(organizationId: string, serverId: string, credential: StoredCredential): string {
-  return encryptScopedCredential(JSON.stringify(credential), context(organizationId, serverId));
+/** Sealed with the workspace's own key when it has one (V19 Secrets helpers), otherwise V19's keys. */
+export async function sealCredential(organizationId: string, serverId: string, credential: StoredCredential): Promise<string> {
+  return encryptSecretValue(organizationId, JSON.stringify(credential), context(organizationId, serverId));
 }
 
-export function openCredential(organizationId: string, serverId: string, ciphertext: string | null | undefined): StoredCredential | null {
+export async function openCredential(organizationId: string, serverId: string, ciphertext: string | null | undefined): Promise<StoredCredential | null> {
   if (!ciphertext) return null;
   try {
-    const parsed = JSON.parse(decryptScopedCredential(ciphertext, context(organizationId, serverId))) as StoredCredential;
+    const parsed = JSON.parse(await decryptSecretValue(organizationId, ciphertext, context(organizationId, serverId))) as StoredCredential;
     return parsed && (parsed.kind === "token" || parsed.kind === "oauth") ? parsed : null;
   } catch { return null; }
 }

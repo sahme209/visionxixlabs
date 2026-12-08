@@ -115,7 +115,7 @@ async function storeCheck(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow
       lastCheckAt: new Date(), lastCheckOutcome: result.outcome, lastCheckDetail: result.detail.slice(0, 300), toolNames: result.tools,
       readOnlyTools: result.readOnlyTools ?? [], enabled: ok, authKind,
       ...(ok ? { allowedTools: result.tools } : {}),
-      ...(credential ? { credentialCiphertext: sealCredential(ctx.organizationId, row.id, credential), credentialSetAt: new Date() } : {}),
+      ...(credential ? { credentialCiphertext: await sealCredential(ctx.organizationId, row.id, credential), credentialSetAt: new Date() } : {}),
       oauthStateHash: null,
     },
   });
@@ -152,7 +152,7 @@ async function connectRow(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow
     await storeCheck(repo, ctx, row, first, null, row.authKind);
     return { ok: false, error: `check_${first.outcome}`, detail: first.detail };
   }
-  const previous = openCredential(ctx.organizationId, row.id, row.credentialCiphertext);
+  const previous = await openCredential(ctx.organizationId, row.id, row.credentialCiphertext);
   const started = await (deps.startOAuth ?? startConnectorOAuth)({ serverUrl: row.remoteUrl, redirectUrl: deps.redirectUrl ?? connectorOAuthRedirectUrl(), previous });
   if (!started.ok) {
     await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId: ctx.organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: "needs_credentials", lastCheckDetail: "This server needs an API token.", enabled: false } });
@@ -160,7 +160,7 @@ async function connectRow(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow
   }
   await repo.workspaceMcpServer.updateMany({
     where: { id: row.id, organizationId: ctx.organizationId },
-    data: { oauthStateHash: started.stateHash, credentialCiphertext: sealCredential(ctx.organizationId, row.id, started.credential), lastCheckAt: new Date(), lastCheckOutcome: "pending_sign_in", lastCheckDetail: "Waiting for sign-in in the browser.", enabled: false, authKind: "oauth" },
+    data: { oauthStateHash: started.stateHash, credentialCiphertext: await sealCredential(ctx.organizationId, row.id, started.credential), lastCheckAt: new Date(), lastCheckOutcome: "pending_sign_in", lastCheckDetail: "Waiting for sign-in in the browser.", enabled: false, authKind: "oauth" },
   });
   await deps.audit("connector.connect", `workspace_mcp_server:${row.id}`, { ...auditRef, method: "oauth", step: "sign_in_started", host: new URL(started.authorizationUrl).host });
   return { ok: true, status: "sign_in", serverId: row.id, authorizationUrl: started.authorizationUrl };
@@ -258,7 +258,7 @@ export async function completeOAuthCallback(repo: ConnectorRepo, input: { state:
   // One use only: clear the state before anything else can fail.
   await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId: row.organizationId }, data: { oauthStateHash: null } });
   const redirectUrl = deps.redirectUrl ?? connectorOAuthRedirectUrl();
-  const finished = await (deps.finishOAuth ?? finishConnectorOAuth)({ serverUrl: row.remoteUrl, redirectUrl, code: input.code, credential: openCredential(row.organizationId, row.id, row.credentialCiphertext) });
+  const finished = await (deps.finishOAuth ?? finishConnectorOAuth)({ serverUrl: row.remoteUrl, redirectUrl, code: input.code, credential: await openCredential(row.organizationId, row.id, row.credentialCiphertext) });
   if (!finished.ok) {
     await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId: row.organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: "needs_credentials", lastCheckDetail: "Sign-in didn't finish. Connect again.", enabled: false } });
     await deps.audit(row.organizationId, row.id, { step: "sign_in_finished", error: finished.error }, "failure");
