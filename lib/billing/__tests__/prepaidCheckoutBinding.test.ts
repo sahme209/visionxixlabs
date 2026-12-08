@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAddOnCheckoutSession, creditCheckoutMode, recoverAddOnCheckoutSession } from "../stripeHelper";
+import { checkoutImageUrl, checkoutItemName, createAddOnCheckoutSession, creditCheckoutMode, recoverAddOnCheckoutSession } from "../stripeHelper";
 
 const { create, retrieve } = vi.hoisted(() => ({ create: vi.fn(), retrieve: vi.fn() }));
 vi.mock("stripe", () => ({
@@ -64,6 +64,19 @@ describe("prepaid checkout binding", () => {
     await expect(recoverAddOnCheckoutSession({ ...purchase, sessionId })).resolves.toBe(checkoutUrl);
     expect(retrieve).toHaveBeenCalledExactlyOnceWith(sessionId);
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a company buyer card only, with V19's name and icon on the line they pay for", async () => {
+    create.mockResolvedValue(openSession());
+    await createAddOnCheckoutSession({ ...purchase, displayName: "AI credits · small", priceCents: 1000 });
+    const request = create.mock.calls[0]![0];
+    expect(request.payment_method_types).toEqual(["card"]);
+    expect(request.line_items[0].price_data.product_data).toMatchObject({ name: "V19 AI credit, $10", images: [expect.stringMatching(/^https:\/\/example\.com\/axiom-icon-[0-9a-f]+\.png$/)] });
+    expect(checkoutItemName("AI credits · medium", 2550)).toBe("V19 AI credit, $25.50");
+    expect(checkoutItemName("Auditor Room · Deloitte", 29900)).toBe("V19 Auditor Room · Deloitte");
+    expect(checkoutItemName("V19 server web (small), 30 days", 2900)).toBe("V19 server web (small), 30 days");
+    expect(checkoutImageUrl("http://localhost:3303/x")).toBeNull();
+    expect(checkoutImageUrl("not a url")).toBeNull();
   });
 
   it.each([

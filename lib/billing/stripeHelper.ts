@@ -25,6 +25,7 @@ import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { matchesPublicStripePrice } from "./publicStripePrice";
+import { AXIOM_APP_ICON_URL } from "../brandAssets";
 import {
   stripePriceEnvKey,
   type BillingInterval,
@@ -318,6 +319,27 @@ export async function recoverAddOnCheckoutSession(input: AddOnCheckoutBinding & 
   }
 }
 
+/**
+ * The line a buyer reads on Stripe's page: "V19 AI credit, $10" rather than an internal pack name.
+ * Other add-ons keep their own name, led by "V19" so the payment is recognisable on a card statement.
+ */
+export function checkoutItemName(displayName: string, priceCents: number): string {
+  const dollars = priceCents % 100 === 0 ? `$${(priceCents / 100).toLocaleString("en-US")}` : `$${(priceCents / 100).toFixed(2)}`;
+  if (/^AI credits\b/.test(displayName)) return `V19 AI credit, ${dollars}`;
+  return /^V19\b/.test(displayName) ? displayName : `V19 ${displayName}`;
+}
+
+/** The V19 app icon on the site the buyer came from; only for https sites Stripe can fetch. */
+export function checkoutImageUrl(successUrl: string): string | null {
+  try {
+    const url = new URL(successUrl);
+    if (url.protocol !== "https:" || url.hostname === "localhost" || url.hostname.endsWith(".local")) return null;
+    return `${url.origin}${AXIOM_APP_ICON_URL}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function createAddOnCheckoutSession(input: CreateAddOnCheckoutInput): Promise<AddOnCheckoutResult> {
   const mode = creditCheckoutMode();
   if (!mode) {
@@ -341,14 +363,17 @@ export async function createAddOnCheckoutSession(input: CreateAddOnCheckoutInput
       organizationId: input.organizationId,
       sku: input.sku,
     };
+    const image = checkoutImageUrl(input.successUrl);
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
+      // Card only: a company buyer should not be offered pay-later, crypto or wallet sign-up (Link) at checkout.
+      payment_method_types: ["card"],
       line_items: [{
         quantity: 1,
         price_data: {
           currency: "usd",
           unit_amount: input.priceCents,
-          product_data: { name: input.displayName, metadata: { sku: input.sku } },
+          product_data: { name: checkoutItemName(input.displayName, input.priceCents), ...(image ? { images: [image] } : {}), metadata: { sku: input.sku } },
         },
       }],
       customer_email: input.email,
