@@ -596,3 +596,19 @@ Logs.
   releases per app), route `GET /api/control/hosting/apps/<id>/release-health` (read once when releases change and
   every minute while the tab is visible), UI `components/cockpit/hosting/ReleaseHealth.tsx`. No migration, no agent
   update.
+
+## A worse release tells you, and goes back from its card (December 8, upgrade round X)
+
+- **Alert:** half an hour after a release takes over an environment (30 to 60 minutes, checked every 5 minutes
+  from agent reports), V19 compares it with the release before it using the Release health numbers. If its error
+  lines or 5xx share are clearly up, it sends one notice (`kind: "release_worse"`, "release looks worse than the one
+  before") by email, Slack and the signed webhook, naming both commits and linking to that release on Deployments.
+  It is told once per release: any such notice for the environment since the release went live means it already
+  was. New alert rule "A release looks worse than the one before" (on by default, also for settings saved earlier;
+  `rules.releaseWorse`). Previews never alert, and environments the alert settings leave out stay quiet.
+- **Roll back from the card:** on a live release that is worse, the Release health card offers **Roll back to
+  <previous commit>** when that release can run again. It asks to confirm in place and runs the same governed
+  rollback as the environment card and the list.
+- Store `checkReleaseRegressions` in `lib/hosting/hostingReleaseHealthStore.ts` (called from `applyAgentReport`),
+  `alertOnWorseRelease` in `lib/hosting/hostingAlertsStore.ts`, kernel `releaseCheckDue` / `worseReleaseSummary` in
+  `lib/hosting/hostingReleaseHealth.ts`. No migration, no agent update.

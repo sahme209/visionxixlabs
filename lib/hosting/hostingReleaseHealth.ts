@@ -161,3 +161,17 @@ export function span(ms: number): string {
   const d = Math.round(h / 24);
   return `${d} days`;
 }
+
+/** A release is checked for the "looks worse" alert half an hour after it took over, while it still serves. */
+export const RELEASE_CHECK_AFTER_MS = 30 * 60_000;
+/** After this the release is no longer checked (the check runs every 5 minutes, so it gets several chances). */
+export const RELEASE_CHECK_UNTIL_MS = 60 * 60_000;
+
+export function releaseCheckDue(w: Pick<ReleaseWindow, "from" | "current" | "previousId">, now: Date): boolean {
+  const live = now.getTime() - w.from.getTime();
+  return w.current && !!w.previousId && live >= RELEASE_CHECK_AFTER_MS && live < RELEASE_CHECK_UNTIL_MS;
+}
+
+export function worseReleaseSummary(commitSha: string, health: ReleaseHealth): string {
+  return `Release ${commitSha.slice(0, 7)} looks worse than the one before it. ${health.sentence} If that isn't expected, roll back from Deployments.`;
+}
