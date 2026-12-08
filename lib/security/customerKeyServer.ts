@@ -45,7 +45,15 @@ import {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Db = any;
-const db = prisma as unknown as Db;
+// Resolved on use, not at import: modules that only import the helpers (and
+// tests that mock the database lazily) must not touch the client at load time.
+const db: Db = new Proxy({}, {
+  get: (_target, key) => {
+    const client = prisma as unknown as Db;
+    const value = client[key];
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
 const TIMEOUT_MS = 10_000;
 const UNREACHABLE_ALERT_MS = 24 * 3600_000;
 
