@@ -71,7 +71,8 @@ it("retains no credential or account when a competing completion wins the challe
   const f = fixture(); const service = createAwsEnrollmentService(f.typedRepo, f.dependencies); const start = await service.start(principal, input);
   f.repo.cloudAccountEnrollmentAttempt.updateMany.mockResolvedValueOnce({ count: 0 });
   await expect(service.complete(principal, start.attemptId, externalId)).rejects.toMatchObject({ code: "enrollment_conflict" });
-  expect(f.repo.cloudAccount.create).not.toHaveBeenCalled(); expect(f.repo.cloudAccountCredential.create).not.toHaveBeenCalled(); expect(f.dependencies.seal).not.toHaveBeenCalled();
+  expect(f.repo.cloudAccount.create).not.toHaveBeenCalled(); expect(f.repo.cloudAccountCredential.create).not.toHaveBeenCalled(); expect(f.repo.cloudAccountCredential.updateMany).not.toHaveBeenCalled();
+  // The value is sealed before the transaction (a KMS call with the workspace's own key); losing the claim discards it unstored.
 });
 describe("canonical cloud-account creation allowance", () => {
   it("uses Starter allowance for a missing billing row and counts every tenant account", async () => {

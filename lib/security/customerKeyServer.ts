@@ -14,6 +14,7 @@ import { BATCH_PROVIDERS } from "@/lib/integrations/batch/batchProviders";
 import { connectionVaultContext } from "@/lib/externalGates/gateConnectionContext";
 import { incidentWebhookContext } from "@/lib/incidents/incidentWebhookContext";
 import { gcpAccountContext } from "@/lib/cloud/gcp/guided/accountContext";
+import { cloudCredentialContext } from "@/lib/cloud/aws/enrollment/policy";
 import { auditStreamTokenContext, isSealedAuditStreamToken } from "@/lib/audit/auditStreamTokenContext";
 import { decryptField } from "@/lib/security/fieldEncryption";
 import { isSealedWebhookSecret, webhookSecretContext } from "@/lib/webhooks/webhookSecretContext";
@@ -30,9 +31,11 @@ export const CUSTOMER_KEY_CONNECTION_PROVIDERS: readonly TenantCredentialProvide
  * Cloud account connections whose stored credential is sealed with the customer key. Same rule as above: list a
  * provider only once every read and write of its CloudAccountCredential goes through the helpers.
  */
-export const CUSTOMER_KEY_CLOUD_PROVIDERS = ["gcp"] as const;
+export const CUSTOMER_KEY_CLOUD_PROVIDERS = ["gcp", "aws"] as const;
 const cloudAccountContext = (org: string, provider: string, id: string, version: number): string | null =>
-  provider === "gcp" ? gcpAccountContext(org, id, version) : null;
+  provider === "gcp" ? gcpAccountContext(org, id, version)
+  : provider === "aws" ? cloudCredentialContext({ organizationId: org, accountId: id, version })
+  : null;
 import { decryptScopedCredential, encryptScopedCredential } from "./credentialVault";
 import {
   accountIdOfRole, amzDate, customerKeyPolicies, customerKeySubject, dataKeyId, DATA_KEY_CACHE_MS, decryptWithDataKey,
@@ -42,7 +45,15 @@ import {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Db = any;
-const db = prisma as unknown as Db;
+// Resolved on use, not at import: modules that only import the helpers (and
+// tests that mock the database lazily) must not touch the client at load time.
+const db: Db = new Proxy({}, {
+  get: (_target, key) => {
+    const client = prisma as unknown as Db;
+    const value = client[key];
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
 const TIMEOUT_MS = 10_000;
 const UNREACHABLE_ALERT_MS = 24 * 3600_000;
 
