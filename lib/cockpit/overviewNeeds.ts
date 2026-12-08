@@ -5,6 +5,8 @@
  * freeze). The primary button always opens the most urgent decision, so the next action sits
  * where the eye already is.
  */
+import { secondAdminNeeded } from "@/lib/iam/keyholders";
+
 export type OverviewNeedsFacts = {
   agentActions: number;
   policyChanges: number;
@@ -13,9 +15,11 @@ export type OverviewNeedsFacts = {
   firewallWarnings: number;
   stabilityElevated: boolean;
   frozen: number;
+  /** Managers (owners and admins) and accepted members, for the same "second admin" rule as Members. */
+  people?: { members: number; managers: number };
 };
 
-export type OverviewNeedId = "checks" | "agentActions" | "policyChanges" | "firewall" | "stability" | "frozen";
+export type OverviewNeedId = "checks" | "agentActions" | "policyChanges" | "firewall" | "stability" | "people" | "frozen";
 export type OverviewNeedTone = "red" | "amber" | "blue" | "green";
 export type OverviewNeedRow = { id: OverviewNeedId; tone: OverviewNeedTone };
 export type OverviewNeeds = {
@@ -34,6 +38,7 @@ const PRIMARY: Partial<Record<OverviewNeedId, { href: string; label: string }>> 
   policyChanges: { href: "/control/governance#policy-as-code-heading", label: "Review policy changes" },
   firewall: { href: "/control/agent-gateway#agent-firewall-heading", label: "Review firewall warnings" },
   stability: { href: "/control/insights#insights-stability", label: "See stability" },
+  people: { href: "/control/members#invite-heading", label: "Invite a second admin" },
 };
 
 export function overviewNeeds(facts: OverviewNeedsFacts): OverviewNeeds {
@@ -44,6 +49,7 @@ export function overviewNeeds(facts: OverviewNeedsFacts): OverviewNeeds {
   if (facts.policyChanges > 0) rows.push({ id: "policyChanges", tone: "amber" });
   if (facts.firewallWarnings > 0) rows.push({ id: "firewall", tone: "amber" });
   if (facts.stabilityElevated) rows.push({ id: "stability", tone: "amber" });
+  if (facts.people && secondAdminNeeded(facts.people)) rows.push({ id: "people", tone: "amber" });
   if (facts.frozen > 0) rows.push({ id: "frozen", tone: "blue" });
   rows.sort((a, b) => RANK[a.tone] - RANK[b.tone]);
   const urgent = rows.filter(row => row.tone === "red" || row.tone === "amber");

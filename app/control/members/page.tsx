@@ -281,9 +281,10 @@ export default async function TeamPage({
         </section>
       )}
 
-      <SectionTabs label="Members sections" keepMounted items={[{ id: "people", label: "People", // Only invitations the admin should act on (expired or about to expire: resend) count as waiting;
-      // an invite still waiting on the invitee is not something that needs the admin.
-      count: canManage ? invites.filter((invite) => inviteExpiryLabel(invite.expiresAt, new Date()).soon).length : 0, content: <>
+      <SectionTabs label="Members sections" keepMounted items={[{ id: "people", label: "People",
+      // Same rule as the keyholders "needs you" list above: only invitations that stop working within a
+      // day (resend them) wait on the admin; an invite still waiting on the invitee does not.
+      count: canManage ? invites.filter((invite) => { const left = invite.expiresAt.getTime() - Date.now(); return left > 0 && left <= 86_400_000; }).length : 0, content: <>
       {canManage && invites.length > 0 && (
         <section aria-labelledby="pending-invites-heading" className="mb-6">
           <h2 id="pending-invites-heading" className="mb-3 text-sm font-medium text-zinc-100">Pending invitations</h2>

@@ -73,13 +73,26 @@ function untilWords(ms: number): string {
   return h >= 24 ? `${Math.ceil(h / 24)} days` : `${h} ${plural(h, "hour", "hours")}`;
 }
 
+/**
+ * Whether "only one person (or nobody) can manage this workspace" needs an owner or admin. Not in a
+ * one-person workspace: there is nobody to promote yet, and inviting is the next setup step.
+ */
+export function secondAdminNeeded(counts: { members: number; managers: number }): boolean {
+  if (counts.managers >= 2) return false;
+  return counts.members >= 2 || counts.managers === 0;
+}
+
 /** The ranked list of what needs an owner or admin, most urgent first. Empty when nothing does. */
 export function keyholderNeeds(input: Pick<KhInput, "members" | "invites" | "accessRequests" | "now">): KhNeed[] {
   const now = input.now.getTime();
   const needs: KhNeed[] = [];
   const managers = input.members.filter((m) => m.role === "owner" || m.role === "admin");
-  if (managers.length < 2) {
-    const waiting = (input.invites ?? []).filter((i) => i.role === "owner" || i.role === "admin").length;
+  const waitingAdmins = (input.invites ?? []).filter((i) => i.role === "owner" || i.role === "admin").length;
+  // A one-person workspace (a new company, a solo developer) has nobody to promote yet: inviting is the
+  // next setup step, shown right below, not an alarm. The cockpit Overview uses the same rule
+  // (secondAdminNeeded), so the two pages never disagree on whether this needs you.
+  if (secondAdminNeeded({ members: input.members.length, managers: managers.length })) {
+    const waiting = waitingAdmins;
     needs.push({ kind: "second_admin", tone: "bad", count: managers.length, ids: managers.map((m) => m.id),
       title: managers.length === 0 ? "Nobody can manage this workspace" : "Only one person can manage this workspace",
       detail: waiting > 0 ? `${waiting} admin ${plural(waiting, "invitation is", "invitations are")} waiting to be accepted. Until then, a lost laptop or a holiday leaves nobody to change roles or pay the bill.` : "A lost laptop or a holiday leaves nobody to change roles, approve two-person changes or pay the bill.",
