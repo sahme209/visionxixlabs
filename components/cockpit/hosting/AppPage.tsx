@@ -15,6 +15,7 @@ import { ActivityTab } from "./ActivityTab";
 import { RequestLogView } from "./RequestLogView";
 import { RuntimeLogView, type RuntimeIssueFilter } from "./RuntimeLogView";
 import { ReleaseHealthCard, ReleaseHealthPill, useReleaseHealth } from "./ReleaseHealth";
+import { ReleaseChangesCard, RollbackChanges } from "./ReleaseChanges";
 import { ErrorIssuesView } from "./ErrorIssuesView";
 import { api, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
@@ -289,7 +290,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
                 )}
                 {undo && !confirming && <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={() => setPendingRollback({ release: undo, at: "card" })} title={`Run ${shortSha(undo.commitSha)} from ${timeAgo(undo.createdAt)} again`}>↶ Back to <span className="hosting-mono">{shortSha(undo.commitSha)}</span></button>}
               </div>
-              {confirming && <RollbackConfirm to={confirming} from={env.current} envName={env.environmentName} busy={busy} error={rollbackError} onConfirm={() => void rollback(confirming)} onCancel={() => setPendingRollback(null)} />}
+              {confirming && <RollbackConfirm appId={data.app.id} to={confirming} from={env.current} envName={env.environmentName} busy={busy} error={rollbackError} onConfirm={() => void rollback(confirming)} onCancel={() => setPendingRollback(null)} />}
             </li>
           );
         })}
@@ -457,7 +458,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
                   {(r.status === "failed" || r.canary?.state === "rolled_back") && (r.failure?.title ?? r.reason) && <span className="mt-1 block text-xs text-red-200">{r.failure?.title ?? r.reason}</span>}
                 </button>
                 {canRollback && !(pendingRollback?.at === "list" && pendingRollback.release.id === r.id) && <button type="button" disabled={busy} className="hosting-btn mt-2 text-xs" onClick={() => onAskRollback({ release: r, at: "list" })}>Roll back to this</button>}
-                {canRollback && pendingRollback?.at === "list" && pendingRollback.release.id === r.id && <RollbackConfirm to={r} from={envCurrent ?? null} envName={envName(r.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(r)} onCancel={() => onAskRollback(null)} />}
+                {canRollback && pendingRollback?.at === "list" && pendingRollback.release.id === r.id && <RollbackConfirm appId={data.app.id} to={r} from={envCurrent ?? null} envName={envName(r.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(r)} onCancel={() => onAskRollback(null)} />}
               </div>
             </li>
           );
@@ -482,11 +483,12 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
           const canBack = !!back && envCurrent?.id === shownRollout.id && canRollBackTo(back, { currentId: envCurrent.id, currentSha: envCurrent.commitSha, canaryId: shownEnv?.canary?.id ?? null });
           const asking = canBack && pendingRollback?.at === "health" && pendingRollback.release.id === back!.id;
           const action = !canBack ? null : asking
-            ? <RollbackConfirm to={back!} from={envCurrent} envName={envName(shownRollout.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(back!)} onCancel={() => onAskRollback(null)} />
+            ? <RollbackConfirm appId={data.app.id} to={back!} from={envCurrent} envName={envName(shownRollout.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(back!)} onCancel={() => onAskRollback(null)} />
             : <button type="button" disabled={busy} className="hosting-btn text-xs" onClick={() => onAskRollback({ release: back!, at: "health" })}>Roll back to {shortSha(back!.commitSha)}</button>;
           return <ReleaseHealthCard health={h} onSelect={onSelect} onOpenErrors={onOpenErrors} action={action}
             onShowLines={(i, environmentId) => onShowIssue({ fingerprint: i.fingerprint, title: i.title, environmentId })} />;
         })()}
+        {shownRollout && shownRollout.id === shown && <ReleaseChangesCard key={`changes-${shownRollout.id}`} appId={data.app.id} releaseId={shownRollout.id} onSelect={onSelect} />}
         {shownRollout && shownRollout.id === shown && <BuildStrip release={shownRollout} releases={data.releases} />}
         {shownRollout && shownRollout.id === shown && <ReleaseAddress key={`address-${shownRollout.id}`} appId={data.app.id} release={shownRollout} hasPreviewServer={Boolean(data.app.previewServerId)} onChanged={reload} />}
         {shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown) && !canaryIds.has(shown)} />}
@@ -908,7 +910,7 @@ function Settings({ data, servers, busy, save, automation, onDeleted, onNotice, 
 }
 
 /** Going back, confirmed in place: from what serves now to what will, how old each is, and what still applies. */
-function RollbackConfirm({ to, from, envName, busy, error, onConfirm, onCancel }: { to: Rollout; from: Rollout | null; envName: string; busy: boolean; error: string | null; onConfirm: () => void; onCancel: () => void }) {
+function RollbackConfirm({ appId, to, from, envName, busy, error, onConfirm, onCancel }: { appId: string; to: Rollout; from: Rollout | null; envName: string; busy: boolean; error: string | null; onConfirm: () => void; onCancel: () => void }) {
   return (
     <div className="hosting-undo" role="group" aria-label={`Roll ${envName} back to ${shortSha(to.commitSha)}`}>
       <p className="hosting-undo-swap">
@@ -916,6 +918,7 @@ function RollbackConfirm({ to, from, envName, busy, error, onConfirm, onCancel }
         <span aria-hidden className="hosting-undo-arrow">→</span>
         <span><span className="hosting-mono text-zinc-50">{shortSha(to.commitSha)}</span><span className="hosting-undo-when">{to.branch ? `${to.branch} · ` : ""}{timeAgo(to.createdAt)}</span></span>
       </p>
+      {from && from.id !== to.id && <RollbackChanges appId={appId} toId={to.id} fromId={from.id} />}
       <p className="mt-2 text-xs text-zinc-400">The exact image of that deploy runs again; nothing is rebuilt. {from ? `${shortSha(from.commitSha)} keeps serving until it passes the health check. ` : ""}{envName}&apos;s approval and change-ticket rules still apply.</p>
       {error && <p className="mt-2 text-xs text-red-200" role="alert">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-1">
