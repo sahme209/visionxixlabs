@@ -32,6 +32,10 @@ Free, Let's Encrypt, GitHub's free runners). No compliance claims (no "SOC 2").
 7. **Report back.** Status, the last log lines (bounded, with secret-looking values removed), health and
    server facts (architecture, Docker version, disk, memory). The deployment record in V19 completes from
    that report, so history, DORA metrics, promotion and webhooks work as for any other deploy.
+   If the server goes silent mid-deploy (no check-in for 30 minutes and no change to the rollout for an hour),
+   the 15-minute pipeline watchdog closes the rollout as failed so its deployment doesn't stay "in progress"
+   for ever; release deploys raise the usual failed-deploy alert. Nothing is re-run; deploy again once the
+   server is back. A server that keeps checking in keeps its rollouts, however long a build takes.
 8. **Roll back.** The existing Rollback action redeploys the previous successful digest to the same slot.
 
 ## Apps (the Vercel/Render-style layer)
