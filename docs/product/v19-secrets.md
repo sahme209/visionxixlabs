@@ -65,6 +65,8 @@ Each secret shows a **version rail**: its kept versions left to right, with ever
 
 Migration `20261206163000_v19_secrets` (adds version columns to `ReleaseSecret` and the `SecretVersion`, `SecretChangeRequest` and `SecretUse` tables) must be applied to production before this ships. Existing secrets start at version 1. Their fingerprint (and so the reuse warning) is recorded on their first change through V19 Secrets.
 
+The 5-minute run (`tickSecrets`) has three independent parts: applying approved requests, rotation reminders (one email per workspace, at most 10 seconds to send) and dropping values past the 30-day restore window. One part failing never stops the others; the run reports failure only when all three fail. Migration `20261208010000_secrets_sweep_indexes` adds the two indexes those cross-workspace reads use (`SecretChangeRequest(status, updatedAt)`, `SecretVersion(retiredAt)`); without it the run still works, just slower.
+
 ## Not built yet
 
 - Dynamic (short-lived) database credentials, as Vault issues them.
