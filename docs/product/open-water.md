@@ -34,6 +34,12 @@ refusals could not be read, a line says so and they are left out instead of bein
 
 Click a dot, a tick, a booked mark or a stretch to open its close-up: one deploy from start to live with who started it, source, commit and ticket; one refusal with its reason; or one window with everything inside it in order. See [close-up](close-up.md).
 
+On the desktop calendar (Deployments, Calendar), the close-up of an open window that has not ended has
+"Book a slot here": the booking form opens on that environment, starting at the window's start or, when
+the window is already under way, at the next quarter hour at least 15 minutes away. Nothing is booked by
+the click; the form's live check and the server decide as before. Closed and frozen stretches and past
+windows have no such button.
+
 ## Code
 
 `lib/releaseops/openWater.ts` (pure layout), `openWaterRender.ts`, `openWater.css` (`.ow-*`),

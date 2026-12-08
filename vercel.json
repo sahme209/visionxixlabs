@@ -162,6 +162,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/approval-handoffs",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/v19-batch",
       "schedule": "*/5 * * * *"
     },

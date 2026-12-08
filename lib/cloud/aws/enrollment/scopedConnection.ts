@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { hasDesktopCapability, type DesktopWorkspaceRole } from "@/lib/desktop/desktopAuthorization";
 import { AwsEnrollmentError, cloudCredentialContext, parseAwsEnrollmentInput } from "./policy";
 import type { CloudAccountRow, CloudCredentialRow, EnrollmentPrincipal } from "./service";
@@ -17,7 +17,7 @@ export interface AwsConnectionReadRepo {
 
 export async function withTenantAwsConnection<T>(repo: AwsConnectionReadRepo, principal: EnrollmentPrincipal, accountId: string, operation: (input: Parameters<typeof readEnrollmentInventory>[0], connection: { id: string; version: number }, snapshot: Pick<TargetSnapshotRows, "account" | "credential">) => Promise<T>, dependencies: {
   now?: () => Date;
-  open?: typeof decryptScopedCredential;
+  open?: (cipher: string, context: string) => string | Promise<string>;
   managementOnly?: boolean;
 } = {}) {
   const now = dependencies.now ?? (() => new Date());
@@ -36,7 +36,8 @@ export async function withTenantAwsConnection<T>(repo: AwsConnectionReadRepo, pr
   if (credential.revokedAt) throw new AwsEnrollmentError("connection_disconnected");
   let configuration;
   try {
-    configuration = JSON.parse((dependencies.open ?? decryptScopedCredential)(credential.encryptedConfiguration, cloudCredentialContext({ organizationId: principal.organizationId, accountId: account.id, version: credential.version }))) as unknown;
+    const context = cloudCredentialContext({ organizationId: principal.organizationId, accountId: account.id, version: credential.version });
+    configuration = JSON.parse(await (dependencies.open ? dependencies.open(credential.encryptedConfiguration, context) : decryptSecretValue(principal.organizationId, credential.encryptedConfiguration, context))) as unknown;
   } catch { throw new AwsEnrollmentError("enrollment_unavailable"); }
   if (!configuration || typeof configuration !== "object") throw new AwsEnrollmentError("enrollment_unavailable");
   const stored = configuration as Record<string, unknown>;

@@ -2647,6 +2647,43 @@ model DeployApprovalRequest {
   @@index([organizationId, environmentId, repositoryFullName, commitSha], map: "DeployApprovalRequest_target_idx")
 }
 
+/// An approver handed a deploy approval to the V19 Agent ("approve it for me when it's ready").
+/// The Agent approves on their behalf, as their one approval, once every condition holds
+/// (lib/approvalHandoff/handoffKernel.ts). scope request = one waiting request; standing = future
+/// deploy requests to one environment (optionally one repository) within limits.
+model ApprovalHandoff {
+  id                 String    @id
+  organizationId     String
+  grantedBy          String
+  /// request | standing
+  scope              String
+  requestId          String?
+  environmentId      String
+  repositoryFullName String?
+  /// The approver's own reason; it leads the recorded approval note.
+  note               String    @db.Text
+  /// Request hand-offs: what the change reached when it was handed over (Reach picture), to spot new risk.
+  seenReach          Json?
+  /// Standing hand-offs: { maxFiles, allowMigrations }.
+  limits             Json      @default("{}")
+  maxUses            Int       @default(1)
+  uses               Int       @default(0)
+  /// active | used | ended | revoked | expired
+  status             String    @default("active")
+  endedReason        String?   @db.Text
+  endedAt            DateTime?
+  revokedBy          String?
+  lastCheckAt        DateTime?
+  /// { headline, conditions[] } as last checked.
+  lastCheck          Json?
+  expiresAt          DateTime
+  createdAt          DateTime  @default(now())
+
+  @@index([organizationId, status])
+  @@index([status, expiresAt])
+  @@index([organizationId, requestId])
+}
+
 /// A workspace's own incident webhook (PagerDuty or Opsgenie). Deliveries go to
 /// /api/webhooks/incidents/{provider}/{id} and are verified with this endpoint's secret.
 model WorkspaceIncidentWebhook {
@@ -2828,6 +2865,9 @@ model WorkspaceAgentIdentity {
   /// Background model: an approved gateway model the admin chose for background goal
   /// steps, usually a cheaper one. Null means the same model as the Agent.
   backgroundModel String?
+  /// Approval hand-offs: approvers may hand a deploy approval to the Agent, which approves it on their
+  /// behalf once every condition holds (lib/approvalHandoff). Off until an owner or admin switches it on.
+  approvalHandoffs Boolean @default(false)
   updatedBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

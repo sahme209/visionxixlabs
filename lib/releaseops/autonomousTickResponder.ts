@@ -19,6 +19,7 @@
  */
 
 import { isMissingTable } from "./releaseListResponder";
+import { shuffleInPlace } from "@/lib/cron/fairOrder";
 
 /* ──────────────────────────────────────────────────────────────────
    Repo contract.
@@ -411,13 +412,6 @@ export async function runAutonomousTick(
 /* ──────────────────────────────────────────────────────────────────
    Internal helpers.
    ────────────────────────────────────────────────────────────── */
-
-function shuffleInPlace<T>(items: T[], random: () => number): void {
-  for (let i = items.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [items[i], items[j]] = [items[j], items[i]];
-  }
-}
 
 function hoursSince(then: Date, now: Date): number {
   return (now.getTime() - then.getTime()) / 3_600_000;
