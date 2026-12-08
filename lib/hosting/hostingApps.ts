@@ -282,7 +282,8 @@ export async function appDetail(organizationId: string, appId: string, now = new
     });
     return { targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", environmentSlug: env?.slug ?? "", tier: env?.tier ?? "dev", slot: t.slot,
       server: server ? { id: server.id, name: server.name, health: server.health, publicIp: server.facts.publicIp ?? null } : null,
-      url: (() => { const d = domains.find((x) => x.kind === "custom") ?? domains[0]; return d ? `https://${d.domain}` : null; })(), domains,
+      // A custom domain is the address only once it reaches this server over HTTPS; until then the default address is.
+      url: (() => { const d = domains.find((x) => x.kind === "custom" && x.setup?.step === "ready") ?? domains.find((x) => x.kind === "default") ?? domains[0]; return d ? `https://${d.domain}` : null; })(), domains,
       current: current ? rolloutView(current) : null, canary: canary ? rolloutView(canary) : null, latest: releases[0] ? rolloutView(releases[0]) : null,
       gradualRollout: { steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback, describe: describeCanaryPolicy({ steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback }) },
       variables: (variables.find((v) => v.environmentId === t.environmentId)?.list ?? []).map((v) => ({ key: v.key, value: v.value })) };

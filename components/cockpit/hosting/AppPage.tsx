@@ -466,7 +466,7 @@ function DomainSetupCard({ domain, setup, onAddPartner, busy }: { domain: string
           </tbody>
         </table>
       )}
-      {setup.records.length > 0 && <p className="mt-2 text-xs text-zinc-500">In the DNS settings for <span className="hosting-mono text-zinc-300">{setup.zone}</span>. Name &ldquo;@&rdquo; means {setup.zone} itself.</p>}
+      {setup.records.length > 0 && <p className="mt-2 text-xs text-zinc-500">In the DNS settings for <span className="hosting-mono text-zinc-300">{setup.zone}</span>. {setup.records.some((r) => r.name === "@") && <> Name &ldquo;@&rdquo; means {setup.zone} itself.</>}</p>}
       {onAddPartner && setup.partner && <button type="button" disabled={busy} className="hosting-btn hosting-btn-quiet mt-3 text-xs" onClick={onAddPartner}>Add {setup.partner} too</button>}
     </div>
   );

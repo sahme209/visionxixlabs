@@ -119,7 +119,7 @@ export function attentionItems(input: { servers: AttentionServer[]; apps: Attent
         items.push({ key: `dns:${env.targetId}`, level: "you", tier: env.tier, since: null,
           title: dns.length === 1 ? `${dns[0].domain} needs a DNS change` : `${dns.length} domains on ${app.name} ${env.environmentName} need a DNS change`,
           detail: dns.length === 1 ? `${dns[0].headline}. Visitors can't reach ${app.name} ${env.environmentName} there until it's done.` : `${dns.map((d) => d.domain).slice(0, 3).join(", ")}${dns.length > 3 ? ` and ${dns.length - 3} more` : ""}. The exact records are on the Domains tab.`,
-          action: { kind: "link", label: "See the record to add", href: appHref(app.id, "domains") } });
+          action: { kind: "link", label: dns.length === 1 ? "See the record to change" : "See the records", href: appHref(app.id, "domains") } });
       }
       const c = env.canary;
       if (c?.byHand && c.rolloutId && c.steps?.length) {
