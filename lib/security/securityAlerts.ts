@@ -54,6 +54,8 @@ const ALWAYS: Record<string, SecurityAlertRule> = {
   "workspace.member_signed_out": { id: "member_signed_out", title: "A member was signed out everywhere", severity: "medium" },
   "workspace.email_domains_changed": { id: "email_domains_changed", title: "Allowed email domains for invitations were changed", severity: "medium" },
   "workspace.everyone_signed_out": { id: "everyone_signed_out", title: "Everyone was signed out of the workspace", severity: "high" },
+  "workspace.deletion_scheduled": { id: "deletion_scheduled", title: "This workspace was scheduled for deletion", severity: "high" },
+  "workspace.deletion_cancelled": { id: "deletion_cancelled", title: "A scheduled workspace deletion was cancelled", severity: "medium" },
   "audit.retention_policy_changed": { id: "audit_retention_changed", title: "Audit log retention was changed", severity: "high" },
   "audit.legal_hold_released": { id: "legal_hold_released", title: "A legal hold on the audit log was released", severity: "high" },
   "audit_stream.disabled": { id: "audit_stream_off", title: "An audit stream was switched off", severity: "high" },
