@@ -31,7 +31,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!server) return fail("mcp_server_not_found", 404);
     if (server.lastCheckAt && Date.now() - server.lastCheckAt.getTime() < MIN_INTERVAL_MS) return fail("check_rate_limited", 429);
     await prisma.workspaceMcpServer.updateMany({ where: { id, organizationId }, data: { lastCheckAt: new Date() } });
-    const authorization = server.credentialCiphertext ? authorizationHeader(openCredential(organizationId, id, server.credentialCiphertext)) : null;
+    const authorization = server.credentialCiphertext ? authorizationHeader(await openCredential(organizationId, id, server.credentialCiphertext)) : null;
     const result = await checkMcpServer(server.remoteUrl, authorization ? { authorization } : {});
     await prisma.workspaceMcpServer.updateMany({ where: { id, organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: result.outcome, lastCheckDetail: result.detail.slice(0, 300), toolNames: result.tools, readOnlyTools: result.readOnlyTools ?? [], allowedTools: server.allowedTools.filter((t) => result.tools.includes(t)), ...(result.outcome === "ok" ? {} : { enabled: false }) } });
     return NextResponse.json({ ok: true, data: result }, { headers: noStore });
