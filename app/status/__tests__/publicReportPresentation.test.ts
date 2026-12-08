@@ -6,6 +6,7 @@ const {build}=vi.hoisted(()=>({build:vi.fn()}));
 vi.mock('@/lib/status/publicStatusBuilder',async()=>({...(await vi.importActual<typeof import('@/lib/status/publicStatusBuilder')>('@/lib/status/publicStatusBuilder')),buildPublicStatus:build}));
 vi.mock('@/components/Navigation',()=>({Navigation:()=>null}));
 vi.mock('@/components/Footer',()=>({Footer:()=>null}));
+vi.mock('next/navigation',()=>({useRouter:()=>({refresh:()=>{}})}));
 vi.mock('next/link',()=>({default:({href,children,...props}:any)=>createElement('a',{...props,href},children)}));
 import StatusPage from '../page';
 afterEach(()=>{cleanup();vi.clearAllMocks();});
