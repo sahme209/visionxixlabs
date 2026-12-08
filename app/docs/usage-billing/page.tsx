@@ -35,6 +35,7 @@ export default function UsageBillingDocsPage() {
   </DocSection>
   <DocSection id="usage" kicker="02" title="Usage records">
    <p>Every member can browse AI usage records for the last 12 months, 50 per page, filter by settled or pending, and export the current page. Records are grouped by day, newest first, and each day shows what it settled and how many requests are still pending among the records on that page. Times are in UTC.</p>
+   <p>The chart above the records opens on cost: each day&apos;s settled charges as a bar, then your models (or providers) ranked biggest first with their share of the month. Switch to Tokens to rank by volume instead. On Overview, credit transactions show a plain date (Today, Yesterday, or the day) and one status: Paid, Waiting for payment confirmation, On invoice, Refunded, Payment failed or Checkout expired.</p>
    <p>FinOps and cost tools can pull the same figures with an API key holding the read-only <code>usage:read</code> scope: <code>GET https://visionxixlabs.com/api/v1/usage?view=analytics&amp;month=2026-12</code> returns the month&apos;s totals by day and by model (or <code>group=provider</code>), and <code>view=records</code> returns 50 calls per page (add <code>format=csv</code> for a spreadsheet). Prompts, who made a call and provider costs are never returned.</p>
   </DocSection>
   <DocSection id="invoices" kicker="03" title="Invoices and payment details">

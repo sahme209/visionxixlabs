@@ -24,6 +24,7 @@ import { authOptions } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin/auth";
 import { prisma } from "@/lib/db";
 import { planForStripeTier } from "@/lib/billing/planRegistry";
+import { providerCostForMonth } from "@/lib/billing/aiProviderCost.server";
 import {
   computePlanMargin,
   estimateStripeFee,
@@ -91,29 +92,39 @@ export default async function AdminProfitabilityPage() {
     : [];
   const billingByOrg = new Map(billings.map((b) => [b.organizationId, b] as const));
 
+  // What V19 pays the model providers, live from AiCallLog. The summary's
+  // aiCostCents is what the customer is CHARGED (UsageEvent); margin needs
+  // our cost. If the provider cost can't be read, fall back to the charge
+  // (marked "≈") rather than pretending the cost is zero.
+  const providerCosts = await Promise.all(
+    summaries.map((s) => providerCostForMonth(s.organizationId).then((c) => c.providerCostCents).catch(() => null)),
+  );
+
   // Compute margin per workspace.
-  const rows = summaries.map((s) => {
+  const rows = summaries.map((s, i) => {
+    const providerCostCents = providerCosts[i];
+    const aiCostForMargin = providerCostCents ?? s.aiCostCents;
     const billing = billingByOrg.get(s.organizationId);
     const plan = planForStripeTier(billing?.tier);
     const supportCostCents = ALLOCATED_SUPPORT_CENTS_BY_TIER[plan.tier] ?? 0;
     const planPriceForFee = plan.monthlyPriceCents ?? 0;
     const paymentProcessingCents = planPriceForFee > 0 ? estimateStripeFee(planPriceForFee) : 0;
-    // Phase 383 — derive overage revenue from AI cost vs plan pool.
+    // Phase 383 — overage revenue comes from what the customer is charged.
     const overage = computeOverageRevenue({ plan, totalAICostCents: s.aiCostCents });
     const margin = computePlanMargin({
       plan,
-      aiCostCents: s.aiCostCents,
+      aiCostCents: aiCostForMargin,
       infraCostCents: ALLOCATED_INFRA_CENTS,
       paymentProcessingCents,
       supportCostCents,
       overageRevenueCents: overage.overageRevenueCents,
     });
-    return { summary: s, plan, margin, overage };
+    return { summary: s, plan, margin, overage, aiCostForMargin, providerCostKnown: providerCostCents !== null };
   });
 
   // Aggregate totals.
   const totalRevenue = rows.reduce((acc, r) => acc + (r.margin.monthlyRevenueCents ?? 0), 0);
-  const totalAICost = rows.reduce((acc, r) => acc + r.summary.aiCostCents, 0);
+  const totalAICost = rows.reduce((acc, r) => acc + r.aiCostForMargin, 0);
   const totalGrossMargin = rows.reduce((acc, r) => acc + (r.margin.grossMarginCents ?? 0), 0);
   const totalOverageRevenue = rows.reduce((acc, r) => acc + r.overage.overageRevenueCents, 0);
   const atRiskCount = rows.filter((r) =>
@@ -145,7 +156,7 @@ export default async function AdminProfitabilityPage() {
       <section className="grid grid-cols-1 md:grid-cols-5 gap-3 mb-8">
         <SummaryStat label="Total revenue (MTD)" value={formatCents(totalRevenue)} tone="text-emerald-300" />
         <SummaryStat label="Overage revenue (MTD)" value={formatCents(totalOverageRevenue)} tone="text-orange-300" />
-        <SummaryStat label="Total AI cost (MTD)" value={formatCents(totalAICost)} tone="text-zinc-300" />
+        <SummaryStat label="AI provider cost (MTD)" value={formatCents(totalAICost)} tone="text-zinc-300" />
         <SummaryStat label="Total gross margin" value={formatCents(totalGrossMargin)} tone={totalGrossMargin >= 0 ? "text-emerald-300" : "text-rose-300"} />
         <SummaryStat label="Workspaces at risk" value={String(atRiskCount)} tone={atRiskCount > 0 ? "text-rose-300" : "text-zinc-300"} icon={ExclamationTriangleIcon} />
       </section>
@@ -161,7 +172,7 @@ export default async function AdminProfitabilityPage() {
         </section>
       ) : (
         <section className="space-y-2">
-          {rows.map(({ summary, plan, margin, overage }) => (
+          {rows.map(({ summary, plan, margin, overage, aiCostForMargin, providerCostKnown }) => (
             <article key={summary.id} className="rounded-xl border border-white/6 bg-white/2 px-4 py-3">
               <header className="flex items-center justify-between gap-3 flex-wrap mb-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -190,10 +201,11 @@ export default async function AdminProfitabilityPage() {
                 </div>
               </header>
 
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-[10.5px] mb-2">
+              <div className="grid grid-cols-2 md:grid-cols-7 gap-3 text-[10.5px] mb-2">
                 <Field label="Revenue" value={margin.monthlyRevenueCents === null ? "Custom" : formatCents(margin.monthlyRevenueCents)} />
                 <Field label="Overage rev" value={formatCents(overage.overageRevenueCents)} tone={overage.overageRevenueCents > 0 ? "text-orange-300" : "text-zinc-300"} />
-                <Field label="AI cost" value={formatCents(summary.aiCostCents)} />
+                <Field label="AI charged" value={formatCents(summary.aiCostCents)} />
+                <Field label="AI provider cost" value={`${providerCostKnown ? "" : "≈ "}${formatCents(aiCostForMargin)}`} />
                 <Field label="Infra+support" value={formatCents(ALLOCATED_INFRA_CENTS + (ALLOCATED_SUPPORT_CENTS_BY_TIER[plan.tier] ?? 0))} />
                 <Field
                   label="Gross margin"

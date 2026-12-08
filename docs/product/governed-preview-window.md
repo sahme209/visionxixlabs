@@ -83,6 +83,21 @@ A visit with no finished page load is not recorded, because nothing was seen.
 
 A visit is evidence only. An approval never requires one, and looking never approves. Changing the setting is audited as `preview.setting_changed`.
 
+## How the looks are shown
+
+Wherever looks are listed (an approval, a pull request, an agent's request) V19 says them as **one line first**, with each look one press away:
+
+- "Seen running by Dana and you, 4 min ago, serving this commit." Only people whose look saw the commit under review are named there.
+- "Looked at by Dana, 4 min ago, but V19 cannot say the address was serving this commit." (or "but the address was not serving this commit") when no look could confirm the commit.
+- "Nobody has seen the latest commit running. The 1 look was at an earlier commit." on a pull request that was pushed to after the look. A look taken before the latest push is listed as "at the earlier commit abc1234" and is never counted as a look at the current commit.
+- "Nobody has seen this running yet." beside See it running, only where there is an address to open. It is a fact, not a warning: nothing requires a look.
+
+The line is worked out from the recorded looks each time it is shown (`lookSummary` in `lib/preview/previewKernel.ts`), so a new push or a new look changes it at once.
+
+**Your look as your reason.** Every decision needs a short reason. When you have looked yourself, at the commit under review, on an address that was not serving something else, the approval offers "Saw it running on staging.acme.com, serving this commit" as a ready reason (a chip on a deploy or merge approval, "Use your look as the reason" on an agent's request). Pressing it fills the reason box and nothing else: you still press Approve or Reject, and the reason is recorded like any typed one. It is never offered for someone else's look, the Agent's check, a look at an earlier commit, or an address that was serving a different commit.
+
+**Agent changes to check** lists what needs eyes first: a result the agent reported as not succeeded, then changes nobody has seen running, then the rest.
+
 ## Pictures of the pages
 
 A list of paths says where someone went. A picture says what they saw. An owner or admin can switch on **Keep pictures** in cockpit → Governance → Preview window. It is **off by default**, because a staging page can show customer data and a workspace should decide that on purpose.
