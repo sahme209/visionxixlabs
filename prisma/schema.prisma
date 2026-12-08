@@ -4325,6 +4325,26 @@ model HostingAnalyticsSample {
   @@index([serverId, at])
 }
 
+/// Speed Insights: one Core Web Vitals measurement from a real visitor's browser (the /v19/speed.js script).
+/// Nothing about the visitor is kept: no IP, cookie, user agent or id. Pruned after 30 days.
+model HostingVitalSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  appId          String
+  environmentId  String
+  at             DateTime @default(now())
+  /// Route-like path: no query or fragment, ids folded to ":id".
+  path           String
+  /// LCP | INP | CLS | FCP | TTFB (milliseconds, CLS unitless)
+  metric         String
+  value          Float
+  /// desktop | mobile
+  device         String
+
+  @@index([organizationId, appId, environmentId, at])
+  @@index([at])
+}
+
 /// Credential-free observation record for a real deployment dispatched
 /// through the tenant's GitHub Actions workflow. The exact run ID prevents
 /// one repository's concurrent workflow runs from being confused.

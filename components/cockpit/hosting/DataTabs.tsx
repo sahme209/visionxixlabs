@@ -7,6 +7,109 @@ import { useCallback, useEffect, useState } from "react";
 import { bytesLabel } from "@/lib/hosting/hostingDatabases";
 import { api, errorText, RolloutPill, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
 import { fmtCount, Kpi, Panel } from "./OpsTabs";
+import { formatVital, MIN_SAMPLES, speedSnippet, VITALS, type MetricSummary, type PathSummary, type Rating, type VitalName } from "@/lib/hosting/hostingVitals";
+
+// ---------- Speed Insights ----------
+
+interface Speed {
+  range: ARange; environmentId: string; environments: Array<{ id: string; name: string; tier: string }>; origin: string; capped: boolean;
+  metrics: MetricSummary[]; paths: PathSummary[]; visits: number; headline: string;
+  byDevice: Record<"desktop" | "mobile", { visits: number; lcp: number | null; rating: Rating | null }>;
+}
+const RATING: Record<Rating, { label: string; tone: Tone }> = { good: { label: "Good", tone: "ok" }, needs_improvement: { label: "Needs improvement", tone: "warn" }, poor: { label: "Poor", tone: "bad" } };
+const vital = (name: VitalName, v: number | null) => (v === null ? "—" : formatVital(name, v));
+
+/** Core Web Vitals from real visitors: 75th percentile per metric, by device and the slowest pages first. */
+export function SpeedTab({ appId }: { appId: string }) {
+  const [range, setRange] = useState<ARange>("7d");
+  const [envId, setEnvId] = useState<string | null>(null);
+  const [data, setData] = useState<Speed | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const load = useCallback(async () => {
+    const r = await api<Speed>(`/api/control/hosting/apps/${appId}/speed?range=${range}${envId ? `&environmentId=${encodeURIComponent(envId)}` : ""}`);
+    if (r.ok) { setData(r.data); setError(null); } else setError(errorText(r.error));
+  }, [appId, range, envId]);
+  useEffect(() => {
+    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const loop = async () => { await load(); if (!stop) timer = setTimeout(loop, 60_000); };
+    timer = setTimeout(loop, 0);
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [load]);
+  if (error && !data) return <p className="text-sm text-amber-200">{error}</p>;
+  if (!data) return <div className="hosting-card h-64 animate-pulse" aria-busy="true" aria-label="Loading speed" />;
+  const snippet = speedSnippet(data.origin, appId);
+  const worst = data.metrics.filter((m) => m.rating && m.rating !== "good").sort((a, b) => (a.rating === "poor" ? -1 : 0) - (b.rating === "poor" ? -1 : 0))[0];
+  const setup = (
+    <Panel title={data.visits ? "The script" : "Measure real visits"} note="Add this tag to every page of the app (for example in the root layout). It measures how fast pages load and respond in each visitor's own browser and sends the numbers once, when the page is hidden. No cookies, no storage and nothing that identifies the visitor: only the page path, desktop or mobile, and the numbers.">
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="hosting-mono hosting-raised min-w-0 flex-1 overflow-x-auto whitespace-nowrap px-3 py-2 text-xs text-zinc-200">{snippet}</code>
+        <button type="button" className="hosting-btn text-xs" onClick={() => { void navigator.clipboard?.writeText(snippet); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied" : "Copy"}</button>
+      </div>
+      <p className="mt-2 text-xs text-zinc-500">Measurements count only from this app&apos;s own addresses (its default address and custom domains), never from previews or other sites.</p>
+    </Panel>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        {data.environments.length > 0 && (
+          <div className="hosting-segment" role="group" aria-label="Environment">
+            {data.environments.map((e) => <button key={e.id} type="button" aria-pressed={data.environmentId === e.id} onClick={() => setEnvId(e.id)}>{e.name}</button>)}
+            {data.environments.length > 1 && <button type="button" aria-pressed={data.environmentId === "all"} onClick={() => setEnvId("all")}>All</button>}
+          </div>
+        )}
+        <div className="hosting-segment ml-auto" role="group" aria-label="Time range">
+          {(["24h", "7d", "30d"] as const).map((r) => <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>{r}</button>)}
+        </div>
+      </div>
+      <div className="hosting-speed-headline" data-tone={worst ? RATING[worst.rating!].tone : data.metrics.some((m) => m.rating) ? "ok" : "idle"}>
+        <p className="text-sm font-medium text-zinc-100" aria-live="polite">{data.headline}</p>
+        <p className="mt-1 text-xs text-zinc-400">{RANGE_TEXT[range]} · {fmtCount(data.visits)} page {data.visits === 1 ? "view" : "views"} measured{data.visits ? " · each number is the 75th percentile: 3 in 4 visits were this fast or faster." : "."}{data.capped ? " Based on the newest 50,000 measurements." : ""}</p>
+      </div>
+      {data.visits === 0 ? setup : (
+        <>
+          <div className="hosting-kpis hosting-kpis-5">
+            {data.metrics.map((m) => (
+              <Kpi key={m.name} label={m.name} value={vital(m.name, m.p75)} tone={m.rating ? RATING[m.rating].tone : undefined}
+                sub={m.rating ? `${RATING[m.rating].label} · ${Math.round((m.goodShare ?? 0) * 100)}% of visits good` : m.count ? `${m.count} of ${MIN_SAMPLES} visits needed` : "No measurements yet"} />
+            ))}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Panel title="Pages" note="Slowest first: pages with a poor metric, then by load time. Ids in paths are shown as :id.">
+              <table className="hosting-table" aria-label="Speed by page">
+                <thead><tr><th scope="col">Page</th><th scope="col" className="num">Views</th><th scope="col" className="num">LCP</th><th scope="col" className="num">INP</th><th scope="col" className="num">CLS</th></tr></thead>
+                <tbody>
+                  {data.paths.map((p) => (
+                    <tr key={p.path}>
+                      <td className="hosting-mono max-w-0 truncate" title={p.path}>{p.worst && p.worst !== "good" && <StatusDot tone={RATING[p.worst].tone} />} {p.path}</td>
+                      <td className="num">{fmtCount(p.visits)}</td>
+                      <td className="num">{vital("LCP", p.lcp)}</td><td className="num">{vital("INP", p.inp)}</td><td className="num">{vital("CLS", p.cls)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {data.paths.some((p) => p.lcp === null) && <p className="mt-2 text-xs text-zinc-500">A dash means fewer than {MIN_SAMPLES} visits measured that page.</p>}
+            </Panel>
+            <Panel title="Devices" note="Load time (LCP) for 3 in 4 visits.">
+              <table className="hosting-table"><tbody>
+                {(["desktop", "mobile"] as const).map((d) => (
+                  <tr key={d}><td>{d === "desktop" ? "Desktop" : "Mobile"}</td><td className="num">{fmtCount(data.byDevice[d].visits)} views</td><td className="num">{vital("LCP", data.byDevice[d].lcp)}</td></tr>
+                ))}
+              </tbody></table>
+            </Panel>
+          </div>
+          <details className="hosting-card p-4 text-xs text-zinc-400">
+            <summary className="cursor-pointer text-sm text-zinc-200">What each number means</summary>
+            <ul className="mt-3 space-y-1.5">
+              {(Object.keys(VITALS) as VitalName[]).map((n) => <li key={n}><span className="text-zinc-200">{n}</span>, {VITALS[n].label}: {VITALS[n].what}. Good is {formatVital(n, VITALS[n].good)} or less, poor is over {formatVital(n, VITALS[n].poor)}.</li>)}
+            </ul>
+          </details>
+          {setup}
+        </>
+      )}
+    </div>
+  );
+}
 
 // ---------- Analytics ----------
 
