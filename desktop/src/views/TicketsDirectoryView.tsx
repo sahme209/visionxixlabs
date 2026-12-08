@@ -579,7 +579,9 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         : source.limited ? <p key={name} role="status">Only the latest loaded {label.toLowerCase()} are shown.</p> : null;
     })}
     {selectionUnavailable && <p role="status">The selected ticket could not be verified in the loaded records. Refresh or select another ticket.</p>}
-    {showNoRows && !selectionUnavailable && (data.records.length ? <p role="status" className="craft-empty-line">No loaded tickets match.</p> : <CraftEmpty figure="tickets" title="No tickets yet">Deployment incidents and change tickets your team records appear here.</CraftEmpty>)}
+    {showNoRows && !selectionUnavailable && (data.records.length ? (filter === "mine" && !query && !classification && !activeFacetCount
+      ? <p role="status" className="craft-empty-line">Nothing is assigned to you. My work lists open incidents assigned to you. <button type="button" className="studio-ticket-section-link" onClick={() => setFilter("all")}>Show all tickets</button></p>
+      : <p role="status" className="craft-empty-line">No loaded tickets match.</p>) : <CraftEmpty figure="tickets" title="No tickets yet">Deployment incidents and change tickets your team records appear here.</CraftEmpty>)}
     {(recovery || severityMix.length > 0) && <dl className="delivery-pulse-cards studio-ticket-pulse" aria-label="Recovery from loaded incidents">
       {recovery && <div className="delivery-pulse-card" data-tone={recovery.open ? "red" : "green"}>
         <dt><span aria-hidden="true" className="delivery-pulse-dot" data-tone={recovery.open ? "red" : "green"}/>Open incidents</dt>

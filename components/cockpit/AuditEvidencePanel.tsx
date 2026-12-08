@@ -59,7 +59,8 @@ export function AuditEvidencePanel({ records }: { records: AuditEvidenceRecord[]
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
             <span className={Object.prototype.hasOwnProperty.call(tones, record.outcome) ? tones[record.outcome] : "text-zinc-400"}>{record.outcome === "success" ? "Succeeded" : record.outcome === "failure" ? "Failed" : record.outcome === "blocked" ? "Blocked" : record.outcome}</span>
-            <code className="break-all font-mono text-[12px] text-zinc-200">{record.action}</code>
+            <span className="text-zinc-200">{auditActionLabel(record.action)}</span>
+            <code className="break-all font-mono text-[12px] text-zinc-500">{record.action}</code>
             {record.errorCode && <code className="break-all font-mono text-[12px] text-rose-300">{record.errorCode}</code>}
           </div>
           <time dateTime={record.occurredAt} className="text-[12px] text-zinc-500">{timestamp(record.occurredAt)}</time>
@@ -83,4 +84,11 @@ export function AuditEvidencePanel({ records }: { records: AuditEvidenceRecord[]
       </div>
     </div>}
   </section>;
+}
+
+/** A readable sentence for an audit action code; the exact code stays beside it for auditors. */
+export function auditActionLabel(action: string): string {
+  const words = action.split(/[._:]+/).filter(Boolean).map(word => word === "api" ? "API" : word === "ai" ? "AI" : word === "v19" ? "V19" : word === "sso" ? "SSO" : word);
+  const text = words.join(" ");
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : action;
 }

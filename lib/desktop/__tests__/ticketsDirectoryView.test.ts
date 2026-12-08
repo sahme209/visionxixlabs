@@ -937,3 +937,12 @@ it("summarises recovery from loaded incidents without a new read", async () => {
   expect(metrics.textContent).toContain("2h");
   expect(m.read).toHaveBeenCalledOnce();
 });
+
+it("explains an empty My work and offers the way back to all tickets", async () => {
+  m.read.mockResolvedValue({...data,assignmentAvailable:true});
+  show();
+  fireEvent.click(await screen.findByRole("button",{name:/^My work/}));
+  expect(screen.getByText(/Nothing is assigned to you\. My work lists open incidents assigned to you\./)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"Show all tickets"}));
+  expect(screen.getByRole("button",{name:"All tickets"}).getAttribute("aria-pressed")).toBe("true");
+});
