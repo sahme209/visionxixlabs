@@ -165,5 +165,5 @@ export interface CustomerKeyView {
 export function customerKeySentence(v: CustomerKeyView): string {
   if (!v.configured) return "V19 encrypts your secrets with its own keys.";
   if (v.status === "unreachable") return "V19 can't reach your key right now, so your secrets can't be read. Workloads that need them report them as missing until access is back.";
-  return "Your secrets, AI provider keys, the Agent's connector sign-ins and your release-signal, Batches, Airflow, self-hosted Forgejo, Linear, Microsoft Teams, Slack, Jira, ServiceNow, Outlook and GitLab connections are encrypted with a data key that only your AWS KMS key can unlock. Turning the key off, or removing V19's role, makes them unreadable to V19.";
+  return "Your secrets, AI provider keys, the Agent's connector sign-ins and your release-signal, Batches, Airflow, self-hosted Forgejo, Linear, Microsoft Teams, Slack, Jira, ServiceNow, Outlook and GitLab connections and your deploy-gate connections are encrypted with a data key that only your AWS KMS key can unlock. Turning the key off, or removing V19's role, makes them unreadable to V19.";
 }

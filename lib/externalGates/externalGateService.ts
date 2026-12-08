@@ -2,6 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { prisma } from "@/lib/db";
 import { encryptScopedCredential, decryptScopedCredential } from "@/lib/security/credentialVault";
+import { encryptSecretValue, decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { createGatewayRequest, getGatewayRequest, type GatewayCaller } from "@/lib/agentGateway/gatewayService";
 import {
@@ -33,7 +34,8 @@ const LEASE_MS = 2 * 60_000;
 type GateRow = NonNullable<Awaited<ReturnType<typeof prisma.externalDeployGate.findFirst>>>;
 
 const vaultContext = (organizationId: string, externalKey: string, provider: string = PROVIDER) => `external-deploy-gate:${organizationId}:${provider}:${externalKey}`;
-export const connectionVaultContext = (organizationId: string, provider: string, baseUrl: string) => `external-gate-connection:${organizationId}:${provider}:${baseUrl}`;
+import { connectionVaultContext } from "./gateConnectionContext";
+export { connectionVaultContext };
 
 /** Sends the decision to the provider. "unreadable" when the stored callback or token can't be used. */
 async function sendReport(gate: GateRow, result: GateResult, reason: string, fetchImpl: typeof fetch): Promise<{ error: string | null } | "unreadable"> {
@@ -44,7 +46,7 @@ async function sendReport(gate: GateRow, result: GateResult, reason: string, fet
       const cb = JSON.parse(plain) as GitlabCallback;
       const conn = await prisma.externalGateConnection.findFirst({ where: { id: cb.connectionId, organizationId: gate.organizationId, provider: "gitlab", revokedAt: null } });
       if (!conn || conn.baseUrl !== cb.origin) return "unreadable";
-      const token = decryptScopedCredential(conn.tokenEncrypted, connectionVaultContext(gate.organizationId, "gitlab", conn.baseUrl));
+      const token = await decryptSecretValue(gate.organizationId, conn.tokenEncrypted, connectionVaultContext(gate.organizationId, "gitlab", conn.baseUrl));
       const comment = result === "succeeded" ? `Approved in V19 (request ${gate.gatewayRequestId}).` : `Not approved in V19: ${reason.replace(/_/g, " ")} (request ${gate.gatewayRequestId}).`;
       ({ url, init } = gitlabApprovalRequest(cb, token, result, comment));
       // The name could point somewhere private by now; check again before sending the token.
@@ -70,7 +72,7 @@ const decisionComment = (gate: GateRow, result: GateResult, reason: string) => r
 async function connectionSecret(organizationId: string, provider: string, id: string, origin: string): Promise<ConnectionSecret | null> {
   const conn = await prisma.externalGateConnection.findFirst({ where: { id, organizationId, provider, revokedAt: null } });
   if (!conn || conn.baseUrl !== origin) return null;
-  const plain = decryptScopedCredential(conn.tokenEncrypted, connectionVaultContext(organizationId, provider, conn.baseUrl));
+  const plain = await decryptSecretValue(organizationId, conn.tokenEncrypted, connectionVaultContext(organizationId, provider, conn.baseUrl));
   return provider === "gitlab" ? { token: plain } : JSON.parse(plain) as ConnectionSecret;
 }
 
@@ -249,7 +251,7 @@ export function settleGatesAfterResponse(organizationId: string, gatewayRequestI
  */
 async function readGitlabDeployment(organizationId: string, connection: { baseUrl: string; tokenEncrypted: string }, projectId: number, deploymentId: number, fetchImpl: typeof fetch): Promise<{ ok: true; status: string; environment: string; sha: string | null } | { ok: false; error: string }> {
   try {
-    const token = decryptScopedCredential(connection.tokenEncrypted, connectionVaultContext(organizationId, "gitlab", connection.baseUrl));
+    const token = await decryptSecretValue(organizationId, connection.tokenEncrypted, connectionVaultContext(organizationId, "gitlab", connection.baseUrl));
     const destination = await checkWebhookDestination(connection.baseUrl);
     if (!destination.ok) return { ok: false, error: `gitlab_address_${destination.reason ?? "refused"}` };
     const res = await fetchImpl(`${connection.baseUrl}/api/v4/projects/${projectId}/deployments/${deploymentId}`, { headers: { "PRIVATE-TOKEN": token }, redirect: "manual", signal: AbortSignal.timeout(5_000) });
@@ -336,7 +338,7 @@ export async function connectGitlab(input: { organizationId: string; userId: str
     if (typeof user?.username !== "string" || !user.username) return { ok: false as const, error: "gitlab_user_unreadable" };
     accountName = user.username.slice(0, 80);
   } catch { return { ok: false as const, error: "gitlab_unreachable" }; }
-  const tokenEncrypted = encryptScopedCredential(input.token, connectionVaultContext(input.organizationId, "gitlab", origin));
+  const tokenEncrypted = await encryptSecretValue(input.organizationId, input.token, connectionVaultContext(input.organizationId, "gitlab", origin));
   const row = await prisma.externalGateConnection.upsert({
     where: { organizationId_provider_baseUrl: { organizationId: input.organizationId, provider: "gitlab", baseUrl: origin } },
     create: { organizationId: input.organizationId, provider: "gitlab", baseUrl: origin, tokenEncrypted, accountName, createdByUserId: input.userId },
@@ -427,7 +429,7 @@ export async function connectApprovalProvider(provider: ApprovalProvider, input:
     if (!name) return { ok: false as const, error: "account_unreadable" };
     accountName = name;
   } catch { return { ok: false as const, error: "unreachable" }; }
-  const tokenEncrypted = encryptScopedCredential(JSON.stringify(secret), connectionVaultContext(input.organizationId, provider, origin));
+  const tokenEncrypted = await encryptSecretValue(input.organizationId, JSON.stringify(secret), connectionVaultContext(input.organizationId, provider, origin));
   // One connection per tool per workspace: a new address replaces the old one.
   await prisma.externalGateConnection.updateMany({ where: { organizationId: input.organizationId, provider, revokedAt: null, NOT: { baseUrl: origin } }, data: { revokedAt: new Date() } });
   const row = await prisma.externalGateConnection.upsert({
