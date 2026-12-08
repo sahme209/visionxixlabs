@@ -484,3 +484,21 @@ Production DNS still changes only with Samir's explicit yes.
   `GET /api/control/hosting/apps/<id>/usage?range=7d|30d|90d` (workspace members; refreshes every minute).
 - Migration `20261208080000_hosting_usage_days` (new `HostingUsageDay` table) must be applied to production with the
   deploy. Without it the daily totals are not kept (traffic samples still are) and the Usage tab fails to load.
+
+## Activity (December 8, upgrade round S)
+
+- Each app has an Activity tab, like a Vercel project's Activity feed: every release and folder upload of the app and
+  every audited change to it (settings, build cache, redirects and access, environments and servers, variables,
+  copies and limits, gradual rollouts and their steps, scheduled jobs, Git auto-deploy and wait-for-checks, deploy
+  hooks, alerts and log drains, crashes and outages, previews), newest first and grouped by the reader's day.
+- Each line has a plain title, who did it ("V19" when it acted on its own, "A former member" when the person has
+  left), the audit summary or the failure reason, the time, and an Open button that goes to the tab the line is about;
+  a deploy opens its own logs.
+- Chips per kind (Deploys, Settings, Variables, Scaling and jobs, Git, Health and alerts, Previews) show counts of
+  what is loaded ("100+" while older activity exists); the search box matches every word typed against title, detail
+  and person. Back-to-back identical changes by the same person on one day fold into one line with "N times".
+- The newest page refreshes every 30 seconds (paused in a hidden tab); "Show older activity" loads 100 more at a time.
+  Only entries about this app or its environments are read, and variable values are never part of a summary.
+- Kernel `lib/hosting/hostingActivity.ts`, store `lib/hosting/hostingActivityStore.ts`, route
+  `GET /api/control/hosting/apps/<id>/activity?before=<time>` (workspace members), UI
+  `components/cockpit/hosting/ActivityTab.tsx`. No migration.

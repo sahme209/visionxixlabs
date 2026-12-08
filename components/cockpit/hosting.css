@@ -298,3 +298,16 @@ a.hosting-address-url:hover { text-decoration: underline; }
 .hosting-check-gate input[type="checkbox"] { width: 14px; height: 14px; accent-color: #e4e4e7; }
 .hosting-check-gate-line { display: flex; align-items: baseline; gap: 8px; border: 1px solid var(--h-line-strong); border-radius: 6px; padding: 6px 10px; font-size: 12px; transition: border-color .18s; }
 .hosting-check-gate-line .hosting-dot { transform: translateY(-1px); }
+
+/* Activity (round S): one line per deploy or change, newest first, grouped by day. */
+.hosting-activity { padding: 0; list-style: none; }
+.hosting-activity-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--h-line); transition: background-color .12s; }
+.hosting-activity-row:first-child { border-top: 0; }
+.hosting-activity-row:hover { background: rgba(255, 255, 255, .02); }
+.hosting-activity-dot { padding-top: 6px; }
+.hosting-activity-detail { margin-top: 2px; font-size: 12px; color: var(--h-muted); overflow-wrap: anywhere; }
+.hosting-activity-time { flex: none; width: 72px; text-align: right; padding-top: 2px; font-size: 12px; color: var(--h-muted); font-variant-numeric: tabular-nums; }
+.hosting-activity-action { flex: none; width: 150px; display: flex; justify-content: flex-end; }
+.hosting-activity-open { opacity: 0; transition: opacity .12s; }
+.hosting-activity-row:hover .hosting-activity-open, .hosting-activity-open:focus-visible { opacity: 1; }
+@media (hover: none) { .hosting-activity-open { opacity: 1; } }
