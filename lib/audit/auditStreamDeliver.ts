@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
-import { decryptField } from "@/lib/security/fieldEncryption";
+import { openAuditStreamToken } from "@/lib/audit/auditStreamToken";
 import { checkWebhookDestination } from "@/lib/webhooks/selectDeliveriesForEvent";
 import { mayDeliverTenantWebhook } from "@/lib/governance/intelligence/enrolledRefusal";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -96,7 +96,7 @@ export async function deliverAuditStream(s: StreamRow, now: Date, fetchImpl: typ
   if (objectStream && !objectStream.ok) return fail("config_invalid");
   let token: string | null = null;
   if (!objectStream) {
-    try { token = s.tokenEncrypted ? decryptField(s.tokenEncrypted) : null; } catch { return fail("token_unreadable"); }
+    try { token = s.tokenEncrypted ? await openAuditStreamToken(s.organizationId, s.name, s.tokenEncrypted) : null; } catch { return fail("token_unreadable"); }
     const checkUrl = destinationCheckUrl(s.kind, s.url);
     if (!checkUrl) return fail("config_invalid");
     // Syslog connects to the address it vetted itself (sendSyslog), so only HTTP kinds are checked here.
@@ -161,7 +161,7 @@ export async function sendAuditStreamTest(s: Pick<StreamRow, "organizationId" | 
   if (objectStream && !objectStream.ok) return { ok: false, error: "config_invalid" };
   let token: string | null = null;
   if (!objectStream) {
-    try { token = s.tokenEncrypted ? decryptField(s.tokenEncrypted) : null; } catch { return { ok: false, error: "token_unreadable" }; }
+    try { token = s.tokenEncrypted ? await openAuditStreamToken(s.organizationId, s.name, s.tokenEncrypted) : null; } catch { return { ok: false, error: "token_unreadable" }; }
     const checkUrl = destinationCheckUrl(s.kind, s.url);
     if (!checkUrl) return { ok: false, error: "config_invalid" };
     if (s.kind !== "syslog") {

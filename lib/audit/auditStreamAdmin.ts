@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { encryptField, isEncryptionConfigured } from "@/lib/security/fieldEncryption";
+import { sealAuditStreamToken } from "@/lib/audit/auditStreamToken";
 import { checkWebhookDestination } from "@/lib/webhooks/selectDeliveriesForEvent";
 import { AUDIT_STREAM_KIND_INFO, AUDIT_STREAM_KINDS, AUDIT_STREAM_MAX_BACKFILL_DAYS, DATADOG_SITES, MAX_AUDIT_STREAMS, resolveStreamUrl, syslogCheckUrl } from "./auditStream";
 import { OBJECT_STREAM_KINDS, streamSubject, validateObjectConfig, type ObjectStreamKind } from "./auditObjectSink";
@@ -88,14 +88,17 @@ export async function upsertAuditStream(writer: StreamWriter, raw: unknown): Pro
     const destination = checkUrl ? await checkWebhookDestination(checkUrl, { requireResolvable: true }) : { ok: false as const, reason: "url_invalid" };
     if (!destination.ok) return bad("destination_refused", destination.reason);
   }
-  if (b.token && !isEncryptionConfigured()) return bad("token_encryption_not_configured", "The server has no field encryption key, so a token cannot be stored.", 503);
   try {
     const where = { organizationId_name: { organizationId: writer.organizationId, name: b.name } };
     const previous = await prisma.auditStream.findUnique({ where, select: STREAM_SELECT });
     const destinationChanged = !previous || previous.kind !== b.kind || previous.url !== url || JSON.stringify(previous.config ?? null) !== JSON.stringify(config);
     // A token is never carried to a new destination: it would hand one service's key to another.
     if (destinationChanged && !b.token && AUDIT_STREAM_KIND_INFO[b.kind].token === "required") return bad("token_required", b.kind === "datadog" ? "Send the Datadog API key." : b.kind === "elastic" ? "Send the Elastic API key (the encoded id:key value)." : "Send the HEC token.");
-    const tokenEncrypted = isObjectKind(b.kind) || b.kind === "syslog" ? null : b.token ? encryptField(b.token) : destinationChanged ? null : previous?.tokenEncrypted ?? null;
+    let tokenEncrypted: string | null;
+    if (isObjectKind(b.kind) || b.kind === "syslog") tokenEncrypted = null;
+    else if (b.token) {
+      try { tokenEncrypted = await sealAuditStreamToken(writer.organizationId, b.name, b.token); } catch { return bad("token_encryption_not_configured", "The token could not be encrypted (no server key, or the workspace's own key is unreachable), so it was not stored.", 503); }
+    } else tokenEncrypted = destinationChanged ? null : previous?.tokenEncrypted ?? null;
     const data = { kind: b.kind, url, site: b.site ?? null, config: config ?? Prisma.DbNull, tokenEncrypted, enabled: b.enabled ?? previous?.enabled ?? true };
     let row: StreamRowView;
     if (previous) {

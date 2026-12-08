@@ -12,6 +12,8 @@ import { connectionCredentialContext, type TenantCredentialProvider } from "@/li
 import { SIGNAL_PROVIDERS } from "@/lib/integrations/signals/signalProviders";
 import { BATCH_PROVIDERS } from "@/lib/integrations/batch/batchProviders";
 import { connectionVaultContext } from "@/lib/externalGates/gateConnectionContext";
+import { auditStreamTokenContext, isSealedAuditStreamToken } from "@/lib/audit/auditStreamTokenContext";
+import { decryptField } from "@/lib/security/fieldEncryption";
 
 /**
  * Built-in integrations whose stored credential is sealed with the customer key. Only add a provider once
@@ -163,10 +165,10 @@ export async function decryptSecretValue(org: string, value: string, context: st
 
 // ---- Every stored value of the workspace, for moving between keys ----
 
-interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey" | "workspaceMcpServer" | "tenantIntegrationConnection" | "externalGateConnection"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey" | "credentialCiphertext" | "encryptedCredential" | "tokenEncrypted"; value: string; context: string }
+interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey" | "workspaceMcpServer" | "tenantIntegrationConnection" | "externalGateConnection" | "auditStream"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey" | "credentialCiphertext" | "encryptedCredential" | "tokenEncrypted"; value: string; context: string }
 
 async function storedValues(org: string): Promise<Stored[]> {
-  const [current, versions, pending, providerKeys, connectors, integrations, gateConnections] = await Promise.all([
+  const [current, versions, pending, providerKeys, connectors, integrations, gateConnections, auditStreams] = await Promise.all([
     db.releaseSecret.findMany({ where: { organizationId: org }, select: { id: true, name: true, environmentId: true, ciphertext: true } }),
     db.secretVersion.findMany({ where: { organizationId: org, ciphertext: { not: null } }, select: { id: true, name: true, environmentId: true, ciphertext: true } }),
     db.secretChangeRequest.findMany({ where: { organizationId: org, pendingCiphertext: { not: null } }, select: { id: true, pendingCiphertext: true } }),
@@ -174,6 +176,7 @@ async function storedValues(org: string): Promise<Stored[]> {
     db.workspaceMcpServer.findMany({ where: { organizationId: org, credentialCiphertext: { not: null } }, select: { id: true, credentialCiphertext: true } }),
     db.tenantIntegrationConnection.findMany({ where: { organizationId: org, provider: { in: [...CUSTOMER_KEY_CONNECTION_PROVIDERS] }, encryptedCredential: { not: "" } }, select: { id: true, provider: true, encryptedCredential: true } }),
     db.externalGateConnection.findMany({ where: { organizationId: org, revokedAt: null }, select: { id: true, provider: true, baseUrl: true, tokenEncrypted: true } }),
+    db.auditStream.findMany({ where: { organizationId: org, tokenEncrypted: { not: null } }, select: { id: true, name: true, tokenEncrypted: true } }),
   ]);
   return [
     ...current.map((r: any) => ({ table: "releaseSecret" as const, id: r.id, where: { id: r.id }, field: "ciphertext" as const, value: r.ciphertext, context: secretContext(org, r.name, r.environmentId) })),
@@ -183,7 +186,14 @@ async function storedValues(org: string): Promise<Stored[]> {
     ...connectors.map((r: any) => ({ table: "workspaceMcpServer" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "credentialCiphertext" as const, value: r.credentialCiphertext, context: connectorCredentialContext(org, r.id) })),
     ...integrations.map((r: any) => ({ table: "tenantIntegrationConnection" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "encryptedCredential" as const, value: r.encryptedCredential, context: connectionCredentialContext({ organizationId: org, provider: r.provider, connectionId: r.id }) })),
     ...gateConnections.map((r: any) => ({ table: "externalGateConnection" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "tokenEncrypted" as const, value: r.tokenEncrypted, context: connectionVaultContext(org, r.provider, r.baseUrl) })),
+    ...auditStreams.map((r: any) => ({ table: "auditStream" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "tokenEncrypted" as const, value: r.tokenEncrypted, context: auditStreamTokenContext(org, r.name) })),
   ];
+}
+
+/** Reads a value still on V19's keys. Audit stream tokens saved before round 18 use the plain field key. */
+function readV19Value(s: Stored): string {
+  if (s.table === "auditStream" && !isSealedAuditStreamToken(s.value)) return decryptField(s.value);
+  return decryptScopedCredential(s.value, s.context);
 }
 
 /** Re-encrypts every value with `encrypt`, compare-and-swap per row. Returns counts; never throws. */
@@ -224,7 +234,7 @@ export async function saveCustomerKey(input: { organizationId: string; role: str
   const now = deps.now();
   await db.workspaceCustomerKey.create({ data: { organizationId: org, region: v.value.region, roleArn: v.value.roleArn, keyArn: v.value.keyArn, wrappedDataKey: generated.wrapped, dataKeyId: id, status: "active", lastUsedAt: now, createdBy: input.userId } });
   cache.set(`${org}:${id}`, { key: generated.plain, until: now.getTime() + DATA_KEY_CACHE_MS });
-  const r = await moveValues(org, async (s) => decryptScopedCredential(s.value, s.context), async (plain, s) => encryptWithDataKey(generated.plain, id, plain, s.context), (s) => !isCustomerKeyEnvelope(s.value));
+  const r = await moveValues(org, async (s) => readV19Value(s), async (plain, s) => encryptWithDataKey(generated.plain, id, plain, s.context), (s) => !isCustomerKeyEnvelope(s.value));
   await audit(org, "customer_key.configured", `Secrets now encrypted with the workspace's own AWS KMS key (${r.moved} values moved${r.failed ? `, ${r.failed} could not be moved` : ""})`, input.userId, { keyArn: v.value.keyArn, roleArn: v.value.roleArn, region: v.value.region, moved: r.moved, failed: r.failed });
   return { ok: true, ...r };
 }
@@ -257,6 +267,7 @@ export async function removeCustomerKey(input: { organizationId: string; role: s
       if (s.table === "releaseSecret" || s.table === "workspaceProviderKey") await db[s.table].deleteMany({ where: s.where }).catch(() => undefined);
       else if (s.table === "workspaceMcpServer") await db.workspaceMcpServer.updateMany({ where: s.where, data: { credentialCiphertext: null, enabled: false, lastCheckOutcome: "sign_in_lost", lastCheckDetail: "Its sign-in was encrypted with a key that was abandoned. Connect it again." } }).catch(() => undefined);
       else if (s.table === "tenantIntegrationConnection") await db.tenantIntegrationConnection.updateMany({ where: s.where, data: { encryptedCredential: "", status: "needs_attention" } }).catch(() => undefined);
+      else if (s.table === "auditStream") await db.auditStream.updateMany({ where: s.where, data: { tokenEncrypted: null, enabled: false, lastError: "token_lost: its token was encrypted with a key that was abandoned. Save the token again." } }).catch(() => undefined);
       else if (s.table === "externalGateConnection") await db.externalGateConnection.updateMany({ where: s.where, data: { revokedAt: new Date() } }).catch(() => undefined);
       else await db[s.table].updateMany({ where: s.where, data: { [s.field]: null } }).catch(() => undefined);
       lost++;
