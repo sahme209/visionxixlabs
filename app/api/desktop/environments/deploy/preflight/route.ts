@@ -9,7 +9,9 @@ import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
  * never dispatches a workflow or creates a deployment record.
  */
 
-import { verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { deployWorkflowFit, verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { v19WorkflowInputs, workflowFitMessage } from "@/lib/releaseops/workflowDispatchFit";
+import { workflowVariablesEnabled } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentExecution";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
@@ -150,6 +152,9 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
     const present = await workflowFileAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: workflowTarget.workflowFile, installationToken: token.token });
     if (present !== "present") return NextResponse.json({ ok: false, error: present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", workflowFile: workflowTarget.workflowFile }, { status: present === "missing" ? 409 : 503 });
+    // GitHub refuses the whole run when the file can't take V19's inputs: say so now, not after Deploy.
+    const fit = await deployWorkflowFit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: workflowTarget.workflowFile, installationToken: token.token, sent: v19WorkflowInputs({ environmentSlug: environment.slug, commitSha: reference.data.commitSha, variables: workflowVariablesEnabled(environment.tags) }) }).catch(() => "unknown" as const);
+    if (fit !== "unknown" && fit.length) return NextResponse.json({ ok: false, error: "workflow_inputs_mismatch", message: workflowFitMessage(fit, workflowTarget.workflowFile), workflowFile: workflowTarget.workflowFile, problems: fit }, { status: 409 });
     const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
     if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; provenance = digest.provenance ?? null; }
     else if (digest.error !== "artifact_digest_required") return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });

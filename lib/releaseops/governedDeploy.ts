@@ -67,6 +67,7 @@ import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/wor
 import { AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsImageDeployWorkflowTemplate";
 import { pinnedImage } from "@/lib/releaseops/serviceTargets";
 import { workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { explainWorkflowDispatchFailure } from "@/lib/releaseops/workflowDispatchFit";
 import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployWorkflowTemplate";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { readReleaseRequestId } from "@/lib/releaseops/releaseRequestLink";
@@ -631,7 +632,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
     if (bypassApprovalId) await releaseApprovalClaim(bypassApprovalId, reservation.reservation.id).catch(() => undefined);
-    return NextResponse.json({ ok: false, error: "dispatch_failed", hint: dispatchResult.error }, { status: 502 });
+    return NextResponse.json({ ok: false, error: "dispatch_failed", hint: dispatchResult.error, message: explainWorkflowDispatchFailure(dispatchResult.error, workflowTarget ? workflowTarget.workflowFile : imageTarget ? AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME : AWS_ECS_DEPLOY_WORKFLOW_FILENAME) }, { status: 502 });
   }
 
   let execution = null;
