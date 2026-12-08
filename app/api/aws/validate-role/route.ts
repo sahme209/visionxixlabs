@@ -14,6 +14,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { STSClient, AssumeRoleCommand, GetCallerIdentityCommand } from "@aws-sdk/client-sts";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import { loadAppEnv } from "@/lib/config/env";
 import { logAudit } from "@/lib/security/auditLog";
 
@@ -67,6 +68,7 @@ export async function POST(req: NextRequest) {
   }
 
   const broker = new STSClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region,
     credentials: {
       accessKeyId:     env.awsBrokerAccessKeyId,
@@ -122,6 +124,7 @@ export async function POST(req: NextRequest) {
       }, { status: 502 });
     }
     const tenant = new STSClient({
+      ...AWS_REQUEST_TIMEOUTS,
       region,
       credentials: {
         accessKeyId: creds.AccessKeyId,

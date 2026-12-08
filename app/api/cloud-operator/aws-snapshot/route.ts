@@ -5,6 +5,7 @@ import { getCredentialProvider } from "@/lib/plugins/credentials";
 import { EC2Client, DescribeInstancesCommand, DescribeRegionsCommand } from "@aws-sdk/client-ec2";
 import { S3Client, ListBucketsCommand } from "@aws-sdk/client-s3";
 import { STSClient, GetCallerIdentityCommand } from "@aws-sdk/client-sts";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 export interface AWSInsight {
   title: string;
@@ -185,7 +186,7 @@ export async function GET(req: NextRequest) {
     const region = creds.region || "us-east-1";
 
     // 1. STS: GetCallerIdentity — prove we're in their account
-    const sts = new STSClient({ region, credentials: credConfig });
+    const sts = new STSClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials: credConfig });
     const identity = await sts.send(new GetCallerIdentityCommand({}));
     const accountId = identity.Account ?? "unknown";
     const callerArn = identity.Arn ?? "unknown";

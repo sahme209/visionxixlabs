@@ -29,6 +29,7 @@ import {
 import { loadAppEnv } from "@/lib/config/env";
 import { getAwsConfig } from "@/lib/cloud/aws/awsConfig";
 import { resolveAwsCredentials } from "@/lib/cloud/aws/awsCredentialResolver";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import type {
   BillingAnomaly,
   BillingAnomalyKind,
@@ -84,7 +85,7 @@ export async function extractAwsCostExplorerSpend(): Promise<AwsCostExplorerExtr
 
   // Cost Explorer is a global service in us-east-1. Region pinned regardless
   // of the customer's primary region.
-  const ce = new CostExplorerClient({ region: "us-east-1", credentials: resolved.credentials });
+  const ce = new CostExplorerClient({ ...AWS_REQUEST_TIMEOUTS, region: "us-east-1", credentials: resolved.credentials });
 
   // Two period queries: current 30 days + prior 30 days.
   const now = new Date();
