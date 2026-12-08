@@ -502,3 +502,22 @@ Production DNS still changes only with Samir's explicit yes.
 - Kernel `lib/hosting/hostingActivity.ts`, store `lib/hosting/hostingActivityStore.ts`, route
   `GET /api/control/hosting/apps/<id>/activity?before=<time>` (workspace members), UI
   `components/cockpit/hosting/ActivityTab.tsx`. No migration.
+
+## Request logs (December 8, upgrade round T)
+
+- Logs now opens on **Requests**, like Vercel's request logs: each line has the time, environment, method and path,
+  status, duration and size, newest first. "Build and app output" (the earlier live logs) is the other segment.
+- Agent 0.9.0 reads each minute of the proxy's access log and sends, per environment, every server error (up to 30 a
+  minute), client errors (up to 10), slow requests of 1 second or more (up to 10) and a fair random sample of 10 of the
+  rest, marked "sampled". The line above the table says what is held against the requests served ("Holds all 12
+  server errors, ... plus a sample of 40 other requests out of 9,000 served"), and says when only some were kept.
+- Filters: environment, All / Server errors / Client errors / Slow, 1 hour / 24 hours / 3 days, and a search box that
+  understands a status (502), a status class (5xx), a method (POST) and a path. Pressing a path searches for it. The
+  newest page refreshes every 15 seconds (paused in a hidden tab); "Show older requests" loads 200 more at a time.
+- Privacy: paths have ids replaced and no query string; no visitor address, header, cookie or body is sent or stored.
+  Lines are kept 3 days (`HostingRequestSample`, pruned by `storeTraffic`), and are removed with the workspace.
+- Kernel `lib/hosting/hostingRequestLog.ts`, store `lib/hosting/hostingRequestLogStore.ts`, route
+  `GET /api/control/hosting/apps/<id>/requests?range=&status=&environment=&find=&before=` (workspace members), UI
+  `components/cockpit/hosting/RequestLogView.tsx`. Servers must update to agent 0.9.0 to send request lines; older
+  agents keep working and the tab says no lines were logged. Migration `20261208090000_hosting_request_logs` must be
+  applied to production with the deploy.

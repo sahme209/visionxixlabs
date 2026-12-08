@@ -51,6 +51,10 @@
 // ("Clear build cache") the next build of each slot runs every step (nocache) and drops that slot's cache image.
 // Each build reports seconds, steps and steps reused, which the cockpit shows on the deployment.
 //
+// Request logs: each minute, every request the app answered with a server error (up to 30), client errors (up to
+// 10), slow requests (1 s or more, up to 10) and a random sample of the rest (up to 10) are reported with their
+// time, method, path (ids replaced, query removed), status, duration and size. No IP address, header or query is sent.
+//
 // Zero dependencies: Node's own http client talks to the Docker Engine API over /var/run/docker.sock.
 import http from "node:http";
 import tls from "node:tls";
@@ -59,7 +63,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.8.0";
+const VERSION = "0.9.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -793,7 +797,7 @@ function readAccess(slot) {
       if (!j || typeof j.status !== "number") continue;
       const h = j.request?.headers || {};
       const first = (k) => (Array.isArray(h[k]) ? String(h[k][0] ?? "") : "");
-      out.push({ status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri),
+      out.push({ at: Number.isFinite(Number(j.ts)) ? Math.round(Number(j.ts) * 1000) : Date.now(), status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri),
         ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || ""), upstream: String(j.upstream || "").split(":")[0] });
     } catch { /* partial line */ }
   }
@@ -855,6 +859,23 @@ function analyticsOf(slot, lines) {
   return { slot, pageViews, visitors, topPages: top(pages, "path", 20), referrers: top(refs, "host", 20), devices: Object.fromEntries(devices), browsers: Object.fromEntries(browsers), os: Object.fromEntries(oses) };
 }
 
+// Which requests of this minute go into the request log: all errors and slow ones (capped), plus a small sample.
+const LOG_CAPS = { error: 30, client: 10, slow: 10, sample: 10 };
+const SLOW_MS = 1000;
+function requestLog(lines) {
+  const picked = { error: [], client: [], slow: [], sample: [] };
+  let rest = 0;
+  for (const l of lines) {
+    const kind = l.status >= 500 ? "error" : l.status >= 400 ? "client" : Number.isFinite(l.ms) && l.ms >= SLOW_MS ? "slow" : "sample";
+    if (kind !== "sample") { if (picked[kind].length < LOG_CAPS[kind]) picked[kind].push(l); continue; }
+    // Reservoir sampling: every ordinary request has the same chance of being kept.
+    rest++;
+    if (picked.sample.length < LOG_CAPS.sample) picked.sample.push(l);
+    else { const i = Math.floor(Math.random() * rest); if (i < LOG_CAPS.sample) picked.sample[i] = l; }
+  }
+  return Object.entries(picked).flatMap(([kind, list]) => list.map((l) => ({ at: l.at, method: l.method, path: l.path, status: l.status, ms: Number.isFinite(l.ms) ? Math.round(l.ms) : null, bytes: l.size, kind })));
+}
+
 async function traffic() {
   const out = [];
   analyticsOut.length = 0;
@@ -889,7 +910,7 @@ async function traffic() {
       const cp = await probe(slot, { containers: r.canary.containers, port: r.canary.port, healthPath: r.canary.healthPath });
       versions = [{ rolloutId: r.rolloutId, role: "stable", ...stat(r.containers), probeOk: p.ok }, { rolloutId: r.canary.rolloutId, role: "canary", ...stat(r.canary.containers), probeOk: cp.ok }];
     }
-    out.push({ slot, ...(versions ? { versions } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, probeOk: p.ok, probeMs: p.ms });
+    out.push({ slot, ...(versions ? { versions } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, requestLog: requestLog(lines), probeOk: p.ok, probeMs: p.ms });
   }
   return out;
 }

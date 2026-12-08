@@ -12,6 +12,7 @@ import { canRollBackTo, durationLabel, previousGoodRelease } from "@/lib/hosting
 import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, SpeedTab, UploadsPanel, UsageTab, type UploadRow } from "./DataTabs";
 import { ActivityTab } from "./ActivityTab";
+import { RequestLogView } from "./RequestLogView";
 import { api, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
 import { Freshness, useLiveRefresh } from "./LiveStatus";
@@ -296,7 +297,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
         {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
-        {tab === "logs" && <LiveLogs data={data} />}
+        {tab === "logs" && <LogsTab data={data} />}
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} reload={load} />}
         {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} focusVariable={focusVariable} onFocused={() => setFocusVariable(null)}
           canCopy={Boolean(ops?.canEdit)}
@@ -488,6 +489,20 @@ function Previews({ data, selected, onSelect }: { data: Detail; selected: string
         {uploadPanel}
       </div>
       <div className="min-w-0">{uploadLog ?? (shown && <LogViewer key={shown} rolloutId={shown} title="Preview build and output" linkTab="previews" />)}</div>
+    </div>
+  );
+}
+
+/** Logs: the request log (errors, slow requests and a sample) or one environment's build, deploy and app output. */
+function LogsTab({ data }: { data: Detail }) {
+  const [view, setView] = useState<"requests" | "output">("requests");
+  return (
+    <div className="space-y-4">
+      <div className="hosting-segment" role="group" aria-label="Kind of log">
+        <button type="button" aria-pressed={view === "requests"} onClick={() => setView("requests")}>Requests</button>
+        <button type="button" aria-pressed={view === "output"} onClick={() => setView("output")}>Build and app output</button>
+      </div>
+      {view === "requests" ? <RequestLogView appId={data.app.id} /> : <LiveLogs data={data} />}
     </div>
   );
 }
