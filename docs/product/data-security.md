@@ -106,3 +106,9 @@ Linear, Teams and Slack connections (`TenantIntegrationConnection`, providers `l
 ## Round 13 — Slack under your own key (December 8, 2026)
 
 The Slack bot token (`TenantIntegrationConnection`, provider `slack`) is now written by its OAuth callback and read by every user of it (chat approval announcements in `lib/chat/announceApproval.ts`, desktop Slack notifications and channel review, the desktop validate route) through `encryptSecretValue`/`decryptSecretValue`, so `slack` is listed in `CUSTOMER_KEY_CONNECTION_PROVIDERS` and moves with the key. Abandoning the key clears the token and marks the connection as needing attention, like the other listed providers. Jira, ServiceNow, Outlook and GitLab still use V19's keys. No migration.
+
+## Round 14 — Jira under your own key, and the switch turned on (December 8, 2026)
+
+The Jira credential (`TenantIntegrationConnection`, provider `jira`) is now written and read through `encryptSecretValue`/`decryptSecretValue` everywhere: the OAuth callback, site selection and read activation (sealed before the final authority check so nothing but that check comes before the compare-and-swap), the token refresh with its claim envelopes (all sealed before the claim), the ticket-write upgrade (sealed before its transaction), ticket choices, create metadata, the self-identity read and the desktop ticket credential. `jira` is listed in `CUSTOMER_KEY_CONNECTION_PROVIDERS`. ServiceNow, Outlook and GitLab still use V19's keys.
+
+`V19_CUSTOMER_KEYS=on` was set in Vercel Production on December 8 after release 8 (which reads `v4` values) went live and migration `20261208090000_customer_key` was applied; it takes effect with the next production deploy. `/trust/data` and the security updates now describe the feature. No migration.

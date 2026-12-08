@@ -8,7 +8,7 @@ import { exchangeJiraAuthorizationCode } from "@/lib/integrations/jira/jiraOAuth
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
 import { trustedAxiomUrl, matchesTrustedIntegrationCallbackUrl, trustedIntegrationCallbackUrl } from "@/lib/integrations/trustedCallbackUrl";
 import type { TenantConnectionRepo } from "@/lib/integrations/tenantConnectionRepo";
-import { encryptScopedCredential } from "@/lib/security/credentialVault";
+import { encryptSecretValue } from "@/lib/security/customerKeyServer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   const connectionId = randomUUID();
   let encryptedCredential: string;
   try {
-    encryptedCredential = encryptScopedCredential(JSON.stringify({ accessToken: token.accessToken, refreshToken: token.refreshToken, expiresAt: token.expiresAt }), connectionCredentialContext({ organizationId: actor.organizationId, provider: "jira", connectionId }));
+    encryptedCredential = await encryptSecretValue(actor.organizationId, JSON.stringify({ accessToken: token.accessToken, refreshToken: token.refreshToken, expiresAt: token.expiresAt }), connectionCredentialContext({ organizationId: actor.organizationId, provider: "jira", connectionId }));
     await connections.create({ data: { id: connectionId, organizationId: actor.organizationId, provider: "jira", status: "pending", encryptedCredential, externalAccountId: null, scopesJson: token.scopes, consentedByUserId: actor.userId, lastValidatedAt: null } });
   } catch { return returnToCompanion("record_failed"); }
   return returnToCompanion("consent_recorded");
