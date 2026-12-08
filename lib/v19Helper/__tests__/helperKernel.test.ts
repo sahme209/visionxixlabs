@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HELPER_AI_NOTICE, buildHelperPrompt, helperPageFor, helperQuestionError, parseHelperReply } from "../helperKernel";
+import { AGENT_DRAFT_LINK_MAX, HELPER_AI_NOTICE, agentDraftLink, buildHelperPrompt, helperPageFor, helperQuestionError, parseHelperReply } from "../helperKernel";
 
 const pages = [{ id: "deployment-requests", label: "Deployments" }, { id: "docs", label: "Documentation" }];
 
@@ -71,5 +71,19 @@ describe("what's on screen and ready questions", () => {
     const { helperStarters } = await import("../helperKernel");
     expect(helperStarters({ id: "deployments", label: "Deployments" })).toEqual(["What can I do on Deployments?", "What needs my attention on Deployments?", "How do I get something approved and shipped?"]);
     expect(helperStarters({ id: "home", label: "Home" })[1]).toBe("What should I set up first?");
+  });
+});
+
+describe("agentDraftLink", () => {
+  it("builds the desktop draft link with the encoded task", () => {
+    expect(agentDraftLink("Deploy web to staging & tell me")).toBe("axiom-agent://agent/draft?text=Deploy%20web%20to%20staging%20%26%20tell%20me");
+  });
+  it("keeps new lines, drops other control characters and caps the length", () => {
+    expect(agentDraftLink("one\ntwo\u0007")).toBe("axiom-agent://agent/draft?text=one%0Atwo");
+    const link = agentDraftLink("é".repeat(AGENT_DRAFT_LINK_MAX + 50))!;
+    expect(decodeURIComponent(link.split("text=")[1]!)).toHaveLength(AGENT_DRAFT_LINK_MAX);
+  });
+  it("is null when there is nothing to hand over", () => {
+    expect(agentDraftLink("   \t ")).toBeNull();
   });
 });

@@ -10,7 +10,7 @@ import "../../desktop/src/components/V19Helper.css";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { HELPER_AI_NOTICE, HELPER_NAME, helperQuestionError, helperStarters, type HelperReply, type HelperTurn } from "@/lib/v19Helper/helperKernel";
+import { HELPER_AI_NOTICE, HELPER_NAME, agentDraftLink, helperQuestionError, helperStarters, type HelperReply, type HelperTurn } from "@/lib/v19Helper/helperKernel";
 import { visibleHeadings } from "@/lib/v19Helper/onScreen";
 import { cockpitHelperPage } from "@/lib/v19Helper/cockpitHelperPages";
 
@@ -87,9 +87,10 @@ export function V19Helper() {
             {entry.sources && entry.sources.length > 0 && <ul className="mt-1 text-[12px]">{entry.sources.map(s => <li key={s.href}><Link className="underline text-zinc-300 hover:text-white" href={s.href}>{s.title}</Link></li>)}</ul>}
             {(entry.reply.open || entry.reply.agentTask) && <div className="mt-2 flex flex-wrap gap-2">
               {entry.reply.open && entry.reply.open.id !== page.id && <button type="button" className="rounded-md border border-white/15 px-2.5 py-1 text-[12px] hover:bg-white/5" onClick={() => router.push(entry.reply.open!.id)}>Open {entry.reply.open.label}</button>}
-              {entry.reply.agentTask && <button type="button" className="rounded-md bg-white px-2.5 py-1 text-[12px] font-medium text-black hover:bg-zinc-200" onClick={() => void copyTask(index, entry.reply.agentTask!)}>{copied === index ? "Copied" : "Copy for the Agent"}</button>}
+              {entry.reply.agentTask && agentDraftLink(entry.reply.agentTask) && <a className="rounded-md bg-white px-2.5 py-1 text-[12px] font-medium text-black hover:bg-zinc-200" href={agentDraftLink(entry.reply.agentTask)!}>Open in the desktop Agent</a>}
+              {entry.reply.agentTask && <button type="button" className="rounded-md border border-white/15 px-2.5 py-1 text-[12px] hover:bg-white/5" onClick={() => void copyTask(index, entry.reply.agentTask!)}>{copied === index ? "Copied" : "Copy"}</button>}
             </div>}
-            {entry.reply.agentTask && <p className="mt-1 text-[12px] text-zinc-500">Paste it into the Agent in the V19 desktop app: “{entry.reply.agentTask}”. You review it before it runs.</p>}
+            {entry.reply.agentTask && <p className="mt-1 text-[12px] text-zinc-500">“{entry.reply.agentTask}” goes into the Agent box in the V19 desktop app. Nothing runs until you press Send there, and approvals still apply.</p>}
           </div>)}
         {busy && <p className="text-[12px] text-zinc-500">Thinking…</p>}
         {error && <p role="alert" className="text-[12px] text-red-300">{error}</p>}
