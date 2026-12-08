@@ -29,6 +29,8 @@ import { canaryPercent } from "@/lib/hosting/hostingCanary";
 import { RELEASE_ADDRESS_HOURS } from "@/lib/hosting/hostingReleaseAddress";
 import type { AnalyticsSample } from "@/lib/hosting/hostingAnalytics";
 import type { DatabaseReport } from "@/lib/hosting/hostingDatabases";
+import { fingerprint as errorFingerprint, groupErrorLines } from "@/lib/hosting/hostingErrorGroups";
+import { pruneErrorGroups, recordErrorGroups } from "@/lib/hosting/hostingErrorGroupStore";
 import { jobsOf, limitsLabel, mergeConfig, REQUEST_LOG_RETENTION_MS, RUNTIME_LOG_RETENTION_MS, TRAFFIC_RETENTION_MS, variablesOf, type JobResult, type RuntimeEvent, type SlotTraffic } from "@/lib/hosting/hostingOps";
 import { dayStart, USAGE_RETENTION_DAYS } from "@/lib/hosting/hostingUsage";
 
@@ -284,7 +286,7 @@ async function storeTraffic(server: HostingServerRow, traffic: SlotTraffic[], no
   if (data.length) await prisma.hostingSlotSample.createMany({ data });
   if (now.getMinutes() % 10 === 0) await prisma.hostingSlotSample.deleteMany({ where: { serverId: server.id, at: { lt: new Date(now.getTime() - TRAFFIC_RETENTION_MS) } } });
   await storeRequestLog(server, traffic.filter((t) => owners.has(t.slot)), now).catch(() => undefined);
-  await storeRuntimeLog(server, traffic.filter((t) => owners.has(t.slot)), now).catch(() => undefined);
+  await storeRuntimeLog(server, traffic.filter((t) => owners.has(t.slot)), (slot) => owners.get(slot)?.appId ?? null, now).catch(() => undefined);
   await addUsageDays(server.organizationId, data.map((d) => ({ slot: d.slot, appId: owners.get(d.slot)?.appId ?? null, requests: d.requests, bytesOut: d.bytesOut, status4xx: d.status4xx, status5xx: d.status5xx })), now).catch(() => undefined);
 }
 
@@ -304,7 +306,7 @@ async function storeRequestLog(server: HostingServerRow, traffic: SlotTraffic[],
  * line naming a release that isn't this server's on that slot is stored without one. Lines left out by the agent's
  * cap become one "dropped" marker so the log never looks complete when it isn't.
  */
-async function storeRuntimeLog(server: HostingServerRow, traffic: SlotTraffic[], now: Date): Promise<void> {
+async function storeRuntimeLog(server: HostingServerRow, traffic: SlotTraffic[], appOf: (slot: string) => string | null, now: Date): Promise<void> {
   const t = now.getTime();
   const logs = traffic.filter((s) => s.runtimeLog);
   if (logs.length) {
@@ -314,13 +316,22 @@ async function storeRuntimeLog(server: HostingServerRow, traffic: SlotTraffic[],
       const log = s.runtimeLog!;
       const rolloutId = owned.has(`${s.slot}|${log.rolloutId}`) ? log.rolloutId : null;
       const base = { organizationId: server.organizationId, serverId: server.id, slot: s.slot, rolloutId };
-      const rows: Array<typeof base & { at: Date; level: string; text: string; copy: number }> = log.lines.map((l) => ({ ...base, at: new Date(l.at > t - 10 * 60_000 && l.at < t + 2 * 60_000 ? l.at : t), level: l.level, text: redactRuntimeLine(l.text), copy: l.copy }));
-      if (log.dropped > 0) rows.push({ ...base, at: now, level: "dropped", text: `${log.dropped.toLocaleString("en-US")} more line${log.dropped === 1 ? "" : "s"} this minute were left out (at most 60 a minute are kept, errors first)`, copy: 1 });
+      const rows: Array<typeof base & { at: Date; level: string; text: string; copy: number; fingerprint: string | null }> = log.lines.map((l) => {
+        const text = redactRuntimeLine(l.text);
+        return { ...base, at: new Date(l.at > t - 10 * 60_000 && l.at < t + 2 * 60_000 ? l.at : t), level: l.level, text, copy: l.copy, fingerprint: l.level === "error" ? errorFingerprint(text) : null };
+      });
+      if (log.dropped > 0) rows.push({ ...base, at: now, level: "dropped", text: `${log.dropped.toLocaleString("en-US")} more line${log.dropped === 1 ? "" : "s"} this minute were left out (at most 60 a minute are kept, errors first)`, copy: 1, fingerprint: null });
       return rows;
     });
     if (data.length) await prisma.hostingRuntimeLog.createMany({ data });
+    // Same error, different ids = one issue: count it, and alert when it is new or came back.
+    const errors = data.filter((r) => r.level === "error" && r.fingerprint).map((r) => ({ slot: r.slot, text: r.text, at: r.at, rolloutId: r.rolloutId }));
+    await recordErrorGroups(server.organizationId, server.id, appOf, groupErrorLines(errors), now).catch(() => undefined);
   }
-  if (now.getMinutes() % 10 === 7) await prisma.hostingRuntimeLog.deleteMany({ where: { serverId: server.id, at: { lt: new Date(t - RUNTIME_LOG_RETENTION_MS) } } });
+  if (now.getMinutes() % 10 === 7) {
+    await prisma.hostingRuntimeLog.deleteMany({ where: { serverId: server.id, at: { lt: new Date(t - RUNTIME_LOG_RETENTION_MS) } } });
+    await pruneErrorGroups(server.organizationId, now).catch(() => undefined);
+  }
 }
 
 /** Adds this minute's traffic to each slot's UTC day total, so usage outlives the 7 days of per-minute samples. */

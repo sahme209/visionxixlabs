@@ -544,3 +544,32 @@ Production DNS still changes only with Samir's explicit yes.
   (workspace members), UI `components/cockpit/hosting/RuntimeLogView.tsx`. Servers must update to agent 0.10.0;
   older agents keep working and the view says nothing was printed. Migration `20261208100000_hosting_runtime_logs`
   must be applied to production with the deploy.
+
+## Errors grouped into issues (December 8, upgrade round V)
+
+- Logs has an **Errors** segment, like Vercel's and Sentry's issue lists: every error line an app printed is
+  grouped with the others that differ only in ids, numbers, times, quoted values, emails or addresses (so
+  `order 18233 failed for user 3f2a…` and `order 9 failed for user 7d2a…` are one issue). JSON logs are grouped by
+  their message and error name. Stack-frame lines (`at foo (file.js:1:2)`, `File "…"`, `Traceback`) never start an
+  issue of their own.
+- Each issue shows its first line, the environment, how many times (all time and the last 24 hours), when it was
+  first and last seen and in which release, and a **New** (first seen in the last 24 hours) or **Came back** pill.
+  Filters: Open / Resolved / Ignored / All with counts, environment, a search that needs every word, and sort by
+  last seen, most often or newest. It refreshes every 30 seconds (paused in a hidden tab).
+- **Show lines** opens Runtime filtered to that issue in its environment over the 3 days kept, with "left out"
+  lines still shown. **Resolve** marks it fixed: if the app prints it again it reopens as "Came back" and alerts.
+  **Ignore** keeps counting it but never alerts. **Reopen** undoes either. Owners, admins, operators and security
+  reviewers can triage; every change is in the Activity tab (`hosting.issue_status`).
+- **Alerts:** a new alert rule, "A new kind of error appears" (on by default, also for settings saved earlier),
+  tells email, Slack and the signed webhook (`kind: "new_error"`) when an environment prints an error it never
+  printed before or a resolved one comes back, naming the release. At most one such alert per environment every 10
+  minutes; the message says how many more appeared that minute. Previews never alert. The first minute after this
+  release, environments that were already printing errors have them recorded quietly instead of alerting.
+- Counts are honest floors: issues come from the runtime log (at most 60 lines a minute per environment, errors
+  first), and the sentence says so. Issues nobody has seen for 30 days are forgotten; lines go after 3 days.
+- Kernel `lib/hosting/hostingErrorGroups.ts` (fingerprint, title, grouping, sentences), store
+  `lib/hosting/hostingErrorGroupStore.ts` (called from `storeTraffic` on each agent report), routes
+  `GET|POST /api/control/hosting/apps/<id>/issues`, runtime filter `&issue=<fingerprint>`, UI
+  `components/cockpit/hosting/ErrorIssuesView.tsx`. No agent update needed (works with agent 0.10.0). Migration
+  `20261208110000_hosting_error_groups` (new `HostingErrorGroup` table, `fingerprint` column on
+  `HostingRuntimeLog`) must be applied to production with the deploy.

@@ -10,10 +10,11 @@
  *   out_of_memory   a copy went over its memory limit (a notice)
  *   deploy_failed   a deploy to the environment failed (a notice)
  *   canary_rolled_back  V19 rolled a gradual rollout back on its own because the new version was worse (a notice)
+ *   new_error       an error the app printed that it never printed before, or one marked resolved came back (a notice)
  */
 
-export type AlertKind = "down" | "error_rate" | "slow" | "crashed" | "out_of_memory" | "deploy_failed" | "canary_rolled_back";
-export const ALERT_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow", "crashed", "out_of_memory", "deploy_failed", "canary_rolled_back"];
+export type AlertKind = "down" | "error_rate" | "slow" | "crashed" | "out_of_memory" | "deploy_failed" | "canary_rolled_back" | "new_error";
+export const ALERT_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow", "crashed", "out_of_memory", "deploy_failed", "canary_rolled_back", "new_error"];
 export const CONDITION_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow"];
 export type AlertState = "firing" | "resolved" | "notice";
 export type AlertEnvironments = "all" | "not_dev" | "production";
@@ -22,6 +23,8 @@ export interface AlertRules {
   down: boolean;
   crashes: boolean;
   deployFailed: boolean;
+  /** A new kind of error shows up in what the app prints, or a resolved one comes back. */
+  newErrors: boolean;
   /** Percent of requests that are 5xx over 5 minutes; null turns the rule off. */
   errorRatePct: number | null;
   /** Milliseconds; null turns the rule off. */
@@ -38,7 +41,7 @@ export interface StoredAlertSettings {
   rules: AlertRules;
 }
 
-export const DEFAULT_RULES: AlertRules = { down: true, crashes: true, deployFailed: true, errorRatePct: 5, p95Ms: null };
+export const DEFAULT_RULES: AlertRules = { down: true, crashes: true, deployFailed: true, newErrors: true, errorRatePct: 5, p95Ms: null };
 export const DEFAULT_SETTINGS: StoredAlertSettings = { email: true, slackUrl: null, webhookUrl: null, webhookSecret: null, environments: "all", rules: DEFAULT_RULES };
 
 /** Requests needed in the 5-minute window before error-rate and latency rules judge anything. */
@@ -69,6 +72,7 @@ export function storedSettingsOf(raw: unknown): StoredAlertSettings {
       down: bool(rules.down, DEFAULT_RULES.down),
       crashes: bool(rules.crashes, DEFAULT_RULES.crashes),
       deployFailed: bool(rules.deployFailed, DEFAULT_RULES.deployFailed),
+      newErrors: bool(rules.newErrors, DEFAULT_RULES.newErrors),
       errorRatePct: num(rules.errorRatePct, DEFAULT_RULES.errorRatePct),
       p95Ms: num(rules.p95Ms, DEFAULT_RULES.p95Ms),
     },
@@ -148,7 +152,7 @@ export function applyAlertInput(current: StoredAlertSettings, raw: Record<string
   if (raw.rotateWebhookSecret === true && next.webhookUrl) newWebhookSecret = true;
   const rules = raw.rules && typeof raw.rules === "object" ? (raw.rules as Record<string, unknown>) : null;
   if (rules) {
-    for (const k of ["down", "crashes", "deployFailed"] as const) if (rules[k] !== undefined) next.rules[k] = Boolean(rules[k]);
+    for (const k of ["down", "crashes", "deployFailed", "newErrors"] as const) if (rules[k] !== undefined) next.rules[k] = Boolean(rules[k]);
     if (rules.errorRatePct !== undefined) {
       const v = rules.errorRatePct;
       if (v === null || v === "") next.rules.errorRatePct = null;
@@ -180,6 +184,7 @@ export function ruleEnabled(rules: AlertRules, kind: AlertKind): boolean {
     case "deploy_failed": case "canary_rolled_back": return rules.deployFailed;
     case "error_rate": return rules.errorRatePct !== null;
     case "slow": return rules.p95Ms !== null;
+    case "new_error": return rules.newErrors;
   }
 }
 
@@ -227,7 +232,7 @@ function fmt(n: number): string { return n >= 10 ? n.toFixed(0) : n.toFixed(1).r
 // ---------- messages ----------
 
 export const KIND_TITLE: Record<AlertKind, string> = {
-  down: "is down", error_rate: "has a high error rate", slow: "is responding slowly", crashed: "crashed", out_of_memory: "ran out of memory", deploy_failed: "deploy failed", canary_rolled_back: "rollout was rolled back",
+  down: "is down", error_rate: "has a high error rate", slow: "is responding slowly", crashed: "crashed", out_of_memory: "ran out of memory", deploy_failed: "deploy failed", canary_rolled_back: "rollout was rolled back", new_error: "has a new error",
 };
 
 export interface RenderedAlert { subject: string; text: string; html: string; slack: { text: string }; webhook: Record<string, unknown> }

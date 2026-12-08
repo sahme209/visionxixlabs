@@ -4,6 +4,7 @@
  * time filters and a search that needs every word. Up to 60 lines a minute per environment are kept (errors first,
  * secrets masked); a marker line says when more were left out. Refreshes every 15 seconds while showing the newest.
  * RuntimeAround shows the lines one environment printed within 30 seconds of a request, under that request.
+ * Given an issue from Logs → Errors, it shows only that error's lines over the 3 days kept.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "./hostingUi";
@@ -17,15 +18,18 @@ const LEVELS: Array<[Level, string]> = [["all", "All"], ["error", "Errors"], ["w
 const LEVEL_LABEL: Record<Line["level"], string> = { error: "Error", warn: "Warning", info: "Info", dropped: "Left out" };
 const clock = (at: string) => new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-export function RuntimeLogView({ appId }: { appId: string }) {
-  const [range, setRange] = useState<Range>("1h");
+/** One issue from Logs → Errors whose lines to show (its environment, the whole 3 days). */
+export interface RuntimeIssueFilter { fingerprint: string; title: string; environmentId: string }
+
+export function RuntimeLogView({ appId, issue, onClearIssue }: { appId: string; issue?: RuntimeIssueFilter | null; onClearIssue?: () => void }) {
+  const [range, setRange] = useState<Range>(issue ? "3d" : "1h");
   const [level, setLevel] = useState<Level>("all");
-  const [environment, setEnvironment] = useState("all");
+  const [environment, setEnvironment] = useState(issue?.environmentId ?? "all");
   const [environments, setEnvironments] = useState<Page["environments"]>([]);
   const [input, setInput] = useState("");
   const [find, setFind] = useState("");
   useEffect(() => { const t = setTimeout(() => setFind(input.trim()), 300); return () => clearTimeout(t); }, [input]);
-  const query = `range=${range}&level=${level}&environment=${encodeURIComponent(environment)}&find=${encodeURIComponent(find)}`;
+  const query = `range=${range}&level=${level}&environment=${encodeURIComponent(environment)}&find=${encodeURIComponent(find)}${issue ? `&issue=${issue.fingerprint}` : ""}`;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -42,10 +46,14 @@ export function RuntimeLogView({ appId }: { appId: string }) {
           {(["1h", "24h", "3d"] as const).map((r) => <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>{r}</button>)}
         </div>
       </div>
+      {issue && (
+        <p className="hosting-issue-filter"><span>Only lines of the error <span className="hosting-mono">{issue.title}</span></span>
+          {onClearIssue && <button type="button" className="text-zinc-300 underline underline-offset-2" onClick={onClearIssue}>Show all lines</button>}</p>
+      )}
       <input type="search" className="hosting-input mt-0" value={input} maxLength={120} onChange={(e) => setInput(e.target.value)} placeholder="Find lines containing every word, like: timeout orders" aria-label="Find runtime log lines" />
       {/* New filters start from the newest page again. */}
-      <Results key={query} appId={appId} query={query} filtered={Boolean(find) || level !== "all"} onEnvironments={setEnvironments}
-        onClear={() => { setInput(""); setLevel("all"); }} />
+      <Results key={query} appId={appId} query={query} filtered={Boolean(find) || level !== "all" || Boolean(issue)} onEnvironments={setEnvironments}
+        onClear={() => { setInput(""); setLevel("all"); onClearIssue?.(); }} />
     </div>
   );
 }
