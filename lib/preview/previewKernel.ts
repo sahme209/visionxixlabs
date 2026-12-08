@@ -413,13 +413,108 @@ export interface PreviewVisitView {
 }
 
 /** One line: "Dana looked at staging.acme.com for 2 minutes, 3 pages, serving this commit." */
-export function visitSentence(visit: Pick<PreviewVisitView, "actor" | "byName" | "byYou" | "host" | "seconds" | "pages" | "match" | "buildChanged" | "probe">): string {
+export function visitSentence(visit: Pick<PreviewVisitView, "actor" | "byName" | "byYou" | "host" | "seconds" | "pages" | "match" | "buildChanged" | "probe">, options: { earlierCommit?: string | null } = {}): string {
   const who = visit.actor === "agent" ? `The Agent (for ${visit.byYou ? "you" : visit.byName})` : visit.byYou ? "You" : visit.byName;
   const verb = visit.actor === "agent" ? "checked" : "looked at";
   const pages = new Set(visit.pages.map((page) => page.path)).size;
-  const build = visit.buildChanged ? "the build changed during the visit" : visit.match === "same" ? "serving this commit" : visit.match === "different" ? "serving a different commit" : "build not known to V19";
+  // A look taken before the latest push was about that earlier commit: "this commit" would now be wrong.
+  const build = options.earlierCommit ? `at the earlier commit ${options.earlierCommit.slice(0, 7)}`
+    : visit.buildChanged ? "the build changed during the visit" : visit.match === "same" ? "serving this commit" : visit.match === "different" ? "serving a different commit" : "build not known to V19";
   const answered = visit.actor === "agent" && visit.probe ? `, answered ${visit.probe.status || "nothing"}` : "";
   return `${who} ${verb} ${visit.host} for ${durationWords(visit.seconds)}, ${pages} page${pages === 1 ? "" : "s"}${answered}, ${build}.`;
+}
+
+// ---------- one line for all the looks on a subject ----------
+
+/** "just now", "4 min ago", "3 h ago", "2 days ago". */
+export function agoWords(at: string | Date, now: Date = new Date()): string {
+  const minutes = Math.max(0, Math.round((now.getTime() - new Date(at).getTime()) / 60_000));
+  if (!Number.isFinite(minutes) || minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
+/** Whether a look was taken for an earlier commit than the one under review now. Never true when either is unknown. */
+export function lookIsEarlier(visit: Pick<PreviewVisitView, "commitSha">, expectedCommitSha: string | null | undefined): boolean {
+  return buildMatch(visit.commitSha, expectedCommitSha) === "different";
+}
+
+/** When a look ended: the moment "how long ago" is counted from, in the one line and in each look. */
+export function lookEndedAt(visit: Pick<PreviewVisitView, "startedAt" | "seconds">): Date {
+  return new Date(new Date(visit.startedAt).getTime() + Math.max(0, visit.seconds) * 1000);
+}
+
+type LookFacts = Pick<PreviewVisitView, "actor" | "byName" | "byYou" | "host" | "commitSha" | "match" | "buildChanged" | "startedAt" | "seconds">;
+
+export interface LookSummary {
+  /** seen: someone saw the commit under review. different: the address was serving something else. unsure: V19 cannot say what it was serving. earlier: every look was at an earlier commit. none: no look. */
+  state: "seen" | "different" | "unsure" | "earlier" | "none";
+  line: string;
+  /** Looks that are about the commit under review now. */
+  current: number;
+  /** Looks taken before the latest push. */
+  earlier: number;
+}
+
+function namesWords(visits: readonly LookFacts[]): string {
+  // The reader last ("Dana and you"), the Agent named as acting for its person, each named once.
+  const names: string[] = [];
+  let you = false;
+  for (const visit of visits) {
+    if (visit.actor === "agent") { const name = `the Agent (for ${visit.byYou ? "you" : visit.byName})`; if (!names.includes(name)) names.push(name); }
+    else if (visit.byYou) you = true;
+    else if (!names.includes(visit.byName)) names.push(visit.byName);
+  }
+  if (you) names.push("you");
+  if (names.length <= 2) return names.join(" and ");
+  const rest = names.length - 2;
+  return `${names[0]}, ${names[1]} and ${rest} other${rest === 1 ? "" : "s"}`;
+}
+
+/**
+ * Everything recorded on one subject as one sentence: who has seen it running, how long ago, and whether what
+ * they saw was the commit under review. `expectedCommitSha` is null for a subject without a commit (an agent's request).
+ * A statement of what is recorded, never a verdict: no look is not a fault.
+ */
+export function lookSummary(visits: readonly LookFacts[], expectedCommitSha: string | null | undefined, now: Date = new Date()): LookSummary {
+  if (visits.length === 0) return { state: "none", line: "Nobody has seen this running yet.", current: 0, earlier: 0 };
+  const current = visits.filter((visit) => !lookIsEarlier(visit, expectedCommitSha));
+  const earlier = visits.length - current.length;
+  if (current.length === 0) {
+    return { state: "earlier", line: `Nobody has seen the latest commit running. ${earlier === 1 ? "The 1 look was" : `All ${earlier} looks were`} at an earlier commit.`, current: 0, earlier };
+  }
+  const ended = (visit: LookFacts) => lookEndedAt(visit).getTime();
+  const latest = current.reduce((a, b) => (ended(b) > ended(a) ? b : a));
+  const sawIt = current.filter((visit) => visit.match === "same" && !visit.buildChanged);
+  const who = namesWords(sawIt.length > 0 ? sawIt : current);
+  const whenWords = agoWords(new Date(ended(sawIt.length > 0 ? sawIt.reduce((a, b) => (ended(b) > ended(a) ? b : a)) : latest)), now);
+  const more = earlier > 0 ? ` ${earlier} earlier look${earlier === 1 ? " was" : "s were"} at an older commit.` : "";
+  if (sawIt.length > 0) return { state: "seen", line: `Seen running by ${who}, ${whenWords}, serving this commit.${more}`, current: current.length, earlier };
+  // Without a commit to compare, the look is simply a look; with one, say plainly that it was not confirmed.
+  if (!expectedCommitSha) return { state: "seen", line: `Seen running by ${who}, ${whenWords}.`, current: current.length, earlier };
+  const different = current.some((visit) => visit.match === "different" || visit.buildChanged);
+  const why = different ? "but the address was not serving this commit" : "but V19 cannot say the address was serving this commit";
+  return { state: different ? "different" : "unsure", line: `Looked at by ${who}, ${whenWords}, ${why}.${more}`, current: current.length, earlier };
+}
+
+/**
+ * The reader's own latest look as a ready reason for their decision ("Saw it running on staging.acme.com,
+ * serving this commit"), or null when they have none worth citing: an earlier commit, or an address that was
+ * serving something else. The Agent's checks are not the reader's own look.
+ */
+export function lookReason(visits: readonly LookFacts[], expectedCommitSha: string | null | undefined): string | null {
+  const own = visits.filter((visit) => visit.byYou && visit.actor === "person" && !lookIsEarlier(visit, expectedCommitSha) && visit.match !== "different" && !visit.buildChanged);
+  if (own.length === 0) return null;
+  const best = own.find((visit) => visit.match === "same") ?? own[0]!;
+  return `Saw it running on ${best.host}${best.match === "same" ? ", serving this commit" : ""}`;
+}
+
+/** Order for "Agent changes to check": a result the agent reported as not succeeded first, then ones nobody has seen, then the rest. Stable. */
+export function orderChangesToCheck<T extends { outcome: string | null; visits: readonly unknown[] }>(requests: readonly T[]): T[] {
+  const rank = (request: T) => (request.outcome && request.outcome !== "succeeded" ? 0 : request.visits.length === 0 ? 1 : 2);
+  return requests.map((request, index) => ({ request, index })).sort((a, b) => rank(a.request) - rank(b.request) || a.index - b.index).map((entry) => entry.request);
 }
 
 // ---------- the Agent's preview step ----------
