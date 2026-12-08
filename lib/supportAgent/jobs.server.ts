@@ -11,12 +11,20 @@ import { handleSupportMessage } from "./conversation.server";
 
 const MAX_JOBS_PER_RUN = 10;
 const MAX_ATTEMPTS = 3;
+/**
+ * Stop claiming new jobs after this long, so a run never starts a job it cannot finish
+ * inside the 300 s function limit (a job cut off mid-answer waits for the ops watchdog).
+ * Unclaimed jobs stay pending for the next run.
+ */
+export const CONTACT_JOBS_BUDGET_MS = 200_000;
 
 export function unescapeFormText(s: unknown): string {
   return String(s ?? "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 }
 
-export async function processContactJobs(opts: { leadId?: string } = {}): Promise<Array<{ id: string; status: string; error?: string }>> {
+export async function processContactJobs(opts: { leadId?: string; clock?: () => number } = {}): Promise<Array<{ id: string; status: string; error?: string }>> {
+  const clock = opts.clock ?? Date.now;
+  const started = clock();
   const now = new Date();
   const jobs = await prisma.agentJob.findMany({
     where: { status: "pending", type: "CONTACT_RESOLUTION", attempts: { lt: MAX_ATTEMPTS }, runAt: { lte: now }, ...(opts.leadId ? { leadId: opts.leadId } : {}) },
@@ -25,7 +33,16 @@ export async function processContactJobs(opts: { leadId?: string } = {}): Promis
   });
   const results: Array<{ id: string; status: string; error?: string }> = [];
   for (const job of jobs) {
-    const claimed = await prisma.agentJob.updateMany({ where: { id: job.id, status: "pending", attempts: job.attempts }, data: { status: "running", attempts: { increment: 1 }, lastError: null } });
+    if (clock() - started >= CONTACT_JOBS_BUDGET_MS) {
+      results.push({ id: job.id, status: "deferred" });
+      continue;
+    }
+    let claimed: { count: number };
+    try {
+      claimed = await prisma.agentJob.updateMany({ where: { id: job.id, status: "pending", attempts: job.attempts }, data: { status: "running", attempts: { increment: 1 }, lastError: null } });
+    } catch {
+      continue; // still pending; the next run claims it
+    }
     if (claimed.count !== 1) continue;
     try {
       const lead = await prisma.lead.findUnique({ where: { id: job.leadId } });
@@ -48,8 +65,12 @@ export async function processContactJobs(opts: { leadId?: string } = {}): Promis
       results.push({ id: job.id, status: "completed" });
     } catch (e) {
       const retry = job.attempts + 1 < MAX_ATTEMPTS;
-      await prisma.agentJob.update({ where: { id: job.id }, data: { status: retry ? "pending" : "failed", runAt: new Date(Date.now() + 10 * 60_000), lastError: e instanceof Error ? e.message.slice(0, 300) : "failed" } });
-      await logAudit({ leadId: job.leadId, action: "support_job_failed", actor: "system", metadata: { jobId: job.id, retry } });
+      // Bookkeeping is best-effort per job: if it fails too, the job stays "running" and
+      // the ops watchdog requeues it; the other jobs in this run still go ahead.
+      try {
+        await prisma.agentJob.update({ where: { id: job.id }, data: { status: retry ? "pending" : "failed", runAt: new Date(Date.now() + 10 * 60_000), lastError: e instanceof Error ? e.message.slice(0, 300) : "failed" } });
+      } catch { /* watchdog requeues */ }
+      try { await logAudit({ leadId: job.leadId, action: "support_job_failed", actor: "system", metadata: { jobId: job.id, retry } }); } catch { /* best-effort */ }
       results.push({ id: job.id, status: retry ? "retry" : "failed", error: "Support job failed" });
     }
   }
