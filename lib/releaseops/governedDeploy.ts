@@ -351,6 +351,13 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   const block = await blockedReleaseFor(organizationId, repositoryFullName, policy.sourceCommitSha);
   if (block === undefined) return NextResponse.json({ ok: false, error: "blocked_releases_unavailable" }, { status: 503 });
   if (block) return gateRefusal(organizationId, environmentId, repositoryFullName, blockedReleaseRefusal(policy.sourceCommitSha, block), 409, String(session.userId));
+  // The environment's default target runs V19's ECS deploy workflow. Say plainly when the repository
+  // doesn't have it at this commit, before a place in line or a reservation, so Deploy can offer to
+  // point the environment at a workflow the repository does have (GitHub's own 404 says much less).
+  if (!imageTarget && !workflowTarget && !hostedTarget) {
+    const present = await workflowFileAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: policy.sourceCommitSha, workflowFile: AWS_ECS_DEPLOY_WORKFLOW_FILENAME, installationToken: tokenResult.token });
+    if (present === "missing") return NextResponse.json({ ok: false, error: "ecs_workflow_missing", workflowFile: AWS_ECS_DEPLOY_WORKFLOW_FILENAME }, { status: 409 });
+  }
 
   // Production guard (guard:strict): the release is watched, proven below production for the soak time, production
   // is not already on fire (a stated fix may go out) and someone is on call. Anything unreadable holds the deploy.
