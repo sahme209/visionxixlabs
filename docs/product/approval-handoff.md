@@ -43,8 +43,14 @@ Standing hand-offs: 1–7 days, 1–20 approvals, file limit 1–500 (default 30
 
 V19's edge: the delegation is personal, conditional on live signals (checks, guard, Watch, window, blast radius since you looked), hands back instead of guessing, keeps one live decider on multi-person rules, and shows up as "on behalf of" in every evidence export.
 
-## Round 2 ideas
+## Round 2: ask the Agent in chat
 
-Tell the Agent in chat ("approve this when it's green") with a confirm card the person taps; re-check immediately when a check result arrives instead of waiting for the 5-minute run.
+"Approve the payments deploy to production for me once it's ready" in the Agent chat. The Agent's tool `offer_approval_handoff` (`lib/approvalHandoff/handoffOffer.ts` pure, `handoffOfferServer.ts` reads) finds the waiting deploy by request id or by words naming its environment, repository, commit or requester, checks it with the same grant rules (`requestGrantRefusal`, `standingGrantRefusal`) and returns an offer, a short list of choices when several fit, or the plain refusal. It never creates a hand-off: the desktop shows the offer as a card (`desktop/src/components/ApprovalHandoffOfferCard.tsx`) with the six conditions and a reason box, and only the person's press on "Hand it to the Agent" calls the same grant route as Deployments → Approvals. "Not now" hands nothing over. A standing offer (one environment, 1–7 days, 1–20 deploys) uses the default 30-file limit and no migrations.
+
+The tool needs no tool tick but is offered only while the workspace's Agent hand-offs switch is on (re-read before each call), never to routine, goal or helper runs. Low risk: it only reads.
+
+## Next ideas
+
+Re-check immediately when a check result arrives instead of waiting for the 5-minute run.
 
 Migration `20261209010000_approval_handoffs` must be applied to production with the deploy (without it the switch reads as off and hand-off reads fail).
