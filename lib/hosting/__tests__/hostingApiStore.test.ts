@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const db = {
   app: vi.fn(), targets: vi.fn(), envs: vi.fn(), servers: vi.fn(), liveFirst: vi.fn(), rollouts: vi.fn(), users: vi.fn(), executions: vi.fn(),
-  runtime: vi.fn(), runtimeNewest: vi.fn(), requests: vi.fn(), requestsNewest: vi.fn(), chunks: vi.fn(),
+  runtime: vi.fn(), runtimeNewest: vi.fn(), requests: vi.fn(), requestsNewest: vi.fn(), chunks: vi.fn(), secrets: vi.fn(),
 };
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -17,7 +17,11 @@ vi.mock("@/lib/db", () => ({
     hostingRuntimeLog: { findMany: (a: unknown) => db.runtime(a), findFirst: (a: unknown) => db.runtimeNewest(a) },
     hostingRequestSample: { findMany: (a: unknown) => db.requests(a), findFirst: (a: unknown) => db.requestsNewest(a) },
     hostingLogChunk: { findMany: (a: unknown) => db.chunks(a) },
+    releaseSecret: { findMany: (a: unknown) => db.secrets(a) },
   },
+}));
+vi.mock("@/lib/releaseops/deploymentConfigSnapshot", () => ({
+  resolveDeploymentVariables: async (_r: unknown, q: { environmentId: string }) => q.environmentId === "env-prod" ? [{ key: "API_URL", value: "https://api.acme.test" }] : [{ key: "API_URL", value: "http://localhost:4000" }, { key: "DEBUG", value: "1" }],
 }));
 vi.mock("@/lib/hosting/hostingCommitInfoStore", () => ({ commitInfoFor: async () => new Map([["acme/web@" + "b".repeat(40), { title: "Faster cart", author: "dana" }]]) }));
 vi.mock("@/lib/hosting/hostingReleaseHealthStore", () => ({
@@ -142,5 +146,26 @@ describe("hosting API store", () => {
     const bad = parseLogQuery(new URLSearchParams("environment=staging"));
     if (!bad.ok) throw new Error(bad.error);
     expect(await readHostingLogs("org", "web", bad.query)).toEqual({ ok: false, error: "environment_not_found" });
+  });
+
+  it("lists each environment's variables with plain values and secrets by name only", async () => {
+    db.app.mockResolvedValue({ id: "app1", name: "Web", slug: "web", variables: { "*": { LOG_LEVEL: "info" } }, secretNames: ["STRIPE_KEY"] });
+    db.targets.mockResolvedValue([{ environmentId: "env-prod" }, { environmentId: "env-dev" }]);
+    db.envs.mockResolvedValue([{ id: "env-prod", name: "Production", slug: "production", tier: "prod" }, { id: "env-dev", name: "Development", slug: "development", tier: "dev" }]);
+    db.secrets.mockResolvedValue([{ name: "STRIPE_KEY", environmentId: "env-prod" }]);
+    const { hostingEnvVariables } = await import("../hostingApiStore");
+    const r = await hostingEnvVariables("org", "web");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.environments.map((e) => e.slug)).toEqual(["development", "production"]);
+    const byKey = new Map(r.variables.map((v) => [v.key, v]));
+    expect(byKey.get("API_URL")!.values["env-prod"]).toMatchObject({ secret: false, value: "https://api.acme.test" });
+    expect(byKey.get("LOG_LEVEL")!.values["env-dev"]).toMatchObject({ source: "app_all", value: "info" });
+    expect(byKey.get("DEBUG")!.missingIn).toEqual(["env-prod"]);
+    const secret = [...byKey.values()].find((v) => Object.values(v.values).some((c) => c?.secret))!;
+    expect(secret.values["env-prod"]).toEqual({ source: "secret", secret: true, value: null });
+    expect(secret.values["env-dev"]).toBeNull();
+    expect(JSON.stringify(r)).not.toMatch(/sk_|STRIPE_KEY":"[^"]/);
+    expect((await hostingEnvVariables("org", "../x")).ok).toBe(false);
   });
 });

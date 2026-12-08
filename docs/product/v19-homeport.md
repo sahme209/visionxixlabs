@@ -683,3 +683,17 @@ Logs.
   (`<app>` is the slug or id). SDK methods in TypeScript, Python, Go and Swift (`listHostingApps`,
   `listHostingReleases`, `getHostingRelease`, `readHostingLogs`).
 - Kernel `lib/hosting/hostingApi.ts`, store `lib/hosting/hostingApiStore.ts`. No migration, no agent update.
+
+## Variables from the terminal (December 8, upgrade round AB)
+
+- **Like `vercel env ls` and `vercel env pull`:** `vxl host env ls <app> [--env]` lists what each environment starts
+  with, variable by variable: the plain value and where it comes from (the environment, the app for all
+  environments, the app for that environment), and "missing here" where another environment has it.
+  `vxl host env pull <app> [--env] [--file .env.local] [--yes]` writes one environment's plain variables to a local
+  .env file (the first environment, development before production, unless named), quoting values that need it.
+- **Secrets never leave V19 this way:** a V19 secret is listed by name with "(secret, not shown)", and `env pull`
+  writes it as a comment (`# KEY=`) to fill in locally. An existing file is never replaced without `--yes`.
+- Same answer as the Environment tab's "What each environment gets" matrix (`variableMatrix`), so the terminal and the
+  cockpit agree. Read-only, API key scope `hosting:read`, `GET /api/v1/hosting/apps/<app>/env`
+  (`hostingEnvVariables` in `lib/hosting/hostingApiStore.ts`). SDK `listHostingEnv` in TypeScript, Python, Go and
+  Swift. Adding or removing variables stays in the cockpit and desktop app for now. No migration, no agent update.

@@ -929,6 +929,14 @@ export class VisionXIXLabs {
   }
 
   /**
+   * GET /api/v1/hosting/apps/{app}/env — what each environment of the app starts with, variable by variable: plain
+   * values and where they come from; V19 secrets by name only (`secret: true`, value null). Scope: hosting:read.
+   */
+  listHostingEnv(app: string): Promise<{ ok: true; data: HostingEnvVariables }> {
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/env`);
+  }
+
+  /**
    * GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight.
    * To read flag values in an app, use OpenFeature with V19FlagsProvider (below) or any OFREP provider. Scope: flags:read.
    */
@@ -1093,6 +1101,18 @@ export interface HostingLogPage {
   >;
   cursor: string | null;
   more: boolean;
+}
+
+/** listHostingEnv: environments dev first; each variable's value per environment id (null = not set there). */
+export interface HostingEnvVariables {
+  app: { id: string; name: string; slug: string };
+  environments: Array<{ id: string; name: string; slug: string; tier: string }>;
+  variables: Array<{
+    key: string;
+    /** Environment ids that lack it while another environment has it. */
+    missingIn: string[];
+    values: Record<string, { source: "environment" | "app_all" | "app_env" | "secret"; secret: boolean; value: string | null } | null>;
+  }>;
 }
 
 // ------------------------ webhook signature verification ------------------------
