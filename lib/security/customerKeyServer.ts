@@ -13,6 +13,7 @@ import { SIGNAL_PROVIDERS } from "@/lib/integrations/signals/signalProviders";
 import { BATCH_PROVIDERS } from "@/lib/integrations/batch/batchProviders";
 import { connectionVaultContext } from "@/lib/externalGates/gateConnectionContext";
 import { incidentWebhookContext } from "@/lib/incidents/incidentWebhookContext";
+import { gcpAccountContext } from "@/lib/cloud/gcp/guided/accountContext";
 import { auditStreamTokenContext, isSealedAuditStreamToken } from "@/lib/audit/auditStreamTokenContext";
 import { decryptField } from "@/lib/security/fieldEncryption";
 import { isSealedWebhookSecret, webhookSecretContext } from "@/lib/webhooks/webhookSecretContext";
@@ -25,6 +26,13 @@ import { HOSTING_DESTINATION_KEYS, hostingDestinationContext, isSealedHostingDes
  * (customerKey.test.ts lists those files); a reader still calling decryptScopedCredential cannot open a v4 value.
  */
 export const CUSTOMER_KEY_CONNECTION_PROVIDERS: readonly TenantCredentialProvider[] = [...SIGNAL_PROVIDERS, ...BATCH_PROVIDERS, "airflow", "forgejo", "linear", "teams", "slack", "jira", "servicenow", "outlook", "gitlab"];
+/**
+ * Cloud account connections whose stored credential is sealed with the customer key. Same rule as above: list a
+ * provider only once every read and write of its CloudAccountCredential goes through the helpers.
+ */
+export const CUSTOMER_KEY_CLOUD_PROVIDERS = ["gcp"] as const;
+const cloudAccountContext = (org: string, provider: string, id: string, version: number): string | null =>
+  provider === "gcp" ? gcpAccountContext(org, id, version) : null;
 import { decryptScopedCredential, encryptScopedCredential } from "./credentialVault";
 import {
   accountIdOfRole, amzDate, customerKeyPolicies, customerKeySubject, dataKeyId, DATA_KEY_CACHE_MS, decryptWithDataKey,
@@ -169,10 +177,10 @@ export async function decryptSecretValue(org: string, value: string, context: st
 
 // ---- Every stored value of the workspace, for moving between keys ----
 
-interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey" | "workspaceMcpServer" | "tenantIntegrationConnection" | "externalGateConnection" | "auditStream" | "webhookEndpoint" | "hostingApp" | "hostingDatabase" | "workspaceIncidentWebhook"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey" | "credentialCiphertext" | "encryptedCredential" | "tokenEncrypted" | "secret" | "hostingJson" | "passwordCiphertext" | "encryptedSecret"; value: string; context: string; column?: HostingDestinationColumn; key?: string }
+interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey" | "workspaceMcpServer" | "tenantIntegrationConnection" | "externalGateConnection" | "auditStream" | "webhookEndpoint" | "hostingApp" | "hostingDatabase" | "workspaceIncidentWebhook" | "cloudAccountCredential"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey" | "credentialCiphertext" | "encryptedCredential" | "tokenEncrypted" | "secret" | "hostingJson" | "passwordCiphertext" | "encryptedSecret" | "encryptedConfiguration"; value: string; context: string; column?: HostingDestinationColumn; key?: string }
 
 async function storedValues(org: string): Promise<Stored[]> {
-  const [current, versions, pending, providerKeys, connectors, integrations, gateConnections, auditStreams, webhookEndpoints, hostingApps, hostingDatabases, incidentWebhooks] = await Promise.all([
+  const [current, versions, pending, providerKeys, connectors, integrations, gateConnections, auditStreams, webhookEndpoints, hostingApps, hostingDatabases, incidentWebhooks, cloudAccounts, cloudCredentials] = await Promise.all([
     db.releaseSecret.findMany({ where: { organizationId: org }, select: { id: true, name: true, environmentId: true, ciphertext: true } }),
     db.secretVersion.findMany({ where: { organizationId: org, ciphertext: { not: null } }, select: { id: true, name: true, environmentId: true, ciphertext: true } }),
     db.secretChangeRequest.findMany({ where: { organizationId: org, pendingCiphertext: { not: null } }, select: { id: true, pendingCiphertext: true } }),
@@ -185,7 +193,10 @@ async function storedValues(org: string): Promise<Stored[]> {
     db.hostingApp.findMany({ where: { organizationId: org }, select: { id: true, alerts: true, logDrain: true } }),
     db.hostingDatabase.findMany({ where: { organizationId: org, status: { not: "removed" } }, select: { id: true, slug: true, passwordCiphertext: true } }),
     db.workspaceIncidentWebhook.findMany({ where: { organizationId: org, revokedAt: null }, select: { id: true, encryptedSecret: true } }),
+    db.cloudAccount.findMany({ where: { organizationId: org, provider: { in: [...CUSTOMER_KEY_CLOUD_PROVIDERS] } }, select: { id: true, provider: true } }),
+    db.cloudAccountCredential.findMany({ where: { organizationId: org, revokedAt: null, encryptedConfiguration: { not: "" } }, select: { id: true, version: true, encryptedConfiguration: true } }),
   ]);
+  const cloudProvider = new Map<string, string>(cloudAccounts.map((a: any) => [a.id, a.provider]));
   return [
     ...current.map((r: any) => ({ table: "releaseSecret" as const, id: r.id, where: { id: r.id }, field: "ciphertext" as const, value: r.ciphertext, context: secretContext(org, r.name, r.environmentId) })),
     ...versions.map((r: any) => ({ table: "secretVersion" as const, id: r.id, where: { id: r.id }, field: "ciphertext" as const, value: r.ciphertext, context: secretContext(org, r.name, r.environmentId) })),
@@ -199,6 +210,10 @@ async function storedValues(org: string): Promise<Stored[]> {
     ...hostingApps.flatMap((r: any) => hostingDestinations(org, r)),
     ...hostingDatabases.filter((r: any) => r.passwordCiphertext).map((r: any) => ({ table: "hostingDatabase" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "passwordCiphertext" as const, value: r.passwordCiphertext, context: hostingDatabasePasswordContext(org, r.slug) })),
     ...incidentWebhooks.filter((r: any) => r.encryptedSecret).map((r: any) => ({ table: "workspaceIncidentWebhook" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "encryptedSecret" as const, value: r.encryptedSecret, context: incidentWebhookContext(org, r.id) })),
+    ...cloudCredentials.flatMap((r: any) => {
+      const context = cloudProvider.has(r.id) ? cloudAccountContext(org, cloudProvider.get(r.id)!, r.id, r.version) : null;
+      return context ? [{ table: "cloudAccountCredential" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "encryptedConfiguration" as const, value: r.encryptedConfiguration, context }] : [];
+    }),
   ];
 }
 
@@ -313,6 +328,7 @@ export async function removeCustomerKey(input: { organizationId: string; role: s
         ? { ...json, url: null, secret: null, lastOk: false, lastError: "Its address was encrypted with a key that was abandoned. Save the log drain again.", lastAt: new Date().toISOString() }
         : { ...json, [s.key!]: null, ...(s.key === "webhookSecret" || s.key === "webhookUrl" ? { webhookUrl: null, webhookSecret: null } : {}) }).catch(() => undefined);
       else if (s.table === "hostingDatabase") await db.hostingDatabase.updateMany({ where: s.where, data: { reason: "password_lost: its password was encrypted with a key that was abandoned, so V19 can no longer hand it to the server or linked apps. Restore a backup into a new database, then remove this one." } }).catch(() => undefined);
+      else if (s.table === "cloudAccountCredential") await db.cloudAccountCredential.updateMany({ where: s.where, data: { revokedAt: new Date(), encryptedConfiguration: "" } }).catch(() => undefined);
       else if (s.table === "externalGateConnection" || s.table === "workspaceIncidentWebhook") await db[s.table].updateMany({ where: s.where, data: { revokedAt: new Date() } }).catch(() => undefined);
       else await db[s.table].updateMany({ where: s.where, data: { [s.field]: null } }).catch(() => undefined);
       lost++;
