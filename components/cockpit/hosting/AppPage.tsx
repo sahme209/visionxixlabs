@@ -36,6 +36,8 @@ interface Rollout {
   address?: ReleaseAddressView | null;
   buildStats?: BuildStats | null;
   failure?: FailureExplanation | null;
+  /** The commit's title and author from GitHub; null when GitHub couldn't be asked. */
+  commit?: { title: string; author: string | null } | null;
 }
 interface Domain { domain: string; kind: "default" | "custom"; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null; setup: DomainSetup | null }
 interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; canary?: Rollout | null; gradualRollout?: GradualRollout; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
@@ -244,9 +246,10 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
           return (
             <li key={env.targetId} className="hosting-card hosting-stage p-4">
               <div className="flex items-center gap-2"><p className="hosting-eyebrow">{env.environmentName}</p><span className="ml-auto">{working ? <RolloutPill status={latest!.status} /> : latest?.status === "failed" ? <RolloutPill status="failed" /> : env.canary?.canary ? <StatusPill label={`Rolling out · ${env.canary.canary.percent}%`} tone="busy" live /> : env.current ? <StatusPill label="Live" tone="ok" live /> : <StatusPill label="Not deployed" tone="idle" />}</span></div>
-              {env.current ? (
+              {env.current ? (<>
                 <p className="mt-3 text-sm text-zinc-100"><span className="hosting-mono">{shortSha(env.current.commitSha)}</span>{env.current.branch ? <span className="text-zinc-400"> · {env.current.branch}</span> : null}</p>
-              ) : <p className="cockpit-empty-line mt-3">Nothing running</p>}
+                {env.current.commit?.title && <p className="hosting-commit-title mt-1 text-xs text-zinc-300" title={env.current.commit.title}>{env.current.commit.title}</p>}
+              </>) : <p className="cockpit-empty-line mt-3">Nothing running</p>}
               <p className="mt-1 truncate text-xs text-zinc-400">{env.current ? `${timeAgo(env.current.finishedAt ?? env.current.createdAt)}${env.current.triggeredBy ? ` by ${env.current.triggeredBy}` : ""}` : `on ${env.server?.name ?? "a removed server"}`}</p>
               {env.canary?.canary && (
                 <button type="button" className="mt-2 block w-full text-left text-xs text-zinc-300 hover:text-white" onClick={() => { setSelectedRollout(env.canary!.id); selectTab("deployments"); }}>
@@ -372,7 +375,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
       <div className="min-w-0 space-y-3">
       {data.releases.length > 1 && (
         <div className="hosting-finder" role="search" aria-label="Find a deployment">
-          <input ref={searchRef} type="search" className="hosting-input mt-0" value={finder.find} maxLength={200} placeholder="Find by commit, branch, person or error   /" aria-label="Find a deployment by commit, branch, person or error"
+          <input ref={searchRef} type="search" className="hosting-input mt-0" value={finder.find} maxLength={200} placeholder="Find by commit, message, branch, person or error   /" aria-label="Find a deployment by commit, message, branch, person or error"
             onChange={(e) => setFinder({ ...finder, find: e.target.value })} onKeyDown={(e) => { if (e.key === "Escape" && finder.find) { e.stopPropagation(); setFinder({ ...finder, find: "" }); } }} />
           <div className="hosting-segment hosting-finder-outcomes" role="group" aria-label="Outcome">
             {FINDER_OUTCOMES.map(([id, label]) => (
@@ -419,6 +422,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
                   <span className="flex flex-wrap items-center gap-2 text-sm"><span className="hosting-mono text-zinc-100">{shortSha(r.commitSha)}</span><span className="text-zinc-400">{r.branch ?? ""}</span><span className="text-zinc-500">→ {envName(r.environmentId)}</span>
                     {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[12px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[12px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[12px]">promoted</span>}{r.address?.state === "live" && <span className="hosting-pill py-0 text-[12px]">own address</span>}
                     {r.canary && <span className="hosting-pill py-0 text-[12px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}</span>
+                  {r.commit?.title && <span className="hosting-commit-title mt-1 block text-sm text-zinc-200" title={r.commit.title}>{r.commit.title}</span>}
                   <span className="mt-1 block text-xs text-zinc-400">{canaryIds.has(r.id) ? "Rolling out gradually beside the live version" : r.canary?.state === "rolled_back" ? "Rolled back during its gradual rollout" : replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
                   {(r.status === "failed" || r.canary?.state === "rolled_back") && (r.failure?.title ?? r.reason) && <span className="mt-1 block text-xs text-red-200">{r.failure?.title ?? r.reason}</span>}
                 </button>

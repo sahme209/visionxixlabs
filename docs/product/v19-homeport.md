@@ -407,3 +407,15 @@ Production DNS still changes only with Samir's explicit yes.
 - Filters are part of the address (`env`, `outcome`, `branch`, `find`), so a filtered list can be shared. The finder
   covers the app's newest 150 deployments, the same ones the list shows. Kernel `lib/hosting/hostingDeployFinder.ts`.
   No migration.
+
+## Commit titles on deployments (December 8, upgrade round O)
+
+- Each deployment in the list and the running commit on each environment card show the commit's title (the first
+  line of its message, cut at 100 characters, full title on hover), read from GitHub with the workspace's GitHub App.
+  The finder also matches words in the title and the commit's author.
+- Read-only and best-effort: V19 lists up to 3 branches (100 commits each) and then asks for up to 8 single commits
+  per page load, and the page never waits more than 2.5 seconds for them. Titles are kept in server memory (a commit's
+  message never changes); a commit GitHub couldn't answer for is asked again after 10 minutes. The message body is never
+  stored. When GitHub can't be asked, deployments show without titles; nothing is guessed.
+- Switch off with `V19_HOSTING_COMMIT_INFO=off`. Kernel `lib/hosting/hostingCommitInfo.ts`, reader
+  `lib/hosting/hostingCommitInfoStore.ts`. No migration.
