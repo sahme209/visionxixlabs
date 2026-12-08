@@ -23,7 +23,7 @@ Self-assessment, not an audit. V19 does not claim SOC 2 or HIPAA compliance and 
 5. No one-click "delete my workspace and its data" with a receipt. **Round 4: owners schedule it themselves, 7-day grace, signed receipt by email.**
 6. No plain-words Data security page for buyers. **Round 5: /trust/data.**
 7. A person could not delete their own account or personal workspace without asking us. **Round 6: Delete my account.**
-8. Customer-managed keys (bring your own KMS key). **Round 7: V19 Secrets values with the workspace's own AWS KMS key; other stored credentials later.**
+8. Customer-managed keys (bring your own KMS key). **Round 7: V19 Secrets values with the workspace's own AWS KMS key. Round 8: the workspace's own AI provider keys too. Connector tokens later.**
 
 ## Round 1 (this change)
 
@@ -82,3 +82,7 @@ If the owner disables the key or removes V19's role, V19 can no longer read thos
 Limits: only V19 Secrets values (current values, kept versions and pending changes) use the customer key. Connector tokens, AI provider keys and other stored credentials still use V19's own keys, because they are read on synchronous paths; they are a later round. AWS KMS only for now.
 
 Rollback safety: setting up a key writes `v4` values that builds before this one can't read, so setup is off until `V19_CUSTOMER_KEYS=on` is set after a release that reads `v4` is live; reading `v4` is always on. Migration `20261208090000_customer_key` must be applied to production with the deploy. Tests: `lib/security/__tests__/customerKey.test.ts`.
+
+## Round 8 — AI provider keys under your own key too (December 8, 2026)
+
+The AI provider keys a workspace brings (Anthropic, OpenAI; `WorkspaceProviderKey`) are now read and written through the same `encryptSecretValue`/`decryptSecretValue` helpers, so with the workspace's own AWS KMS key set up they are sealed with it as well, moved onto it at setup and back to V19's keys on removal (or deleted if the owner abandons an unreachable key). A provider key that can't be opened is an error, never a quiet switch to V19's own AI keys. Connector tokens (Jira, ServiceNow, Slack, GitLab and others) still use V19's keys; they are read on many synchronous paths and are a later round. No migration; same `V19_CUSTOMER_KEYS` switch.
