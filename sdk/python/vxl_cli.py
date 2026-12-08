@@ -653,6 +653,159 @@ def cmd_host_canary(args: argparse.Namespace) -> None:
             print(f"    {label}  {v.get('requests', 0):>8} requests  {_pct(v.get('errorRate')):>6} server errors  p95 {'-' if p95 is None else str(p95) + ' ms'}")
 
 
+def _ago(iso: Optional[str], now: Optional[float] = None) -> str:
+    """'4m ago', '3h ago', '2d ago' from an ISO 8601 time; '-' when there is none."""
+    if not iso:
+        return "-"
+    try:
+        then = datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return "-"
+    secs = max(0, int((now if now is not None else time.time()) - then))
+    if secs < 60:
+        return f"{secs}s ago"
+    if secs < 3600:
+        return f"{secs // 60}m ago"
+    if secs < 86400:
+        return f"{secs // 3600}h ago"
+    return f"{secs // 86400}d ago"
+
+
+_STATE_COLOR = {"live": ANSI_GREEN, "rolling_out": ANSI_CYAN, "building": ANSI_DIM, "failed": ANSI_RED, "replaced": ANSI_DIM, "removed": ANSI_DIM}
+_STATE_WORD = {"live": "live", "rolling_out": "rolling out", "building": "building", "failed": "failed", "replaced": "replaced", "removed": "removed"}
+
+
+def cmd_host_apps(args: argparse.Namespace) -> None:
+    """List hosted apps, their environments, addresses and what is live (GET /api/v1/hosting/apps). Scope: hosting:read."""
+    client = make_client(args.api_key, args.base_url)
+    apps = (handle_api_call(client.list_hosting_apps).get("data") or {}).get("apps") or []
+    if args.json:
+        emit_json(apps)
+        return
+    if not apps:
+        print("No hosted apps yet. Create one in V19 → Hosting → New app.")
+        return
+    for a in apps:
+        print(color(str(a.get("slug")), ANSI_BOLD) + color(f"  {a.get('name')} · {a.get('repository')}", ANSI_DIM))
+        envs = a.get("environments") or []
+        if not envs:
+            print("  no environments yet")
+        width = max([len(str(e.get("name") or e.get("slug"))) for e in envs] + [4])
+        for e in envs:
+            live = e.get("live")
+            what = color(f"live {str(live.get('commitSha', ''))[:7]} since {_ago(live.get('since'))}", ANSI_GREEN) if live else color("nothing live", ANSI_DIM)
+            print(f"  {str(e.get('name') or e.get('slug')).ljust(width)}  {e.get('url') or '(no address yet)'}  {what}")
+
+
+def cmd_host_ls(args: argparse.Namespace) -> None:
+    """List an app's releases, newest first (GET /api/v1/hosting/apps/{app}/releases). Scope: hosting:read."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.list_hosting_releases(args.app, args.env, args.limit)).get("data") or {}
+    releases = data.get("releases") or []
+    if args.json:
+        emit_json(releases)
+        return
+    if not releases:
+        print("No releases yet." if not args.env else f"No releases in {args.env} yet.")
+        return
+    env_width = max([len(str((r.get("environment") or {}).get("name") or "-")) for r in releases] + [3])
+    for r in releases:
+        env = str((r.get("environment") or {}).get("name") or "-").ljust(env_width)
+        state = r.get("state") or "replaced"
+        word = _STATE_WORD.get(state, state)
+        if state == "rolling_out" and r.get("canaryPercent") is not None:
+            word = f"{word} {r.get('canaryPercent')}%"
+        health = r.get("health") or {}
+        pill = health.get("pill")
+        title = r.get("commitTitle") or (r.get("reason") if state == "failed" else "") or ""
+        extra = ("rollback · " if r.get("rollback") else "") + (f"{r.get('startedBy')} · " if r.get("startedBy") else "")
+        line = f"{r.get('id')}  {env}  {color(word.ljust(14), _STATE_COLOR.get(state, ANSI_DIM))}  {str(r.get('commitSha', ''))[:7]}  {_ago(r.get('createdAt')).rjust(7)}  {extra}{title[:70]}"
+        print(line + (color(f"  [{pill}]", ANSI_AMBER) if pill else ""))
+
+
+def cmd_host_inspect(args: argparse.Namespace) -> None:
+    """Show one release in full (GET /api/v1/hosting/apps/{app}/releases/{id}). Scope: hosting:read."""
+    client = make_client(args.api_key, args.base_url)
+    r = (handle_api_call(lambda: client.get_hosting_release(args.app, args.release)).get("data") or {}).get("release") or {}
+    if args.json:
+        emit_json(r)
+        return
+    state = r.get("state") or "replaced"
+    env = (r.get("environment") or {}).get("name") or "no environment"
+    print(color(f"Release {r.get('id')}", ANSI_BOLD) + "  " + color(_STATE_WORD.get(state, state), _STATE_COLOR.get(state, ANSI_DIM)) + color(f"  in {env}", ANSI_DIM))
+    print(f"  commit   {r.get('commitSha')}" + (f"  ({r.get('branch')})" if r.get("branch") else ""))
+    if r.get("commitTitle"):
+        print(f"  title    {r.get('commitTitle')}")
+    print(f"  started  {_ago(r.get('createdAt'))}" + (f" by {r.get('startedBy')}" if r.get("startedBy") else "") + ("  (a rollback)" if r.get("rollback") else ""))
+    if r.get("url"):
+        print(f"  address  {r.get('url')}")
+    failure = r.get("failure")
+    if failure:
+        print(color(f"\nWhy it failed: {failure.get('title')}", ANSI_RED))
+        print(f"  {failure.get('detail')}")
+        if failure.get("evidence"):
+            print(color(f"  > {failure.get('evidence')}", ANSI_DIM))
+    elif state == "failed" and r.get("reason"):
+        print(color(f"\nWhy it failed: {r.get('reason')}", ANSI_RED))
+    health = r.get("health")
+    if health:
+        print(color("\nHealth", ANSI_BOLD))
+        print(f"  {health.get('sentence')}")
+    changes = r.get("changes")
+    if changes:
+        print(color("\nWhat changed", ANSI_BOLD))
+        print(f"  {changes.get('sentence')}")
+        for label, key, count_key in (("new", "added", "addedCount"), ("left out", "removed", "removedCount")):
+            commits = changes.get(key) or []
+            for c in commits[:10]:
+                print(f"  {'+' if key == 'added' else '-'} {str(c.get('sha', ''))[:7]} {c.get('title') or '(no message)'}" + color(f"  {c.get('author')}" if c.get("author") else "", ANSI_DIM))
+            more = int(changes.get(count_key) or 0) - min(len(commits), 10)
+            if more > 0:
+                print(color(f"    and {more} more {label}", ANSI_DIM))
+        if changes.get("compareUrl"):
+            print(color(f"  {changes.get('compareUrl')}", ANSI_DIM))
+
+
+def _log_line(kind: str, line: Dict[str, Any]) -> str:
+    at = str(line.get("at", ""))[:19].replace("T", " ")
+    env = str(line.get("environment") or "")
+    if kind == "requests":
+        status = int(line.get("status") or 0)
+        code = ANSI_RED if status >= 500 else ANSI_AMBER if status >= 400 else ANSI_DIM
+        return f"{color(at, ANSI_DIM)}  {env}  {line.get('method')} {line.get('path')}  {color(str(status), code)}  {line.get('ms')} ms"
+    level = str(line.get("level") or "info")
+    tag = {"error": color("ERROR", ANSI_RED), "warn": color("WARN ", ANSI_AMBER), "dropped": color("GAP  ", ANSI_DIM)}.get(level, color("INFO ", ANSI_DIM))
+    copy = f" #{line.get('copy')}" if line.get("copy") not in (None, 0, 1) else ""
+    return f"{color(at, ANSI_DIM)}  {env}{copy}  {tag}  {line.get('text')}"
+
+
+def cmd_host_logs(args: argparse.Namespace) -> None:
+    """Print an app's runtime output or logged requests, and keep printing new lines with --follow
+    (GET /api/v1/hosting/apps/{app}/logs). Scope: hosting:read. Ctrl+C stops following and exits 0."""
+    kind = "requests" if args.requests else "runtime"
+    level = "error" if args.errors and kind == "runtime" else None
+    status = "5xx" if args.errors and kind == "requests" else None
+    client = make_client(args.api_key, args.base_url)
+    fetch = lambda after: handle_api_call(lambda: client.read_hosting_logs(args.app, kind, args.env, level, status, args.find, after, args.lines)).get("data") or {}  # noqa: E731
+    data = fetch(None)
+    for line in data.get("lines") or []:
+        print(json.dumps(line) if args.json else _log_line(kind, line), flush=True)
+    if not args.follow:
+        return
+    cursor = data.get("cursor")
+    if not args.json:
+        sys.stderr.write(color("Following new lines (Ctrl+C to stop). Lines reach V19 about once a minute.\n", ANSI_DIM))
+    try:
+        while True:
+            time.sleep(args.poll_seconds)
+            data = fetch(cursor)
+            for line in data.get("lines") or []:
+                print(json.dumps(line) if args.json else _log_line(kind, line), flush=True)
+            cursor = data.get("cursor") or cursor
+    except KeyboardInterrupt:
+        sys.exit(EXIT_OK)
+
+
 def cmd_runbook_run(args: argparse.Namespace) -> None:
     """Ask to run a runbook (POST /api/v1/runbooks/runs). Scope: runbook:request.
 
@@ -1581,6 +1734,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_canary.add_argument("action", nargs="?", choices=["advance", "promote", "rollback"], help="Leave out to show status.")
     p_host_canary.add_argument("--app", required=True, help="The hosted app's slug (or id).")
     p_host_canary.add_argument("--env", default=None, help="Environment slug (or id); required with an action.")
+    p_host_sub.add_parser("apps", help="List hosted apps, their environments, addresses and what is live (needs hosting:read).")
+    p_host_ls = p_host_sub.add_parser("ls", help="List an app's releases, newest first, with state, commit and health (needs hosting:read).")
+    p_host_ls.add_argument("app", help="The hosted app's slug (or id).")
+    p_host_ls.add_argument("--env", default=None, help="Only this environment (slug or id).")
+    p_host_ls.add_argument("--limit", type=int, default=20, help="How many releases (1-50, default 20).")
+    p_host_inspect = p_host_sub.add_parser("inspect", help="Show one release: state, address, health, what changed, why it failed (needs hosting:read).")
+    p_host_inspect.add_argument("app", help="The hosted app's slug (or id).")
+    p_host_inspect.add_argument("release", help="The release id (from vxl host ls).")
+    p_host_logs = p_host_sub.add_parser("logs", help="Print an app's runtime output or requests; --follow keeps printing new lines (needs hosting:read).")
+    p_host_logs.add_argument("app", help="The hosted app's slug (or id).")
+    p_host_logs.add_argument("--env", default=None, help="Only this environment (slug or id), or previews.")
+    p_host_logs.add_argument("--requests", action="store_true", help="Logged requests instead of what the app printed.")
+    p_host_logs.add_argument("--errors", action="store_true", help="Errors only (runtime errors, or 5xx answers with --requests).")
+    p_host_logs.add_argument("--find", default=None, help="Words that must all appear (in the line, or the request path).")
+    p_host_logs.add_argument("--lines", type=int, default=100, help="How many lines to start with (1-200, default 100).")
+    p_host_logs.add_argument("--follow", "-f", action="store_true", help="Keep printing new lines until Ctrl+C.")
+    p_host_logs.add_argument("--poll-seconds", type=float, default=5, help=argparse.SUPPRESS)
 
     p_audit = sub.add_parser("audit", help="Audit log commands (needs audit:read).")
     p_audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)
@@ -1677,6 +1847,14 @@ def dispatch(args: argparse.Namespace) -> None:
             return cmd_host_deploy(args)
         if args.host_cmd == "canary":
             return cmd_host_canary(args)
+        if args.host_cmd == "apps":
+            return cmd_host_apps(args)
+        if args.host_cmd == "ls":
+            return cmd_host_ls(args)
+        if args.host_cmd == "inspect":
+            return cmd_host_inspect(args)
+        if args.host_cmd == "logs":
+            return cmd_host_logs(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
     if args.cmd == "runbook":

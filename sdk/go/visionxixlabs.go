@@ -1805,6 +1805,185 @@ func (c *Client) ActOnHostingCanary(ctx context.Context, app, environment, actio
 	return &out.Data, nil
 }
 
+// HostingEnvironmentSummary is one environment of a hosted app: its address and the release live there (nil when none).
+type HostingEnvironmentSummary struct {
+	ID      string   `json:"id"`
+	Slug    string   `json:"slug"`
+	Name    string   `json:"name"`
+	URL     *string  `json:"url"`
+	Domains []string `json:"domains"`
+	Live    *struct {
+		ReleaseID string  `json:"releaseId"`
+		CommitSha string  `json:"commitSha"`
+		Since     *string `json:"since"`
+	} `json:"live"`
+}
+
+// HostingAppSummary is one hosted app with its environments (ListHostingApps).
+type HostingAppSummary struct {
+	ID           string                      `json:"id"`
+	Slug         string                      `json:"slug"`
+	Name         string                      `json:"name"`
+	Repository   string                      `json:"repository"`
+	Environments []HostingEnvironmentSummary `json:"environments"`
+}
+
+// ListHostingApps returns every hosted app with its environments, their address and the release live in each.
+// Scope: hosting:read.
+func (c *Client) ListHostingApps(ctx context.Context) ([]HostingAppSummary, error) {
+	var out struct {
+		Data struct {
+			Apps []HostingAppSummary `json:"apps"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Apps, nil
+}
+
+// HostingReleaseHealth is a release's health next to the release before it (Verdict, a short Pill to flag, a Sentence).
+type HostingReleaseHealth struct {
+	Verdict  string  `json:"verdict"`
+	Pill     *string `json:"pill"`
+	Sentence string  `json:"sentence"`
+}
+
+// HostingRelease is one release of an app. State is live, rolling_out, building, failed, replaced or removed.
+// StartedBy is a name, never an email address.
+type HostingRelease struct {
+	ID          string `json:"id"`
+	Environment *struct {
+		ID   string `json:"id"`
+		Slug string `json:"slug"`
+		Name string `json:"name"`
+	} `json:"environment"`
+	State         string                `json:"state"`
+	Status        string                `json:"status"`
+	CommitSha     string                `json:"commitSha"`
+	CommitTitle   *string               `json:"commitTitle"`
+	Branch        *string               `json:"branch"`
+	StartedBy     *string               `json:"startedBy"`
+	Rollback      bool                  `json:"rollback"`
+	CanaryPercent *int                  `json:"canaryPercent"`
+	CreatedAt     string                `json:"createdAt"`
+	FinishedAt    *string               `json:"finishedAt"`
+	Reason        *string               `json:"reason"`
+	Health        *HostingReleaseHealth `json:"health"`
+}
+
+// ListHostingReleases returns an app's releases, newest first, in one environment (slug or id) or all ("").
+// limit 1-50; 0 means 20. Scope: hosting:read.
+func (c *Client) ListHostingReleases(ctx context.Context, app, environment string, limit int) ([]HostingRelease, error) {
+	q := url.Values{}
+	if environment != "" {
+		q.Set("environment", environment)
+	}
+	if limit > 0 {
+		q.Set("limit", strconv.Itoa(limit))
+	}
+	path := "/api/v1/hosting/apps/" + url.PathEscape(app) + "/releases"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	var out struct {
+		Data struct {
+			Releases []HostingRelease `json:"releases"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Releases, nil
+}
+
+// HostingReleaseDetail is one release in full (GetHostingRelease). Changes and Failure are left as raw JSON maps:
+// Changes.verdict "not_known" means GitHub couldn't be asked, never that nothing changed.
+type HostingReleaseDetail struct {
+	HostingRelease
+	URL     *string        `json:"url"`
+	Changes map[string]any `json:"changes"`
+	Failure *struct {
+		Title    string  `json:"title"`
+		Detail   string  `json:"detail"`
+		Evidence *string `json:"evidence"`
+	} `json:"failure"`
+}
+
+// GetHostingRelease returns one release: state, address, health, what changed since the release before (from
+// GitHub) and why it failed. Scope: hosting:read.
+func (c *Client) GetHostingRelease(ctx context.Context, app, releaseID string) (*HostingReleaseDetail, error) {
+	var out struct {
+		Data struct {
+			Release HostingReleaseDetail `json:"release"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/releases/"+url.PathEscape(releaseID), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data.Release, nil
+}
+
+// HostingLogQuery selects log lines: Kind "runtime" (default) or "requests"; Level error|warn (runtime);
+// Status 5xx|4xx|slow (requests); After is the previous page's Cursor, to follow new lines.
+type HostingLogQuery struct {
+	Kind        string
+	Environment string
+	Level       string
+	Status      string
+	Find        string
+	After       string
+	Lines       int
+}
+
+// HostingLogLine is one runtime line (Level, Text, Copy) or one request (Method, Path, Status, Ms, Bytes, Kind).
+type HostingLogLine struct {
+	ID          string `json:"id"`
+	At          string `json:"at"`
+	Environment string `json:"environment"`
+	Level       string `json:"level,omitempty"`
+	Text        string `json:"text,omitempty"`
+	Copy        int    `json:"copy,omitempty"`
+	Method      string `json:"method,omitempty"`
+	Path        string `json:"path,omitempty"`
+	Status      int    `json:"status,omitempty"`
+	Ms          int    `json:"ms,omitempty"`
+	Bytes       int    `json:"bytes,omitempty"`
+	Kind        string `json:"kind,omitempty"`
+}
+
+// HostingLogPage is lines oldest first; pass Cursor as the next query's After. More means there were more lines.
+type HostingLogPage struct {
+	Kind   string           `json:"kind"`
+	Lines  []HostingLogLine `json:"lines"`
+	Cursor *string          `json:"cursor"`
+	More   bool             `json:"more"`
+}
+
+// ReadHostingLogs returns an app's runtime output or logged requests, oldest first. Scope: hosting:read.
+func (c *Client) ReadHostingLogs(ctx context.Context, app string, query HostingLogQuery) (*HostingLogPage, error) {
+	kind := query.Kind
+	if kind == "" {
+		kind = "runtime"
+	}
+	q := url.Values{"kind": {kind}}
+	for key, v := range map[string]string{"environment": query.Environment, "level": query.Level, "status": query.Status, "find": query.Find, "after": query.After} {
+		if v != "" {
+			q.Set(key, v)
+		}
+	}
+	if query.Lines > 0 {
+		q.Set("lines", strconv.Itoa(query.Lines))
+	}
+	var out struct {
+		Data HostingLogPage `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/logs?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
 	return c.doWithHeaders(ctx, method, path, body, out, nil)
 }

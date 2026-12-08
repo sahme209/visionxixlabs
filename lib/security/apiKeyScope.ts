@@ -100,6 +100,8 @@ export type ApiKeyScope =
   // V19 Flags: request flag changes (each passes the environment's gates) and report release health signals
   | "flags:flip"
   | "flags:*"
+  // V19 Hosting from the terminal: apps, releases, release health, what changed and logs (read-only; never variable values)
+  | "hosting:read"
   // Usage export for FinOps tools: AI usage records and monthly totals (read-only; no prompts or identities)
   | "usage:read"
   // Catch-all (Enterprise only — admin route must verify before granting)
@@ -127,6 +129,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "runbook:request", "runbook:*",
   "secrets:read",
   "usage:read",
+  "hosting:read",
   "flags:read", "flags:flip", "flags:*",
   "*",
 ]);
