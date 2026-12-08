@@ -85,11 +85,11 @@ export async function appOperations(organizationId: string, appId: string, range
     jobRuns: runs.map((r) => ({ id: r.id, name: r.name, trigger: r.trigger, status: r.status, exitCode: r.exitCode, logTail: r.logTail, startedAt: r.startedAt, finishedAt: r.finishedAt, createdAt: r.createdAt })),
     variables: variablesOf(app.variables),
     alerts: {
-      settings: alertSettingsView(app.alerts),
+      settings: await alertSettingsView(organizationId, app.id, app.alerts),
       recent: alerts.map((a) => ({ ...a, environmentName: envById.get(targets.find((t) => t.id === a.targetId || t.slot === a.slot)?.environmentId ?? "")?.name ?? null })),
     },
     routing: routingView(app),
-    logDrain: logDrainView(app.logDrain),
+    logDrain: await logDrainView(organizationId, app.id, app.logDrain),
   };
 }
 
