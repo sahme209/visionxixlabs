@@ -1,0 +1,24 @@
+/* The one card at the bottom of the side menu (cockpit ☰ and desktop ☰). Calm: a quiet surface,
+   one white button, the free way under it, no colour except the small blue "New" mark. */
+.so {
+  --so-ink: #ededee; --so-ink2: #a4a4a8; --so-line: rgb(255 255 255 / .1);
+  --so-surface: #161616; --so-hover: rgb(255 255 255 / .06); --so-new-bg: rgb(90 159 245 / .16); --so-new-ink: #8ab8f8;
+  --so-btn: #ededee; --so-btn-ink: #111;
+  margin: 12px; padding: 14px; border: 1px solid var(--so-line); border-radius: 12px; background: var(--so-surface); color: var(--so-ink);
+}
+html[data-theme="light"] .so {
+  --so-ink: #1f1d19; --so-ink2: #5d5a52; --so-line: rgb(31 29 25 / .16);
+  --so-surface: #fffefa; --so-hover: rgb(31 29 25 / .06); --so-new-bg: rgb(47 111 214 / .12); --so-new-ink: #2f6fd6;
+  --so-btn: #1f1d19; --so-btn-ink: #fffefa;
+}
+.so-head { display: flex; align-items: center; gap: 8px; }
+.so-title { font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
+.so-new { padding: 1px 8px; border-radius: 999px; background: var(--so-new-bg); color: var(--so-new-ink); font-size: 11px; font-weight: 500; }
+.so-close { margin-left: auto; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--so-line); color: var(--so-ink2); background: transparent; cursor: pointer; }
+.so-close:hover { background: var(--so-hover); color: var(--so-ink); }
+.so-body { margin-top: 6px; font-size: 12.5px; line-height: 1.5; color: var(--so-ink2); }
+.so-action { display: block; width: 100%; margin-top: 12px; padding: 7px 10px; border: 0; border-radius: 8px; background: var(--so-btn); color: var(--so-btn-ink); font-size: 13px; font-weight: 500; text-align: center; cursor: pointer; text-decoration: none; }
+.so-action:hover { opacity: .9; }
+.so-free { display: block; width: 100%; margin-top: 8px; border: 0; background: transparent; color: var(--so-ink2); font-size: 12px; text-align: center; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--so-line); }
+.so-free:hover { color: var(--so-ink); text-decoration-color: currentColor; }
+.so :focus-visible { outline: 2px solid var(--so-new-ink); outline-offset: 2px; }

@@ -53,6 +53,7 @@ import type { WorkflowDispatchInput } from "../../../lib/connectors/github/workf
 import { AGENT_TOOL_ACTIVITY_FEATURE, type AgentToolActivity, type AgentMessageIssue } from "../../../lib/desktop/agentMessageStreamProtocol";
 import type { AgentProfileId } from "../../../lib/axiom/agentRuntime/agentProfiles";
 import type {DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
+import type { SideOffer } from "../../../lib/billing/sideOfferCard";
 import { assertDesktopNotAborted } from "./abortSignal";
 import type { ModelPolicy } from "./aiProviderStatus";
 import { isAwsEnrollmentChallenge, isDesktopAwsAccount, isDesktopAwsInventory, type AwsEnrollmentInput, type AwsEnrollmentChallenge, type DesktopAwsAccount, type DesktopAwsInventory } from "./awsEnrollmentContract";
@@ -1089,6 +1090,11 @@ export class DesktopClient {
 
   usageSummary(): Promise<ApiResult<DesktopUsageSummary>> {
     return this.get("/api/desktop/usage-summary");
+  }
+
+  /** The side menu's one card, most urgent first (lib/billing/sideOffer.ts); the menu shows the first not dismissed. */
+  sideOffers(): Promise<ApiResult<{ offers: SideOffer[] }>> {
+    return this.get("/api/desktop/side-offer");
   }
 
   /** HMAC-verified webhook delivery history for the paired workspace. */
