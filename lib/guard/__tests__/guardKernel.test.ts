@@ -109,3 +109,11 @@ describe("guardDecision", () => {
     if (!d.ok) expect(d.error).toBe("guard_unavailable");
   });
 });
+
+describe("withDefaultSlo", () => {
+  it("adds a 99.9% target only when the environment has none", async () => {
+    const { withDefaultSlo, GUARD_DEFAULT_SLO_TAG } = await import("../guardKernel");
+    expect(withDefaultSlo(["guard:strict"])).toEqual({ tags: ["guard:strict", GUARD_DEFAULT_SLO_TAG], added: true });
+    expect(withDefaultSlo(["slo:99.5", "guard:strict"])).toEqual({ tags: ["slo:99.5", "guard:strict"], added: false });
+  });
+});

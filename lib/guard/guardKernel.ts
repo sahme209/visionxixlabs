@@ -56,6 +56,15 @@ export function withGuardTags(tags: readonly string[], setting: { on: false } | 
   return [...rest, GUARD_TAG, ...(setting.soakMinutes === DEFAULT_SOAK_MINUTES ? [] : [`${SOAK_TAG_PREFIX}${setting.soakMinutes}`])];
 }
 
+/** Error budget target the guard sets when it is switched on for an environment with none (round 2). */
+export const GUARD_DEFAULT_SLO_TAG = "slo:99.9";
+
+/** Add the default `slo:` tag unless the environment already has a target; an existing target is never changed. */
+export function withDefaultSlo(tags: readonly string[]): { tags: string[]; added: boolean } {
+  if (tags.some((t) => t.startsWith("slo:"))) return { tags: [...tags], added: false };
+  return { tags: [...tags, GUARD_DEFAULT_SLO_TAG], added: true };
+}
+
 export function soakValid(n: unknown): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= MIN_SOAK_MINUTES && n <= MAX_SOAK_MINUTES;
 }
