@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
 import { BATCH_DESCRIPTORS, type BatchClient, type BatchMetadata, type BatchProvider, type ParsedBatchInput } from "./batchProviders";
 import type { SchedulerAdapter, WriteGuard } from "./schedulerTypes";
@@ -25,7 +25,7 @@ async function load(organizationId: string, provider: BatchProvider): Promise<Lo
   const { baseUrl } = await descriptor.parse({ baseUrl: metadata.baseUrl, token: "revalidate", namespace: metadata.namespace });
   const current = await prisma.tenantIntegrationConnection.findUnique({ where });
   if (!current || current.id !== row.id || current.status !== "active" || current.revokedAt || current.updatedAt.getTime() !== row.updatedAt.getTime() || current.encryptedCredential !== row.encryptedCredential) throw new Error(`${provider}_connection_changed`);
-  const raw = decryptScopedCredential(row.encryptedCredential, connectionCredentialContext({ organizationId, provider, connectionId: row.id }));
+  const raw = await decryptSecretValue(organizationId, row.encryptedCredential, connectionCredentialContext({ organizationId, provider, connectionId: row.id }));
   const { token, ca } = JSON.parse(raw) as { token?: unknown; ca?: unknown };
   if (typeof token !== "string" || !token) throw new Error(`${provider}_connection_invalid`);
   return {
