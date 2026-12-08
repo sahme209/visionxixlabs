@@ -47,6 +47,10 @@ export default defineConfig({
       "lib/**/__tests__/**/*.test.ts",
       "app/**/__tests__/**/*.test.ts",
       "components/**/__tests__/**/*.test.ts",
+      // Component tests written in TSX (e.g. lib/desktop/__tests__/planStatement.test.tsx) were never picked up before.
+      "lib/**/__tests__/**/*.test.tsx",
+      "app/**/__tests__/**/*.test.tsx",
+      "components/**/__tests__/**/*.test.tsx",
     ],
     // The generated docs index files are not committed; write them from the docs source before any test imports them.
     globalSetup: ["./scripts/ensure-docs-index.mjs"],
