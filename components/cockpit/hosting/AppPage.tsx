@@ -304,7 +304,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "observability" && <><ObservabilityTab ops={ops} range={range} setRange={setRange} /><WatchForApp appId={appId} /></>}
         {tab === "analytics" && <AnalyticsTab appId={data.app.id} />}
         {tab === "speed" && <SpeedTab appId={data.app.id} />}
-        {tab === "usage" && <UsageTab appId={data.app.id} />}
+        {tab === "usage" && <UsageTab appId={data.app.id} onSetLimits={() => { selectTab("settings"); setTimeout(() => { const el = document.getElementById("usage-limits"); el?.scrollIntoView({ block: "center" }); el?.querySelector("input")?.focus(); }, 80); }} />}
         {tab === "activity" && <ActivityTab appId={data.app.id} onOpen={(t, rolloutId) => { selectTab(t); if (rolloutId) setSelectedRollout(rolloutId); }} />}
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}

@@ -612,3 +612,25 @@ Logs.
 - Store `checkReleaseRegressions` in `lib/hosting/hostingReleaseHealthStore.ts` (called from `applyAgentReport`),
   `alertOnWorseRelease` in `lib/hosting/hostingAlertsStore.ts`, kernel `releaseCheckDue` / `worseReleaseSummary` in
   `lib/hosting/hostingReleaseHealth.ts`. No migration, no agent update.
+
+## Monthly usage limits (December 8, upgrade round Y)
+
+- **Like Vercel's spend notifications, without a price:** Settings → Alerts → **Monthly limits** takes how many
+  requests and how many GB of data sent the whole app may serve in a calendar month (UTC), all environments and
+  previews together. Empty means no limit (the default). A limit is a heads-up only: nothing is ever stopped or
+  slowed, and V19 never shows a price because the app runs on the workspace's own servers.
+- **Alert:** every 15 minutes, from agent reports, V19 adds up the month so far (per-minute samples for the last
+  7 days, daily totals before that, the same numbers as the Usage tab) and sends one notice (`kind: "usage_limit"`)
+  at 50%, 75% and 100% of each limit, once per step per month. A jump past several steps says only the highest
+  one, and a step below one already told is never said. Requests and data that reach a step together go in one
+  message, which names the numbers and, from the third day of the month, where the month is heading at this pace.
+  It links to the Usage tab and is kept on the app's most production-like environment; the environments setting
+  does not silence it, since usage is the whole app's.
+- **Usage → This month:** a card above the daily chart shows requests and data sent this month against each limit,
+  with marks at 50% and 75%, a striped part for the rest of the month at this pace, and one line such as "78% of
+  the limit. At this pace about 289k by the end of December, over the limit." Without a limit it still shows the
+  month and its pace, with **Set a monthly limit**, which opens Settings at the two fields.
+- Kernel `lib/hosting/hostingUsageLimits.ts` (`usageLimitSummary`, `stepsToldIn`, `monthMeters`, `paceToMonthEnd`),
+  store `lib/hosting/hostingUsageLimitsStore.ts` (`checkUsageLimits`, called from `applyAgentReport`),
+  `appMonthTotals` in `lib/hosting/hostingUsageStore.ts`, `alertOnUsageLimit` in `lib/hosting/hostingAlertsStore.ts`.
+  Rules `monthlyRequests` / `monthlyGb` live in the app's alert settings. No migration, no agent update.

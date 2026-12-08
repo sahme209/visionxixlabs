@@ -8,6 +8,8 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { TRAFFIC_RETENTION_MS } from "@/lib/hosting/hostingOps";
 import { dayStart, mergeSources, summarizeUsage, USAGE_RANGES, type SlotDay, type UsageGroup, type UsageRange, type UsageRollout } from "@/lib/hosting/hostingUsage";
+import { storedSettingsOf } from "@/lib/hosting/hostingAlerts";
+import { meterSentence, monthMeters, monthStart, type MonthTotals, type UsageLimits } from "@/lib/hosting/hostingUsageLimits";
 
 const DAY = 86_400_000;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -32,10 +34,31 @@ async function slotDays(organizationId: string, slots: string[], from: number, t
   return mergeSources(fromSamples, fromDaily, now, TRAFFIC_RETENTION_MS);
 }
 
+/** Every slot that serves the app: its environments and every preview, upload and release address. */
+async function appSlots(organizationId: string, appId: string): Promise<string[]> {
+  const [targets, previews] = await Promise.all([
+    prisma.hostingTarget.findMany({ where: { appId, organizationId }, select: { slot: true } }),
+    prisma.hostingRollout.findMany({ where: { appId, organizationId, kind: { in: PREVIEW_KINDS } }, select: { slot: true }, distinct: ["slot"] }),
+  ]);
+  return [...new Set([...targets, ...previews].map((t) => t.slot))];
+}
+
+/** Requests and data the whole app served this calendar month (UTC) so far, all environments and previews together. */
+export async function appMonthTotals(organizationId: string, appId: string, now = new Date(), slots?: string[]): Promise<MonthTotals> {
+  const nowMs = now.getTime();
+  const rows = await slotDays(organizationId, slots ?? (await appSlots(organizationId, appId)), monthStart(nowMs), dayStart(nowMs) + DAY, nowMs);
+  return rows.reduce((t, r) => ({ requests: t.requests + r.requests, bytesOut: t.bytesOut + r.bytesOut }), { requests: 0, bytesOut: 0 });
+}
+
+export function limitsOf(rawAlerts: unknown): UsageLimits {
+  const r = storedSettingsOf(rawAlerts).rules;
+  return { monthlyRequests: r.monthlyRequests, monthlyGb: r.monthlyGb };
+}
+
 /** One app's usage over 7, 30 or 90 days, by day and by environment (previews together). Null when the app isn't the workspace's. */
 export async function appUsage(organizationId: string, appId: string, range: UsageRange, now = new Date()) {
   if (!ID_RE.test(appId)) return null;
-  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId }, select: { id: true } });
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId }, select: { id: true, alerts: true } });
   if (!app) return null;
   const nowMs = now.getTime();
   const n = USAGE_RANGES[range];
@@ -71,5 +94,9 @@ export async function appUsage(organizationId: string, appId: string, range: Usa
     const s = r.buildStats && typeof r.buildStats === "object" && !Array.isArray(r.buildStats) ? (r.buildStats as { seconds?: unknown }).seconds : null;
     return { slot: r.slot, kind: r.kind, status: r.status, createdAt: r.createdAt, buildSeconds: typeof s === "number" && Number.isFinite(s) && s >= 0 ? s : null };
   });
-  return summarizeUsage({ range, now: nowMs, rows, previousRows, rollouts: usageRollouts, groups, firstCountedDay });
+  const summary = summarizeUsage({ range, now: nowMs, rows, previousRows, rollouts: usageRollouts, groups, firstCountedDay });
+  // This month (UTC) against the limits, read apart from the range so a 7-day view still shows the whole month.
+  const month = await appMonthTotals(organizationId, appId, now, slots).catch(() => null);
+  const meters = month ? monthMeters(month, limitsOf(app.alerts), nowMs).map((m) => ({ ...m, sentence: meterSentence(m, nowMs) })) : null;
+  return { ...summary, month: meters ? { from: new Date(monthStart(nowMs)).toISOString().slice(0, 10), meters } : null };
 }

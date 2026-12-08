@@ -417,14 +417,16 @@ interface Usage {
   groups: Array<UTotals & { key: string; name: string; deploys: number; buildSeconds: number }>;
   countedSince: string | null;
   sentence: string;
+  month: { from: string; meters: MonthMeterView[] } | null;
 }
+type MonthMeterView = { metric: "requests" | "data"; used: number; limit: number | null; share: number | null; pace: number | null; paceShare: number | null; tone: "ok" | "warn" | "bad" | "idle"; sentence: string };
 const U_RANGE_TEXT: Record<URange, string> = { "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days" };
 const pct = (v: number | null) => (v === null ? "—" : v === 0 ? "0%" : v < 0.001 ? "<0.1%" : `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`);
 const minutes = (s: number) => (s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60).toLocaleString()} min`);
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** Like Vercel's Usage page: what the app served and how much it was deployed, by day and by environment. Never a price. */
-export function UsageTab({ appId }: { appId: string }) {
+export function UsageTab({ appId, onSetLimits }: { appId: string; onSetLimits?: () => void }) {
   const [range, setRange] = useState<URange>("30d");
   const [data, setData] = useState<Usage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -465,6 +467,7 @@ export function UsageTab({ appId }: { appId: string }) {
         <Kpi label="Deploys" value={fmtCount(t.deploys)} tone={t.failedDeploys ? "warn" : undefined} sub={t.failedDeploys ? `${t.failedDeploys} failed` : t.deploys ? "None failed" : "None in this period"} />
         <Kpi label="Build time" value={t.builds ? minutes(t.buildSeconds) : "—"} sub={t.builds ? `${t.builds} ${t.builds === 1 ? "build" : "builds"} on your servers · ${minutes(t.buildSeconds / t.builds)} each` : "Only Dockerfile builds are timed"} />
       </div>
+      {data.month && <ThisMonth month={data.month} onSetLimits={onSetLimits} />}
       <Panel title="Requests by day" note="Each bar is one UTC day; the red part is server errors (5xx). Hover a day for its numbers."><UsageChart days={data.days} /></Panel>
       <Panel title="By environment" note="Previews are every pull request preview, folder upload and release address together.">
         {data.groups.length ? (
@@ -486,6 +489,38 @@ export function UsageTab({ appId }: { appId: string }) {
         ) : <p className="cockpit-empty-line">No environment hosts this app yet.</p>}
       </Panel>
     </div>
+  );
+}
+
+/** This calendar month (UTC) against the limits, with where it is heading at the current pace. */
+function ThisMonth({ month, onSetLimits }: { month: NonNullable<Usage["month"]>; onSetLimits?: () => void }) {
+  const anyLimit = month.meters.some((m) => m.limit !== null);
+  const label = new Date(`${month.from}T00:00:00Z`).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+  return (
+    <Panel title={`This month · ${label}`}
+      note={anyLimit ? "All environments and previews together, against the limits you set. You hear about it at 50%, 75% and 100%; nothing is ever stopped or slowed." : "All environments and previews together. Set a monthly limit to hear about it at 50%, 75% and 100%; nothing is ever stopped or slowed."}
+      actions={onSetLimits && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" onClick={onSetLimits}>{anyLimit ? "Change limits" : "Set a monthly limit"}</button>}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {month.meters.map((m) => {
+          const fill = m.share === null ? 0 : Math.min(m.share, 1);
+          const paceAt = m.paceShare === null ? null : Math.min(m.paceShare, 1);
+          return (
+            <div key={m.metric} className="hosting-month" data-tone={m.tone}>
+              <p className="hosting-eyebrow">{m.metric === "requests" ? "Requests" : "Data sent"}</p>
+              <p className="mt-1 text-lg font-medium text-zinc-50">{m.metric === "requests" ? fmtCount(m.used) : bytesLabel(m.used)}{m.limit !== null && <span className="text-sm font-normal text-zinc-400"> of {m.metric === "requests" ? fmtCount(m.limit) : bytesLabel(m.limit)}</span>}</p>
+              {m.limit !== null && (
+                <div className="hosting-month-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((m.share ?? 0) * 100)} aria-label={`${m.metric === "requests" ? "Requests" : "Data sent"} this month, share of the limit`}>
+                  <span className="used" style={{ width: `${fill * 100}%` }} />
+                  {paceAt !== null && paceAt > fill && <span className="pace" style={{ left: `${fill * 100}%`, width: `${(paceAt - fill) * 100}%` }} />}
+                  {[50, 75].map((s) => <i key={s} style={{ left: `${s}%` }} />)}
+                </div>
+              )}
+              <p className="mt-2 text-xs text-zinc-400">{m.sentence}</p>
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
   );
 }
 

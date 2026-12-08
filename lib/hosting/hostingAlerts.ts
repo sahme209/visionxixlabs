@@ -12,10 +12,11 @@
  *   canary_rolled_back  V19 rolled a gradual rollout back on its own because the new version was worse (a notice)
  *   new_error       an error the app printed that it never printed before, or one marked resolved came back (a notice)
  *   release_worse   30 minutes after going live, a release prints clearly more errors or 5xx than the one before (a notice)
+ *   usage_limit     the app's requests or data sent this month reached 50%, 75% or 100% of the limit set (a notice, once per step per month)
  */
 
-export type AlertKind = "down" | "error_rate" | "slow" | "crashed" | "out_of_memory" | "deploy_failed" | "canary_rolled_back" | "new_error" | "release_worse";
-export const ALERT_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow", "crashed", "out_of_memory", "deploy_failed", "canary_rolled_back", "new_error", "release_worse"];
+export type AlertKind = "down" | "error_rate" | "slow" | "crashed" | "out_of_memory" | "deploy_failed" | "canary_rolled_back" | "new_error" | "release_worse" | "usage_limit";
+export const ALERT_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow", "crashed", "out_of_memory", "deploy_failed", "canary_rolled_back", "new_error", "release_worse", "usage_limit"];
 export const CONDITION_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow"];
 export type AlertState = "firing" | "resolved" | "notice";
 export type AlertEnvironments = "all" | "not_dev" | "production";
@@ -32,6 +33,10 @@ export interface AlertRules {
   errorRatePct: number | null;
   /** Milliseconds; null turns the rule off. */
   p95Ms: number | null;
+  /** Requests a calendar month (UTC), all environments and previews together; null means no limit. A heads-up only. */
+  monthlyRequests: number | null;
+  /** GB (1024³ bytes) sent a calendar month (UTC); null means no limit. A heads-up only. */
+  monthlyGb: number | null;
 }
 
 /** As stored on HostingApp.alerts. Destination URLs and the signing secret are encrypted by the store. */
@@ -44,7 +49,7 @@ export interface StoredAlertSettings {
   rules: AlertRules;
 }
 
-export const DEFAULT_RULES: AlertRules = { down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, errorRatePct: 5, p95Ms: null };
+export const DEFAULT_RULES: AlertRules = { down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null };
 export const DEFAULT_SETTINGS: StoredAlertSettings = { email: true, slackUrl: null, webhookUrl: null, webhookSecret: null, environments: "all", rules: DEFAULT_RULES };
 
 /** Requests needed in the 5-minute window before error-rate and latency rules judge anything. */
@@ -79,6 +84,8 @@ export function storedSettingsOf(raw: unknown): StoredAlertSettings {
       releaseWorse: bool(rules.releaseWorse, DEFAULT_RULES.releaseWorse),
       errorRatePct: num(rules.errorRatePct, DEFAULT_RULES.errorRatePct),
       p95Ms: num(rules.p95Ms, DEFAULT_RULES.p95Ms),
+      monthlyRequests: num(rules.monthlyRequests, DEFAULT_RULES.monthlyRequests),
+      monthlyGb: num(rules.monthlyGb, DEFAULT_RULES.monthlyGb),
     },
   };
 }
@@ -169,6 +176,18 @@ export function applyAlertInput(current: StoredAlertSettings, raw: Record<string
       else if (typeof v === "number" && Number.isInteger(v) && v >= 50 && v <= 60_000) next.rules.p95Ms = v;
       else return { ok: false, error: "invalid_threshold" };
     }
+    if (rules.monthlyRequests !== undefined) {
+      const v = rules.monthlyRequests;
+      if (v === null || v === "") next.rules.monthlyRequests = null;
+      else if (typeof v === "number" && Number.isInteger(v) && v >= 1000 && v <= 1e12) next.rules.monthlyRequests = v;
+      else return { ok: false, error: "invalid_threshold" };
+    }
+    if (rules.monthlyGb !== undefined) {
+      const v = rules.monthlyGb;
+      if (v === null || v === "") next.rules.monthlyGb = null;
+      else if (typeof v === "number" && Number.isFinite(v) && v >= 0.1 && v <= 1e6) next.rules.monthlyGb = Math.round(v * 10) / 10;
+      else return { ok: false, error: "invalid_threshold" };
+    }
   }
   return { ok: true, settings: next, newWebhookSecret };
 }
@@ -190,6 +209,7 @@ export function ruleEnabled(rules: AlertRules, kind: AlertKind): boolean {
     case "slow": return rules.p95Ms !== null;
     case "new_error": return rules.newErrors;
     case "release_worse": return rules.releaseWorse;
+    case "usage_limit": return rules.monthlyRequests !== null || rules.monthlyGb !== null;
   }
 }
 
@@ -237,7 +257,7 @@ function fmt(n: number): string { return n >= 10 ? n.toFixed(0) : n.toFixed(1).r
 // ---------- messages ----------
 
 export const KIND_TITLE: Record<AlertKind, string> = {
-  down: "is down", error_rate: "has a high error rate", slow: "is responding slowly", crashed: "crashed", out_of_memory: "ran out of memory", deploy_failed: "deploy failed", canary_rolled_back: "rollout was rolled back", new_error: "has a new error", release_worse: "release looks worse than the one before",
+  down: "is down", error_rate: "has a high error rate", slow: "is responding slowly", crashed: "crashed", out_of_memory: "ran out of memory", deploy_failed: "deploy failed", canary_rolled_back: "rollout was rolled back", new_error: "has a new error", release_worse: "release looks worse than the one before", usage_limit: "is nearing or past its monthly limit",
 };
 
 export interface RenderedAlert { subject: string; text: string; html: string; slack: { text: string }; webhook: Record<string, unknown> }
