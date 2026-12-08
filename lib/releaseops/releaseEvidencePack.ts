@@ -2,7 +2,8 @@
  * Release evidence pack (parity item: exportable release evidence; version 2 adds artifact digests,
  * SBOM/provenance/signing checks, one merged timeline and the audit seal that covers the events; version 3
  * adds the looks people and the Agent took at the release running in the desktop preview window, with the
- * SHA-256 of every picture kept, so the pictures in the zip are covered by the signed digest). For ONE repository commit, gathers
+ * SHA-256 of every picture kept, so the pictures in the zip are covered by the signed digest; later additions in the same
+ * version: V19 Reach records and what the production guard decided for the commit on guarded production environments). For ONE repository commit, gathers
  * what V19 recorded: every deployment of that commit (environment, who, when, policy, configuration
  * fingerprint, outcome), every deployment check result CI reported for it, every deploy approval
  * request for it (requester, approvers, which deployment used it) and audit events on those deployments. The builder is pure and deterministic (sorted keys and arrays) so the SHA-256 digest of
@@ -24,6 +25,8 @@ export interface PackDeployment {
   changeTicket?: string | null;
   /** Exact image digest deployed (sha256:…), when the deploy pinned one. */
   artifactDigest?: string | null;
+  /** The deployment this one rolled back, when it was a rollback (rollbacks never pass through the production guard). */
+  rollbackOf?: string | null;
 }
 /** A change ticket state recorded by the customer's Jira or ServiceNow, for tickets these deploys named. */
 export interface PackChangeTicketRecord { provider: string; ticketKey: string; state: string; environment: string | null; commitSha: string | null; approvedBy: string | null; ticketUrl: string | null; windowStart: string | null; windowEnd: string | null; recordedAt: string; sourceUpdatedAt?: string | null; recordedByApiKey?: string | null }
@@ -73,6 +76,23 @@ export interface PackReachRecord {
   apps: string[]; customers: string[]; secrets: string[]; flags: string[]; codeAreas: string[];
   lastTimes: number; lastTimesWentWrong: number;
 }
+/**
+ * What the production guard decided when this commit was deployed to a guarded production environment: let through
+ * with all four rules held ("passed"), let through as a stated fix while production was unhealthy ("fix_forward"), or
+ * held ("held", with the refusal). `rules` are the four rules as the guard saw them at that moment; empty when V19
+ * could not build the report at all. A guard that let a deploy through does not mean the deploy went out: other gates
+ * still apply, and the deployments list says what happened.
+ */
+export interface PackGuardRecord {
+  at: string; environment: string; by: string | null;
+  outcome: "passed" | "fix_forward" | "held";
+  /** The fix-forward reason (what the deploy fixes); null otherwise. */
+  reason: string | null;
+  /** Why the guard held the deploy (guard_rules_broken, guard_fix_reason_required, guard_unavailable); null otherwise. */
+  refusal: string | null;
+  soakMinutes: number | null;
+  rules: Array<{ rule: string; status: string; why: string }>;
+}
 export interface PackAuditEvent { kind: string; subjectId: string; outcome: string; summary: string; actorUserId: string | null; createdAt: string }
 export interface ReleaseEvidencePackInput {
   organizationId: string; repositoryFullName: string; commitSha: string; generatedAt: string;
@@ -82,12 +102,13 @@ export interface ReleaseEvidencePackInput {
   auditIntegrity?: PackAuditIntegrity;
   previewVisits?: PackPreviewVisit[];
   reach?: PackReachRecord[];
+  productionGuard?: PackGuardRecord[];
 }
 export interface ReleaseEvidencePack {
   format: typeof EVIDENCE_PACK_FORMAT;
   subject: { organizationId: string; repositoryFullName: string; commitSha: string };
   generatedAt: string;
-  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number; artifactDigests: number; supplyChainChecks: number; previewVisits: number; previewPictures: number; reachRecords: number };
+  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number; artifactDigests: number; supplyChainChecks: number; previewVisits: number; previewPictures: number; reachRecords: number; guardChecks: number };
   gaps: string[];
   deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[]; approvals: PackApproval[]; changeTickets: PackChangeTicketRecord[];
   /** Image digests recorded for this commit by deployments and by build-once artifact checks. */
@@ -98,6 +119,8 @@ export interface ReleaseEvidencePack {
   previewVisits: PackPreviewVisit[];
   /** What each change touched when its approval was decided (V19 Reach). Empty when none was recorded. */
   reach: PackReachRecord[];
+  /** What the production guard decided for this commit on guarded production environments. Empty when none was recorded. */
+  productionGuard: PackGuardRecord[];
   /** Everything above in one chronological list. */
   timeline: PackTimelineEntry[];
   auditIntegrity: PackAuditIntegrity | null;
@@ -141,7 +164,8 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
     .map((v) => ({ ...v, pictures: [...v.pictures].sort(by((p) => p.file)) }))
     .sort(by((v) => `${v.startedAt}\u0000${v.id}`));
   const reach = [...(input.reach ?? [])].sort(by((r) => `${r.recordedAt}\u0000${r.id}`));
-  const timeline = buildTimeline(deployments, checkResults, auditEvents, approvals, changeTickets, previewVisits, reach);
+  const productionGuard = [...(input.productionGuard ?? [])].sort(by((g) => `${g.at}\u0000${g.environment}\u0000${g.outcome}`));
+  const timeline = buildTimeline(deployments, checkResults, auditEvents, approvals, changeTickets, previewVisits, reach, productionGuard);
   const auditIntegrity = input.auditIntegrity ?? null;
   const successful = deployments.filter((d) => d.status === "completed" && d.conclusion === "success");
   const gaps: string[] = [];
@@ -161,6 +185,8 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   if (otherBuild.length) gaps.push(`A look at the running release was recorded while ${otherBuild.join(", ")} was serving a different commit, or the commit changed during the look. What was seen there was not this commit.`);
   const changedUnder = reach.filter((r) => r.decision === "approve" && r.seen === "changed");
   if (changedUnder.length) gaps.push(`${changedUnder.length === 1 ? "One approval was" : `${changedUnder.length} approvals were`} given after what the change touched had changed since the approver looked (${changedUnder.map((r) => r.by).join(", ")}). The pack keeps what it touched at the moment of the decision.`);
+  const unguarded = guardGapEnvironments(deployments, productionGuard);
+  if (unguarded.length) gaps.push(`No production guard check is recorded for the deployment${unguarded.length === 1 ? "" : "s"} to ${unguarded.join(", ")} (the guard was off there, or it was an emergency bypass).`);
   const pack: ReleaseEvidencePack = {
     format: EVIDENCE_PACK_FORMAT,
     subject: { organizationId: input.organizationId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha.toLowerCase() },
@@ -178,8 +204,9 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
       previewVisits: previewVisits.length,
       previewPictures: previewVisits.reduce((n, v) => n + v.pictures.length, 0),
       reachRecords: reach.length,
+      guardChecks: productionGuard.length,
     },
-    gaps, deployments, checkResults, auditEvents, approvals, changeTickets, artifacts, supplyChain, previewVisits, reach, timeline, auditIntegrity,
+    gaps, deployments, checkResults, auditEvents, approvals, changeTickets, artifacts, supplyChain, previewVisits, reach, productionGuard, timeline, auditIntegrity,
   };
   // The digest covers the evidence, not the generation time, so re-exporting the same records matches.
   // Hashed after a JSON round trip, so the digest is exactly what an auditor recomputes from the file.
@@ -210,8 +237,9 @@ export function reachRecordSummary(r: PackReachRecord): string {
   return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"} (${seen})`;
 }
 
-function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = []): PackTimelineEntry[] {
+function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = [], guard: readonly PackGuardRecord[] = []): PackTimelineEntry[] {
   const t: PackTimelineEntry[] = [];
+  for (const g of guard) t.push({ at: g.at, kind: `guard.${g.outcome}`, summary: guardRecordSummary(g), ref: g.environment });
   for (const r of reach) t.push({ at: r.recordedAt, kind: "reach.recorded", summary: reachRecordSummary(r), ref: r.approvalId });
   for (const v of previews) t.push({ at: v.startedAt, kind: "preview.visited", summary: previewVisitSummary(v), ref: v.id });
   for (const a of approvals) {
@@ -227,4 +255,53 @@ function buildTimeline(deployments: readonly PackDeployment[], checks: readonly 
   for (const c of checks) t.push({ at: c.reportedAt, kind: "check.reported", summary: `${c.checkKey} v${c.checkVersion} (${c.stage}${c.environment ? `, ${c.environment}` : ""}): ${c.status}`, ref: c.checkKey });
   for (const e of events) t.push({ at: e.createdAt, kind: `audit.${e.kind}`, summary: e.summary, ref: e.subjectId });
   return t.sort(by((x) => `${x.at}\u0000${x.kind}\u0000${x.ref}`));
+}
+
+const RULE_TITLE: Record<string, string> = { watched: "watched", proven_below: "proven below production", no_fire: "no fire", someone_on_call: "someone on call" };
+
+/** One line for a production guard record, the same wherever the pack lists it. */
+export function guardRecordSummary(g: PackGuardRecord): string {
+  const who = g.by ? ` (${g.by})` : "";
+  if (g.outcome === "passed") return `Production guard let it into ${g.environment}${who}: watched, proven below production${g.soakMinutes ? ` for ${g.soakMinutes} minutes` : ""}, no fire, someone on call`;
+  if (g.outcome === "fix_forward") return `Production guard let it into unhealthy ${g.environment} as a stated fix${who}: ${g.reason ?? "no reason recorded"}`;
+  const bad = g.rules.filter((r) => r.status === "broken" || r.status === "unknown").map((r) => `${RULE_TITLE[r.rule] ?? r.rule} ${r.status === "unknown" ? "unknown" : "broken"}`);
+  return `Production guard held it from ${g.environment}${who}: ${bad.length ? bad.join(", ") : g.refusal ?? "could not check"}`;
+}
+
+/**
+ * Production environments this commit was deployed to (not a rollback) with no guard record letting it through. Only
+ * asked when the guard decided something for this commit at all, so workspaces that don't use the guard get no gap.
+ */
+function guardGapEnvironments(deployments: readonly PackDeployment[], guard: readonly PackGuardRecord[]): string[] {
+  if (!guard.length) return [];
+  const letThrough = new Set(guard.filter((g) => g.outcome !== "held").map((g) => g.environment));
+  return [...new Set(deployments.filter((d) => d.environmentTier === "prod" && !d.rollbackOf && !letThrough.has(d.environment)).map((d) => d.environment))].sort();
+}
+
+const GUARD_RULE_NAMES = new Set(["watched", "proven_below", "no_fire", "someone_on_call"]);
+const GUARD_RULE_STATUSES = new Set(["met", "broken", "unknown", "not_applicable"]);
+
+/**
+ * A production guard record from an audit row (pure): guard.release_checked, or release.gate_refused when the guard
+ * refused. The row's detail is stored JSON, so anything malformed is dropped rather than guessed. Null when the row
+ * is not a guard decision for this repository and commit.
+ */
+export function packGuardRecord(row: { kind: string; at: string; detail: unknown; environment: string; by: string | null }, subject: { repositoryFullName: string; commitSha: string }): PackGuardRecord | null {
+  const d = row.detail && typeof row.detail === "object" && !Array.isArray(row.detail) ? (row.detail as Record<string, unknown>) : null;
+  if (!d || typeof d.commitSha !== "string" || d.commitSha.toLowerCase() !== subject.commitSha.toLowerCase()) return null;
+  if (typeof d.repositoryFullName !== "string" || d.repositoryFullName.toLowerCase() !== subject.repositoryFullName.toLowerCase()) return null;
+  const rules = (Array.isArray(d.rules) ? d.rules : []).flatMap((r) => {
+    const x = r && typeof r === "object" ? (r as Record<string, unknown>) : null;
+    return x && typeof x.rule === "string" && GUARD_RULE_NAMES.has(x.rule) && typeof x.status === "string" && GUARD_RULE_STATUSES.has(x.status) && typeof x.why === "string" ? [{ rule: x.rule, status: x.status, why: x.why.slice(0, 500) }] : [];
+  });
+  const soakMinutes = typeof d.soakMinutes === "number" && Number.isInteger(d.soakMinutes) ? d.soakMinutes : null;
+  const base = { at: row.at, environment: row.environment, by: row.by, soakMinutes, rules };
+  if (row.kind === "guard.release_checked") {
+    const fixForward = d.decision === "fix_forward";
+    return { ...base, outcome: fixForward ? "fix_forward" : "passed", reason: fixForward && typeof d.reason === "string" ? d.reason.slice(0, 500) : null, refusal: null };
+  }
+  if (row.kind === "release.gate_refused" && typeof d.reason === "string" && d.reason.startsWith("guard_")) {
+    return { ...base, outcome: "held", reason: null, refusal: d.reason };
+  }
+  return null;
 }
