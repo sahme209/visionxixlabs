@@ -311,3 +311,18 @@ a.hosting-address-url:hover { text-decoration: underline; }
 .hosting-activity-open { opacity: 0; transition: opacity .12s; }
 .hosting-activity-row:hover .hosting-activity-open, .hosting-activity-open:focus-visible { opacity: 1; }
 @media (hover: none) { .hosting-activity-open { opacity: 1; } }
+
+/* Request logs (round T): status in its colour, slow durations marked, sampled lines quieter. */
+.hosting-requests { table-layout: fixed; min-width: 760px; }
+.hosting-requests td { vertical-align: middle; }
+.hosting-requests td:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
+.hosting-request-path { color: #e4e4e7; text-align: left; transition: color .12s; }
+.hosting-request-path:hover { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+.hosting-request-sampled { margin-left: 8px; font-size: 12px; color: var(--h-muted); }
+.hosting-request-status { display: inline-block; min-width: 40px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--h-line-strong); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
+.hosting-request-status[data-tone="ok"] { color: var(--h-ok); }
+.hosting-request-status[data-tone="warn"] { color: var(--h-warn); }
+.hosting-request-status[data-tone="bad"] { color: var(--h-bad); border-color: rgba(248, 113, 113, .35); }
+.hosting-request-status[data-tone="idle"] { color: var(--h-muted); }
+.hosting-requests td[data-slow] { color: var(--h-warn); }
+.hosting-requests tr[data-kind="sample"] td { color: var(--h-muted); }

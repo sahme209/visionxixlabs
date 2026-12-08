@@ -62,7 +62,7 @@ export function CustomerKeyPanel() {
     const out = res ? await res.json().catch(() => null) : null;
     setBusy(false);
     if (res?.ok && out?.ok) {
-      setNote(body.action === "save" ? `Done. ${out.moved} secrets now use your key${out.failed ? `; ${out.failed} couldn't be moved and still use V19's keys` : ""}.` : out.lost ? `Removed. ${out.lost} secrets only your key could open were deleted.` : `Removed. ${out.moved} secrets moved back to V19's keys.`);
+      setNote(body.action === "save" ? `Done. ${out.moved} secrets and keys now use your key${out.failed ? `; ${out.failed} couldn't be moved and still use V19's keys` : ""}.` : out.lost ? `Removed. ${out.lost} secrets and keys only your key could open were deleted.` : `Removed. ${out.moved} secrets and keys moved back to V19's keys.`);
       setConfirmAbandon(false); setPolicies(null);
       const r = await read(); if (r) setData(r.data);
       return;
@@ -75,7 +75,7 @@ export function CustomerKeyPanel() {
   return (
     <section id="customer-key" className="mt-6 rounded-xl border border-white/8 bg-[#171717] p-6" aria-labelledby="customer-key-heading">
       <h2 id="customer-key-heading" className="text-base font-medium">Your own encryption key</h2>
-      <p className="mt-2 max-w-2xl text-xs leading-6 text-zinc-400">Encrypt this workspace&apos;s V19 Secrets with a key in your own AWS account. V19 keeps only a data key wrapped by your AWS KMS key and reaches it through a role you create, with no access keys stored. Turn the key off and V19 can no longer read the secrets. Other stored credentials, such as connector tokens, still use V19&apos;s own keys.</p>
+      <p className="mt-2 max-w-2xl text-xs leading-6 text-zinc-400">Encrypt this workspace&apos;s V19 Secrets and AI provider keys with a key in your own AWS account. V19 keeps only a data key wrapped by your AWS KMS key and reaches it through a role you create, with no access keys stored. Turn the key off and V19 can no longer read the secrets. Connector tokens still use V19&apos;s own keys.</p>
       <p className="mt-3 text-sm text-zinc-100">{data.sentence}</p>
       {data.configured ? (
         <div className="mt-3 text-xs text-zinc-400">

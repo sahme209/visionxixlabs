@@ -171,3 +171,21 @@ describe("skip unchanged monorepo apps", () => {
     expect(pushTouchesRoot({}, "apps/web")).toBe("unknown");
   });
 });
+
+describe("parseTraffic request log", () => {
+  it("keeps well-formed lines and drops anything odd", () => {
+    const [t] = parseTraffic([{ slot: "web-prod", requests: 3, requestLog: [
+      { at: 1765170000000, method: "GET", path: "/api/:id", status: 502, ms: 1234, bytes: 10, kind: "error" },
+      { at: 1765170000000, method: "get", path: "/x", status: 200, ms: 1, bytes: 1, kind: "sample" },
+      { at: 1765170000000, method: "GET", path: "no-slash", status: 200, ms: 1, bytes: 1, kind: "sample" },
+      { at: 1765170000000, method: "GET", path: "/y", status: 200, ms: 1, bytes: 1, kind: "everything" },
+      { at: "now", method: "GET", path: "/z", status: 200, ms: 1, bytes: 1, kind: "sample" },
+      { at: 1765170000000, method: "POST", path: "/ok\u0000", status: 404, ms: null, bytes: -5, kind: "client" },
+    ] }]);
+    expect(t!.requestLog).toEqual([
+      { at: 1765170000000, method: "GET", path: "/api/:id", status: 502, ms: 1234, bytes: 10, kind: "error" },
+      { at: 1765170000000, method: "POST", path: "/ok", status: 404, ms: null, bytes: 0, kind: "client" },
+    ]);
+    expect(parseTraffic([{ slot: "web-prod" }])[0]).not.toHaveProperty("requestLog");
+  });
+});
