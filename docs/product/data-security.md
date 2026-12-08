@@ -23,7 +23,7 @@ Self-assessment, not an audit. V19 does not claim SOC 2 or HIPAA compliance and 
 5. No one-click "delete my workspace and its data" with a receipt. **Round 4: owners schedule it themselves, 7-day grace, signed receipt by email.**
 6. No plain-words Data security page for buyers. **Round 5: /trust/data.**
 7. A person could not delete their own account or personal workspace without asking us. **Round 6: Delete my account.**
-8. Customer-managed keys (bring your own KMS key). **Round 7: V19 Secrets values with the workspace's own AWS KMS key. Round 8: the workspace's own AI provider keys too. Connector tokens later.**
+8. Customer-managed keys (bring your own KMS key). **Round 7: V19 Secrets values with the workspace's own AWS KMS key. Round 8: the workspace's own AI provider keys too. Round 9: the Agent's connector sign-ins. Built-in integration tokens later.**
 
 ## Round 1 (this change)
 
@@ -86,3 +86,7 @@ Rollback safety: setting up a key writes `v4` values that builds before this one
 ## Round 8 — AI provider keys under your own key too (December 8, 2026)
 
 The AI provider keys a workspace brings (Anthropic, OpenAI; `WorkspaceProviderKey`) are now read and written through the same `encryptSecretValue`/`decryptSecretValue` helpers, so with the workspace's own AWS KMS key set up they are sealed with it as well, moved onto it at setup and back to V19's keys on removal (or deleted if the owner abandons an unreachable key). A provider key that can't be opened is an error, never a quiet switch to V19's own AI keys. Connector tokens (Jira, ServiceNow, Slack, GitLab and others) still use V19's keys; they are read on many synchronous paths and are a later round. No migration; same `V19_CUSTOMER_KEYS` switch.
+
+## Round 9 — the Agent's connector sign-ins under your own key (December 8, 2026)
+
+The sign-ins of the Agent's connectors (Apps & Skills → Connectors, `WorkspaceMcpServer.credentialCiphertext`: pasted tokens and OAuth tokens) are now sealed and opened through `encryptSecretValue`/`decryptSecretValue` (`sealCredential`/`openCredential` in `lib/integrations/connectorMarketplace/connectorCredentials.ts`, context `connector:<ws>:<server>` in `connectorCredentialContext.ts`). With the workspace's own AWS KMS key they move onto it at setup and back on removal. A sign-in that can't be opened reads as no sign-in, so the call is refused rather than sent without it. If an owner abandons an unreachable key, those connectors lose their sign-in, are switched off and show "Connect it again". Built-in integration tokens (Jira, ServiceNow, Slack, GitLab, Outlook, Airflow and others) still use V19's keys: they are read on many synchronous paths and move integration by integration in later rounds. No migration; same `V19_CUSTOMER_KEYS` switch.

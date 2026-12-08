@@ -1,5 +1,9 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it, vi } from "vitest";
+vi.mock("@/lib/security/customerKeyServer", async () => {
+  const vault = await import("@/lib/security/credentialVault");
+  return { encryptSecretValue: async (_o: string, v: string, c: string) => vault.encryptScopedCredential(v, c), decryptSecretValue: async (_o: string, v: string, c: string) => vault.decryptScopedCredential(v, c) };
+});
 vi.mock("server-only", () => ({}));
 import { authorizationHeader, finishConnectorOAuth, hashState, normalizeToken, oauthNeedsRefresh, openCredential, sealCredential, startConnectorOAuth } from "../connectorCredentials";
 import { completeOAuthCallback, connectCatalogConnector, connectCustomServer, disconnectServer, listWorkspaceConnectors, requestConnector, setConnectorMode, type ConnectorRepo, type PolicyRow, type ServerRow } from "../connectorService";
@@ -38,12 +42,12 @@ const ok = (tools = ["list_issues", "create_issue"]): McpCheckResult => ({ outco
 const needsCreds: McpCheckResult = { outcome: "needs_credentials", detail: "auth", serverName: null, tools: [] };
 
 describe("connector credentials", () => {
-  it("seals to one workspace and server only, and never opens elsewhere", () => {
-    const sealed = sealCredential("org_1", "srv_1", { kind: "token", token: "abcdefghijk" });
+  it("seals to one workspace and server only, and never opens elsewhere", async () => {
+    const sealed = await sealCredential("org_1", "srv_1", { kind: "token", token: "abcdefghijk" });
     expect(sealed).not.toContain("abcdefghijk");
-    expect(openCredential("org_1", "srv_1", sealed)).toEqual({ kind: "token", token: "abcdefghijk" });
-    expect(openCredential("org_2", "srv_1", sealed)).toBeNull();
-    expect(openCredential("org_1", "srv_2", sealed)).toBeNull();
+    expect(await openCredential("org_1", "srv_1", sealed)).toEqual({ kind: "token", token: "abcdefghijk" });
+    expect(await openCredential("org_2", "srv_1", sealed)).toBeNull();
+    expect(await openCredential("org_1", "srv_2", sealed)).toBeNull();
   });
   it("normalizes pasted tokens and builds the header", () => {
     expect(normalizeToken("  Bearer lin_api_123456789 ")).toBe("lin_api_123456789");

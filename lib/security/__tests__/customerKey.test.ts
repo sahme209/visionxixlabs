@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => {
   process.env.CREDENTIAL_ENCRYPTION_KEY = "test-only-credential-key-that-is-long-enough-for-aes-gcm";
-  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [] };
+  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [] };
   const match = (row: Record<string, any>, where: Record<string, any>) => Object.entries(where).every(([k, v]) => (v && typeof v === "object" && "not" in v ? row[k] !== v.not : v && typeof v === "object" && "in" in v ? v.in.includes(row[k]) : row[k] === v));
   const model = (name: string) => ({
     findUnique: async ({ where }: any) => tables[name].find((r) => match(r, where)) ?? null,
@@ -32,6 +32,8 @@ import { secretContext } from "@/lib/releaseops/releaseSecrets";
 import { readFileSync } from "node:fs";
 import { byokEncryptionContext } from "@/lib/ai/workspaceByokPolicy";
 import { readWorkspaceByokCredentials } from "@/lib/ai/workspaceByok";
+import { openCredential, sealCredential } from "@/lib/integrations/connectorMarketplace/connectorCredentials";
+import { connectorCredentialContext } from "@/lib/integrations/connectorMarketplace/connectorCredentialContext";
 
 const KEY = new Uint8Array(32).fill(7);
 const KEY_ARN = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab";
@@ -183,6 +185,23 @@ describe("customer key server", () => {
     expect(decryptScopedCredential(h.tables.workspaceProviderKey[0].encryptedKey, bctx)).toBe("sk-ant-key");
   });
 
+  it("seals the Agent's connector sign-ins with the customer key, moves them back, and disables them if the key is abandoned", async () => {
+    const cctx = connectorCredentialContext("ws_1", "srv_1");
+    const token = { kind: "token" as const, token: "conn-token-123" };
+    h.tables.workspaceMcpServer.push({ id: "srv_1", organizationId: "ws_1", enabled: true, credentialCiphertext: await sealCredential("ws_1", "srv_1", token) });
+    expect(await save()).toEqual({ ok: true, moved: 2, failed: 0 });
+    expect(isCustomerKeyEnvelope(h.tables.workspaceMcpServer[0].credentialCiphertext)).toBe(true);
+    expect(await openCredential("ws_1", "srv_1", h.tables.workspaceMcpServer[0].credentialCiphertext)).toEqual(token);
+    expect(await openCredential("ws_2", "srv_1", h.tables.workspaceMcpServer[0].credentialCiphertext)).toBeNull();
+    expect(isCustomerKeyEnvelope(await sealCredential("ws_1", "srv_1", token))).toBe(true);
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toEqual({ ok: true, moved: 2, lost: 0 });
+    expect(JSON.parse(decryptScopedCredential(h.tables.workspaceMcpServer[0].credentialCiphertext, cctx))).toEqual(token);
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toEqual({ ok: true, moved: 0, lost: 2 });
+    expect(h.tables.workspaceMcpServer[0]).toMatchObject({ credentialCiphertext: null, enabled: false, lastCheckOutcome: "sign_in_lost" });
+  });
+
   it("without a customer key, V19 Secrets keep using V19's own keys", async () => {
     const v = await encryptSecretValue("ws_1", "plain", ctx, deps);
     expect(isCustomerKeyEnvelope(v)).toBe(false);
@@ -191,7 +210,7 @@ describe("customer key server", () => {
   });
 
   it("every V19 Secrets read and write goes through the customer key helpers", () => {
-    for (const f of ["lib/ai/workspaceByok.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
+    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
       const src = readFileSync(f, "utf8");
       expect(src, f).toMatch(/SecretValue\(/);
       expect(src, f).not.toMatch(/(en|de)cryptScopedCredential\([^)]*secret/i);
