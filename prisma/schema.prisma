@@ -4159,10 +4159,40 @@ model HostingRuntimeLog {
   text           String
   /// Which copy of the app printed it (1-based).
   copy           Int      @default(1)
+  /// The issue an error line belongs to (HostingErrorGroup.fingerprint); null for other lines and stack frames.
+  fingerprint    String?
 
   @@index([organizationId, slot, at])
+  @@index([organizationId, fingerprint, at])
   @@index([serverId, at])
   @@index([at])
+}
+
+/// One kind of error an app environment printed (same error, different ids = one issue). Kept 30 days after it was last seen.
+model HostingErrorGroup {
+  id             String    @id @default(cuid())
+  organizationId String
+  appId          String?
+  slot           String
+  /// 16 hex characters from hostingErrorGroups.fingerprint.
+  fingerprint    String
+  title          String
+  /// The first line seen, secrets already masked.
+  sample         String
+  /// Lines kept (at most 60 a minute per environment, errors first), so "at least".
+  count          Int       @default(0)
+  firstSeenAt    DateTime
+  lastSeenAt     DateTime
+  firstRolloutId String?
+  lastRolloutId  String?
+  /// open | resolved | ignored
+  status         String    @default("open")
+  statusAt       DateTime?
+  statusBy       String?
+
+  @@unique([organizationId, slot, fingerprint])
+  @@index([organizationId, appId, lastSeenAt])
+  @@index([lastSeenAt])
 }
 
 model HostingUsageDay {

@@ -124,10 +124,10 @@ async function scopeFor(organizationId: string, serverId: string, slot: string):
   return { organizationId, appId: app.id, appName: app.name, targetId: target.id, slot, environmentName: env?.name ?? "An environment", settings };
 }
 
-const appUrl = (appId: string, rolloutId?: string) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : "tab=observability"}`;
+const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : kind === "usage_limit" ? "tab=usage" : "tab=observability"}`;
 
 async function announce(scope: Scope, alert: { id: string; kind: AlertKind; startedAt: Date }, state: AlertState, summary: string, rolloutId?: string) {
-  const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId), at: new Date() });
+  const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId, alert.kind), at: new Date() });
   const delivered = await deliver(scope.organizationId, scope.settings, message);
   await prisma.hostingAlert.update({ where: { id: alert.id }, data: { delivered: { push: delivered.map((d) => (state === "resolved" ? `resolved:${d}` : d)) } } }).catch(() => undefined);
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
@@ -202,6 +202,53 @@ export async function alertOnCanaryRollback(organizationId: string, serverId: st
     if (!scope) return;
     await notice(scope, "canary_rolled_back", `Commit ${commitSha.slice(0, 7)} was rolled back during its gradual rollout: ${reason}. All traffic is back on the live version.`, now, rolloutId);
   } catch { /* best-effort */ }
+}
+
+/** An error the app never printed before, or one marked resolved came back (hostingErrorGroupStore decides which). */
+export async function alertOnNewError(organizationId: string, serverId: string, slot: string, summary: string, now = new Date()): Promise<void> {
+  try {
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope) return;
+    await notice(scope, "new_error", summary, now);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * A release looks clearly worse than the one before it, half an hour after it went live. Told once per release:
+ * any such notice for this environment since the release went live means it was already told.
+ */
+export async function alertOnWorseRelease(organizationId: string, serverId: string, slot: string, summary: string, liveFrom: Date, rolloutId: string, now = new Date()): Promise<void> {
+  try {
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope) return;
+    const told = await prisma.hostingAlert.findFirst({ where: { appId: scope.appId, slot, kind: "release_worse", startedAt: { gte: liveFrom } }, select: { id: true } });
+    if (told) return;
+    await notice(scope, "release_worse", summary, now, rolloutId);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * The app's monthly usage reached a step of its limit (hostingUsageLimitsStore decides which, once per step per
+ * month). Usage is the whole app's, so it is told whatever the environments setting says, and kept on the app's
+ * most production-like environment for the list.
+ */
+export async function alertOnUsageLimit(organizationId: string, appId: string, summary: string, now = new Date()): Promise<boolean> {
+  try {
+    const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId }, select: { id: true, name: true, alerts: true } });
+    if (!app) return false;
+    const targets = await prisma.hostingTarget.findMany({ where: { appId, organizationId }, select: { id: true, slot: true, environmentId: true }, orderBy: { createdAt: "asc" } });
+    if (!targets.length) return false;
+    const envs = await prisma.environment.findMany({ where: { id: { in: targets.map((t) => t.environmentId) }, organizationId }, select: { id: true, tier: true } });
+    // Kept on the most production-like environment: production first, development last.
+    const order = ["prod", "production", "preprod", "stage", "staging", "uat", "qa", "test", "dev"];
+    const rank = (envId: string) => { const i = order.indexOf(String(envs.find((e) => e.id === envId)?.tier ?? "").toLowerCase()); return i < 0 ? order.length : i; };
+    const t = [...targets].sort((a, b) => rank(a.environmentId) - rank(b.environmentId))[0]!;
+    const scope: Scope = { organizationId, appId, appName: app.name, targetId: t.id, slot: t.slot, environmentName: "Usage", settings: plainSettings(app.alerts) };
+    if (!ruleEnabled(scope.settings.rules, "usage_limit")) return false;
+    const alert = await prisma.hostingAlert.create({ data: { organizationId, appId, targetId: t.id, slot: t.slot, kind: "usage_limit", state: "notice", summary, startedAt: now, resolvedAt: now } });
+    await announce(scope, { id: alert.id, kind: "usage_limit", startedAt: alert.startedAt }, "notice", summary);
+    return true;
+  } catch { return false; }
 }
 
 // ---------- cockpit ----------

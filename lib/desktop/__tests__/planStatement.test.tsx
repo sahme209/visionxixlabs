@@ -87,7 +87,40 @@ it("refuses to open a payment page that is not Stripe's", async () => {
   mocks.checkout.mockResolvedValue({ ok: true, data: { url: "https://stripe.com.evil.example/pay" } });
   show();
   fireEvent.click(screen.getByRole("button", { name: "Add credit" }));
-  fireEvent.click(screen.getByRole("button", { name: /^Pay / }));
+  fireEvent.click(screen.getByRole("button", { name: /^Pay .* on Stripe$/ }));
   await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("unexpected destination"));
   expect(mocks.open).not.toHaveBeenCalled();
+});
+
+it("says what was paid by card under the balance total and opens to each payment in the cockpit", () => {
+  show({ statement: { ...statement, receipt: { read: true, cardCents: 4750, invoicedCents: 50000, lines: [
+    { id: "p1", label: "$40 AI credit", detail: "3 Dec · paid by card", amount: "$40", listed: true },
+    { id: "p2", label: "$10 AI credit", detail: "5 Dec · paid $10, $2.50 refunded", amount: "$7.50", listed: false },
+  ] } } });
+  const row = screen.getByRole("button", { name: /Paid by card this month/ });
+  expect(row.textContent).toContain("$47.50");
+  // Card money is never added to what the balance paid.
+  expect(screen.getByText("Taken from your balance this month").parentElement?.textContent).toContain("$33.07");
+  fireEvent.click(row);
+  expect(row.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByText("3 Dec · paid by card")).toBeTruthy();
+  expect(screen.getByText(/\$500 more was added on invoice/)).toBeTruthy();
+  const see = screen.getAllByRole("button", { name: "See it in cockpit" });
+  fireEvent.click(see[0]);
+  expect(mocks.open).toHaveBeenLastCalledWith(expect.stringMatching(/\/control\/usage-billing#tx-p1$/));
+  // A payment older than the cockpit's newest rows goes to the list, not to a row that isn't there.
+  fireEvent.click(see[1]);
+  expect(mocks.open).toHaveBeenLastCalledWith(expect.stringMatching(/\/control\/usage-billing#transactions-heading$/));
+});
+
+it("never shows unread card payments as nothing paid, and hides the row on older servers", () => {
+  show({ statement: { ...statement, receipt: { read: false, cardCents: null, invoicedCents: 0, lines: [] } } });
+  const row = screen.getByRole("button", { name: /Paid by card this month/ });
+  expect(row.textContent).toContain("Unavailable");
+  fireEvent.click(row);
+  expect(screen.getByText(/Payments couldn't be read/)).toBeTruthy();
+  expect(screen.queryByText("Nothing paid by card this month.")).toBeNull();
+  cleanup();
+  show();
+  expect(screen.queryByRole("button", { name: /Paid by card this month/ })).toBeNull();
 });

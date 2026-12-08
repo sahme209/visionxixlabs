@@ -2,6 +2,7 @@ import { DESKTOP_PRODUCT_NAME } from "./lib/desktopMetadata";
 import { useNeedsYouCounts } from "./lib/needsYouCounts";
 import { Gravity } from "./components/Gravity";
 import { useNeedsYouAlerts } from "./lib/needsYouAlerts";
+import { useAgentDraftLinks } from "./lib/useAgentDraftLinks";
 import { setNavigationIntent, type NavigationIntent } from "./lib/navigationIntent";
 import { agentDraftText, type AgentDraftRequest, type HomePlanningContext, type HomePlanningIntent } from "./lib/agentDraftRequest";
 import type { LocalEditRequest } from "./lib/localEditReview";
@@ -12,6 +13,7 @@ import { Sidebar } from "./components/Sidebar";
 import { useDesktopUsage } from "./lib/useDesktopUsage";
 import { createReleaseClosureDrafts } from "./lib/releaseClosureDrafts";
 import { TopBar } from "./components/TopBar";
+import { V19Helper } from "./components/V19Helper";
 import { WorkspaceViewBoundary } from "./components/WorkspaceViewBoundary";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { setCrashReportView } from "./lib/crashReporter";
@@ -364,6 +366,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   }, [activeView, releaseIntakeOpen, verifiedConfig, contextRevision, identityKey, performNavigate]);
   // A macOS / Windows banner when a new approval or failed deploy arrives while V19 is in the background.
   useNeedsYouAlerts(needsYou, `${identity.organizationId}:${identity.userId ?? identity.kind}`, intent => { setNavigationIntent(intent); navigate(intent.view); });
+  // Cockpit helper "Open in the desktop Agent" links: fill the composer only, never send.
+  useAgentDraftLinks(booted && verifiedConfig === desktopClient.config, text => offerAgentDraft(text));
   const ownsReleaseNavigation = releaseIntakeOpen && activeView === "deployment-requests"
     && pendingReleaseNavigation?.config === desktopClient.config
     && pendingReleaseNavigation.revision === contextRevision
@@ -660,6 +664,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           </div>
         </DesktopDialog>
       ) : <WorkspaceCommands open={commandsOpen} onOpenChange={setCommandsOpen} onNavigate={navigate} needsYou={needsYou} onOpenSettings={section => { navigate("settings"); setSettingsDestination(section); }} onOpenRelease={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? release => selectSavedRelease(release) : undefined} />}
+      {!settingsOpen && <V19Helper currentView={welcomeVisible ? "home" : activeView} onOpenPage={id => { if (id === "home") openWelcome(); else navigate(id as CustomerView); }}
+        onAskAgent={text => offerAgentDraft(text)} onOpenModels={() => { navigate("settings"); setSettingsDestination("models"); }} />}
     </div>
   );
 }

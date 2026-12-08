@@ -142,6 +142,11 @@ export const HOSTING_ERRORS: Record<string, string> = {
   variable_value_invalid: "Variable values can be up to 4096 characters.",
   too_many_variables: "Up to 100 variables per scope.",
   scope_invalid: "One of the variables applies to an environment this app doesn't run in.",
+  role_cannot_triage_issues: "Owners, admins, operators and security reviewers can resolve or ignore errors.",
+  issue_not_found: "That error is gone: it was not seen for 30 days.",
+  guard_unavailable: "The production guard couldn't check this environment. Try again in a minute.",
+  guard_rules_broken: "The production guard holds this deploy. Watch → Production guard shows what is missing.",
+  guard_fix_reason_required: "Production is unhealthy. Say what this deploy fixes to fix forward.",
 };
 export function errorText(code: string | undefined, fallback = "That didn't work. Try again."): string {
   return (code && HOSTING_ERRORS[code]) || fallback;

@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { decryptScopedCredential, encryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "../tenantAuthorization";
 import { readJiraAccessibleSites, selectJiraSite } from "./jiraOAuth";
 import type { JiraSiteSelectionInput, JiraSiteSelectionRepository } from "./jiraSiteSelection";
@@ -101,7 +101,7 @@ export async function activateJiraReadConnection(repo: JiraReadActivationReposit
     };
     await authority(); const before = await load();
     const context = connectionCredentialContext({ organizationId: actor.organizationId, provider: "jira", connectionId });
-    const plaintext = decryptScopedCredential(before.encryptedCredential, context);
+    const plaintext = await decryptSecretValue(actor.organizationId, before.encryptedCredential, context);
     if (plaintext.length > 262_144) throw unavailable();
     const token = tokenSchema.parse(JSON.parse(plaintext));
     const unexpired = () => { const time = now(); if (token.expiresAt <= time) throw unavailable(); return time; };
@@ -112,10 +112,12 @@ export async function activateJiraReadConnection(repo: JiraReadActivationReposit
     const after = await load();
     if (before.encryptedCredential !== after.encryptedCredential || before.updatedAt.toISOString() !== after.updatedAt.toISOString() ||
         JSON.stringify(before.scopesJson) !== JSON.stringify(after.scopesJson)) throw unavailable();
+    // Seal before the final authority check: sealing may call the workspace's
+    // own key, and no awaited operation other than that check may come before CAS dispatch.
+    const encryptedCredential = await encryptSecretValue(actor.organizationId, JSON.stringify({ ...token, cloudId: selected.id }), context);
     // No awaited storage operation may separate this final authority check
     // from CAS dispatch. Connection changes during it are fenced atomically below.
     await authority();
-    const encryptedCredential = encryptScopedCredential(JSON.stringify({ ...token, cloudId: selected.id }), context);
     const validatedAt = new Date(unexpired());
     const update = { where: { id: connectionId, organizationId: actor.organizationId, provider: "jira" as const, status: "pending" as const, revokedAt: null,
       updatedAt: new Date(revision), encryptedCredential: before.encryptedCredential, consentedByUserId: actor.userId, scopesJson: { equals: before.scopesJson } },

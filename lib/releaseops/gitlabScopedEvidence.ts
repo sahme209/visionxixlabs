@@ -4,7 +4,7 @@ import type {OrgRole, Prisma, PrismaClient} from "@/lib/prismaClient";
 import {withGithubAbort} from "@/lib/connectors/github/boundedGithubRead";
 import {connectionCredentialContext} from "@/lib/integrations/tenantAuthorization";
 import {CONNECTION_VALIDATION_FRESH_FOR_MS} from "@/lib/integrations/tenantConnectionState";
-import {decryptScopedCredential} from "@/lib/security/credentialVault";
+import {decryptSecretValue} from "@/lib/security/customerKeyServer";
 import {createGitLabFetcher} from "./gitlabFetcher";
 import {upsertPullRequestRecord, upsertReleaseTagRecord, upsertWorkflowRunRecord, type GitDiscoveryRepo} from "./gitDiscoveryRepo";
 import {projectGitlabMergeRequest, projectGitlabPipeline, projectGitlabReleaseTag} from "./providers/gitlabProjectors";
@@ -261,7 +261,7 @@ function createScopedGitLabRead(input: EvidenceBinding, deps: GitLabEvidenceDepe
       const context = connectionCredentialContext({
         organizationId: binding.organizationId, connectionId: binding.connectionId, provider: "gitlab",
       });
-      const credential = gitlabProjectCredentialSchema.parse(JSON.parse(decryptScopedCredential(initial.encryptedCredential, context)));
+      const credential = gitlabProjectCredentialSchema.parse(JSON.parse(await decryptSecretValue(binding.organizationId, initial.encryptedCredential, context)));
       const revision = initial.connection.updatedAt.getTime();
       const consentOwner = initial.connection.consentedByUserId;
       if (!Number.isFinite(revision) || credential.projectId !== initial.connection.externalAccountId

@@ -340,7 +340,7 @@ export default async function TeamPage({
                       )}
                     </p>
                     <p className="text-xs text-zinc-500 mt-1">
-                      <span className="text-zinc-400">{ROLE_LABEL[m.role as InviteRole]?.label ?? m.role}{templateForRole(m.role) && <span className="text-zinc-500"> ({templateForRole(m.role)!.label})</span>}</span>
+                      <span className="text-zinc-400">{ROLE_LABEL[m.role as InviteRole]?.label ?? m.role}{templateForRole(m.role) && templateForRole(m.role)!.label !== (ROLE_LABEL[m.role as InviteRole]?.label ?? m.role) && <span className="text-zinc-500"> ({templateForRole(m.role)!.label})</span>}</span>
                       {m.acceptedAt ? (
                         <>
                           <span className="text-zinc-700 mx-1.5">·</span>

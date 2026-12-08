@@ -38,6 +38,11 @@ export const DATA_PROTECTION_SECTIONS: ReadonlyArray<DataProtectionSection> = [
         body: "Integration tokens, AI provider keys and V19 Secrets are encrypted with AES-256-GCM and bound to your workspace, so a copied row cannot be opened in another one. Nobody can read a stored value back in the product, us included. Each record now gets its own derived key, and keys can be replaced without downtime.",
       },
       {
+        id: "data-own-key",
+        title: "Use a key in your own AWS account",
+        body: "Owners can encrypt the workspace's V19 Secrets, AI provider keys, the Agent's connector sign-ins and most built-in connections with their own AWS KMS key. V19 keeps only a data key wrapped by that key and reaches it through a role you create, with no AWS access keys stored. Turn the key off and, within minutes, V19 can no longer read those values. Deploy-gate connections (Azure DevOps, GitLab, Harness, Octopus) still use V19's keys.",
+      },
+      {
         id: "data-hashed",
         title: "Some things are never stored at all",
         body: "Passwords, API keys and desktop sign-in tokens are kept only as hashes. Webhook signing secrets are stored encrypted, and older ones are rewritten encrypted the next time V19 delivers to that endpoint.",

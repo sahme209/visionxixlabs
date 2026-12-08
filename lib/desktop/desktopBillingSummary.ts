@@ -41,6 +41,18 @@ export type DesktopServiceUsage = { available: false } | {
 export interface DesktopCreditPack { sku: string; priceCents: number; creditCents: number; bonusCents: number }
 /** One paid add-on the workspace has, as the cockpit's Paid services list shows it. */
 export interface DesktopPaidService { key: string; name: string; what: string; status: string; next: string; tone: "active" | "ending" | "ended"; manageHref: string; manageLabel: string }
+/** One card payment on the month's receipt, as the cockpit shows it. `listed` = it has its own row in the cockpit's Credit transactions. */
+export interface DesktopReceiptLine { id: string; label: string; detail: string; amount: string; listed: boolean }
+/** What was paid by card this month (packs and paid add-ons, net of refunds). Kept apart from what the balance paid. */
+export interface DesktopCardReceipt {
+  /** False when this month's purchases could not be read. */
+  read: boolean;
+  lines: DesktopReceiptLine[];
+  /** Net paid by card; null when unread or one payment can't be confirmed. */
+  cardCents: number | null;
+  /** Added on invoice this month, paid when the invoice is. */
+  invoicedCents: number;
+}
 /** What "This month so far" needs beyond the usage figures. Absent on older servers. */
 export interface DesktopStatementExtras {
   /** Settled AI cost and calls still settling; null when the records could not be read. */
@@ -50,6 +62,8 @@ export interface DesktopStatementExtras {
   /** Null for members who cannot manage billing. */
   paidServices: DesktopPaidService[] | null;
   credit: { open: boolean; packs: DesktopCreditPack[] };
+  /** The card side of the month's receipt. Absent on older servers. */
+  receipt?: DesktopCardReceipt;
 }
 export interface DesktopUsageSummary {
   periodMonth: string;
@@ -165,5 +179,21 @@ function parseStatementExtras(value: unknown): DesktopStatementExtras | null {
       paidServices.push({ key: row.key, name: row.name, what: row.what, status: row.status, next: row.next, tone: row.tone as DesktopPaidService["tone"], manageHref: row.manageHref, manageLabel: row.manageLabel });
     }
   }
-  return { ai, savingsCents: value.savingsCents, paidServices, credit: { open: value.credit.open, packs } };
+  const extras: DesktopStatementExtras = { ai, savingsCents: value.savingsCents, paidServices, credit: { open: value.credit.open, packs } };
+  const receipt = parseCardReceipt(value.receipt);
+  if (receipt) extras.receipt = receipt;
+  return extras;
+}
+
+/** A malformed receipt is left out whole (the row then doesn't show); it never takes the statement down with it. */
+function parseCardReceipt(value: unknown): DesktopCardReceipt | null {
+  if (!record(value) || typeof value.read !== "boolean" || !Array.isArray(value.lines) || !count(value.invoicedCents)
+    || !(value.cardCents === null || count(value.cardCents))) return null;
+  const lines: DesktopReceiptLine[] = [];
+  for (const line of value.lines.slice(0, 200)) {
+    if (!record(line) || !text(line.id, 120) || !text(line.label, 120) || !text(line.detail, 200) || !text(line.amount, 40) || typeof line.listed !== "boolean") return null;
+    lines.push({ id: line.id, label: line.label, detail: line.detail, amount: line.amount, listed: line.listed });
+  }
+  if (!value.read && (lines.length > 0 || value.cardCents !== null)) return null;
+  return { read: value.read, lines, cardCents: value.cardCents as number | null, invoicedCents: value.invoicedCents as number };
 }

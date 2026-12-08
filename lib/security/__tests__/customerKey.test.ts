@@ -101,13 +101,13 @@ describe("customer key server", () => {
     if (target === "TrentService.GenerateDataKey") return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64"), CiphertextBlob: "d3JhcHBlZA==" }), { status: 200 });
     return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64") }), { status: 200 });
   }) as unknown as typeof fetch;
-  let clock = new Date("2026-12-08T10:00:00Z");
+  let clock = new Date();
   const deps: CustomerKeyDeps = { fetchImpl, sign: async () => "jwt", now: () => clock };
   const ctx = secretContext("ws_1", "DB_URL", "env_1");
 
   beforeEach(() => {
     for (const t of Object.values(h.tables)) t.length = 0;
-    h.audits.length = 0; calls.length = 0; kmsUp = true; clock = new Date("2026-12-08T10:00:00Z");
+    h.audits.length = 0; calls.length = 0; kmsUp = true; clock = new Date();
     forgetCachedDataKeys();
     process.env.V19_CUSTOMER_KEYS = "on";
     h.tables.releaseSecret.push({ id: "rs1", organizationId: "ws_1", name: "DB_URL", environmentId: "env_1", ciphertext: encryptScopedCredential("postgres://x", ctx) });
@@ -205,10 +205,10 @@ describe("customer key server", () => {
 
   it("seals signal, Batches and Airflow connection credentials with the customer key, leaves other integrations alone, and pauses them if the key is abandoned", async () => {
     const pctx = connectionCredentialContext({ organizationId: "ws_1", provider: "pagerduty", connectionId: "c_pd" });
-    const sctx = connectionCredentialContext({ organizationId: "ws_1", provider: "slack", connectionId: "c_sl" });
+    const sctx = connectionCredentialContext({ organizationId: "ws_1", provider: "github", connectionId: "c_sl" });
     h.tables.tenantIntegrationConnection.push(
       { id: "c_pd", organizationId: "ws_1", provider: "pagerduty", status: "active", encryptedCredential: encryptScopedCredential('{"token":"pd-token"}', pctx) },
-      { id: "c_sl", organizationId: "ws_1", provider: "slack", status: "active", encryptedCredential: encryptScopedCredential("xoxb-token", sctx) },
+      { id: "c_sl", organizationId: "ws_1", provider: "github", status: "active", encryptedCredential: encryptScopedCredential("xoxb-token", sctx) },
     );
     expect(await save()).toEqual({ ok: true, moved: 2, failed: 0 });
     const [pd, sl] = h.tables.tenantIntegrationConnection;
@@ -224,6 +224,28 @@ describe("customer key server", () => {
     expect(sl.status).toBe("active");
   });
 
+  it("moves Linear, Teams, Slack, Jira, ServiceNow, Outlook and GitLab connections with the customer key", async () => {
+    for (const provider of ["linear", "teams", "slack", "jira", "servicenow", "outlook", "gitlab"] as const) {
+      const c = connectionCredentialContext({ organizationId: "ws_1", provider, connectionId: `c_${provider}` });
+      h.tables.tenantIntegrationConnection.push({ id: `c_${provider}`, organizationId: "ws_1", provider, status: "active", encryptedCredential: encryptScopedCredential(`{"accessToken":"${provider}"}`, c) });
+    }
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    for (const row of h.tables.tenantIntegrationConnection) {
+      expect(isCustomerKeyEnvelope(row.encryptedCredential)).toBe(true);
+      const c = connectionCredentialContext({ organizationId: "ws_1", provider: row.provider, connectionId: row.id });
+      expect(await decryptSecretValue("ws_1", row.encryptedCredential, c, deps)).toContain(row.provider);
+    }
+  });
+
+  it("moves a self-hosted Forgejo token with the customer key", async () => {
+    const fctx = connectionCredentialContext({ organizationId: "ws_1", provider: "forgejo", connectionId: "c_fj" });
+    h.tables.tenantIntegrationConnection.push({ id: "c_fj", organizationId: "ws_1", provider: "forgejo", status: "active", encryptedCredential: encryptScopedCredential('{"baseUrl":"https://code.example.com","token":"fj"}', fctx) });
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    const [fj] = h.tables.tenantIntegrationConnection;
+    expect(isCustomerKeyEnvelope(fj.encryptedCredential)).toBe(true);
+    expect(await decryptSecretValue("ws_1", fj.encryptedCredential, fctx, deps)).toContain("code.example.com");
+  });
+
   it("without a customer key, V19 Secrets keep using V19's own keys", async () => {
     const v = await encryptSecretValue("ws_1", "plain", ctx, deps);
     expect(isCustomerKeyEnvelope(v)).toBe(false);
@@ -232,7 +254,7 @@ describe("customer key server", () => {
   });
 
   it("every V19 Secrets read and write goes through the customer key helpers", () => {
-    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
+    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/desktop/connectedActionsHttp.ts", "lib/integrations/connectedActionConsentRuntime.ts", "app/api/desktop/integrations/teams/validate/route.ts", "app/api/desktop/integrations/linear/validate/route.ts", "app/api/integrations/teams/callback/route.ts", "app/api/integrations/linear/callback/route.ts", "lib/chat/announceApproval.ts", "lib/desktop/slackNotificationsHttp.ts", "lib/desktop/slackChannelsHttp.ts", "app/api/desktop/integrations/slack/validate/route.ts", "app/api/integrations/slack/callback/route.ts", "app/api/integrations/jira/callback/route.ts", "lib/releaseops/readJiraTicketChoices.ts", "lib/releaseops/readJiraCreateMetadata.ts", "lib/integrations/jira/jiraReadActivation.ts", "lib/integrations/jira/jiraSiteSelection.ts", "lib/integrations/jira/jiraRefreshPersistence.ts", "lib/integrations/jira/jiraTicketWriteConnection.ts", "lib/desktop/jiraTicketCredential.ts", "lib/desktop/jiraCreatePreviewHttp.ts", "lib/desktop/serviceNowTicketConnection.ts", "lib/integrations/servicenow/serviceNowRefreshPersistence.ts", "lib/integrations/servicenow/serviceNowTenantConnection.ts", "lib/desktop/outlookActionsHttp.ts", "lib/integrations/outlook/outlookConnectionStore.ts", "lib/releaseops/gitlabPendingRegistration.ts", "lib/releaseops/gitlabReadActivation.ts", "lib/releaseops/gitlabScopedEvidence.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
       const src = readFileSync(f, "utf8");
       expect(src, f).toMatch(/SecretValue\(/);
       expect(src, f).not.toMatch(/(en|de)cryptScopedCredential\([^)]*secret/i);

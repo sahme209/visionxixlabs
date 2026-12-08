@@ -367,7 +367,7 @@ export function WatchPanel({ prefillAppId }: { prefillAppId: string | null }) {
       )}
 
       <StatusPages data={data} onChanged={changed} />
-      <p className="mt-8 text-xs leading-5 text-zinc-500">Failure kinds: {(Object.keys(FAILURE_LABEL) as CheckFailure[]).map((k) => FAILURE_LABEL[k]).join(", ")}. Checks come from V19&apos;s servers in the US. Read the verdict from pipelines with <span className="font-mono">GET /api/v1/watch/signal</span> (API key scope release_gate:read).</p>
+      <p className="mt-8 text-xs leading-5 text-zinc-500">Failure kinds: {(Object.keys(FAILURE_LABEL) as CheckFailure[]).map((k) => FAILURE_LABEL[k]).join(", ")}. Checks come from V19&apos;s servers in the US. Read the verdict from pipelines with <span className="font-mono">GET /api/v1/watch/signal</span> (API key scope <span className="font-mono">release_gate:read</span>).</p>
     </div>
   );
 }

@@ -24,6 +24,8 @@ html[data-theme="light"] .ub {
 .ub-dot { display: inline-block; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 999px; background: #52525b; vertical-align: 1px; }
 .ub-dot[data-tone="green"] { background: var(--ub-green); }
 .ub-dot[data-tone="amber"] { background: var(--ub-amber); }
+.ub-dot[data-tone="red"] { background: #f87171; }
+html[data-theme="light"] .ub-dot[data-tone="red"] { background: #b91c1c; }
 
 .ub-hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 16px; margin-top: 24px; align-items: stretch; }
 @media (max-width: 1000px) { .ub-hero { grid-template-columns: minmax(0, 1fr); } }
@@ -69,6 +71,20 @@ html[data-theme="light"] .ub {
 .ub-preview > span:first-child { max-width: 62ch; }
 .ub-total { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-top: auto; padding: 16px 24px; border-top: 1px solid var(--ub-line); border-radius: 0 0 12px 12px; background: var(--ub-wash); }
 .ub-total b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.ub-receipt { margin-top: 16px; }
+/* Desktop statement: what was paid by card, one quiet row under the balance total. */
+.ub-total:has(+ .ub-card-paid) { border-radius: 0; }
+.ub-card-paid { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; padding: 12px 24px; border: 0; border-top: 1px solid var(--ub-faint); border-radius: 0 0 12px 12px; background: transparent; color: var(--ub-ink2); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.ub-card-paid:hover { background: var(--ub-hover); }
+.ub-card-paid:focus-visible { outline: 2px solid #5a9ff5; outline-offset: -2px; }
+.ub-receipt-group { margin: 8px 24px 0; padding-top: 12px; font-size: 11px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ub-ink3); }
+.ub-receipt-group + .ub-lines > li:first-child { padding-top: 8px; }
+.ub-receipt-empty { padding: 8px 24px 12px; }
+.ub-receipt .ub-total { margin-top: 0; border-radius: 0; }
+.ub-receipt .ub-total-card { margin-top: 12px; }
+.ub-receipt .ub-total-quiet { border-top-color: var(--ub-faint); border-radius: 0 0 12px 12px; }
+.ub-receipt .ub-total-quiet b { font-size: 15px; font-weight: 500; color: var(--ub-ink2); }
+.ub-ledger-row:target { background: var(--ub-hover); }
 
 /* Included: plan and meters */
 .ub-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 16px; }

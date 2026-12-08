@@ -18,6 +18,7 @@ import { listArchivedWindows, sealedArchiveStatus } from "@/lib/audit/sealedArch
 import { redirect } from "next/navigation";
 
 import { UsageRecords } from "@/components/cockpit/UsageRecords";
+import { ledgerState, ledgerWhen } from "@/lib/billing/ledgerPresentation";
 import { InvoicePanel } from "@/components/cockpit/InvoicePanel";
 import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { AccountBillingPanel } from "@/components/auth/AccountBillingPanel";
@@ -40,7 +41,8 @@ import { Reservoir } from "@/components/cockpit/Reservoir";
 import { workspaceAIUsageBudgetsEnabled } from "@/lib/billing/workspaceAIUsageBudget";
 import { buildReservoir } from "@/lib/billing/reservoir";
 import { buildMonthStatement } from "@/lib/billing/monthStatement";
-import { BalanceCard, MeterCard, StatementCard } from "@/components/billing/UsageBillingOverview";
+import { buildMonthReceipt } from "@/lib/billing/monthReceipt";
+import { BalanceCard, MeterCard, StatementCard, ReceiptCard } from "@/components/billing/UsageBillingOverview";
 import "@/components/billing/usageBilling.css";
 
 export const dynamic = "force-dynamic";
@@ -114,6 +116,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   let members = 0;
   let usage = { calls: 0, inputTokens: 0, outputTokens: 0, billedCents: 0, pendingCalls: 0 };
   let transactions: CreditTransaction[] = [];
+  let monthPurchases: Array<{ id: string; sku: string; pricePaidCents: number; refundedAmountCents: number | null; status: string; appliedAt: Date | null; createdAt: Date }> = [];
   const isolated = isolatedRuntimeRequested();
   const showWorkspaceBudget = !isolated && workspaceAIUsageBudgetsEnabled() && isTenantAdmin(context.roles);
   const commitmentUntil = isolated ? null : await readCommitmentActiveUntil(organizationId).catch(() => null);
@@ -140,16 +143,18 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   // Spend per day for the Reservoir picture; optional, and not read for isolated test accounts.
   const reservoir = isolated || !allowance.available ? null : await readReservoirDays(organizationId, now);
   try {
-    const [memberCount, usageAggregate, settledAggregate, pendingCalls, recentTransactions] = await Promise.all([
+    const [memberCount, usageAggregate, settledAggregate, pendingCalls, recentTransactions, purchasesThisMonth] = await Promise.all([
       prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null } } }),
       prisma.usageEvent.aggregate({ where: { organizationId, eventKind: "ai_invocation", createdAt: { gte: period.start } }, _count: { _all: true }, _sum: { inputTokens: true, outputTokens: true } }),
       prisma.usageEvent.aggregate({ where: { organizationId, eventKind: "ai_invocation", billingStatus: "settled", createdAt: { gte: period.start } }, _sum: { billedCents: true } }),
       prisma.usageEvent.count({ where: { organizationId, eventKind: "ai_invocation", billingStatus: "pending", createdAt: { gte: period.start } } }),
       prisma.addOnPurchase.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 12, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, deliveredAICreditsCents: true, reversedAICreditsCents: true, status: true, appliedAt: true, createdAt: true } }),
+      prisma.addOnPurchase.findMany({ where: { organizationId, createdAt: { gte: period.start } }, orderBy: { createdAt: "asc" }, take: 200, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, status: true, appliedAt: true, createdAt: true } }),
     ]);
     members = memberCount;
     usage = { calls: usageAggregate._count._all, inputTokens: usageAggregate._sum.inputTokens ?? 0, outputTokens: usageAggregate._sum.outputTokens ?? 0, billedCents: settledAggregate._sum.billedCents ?? 0, pendingCalls };
     transactions = recentTransactions;
+    monthPurchases = purchasesThisMonth;
   } catch {
     unavailable = true;
   }
@@ -182,6 +187,14 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     paidServices: paidServices.length ? { active: paidServices.filter((row) => row.tone !== "ended").length, endingSoon: paidServices.filter((row) => row.tone === "ending").length } : undefined,
     members: unavailable ? null : members,
   });
+  const listed = new Set(transactions.map((transaction) => transaction.id));
+  const receipt = buildMonthReceipt({
+    purchases: unavailable ? null : monthPurchases.map((p) => ({ id: p.id, name: findAddOn(p.sku)?.displayName ?? p.sku.replaceAll("_", " "), status: p.status, pricePaidCents: p.pricePaidCents, refundedAmountCents: p.refundedAmountCents, createdAt: p.createdAt, onInvoice: p.sku === CREDIT_INVOICE.sku, confirmed: hasAppliedCreditPayment(p) })),
+    aiSettledCents: unavailable ? null : usage.billedCents,
+    servicesChargedCents: isolated ? undefined : services ? services.chargedCents : null,
+  });
+  // A purchase older than the newest transactions shown below links to the list, not to a row that isn't there.
+  receipt.card = receipt.card.map((line) => listed.has(line.key) ? line : { ...line, href: "#transactions-heading" });
   const planPanel = (compact: boolean) => <AccountBillingPanel compact={compact} planLabel={publicPlan.name} status={billing.status} billingEnabled={isSelfServiceBillingEnabled() || Boolean(billing.publicPlanId)} canManage={canManage} hasStripeCustomer={Boolean(billing.stripeCustomerId)} />;
 
   const overview = (<div className="ub">
@@ -223,10 +236,11 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       <div><dt>Applied paid top-ups</dt><dd>{allowance.available ? money(allowance.addOnCents) : "Unavailable"}</dd></div>
     </dl>
 
+    <ReceiptCard receipt={receipt} month={monthName} />
     <section className="ub-card ub-ledger" aria-labelledby="transactions-heading">
       <header><div><h2 id="transactions-heading" className="ub-title">Credit transactions</h2><p className="ub-note mt-1">Checkout amounts and confirmed payments are shown separately.</p></div>{canManage && <Link href="/control/plans" className="cockpit-btn cockpit-btn-quiet cockpit-btn-sm">Review plans</Link>}</header>
       {unavailable ? <p className="ub-note">Credit transactions are unavailable.</p> : transactions.length === 0 ? <p className="cockpit-empty-line">No credit transactions recorded.</p> : transactions.map((transaction) => (
-        <div key={transaction.id} className="ub-ledger-row"><div><p>{findAddOn(transaction.sku)?.displayName ?? transaction.sku.replaceAll("_", " ")}</p><p>{transaction.createdAt.toLocaleString()} · {transaction.sku === CREDIT_INVOICE.sku ? (transaction.status === "refunded" ? "invoice credit removed" : "on invoice") : transaction.status.replaceAll("_", " ")}</p></div><p>{creditTransactionSummary(transaction)}</p></div>
+        <div key={transaction.id} id={`tx-${transaction.id}`} className="ub-ledger-row"><div><p>{findAddOn(transaction.sku)?.displayName ?? transaction.sku.replaceAll("_", " ")}</p><p><time dateTime={transaction.createdAt.toISOString()}>{ledgerWhen(transaction.createdAt, now)}</time> · <span className="ub-dot" data-tone={ledgerState(transaction.status, transaction.sku === CREDIT_INVOICE.sku).tone} aria-hidden="true" />{ledgerState(transaction.status, transaction.sku === CREDIT_INVOICE.sku).label}</p></div><p>{creditTransactionSummary(transaction)}</p></div>
       ))}
     </section>
   </div>);

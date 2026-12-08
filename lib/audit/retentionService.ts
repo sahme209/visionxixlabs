@@ -83,7 +83,9 @@ export function createAuditRetentionService(db: Db, deps: RetentionDeps) {
       db.auditSeal.findMany({ where: { organizationId }, orderBy: { sequence: "asc" }, take: 10_000, select: { id: true, sequence: true, fromCreatedAt: true, toCreatedAt: true, purgedAt: true } }),
       activeHolds(organizationId),
       coverage(organizationId, policy),
-      db.organization.findUnique({ where: { id: organizationId }, select: { createdAt: true } }).catch(() => null),
+      // There is no Organization table: the workspace's history starts with its first membership.
+      // Never call a model that may not exist without a guard; a throw here took the whole panel down.
+      (db.orgMembership?.findFirst?.({ where: { organizationId }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }) ?? Promise.resolve(null)).catch(() => null),
       // Windows in the sealed archive are a copy outside V19 too (lib/audit/sealedArchive.ts).
       (db.sealedArchiveObject?.findMany({ where: { organizationId }, select: { sequence: true }, take: 10_000 }) ?? Promise.resolve([])).catch(() => []),
     ]);

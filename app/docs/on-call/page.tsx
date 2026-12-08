@@ -39,7 +39,7 @@ export default function OnCallDocsPage() {
   </DocSection>
 
   <DocSection id="cause" kicker="03" title="The change on every page">
-   <p>Every page names what opened the incident: the release, or the deployment run with its repository, branch, commit, environment, who started it, the pull request and the workflow run. Incidents open by hand in Tickets, or by themselves when a deployment fails.</p>
+   <p>Every page names what opened the incident: the release, or the deployment run with its repository, branch, commit, environment, who started it, the pull request and the workflow run. Incidents open by hand in Tickets, or by themselves when a deployment fails. On a production environment with the <Link href="/docs/watch#production-guard" className={a}>production guard</Link> on, they also open by themselves when V19 Watch fails a service (high) or the error budget burns too fast (high) or too slowly (medium; add medium to the policy&apos;s severities to page for it), and close by themselves when that clears.</p>
   </DocSection>
 
   <DocSection id="limits" kicker="04" title="What it does not do yet">

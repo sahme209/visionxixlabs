@@ -4,6 +4,7 @@ const m=vi.hoisted(()=>({auth:vi.fn(),connection:vi.fn(),decrypt:vi.fn(),fetch:v
 vi.mock('@/lib/db',()=>({prisma:{tenantIntegrationConnection:{findUnique:m.connection}}}));
 vi.mock('@/lib/desktop/resolveRequestDesktopSession',()=>({resolveRequestDesktopSession:m.auth}));
 vi.mock('@/lib/security/credentialVault',()=>({decryptScopedCredential:m.decrypt}));
+vi.mock('@/lib/security/customerKeyServer',()=>({decryptSecretValue:async(_o:string,t:string,c:unknown)=>m.decrypt(t,c)}));
 import {handleSlackChannels} from '../slackChannelsHttp';
 const actor={id:'session',organizationId:'org',userId:'owner',credentialKind:'desktop_session',role:'owner',capabilities:['connections:manage']};
 const row={id:'connection',organizationId:'org',provider:'slack',status:'active',encryptedCredential:'cipher',externalAccountId:'T12345678',scopesJson:['channels:read'],consentedByUserId:'owner',updatedAt:new Date('2026-10-26T00:00:00Z'),revokedAt:null};

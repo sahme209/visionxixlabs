@@ -20,7 +20,7 @@ vi.mock("../previewPullHead", () => ({ readPullHead: m.head }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 
 import { createHash } from "node:crypto";
-import { listPreviewTargets, listPreviewVisits, listPreviewVisitsForCommit, listPreviewVisitsForGatewayRequests, listPreviewVisitsForPull, readPreviewPolicy, readPreviewScreenshot, recordPreviewScreenshot, recordPreviewVisit, savePreviewPolicy } from "../previewStore";
+import { listPreviewTargets, listPreviewVisits, listPreviewVisitsForCommit, listPreviewVisitsForGatewayRequests, listPreviewVisitsForPull, listPreviewVisitsForPulls, readPreviewPolicy, readPreviewScreenshot, recordPreviewScreenshot, recordPreviewVisit, savePreviewPolicy } from "../previewStore";
 
 const SHA = "a".repeat(40); const OTHER = "b".repeat(40);
 const recent = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -251,6 +251,34 @@ describe("a look at a pull request", () => {
     expect(m.visits.mock.calls[0]![0].where).toEqual({ organizationId: "org1", repositoryFullName: { in: ["acme/web", "github:acme/web", "forgejo:acme/web"], mode: "insensitive" }, OR: [{ pullRequestNumber: 42 }, { commitSha: SHA, approvalId: { not: null } }] });
     m.visits.mockRejectedValue(new Error("column does not exist"));
     expect(await listPreviewVisitsForPull("org1", "acme/web", 42, SHA, "u1")).toEqual([]);
+  });
+});
+
+describe("the looks on the pull request list", () => {
+  const row = (over: Record<string, unknown>) => ({ id: "pv1", userId: "u1", actor: "person", host: "pr-42.acme.com", approvalId: null, pullRequestNumber: 42, gatewayRequestId: null, repositoryFullName: "github:Acme/Web", commitSha: SHA, liveCommitSha: SHA, buildMatch: "same", buildChanged: false, startedAt: new Date("2026-12-08T12:00:00Z"), seconds: 60, pages: [], refused: [], probe: null, ...over });
+
+  it("reads every open pull request's looks in one query and files each under its own pull request", async () => {
+    m.visits.mockResolvedValue([
+      row({ id: "a" }),
+      row({ id: "b", pullRequestNumber: null, approvalId: "apr9", commitSha: OTHER }),
+      row({ id: "c", repositoryFullName: "acme/api" }),
+      row({ id: "d", pullRequestNumber: null, approvalId: null, commitSha: OTHER }),
+    ]);
+    const looks = await listPreviewVisitsForPulls("org1", [{ repository: "acme/web", number: 42, headSha: SHA }, { repository: "acme/web", number: 43, headSha: OTHER }, { repository: "acme/api", number: 5, headSha: null }], "u1");
+    expect(m.visits).toHaveBeenCalledTimes(1);
+    expect(m.visits.mock.calls[0]![0].where).toEqual({ organizationId: "org1", repositoryFullName: { in: ["acme/web", "github:acme/web", "forgejo:acme/web", "acme/api", "github:acme/api", "forgejo:acme/api"], mode: "insensitive" }, OR: [{ pullRequestNumber: { in: [42, 43, 5] } }, { commitSha: { in: [SHA, OTHER] }, approvalId: { not: null } }] });
+    expect(looks.get("acme/web#42")?.map((v) => v.id)).toEqual(["a"]);
+    // A merge approval looked at #43's head commit; a look with no subject at that commit does not count.
+    expect(looks.get("acme/web#43")?.map((v) => v.id)).toEqual(["b"]);
+    expect(looks.has("acme/api#5")).toBe(false);
+    expect(looks.get("acme/web#42")?.[0]?.byYou).toBe(true);
+  });
+
+  it("is empty, never an error, with no pull requests or while the table cannot be read", async () => {
+    expect((await listPreviewVisitsForPulls("org1", [], "u1")).size).toBe(0);
+    expect(m.visits).not.toHaveBeenCalled();
+    m.visits.mockRejectedValue(new Error("column does not exist"));
+    expect((await listPreviewVisitsForPulls("org1", [{ repository: "acme/web", number: 42, headSha: SHA }], "u1")).size).toBe(0);
   });
 });
 

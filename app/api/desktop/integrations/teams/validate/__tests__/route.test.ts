@@ -3,7 +3,7 @@ const mocks=vi.hoisted(()=>({findUnique:vi.fn(),update:vi.fn(),updateMany:vi.fn(
 vi.mock('@/lib/db',()=>({prisma:{$transaction:mocks.transaction,tenantIntegrationConnection:{findUnique:mocks.findUnique,update:mocks.update,updateMany:mocks.updateMany}}}));
 vi.mock('@/lib/audit/secureAudit',()=>({record:mocks.audit}));
 vi.mock('@/lib/desktop/resolveRequestDesktopSession',()=>({resolveRequestDesktopSession:mocks.session}));
-vi.mock('@/lib/security/credentialVault',()=>({decryptScopedCredential:mocks.decrypt,encryptScopedCredential:mocks.encrypt}));
+vi.mock('@/lib/security/credentialVault',()=>({decryptScopedCredential:mocks.decrypt,encryptScopedCredential:mocks.encrypt}));vi.mock('@/lib/security/customerKeyServer',()=>({encryptSecretValue:async(_o:string,t:string,c:string)=>mocks.encrypt(t,c),decryptSecretValue:async(_o:string,t:string,c:string)=>mocks.decrypt(t,c)}));
 const PROVIDER:string='teams';
 import {POST} from '../route';
 const version=new Date('2026-10-24T19:00:00.000Z');

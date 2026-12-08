@@ -79,7 +79,7 @@ it("renders the real cockpit pages in one frame with honest fixture state",async
    fireEvent.click(screen.getByRole("button",{name:"Revoke device"}));save("revoke-dialog");fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
   }
   if(page.name==="billing"){
-   fireEvent.click(screen.getByRole("tab",{name:"Usage"}));await screen.findByRole("table",{name:"Workspace AI usage records"});await screen.findByText("Models by recorded tokens");save("usage");
+   fireEvent.click(screen.getByRole("tab",{name:"Usage"}));await screen.findByRole("table",{name:"Workspace AI usage records"});await screen.findByText("Models, biggest first by settled debit");save("usage");
    fireEvent.click(screen.getByRole("tab",{name:"Invoices"}));await screen.findByText("No billing customer is linked to this workspace.");save("invoices");
    expect(screen.queryByRole("button",{name:"Manage billing"})).toBeNull();
   }

@@ -22,7 +22,7 @@ import { ALWAYS_ENFORCED, firewallPosture, type FirewallFinding } from "@/lib/ag
 import { passportLine } from "@/lib/agentGateway/changePassport";
 import { LANE_LABEL } from "@/lib/agentGateway/reviewTriage";
 import { listPreviewVisitsForGatewayRequests } from "@/lib/preview/previewStore";
-import { GATEWAY_LOOK_PHASE_LABEL, gatewayLookPhase, visitSentence } from "@/lib/preview/previewKernel";
+import { GATEWAY_LOOK_PHASE_LABEL, agoWords, gatewayLookPhase, lookEndedAt, lookSummary, visitSentence } from "@/lib/preview/previewKernel";
 import { listFallbackRules } from "@/lib/governance/outageFallbackService";
 import { EmergencyChangeReview, OutageFallbackPanel } from "@/components/governance/OutageFallbackPanel";
 import { listExternalGates, listGateConnections } from "@/lib/externalGates/externalGateService";
@@ -92,9 +92,14 @@ export default async function AgentGatewayPage() {
     {r.decisionNote && r.status !== "pending" && <p className="mt-1 text-xs text-zinc-500">{r.status === "superseded" ? r.decisionNote : `Note: ${r.decisionNote}`}</p>}
     {r.outcome && <p className="mt-1 text-xs text-zinc-500">Reported outcome: {r.outcome}</p>}
     {(looks.get(r.id) ?? []).length > 0 && (
-      <ul aria-label="Seen running" className="mt-2 space-y-0.5 text-xs text-zinc-400">
-        {(looks.get(r.id) ?? []).map((visit) => <li key={visit.id}>Seen running {GATEWAY_LOOK_PHASE_LABEL[gatewayLookPhase(visit.startedAt, r)]}: {visitSentence(visit)}</li>)}
-      </ul>
+      // All the looks as one line first; each look (when it happened against the decision, and what it saw) one press away.
+      // A look records that someone opened this environment's address, never what the agent changed.
+      <details className="mt-2 text-xs text-zinc-400">
+        <summary className="cursor-pointer list-none"><span data-look-state={lookSummary(looks.get(r.id) ?? [], null).state}>{lookSummary(looks.get(r.id) ?? [], null).line}</span> <span className="text-zinc-500 underline decoration-white/20 underline-offset-2">{(looks.get(r.id) ?? []).length === 1 ? "Show the look" : `Show all ${(looks.get(r.id) ?? []).length} looks`}</span></summary>
+        <ul aria-label="Seen running" className="mt-1 space-y-0.5">
+          {(looks.get(r.id) ?? []).map((visit) => <li key={visit.id}>Seen running {GATEWAY_LOOK_PHASE_LABEL[gatewayLookPhase(visit.startedAt, r)]}, {agoWords(lookEndedAt(visit))}: {visitSentence(visit)}</li>)}
+        </ul>
+      </details>
     )}
   </>);
   return (

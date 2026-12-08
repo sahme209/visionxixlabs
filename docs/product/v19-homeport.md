@@ -544,3 +544,118 @@ Production DNS still changes only with Samir's explicit yes.
   (workspace members), UI `components/cockpit/hosting/RuntimeLogView.tsx`. Servers must update to agent 0.10.0;
   older agents keep working and the view says nothing was printed. Migration `20261208100000_hosting_runtime_logs`
   must be applied to production with the deploy.
+
+## Errors grouped into issues (December 8, upgrade round V)
+
+- Logs has an **Errors** segment, like Vercel's and Sentry's issue lists: every error line an app printed is
+  grouped with the others that differ only in ids, numbers, times, quoted values, emails or addresses (so
+  `order 18233 failed for user 3f2a…` and `order 9 failed for user 7d2a…` are one issue). JSON logs are grouped by
+  their message and error name. Stack-frame lines (`at foo (file.js:1:2)`, `File "…"`, `Traceback`) never start an
+  issue of their own.
+- Each issue shows its first line, the environment, how many times (all time and the last 24 hours), when it was
+  first and last seen and in which release, and a **New** (first seen in the last 24 hours) or **Came back** pill.
+  Filters: Open / Resolved / Ignored / All with counts, environment, a search that needs every word, and sort by
+  last seen, most often or newest. It refreshes every 30 seconds (paused in a hidden tab).
+- **Show lines** opens Runtime filtered to that issue in its environment over the 3 days kept, with "left out"
+  lines still shown. **Resolve** marks it fixed: if the app prints it again it reopens as "Came back" and alerts.
+  **Ignore** keeps counting it but never alerts. **Reopen** undoes either. Owners, admins, operators and security
+  reviewers can triage; every change is in the Activity tab (`hosting.issue_status`).
+- **Alerts:** a new alert rule, "A new kind of error appears" (on by default, also for settings saved earlier),
+  tells email, Slack and the signed webhook (`kind: "new_error"`) when an environment prints an error it never
+  printed before or a resolved one comes back, naming the release. At most one such alert per environment every 10
+  minutes; the message says how many more appeared that minute. Previews never alert. The first minute after this
+  release, environments that were already printing errors have them recorded quietly instead of alerting.
+- Counts are honest floors: issues come from the runtime log (at most 60 lines a minute per environment, errors
+  first), and the sentence says so. Issues nobody has seen for 30 days are forgotten; lines go after 3 days.
+- Kernel `lib/hosting/hostingErrorGroups.ts` (fingerprint, title, grouping, sentences), store
+  `lib/hosting/hostingErrorGroupStore.ts` (called from `storeTraffic` on each agent report), routes
+  `GET|POST /api/control/hosting/apps/<id>/issues`, runtime filter `&issue=<fingerprint>`, UI
+  `components/cockpit/hosting/ErrorIssuesView.tsx`. No agent update needed (works with agent 0.10.0). Migration
+  `20261208110000_hosting_error_groups` (new `HostingErrorGroup` table, `fingerprint` column on
+  `HostingRuntimeLog`) must be applied to production with the deploy.
+
+## Release health on Deployments (December 8, upgrade round W)
+
+Like Vercel's and Sentry's release comparison, each release now says whether it made things worse, without opening
+Logs.
+
+- **In the list:** a release that served an environment on its own gets a short flag when kinds of error first
+  appeared in it ("2 new errors") or when its error lines or 5xx share are clearly up against the release before
+  ("errors up 18×", "5xx up 6×"). Clearly means at least twice as many and a real margin (6 more error lines an
+  hour, or half a percentage point more 5xx), so noise stays quiet.
+- **In the detail:** the Release health card gives error lines an hour and the share of requests answered 5xx for
+  this release and the one before (press its commit to select it), a sentence saying worse, better or about the
+  same, and up to five errors first seen in it with **Show lines** (Logs → Runtime with only that error's lines)
+  and **Open Errors**.
+- A release is compared over the time it served alone: from going live (or from the end of its gradual rollout)
+  until the next release took over. Failed releases, ones replaced before they started and rolled-back gradual
+  rollouts get no numbers. Under 15 minutes live it says it's too new; once the logs (3 days) or traffic (7 days)
+  are gone it says not known, never zero. Error lines are at least this many (60 a minute are kept per
+  environment, errors first); 5xx counts are the environment's while the release served it.
+- Kernel `lib/hosting/hostingReleaseHealth.ts`, store `lib/hosting/hostingReleaseHealthStore.ts` (newest 12
+  releases per app), route `GET /api/control/hosting/apps/<id>/release-health` (read once when releases change and
+  every minute while the tab is visible), UI `components/cockpit/hosting/ReleaseHealth.tsx`. No migration, no agent
+  update.
+
+## A worse release tells you, and goes back from its card (December 8, upgrade round X)
+
+- **Alert:** half an hour after a release takes over an environment (30 to 60 minutes, checked every 5 minutes
+  from agent reports), V19 compares it with the release before it using the Release health numbers. If its error
+  lines or 5xx share are clearly up, it sends one notice (`kind: "release_worse"`, "release looks worse than the one
+  before") by email, Slack and the signed webhook, naming both commits and linking to that release on Deployments.
+  It is told once per release: any such notice for the environment since the release went live means it already
+  was. New alert rule "A release looks worse than the one before" (on by default, also for settings saved earlier;
+  `rules.releaseWorse`). Previews never alert, and environments the alert settings leave out stay quiet.
+- **Roll back from the card:** on a live release that is worse, the Release health card offers **Roll back to
+  <previous commit>** when that release can run again. It asks to confirm in place and runs the same governed
+  rollback as the environment card and the list.
+- Store `checkReleaseRegressions` in `lib/hosting/hostingReleaseHealthStore.ts` (called from `applyAgentReport`),
+  `alertOnWorseRelease` in `lib/hosting/hostingAlertsStore.ts`, kernel `releaseCheckDue` / `worseReleaseSummary` in
+  `lib/hosting/hostingReleaseHealth.ts`. No migration, no agent update.
+
+## Monthly usage limits (December 8, upgrade round Y)
+
+- **Like Vercel's spend notifications, without a price:** Settings → Alerts → **Monthly limits** takes how many
+  requests and how many GB of data sent the whole app may serve in a calendar month (UTC), all environments and
+  previews together. Empty means no limit (the default). A limit is a heads-up only: nothing is ever stopped or
+  slowed, and V19 never shows a price because the app runs on the workspace's own servers.
+- **Alert:** every 15 minutes, from agent reports, V19 adds up the month so far (per-minute samples for the last
+  7 days, daily totals before that, the same numbers as the Usage tab) and sends one notice (`kind: "usage_limit"`)
+  at 50%, 75% and 100% of each limit, once per step per month. A jump past several steps says only the highest
+  one, and a step below one already told is never said. Requests and data that reach a step together go in one
+  message, which names the numbers and, from the third day of the month, where the month is heading at this pace.
+  It links to the Usage tab and is kept on the app's most production-like environment; the environments setting
+  does not silence it, since usage is the whole app's.
+- **Usage → This month:** a card above the daily chart shows requests and data sent this month against each limit,
+  with marks at 50% and 75%, a striped part for the rest of the month at this pace, and one line such as "78% of
+  the limit. At this pace about 289k by the end of December, over the limit." Without a limit it still shows the
+  month and its pace, with **Set a monthly limit**, which opens Settings at the two fields.
+- Kernel `lib/hosting/hostingUsageLimits.ts` (`usageLimitSummary`, `stepsToldIn`, `monthMeters`, `paceToMonthEnd`),
+  store `lib/hosting/hostingUsageLimitsStore.ts` (`checkUsageLimits`, called from `applyAgentReport`),
+  `appMonthTotals` in `lib/hosting/hostingUsageStore.ts`, `alertOnUsageLimit` in `lib/hosting/hostingAlertsStore.ts`.
+  Rules `monthlyRequests` / `monthlyGb` live in the app's alert settings. No migration, no agent update.
+
+## What changed in a release (December 8, upgrade round Z)
+
+- **Like the commit list on a Vercel deployment, but between releases:** selecting a release on Deployments shows
+  **What changed**: the commits it has that the release before it in the same environment didn't (newest first,
+  first line of each message and its author, at most 20 with GitHub's own total for the rest), the files with the
+  most changed lines (8, with GitHub's 300-file cap said as "300+ files"), and a link to the full comparison on
+  GitHub. A rollback or another line of history also lists the commits the release before had that this one
+  doesn't.
+- **Rollback confirmations name what leaves:** every "Roll back" confirmation (environment card, release list,
+  release health card) says "Takes out 3 commits" (and "brings back N" when histories differ) with up to three
+  of the leaving commits by name.
+- **Honest answers:** the release before is the newest one in the same environment that finished and served, never
+  a rolled-back gradual rollout. The first release says there is nothing to compare with; releases built from
+  different repositories are never compared; the same commit is "no code changed" without asking GitHub. When the
+  workspace's GitHub access can't read the repository, or GitHub doesn't answer within 4 seconds, what changed is
+  "not known", never "nothing".
+- Read-only, through the workspace's own GitHub access (`compareCommits` in
+  `lib/connectors/github/githubWriteClient.ts`, 6 MB bound, patches dropped at once: only file names and line
+  counts are kept, never code). Answers for two commits are kept in memory. Switch off with
+  `V19_HOSTING_RELEASE_CHANGES=off`.
+- Kernel `lib/hosting/hostingReleaseChanges.ts` (`summarizeChanges`, `rollbackLine`, `compareUrl`), store
+  `lib/hosting/hostingReleaseChangesStore.ts` (`releaseChanges`), route
+  `GET /api/control/hosting/apps/<app>/release-changes?release=<id>[&against=<id>]`, UI
+  `components/cockpit/hosting/ReleaseChanges.tsx`. No migration, no agent update.

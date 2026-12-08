@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PREVIEW_MAX_ADDED_HOSTS, PREVIEW_MAX_PAGES, agentPreviewPrompt, buildMatch, buildMatchSentence, buildPreviewTargets, cleanPreviewHost, cleanPreviewPath,
   decidePreviewNavigation, durationWords, parseAgentPreviewStep, validatePreviewPolicy, validatePreviewVisit, visitSentence, type PreviewTargetInput,
-  GATEWAY_LOOK_PHASE_LABEL, cleanPreviewRepository, gatewayLookPhase, sameRepository,
+  GATEWAY_LOOK_PHASE_LABEL, cleanPreviewRepository, gatewayLookPhase, lookTone, sameRepository,
 } from "../previewKernel";
 
 const input = (over: Partial<PreviewTargetInput>): PreviewTargetInput => ({ host: "staging.acme.com", label: "Web · Staging", source: "hosting", environmentId: "env1", environmentName: "Staging", repositoryFullName: "acme/web", pullRequestNumber: null, liveCommitSha: null, liveSince: null, ...over });
@@ -254,5 +254,165 @@ describe("what a look is for", () => {
     expect(gatewayLookPhase("2026-12-06T12:31:00Z", request)).toBe("after_outcome");
     expect(gatewayLookPhase("2026-12-06T12:31:00Z", { decidedAt: null, outcomeAt: null })).toBe("before_decision");
     expect(GATEWAY_LOOK_PHASE_LABEL.after_outcome).toBe("after the agent reported its result");
+  });
+});
+
+import { agoWords, lookIsEarlier, lookReason, lookSummary, orderChangesToCheck, lookSubjectLabel, groupLooksBySubject, type PreviewVisitView, visitSentence as sentence } from "../previewKernel";
+
+describe("one line for all the looks on a subject", () => {
+  const now = new Date("2026-12-07T12:00:00.000Z");
+  const head = "a".repeat(40);
+  const old = "b".repeat(40);
+  const look = (over: Record<string, unknown> = {}) => ({
+    actor: "person" as const, byName: "Dana", byYou: false, host: "staging.acme.com", commitSha: head, match: "same" as const,
+    buildChanged: false, startedAt: "2026-12-07T11:54:00.000Z", seconds: 120, ...over,
+  });
+
+  it("says nobody has looked, without calling it a fault", () => {
+    expect(lookSummary([], head, now)).toEqual({ state: "none", line: "Nobody has seen this running yet.", short: "Nobody has seen this running yet.", current: 0, earlier: 0 });
+  });
+
+  it("names who saw the commit under review and how long ago, the reader last", () => {
+    const summary = lookSummary([look({ byYou: true, byName: "Sam", startedAt: "2026-12-07T11:00:00.000Z" }), look()], head, now);
+    expect(summary.state).toBe("seen");
+    expect(summary.line).toBe("Seen running by Dana and you, 4 min ago, serving this commit.");
+  });
+
+  it("names each person once and counts the rest", () => {
+    const summary = lookSummary([look(), look(), look({ byName: "Lee" }), look({ byName: "Kim" }), look({ byName: "Ana" })], head, now);
+    expect(summary.line).toBe("Seen running by Dana, Lee and 2 others, 4 min ago, serving this commit.");
+  });
+
+  it("names the Agent as acting for its person", () => {
+    expect(lookSummary([look({ actor: "agent", byYou: true })], head, now).line).toBe("Seen running by the Agent (for you), 4 min ago, serving this commit.");
+  });
+
+  it("never says 'serving this commit' when the address was serving something else or is not known", () => {
+    const different = lookSummary([look({ match: "different" })], head, now);
+    expect(different.state).toBe("different");
+    expect(different.line).toBe("Looked at by Dana, 4 min ago, but the address was not serving this commit.");
+    expect(lookSummary([look({ match: "unknown" })], head, now).line).toBe("Looked at by Dana, 4 min ago, but V19 cannot say the address was serving this commit.");
+    expect(lookSummary([look({ match: "unknown" })], head, now).state).toBe("unsure");
+    expect(lookSummary([look({ buildChanged: true })], head, now).state).toBe("different");
+  });
+
+  it("counts only the people who saw this commit when some looks could not confirm it", () => {
+    const summary = lookSummary([look({ byName: "Lee", match: "unknown", startedAt: "2026-12-07T11:58:00.000Z", seconds: 60 }), look()], head, now);
+    expect(summary.line).toBe("Seen running by Dana, 4 min ago, serving this commit.");
+  });
+
+  it("treats looks before the latest push as earlier, not as a look at this commit", () => {
+    const all = lookSummary([look({ commitSha: old }), look({ commitSha: old, byName: "Lee" })], head, now);
+    expect(all).toEqual({ state: "earlier", line: "Nobody has seen the latest commit running. All 2 looks were at an earlier commit.", short: "Only seen at an earlier commit, by Dana and Lee, 4 min ago.", current: 0, earlier: 2 });
+    expect(lookSummary([look({ commitSha: old })], head, now).line).toBe("Nobody has seen the latest commit running. The only look was at an earlier commit.");
+    const mixed = lookSummary([look({ commitSha: old, byName: "Lee" }), look()], head, now);
+    expect(mixed.line).toBe("Seen running by Dana, 4 min ago, serving this commit. 1 earlier look was at an older commit.");
+    expect(lookIsEarlier({ commitSha: old }, head)).toBe(true);
+    expect(lookIsEarlier({ commitSha: null }, head)).toBe(false);
+    expect(lookIsEarlier({ commitSha: old }, null)).toBe(false);
+  });
+
+  it("says the same fact in a few words for a list row, people first", () => {
+    expect(lookSummary([look({ byYou: true }), look()], head, now).short).toBe("Dana and you saw this commit running, 4 min ago.");
+    expect(lookSummary([look({ byYou: true })], head, now).short).toBe("You saw this commit running, 4 min ago.");
+    expect(lookSummary([look({ actor: "agent", byYou: true })], head, now).short).toBe("The Agent (for you) saw this commit running, 4 min ago.");
+    expect(lookSummary([look({ match: "different" })], head, now).short).toBe("Dana looked 4 min ago, but it was serving another commit.");
+    expect(lookSummary([look({ match: "unknown", byName: "Lee" })], head, now).short).toBe("Lee looked 4 min ago, but V19 can't say which commit it was serving.");
+    expect(lookSummary([look({ commitSha: null, match: "unknown" })], null, now).short).toBe("Dana saw it running, 4 min ago.");
+    // Never "serving this commit" in the short form unless someone saw exactly that.
+    for (const visit of [look({ match: "different" }), look({ match: "unknown" }), look({ commitSha: old })]) {
+      expect(lookSummary([visit], head, now).short).not.toContain("saw this commit");
+    }
+  });
+
+  it("is a plain look for a subject without a commit", () => {
+    expect(lookSummary([look({ commitSha: null, match: "unknown" })], null, now).line).toBe("Seen running by Dana, 4 min ago.");
+  });
+
+  it("says how long ago in plain words", () => {
+    expect(agoWords("2026-12-07T11:59:50.000Z", now)).toBe("just now");
+    expect(agoWords("2026-12-07T09:00:00.000Z", now)).toBe("3 h ago");
+    expect(agoWords("2026-12-04T12:00:00.000Z", now)).toBe("3 days ago");
+    expect(agoWords("not a time", now)).toBe("just now");
+  });
+
+  it("says an earlier look was at the earlier commit instead of 'this commit'", () => {
+    const text = sentence({ ...look(), pages: [{ path: "/", title: "", at: "2026-12-07T11:54:00.000Z" }], probe: null }, { earlierCommit: old });
+    expect(text).toBe("Dana looked at staging.acme.com for 2 minutes, 1 page, at the earlier commit bbbbbbb.");
+  });
+
+  it("offers the reader's own look as a reason only when it is worth citing", () => {
+    expect(lookReason([look({ byYou: true })], head)).toBe("Saw it running on staging.acme.com, serving this commit");
+    expect(lookReason([look({ byYou: true, match: "unknown" })], head)).toBe("Saw it running on staging.acme.com");
+    expect(lookReason([look()], head)).toBeNull(); // someone else's look
+    expect(lookReason([look({ byYou: true, actor: "agent" })], head)).toBeNull(); // the Agent's check is not your look
+    expect(lookReason([look({ byYou: true, match: "different" })], head)).toBeNull();
+    expect(lookReason([look({ byYou: true, buildChanged: true })], head)).toBeNull();
+    expect(lookReason([look({ byYou: true, commitSha: old })], head)).toBeNull();
+    expect(lookReason([look({ byYou: true, match: "unknown", host: "a.acme.com" }), look({ byYou: true, host: "b.acme.com" })], head)).toBe("Saw it running on b.acme.com, serving this commit");
+  });
+
+  it("puts agent changes that did not succeed first, then ones nobody has seen", () => {
+    const rows = [
+      { id: "seen", outcome: "succeeded", visits: [1] }, { id: "unseen", outcome: null, visits: [] },
+      { id: "failed", outcome: "failed", visits: [1] }, { id: "unseen2", outcome: "succeeded", visits: [] },
+    ];
+    expect(orderChangesToCheck(rows).map((row) => row.id)).toEqual(["failed", "unseen", "unseen2", "seen"]);
+  });
+});
+
+describe("the looks across a workspace, by what they were for", () => {
+  const now = new Date("2026-12-08T12:00:00.000Z");
+  const head = "a".repeat(40);
+  const old = "b".repeat(40);
+  let n = 0;
+  const visit = (over: Partial<PreviewVisitView> = {}): PreviewVisitView => ({
+    id: `v${++n}`, host: "staging.acme.com", actor: "person", byName: "Dana", byYou: false, approvalId: null, pullRequestNumber: null,
+    gatewayRequestId: null, repositoryFullName: "acme/web", commitSha: head, liveCommitSha: head, match: "same", buildChanged: false,
+    startedAt: "2026-12-08T11:50:00.000Z", seconds: 60, pages: [], refusedCount: 0, probe: null, screenshots: [], ...over,
+  });
+
+  it("says what each look was for in words", () => {
+    expect(lookSubjectLabel(visit({ pullRequestNumber: 42 }))).toBe("Pull request #42 in acme/web");
+    expect(lookSubjectLabel(visit({ approvalId: "ap1" }))).toBe("Approval for acme/web @aaaaaaa");
+    expect(lookSubjectLabel(visit({ gatewayRequestId: "gw1", repositoryFullName: null, commitSha: null }))).toBe("Agent gateway request");
+  });
+
+  it("groups looks by subject, newest subject first, each said as one line", () => {
+    const groups = groupLooksBySubject([
+      visit({ approvalId: "ap1", startedAt: "2026-12-08T09:00:00.000Z" }),
+      visit({ pullRequestNumber: 7, byName: "Lee" }),
+      visit({ approvalId: "ap1", byYou: true, startedAt: "2026-12-08T10:00:00.000Z" }),
+    ], now);
+    expect(groups.map((group) => group.label)).toEqual(["Pull request #7 in acme/web", "Approval for acme/web @aaaaaaa"]);
+    expect(groups[0]!.summary.line).toBe("Seen running by Lee, 9 min ago, serving this commit.");
+    expect(groups[1]!.visits).toHaveLength(2);
+    expect(groups[1]!.summary.line).toBe("Seen running by Dana and you, 2 h ago, serving this commit.");
+  });
+
+  it("counts pull request looks before a later push as earlier ones, never as the latest commit", () => {
+    const [group] = groupLooksBySubject([
+      visit({ pullRequestNumber: 7, commitSha: old, startedAt: "2026-12-08T09:00:00.000Z" }),
+      visit({ pullRequestNumber: 7, commitSha: head, byName: "Lee" }),
+    ], now);
+    expect(group!.summary.line).toBe("Seen running by Lee, 9 min ago, serving this commit. 1 earlier look was at an older commit.");
+  });
+
+  it("keeps an address that served something else amber and an unknown build grey, never 'serving this commit'", () => {
+    expect(groupLooksBySubject([visit({ approvalId: "a", match: "different" })], now)[0]!.summary.state).toBe("different");
+    expect(groupLooksBySubject([visit({ approvalId: "b", match: "unknown" })], now)[0]!.summary.state).toBe("unsure");
+  });
+
+  it("says Agent request looks as plain looks, with no commit to compare", () => {
+    const [group] = groupLooksBySubject([visit({ gatewayRequestId: "gw1", commitSha: null, match: "unknown" })], now);
+    expect(group!.summary.line).toBe("Seen running by Dana, 9 min ago.");
+  });
+});
+
+describe("the colour of a look summary", () => {
+  it("is green only for a look at this commit, amber only for an address serving something else, grey otherwise, never red", () => {
+    expect(lookTone("seen")).toBe("green");
+    expect(lookTone("different")).toBe("amber");
+    expect((["unsure", "earlier", "none"] as const).map(lookTone)).toEqual(["grey", "grey", "grey"]);
   });
 });

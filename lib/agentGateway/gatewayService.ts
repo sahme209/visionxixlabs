@@ -10,6 +10,8 @@ import { readStoredAutopilot, type StoredAutopilot } from "@/lib/releaseops/poli
 import { evaluateChangeWindow, parseChangeWindowRule } from "@/lib/releaseops/environmentChangeWindow";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
+import { gatewayGuardStep, guardPolicyFor } from "@/lib/guard/guardKernel";
+import { guardReport } from "@/lib/guard/guardServer";
 import {
   APPROVAL_TTL_MS, FREEZE_BLOCKED, approverSteering, applyEnvironmentFreeze, applyProductionFreeze, isEnvironment, evaluateGatewayPolicyWithImpact, gatewayActionDigest, isOutcome, mayProceed, parseGatewayAction,
   type GatewayOutcome, type PolicyResult,
@@ -176,6 +178,17 @@ export async function getGatewayRequest(caller: GatewayCaller, id: string) {
       ? await prisma.environment.findFirst({ where: { id: row.environmentId, organizationId: caller.organizationId }, select: { name: true, changeWindowRuleJson: true } }).then((e) => (e ? environmentFreezes(caller.organizationId, { named: { id: row.environmentId!, ...e }, tier: null }, now) : [])).catch(() => [])
       : row.environment === "production" ? await productionFreezes(caller.organizationId, now) : [];
     if (frozen.length && FREEZE_BLOCKED.has(row.actionKind as never)) return { ...view, mayProceed: false, reason: "deployment_freeze_active", freezes: frozen };
+    // Production guard: a deploy into a guarded production environment also needs that environment healthy, watched
+    // and staffed, checked each time the agent (or the waiting tool) asks. Unknown holds; see gatewayGuardStep.
+    if (row.environmentId && FREEZE_BLOCKED.has(row.actionKind as never)) {
+      const env = await prisma.environment.findFirst({ where: { id: row.environmentId, organizationId: caller.organizationId }, select: { id: true, organizationId: true, slug: true, name: true, tier: true, tags: true } }).catch(() => undefined);
+      if (env === undefined) return { ...view, mayProceed: false, reason: "production_guard_holds" as const, guard: { message: "V19 couldn't read the environment to check the production guard. The deploy waits until it can.", rules: [] } };
+      if (env && guardPolicyFor(env.tags, env.tier)) {
+        const step = gatewayGuardStep(await guardReport(env, null, now).catch(() => null), row.decisionNote);
+        if (!step.proceed) return { ...view, mayProceed: false, reason: step.reason, guard: { message: step.message, rules: step.rules } };
+        if (step.fixForward) return { ...view, guardFixForward: true };
+      }
+    }
   }
   return view;
 }

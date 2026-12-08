@@ -163,10 +163,46 @@ describe("See it running in the approvals list", () => {
     render(createElement(DeployApprovalsPanel, { environments }));
     const group = await screen.findByRole("region", { name: "Agent changes to check" });
     expect(within(group).getByText(/That is its own report\. Looked at once after the agent reported its result\./)).toBeTruthy();
-    expect(within(group).getByText(/Dana looked at staging\.acme\.com/)).toBeTruthy();
+    expect(within(group).getByText(/^Seen running by Dana, /)).toBeTruthy();
     expect(within(group).getByRole("button", { name: "See it running" })).toBeTruthy();
     // No registered address for production and nobody looked: nothing to show, so it is not listed.
     expect(within(group).queryByText(/infra-bot/)).toBeNull();
+  });
+
+  it("puts the agent change that did not succeed first, then the one nobody has seen", async () => {
+    const hourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+    const row = (id: string, agentName: string, over: Record<string, unknown>) => ({ id, agentName, environment: "staging", environmentId: "stage", target: "acme/web", summary: "", decidedAt: hourAgo, outcome: "succeeded", outcomeAt: hourAgo, visits: [], ...over });
+    m.gateway.mockResolvedValue({ ok: true, data: { requests: [], toCheck: [row("a", "seen-bot", { visits: [look] }), row("b", "unseen-bot", {}), row("c", "failed-bot", { outcome: "failed", visits: [look] })] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    const group = await screen.findByRole("region", { name: "Agent changes to check" });
+    const text = group.textContent ?? "";
+    expect(text.indexOf("failed-bot")).toBeGreaterThan(-1);
+    expect(text.indexOf("failed-bot")).toBeLessThan(text.indexOf("unseen-bot"));
+    expect(text.indexOf("unseen-bot")).toBeLessThan(text.indexOf("seen-bot", text.indexOf("unseen-bot") + 8));
+    expect(within(group).getByText("Nobody has seen this running yet.")).toBeTruthy();
+  });
+
+  it("makes your own look the reason for your decision in one press", async () => {
+    const gw = { id: "g1", agentName: "release-bot", actionKind: "deploy", environment: "staging", environmentId: "stage", target: "acme/web", summary: "Deploy 1.4", riskLevel: "medium", awaitingSecondApprover: false, createdAt: new Date().toISOString(), expiresAt: "2099-01-01T00:00:00Z", visits: [{ ...look, gatewayRequestId: "g1", byYou: true, byName: "You", phase: "before_decision" }] };
+    m.gateway.mockResolvedValue({ ok: true, data: { requests: [gw], toCheck: [] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    const approve = await screen.findByRole("button", { name: "Approve" });
+    expect((approve as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Use your look as the reason" }));
+    expect((screen.getByLabelText("Reason for your decision") as HTMLInputElement).value).toBe("Saw it running on staging.acme.com");
+    expect((approve as HTMLButtonElement).disabled).toBe(false);
+    // Once it is the reason, the offer goes away; nothing was decided by pressing it.
+    expect(screen.queryByRole("button", { name: "Use your look as the reason" })).toBeNull();
+  });
+
+  it("offers your own look at this commit as a ready reason on a deploy approval", async () => {
+    const q = request({});
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [q] } });
+    m.preview.mockResolvedValue({ ok: true, data: { enabled: true, canManage: false, targets: [address], visits: [{ ...look, approvalId: q.id, gatewayRequestId: null, byYou: true, commitSha: q.commitSha, liveCommitSha: q.commitSha, match: "same" }] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Saw it running on staging.acme.com, serving this commit" }));
+    expect((screen.getByLabelText("Reason") as HTMLInputElement).value).toBe("Saw it running on staging.acme.com, serving this commit");
   });
 
   it("shows no such group when the workspace has no address for what the agent changed", async () => {

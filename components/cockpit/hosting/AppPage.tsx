@@ -13,7 +13,10 @@ import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, SpeedTab, UploadsPanel, UsageTab, type UploadRow } from "./DataTabs";
 import { ActivityTab } from "./ActivityTab";
 import { RequestLogView } from "./RequestLogView";
-import { RuntimeLogView } from "./RuntimeLogView";
+import { RuntimeLogView, type RuntimeIssueFilter } from "./RuntimeLogView";
+import { ReleaseHealthCard, ReleaseHealthPill, useReleaseHealth } from "./ReleaseHealth";
+import { ReleaseChangesCard, RollbackChanges } from "./ReleaseChanges";
+import { ErrorIssuesView } from "./ErrorIssuesView";
 import { api, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
 import { Freshness, useLiveRefresh } from "./LiveStatus";
@@ -53,7 +56,9 @@ const TABS = [["deployments", "Deployments"], ["observability", "Observability"]
 type TabId = (typeof TABS)[number][0];
 const IN_PROGRESS = new Set(["pending", "building", "pulling", "starting"]);
 
-type DeployDraft = { environmentId: string; ref: string; promotedFromExecutionId?: string; fromLabel?: string; changeTicket: string; stabilityReason: string };
+type DeployDraft = { environmentId: string; ref: string; promotedFromExecutionId?: string; fromLabel?: string; changeTicket: string; stabilityReason: string;
+  /** Set when the production guard held the deploy: its sentence, and whether a fix-forward reason can let it through. */
+  guard?: { message: string; fixable: boolean }; guardFixReason?: string };
 
 export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRollout = null }: { appId: string; initialTab: string; initialDeployRef: string; notice: string; initialRollout?: string | null }) {
   const router = useRouter();
@@ -67,11 +72,13 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   const [focusField, setFocusField] = useState<string | null>(null);
   // The variable a failed deploy says is missing: the Environment tab opens with its row highlighted.
   const [focusVariable, setFocusVariable] = useState<string | null>(null);
+  // The issue release health asked to see: the Logs tab opens on its lines.
+  const [logsIssue, setLogsIssue] = useState<RuntimeIssueFilter | null>(null);
   // The release a person is about to go back to, confirmed in place (on the environment card or under its row).
   // Where it was asked (the environment card or a row of the list), so only that one place shows the confirmation.
-  const [pendingRollback, setPending] = useState<{ release: Rollout; at: "card" | "list" } | null>(null);
+  const [pendingRollback, setPending] = useState<{ release: Rollout; at: "card" | "list" | "health" } | null>(null);
   const [rollbackError, setRollbackError] = useState<string | null>(null);
-  const setPendingRollback = useCallback((p: { release: Rollout; at: "card" | "list" } | null) => { setPending(p); setRollbackError(null); }, []);
+  const setPendingRollback = useCallback((p: { release: Rollout; at: "card" | "list" | "health" } | null) => { setPending(p); setRollbackError(null); }, []);
   const [selectedRollout, setSelected] = useState<string | null>(initialRollout);
   // The selected deployment is part of the address, so a link (from an alert, a chat, the audit log) opens it.
   const setSelectedRollout = useCallback((id: string | null) => {
@@ -135,7 +142,14 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   function selectTab(id: TabId) {
     setTab(id);
     const url = new URL(window.location.href); url.searchParams.set("tab", id); url.searchParams.delete("deploy"); url.searchParams.delete("notice");
+    if (id !== "logs") setLogsIssue(null);
     window.history.replaceState(null, "", url.toString());
+  }
+
+  /** Release health's "Show lines" and "Open Errors": the Logs tab opens on that view. */
+  function openLogs(view: "runtime" | "errors") {
+    const url = new URL(window.location.href); url.searchParams.set("tab", "logs"); url.searchParams.set("logs", view); window.history.replaceState(null, "", url.toString());
+    setTab("logs");
   }
 
   /** The one next step a failed deploy names: open the setting, the variables, Scaling, or a fresh deploy of the same branch. */
@@ -156,8 +170,10 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
 
   async function runDeploy(d: DeployDraft) {
     setBusy(true); setMessage(null);
-    const r = await api<{ executionId?: string }>(`/api/control/hosting/apps/${appId}/deploy`, { method: "POST", idempotent: true, json: { environmentId: d.environmentId, ref: d.ref, promotedFromExecutionId: d.promotedFromExecutionId, changeTicket: d.changeTicket || undefined, stabilityReason: d.stabilityReason || undefined } });
+    const r = await api<{ executionId?: string }>(`/api/control/hosting/apps/${appId}/deploy`, { method: "POST", idempotent: true, json: { environmentId: d.environmentId, ref: d.ref, promotedFromExecutionId: d.promotedFromExecutionId, changeTicket: d.changeTicket || undefined, stabilityReason: d.stabilityReason || undefined, guardFixReason: d.guardFixReason?.trim() || undefined } });
     setBusy(false);
+    // The production guard held it: keep the dialog open with the reason, and the fix-forward box when that is the way through.
+    if (!r.ok && r.error.startsWith("guard_")) { setDeploy({ ...d, guard: { message: r.message ?? errorText(r.error), fixable: r.error === "guard_fix_reason_required" } }); return; }
     if (!r.ok) { setMessage({ text: errorText(r.error, `The deploy didn't start (${r.error}).`), tone: "warn" }); return; }
     setDeploy(null); setMessage({ text: d.promotedFromExecutionId ? "Promotion started. Follow it below." : "Deploy started. Follow it below.", tone: "ok" });
     setTab("deployments");
@@ -274,7 +290,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
                 )}
                 {undo && !confirming && <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={() => setPendingRollback({ release: undo, at: "card" })} title={`Run ${shortSha(undo.commitSha)} from ${timeAgo(undo.createdAt)} again`}>↶ Back to <span className="hosting-mono">{shortSha(undo.commitSha)}</span></button>}
               </div>
-              {confirming && <RollbackConfirm to={confirming} from={env.current} envName={env.environmentName} busy={busy} error={rollbackError} onConfirm={() => void rollback(confirming)} onCancel={() => setPendingRollback(null)} />}
+              {confirming && <RollbackConfirm appId={data.app.id} to={confirming} from={env.current} envName={env.environmentName} busy={busy} error={rollbackError} onConfirm={() => void rollback(confirming)} onCancel={() => setPendingRollback(null)} />}
             </li>
           );
         })}
@@ -289,16 +305,16 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         ))}
       </div>
       <div role="tabpanel" id={`hosting-panel-${tab}`} aria-labelledby={`hosting-tab-${tab}`} className="mt-6">
-        {tab === "deployments" && <Deployments data={data} reload={load} selected={selectedRollout} onSelect={setSelectedRollout} pendingRollback={pendingRollback} rollbackError={rollbackError} onAskRollback={setPendingRollback} onRollback={rollback} onCanary={canaryAct} onFix={fixFailure} busy={busy} />}
+        {tab === "deployments" && <Deployments data={data} reload={load} selected={selectedRollout} onSelect={setSelectedRollout} pendingRollback={pendingRollback} rollbackError={rollbackError} onAskRollback={setPendingRollback} onRollback={rollback} onCanary={canaryAct} onFix={fixFailure} busy={busy} onShowIssue={(issue) => { setLogsIssue(issue); openLogs("runtime"); }} onOpenErrors={() => openLogs("errors")} />}
         {tab === "observability" && <><ObservabilityTab ops={ops} range={range} setRange={setRange} /><WatchForApp appId={appId} /></>}
         {tab === "analytics" && <AnalyticsTab appId={data.app.id} />}
         {tab === "speed" && <SpeedTab appId={data.app.id} />}
-        {tab === "usage" && <UsageTab appId={data.app.id} />}
+        {tab === "usage" && <UsageTab appId={data.app.id} onSetLimits={() => { selectTab("settings"); setTimeout(() => { const el = document.getElementById("usage-limits"); el?.scrollIntoView({ block: "center" }); el?.querySelector("input")?.focus(); }, 80); }} />}
         {tab === "activity" && <ActivityTab appId={data.app.id} onOpen={(t, rolloutId) => { selectTab(t); if (rolloutId) setSelectedRollout(rolloutId); }} />}
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
         {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
-        {tab === "logs" && <LogsTab data={data} />}
+        {tab === "logs" && <LogsTab data={data} initialIssue={logsIssue} />}
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} reload={load} />}
         {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} focusVariable={focusVariable} onFocused={() => setFocusVariable(null)}
           canCopy={Boolean(ops?.canEdit)}
@@ -318,7 +334,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
             <h2 id="hosting-deploy-title" className="text-base font-medium">{deploy.promotedFromExecutionId ? "Promote" : "Deploy"} {app.name}</h2>
             <p className="mt-1 text-xs text-zinc-400">{deploy.promotedFromExecutionId ? `Runs ${deploy.fromLabel}, the same release, in the next environment.` : "V19 resolves the branch to one commit, checks the environment's rules, then the server builds (or pulls) and switches traffic only after the health check passes."}</p>
             <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); void runDeploy(deploy); }}>
-              <label className="hosting-field">Environment<select className="hosting-input" value={deploy.environmentId} disabled={Boolean(deploy.promotedFromExecutionId)} onChange={(e) => setDeploy({ ...deploy, environmentId: e.target.value })}>{envOrder.map((e) => <option key={e.environmentId} value={e.environmentId}>{e.environmentName}</option>)}</select></label>
+              <label className="hosting-field">Environment<select className="hosting-input" value={deploy.environmentId} disabled={Boolean(deploy.promotedFromExecutionId)} onChange={(e) => setDeploy({ ...deploy, environmentId: e.target.value, guard: undefined, guardFixReason: undefined })}>{envOrder.map((e) => <option key={e.environmentId} value={e.environmentId}>{e.environmentName}</option>)}</select></label>
               <label className="hosting-field">Branch or tag<input className="hosting-input hosting-mono" value={deploy.ref} disabled={Boolean(deploy.promotedFromExecutionId)} onChange={(e) => setDeploy({ ...deploy, ref: e.target.value })} required autoFocus={!deploy.promotedFromExecutionId} /></label>
               <details className="text-xs text-zinc-400"><summary className="cursor-pointer text-zinc-300">Change ticket and stability reason</summary>
                 <div className="mt-3 space-y-3">
@@ -326,9 +342,16 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
                   <label className="hosting-field">Reason to deploy during a stability warning<input className="hosting-input" value={deploy.stabilityReason} onChange={(e) => setDeploy({ ...deploy, stabilityReason: e.target.value })} /></label>
                 </div>
               </details>
+              {deploy.guard && (
+                <div className="space-y-2 rounded-md border border-zinc-700 p-3 text-xs" role="status">
+                  <p className="font-medium text-zinc-200">Held by the production guard</p>
+                  <p className="text-zinc-400">{deploy.guard.message}</p>
+                  {deploy.guard.fixable && <label className="hosting-field">What this deploy fixes (fix forward, at least 20 characters, recorded in the audit log)<textarea className="hosting-input" rows={2} maxLength={500} value={deploy.guardFixReason ?? ""} onChange={(e) => setDeploy({ ...deploy, guardFixReason: e.target.value })} /></label>}
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" className="hosting-btn" onClick={() => setDeploy(null)}>Cancel</button>
-                <button type="submit" className="hosting-btn hosting-btn-primary" disabled={busy || !deploy.environmentId || !deploy.ref.trim()}>{busy ? "Starting…" : deploy.promotedFromExecutionId ? "Promote" : "Deploy"}</button>
+                <button type="submit" className="hosting-btn hosting-btn-primary" disabled={busy || !deploy.environmentId || !deploy.ref.trim() || (deploy.guard?.fixable === true && (deploy.guardFixReason ?? "").trim().length < 20)}>{busy ? "Starting…" : deploy.guard?.fixable ? "Fix forward" : deploy.promotedFromExecutionId ? "Promote" : "Deploy"}</button>
               </div>
             </form>
           </div>
@@ -338,7 +361,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   );
 }
 
-function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, onFix, busy }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; onFix: (r: Rollout, fix: FailureFix) => void; busy: boolean }) {
+function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, onFix, busy, onShowIssue, onOpenErrors }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" | "health" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" | "health" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; onFix: (r: Rollout, fix: FailureFix) => void; busy: boolean; onShowIssue: (issue: RuntimeIssueFilter) => void; onOpenErrors: () => void }) {
   const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
   const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
   const canaryIds = new Set(data.environments.map((e) => e.canary?.id).filter(Boolean));
@@ -369,6 +392,8 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
     };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Release health is read on its own (it counts logs and traffic), again whenever a release goes live or is replaced.
+  const health = useReleaseHealth(data.app.id, data.releases.map((r) => `${r.id}:${r.status}:${r.canary?.state ?? ""}`).join(","));
   const fallback = listed[0] ?? data.releases[0];
   const shownRollout = data.releases.find((r) => r.id === selected) ?? fallback;
   const shownEnv = data.environments.find((e) => e.environmentId === shownRollout?.environmentId);
@@ -427,13 +452,13 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
                 <button type="button" className="block w-full text-left" onClick={() => onSelect(r.id)} aria-pressed={shown === r.id}>
                   <span className="flex flex-wrap items-center gap-2 text-sm"><span className="hosting-mono text-zinc-100">{shortSha(r.commitSha)}</span><span className="text-zinc-400">{r.branch ?? ""}</span><span className="text-zinc-500">→ {envName(r.environmentId)}</span>
                     {currentIds.has(r.id) && <span className="hosting-pill py-0 text-[12px]">current</span>}{r.rollback && <span className="hosting-pill py-0 text-[12px]">rollback</span>}{r.promoted && <span className="hosting-pill py-0 text-[12px]">promoted</span>}{r.address?.state === "live" && <span className="hosting-pill py-0 text-[12px]">own address</span>}
-                    {r.canary && <span className="hosting-pill py-0 text-[12px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}</span>
+                    {r.canary && <span className="hosting-pill py-0 text-[12px]">{r.canary.state === "running" ? `gradual · ${r.canary.percent}%` : r.canary.state === "rolled_back" ? "gradual · rolled back" : "gradual"}</span>}<ReleaseHealthPill health={health[r.id]} /></span>
                   {r.commit?.title && <span className="hosting-commit-title mt-1 block text-sm text-zinc-200" title={r.commit.title}>{r.commit.title}</span>}
                   <span className="mt-1 block text-xs text-zinc-400">{canaryIds.has(r.id) ? "Rolling out gradually beside the live version" : r.canary?.state === "rolled_back" ? "Rolled back during its gradual rollout" : replaced ? "Ran, then replaced by a newer deploy" : (ROLLOUT_LABEL[r.status] ?? r.status)} · {timeAgo(r.createdAt)}{r.triggeredBy ? ` · ${r.triggeredBy}` : ""}{durationLabel(r.startedAt ?? r.createdAt, r.finishedAt) ? ` · took ${durationLabel(r.startedAt ?? r.createdAt, r.finishedAt)}` : ""}</span>
                   {(r.status === "failed" || r.canary?.state === "rolled_back") && (r.failure?.title ?? r.reason) && <span className="mt-1 block text-xs text-red-200">{r.failure?.title ?? r.reason}</span>}
                 </button>
                 {canRollback && !(pendingRollback?.at === "list" && pendingRollback.release.id === r.id) && <button type="button" disabled={busy} className="hosting-btn mt-2 text-xs" onClick={() => onAskRollback({ release: r, at: "list" })}>Roll back to this</button>}
-                {canRollback && pendingRollback?.at === "list" && pendingRollback.release.id === r.id && <RollbackConfirm to={r} from={envCurrent ?? null} envName={envName(r.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(r)} onCancel={() => onAskRollback(null)} />}
+                {canRollback && pendingRollback?.at === "list" && pendingRollback.release.id === r.id && <RollbackConfirm appId={data.app.id} to={r} from={envCurrent ?? null} envName={envName(r.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(r)} onCancel={() => onAskRollback(null)} />}
               </div>
             </li>
           );
@@ -450,6 +475,20 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
           <FailureCard failure={shownRollout.failure} canEdit={data.canEdit} onFix={(fix) => onFix(shownRollout, fix)}
             previousSha={(() => { const cur = shownEnv?.current; return cur && new Date(cur.createdAt) < new Date(shownRollout.createdAt) ? shortSha(cur.commitSha) : null; })()} />
         )}
+        {shownRollout && shownRollout.id === shown && (() => {
+          // A live release that is clearly worse offers to go back to the one before it, in place.
+          const h = health[shownRollout.id];
+          const back = h?.verdict === "worse" && h.current && h.previous ? data.releases.find((x) => x.id === h.previous!.id) ?? null : null;
+          const envCurrent = shownEnv?.current ?? null;
+          const canBack = !!back && envCurrent?.id === shownRollout.id && canRollBackTo(back, { currentId: envCurrent.id, currentSha: envCurrent.commitSha, canaryId: shownEnv?.canary?.id ?? null });
+          const asking = canBack && pendingRollback?.at === "health" && pendingRollback.release.id === back!.id;
+          const action = !canBack ? null : asking
+            ? <RollbackConfirm appId={data.app.id} to={back!} from={envCurrent} envName={envName(shownRollout.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(back!)} onCancel={() => onAskRollback(null)} />
+            : <button type="button" disabled={busy} className="hosting-btn text-xs" onClick={() => onAskRollback({ release: back!, at: "health" })}>Roll back to {shortSha(back!.commitSha)}</button>;
+          return <ReleaseHealthCard health={h} onSelect={onSelect} onOpenErrors={onOpenErrors} action={action}
+            onShowLines={(i, environmentId) => onShowIssue({ fingerprint: i.fingerprint, title: i.title, environmentId })} />;
+        })()}
+        {shownRollout && shownRollout.id === shown && <ReleaseChangesCard key={`changes-${shownRollout.id}`} appId={data.app.id} releaseId={shownRollout.id} onSelect={onSelect} />}
         {shownRollout && shownRollout.id === shown && <BuildStrip release={shownRollout} releases={data.releases} />}
         {shownRollout && shownRollout.id === shown && <ReleaseAddress key={`address-${shownRollout.id}`} appId={data.app.id} release={shownRollout} hasPreviewServer={Boolean(data.app.previewServerId)} onChanged={reload} />}
         {shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown) && !canaryIds.has(shown)} />}
@@ -495,16 +534,33 @@ function Previews({ data, selected, onSelect }: { data: Detail; selected: string
 }
 
 /** Logs: the request log (errors, slow requests and a sample), what the live app printed, or one environment's build, deploy and app output. */
-function LogsTab({ data }: { data: Detail }) {
-  const [view, setView] = useState<"requests" | "runtime" | "output">("requests");
+type LogsView = "requests" | "runtime" | "errors" | "output";
+const LOGS_VIEWS: readonly LogsView[] = ["requests", "runtime", "errors", "output"];
+
+function LogsTab({ data, initialIssue = null }: { data: Detail; initialIssue?: RuntimeIssueFilter | null }) {
+  // Alerts about a new error link straight here (?tab=logs&logs=errors). The tab renders after the app loads, in the browser.
+  const [view, setViewState] = useState<LogsView>(() => {
+    if (initialIssue) return "runtime";
+    const v = typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get("logs");
+    return v && (LOGS_VIEWS as readonly string[]).includes(v) ? (v as LogsView) : "requests";
+  });
+  const [issue, setIssue] = useState<RuntimeIssueFilter | null>(initialIssue);
+  const setView = (v: LogsView) => {
+    setViewState(v); if (v !== "runtime") setIssue(null);
+    const url = new URL(window.location.href); if (v === "requests") url.searchParams.delete("logs"); else url.searchParams.set("logs", v); window.history.replaceState(null, "", url.toString());
+  };
   return (
     <div className="space-y-4">
       <div className="hosting-segment" role="group" aria-label="Kind of log">
         <button type="button" aria-pressed={view === "requests"} onClick={() => setView("requests")}>Requests</button>
         <button type="button" aria-pressed={view === "runtime"} onClick={() => setView("runtime")}>Runtime</button>
+        <button type="button" aria-pressed={view === "errors"} onClick={() => setView("errors")}>Errors</button>
         <button type="button" aria-pressed={view === "output"} onClick={() => setView("output")}>Build and app output</button>
       </div>
-      {view === "requests" ? <RequestLogView appId={data.app.id} /> : view === "runtime" ? <RuntimeLogView appId={data.app.id} /> : <LiveLogs data={data} />}
+      {view === "requests" ? <RequestLogView appId={data.app.id} />
+        : view === "runtime" ? <RuntimeLogView key={issue?.fingerprint ?? "all"} appId={data.app.id} issue={issue} onClearIssue={() => setIssue(null)} />
+        : view === "errors" ? <ErrorIssuesView appId={data.app.id} onShowLines={(i) => { setIssue({ fingerprint: i.fingerprint, title: i.title, environmentId: i.environmentId }); setView("runtime"); }} />
+        : <LiveLogs data={data} />}
     </div>
   );
 }
@@ -854,7 +910,7 @@ function Settings({ data, servers, busy, save, automation, onDeleted, onNotice, 
 }
 
 /** Going back, confirmed in place: from what serves now to what will, how old each is, and what still applies. */
-function RollbackConfirm({ to, from, envName, busy, error, onConfirm, onCancel }: { to: Rollout; from: Rollout | null; envName: string; busy: boolean; error: string | null; onConfirm: () => void; onCancel: () => void }) {
+function RollbackConfirm({ appId, to, from, envName, busy, error, onConfirm, onCancel }: { appId: string; to: Rollout; from: Rollout | null; envName: string; busy: boolean; error: string | null; onConfirm: () => void; onCancel: () => void }) {
   return (
     <div className="hosting-undo" role="group" aria-label={`Roll ${envName} back to ${shortSha(to.commitSha)}`}>
       <p className="hosting-undo-swap">
@@ -862,6 +918,7 @@ function RollbackConfirm({ to, from, envName, busy, error, onConfirm, onCancel }
         <span aria-hidden className="hosting-undo-arrow">→</span>
         <span><span className="hosting-mono text-zinc-50">{shortSha(to.commitSha)}</span><span className="hosting-undo-when">{to.branch ? `${to.branch} · ` : ""}{timeAgo(to.createdAt)}</span></span>
       </p>
+      {from && from.id !== to.id && <RollbackChanges appId={appId} toId={to.id} fromId={from.id} />}
       <p className="mt-2 text-xs text-zinc-400">The exact image of that deploy runs again; nothing is rebuilt. {from ? `${shortSha(from.commitSha)} keeps serving until it passes the health check. ` : ""}{envName}&apos;s approval and change-ticket rules still apply.</p>
       {error && <p className="mt-2 text-xs text-red-200" role="alert">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-1">
