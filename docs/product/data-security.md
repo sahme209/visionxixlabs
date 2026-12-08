@@ -23,7 +23,7 @@ Self-assessment, not an audit. V19 does not claim SOC 2 or HIPAA compliance and 
 5. No one-click "delete my workspace and its data" with a receipt. **Round 4: owners schedule it themselves, 7-day grace, signed receipt by email.**
 6. No plain-words Data security page for buyers. **Round 5: /trust/data.**
 7. A person could not delete their own account or personal workspace without asking us. **Round 6: Delete my account.**
-8. Customer-managed keys (bring your own KMS key). **Later round.**
+8. Customer-managed keys (bring your own KMS key). **Round 7: V19 Secrets values with the workspace's own AWS KMS key; other stored credentials later.**
 
 ## Round 1 (this change)
 
@@ -70,3 +70,15 @@ Any signed-in person can schedule deletion of their own account in cockpit Setti
 When due, the hourly job checks sole ownership again (if it became true or can't be read, the request is cancelled and the person emailed). After the personal workspace is clean, `deleteAccountRows` removes the person's own rows outside any workspace (`ACCOUNT_USER_TABLES`: desktop sessions, memberships, Agent chats, AI call history, execution logs, readiness reports, Terraform jobs, enterprise admin flags) and then the `User` row (its cascades remove sign-in links and email tokens). The account goes only when everything before it went, so a half-removed person can still sign in and ask again; the receipt names `account:<table>` rows and says incomplete. Kept: what the person did in shared workspaces and approval votes, listed in the receipt.
 
 Migration `20261208070000_account_deletion` (`WorkspaceDeletion.accountUserId` + index) must be applied to production with the deploy.
+
+## Round 7 — your own encryption key for V19 Secrets (December 8, 2026)
+
+A workspace owner can encrypt the workspace's V19 Secrets values with a key in their own AWS KMS (cockpit Settings → Security → Your own encryption key, `components/auth/CustomerKeyPanel.tsx`, `/api/control/customer-key`). V19 never gets an AWS access key: the owner creates a role that trusts V19's OIDC issuer for exactly the subject `org:<workspace>:customer-key` (the panel prints the trust policy and the key policy statement, limited to `kms:GenerateDataKey` and `kms:Decrypt` with encryption context `v19_workspace=<workspace>`). Key aliases are refused, because an alias can later point at another key.
+
+How it works (`lib/security/customerKey.ts` pure, `customerKeyServer.ts` I/O): on setup V19 asks the key for one 256-bit data key, proves it can unwrap it again, and stores only the wrapped copy (`WorkspaceCustomerKey`). Each value is encrypted as `v4.<data key id>.v2…`: AES-256-GCM with a per-record key from HKDF(data key, context) and the record context as additional data. To read, V19 asks the customer's KMS to unwrap the data key (every use shows in their CloudTrail with the workspace id) and keeps the plain data key in memory for at most 5 minutes; it is never stored. Existing values are moved onto the key at setup with compare-and-swap. AWS calls are signed with a small SigV4 signer checked against AWS's published example (no SDK added), with a 10 s timeout and no redirects.
+
+If the owner disables the key or removes V19's role, V19 can no longer read those secrets: the key shows "can't reach", workloads that need them see them as missing, a high security alert is raised (at most once a day, `customer_key.unreachable`) and a medium one when it works again. Removing the key moves every value back to V19's own keys first and is refused while the key can't be reached; the owner can instead remove it and delete the values only that key could open (named in the audit). Audit `customer_key.configured|removed|unreachable|reachable_again`.
+
+Limits: only V19 Secrets values (current values, kept versions and pending changes) use the customer key. Connector tokens, AI provider keys and other stored credentials still use V19's own keys, because they are read on synchronous paths; they are a later round. AWS KMS only for now.
+
+Rollback safety: setting up a key writes `v4` values that builds before this one can't read, so setup is off until `V19_CUSTOMER_KEYS=on` is set after a release that reads `v4` is live; reading `v4` is always on. Migration `20261208090000_customer_key` must be applied to production with the deploy. Tests: `lib/security/__tests__/customerKey.test.ts`.

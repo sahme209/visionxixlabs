@@ -6,7 +6,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { MAX_RELEASE_SECRETS, normalizeSecretName, secretContext, validateSecretInput } from "@/lib/releaseops/releaseSecrets";
-import { encryptScopedCredential } from "@/lib/security/credentialVault";
+import { encryptSecretValue } from "@/lib/security/customerKeyServer";
 import { secretsEnabled } from "@/lib/secrets/secretsKernel";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
     const where = { organizationId_name_environmentId: { organizationId, name, environmentId } };
     const existing = await prisma.releaseSecret.findUnique({ where, select: { id: true } });
     if (!existing && await prisma.releaseSecret.count({ where: { organizationId } }) >= MAX_RELEASE_SECRETS) return back("limit");
-    const ciphertext = encryptScopedCredential(value, secretContext(organizationId, name, environmentId));
+    const ciphertext = await encryptSecretValue(organizationId, value, secretContext(organizationId, name, environmentId));
     await prisma.releaseSecret.upsert({ where, create: { organizationId, name, environmentId, ciphertext, createdByUserId: userId }, update: { ciphertext, createdByUserId: userId } });
     await audit("release.secret_set", name, environmentId, `${existing ? "Replaced" : "Saved"} V19 secret ${name}${environmentId ? ` for environment ${environmentId}` : " for every environment"} (value not recorded)`);
     return back(existing ? "replaced" : "saved");

@@ -15,7 +15,7 @@ import { changeApiAuth, noStore } from "@/lib/changes/apiAuth";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveDeploymentVariables, snapshotVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { SECRETS_READ_SCOPE, pickSecrets, secretContext, secretReadAllowed, v19SecretRefs } from "@/lib/releaseops/releaseSecrets";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { recordSecretUses } from "@/lib/secrets/secretsStore";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const chosen = pickSecrets(rows, execution.environmentId);
     const missing = names.filter((n) => !chosen.has(n));
     const secrets: Record<string, string> = {};
-    for (const [name, row] of chosen) secrets[name] = decryptScopedCredential(row.ciphertext, secretContext(organizationId, name, row.environmentId));
+    for (const [name, row] of chosen) secrets[name] = await decryptSecretValue(organizationId, row.ciphertext, secretContext(organizationId, name, row.environmentId));
     // V19 Secrets: which version this deployment received, so the release shows the secrets it ran with.
     await recordSecretUses(organizationId, chosen.values(), { kind: "deployment", key: `deploy:${execution.environmentId}`, id: execution.id, label: `Deployment ${execution.id}` }).catch(() => 0);
     if (chosen.size) await prisma.releaseSecret.updateMany({ where: { organizationId, id: { in: [...chosen.values()].map((r) => r.id) } }, data: { lastReadAt: new Date() } }).catch(() => undefined);
