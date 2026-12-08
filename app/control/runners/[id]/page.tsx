@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
-import { CI_MAX_ATTEMPTS, ciReasonLabel, flakyVerdict, formatDuration, parseAttempts, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
+import { stepFlakes, stepHistoryLine } from "@/lib/ci/flakyReport";
+import { readFlakyReport } from "@/lib/ci/flakyReportServer";
+import { CI_MAX_ATTEMPTS, ciReasonLabel, failedStepName, flakyVerdict, formatDuration, parseAttempts, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +25,21 @@ export default async function RunnerJobPage({ params }: { params: Promise<{ id: 
   const reason = ciReasonLabel(job.reason);
   const flaky = flakyVerdict(job);
   const earlier = parseAttempts(job.attempts).reverse();
+  const failed = job.status === "failed" || job.status === "timed_out";
+  const historyStep = failed ? failedStepName(job.steps) : flaky?.failedStep ?? null;
+  // Best-effort: an unreadable history leaves the line out rather than claiming the step never flaked.
+  const history = historyStep && (failed || flaky)
+    ? await readFlakyReport(String(context.organizationId), { owner: job.owner, name: job.name })
+      .then((report) => stepHistoryLine({ status: job.status, flaky: Boolean(flaky), step: historyStep, flakes: stepFlakes(report, `${job.owner}/${job.name}`, historyStep) }))
+      .catch(() => null)
+    : null;
   return (
     <div>
       <p className="text-sm"><Link href="/control/runners" className="text-zinc-400 underline">Runners</Link></p>
       <h1 className="mt-2 text-2xl font-semibold tracking-[-0.04em]"><span className="font-mono">{job.owner}/{job.name}</span> {job.prNumber ? `#${job.prNumber}` : job.ref}</h1>
       <p className="mt-2 text-sm text-zinc-400">Commit <span className="font-mono text-zinc-300">{job.commitSha}</span> · {job.status.replace("_", " ")}{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? ` · ${reason}` : ""}{job.attempt > 1 ? ` · attempt ${job.attempt} of ${CI_MAX_ATTEMPTS}` : ""}</p>
       {flaky && <p className="mt-1 text-sm text-zinc-200"><span className="cockpit-state-dot" data-tone="red" aria-hidden="true" />{flaky.label}{flaky.failedStep ? `, first in “${flaky.failedStep}”` : ""}. The merge check counts this pass, but the test itself may fail again.</p>}
+      {history && <p className="mt-1 text-sm text-zinc-300">{history}</p>}
       {split && <p className="mt-1 text-sm text-zinc-400">{split}</p>}
       {speed && <p className={`mt-1 text-sm ${speed.faster ? "text-emerald-300" : "text-zinc-300"}`}>{speed.label}{job.githubWorkflow ? ` (GitHub workflow ${job.githubWorkflow})` : ""}</p>}
       {job.statusPosted === "not_posted" && <p className="mt-1 text-sm text-zinc-300">GitHub didn&apos;t accept the v19/tests status. Approve the V19 GitHub App&apos;s Commit statuses permission so the result shows on the pull request.</p>}

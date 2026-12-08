@@ -1,5 +1,5 @@
 /**
- * GET  /api/control/runners   The workspace's servers that can run test jobs, and recent jobs.
+ * GET  /api/control/runners   The workspace's servers that can run test jobs, recent jobs, and flaky tests of the last 30 days.
  * POST /api/control/runners   (same origin)
  *   set_ci  { serverId, enabled, cpus, memoryMb, scope? }   owners and admins: switch a server on for test jobs
  *           (scope "all" or "newest_main"; left out keeps the current one)
@@ -19,6 +19,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { cleanFacts, serverHealth } from "@/lib/hosting/hostingKernel";
 import { CI_SCOPES, ciScopeOf, flakyVerdict, validRunnerLimits, type CiScope } from "@/lib/ci/ciKernel";
 import { cancelCiJob, rerunCiJob } from "@/lib/ci/ciJobs";
+import { readFlakyReport } from "@/lib/ci/flakyReportServer";
 import { cancelSandboxRun, listSandboxRuns } from "@/lib/agentSandbox/sandboxStore";
 import { isSandboxRunId } from "@/lib/agentSandbox/sandboxKernel";
 
@@ -47,6 +48,8 @@ export async function GET() {
       prisma.ciJob.findMany({ where: { organizationId: ctx.organizationId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, owner: true, name: true, commitSha: true, ref: true, prNumber: true, event: true, status: true, serverId: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, reason: true, statusPosted: true, githubDurationMs: true, githubWorkflow: true, attempt: true, attempts: true } }),
       listSandboxRuns(ctx.organizationId).catch(() => []),
     ]);
+    // Best-effort: an unreadable report is null and the page says so, never an empty report.
+    const flaky = await readFlakyReport(ctx.organizationId).catch(() => null);
     const now = new Date();
     return NextResponse.json({
       ok: true,
@@ -56,6 +59,7 @@ export async function GET() {
         servers: servers.map((s) => ({ id: s.id, name: s.name, health: serverHealth(s.status, s.lastSeenAt, now), facts: cleanFacts(s.facts), ciEnabled: s.ciEnabled, ciCpus: s.ciCpus, ciMemoryMb: s.ciMemoryMb, ciScope: ciScopeOf(s.ciScope), agentRunsEnabled: s.agentRunsEnabled })),
         // Earlier attempts stay on the job page; the list only needs the attempt number and whether it was flaky.
         jobs: jobs.map(({ attempts, ...job }) => ({ ...job, flaky: flakyVerdict({ ...job, attempts }) })),
+        flakyReport: flaky,
         agentRuns: agentRuns.map((run) => ({ id: run.id, repository: run.repository, branch: run.branch, commitSha: run.commitSha, status: run.status, reason: run.reason, createdAt: run.createdAt, finishedAt: run.finishedAt, durationMs: run.durationMs, commands: run.commands })),
       },
     }, { headers: noStore });
