@@ -17,7 +17,7 @@ export function AutoBuildFields({ value, onChange }: { value: AutoBuildValue; on
         V19 looks at each commit and builds it the right way: Next.js, Node servers (Express, Fastify, NestJS, Hono), static sites
         (Vite, Create React App, Astro, Angular, SvelteKit, Gatsby or plain HTML, served with compression and long-lived asset caching),
         Python (Django, FastAPI, Flask) and Go. npm, pnpm, Yarn and Bun are recognized from the lockfile. If the folder has its own
-        Dockerfile, V19 builds with it. The build log shows what was detected. Leave a command empty to use the detected one.
+        Dockerfile, V19 builds with it. The build log shows what was detected. Leave a command empty to use the detected one. A <code className="hosting-mono">v19.json</code> in the root directory can set <code className="hosting-mono">installCommand</code>, <code className="hosting-mono">buildCommand</code> and <code className="hosting-mono">startCommand</code> with the code; it wins over these fields for that commit.
       </p>
       <label className="hosting-field" data-fix="root">Root directory (monorepos)<input className="hosting-input hosting-mono" value={value.rootDirectory} onChange={set("rootDirectory")} placeholder="repository root, or e.g. apps/web" /></label>
       <div className="grid gap-3 sm:grid-cols-3">

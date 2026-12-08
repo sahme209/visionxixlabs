@@ -742,3 +742,23 @@ Logs.
   approval request `lib/releaseops/apiKeyDeployApproval.ts` (also used by `POST /api/v1/deployments`). SDK
   `promoteHostingRelease` / `redeployHostingApp` in TypeScript, Python, Go and Swift. No migration, no new scope, no
   agent update.
+
+## Build settings in the repository: v19.json (December 8, upgrade round AE)
+
+- **Like `vercel.json` for builds:** an optional `v19.json` in the app's root directory sets `installCommand`,
+  `buildCommand` and `startCommand` for that commit. The file wins over the app's Settings, so the commands travel
+  with the code, get reviewed in the pull request, and a preview of a branch builds the way that branch says.
+  `null` means "the detected command", even when Settings names one. `$schema` is accepted and ignored.
+- **Never silently wrong:** anything else in the file is refused by name and the build stops at once with one sentence
+  ("v19.json has a setting V19 doesn't know: "buildComand". It can set installCommand, buildCommand and
+  startCommand."). The failure card explains it as "v19.json in the repository isn't valid". Bad JSON, an empty or
+  multi-line command and commands over 500 characters are refused the same way.
+- **What stays in Settings:** redirects, headers, variables, secrets, jobs and the root directory. Those apply to
+  every environment and have approvals and audit, so a file on a branch never changes production's routing or
+  variables. The file says where each lives when someone tries to set one there.
+- **The build log says it:** the detected line reads e.g. "Next.js 15 · npm · Node 22 · build command from v19.json".
+  Commands from the file move the build off a Dockerfile in the folder, exactly like commands in Settings; only
+  Automatic builds read the file.
+- Kernel `lib/hosting/hostingRepoConfig.ts` (`parseRepoConfig`, `applyRepoConfig`, `fromFileLabel`), read in
+  `detectBuild` (`lib/hosting/zeroConfig.ts`); failure cause `repo_config_invalid` in `hostingFailure.ts`; a line in
+  Settings → Build. No migration, no agent update.
