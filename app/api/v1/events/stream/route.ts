@@ -35,6 +35,7 @@ import { clientIp } from "@/lib/http/clientIp";
 import type { NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/security/authenticateApiKey";
 import { prisma } from "@/lib/db";
+import { isSandboxWorkspace } from "@/lib/workspace/workspaceKind";
 import {
   formatSseFrame,
   parseEventFilter,
@@ -214,6 +215,18 @@ async function emitConnectorsSnapshot(orgId: string, send: SseSend): Promise<voi
   // the polling endpoint serves; when live metrics land, only this
   // function changes. The stream contract stays stable.
   const now = new Date();
+  if (!isSandboxWorkspace(orgId)) {
+    // Live per-connector telemetry is not wired yet. Real workspaces get an
+    // empty, clearly labelled snapshot (same as GET /api/v1/connectors/health),
+    // never the sample rows below.
+    send("connectors.snapshot", {
+      generatedAt: now.toISOString(),
+      telemetry: "not_available",
+      summary: { healthy: 0, degraded: 0, stale: 0, auth_failed: 0, rate_limited: 0 },
+      connectors: [],
+    });
+    return;
+  }
   const seed = djb2(orgId);
   const rows: ReadonlyArray<{
     name: string; category: ConnectorCategory;
