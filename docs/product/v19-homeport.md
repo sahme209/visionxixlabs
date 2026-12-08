@@ -327,6 +327,17 @@ whether pull requests get previews. It is placed into environments (environment 
   Rule in `lib/hosting/hostingVariableMatrix.ts` (`variableMatrix`), returned as `variableMatrix` with the app. No
   migration and no agent change.
 
+## Close a gap or apply changes in one press (December 8, upgrade round L)
+
+- **Use the nearest environment's value.** A cell that is "Not set" while another environment has a plain value offers
+  "Use Staging's value" (the button names the environment it copies from, and its tooltip shows the value). It saves an
+  app variable for that environment only; the table refreshes at once. It copies from the nearest environment by tier
+  (a gap in Development takes Staging's value before Production's) and never copies a secret. Owners and admins only.
+- **Deploy to apply.** Each sentence saying "The next deploy to Staging changes 2 variables" carries a "Deploy to apply"
+  button that opens the deploy dialog for that environment with the branch it runs now; the deploy itself goes through
+  the usual checks and approvals. `copySource`, `gapNotes` and `pendingNotes` in `lib/hosting/hostingVariableMatrix.ts`.
+  No migration and no agent change.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).
