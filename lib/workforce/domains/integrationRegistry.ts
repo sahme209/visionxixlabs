@@ -23,6 +23,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 export const INTEGRATION_CONFIG_TARGET_KIND = "workforce_integration_config";
 
@@ -353,7 +354,7 @@ async function resolveAwsSecretsManager(
   }
   try {
     const { SecretsManagerClient, GetSecretValueCommand } = await import("@aws-sdk/client-secrets-manager");
-    const client = new SecretsManagerClient({ region });
+    const client = new SecretsManagerClient({ region, ...AWS_REQUEST_TIMEOUTS });
     const out = await client.send(new GetSecretValueCommand({ SecretId: secretId }));
     const v = out.SecretString;
     if (!v) {

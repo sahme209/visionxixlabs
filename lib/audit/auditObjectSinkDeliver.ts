@@ -5,6 +5,7 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { signDeployToken } from "@/lib/credentials/credentialSigner";
 import { issuerUrl, TOKEN_TTL_SECONDS } from "@/lib/credentials/deployToken";
 import type { AuditExportRow } from "./auditExport";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import {
   azureBlobUrl, azureTokenRequest, gcsTokenExchangeBody, gcsUploadUrl, ndjsonBody, objectKey, streamSubject, tokenAudience,
   type AzureBlobConfig, type GcsConfig, type ObjectStreamConfig, type ObjectStreamKind, type S3Config,
@@ -25,7 +26,7 @@ export const defaultObjectSinkDeps: ObjectSinkDeps = {
   fetchImpl: fetch,
   sign: signDeployToken,
   s3Put: async ({ region, bucket, key, body, contentType, credentials }) => {
-    const client = new S3Client({ region, credentials, maxAttempts: 1, followRegionRedirects: false });
+    const client = new S3Client({ region, credentials, maxAttempts: 1, followRegionRedirects: false, ...AWS_REQUEST_TIMEOUTS });
     await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType ?? "application/x-ndjson" }));
   },
 };
