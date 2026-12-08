@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); refresh.mockReset(); });
 const fresh = buildSetupGuide({ sourceConnections: 1, environments: 0, deployments: 0, approvers: 1 }, { source: { kind: "github", account: "acme", allRepositories: true }, environments: [], lastDeploy: null, members: 1, approvers: 1 });
 
 describe("SetupGuideClient", () => {
-  it("creates Staging and Production and gives Production a one-approver rule", async () => {
+  it("creates Staging and Production, gives Production a one-approver rule and its recommended deploy rule", async () => {
     const calls: Array<{ url: string; body: unknown; method: string }> = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body));
@@ -30,7 +30,19 @@ describe("SetupGuideClient", () => {
       { url: "/api/dashboard/environment-create", method: "POST", body: { slug: "staging", name: "Staging", tier: "stage" } },
       { url: "/api/dashboard/environment-create", method: "POST", body: { slug: "production", name: "Production", tier: "prod" } },
       { url: "/api/control/environments/approvals", method: "PUT", body: { environmentId: "env_production", level: 1 } },
+      { url: "/api/control/branch-policies/recommended", method: "POST", body: {} },
     ]);
+  });
+
+  it("says so when Production's deploy rule could not be added", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      if (url.includes("recommended")) return new Response("{}", { status: 503 });
+      const body = JSON.parse(String(init.body));
+      return new Response(JSON.stringify({ ok: true, data: { id: `env_${body.slug ?? "x"}` } }), { status: 200 });
+    }));
+    render(createElement(SetupGuideClient, { guide: fresh, environments: [], canManage: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Create Staging and Production" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/deploy rule could not be added/);
   });
 
   it("says so when the approval rule could not be set", async () => {

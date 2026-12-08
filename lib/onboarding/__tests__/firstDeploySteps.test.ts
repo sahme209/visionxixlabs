@@ -23,6 +23,12 @@ describe("first deployment steps", () => {
     // A team of two where only one can approve still needs a second approver.
     expect(firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 1, approvers: 1, soloOwner: false }).find((s) => s.id === "team")).toMatchObject({ title: "Add an approver", done: false });
   });
+  it("keeps Add an approver open in a company workspace until a second owner or admin exists", () => {
+    const company = firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 1, approvers: 1, soloOwner: true, company: true });
+    expect(company.find((s) => s.id === "team")).toMatchObject({ title: "Add an approver", done: false });
+    expect(showFirstDeploySteps(company)).toBe(true);
+    expect(firstDeploySteps({ sourceConnections: 1, environments: 2, deployments: 1, approvers: 2, company: true }).find((s) => s.id === "team")).toMatchObject({ done: true });
+  });
 });
 
 describe("next step", () => {

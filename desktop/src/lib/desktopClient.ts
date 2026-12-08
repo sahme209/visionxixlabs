@@ -2268,6 +2268,12 @@ export class DesktopClient {
     return this.post("/api/desktop/branch-policies", input);
   }
 
+  /** Adds the recommended Production rule (default branch, merged PR, passing tests, promoted from
+   * Staging) wherever a GitHub repository and a production environment have none. Owners and admins. */
+  applyRecommendedProductionRules(input: { repositoryId?: string; environmentId?: string } = {}): Promise<ApiResult<{ created: number; promotesFrom: string | null; reason: "no_staging" | "no_repository" | "already_has_rule" | "no_production" | null }>> {
+    return this.post("/api/desktop/branch-policies/recommended", input);
+  }
+
   listWorkspaceMembers(): Promise<ApiResult<{ currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[]; customRoles?: WorkspaceCustomRole[]; customRolesAvailable?: boolean; pendingInvites?: PendingWorkspaceInvite[] | null }>> {
     return this.get("/api/desktop/workspace-members");
   }
