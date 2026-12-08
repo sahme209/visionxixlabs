@@ -137,7 +137,7 @@ export const EFFORT_LEVEL_ESTIMATE = {
   /** A heavy step: large repository context and the maximum output. */
   heavyStep: { inputTokens: 30_000, outputTokens: 4_096 },
   levels: [
-    { label: "Inspect", maxSteps: 2, use: "Read-only questions and explanations." },
+    { label: "Inspect", maxSteps: 4, use: "Read-only questions and explanations." },
     { label: "Engineer", maxSteps: 4, use: "Default: investigate and prepare a reviewed proposal." },
     { label: "DeepOps", maxSteps: 6, use: "Larger multi-step investigations." },
   ],

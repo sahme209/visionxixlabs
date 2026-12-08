@@ -87,7 +87,7 @@ export interface AgentUsageReceipt {
 }
 
 /**
- * Said on the last allowed step, so a short budget (Inspect allows 2) ends with an answer built from what was
+ * Said on the last allowed step, so a short budget (Inspect allows 4) ends with an answer built from what was
  * found instead of one more tool call and "needed too many steps".
  */
 export const LAST_STEP_INSTRUCTION = " This is the last step: reply now with a final answer from what you have found, say plainly what you could not check yet, and do not call a tool.";
@@ -97,7 +97,7 @@ export function resolveAgentEffortProfile(mode: AgentOperationMode | undefined):
   // Plan mode reads as much as a good plan needs (still read only), then stops for sign-off.
   if (mode === "plan") return { label: "Plan", maxDecisionIterations: 8 };
   if (mode === "inspect" || mode === "ask") {
-    return { label: "Inspect", maxDecisionIterations: 2 };
+    return { label: "Inspect", maxDecisionIterations: 4 };
   }
   if (mode === "build") return { label: "Build", maxDecisionIterations: MAX_AGENT_DECISION_STEPS };
   if (mode === "deepops") return { label: "DeepOps", maxDecisionIterations: 6 };
@@ -763,6 +763,12 @@ export async function runDecisionLoop(input: {
 
   if (completedDevWrites.length > 0) {
     return withUsage({ kind: "final", message: `I used this request's step budget. Here is what already happened on your v19/ branch:\n\n${completedDevWrites.map(line => `- ${line}`).join("\n")}\n\nSend "continue" and I'll pick up from here.`, continuable: true });
+  }
+  // Read-only work that ran out of steps still found something: say so and let the person continue,
+  // instead of failing the whole request after the checks already ran.
+  const checksDone = transcript.slice(input.transcript.length).filter(turn => turn.role === "tool_result" && / result: /.test(turn.content)).length;
+  if (checksDone > 0 && !unattended && !input.helperRun) {
+    return withUsage({ kind: "final", message: `I ran out of steps for this request after ${checksDone} ${checksDone === 1 ? "check" : "checks"}, before I could write the answer. Send "continue" and I'll finish from here, or ask a narrower question.`, continuable: true });
   }
   return withUsage({ kind: "error", error: "max_iterations_exceeded" });
 }
