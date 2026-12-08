@@ -9,6 +9,7 @@
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import "@/components/marketing/phone-collapse.css";
 import { StatusSubscribe } from "@/components/status/StatusSubscribe";
+import { StatusLiveRefresh } from "@/components/status/StatusLiveRefresh";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
@@ -162,7 +163,7 @@ export default async function StatusPage() {
             </h1>
             {headline.note && <p className="mt-2 text-sm text-zinc-300">{headline.note}</p>}
             <p className="text-xs text-zinc-400 mt-3 tabular-nums">
-              Last checked <time dateTime={report.generatedAt}>{utc(new Date(report.generatedAt))}</time> · refreshed every minute
+              <StatusLiveRefresh generatedAt={report.generatedAt} label={utc(new Date(report.generatedAt))} />
             </p>
           </div>
           <a href="#status-subscribe" className="public-feature-action ml-auto !mt-0 hidden shrink-0 sm:inline-flex">Get incident updates</a>

@@ -18,7 +18,7 @@ import { pickSecrets, secretContext } from "@/lib/releaseops/releaseSecrets";
 import { recordSecretUses } from "@/lib/secrets/secretsStore";
 import { decryptScopedCredential } from "@/lib/security/credentialVault";
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
-import { canMove, cleanFacts, configPairs, desiredState, executionOutcome, hashToken, redactLogTail, newServerCredential, tokenShapeOk, type RolloutReport, type RolloutRow, type RolloutStatus, type ServerFacts } from "@/lib/hosting/hostingKernel";
+import { canMove, cleanFacts, configPairs, desiredState, executionOutcome, hashToken, isStalledRollout, ROLLOUT_IN_FLIGHT, ROLLOUT_SERVER_QUIET_MS, ROLLOUT_STALL_MS, ROLLOUT_STALLED_REASON, redactLogTail, newServerCredential, tokenShapeOk, type RolloutReport, type RolloutRow, type RolloutStatus, type ServerFacts } from "@/lib/hosting/hostingKernel";
 import { buildImageTag, defaultHost, MAX_LOG_CHUNKS_PER_ROLLOUT, METRIC_RETENTION_MS, secretEnvKey, type LogBatch, type MetricsSample, type RouteStatus } from "@/lib/hosting/hostingPlatform";
 import { listTar, stripTopDirectory } from "@/lib/hosting/tarStrip";
 import { dropUploadArchive, uploadArchive } from "@/lib/hosting/hostingUploadsStore";
@@ -106,6 +106,38 @@ async function secretsFor(organizationId: string, rollout: { id: string; slot: s
   if (out.length) await prisma.releaseSecret.updateMany({ where: { id: { in: read.map((r) => r.id) } }, data: { lastReadAt: new Date() } }).catch(() => undefined);
   await recordSecretUses(organizationId, read, { kind: "hosting", key: `${appId}:${environmentId}`, id: rollout.id, label: `Hosting app ${rollout.slot}` }).catch(() => 0);
   return out;
+}
+
+/**
+ * Every 15 minutes (pipeline watchdog): a deploy waiting on a hosting server that went silent
+ * would otherwise stay "in progress" for ever, holding its deployment record open. Rollouts in
+ * flight for over an hour on a server silent for over 30 minutes are closed as failed, their
+ * deployment completes as a failure (audited and announced as usual), and release deploys raise
+ * the usual failed-deploy alert. Nothing is re-run; each rollout is closed on its own.
+ */
+export async function failStalledRollouts(now = new Date()): Promise<{ failed: number }> {
+  const quiet = await prisma.hostingServer.findMany({
+    where: { OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: new Date(now.getTime() - ROLLOUT_SERVER_QUIET_MS) } }] },
+    select: { id: true, lastSeenAt: true },
+    take: 500,
+  });
+  if (!quiet.length) return { failed: 0 };
+  const lastSeen = new Map(quiet.map((s) => [s.id, s.lastSeenAt]));
+  const rows = await prisma.hostingRollout.findMany({
+    where: { serverId: { in: [...lastSeen.keys()] }, status: { in: [...ROLLOUT_IN_FLIGHT] }, updatedAt: { lt: new Date(now.getTime() - ROLLOUT_STALL_MS) } },
+    select: { id: true, organizationId: true, serverId: true, slot: true, kind: true, commitSha: true, status: true, executionId: true, builtImageId: true, updatedAt: true },
+    orderBy: { updatedAt: "asc" },
+    take: 100,
+  });
+  const results = await Promise.allSettled(rows.filter((row) => isStalledRollout(row, lastSeen.get(row.serverId) ?? null, now)).map(async (row) => {
+    const moved = await prisma.hostingRollout.updateMany({ where: { id: row.id, status: row.status }, data: { status: "failed", reason: ROLLOUT_STALLED_REASON, finishedAt: now } });
+    if (moved.count !== 1) return false;
+    await finishExecution(row.organizationId, row.executionId, "failed", ROLLOUT_STALLED_REASON, row.builtImageId).catch(() => undefined);
+    if (row.kind === "release") await alertOnFailedDeploy(row.organizationId, row.serverId, row.slot, row.commitSha, ROLLOUT_STALLED_REASON, now, row.id);
+    await reportRolloutToGitHub(row.organizationId, row.id, now).catch(() => undefined);
+    return true;
+  }));
+  return { failed: results.filter((r) => r.status === "fulfilled" && r.value).length };
 }
 
 /** What this server should run, per slot, which preview slots to remove, and how soon to ask again. */

@@ -43,7 +43,7 @@ export default function WhyPage() {
         <p className="mt-6 max-w-2xl text-base leading-7 text-zinc-400">{WHY_LEAD}</p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link href="/download" className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Download V19</Link>
-          <Link href="/change-safety" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">See change safety</Link>
+          <Link href="/check" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Check your own cloud, free</Link>
         </div>
         <p className="mt-8 max-w-2xl text-sm leading-6 text-zinc-400">
           Below are the {ladder.length} questions buyers ask next, in the order they ask them. Each answer says whether V19 does it today, partly, or not yet.
