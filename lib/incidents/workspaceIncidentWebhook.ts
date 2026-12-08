@@ -1,7 +1,8 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { decryptScopedCredential, encryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
+import { incidentWebhookContext } from "@/lib/incidents/incidentWebhookContext";
 
 /** Providers a workspace can connect for incident auto-freeze. */
 export const INCIDENT_WEBHOOK_PROVIDERS = ["pagerduty", "opsgenie"] as const;
@@ -9,7 +10,7 @@ export type IncidentWebhookProvider = (typeof INCIDENT_WEBHOOK_PROVIDERS)[number
 export const isIncidentWebhookProvider = (v: unknown): v is IncidentWebhookProvider => typeof v === "string" && (INCIDENT_WEBHOOK_PROVIDERS as readonly string[]).includes(v);
 export const ENDPOINT_ID_PATTERN = /^iwh_[A-Za-z0-9_-]{24,64}$/;
 
-const context = (id: string, organizationId: string) => `v19.workspace-incident-webhook/v1:${organizationId}:${id}`;
+const context = (id: string, organizationId: string) => incidentWebhookContext(organizationId, id);
 
 /**
  * Create an endpoint. secret: the signing secret your incident tool shows (PagerDuty generates
@@ -18,7 +19,7 @@ const context = (id: string, organizationId: string) => `v19.workspace-incident-
 export async function createIncidentWebhook(input: { organizationId: string; provider: IncidentWebhookProvider; secret?: string; actorId: string }) {
   const id = `iwh_${randomBytes(18).toString("base64url")}`;
   const secret = input.secret?.trim() || randomBytes(32).toString("hex");
-  await prisma.workspaceIncidentWebhook.create({ data: { id, organizationId: input.organizationId, provider: input.provider, encryptedSecret: encryptScopedCredential(secret, context(id, input.organizationId)), createdBy: input.actorId } });
+  await prisma.workspaceIncidentWebhook.create({ data: { id, organizationId: input.organizationId, provider: input.provider, encryptedSecret: await encryptSecretValue(input.organizationId, secret, context(id, input.organizationId)), createdBy: input.actorId } });
   return { id, provider: input.provider, secret, generated: !input.secret?.trim() };
 }
 
@@ -29,7 +30,7 @@ export async function listIncidentWebhooks(organizationId: string) {
 
 /** Replace an endpoint's signing secret (PagerDuty shows its secret only after the URL is added). */
 export async function setIncidentWebhookSecret(organizationId: string, id: string, secret: string): Promise<boolean> {
-  const r = await prisma.workspaceIncidentWebhook.updateMany({ where: { id, organizationId, revokedAt: null }, data: { encryptedSecret: encryptScopedCredential(secret.trim(), context(id, organizationId)) } });
+  const r = await prisma.workspaceIncidentWebhook.updateMany({ where: { id, organizationId, revokedAt: null }, data: { encryptedSecret: await encryptSecretValue(organizationId, secret.trim(), context(id, organizationId)) } });
   return r.count === 1;
 }
 
@@ -43,7 +44,7 @@ export async function resolveIncidentWebhook(id: string, provider: string): Prom
   if (!ENDPOINT_ID_PATTERN.test(id)) return null;
   const row = await prisma.workspaceIncidentWebhook.findUnique({ where: { id }, select: { organizationId: true, provider: true, encryptedSecret: true, revokedAt: true } });
   if (!row || row.revokedAt || row.provider !== provider) return null;
-  return { organizationId: row.organizationId, secret: decryptScopedCredential(row.encryptedSecret, context(id, row.organizationId)) };
+  return { organizationId: row.organizationId, secret: await decryptSecretValue(row.organizationId, row.encryptedSecret, context(id, row.organizationId)) };
 }
 
 export async function markIncidentWebhookReceived(id: string): Promise<void> {
