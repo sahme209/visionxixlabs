@@ -3334,8 +3334,13 @@ export class DesktopClient {
   }
 
   /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
-  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number }>> {
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number; approverCandidates?: Array<{ userId: string; name: string }>; canLetApprove?: boolean }>> {
     return this.get("/api/desktop/setup");
+  }
+
+  /** Let a member who joined as an approver approve Production (owners only). Audited. */
+  letApproveProduction(userId: string): Promise<ApiResult<{ groupName: string; approvers: number; changed: boolean }>> {
+    return this.post("/api/desktop/approvers/production", { userId });
   }
 
   /** Records once that this person finished the sample first deploy (an audit note; nothing is deployed). */

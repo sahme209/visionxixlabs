@@ -15,11 +15,14 @@ export async function GET(request: NextRequest): Promise<Response> {
   const session = await resolveRequestDesktopSession(request, { requiredScope: "pipeline:read", route: "GET /api/desktop/setup", allowApiKey: false });
   if (!session) return NextResponse.json({ ok: false, error: "desktop_session_required" }, { status: 401 });
   const organizationId = String(session.organizationId);
-  const [facts, details] = await Promise.all([readFirstDeployFacts(organizationId), readSetupDetails(organizationId)]);
+  const viewer = session.userId ? String(session.userId) : null;
+  const [facts, details] = await Promise.all([readFirstDeployFacts(organizationId, viewer), readSetupDetails(organizationId, viewer)]);
   if (!facts) return NextResponse.json({ ok: false, error: "setup_unavailable" }, { status: 503 });
   const guide = buildSetupGuide(facts, details);
   return NextResponse.json({
     ok: true,
-    data: { steps: guide.steps.map((s) => ({ id: s.id, title: s.title, done: s.done, summary: s.summary })), done: guide.done, total: guide.total },
+    data: { steps: guide.steps.map((s) => ({ id: s.id, title: s.title, done: s.done, summary: s.summary })), done: guide.done, total: guide.total,
+      // Members who joined as approvers and cannot approve Production yet; only an owner can let them.
+      approverCandidates: details?.candidates ?? [], canLetApprove: session.role === "owner" },
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

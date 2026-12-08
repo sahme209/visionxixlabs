@@ -100,7 +100,7 @@ export default async function ControlOverviewPage() {
     readStabilityWarning(prisma as unknown as StabilityRepo, organizationId, new Date()),
     readRecentDeployments(organizationId),
     sampleDeployDone(prisma as unknown as AuditEventRepo, organizationId),
-    readFirstDeployFacts(organizationId),
+    readFirstDeployFacts(organizationId, context.userId ? String(context.userId) : null),
     readFirstDeploy(organizationId),
     readReviewWaits(organizationId).catch(() => null),
   ]);
