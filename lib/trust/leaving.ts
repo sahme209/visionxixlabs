@@ -4,7 +4,7 @@
  * the Terms (sections 5, 6 and 14) and what the product does today. Escrow is offered on request:
  * no escrow agent is signed, so never describe one as in place.
  */
-export const LEAVING_LAST_REVIEWED = "2026-12-05";
+export const LEAVING_LAST_REVIEWED = "2026-12-08";
 
 export interface LeavingStep {
   id: string;
@@ -32,7 +32,7 @@ export const LEAVING_STEPS: ReadonlyArray<LeavingStep> = [
   {
     id: "close",
     title: "Close the workspace",
-    body: "Ask us to close the workspace from the contact page. After it closes we keep its data for 30 days so you can still export it, then delete it from active systems within a further 60 days, or within 30 days of your written request if you ask sooner. Copies in database restore history expire on the provider's normal schedule. Records we must keep by law, or for billing and security, are the only exception.",
+    body: "A workspace owner can delete it themselves in cockpit Settings → Security: 7 days to change your mind, then every record is removed and the owners get a signed receipt. Or ask us to close it from the contact page. After it closes we keep its data for 30 days so you can still export it, then delete it from active systems within a further 60 days, or within 30 days of your written request if you ask sooner. Copies in database restore history expire on the provider's normal schedule. Records we must keep by law, or for billing and security, are the only exception.",
     href: "/terms#customer-data",
     linkText: "Terms, section 6",
   },

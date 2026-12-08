@@ -419,3 +419,49 @@ Production DNS still changes only with Samir's explicit yes.
   stored. When GitHub can't be asked, deployments show without titles; nothing is guessed.
 - Switch off with `V19_HOSTING_COMMIT_INFO=off`. Kernel `lib/hosting/hostingCommitInfo.ts`, reader
   `lib/hosting/hostingCommitInfoStore.ts`. No migration.
+
+## Speed Insights (December 8, upgrade round P)
+
+- The app page has a Speed tab: Core Web Vitals measured in real visitors' browsers. LCP, INP, CLS, FCP and TTFB are
+  each shown as the 75th percentile (the value 3 in 4 visits beat), rated with Google's thresholds (LCP good ≤ 2.5 s,
+  poor > 4 s; INP ≤ 200 ms / > 500 ms; CLS ≤ 0.1 / > 0.25; FCP ≤ 1.8 s / > 3 s; TTFB ≤ 0.8 s / > 1.8 s). One sentence
+  names the metric that most needs work, or says all is well. Pages are listed slowest first (top 10), with desktop
+  beside mobile. Ranges 24 hours, 7 days and 30 days; one environment at a time (the most production-like first) or all.
+- A number needs at least 5 measurements; fewer says "not enough visits yet", never a number.
+- The person adds one line to the app's pages (shown with Copy on the tab):
+  `<script defer src="https://<V19 address>/v19/speed.js" data-app="<app id>"></script>`. The script sends one small
+  beacon when the page is hidden. Nothing about the visitor is kept: no IP, cookie, user agent or id, only the path,
+  device class (desktop or mobile) and the numbers. Paths keep no query or fragment, and segments that look like ids
+  (numbers, UUIDs, long hex or tokens) become `:id`.
+- A measurement counts only when the page's own address (Origin, else Referer) is one of the app's environment
+  addresses: its custom domains or its default address. Anything else is dropped. Each app takes at most 1,200
+  measurements a minute per V19 instance; measurements are kept 30 days.
+- Intake `POST /api/hosting/vitals` (public, always 204), reader `/api/control/hosting/apps/<id>/speed` (workspace
+  members). Kernel `lib/hosting/hostingVitals.ts`, store `lib/hosting/hostingVitalsStore.ts`, script `public/v19/speed.js`.
+  Switch the intake off with `V19_HOSTING_SPEED=off`.
+- Migration `20261208050000_hosting_speed_insights` (table `HostingVitalSample`) must be applied to production with the
+  deploy. Without it the intake drops measurements and the Speed tab cannot load.
+
+## Wait for checks before Git auto-deploy (December 8, upgrade round Q)
+
+- Each environment with Git auto-deploy has a "Wait for checks to pass" switch on the app's Settings → Git and deploy
+  hooks card (owners and admins; off by default). With it on, a push is not deployed at once: its commit waits until
+  every GitHub check run and commit status on it has passed, then deploys through every rule of the environment, as
+  the member who turned auto-deploy on, exactly like an ordinary auto-deploy.
+- A failed check (failure, cancelled, timed out, error) means the commit is not deployed; the card and the audit trail
+  name the check ("Not deployed: Tests failed on abc1234"). Neutral and skipped count as passed. V19's own statuses
+  (`v19/*` and `V19 Hosting / …`) never count, so V19 never waits on itself.
+- A newer push replaces a waiting commit. When the checks pass V19 reads the branch again; if it moved on, the newer
+  commit waits for its own checks instead of the older one being deployed.
+- A commit with no checks at all deploys after 3 minutes and says so ("GitHub reported no checks"), never "passed".
+  Checks still running after 2 hours, or 2 hours of GitHub not answering, give up without deploying.
+- The card shows one line for the newest push: waiting with a count ("Waiting for checks on abc1234: 3 of 5 done"),
+  deploy started, not deployed and why, or refused by the environment's rules.
+- GitHub's check suite, check run and status webhooks trigger the look at once; `/api/cron/hosting-checks` runs every
+  5 minutes as a fallback. A commit is claimed before it is deployed and the deploy is keyed by commit, so a webhook
+  and the sweep together deploy it once. Turning the switch off drops a waiting commit (push again or deploy by hand).
+- Audit `hosting.auto_deploy_waiting`, `hosting.auto_deploy_held`, `hosting.auto_deploy_wait_checks_on|off`, plus the
+  existing `hosting.auto_deploy_started|refused`. Kernel `lib/hosting/hostingCheckGate.ts`, store
+  `lib/hosting/hostingCheckGateStore.ts`. Switch off with `V19_HOSTING_WAIT_CHECKS=off`.
+- Migration `20261208060000_hosting_wait_for_checks` (new `HostingTarget` columns) must be applied to production with
+  the deploy. Without it hosting environment reads fail.

@@ -4065,6 +4065,15 @@ model HostingTarget {
   /// Git auto-deploy: a push to this branch deploys it here, through every gate, as autoDeployUserId (checked again each time).
   autoDeployBranch   String?
   autoDeployUserId   String?
+  /// Wait for checks: a push is deployed only once the commit's GitHub checks pass (failed = not deployed).
+  autoDeployWaitChecks   Boolean   @default(false)
+  /// The pushed commit waiting on its checks (a newer push replaces it) and since when.
+  autoDeployPendingSha   String?
+  autoDeployPendingSince DateTime?
+  /// Last word on the newest waiting commit: waiting | deployed | held | gave_up | refused, with a plain sentence.
+  autoDeployCheckState   String?
+  autoDeployCheckNote    String?
+  autoDeployCheckAt      DateTime?
   /// Deploy hook: SHA-256 of the secret URL token; a POST deploys this environment's branch as deployHookUserId.
   deployHookHash     String?  @unique
   deployHookUserId   String?
@@ -4080,6 +4089,7 @@ model HostingTarget {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
+  @@index([autoDeployPendingSha])
   @@unique([environmentId, repositoryFullName])
   @@unique([serverId, slot])
   @@index([organizationId])
@@ -4323,6 +4333,26 @@ model HostingAnalyticsSample {
 
   @@index([organizationId, slot, at])
   @@index([serverId, at])
+}
+
+/// Speed Insights: one Core Web Vitals measurement from a real visitor's browser (the /v19/speed.js script).
+/// Nothing about the visitor is kept: no IP, cookie, user agent or id. Pruned after 30 days.
+model HostingVitalSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  appId          String
+  environmentId  String
+  at             DateTime @default(now())
+  /// Route-like path: no query or fragment, ids folded to ":id".
+  path           String
+  /// LCP | INP | CLS | FCP | TTFB (milliseconds, CLS unitless)
+  metric         String
+  value          Float
+  /// desktop | mobile
+  device         String
+
+  @@index([organizationId, appId, environmentId, at])
+  @@index([at])
 }
 
 /// Credential-free observation record for a real deployment dispatched
@@ -8950,6 +8980,9 @@ model WorkspaceDeletion {
   workspaceName    String?
   requestedBy      String
   requestedEmail   String
+  /// Set when this is a "delete my account" request: after the personal workspace, the person's
+  /// own rows and sign-in account are removed too (round 6).
+  accountUserId    String?
   /// Owners' verified emails at request time: they get the receipt after the memberships are gone.
   notifyEmails     String[]  @default([])
   requestedAt      DateTime  @default(now())
@@ -8974,4 +9007,5 @@ model WorkspaceDeletion {
 
   @@index([workspaceId, status])
   @@index([status, scheduledFor])
+  @@index([accountUserId, status])
 }

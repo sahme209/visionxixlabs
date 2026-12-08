@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { canRollBackTo, durationLabel, previousGoodRelease } from "@/lib/hosting/hostingDisplay";
 import { LogViewer } from "./LogViewer";
-import { AnalyticsTab, UploadsPanel, type UploadRow } from "./DataTabs";
+import { AnalyticsTab, SpeedTab, UploadsPanel, type UploadRow } from "./DataTabs";
 import { api, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
 import { Freshness, useLiveRefresh } from "./LiveStatus";
@@ -46,7 +46,7 @@ interface Metrics { serverId: string; serverName: string; points: Point[]; lates
 interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; rootDirectory: string; installCommand: string | null; buildCommand: string | null; startCommand: string | null; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
 interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; uploads: UploadRow[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; variableMatrix?: VariableMatrix; canEdit: boolean }
 
-const TABS = [["deployments", "Deployments"], ["observability", "Observability"], ["analytics", "Analytics"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["scaling", "Scaling"], ["jobs", "Jobs"], ["metrics", "Server"], ["settings", "Settings"]] as const;
+const TABS = [["deployments", "Deployments"], ["observability", "Observability"], ["analytics", "Analytics"], ["speed", "Speed"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["scaling", "Scaling"], ["jobs", "Jobs"], ["metrics", "Server"], ["settings", "Settings"]] as const;
 type TabId = (typeof TABS)[number][0];
 const IN_PROGRESS = new Set(["pending", "building", "pulling", "starting"]);
 
@@ -289,6 +289,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "deployments" && <Deployments data={data} reload={load} selected={selectedRollout} onSelect={setSelectedRollout} pendingRollback={pendingRollback} rollbackError={rollbackError} onAskRollback={setPendingRollback} onRollback={rollback} onCanary={canaryAct} onFix={fixFailure} busy={busy} />}
         {tab === "observability" && <><ObservabilityTab ops={ops} range={range} setRange={setRange} /><WatchForApp appId={appId} /></>}
         {tab === "analytics" && <AnalyticsTab appId={data.app.id} />}
+        {tab === "speed" && <SpeedTab appId={data.app.id} />}
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
         {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
