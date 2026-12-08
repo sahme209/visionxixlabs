@@ -16,6 +16,7 @@
 
 import { NextResponse } from "next/server";
 import { STSClient, GetCallerIdentityCommand } from "@aws-sdk/client-sts";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import { loadAppEnv } from "@/lib/config/env";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export async function GET() {
   }
 
   const sts = new STSClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region: "us-east-1",
     credentials: {
       accessKeyId: env.awsBrokerAccessKeyId!,

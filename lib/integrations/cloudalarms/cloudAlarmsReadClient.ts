@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { CloudWatchClient, DescribeAlarmsCommand } from "@aws-sdk/client-cloudwatch";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import { signDeployToken } from "@/lib/credentials/credentialSigner";
 import { issuerUrl, TOKEN_TTL_SECONDS } from "@/lib/credentials/deployToken";
 import { boundedText, isRecord } from "../readOnlyHttp";
@@ -32,7 +33,7 @@ export const defaultCloudAlarmDeps: CloudAlarmDeps = {
   fetchImpl: fetch,
   sign: signDeployToken,
   describeAlarms: async ({ region, prefix, credentials }) => {
-    const client = new CloudWatchClient({ region, credentials, maxAttempts: 1 });
+    const client = new CloudWatchClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials, maxAttempts: 1 });
     const out = await client.send(new DescribeAlarmsCommand({ ...(prefix ? { AlarmNamePrefix: prefix } : {}), AlarmTypes: ["MetricAlarm", "CompositeAlarm"], MaxRecords: 100 }), { abortSignal: AbortSignal.timeout(15_000) });
     return [...(out.MetricAlarms ?? []), ...(out.CompositeAlarms ?? [])].map((a) => ({ state: a.StateValue ?? "INSUFFICIENT_DATA" }));
   },

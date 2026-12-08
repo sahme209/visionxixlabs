@@ -30,6 +30,7 @@ import type { OrganizationId } from "@/lib/domain/ids";
 import { getAwsConfig } from "@/lib/cloud/aws/awsConfig";
 import { resolveAwsCredentials } from "@/lib/cloud/aws/awsCredentialResolver";
 import type { TelemetrySeverity, TelemetrySignal } from "./telemetryIngestModel";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_ALARMS = 100;
@@ -58,7 +59,7 @@ export async function extractAwsCloudWatchAlarms(workspaceId: OrganizationId): P
   const resolved = await resolveAwsCredentials({ sessionLabel: "cw" });
   if (resolved.mode !== "ok") return blocked(start, resolved.reason);
   const region = resolved.region;
-  const cw = new CloudWatchClient({ region, credentials: resolved.credentials });
+  const cw = new CloudWatchClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials: resolved.credentials });
 
   // Pull all metric alarms (composite alarms left for follow-up).
   let alarms: {
