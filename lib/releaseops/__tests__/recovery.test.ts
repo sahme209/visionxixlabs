@@ -96,4 +96,22 @@ describe("Recovery", () => {
     // When the incident's actions are not on the page, the close-up still leads to its release.
     expect(actionOf("inc_01").children).toEqual(["Open its release"]);
   });
+
+  it("does not point to a list below when the list is elsewhere: the older-incidents line offers it instead", () => {
+    const s = { ...scene(), hidden: 7 };
+    const text = (node: unknown): string => Array.isArray(node) ? node.map(text).join("") : node && typeof node === "object" ? text((node as Node).children) : typeof node === "string" ? node : "";
+    const more = (opts: Parameters<typeof renderRecovery>[2]) => ((renderRecovery(h, s, opts) as Node).children as Node[]).find((c) => c?.props?.className === "rc-more")!;
+    expect(text(more({}))).toBe("7 older incidents are in the list below.");
+    let shown = 0;
+    const desktop = more({ onShowAll: () => { shown += 1; } });
+    expect(text(desktop)).toBe("7 older incidents are not drawn here. Open the ticket list");
+    (buttons(desktop)[0].props!.onClick as () => void)();
+    expect(shown).toBe(1);
+  });
+
+  it("can name the close-up's open action for where it leads", () => {
+    const s = scene();
+    const act = buttons(renderRecovery(h, s, { selectedId: "inc_03", onSelect: () => {}, closeUp: rcCloseUp(s, "inc_03", RC_NOW, "UTC"), onOpen: () => {}, openLabel: "Open this incident" })).find((b) => b.props?.className === "cu-act")!;
+    expect(act.children).toEqual(["Open this incident"]);
+  });
 });

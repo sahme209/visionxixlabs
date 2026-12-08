@@ -956,3 +956,13 @@ it("explains an empty My work and offers the way back to all tickets", async () 
   fireEvent.click(screen.getByRole("button",{name:"Show all tickets"}));
   expect(screen.getByRole("button",{name:"All tickets"}).getAttribute("aria-pressed")).toBe("true");
 });
+
+it("selects an incident asked for from Recovery, clearing a search that would hide it", async () => {
+  const view = show();
+  fireEvent.change(await screen.findByRole("searchbox", {name: "Search tickets"}), {target: {value: "nothing matches this"}});
+  expect(screen.queryByRole("article", {name: "Selected ticket details"})).toBeNull();
+  view.rerender(createElement(TicketsDirectoryView, {identity, revision: 1, onOpenReleases: vi.fn(), requestedIncident: {id: "same-id", nonce: 1}}));
+  const details = await screen.findByRole("article", {name: "Selected ticket details"});
+  expect(within(details).getByRole("heading", {name: "Fixture incident"})).toBeTruthy();
+  expect((screen.getByRole("searchbox", {name: "Search tickets"}) as HTMLInputElement).value).toBe("");
+});
