@@ -26,6 +26,60 @@ export default function WhatsNewDocsPage() {
    summary="Every change V19 ships, with what it does, who can use it and where to find it, and a screenshot or short clip when seeing it helps. The short release list lives in the changelog; this page explains each item and links to its full guide." />
   <Callout variant="info" title="About the pictures">Screens show V19&apos;s own sample company, Northwind Bank, and its sample people (Alex Rivera, Priya Shah, Sam Okafor, Jordan Lee). Clips have no sound and start when you press play. Trust Center and status pages show V19&apos;s real published data.</Callout>
 
+  <DocSection id="2026-12-08" kicker="December 7 to 8, 2026 · desktop 0.1.41 and 0.1.42" title="An AI helper on every screen, a production guard, live truth and data you control">
+   <p className="text-sm leading-relaxed text-zinc-300">Everything here is live on the website and cockpit, and in desktop 0.1.42 (update from the app, or download it again). Pick the job you came for:</p>
+   <div className="my-6 grid gap-3 sm:grid-cols-2">
+    {[
+     { job: "Get help where you are", links: [["V19 AI helper", "#v19-ai-helper"], ["Start free", "/start"]] },
+     { job: "Keep production safe", links: [["Production guard", "/docs/watch#production-guard"], ["Live truth", "#live-truth"], ["Compare environments", "#compare-environments"]] },
+     { job: "Approve with the full picture", links: [["Undo check and Reach", "#undo-check"], ["Standard and emergency changes", "/docs/change-requests"]] },
+     { job: "Control your data", links: [["How V19 protects your data", "/trust/data"], ["Your own encryption key", "#own-key"], ["Delete a workspace or your account", "#delete"]] },
+    ].map((group) => (
+     <div key={group.job} className="rounded-xl border border-white/8 bg-[#111111] p-4">
+      <p className="text-xs font-medium text-zinc-400">{group.job}</p>
+      <ul className="mt-2 space-y-1.5 text-sm">
+       {group.links.map(([label, href]) => (<li key={href}><Link href={href} className="text-zinc-100 underline-offset-2 hover:underline">{label}</Link></li>))}
+      </ul>
+     </div>
+    ))}
+   </div>
+   <div id="v19-ai-helper" className="scroll-mt-24"><Item title="V19 AI helper on every screen" where="Desktop and cockpit → V19 AI in the top bar, beside search">
+    <p>Press <strong>V19 AI</strong> and a panel opens beside the page you are on. It offers three ready questions for that page, answers in plain words, can open a page for you, and drafts a request for the Agent when you want something done. It runs on V19&apos;s own model at no cost and never calls a paid AI service; when the model can&apos;t answer, it answers from the docs and says so. It always says it can be wrong, and it never approves, deploys or changes anything itself.</p>
+    <DocFigure src="/docs/whats-new/2026-12-08/v19-ai-helper.webp" width={1600} height={1068} alt="Desktop Deployments with the V19 AI panel docked on the right and three ready questions" caption="The helper docks beside Deployments, so the page&apos;s own buttons stay visible. Sample data." />
+   </Item></div>
+   <Item title="Production guard" where="Cockpit → Watch → Production guard · Desktop → Deployments → Deploy">
+    <p>Turn the guard on for a production environment and V19 holds a deploy unless four things are true: a V19 Watch check watches the release, the same commit already ran below production for the soak time, production isn&apos;t failing or burning its error budget, and someone is on call. During a fire only rollbacks and stated fixes go out. Error budgets now count themselves from Watch checks and Hosting requests, production problems page the on-call person, and the guard&apos;s decisions go into the release and regulator evidence packs. It lowers the chance a bad release reaches customers; it doesn&apos;t prevent every incident. <Link href="/docs/watch#production-guard" className="underline underline-offset-2">Production guard guide</Link>.</p>
+   </Item>
+   <div id="live-truth" className="scroll-mt-24"><Item title="Live truth: is the service really serving what V19 deployed?" where="Desktop → Deployments → Runs → Live truth · set the version address in Cockpit → Watch">
+    <p>A deploy can report success while the old version keeps serving. Give each service a version address and V19 compares the commit it deployed with the commit the service answers, every five minutes: serving what V19 deployed, still serving the release before, serving a different commit, or not known. Problems are listed first, and an old or missing answer is never shown as a match.</p>
+    <DocFigure src="/docs/whats-new/2026-12-08/live-truth.webp" width={1600} height={1068} alt="Live truth with payments-api still serving the release before and two services serving what V19 deployed" caption="payments-api still answers the commit from before the deploy 38 minutes ago. Sample data." />
+   </Item></div>
+   <div id="compare-environments" className="scroll-mt-24"><Item title="Compare environments before you promote" where="Desktop → Deployments → Runs → Compare environments">
+    <p>Pick a repository and two environments, such as Staging and Production. V19 lists the commits the target doesn&apos;t have, database migrations and whether a rollback would undo them, flags and secrets set differently, and whether the target is open, outside its window or frozen. It never says a promotion is safe, and it changes nothing.</p>
+   </Item></div>
+   <div id="undo-check" className="scroll-mt-24"><Item title="Undo check and Reach on every approval" where="Desktop → Deployments → Approvals · Cockpit → Approvals">
+    <p>Each approval now says whether <strong>Roll back</strong> would really undo the release (a migration that drops a column wouldn&apos;t). Reach lists the riskiest approval first, reads secret and flag changes as what they are, warns when what a change touches has changed since it was asked for, and its records go into the evidence pack. <Link href="/docs/governance-approvals" className="underline underline-offset-2">Approvals guide</Link>.</p>
+   </Item></div>
+   <Item title="Standard and emergency changes" where="Desktop → Tickets → Change requests · Cockpit → Tickets">
+    <p>V19 change tickets now have pre-approved standard changes and emergency changes. An emergency needs a written reason and one approver (never the requester), may start at once and is reviewed afterwards; an overdue review gets one reminder, and emergencies are counted. A freeze still holds an emergency. The deploy calendar shows what is happening right now and lets you move a booked slot. <Link href="/docs/change-requests" className="underline underline-offset-2">Change requests guide</Link>.</p>
+   </Item>
+   <Item title="V19 Hosting: logs, errors, domains and limits" where="Cockpit → Hosting → your app · terminal: vxl host">
+    <p>Each app now has runtime logs and request logs (errors, slow and sampled requests, with search), errors grouped into issues with an alert when a new one appears, real-visitor Speed Insights, a Usage tab and monthly usage limits with heads-up alerts. Custom domains are set up step by step, every release gets its own address, a push can wait for its checks before deploying, and a worse release alerts you with roll back on its card. From a terminal, <code>vxl host apps</code>, <code>ls</code>, <code>inspect</code>, <code>logs</code> and <code>env pull</code> read the same data. <Link href="/docs/hosting" className="underline underline-offset-2">Hosting guide</Link>.</p>
+   </Item>
+   <div id="own-key" className="scroll-mt-24"><Item title="Your own encryption key" where="Cockpit → Settings → Security → Your own encryption key · owners">
+    <p>An owner can encrypt the workspace&apos;s V19 Secrets, AI provider keys and connection credentials (Jira, Slack, Teams, Linear, ServiceNow, Outlook, GitLab, Forgejo, deploy gates, audit streams and more) with a key in their own AWS KMS. V19 never gets an AWS access key. If you disable the key, V19 can no longer read those values and raises a security alert. Before text reaches an AI model, V19 now also removes personal and health identifiers such as SSNs, card numbers and dates of birth. <Link href="/trust/data" className="underline underline-offset-2">How V19 protects your data</Link>.</p>
+   </Item></div>
+   <div id="delete" className="scroll-mt-24"><Item title="Delete a workspace or your own account, with a receipt" where="Cockpit → Settings → Security">
+    <p>An owner can schedule deletion of a workspace; after a 7-day grace period V19 deletes its data and emails a signed receipt that lists what was removed and what is kept (such as invoices and backups until they expire). Anyone can schedule deletion of their own account the same way. Customers also see in their audit log when someone at V19 opens their workspace in the back office, with the limits of that list stated.</p>
+   </Item></div>
+   <Item title="Pay with confidence" where="Cockpit → Usage and billing · Desktop → Settings → Plan &amp; usage">
+    <p>The month&apos;s receipt lists one line per charge, usage leads with cost and ranked models, and invoices waiting for payment come first with Pay on Stripe. Banks can make a first purchase by invoice and purchase order. The first $50 a month of usage on your own AI key carries no fee, and the Auditor Room has a free preview with a full refund if the auditor never opens it. <Link href="/docs/usage-billing" className="underline underline-offset-2">Usage and billing guide</Link>.</p>
+   </Item>
+   <Item title="New public pages" where="visionxixlabs.com">
+    <p><Link href="/start" className="underline underline-offset-2">Start free</Link> gives one clear path in. <Link href="/check" className="underline underline-offset-2">The free 90-day check</Link> finds changes nobody approved in your own cloud, without an account. <Link href="/proof" className="underline underline-offset-2">V19 ships V19</Link> shows our own release record. <Link href="/trust/data" className="underline underline-offset-2">How V19 protects your data</Link> explains it in plain words, and the <Link href="/docs/enterprise-deployment" className="underline underline-offset-2">enterprise deployment guide</Link> now builds a deployment kit for Intune, Configuration Manager, Jamf, Kandji and Linux.</p>
+   </Item>
+  </DocSection>
+
   <DocSection id="2026-12-07" kicker="December 6 to 7, 2026" title="On-call, secrets, flags, a preview window and Agent goals, each with its own guide">
    <p className="text-sm leading-relaxed text-zinc-300">These changes are merged and arrive with the next update of the website, cockpit and desktop app. Pick the job you came for:</p>
    <div className="my-6 grid gap-3 sm:grid-cols-2">

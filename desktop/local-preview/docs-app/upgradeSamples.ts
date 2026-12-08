@@ -82,6 +82,26 @@ const goals = [
     "GOAL BLOCKED: the CI workflow needs a fonts step. That is a CI/CD file, so I proposed the change in this goal's chat for you to approve.", { modelCalls: 21, inputTokens: 240000, outputTokens: 15100, model: null }),
 ];
 
+const ltNow = Date.now();
+const ltAt = (min: number) => new Date(ltNow + min * 60_000).toISOString();
+const liveTruthServices = [
+  { serviceId: "lt1", service: "payments-api", environmentId: "env-prod", environmentName: "Production", repositoryFullName: "northwind/payments-api",
+    source: { host: "payments.northwind.example", versionUrl: "https://payments.northwind.example/version", headerName: null },
+    truth: { verdict: "serving_previous", reason: null, claimedSha: "4f1c2b9e8d7a6c5b4a3f2e1d0c9b8a7f6e5d4c3b", servedSha: "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b", checkedAt: ltAt(-2),
+      sentence: "V19 deployed 4f1c2b9 38 minutes ago, but the service still answers 9a8b7c6, the release before (checked 2 minutes ago)." },
+    claimedSince: ltAt(-38), history: [{ at: ltAt(-2), verdict: "serving_previous", servedSha: "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b", claimedSha: "4f1c2b9e8d7a6c5b4a3f2e1d0c9b8a7f6e5d4c3b" }] },
+  { serviceId: "lt2", service: "card-portal", environmentId: "env-prod", environmentName: "Production", repositoryFullName: "northwind/card-portal",
+    source: { host: "cards.northwind.example", versionUrl: "https://cards.northwind.example/api/version", headerName: null },
+    truth: { verdict: "matches", reason: null, claimedSha: "c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4", servedSha: "c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4", checkedAt: ltAt(-4),
+      sentence: "Serving c3d2e1f, the commit V19 deployed (checked 4 minutes ago)." },
+    claimedSince: ltAt(-60 * 26), history: [] },
+  { serviceId: "lt3", service: "ledger-sync", environmentId: "env-stg", environmentName: "Staging", repositoryFullName: "northwind/ledger-sync",
+    source: { host: "ledger-staging.northwind.example", versionUrl: "https://ledger-staging.northwind.example/healthz", headerName: "x-commit-sha" },
+    truth: { verdict: "matches", reason: null, claimedSha: "7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d", servedSha: "7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d", checkedAt: ltAt(-6),
+      sentence: "Serving 7e6d5c4, the commit V19 deployed (checked 6 minutes ago)." },
+    claimedSince: ltAt(-60 * 5), history: [] },
+];
+
 export const UPGRADE_DATA = {
   getOnCall: {
     canManage: true, me: "u_alex", pagingEnabled: true, now: at(0),
@@ -105,4 +125,5 @@ export const UPGRADE_DATA = {
   },
   getFlags: { canChange: true, flags },
   listAgentGoals: { enabled: true, goals },
+  liveTruth: { services: liveTruthServices },
 };
