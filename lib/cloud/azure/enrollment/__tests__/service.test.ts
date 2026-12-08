@@ -13,7 +13,7 @@ it("connects explicit validated Azure credentials in canonical scoped storage wi
     const result = await service.enroll(principal, input);
     expect(result.account).toMatchObject({ provider: "azure", subscriptionId: input.subscriptionId, connected: true, connectionVersion: 1, enabled: false, agentScanAvailable: false });
     expect(f.state.account).toMatchObject({ provider: "azure", credentialRef: "cloud-v2:azure-account", autopilotMode: "observe_only", enabled: false, regions: [] });
-    expect(f.deps.seal).toHaveBeenCalledWith(JSON.stringify({ tenantId: input.tenantId, subscriptionId: input.subscriptionId, clientId: input.clientId, clientSecret: input.clientSecret }), azureCredentialContext({ ...principal, accountId: result.account.id, version: 1 }));
+    expect(f.deps.seal).toHaveBeenCalledWith(JSON.stringify({ tenantId: input.tenantId, subscriptionId: input.subscriptionId, clientId: input.clientId, clientSecret: input.clientSecret }), azureCredentialContext({ ...principal, accountId: result.account.id, version: 1 }), principal.organizationId);
     expect(JSON.stringify(result)).not.toContain(input.clientSecret);
     expect(JSON.stringify(result)).not.toContain("v2.");
     expect((await service.list(principal)).accounts).toEqual([result.account]);
