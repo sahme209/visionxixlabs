@@ -8,15 +8,17 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { domainSetup } from "@/lib/hosting/hostingDomainSetup";
-import { cleanFacts, domainPointsAt, serverHealth, validateHostingTarget } from "@/lib/hosting/hostingKernel";
+import { cleanFacts, configPairs, domainPointsAt, serverHealth, validateHostingTarget } from "@/lib/hosting/hostingKernel";
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
-import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, buildsOnServer, type AppInput, type BuildMode, type RouteStatus } from "@/lib/hosting/hostingPlatform";
+import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, buildsOnServer, secretEnvKey, type AppInput, type BuildMode, type RouteStatus } from "@/lib/hosting/hostingPlatform";
 import { releaseAddressEndsAt, releaseAddressSlot, releaseAddressState } from "@/lib/hosting/hostingReleaseAddress";
 import { AUTO_DOCKERFILE } from "@/lib/hosting/zeroConfig";
 import { canaryPercent, describeCanaryPolicy } from "@/lib/hosting/hostingCanary";
 import { canaryView } from "@/lib/hosting/hostingCanaryStore";
 import { explainFailure } from "@/lib/hosting/hostingFailure";
 import { parseBuildStats } from "@/lib/hosting/hostingBuildCache";
+import { variableMatrix } from "@/lib/hosting/hostingVariableMatrix";
+import { variablesOf } from "@/lib/hosting/hostingOps";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -328,6 +330,16 @@ export async function appDetail(organizationId: string, appId: string, now = new
     metrics,
     availableSecrets: secretNames,
     allEnvironments: environments,
+    // What each environment gets, variable by variable (names of secrets only, never their values).
+    variableMatrix: variableMatrix({
+      environments: environmentsView.map((e) => {
+        const running = e.current ? rollouts.find((r) => r.id === e.current!.id) : undefined;
+        return { environmentId: e.environmentId, environmentName: e.environmentName, tier: e.tier, variables: e.variables,
+          running: running && Array.isArray(running.config) ? configPairs(running.config).filter(([k]) => !/^(PORT|V19_[A-Z0-9_]*)$/.test(k)) : null };
+      }),
+      appVariables: variablesOf(app.variables),
+      secrets: app.secretNames.map((n) => ({ key: secretEnvKey(n), environmentIds: secrets.filter((s) => s.name === n).map((s) => s.environmentId) })),
+    }),
   };
 }
 

@@ -111,7 +111,7 @@ describe("explainFailure: health", () => {
     const e = explainFailure({ ...base, reason: "the app exited (code 1)", logTail: "Error: DATABASE_URL is not set\n    at boot (/app/server.js:4:9)" })!;
     expect(e.cause).toBe("missing_variable");
     expect(e.title).toBe("The app needs DATABASE_URL, which this environment doesn't set");
-    expect(e.fix).toEqual({ action: "variables", label: "Add DATABASE_URL" });
+    expect(e.fix).toEqual({ action: "variables", label: "Add DATABASE_URL", variable: "DATABASE_URL" });
   });
 
   it("doesn't take a log level for a variable name", () => {

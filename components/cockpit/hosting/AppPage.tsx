@@ -23,6 +23,7 @@ import { FailureCard } from "./FailureCard";
 import type { FailureExplanation, FailureFix } from "@/lib/hosting/hostingFailure";
 import { domainNeedsYou, type DomainRecord, type DomainSetup, type DomainStep } from "@/lib/hosting/hostingDomainSetup";
 import type { BuildStats } from "@/lib/hosting/hostingBuildCache";
+import type { MatrixCell, VariableMatrix } from "@/lib/hosting/hostingVariableMatrix";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
 import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
@@ -40,7 +41,7 @@ interface Env { targetId: string; environmentId: string; environmentName: string
 interface Point { at: string; cpuPercent: number; memoryPercent: number; diskPercent: number }
 interface Metrics { serverId: string; serverName: string; points: Point[]; latest: { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number } | null; apps: Array<{ slot: string; points: Array<{ at: string; cpuPercent: number | null; memoryMb: number | null }> }> }
 interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; rootDirectory: string; installCommand: string | null; buildCommand: string | null; startCommand: string | null; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
-interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; uploads: UploadRow[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; canEdit: boolean }
+interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; uploads: UploadRow[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; variableMatrix?: VariableMatrix; canEdit: boolean }
 
 const TABS = [["deployments", "Deployments"], ["observability", "Observability"], ["analytics", "Analytics"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["scaling", "Scaling"], ["jobs", "Jobs"], ["metrics", "Server"], ["settings", "Settings"]] as const;
 type TabId = (typeof TABS)[number][0];
@@ -58,6 +59,8 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   const [deploy, setDeploy] = useState<DeployDraft | null>(null);
   // The setting a failed deploy's "fix" button points at: Settings opens with that field in view and focused.
   const [focusField, setFocusField] = useState<string | null>(null);
+  // The variable a failed deploy says is missing: the Environment tab opens with its row highlighted.
+  const [focusVariable, setFocusVariable] = useState<string | null>(null);
   // The release a person is about to go back to, confirmed in place (on the environment card or under its row).
   // Where it was asked (the environment card or a row of the list), so only that one place shows the confirmation.
   const [pendingRollback, setPending] = useState<{ release: Rollout; at: "card" | "list" } | null>(null);
@@ -119,7 +122,8 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
     const r = await api<Record<string, unknown>>(`/api/control/hosting/apps/${appId}/ops`, { method: "POST", json: payload });
     setBusy(false);
     if (!r.ok) { setMessage({ text: r.message ?? errorText(r.error), tone: "warn" }); return { ok: false }; }
-    setMessage({ text: done, tone: "ok" }); await loadOps(); return { ok: true, data: r.data };
+    // App variables change what each environment gets, so the app's own view is read again too.
+    setMessage({ text: done, tone: "ok" }); await Promise.all([loadOps(), load()]); return { ok: true, data: r.data };
   };
 
   function selectTab(id: TabId) {
@@ -132,6 +136,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   function fixFailure(r: Rollout, fix: FailureFix) {
     if (fix.action === "deploy_again") { if (r.environmentId) setDeploy({ environmentId: r.environmentId, ref: r.branch ?? "main", changeTicket: "", stabilityReason: "" }); return; }
     if (fix.action === "settings") setFocusField(fix.field);
+    if (fix.action === "variables") setFocusVariable(fix.variable ?? null);
     selectTab(fix.action === "settings" ? "settings" : fix.action === "variables" ? "environment" : "scaling");
   }
 
@@ -285,7 +290,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
         {tab === "logs" && <LiveLogs data={data} />}
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} reload={load} />}
-        {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
+        {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} focusVariable={focusVariable} onFocused={() => setFocusVariable(null)} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
         {tab === "settings" && <Settings key={JSON.stringify(data.app)} focusField={focusField} onFocused={() => setFocusField(null)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
       </div>
@@ -535,12 +540,67 @@ function appPayload(app: App, patch: Partial<App> = {}) {
   return { action: "update_app", appId: app.id, name: a.name, slug: a.slug, repositoryFullName: a.repositoryFullName, buildMode: a.buildMode, dockerfilePath: a.dockerfilePath, imageRepository: a.imageRepository, rootDirectory: a.rootDirectory, installCommand: a.installCommand, buildCommand: a.buildCommand, startCommand: a.startCommand, port: a.port, healthPath: a.healthPath, previewsEnabled: a.previewsEnabled, previewServerId: a.previewServerId ?? undefined, secretNames: a.secretNames };
 }
 
-function Environment({ data, busy, save, extra }: { data: Detail; busy: boolean; save: Save; extra?: ReactNode }) {
+const SOURCE_LABEL: Record<NonNullable<MatrixCell["source"]>, string> = { environment: "Environment", app_all: "App, all environments", app_env: "App, this environment", secret: "V19 secret" };
+const NEXT_LABEL: Record<NonNullable<MatrixCell["next"]>, string> = { added: "New on next deploy", changed: "Changes on next deploy", removed: "Gone on next deploy" };
+
+/** One table: every variable a deploy hands the app, per environment, where it comes from, and what the next deploy changes. */
+function VariableMatrixView({ matrix, focus, onFocused }: { matrix: VariableMatrix; focus: string | null; onFocused: () => void }) {
+  const rowRef = useRef<HTMLTableRowElement | null>(null);
+  const [flash, setFlash] = useState<string | null>(focus);
+  useEffect(() => {
+    if (!focus) return;
+    setFlash(focus);
+    rowRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    onFocused();
+    const t = setTimeout(() => setFlash(null), 6000);
+    return () => clearTimeout(t);
+  }, [focus, onFocused]);
+  const missingEverywhere = flash && !matrix.rows.some((r) => r.key === flash) ? flash : null;
+  const envs = matrix.environments;
+  return (
+    <Section title="What each environment gets" note={<>Every variable a deploy hands the app, by environment: where the value comes from and what the next deploy changes compared with the version running now. Secret values are never shown. Edit environment variables under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>, app variables below.</>}>
+      {missingEverywhere && <p className="hosting-matrix-note hosting-matrix-note-focus mb-3 text-sm">{missingEverywhere} isn&apos;t set in any environment yet. Add it under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>, as an app variable below, or as a secret above.</p>}
+      {matrix.notes.length > 0 && <ul className="mb-3 space-y-1">{matrix.notes.map((n) => <li key={n} className="hosting-matrix-note text-sm">{n}</li>)}</ul>}
+      {matrix.rows.length === 0 ? <p className="text-sm text-zinc-500">No variables yet. V19 always sets PORT and the V19_* variables itself.</p> : (
+        <div className="overflow-x-auto">
+          <table className="hosting-matrix">
+            <thead><tr><th scope="col">Variable</th>{envs.map((e) => <th key={e.environmentId} scope="col">{e.environmentName}{e.runningKnown ? null : <span className="block text-[12px] font-normal text-zinc-500">Running version unknown</span>}</th>)}</tr></thead>
+            <tbody>
+              {matrix.rows.map((r) => (
+                <tr key={r.key} ref={flash === r.key ? rowRef : undefined} className={flash === r.key ? "hosting-matrix-focus" : undefined}>
+                  <th scope="row" className="hosting-mono">{r.key}</th>
+                  {envs.map((e) => {
+                    const c = r.cells[e.environmentId];
+                    const gap = r.missingIn.includes(e.environmentId);
+                    return (
+                      <td key={e.environmentId} className={gap ? "hosting-matrix-gap" : undefined}>
+                        {c.source === null ? <span className="text-zinc-500">{gap ? "Not set" : "—"}</span> : (
+                          <>
+                            {c.source === "secret" ? <span className="text-zinc-300">Secret · value hidden</span> : <span className="hosting-mono block max-w-[16rem] truncate text-zinc-100" title={c.value ?? ""}>{c.value === "" ? <span className="text-zinc-500">(empty)</span> : c.value}</span>}
+                            <span className="block text-[12px] text-zinc-500">{SOURCE_LABEL[c.source]}{c.overrides ? ` · wins over ${SOURCE_LABEL[c.overrides].toLowerCase()}` : ""}</span>
+                          </>
+                        )}
+                        {c.next && <span className={`hosting-matrix-next hosting-matrix-next-${c.next}`}>{NEXT_LABEL[c.next]}</span>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function Environment({ data, busy, save, extra, focusVariable = null, onFocused = () => {} }: { data: Detail; busy: boolean; save: Save; extra?: ReactNode; focusVariable?: string | null; onFocused?: () => void }) {
   const [picked, setPicked] = useState<string[]>(data.app.secretNames);
   const changed = picked.slice().sort().join() !== data.app.secretNames.slice().sort().join();
   const envKey = (n: string) => { const k = n.toUpperCase().replace(/[^A-Z0-9_]/g, "_"); return /^[0-9]/.test(k) ? `_${k}` : k; };
   return (
     <div className="space-y-4">
+      {data.variableMatrix && <VariableMatrixView matrix={data.variableMatrix} focus={focusVariable} onFocused={onFocused} />}
       <Section title="Secrets" note="Pick which of the workspace's V19 secrets this app receives. Each becomes an environment variable (db-password → DB_PASSWORD), decrypted only on the way to your server, for environments the secret belongs to. Previews never get secrets.">
         {data.availableSecrets.length === 0 ? <p className="text-sm text-zinc-400">No secrets in this workspace yet. Add them under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>.</p> : (
           <ul className="grid gap-2 sm:grid-cols-2">
@@ -552,15 +612,6 @@ function Environment({ data, busy, save, extra }: { data: Detail; busy: boolean;
         {data.canEdit && changed && <button type="button" className="hosting-btn hosting-btn-primary mt-4" disabled={busy} onClick={() => void save(appPayload(data.app, { secretNames: picked }), "Secrets saved. They apply from the next deploy.")}>Save secrets</button>}
       </Section>
       {extra}
-      {data.environments.map((env) => (
-        <Section key={env.targetId} title={`Environment variables in ${env.environmentName}`} note={<>Plain variables of this environment, passed to the app on every deploy. Edit them under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>; changes apply from the next deploy.</>}>
-          {env.variables.length === 0 ? <p className="text-sm text-zinc-500">None.</p> : (
-            <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-              {env.variables.map((v) => <div key={v.key} className="contents"><dt className="hosting-mono truncate text-zinc-300">{v.key}</dt><dd className="hosting-mono truncate text-zinc-100">{v.value}</dd></div>)}
-            </dl>
-          )}
-        </Section>
-      ))}
     </div>
   );
 }
