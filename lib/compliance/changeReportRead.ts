@@ -31,7 +31,7 @@ export async function readChangeReport(organizationId: string, from: Date, to: D
   // Who approved each deployment in V19: the approval request used by that deployment.
   const ids = executions.map((e) => e.id);
   const approvalRows = ids.length ? await prisma.deployApprovalRequest.findMany({ where: { organizationId, usedByExecutionId: { in: ids } }, take: CHANGE_REPORT_ROW_LIMIT, select: { usedByExecutionId: true, approvals: true } }) : [];
-  const approvedBy = new Map(approvalRows.map((a) => [a.usedByExecutionId as string, (Array.isArray(a.approvals) ? a.approvals : []).map((x) => { const r = x as { email?: unknown; userId?: unknown }; return typeof r.email === "string" ? r.email : typeof r.userId === "string" ? r.userId : ""; }).filter(Boolean)]));
+  const approvedBy = new Map(approvalRows.map((a) => [a.usedByExecutionId as string, (Array.isArray(a.approvals) ? a.approvals : []).map((x) => { const r = x as { email?: unknown; userId?: unknown; byAgent?: unknown }; const who = typeof r.email === "string" ? r.email : typeof r.userId === "string" ? r.userId : ""; return who && r.byAgent === true ? `V19-Agent-for:${who}` : who; }).filter(Boolean)]));
   const userIds = [...new Set([...executions.map((e) => e.triggeredByUserId), ...bypasses.map((b) => b.actorUserId).filter((x): x is string => Boolean(x)), ...agreements.map((a) => a.actorUserId).filter((x): x is string => Boolean(x))])];
   const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true } }) : [];
   const who = new Map(users.map((u) => [u.id, u.email ?? u.id]));

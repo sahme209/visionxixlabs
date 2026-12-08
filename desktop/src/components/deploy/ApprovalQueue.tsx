@@ -12,10 +12,15 @@
  * Inside each group the riskiest request comes first (lib/releaseops/approvalQueueKernel.ts sortByUrgency):
  * Reach's glance for every row is read in one call, then where something already went wrong, then what
  * expires within two hours, then where Reach says look closer, then the longest wait.
+ *
+ * Approve when ready hands your approval of a deploy to the V19 Agent (lib/approvalHandoff): it approves for
+ * you, as your one approval, once its checks pass, the production guard is clear, Watch shows nothing failing
+ * and the change window is open, and hands it back if anything riskier appears. The row then says where it stands.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ExternalLink, FileDiff, Archive, X } from "lucide-react";
-import { desktopClient, type DeployApprovalRequestView } from "../../lib/desktopClient";
+import { Bot, Check, ExternalLink, FileDiff, Archive, Undo2, X } from "lucide-react";
+import { desktopClient, type DeployApprovalRequestView, type HandoffView } from "../../lib/desktopClient";
+import { HandoffConditions, handoffError } from "./ApprovalHandoffs";
 import { humanError } from "../../lib/errorMessages";
 import { openExternal } from "../../lib/notifications";
 import { approvalUrgency, groupApprovals, sortByUrgency, summarizeApproval, waitedFor, wroteChangeSentence } from "../../../../lib/releaseops/approvalQueueKernel";
@@ -23,9 +28,10 @@ import { ReachBeforeApproval } from "./ReachBeforeApproval";
 import { PreviewBeforeApproval, type PreviewData } from "./PreviewBeforeApproval";
 import { lookReason } from "../../../../lib/preview/previewKernel";
 
-type Action = "approve" | "reject" | "dismiss";
-const ACTION_VERB: Record<Action, string> = { approve: "Approve", reject: "Reject", dismiss: "Dismiss" };
+type Action = "approve" | "reject" | "dismiss" | "handoff";
+const ACTION_VERB: Record<Action, string> = { approve: "Approve", reject: "Reject", dismiss: "Dismiss", handoff: "Approve when ready" };
 const REASONS: Record<Action, string[]> = {
+  handoff: ["Reviewed, approve once it's green", "Small change, approve when safe", "Looked at it, fine once checks pass"],
   approve: ["Reviewed the changes", "Checks are green", "Small, low-risk change"],
   reject: ["Needs changes first", "Wrong target", "Not now"],
   dismiss: ["No longer needed", "Duplicate request", "Handled elsewhere"],
@@ -34,7 +40,7 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyl
 
 export interface QueueReview { repository: string; number: number }
 
-export function ApprovalQueue({ requests, listState = "ready", envName, preview, onPreviewRecorded, onChanged, onReview }: {
+export function ApprovalQueue({ requests, listState = "ready", envName, preview, onPreviewRecorded, onChanged, onReview, handoffs = null }: {
   requests: DeployApprovalRequestView[];
   /** Until the first answer arrives an empty list means "not known yet", not "nothing waiting". */
   listState?: "loading" | "ready" | "failed";
@@ -43,6 +49,8 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
   onPreviewRecorded: () => void;
   onChanged: () => void;
   onReview: (target: QueueReview) => void;
+  /** Approval hand-offs: whether they're on, and the ones you made, by request. */
+  handoffs?: { on: boolean; byRequest: Record<string, HandoffView> } | null;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<{ id: string; action: Action } | null>(null);
@@ -81,6 +89,11 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
   const chosenApprovable = chosen.filter((row) => approvable(row.q.id));
 
   async function send(q: DeployApprovalRequestView, action: Action, note: string): Promise<{ ok: boolean; text: string }> {
+    if (action === "handoff") {
+      const h = await desktopClient.handOffApproval(q.id, note).catch(() => ({ ok: false as const, error: "approval_handoffs_unavailable" }));
+      if (!h.ok) return { ok: false, text: handoffError(h.error) };
+      return { ok: true, text: h.data.handoff.status === "used" ? "Everything already holds, so the Agent approved it for you just now." : "Handed to the Agent. It approves for you once everything holds, and tells you either way." };
+    }
     const seen = reachSeen[q.id];
     const r = await (seen && action !== "dismiss" ? desktopClient.decideDeployApproval(q.id, action, note, seen) : desktopClient.decideDeployApproval(q.id, action, note)).catch(() => ({ ok: false as const, error: "deploy_approvals_unavailable" }));
     if (!r.ok) return { ok: false, text: r.error === "approver_wrote_change" && q.kind === "merge" ? wroteChangeSentence(q.pull?.number ?? null) : humanError(r.error, "The decision couldn't be saved. Try again.") };
@@ -106,6 +119,14 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
       if (r.ok) { setOpen(null); setFlash({ text: r.text, error: false }); setSelected((s) => { const n = new Set(s); n.delete(q.id); return n; }); onChanged(); }
       else setErrors((e) => ({ ...e, [q.id]: r.text }));
     } finally { setBusy(false); }
+  }
+
+  async function takeBack(handoff: HandoffView) {
+    setBusy(true);
+    const r = await desktopClient.takeBackHandoff(handoff.id).catch(() => ({ ok: false as const, error: "approval_handoffs_unavailable" }));
+    setBusy(false);
+    setFlash(r.ok ? { text: "Taken back. It's yours to decide again.", error: false } : { text: humanError(r.error, "Couldn't take it back. Try again."), error: true });
+    onChanged();
   }
 
   async function bulk(action: "approve" | "dismiss") {
@@ -162,6 +183,9 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                 // The approver's own look at this commit, offered as a ready reason (recorded like any typed one).
                 const ownLook = action === "approve" && preview ? lookReason(preview.visits.filter((visit) => visit.approvalId === q.id), q.commitSha) : null;
                 const soon = approvalUrgency({ expiresAt: q.expiresAt }).expiresSoon;
+                const handed = handoffs?.byRequest[q.id] ?? null;
+                // Approve when ready: deploys someone else asked for, that you could approve yourself.
+                const canHandOff = !!handoffs?.on && !handed && (q.kind ?? "deploy") === "deploy" && !q.yours && !q.wroteIt && !q.repositoryFullName.startsWith("change:");
                 return (
                   <li key={q.id} className="aq-row" data-kind={summary.kind} data-open={action ? "true" : undefined} data-selected={selected.has(q.id) ? "true" : undefined}>
                     <label className="aq-check"><input type="checkbox" checked={selected.has(q.id)} onChange={() => toggle(q.id)} aria-label={`Select ${summary.title}`} /></label>
@@ -183,13 +207,19 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                       </p>
                       <ReachBeforeApproval subject={{ approval: q.id }} glanced={glanceFor(q.id)} onSeen={(digest) => setReachSeen((m) => ({ ...m, [q.id]: digest }))} />
                       {q.wroteIt && <p className="aq-note" data-tone="info">{wroteChangeSentence(summary.number)}</p>}
+                      {handed && (
+                        <div className="aq-handed">
+                          <p className="aq-note" data-tone="info"><Bot size={13} aria-hidden="true" /> Handed to the Agent. {handed.headline ?? "It checks within a few minutes."}</p>
+                          {handed.conditions.length > 0 && <details><summary className="aho-more">What the Agent checks</summary><HandoffConditions conditions={handed.conditions} /></details>}
+                        </div>
+                      )}
                       {q.yours && <p className="aq-note">Your own request. You're the only member of this workspace, so you approve it yourself. It's recorded as self-approved and needs a sign-in from the last 12 hours.</p>}
                       {action && (
                         <div className="aq-confirm" role="group" aria-label={`${ACTION_VERB[action]} ${summary.title}`}>
-                          <p className="aq-confirm-what">{action === "approve" ? summary.approving : action === "reject" ? (q.yours ? "Withdraws your request." : "Refuses it. The requester sees your reason.") : "Closes it without approving or rejecting. Nothing is merged or deployed. A new push asks again."}</p>
+                          <p className="aq-confirm-what">{action === "handoff" ? "The Agent approves this for you, as your one approval, once its checks pass, the production guard is clear, Watch shows nothing failing and the change window is open. If anything riskier appears than what it reaches now, it hands it back to you. You can take it back any time." : action === "approve" ? summary.approving : action === "reject" ? (q.yours ? "Withdraws your request." : "Refuses it. The requester sees your reason.") : "Closes it without approving or rejecting. Nothing is merged or deployed. A new push asks again."}</p>
                           <div className="aq-confirm-row">
                             <input ref={noteField} aria-label="Reason" value={notes[q.id] ?? ""} onChange={(e) => setNotes((n) => ({ ...n, [q.id]: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter") void confirm(q, action); if (e.key === "Escape") setOpen(null); }} placeholder="Reason, recorded with your name" className="aq-input" />
-                            <button type="button" className={action === "approve" ? "btn-primary btn-sm" : "btn-secondary btn-sm"} disabled={busy} onClick={() => void confirm(q, action)}>{action === "approve" ? (summary.kind === "bypass" ? "Agree to bypass" : q.yours ? "Approve my request" : "Confirm approval") : action === "reject" ? (q.yours ? "Withdraw" : "Confirm rejection") : "Dismiss"}</button>
+                            <button type="button" className={action === "approve" || action === "handoff" ? "btn-primary btn-sm" : "btn-secondary btn-sm"} disabled={busy} onClick={() => void confirm(q, action)}>{action === "handoff" ? "Hand it to the Agent" : action === "approve" ? (summary.kind === "bypass" ? "Agree to bypass" : q.yours ? "Approve my request" : "Confirm approval") : action === "reject" ? (q.yours ? "Withdraw" : "Confirm rejection") : "Dismiss"}</button>
                             <button type="button" className="btn-secondary btn-quiet btn-sm" onClick={() => setOpen(null)}>Cancel</button>
                           </div>
                           <div className="aq-reasons">{(action === "approve" && ownLook ? [ownLook, ...REASONS.approve] : REASONS[action]).map((reason) => <button key={reason} type="button" onClick={() => setNotes((n) => ({ ...n, [q.id]: reason }))}>{reason}</button>)}</div>
@@ -205,6 +235,8 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                       {q.wroteIt
                         ? <span className="aq-needs">Needs someone else</span>
                         : <button type="button" className="btn-primary btn-sm" disabled={busy} aria-pressed={action === "approve"} onClick={() => start(q.id, "approve")}>{summary.kind === "bypass" ? "Agree…" : "Approve…"}</button>}
+                      {canHandOff && <button type="button" className="btn-secondary btn-sm" disabled={busy} aria-pressed={action === "handoff"} title="The Agent approves it for you once every check holds" onClick={() => start(q.id, "handoff")}><Bot size={14} aria-hidden="true" />Approve when ready…</button>}
+                      {handed && <button type="button" className="btn-secondary btn-sm" disabled={busy} title="Take your approval back from the Agent" onClick={() => void takeBack(handed)}><Undo2 size={14} aria-hidden="true" />Take back</button>}
                       <button type="button" className="btn-secondary btn-sm" disabled={busy} aria-pressed={action === "reject"} onClick={() => start(q.id, "reject")}>{q.yours ? "Withdraw…" : "Reject…"}</button>
                       <button type="button" className="aq-icon" aria-label={`Dismiss ${summary.title}`} title="Dismiss: close it without a decision" disabled={busy} onClick={() => start(q.id, "dismiss")}><Archive size={14} aria-hidden="true" /></button>
                     </div>

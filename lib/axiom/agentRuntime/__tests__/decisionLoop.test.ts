@@ -1174,6 +1174,42 @@ describe("runDecisionLoop Build mode", () => {
     });
   });
 
+  describe("approval hand-off offer", () => {
+    const handoffIdentity = (approvalHandoffs: boolean) => ({ ...identity(true), approvalHandoffs });
+    const offerArgs = { query: "payments production" };
+    const ask = () => { let call = 0; const prompts: string[] = []; mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return ++call === 1 ? { action: "call_tool", toolName: "offer_approval_handoff", args: offerArgs, message: "Offer it" } : { action: "respond", message: "Check the card." }; })); return prompts; };
+    const base = { organizationId: "o", userId: "u", correlationId: "c", agentProfile: "coding" as const, transcript: [{ role: "user" as const, content: "Approve the payments deploy for me once it's ready" }], isProdEnvironmentTarget: noopProdCheck };
+
+    it("offers the tool without a tool tick when hand-offs are switched on, and only reads", async () => {
+      mocks.readWorkspaceAgentIdentity.mockResolvedValue(handoffIdentity(true));
+      const prompts = ask();
+      const executeReadOnlyTool = vi.fn(async () => ({ ok: true as const, result: { kind: "approval_handoff_offer" } }));
+      const executeDevWrite = vi.fn();
+      const result = await runDecisionLoop({ ...base, operationMode: "build", executeReadOnlyTool, executeDevWrite });
+      expect(prompts[0]).toContain("- offer_approval_handoff (");
+      expect(executeReadOnlyTool).toHaveBeenCalledWith("offer_approval_handoff", offerArgs);
+      expect(executeDevWrite).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ kind: "final", message: "Check the card." });
+    });
+    it("does not offer it while hand-offs are switched off", async () => {
+      mocks.readWorkspaceAgentIdentity.mockResolvedValue(handoffIdentity(false));
+      const prompts = ask();
+      const executeReadOnlyTool = vi.fn();
+      const result = await runDecisionLoop({ ...base, operationMode: "build", executeReadOnlyTool, executeDevWrite: vi.fn() });
+      expect(prompts[0]).not.toContain("offer_approval_handoff");
+      expect(executeReadOnlyTool).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ kind: "error", error: "agent_tool_not_allowed" });
+    });
+    it("is never offered to routine runs", async () => {
+      mocks.readWorkspaceAgentIdentity.mockResolvedValue(handoffIdentity(true));
+      const prompts = ask();
+      const executeReadOnlyTool = vi.fn();
+      await runDecisionLoop({ ...base, routineRun: true, executeReadOnlyTool });
+      expect(prompts[0]).not.toContain("offer_approval_handoff");
+      expect(executeReadOnlyTool).not.toHaveBeenCalledWith("offer_approval_handoff", expect.anything());
+    });
+  });
+
   describe("background goals", () => {
     const goalIdentity = (backgroundGoals: boolean, devBranchWrites = true) => ({ ...identity(devBranchWrites), backgroundGoals });
     const startArgs = { title: "Green tests", goal: "Get the tests green on acme/app and open a pull request." };
