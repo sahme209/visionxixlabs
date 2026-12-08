@@ -4122,6 +4122,25 @@ model HostingSlotSample {
   @@index([at])
 }
 
+/// One slot's traffic on one UTC day, kept 400 days so the Usage tab can go past the 7 days of per-minute samples.
+model HostingUsageDay {
+  id             String   @id @default(cuid())
+  organizationId String
+  appId          String?
+  slot           String
+  /// Midnight UTC of the day.
+  day            DateTime
+  requests       Int      @default(0)
+  bytesOut       Float    @default(0)
+  status4xx      Int      @default(0)
+  status5xx      Int      @default(0)
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, slot, day])
+  @@index([organizationId, appId, day])
+  @@index([day])
+}
+
 /// Something that happened to a running app: crashed, out of memory, restarted by Docker, recovered, down, up, scaled.
 model HostingEvent {
   id             String   @id @default(cuid())

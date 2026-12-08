@@ -465,3 +465,22 @@ Production DNS still changes only with Samir's explicit yes.
   `lib/hosting/hostingCheckGateStore.ts`. Switch off with `V19_HOSTING_WAIT_CHECKS=off`.
 - Migration `20261208060000_hosting_wait_for_checks` (new `HostingTarget` columns) must be applied to production with
   the deploy. Without it hosting environment reads fail.
+
+## Usage (December 8, upgrade round R)
+
+- Each app has a Usage tab, like Vercel's Usage page, over 7, 30 or 90 days by UTC day: one sentence (requests and
+  data sent, the change on the period before when that period was fully counted, the busiest day), tiles for
+  requests, data sent, the server error rate (5xx share, 4xx shown beside it), deploys (failed ones counted) and build
+  time on your servers (Dockerfile builds only, from each build's own timing), a bar per day with server errors in
+  red, and a table by environment (most production-like first) with every preview, folder upload and release address
+  together as "Previews".
+- Days still inside the 7 days of per-minute traffic samples are summed from those samples, so they are exact and
+  cover days before daily totals were kept. Older days come from `HostingUsageDay`: every minute's traffic report adds
+  to its slot's UTC day total (kept 400 days, pruned daily). Each day is read from exactly one source, never both.
+- Honest gaps: a day with nothing recorded counts as zero only after counting began; before that the tab says "Counted
+  from <date>" instead of showing zeros as if measured. No price is ever shown: V19 runs on the workspace's own
+  servers and does not bill for traffic or build time.
+- Kernel `lib/hosting/hostingUsage.ts`, store `lib/hosting/hostingUsageStore.ts`, route
+  `GET /api/control/hosting/apps/<id>/usage?range=7d|30d|90d` (workspace members; refreshes every minute).
+- Migration `20261208080000_hosting_usage_days` (new `HostingUsageDay` table) must be applied to production with the
+  deploy. Without it the daily totals are not kept (traffic samples still are) and the Usage tab fails to load.
