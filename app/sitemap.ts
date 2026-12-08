@@ -93,6 +93,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/trust/dpa", "monthly", 0.5),
     page("/trust/summary", "monthly", 0.5),
     page("/trust/leaving", "monthly", 0.5),
+    page("/trust/data", "monthly", 0.5),
     page("/trust/responsibility", "monthly", 0.5),
     page("/trust/questionnaire-assistant", "monthly", 0.5),
     page("/trust/changes", "monthly", 0.5),
