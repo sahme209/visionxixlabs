@@ -3,9 +3,10 @@ import { AgentFigure, type AgentFigureState } from "./AgentFigure";
 import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
 import { askLocalV19AiHelper, localV19AiStatus, type LocalV19AiStatus } from "../lib/v19AiLocal";
 import {
-  HELPER_AI_NOTICE, HELPER_NAME, HELPER_SCHEMA, buildHelperPrompt, helperPageFor, helperQuestionError, parseHelperReply,
+  HELPER_AI_NOTICE, HELPER_NAME, HELPER_SCHEMA, buildHelperPrompt, helperPageFor, helperQuestionError, helperStarters, parseHelperReply,
   type HelperPage, type HelperReply, type HelperTurn,
 } from "../../../lib/v19Helper/helperKernel";
+import { visibleHeadings } from "../../../lib/v19Helper/onScreen";
 import "./V19Helper.css";
 
 /** Every desktop destination the helper may offer, plus Home. */
@@ -47,8 +48,8 @@ export function V19Helper({ currentView, onOpenPage, onAskAgent, onOpenModels }:
 
   function close() { setOpen(false); launcher.current?.focus(); }
 
-  async function ask() {
-    const question = draft.trim();
+  async function ask(asked?: string) {
+    const question = (asked ?? draft).trim();
     const invalid = helperQuestionError(question);
     if (invalid) { setError(invalid); return; }
     setError(null);
@@ -56,7 +57,7 @@ export function V19Helper({ currentView, onOpenPage, onAskAgent, onOpenModels }:
     const history: HelperTurn[] = entries.map(e => e.role === "you" ? { role: "you", text: e.text } : { role: "helper", text: e.reply.answer });
     setEntries(list => [...list, { role: "you", text: question }]);
     setDraft("");
-    const prompt = buildHelperPrompt({ surface: "desktop", page, pages: DESKTOP_HELPER_PAGES, question, history });
+    const prompt = buildHelperPrompt({ surface: "desktop", page, pages: DESKTOP_HELPER_PAGES, question, history, onScreen: visibleHeadings() });
     const result = await askLocalV19AiHelper(prompt, HELPER_SCHEMA, status ?? undefined);
     setBusy(false);
     if (!result.ok) {
@@ -83,11 +84,15 @@ export function V19Helper({ currentView, onOpenPage, onAskAgent, onOpenModels }:
           <h2 className="text-[13px] font-medium text-white">{HELPER_NAME} <span className="v19-helper-badge">AI</span></h2>
           <p className="text-[12px] leading-4 text-zinc-400">{HELPER_AI_NOTICE}</p>
         </div>
+        {entries.length > 0 && <button type="button" className="v19-helper-new" onClick={() => { setEntries([]); setError(null); input.current?.focus(); }} disabled={busy}>New chat</button>}
         <button type="button" className="v19-helper-close" aria-label={`Close ${HELPER_NAME}`} onClick={close}>×</button>
       </header>
       <p className="v19-helper-context">On this page: <strong>{page.label}</strong> · runs on this device, $0</p>
       <div className="v19-helper-log" aria-live="polite">
-        {entries.length === 0 && status?.state === "ready" && <p className="text-[13px] text-zinc-400">Ask how something on {page.label} works, where to find a setting, or what to do next. To get something done, I draft it for the Agent, which asks for approval where your workspace requires it.</p>}
+        {entries.length === 0 && status?.state === "ready" && <>
+          <p className="text-[13px] text-zinc-400">Ask how something on {page.label} works, where to find a setting, or what to do next. To get something done, I draft it for the Agent, which asks for approval where your workspace requires it.</p>
+          <div className="v19-helper-starters">{helperStarters(page).map(q => <button key={q} type="button" disabled={busy} onClick={() => void ask(q)}>{q}</button>)}</div>
+        </>}
         {status && status.state !== "ready" && <div className="v19-helper-setup">
           <p>{status.state === "not_running" ? "V19 AI runs on this device through Ollama, which isn't running yet." : status.state === "slot_missing" ? "Ollama is running, but V19's own model isn't installed yet (about 2.7 GB, once)." : "V19 AI isn't available in this build."}</p>
           {status.state !== "unavailable" && <button type="button" className="btn-secondary mt-2" onClick={onOpenModels}>Set up V19 AI</button>}

@@ -8,7 +8,7 @@ import "server-only";
 import { V19_AI_MODEL_ID } from "@/lib/ai/v19ai/v19AiModelSlot";
 import { answerQuestion, buildIndex, type AnswerIndex } from "@/lib/support/answerKernel";
 import { knowledgeEntries } from "@/lib/support/knowledgeBase";
-import { buildHelperPrompt, helperQuestionError, parseHelperReply, type HelperReply, type HelperTurn } from "./helperKernel";
+import { buildHelperPrompt, helperQuestionError, parseHelperReply, readOnScreen, type HelperReply, type HelperTurn } from "./helperKernel";
 import { COCKPIT_HELPER_PAGES, cockpitHelperPage } from "./cockpitHelperPages";
 
 export type CockpitHelperAnswer =
@@ -28,7 +28,7 @@ export function helperRateLimited(userId: string, now = Date.now()): boolean {
   return false;
 }
 
-export function readHelperBody(body: unknown): { question: string; path: string; history: HelperTurn[] } | null {
+export function readHelperBody(body: unknown): { question: string; path: string; history: HelperTurn[]; onScreen: string[] } | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
   if (typeof b.question !== "string" || typeof b.path !== "string" || !b.path.startsWith("/")) return null;
@@ -37,16 +37,16 @@ export function readHelperBody(body: unknown): { question: string; path: string;
     const r = t as Record<string, unknown>;
     return (r.role === "you" || r.role === "helper") && typeof r.text === "string" ? [{ role: r.role, text: r.text.slice(0, 600) }] : [];
   }) : [];
-  return { question: b.question, path: b.path.slice(0, 200), history };
+  return { question: b.question, path: b.path.slice(0, 200), history, onScreen: readOnScreen(b.onScreen) };
 }
 
-export async function answerCockpitHelper(input: { question: string; path: string; history: HelperTurn[] }, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): Promise<CockpitHelperAnswer> {
+export async function answerCockpitHelper(input: { question: string; path: string; history: HelperTurn[]; onScreen?: string[] }, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): Promise<CockpitHelperAnswer> {
   const invalid = helperQuestionError(input.question);
   if (invalid) return { ok: false, error: invalid, status: 400 };
   const page = cockpitHelperPage(input.path);
   const base = (env.V19_AI_URL ?? env.V19_SUPPORT_AI_URL)?.trim().replace(/\/$/, "");
   if (base && /^https?:\/\//.test(base)) {
-    const prompt = buildHelperPrompt({ surface: "cockpit", page, pages: COCKPIT_HELPER_PAGES, question: input.question, history: input.history });
+    const prompt = buildHelperPrompt({ surface: "cockpit", page, pages: COCKPIT_HELPER_PAGES, question: input.question, history: input.history, onScreen: input.onScreen });
     const key = env.V19_AI_KEY ?? env.V19_SUPPORT_AI_KEY;
     try {
       const res = await fetchImpl(`${base}/v1/chat/completions`, {
