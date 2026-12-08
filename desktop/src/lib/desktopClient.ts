@@ -1,5 +1,6 @@
 import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTickets/v19/ticketPresentation";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
+import type { CiAttempt } from "../../../lib/ci/ciKernel";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
@@ -502,6 +503,12 @@ export interface RunnerTestJob {
   githubDurationMs: number | null;
   githubWorkflow: string | null;
   cancelRequested: boolean;
+  /** Which attempt on this commit (1 to 5). Older servers leave these out. */
+  attempt?: number;
+  /** Earlier attempts on the same commit, oldest first. */
+  attempts?: CiAttempt[];
+  /** Set when this attempt passed after an earlier one failed on the same commit. */
+  flaky?: { label: string; failedStep: string | null } | null;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
