@@ -43,7 +43,7 @@ export interface RoutingView {
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
-  rules: { down: boolean; crashes: boolean; deployFailed: boolean; newErrors: boolean; errorRatePct: number | null; p95Ms: number | null };
+  rules: { down: boolean; crashes: boolean; deployFailed: boolean; newErrors: boolean; releaseWorse?: boolean; errorRatePct: number | null; p95Ms: number | null };
 }
 export interface AlertRow { id: string; kind: string; state: string; slot: string; environmentName: string | null; summary: string; resolvedSummary: string | null; startedAt: string; resolvedAt: string | null; delivered: string[] }
 export type OpsAction = (payload: Record<string, unknown>, done: string) => Promise<{ ok: boolean; data?: Record<string, unknown> }>;
@@ -59,7 +59,7 @@ const EVENT: Record<string, { label: string; tone: Tone }> = {
   recovered: { label: "Recovered", tone: "ok" }, down: { label: "Health check failing", tone: "bad" }, up: { label: "Health check passing again", tone: "ok" },
   scaled: { label: "Scaled", tone: "busy" }, limits_applied: { label: "Limits applied", tone: "busy" },
 };
-const ALERT_TITLE: Record<string, string> = { down: "Down", error_rate: "High error rate", slow: "Slow responses", crashed: "Crashed", out_of_memory: "Out of memory", deploy_failed: "Deploy failed", canary_rolled_back: "Rollout rolled back", new_error: "New error" };
+const ALERT_TITLE: Record<string, string> = { down: "Down", error_rate: "High error rate", slow: "Slow responses", crashed: "Crashed", out_of_memory: "Out of memory", deploy_failed: "Deploy failed", canary_rolled_back: "Rollout rolled back", new_error: "New error", release_worse: "Release looks worse" };
 const alertTitle = (a: AlertRow) => `${ALERT_TITLE[a.kind] ?? a.kind}${a.environmentName ? ` · ${a.environmentName}` : ""}`;
 const RUN: Record<string, { label: string; tone: Tone }> = { requested: { label: "Queued", tone: "busy" }, running: { label: "Running", tone: "busy" }, succeeded: { label: "Succeeded", tone: "ok" }, failed: { label: "Failed", tone: "bad" } };
 
@@ -580,15 +580,15 @@ export { errorText };
 // ---------- Alerts (Settings tab) ----------
 export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.alerts?.settings;
-  const [form, setForm] = useState<{ email: boolean; environments: AlertSettingsView["environments"]; down: boolean; crashes: boolean; deployFailed: boolean; newErrors: boolean; errorRatePct: string; p95Ms: string; slackUrl: string; webhookUrl: string } | null>(null);
+  const [form, setForm] = useState<{ email: boolean; environments: AlertSettingsView["environments"]; down: boolean; crashes: boolean; deployFailed: boolean; newErrors: boolean; releaseWorse: boolean; errorRatePct: string; p95Ms: string; slackUrl: string; webhookUrl: string } | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [tested, setTested] = useState<string | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { email: saved.email, environments: saved.environments, down: saved.rules.down, crashes: saved.rules.crashes, deployFailed: saved.rules.deployFailed, newErrors: saved.rules.newErrors, errorRatePct: saved.rules.errorRatePct === null ? "" : String(saved.rules.errorRatePct), p95Ms: saved.rules.p95Ms === null ? "" : String(saved.rules.p95Ms), slackUrl: "", webhookUrl: "" };
+  const f = form ?? { email: saved.email, environments: saved.environments, down: saved.rules.down, crashes: saved.rules.crashes, deployFailed: saved.rules.deployFailed, newErrors: saved.rules.newErrors, releaseWorse: saved.rules.releaseWorse ?? true, errorRatePct: saved.rules.errorRatePct === null ? "" : String(saved.rules.errorRatePct), p95Ms: saved.rules.p95Ms === null ? "" : String(saved.rules.p95Ms), slackUrl: "", webhookUrl: "" };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const save = async () => {
-    const payload: Record<string, unknown> = { action: "alerts", email: f.email, environments: f.environments, rules: { down: f.down, crashes: f.crashes, deployFailed: f.deployFailed, newErrors: f.newErrors, errorRatePct: f.errorRatePct.trim() ? Number(f.errorRatePct) : null, p95Ms: f.p95Ms.trim() ? Number(f.p95Ms) : null } };
+    const payload: Record<string, unknown> = { action: "alerts", email: f.email, environments: f.environments, rules: { down: f.down, crashes: f.crashes, deployFailed: f.deployFailed, newErrors: f.newErrors, releaseWorse: f.releaseWorse, errorRatePct: f.errorRatePct.trim() ? Number(f.errorRatePct) : null, p95Ms: f.p95Ms.trim() ? Number(f.p95Ms) : null } };
     if (f.slackUrl.trim()) payload.slackUrl = f.slackUrl.trim();
     if (f.webhookUrl.trim()) payload.webhookUrl = f.webhookUrl.trim();
     const r = await act(payload, "Alert settings saved.");
@@ -596,13 +596,13 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
   };
   const applyAgent = (v: SetupValues) => {
     const patch: Partial<typeof f> = {};
-    for (const k of ["down", "crashes", "deployFailed", "newErrors", "email"] as const) if (typeof v[k] === "boolean") patch[k] = v[k] as boolean;
+    for (const k of ["down", "crashes", "deployFailed", "newErrors", "releaseWorse", "email"] as const) if (typeof v[k] === "boolean") patch[k] = v[k] as boolean;
     if (typeof v.errorRatePct === "number") patch.errorRatePct = String(v.errorRatePct);
     if (typeof v.p95Ms === "number") patch.p95Ms = String(v.p95Ms);
     if (v.environments === "all" || v.environments === "not_dev" || v.environments === "production") patch.environments = v.environments;
     set(patch);
   };
-  const check = (key: "down" | "crashes" | "deployFailed" | "newErrors", label: string, help: string) => (
+  const check = (key: "down" | "crashes" | "deployFailed" | "newErrors" | "releaseWorse", label: string, help: string) => (
     <label className="hosting-raised flex items-start gap-2 px-3 py-2 text-sm"><input type="checkbox" className="mt-0.5" disabled={dis} checked={f[key]} onChange={(e) => set({ [key]: e.target.checked })} /><span><span className="text-zinc-100">{label}</span><span className="block text-xs text-zinc-400">{help}</span></span></label>
   );
   return (
@@ -620,6 +620,7 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
           {check("crashes", "A copy crashes or runs out of memory", "Docker restarts it; you hear about it at most once every 10 minutes.")}
           {check("deployFailed", "A deploy fails or is rolled back", "The previous version keeps serving; the message says why. Includes a gradual rollout V19 rolled back on its own.")}
           {check("newErrors", "A new kind of error appears", "The app prints an error it never printed before, or one you resolved comes back. At most once every 10 minutes per environment; see them all under Logs → Errors.")}
+          {check("releaseWorse", "A release looks worse than the one before", "Half an hour after a release goes live, V19 compares its error lines and 5xx share with the release before it and tells you once if they are clearly up, so you can roll back from Deployments.")}
           <label className="block text-sm"><span className="text-zinc-300">Environments</span>
             <select className="hosting-input" disabled={dis} value={f.environments} onChange={(e) => set({ environments: e.target.value as AlertSettingsView["environments"] })}>
               <option value="all">All environments</option><option value="not_dev">All except development</option><option value="production">Production only</option>

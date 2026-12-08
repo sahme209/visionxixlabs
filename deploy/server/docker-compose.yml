@@ -73,6 +73,33 @@ services:
       production:
         condition: service_healthy
 
+  # V19 AI, our own model, for the cockpit's "Ask V19 AI" helper and V19 Support (docs/product/v19-ai-helper.md).
+  # Off unless COMPOSE_PROFILES=v19-ai in .env: it needs about 3.5 GB of memory, so only on a server
+  # that has it free (the Oracle VM, not the 2 GB AWS box). No ports: only production/staging reach it,
+  # at V19_AI_URL=http://v19-ai:11434 in production.env. v19-ai-pull fetches the model once and names it v19-ai.
+  v19-ai:
+    image: ${V19_AI_OLLAMA_IMAGE:-ollama/ollama:latest}
+    profiles: ["v19-ai"]
+    restart: unless-stopped
+    mem_limit: 4g
+    <<: *logs
+    environment:
+      OLLAMA_KEEP_ALIVE: "24h"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - v19-ai-models:/root/.ollama
+
+  v19-ai-pull:
+    image: ${V19_AI_OLLAMA_IMAGE:-ollama/ollama:latest}
+    profiles: ["v19-ai"]
+    restart: "no"
+    environment:
+      OLLAMA_HOST: http://v19-ai:11434
+      V19_AI_SOURCE: ${V19_AI_SOURCE:-hf.co/visionxixlabs19/v19-ai-4b-gguf:Q4_K_M}
+    entrypoint: ["/bin/sh", "-c", "sleep 5 && ollama pull \"$$V19_AI_SOURCE\" && ollama cp \"$$V19_AI_SOURCE\" v19-ai"]
+    depends_on: [v19-ai]
+
 volumes:
   caddy-data:
   caddy-config:
+  v19-ai-models:
