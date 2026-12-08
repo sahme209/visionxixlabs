@@ -43,7 +43,8 @@ Source: `desktop/src/components/BotTaskComposer.tsx:13–47`; `SavedBotTaskWorks
 | **Response saved / More information needed** | Read the saved response or requested information for the displayed task version. |
 | **Stopped before dispatch / Canceled before dispatch** | The recorded attempt did not proceed to model dispatch according to its saved state. Retained instruction/history remains distinct from another request. |
 | **Cancellation requested / Cancel task** | Requests stopping the recorded run when eligible. Dispatch may already have happened; cancellation does not guarantee a refund. |
-| **Outcome unconfirmed / Check task** | The call may have been dispatched. Check the same request; there is no automatic resend. Unconfirmed task IDs remain blocked from another send. |
+| **Outcome unconfirmed / Check task** | The call may have been sent, but V19 could not confirm its answer. There is no automatic resend. Recent AI task activity still opens; **Keep record and start another task** frees the composer for new work, and that task stays blocked from another send. |
+| **No AI credit** | Runbook sends keep an answer only with a paid receipt (V19's AI Gateway or your own Anthropic key). Without paid credit V19 refuses before sending, says so, and nothing is charged or left unconfirmed. |
 | **Recent AI task activity / recorded run / Open associated task** | Reads saved activity or navigates to the actual task owning the response; does not send again. |
 | **Keep record and start another task** | Acknowledges an unknown record and opens a distinct draft; it does not clear the old task's unknown history, prove no charge or permit replay. Use distinct work, not a duplicate instruction to bypass uncertainty. |
 

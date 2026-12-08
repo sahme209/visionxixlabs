@@ -103,7 +103,8 @@ export function useBotAiTask(ownerKey:string){
   finally{if(readOperation.current===controller){readOperation.current=null;if(owns())setChecking(false)}}
  }
  async function loadRecent(taskId:string){
-  if(!owns()||readOperation.current||sendOperation.current||uncertain)return;
+  // Reading the list is safe while an earlier send is unconfirmed; it never sends.
+  if(!owns()||readOperation.current||sendOperation.current||(uncertain&&latest.current?.status!=='outcome_unknown'))return;
   const controller=new AbortController();readOperation.current=controller;setChecking(true);setError(undefined);
   try{const response=await desktopClient.botAiRunsForTask(taskId,controller.signal);if(!owns()||controller.signal.aborted)return;if(response.ok)setRecent(response.data.runs);else setError(plainError(response.error))}catch{if(owns())setError('Runbook activity is unavailable. Your editor is retained.')}finally{if(readOperation.current===controller){readOperation.current=null;if(owns())setChecking(false)}}
  }

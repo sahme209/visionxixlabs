@@ -11,6 +11,9 @@ export interface AiTaskWorkerDependencies {
  currentAuthority(scope:SavedBotTaskScope,modelId:string,signal:AbortSignal):Promise<string|null>;
  currentEvidenceAuthority?(scope:SavedBotTaskScope,snapshot:AiTaskSnapshot,signal:AbortSignal):Promise<boolean>;
  execute(request:AiTaskExecutionRequest):Promise<{answer:unknown;evidence:unknown}>;
+ /** Read just before the single dispatch claim; non-null means nothing may be sent
+  * (for example no paid AI credit), so the run ends failed rather than unconfirmed. */
+ sendBlocker?(scope:SavedBotTaskScope,signal:AbortSignal):Promise<string|null>;
 }
 /** One worker call may claim queued work exactly once. Restart only reads an
  * existing dispatch; recovery never grants a second model call or releases holds. */
@@ -43,6 +46,7 @@ export async function runAiTask(repo:AiTaskRepo,scope:SavedBotTaskScope,id:strin
   const authority=await bounded(()=>deps.currentAuthority(owner,row.modelId,controller.signal));
   if(authority!==snapshot.authorityDigest)throw new Error('ai_task_current_authority_changed');
   if(snapshot.format===2&&(!deps.currentEvidenceAuthority||!await bounded(()=>deps.currentEvidenceAuthority!(owner,snapshot,controller.signal))))throw new Error('ai_task_evidence_authority_changed');
+  if(deps.sendBlocker){reason='ai_credits_needed';if(await bounded(()=>deps.sendBlocker!(owner,controller.signal))!==null)throw new Error('ai_task_send_blocked')}
   reason='stored_task_changed';
   row=await bounded(()=>claimAiTaskDispatch(repo,scope,binding(),authority));
   reason='model_unavailable';
