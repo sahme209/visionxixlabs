@@ -19,6 +19,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin/auth";
 import { prisma } from "@/lib/db";
+import { encryptField } from "@/lib/security/fieldEncryption";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { randomBytes } from "node:crypto";
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
       organizationId: body.organizationId,
       name: body.name.trim(),
       url: body.url.trim(),
-      secret,
+      secret: encryptField(secret),
       subscribedEvents: subscribedEvents as unknown as object,
       createdBy: session.user.email,
     },

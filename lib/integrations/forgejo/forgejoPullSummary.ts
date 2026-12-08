@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getAIProviderManager } from "@/lib/ai/AIProviderManager";
-import { redactSecrets } from "@/lib/ai/contextRedaction";
+import { minimizeForModel } from "@/lib/ai/contextRedaction";
 import type { CodePull } from "./forgejoCodeClient";
 import { REASON_TEXT, type MergeCheckVerdict } from "./mergeCheck";
 import { describePullRisk, type PullRiskResult } from "./pullRisk";
@@ -76,7 +76,7 @@ export async function summarizePull(input: {
   const excerpt = diffExcerpt(input.diff);
   const fallback = fallbackSummary(input.pull, input.risk, input.verdict);
   try {
-    const prompt = redactSecrets([
+    const prompt = minimizeForModel([
       `Pull request #${input.pull.number}: ${input.pull.title}`,
       `Merging ${input.pull.headRef} into ${input.pull.baseRef}, opened by ${input.pull.authorLogin}.`,
       `Description: ${(input.pull.body || "(none)").slice(0, 3000)}`,
@@ -87,7 +87,7 @@ export async function summarizePull(input: {
       excerpt.text,
     ].join("\n")).text;
     const result = await getAIProviderManager().generateText(prompt, { system: SYSTEM, maxTokens: 1200, temperature: 0.2, timeoutMs: 25_000 });
-    const text = redactSecrets((result.text ?? "").trim()).text;
+    const text = minimizeForModel((result.text ?? "").trim()).text;
     if (!text || result.provider === "mock") return { text: fallback, aiUsed: false, provider: null, model: null, partial: excerpt.partial };
     return { text: text.length > MAX_OUT ? `${text.slice(0, MAX_OUT - 1)}…` : text, aiUsed: true, provider: result.provider, model: result.model, partial: excerpt.partial };
   } catch {
