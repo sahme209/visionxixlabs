@@ -7,7 +7,8 @@ import {record as recordAudit} from '@/lib/audit/secureAudit';
 import {id as idFactory} from '@/lib/domain/ids';
 import {authorizationCredentialContext,digestAuthorizationState,connectionCredentialContext} from '@/lib/integrations/tenantAuthorization';
 import {consumeTenantIntegrationAuthorization,type TenantConnectionRepo} from '@/lib/integrations/tenantConnectionRepo';
-import {encryptScopedCredential,decryptScopedCredential} from '@/lib/security/credentialVault';
+import {decryptScopedCredential} from '@/lib/security/credentialVault';
+import {encryptSecretValue} from '@/lib/security/customerKeyServer';
 import {matchesTrustedIntegrationCallbackUrl,trustedAxiomUrl,trustedIntegrationCallbackUrl} from '@/lib/integrations/trustedCallbackUrl';
 import {hasRequiredScopes,splitGrantedScopes} from '@/lib/integrations/grantedScopes';
 import {createValidationProviderIo} from '@/lib/integrations/validationProviderIo';
@@ -59,7 +60,7 @@ export async function GET(request:NextRequest):Promise<Response>{
  const connectionId=existing?.id??randomUUID();
  try{
   await current();
-  const encryptedCredential=encryptScopedCredential(JSON.stringify(token),connectionCredentialContext({organizationId,provider:'linear',connectionId}));
+  const encryptedCredential=await encryptSecretValue(organizationId,JSON.stringify(token),connectionCredentialContext({organizationId,provider:'linear',connectionId}));
   await prisma.$transaction(async tx=>{
    await current();
    const data={status:'pending',encryptedCredential,externalAccountId:null,scopesJson:grantedScopes,consentedByUserId:attempt.initiatedByUserId,consentedAt:new Date(),lastValidatedAt:null,revokedAt:null};

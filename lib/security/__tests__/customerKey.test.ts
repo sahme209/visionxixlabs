@@ -224,6 +224,19 @@ describe("customer key server", () => {
     expect(sl.status).toBe("active");
   });
 
+  it("moves Linear and Teams connections with the customer key", async () => {
+    for (const provider of ["linear", "teams"] as const) {
+      const c = connectionCredentialContext({ organizationId: "ws_1", provider, connectionId: `c_${provider}` });
+      h.tables.tenantIntegrationConnection.push({ id: `c_${provider}`, organizationId: "ws_1", provider, status: "active", encryptedCredential: encryptScopedCredential(`{"accessToken":"${provider}"}`, c) });
+    }
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    for (const row of h.tables.tenantIntegrationConnection) {
+      expect(isCustomerKeyEnvelope(row.encryptedCredential)).toBe(true);
+      const c = connectionCredentialContext({ organizationId: "ws_1", provider: row.provider, connectionId: row.id });
+      expect(await decryptSecretValue("ws_1", row.encryptedCredential, c, deps)).toContain(row.provider);
+    }
+  });
+
   it("moves a self-hosted Forgejo token with the customer key", async () => {
     const fctx = connectionCredentialContext({ organizationId: "ws_1", provider: "forgejo", connectionId: "c_fj" });
     h.tables.tenantIntegrationConnection.push({ id: "c_fj", organizationId: "ws_1", provider: "forgejo", status: "active", encryptedCredential: encryptScopedCredential('{"baseUrl":"https://code.example.com","token":"fj"}', fctx) });
@@ -241,7 +254,7 @@ describe("customer key server", () => {
   });
 
   it("every V19 Secrets read and write goes through the customer key helpers", () => {
-    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
+    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/desktop/connectedActionsHttp.ts", "lib/integrations/connectedActionConsentRuntime.ts", "app/api/desktop/integrations/teams/validate/route.ts", "app/api/desktop/integrations/linear/validate/route.ts", "app/api/integrations/teams/callback/route.ts", "app/api/integrations/linear/callback/route.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
       const src = readFileSync(f, "utf8");
       expect(src, f).toMatch(/SecretValue\(/);
       expect(src, f).not.toMatch(/(en|de)cryptScopedCredential\([^)]*secret/i);
