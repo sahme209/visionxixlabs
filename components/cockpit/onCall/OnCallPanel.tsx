@@ -23,7 +23,9 @@ type Page = {
   cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
   events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
 };
-type Data = { canManage: boolean; me: string; pagingEnabled: boolean; now: string; members: Member[]; schedules: Schedule[]; policies: Policy[]; pages: Page[]; myPages: Page[] };
+type NoiseCounts = { pages: number; answered: number; closedUnanswered: number; open: number; escalated: number; medianMinutesToAnswer: number | null };
+type Noise = { days: number; total: NoiseCounts; sources: Array<NoiseCounts & { source: string; label: string; noisy: boolean }>; repeats: Array<{ title: string; source: string; pages: number; answered: number }>; line: string };
+type Data = { canManage: boolean; me: string; pagingEnabled: boolean; now: string; members: Member[]; schedules: Schedule[]; policies: Policy[]; pages: Page[]; myPages: Page[]; noise?: Noise | null };
 
 const errorText = (code?: string) => ON_CALL_ERRORS[code ?? ""] ?? "That didn't save. Try again.";
 
@@ -59,12 +61,63 @@ export function OnCallPanel({ initialPageId }: { initialPageId?: string }) {
     { id: "schedules", label: "Schedules", content: <SchedulesSection data={data} name={name} onDone={after} /> },
     { id: "escalation", label: "Escalation", content: <EscalationSection data={data} name={name} onDone={after} /> },
     { id: "history", label: "History", content: <PageList pages={data.pages.filter((p) => p.status === "resolved")} name={name} empty="No closed pages yet." onDone={after} /> },
+    { id: "noise", label: "Noise", content: <NoiseSection noise={data.noise} /> },
   ];
   return (
     <div className="mt-6">
       {!data.pagingEnabled && <p className="mb-4 rounded-md border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-zinc-300">Paging is switched off on this server. Schedules and escalation still save; nobody is paged until it's switched back on.</p>}
       {notice && <p role="status" className="mb-4 text-sm text-zinc-300">{notice}</p>}
       <SectionTabs label="On-call sections" items={items} initialId={initialPageId ? "now" : undefined} />
+    </div>
+  );
+}
+
+const SOURCE_LABELS: Record<string, string> = { production_guard: "Production guard", failed_deployment: "Failed deployments", reported: "Reported by a person" };
+
+/** Alert noise over the last 30 days, every incident source: what paged, what was answered, what closed on its own. */
+function NoiseSection({ noise }: { noise: Noise | null | undefined }) {
+  if (!noise) return <p role="status" className="mt-2 text-sm text-zinc-400">The noise report couldn't be read just now. The pages above are unaffected; refresh to try again.</p>;
+  return (
+    <div className="space-y-6">
+      <section aria-labelledby="oncall-noise">
+        <h2 id="oncall-noise" className="text-sm font-medium text-zinc-100">Pages in the last {noise.days} days</h2>
+        <p className="mt-2 max-w-3xl text-sm text-zinc-300">{noise.line}</p>
+        <p className="mt-1 max-w-3xl text-xs text-zinc-500">A page that closed on its own before anyone answered means the signal cleared by itself. A source where that is most pages is worth a look: either the alert is too tight or nobody was really on call. This report only describes; it never mutes or changes a policy.</p>
+      </section>
+      {noise.sources.length > 0 && (
+        <section aria-labelledby="oncall-noise-sources">
+          <h3 id="oncall-noise-sources" className="text-xs font-medium uppercase tracking-wide text-zinc-400">By where the incident came from</h3>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-sm">
+              <thead className="text-xs text-zinc-400">
+                <tr><th scope="col" className="py-2 pr-4 font-normal">Source</th><th scope="col" className="py-2 pr-4 font-normal">Pages</th><th scope="col" className="py-2 pr-4 font-normal">Answered</th><th scope="col" className="py-2 pr-4 font-normal">Closed unanswered</th><th scope="col" className="py-2 pr-4 font-normal">Escalated</th><th scope="col" className="py-2 font-normal">Median time to answer</th></tr>
+              </thead>
+              <tbody className="tabular-nums text-zinc-200">
+                {noise.sources.map((s) => (
+                  <tr key={s.source} className="border-t border-white/10">
+                    <th scope="row" className="py-2 pr-4 font-normal">{s.label}{s.noisy && <span className="ml-2 rounded border border-white/15 px-1.5 py-0.5 text-xs text-zinc-300">mostly unanswered</span>}</th>
+                    <td className="py-2 pr-4">{s.pages}</td><td className="py-2 pr-4">{s.answered}</td><td className="py-2 pr-4">{s.closedUnanswered}</td><td className="py-2 pr-4">{s.escalated}</td>
+                    <td className="py-2">{s.medianMinutesToAnswer === null ? "—" : `${s.medianMinutesToAnswer} min`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      {noise.repeats.length > 0 && (
+        <section aria-labelledby="oncall-noise-repeats">
+          <h3 id="oncall-noise-repeats" className="text-xs font-medium uppercase tracking-wide text-zinc-400">Paged again and again</h3>
+          <ul className="mt-2 space-y-2 text-sm">
+            {noise.repeats.map((r) => (
+              <li key={`${r.source}:${r.title}`} className="rounded-md border border-white/10 px-3 py-2">
+                <p className="text-zinc-100">{r.title}</p>
+                <p className="mt-0.5 text-xs text-zinc-400">{SOURCE_LABELS[r.source] ?? r.source} · paged {r.pages} times · answered {r.answered}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

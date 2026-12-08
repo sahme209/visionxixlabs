@@ -642,6 +642,39 @@ public struct VisionXIXLabs {
         try await get("/api/v1/hosting/apps/\(app)/env")
     }
 
+    /// POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id) or "*" for every environment. A credential-looking name or value is refused unless `plain` is true (credentials belong in V19 Secrets). Applies from the next deploy. Scope: `hosting:variables`, key of an owner or admin.
+    public func setHostingVariable(app: String, key: String, value: String, environment: String, plain: Bool = false) async throws -> HostingVariableChangeResponse {
+        try await post("/api/v1/hosting/apps/\(app)/env", body: ["key": key, "value": value, "environment": environment, "plain": plain])
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/releases — promote: run the release live in `from` (nil: the nearest environment below `to` that has one) in `to`, the same commit, as a governed deploy acting as the key's owner. Every gate applies; no emergency bypass. A 409 `deploy_approval_required` means people were asked to approve: call again with the same `idempotencyKey` once they have. Scope: `deploy:request` (explicit).
+    public func promoteHostingRelease(app: String, to: String, from: String? = nil, changeTicket: String? = nil, idempotencyKey: String) async throws -> HostingReleaseStartResponse {
+        var body: [String: Any] = ["to": to]
+        if let from { body["from"] = from }
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        return try await post("/api/v1/hosting/apps/\(app)/releases", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/releases — redeploy the branch live in `environment` (or `ref`), e.g. so changed variables apply. Same rules as `promoteHostingRelease`. Scope: `deploy:request` (explicit).
+    public func redeployHostingApp(app: String, environment: String, ref: String? = nil, changeTicket: String? = nil, idempotencyKey: String) async throws -> HostingReleaseStartResponse {
+        var body: [String: Any] = ["environment": environment]
+        if let ref { body["ref"] = ref }
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        return try await post("/api/v1/hosting/apps/\(app)/releases", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
+    }
+
+    /// DELETE /api/v1/hosting/apps/{app}/env?key=&environment= — remove one app variable from one environment or "*". Scope: `hosting:variables`.
+    public func removeHostingVariable(app: String, key: String, environment: String) async throws -> HostingVariableChangeResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/hosting/apps/\(app)/env"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "environment", value: environment)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight. To read flag values in an app, use the OpenFeature OFREP provider. Scope: `flags:read`.
     public func listFlags() async throws -> V19FlagsResponse {
         try await get("/api/v1/flags")
@@ -1233,6 +1266,28 @@ public struct HostingEnvResponse: Decodable {
     public struct Variable: Decodable { public let key: String; public let missingIn: [String]; public let values: [String: Cell?] }
     public struct App: Decodable { public let id: String; public let name: String; public let slug: String }
     public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let variables: [Variable] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingVariableChangeResponse: Decodable {
+    public struct Place: Decodable { public let id: String; public let name: String; public let slug: String }
+    public struct Payload: Decodable { public let app: Place; public let key: String; public let environment: Place?; public let change: String; public let message: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingReleaseStartResponse: Decodable {
+    public struct Payload: Decodable {
+        public let kind: String
+        public let environment: String
+        public let ref: String
+        public let commitSha: String?
+        public let executionId: String?
+        public let releaseId: String?
+        public let fromEnvironment: String?
+        public let message: String
+    }
     public let ok: Bool
     public let data: Payload
 }

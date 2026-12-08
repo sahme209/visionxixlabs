@@ -217,6 +217,16 @@ it("reads canonical release facts for the selected incident under pipeline read 
   expect(document.activeElement).toBe(button);
 });
 
+it("shows a failed deployment run, without a release-record link, when the incident links a run", async () => {
+  m.releases.mockResolvedValue({...linkedRecord,linkedTo:"deployment",release:{...linkedRecord.release,tag:"main"}});
+  show(scopedIdentity);
+  fireEvent.click(await screen.findByRole("button", {name: "View linked release"}));
+  expect(await screen.findByText("Deployment run · main · failed")).toBeTruthy();
+  expect(screen.getByText(/see it in Deployments → Runs/)).toBeTruthy();
+  expect(screen.queryByRole("link",{name:"Open release record in browser"})).toBeNull();
+  expect(screen.queryByText(/could not be verified/)).toBeNull();
+});
+
 it("keeps an incident readable when the linked release is unavailable", async () => {
   m.releases.mockResolvedValue({...linkedRecord,actorId:"foreign"});
   show(scopedIdentity);
@@ -945,4 +955,14 @@ it("explains an empty My work and offers the way back to all tickets", async () 
   expect(screen.getByText(/Nothing is assigned to you\. My work lists open incidents assigned to you\./)).toBeTruthy();
   fireEvent.click(screen.getByRole("button",{name:"Show all tickets"}));
   expect(screen.getByRole("button",{name:"All tickets"}).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("selects an incident asked for from Recovery, clearing a search that would hide it", async () => {
+  const view = show();
+  fireEvent.change(await screen.findByRole("searchbox", {name: "Search tickets"}), {target: {value: "nothing matches this"}});
+  expect(screen.queryByRole("article", {name: "Selected ticket details"})).toBeNull();
+  view.rerender(createElement(TicketsDirectoryView, {identity, revision: 1, onOpenReleases: vi.fn(), requestedIncident: {id: "same-id", nonce: 1}}));
+  const details = await screen.findByRole("article", {name: "Selected ticket details"});
+  expect(within(details).getByRole("heading", {name: "Fixture incident"})).toBeTruthy();
+  expect((screen.getByRole("searchbox", {name: "Search tickets"}) as HTMLInputElement).value).toBe("");
 });

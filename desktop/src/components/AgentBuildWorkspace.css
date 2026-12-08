@@ -4,6 +4,8 @@
 .agent-build-layout-open .agent-build-chat { flex: 0 0 clamp(340px, 34%, 460px); }
 .agent-build-layout-open .agent-build-chat .agent-composer,
 .agent-build-layout-open .agent-build-chat [aria-label="Agent conversation messages"] { padding-left: 16px; padding-right: 16px; }
+/* The Details button floats at the top right of the narrow chat lane; keep a gutter so it never covers the conversation. */
+.agent-build-layout-open .agent-build-chat [aria-label="Agent conversation messages"].agent-details-gutter { padding-right: 48px; }
 .agent-build-workspace { animation: agent-build-enter 220ms ease-out; }
 @keyframes agent-build-enter { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 .agent-build-live-dot { width: 7px; height: 7px; border-radius: 999px; background: rgb(110 231 183); box-shadow: 0 0 0 0 rgb(110 231 183 / 0.6); animation: agent-build-pulse 1.4s ease-out infinite; }

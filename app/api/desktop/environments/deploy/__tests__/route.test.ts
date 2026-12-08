@@ -196,6 +196,18 @@ describe("POST /api/desktop/environments/deploy", () => {
     expect(res.status).toBe(409);
   });
 
+  it("refuses before dispatch, naming the file, when the repository lacks the ECS deploy workflow", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1" });
+    mocks.findTarget.mockResolvedValue(target);
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.workflowFile.mockResolvedValueOnce("missing");
+    const { POST } = await import("../route");
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ ok: false, error: "ecs_workflow_missing", workflowFile: "axiom-deploy-aws-ecs.yml" });
+    expect(mocks.workflowFile).toHaveBeenCalledWith(expect.objectContaining({ workflowFile: "axiom-deploy-aws-ecs.yml" }));
+    expect(mocks.dispatchWorkflow).not.toHaveBeenCalled();
+  });
   it("dispatches the workflow with the target's config and audits it", async () => {
     mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1" });
     mocks.findTarget.mockResolvedValue(target);

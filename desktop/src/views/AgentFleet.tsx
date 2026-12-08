@@ -75,6 +75,14 @@ export function AgentFleet(props: AgentChatViewProps) {
     if (dashboard) taskRef.current?.focus();
   }, [dashboard]);
 
+  // Work handed to the Agent from elsewhere (Home's plan hand-off, a skill, local code, Airflow) goes to
+  // the chat on screen, so show that chat rather than leaving the Agents list over it.
+  const handedOver = props.requestedDraft ?? props.requestedSkill ?? props.requestedLocalCode ?? props.requestedAirflow;
+  useEffect(() => {
+    if (handedOver) setDashboard(false);
+  }, [handedOver]);
+
+
   function onDashboardKey(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape") { event.preventDefault(); setDashboard(false); dashboardButton.current?.focus(); }
   }

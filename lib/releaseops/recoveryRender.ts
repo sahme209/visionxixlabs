@@ -9,10 +9,13 @@ import { closeUpPick, renderCloseUp } from "../closeUp/closeUpRender";
 export interface RcRenderOptions {
   /** The incident whose close-up is open, and how to open another; without `onSelect` the picture is a still image. */
   selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null;
-  /** Opens the incident itself from its close-up. */
-  onOpen?: (id: string) => void;
+  /** Opens the incident (or its release) from its close-up, under `openLabel` ("Open its release" by default). */
+  onOpen?: (id: string) => void; openLabel?: string;
   /** Given when the incident's own actions are on the page: an incident that is not closed then offers them. */
   onWork?: (id: string) => void;
+  /** Given when the list of all incidents is elsewhere (desktop): the "older incidents" line offers it
+   *  instead of pointing to a list below that is not there. */
+  onShowAll?: () => void;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -68,6 +71,9 @@ export function renderRecovery(h: RcH, scene: RcScene, opts: RcRenderOptions = {
     h("div", { className: "rc-scroll" },
       h("svg", { className: "rc-svg", width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}`, role: opts.onSelect ? "group" : "img", "aria-label": `${scene.headline}. ${scene.sub}` }, ...svg)),
     opts.onSelect && scene.rows.length > 0 && !picked ? h("p", { className: "cu-hint" }, "Every line starts when the incident was reported. Click one to see it to the second.") : null,
-    picked ? renderCloseUp(h, picked, { onClose: () => opts.onSelect?.(null), action: opts.onWork && scene.rows.find((r) => r.id === picked.id)?.state !== "closed" ? { label: "Work on this incident", onClick: () => opts.onWork?.(picked.id) } : opts.onOpen ? { label: "Open its release", onClick: () => opts.onOpen?.(picked.id) } : null }) : null,
-    scene.hidden > 0 ? h("p", { className: "rc-more" }, `${scene.hidden} older ${scene.hidden === 1 ? "incident is" : "incidents are"} in the list below.`) : null);
+    picked ? renderCloseUp(h, picked, { onClose: () => opts.onSelect?.(null), action: opts.onWork && scene.rows.find((r) => r.id === picked.id)?.state !== "closed" ? { label: "Work on this incident", onClick: () => opts.onWork?.(picked.id) } : opts.onOpen ? { label: opts.openLabel ?? "Open its release", onClick: () => opts.onOpen?.(picked.id) } : null }) : null,
+    scene.hidden > 0 ? h("p", { className: "rc-more" }, opts.onShowAll
+      ? [`${scene.hidden} older ${scene.hidden === 1 ? "incident is" : "incidents are"} not drawn here. `,
+        h("button", { key: "all", type: "button", className: "rc-more-link", onClick: opts.onShowAll }, "Open the ticket list")]
+      : `${scene.hidden} older ${scene.hidden === 1 ? "incident is" : "incidents are"} in the list below.`) : null);
 }

@@ -3,10 +3,11 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => {
   process.env.CREDENTIAL_ENCRYPTION_KEY = "test-only-credential-key-that-is-long-enough-for-aes-gcm";
-  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [], externalGateConnection: [], auditStream: [] };
+  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [], externalGateConnection: [], auditStream: [], webhookEndpoint: [], hostingApp: [], hostingDatabase: [], workspaceIncidentWebhook: [], cloudAccount: [], cloudAccountCredential: [] };
   const match = (row: Record<string, any>, where: Record<string, any>) => Object.entries(where).every(([k, v]) => (v && typeof v === "object" && "not" in v ? row[k] !== v.not : v && typeof v === "object" && "in" in v ? v.in.includes(row[k]) : row[k] === v));
   const model = (name: string) => ({
     findUnique: async ({ where }: any) => tables[name].find((r) => match(r, where)) ?? null,
+    findFirst: async ({ where }: any) => { const r = tables[name].find((x) => match(x, where)); return r ? { ...r } : null; },
     findMany: async ({ where }: any) => tables[name].filter((r) => match(r, where)).map((r) => ({ ...r })),
     create: async ({ data }: any) => { tables[name].push({ ...data }); return data; },
     updateMany: async ({ where, data }: any) => { const rows = tables[name].filter((r) => match(r, where)); rows.forEach((r) => Object.assign(r, data)); return { count: rows.length }; },
@@ -38,6 +39,12 @@ import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorizat
 import { connectionVaultContext } from "@/lib/externalGates/gateConnectionContext";
 import { auditStreamTokenContext, openAuditStreamToken, sealAuditStreamToken } from "@/lib/audit/auditStreamToken";
 import { encryptField, _resetEncryptionKeyCache } from "../fieldEncryption";
+import { openWebhookSecret, sealWebhookSecret, webhookSecretContext } from "@/lib/webhooks/webhookSecret";
+import { hostingDestinationContext, openHostingDestination, sealHostingDestination } from "@/lib/hosting/hostingDestinationSecret";
+import { incidentWebhookContext } from "@/lib/incidents/incidentWebhookContext";
+import { gcpAccountContext } from "@/lib/cloud/gcp/guided/accountContext";
+import { readGcpGuidedSummary } from "@/lib/cloud/gcp/guided/summary";
+import { hostingDatabasePasswordContext, openHostingDatabasePassword, sealHostingDatabasePassword } from "@/lib/hosting/hostingDatabasePassword";
 
 const KEY = new Uint8Array(32).fill(7);
 const KEY_ARN = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab";
@@ -286,6 +293,118 @@ describe("customer key server", () => {
     delete process.env.FIELD_ENCRYPTION_KEY; _resetEncryptionKeyCache();
   });
 
+  it("moves webhook signing secrets (plain, field-key and sealed) with the customer key, back on removal, and revokes endpoints if the key is abandoned", async () => {
+    process.env.FIELD_ENCRYPTION_KEY = "test-field-key"; _resetEncryptionKeyCache();
+    h.tables.webhookEndpoint.push({ id: "we_1", organizationId: "ws_1", revokedAt: null, revokedReason: null, secret: "whsec_plain" });
+    h.tables.webhookEndpoint.push({ id: "we_2", organizationId: "ws_1", revokedAt: null, revokedReason: null, secret: encryptField("whsec_old") });
+    h.tables.webhookEndpoint.push({ id: "we_3", organizationId: "ws_1", revokedAt: null, revokedReason: null, secret: await sealWebhookSecret("ws_1", "whsec_new") });
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    const [a, b, c] = h.tables.webhookEndpoint;
+    for (const e of [a, b, c]) expect(isCustomerKeyEnvelope(e.secret)).toBe(true);
+    expect(await openWebhookSecret("ws_1", a.secret)).toBe("whsec_plain");
+    expect(await decryptSecretValue("ws_1", b.secret, webhookSecretContext("ws_1"), deps)).toBe("whsec_old");
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toMatchObject({ ok: true, lost: 0 });
+    expect(decryptScopedCredential(c.secret, webhookSecretContext("ws_1"))).toBe("whsec_new");
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toMatchObject({ ok: true, lost: 4 });
+    expect(a.revokedAt).toBeInstanceOf(Date);
+    expect(a.revokedReason).toMatch(/^signing_secret_lost/);
+    delete process.env.FIELD_ENCRYPTION_KEY; _resetEncryptionKeyCache();
+  });
+
+  it("moves hosting alert and log drain destinations (field-key and sealed) with the customer key, back on removal, and clears them if the key is abandoned", async () => {
+    process.env.FIELD_ENCRYPTION_KEY = "test-field-key"; _resetEncryptionKeyCache();
+    const updatedAt = new Date("2026-12-08T00:00:00Z");
+    h.tables.hostingApp.push({
+      id: "app_1", organizationId: "ws_1", updatedAt,
+      alerts: { email: true, slackUrl: encryptField("https://hooks.slack.com/services/x"), webhookUrl: await sealHostingDestination("ws_1", "app_1", "alerts", "webhookUrl", "https://example.com/hook"), webhookSecret: encryptField("v19whs_old"), rules: {} },
+      logDrain: { url: encryptField("https://logs.example.com"), secret: await sealHostingDestination("ws_1", "app_1", "logDrain", "secret", "v19lds_new"), streams: ["app"] },
+    });
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    const app = h.tables.hostingApp[0];
+    for (const v of [app.alerts.slackUrl, app.alerts.webhookUrl, app.alerts.webhookSecret, app.logDrain.url, app.logDrain.secret]) expect(isCustomerKeyEnvelope(v)).toBe(true);
+    expect(app.alerts.email).toBe(true);
+    expect(app.logDrain.streams).toEqual(["app"]);
+    expect(await openHostingDestination("ws_1", "app_1", "alerts", "webhookSecret", app.alerts.webhookSecret)).toBe("v19whs_old");
+    expect(await decryptSecretValue("ws_1", app.logDrain.url, hostingDestinationContext("ws_1", "app_1", "logDrain", "url"), deps)).toBe("https://logs.example.com");
+    // Bound to the setting: a secret never opens as another setting's or another app's.
+    expect(await openHostingDestination("ws_1", "app_1", "alerts", "webhookUrl", app.alerts.webhookSecret)).toBeNull();
+    expect(await openHostingDestination("ws_1", "app_2", "alerts", "webhookSecret", app.alerts.webhookSecret)).toBeNull();
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toMatchObject({ ok: true, lost: 0 });
+    expect(decryptScopedCredential(app.logDrain.secret, hostingDestinationContext("ws_1", "app_1", "logDrain", "secret"))).toBe("v19lds_new");
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toMatchObject({ ok: true, lost: 6 });
+    expect(app.alerts).toMatchObject({ email: true, slackUrl: null, webhookUrl: null, webhookSecret: null });
+    expect(app.logDrain).toMatchObject({ url: null, secret: null, lastOk: false, streams: ["app"] });
+    delete process.env.FIELD_ENCRYPTION_KEY; _resetEncryptionKeyCache();
+  });
+
+  it("moves inbound incident webhook signing secrets with the customer key, back on removal, and revokes the endpoint if the key is abandoned", async () => {
+    const ictx = incidentWebhookContext("ws_1", "iwh_1");
+    h.tables.workspaceIncidentWebhook.push({ id: "iwh_1", organizationId: "ws_1", provider: "pagerduty", revokedAt: null, encryptedSecret: encryptScopedCredential("pd-secret", ictx) });
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    const [w] = h.tables.workspaceIncidentWebhook;
+    expect(isCustomerKeyEnvelope(w.encryptedSecret)).toBe(true);
+    expect(await decryptSecretValue("ws_1", w.encryptedSecret, ictx, deps)).toBe("pd-secret");
+    // Bound to the endpoint: it never opens as another endpoint's secret.
+    await expect(decryptSecretValue("ws_1", w.encryptedSecret, incidentWebhookContext("ws_1", "iwh_2"), deps)).rejects.toThrow();
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toMatchObject({ ok: true, lost: 0 });
+    expect(decryptScopedCredential(w.encryptedSecret, ictx)).toBe("pd-secret");
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toMatchObject({ ok: true, lost: 2 });
+    expect(w.revokedAt).toBeInstanceOf(Date);
+  });
+
+  it("moves connected GCP project tokens with the customer key, leaves other clouds on V19 keys, and revokes the connection if the key is abandoned", async () => {
+    const gctx = gcpAccountContext("ws_1", "acc_gcp", 1);
+    const tokens = JSON.stringify({ kind: "gcp_guided_oauth_v1", projectId: "proj-1", refreshToken: "rt" });
+    const validatedAt = new Date("2026-12-01T00:00:00Z");
+    h.tables.cloudAccount.push({ id: "acc_gcp", organizationId: "ws_1", provider: "gcp", externalAccountId: "proj-1", credentialRef: "cloud-v2:acc_gcp", enabled: false, autopilotMode: "observe_only" });
+    h.tables.cloudAccount.push({ id: "acc_aws", organizationId: "ws_1", provider: "aws", externalAccountId: "123456789012", credentialRef: "cloud-v2:acc_aws", enabled: false, autopilotMode: "observe_only" });
+    h.tables.cloudAccountCredential.push({ id: "acc_gcp", organizationId: "ws_1", version: 1, revokedAt: null, validatedAt, encryptedConfiguration: encryptScopedCredential(tokens, gctx) });
+    const awsValue = encryptScopedCredential("{}", "aws-ctx");
+    h.tables.cloudAccountCredential.push({ id: "acc_aws", organizationId: "ws_1", version: 1, revokedAt: null, validatedAt, encryptedConfiguration: awsValue });
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    const [g, a] = h.tables.cloudAccountCredential;
+    expect(isCustomerKeyEnvelope(g.encryptedConfiguration)).toBe(true);
+    expect(a.encryptedConfiguration).toBe(awsValue);
+    // Bound to the account and its version.
+    await expect(decryptSecretValue("ws_1", g.encryptedConfiguration, gcpAccountContext("ws_1", "acc_gcp", 2), deps)).rejects.toThrow();
+    const open = (o: string, c: string, x: string) => decryptSecretValue(o, c, x, deps);
+    const repo = { cloudAccount: { findMany: async () => [{ ...h.tables.cloudAccount[0], credential: g }] } };
+    expect(await readGcpGuidedSummary(repo as any, "ws_1", open)).toMatchObject({ status: "read_only_connected" });
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toMatchObject({ ok: true, lost: 0 });
+    expect(decryptScopedCredential(g.encryptedConfiguration, gctx)).toBe(tokens);
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toMatchObject({ ok: true, lost: 2 });
+    expect(g.revokedAt).toBeInstanceOf(Date);
+    expect(g.encryptedConfiguration).toBe("");
+    expect(a.revokedAt).toBeNull();
+  });
+
+  it("moves hosting database passwords (field-key and sealed) with the customer key, back on removal, and marks the database if the key is abandoned", async () => {
+    process.env.FIELD_ENCRYPTION_KEY = "test-field-key"; _resetEncryptionKeyCache();
+    h.tables.hostingDatabase.push({ id: "db_1", organizationId: "ws_1", slug: "orders-ab12", status: "running", reason: null, passwordCiphertext: encryptField("pw-old") });
+    h.tables.hostingDatabase.push({ id: "db_2", organizationId: "ws_1", slug: "cache-cd34", status: "running", reason: null, passwordCiphertext: await sealHostingDatabasePassword("ws_1", "cache-cd34", "pw-new") });
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    const [a, b] = h.tables.hostingDatabase;
+    for (const d of [a, b]) expect(isCustomerKeyEnvelope(d.passwordCiphertext)).toBe(true);
+    expect(await openHostingDatabasePassword("ws_1", "orders-ab12", a.passwordCiphertext)).toBe("pw-old");
+    // Bound to the database: a password never opens as another database's.
+    expect(await openHostingDatabasePassword("ws_1", "cache-cd34", a.passwordCiphertext)).toBeNull();
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toMatchObject({ ok: true, lost: 0 });
+    expect(decryptScopedCredential(b.passwordCiphertext, hostingDatabasePasswordContext("ws_1", "cache-cd34"))).toBe("pw-new");
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toMatchObject({ ok: true, lost: 3 });
+    expect(a.reason).toMatch(/^password_lost/);
+    delete process.env.FIELD_ENCRYPTION_KEY; _resetEncryptionKeyCache();
+  });
+
   it("a token bound to one stream does not open as another stream's", async () => {
     const sealed = await sealAuditStreamToken("ws_1", "splunk", "hec");
     await expect(openAuditStreamToken("ws_1", "datadog", sealed)).rejects.toThrow();
@@ -300,7 +419,7 @@ describe("customer key server", () => {
   });
 
   it("every V19 Secrets read and write goes through the customer key helpers", () => {
-    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/desktop/connectedActionsHttp.ts", "lib/integrations/connectedActionConsentRuntime.ts", "app/api/desktop/integrations/teams/validate/route.ts", "app/api/desktop/integrations/linear/validate/route.ts", "app/api/integrations/teams/callback/route.ts", "app/api/integrations/linear/callback/route.ts", "lib/chat/announceApproval.ts", "lib/desktop/slackNotificationsHttp.ts", "lib/desktop/slackChannelsHttp.ts", "app/api/desktop/integrations/slack/validate/route.ts", "app/api/integrations/slack/callback/route.ts", "app/api/integrations/jira/callback/route.ts", "lib/releaseops/readJiraTicketChoices.ts", "lib/releaseops/readJiraCreateMetadata.ts", "lib/integrations/jira/jiraReadActivation.ts", "lib/integrations/jira/jiraSiteSelection.ts", "lib/integrations/jira/jiraRefreshPersistence.ts", "lib/integrations/jira/jiraTicketWriteConnection.ts", "lib/desktop/jiraTicketCredential.ts", "lib/desktop/jiraCreatePreviewHttp.ts", "lib/desktop/serviceNowTicketConnection.ts", "lib/integrations/servicenow/serviceNowRefreshPersistence.ts", "lib/integrations/servicenow/serviceNowTenantConnection.ts", "lib/desktop/outlookActionsHttp.ts", "lib/integrations/outlook/outlookConnectionStore.ts", "lib/externalGates/externalGateService.ts", "lib/audit/auditStreamToken.ts", "lib/releaseops/gitlabPendingRegistration.ts", "lib/releaseops/gitlabReadActivation.ts", "lib/releaseops/gitlabScopedEvidence.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
+    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/desktop/connectedActionsHttp.ts", "lib/integrations/connectedActionConsentRuntime.ts", "app/api/desktop/integrations/teams/validate/route.ts", "app/api/desktop/integrations/linear/validate/route.ts", "app/api/integrations/teams/callback/route.ts", "app/api/integrations/linear/callback/route.ts", "lib/chat/announceApproval.ts", "lib/desktop/slackNotificationsHttp.ts", "lib/desktop/slackChannelsHttp.ts", "app/api/desktop/integrations/slack/validate/route.ts", "app/api/integrations/slack/callback/route.ts", "app/api/integrations/jira/callback/route.ts", "lib/releaseops/readJiraTicketChoices.ts", "lib/releaseops/readJiraCreateMetadata.ts", "lib/integrations/jira/jiraReadActivation.ts", "lib/integrations/jira/jiraSiteSelection.ts", "lib/integrations/jira/jiraRefreshPersistence.ts", "lib/integrations/jira/jiraTicketWriteConnection.ts", "lib/desktop/jiraTicketCredential.ts", "lib/desktop/jiraCreatePreviewHttp.ts", "lib/desktop/serviceNowTicketConnection.ts", "lib/integrations/servicenow/serviceNowRefreshPersistence.ts", "lib/integrations/servicenow/serviceNowTenantConnection.ts", "lib/desktop/outlookActionsHttp.ts", "lib/integrations/outlook/outlookConnectionStore.ts", "lib/externalGates/externalGateService.ts", "lib/audit/auditStreamToken.ts", "lib/webhooks/webhookSecret.ts", "lib/hosting/hostingDestinationSecret.ts", "lib/hosting/hostingDatabasePassword.ts", "lib/incidents/workspaceIncidentWebhook.ts", "lib/cloud/gcp/guided/summary.ts", "lib/cloud/gcp/guided/runtime.ts", "lib/releaseops/gitlabPendingRegistration.ts", "lib/releaseops/gitlabReadActivation.ts", "lib/releaseops/gitlabScopedEvidence.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
       const src = readFileSync(f, "utf8");
       expect(src, f).toMatch(/SecretValue\(/);
       expect(src, f).not.toMatch(/(en|de)cryptScopedCredential\([^)]*secret/i);

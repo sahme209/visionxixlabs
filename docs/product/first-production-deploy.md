@@ -8,7 +8,8 @@ Living doc (December 8, 2026). Goal: a new company workspace reaches a Productio
 2. **Create Staging and Production** (desktop Home and the cockpit's Set up V19 page). Creates both, gives Production a one-approver rule, and calls `POST /api/desktop|control/branch-policies/recommended`, which adds the **recommended Production deploy rule** for every registered GitHub repository that has none: the repository's default branch, merged pull request, passing tests, promoted from Staging (`lib/onboarding/recommendedProductionRule.ts`). With no repository yet it adds nothing; Deploy offers it later.
 3. **Deploy once** deploys main to Staging. Deploy fixes each missing piece in place (`desktop/src/components/deploy/DeployFixes.tsx`):
    - no repository registered → pick one the GitHub App can see, **Register repository** (it also gets the recommended Production rule);
-   - `deployment_target_not_configured` → name the workflow file, **Use this workflow**;
+   - `deployment_target_not_configured` → pick the workflow file (Deploy lists the repository's own workflows and preselects one named for deploying), **Use this workflow**;
+   - `ecs_workflow_missing` / `workflow_file_missing` → the workflow the environment runs isn't in the repository at that commit; the same picker offers the repository's own workflows;
    - `branch_policy_production_policy_required` → **Apply the recommended rule** (needs a Staging to promote from, otherwise says to create one);
    - `branch_policy_promotion_artifact_unverified` / `artifact_digest_required` → three steps: add the library check *Same image in every environment* (key `web-image`) in the cockpit, **Create a reporting key** (scope `checks:report` only, 90 days, the self-service maximum, shown once), and the CI step that posts the digest; then redeploy Staging and promote it;
    - `branch_policy_promotion_required` → pick the Staging deployment under *Promote from an earlier deployment*.

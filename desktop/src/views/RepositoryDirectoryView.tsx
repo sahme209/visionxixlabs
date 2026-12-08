@@ -404,13 +404,20 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
                 aria-sort={id === "synced" && syncOrder ? (syncOrder === "newest" ? "descending" : "ascending") : undefined}>{title}</th>)}
               <th scope="col"><span className="sr-only">Actions</span></th>
             </tr></thead>
-            <tbody>{visible.map(row => <tr key={row.id}>
+            <tbody>{visible.map(row => <tr key={row.id} className="studio-repository-row" onClick={event => {
+              // A press anywhere on the row opens its details, except on its own controls and links.
+              if ((event.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+              const inspect = event.currentTarget.querySelector<HTMLButtonElement>("button[data-inspect]");
+              if (!inspect) return;
+              inspectorOpener.current = {button: inspect, config: desktopClient.config, revision: desktopClient.getContextRevision()};
+              setInspectedId(row.id);
+            }}>
               <td><div className="studio-repository-name"><GitBranch aria-hidden="true" size={16}/><div>
                 <strong>{row.displayName.split("/").pop() || row.displayName}</strong>
                 <small>{row.displayName}</small>
               </div></div></td>
               {visibleColumns.map(column => <td key={column.id}>{column.cell(row)}</td>)}
-              <td><button type="button" className="btn-secondary" aria-label={`Inspect ${row.displayName}`} onClick={event => {
+              <td><button type="button" data-inspect className="btn-secondary" aria-label={`Inspect ${row.displayName}`} onClick={event => {
                 inspectorOpener.current = {button: event.currentTarget, config: desktopClient.config, revision: desktopClient.getContextRevision()};
                 setInspectedId(row.id);
               }}>Inspect</button></td>

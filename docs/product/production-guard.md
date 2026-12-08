@@ -183,6 +183,23 @@ controls:
 - Reading the guard rows is not best-effort: an unreadable list fails the pack (503) rather than reporting guarded
   deployments as unchecked. More than 20,000 guard rows marks the pack truncated.
 
+## Round 8: alert noise across every incident source
+
+Round 4 made production problems page a person, and its Production guard line only counts the guard's own pages.
+Paging only prevents incidents while people still trust it, so On-call now has a Noise tab (owners and admins, in
+the cockpit) over every source:
+
+- `pageNoiseReport` (`lib/onCall/pageNoise.ts`, pure) groups the last 30 days of pages by where the incident came
+  from, read from its id: `grdinc_` production guard, `depinc_` failed deployments, anything else reported by a person.
+- Per source: pages, answered, closed unanswered (resolved before anyone acknowledged), open, escalated, and the
+  median minutes to answer. A source is marked mostly unanswered once at least 4 of its pages were decided and half or
+  more closed unanswered: the signal cleared by itself, so the alert is too tight or nobody is really on call.
+- The same title paged 3 or more times under one source is listed (top 5) as paged again and again.
+- `readOnCall(..., { noise: true })` reads at most 2,000 pages and says so in the line when it hit that cap. The read
+  is best-effort: on failure the report is `null` and the tab says it couldn't be read, never an empty report.
+- It describes only; it never mutes an alert or changes a policy. Desktop is unchanged (setup belongs in the cockpit).
+- No migration.
+
 ## Next rounds
 
-- Burn pages via On-call alert-noise report across all incident sources.
+- Suggest a fix per noisy source (raise the threshold, add medium only where answered, rotation gaps).

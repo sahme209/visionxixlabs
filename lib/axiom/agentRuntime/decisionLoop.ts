@@ -141,6 +141,33 @@ interface RawDecision {
   message: string;
   toolName?: string;
   args?: Record<string, unknown>;
+  /** Extra repository reads to run at the same time as a repository read (see PARALLEL_READ_TOOLS). */
+  alsoRead?: { toolName: string; args: Record<string, unknown> }[];
+}
+
+/**
+ * Plain repository reads the Agent may batch: when the decision's own tool is one of these,
+ * up to MAX_PARALLEL_EXTRA_READS more of them run at the same time, so reading five files
+ * costs one model round trip instead of five. Only these low-risk reads; anything else
+ * still runs one per step through every check below.
+ */
+export const PARALLEL_READ_TOOLS: ReadonlySet<string> = new Set(["read_github_file", "list_github_files", "search_github_code", "read_github_checks"]);
+export const MAX_PARALLEL_EXTRA_READS = 3;
+
+function parseAlsoRead(value: unknown): { toolName: string; args: Record<string, unknown> }[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const reads: { toolName: string; args: Record<string, unknown> }[] = [];
+  for (const entry of value) {
+    // Keep a few spare candidates: the loop drops reads the workspace doesn't allow, then keeps MAX_PARALLEL_EXTRA_READS.
+    if (reads.length >= MAX_PARALLEL_EXTRA_READS * 2) break;
+    if (typeof entry !== "object" || entry === null) continue;
+    const e = entry as Record<string, unknown>;
+    if (typeof e.toolName !== "string" || !PARALLEL_READ_TOOLS.has(e.toolName)) continue;
+    const args = e.args ?? {};
+    if (typeof args !== "object" || args === null || Array.isArray(args)) continue;
+    reads.push({ toolName: e.toolName, args: args as Record<string, unknown> });
+  }
+  return reads.length ? reads : undefined;
 }
 
 function parseRawDecision(value: unknown): RawDecision | null {
@@ -165,7 +192,8 @@ function parseRawDecision(value: unknown): RawDecision | null {
   }
   if (argsValue === undefined) argsValue = {};
   if (typeof argsValue !== "object" || argsValue === null || Array.isArray(argsValue)) return null;
-  return { action, message: d.message.trim(), toolName, args: argsValue as Record<string, unknown> };
+  const alsoRead = PARALLEL_READ_TOOLS.has(toolName) ? parseAlsoRead(d.alsoRead) : undefined;
+  return { action, message: d.message.trim(), toolName, args: argsValue as Record<string, unknown>, ...(alsoRead ? { alsoRead } : {}) };
 }
 
 function systemFraming(allowedTools: readonly string[]): string {
@@ -224,6 +252,7 @@ Respond with exactly one JSON object: { "action": "respond" | "call_tool", "mess
 const DECISION_SCHEMA = `A single JSON object with one of these exact shapes:
 - { "action": "respond", "message": "plain-English answer or clarifying question" }
 - { "action": "call_tool", "message": "plain-English explanation", "toolName": "one exact available tool name", "args": { "tool arguments": "matching that tool's schema" } }
+A call_tool with read_github_file, list_github_files, search_github_code or read_github_checks may add "alsoRead": up to 3 more { "toolName", "args" } of those reads to run at the same time.
 Do not omit message. Do not return markdown, a JSON array, native function-call syntax, or more than one action.`;
 
 async function extractDecision(
@@ -693,6 +722,26 @@ export async function runDecisionLoop(input: {
       if (!current.devBranchWrites) return withUsage({ kind: "final", message: `Build mode writes are switched off for this workspace, so no commands were run. A workspace admin can allow them under Agent settings. ${decision.message}` });
     }
     input.streaming?.abortSignal.throwIfAborted();
+    const extraReads = PARALLEL_READ_TOOLS.has(tool.name)
+      ? (decision.alsoRead ?? []).filter(read => allowedTools.has(read.toolName) && findTool(read.toolName)?.riskLevel === "low").slice(0, MAX_PARALLEL_EXTRA_READS)
+      : [];
+    if (extraReads.length > 0) {
+      for (const name of new Set(extraReads.map(read => read.toolName))) {
+        if (name === tool.name) continue;
+        const extraAuthority = await recheckToolAuthority(name);
+        if (extraAuthority) return withUsage(extraAuthority);
+      }
+      const batch = [{ toolName: tool.name, args }, ...extraReads];
+      const activities = batch.map(read => startActivity(read.toolName));
+      const results = await Promise.all(batch.map(read => runReadOnlyTool(read.toolName, read.args)));
+      results.forEach((result, index) => finishActivity(activities[index], result.ok));
+      transcript.push({ role: "assistant", content: decision.message });
+      batch.forEach((read, index) => {
+        const result = results[index];
+        transcript.push({ role: "tool_result", content: result.ok ? `${read.toolName} result: ${JSON.stringify(result.result)}` : `${read.toolName} failed: ${result.error}` });
+      });
+      continue;
+    }
     const activity = startActivity(tool.name);
     const executed = await runReadOnlyTool(tool.name, args);
     if (RECHECK_OBSERVATION_TOOLS.has(tool.name)) {

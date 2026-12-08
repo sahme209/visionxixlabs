@@ -3,7 +3,8 @@ import "server-only";
  * V19 Hosting from the terminal (IO): the read-only reads behind GET /api/v1/hosting/apps, .../releases,
  * .../releases/{id} and .../logs, which `vxl host apps`, `ls`, `inspect` and `logs` call with a `hosting:read` key.
  * Kernel: hostingApi.ts. Reuses the app page's own readers (release health, what changed, commit titles, failure
- * explanations) so the terminal and the cockpit always say the same thing.
+ * explanations) so the terminal and the cockpit always say the same thing. One write lives here too: a single app
+ * variable added, changed or removed by `vxl host env add|rm` with a `hosting:variables` key (changeHostingVariable).
  */
 import { prisma } from "@/lib/db";
 import { cleanFacts } from "@/lib/hosting/hostingKernel";
@@ -11,6 +12,8 @@ import { defaultHost, secretEnvKey } from "@/lib/hosting/hostingPlatform";
 import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { variableMatrix, type VariableSource } from "@/lib/hosting/hostingVariableMatrix";
 import { variablesOf } from "@/lib/hosting/hostingOps";
+import { planVariableEdit, variableEditSentence, type VariableChange } from "@/lib/hosting/hostingVariableEdit";
+import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { commitInfoFor } from "@/lib/hosting/hostingCommitInfoStore";
 import type { CommitInfo } from "@/lib/hosting/hostingCommitInfo";
 import { appReleaseHealth, type ReleaseHealthView } from "@/lib/hosting/hostingReleaseHealthStore";
@@ -283,4 +286,53 @@ export async function hostingEnvVariables(organizationId: string, appRef: string
     })),
   }));
   return { ok: true, app: found, environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, tier: e.tier })), variables };
+}
+
+/**
+ * Add, change or remove one app variable from the terminal (`vxl host env add|rm`). The key's owner was checked by
+ * the route (a current owner or admin). The write only lands if nobody else saved the app meanwhile; the audit entry
+ * names the variable and where it was set, never its value.
+ */
+export async function changeHostingVariable(
+  organizationId: string,
+  actor: { userId: string; apiKeyId: string },
+  appRef: string,
+  input: { action: "set"; key: string; value: string; environment: string; plain: boolean } | { action: "remove"; key: string; environment: string },
+): Promise<
+  | { ok: true; app: AppRow; key: string; environment: { id: string; name: string; slug: string } | null; change: VariableChange; message: string }
+  | { ok: false; error: string; key?: string }
+> {
+  const found = await resolveHostingApp(organizationId, appRef);
+  if (!found) return { ok: false, error: "app_not_found" };
+  const targets = await prisma.hostingTarget.findMany({ where: { organizationId, appId: found.id }, select: { environmentId: true } });
+  const envIds = [...new Set(targets.map((t) => t.environmentId))];
+  const envs = envIds.length ? await prisma.environment.findMany({ where: { organizationId, id: { in: envIds } }, select: { id: true, name: true, slug: true } }) : [];
+  let environment: { id: string; name: string; slug: string } | null = null;
+  if (input.environment !== "*") {
+    const ref = input.environment.toLowerCase();
+    environment = envs.find((e) => e.slug.toLowerCase() === ref || e.id === input.environment || e.name.toLowerCase() === ref) ?? null;
+    if (!environment) return { ok: false, error: "environment_not_found" };
+  }
+  const scope = environment ? environment.id : "*";
+  const where = environment ? environment.name : "every environment";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const app = await prisma.hostingApp.findFirst({ where: { id: found.id, organizationId }, select: { variables: true, updatedAt: true } });
+    if (!app) return { ok: false, error: "app_not_found" };
+    const plan = planVariableEdit(variablesOf(app.variables), input.action === "set"
+      ? { action: "set", key: input.key, value: input.value, scope, plain: input.plain }
+      : { action: "remove", key: input.key, scope }, envIds);
+    if (!plan.ok) return plan;
+    const key = input.key.trim();
+    if (plan.change !== "unchanged") {
+      const saved = await prisma.hostingApp.updateMany({ where: { id: found.id, organizationId, updatedAt: app.updatedAt }, data: { variables: plan.next } });
+      if (saved.count === 0) continue;
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+        organizationId, kind: "hosting.variables_updated", subjectKind: "hosting_app", subjectId: found.id, actorUserId: actor.userId,
+        summary: `${variableEditSentence(plan.change, key, where).replace(/\.$/, "")} of ${found.name}, from the terminal`,
+        detailJson: { names: [`${scope}:${key}`], change: plan.change, via: "api_key", apiKeyId: actor.apiKeyId },
+      }).catch(() => undefined);
+    }
+    return { ok: true, app: found, key, environment, change: plan.change, message: variableEditSentence(plan.change, key, where) };
+  }
+  return { ok: false, error: "changed_meanwhile" };
 }

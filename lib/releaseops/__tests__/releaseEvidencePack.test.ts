@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReleaseEvidencePack, canonicalize, evidenceDigest, guardRecordSummary, packGuardRecord, type ReleaseEvidencePackInput } from "../releaseEvidencePack";
+import { buildReleaseEvidencePack, canonicalize, evidenceDigest, guardRecordSummary, packGuardRecord, reachRecordSummary, type ReleaseEvidencePackInput } from "../releaseEvidencePack";
 
 const dep = (over: Record<string, unknown> = {}) => ({ id: "d1", environment: "staging", environmentTier: "staging", sourceRef: "main", triggeredByUserId: "u1", source: "desktop", status: "completed", conclusion: "success", rollbackStatus: "not_started", branchPolicyId: null, pullRequestUrl: null, workflowUrl: "https://github.com/a/b/actions/runs/1", configDigest: "abc", createdAt: "2026-11-26T10:00:00.000Z", completedAt: "2026-11-26T10:05:00.000Z", ...over });
 const input = (over: Partial<ReleaseEvidencePackInput> = {}): ReleaseEvidencePackInput => ({
@@ -118,6 +118,12 @@ describe("what each change touched when its approval was decided (Reach)", () =>
     environment: "prod", apps: ["web"], customers: ["tenant:acme"], secrets: ["DATABASE_URL@v3"], flags: ["new-checkout@25%"], codeAreas: ["database_migration"], lastTimes: 10, lastTimesWentWrong: 1,
     ...over,
   });
+
+  it("say what the Kubernetes change review found when the approver decided", () => {
+    expect(reachRecordSummary(record({ kubernetes: "stop: data-delete, cluster-admin" }))).toContain("; Kubernetes review stop: data-delete, cluster-admin (the picture they saw)");
+    expect(reachRecordSummary(record())).not.toContain("Kubernetes");
+  });
+
 
   it("are part of the pack, counted, in the timeline, and covered by the digest", () => {
     const without = buildReleaseEvidencePack(input());

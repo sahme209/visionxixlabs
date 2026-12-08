@@ -3096,6 +3096,8 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
   const cloudConnections = integrationStatus?.cloud ?? null;
   const github = integrationStatus?.github ?? null;
   const collaboration = integrationStatus?.collaboration ?? null;
+  const cloudConnectedFor = (provider: "aws" | "azure" | "gcp") =>
+    cloudConnections?.some(connection => connection.provider === provider && (connection.status === "connected" || connection.status === "read_only_connected")) ?? false;
   const connectedCloudCount = cloudConnections?.filter(connection => connection.status === "connected").length ?? 0;
   const readOnlyCloudCount = cloudConnections?.filter(connection => connection.status === "read_only_connected").length ?? 0;
   const cloudState = cloudConnections
@@ -3222,7 +3224,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
         />
       ))}
     </div>
-    <div className="mt-4 grid gap-3"><AwsGuidedConnection identity={identity} /><AzureGuidedConnection identity={identity} /><GcpGuidedConnection identity={identity} /></div>
+    <div className="mt-4 grid gap-3"><AwsGuidedConnection identity={identity} connectedElsewhere={cloudConnectedFor("aws")} /><AzureGuidedConnection identity={identity} /><GcpGuidedConnection identity={identity} connectedElsewhere={cloudConnectedFor("gcp")} /></div>
     <Disclosure className="mt-4 rounded-lg border border-white/10 bg-white/1.5 p-4" buttonClassName="text-sm font-medium text-zinc-200" label={<>Advanced cloud account connections <span className="ml-2 text-xs font-normal text-zinc-500">AWS and Azure · read-only</span></>}>
       <div className="mt-4"><AwsReadOnlyEnrollment identity={identity} /><AzureReadOnlyEnrollment identity={identity} /></div>
     </Disclosure>

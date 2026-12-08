@@ -14,7 +14,9 @@ const mocks = vi.hoisted(() => ({
   commitGates: vi.fn(async (): Promise<unknown> => ({ ok: true })),
   requiredApprovals: vi.fn(async () => 0),
   findApproval: vi.fn(async (): Promise<unknown> => null),
+  workflowFile: vi.fn(async (..._a: unknown[]): Promise<unknown> => "present"),
 }));
+vi.mock("@/lib/releaseops/imageWorkflowVerification", async (orig) => ({ ...(await orig<typeof import("@/lib/releaseops/imageWorkflowVerification")>()), workflowFileAtCommit: (...a: unknown[]) => mocks.workflowFile(...a) }));
 vi.mock("@/lib/releaseops/releaseGates", async (orig) => ({ ...(await orig<typeof import("@/lib/releaseops/releaseGates")>()), commitGates: mocks.commitGates }));
 vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: mocks.requiredApprovals, findUsableApproval: mocks.findApproval, approvalRequestStatus: async () => "Your approval request for this commit was rejected: “Wrong build” Address it, then request approval again." }));
 
@@ -91,6 +93,13 @@ describe("POST /api/desktop/environments/deploy/preflight", () => {
     expect(await response.json()).toMatchObject({ error: "deployment_target_not_configured" });
   });
 
+  it("names the missing ECS deploy workflow so Deploy can offer the repository's own", async () => {
+    mocks.workflowFile.mockResolvedValueOnce("missing");
+    const { POST } = await import("../route");
+    const response = await POST(request(validBody));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ ok: false, error: "ecs_workflow_missing", workflowFile: "axiom-deploy-aws-ecs.yml" });
+  });
   it("returns the live source commit without dispatching anything", async () => {
     const { POST } = await import("../route");
     const response = await POST(request(validBody));

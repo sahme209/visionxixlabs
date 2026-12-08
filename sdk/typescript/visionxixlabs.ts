@@ -937,6 +937,36 @@ export class VisionXIXLabs {
   }
 
   /**
+   * POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id) or
+   * "*" for every environment. A credential-looking name or value is refused (`looks_like_secret`) unless `plain`
+   * is true; credentials belong in V19 Secrets. Applies from the next deploy; the value is never echoed back.
+   * Scope: hosting:variables, on a key owned by a workspace owner or admin.
+   */
+  setHostingVariable(app: string, input: { key: string; value: string; environment: string; plain?: boolean }): Promise<{ ok: true; data: HostingVariableChange }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/env`, { key: input.key, value: input.value, environment: input.environment, plain: input.plain === true });
+  }
+
+  /**
+   * POST /api/v1/hosting/apps/{app}/releases — promote: run the release live in `from` (default: the nearest
+   * environment below `to` that has one) in `to`, the same commit. A governed deploy acting as the key's owner: every
+   * gate applies and there is no emergency bypass. A 409 `deploy_approval_required` means people were asked to
+   * approve; call again with the same idempotencyKey once they have. Scope: deploy:request (explicit).
+   */
+  promoteHostingRelease(app: string, input: { to: string; from?: string; changeTicket?: string }, idempotencyKey: string): Promise<{ ok: true; data: HostingReleaseStart }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases`, { to: input.to, ...(input.from ? { from: input.from } : {}), ...(input.changeTicket ? { changeTicket: input.changeTicket } : {}) }, { "Idempotency-Key": idempotencyKey });
+  }
+
+  /** POST /api/v1/hosting/apps/{app}/releases — redeploy the branch live in `environment` (or `ref`), e.g. so changed variables apply. Same rules as promoteHostingRelease. Scope: deploy:request (explicit). */
+  redeployHostingApp(app: string, input: { environment: string; ref?: string; changeTicket?: string }, idempotencyKey: string): Promise<{ ok: true; data: HostingReleaseStart }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases`, { environment: input.environment, ...(input.ref ? { ref: input.ref } : {}), ...(input.changeTicket ? { changeTicket: input.changeTicket } : {}) }, { "Idempotency-Key": idempotencyKey });
+  }
+
+  /** DELETE /api/v1/hosting/apps/{app}/env — remove one app variable from one environment or "*". Scope: hosting:variables. */
+  removeHostingVariable(app: string, key: string, environment: string): Promise<{ ok: true; data: HostingVariableChange }> {
+    return this.execute("DELETE", `/api/v1/hosting/apps/${encodeURIComponent(app)}/env?key=${encodeURIComponent(key)}&environment=${encodeURIComponent(environment)}`);
+  }
+
+  /**
    * GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight.
    * To read flag values in an app, use OpenFeature with V19FlagsProvider (below) or any OFREP provider. Scope: flags:read.
    */
@@ -1113,6 +1143,28 @@ export interface HostingEnvVariables {
     missingIn: string[];
     values: Record<string, { source: "environment" | "app_all" | "app_env" | "secret"; secret: boolean; value: string | null } | null>;
   }>;
+}
+
+/** setHostingVariable / removeHostingVariable: what happened, in one sentence; never the value. */
+export interface HostingVariableChange {
+  app: { id: string; name: string; slug: string };
+  key: string;
+  /** null when it was set for every environment. */
+  environment: { id: string; name: string; slug: string } | null;
+  change: "added" | "updated" | "unchanged" | "removed";
+  message: string;
+}
+
+/** promoteHostingRelease / redeployHostingApp: the governed deploy that started. Follow `releaseId` with getHostingRelease. */
+export interface HostingReleaseStart {
+  kind: "promote" | "redeploy";
+  environment: string;
+  ref: string;
+  commitSha: string | null;
+  executionId: string | null;
+  releaseId: string | null;
+  fromEnvironment: string | null;
+  message: string;
 }
 
 // ------------------------ webhook signature verification ------------------------

@@ -14,6 +14,7 @@ import {recoverAiTaskRun,cancelAiTaskRun} from './aiTaskLifecycle';
 import {runAiTask} from './aiTaskWorker';
 import {readAiTaskAuthority} from './aiTaskAuthority';
 import {executeGovernedAiTask} from './aiTaskGovernance';
+import {readAiTaskSendBlocker} from './aiTaskPreflight';
 import type {AiTaskReceiptRepo} from './aiTaskReceipt';
 import type {SavedBotTaskScope} from './savedTaskRepo';
 const db=prisma as unknown as AiTaskRepo;
@@ -62,10 +63,13 @@ export async function handleAiTasks(request:NextRequest):Promise<NextResponse>{
   if(!enabled())return fail('bot_ai_execution_disabled',503);
   const input=parseAiTaskInput(await body(request));if(input.evidenceContext&&!evidenceEnabled())return fail('bot_ai_evidence_context_unavailable',503);if(input.evidenceContext&&!await current(request,scope,true))return fail('bot_ai_evidence_access_required',403);if(!await current(request,scope))return fail('desktop_session_required',401);
   const authority=await readAiTaskAuthority(scope,input.modelId,request.signal);if(!authority)return fail('bot_ai_permission_changed',403);
+  // Refuse before any run exists when the call could not be kept (no paid credit, unsupported lane).
+  const blocker=await readAiTaskSendBlocker(scope.organizationId);if(blocker)return fail(blocker,blocker==='bot_ai_credits_needed'?402:409);
   if(!await current(request,scope))return fail('desktop_session_required',401);
   let row=await createAiTaskRun(db,scope,input,authority);
   if(row.status==='queued'){const snapshotForRun=row.snapshotJson;row=await runAiTask(db,scope,row.id,'worker_'+randomUUID().replaceAll('-',''),{
    currentEvidenceAuthority:async(owner,snapshot,signal)=>owner.organizationId===scope.organizationId&&owner.userId===scope.userId&&await evidenceCurrent(request,scope,snapshot,signal),
+   sendBlocker:async owner=>readAiTaskSendBlocker(owner.organizationId),
    currentAuthority:async(owner,model,signal)=>await current(request,scope)?readAiTaskAuthority(owner,model,signal):null,
    execute:async execution=>{const assertCurrent=async()=>await current(request,scope)&&await evidenceCurrent(request,scope,snapshotForRun,execution.signal);if(!await assertCurrent())throw new Error('desktop_session_changed');return executeGovernedAiTask(db,receiptDb,scope,row.id,execution,assertCurrent)},
   },request.signal);}

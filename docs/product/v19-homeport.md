@@ -696,4 +696,49 @@ Logs.
 - Same answer as the Environment tab's "What each environment gets" matrix (`variableMatrix`), so the terminal and the
   cockpit agree. Read-only, API key scope `hosting:read`, `GET /api/v1/hosting/apps/<app>/env`
   (`hostingEnvVariables` in `lib/hosting/hostingApiStore.ts`). SDK `listHostingEnv` in TypeScript, Python, Go and
-  Swift. Adding or removing variables stays in the cockpit and desktop app for now. No migration, no agent update.
+  Swift. Adding or removing variables came in round AC. No migration, no agent update.
+
+## Change variables from the terminal (December 8, upgrade round AC)
+
+- **Like `vercel env add` and `vercel env rm`:** `vxl host env add <app> KEY [value] --env <environment> | --all`
+  adds or changes one app variable, and `vxl host env rm <app> KEY --env <environment> | --all` removes one. Where is
+  always said: one environment, or `--all` for the value every environment gets. With no value on the command line,
+  it is typed or piped in, so it stays out of shell history.
+- **Who:** a new API key scope, `hosting:variables`, that only keys owned by a current workspace owner or admin can use
+  (`hosting_admin_only` otherwise), the same people who can change App variables in the cockpit. `hosting:read` keys
+  still only read.
+- **Credentials stay in V19 Secrets:** app variables are plain text, so a name or value that looks like a credential
+  (the same check as Paste .env) is refused with `looks_like_secret` unless `--plain` is given.
+- **Same rules as the cockpit:** names, reserved names (`PORT`, `V19_*`), 4,096-character values and 100 per scope
+  (`validateVariables`). A change applies from the next deploy; nothing running restarts. The write only lands if
+  nobody saved the app's variables meanwhile (`changed_meanwhile` otherwise), so two people never silently overwrite
+  each other.
+- **Audited without the value:** `hosting.variables_updated` with the name, where, `via: "api_key"` and the key id,
+  acted by the key's owner. The value is never echoed back. It shows on the app's Activity tab like a cockpit change.
+- Kernel `lib/hosting/hostingVariableEdit.ts` (`planVariableEdit`, `variableEditSentence`), store
+  `changeHostingVariable` in `lib/hosting/hostingApiStore.ts`, `POST` and `DELETE /api/v1/hosting/apps/<app>/env`.
+  SDK `setHostingVariable` / `removeHostingVariable` in TypeScript, Python, Go and Swift. No migration, no agent
+  update. Deploying, promoting and rolling back stay in the desktop app and cockpit, where approvals apply.
+
+## Promote and redeploy from the terminal (December 8, upgrade round AD)
+
+- **Like `vercel promote` and `vercel redeploy`:** `vxl host promote <app> --to <environment> [--from <environment>]`
+  runs what is live in one environment in another, the same commit and the same built image when the server has it.
+  With no `--from`, the source is the nearest environment below the target that has a live release (dev, test, qa,
+  uat, stage, preprod, prod). `vxl host redeploy <app> --env <environment> [--ref <branch>]` runs the live branch (or
+  another) again, so changed variables apply.
+- **Governed, never a shortcut:** both hand exactly the fields the cockpit's Deploy and Promote buttons send to the
+  shared governed deploy, acting as the API key's owner (`deploy:request` scope). Approvals for exactly this commit,
+  change windows, freezes, change tickets, branch policies, checks and the production guard all apply. A key never
+  gets the emergency bypass or the guard's fix forward, and its owner can't approve their own key's deploy.
+  Rollbacks stay in the desktop app and cockpit, where a person sees what they undo.
+- **Waits like a person would:** when approvals are needed, approvers are asked in V19 → Deployments → Approvals in the
+  owner's name ("from the terminal (vxl host promote)"), the command says so once, and the same Idempotency-Key picks
+  the deploy up once they approve. Then it follows the release until it is live or fails.
+- **Plain refusals:** the branch moved on since the source went live, outside the change window, frozen, change ticket
+  needed, nothing live below, already live there: each is one sentence with what to do next.
+- Kernel `lib/hosting/hostingPromote.ts` (`planRelease`, `planRefusalSentence`, `gateRefusalSentence`), store
+  `startHostingRelease` in `lib/hosting/hostingPromoteStore.ts`, `POST /api/v1/hosting/apps/<app>/releases`. Shared
+  approval request `lib/releaseops/apiKeyDeployApproval.ts` (also used by `POST /api/v1/deployments`). SDK
+  `promoteHostingRelease` / `redeployHostingApp` in TypeScript, Python, Go and Swift. No migration, no new scope, no
+  agent update.
