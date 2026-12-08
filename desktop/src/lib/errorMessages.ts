@@ -111,6 +111,7 @@ const MESSAGES: Record<string, string> = {
   github_token_unavailable: "GitHub didn't issue a token for this repository. The V19 GitHub App may have been uninstalled or lost access to it; reconnect it under Settings → Integrations → GitHub. Nothing was dispatched.",
   workflow_file_invalid: "Enter the workflow file name from .github/workflows, such as deploy.yml.",
   workflow_file_missing: "That workflow file isn't in the commit you're deploying. Add it to .github/workflows, then deploy again.",
+  workflow_inputs_mismatch: "The deploy workflow can't take the inputs V19 sends. Check the workflow_dispatch inputs in its file, then check readiness again.",
   workflow_file_unavailable: "GitHub couldn't confirm the workflow file. Try again shortly.",
   workflow_targets_unavailable: "Workflow targets couldn't be reached right now, so nothing changed. Try again shortly.",
   artifact_signature_required: "This workspace requires signed builds, and no verified signature was reported for this build. Report the build with its Sigstore attestation, then deploy again.",

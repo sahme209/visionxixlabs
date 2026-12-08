@@ -1,4 +1,5 @@
 import { parseWorkflowDispatchInputs } from "@/lib/connectors/github/workflowDispatchInputs";
+import { workflowDispatchFit, type WorkflowFitProblem } from "./workflowDispatchFit";
 /**
  * Image deploys only run V19's published workflow. Before dispatch, V19 reads the workflow file at
  * the exact commit it will deploy and requires it to match the template byte for byte, so a repo
@@ -41,4 +42,16 @@ export async function missingRunbookInputs(input: { owner: string; repo: string;
     const declared = new Set(parseWorkflowDispatchInputs(file.data.content).map((i) => i.name));
     return RUNBOOK_WORKFLOW_INPUTS.filter((name) => !declared.has(name));
   } catch { return "unknown"; }
+}
+
+/**
+ * Whether GitHub would accept the inputs V19 sends to this workflow, read from the file at the commit
+ * about to be deployed. "unknown" when the file can't be read or parsed (not a refusal: GitHub's own
+ * answer at dispatch is explained instead).
+ */
+export async function deployWorkflowFit(input: { owner: string; repo: string; commitSha: string; workflowFile: string; installationToken: string; sent: Record<string, string | null> }): Promise<WorkflowFitProblem[] | "unknown"> {
+  if (!/^[a-f0-9]{40}$/.test(input.commitSha) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.ya?ml$/.test(input.workflowFile)) return "unknown";
+  const file = await getFile({ owner: input.owner, repo: input.repo, branch: input.commitSha, path: `.github/workflows/${input.workflowFile}`, installationToken: input.installationToken, read: { signal: AbortSignal.timeout(10_000), maxBytes: 200_000 } }).catch(() => null);
+  if (!file?.ok) return "unknown";
+  return workflowDispatchFit(file.data.content, input.sent);
 }
