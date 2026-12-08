@@ -404,3 +404,114 @@ function DatabaseCard({ d, apps, canEdit, busy, act, revealed, onReveal }: { d: 
     </li>
   );
 }
+
+// ---------- Usage ----------
+
+type URange = "7d" | "30d" | "90d";
+type UTotals = { requests: number; bytesOut: number; status4xx: number; status5xx: number };
+interface Usage {
+  range: URange;
+  days: Array<UTotals & { day: string }>;
+  totals: UTotals & { errorRate: number | null; deploys: number; failedDeploys: number; buildSeconds: number; builds: number };
+  previous: { requests: number; bytesOut: number } | null;
+  groups: Array<UTotals & { key: string; name: string; deploys: number; buildSeconds: number }>;
+  countedSince: string | null;
+  sentence: string;
+}
+const U_RANGE_TEXT: Record<URange, string> = { "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days" };
+const pct = (v: number | null) => (v === null ? "—" : v === 0 ? "0%" : v < 0.001 ? "<0.1%" : `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`);
+const minutes = (s: number) => (s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60).toLocaleString()} min`);
+const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+
+/** Like Vercel's Usage page: what the app served and how much it was deployed, by day and by environment. Never a price. */
+export function UsageTab({ appId }: { appId: string }) {
+  const [range, setRange] = useState<URange>("30d");
+  const [data, setData] = useState<Usage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const r = await api<Usage>(`/api/control/hosting/apps/${appId}/usage?range=${range}`);
+    if (r.ok) { setData(r.data); setError(null); } else setError(errorText(r.error));
+  }, [appId, range]);
+  useEffect(() => {
+    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const loop = async () => { await load(); if (!stop) timer = setTimeout(loop, 60_000); };
+    timer = setTimeout(loop, 0);
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [load]);
+  if (error && !data) return <p className="text-sm text-zinc-300">{error}</p>;
+  if (!data || data.range !== range) return <div className="hosting-card h-64 animate-pulse" aria-busy="true" aria-label="Loading usage" />;
+  const t = data.totals;
+  const change = (now: number, before: number | undefined) => {
+    if (!data.previous || before === undefined || before <= 0) return null;
+    const c = (now - before) / before;
+    return Math.abs(c) < 0.05 ? "about the same as before" : `${c > 0 ? "up" : "down"} ${Math.round(Math.abs(c) * 100)}% on the period before`;
+  };
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-xs text-zinc-400">V19 doesn&apos;t bill for this: the app runs on your own servers.</p>
+        <div className="hosting-segment ml-auto" role="group" aria-label="Time range">
+          {(["7d", "30d", "90d"] as const).map((r) => <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>{r}</button>)}
+        </div>
+      </div>
+      <div className="hosting-speed-headline" data-tone={t.errorRate !== null && t.errorRate >= 0.05 ? "bad" : t.errorRate !== null && t.errorRate >= 0.01 ? "warn" : t.requests || t.deploys ? "ok" : "idle"}>
+        <p className="text-sm font-medium text-zinc-100" aria-live="polite">{data.sentence}</p>
+        <p className="mt-1 text-xs text-zinc-400">{U_RANGE_TEXT[range]}, by UTC day.{data.countedSince ? ` Counted from ${dayLabel(data.countedSince)}; days before that show nothing because nothing was counted yet, not because there was no traffic.` : ""}</p>
+      </div>
+      <div className="hosting-kpis hosting-kpis-5">
+        <Kpi label="Requests" value={fmtCount(t.requests)} sub={change(t.requests, data.previous?.requests) ?? `${fmtCount(Math.round(t.requests / data.days.length))} a day on average`} />
+        <Kpi label="Data sent" value={bytesLabel(t.bytesOut)} sub={change(t.bytesOut, data.previous?.bytesOut) ?? "Responses to visitors"} />
+        <Kpi label="Server errors" value={pct(t.errorRate)} tone={t.errorRate === null ? undefined : t.errorRate >= 0.05 ? "bad" : t.errorRate >= 0.01 ? "warn" : "ok"} sub={`${fmtCount(t.status5xx)} 5xx · ${fmtCount(t.status4xx)} 4xx`} />
+        <Kpi label="Deploys" value={fmtCount(t.deploys)} tone={t.failedDeploys ? "warn" : undefined} sub={t.failedDeploys ? `${t.failedDeploys} failed` : t.deploys ? "None failed" : "None in this period"} />
+        <Kpi label="Build time" value={t.builds ? minutes(t.buildSeconds) : "—"} sub={t.builds ? `${t.builds} ${t.builds === 1 ? "build" : "builds"} on your servers · ${minutes(t.buildSeconds / t.builds)} each` : "Only Dockerfile builds are timed"} />
+      </div>
+      <Panel title="Requests by day" note="Each bar is one UTC day; the red part is server errors (5xx). Hover a day for its numbers."><UsageChart days={data.days} /></Panel>
+      <Panel title="By environment" note="Previews are every pull request preview, folder upload and release address together.">
+        {data.groups.length ? (
+          <table className="hosting-table" aria-label="Usage by environment">
+            <thead><tr><th scope="col">Environment</th><th scope="col" className="num">Requests</th><th scope="col" className="num">Data sent</th><th scope="col" className="num">5xx</th><th scope="col" className="num">Deploys</th><th scope="col" className="num">Build time</th></tr></thead>
+            <tbody>
+              {data.groups.map((g) => (
+                <tr key={g.key}>
+                  <td>{g.name}</td>
+                  <td className="num">{fmtCount(g.requests)}{t.requests > 0 && g.requests > 0 && <span className="text-zinc-500"> · {Math.round((g.requests / t.requests) * 100)}%</span>}</td>
+                  <td className="num">{bytesLabel(g.bytesOut)}</td>
+                  <td className="num">{fmtCount(g.status5xx)}</td>
+                  <td className="num">{fmtCount(g.deploys)}</td>
+                  <td className="num">{g.buildSeconds ? minutes(g.buildSeconds) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p className="cockpit-empty-line">No environment hosts this app yet.</p>}
+      </Panel>
+    </div>
+  );
+}
+
+function UsageChart({ days }: { days: Usage["days"] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const max = Math.max(1, ...days.map((d) => d.requests));
+  const w = 100 / Math.max(days.length, 1);
+  const h = hover !== null ? days[hover] : null;
+  return (
+    <div className="hosting-chart hosting-usage-chart" onMouseLeave={() => setHover(null)}>
+      <div className="hosting-chart-head"><span className="hosting-legend"><i data-k="2xx" />Requests</span><span className="hosting-legend"><i data-k="5xx" />Server errors</span>
+        <span className="ml-auto text-zinc-300">{h ? <>{dayLabel(h.day)} · <b className="text-zinc-50">{fmtCount(h.requests)}</b> requests · {bytesLabel(h.bytesOut)} · {fmtCount(h.status5xx)} 5xx</> : <>busiest day {fmtCount(max === 1 && !days.some((d) => d.requests) ? 0 : max)}</>}</span></div>
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="hosting-chart-svg" role="img" aria-label={`Requests by day, ${days.reduce((a, d) => a + d.requests, 0)} in total`}>
+        {[10, 20, 30].map((y) => <line key={y} x1="0" x2="100" y1={y} y2={y} className="grid" />)}
+        {days.map((d, i) => {
+          const rh = (d.requests / max) * 40, eh = (Math.min(d.status5xx, d.requests) / max) * 40;
+          return (
+            <g key={d.day} data-active={hover === i ? "" : undefined} onMouseEnter={() => setHover(i)}>
+              <rect className="hit" x={i * w} y={0} width={w} height={40} />
+              <rect data-k="2xx" x={i * w + w * 0.15} y={40 - rh} width={w * 0.7} height={Math.max(rh - eh, 0)} />
+              {eh > 0 && <rect data-k="5xx" x={i * w + w * 0.15} y={40 - eh} width={w * 0.7} height={eh} />}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="hosting-chart-axis"><span>{days[0] ? dayLabel(days[0].day) : ""}</span><span>{days.length ? dayLabel(days[days.length - 1]!.day) : ""}</span></div>
+    </div>
+  );
+}

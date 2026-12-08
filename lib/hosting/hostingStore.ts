@@ -30,6 +30,7 @@ import { RELEASE_ADDRESS_HOURS } from "@/lib/hosting/hostingReleaseAddress";
 import type { AnalyticsSample } from "@/lib/hosting/hostingAnalytics";
 import type { DatabaseReport } from "@/lib/hosting/hostingDatabases";
 import { jobsOf, limitsLabel, mergeConfig, TRAFFIC_RETENTION_MS, variablesOf, type JobResult, type RuntimeEvent, type SlotTraffic } from "@/lib/hosting/hostingOps";
+import { dayStart, USAGE_RETENTION_DAYS } from "@/lib/hosting/hostingUsage";
 
 export type HostingServerRow = NonNullable<Awaited<ReturnType<typeof prisma.hostingServer.findUnique>>>;
 
@@ -282,6 +283,21 @@ async function storeTraffic(server: HostingServerRow, traffic: SlotTraffic[], no
   }));
   if (data.length) await prisma.hostingSlotSample.createMany({ data });
   if (now.getMinutes() % 10 === 0) await prisma.hostingSlotSample.deleteMany({ where: { serverId: server.id, at: { lt: new Date(now.getTime() - TRAFFIC_RETENTION_MS) } } });
+  await addUsageDays(server.organizationId, data.map((d) => ({ slot: d.slot, appId: owners.get(d.slot)?.appId ?? null, requests: d.requests, bytesOut: d.bytesOut, status4xx: d.status4xx, status5xx: d.status5xx })), now).catch(() => undefined);
+}
+
+/** Adds this minute's traffic to each slot's UTC day total, so usage outlives the 7 days of per-minute samples. */
+async function addUsageDays(organizationId: string, rows: Array<{ slot: string; appId: string | null; requests: number; bytesOut: number; status4xx: number; status5xx: number }>, now: Date): Promise<void> {
+  const day = new Date(dayStart(now.getTime()));
+  for (const r of rows) {
+    if (!r.requests && !r.bytesOut) continue;
+    await prisma.hostingUsageDay.upsert({
+      where: { organizationId_slot_day: { organizationId, slot: r.slot, day } },
+      create: { organizationId, appId: r.appId, slot: r.slot, day, requests: r.requests, bytesOut: r.bytesOut, status4xx: r.status4xx, status5xx: r.status5xx },
+      update: { appId: r.appId, requests: { increment: r.requests }, bytesOut: { increment: r.bytesOut }, status4xx: { increment: r.status4xx }, status5xx: { increment: r.status5xx } },
+    });
+  }
+  if (now.getUTCHours() === 3 && now.getUTCMinutes() === 0) await prisma.hostingUsageDay.deleteMany({ where: { organizationId, day: { lt: new Date(day.getTime() - USAGE_RETENTION_DAYS * 86_400_000) } } });
 }
 
 const EVENT_SUMMARY: Record<RuntimeEvent["kind"], string> = {
