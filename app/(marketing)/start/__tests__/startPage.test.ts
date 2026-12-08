@@ -22,6 +22,7 @@ describe("/start", () => {
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/auth/signin");
     const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(titles.slice(0, START_JOURNEY.length)).toEqual(START_JOURNEY.map((s) => s.title));
+    expect(screen.getByRole("link", { name: "Run the free check" }).getAttribute("href")).toBe("/check");
     expect(screen.queryByRole("status")).toBeNull();
   });
 
