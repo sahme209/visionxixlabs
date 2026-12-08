@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { desktopClient, type VerifiedDesktopIdentity, type WatchAttention } from "./desktopClient";
 import { readTicketDirectory } from "./ticketDirectoryClient";
 import { needsReview } from "../../../lib/changes/changesShared";
+import { guardSetupGaps, type GuardSetupGap } from "../../../lib/guard/guardStanding";
 
 /** How long a failed run keeps counting as "needs you" in the sidebar. */
 export const FAILED_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -9,7 +10,7 @@ const REFRESH_MS = 60_000;
 
 /** Something that needs this person, with a stable id so alerts fire once per item. */
 export interface NeedsYouItem {
-  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page" | "watch"; title: string;
+  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page" | "watch" | "guard"; title: string;
   /** When it started waiting, and one short line of context, for the Gravity picture on Home. */
   since?: string; detail?: string;
   /** Recorded with it, for its close-up: who asked, when it expires by itself, and a few facts. */
@@ -30,6 +31,8 @@ export interface NeedsYouCounts {
   pages?: number;
   /** V19 Watch services whose live release is failing or degraded. */
   watch?: number;
+  /** Guarded production environments the production guard holds because a Watch service or on-call rotation is missing. Owners and admins only. */
+  guard?: number;
   /** The services behind `watch`, for the Deployments "Needs you" rows and their Roll back button. */
   watchServices?: WatchAttention[];
   /** Every counted item, for alerts. Only items from reads that succeeded. */
@@ -67,7 +70,8 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
   const canRead = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read");
   if (!canRead) return { items };
   const config = desktopClient.config;
-  const [deploy, gateway, runs, tickets, changes, onCall, watch] = await Promise.all([
+  const canFixGuard = identity.role === "owner" || identity.role === "admin";
+  const [deploy, gateway, runs, tickets, changes, onCall, watch, guard] = await Promise.all([
     settle(() => desktopClient.listDeployApprovalsToDecide()),
     settle(() => desktopClient.listGatewayRequestsToDecide()),
     settle(() => desktopClient.listDeploymentExecutions()),
@@ -75,6 +79,7 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     settle(() => desktopClient.getProductionChanges()),
     settle(() => desktopClient.getOnCall()),
     settle(() => desktopClient.getWatchAttention()),
+    canFixGuard ? settle(() => desktopClient.getGuard()) : Promise.resolve(undefined),
   ]);
   const result: NeedsYouCounts = { items };
   if (deploy?.ok) {
@@ -114,6 +119,11 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     result.watchServices = watch.data.services;
     watch.data.services.forEach(service => items.push(watchItem(service)));
   }
+  if (guard?.ok) {
+    const gaps = guardSetupGaps(guard.data.environments);
+    result.guard = gaps.length;
+    gaps.forEach(gap => items.push(guardItem(gap)));
+  }
   return result;
 }
 
@@ -127,9 +137,17 @@ export function watchItem(service: WatchAttention): NeedsYouItem {
   };
 }
 
+/** A guarded environment the production guard holds until something is set up. The id carries what is missing, so it alerts again only when that changes. */
+export function guardItem(gap: GuardSetupGap): NeedsYouItem {
+  return {
+    id: gap.id, kind: "guard", title: `Production guard is holding every deploy to ${gap.environment}`, detail: gap.why,
+    facts: [{ label: "Environment", value: gap.environment }, ...(gap.fix ? [{ label: "To fix", value: gap.fix }] : [])],
+  };
+}
+
 /** True once any list behind the bell was read, so "nothing needs you" is said only when it is known. */
-export function needsYouKnown(counts: Pick<NeedsYouCounts, "approvals" | "failedRuns" | "tickets" | "changes" | "pages" | "watch">) {
-  return counts.approvals !== undefined || counts.failedRuns !== undefined || counts.tickets !== undefined || counts.changes !== undefined || counts.pages !== undefined || counts.watch !== undefined;
+export function needsYouKnown(counts: Pick<NeedsYouCounts, "approvals" | "failedRuns" | "tickets" | "changes" | "pages" | "watch" | "guard">) {
+  return counts.approvals !== undefined || counts.failedRuns !== undefined || counts.tickets !== undefined || counts.changes !== undefined || counts.pages !== undefined || counts.watch !== undefined || counts.guard !== undefined;
 }
 
 /** Live counts: read on mount, every minute, and when the window regains focus. */

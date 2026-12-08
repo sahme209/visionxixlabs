@@ -1154,6 +1154,7 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
 #studio-workspace-content .deploy-slot-line, .deploy-slot-line { margin-bottom: 0; border-left: 2px solid var(--craft-line-strong, rgba(255, 255, 255, 0.18)); padding: 2px 0 2px 10px; font-size: 12px; line-height: 1.55; color: var(--craft-ink, #d4d4d8); }
 .deploy-slot-line[data-tone="running"] { border-left-color: #38bdf8; }
 .deploy-slot-line[data-tone="attention"] { border-left-color: #fcd34d; }
+.deploy-slot-line[data-tone="guarded"] { border-left-color: #4ade80; }
 
 /* Round 99: connection feedback sits on the row that was pressed. */
 .integration-row-note {
