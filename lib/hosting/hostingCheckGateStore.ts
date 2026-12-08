@@ -56,7 +56,7 @@ async function settle(t: Waiting, sha: string, state: string, note: string, now:
   return r.count === 1;
 }
 
-export type GateRun = { targetId: string; outcome: "deploying" | "refused" | "held" | "gave_up" | "waiting" | "moved" | "unreadable" | "stale" };
+export type GateRun = { targetId: string; outcome: "deploying" | "refused" | "held" | "gave_up" | "waiting" | "moved" | "unreadable" | "stale" | "deferred" };
 
 /** Look at one environment's waiting commit and act on what GitHub says now. */
 export async function evaluateWaitingTarget(t: Waiting, now = new Date()): Promise<GateRun> {
@@ -148,9 +148,24 @@ export function checkEventSha(eventKind: string, payload: unknown): string | nul
 }
 
 /** The 5-minute fallback: every waiting commit, oldest first, in case a webhook was missed. */
-export async function sweepWaitingAutoDeploys(now = new Date(), limit = 50): Promise<GateRun[]> {
+export async function sweepWaitingAutoDeploys(now = new Date(), limit = 50, clock: () => number = Date.now): Promise<GateRun[]> {
+  const startedAt = clock();
   const targets = await prisma.hostingTarget.findMany({ where: { autoDeployPendingSha: { not: null } }, select: WAITING_SELECT, orderBy: { autoDeployCheckAt: "asc" }, take: limit });
+  // A few environments at a time (each is its own commit and claim); once the budget is spent the rest are
+  // left for the next run, which starts with them because they were looked at longest ago.
+  const queue = [...targets];
   const out: GateRun[] = [];
-  for (const t of targets) out.push(await evaluateWaitingTarget(t, now).catch(() => ({ targetId: t.id, outcome: "unreadable" as const })));
+  const worker = async () => {
+    for (let t = queue.shift(); t !== undefined; t = queue.shift()) {
+      if (clock() - startedAt > HOSTING_SWEEP_BUDGET_MS) { out.push({ targetId: t.id, outcome: "deferred" }); continue; }
+      out.push(await evaluateWaitingTarget(t, now).catch(() => ({ targetId: t.id, outcome: "unreadable" as const })));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(HOSTING_SWEEP_CONCURRENCY, queue.length) }, worker));
   return out;
 }
+
+/** Environments looked at once by the 5-minute sweep. */
+export const HOSTING_SWEEP_CONCURRENCY = 5;
+/** The sweep stops starting new environments after this, well inside the route's 120 s limit. */
+export const HOSTING_SWEEP_BUDGET_MS = 75_000;
