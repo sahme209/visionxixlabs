@@ -3877,6 +3877,10 @@ model CiJob {
   githubDurationMs Int?
   githubWorkflow   String?
   githubComparedAt DateTime?
+  /// Which attempt this is on the same commit: 1, then +1 each time a person runs the tests again (at most 5).
+  attempt          Int       @default(1)
+  /// Earlier attempts on this commit, oldest first (lib/ci/ciKernel.ts CiAttempt): result, failed step, log end, who asked again.
+  attempts         Json?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 

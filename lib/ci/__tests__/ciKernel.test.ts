@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ciScopeOf, runnerTakes, someRunnerTakes, supersededMainJobs, appendTail, CI_SUPERSEDED_REASON, ciRerunRefusal, ciReasonLabel, ciStatusFor, summarizeRunnerSpeed, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, githubYardstick, validRunnerLimits } from "../ciKernel";
+import { attemptLogTail, attemptRecord, CI_ATTEMPT_LOG_BYTES, failedStepName, flakyVerdict, parseAttempts, ciScopeOf, runnerTakes, someRunnerTakes, supersededMainJobs, appendTail, CI_SUPERSEDED_REASON, ciRerunRefusal, ciReasonLabel, ciStatusFor, summarizeRunnerSpeed, supersededJobs, waitAndRun, waitAndRunLabel, ciTarget, cleanStepReports, formatDuration, parsePipeline, speedComparison, githubYardstick, validRunnerLimits } from "../ciKernel";
 
 const repo = { full_name: "acme/web", name: "web", owner: { login: "acme" }, default_branch: "main" };
 const sha = "a".repeat(40);
@@ -214,5 +214,41 @@ describe("githubYardstick", () => {
     expect(githubYardstick([run("Test", "cancelled", 1.35), run("Desktop", "failure", 40)])).toBeNull();
     expect(githubYardstick([run("Test", "success", 5, "in_progress")])).toBeNull();
     expect(githubYardstick([])).toBeNull();
+  });
+});
+
+describe("attempts on one commit", () => {
+  const failed = { attempt: 1, status: "failed", reason: null, exitCode: 1, durationMs: 10, finishedAt: null, failedStep: "Test", logTail: null, rerunBy: "u1" };
+  it("refuses a rerun once a commit has been tested five times", () => {
+    const pipeline = { steps: [{ name: "Test", run: "npm test" }] };
+    expect(ciRerunRefusal({ status: "failed", reason: null, pipeline, attempt: 4 })).toBeNull();
+    expect(ciRerunRefusal({ status: "failed", reason: null, pipeline, attempt: 5 })).toBe("attempt_limit");
+  });
+  it("names the first step that failed or timed out", () => {
+    expect(failedStepName([{ name: "Install", status: "succeeded" }, { name: "Test", status: "timed_out" }, { name: "Lint", status: "failed" }])).toBe("Test");
+    expect(failedStepName([{ name: "Install", status: "succeeded" }])).toBeNull();
+    expect(failedStepName(null)).toBeNull();
+  });
+  it("keeps only the end of a long log, from a line start", () => {
+    expect(attemptLogTail("short")).toBe("short");
+    expect(attemptLogTail(null)).toBeNull();
+    const long = Array.from({ length: 3000 }, (_, i) => `line ${i}`).join("\n");
+    const tail = attemptLogTail(long)!;
+    expect(new TextEncoder().encode(tail).length).toBeLessThanOrEqual(CI_ATTEMPT_LOG_BYTES);
+    expect(tail.endsWith("line 2999")).toBe(true);
+    expect(tail.startsWith("line ")).toBe(true);
+  });
+  it("records the attempt being replaced and reads stored attempts back safely", () => {
+    const record = attemptRecord({ attempt: 2, status: "timed_out", reason: "runner_stopped_reporting", exitCode: null, durationMs: 9, finishedAt: new Date("2026-12-08T10:00:00Z"), steps: [{ name: "Build", status: "timed_out" }], logTail: "..." }, "u2");
+    expect(record).toEqual({ attempt: 2, status: "timed_out", reason: "runner_stopped_reporting", exitCode: null, durationMs: 9, finishedAt: "2026-12-08T10:00:00.000Z", failedStep: "Build", logTail: "...", rerunBy: "u2" });
+    expect(parseAttempts([record, { attempt: "x" }, null, { attempt: 3, status: "running" }])).toEqual([record]);
+    expect(parseAttempts("nope")).toEqual([]);
+  });
+  it("calls a pass after a failure on the same commit flaky, and nothing else", () => {
+    expect(flakyVerdict({ status: "succeeded", attempt: 2, attempts: [failed] })).toEqual({ label: "Flaky: passed on attempt 2 after attempt 1 failed on the same commit", failedStep: "Test" });
+    expect(flakyVerdict({ status: "succeeded", attempt: 3, attempts: [failed, { ...failed, attempt: 2, failedStep: null }] })?.label).toBe("Flaky: passed on attempt 3 after 2 attempts failed on the same commit");
+    expect(flakyVerdict({ status: "succeeded", attempt: 2, attempts: [{ ...failed, status: "cancelled" }] })).toBeNull();
+    expect(flakyVerdict({ status: "failed", attempt: 2, attempts: [failed] })).toBeNull();
+    expect(flakyVerdict({ status: "succeeded", attempt: 1, attempts: null })).toBeNull();
   });
 });

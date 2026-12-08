@@ -9,7 +9,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import {
   appendTail, CI_CONTEXT, CI_FINAL, CI_LEASE_MS, CI_PIPELINE_PATH, CI_QUEUE_EXPIRY_MS, CI_SUPERSEDED_REASON, ciScopeOf, ciStatusFor, ciTarget, cleanStepReports,
-  ciRerunRefusal, parsePipeline, someRunnerTakes, supersededJobs, supersededMainJobs, type CiJobStatus, type CiRerunRefusal, type CiPipeline, type CiScope, type CiTarget,
+  attemptRecord, CI_MAX_ATTEMPTS, ciRerunRefusal, parseAttempts, parsePipeline, someRunnerTakes, supersededJobs, supersededMainJobs, type CiJobStatus, type CiRerunRefusal, type CiPipeline, type CiScope, type CiTarget,
   githubYardstick,
 } from "./ciKernel";
 
@@ -277,9 +277,14 @@ export async function rerunCiJob(organizationId: string, jobId: string, userId: 
   // Only a server that would take this kind of job counts: a main-only runner never picks up a pull request.
   const runners = await prisma.hostingServer.findMany({ where: { organizationId, status: "active", ciEnabled: true }, select: { ciScope: true }, take: 40 });
   if (!someRunnerTakes(runners.map((runner) => ciScopeOf(runner.ciScope)), job.event === "pull_request" ? "pull_request" : "push")) return { ok: false, error: "no_runner" };
+  // Keep the attempt that is being replaced, so why it failed is still there after the rerun (and a later pass
+  // on the same commit can be called flaky). At most CI_MAX_ATTEMPTS - 1 earlier attempts exist.
+  const attempt = job.attempt ?? 1;
+  const attempts = [...parseAttempts(job.attempts), attemptRecord(job, userId)].slice(-(CI_MAX_ATTEMPTS - 1));
   const reset = await prisma.ciJob.updateMany({
-    where: { id: job.id, status: job.status },
+    where: { id: job.id, status: job.status, attempt },
     data: {
+      attempt: attempt + 1, attempts: attempts as unknown as Prisma.InputJsonValue,
       status: "queued", createdAt: now, serverId: null, claimedAt: null, leaseExpiresAt: null, finishedAt: null, durationMs: null, exitCode: null,
       steps: Prisma.DbNull, logTail: null, reason: null, cancelRequested: false, githubDurationMs: null, githubWorkflow: null, githubComparedAt: null,
     },
@@ -287,7 +292,7 @@ export async function rerunCiJob(organizationId: string, jobId: string, userId: 
   if (reset.count !== 1) return { ok: false, error: "job_not_finished" };
   const posted = await postCiStatus(job, "queued", null, null).catch(() => "not_posted" as const);
   await prisma.ciJob.update({ where: { id: job.id }, data: { statusPosted: posted } }).catch(() => undefined);
-  await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "ci.job_rerun_requested", subjectKind: "ci_job", subjectId: job.id, summary: `Asked V19 Runner to test ${job.owner}/${job.name}@${job.commitSha.slice(0, 12)} again (was ${job.status})`, actorUserId: userId, detailJson: { previousStatus: job.status, previousReason: job.reason } }).catch(() => undefined);
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "ci.job_rerun_requested", subjectKind: "ci_job", subjectId: job.id, summary: `Asked V19 Runner to test ${job.owner}/${job.name}@${job.commitSha.slice(0, 12)} again (was ${job.status}; attempt ${attempt + 1} of ${CI_MAX_ATTEMPTS})`, actorUserId: userId, detailJson: { previousStatus: job.status, previousReason: job.reason, attempt: attempt + 1 } }).catch(() => undefined);
   const { recheckGithubCommit } = await import("@/lib/connectors/github/githubMergeCheckRun");
   await recheckGithubCommit(organizationId, `github:${job.owner}/${job.name}`, job.commitSha).catch(() => undefined);
   return { ok: true };
