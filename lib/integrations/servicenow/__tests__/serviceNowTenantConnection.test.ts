@@ -2,6 +2,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 const vault=vi.hoisted(()=>({decrypt:vi.fn(),encrypt:vi.fn()}));
 vi.mock('@/lib/security/credentialVault',()=>({decryptScopedCredential:vault.decrypt,encryptScopedCredential:vault.encrypt}));
 import {createServiceNowTenantConnectionAdapter} from '../serviceNowTenantConnection';
+vi.mock("@/lib/security/customerKeyServer", async () => { const v = await import("@/lib/security/credentialVault"); return { encryptSecretValue: async (_o: string, p: string, c: string) => v.encryptScopedCredential(p, c), decryptSecretValue: async (_o: string, x: string, c: string) => v.decryptScopedCredential(x, c) }; });
 const now=Date.parse('2030-01-01T00:00:00Z'),actor={organizationId:'org',userId:'admin',canManageConnections:true as const};
 const registration={organizationId:'org',registrationId:'registration',revision:new Date(now-1000).toISOString(),instanceOrigin:'https://tenant.service-now.com',clientId:'1'.repeat(32),clientSecret:'synthetic-client-secret',redirectUri:'https://visionxixlabs.com/api/integrations/servicenow/callback' as const,scope:'axiom.change_management' as const};
 const token={accessToken:'synthetic-access',refreshToken:'synthetic-refresh',expiresAt:now+60000,scopes:['axiom.change_management']};

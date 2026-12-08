@@ -17,7 +17,7 @@ import { BATCH_PROVIDERS } from "@/lib/integrations/batch/batchProviders";
  * every place that reads or writes its credential goes through encryptSecretValue/decryptSecretValue
  * (customerKey.test.ts lists those files); a reader still calling decryptScopedCredential cannot open a v4 value.
  */
-export const CUSTOMER_KEY_CONNECTION_PROVIDERS: readonly TenantCredentialProvider[] = [...SIGNAL_PROVIDERS, ...BATCH_PROVIDERS, "airflow", "forgejo", "linear", "teams", "slack", "jira"];
+export const CUSTOMER_KEY_CONNECTION_PROVIDERS: readonly TenantCredentialProvider[] = [...SIGNAL_PROVIDERS, ...BATCH_PROVIDERS, "airflow", "forgejo", "linear", "teams", "slack", "jira", "servicenow", "outlook"];
 import { decryptScopedCredential, encryptScopedCredential } from "./credentialVault";
 import {
   accountIdOfRole, amzDate, customerKeyPolicies, customerKeySubject, dataKeyId, DATA_KEY_CACHE_MS, decryptWithDataKey,
