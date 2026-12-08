@@ -50,6 +50,71 @@ describe("runDecisionLoop", () => {
     },
   );
 
+  describe("parallel repository reads", () => {
+    const repoTools = ["read_github_file", "list_github_files", "search_github_code", "read_github_checks", "list_environments"];
+    beforeEach(() => mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: repoTools }));
+
+    it("runs a read and its alsoRead reads at the same time in one model step", async () => {
+      const extract = vi.fn()
+        .mockResolvedValueOnce({ action: "call_tool", message: "Read the files", toolName: "read_github_file", args: { path: "a.ts" },
+          alsoRead: [{ toolName: "read_github_file", args: { path: "b.ts" } }, { toolName: "list_github_files", args: { path: "src" } }] })
+        .mockResolvedValueOnce({ action: "respond", message: "Done." });
+      mocks.resolveGovernedAiCall.mockResolvedValue(governed(extract));
+      let running = 0, peak = 0;
+      const executeReadOnlyTool = vi.fn(async (_name: string, args: Record<string, unknown>) => {
+        running++; peak = Math.max(peak, running); await new Promise(resolve => setTimeout(resolve, 5)); running--;
+        return { ok: true as const, result: { read: args.path } };
+      });
+      const activity: unknown[] = [];
+      const result = await runDecisionLoop({
+        organizationId: "o", userId: "actor", correlationId: "parallel", transcript: [], operationMode: "inspect",
+        executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck,
+        streaming: { abortSignal: new AbortController().signal, onActivity: (event: unknown) => activity.push(event) } as never,
+      });
+      expect(result).toMatchObject({ kind: "final", message: "Done." });
+      expect(extract).toHaveBeenCalledTimes(2);
+      expect(executeReadOnlyTool.mock.calls.map(call => call[1])).toEqual([{ path: "a.ts" }, { path: "b.ts" }, { path: "src" }]);
+      expect(peak).toBe(3);
+      const secondPrompt = extract.mock.calls[1][0] as string;
+      expect(secondPrompt).toContain('read_github_file result: {"read":"a.ts"}');
+      expect(secondPrompt).toContain('read_github_file result: {"read":"b.ts"}');
+      expect(secondPrompt).toContain('list_github_files result: {"read":"src"}');
+      expect(activity.filter(event => (event as { state: string }).state === "completed")).toHaveLength(3);
+    });
+
+    it("keeps at most three extra reads and drops ones that are not plain repository reads or not allowed", async () => {
+      mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: ["read_github_file", "list_github_files"] });
+      const extract = vi.fn()
+        .mockResolvedValueOnce({ action: "call_tool", message: "Read", toolName: "read_github_file", args: { path: "0" },
+          alsoRead: [
+            { toolName: "commit_github_file", args: { path: "x" } },
+            { toolName: "search_github_code", args: { query: "not allowed" } },
+            { toolName: "read_github_file", args: { path: "1" } },
+            { toolName: "read_github_file", args: { path: "2" } },
+            { toolName: "list_github_files", args: { path: "3" } },
+            { toolName: "read_github_file", args: { path: "4" } },
+          ] })
+        .mockResolvedValueOnce({ action: "respond", message: "Done." });
+      mocks.resolveGovernedAiCall.mockResolvedValue(governed(extract));
+      const executeReadOnlyTool = vi.fn(noopReadOnly);
+      await runDecisionLoop({ organizationId: "o", userId: "actor", correlationId: "parallel-cap", transcript: [], operationMode: "inspect", executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck });
+      const names = executeReadOnlyTool.mock.calls.map(call => (call as unknown[])[0]);
+      expect(names).not.toContain("commit_github_file");
+      expect(names).not.toContain("search_github_code");
+      expect(executeReadOnlyTool).toHaveBeenCalledTimes(4);
+    });
+
+    it("ignores alsoRead when the main tool is not a repository read", async () => {
+      const extract = vi.fn()
+        .mockResolvedValueOnce({ action: "call_tool", message: "List", toolName: "list_environments", args: {}, alsoRead: [{ toolName: "read_github_file", args: { path: "a" } }] })
+        .mockResolvedValueOnce({ action: "respond", message: "Done." });
+      mocks.resolveGovernedAiCall.mockResolvedValue(governed(extract));
+      const executeReadOnlyTool = vi.fn(noopReadOnly);
+      await runDecisionLoop({ organizationId: "o", userId: "actor", correlationId: "parallel-ignored", transcript: [], operationMode: "inspect", executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck });
+      expect(executeReadOnlyTool.mock.calls).toEqual([["list_environments", {}]]);
+    });
+  });
+
   it("reads an exact workspace environment and its recorded outcomes when policy allows both tools", async () => {
     const tools = ["list_environments", "list_deployment_executions"];
     mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: tools });
