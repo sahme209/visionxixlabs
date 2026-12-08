@@ -40,7 +40,7 @@ export const DATA_PROTECTION_SECTIONS: ReadonlyArray<DataProtectionSection> = [
       {
         id: "data-own-key",
         title: "Use a key in your own AWS account",
-        body: "Owners can encrypt the workspace's V19 Secrets, AI provider keys, the Agent's connector sign-ins and most built-in connections with their own AWS KMS key. V19 keeps only a data key wrapped by that key and reaches it through a role you create, with no AWS access keys stored. Turn the key off and, within minutes, V19 can no longer read those values. Deploy-gate connections (Azure DevOps, GitLab, Harness, Octopus) audit stream tokens (Splunk, Datadog, Elastic), outgoing webhook signing secrets, V19 Hosting alert and log drain destinations and Hosting database passwords move with the key too; only the short-lived callback of a deployment still waiting stays on V19's keys.",
+        body: "Owners can encrypt the workspace's V19 Secrets, AI provider keys, the Agent's connector sign-ins and most built-in connections with their own AWS KMS key. V19 keeps only a data key wrapped by that key and reaches it through a role you create, with no AWS access keys stored. Turn the key off and, within minutes, V19 can no longer read those values. Deploy-gate connections (Azure DevOps, GitLab, Harness, Octopus) audit stream tokens (Splunk, Datadog, Elastic), outgoing webhook signing secrets, V19 Hosting alert and log drain destinations, Hosting database passwords and the signing secrets of incoming PagerDuty and Opsgenie incident webhooks move with the key too; only the short-lived callback of a deployment still waiting stays on V19's keys.",
       },
       {
         id: "data-hashed",
