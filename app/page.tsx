@@ -62,7 +62,7 @@ export default function Home() {
             <div className="mt-10 grid gap-4 md:grid-cols-3">
               {reasons.map((r) => <EvidenceCard key={r.title} icon={<r.icon className="h-5 w-5" />} title={r.title} detail={r.copy} />)}
             </div>
-            <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet.</p>
+            <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/check" className="underline underline-offset-4 hover:text-zinc-200">See it for your own cloud in five minutes</Link>: a free 90-day check that runs in your browser, no account. <Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet.</p>
           </div>
         </section>
 
