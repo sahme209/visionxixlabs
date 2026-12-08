@@ -27,18 +27,22 @@ import {
  */
 
 const PROVIDER = "azure_devops" as const;
-const PROVIDER_LABEL: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab", harness: "Harness", octopus: "Octopus Deploy" };
+const PROVIDER_LABEL: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab", harness: "Harness", octopus: "Octopus Deploy", kubernetes: "Kubernetes" };
 const MAX_ATTEMPTS = 12;
 const LEASE_MS = 2 * 60_000;
 
 type GateRow = NonNullable<Awaited<ReturnType<typeof prisma.externalDeployGate.findFirst>>>;
 
 const vaultContext = (organizationId: string, externalKey: string, provider: string = PROVIDER) => `external-deploy-gate:${organizationId}:${provider}:${externalKey}`;
+export const gateVaultContext = vaultContext;
 import { connectionVaultContext } from "./gateConnectionContext";
+import { kubernetesWorkloadKey, parseKubernetesWaiting } from "./kubernetesGate";
 export { connectionVaultContext };
 
 /** Sends the decision to the provider. "unreadable" when the stored callback or token can't be used. */
 async function sendReport(gate: GateRow, result: GateResult, reason: string, fetchImpl: typeof fetch): Promise<{ error: string | null } | "unreadable"> {
+  // Kubernetes asks V19 from inside the cluster; there is nothing to send, the next question reads the answer.
+  if (gate.provider === "kubernetes") return { error: null };
   let url: string; let init: RequestInit;
   try {
     const plain = decryptScopedCredential(gate.callbackEncrypted, vaultContext(gate.organizationId, gate.externalKey, gate.provider));
@@ -476,6 +480,10 @@ export async function finishExternalRun(provider: string, caller: GatewayCaller,
       if (!p.ok) return { ok: false as const, error: p.error, status: 400 };
       match = { externalKey: octopusExternalKey(connection.baseUrl, p.value) };
     }
+  } else if (provider === "kubernetes") {
+    const p = parseKubernetesWaiting(body);
+    if (!p.ok) return { ok: false as const, error: p.error, status: 400 };
+    match = { externalKey: { startsWith: `${kubernetesWorkloadKey(p.value)}@${p.value.revision}#` } };
   } else {
     return { ok: false as const, error: "unknown_provider", status: 404 };
   }

@@ -112,6 +112,15 @@ Octopus manual intervention that only the V19 service account (connected on Cont
 gateway) can complete. No SDK method is needed. Body fields and setup:
 `docs/product/native-deploy-gating.md`.
 
+## Hold Kubernetes rollouts for a V19 decision: `/api/v1/gates/kubernetes`, `/api/v1/gates/flagger`
+
+A Job inside the cluster (an Argo CD PreSync hook, an Argo Rollouts `job` metric, or any Job) posts
+`{source, cluster, namespace, name, commit?, repository?, revision?, environment?, step?}` with a
+`governance:request` key as a Bearer token and gets `{decision: "waiting" | "approved" | "refused", reason,
+message, retryAfterSeconds}`; it asks again while waiting. Flagger's confirm webhooks call
+`/api/v1/gates/flagger` and get 200 (approved), 423 (waiting) or 403 (refused). Ready-made manifests are in
+`deploy/kubernetes/v19-gate/`; setup and limits: `docs/product/kubernetes-gates.md`. No SDK method is needed.
+
 ## Tell V19 an outside deploy finished: `/api/v1/gates/finished`
 
 Only needed when the gated V19 environment has one deploy at a time on. The pipeline's last step
