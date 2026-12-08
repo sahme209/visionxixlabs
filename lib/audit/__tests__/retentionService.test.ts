@@ -15,8 +15,10 @@ function fakeDb() {
   const st = { events: [] as any[], records: [] as any[], seals: [] as any[], policy: null as any, holds: [] as any[], streams: [] as any[], members: { owner: "owner", admin: "admin", viewer: "read_only" } as Record<string, string> };
   const db: any = {
     st,
-    orgMembership: { findUnique: async ({ where }: any) => (st.members[where.userId_organizationId.userId] ? { role: st.members[where.userId_organizationId.userId], acceptedAt: now } : null) },
-    organization: { findUnique: async () => ({ createdAt: ago(1000) }) },
+    orgMembership: {
+      findUnique: async ({ where }: any) => (st.members[where.userId_organizationId.userId] ? { role: st.members[where.userId_organizationId.userId], acceptedAt: now } : null),
+      findFirst: async () => ({ createdAt: ago(1000) }),
+    },
     auditRetentionPolicy: {
       findUnique: async () => st.policy,
       upsert: async ({ create, update }: any) => { st.policy = st.policy ? { ...st.policy, ...update } : { lastRunPurged: 0, ...create }; return st.policy; },
@@ -138,5 +140,21 @@ describe("hourly removal", () => {
     const view = await svc.view("o");
     expect(view.policy).toMatchObject({ retentionDays: null, pendingRetentionDays: 365 });
     expect(view.next.stoppedBy).toBe("retention_off");
+  });
+});
+
+describe("the panel reads on the real database shape", () => {
+  it("shows retention for a workspace even though there is no Organization model", async () => {
+    const db = fakeDb();
+    expect(db.organization).toBeUndefined();
+    const svc = createAuditRetentionService(db, { signingKey: () => "k".repeat(40), dispatch: async () => {}, audit: async () => {} } as any);
+    const view = await svc.view("o");
+    expect(view.policy).toBeDefined();
+  });
+  it("still shows retention when the membership history can't be read", async () => {
+    const db = fakeDb();
+    db.orgMembership.findFirst = async () => { throw new Error("down"); };
+    const svc = createAuditRetentionService(db, { signingKey: () => "k".repeat(40), dispatch: async () => {}, audit: async () => {} } as any);
+    await expect(svc.view("o")).resolves.toBeDefined();
   });
 });

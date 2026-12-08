@@ -67,6 +67,6 @@ export function renderKeyholders(h: KhH, scene: KhScene, opts: KhRenderOptions =
     h("div", { className: "kh-body" },
       h("svg", { className: "kh-svg", width: size, height: size, viewBox: `0 0 ${size} ${size}`, role: opts.onSelect ? "group" : "img", "aria-label": `${scene.headline}. ${scene.sub}` }, ...svg),
       h("div", { className: "kh-side" }, h("p", { className: "kh-side-title" }, scene.needs.length ? "Needs you" : "All clear"), needs)),
-    opts.onSelect && scene.dots.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a dot to see that person to the second.") : null,
+    opts.onSelect && scene.dots.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a dot to see that person and their last activity, to the second.") : null,
     opts.closeUp ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onSelect?.(null) }) : null);
 }
