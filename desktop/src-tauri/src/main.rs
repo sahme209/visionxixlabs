@@ -85,6 +85,7 @@ fn main() {
             http::desktop_http_stream_ack,
             local_model::local_model_status,
             local_model::local_model_chat,
+            local_model::local_model_install,
             secure::read_secure_value,
             secure::write_secure_value,
             secure::delete_secure_value,

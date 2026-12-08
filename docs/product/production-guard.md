@@ -119,7 +119,70 @@ budgets) runs `syncGuardPages` (`lib/guard/guardPagesServer.ts`, kernel `guardPa
   warning when most went unanswered (at least four, half or more unanswered). Unreadable is said, never "no pages".
 - No migration.
 
+## Round 5: the guard where people deploy
+
+The guard spoke only once someone pressed Check readiness. Now it is said before that (`lib/guard/guardStanding.ts`,
+pure; route `GET /api/desktop/guard` over `guardOverview`, desktop sessions with `pipeline:read`):
+
+- Desktop Deployments → Deploy: each production environment button carries a short tag (Guard on, Guard holding,
+  Fixes only, Guard checking) and the selected environment gets one line (`guardStanding`): every rule holds (and each
+  deploy still needs its commit to have run below production for the soak time), production is unhealthy so only a
+  rollback or a stated fix goes out, the guard holds every deploy and what fixes it, it can't check right now, or it is
+  off. Unreadable means no line; Check readiness still gives the full rules.
+- Needs you (owners and admins): a guarded environment the guard holds because something is missing, no Watch on it
+  or nobody on call (`guardSetupGaps`). A fire is not listed here, it already reaches Needs you through Watch and the
+  On-call pages of round 4; an unreadable fact usually clears in a minute. The item's id names what is missing, so it
+  alerts once and again only when that changes. It counts on the Deployments badge (amber), sits with production
+  problems on Home, alerts from the background, and opens On-call when only a rotation is missing, Deploy otherwise.
+- No migration.
+
+## Round 6: the guard in the release evidence pack
+
+An auditor asking "how do you know production was healthy and the release proven when it went out?" now gets the
+answer inside the signed pack for that commit, not from someone's memory.
+
+- `runGovernedDeploy` records what the guard decided for every deploy it checks: `guard.release_checked` (decision
+  `clear` or `fix_forward`, with the reason) when it lets the deploy through, and its refusals through the existing
+  `release.gate_refused` row, now carrying the same detail. The detail (`guardEvidence`, pure) is the commit, the soak
+  and the four rules as the guard saw them (rule, status, why; no fix text). Rules are empty when V19 couldn't build
+  the report at all.
+- The release evidence pack (`v19.release-evidence/v3`, same format version, as with Reach) gains `productionGuard`:
+  one record per decision for this repository and commit (`packGuardRecord` reads the audit rows and drops anything
+  malformed or for another commit, repository or gate), `summary.guardChecks`, timeline entries `guard.passed`,
+  `guard.fix_forward`, `guard.held` (`guardRecordSummary`), and `guard.csv` in the zip. Deployments carry
+  `rollbackOf` when they were rollbacks.
+- Gap: once the guard decided anything for the commit, a production deployment (not a rollback) the guard never let
+  through is named, "the guard was off there, or it was an emergency bypass". Workspaces that don't use the guard
+  get no new gap. Switching the guard off is already audited and alerted.
+- Honesty: the guard letting a deploy through is not the deploy going out; other gates still apply and the
+  deployments list says what happened. Reading the guard records is not best-effort: if they can't be read the export
+  fails, so the signed pack never wrongly says "no guard check recorded".
+- External deploys (Agent gateway, Azure DevOps, GitLab, Harness, Octopus) are not in the commit's pack: V19 doesn't
+  see their commit.
+- No migration.
+
+
+## Round 7: the guard in the regulator evidence pack
+
+The release pack answers for one commit; a regulator or auditor tests a whole period. The regulator evidence pack
+(DORA, SOX, SOC 2, PCI DSS, ISO 27001, HIPAA, HITRUST, NIST SP 800-53) now carries `productionGuard` beside its
+controls:
+
+- `checks`, `passed`, `fixForward`, `held` and `guardedEnvironments` from the period's `guard.release_checked` and
+  guard `release.gate_refused` audit rows on production environments (`regulatorGuardDecision` reads each row and
+  drops other gates' refusals and malformed details), with every decision listed (`decisions`).
+- `unchecked`: production deployments to an environment the guard was deciding for (from its first decision there
+  in the period) with no passed or fix-forward check for that environment, repository and commit made before the
+  deployment (one minute of slack, since both happen in the same request). Rollbacks (`rollbackOfExecutionId`) and
+  emergency bypasses are never guarded, so they are left out. A guard switched off part-way shows its later deploys
+  here; the sentence says "the guard was off then, or the record is missing" rather than guessing.
+- It informs the controls (proven below production is testing evidence, a stated fix is a documented emergency)
+  without changing their coverage numbers. The pack stays `version: 1`; the guard is part of its digest.
+- The CSV adds two comment lines (counts, and the unchecked deployments or "every ... has a guard check"); the
+  Auditor Room shows a Production guard section when the guard decided anything in the period.
+- Reading the guard rows is not best-effort: an unreadable list fails the pack (503) rather than reporting guarded
+  deployments as unchecked. More than 20,000 guard rows marks the pack truncated.
+
 ## Next rounds
 
-- Guard line in desktop Deployments environment header and Needs you when a guarded environment is on fire.
-- Guard rules in the release evidence pack.
+- Burn pages via On-call alert-noise report across all incident sources.

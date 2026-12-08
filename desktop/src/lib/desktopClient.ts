@@ -53,6 +53,7 @@ import type { WorkflowDispatchInput } from "../../../lib/connectors/github/workf
 import { AGENT_TOOL_ACTIVITY_FEATURE, type AgentToolActivity, type AgentMessageIssue } from "../../../lib/desktop/agentMessageStreamProtocol";
 import type { AgentProfileId } from "../../../lib/axiom/agentRuntime/agentProfiles";
 import type {DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
+import type { SideOffer } from "../../../lib/billing/sideOfferCard";
 import { assertDesktopNotAborted } from "./abortSignal";
 import type { ModelPolicy } from "./aiProviderStatus";
 import { isAwsEnrollmentChallenge, isDesktopAwsAccount, isDesktopAwsInventory, type AwsEnrollmentInput, type AwsEnrollmentChallenge, type DesktopAwsAccount, type DesktopAwsInventory } from "./awsEnrollmentContract";
@@ -1089,6 +1090,11 @@ export class DesktopClient {
 
   usageSummary(): Promise<ApiResult<DesktopUsageSummary>> {
     return this.get("/api/desktop/usage-summary");
+  }
+
+  /** The side menu's one card, most urgent first (lib/billing/sideOffer.ts); the menu shows the first not dismissed. */
+  sideOffers(): Promise<ApiResult<{ offers: SideOffer[] }>> {
+    return this.get("/api/desktop/side-offer");
   }
 
   /** HMAC-verified webhook delivery history for the paired workspace. */
@@ -2360,6 +2366,11 @@ export class DesktopClient {
     return this.get("/api/desktop/watch");
   }
 
+  /** Production environments with their production guard state and environment-wide rules (guard set up in the cockpit). */
+  getGuard(): Promise<ApiResult<{ environments: GuardEnvironmentView[] }>> {
+    return this.get("/api/desktop/guard");
+  }
+
   /** Roll a V19 Watch service back to its previous release now, as you: the governed rollback, once per live release. */
   rollBackWatchService(serviceId: string): Promise<ApiResult<{ outcome: NonNullable<WatchAttention["outcome"]>; detail: string | null; rollbackExecutionId: string | null }>> {
     return this.post("/api/desktop/watch", { action: "roll_back", serviceId });
@@ -3606,3 +3617,5 @@ function repositoryQuery(repository?: string | null, preferred?: string | null):
 export type GuardRuleStatus = "met" | "broken" | "unknown" | "not_applicable";
 /** The production guard report a deploy readiness check returns when the environment has the guard on. */
 export interface GuardReportView { verdict: "clear" | "blocked" | "unknown"; rules: Array<{ rule: string; status: GuardRuleStatus; why: string; fix: string | null }> }
+/** One production environment and its production guard (`on` false: the guard is off there; report null then). */
+export interface GuardEnvironmentView { environmentId: string; name: string; on: boolean; soakMinutes: number; report: GuardReportView | null }

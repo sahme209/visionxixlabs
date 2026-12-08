@@ -1,33 +1,38 @@
 import type { Ref } from "react";
 import "./V19HelperOrb.css";
 
-const TICKS = Array.from({ length: 48 }, (_, index) => {
-  const angle = (index * Math.PI) / 24;
-  const major = index % 6 === 0;
+const TICKS = Array.from({ length: 24 }, (_, index) => {
+  const angle = (index * Math.PI) / 12;
+  const major = index % 3 === 0;
   const inner = major ? 25 : 26.4;
   return { x1: 32 + Math.cos(angle) * inner, y1: 32 + Math.sin(angle) * inner, x2: 32 + Math.cos(angle) * 28.4, y2: 32 + Math.sin(angle) * 28.4, major };
 });
 
 /**
- * The V19 AI launcher: a small instrument in the Agent Core family, not a plain pill. A dark dial with
- * a tick ring, a cool light that sweeps round it and the Agent capsule at the centre whose light breathes.
- * The name slides out beside it on hover or keyboard focus (and once, briefly, when it first appears),
- * so it never sits over the page. It shows that V19 AI is ready; it never reads, sends or decides
- * anything. With reduced motion everything is drawn once and stays still. Shared by desktop and cockpit.
+ * The V19 AI launcher: a small instrument in the Agent Core family, docked in the top bar beside
+ * search, so it never sits over a page's own buttons. A dark dial with a tick ring, a cool light that
+ * sweeps round it and the Agent capsule at the centre whose light breathes, then the name. It only
+ * opens and closes the V19 AI panel; it never reads, sends or decides anything. With reduced motion
+ * everything is drawn once and stays still. Shared by desktop and cockpit.
  * No hooks on purpose: the cockpit imports this file across the desktop package boundary, so it must
  * not depend on which React copy it resolves (React 19 passes `ref` as a plain prop).
  */
 const id = "v19-orb";
+/** The panel the launcher opens; both surfaces give their panel this id. */
+export const V19_HELPER_PANEL_ID = "v19-helper-panel";
 
-export function V19HelperOrb({ name, pageLabel, onOpen, ref }: { name: string; pageLabel: string; onOpen: () => void; ref?: Ref<HTMLButtonElement> }) {
+/** Puts keyboard focus back on the top-bar launcher (after the panel closes). */
+export function focusV19HelperLauncher(): void {
+  if (typeof document !== "undefined") document.querySelector<HTMLButtonElement>("[data-v19-helper-launcher]")?.focus();
+}
+
+export function V19HelperOrb({ name, pageLabel, open, onToggle, ref }: { name: string; pageLabel: string; open: boolean; onToggle: () => void; ref?: Ref<HTMLButtonElement> }) {
     return (
-      <button ref={ref} type="button" className="v19-orb" onClick={onOpen} aria-label={`Ask ${name} about ${pageLabel}`}>
-        <span className="v19-orb-label" aria-hidden="true">
-          <span className="v19-orb-name">Ask {name}</span>
-          <span className="v19-orb-sub"><span className="v19-orb-ready">Ready</span> · {pageLabel}</span>
-        </span>
+      <button ref={ref} type="button" className="v19-orb" data-v19-helper-launcher="" onClick={onToggle}
+        aria-expanded={open} aria-controls={open ? V19_HELPER_PANEL_ID : undefined}
+        aria-label={open ? `Close ${name}` : `Ask ${name} about ${pageLabel}`} title={open ? `Close ${name}` : `Ask ${name} · ready · ${pageLabel}`}>
         <span className="v19-orb-dial" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="56" height="56">
+          <svg viewBox="0 0 64 64" width="26" height="26">
             <defs>
               <radialGradient id={`${id}-disk`} cx="50%" cy="45%" r="60%">
                 <stop offset="0%" stopColor="#15202c" />
@@ -55,6 +60,7 @@ export function V19HelperOrb({ name, pageLabel, onOpen, ref }: { name: string; p
             <rect x="27.5" y="30.4" width="9" height="3.2" rx="1.6" className="v19-orb-light" />
           </svg>
         </span>
+        <span className="v19-orb-name" aria-hidden="true">{name}</span>
       </button>
     );
 }

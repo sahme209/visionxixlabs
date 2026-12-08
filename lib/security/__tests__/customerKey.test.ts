@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => {
   process.env.CREDENTIAL_ENCRYPTION_KEY = "test-only-credential-key-that-is-long-enough-for-aes-gcm";
-  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [] };
+  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [], externalGateConnection: [], auditStream: [] };
   const match = (row: Record<string, any>, where: Record<string, any>) => Object.entries(where).every(([k, v]) => (v && typeof v === "object" && "not" in v ? row[k] !== v.not : v && typeof v === "object" && "in" in v ? v.in.includes(row[k]) : row[k] === v));
   const model = (name: string) => ({
     findUnique: async ({ where }: any) => tables[name].find((r) => match(r, where)) ?? null,
@@ -35,6 +35,9 @@ import { readWorkspaceByokCredentials } from "@/lib/ai/workspaceByok";
 import { openCredential, sealCredential } from "@/lib/integrations/connectorMarketplace/connectorCredentials";
 import { connectorCredentialContext } from "@/lib/integrations/connectorMarketplace/connectorCredentialContext";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
+import { connectionVaultContext } from "@/lib/externalGates/gateConnectionContext";
+import { auditStreamTokenContext, openAuditStreamToken, sealAuditStreamToken } from "@/lib/audit/auditStreamToken";
+import { encryptField, _resetEncryptionKeyCache } from "../fieldEncryption";
 
 const KEY = new Uint8Array(32).fill(7);
 const KEY_ARN = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab";
@@ -246,6 +249,49 @@ describe("customer key server", () => {
     expect(await decryptSecretValue("ws_1", fj.encryptedCredential, fctx, deps)).toContain("code.example.com");
   });
 
+  it("moves deploy-gate connection tokens with the customer key, back on removal, and revokes them if the key is abandoned", async () => {
+    const gctx = connectionVaultContext("ws_1", "gitlab", "https://gitlab.example.com");
+    h.tables.externalGateConnection.push({ id: "g_1", organizationId: "ws_1", provider: "gitlab", baseUrl: "https://gitlab.example.com", revokedAt: null, tokenEncrypted: encryptScopedCredential("glpat-x", gctx) });
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    const [g] = h.tables.externalGateConnection;
+    expect(isCustomerKeyEnvelope(g.tokenEncrypted)).toBe(true);
+    expect(await decryptSecretValue("ws_1", g.tokenEncrypted, gctx, deps)).toBe("glpat-x");
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toMatchObject({ ok: true, lost: 0 });
+    expect(decryptScopedCredential(g.tokenEncrypted, gctx)).toBe("glpat-x");
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toMatchObject({ ok: true, lost: 2 });
+    expect(g.revokedAt).toBeInstanceOf(Date);
+  });
+
+  it("moves audit stream tokens (old field-key ones too) with the customer key, back on removal, and turns streams off if the key is abandoned", async () => {
+    process.env.FIELD_ENCRYPTION_KEY = "test-field-key"; _resetEncryptionKeyCache();
+    const legacy = encryptField("hec-old");
+    expect(legacy.startsWith("enc:v1:")).toBe(true);
+    const sealed = await sealAuditStreamToken("ws_1", "splunk", "hec-new");
+    h.tables.auditStream.push({ id: "as_1", organizationId: "ws_1", name: "legacy", enabled: true, lastError: null, tokenEncrypted: legacy });
+    h.tables.auditStream.push({ id: "as_2", organizationId: "ws_1", name: "splunk", enabled: true, lastError: null, tokenEncrypted: sealed });
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    const [a, b] = h.tables.auditStream;
+    expect(isCustomerKeyEnvelope(a.tokenEncrypted) && isCustomerKeyEnvelope(b.tokenEncrypted)).toBe(true);
+    expect(await decryptSecretValue("ws_1", a.tokenEncrypted, auditStreamTokenContext("ws_1", "legacy"), deps)).toBe("hec-old");
+    expect(await openAuditStreamToken("ws_1", "splunk", b.tokenEncrypted)).toBe("hec-new");
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toMatchObject({ ok: true, lost: 0 });
+    expect(decryptScopedCredential(a.tokenEncrypted, auditStreamTokenContext("ws_1", "legacy"))).toBe("hec-old");
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toMatchObject({ ok: true, lost: 3 });
+    expect(a).toMatchObject({ tokenEncrypted: null, enabled: false });
+    expect(a.lastError).toMatch(/^token_lost/);
+    delete process.env.FIELD_ENCRYPTION_KEY; _resetEncryptionKeyCache();
+  });
+
+  it("a token bound to one stream does not open as another stream's", async () => {
+    const sealed = await sealAuditStreamToken("ws_1", "splunk", "hec");
+    await expect(openAuditStreamToken("ws_1", "datadog", sealed)).rejects.toThrow();
+    await expect(openAuditStreamToken("ws_2", "splunk", sealed)).rejects.toThrow();
+  });
+
   it("without a customer key, V19 Secrets keep using V19's own keys", async () => {
     const v = await encryptSecretValue("ws_1", "plain", ctx, deps);
     expect(isCustomerKeyEnvelope(v)).toBe(false);
@@ -254,7 +300,7 @@ describe("customer key server", () => {
   });
 
   it("every V19 Secrets read and write goes through the customer key helpers", () => {
-    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/desktop/connectedActionsHttp.ts", "lib/integrations/connectedActionConsentRuntime.ts", "app/api/desktop/integrations/teams/validate/route.ts", "app/api/desktop/integrations/linear/validate/route.ts", "app/api/integrations/teams/callback/route.ts", "app/api/integrations/linear/callback/route.ts", "lib/chat/announceApproval.ts", "lib/desktop/slackNotificationsHttp.ts", "lib/desktop/slackChannelsHttp.ts", "app/api/desktop/integrations/slack/validate/route.ts", "app/api/integrations/slack/callback/route.ts", "app/api/integrations/jira/callback/route.ts", "lib/releaseops/readJiraTicketChoices.ts", "lib/releaseops/readJiraCreateMetadata.ts", "lib/integrations/jira/jiraReadActivation.ts", "lib/integrations/jira/jiraSiteSelection.ts", "lib/integrations/jira/jiraRefreshPersistence.ts", "lib/integrations/jira/jiraTicketWriteConnection.ts", "lib/desktop/jiraTicketCredential.ts", "lib/desktop/jiraCreatePreviewHttp.ts", "lib/desktop/serviceNowTicketConnection.ts", "lib/integrations/servicenow/serviceNowRefreshPersistence.ts", "lib/integrations/servicenow/serviceNowTenantConnection.ts", "lib/desktop/outlookActionsHttp.ts", "lib/integrations/outlook/outlookConnectionStore.ts", "lib/releaseops/gitlabPendingRegistration.ts", "lib/releaseops/gitlabReadActivation.ts", "lib/releaseops/gitlabScopedEvidence.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
+    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/desktop/connectedActionsHttp.ts", "lib/integrations/connectedActionConsentRuntime.ts", "app/api/desktop/integrations/teams/validate/route.ts", "app/api/desktop/integrations/linear/validate/route.ts", "app/api/integrations/teams/callback/route.ts", "app/api/integrations/linear/callback/route.ts", "lib/chat/announceApproval.ts", "lib/desktop/slackNotificationsHttp.ts", "lib/desktop/slackChannelsHttp.ts", "app/api/desktop/integrations/slack/validate/route.ts", "app/api/integrations/slack/callback/route.ts", "app/api/integrations/jira/callback/route.ts", "lib/releaseops/readJiraTicketChoices.ts", "lib/releaseops/readJiraCreateMetadata.ts", "lib/integrations/jira/jiraReadActivation.ts", "lib/integrations/jira/jiraSiteSelection.ts", "lib/integrations/jira/jiraRefreshPersistence.ts", "lib/integrations/jira/jiraTicketWriteConnection.ts", "lib/desktop/jiraTicketCredential.ts", "lib/desktop/jiraCreatePreviewHttp.ts", "lib/desktop/serviceNowTicketConnection.ts", "lib/integrations/servicenow/serviceNowRefreshPersistence.ts", "lib/integrations/servicenow/serviceNowTenantConnection.ts", "lib/desktop/outlookActionsHttp.ts", "lib/integrations/outlook/outlookConnectionStore.ts", "lib/externalGates/externalGateService.ts", "lib/audit/auditStreamToken.ts", "lib/releaseops/gitlabPendingRegistration.ts", "lib/releaseops/gitlabReadActivation.ts", "lib/releaseops/gitlabScopedEvidence.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
       const src = readFileSync(f, "utf8");
       expect(src, f).toMatch(/SecretValue\(/);
       expect(src, f).not.toMatch(/(en|de)cryptScopedCredential\([^)]*secret/i);

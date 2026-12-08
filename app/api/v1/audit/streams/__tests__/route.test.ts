@@ -16,7 +16,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/security/authenticateApiKey", () => ({ authenticateApiKey: m.auth }));
 vi.mock("@/lib/security/apiKeyOwner", () => ({ resolveApiKeyOwner: m.owner }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
-vi.mock("@/lib/security/fieldEncryption", () => ({ encryptField: (v: string) => `enc:${v}`, isEncryptionConfigured: () => true }));
+vi.mock("@/lib/audit/auditStreamToken", () => ({ sealAuditStreamToken: async (_o: string, _n: string, v: string) => `enc:${v}` }));
 vi.mock("@/lib/webhooks/selectDeliveriesForEvent", () => ({ checkWebhookDestination: m.dest }));
 vi.mock("@/lib/db", () => ({ prisma: { auditStream: { findUnique: m.existing, create: m.create, update: m.update, count: m.count, delete: m.del, findMany: vi.fn(async () => []) } } }));
 vi.mock("@/lib/audit/auditStreamDeliver", () => ({ sendAuditStreamTest: m.test }));

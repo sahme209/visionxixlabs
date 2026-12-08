@@ -659,3 +659,41 @@ Logs.
   `lib/hosting/hostingReleaseChangesStore.ts` (`releaseChanges`), route
   `GET /api/control/hosting/apps/<app>/release-changes?release=<id>[&against=<id>]`, UI
   `components/cockpit/hosting/ReleaseChanges.tsx`. No migration, no agent update.
+
+## Hosting from the terminal (December 8, upgrade round AA)
+
+- **Like `vercel ls`, `vercel inspect` and `vercel logs`:** the `vxl` command line can now read V19 Hosting with an
+  API key that has the new `hosting:read` scope.
+  - `vxl host apps` lists the workspace's apps with each environment's live release, address and when it went live.
+  - `vxl host ls <app> [--env production] [--limit 20]` lists releases newest first, each with one word for where it
+    stands (live, rolling out, building, failed, replaced, removed), its commit and title, who started it and its
+    health against the release before.
+  - `vxl host inspect <app> <release>` shows one release: address (only while it serves), health, what changed since
+    the release before (commits and files from round Z) and, for a failed release, the same plain-words cause and
+    fix as the cockpit's failure card.
+  - `vxl host logs <app> [--env production|previews] [--requests] [--errors] [--find "words"] [--lines 100] [--follow]`
+    prints runtime lines (or request lines with `--requests`) and keeps printing new ones with `--follow`.
+- **Following never skips a late minute:** the server gives each answer a cursor that is the line's own number, not its
+  time, so lines from a minute that arrives late are still printed once. The first read looks back 24 hours.
+- **Read only, on purpose:** nothing here deploys, promotes or rolls back. Rollbacks stay in the desktop app and the
+  cockpit, where approvals and change tickets apply. Answers never include a variable value, a secret, an email
+  address or a server address beyond the app's own public URL; people appear by name only.
+- API: `GET /api/v1/hosting/apps`, `GET /api/v1/hosting/apps/<app>/releases[?environment=&limit=]`,
+  `GET /api/v1/hosting/apps/<app>/releases/<id>`, `GET /api/v1/hosting/apps/<app>/logs?kind=runtime|requests&environment=&level=&status=&find=&after=&lines=`
+  (`<app>` is the slug or id). SDK methods in TypeScript, Python, Go and Swift (`listHostingApps`,
+  `listHostingReleases`, `getHostingRelease`, `readHostingLogs`).
+- Kernel `lib/hosting/hostingApi.ts`, store `lib/hosting/hostingApiStore.ts`. No migration, no agent update.
+
+## Variables from the terminal (December 8, upgrade round AB)
+
+- **Like `vercel env ls` and `vercel env pull`:** `vxl host env ls <app> [--env]` lists what each environment starts
+  with, variable by variable: the plain value and where it comes from (the environment, the app for all
+  environments, the app for that environment), and "missing here" where another environment has it.
+  `vxl host env pull <app> [--env] [--file .env.local] [--yes]` writes one environment's plain variables to a local
+  .env file (the first environment, development before production, unless named), quoting values that need it.
+- **Secrets never leave V19 this way:** a V19 secret is listed by name with "(secret, not shown)", and `env pull`
+  writes it as a comment (`# KEY=`) to fill in locally. An existing file is never replaced without `--yes`.
+- Same answer as the Environment tab's "What each environment gets" matrix (`variableMatrix`), so the terminal and the
+  cockpit agree. Read-only, API key scope `hosting:read`, `GET /api/v1/hosting/apps/<app>/env`
+  (`hostingEnvVariables` in `lib/hosting/hostingApiStore.ts`). SDK `listHostingEnv` in TypeScript, Python, Go and
+  Swift. Adding or removing variables stays in the cockpit and desktop app for now. No migration, no agent update.

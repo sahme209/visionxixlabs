@@ -32,3 +32,10 @@ it("distinguishes a verified empty audit from a filtered result", () => {
   expect(screen.getByText("No audit records have been written for this organization.")).toBeTruthy();
   expect(screen.queryByText("No matching audit records.")).toBeNull();
 });
+
+it("reads each action as words and keeps the exact code beside it", async () => {
+  const { auditActionLabel } = await import("../AuditEvidencePanel");
+  expect(auditActionLabel("api_key_created")).toBe("API key created");
+  expect(auditActionLabel("guard.switched_on")).toBe("Guard switched on");
+  expect(auditActionLabel("v19_access.webhook_added")).toBe("V19 access webhook added");
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { answerCockpitHelper, helperRateLimited, readHelperBody } from "../helperServer";
+import { answerCockpitHelper, answerDesktopHelper, helperRateLimited, readDesktopHelperBody, readHelperBody } from "../helperServer";
 import { cockpitHelperPage } from "../cockpitHelperPages";
 
 const reply = (content: string) => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
@@ -44,3 +44,30 @@ describe("cockpit V19 AI helper", () => {
     expect(helperRateLimited("u-limit", now + 61_000)).toBe(false);
   });
 });
+
+describe("desktop V19 AI helper before V19 AI is on the device", () => {
+  it("answers from the docs on first open, with no model anywhere and no other AI service", async () => {
+    const none = vi.fn();
+    const out = await answerDesktopHelper({ question: "How do I approve a deployment?", view: "deployment-requests", history: [] }, none as unknown as typeof fetch, {} as unknown as NodeJS.ProcessEnv);
+    expect(none).not.toHaveBeenCalled();
+    expect(out).toMatchObject({ ok: true, source: "docs" });
+  });
+
+  it("uses V19's own server model with desktop pages, and only offers listed desktop pages", async () => {
+    const fetchImpl = vi.fn(async () => reply('{"answer":"Open Deployments.","open":"deployment-requests","agentTask":null}'));
+    const out = await answerDesktopHelper({ question: "Where do I deploy?", view: "agent", history: [] }, fetchImpl as unknown as typeof fetch, { V19_AI_URL: "https://ai.example.test" } as unknown as NodeJS.ProcessEnv);
+    expect(out).toMatchObject({ ok: true, source: "v19_ai", reply: { open: { id: "deployment-requests", label: "Deployments" } } });
+    const prompt = JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body)).messages[0].content as string;
+    expect(prompt).toContain("the V19 desktop app");
+    const bad = vi.fn(async () => reply('{"answer":"Go.","open":"/control/governance","agentTask":null}'));
+    const out2 = await answerDesktopHelper({ question: "Where?", view: "agent", history: [] }, bad as unknown as typeof fetch, { V19_AI_URL: "https://ai.example.test" } as unknown as NodeJS.ProcessEnv);
+    expect(out2.ok && out2.reply.open).toBeFalsy();
+  });
+
+  it("reads only a plain view id from the desktop", () => {
+    expect(readDesktopHelperBody({ question: "x", view: "deployment-requests", onScreen: ["Runs"] })).toMatchObject({ view: "deployment-requests", onScreen: ["Runs"] });
+    expect(readDesktopHelperBody({ question: "x", view: "../admin" })).toBeNull();
+    expect(readDesktopHelperBody({ question: 5, view: "agent" })).toBeNull();
+  });
+});
+

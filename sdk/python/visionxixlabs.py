@@ -651,6 +651,45 @@ class VisionXIXLabs:
             raise ValueError("action must be advance, promote or rollback")
         return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/canary", {"environment": environment, "action": action})
 
+    def list_hosting_apps(self) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps — every hosted app with its environments, their address and the release live
+        in each. Scope: hosting:read."""
+        return self._get("/api/v1/hosting/apps")
+
+    def list_hosting_releases(self, app: str, environment: Optional[str] = None, limit: Optional[int] = None) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/releases — releases newest first with where each stands (live,
+        rolling_out, building, failed, replaced, removed), commit, who started it and health. Scope: hosting:read."""
+        params: Dict[str, Any] = {}
+        if environment:
+            params["environment"] = environment
+        if limit:
+            params["limit"] = int(limit)
+        query = f"?{urlencode(params)}" if params else ""
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases{query}")
+
+    def get_hosting_release(self, app: str, release_id: str) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/releases/{id} — one release: state, address, health next to the release
+        before, what changed since it (from GitHub) and why it failed, if it did. Scope: hosting:read."""
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases/{quote(release_id, safe='')}")
+
+    def read_hosting_logs(self, app: str, kind: str = "runtime", environment: Optional[str] = None, level: Optional[str] = None,
+                          status: Optional[str] = None, find: Optional[str] = None, after: Optional[str] = None, lines: Optional[int] = None) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/logs — runtime output (kind="runtime") or logged requests
+        (kind="requests"), oldest first. Pass the previous answer's "cursor" as `after` to get only newer lines
+        (follow). Scope: hosting:read."""
+        if kind not in ("runtime", "requests"):
+            raise ValueError("kind must be runtime or requests")
+        params: Dict[str, Any] = {"kind": kind}
+        for key, value in (("environment", environment), ("level", level), ("status", status), ("find", find), ("after", after), ("lines", lines)):
+            if value:
+                params[key] = value
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/logs?{urlencode(params)}")
+
+    def list_hosting_env(self, app: str) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/env — what each environment of the app starts with, variable by variable:
+        plain values and where they come from, V19 secrets by name only (value None). Scope: hosting:read."""
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/env")
+
     # ------------------------------- internals
 
     def list_flags(self) -> Dict[str, Any]:

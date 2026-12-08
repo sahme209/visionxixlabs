@@ -11,6 +11,7 @@ vi.mock("@/lib/db", () => ({ prisma: {
   externalDeployGate: { findUnique: m.findUnique, create: m.create, updateMany: m.updateMany, update: m.update },
   externalGateConnection: { findFirst: m.connFindFirst, upsert: m.connUpsert, updateMany: m.connUpdateMany },
 } }));
+vi.mock("@/lib/security/customerKeyServer", async () => { const v = await import("@/lib/security/credentialVault"); return { encryptSecretValue: async (_o: string, p: string, c: string) => v.encryptScopedCredential(p, c), decryptSecretValue: async (_o: string, x: string, c: string) => v.decryptScopedCredential(x, c) }; });
 vi.mock("@/lib/security/credentialVault", () => ({
   encryptScopedCredential: (plain: string, ctx: string) => `enc|${ctx}|${plain}`,
   decryptScopedCredential: (enc: string, ctx: string) => { const [, c, ...rest] = enc.split("|"); if (c !== ctx) throw new Error("context"); return rest.join("|"); },

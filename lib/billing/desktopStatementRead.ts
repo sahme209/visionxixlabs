@@ -38,11 +38,16 @@ export async function readDesktopStatementExtras(organizationId: string, opts: {
   }, now);
 
   const open = isSelfServiceBillingEnabled() && creditCheckoutMode() !== null;
-  const packs = ADD_ON_CATALOG
+  const packs = creditPacksOnSale();
+  return { ai, paidServices, credit: { open, packs }, receipt: await readCardReceipt(organizationId, start) };
+}
+
+/** The credit packs on sale, cheapest first (the same list the cockpit's Add credit tab shows). */
+export function creditPacksOnSale(): { sku: string; priceCents: number; creditCents: number; bonusCents: number }[] {
+  return ADD_ON_CATALOG
     .filter((a) => a.category === "ai_credits" && isOfferedAddOn(a) && !isCommitmentSku(a.sku))
     .sort((a, b) => a.priceCents - b.priceCents)
     .map((a) => ({ sku: a.sku, priceCents: a.priceCents, creditCents: a.deliveredAICreditsCents, bonusCents: a.bonusAICreditsCents ?? 0 }));
-  return { ai, paidServices, credit: { open, packs }, receipt: await readCardReceipt(organizationId, start) };
 }
 
 /** Same purchases and rules as the cockpit page: this month's purchases, and the 12 newest that have their own row there. */

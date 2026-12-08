@@ -92,6 +92,21 @@ export default async function AuditorRoomPage({ params, searchParams }: { params
         </div>
       </section>
 
+      {pack.productionGuard?.checks ? (
+        <section aria-labelledby="room-guard" className="mt-10">
+          <h2 id="room-guard" className="text-base font-medium text-zinc-100">Production guard</h2>
+          <p className="mt-2 max-w-3xl text-sm text-zinc-400">{pack.productionGuard.statement}</p>
+          <p className="mt-3 text-sm text-zinc-300">
+            {pack.productionGuard.checks} decisions on {pack.productionGuard.guardedEnvironments.join(", ")}: {pack.productionGuard.passed} passed, {pack.productionGuard.fixForward} let out as a stated fix, {pack.productionGuard.held} held.
+          </p>
+          <p className="mt-1 text-xs text-zinc-400">
+            {pack.productionGuard.unchecked.length
+              ? `Production deployments with no guard check recorded (the guard was off then, or the record is missing): ${pack.productionGuard.unchecked.slice(0, 12).join(", ")}${pack.productionGuard.unchecked.length > 12 ? ` and ${pack.productionGuard.unchecked.length - 12} more` : ""}.`
+              : "Every production deployment to a guarded environment has a guard check recorded. Rollbacks and emergency bypasses are not guarded."}
+          </p>
+        </section>
+      ) : null}
+
       <section aria-labelledby="room-sample" className="mt-10">
         <h2 id="room-sample" className="text-base font-medium text-zinc-100">Draw a sample</h2>
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">V19 picks the rows at random from the seed you type, so the same size and seed always give the same rows. Keep the seed in your workpapers to re-draw the sample later.</p>

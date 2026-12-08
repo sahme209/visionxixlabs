@@ -25,6 +25,7 @@ export const API_KEY_SCOPE_LABELS = [
   { id: "cert:manage", label: "Add and archive tracked certificates for the expiry gate (owners and admins)" },
   { id: "runbook:request", label: "Ask to run a runbook from an alert or script (a person always approves)" },
   { id: "secrets:read", label: "Let a running deployment read the V19 secrets its variables point at" },
+  { id: "hosting:read", label: "Read V19 Hosting apps, releases and logs (vxl host ls, inspect, logs)" },
   { id: "usage:read", label: "Read AI usage records and monthly totals (FinOps and cost tools)" },
   { id: "flags:read", label: "Evaluate V19 Flags from your app (OpenFeature)" },
   { id: "flags:flip", label: "Request V19 Flags changes and report health signals (every change still passes its gates)" },

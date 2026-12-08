@@ -895,6 +895,47 @@ export class VisionXIXLabs {
     return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/canary`, { environment, action });
   }
 
+  /** GET /api/v1/hosting/apps — every hosted app with its environments, their address and the release live in each. Scope: hosting:read. */
+  listHostingApps(): Promise<{ ok: true; data: { apps: HostingAppSummary[] } }> {
+    return this.get("/api/v1/hosting/apps");
+  }
+
+  /**
+   * GET /api/v1/hosting/apps/{app}/releases — releases newest first: where each stands, its commit and title, who
+   * started it and its health next to the release before. environment is a slug or id; limit 1–50 (20). Scope: hosting:read.
+   */
+  listHostingReleases(app: string, opts: { environment?: string; limit?: number } = {}): Promise<{ ok: true; data: { app: { id: string; name: string; slug: string }; releases: HostingRelease[] } }> {
+    const q = new URLSearchParams();
+    if (opts.environment) q.set("environment", opts.environment);
+    if (opts.limit) q.set("limit", String(opts.limit));
+    const qs = q.toString();
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases${qs ? `?${qs}` : ""}`);
+  }
+
+  /** GET /api/v1/hosting/apps/{app}/releases/{id} — one release: state, address, health, what changed (from GitHub) and why it failed. Scope: hosting:read. */
+  getHostingRelease(app: string, releaseId: string): Promise<{ ok: true; data: { app: { id: string; name: string; slug: string }; release: HostingReleaseDetail } }> {
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases/${encodeURIComponent(releaseId)}`);
+  }
+
+  /**
+   * GET /api/v1/hosting/apps/{app}/logs — runtime output (kind "runtime") or logged requests (kind "requests"), oldest
+   * first. Pass the previous answer's `cursor` as `after` to get only lines stored since (follow). Scope: hosting:read.
+   */
+  readHostingLogs(app: string, opts: { kind?: "runtime" | "requests"; environment?: string; level?: "error" | "warn"; status?: "5xx" | "4xx" | "slow"; find?: string; after?: string; lines?: number } = {}): Promise<{ ok: true; data: HostingLogPage }> {
+    const q = new URLSearchParams({ kind: opts.kind ?? "runtime" });
+    for (const key of ["environment", "level", "status", "find", "after"] as const) { const v = opts[key]; if (v) q.set(key, v); }
+    if (opts.lines) q.set("lines", String(opts.lines));
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/logs?${q}`);
+  }
+
+  /**
+   * GET /api/v1/hosting/apps/{app}/env — what each environment of the app starts with, variable by variable: plain
+   * values and where they come from; V19 secrets by name only (`secret: true`, value null). Scope: hosting:read.
+   */
+  listHostingEnv(app: string): Promise<{ ok: true; data: HostingEnvVariables }> {
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/env`);
+  }
+
   /**
    * GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight.
    * To read flag values in an app, use OpenFeature with V19FlagsProvider (below) or any OFREP provider. Scope: flags:read.
@@ -1005,6 +1046,72 @@ export interface HostingCanaryStatus {
       rolloutId: string; commitSha: string; percent: number; step: number; steps: number[]; stepEndsAt: string | null; checkedAt: string;
       summary: { canary: HostingCanaryVersion; stable: HostingCanaryVersion; minutes: number; servedShare: number | null };
     };
+  }>;
+}
+
+/** listHostingApps: one hosted app with its environments and what is live in each. */
+export interface HostingAppSummary {
+  id: string; slug: string; name: string; repository: string;
+  environments: Array<{ id: string; slug: string; name: string; url: string | null; domains: string[]; live: { releaseId: string; commitSha: string; since: string | null } | null }>;
+}
+
+/** Where a release stands: serving its environment, part-way through a gradual rollout, still being built, or not serving. */
+export type HostingReleaseState = "live" | "rolling_out" | "building" | "failed" | "replaced" | "removed";
+
+/** listHostingReleases: one release. startedBy is a name, never an email address. */
+export interface HostingRelease {
+  id: string;
+  environment: { id: string; slug: string; name: string } | null;
+  state: HostingReleaseState;
+  status: string;
+  commitSha: string;
+  commitTitle: string | null;
+  branch: string | null;
+  startedBy: string | null;
+  rollback: boolean;
+  canaryPercent: number | null;
+  createdAt: string;
+  finishedAt: string | null;
+  reason: string | null;
+  health: { verdict: string; pill: string | null; sentence: string } | null;
+}
+
+/** getHostingRelease: one release in full. changes.verdict "not_known" means GitHub couldn't be asked, never "nothing changed". */
+export interface HostingReleaseDetail extends Omit<HostingRelease, "health"> {
+  url: string | null;
+  health: null | { verdict: string; pill: string | null; sentence: string; errorRate: number | null; previousErrorRate: number | null; serverErrorShare: number | null; previousServerErrorShare: number | null; newIssues: number; previous: { id: string; commitSha: string } | null };
+  changes: null | {
+    verdict: "same" | "forward" | "back" | "diverged" | "first" | "other_repo" | "not_known"; sentence: string;
+    against: { id: string; commitSha: string; createdAt: string } | null;
+    added: Array<{ sha: string; title: string; author: string | null }>; addedCount: number;
+    removed: Array<{ sha: string; title: string; author: string | null }>; removedCount: number;
+    files: { count: number; capped: boolean; additions: number; deletions: number; top: Array<{ name: string; status: string; additions: number; deletions: number }> } | null;
+    compareUrl: string | null;
+  };
+  failure: { title: string; detail: string; evidence: string | null } | null;
+}
+
+/** readHostingLogs: lines oldest first; cursor goes in the next call's `after`; more means there were more than `lines`. */
+export interface HostingLogPage {
+  app: { id: string; name: string; slug: string };
+  kind: "runtime" | "requests";
+  lines: Array<
+    | { id: string; at: string; environment: string; level: "info" | "warn" | "error" | "dropped"; text: string; copy: number }
+    | { id: string; at: string; environment: string; method: string; path: string; status: number; ms: number; bytes: number; kind: string }
+  >;
+  cursor: string | null;
+  more: boolean;
+}
+
+/** listHostingEnv: environments dev first; each variable's value per environment id (null = not set there). */
+export interface HostingEnvVariables {
+  app: { id: string; name: string; slug: string };
+  environments: Array<{ id: string; name: string; slug: string; tier: string }>;
+  variables: Array<{
+    key: string;
+    /** Environment ids that lack it while another environment has it. */
+    missingIn: string[];
+    values: Record<string, { source: "environment" | "app_all" | "app_env" | "secret"; secret: boolean; value: string | null } | null>;
   }>;
 }
 

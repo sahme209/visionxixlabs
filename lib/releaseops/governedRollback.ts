@@ -32,6 +32,7 @@ import { dispatchWorkflow, resolveGitReference } from "@/lib/connectors/github/g
 import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/workflowDispatchOutcome";
 import { AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsImageDeployWorkflowTemplate";
 import { verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { explainWorkflowDispatchFailure } from "@/lib/releaseops/workflowDispatchFit";
 import { pinnedImage } from "@/lib/releaseops/serviceTargets";
 import { findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -271,7 +272,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
     await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
-    return refuse("dispatch_failed", 502, { hint: dispatchResult.error });
+    return refuse("dispatch_failed", 502, { hint: dispatchResult.error, message: explainWorkflowDispatchFailure(dispatchResult.error, imageTarget ? AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME : workflowTarget!.workflowFile) });
   }
 
   let execution = null;

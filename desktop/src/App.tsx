@@ -13,7 +13,8 @@ import { Sidebar } from "./components/Sidebar";
 import { useDesktopUsage } from "./lib/useDesktopUsage";
 import { createReleaseClosureDrafts } from "./lib/releaseClosureDrafts";
 import { TopBar } from "./components/TopBar";
-import { V19Helper } from "./components/V19Helper";
+import { DESKTOP_HELPER_PAGES, V19Helper } from "./components/V19Helper";
+import { helperPageFor } from "../../lib/v19Helper/helperKernel";
 import { WorkspaceViewBoundary } from "./components/WorkspaceViewBoundary";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { setCrashReportView } from "./lib/crashReporter";
@@ -279,6 +280,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   const [welcomeVisible, setWelcomeVisible] = useState(true);
   const [splitWorkspace, setSplitWorkspace] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
+  const [helperOpen, setHelperOpen] = useState(false);
   const [releaseIntakeOpen, setReleaseIntakeOpen] = useState(false);
   const [releaseEntry, setReleaseEntry] = useState<{
     release?: SavedReleaseLink;
@@ -521,6 +523,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
         onOpenSettings={section => { navigate("settings"); setSettingsDestination(section); }} onOpenDocs={() => navigate("docs")} onOpenCommands={() => setCommandsOpen(true)} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView === "deployment-requests" && releaseMode === "changes" ? "tickets" : activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)}
+          helper={settingsOpen ? undefined : { open: helperOpen, pageLabel: helperPageFor(welcomeVisible ? "home" : activeView, DESKTOP_HELPER_PAGES).label, onToggle: () => setHelperOpen(value => !value) }}
           onOpenMenu={() => setMenuOpen(true)} menuOpen={menuOpen} onNavigate={navigate} onOpenWelcome={openWelcome} needsYou={needsYou} onOpenNeedsYou={openNeedsYou} onSignOut={() => void onSignOut()}
           usage={canReadUsage ? desktopUsage : undefined} onOpenUsage={button => {
             if (!desktopUsage.loading && !desktopUsage.usage?.billingSnapshot?.allowance.available) desktopUsage.refresh();
@@ -664,7 +667,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           </div>
         </DesktopDialog>
       ) : <WorkspaceCommands open={commandsOpen} onOpenChange={setCommandsOpen} onNavigate={navigate} needsYou={needsYou} onOpenSettings={section => { navigate("settings"); setSettingsDestination(section); }} onOpenRelease={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? release => selectSavedRelease(release) : undefined} />}
-      {!settingsOpen && <V19Helper currentView={welcomeVisible ? "home" : activeView} onOpenPage={id => { if (id === "home") openWelcome(); else navigate(id as CustomerView); }}
+      {!settingsOpen && <V19Helper open={helperOpen} onClose={() => setHelperOpen(false)} currentView={welcomeVisible ? "home" : activeView} onOpenPage={id => { if (id === "home") openWelcome(); else navigate(id as CustomerView); }}
         onAskAgent={text => offerAgentDraft(text)} onOpenModels={() => { navigate("settings"); setSettingsDestination("models"); }} />}
     </div>
   );

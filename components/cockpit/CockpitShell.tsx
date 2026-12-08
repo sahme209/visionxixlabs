@@ -1,6 +1,9 @@
 "use client";
 
 import { V19Helper } from "./V19Helper";
+import { V19HelperOrb } from "../../desktop/src/components/V19HelperOrb";
+import { HELPER_NAME } from "@/lib/v19Helper/helperKernel";
+import { cockpitHelperPage } from "@/lib/v19Helper/cockpitHelperPages";
 import { installHoverTips } from "@/lib/ui/hoverTips";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -10,6 +13,7 @@ import { signOut } from "next-auth/react";
 import { Bell, ChevronDown, CircleHelp, LogOut, Menu, Search, X } from "lucide-react";
 import { COCKPIT_NAV_GROUPS as groups, COCKPIT_NAV_ITEMS, COCKPIT_TABS, cockpitPathActive } from "./cockpitNavigation";
 import { CockpitCommandMenu } from "./CockpitCommandMenu";
+import { CockpitSideOffer } from "./CockpitSideOffer";
 import { cockpitPageLabel } from "@/lib/cockpit/pageTitle";
 import { useTabIndicator } from "./useTabIndicator";
 import { useLiveReviewQueue } from "./useLiveReviewQueue";
@@ -41,6 +45,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
   const pathname = usePathname() ?? "";
   const [commandRequest, setCommandRequest] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [helperOpen, setHelperOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
   const tabRow = useRef<HTMLElement>(null);
@@ -122,6 +127,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={openCommands} aria-keyshortcuts="Meta+K Control+K" aria-label="Search and commands" className="flex h-8 items-center gap-2 rounded-md border border-white/10 px-2 text-left text-xs text-zinc-300 hover:bg-white/5 md:w-[260px] md:px-3"><Search aria-hidden size={14} /><span className="hidden md:inline">Search and commands</span><kbd aria-hidden="true" className="ml-auto hidden rounded-sm border border-white/15 px-1.5 py-0.5 text-[12px] text-zinc-400 md:inline">⌘K</kbd></button>
+          <V19HelperOrb name={HELPER_NAME} pageLabel={cockpitHelperPage(pathname).label} open={helperOpen} onToggle={() => setHelperOpen(value => !value)} />
           {reviewKnown && <details ref={reviewMenu.ref} onKeyDown={reviewMenu.onKeyDown} className="relative">
             <summary aria-label={reviewLabel} title={reviewLabel} className={iconButton}>
               <Bell aria-hidden size={15} />
@@ -166,10 +172,11 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
         <nav aria-label="V19 cockpit" className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
           {groups.map(group => <div key={group.label}><p className="mb-2 px-3 text-[11px] font-medium uppercase tracking-[0.12em] text-zinc-400">{group.label}</p>{group.items.map(({href,label,icon:Icon}) => <Link key={href} href={href} onClick={() => setMenuOpen(false)} aria-current={active(href) ? "page" : undefined} className={`flex min-h-[34px] items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-[13px] transition ${active(href) ? "bg-white/8 text-white" : "text-zinc-400 hover:bg-white/4 hover:text-zinc-100"}`}><Icon aria-hidden size={15} strokeWidth={1.6} />{label}</Link>)}</div>)}
         </nav>
+        <CockpitSideOffer open={menuOpen} onNavigate={() => setMenuOpen(false)} />
       </div>
     </div>
     <main id="cockpit-content" className="cockpit-content w-full min-w-0 px-4 py-4 sm:px-8 [&_h1]:text-lg [&_h1]:font-medium [&_h1]:tracking-[-0.035em] [&_h1]:leading-tight [&_h2]:tracking-tight"><div key={pathname} className="cockpit-page-in">{children}</div></main>
     <CockpitCommandMenu onSignOut={endSession} openRequest={commandRequest} review={review} />
-    <V19Helper />
+    <V19Helper open={helperOpen} onClose={() => setHelperOpen(false)} />
   </div>;
 }

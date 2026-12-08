@@ -607,6 +607,41 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/hosting/apps/\(app)/canary", body: ["environment": environment, "action": action])
     }
 
+    /// GET /api/v1/hosting/apps — every hosted app with its environments, their address and the release live in each. Scope: `hosting:read`.
+    public func listHostingApps() async throws -> HostingAppsResponse {
+        try await get("/api/v1/hosting/apps")
+    }
+
+    /// GET /api/v1/hosting/apps/{app}/releases — releases newest first: state (live, rolling_out, building, failed, replaced, removed), commit, who started it and health. Scope: `hosting:read`.
+    public func listHostingReleases(app: String, environment: String? = nil, limit: Int? = nil) async throws -> HostingReleasesResponse {
+        var query: [String: String] = [:]
+        if let environment { query["environment"] = environment }
+        if let limit { query["limit"] = String(limit) }
+        return try await get("/api/v1/hosting/apps/\(app)/releases", query: query)
+    }
+
+    /// GET /api/v1/hosting/apps/{app}/releases/{id} — one release: state, address, health, what changed (from GitHub) and why it failed. Scope: `hosting:read`.
+    public func getHostingRelease(app: String, releaseId: String) async throws -> HostingReleaseDetailResponse {
+        try await get("/api/v1/hosting/apps/\(app)/releases/\(releaseId)")
+    }
+
+    /// GET /api/v1/hosting/apps/{app}/logs — runtime output (kind "runtime") or logged requests (kind "requests"), oldest first. Pass the previous page's `cursor` as `after` to follow new lines. Scope: `hosting:read`.
+    public func readHostingLogs(app: String, kind: String = "runtime", environment: String? = nil, level: String? = nil, status: String? = nil, find: String? = nil, after: String? = nil, lines: Int? = nil) async throws -> HostingLogsResponse {
+        var query: [String: String] = ["kind": kind]
+        if let environment { query["environment"] = environment }
+        if let level { query["level"] = level }
+        if let status { query["status"] = status }
+        if let find { query["find"] = find }
+        if let after { query["after"] = after }
+        if let lines { query["lines"] = String(lines) }
+        return try await get("/api/v1/hosting/apps/\(app)/logs", query: query)
+    }
+
+    /// GET /api/v1/hosting/apps/{app}/env — what each environment of the app starts with: plain values and where they come from; V19 secrets by name only (`secret` true, `value` nil). Scope: `hosting:read`.
+    public func listHostingEnv(app: String) async throws -> HostingEnvResponse {
+        try await get("/api/v1/hosting/apps/\(app)/env")
+    }
+
     /// GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight. To read flag values in an app, use the OpenFeature OFREP provider. Scope: `flags:read`.
     public func listFlags() async throws -> V19FlagsResponse {
         try await get("/api/v1/flags")
@@ -1114,6 +1149,92 @@ public struct HostingCanaryActionResponse: Decodable {
     public struct Result: Decodable { public let rolloutId: String; public let state: String; public let percent: Int }
     public let ok: Bool
     public let data: Result
+}
+
+public struct HostingAppsResponse: Decodable {
+    public struct Live: Decodable { public let releaseId: String; public let commitSha: String; public let since: String? }
+    public struct Environment: Decodable { public let id: String; public let slug: String; public let name: String; public let url: String?; public let domains: [String]; public let live: Live? }
+    public struct App: Decodable { public let id: String; public let slug: String; public let name: String; public let repository: String; public let environments: [Environment] }
+    public struct Payload: Decodable { public let apps: [App] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+/// One release. `state` is live, rolling_out, building, failed, replaced or removed; `startedBy` is a name, never an email address.
+public struct HostingRelease: Decodable {
+    public struct Named: Decodable { public let id: String; public let slug: String; public let name: String }
+    public struct Health: Decodable { public let verdict: String; public let pill: String?; public let sentence: String }
+    public let id: String
+    public let environment: Named?
+    public let state: String
+    public let status: String
+    public let commitSha: String
+    public let commitTitle: String?
+    public let branch: String?
+    public let startedBy: String?
+    public let rollback: Bool
+    public let canaryPercent: Int?
+    public let createdAt: String
+    public let finishedAt: String?
+    public let reason: String?
+    public let health: Health?
+}
+
+public struct HostingReleasesResponse: Decodable {
+    public struct Payload: Decodable { public let releases: [HostingRelease] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+/// One release in full. `changes.verdict` "not_known" means GitHub couldn't be asked, never that nothing changed.
+public struct HostingReleaseDetailResponse: Decodable {
+    public struct Commit: Decodable { public let sha: String; public let title: String; public let author: String? }
+    public struct Changes: Decodable { public let verdict: String; public let sentence: String; public let added: [Commit]; public let addedCount: Int; public let removed: [Commit]; public let removedCount: Int; public let compareUrl: String? }
+    public struct Failure: Decodable { public let title: String; public let detail: String; public let evidence: String? }
+    public struct Release: Decodable {
+        public let id: String
+        public let environment: HostingRelease.Named?
+        public let state: String
+        public let commitSha: String
+        public let commitTitle: String?
+        public let startedBy: String?
+        public let createdAt: String
+        public let url: String?
+        public let health: HostingRelease.Health?
+        public let changes: Changes?
+        public let failure: Failure?
+    }
+    public struct Payload: Decodable { public let release: Release }
+    public let ok: Bool
+    public let data: Payload
+}
+
+/// Log lines oldest first: runtime lines carry level/text, request lines method/path/status/ms. Pass `cursor` as the next call's `after`.
+public struct HostingLogsResponse: Decodable {
+    public struct Line: Decodable {
+        public let id: String
+        public let at: String
+        public let environment: String
+        public let level: String?
+        public let text: String?
+        public let method: String?
+        public let path: String?
+        public let status: Int?
+        public let ms: Int?
+    }
+    public struct Payload: Decodable { public let kind: String; public let lines: [Line]; public let cursor: String?; public let more: Bool }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingEnvResponse: Decodable {
+    public struct Cell: Decodable { public let source: String; public let secret: Bool; public let value: String? }
+    public struct Environment: Decodable { public let id: String; public let name: String; public let slug: String; public let tier: String }
+    public struct Variable: Decodable { public let key: String; public let missingIn: [String]; public let values: [String: Cell?] }
+    public struct App: Decodable { public let id: String; public let name: String; public let slug: String }
+    public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let variables: [Variable] }
+    public let ok: Bool
+    public let data: Payload
 }
 
 public struct DeploymentStatusResponse: Decodable {

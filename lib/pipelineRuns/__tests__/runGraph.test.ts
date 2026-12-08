@@ -161,6 +161,21 @@ describe("finished runs and shared names", () => {
   });
 });
 
+describe("cancelled runs", () => {
+  it("never shows a job as Queued under a run that was cancelled (desktop round, Dec 8)", () => {
+    const wf = "jobs:\n  build:\n    name: Build\n    runs-on: x\n  deploy:\n    name: Deploy\n    runs-on: x\n";
+    const g = buildRunGraph({ repository: "o/r", run: { ...RUN, status: "completed", conclusion: "cancelled" }, jobs: [job(1, "Build", "completed", "cancelled", 0, 1), job(2, "Deploy", "queued", null)], workflowYaml: wf, pendingDeployments: [], gatewayRequests: [], artifacts: null, now: new Date(t(30)) });
+    expect(g.nodes.find((n) => n.id === "deploy")!.status).toBe("cancelled");
+    expect(g.nodes.find((n) => n.id === "deploy")!.jobs[0].status).toBe("cancelled");
+    expect(g.run.status).toBe("cancelled");
+  });
+  it("leaves queued jobs alone while the run is still going", () => {
+    const wf = "jobs:\n  deploy:\n    name: Deploy\n    runs-on: x\n";
+    const g = buildRunGraph({ repository: "o/r", run: { ...RUN, status: "in_progress", conclusion: null }, jobs: [job(2, "Deploy", "queued", null)], workflowYaml: wf, pendingDeployments: [], gatewayRequests: [], artifacts: null, now: new Date(t(30)) });
+    expect(g.nodes.find((n) => n.id === "deploy")!.status).toBe("queued");
+  });
+});
+
 describe("status helpers", () => {
   it("maps provider states without guessing success", () => {
     expect(jobStatus("completed", "timed_out")).toBe("failed");

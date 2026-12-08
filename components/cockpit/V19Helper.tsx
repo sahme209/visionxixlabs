@@ -1,11 +1,12 @@
 "use client";
 /**
- * V19 AI on every cockpit page: launcher at the bottom right and a side panel.
+ * V19 AI on every cockpit page: launcher in the top bar (CockpitShell) and a side panel docked beside the page.
  * Answers come from V19's own model on V19's server, or from the docs when that model isn't reachable
  * (the panel says which). $0 per question. It opens pages and drafts requests for the Agent in the
  * desktop app; it never approves, deploys or changes anything. Route: /api/control/v19-helper.
  */
-import { V19HelperOrb } from "../../desktop/src/components/V19HelperOrb";
+import { V19_HELPER_PANEL_ID, focusV19HelperLauncher } from "../../desktop/src/components/V19HelperOrb";
+import { dockV19HelperPanel, undockV19HelperPanel } from "../../desktop/src/components/v19HelperDock";
 import { AgentFigure } from "../../desktop/src/components/AgentFigure";
 import "../../desktop/src/components/V19Helper.css";
 import Link from "next/link";
@@ -18,22 +19,25 @@ import { cockpitHelperPage } from "@/lib/v19Helper/cockpitHelperPages";
 type Answer = { reply: HelperReply; source: "v19_ai" | "docs"; sources?: { title: string; href: string }[] };
 type Entry = { role: "you"; text: string } | ({ role: "helper" } & Answer);
 
-export function V19Helper() {
+export function V19Helper({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname() ?? "/control";
   const router = useRouter();
   const page = cockpitHelperPage(pathname);
-  const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<number | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const launcher = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => { if (open) input.current?.focus(); }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    dockV19HelperPanel(".cockpit-topbar");
+    input.current?.focus();
+    return () => undockV19HelperPanel();
+  }, [open]);
 
-  function close() { setOpen(false); launcher.current?.focus(); }
+  function close() { onClose(); focusV19HelperLauncher(); }
 
   async function ask(asked?: string) {
     const question = (asked ?? draft).trim();
@@ -61,8 +65,7 @@ export function V19Helper() {
   }
 
   return <>
-    {!open && <V19HelperOrb ref={launcher} name={HELPER_NAME} pageLabel={page.label} onOpen={() => setOpen(true)} />}
-    {open && <aside className="v19-helper-panel" aria-label={`${HELPER_NAME} assistant`} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
+    {open && <aside id={V19_HELPER_PANEL_ID} className="v19-helper-panel" aria-label={`${HELPER_NAME} assistant`} onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <header className="v19-helper-head">
         <AgentFigure state={busy ? "thinking" : "idle"} size={32} />
         <div className="min-w-0 flex-1">

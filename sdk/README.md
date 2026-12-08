@@ -946,6 +946,56 @@ vxl host canary rollback --app web --env production     # all traffic back to th
 SDKs: `getHostingCanary(app)` / `actOnHostingCanary(app, environment, action)` (TypeScript, Swift),
 `get_hosting_canary` / `act_on_hosting_canary` (Python), `GetHostingCanary` / `ActOnHostingCanary` (Go).
 
+## V19 Hosting from the terminal: apps, releases and logs
+
+Read-only, with a key that has the `hosting:read` scope. Rollbacks stay in the desktop app and cockpit, where
+approvals and change tickets apply. Nothing here returns a variable value, a secret or an email address.
+
+```bash
+vxl host apps                                   # every app: environments, address, what is live and since when
+vxl host ls web --env production                # releases newest first: state, commit, who, health ("2 new errors")
+vxl host inspect web <release id>               # one release: address, health, what changed (GitHub), why it failed
+vxl host logs web --env production --follow     # what the app prints, new lines as they arrive (Ctrl+C stops)
+vxl host logs web --requests --errors           # only requests answered 5xx
+```
+
+| Method / path | Query | Response |
+|---|---|---|
+| `GET /api/v1/hosting/apps` | — | `{ ok, data: { apps: [{ id, slug, name, repository, environments: [{ id, slug, name, url, domains, live: null \| { releaseId, commitSha, since } }] }] } }` |
+| `GET /api/v1/hosting/apps/{app}/releases` | `environment` (slug or id), `limit` 1–50 (20) | `{ ok, data: { app, releases: [{ id, environment, state, status, commitSha, commitTitle, branch, startedBy, rollback, canaryPercent, createdAt, finishedAt, reason, health }] } }` |
+| `GET /api/v1/hosting/apps/{app}/releases/{id}` | — | `{ ok, data: { app, release: { …, url, health, changes: { verdict, sentence, added, removed, files, compareUrl }, failure: { title, detail, evidence } } } }` |
+| `GET /api/v1/hosting/apps/{app}/logs` | `kind` runtime \| requests, `environment` (or `previews`), `level` error \| warn, `status` 5xx \| 4xx \| slow, `find`, `lines` 1–200 (100), `after` | `{ ok, data: { app, kind, lines: [...], cursor, more } }` |
+
+`state` is `live`, `rolling_out`, `building`, `failed`, `replaced` or `removed`. Logs come oldest first; pass the
+answer's `cursor` as `after` to get only the lines V19 stored since. That follows the line's own number, not its
+time, so a minute that reaches V19 late still shows. Without `after` you get the newest lines of the last 24 hours
+(lines are kept 3 days). `changes.verdict` `not_known` means GitHub couldn't be asked, never "nothing changed".
+Errors: `404 app_not_found`, `404 environment_not_found`, `404 release_not_found`, `400 invalid_kind`, `400 invalid_after`.
+
+SDKs: `listHostingApps()` / `listHostingReleases(app, { environment, limit })` / `getHostingRelease(app, id)` /
+`readHostingLogs(app, { kind, environment, level, status, find, after, lines })` (TypeScript; Swift takes the same as
+named arguments), `list_hosting_apps` / `list_hosting_releases` / `get_hosting_release` / `read_hosting_logs`
+(Python), `ListHostingApps` / `ListHostingReleases` / `GetHostingRelease` / `ReadHostingLogs` (Go).
+
+### Variables from the terminal: `vxl host env`
+
+```bash
+vxl host env ls web                         # every environment's variables: value and where it comes from
+vxl host env ls web --env production        # one environment; gaps say "missing here"
+vxl host env pull web                       # .env.local from the first environment (development before production)
+vxl host env pull web --env staging --yes   # replace an existing file; --file - prints instead
+```
+
+| Method / path | Response |
+|---|---|
+| `GET /api/v1/hosting/apps/{app}/env` | `{ ok, data: { app, environments: [{ id, name, slug, tier }], variables: [{ key, missingIn, values: { <environmentId>: null \| { source, secret, value } } }] } }` |
+
+`source` is `environment`, `app_all` (the app, all environments), `app_env` (the app, that environment) or `secret`.
+A V19 secret comes back with `secret: true` and `value: null`: its value never leaves V19 this way, and `env pull`
+writes it as a comment (`# KEY=`) for you to fill in locally. Scope `hosting:read`; read-only.
+
+SDKs: `listHostingEnv(app)` (TypeScript, Swift), `list_hosting_env` (Python), `ListHostingEnv` (Go).
+
 ## Webhook signature verification
 
 When you register a webhook endpoint, the platform returns a `secret`

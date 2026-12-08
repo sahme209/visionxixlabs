@@ -604,10 +604,15 @@ export function buildRunGraph(input: BuildRunGraphInput): RunGraph {
   const { bySpec, unmatched } = assignJobs(input.jobs, effectiveSpecs);
   const columns = columnsFor(effectiveSpecs);
 
+  // A finished run has nothing left queued or running: GitHub can leave jobs that never started as
+  // "queued" in a cancelled run, which showed "Queued" under a cancelled pipeline.
+  const settledRun = input.run.status === "completed";
+  const settle = (status: RunNodeStatus): RunNodeStatus => settledRun && (status === "queued" || status === "pending" || status === "waiting" || status === "running")
+    ? (input.run.conclusion === "cancelled" ? "cancelled" : "skipped") : status;
   const toRunJob = (job: ProviderJob): RunJob => {
     const created = ms(job.created_at);
     const started = ms(job.started_at);
-    const status = jobStatus(job.status, job.conclusion);
+    const status = settle(jobStatus(job.status, job.conclusion));
     const queueEnd = started ?? (status === "queued" ? now : null);
     return {
       id: job.id,

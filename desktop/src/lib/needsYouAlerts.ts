@@ -15,27 +15,37 @@ export function writeNeedsYouAlertsEnabled(enabled: boolean) {
   try { localStorage.setItem(NEEDS_YOU_ALERTS_KEY, enabled ? "1" : "0"); } catch { /* per-device convenience only */ }
 }
 
+/** Where a production guard gap opens: On-call when only a rotation is missing, otherwise Deploy, where the guard line says what holds it. */
+export function guardIntent(id: string): NavigationIntent {
+  const rules = id.split(":").pop() ?? "";
+  return rules === "someone_on_call" ? { view: "tickets", filter: "on_call" } : { view: "deployment-requests", filter: "deploy" };
+}
+
 export function alertIntent(item: NeedsYouItem): NavigationIntent {
   if (item.kind === "failed_run") return { view: "deployment-requests", filter: "failed_runs" };
   if (item.kind === "ticket") return { view: "tickets", filter: "assigned_to_me" };
   if (item.kind === "change") return { view: "changes", filter: "review" };
   if (item.kind === "page") return { view: "tickets", filter: "on_call" };
   if (item.kind === "watch") return { view: "deployment-requests", filter: "runs" };
+  if (item.kind === "guard") return guardIntent(item.id);
   return { view: "deployment-requests", filter: "approvals_waiting" };
 }
 
-/** Banner text for new items: on-call pages, unhealthy live releases, approvals, failed deploys and unexplained production changes. Tickets stay in the tab count. */
+/** Banner text for new items: on-call pages, unhealthy live releases, production guard gaps, approvals, failed deploys and unexplained production changes. Tickets stay in the tab count. */
 export function alertsFor(items: readonly NeedsYouItem[]): Array<{ title: string; body: string; intent: NavigationIntent; urgent?: boolean }> {
   const approvals = items.filter(item => item.kind === "approval");
   const failed = items.filter(item => item.kind === "failed_run");
   const changes = items.filter(item => item.kind === "change");
   const pages = items.filter(item => item.kind === "page");
   const watch = items.filter(item => item.kind === "watch");
+  const guard = items.filter(item => item.kind === "guard");
   const alerts: Array<{ title: string; body: string; intent: NavigationIntent; urgent?: boolean }> = [];
   if (pages.length) alerts.push({ title: pages.length === 1 ? "You're being paged" : `You're being paged for ${pages.length} incidents`,
     body: pages.length === 1 ? `${pages[0].title}${pages[0].detail ? ` · ${pages[0].detail}` : ""}` : pages.slice(0, 2).map(item => item.title).join(" · ") + (pages.length > 2 ? " · …" : ""), intent: alertIntent(pages[0]), urgent: true });
   if (watch.length) alerts.push({ title: watch.length === 1 ? "A live release looks unhealthy" : `${watch.length} live releases look unhealthy`,
     body: watch.length === 1 ? `${watch[0].title}${watch[0].detail ? ` · ${watch[0].detail}` : ""}` : watch.slice(0, 2).map(item => item.title).join(" · ") + (watch.length > 2 ? " · …" : ""), intent: alertIntent(watch[0]), urgent: true });
+  if (guard.length) alerts.push({ title: guard.length === 1 ? "Production guard is holding deploys" : `Production guard is holding deploys to ${guard.length} environments`,
+    body: guard.length === 1 ? `${guard[0].title}${guard[0].detail ? ` · ${guard[0].detail}` : ""}` : guard.slice(0, 2).map(item => item.title).join(" · ") + (guard.length > 2 ? " · …" : ""), intent: alertIntent(guard[0]) });
   if (approvals.length) alerts.push({ title: approvals.length === 1 ? "Approval waiting on you" : `${approvals.length} approvals waiting on you`,
     body: approvals.length === 1 ? approvals[0].title : approvals.slice(0, 2).map(item => item.title).join(" · ") + (approvals.length > 2 ? " · …" : ""), intent: alertIntent(approvals[0]) });
   if (failed.length) alerts.push({ title: failed.length === 1 ? "Deploy failed" : `${failed.length} deploys failed`,
