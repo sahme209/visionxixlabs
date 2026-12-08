@@ -1,7 +1,8 @@
 # V19 AI helper on every screen — December 8, 2026
 
-A small launcher, "Ask V19 AI" with the Agent capsule, sits at the bottom right of every desktop screen
-(except the Settings window) and every cockpit page. It opens a side panel that knows which page you are on.
+A small launcher, the V19 AI dial with the Agent capsule, sits in the top bar of every desktop screen (except the
+Settings window) and every cockpit page, beside search. It opens a side panel that knows which page you are on and is
+docked beside the page, so it never covers the page's own buttons.
 
 ## Which model, and what it costs
 
@@ -9,7 +10,8 @@ It runs on V19's own model (`v19-ai`, the fine-tuned Qwen3.5 4B published as `vi
 It never calls a paid third-party AI service.
 
 - **Desktop:** the local `v19-ai` slot through Ollama on 127.0.0.1 (`local_model_chat`). $0, nothing leaves the
-  device. If Ollama or the model is missing the panel says so and "Set up V19 AI" opens Settings → Models.
+  device. Until that is set up, the same questions go to `POST /api/desktop/v19-helper` (desktop session, the cockpit's
+  $0 server path: V19's own model on V19's server, else the docs), so the helper answers on first open.
 - **Cockpit:** `POST /api/control/v19-helper` asks V19's own model on V19's server (`V19_AI_URL`, else
   `V19_SUPPORT_AI_URL`, OpenAI-compatible). If neither is set or the model doesn't answer, the answer comes from the
   public docs knowledge base (no model at all) and is labelled "From the docs". Any signed-in workspace member,
@@ -64,3 +66,25 @@ No migration.
 - The component uses no React hooks, because the cockpit imports it across the desktop package boundary.
   Test: `lib/desktop/__tests__/v19HelperOrb.test.ts`.
 
+## Round 6 (December 8, 2026): never in the way, useful on first open
+
+Found in real use on a Mac: the floating launcher at the bottom right covered Merge and other buttons, and on a new
+install the helper only asked for an Ollama setup.
+
+- **Placement.** The launcher (`V19HelperOrb`) is now a compact control in the top bar, beside search: a 26px dial
+  and the name "V19 AI" (dial only on narrow windows). Desktop `TopBar` and cockpit `CockpitShell` place it; App and
+  CockpitShell hold the open state. It never floats over a page. It is a toggle (`aria-expanded`, `aria-controls`).
+- **Docked panel.** While the panel is open it starts just under the top bar and, on windows 960px and wider, the
+  page steps aside by the panel's width (`v19HelperDock.ts` sets `data-v19-helper-open` and `--v19-helper-top`;
+  CSS in `V19Helper.css`). Narrow windows keep the overlay. Escape or × closes it and focus returns to the launcher.
+- **Works out of the box.** On the desktop, without V19 AI on the device the helper answers through
+  `POST /api/desktop/v19-helper` (`answerDesktopHelper` in `lib/v19Helper/helperServer.ts`, desktop session with
+  `release_gate:read`, 20 questions a minute, same `$0` rule: V19's own server model or the docs, labelled "From the
+  docs"). Desktop page ids are shared in `lib/v19Helper/desktopHelperPages.ts`; only those pages can be offered.
+- **One-click setup.** When Ollama runs but the model is missing, "Download V19 AI (2.7 GB)" calls the native
+  `local_model_install`: it asks the loopback Ollama server to pull only V19's own model
+  (`hf.co/visionxixlabs19/v19-ai-4b-gguf:Q4_K_M`, kept equal to `V19_AI_SLOT_DEFAULT.baseModel` by a test) and copy it
+  to `v19-ai`. Without Ollama the panel offers "Get Ollama" (ollama.com) and "Check again". The person keeps asking
+  meanwhile. Once the device model is ready, questions stay on the device.
+- Tests: `lib/desktop/__tests__/v19HelperOrb.test.ts` (top-bar placement, no floating, dock, install constant),
+  `lib/v19Helper/__tests__/helperServer.test.ts` (desktop answers on first open, desktop pages only).

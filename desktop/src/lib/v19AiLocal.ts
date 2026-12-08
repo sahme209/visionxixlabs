@@ -83,3 +83,16 @@ export async function askLocalV19AiHelper(prompt: { system: string; user: string
     return { ok: false, notReady: false, message: typeof error === "string" ? error : "V19 AI did not answer." };
   }
 }
+
+/**
+ * One-click setup: asks the local Ollama server to download V19's own model (about 2.7 GB, once)
+ * and name it `v19-ai`. The native side only ever pulls that one model from the loopback server.
+ */
+export async function installLocalV19Ai(): Promise<{ ok: true; status: LocalV19AiStatus } | { ok: false; message: string }> {
+  try {
+    const status = await invoke<{ running: boolean; slotModel: string | null }>("local_model_install");
+    return { ok: true, status: !status.running ? { state: "not_running" } : status.slotModel ? { state: "ready", model: status.slotModel } : { state: "slot_missing" } };
+  } catch (error) {
+    return { ok: false, message: typeof error === "string" ? error : "The V19 AI download did not finish. Try again." };
+  }
+}

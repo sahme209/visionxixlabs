@@ -12,6 +12,10 @@ const MAX_USER_BYTES: usize = 64 * 1024;
 const MAX_SCHEMA_BYTES: usize = 16 * 1024;
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 const MAX_OUTPUT_TOKENS: u32 = 1024;
+/// V19's own fine-tuned model, published by Vision XIX Labs (Apache-2.0). Must match
+/// `V19_AI_SLOT_DEFAULT.baseModel` in lib/ai/v19ai/v19AiModelSlot.ts (a test checks it).
+const V19_AI_BASE_MODEL: &str = "hf.co/visionxixlabs19/v19-ai-4b-gguf:Q4_K_M";
+const V19_AI_SLOT: &str = "v19-ai";
 
 /// Only the V19 AI slot may be requested: `v19-ai` or `v19-ai:<tag>`.
 pub fn is_slot_model(name: &str) -> bool {
@@ -116,6 +120,30 @@ pub async fn local_model_chat(request: LocalModelChat) -> Result<LocalModelReply
     })
 }
 
+/// One-click setup of V19's own model on this device: asks the local Ollama server to
+/// download the fixed V19 AI model (about 2.7 GB, once) and name it `v19-ai`. Only that
+/// model, only the loopback server; nothing else is downloaded or run.
+#[tauri::command]
+pub async fn local_model_install() -> Result<LocalModelStatus, String> {
+    let unreachable = |_| "Ollama isn't running on this device. Open Ollama and try again.".to_string();
+    let pull = client(Duration::from_secs(60 * 60))?
+        .post(format!("{OLLAMA_ORIGIN}/api/pull"))
+        .json(&serde_json::json!({ "model": V19_AI_BASE_MODEL, "stream": false }))
+        .send().await.map_err(unreachable)?;
+    let pulled = bounded_json(pull).await?;
+    if pulled.get("status").and_then(|s| s.as_str()) != Some("success") {
+        return Err("The V19 AI download did not finish. Try again.".to_string());
+    }
+    let copy = client(Duration::from_secs(60))?
+        .post(format!("{OLLAMA_ORIGIN}/api/copy"))
+        .json(&serde_json::json!({ "source": V19_AI_BASE_MODEL, "destination": V19_AI_SLOT }))
+        .send().await.map_err(unreachable)?;
+    if !copy.status().is_success() {
+        return Err(format!("Ollama could not name the model {V19_AI_SLOT} (answered {}).", copy.status().as_u16()));
+    }
+    local_model_status().await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,6 +158,12 @@ mod tests {
         assert!(!is_slot_model("v19-ai:"));
         assert!(!is_slot_model("v19-ai:../x"));
         assert!(!is_slot_model("v19-ai:UPPER"));
+    }
+
+    #[test]
+    fn installs_only_into_the_v19_ai_slot() {
+        assert!(is_slot_model(V19_AI_SLOT));
+        assert!(V19_AI_BASE_MODEL.starts_with("hf.co/visionxixlabs19/"));
     }
 
     #[test]
