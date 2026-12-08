@@ -143,3 +143,16 @@ export function helperStarters(page: HelperPage): string[] {
     "How do I get something approved and shipped?",
   ];
 }
+
+/** Longest draft a desktop link carries; the desktop app refuses longer ones. */
+export const AGENT_DRAFT_LINK_MAX = 600;
+
+/**
+ * Link that opens the V19 desktop app with this task in the Agent box.
+ * The app only fills the box: the person reads it and presses Send, and
+ * approvals still apply. Null when there is nothing to hand over.
+ */
+export function agentDraftLink(task: string): string | null {
+  const text = Array.from(task.replace(/[^\S\n]+/g, " ").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").trim()).slice(0, AGENT_DRAFT_LINK_MAX).join("").trim();
+  return text ? `axiom-agent://agent/draft?text=${encodeURIComponent(text)}` : null;
+}

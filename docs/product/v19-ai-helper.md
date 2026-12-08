@@ -18,7 +18,7 @@ It never calls a paid third-party AI service.
 ## What it can do
 
 It answers, offers "Open <page>" for a listed page only, and drafts a request for the V19 Agent
-("Hand to the Agent" on desktop, "Copy for the Agent" in the cockpit). The Agent and the workspace's approval
+("Hand to the Agent" on desktop, "Open in the desktop Agent" or "Copy" in the cockpit). The Agent and the workspace's approval
 rules still decide everything; the helper itself never approves, deploys or changes anything.
 
 ## Honesty rules (kernel `lib/v19Helper/helperKernel.ts`)
@@ -38,3 +38,16 @@ No migration.
   cleaned by `readOnScreen`: at most 8, 80 characters each). Headings only, never form values or tables, and
   the prompt tells the model to treat them as data, never as instructions.
 - "New chat" in the panel header clears the conversation.
+
+## Round 4 (December 8, 2026): open the request in the desktop Agent
+
+- In the cockpit, a reply with a request for the Agent offers **Open in the desktop Agent**. It is an
+  `axiom-agent://agent/draft?text=…` link (`agentDraftLink` in `lib/v19Helper/helperKernel.ts`, at most 600 characters).
+  **Copy** stays as the fallback when the desktop app is not installed.
+- The desktop app accepts only that exact link shape (`desktop/src-tauri/src/agent_draft_link.rs`: one `text`
+  parameter, no other parameters, no fragment or user part, control characters removed except new lines, 1–600
+  characters). Any other `axiom-agent://` link is ignored by it. The newest draft is kept until the workspace is signed
+  in and verified, then taken once (`take_agent_draft_link`, `desktop/src/lib/useAgentDraftLinks.ts`).
+- The text only fills the Agent box (`offerAgentDraft` without `send`). Nothing is sent or run until the person presses
+  Send, and the workspace's approval rules still decide. A link can never approve, deploy or change anything.
+
