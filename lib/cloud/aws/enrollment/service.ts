@@ -2,7 +2,7 @@ import { publicPricingForStoredRow } from "@/lib/billing/publicBillingEntitlemen
 import type { PublicSql } from "@/lib/billing/publicBillingStore";
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
-import { encryptScopedCredential } from "@/lib/security/credentialVault";
+import { encryptSecretValue } from "@/lib/security/customerKeyServer";
 import { checkEntitlement } from "@/lib/billing/checkEntitlement";
 import { planForStripeTier } from "@/lib/billing/planRegistry";
 import { isBillingTier } from "@/lib/billing/tierCatalog";
@@ -36,10 +36,11 @@ export interface EnrollmentDependencies {
   randomExternalId: () => string;
   configured: () => void;
   validate: (input: AwsEnrollmentInput & { externalId: string; sessionName: string }) => Promise<{ accountId: string; assumedRoleArn: string }>;
-  seal: (plain: string, context: string) => string;
+  /** Seals the role configuration; under the workspace's own key when it has one. */
+  seal: (plain: string, context: string, organizationId: string) => string | Promise<string>;
   audit: (input: { organizationId: string; userId: string; accountId: string; action?: "validated" | "disconnected" }) => Promise<void>;
 }
-const defaults: EnrollmentDependencies = { now: () => new Date(), randomId: randomUUID, randomExternalId: () => `axiom-${randomBytes(16).toString("hex")}`, configured: assertAwsEnrollmentConfigured, validate: validateEnrollmentRole, seal: encryptScopedCredential, audit: async () => {} };
+const defaults: EnrollmentDependencies = { now: () => new Date(), randomId: randomUUID, randomExternalId: () => `axiom-${randomBytes(16).toString("hex")}`, configured: assertAwsEnrollmentConfigured, validate: validateEnrollmentRole, seal: (plain, context, organizationId) => encryptSecretValue(organizationId, plain, context), audit: async () => {} };
 export function createAwsEnrollmentService(repo: EnrollmentRepo, supplied: Partial<EnrollmentDependencies> = {}) {
   const deps = { ...defaults, ...supplied };
   async function requireAuthority(tx: EnrollmentRepo, principal: EnrollmentPrincipal) {
@@ -107,6 +108,12 @@ export function createAwsEnrollmentService(repo: EnrollmentRepo, supplied: Parti
     const parsed = parseAwsEnrollmentInput({ expectedAccountId: attempt.expectedAccountId, roleArn: attempt.roleArn, region: attempt.region });
     const identity = await deps.validate({ ...parsed, externalId: externalId as string, sessionName: `axiom-enroll-${randomBytes(12).toString("hex")}` });
     if (identity.accountId !== attempt.expectedAccountId) throw new AwsEnrollmentError("aws_identity_unverified");
+    // Sealed before the transaction: with the workspace's own key this is a
+    // KMS call. The transaction re-checks that the account id and version it
+    // is bound to are still the ones the attempt expected.
+    const accountId = attempt.cloudAccountId ?? deps.randomId();
+    const version = (attempt.expectedCredentialVersion ?? 0) + 1;
+    const encryptedConfiguration = await deps.seal(JSON.stringify({ roleArn: attempt.roleArn, externalId, region: attempt.region, expectedAccountId: attempt.expectedAccountId }), cloudCredentialContext({ organizationId: principal.organizationId, accountId, version }), principal.organizationId);
     const account = await repo.$transaction(async (tx) => {
       // Fresh authority and clock after external IO; old device authority and challenge time cannot extend permission.
       await requireAuthority(tx, principal);
@@ -123,9 +130,6 @@ export function createAwsEnrollmentService(repo: EnrollmentRepo, supplied: Parti
       await requireAccountCapacity(tx, principal.organizationId, Boolean(existing));
       const claim = await tx.cloudAccountEnrollmentAttempt.updateMany({ where: { id: attempt.id, organizationId: principal.organizationId, userId: principal.userId, consumedAt: null, expiresAt: { gt: now }, externalIdDigest: attempt.externalIdDigest }, data: { consumedAt: now } });
       if (claim.count !== 1) throw new AwsEnrollmentError("enrollment_conflict");
-      const accountId = existing?.id ?? deps.randomId();
-      const version = (existingCredential?.version ?? 0) + 1;
-      const encryptedConfiguration = deps.seal(JSON.stringify({ roleArn: attempt.roleArn, externalId, region: attempt.region, expectedAccountId: attempt.expectedAccountId }), cloudCredentialContext({ organizationId: principal.organizationId, accountId, version }));
       let saved = existing;
       if (!saved) saved = await tx.cloudAccount.create({ data: { id: accountId, organizationId: principal.organizationId, provider: "aws", externalAccountId: attempt.expectedAccountId, credentialRef: `cloud-v2:${accountId}`, regions: [attempt.region], autopilotMode: "observe_only", enabled: false } });
       else {

@@ -327,6 +327,12 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
     riskLevel: "low",
   },
   {
+    name: "offer_approval_handoff",
+    description: "When the person asks you to approve a deploy for them once it is ready (\"approve the payments deploy for me when checks pass\"), offer to take that approval on. This only looks the request up and checks it could be handed over; it never approves or hands anything over. The person sees a card listing the six conditions (they can still approve, checks passed, production guard clear, Watch healthy, change window open, nothing riskier than what they saw), types a reason and presses Hand it to the Agent themselves. Then V19 approves as them, never as a second person, only when all six hold, and hands it back by email on new risk. Never for their own request, merges or bypasses. mode request (default) finds one waiting deploy by requestId or by words naming its environment, repository, commit or requester; if several fit you get choices to ask about. mode standing covers future deploys to one environment for 1-7 days and up to 20 deploys. After calling it, tell the person to check the card; do not say it is handed over.",
+    argsSchemaHint: '{ "mode": "request|standing (default request)", "requestId": "optional, from a previous choices result", "query": "words naming the deploy, e.g. payments production", "environment": "standing only: environment name", "repository": "standing only, optional owner/repo", "days": "standing only, 1-7, default 1", "maxUses": "standing only, 1-20, default 5" }',
+    riskLevel: "low",
+  },
+  {
     name: "list_agent_goals",
     description: "List the person's background goals in this workspace: what each is for, whether it is working, waiting for them, done or stopped, its to-do list and its last note. Read only.",
     argsSchemaHint: "{}",

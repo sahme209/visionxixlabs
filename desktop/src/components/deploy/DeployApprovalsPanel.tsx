@@ -7,7 +7,7 @@
  * release waiting for approval shows up in the app, not only on the web Agent gateway page.
  */
 import { useCallback, useEffect, useState } from "react";
-import { desktopClient, type ReachRecordView, type DeployApprovalRequestView, type GatewayApprovalRequestView, type GatewayLookView, type GatewayRequestToCheckView } from "../../lib/desktopClient";
+import { desktopClient, type ReachRecordView, type DeployApprovalRequestView, type GatewayApprovalRequestView, type GatewayLookView, type GatewayRequestToCheckView, type HandoffView } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { DeployGroup, type EnvironmentListItem } from "./deployShared";
 import { deployApprovalStage, orderActionFirst } from "../../../../lib/ui/actionFirst";
@@ -17,6 +17,7 @@ import { ReachBeforeApproval } from "./ReachBeforeApproval";
 import { reachRecordSentence } from "../../../../lib/reach/reach";
 import "../../../../lib/reach/reach.css";
 import { ApprovalQueue, type QueueReview } from "./ApprovalQueue";
+import { ApprovalHandoffs } from "./ApprovalHandoffs";
 import { PullDetail } from "../pulls/PullRequestsPanel";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -69,11 +70,14 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   const [review, setReview] = useState<QueueReview | null>(null);
   // The preview window's registered addresses and the visits recorded on these approvals.
   const [preview, setPreview] = useState<PreviewData | null>(null);
+  // Approvals you handed to the Agent (lib/approvalHandoff), and whether hand-offs are switched on here.
+  const [handoffs, setHandoffs] = useState<{ on: boolean; isAdmin: boolean; mine: HandoffView[]; byRequest: Record<string, HandoffView> } | null>(null);
   const loadPreview = useCallback(() => {
     void Promise.resolve().then(() => desktopClient.getPreview()).then((r) => { if (r.ok) setPreview(r.data); }, () => undefined);
   }, []);
   const load = useCallback(() => {
     loadPreview();
+    void Promise.resolve().then(() => desktopClient.listApprovalHandoffs()).then((r) => { if (r.ok) setHandoffs(r.data); }, () => undefined);
     void Promise.resolve().then(() => desktopClient.listDeployApprovalsToDecide()).then((r) => { if (r.ok) { setToDecide(r.data.requests); setToDecideState("ready"); } else setToDecideState((s) => (s === "ready" ? s : "failed")); }, () => setToDecideState((s) => (s === "ready" ? s : "failed")));
     void Promise.resolve().then(() => desktopClient.listMyDeployApprovals()).then((r) => {
       if (!r.ok) return;
@@ -110,8 +114,11 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   return (
     <div id="deploy-approvals" aria-label="Approvals">
       <DeployGroup label="Waiting for your decision">
-        <ApprovalQueue requests={toDecide} listState={toDecideState} envName={envName} preview={preview} onPreviewRecorded={loadPreview} onChanged={load} onReview={setReview} />
+        <ApprovalQueue requests={toDecide} listState={toDecideState} envName={envName} preview={preview} onPreviewRecorded={loadPreview} onChanged={load} onReview={setReview} handoffs={handoffs} />
       </DeployGroup>
+      {handoffs && (handoffs.on || handoffs.mine.length > 0 || handoffs.isAdmin) && <DeployGroup label="Handed to the Agent">
+        <ApprovalHandoffs data={handoffs} environments={environments.map((e) => ({ id: e.id, name: e.name }))} onChanged={load} />
+      </DeployGroup>}
       {gateway.length > 0 && <DeployGroup label="Releases and agent requests waiting for you">
         {gateway.map((q) => {
           const key = `gw:${q.id}`;

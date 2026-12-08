@@ -302,6 +302,8 @@ export interface GatewayRequestToCheckView {
   decidedAt: string; outcome: string | null; outcomeAt: string | null; visits: GatewayLookView[];
 }
 
+export type HandoffView = import("../../../lib/approvalHandoff/handoffKernel").HandoffView;
+
 export interface DeployApprovalRequestView {
   id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string;
   requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string;
@@ -1965,6 +1967,23 @@ export class DesktopClient {
   /** dismiss: close a request nobody needs, with a reason; it never counts as an approval. */
   decideDeployApproval(id: string, decision: "approve" | "reject" | "dismiss", note?: string, reachDigest?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
     return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}), ...(reachDigest ? { reachDigest } : {}) });
+  }
+
+  /** Approval hand-offs (lib/approvalHandoff): the Agent approves for you once every condition holds. */
+  listApprovalHandoffs(): Promise<ApiResult<{ on: boolean; isAdmin: boolean; mine: HandoffView[]; byRequest: Record<string, HandoffView> }>> {
+    return this.get("/api/desktop/approval-handoffs");
+  }
+
+  handOffApproval(requestId: string, note: string): Promise<ApiResult<{ handoff: HandoffView }>> {
+    return this.post("/api/desktop/approval-handoffs", { requestId, note });
+  }
+
+  handOffStanding(input: { environmentId: string; repositoryFullName?: string; days: number; maxUses: number; maxFiles: number; allowMigrations: boolean; note: string }): Promise<ApiResult<{ handoff: HandoffView }>> {
+    return this.post("/api/desktop/approval-handoffs", input);
+  }
+
+  takeBackHandoff(id: string): Promise<ApiResult<Record<string, never>>> {
+    return this.delete(`/api/desktop/approval-handoffs/${encodeURIComponent(id)}`);
   }
 
   requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string; kind?: "deploy" | "bypass" }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {
