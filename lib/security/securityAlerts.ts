@@ -5,7 +5,7 @@
  * later: someone made an owner or admin, company sign-in removed or no longer required, audit
  * retention shortened, a legal hold released, an audit stream switched off, break-glass access, the
  * network allow list changed, an outage fallback issued, a new API key, sign-in rules changed, or
- * alert emails switched off. The kernel decides which audit records are alerts and how the email
+ * alert emails switched off, or the allowed email domains for invitations changed. The kernel decides which audit records are alerts and how the email
  * digest reads; lib/security/securityAlertService.ts finds the records and sends the digest.
  *
  * Producers don't change: alerts are derived from the audit records they already write, so a new
@@ -52,7 +52,16 @@ const ALWAYS: Record<string, SecurityAlertRule> = {
   "identity.sso_enforcement_removed": { id: "sso_not_required", title: "Company sign-in is no longer required", severity: "high" },
   "member.removed": { id: "member_removed", title: "A member was removed", severity: "medium" },
   "workspace.member_signed_out": { id: "member_signed_out", title: "A member was signed out everywhere", severity: "medium" },
+  "workspace.email_domains_changed": { id: "email_domains_changed", title: "Allowed email domains for invitations were changed", severity: "medium" },
   "workspace.everyone_signed_out": { id: "everyone_signed_out", title: "Everyone was signed out of the workspace", severity: "high" },
+  "workspace.deletion_scheduled": { id: "deletion_scheduled", title: "This workspace was scheduled for deletion", severity: "high" },
+  "workspace.deletion_cancelled": { id: "deletion_cancelled", title: "A scheduled workspace deletion was cancelled", severity: "medium" },
+  "account.deletion_scheduled": { id: "account_deletion_scheduled", title: "A person scheduled deletion of their V19 account", severity: "high" },
+  "account.deletion_cancelled": { id: "account_deletion_cancelled", title: "A scheduled account deletion was cancelled", severity: "medium" },
+  "customer_key.configured": { id: "customer_key_configured", title: "Secrets are now encrypted with the workspace's own AWS KMS key", severity: "high" },
+  "customer_key.removed": { id: "customer_key_removed", title: "The workspace's own encryption key was removed", severity: "high" },
+  "customer_key.unreachable": { id: "customer_key_unreachable", title: "V19 can't reach the workspace's own encryption key", severity: "high" },
+  "customer_key.reachable_again": { id: "customer_key_reachable_again", title: "The workspace's own encryption key can be reached again", severity: "medium" },
   "audit.retention_policy_changed": { id: "audit_retention_changed", title: "Audit log retention was changed", severity: "high" },
   "audit.legal_hold_released": { id: "legal_hold_released", title: "A legal hold on the audit log was released", severity: "high" },
   "audit_stream.disabled": { id: "audit_stream_off", title: "An audit stream was switched off", severity: "high" },

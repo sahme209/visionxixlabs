@@ -96,7 +96,7 @@ export function DeploymentFreezePanel() {
     finally { setBusy(false); }
   }
   if (!data) return null;
-  if (data === "error") return <p role="alert" className="mt-6 text-sm text-amber-300">Deployment freeze status could not be loaded. Refresh to try again.</p>;
+  if (data === "error") return <div role="alert" className="cockpit-notice mt-6"><p>Deployment freeze status could not be loaded. Refresh to try again.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   const prodCount = data.environments.filter((e) => e.tier === "prod").length;
   const endForm = (freezeReason: string, kind: "end" | "cancel") => {
     const check = checkFreezeEndJustification(endWhy, freezeReason);
@@ -116,7 +116,7 @@ export function DeploymentFreezePanel() {
       </form>);
   };
   return (
-    <section aria-labelledby="deployment-freeze-heading" className="mt-6 rounded-2xl bg-[#111111] p-4">
+    <section aria-labelledby="deployment-freeze-heading" className="cockpit-card mt-6">
       <h2 id="deployment-freeze-heading" className="text-xs font-normal text-zinc-400">Deployment freeze</h2>
       {data.freezes.length === 0 ? <p className="cockpit-empty-line mt-3">No environment is frozen right now.</p> : (
         <ul aria-label="Active freezes" className="mt-3 space-y-2 text-sm">{data.freezes.map((f) => (

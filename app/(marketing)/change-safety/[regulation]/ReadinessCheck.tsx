@@ -27,9 +27,30 @@ const OPTIONS: ReadonlyArray<{ value: ReadinessAnswer; label: string }> = [
 
 export function readinessSummary(controls: ReadonlyArray<ReadinessControl>, answers: Readonly<Record<string, ReadinessAnswer | undefined>>) {
   const answered = controls.filter((c) => answers[c.key]);
-  const gaps = controls.filter((c) => answers[c.key] === "partly" || answers[c.key] === "no");
+  // Not done today comes first: that is where an auditor will press hardest.
+  const missingList = controls.filter((c) => answers[c.key] === "no");
+  const sometimesList = controls.filter((c) => answers[c.key] === "partly");
   const strong = controls.filter((c) => answers[c.key] === "yes").length;
-  return { answered: answered.length, total: controls.length, strong, gaps };
+  return { answered: answered.length, total: controls.length, strong, missing: missingList.length, sometimes: sometimesList.length, gaps: [...missingList, ...sometimesList] };
+}
+
+const ANSWER_TEXT: Record<ReadinessAnswer, string> = { yes: "Yes, every time", partly: "Sometimes", no: "No" };
+
+function csvCell(value: string): string {
+  // A leading =, +, - or @ would run as a formula in a spreadsheet, so it is quoted away.
+  const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/**
+ * The visitor's own answers as a CSV, built in the browser for their notes or a conversation with
+ * their auditor. It says plainly that it is a self-check, not an assessment.
+ */
+export function readinessCsv(short: string, controls: ReadonlyArray<ReadinessControl>, answers: Readonly<Record<string, ReadinessAnswer | undefined>>): string {
+  const header = ["Framework", "Reference", "Control", "Question", "Your answer", "What V19 would record"];
+  const rows = controls.map((c) => [short, c.reference || "", c.name, c.question, answers[c.key] ? ANSWER_TEXT[answers[c.key]!] : "Not answered", c.v19]);
+  const note = [`${short} change-management self-check. Your own answers, not an assessment or legal advice. Nothing was sent to V19.`];
+  return [note, header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
 }
 
 export function ReadinessCheck({ short, controls }: { short: string; controls: ReadonlyArray<ReadinessControl> }) {
@@ -44,6 +65,15 @@ export function ReadinessCheck({ short, controls }: { short: string; controls: R
     const after = controls.findIndex((c, j) => j > i && !next[c.key]);
     const before = controls.findIndex((c) => !next[c.key]);
     setStep(after >= 0 ? after : before >= 0 ? before : i);
+  };
+  const download = () => {
+    const blob = new Blob([readinessCsv(short, controls, answers)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `v19-${short.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-self-check.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
   return (
     <div>
@@ -80,6 +110,13 @@ export function ReadinessCheck({ short, controls }: { short: string; controls: R
       </ol>
 
       <div role="status" aria-live="polite" className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <div aria-hidden="true" className="mb-4 flex gap-1">
+          {controls.map((c) => {
+            const a = answers[c.key];
+            const tone = a === "yes" ? "bg-zinc-100" : a === "partly" ? "bg-zinc-400" : a === "no" ? "bg-zinc-600" : "bg-white/10";
+            return <span key={c.key} title={c.name} className={`h-1.5 flex-1 rounded-full ${tone}`} />;
+          })}
+        </div>
         {s.answered === 0 ? (
           <p className="text-sm text-zinc-400">Answer the questions above to see where an auditor is likely to ask for more evidence.</p>
         ) : (
@@ -90,7 +127,9 @@ export function ReadinessCheck({ short, controls }: { short: string; controls: R
             </p>
             {s.gaps.length > 0 && (
               <>
-                <p className="mt-2 text-sm text-zinc-400">Where an auditor is likely to ask for more, and what V19 would record:</p>
+                <p className="mt-2 text-sm text-zinc-400">
+                  {[s.missing ? `${s.missing} not done today` : "", s.sometimes ? `${s.sometimes} done sometimes` : ""].filter(Boolean).join(", ")}. Where an auditor is likely to ask for more, most pressing first, and what V19 would record:
+                </p>
                 <ul className="mt-3 space-y-3">
                   {s.gaps.map((g) => (
                     <li key={g.key} className="text-sm leading-6">
@@ -103,11 +142,12 @@ export function ReadinessCheck({ short, controls }: { short: string; controls: R
             )}
             <div className="mt-5 flex flex-wrap gap-3">
               <Link href="/auth/signin?callbackUrl=%2Fcontrol%2Finsights" className="inline-flex min-h-10 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">Start free</Link>
+              <button type="button" onClick={download} className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-sm text-zinc-200 hover:bg-white/5">Download your answers (CSV)</button>
               <button type="button" onClick={() => { setAnswers({}); setStep(0); }} className="inline-flex min-h-10 items-center rounded-full border border-white/15 px-4 text-sm text-zinc-200 hover:bg-white/5">Start over</button>
             </div>
           </>
         )}
-        <p className="mt-4 text-xs text-zinc-500">Your answers stay in this browser; nothing is sent or saved. This is a quick self-check, not an assessment or legal advice.</p>
+        <p className="mt-4 text-xs text-zinc-500">Your answers stay in this browser; nothing is sent or saved. The download is made on your device. This is a quick self-check, not an assessment or legal advice.</p>
       </div>
     </div>
   );

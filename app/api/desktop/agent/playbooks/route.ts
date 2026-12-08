@@ -35,7 +35,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     organizationId, actorUserId: userId, correlationId: request.headers.get("x-correlation-id") ?? `playbook_${saved.playbook.id}`,
     kind: "agent.playbook_saved", subjectKind: "agent_playbook", subjectId: saved.playbook.id,
     summary: `Taught the Agent "${saved.playbook.name}" (${saved.playbook.plan.steps.length} steps)`,
-    detailJson: { name: saved.playbook.name, steps: saved.playbook.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : `${step.action}:${step.target}`) },
+    detailJson: { name: saved.playbook.name, steps: saved.playbook.plan.steps.map(step => step.action === "open_view" ? `open_view:${step.view}` : step.action === "wait" ? "wait" : step.action === "preview" ? `preview:${step.host}` : `${step.action}:${step.target}`) },
   }).catch(() => undefined);
   return NextResponse.json({ ok: true, data: { playbook: saved.playbook } });
 }

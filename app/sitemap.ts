@@ -5,6 +5,11 @@ import { SITE_URL } from "@/lib/seo";
 
 /** Documentation pages that render directly (redirect stubs excluded). */
 const DOC_PAGES = [
+  "agent-goals",
+  "flags",
+  "on-call",
+  "preview-window",
+  "secrets",
   "agent-gateway",
   "api-keys",
   "approval-workflow",
@@ -52,6 +57,8 @@ const DOC_PAGES = [
   "v19-code",
   "hosting",
   "change-requests",
+  "watch",
+  "v19-batch",
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -71,6 +78,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...REGULATION_PAGES.map((r) => page(`/change-safety/${r.slug}`, "monthly", 0.8)),
     ...REGULATION_PAGES.map((r) => page(`/change-safety/${r.slug}/brief`, "monthly", 0.5)),
     page("/personal", "monthly", 0.75),
+    page("/start", "monthly", 0.9),
+    page("/check", "monthly", 0.9),
+    page("/proof", "weekly", 0.8),
     page("/integrations", "monthly", 0.85),
     page("/compare", "monthly", 0.8),
     ...RIVAL_COMPARISONS.map((c) => page(`/compare/${c.slug}`, "monthly", 0.8)),
@@ -83,6 +93,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page("/trust/dpa", "monthly", 0.5),
     page("/trust/summary", "monthly", 0.5),
     page("/trust/leaving", "monthly", 0.5),
+    page("/trust/data", "monthly", 0.5),
+    page("/trust/responsibility", "monthly", 0.5),
     page("/trust/questionnaire-assistant", "monthly", 0.5),
     page("/trust/changes", "monthly", 0.5),
     page("/enterprise-readiness", "monthly", 0.7),

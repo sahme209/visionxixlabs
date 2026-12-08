@@ -718,3 +718,888 @@ body:has(.site-navigation) .craft-seal-compact { display: none; }
    640px minimum and scrolls sideways inside its frame on phones. */
 body:has(.site-navigation) .craft-ground-truth { overflow-x: auto; border: 1px solid var(--craft-line); border-radius: 12px; background: #100f0e; }
 body:has(.site-navigation) .craft-ground-truth .gt { --gt-ink: var(--craft-ink); --gt-ink2: var(--craft-body); --gt-ink3: var(--craft-muted); --gt-surface: #100f0e; min-width: 640px; border: 0; border-radius: 0; background: transparent; }
+
+/* Round 20: "On this page" on /why and /integrations. The catalog page keeps
+   its content in a padded column, so the bar is contained like the reading
+   pages, and its headings sit under an eyebrow that needs more room. */
+body:has(.site-navigation) .public-catalog-page > .craft-page-nav { border: 1px solid var(--craft-line); border-top: 0; border-radius: 0 0 12px 12px; background: rgb(10 9 8 / .94); }
+body:has(.site-navigation) .public-catalog-page > .craft-page-nav ul { max-width: none; padding: 5px; }
+body:has(.site-navigation) .public-catalog-page:has(> .craft-page-nav) :is(section, h2, details)[id] { scroll-margin-top: 168px; }
+
+/* Round 21: Blast field sample on /change-safety. Public pages carry no status
+   colour, so the stages read by brightness: bright = running, mid = still
+   being watched, hollow = not reached. */
+body:has(.site-navigation) .craft-blast-field .bf { --bf-ink: var(--craft-ink); --bf-ink2: var(--craft-body); --bf-ink3: var(--craft-muted); --bf-surface: #100f0e; --bf-ok: #e8e5de; --bf-run: #8f8c85; --bf-bad: #8f8c85; --bf-wait: #8f8c85; --bf-glow: transparent; border-color: var(--craft-line); }
+body:has(.site-navigation) .craft-blast-field .bf-eyebrow { font-size: 13px; letter-spacing: 0; text-transform: none; }
+
+/* Round 22: Custody thread sample on /security. Neutral palette (no status
+   colour on public pages); the picture keeps a readable minimum width and
+   scrolls sideways inside its frame on phones. */
+body:has(.site-navigation) .craft-custody-thread { overflow-x: auto; border: 1px solid var(--craft-line); border-radius: 12px; background: #100f0e; }
+body:has(.site-navigation) .craft-custody-thread-inner { min-width: 640px; }
+body:has(.site-navigation) .craft-custody-thread .ct { --ct-ink: var(--craft-ink); --ct-ink2: var(--craft-body); --ct-ink3: var(--craft-muted); --ct-surface: #100f0e; --ct-ok: #e8e5de; --ct-bad: #8f8c85; --ct-wait: #8f8c85; --ct-glow: transparent; border: 0; border-radius: 0; background: transparent; }
+
+/* Round 24: Switchboard sample on /integrations. Neutral palette, no status
+   colour on public pages. */
+body:has(.site-navigation) .craft-open-water .ow { --ow-ink: var(--craft-ink); --ow-ink2: var(--craft-body); --ow-ink3: var(--craft-muted); --ow-surface: #100f0e; --ow-ok: #e8e5de; --ow-bad: #8f8c85; border-color: var(--craft-line); }
+body:has(.site-navigation) .craft-open-water .ow-eyebrow { font-size: 12px; letter-spacing: 0; text-transform: none; }
+body:has(.site-navigation) .craft-open-water .cu-hit { fill: transparent; }
+body:has(.site-navigation) .craft-borrowed-time .bt { --bt-ink: var(--craft-ink); --bt-ink2: var(--craft-body); --bt-ink3: var(--craft-muted); --bt-surface: #100f0e; --bt-ok: #e8e5de; --bt-bad: #c9c5bc; --bt-wait: #8f8c85; border-color: var(--craft-line); }
+body:has(.site-navigation) .craft-borrowed-time .cu-hit { fill: transparent; }
+body:has(.site-navigation) .craft-borrowed-time .bt-eyebrow { font-size: 12px; letter-spacing: 0; text-transform: none; }
+body:has(.site-navigation) .craft-switchboard .sb { --sb-ink: var(--craft-ink); --sb-ink2: var(--craft-body); --sb-ink3: var(--craft-muted); --sb-surface: #100f0e; --sb-raised: #171614; --sb-ok: #e8e5de; --sb-bad: #8f8c85; --sb-wait: #8f8c85; border-color: var(--craft-line); }
+body:has(.site-navigation) .craft-switchboard .sb-eyebrow,
+body:has(.site-navigation) .craft-switchboard .sb-side-label { font-size: 12px; letter-spacing: 0; text-transform: none; }
+
+/* Balance (Samir, 2026-12-06: no empty spaces, everything balanced).
+   1. A grid whose last row is short lets its last item fill the row, so no cell is left empty.
+      Lists only: other grids may hold hidden children, which would throw the count off. */
+@media (min-width: 768px) {
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="md:grid-cols-2"]:not([class*="lg:grid-cols-"]):not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(odd),
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="md:grid-cols-3"]:not([class*="lg:grid-cols-"]):not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="md:grid-cols-3"]:not([class*="lg:grid-cols-"]):not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(3n+2) { grid-column: span 2; }
+}
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="md:grid-cols-2"][class~="lg:grid-cols-3"]:not(:has(> [class*="col-span"])) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="lg:grid-cols-2"]:not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(odd),
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="lg:grid-cols-3"]:not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+  body:has(.site-navigation) main :is(ul, ol, .phone-collapse-items, div.mt-6)[class~="lg:grid-cols-3"]:not([class*="xl:grid-cols-"]):not(:has(> [class*="col-span"])) > :last-child:nth-child(3n+2) { grid-column: span 2; }
+}
+body:has(.site-navigation) .integration-catalog-grid > :last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+body:has(.site-navigation) .integration-catalog-grid > :last-child:nth-child(3n+2) { grid-column: span 2; }
+@media (max-width: 1000px) {
+  body:has(.site-navigation) .integration-catalog-grid > :last-child:nth-child(n) { grid-column: auto; }
+  body:has(.site-navigation) .integration-catalog-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* 2. A short heading column beside a long list stays in view while the list scrolls, so the column is never bare. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main [class*="lg:grid-cols-[0.72fr_1.28fr]"] > :first-child { position: sticky; top: 112px; align-self: start; }
+  /* 3. The control explorer: its tabs share the panel's full height. */
+  body:has(.site-navigation) .v19-ctl-list button { flex: 1 1 0; }
+}
+/* 4. Agent connector groups differ a lot in length: pack them into balanced columns instead of equal-height rows. */
+body:has(.site-navigation) .agent-connectors-grid { display: block; columns: 4 260px; column-gap: 14px; }
+body:has(.site-navigation) .agent-connectors-grid > * { break-inside: avoid; margin-bottom: 14px; }
+/* 5. Round 32: the same rule for lists that change column count again at the next breakpoint, the screen mosaic on tablets and the tamper demo's buttons. */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  body:has(.site-navigation) main :is(ul, ol)[class~="md:grid-cols-3"][class*="lg:grid-cols-"]:not(:has(> [class*="col-span"])) > :last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+  body:has(.site-navigation) main :is(ul, ol)[class~="md:grid-cols-3"][class*="lg:grid-cols-"]:not(:has(> [class*="col-span"])) > :last-child:nth-child(3n+2) { grid-column: span 2; }
+}
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  body:has(.site-navigation) main .public-bento > ul > li.sm\:col-span-2 + li:last-child,
+  body:has(.site-navigation) main .public-bento > ul > li.sm\:col-span-2 + li:not(.sm\:col-span-2) + li:not(.sm\:col-span-2) + li:last-child:not(.sm\:col-span-2),
+  body:has(.site-navigation) main .public-bento > ul > li.sm\:col-span-2 + li:not(.sm\:col-span-2) + li:not(.sm\:col-span-2) + li:not(.sm\:col-span-2) + li:not(.sm\:col-span-2) + li:last-child:not(.sm\:col-span-2) { grid-column: 1 / -1; }
+}
+body:has(.site-navigation) .v19-tamper-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1100px) {
+  body:has(.site-navigation) .v19-tamper-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main dl[class~="grid-cols-2"][class~="sm:grid-cols-5"] > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* 6. Round 33: link grids and swatch grids fill a short last row; more heading columns stay beside their long neighbour. */
+@media (min-width: 768px) {
+  body:has(.site-navigation) main div[class~="md:grid-cols-2"]:not([class*="lg:grid-cols-"]):not(:has(> :not(a))) > a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  body:has(.site-navigation) main .public-demo-guide-panel > :first-child { position: sticky; top: 112px; align-self: start; }
+}
+@media (min-width: 640px) {
+  body:has(.site-navigation) main div.gap-px[class~="sm:grid-cols-2"]:not([class*="lg:grid-cols-"]):not([class*="md:grid-cols-"]) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main :is([class*="lg:grid-cols-[0.65fr_1.35fr]"], [class*="lg:grid-cols-[0.7fr_1.3fr]"], [class*="lg:grid-cols-[0.86fr_1.14fr]"]) > :first-child { position: sticky; top: 112px; align-self: start; }
+}
+/* The last tracked mono caps labels on public pages follow the one eyebrow voice: sentence case, Inter. */
+body:has(.site-navigation) main .mono-label { font-family: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; }
+/* 7. Round 34: tighter section rhythm. Two full section paddings used to leave about a quarter of the screen empty between sections. */
+body:has(.site-navigation) main > section:is(.py-16, .py-20, .py-24) { padding-block: clamp(48px, 5.5vw, 80px); }
+body:has(.site-navigation) main .public-feature-section { padding-block: clamp(64px, 7vw, 96px) clamp(48px, 5vw, 72px); }
+body:has(.site-navigation) main > section:last-child > .rounded-xl { padding-block: 64px; }
+/* 8. Round 35: the same rhythm for sections that sit inside a wrapper (supporters, design, enterprise readiness). */
+body:has(.site-navigation) main :is(section, div):is([class~="py-20"], [class~="py-24"], [class~="py-28"], [class~="lg:py-24"], [class~="lg:py-28"], [class~="sm:py-24"]):not(:where(.v19-demo, .v19-app, article, aside) *) { padding-block: clamp(48px, 5.5vw, 80px); }
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main .public-feature-section { padding-block: 44px 36px; }
+  body:has(.site-navigation) main > section:last-child > .rounded-xl { padding-block: 40px; }
+}
+/* 9. Round 36: the not-found page's diagnostic card sits level with the middle of the taller text column. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main [class*="lg:grid-cols-[1.1fr_1fr]"] > :last-child { align-self: center; }
+}
+/* 10. Round 37: screens in the mosaic follow the neutral public palette; the real colours return on the tile you point at or focus. */
+body:has(.site-navigation) main .public-bento > ul > li > a.group img { filter: saturate(.15); transition: filter 240ms cubic-bezier(.2, 0, 0, 1), scale 500ms; }
+body:has(.site-navigation) main .public-bento > ul > li > a.group:is(:hover, :focus-visible) img { filter: none; }
+/* 11. Round 38: content that follows the "On this page" bar never sits flush against it. */
+body:has(.site-navigation) main > .craft-page-nav + section:not([class*="pt-"]):not([class*="py-"]) { padding-top: 32px; }
+/* 12. Round 40: on phones the tool strip is three even rows that swipe sideways, instead of eight ragged centred rows. */
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main section[aria-labelledby="works-with"] ul {
+    display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, 32px); justify-content: start; justify-items: start;
+    gap: 16px 32px; margin-inline: -20px; padding-inline: 20px 48px; overflow-x: auto; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent);
+  }
+  body:has(.site-navigation) main section[aria-labelledby="works-with"] ul::-webkit-scrollbar { display: none; }
+  body:has(.site-navigation) main section[aria-labelledby="works-with"] ul > li { white-space: nowrap; }
+  /* max-width:100% inside a content-sized column collapses the logo to 0 wide. */
+  body:has(.site-navigation) main section[aria-labelledby="works-with"] ul > li > img { max-width: none; flex: none; }
+  body:has(.site-navigation) main section[aria-labelledby="works-with"] p { text-align: left; }
+}
+
+/* 13. Round 41: phone homepage. One 20px gutter for every section, and the
+   Ground truth caption and key stay in view while only the picture swipes. */
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main section[aria-labelledby="public-benefits-title"] > .mx-auto { padding-inline: 0; }
+  body:has(.site-navigation) main .v19-story { padding-inline: 20px; }
+  body:has(.site-navigation) .craft-ground-truth { container-type: inline-size; }
+  body:has(.site-navigation) .craft-ground-truth :is(.gt-detail, .gt-legend) { position: sticky; left: 0; box-sizing: border-box; width: 100cqw; }
+}
+
+/* 14. Round 42: the product walkthrough block lines up with the sections around it,
+   and on phones its four tabs sit in two even rows instead of three and one. */
+body:has(.site-navigation) main .product-tour { padding-inline: 0; }
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main .product-tour-tabs { display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; }
+  body:has(.site-navigation) main .product-tour-tabs button { border-radius: 8px; }
+}
+
+/* 15. Round 44: one left edge per page at tablet and desktop widths too. */
+body:has(.site-navigation) main .v19-story { padding-inline: var(--public-gutter); }
+@media (min-width: 1280px) {
+  body:has(.site-navigation) main .v19-story { padding-inline: 0; }
+}
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  body:has(.site-navigation) main > section[class~="px-5"][class~="sm:px-8"]:not([aria-labelledby="public-benefits-title"]) { padding-inline: var(--public-gutter); }
+}
+@media (min-width: 640px) and (max-width: 1359.98px) {
+  body:has(.site-navigation) main section[aria-labelledby="public-benefits-title"] { padding-inline: 0; }
+}
+
+/* 16. Round 45: the closing panel on every page shares the page edge at tablet widths (it sat 8px wider). */
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  body:has(.site-navigation) .site-footer-cta { padding-inline: var(--public-gutter); }
+}
+
+/* 17. Round 46: pricing page. The estimate bar reads by tone, not by green, blue and amber
+   (colour is kept for status only), and the rate table shows it swipes on phones. */
+body:has(.site-navigation) main :is(.v19-estimator-bar, .v19-estimator-legend) { --v19-green: #e8e5de; --v19-blue: #8f8e8b; --v19-amber: #55534f; }
+body:has(.site-navigation) main .v19-estimator-legend i { background: var(--v19-green); }
+body:has(.site-navigation) main .v19-estimator-legend i[data-tone="blue"] { background: var(--v19-blue); }
+body:has(.site-navigation) main .v19-estimator-legend i[data-tone="amber"] { background: var(--v19-amber); }
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main [role="region"][aria-label="Per-model AI rates"] {
+    margin-inline: -20px; padding-inline: 20px 48px;
+    -webkit-mask-image: linear-gradient(to right, #000 84%, transparent); mask-image: linear-gradient(to right, #000 84%, transparent);
+  }
+}
+
+/* 18. Round 47: on phones every picture, table and tab row that swipes sideways fades at its
+   right edge, so a cut-off column reads as "more this way". The fade lifts at the end of the swipe. */
+@keyframes craft-swipe-fade {
+  0%, 94% { -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent); }
+  100% { -webkit-mask-image: none; mask-image: none; }
+}
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main :is(.ow-scroll, .ct-scroll, .bt-scroll, .sb-scroll, .public-comparison-frame, .v19demo-tabs, .v19-ctl-list, [role="region"][aria-label="Estimated cost by AI level"], [role="region"][aria-label="Per-model AI rates"]) {
+    -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent);
+  }
+  @supports (animation-timeline: scroll()) {
+    body:has(.site-navigation) main :is(.ow-scroll, .ct-scroll, .bt-scroll, .sb-scroll, .public-comparison-frame, .v19demo-tabs, .v19-ctl-list, [role="region"][aria-label="Estimated cost by AI level"], [role="region"][aria-label="Per-model AI rates"]) {
+      animation: craft-swipe-fade linear both; animation-timeline: scroll(self inline);
+    }
+  }
+}
+
+/* 19. Round 48: "tested" connectors stand out by weight and a brighter outline, not by blue. */
+body:has(.site-navigation) main .agent-connectors-badge[data-status="tested"] { color: var(--craft-ink); border-color: rgb(232 229 222 / .5); background: rgb(232 229 222 / .08); }
+body:has(.site-navigation) main .agent-connectors-group li[data-status="tested"] { color: var(--craft-ink); border-color: rgb(232 229 222 / .42); background: rgb(232 229 222 / .08); font-weight: 500; }
+
+/* 20. Round 49: on phones only the Custody thread picture swipes; its caption and key wrap and stay in view. */
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) .craft-custody-thread { overflow-x: visible; }
+  body:has(.site-navigation) .craft-custody-thread-inner { min-width: 0; }
+}
+
+/* 21. Round 50: the same breathing room above the closing panel on every page
+   (it ranged from 120 to 188px on phones and 207 to 288px on desktop). */
+body:has(.site-navigation) main:is(.public-catalog-page, .public-reading-marketing-page):has(> .public-bento:last-child, > div:last-child > .public-bento:last-child) { padding-bottom: 0; }
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) main:is(.public-catalog-page, .public-reading-marketing-page):not(:has(> .public-bento:last-child, > div:last-child > .public-bento:last-child)) { padding-bottom: 48px; }
+  body:has(.site-navigation) main:not(.public-catalog-page, .public-reading-marketing-page) > section:last-child:not(.public-bento),
+  body:has(.site-navigation) main:not(.public-catalog-page, .public-reading-marketing-page) > div:last-child > section:last-child:not(.public-bento),
+  body:has(.site-navigation) main main[class~="pb-24"] { padding-bottom: 48px; }
+}
+
+/* ── Round 51: the catalog opens short ──────────────────────────────────────
+   94 connectors were 3,800px of rows on a laptop and 10,900px on a phone, half
+   of the page. The catalog now opens on its first 24 (12 on a phone), always a
+   full last row, with one button for the rest. Searching or filtering still
+   looks through all of them. */
+body:has(.site-navigation) .integration-catalog-grid[data-collapsed="true"] > .integration-catalog-cell:nth-child(n + 25) { display: none; }
+body:has(.site-navigation) .integration-catalog-more { display: flex; justify-content: center; margin-top: 24px; }
+body:has(.site-navigation) .integration-catalog-more > button { min-height: 44px; padding: 0 20px; border: 1px solid var(--craft-line-strong); border-radius: 999px; background: rgb(255 255 255 / .03); color: var(--craft-ink); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 120ms var(--craft-ease), border-color 120ms var(--craft-ease); }
+body:has(.site-navigation) .integration-catalog-more > button:hover { border-color: rgb(232 229 222 / .5); background: rgb(255 255 255 / .07); }
+@media (max-width: 700px) {
+  body:has(.site-navigation) .integration-catalog-grid[data-collapsed="true"] > .integration-catalog-cell:nth-child(n + 13) { display: none; }
+  body:has(.site-navigation) .integration-catalog-more > button { width: 100%; }
+}
+body:has(.site-navigation) .integration-catalog-grid { scroll-margin-top: 168px; }
+
+/* ── Round 52: the product page's first screen on a phone ───────────────────
+   The app window in the hero was cut through its approve button, the block
+   under it centred its heading while the rest of the page reads from the left
+   edge, and two record labels were still in the tracked monospace style. */
+body:has(.site-navigation) main :is(p[class*="GovernanceAssembly"][class*="__recordKicker"], p[class*="GovernanceAssembly"][class*="__fields"]) { font-family: inherit; font-size: 12px; line-height: 1.5; letter-spacing: 0; text-transform: none; }
+body:has(.site-navigation) main p[class*="GovernanceAssembly"][class*="__recordKicker"]::first-letter { text-transform: uppercase; }
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) .v19demo-body { height: auto; min-height: 520px; max-height: 640px; }
+  body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] { align-items: flex-start; text-align: left; }
+  body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] > p { margin-inline: 0; text-align: left; }
+  body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] > p[class*="__eyebrow"] { justify-content: flex-start; }
+  body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] ~ p { text-align: left; margin-inline: 0; }
+}
+
+/* ── Round 53: changelog ────────────────────────────────────────────────────
+   Older desktop releases are one-line rows (ChangelogView); rows from the same
+   day sit together as one group instead of a stack of separate cards. */
+body:has(.site-navigation) .changelog-release-row:has(+ .changelog-release-row) { margin-bottom: 8px; }
+
+/* ── Round 54: the three workflow buttons on a phone ────────────────────────
+   Three buttons wrapped as two and a short stray one. On phones they are a
+   grid: two side by side and the third across the full width. */
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) [role="group"][aria-label="Choose a workflow story"].flex { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  body:has(.site-navigation) [role="group"][aria-label="Choose a workflow story"].flex > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* Four short films were four stacked cards, 1,500px of phone. They are one
+   swipe row there, like the screen galleries. */
+@media (max-width: 639.98px) {
+  body:has(.site-navigation) section[aria-labelledby="short-films-title"] > .grid {
+    display: flex; gap: 12px; margin-inline: -20px; padding: 0 20px 4px;
+    overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-inline: 20px;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  body:has(.site-navigation) section[aria-labelledby="short-films-title"] > .grid::-webkit-scrollbar { display: none; }
+  body:has(.site-navigation) section[aria-labelledby="short-films-title"] > .grid > figure { flex: 0 0 84%; scroll-snap-align: start; display: flex; flex-direction: column; }
+  body:has(.site-navigation) section[aria-labelledby="short-films-title"] > .grid > figure > figcaption { flex: 1; }
+}
+
+/* Round 55: shorter security page on phones. The four control panels and the
+   data-flow stages keep every word; only the air inside them is trimmed. */
+@media (max-width: 700px) {
+  body:has(.site-navigation) :is(.public-security-controls, .public-product-features) .public-feature-panel { margin-top: 12px; }
+  body:has(.site-navigation) :is(.public-security-controls, .public-product-features) .public-feature-art { padding: 10px 10px 0; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list { padding: 2px 16px 6px; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list > :is(div, li) { padding: 14px 0; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list li > span { margin-bottom: 4px; }
+  body:has(.site-navigation) .public-product-features .public-boundary-list p { margin-top: 4px; line-height: 1.65; }
+  body:has(.site-navigation) .public-security-boundary { min-height: 0; padding: 4px 18px; }
+  body:has(.site-navigation) .public-security-boundary > li { padding: 14px 0; }
+  body:has(.site-navigation) :is(.public-security-controls, .public-product-features) .public-feature-copy { padding: 20px 14px 22px; }
+  body:has(.site-navigation) figure[aria-label="V19 prompt and response flow"] > ol > li > h4 { margin-top: 8px; }
+  body:has(.site-navigation) figure[aria-label="V19 prompt and response flow"] > ol > li > p { margin-top: 4px; }
+}
+
+/* Round 56: balance. On wide screens the homepage headline sat alone on the
+   left with the right half empty. Headline left, lead and actions right, both
+   ending on the same line, so the opening fills the rail. */
+@media (min-width: 1280px) {
+  body:has(.site-navigation) .public-home-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 64px; align-items: end; }
+  body:has(.site-navigation) .public-home-intro > h1 { grid-column: 1; grid-row: 1 / span 2; max-width: none; align-self: end; }
+  body:has(.site-navigation) .public-home-intro > p { grid-column: 2; grid-row: 1; max-width: none; margin: 0; }
+  body:has(.site-navigation) .public-home-intro > .public-home-actions { grid-column: 2; grid-row: 2; }
+}
+/* Ground truth: notes sit on a halo of the surface so lines never run through the words. */
+body:has(.site-navigation) .craft-ground-truth :is(.gt-note, .gt-note-strong) { paint-order: stroke fill; stroke: #100f0e; stroke-width: 6px; stroke-linejoin: round; }
+
+/* Round 57: the scripted walkthrough drew the desktop app with its old left
+   sidebar. The app has a row of page tabs under a top bar (as the hero demo
+   shows), so the same list is laid out as that tab row. */
+@media (min-width: 1280px) {
+  body:has(.site-navigation) .desktop-demo-frame > .grid { grid-template-columns: minmax(0, 1fr); }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside { display: flex; align-items: stretch; gap: 20px; padding: 0 16px; border-right: 0; border-bottom: 1px solid rgb(255 255 255 / 0.07); overflow: hidden; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside > p:first-child { align-self: center; padding: 0; font-size: 13px; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside > p:last-child { display: none; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside > div { display: flex; margin: 0; min-width: 0; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside > div > div { display: flex; margin: 0; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside > div > div > p { display: none; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside ul { display: flex; margin: 0; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside li { margin: 0; padding: 13px 10px 11px; border-left: 0; border-bottom: 2px solid transparent; font-size: 12px; white-space: nowrap; }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside li[class*="border-zinc-100"] { border-bottom-color: var(--craft-ink); }
+  body:has(.site-navigation) .desktop-demo-frame > .grid > aside li > span[aria-hidden="true"] { display: none; }
+}
+
+/* Round 58: balance. Interior page headers follow the homepage opening on wide
+   screens: title left, lead and actions right, both ending on the same line. */
+@media (min-width: 1280px) {
+  body:has(.site-navigation) main:not(.public-reading-marketing-page):not(:has(.craft-hero-figure)) .public-page-hero { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 64px; }
+  body:has(.site-navigation) main:not(.public-reading-marketing-page):not(:has(.craft-hero-figure)) .public-page-hero > div { flex: 1 1 0; min-width: 0; max-width: none; }
+  body:has(.site-navigation) main:not(.public-reading-marketing-page):not(:has(.craft-hero-figure)) .public-page-hero > div:first-child { flex-grow: 1.35; }
+  body:has(.site-navigation) main:not(.public-reading-marketing-page):not(:has(.craft-hero-figure)) .public-page-hero > div:last-child { padding-bottom: 0; }
+}
+
+/* Round 59: balance. Footer link groups pack into three even columns instead
+   of two ragged rows (eight links beside four, then three beside one). */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) .site-footer nav[aria-label="Footer navigation"] { display: block; columns: 3; column-gap: 28px; }
+  body:has(.site-navigation) .site-footer nav[aria-label="Footer navigation"] > div { break-inside: avoid; margin-bottom: 28px; }
+}
+/* One alignment for section headings: the two centred explorer intros join
+   the left edge every other section on the site starts from. */
+body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] { align-items: flex-start; text-align: left; }
+body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] > p { margin-inline: 0; text-align: left; }
+body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] > p[class*="__eyebrow"] { justify-content: flex-start; }
+body:has(.site-navigation) main [class*="GovernanceAssembly"][class*="__intro"] ~ p { text-align: left; margin-inline: 0; }
+body:has(.site-navigation) main section > div.max-w-3xl.text-center:has(> p.font-mono + h2) { margin-inline: 0; text-align: left; }
+body:has(.site-navigation) main section > div.max-w-3xl.text-center:has(> p.font-mono + h2) > p { margin-inline: 0; justify-content: flex-start; }
+
+/* Round 60: balance. Plain page openings without a figure (the Why page) get
+   the same two columns as the other headers on wide screens. */
+@media (min-width: 1280px) {
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 56px; align-items: end; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > p:first-child { grid-column: 1 / -1; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 { grid-column: 1; grid-row: 2 / span 3; max-width: none; align-self: start; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 ~ * { grid-column: 2; max-width: none; }
+  body:has(.site-navigation) main > section:first-child:has(> p:first-child + h1 + p + div.flex):not(:has(.craft-hero-figure)) > h1 + p { margin-top: 28px; }
+}
+
+/* Round 61: pricing page balance. The AI rates section sat 8px inside the
+   page rail, and its nine-line credit list ran three times longer than the
+   two lists beside it. */
+body:has(.site-navigation) #ai-rates > div { max-width: 1200px; }
+@media (min-width: 1024px) {
+  body:has(.site-navigation) #ai-rates div.grid[class*="lg:grid-cols-3"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+  body:has(.site-navigation) #ai-rates div.grid[class*="lg:grid-cols-3"] > div:first-child > ul { columns: 2; column-gap: 32px; }
+  body:has(.site-navigation) #ai-rates div.grid[class*="lg:grid-cols-3"] > div:first-child > ul > li { break-inside: avoid; }
+  body:has(.site-navigation) #ai-rates ul.grid[class*="lg:grid-cols-2"] { display: block; columns: 2; column-gap: 48px; }
+  body:has(.site-navigation) #ai-rates ul.grid[class*="lg:grid-cols-2"] > li { break-inside: avoid; margin-bottom: 8px; }
+}
+
+/* Round 62: /download installers and help card balanced.
+   macOS (two installers) and Windows (Store plus direct installer) are the
+   two tall cards, so on desktop they share the first row, and Linux runs
+   full width below as a horizontal card instead of a half-empty third column. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] > :nth-child(3) > div:last-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 44px;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] > :nth-child(3) > div:last-child > h3 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] > :nth-child(3) > div:last-child > p {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 0;
+  }
+  body:has(.site-navigation) #downloads > div.grid[class*="lg:grid-cols-3"] > :nth-child(3) > div:last-child > div {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-top: 0;
+  }
+  body:has(.site-navigation) section[aria-labelledby="installation-help"] > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 64px;
+    align-items: start;
+  }
+  body:has(.site-navigation) section[aria-labelledby="installation-help"] > div > h2 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  body:has(.site-navigation) section[aria-labelledby="installation-help"] > div > h2 + p {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  body:has(.site-navigation) section[aria-labelledby="installation-help"] > div > div {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 8px;
+  }
+  body:has(.site-navigation) section[aria-labelledby="installation-help"] > div > p:last-child {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+
+/* Round 63: /integrations questions. "Before you connect" sits under the
+   heading in the left column, anchored to the bottom, so the column beside
+   the six questions is no longer empty. On phones it follows the questions. */
+body:has(.site-navigation) .integration-faq > .craft-faq-lead {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+}
+body:has(.site-navigation) .integration-faq > .craft-faq-lead > aside {
+  max-width: 440px;
+}
+@media (max-width: 760px) {
+  body:has(.site-navigation) .integration-faq > .craft-faq-lead {
+    display: contents;
+  }
+  body:has(.site-navigation) .integration-faq > .craft-faq-lead > aside {
+    order: 3;
+    max-width: none;
+  }
+}
+body:has(.site-navigation) .integration-faq > .craft-faq-lead > aside > h2 {
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+/* Round 64: stage detail panel (PipeFlow). The panel is as tall as the stage
+   list beside it, which left two empty bands around three small tiles. The
+   tiles now take the spare height and their text steps up a size. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) section[id$="-detail"][aria-live] > div.relative.grid {
+    flex: 1 1 auto;
+    align-items: stretch;
+  }
+  body:has(.site-navigation) section[id$="-detail"][aria-live] > div.relative.grid > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 18px 16px;
+  }
+  body:has(.site-navigation) section[id$="-detail"][aria-live] > div.relative.grid > div > p:first-child {
+    font-size: 15px;
+  }
+  body:has(.site-navigation) section[id$="-detail"][aria-live] > div.relative.grid > div > p + p {
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 22px;
+  }
+}
+
+/* Round 65: two blocks that used only the left half of the rail.
+   /personal "Why not just your Git host?" lines up with the two columns
+   above it (question left, answer right). /compare "Try one representative
+   workflow" puts its two buttons on the right, level with the text. */
+@media (min-width: 768px) {
+  body:has(.site-navigation) section[aria-labelledby="personal-why"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 40px;
+    align-items: baseline;
+    padding-top: 32px;
+    border-top: 1px solid rgb(255 255 255 / 0.07);
+  }
+  body:has(.site-navigation) section[aria-labelledby="personal-why"] > p {
+    margin-top: 0;
+    max-width: none;
+  }
+}
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main section:has(> h2:first-child + p + div.flex:last-child > a.orbit-primary) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 64px;
+    align-items: end;
+  }
+  body:has(.site-navigation) main section:has(> h2:first-child + p + div.flex:last-child > a.orbit-primary) > :is(h2, p) {
+    grid-column: 1;
+  }
+  body:has(.site-navigation) main section:has(> h2:first-child + p + div.flex:last-child > a.orbit-primary) > div.flex {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-top: 0;
+  }
+}
+
+/* Round 66: the closing band sat 208 to 224px below the last line of every
+   interior page, because each page's own bottom padding stacked on a full
+   section gap. The band keeps a shorter lead-in so the pause before it
+   matches the gap between sections. */
+body:has(.site-navigation) .site-footer-cta { padding-top: 40px; }
+/* A centred block keeps its paragraph centred when the lead width cap applies
+   (/trust "Review the evidence model" sat left of its heading). */
+body:has(.site-navigation) :is(main, .public-detail-page) section.text-center > p { margin-inline: auto; }
+
+/* Round 67: one section rhythm. The scroll story and the tilted screen
+   gallery carried 120px of their own padding on top of their neighbours'
+   80 to 96px, which made 200 to 216px pauses where the rest of the site
+   pauses for about 160px. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main .v19-gallery { padding-top: 80px; }
+  body:has(.site-navigation) main .v19-story { padding-top: 80px; padding-bottom: 64px; }
+  body:has(.site-navigation) main section[class*="py-20"] + .v19-gallery { padding-top: 32px; }
+  body:has(.site-navigation) main .v19-gallery + .public-bento { padding-top: 40px; }
+  body:has(.site-navigation) main .public-bento + section[class*="py-16"] { padding-top: 24px; }
+}
+
+/* ── Round 68: changelog uses the rail ──────────────────────────────────────
+   The changelog was one 560px column of cards in the middle of the page,
+   12,000px long with a third of the width empty on each side. On desktop it
+   takes the full rail and each day's cards flow in two balanced columns. */
+@media (min-width: 1100px) {
+  body:has(.site-navigation) main:has(> ol > li > time) { max-width: 1200px; }
+  body:has(.site-navigation) main > ol > li:has(> time) > div.space-y-6 {
+    columns: 2;
+    column-gap: 24px;
+  }
+  body:has(.site-navigation) main > ol > li:has(> time) > div.space-y-6 > * {
+    break-inside: avoid;
+    margin-top: 0;
+    margin-bottom: 24px;
+  }
+  body:has(.site-navigation) main > ol > li:has(> time) > div.space-y-6 > :only-child {
+    column-span: all;
+    margin-bottom: 0;
+  }
+  body:has(.site-navigation) main > ol > li:has(> time) > div.space-y-6 > .changelog-release-row:has(+ .changelog-release-row) {
+    margin-bottom: 8px;
+  }
+}
+/* Long dates ("November 30, 2026") ran into the rail marker: the date column
+   and the rail move 16px out. */
+@media (min-width: 640px) {
+  body:has(.site-navigation) main > ol > li:has(> time) { grid-template-columns: 176px minmax(0, 1fr); }
+  body:has(.site-navigation) main > ol > li:has(> time)::before { left: 152px; }
+  body:has(.site-navigation) main > ol > li > time::after { left: 148px; }
+}
+
+/* Round 69: /contact. The help column runs the full height of the form card,
+   with its three guide links resting on the form's bottom edge. */
+@media (min-width: 761px) {
+  body:has(.site-navigation) .public-contact-help { align-self: stretch; display: flex; flex-direction: column; padding: 37px 0 0; }
+  body:has(.site-navigation) .public-contact-help .public-contact-guide-links { margin-top: auto; }
+}
+
+/* Round 69: /status. The three uptime tiles span the same width as the 90-day
+   bars under them, and the CSV note under "Past incidents" is a note, not a lead. */
+body:has(.site-navigation) section[aria-labelledby="status-history"] > dl { max-width: none; }
+body:has(.site-navigation) main section[aria-labelledby="status-past"] > h2 + p.text-xs.text-xs { max-width: none; margin-top: 0; font-size: 12px; line-height: 1.6; color: var(--craft-muted); }
+
+/* Round 70: /press. Four equal cards; the mark sits on its own tile. */
+body:has(.site-navigation) .craft-press-grid > section { margin-top: 0; }
+body:has(.site-navigation) .craft-press-mark { display: grid; place-items: center; flex: 0 0 auto; width: 120px; height: 96px; border-radius: 12px; border: 1px solid rgb(255 255 255 / .08); background: #0a0908; }
+
+/* Round 70: /blog. Post cards were picking up the closing-panel recipe (64px
+   block padding and a blue wash). They are plain cards: even padding, neutral
+   surface, author row on the bottom edge so each pair of cards lines up. */
+body:has(.site-navigation) main > section.grid:last-child > a.rounded-xl { display: flex; flex-direction: column; padding: 28px; background: var(--public-surface); }
+body:has(.site-navigation) main > section.grid:last-child > a.rounded-xl > p { flex: 1 1 auto; }
+body:has(.site-navigation) main > section.grid:last-child > a.rounded-xl > div:first-child,
+body:has(.site-navigation) main > section.mb-20 > a.rounded-xl div.font-mono.uppercase { font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; }
+
+/* Round 71: blog article. One 720px column for header, body and closing card
+   (they were 70ch at three font sizes, so the edges did not line up); links are
+   neutral, not pink; meta lines are sentence case; the closing card reads left
+   to right with two equal buttons. */
+body:has(.site-navigation) main:has(> article.article-body) > :is(header, article.article-body, section.text-center) { max-width: 720px; }
+body:has(.site-navigation) main > article.article-body a { color: var(--craft-ink); border-bottom-color: rgb(255 255 255 / .28); }
+body:has(.site-navigation) main > article.article-body a:hover { border-bottom-color: rgb(255 255 255 / .7); }
+body:has(.site-navigation) main > article.article-body section[aria-labelledby="post-sources"] ul { padding-left: 0; list-style: none; }
+body:has(.site-navigation) main:has(> article.article-body) :is(header > div:first-child, section a.rounded-xl > div:first-child) { font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center { text-align: left; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center > p { margin-inline: 0; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center > div { justify-content: flex-start; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center > div > a { min-height: 44px; border-radius: 12px; }
+body:has(.site-navigation) main:has(> article.article-body) > a:first-child { font-family: inherit; font-size: 13px; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center > div { align-items: center; }
+body:has(.site-navigation) main:has(> article.article-body) > section.text-center > div > a { height: 44px; padding-block: 0; margin-block: 0; }
+
+/* Round 72: /demo. The closing note ("This tour has no action authority") is a
+   note, not a headline: the h2 was 56px on an 82px line. One calm row. */
+body:has(.site-navigation) .public-demo-page main > section:last-child > .rounded-xl { padding-block: 28px; background: var(--public-surface); }
+body:has(.site-navigation) .public-demo-page main > section:last-child > .rounded-xl h2 { font-size: 22px; line-height: 1.3; letter-spacing: -0.01em; }
+body:has(.site-navigation) .public-demo-page main > section:last-child > .rounded-xl h2 + p { max-width: 62ch; margin-top: 8px; font-size: 14px; line-height: 1.6; }
+
+/* Round 72: reading pages (privacy, terms, accessibility). The text column
+   left the right 40% of the page empty for 10,000px. A contents rail now sits
+   there and follows the reader. Hidden under 1100px, where the text fills the page. */
+body:has(.site-navigation) .craft-reading-toc { display: none; }
+@media (min-width: 1100px) {
+  body:has(.site-navigation) .public-reading-page main:has(> .craft-reading-toc) { display: grid; grid-template-columns: minmax(0, 1fr) 248px; column-gap: 72px; align-items: start; max-width: 1280px; padding-inline: 40px; }
+  body:has(.site-navigation) .public-reading-page:has(.craft-reading-toc) { overflow: visible; overflow-x: clip; }
+  body:has(.site-navigation) .craft-reading-toc { display: block; position: sticky; top: 104px; max-height: calc(100vh - 136px); overflow-y: auto; padding-left: 20px; border-left: 1px solid var(--public-line); }
+  body:has(.site-navigation) .craft-reading-toc > p { margin: 0 0 12px; font-size: 13px; font-weight: 500; color: var(--craft-ink); }
+  body:has(.site-navigation) .craft-reading-toc ul { margin: 0; padding: 0; list-style: none; }
+  body:has(.site-navigation) .craft-reading-toc li { margin: 0; font-size: 13px; line-height: 1.4; }
+  body:has(.site-navigation) .craft-reading-toc a { display: block; padding: 6px 0; color: var(--craft-muted); text-decoration: none; transition: color 120ms cubic-bezier(.2,0,0,1); }
+  body:has(.site-navigation) .craft-reading-toc a:hover,
+  body:has(.site-navigation) .craft-reading-toc a[aria-current="location"] { color: var(--craft-ink); }
+  body:has(.site-navigation) .public-reading-content h2 { scroll-margin-top: 104px; }
+}
+
+/* Round 73: /manifesto, /principles, /handbook. Each numbered item used the
+   left half of the page and left the right half empty for 2,000px. From 1024px
+   an item is one row: number and heading on the left, the explanation (and the
+   handbook's example list) on the right. */
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:has(> h2) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 72px; align-items: start; margin-block: 0; padding-bottom: 72px; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:has(> h2):last-child { padding-bottom: 0; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:has(> h2) > * { grid-column: 2; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:has(> h2) > div:first-child { grid-column: 1 / -1; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:has(> h2) > p.mono-label { grid-column: 1; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:has(> h2) > h2 { grid-column: 1; grid-row: 3 / span 2; margin-bottom: 0; font-size: 36px; line-height: 1.1; text-wrap: balance; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:has(> h2) > h2 ~ * { max-width: none; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:has(> h2) > h2 + * { grid-row: 3; margin-top: 4px; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:has(> h2) > h2 + * + * { grid-row: 4; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article[id]:has(> h2) > p:last-child { margin-bottom: 0; }
+}
+
+/* Round 74: /team. The six working principles are cards; they sit in a grid
+   (three across from 1024px, two from 640px) instead of one tall stack. */
+@media (min-width: 640px) {
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"]:has(> article.rounded-xl) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article.rounded-xl { margin-block: 0; padding: 28px; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article.rounded-xl > header { align-items: flex-start; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"] > article.rounded-xl h2 { font-size: 20px; line-height: 1.25; text-wrap: balance; }
+}
+@media (min-width: 1024px) {
+  body:has(.site-navigation) main.public-reading-marketing-page > div[class*="space-y-2"]:has(> article.rounded-xl) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Round 74: /manifesto closing block. Left-aligned like every other section,
+   with the download button on the right and plain links under it. */
+body:has(.site-navigation) main.public-reading-marketing-page > div.text-center { text-align: left; margin-top: 72px; padding-top: 48px; }
+body:has(.site-navigation) main.public-reading-marketing-page > div.text-center > p { margin-inline: 0; }
+body:has(.site-navigation) main.public-reading-marketing-page > div.text-center > div:last-child { justify-content: flex-start; margin-top: 24px; font-family: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; }
+@media (min-width: 768px) {
+  body:has(.site-navigation) main.public-reading-marketing-page > div.text-center { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 48px; align-items: center; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div.text-center > :is(p, div) { grid-column: 1; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div.text-center > p:nth-of-type(3) { margin-bottom: 0; }
+  body:has(.site-navigation) main.public-reading-marketing-page > div.text-center > a { grid-column: 2; grid-row: 1 / span 3; }
+}
+
+/* Round 75: /handbook companion links read as a short list of rows, and the
+   closing blocks on /handbook and /principles sit closer to the content. */
+body:has(.site-navigation) main.public-reading-marketing-page > div.mt-32.border-t {
+  margin-top: 72px;
+  padding-top: 48px;
+  align-items: end;
+}
+body:has(.site-navigation) .craft-companion-links {
+  margin-top: 16px;
+  max-width: 420px;
+}
+body:has(.site-navigation) .craft-companion-links > li {
+  margin-block: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+body:has(.site-navigation) .craft-companion-links > li > a {
+  display: block;
+  padding: 10px 0;
+  font-size: 14px;
+}
+
+/* Round 76: docs labels follow the site's one label style. Tracked capitals
+   at 9 to 11px in the docs sidebar, callouts and next/previous links become
+   sentence case Inter at 12px. */
+body:has(.site-navigation) .public-doc-layout :is(p, span).uppercase:is([class*="tracking-wide"], [class*="tracking-["]) {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+/* Round 77: inline links in docs articles looked like plain text, so they get
+   a quiet underline. The Previous and Next labels share one baseline. */
+body:has(.site-navigation) #docs-article :is(p, li, td) > a:not([class]) {
+  color: var(--craft-ink, #f4f2ed);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.28);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+body:has(.site-navigation) #docs-article :is(p, li, td) > a:not([class]):hover {
+  text-decoration-color: rgba(255, 255, 255, 0.7);
+}
+body:has(.site-navigation) #docs-article nav[aria-label="Documentation pagination"] > a > p:first-child {
+  display: flex;
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+/* Round 77: architecture map edge labels get a dark halo so the connecting
+   lines no longer strike through the words. */
+body:has(.site-navigation) svg[aria-label="Architecture map"] text[text-anchor="middle"] {
+  paint-order: stroke;
+  stroke: #131211;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+/* Round 79: load speed. Every page fetched the 268 KB WebP painting for the
+   closing band (and the home hero frame), even on phones. The painting frames
+   now share one request (the interior hero band is NOT one of them: round 6
+   removed the painting from behind headlines, so never set an image there): AVIF where supported (211 KB), and the compact 1260px
+   file (64 KB) at phone and tablet widths. */
+body:has(.site-navigation) .v19-hero-canvas,
+body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing)::before {
+  background-image: image-set(
+    url("/images/marketing/axiom-painted-basin-v1.avif") type("image/avif"),
+    url("/images/marketing/axiom-painted-basin-v1.webp") type("image/webp")
+  );
+}
+@media (max-width: 900px) {
+  body:has(.site-navigation) .v19-hero-canvas,
+  body:has(.site-navigation) :is(.site-footer-cta-panel, .craft-closing)::before,
+  body:has(.site-navigation) :is(.public-home-painting, .public-feature-art) {
+    background-image: image-set(
+      url("/images/marketing/axiom-painted-basin-compact-v1.avif") type("image/avif"),
+      url("/images/marketing/axiom-painted-basin-compact-v1.webp") type("image/webp")
+    );
+  }
+}
+
+/* Round 80: Product Hunt launch line above the homepage headline. The slot
+   keeps its height before the wording arrives, so nothing below it moves. */
+body:has(.site-navigation) .craft-launch-note {
+  max-width: var(--public-content, 1200px);
+  min-height: 34px;
+  margin: 0 auto 28px;
+}
+body:has(.site-navigation) .craft-launch-note > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 6px 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--craft-body, #c4c0b7);
+  font-size: 13px;
+  line-height: 1;
+  animation: craft-launch-in 240ms cubic-bezier(.2, 0, 0, 1) both;
+  transition: border-color 120ms cubic-bezier(.2, 0, 0, 1), background-color 120ms cubic-bezier(.2, 0, 0, 1);
+}
+body:has(.site-navigation) .craft-launch-note > a:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.07);
+}
+body:has(.site-navigation) .craft-launch-note > a > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #3ecf8e;
+}
+body:has(.site-navigation) .craft-launch-note > a > b {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #f4f2ed;
+  color: #0a0908;
+  font-weight: 500;
+  font-size: 12px;
+  white-space: nowrap;
+}
+body:has(.site-navigation) .craft-launch-note > a > span { white-space: nowrap; }
+body:has(.site-navigation) .craft-launch-note > a > span > em { font-style: normal; }
+@keyframes craft-launch-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  body:has(.site-navigation) .craft-launch-note > a { animation: none; }
+}
+@media (max-width: 480px) {
+  body:has(.site-navigation) .craft-launch-note { margin-bottom: 20px; }
+  body:has(.site-navigation) .craft-launch-note > a { gap: 8px; padding-left: 10px; }
+  body:has(.site-navigation) .craft-launch-note > a > span { font-size: 12px; }
+  body:has(.site-navigation) .craft-launch-note > a > span > em { display: none; }
+}
+
+/* Round 81: long docs sidebar titles wrap onto a second line instead of
+   being cut off with an ellipsis. */
+body:has(.site-navigation) .public-doc-layout :is(aside, nav) li a > span.truncate {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.3;
+}
+
+/* ── Round 83: product chapters ─────────────────────────────────────────────
+   The five "how a release is governed" parts of /product share one place and
+   are shown one at a time, so the page is a third shorter. */
+body:has(.site-navigation) .craft-chapters { scroll-margin-top: 40px; padding-top: 64px; }
+body:has(.site-navigation) .craft-chapters-tabs {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  max-width: calc(100% - 40px);
+  margin: 0 20px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid rgb(255 255 255 / .1);
+  border-radius: 999px;
+  background: rgb(255 255 255 / .03);
+}
+@media (min-width: 768px) {
+  body:has(.site-navigation) .craft-chapters-tabs { margin-left: max(40px, calc((100% - 1200px) / 2)); }
+}
+body:has(.site-navigation) .craft-chapters-tabs button {
+  flex: none;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--craft-muted);
+  white-space: nowrap;
+  transition: color 120ms cubic-bezier(.2, 0, 0, 1), background-color 120ms cubic-bezier(.2, 0, 0, 1);
+}
+body:has(.site-navigation) .craft-chapters-tabs button:hover { color: var(--craft-ink); }
+body:has(.site-navigation) .craft-chapters-tabs button[aria-selected="true"] { background: #f4f3ef; color: #0b0b0a; }
+body:has(.site-navigation) .craft-chapters-panel > section { padding-top: 40px; }
+body:has(.site-navigation) .craft-chapters-panel:not([hidden]) { animation: craft-chapter-in 240ms cubic-bezier(.2, 0, 0, 1); }
+@keyframes craft-chapter-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:has(.site-navigation) .craft-chapters-panel:not([hidden]) { animation: none; }
+}
+
+/* ── Round 84: "One system where you had four" ──────────────────────────────
+   Each row runs from the tool a team has today (quiet, left) across a drawn
+   line to what V19 does instead (bright, right). */
+body:has(.site-navigation) .craft-replaces-lead { max-width: 62ch; margin-top: 20px; font-size: var(--craft-lead); line-height: 1.6; color: var(--craft-body); }
+body:has(.site-navigation) .craft-replaces-rows { margin-top: 48px; border-top: 1px solid rgb(255 255 255 / .09); }
+body:has(.site-navigation) .craft-replaces-rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) 96px minmax(0, 1.4fr);
+  align-items: center;
+  gap: 24px;
+  padding: 32px 0;
+  border-bottom: 1px solid rgb(255 255 255 / .09);
+}
+body:has(.site-navigation) .craft-replaces-before p:first-child { font-size: 18px; line-height: 1.35; letter-spacing: -.015em; color: var(--craft-muted); text-decoration: line-through; text-decoration-color: rgb(255 255 255 / .28); text-decoration-thickness: 1px; }
+body:has(.site-navigation) .craft-replaces-before p:last-child { margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--craft-faint); }
+body:has(.site-navigation) .craft-replaces-arrow { position: relative; display: block; height: 1px; background: linear-gradient(90deg, rgb(255 255 255 / .08), rgb(255 255 255 / .55)); }
+body:has(.site-navigation) .craft-replaces-arrow::after { content: ""; position: absolute; right: 0; top: -3px; width: 7px; height: 7px; border-top: 1px solid rgb(255 255 255 / .7); border-right: 1px solid rgb(255 255 255 / .7); rotate: 45deg; }
+body:has(.site-navigation) .craft-replaces-now h3 { font-size: 24px; line-height: 1.2; letter-spacing: -.03em; font-weight: 500; color: var(--craft-ink); }
+body:has(.site-navigation) .craft-replaces-now p { margin-top: 8px; max-width: 56ch; font-size: 15px; line-height: 1.6; color: var(--craft-body); }
+body:has(.site-navigation) .craft-replaces-now a { display: inline-flex; align-items: center; min-height: 40px; margin-top: 4px; font-size: 14px; color: var(--craft-ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .35); }
+body:has(.site-navigation) .craft-replaces-now a:hover { text-decoration-color: currentColor; }
+body:has(.site-navigation) .craft-replaces-stays { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); column-gap: 144px; margin-top: 32px; }
+body:has(.site-navigation) .craft-replaces-stays h3 { font-size: 15px; font-weight: 500; color: var(--craft-ink); }
+body:has(.site-navigation) .craft-replaces-stays ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
+body:has(.site-navigation) .craft-replaces-stays li { font-size: 14px; line-height: 1.55; color: var(--craft-muted); }
+@media (max-width: 767px) {
+  body:has(.site-navigation) .craft-replaces-rows > li { grid-template-columns: 1fr; gap: 12px; padding: 24px 0; }
+  body:has(.site-navigation) .craft-replaces-arrow { width: 1px; height: 20px; margin-left: 4px; background: linear-gradient(180deg, rgb(255 255 255 / .08), rgb(255 255 255 / .55)); }
+  body:has(.site-navigation) .craft-replaces-arrow::after { right: -3px; top: auto; bottom: 0; rotate: 135deg; }
+  body:has(.site-navigation) .craft-replaces-stays { grid-template-columns: 1fr; row-gap: 12px; }
+  body:has(.site-navigation) .craft-replaces-stays ul { grid-template-columns: 1fr; }
+}
+
+/* ── Round 86: /switch "What moves over" ────────────────────────────────────
+   Same rows as the homepage band, but these things are carried over rather
+   than retired, so the left side is not struck through. */
+body:has(.site-navigation) .craft-moves-rows { margin-top: 24px; }
+body:has(.site-navigation) .craft-moves-rows .craft-replaces-before p:first-child { text-decoration: none; color: var(--craft-body); }

@@ -44,6 +44,7 @@ export function createJiraFetcher(opts: CreateJiraFetcherOptions = {}): JiraFetc
       url.searchParams.set("maxResults", String(maxResults));
 
       const r = await fetchImpl(url.toString(), {
+        signal: AbortSignal.timeout(15_000),
         headers: {
           "Accept": "application/json",
           "Authorization": `Basic ${auth}`,

@@ -1,21 +1,36 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
+import { CodePathRail } from "@/components/cockpit/CodePathRail";
 import { ForgejoConnectionPanel } from "@/components/cockpit/ForgejoConnectionPanel";
 import { ForgejoMergeChecks } from "@/components/cockpit/ForgejoMergeChecks";
+import { ForgejoMoveRepository } from "@/components/cockpit/ForgejoMoveRepository";
 import { currentContext } from "@/lib/auth/currentContext";
+import { panelOrder, type Panel } from "@/lib/integrations/forgejo/codePath";
+import { readCodePath } from "@/lib/integrations/forgejo/codePathRun";
 
 export const dynamic = "force-dynamic";
 
+const PANEL_TITLE: Record<Panel, string> = { connect: "Your server", move: "Move a repository", hold: "Merge check" };
+
 /**
- * Cockpit home for V19 Code: the workspace's own Forgejo / Gitea server and
- * the standby copies of GitHub repositories kept on it. The panel talks to
- * /api/dashboard/forgejo-connection, which enforces owner/admin itself.
+ * Cockpit home for V19 Code: the workspace's own Forgejo / Gitea server and the path from GitHub to
+ * it. The panels talk to /api/dashboard/forgejo-connection and /api/dashboard/forgejo-move, which
+ * enforce owner/admin themselves.
  */
 export default async function ForgejoIntegrationPage() {
   const context = await currentContext();
   if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control/integrations/forgejo");
   const canManage = context.roles.some((role) => role === "owner" || role === "admin");
+  const path = canManage ? await readCodePath(context.organizationId) : null;
+  const moveMode = path?.next === "move" ? "move" : "rehearsal";
+
+  const panels: Record<Panel, ReactNode> = {
+    connect: <ForgejoConnectionPanel />,
+    move: <ForgejoMoveRepository initialMode={moveMode} />,
+    hold: <ForgejoMergeChecks />,
+  };
 
   return (
     <section className="w-full max-w-3xl">
@@ -23,18 +38,37 @@ export default async function ForgejoIntegrationPage() {
       <h1 className="mt-4 text-3xl font-semibold tracking-tight">V19 Code</h1>
       <p className="mt-2 text-sm"><Link href="/control/code" className="text-zinc-200 underline underline-offset-4">Open Code</Link> <span className="text-zinc-500">to browse repositories and review, approve and merge pull requests.</span></p>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
-        Your own Git server, run on Forgejo. Connect it to give V19 repository context from it, to hold pull requests to
-        your deploy rules before they merge, and to watch the standby copies of your GitHub repositories, so your team can
-        keep working if GitHub is down or an account is locked. GitHub stays connected as before.
+        Your own Git server, run on Forgejo. Connect it, rehearse a move, move a repository, and V19 holds its pull requests to
+        your deploy rules before they merge. GitHub stays connected as before and keeps a backup copy of anything you move.
       </p>
       <div className="mt-6">
-        {canManage ? <><ForgejoConnectionPanel /><ForgejoMergeChecks /></> : (
+        {canManage ? (
+          <>
+            {path && <CodePathRail path={path} />}
+            {panelOrder(path).map(({ panel, folded }) => (
+              <div key={panel} id={panel} className="scroll-mt-28">
+                {folded ? (
+                  <details className="group mb-6 rounded-2xl border border-white/6 bg-white/[0.015]">
+                    <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 gap-y-1 p-4 text-[12px]">
+                      <span className="font-semibold text-zinc-100">{PANEL_TITLE[panel]}</span>
+                      <span className="text-emerald-300">Done</span>
+                      <span className="text-zinc-400">{folded}</span>
+                      <span className="ml-auto text-zinc-400 group-open:hidden">Show</span>
+                    </summary>
+                    <div className="px-4 pb-1">{panels[panel]}</div>
+                  </details>
+                ) : panels[panel]}
+              </div>
+            ))}
+          </>
+        ) : (
           <p role="note" className="text-sm text-zinc-300">Only workspace owners and admins can connect a server or see its standby copies.</p>
         )}
       </div>
       <p className="mt-2 text-xs leading-5 text-zinc-500">
-        Opening this page runs a fresh read-only check against the server. V19 never pushes code: standby copies only pull from
-        GitHub, and the merge check only writes its own commit status. V19 merges or comments only when a person does it in Code,
+        Opening this page runs a fresh read-only check against the server. Standby copies only pull from GitHub, and the merge check only
+        writes its own commit status. Code reaches GitHub from V19 Code only after a person moves a repository here, through the push
+        mirror that move sets up. V19 merges or comments only when a person does it in Code,
         and records their name.
       </p>
     </section>

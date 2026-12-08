@@ -6,7 +6,7 @@ V19 can run a repository's tests on a server you rent instead of GitHub Actions.
 
 ## Set it up
 
-1. Add a server under **Hosting → Add server**. For a machine that only runs tests, add `--runner-only` to the install command it shows. That mode starts no Caddy and opens no ports.
+1. Add a server under **Hosting → Add server**. For a machine that only runs tests, add `--runner-only` to the install command it shows. That mode starts no Caddy and opens no ports. From agent 0.7.2 such a machine also reports its real size (architecture, memory, disk) every minute; earlier versions stopped each cycle at the missing proxy, so the server row kept the facts from when it was first added.
 2. Under **Runners** (`/control/runners`), choose **Run test jobs here** on that server and set its CPU and memory limits for jobs. Only owners and admins can do this.
 3. Add `.v19/ci.json` to the repository:
 
@@ -67,7 +67,7 @@ You don't need to edit `.v19/ci.json` by hand. Under **Runners → Test steps**,
 
 ## Speed against GitHub
 
-After a job finishes, V19 looks up the GitHub Actions workflow runs for the same commit. It takes the slowest completed one, measured from created to last updated, which includes waiting for a machine. Runners shows the two times side by side, plus the median over recent passing runs. V19's time also counts from the push, so both include the queue. If V19 is slower, the page says so.
+After a job finishes, V19 looks up the GitHub Actions workflow runs for the same commit. It takes the slowest one that passed, measured from created to last updated, which includes waiting for a machine. If any run on that commit was cancelled, failed or timed out, GitHub did less work there than V19 did, so V19 shows no comparison for that commit instead of an unfair one (skipped runs are ignored). Runners shows the two times side by side, plus the median over recent passing runs. V19's time also counts from the push, so both include the queue. If V19 is slower, the page says so.
 
 The **Pipeline speed** card (cockpit Runs, desktop Deployments → Runs → Speed) shows the same repository's V19 runner tests under GitHub's numbers once a job has passed: median push to result, split into waiting for a runner and running, and the comparison on commits both systems timed. It shows nothing until then.
 
@@ -93,3 +93,49 @@ Idle reclaim: Oracle can reclaim an Always Free VM that stays under about 20% CP
 - Linux only. The first runner is Arm64 (aarch64), so native modules must ship Arm64 builds or compile.
 - One job at a time per runner. More runners in the same workspace share the queue.
 - Logs keep the last 200 KB. Job containers don't get a TTY, cron or services such as Postgres yet.
+
+## A runner that is only on while tests wait (December 6, 2026)
+
+A machine rented by the hour should not test every pull request: a busy repository would use a month's hours in
+a day. Under Runners each server now has a **Tests** choice:
+
+- **Pull requests and the main branch** (the default): every pull request head and every push to main.
+- **Newest commit on the main branch only**: pull requests are left to GitHub (V19 does not queue them, so no
+  `v19/tests` status appears on them), and when several pushes to main wait, the newest replaces the older
+  waiting ones (their status says a newer commit is tested instead). A job that already runs finishes.
+
+If one server is set to the first choice and another to the second, pull requests are still queued and nothing on
+main is replaced.
+
+A scheduler can ask V19 whether work waits before it starts a machine:
+`GET /api/hosting/agent/ci/waiting` with the server's credential returns `{ waiting }`. It reads only.
+
+### Our own setup on AWS
+
+`deploy/aws/create-ci-runner.sh` (run once in AWS CloudShell) creates the stack `deploy/aws/ci-runner.yaml`:
+
+- one machine with 4 CPUs and 16 GB (Arm, not a burstable type), started only when `waiting` is above 0. It is a
+  spot machine where the account allows spot, and an on-demand machine where a spot request is refused. An AWS
+  Free plan account cannot run it at all: AWS refuses spot there and also refuses to start any machine type that
+  is not Free Tier eligible (the largest eligible one has 2 CPUs and 8 GB), so the account has to be on the paid
+  plan. A dry run does not show this; only a real start does;
+- a scheduler (`deploy/aws/ci-runner-starter.py`, a Lambda function, once a minute) that counts the machine's
+  hours itself, because AWS billing data arrives up to a day late. At the month's hours (22 on spot) nothing starts
+  and a running machine is terminated. Hours are spread over the month (an even share per day plus 2 hours);
+- the machine turns itself off after 6 idle minutes and is terminated after 75 minutes whatever happens;
+- the runner's V19 credential lives encrypted in Parameter Store, so each new machine is the same V19 server.
+  Test containers cannot read the machine's AWS role (metadata hop limit 1 and the `v19ci0` firewall rule).
+
+Worst-case cost: $1.68 a month. On spot that is (maximum price $0.068 + public address $0.005 + disk $0.0033) x
+22 hours. On demand the script divides $1.68 by today's list price plus the same extras and uses the whole
+hours that result (about 10), so there are fewer runs for the same money.
+Not covered yet: a spot interruption during a job ends that job as "the runner stopped reporting" and it is not
+retried; each machine starts cold (no dependency cache), so a run includes a full install.
+
+## Runway
+
+The top of Control → Runners draws every test run at true time, waiting on top and running on its runner's lane, and any run opens to the second. See `docs/product/runway.md`.
+
+## Agent runs
+
+A server that runs test jobs can also run commands for the V19 Agent on its own branches (off by default, per server). They are stored apart from test jobs and never post `v19/tests`. See `docs/product/agent-sandbox-runs.md`.

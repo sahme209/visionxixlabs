@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTar, listTar, readTar, subdirectoryOf } from "../tarStrip";
-import { AUTO_DOCKERFILE, autoBuildContext, commandOk, detectBuild, labelled, rootDirectoryOk, type AutoBuildSettings } from "../zeroConfig";
+import { AUTO_DOCKERFILE, autoBuildContext, BUILD_CACHE_ARG, BUILD_CACHE_LABEL, commandOk, detectBuild, labelled, rootDirectoryOk, type AutoBuildSettings } from "../zeroConfig";
 
 const base: AutoBuildSettings = { rootDirectory: "", installCommand: null, buildCommand: null, startCommand: null, port: 3000 };
 const pkg = (p: object) => JSON.stringify(p);
@@ -17,6 +17,33 @@ describe("detectBuild", () => {
     expect(d.dockerfile).toContain('COPY "package.json" "/app/"');
     expect(d.dockerfile.indexOf('RUN ["sh", "-c", "corepack enable && pnpm install --frozen-lockfile"]')).toBeLessThan(d.dockerfile.indexOf("COPY . /app"));
     expect(d.dockerfile).toContain('CMD ["sh", "-c", "pnpm run start"]');
+  });
+  it("starts a Next.js build from the previous build's .next/cache", () => {
+    const d = detect({ "package.json": pkg({ dependencies: { next: "15.1.0" }, scripts: { build: "next build", start: "next start" } }), "package-lock.json": "{}" });
+    const lines = d.dockerfile.split("\n");
+    expect(lines).toContain(`ARG ${BUILD_CACHE_ARG}=node:22-alpine`);
+    expect(lines).toContain(`FROM \${${BUILD_CACHE_ARG}} AS v19-cache`);
+    const copy = lines.indexOf('COPY --from=v19-cache "/app/.next/cache" "/app/.next/cache"');
+    expect(copy).toBeGreaterThan(lines.indexOf("COPY . /app"));
+    expect(copy).toBeLessThan(lines.indexOf('RUN ["sh", "-c", "npm run build"]'));
+    expect(lines).toContain(`LABEL ${BUILD_CACHE_LABEL}="/app/.next/cache"`);
+    // The detected-framework label still lands in the final stage, not the cache stage.
+    const final = labelled(d).split("\n");
+    expect(final.indexOf("LABEL v19.detected=\"Next.js 15 · npm · Node 22\"")).toBe(final.indexOf("FROM node:22-alpine") + 1);
+  });
+  it("keeps the Next.js cache inside the app's folder in a monorepo", () => {
+    const d = detect({ "package.json": pkg({ workspaces: ["apps/*"] }), "apps/web/package.json": pkg({ dependencies: { next: "15" }, scripts: { build: "next build", start: "next start" } }) }, { rootDirectory: "apps/web" });
+    expect(d.dockerfile).toContain('COPY --from=v19-cache "/app/apps/web/.next/cache" "/app/apps/web/.next/cache"');
+  });
+  it("adds no framework cache to apps that are not Next.js", () => {
+    const d = detect({ "package.json": pkg({ dependencies: { express: "4" }, scripts: { start: "node server.js" } }) });
+    expect(d.dockerfile).not.toContain(BUILD_CACHE_ARG);
+    expect(d.dockerfile).not.toContain(BUILD_CACHE_LABEL);
+  });
+  it("installs a static site's dependencies before copying the source, so code-only changes reuse them", () => {
+    const d = detect({ "package.json": pkg({ devDependencies: { vite: "^6" }, scripts: { build: "vite build" } }), "package-lock.json": "{}" });
+    expect(d.dockerfile.indexOf('COPY "package-lock.json" "/app/"')).toBeLessThan(d.dockerfile.indexOf('RUN ["sh", "-c", "npm ci"]'));
+    expect(d.dockerfile.indexOf('RUN ["sh", "-c", "npm ci"]')).toBeLessThan(d.dockerfile.indexOf("COPY . /app"));
   });
   it("serves a Vite build with Caddy and a single-page fallback", () => {
     const d = detect({ "package.json": pkg({ devDependencies: { vite: "^6" }, scripts: { build: "vite build" } }), "package-lock.json": "{}" });

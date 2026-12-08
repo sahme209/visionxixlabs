@@ -24,9 +24,10 @@ export async function PreviewEnvironmentsSection({ organizationId, canManage, re
   return (
     <section id="preview-environments" aria-labelledby="preview-environments-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="preview-environments-heading" className="text-base font-medium">Preview environments</h2>
-      <p className="mt-1 max-w-2xl text-sm text-zinc-400">Give each pull request its own short-lived dev environment. When a pull request opens or gets a push, V19 creates an environment for it, points it at your preview workflow and deploys the pull request&apos;s branch through an API key, as that key&apos;s owner, with every gate applying. Only pull requests from branches in the same repository deploy; a fork&apos;s pull request never does. When the pull request closes, or nothing is deployed for the time to live, the environment closes: it keeps its history and takes no new deployments. Your workflow tears down the running resources, for example with a job on <code>pull_request: closed</code>; the environment input names the preview.</p>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">Give each pull request its own short-lived dev environment.</p>
+      <details className="cockpit-how"><summary>How it works</summary><p>When a pull request opens or gets a push, V19 creates an environment for it, points it at your preview workflow and deploys the pull request&apos;s branch through an API key, as that key&apos;s owner, with every gate applying. Only pull requests from branches in the same repository deploy; a fork&apos;s pull request never does. When the pull request closes, or nothing is deployed for the time to live, the environment closes: it keeps its history and takes no new deployments. Your workflow tears down the running resources, for example with a job on <code>pull_request: closed</code>; the environment input names the preview.</p></details>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
-      {rules === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Preview environments could not be read.</p> : rules.length === 0 ? <p className="cockpit-empty-line mt-3">No repositories have preview environments yet.</p> : (
+      {rules === null ? <p role="status" className="cockpit-unread mt-3">Preview environments could not be read.</p> : rules.length === 0 ? <p className="cockpit-empty-line mt-3">No repositories have preview environments yet.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {rules.map((r) => {
             const mine = (previews ?? []).filter((p) => p.ruleId === r.id);
@@ -52,7 +53,7 @@ export async function PreviewEnvironmentsSection({ organizationId, canManage, re
         : options.deployKeys.length === 0
         ? <p className="mt-3 text-sm text-zinc-400">Create an API key with the <code>deploy:request</code> scope on the <Link href="/control/api-keys" className="underline">API keys</Link> page first; previews deploy as that key&apos;s owner.</p>
         : (
-        <form method="post" action="/api/control/services/preview-environments" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2">
+        <form method="post" action="/api/control/services/preview-environments" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2 lg:max-w-none lg:grid-cols-4">
           <input type="hidden" name="action" value="create" />
           <label className="text-xs text-zinc-400">Repository<select name="repository" required className={input}>{options.repos.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Preview workflow file<input name="workflowFile" required maxLength={120} placeholder="deploy-preview.yml" className={input} /></label>
@@ -60,7 +61,7 @@ export async function PreviewEnvironmentsSection({ organizationId, canManage, re
           <label className="text-xs text-zinc-400">Close after hours with no deploy<input name="ttlHours" type="number" min={1} max={720} step={1} defaultValue={72} className={input} /></label>
           <label className="text-xs text-zinc-400">Most open previews<input name="maxActive" type="number" min={1} max={50} step={1} defaultValue={10} className={input} /></label>
           <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className={input}>{options.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
-          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Turn on preview environments</button></div>
+          <div className="flex items-end sm:col-span-2 lg:justify-end"><button type="submit" className="cockpit-btn cockpit-btn-primary">Turn on preview environments</button></div>
         </form>))}
     </section>
   );

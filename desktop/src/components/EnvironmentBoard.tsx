@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { balancedColumns } from "../../../lib/cockpit/balancedColumns";
 import { evaluateChangeWindow, formatInRuleZone, parseChangeWindowRule } from "../../../lib/releaseops/environmentChangeWindow";
 import { buildEnvironmentBoard, type BoardEnvironment } from "../../../lib/desktop/environmentBoard";
 import { desktopClient, type DeploymentExecution } from "../lib/desktopClient";
@@ -51,15 +52,21 @@ export function EnvironmentBoard({ executions, onSelectRun }: { executions: Depl
   });
   return (
     <section className="environment-board" aria-labelledby="environment-board-title">
-      <ol className="environment-flow" aria-label="Promotion flow, newest recorded run in each environment">
+      <ol className="environment-flow" style={{ "--cols": balancedColumns(flow.length, 6), "--cols-mid": balancedColumns(flow.length, 5) } as CSSProperties} aria-label="Promotion flow, newest recorded run in each environment">
         {flow.map(({ env, latest }, index) => {
+          const placed = board.rows.flatMap(row => { const cell = row.cells[index]; return cell ? [{ row, cell }] : []; });
+          const trails = board.rows.filter(row => row.gaps.some(gap => gap.to === env.name)).length;
           const tone = latest ? runResultTone(latest.cell.status, latest.cell.conclusion) : null;
           const result = latest ? runStateLabel(latest.cell.status, latest.cell.conclusion).toLowerCase() : "no recorded run";
           const body = <>
             {tone ? <StatusIconChip tone={tone.tone} shape={tone.shape} size={12}/> : <span className="environment-flow-empty" aria-hidden="true"/>}
             <span><strong>{env.name}</strong><small>{latest ? `${latest.row.repository} · ${result}` : "No recorded run"}</small></span>
+            {board.rows.length > 1 && placed.length > 0 && <span className="environment-flow-pips" aria-hidden="true">
+              {placed.map(({ row, cell }) => <i key={row.repository} data-tone={runResultTone(cell.status, cell.conclusion).tone} title={`${row.repository}: ${runStateLabel(cell.status, cell.conclusion).toLowerCase()}`}/>)}
+              <em>{placed.length} of {board.rows.length} repositories{trails ? ` · ${trails} trailing` : ""}</em>
+            </span>}
           </>;
-          return <li key={env.id}>
+          return <li key={env.id} data-row-start={index % balancedColumns(flow.length, 6) === 0 ? "" : undefined} data-row-start-mid={index % balancedColumns(flow.length, 5) === 0 ? "" : undefined}>
             {index > 0 && <span className="environment-flow-arrow" aria-hidden="true">→</span>}
             {latest && onSelectRun && latest.cell.executionId
               ? <button type="button" className="environment-flow-node" data-tone={tone?.tone}
@@ -69,7 +76,7 @@ export function EnvironmentBoard({ executions, onSelectRun }: { executions: Depl
           </li>;
         })}
       </ol>
-      <details>
+      <details open>
       <summary>
         <h2 id="environment-board-title">Environment board</h2>
         <span className="environment-board-count">{board.rows.length} repositor{board.rows.length === 1 ? "y" : "ies"} · {board.environments.length} environment{board.environments.length === 1 ? "" : "s"}{trailing ? ` · ${trailing} trailing` : ""}</span>

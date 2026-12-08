@@ -15,7 +15,8 @@ import { changeApiAuth, noStore } from "@/lib/changes/apiAuth";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveDeploymentVariables, snapshotVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { SECRETS_READ_SCOPE, pickSecrets, secretContext, secretReadAllowed, v19SecretRefs } from "@/lib/releaseops/releaseSecrets";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
+import { recordSecretUses } from "@/lib/secrets/secretsStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -39,16 +40,18 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     // The variables this deployment was dispatched with; the environment's current ones when none were recorded.
     const variables = snapshotVariables(execution.configSnapshot) ?? await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId: execution.environmentId });
     const names = [...new Set(Object.values(v19SecretRefs(variables)))];
-    const rows = names.length ? await prisma.releaseSecret.findMany({ where: { organizationId, name: { in: names }, environmentId: { in: ["", execution.environmentId] } }, select: { id: true, name: true, environmentId: true, ciphertext: true } }) : [];
+    const rows = names.length ? await prisma.releaseSecret.findMany({ where: { organizationId, name: { in: names }, environmentId: { in: ["", execution.environmentId] } }, select: { id: true, name: true, environmentId: true, ciphertext: true, version: true, fingerprint: true } }) : [];
     const chosen = pickSecrets(rows, execution.environmentId);
     const missing = names.filter((n) => !chosen.has(n));
     const secrets: Record<string, string> = {};
-    for (const [name, row] of chosen) secrets[name] = decryptScopedCredential(row.ciphertext, secretContext(organizationId, name, row.environmentId));
+    for (const [name, row] of chosen) secrets[name] = await decryptSecretValue(organizationId, row.ciphertext, secretContext(organizationId, name, row.environmentId));
+    // V19 Secrets: which version this deployment received, so the release shows the secrets it ran with.
+    await recordSecretUses(organizationId, chosen.values(), { kind: "deployment", key: `deploy:${execution.environmentId}`, id: execution.id, label: `Deployment ${execution.id}` }).catch(() => 0);
     if (chosen.size) await prisma.releaseSecret.updateMany({ where: { organizationId, id: { in: [...chosen.values()].map((r) => r.id) } }, data: { lastReadAt: new Date() } }).catch(() => undefined);
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
       organizationId, kind: "release.secrets_read", subjectKind: "environment", subjectId: execution.environmentId, outcome: "ok", actorUserId: null,
-      summary: `Deployment ${execution.id} read ${chosen.size} V19 secret${chosen.size === 1 ? "" : "s"} with API key ${auth.apiKeyId}${chosen.size ? `: ${[...chosen.keys()].join(", ")}` : ""}${missing.length ? `. Not found: ${missing.join(", ")}` : ""}`,
-      detailJson: { deploymentExecutionId: execution.id, apiKeyId: auth.apiKeyId, names: [...chosen.keys()], missing },
+      summary: `Deployment ${execution.id} read ${chosen.size} V19 secret${chosen.size === 1 ? "" : "s"} with API key ${auth.apiKeyId}${chosen.size ? `: ${[...chosen.values()].map((r) => `${r.name} v${r.version}`).join(", ")}` : ""}${missing.length ? `. Not found: ${missing.join(", ")}` : ""}`,
+      detailJson: { deploymentExecutionId: execution.id, apiKeyId: auth.apiKeyId, names: [...chosen.keys()], versions: [...chosen.values()].map((r) => r.version), missing },
     }).catch(() => undefined);
     return json({ ok: true, data: { id: execution.id, secrets, missing } });
   } catch {

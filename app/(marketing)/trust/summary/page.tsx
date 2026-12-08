@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CONTROL_CATEGORIES, CONTROL_LIBRARY_LAST_REVIEWED, TRUST_CONTROLS, controlCounts } from "@/lib/trust/controlLibrary";
-import { TRUST_DOCUMENTS } from "@/lib/trust/documentLibrary";
+import { SUBPROCESSOR_CHANGES, SUBPROCESSOR_NOTICE_DAYS, TRUST_DOCUMENTS, subprocessorObjectionDeadline } from "@/lib/trust/documentLibrary";
 import { SUBPROCESSORS, SECURITY_POLICY_ADOPTED, SECURITY_POLICY_VERSION, csaStarStatusText } from "@/lib/trust/trustCenter";
 import { VENDOR_PROFILE } from "@/lib/trust/vendorProfile";
+import { REGULATION_PAGES } from "@/lib/marketing/regulationPages";
+import { SHARED_RESPONSIBILITY, SHARED_RESPONSIBILITY_PATH } from "@/lib/trust/sharedResponsibility";
+import { TRUST_CHANGES_FEED_PATH, TRUST_CHANGES_PATH } from "@/lib/trust/trustChanges";
+import { CUSTOMER_NOTICE_HOURS } from "@/lib/trust/trustProfile";
+import { INCIDENT_REGISTER_CSV_PATH, INCIDENT_REGISTER_DAYS } from "@/lib/status/incidentRegisterCsv";
+import { SECURITY_QUESTIONNAIRE } from "@/lib/trust/securityQuestionnaire";
 import { PrintSummaryButton } from "./PrintSummaryButton";
 
 export const metadata: Metadata = {
@@ -30,6 +36,9 @@ export default function TrustSummaryPage() {
   const gaps = TRUST_CONTROLS.filter((c) => c.status === "not_yet");
   const downloads = TRUST_DOCUMENTS.filter((d) => d.access === "download");
   const onRequest = TRUST_DOCUMENTS.filter((d) => d.access === "on_request");
+  const incidentPlan = TRUST_CONTROLS.find((c) => c.id === "ENG-07");
+  const planTested = incidentPlan?.status === "in_place";
+  const aiAnswers = SECURITY_QUESTIONNAIRE.filter((q) => q.domain === "AI agents");
   return (
     <div className="trust-summary relative z-10 mx-auto max-w-4xl px-6 md:px-10 pt-14 pb-16 text-[13px] text-zinc-300">
       <style>{PRINT_CSS}</style>
@@ -54,7 +63,7 @@ export default function TrustSummaryPage() {
           <li>Self-assessments published: SOC 2 Trust Services Criteria, CSA CAIQ v4.1 and WCAG 2.2 AA, each with its gaps.</li>
           <li>CSA STAR Level 1: {csaStarStatusText()}</li>
           <li>Written security policies: version {SECURITY_POLICY_VERSION}, seven policies adopted {SECURITY_POLICY_ADOPTED}. Adoption is not an audit.</li>
-          <li>No uptime or support SLA is offered. Live status and 90-day history: {SITE}/status (history as CSV: {SITE}/status/history.csv).</li>
+          <li>No uptime or support SLA is offered. Live status and 90-day history: {SITE}/status (history as CSV: {SITE}/status/history.csv; every incident from the last 12 months: {SITE}/status/incidents.csv; measured uptime badge for a runbook: {SITE}/status/uptime.svg).</li>
         </ul>
       </section>
 
@@ -78,11 +87,47 @@ export default function TrustSummaryPage() {
         </ul>
       </section>
 
+      <section aria-labelledby="summary-incidents" className="mt-8">
+        <h2 id="summary-incidents" className="text-[15px] font-semibold text-white">Incident response</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>Customer notice within {CUSTOMER_NOTICE_HOURS} hours of confirming a security incident affecting your data (DPA section 7): {SITE}/trust/dpa#incidents.</li>
+          <li>Written response plan POL-04 with severity levels: {SITE}/trust/policies/pol-04. {planTested ? "It has been tested in a tabletop exercise." : "It has not been tested in a tabletop exercise yet, so we list it as partly in place (ENG-07)."}</li>
+          <li>Every incident from the last {Math.round(INCIDENT_REGISTER_DAYS / 30.4)} months, with who opened it, how long it lasted and how soon the first public update went out: {SITE}{INCIDENT_REGISTER_CSV_PATH}. Only the incidents since your last review: add ?since=YYYY-MM-DD. The median time to the first public update over the last 90 days is on {SITE}/status#status-past.</li>
+        </ul>
+      </section>
+
+      {aiAnswers.length > 0 && (
+        <section aria-labelledby="summary-ai-agents" className="mt-8">
+          <h2 id="summary-ai-agents" className="text-[15px] font-semibold text-white">AI agents</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {aiAnswers.map((q) => (
+              <li key={q.id}>{q.id} · {q.question} <span className="font-semibold text-white">{q.answer}.</span> {SITE}{q.reference}</li>
+            ))}
+          </ul>
+          <p className="mt-2 text-zinc-500">The full answers are in the security questionnaire: {SITE}/trust#security-review.</p>
+        </section>
+      )}
+
+      <section aria-labelledby="summary-your-role" className="mt-8">
+        <h2 id="summary-your-role" className="text-[15px] font-semibold text-white">Your audit and your part</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>Change-management evidence for your own audit, mapped to {REGULATION_PAGES.length} frameworks: {REGULATION_PAGES.map((p) => p.short).join(", ")}. Our mapping for your auditor to confirm; Vision XIX Labs holds none of these certifications or authorizations. Crosswalk: {SITE}/change-safety/crosswalk.</li>
+          <li>Readiness self-check: each framework page asks one question per control, for example {SITE}/change-safety/sox#readiness. Answers stay in your browser and can be saved as a CSV made on your device; it is a self-check, not an assessment.</li>
+          <li>Shared responsibility: {SHARED_RESPONSIBILITY.length} security areas, each with what V19 does and what your team does: {SITE}{SHARED_RESPONSIBILITY_PATH}.</li>
+          <li>Staying current: every security update, subprocessor change and document revision at {SITE}{TRUST_CHANGES_PATH}, or as a feed at {SITE}{TRUST_CHANGES_FEED_PATH}.</li>
+        </ul>
+      </section>
+
       <section aria-labelledby="summary-subprocessors" className="mt-8">
         <h2 id="summary-subprocessors" className="text-[15px] font-semibold text-white">Subprocessors</h2>
         <ul className="mt-2 space-y-1">
-          {SUBPROCESSORS.map((s) => <li key={s.name}><span className="text-zinc-100">{s.name}</span> — {s.purpose} ({s.location})</li>)}
+          {SUBPROCESSORS.map((s) => {
+            const added = SUBPROCESSOR_CHANGES.find((c) => c.kind === "added" && c.subprocessors.includes(s.name) && c.inUseFrom);
+            const deadline = added ? subprocessorObjectionDeadline(added) : null;
+            return <li key={s.name}><span className="text-zinc-100">{s.name}</span> — {s.purpose} ({s.location}){added ? `. Announced ${added.date}, handles customer data from ${added.inUseFrom}${deadline ? `; objections by ${deadline}` : ""}.` : ""}</li>;
+          })}
         </ul>
+        <p className="mt-2">A new subprocessor is announced at least {SUBPROCESSOR_NOTICE_DAYS} days before it handles customer data (DPA section 5), with its start date and the last day to object. Changes: {SITE}/trust#subprocessor-changes, or as a feed at {SITE}/trust/subprocessors.xml.</p>
       </section>
 
       <section aria-labelledby="summary-documents" className="mt-8">

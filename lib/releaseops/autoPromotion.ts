@@ -106,7 +106,7 @@ export function describePromotionOutcome(outcome: string | null): string {
 }
 
 /** Refusals that may clear on their own; the same success is tried again on the next pass. */
-export const RETRY_LATER: ReadonlySet<string> = new Set(["deploy_approval_required", "outside_change_window", "deployment_freeze_active", "deployment_already_in_progress", "github_unavailable", "deployments_unavailable"]);
+export const RETRY_LATER: ReadonlySet<string> = new Set(["deploy_approval_required", "outside_change_window", "deployment_freeze_active", "deployment_already_in_progress", "environment_busy", "github_unavailable", "deployments_unavailable"]);
 
 /** `sourceExecutionId` is set once the rule is done with that success; `attempted` when a final result is audited. */
 export interface PromotionRunResult { outcome: string; sourceExecutionId?: string; executionId?: string; commitSha?: string; attempted: boolean }

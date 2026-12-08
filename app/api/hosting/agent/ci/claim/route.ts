@@ -6,6 +6,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticateAgent } from "@/lib/hosting/hostingStore";
 import { claimCiJob } from "@/lib/ci/ciJobs";
+import { claimSandboxRun } from "@/lib/agentSandbox/sandboxStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,7 +16,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   const server = await authenticateAgent(request);
   if (!server) return NextResponse.json({ ok: false, error: "agent_credential_invalid" }, { status: 401, headers: noStore });
   try {
-    const job = await claimCiJob(server);
+    // Test jobs first; a server an admin switched on for Agent runs takes one of those when no test waits.
+    const job = await claimCiJob(server) ?? await claimSandboxRun(server);
     return NextResponse.json({ ok: true, data: { job } }, { headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "ci_unavailable" }, { status: 503, headers: noStore });

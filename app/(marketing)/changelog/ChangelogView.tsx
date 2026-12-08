@@ -6,6 +6,9 @@ const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US"
 
 export function ChangelogView({ prItems, releases }: { prItems: readonly PrChangelogItem[]; releases: readonly DesktopReleaseItem[] }) {
   const dates = changelogDates(CHANGELOG, prItems, releases);
+  // Only the newest release explains itself in full; older ones are one line each, so the page is not a stack of identical cards.
+  const latestDate = dates.find((d) => releases.some((r) => r.date === d));
+  const latest = releases.find((r) => r.date === latestDate)?.version;
   return (
     <div className="text-white">
       <main className="mx-auto max-w-[880px] px-5 pb-24 pt-32 sm:px-8">
@@ -26,15 +29,20 @@ export function ChangelogView({ prItems, releases }: { prItems: readonly PrChang
               <li key={d} id={d} className="grid gap-6 sm:grid-cols-[160px_1fr]">
                 <time dateTime={d} className="text-sm text-zinc-400 sm:sticky sm:top-28 sm:self-start">{fmt(d)}</time>
                 <div className="space-y-6">
-                  {rel.map((r) => (
+                  {rel.map((r) => r.version === latest ? (
                     <article key={r.version} id={`desktop-${r.version}`} className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-6">
-                      <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-zinc-400">Desktop release</p>
+                      <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-zinc-400">Latest desktop release</p>
                       <h2 className="mt-2 text-xl font-medium tracking-tight">V19 desktop {r.version}</h2>
                       <p className="mt-2 text-sm leading-6 text-zinc-300">Published for macOS, Windows and Linux. Installed apps show when this release is available.</p>
                       <div className="mt-4 flex flex-wrap gap-4 text-sm">
                         <Link href="/download" className="text-zinc-200 underline underline-offset-4">Download</Link>
                         <a href={r.href} className="text-zinc-400 underline underline-offset-4 hover:text-white">Release files and signatures</a>
                       </div>
+                    </article>
+                  ) : (
+                    <article key={r.version} id={`desktop-${r.version}`} className="changelog-release-row flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 rounded-2xl border border-white/8 px-6 py-4">
+                      <h2 className="text-base font-medium tracking-tight">V19 desktop {r.version}</h2>
+                      <a href={r.href} aria-label={`Release files and signatures for V19 desktop ${r.version}`} className="text-sm text-zinc-400 underline underline-offset-4 hover:text-white">Release files and signatures</a>
                     </article>
                   ))}
                   {curated.map((e) => (
@@ -51,11 +59,11 @@ export function ChangelogView({ prItems, releases }: { prItems: readonly PrChang
                   ))}
                   {small.length > 0 && (
                     <section aria-label={`More changes on ${fmt(d)}`} className="rounded-2xl border border-white/8 p-6">
-                      <h2 className="text-[11px] font-medium uppercase tracking-[0.18em] text-zinc-400">{curated.length || rel.length ? "Also shipped" : "Shipped"}</h2>
+                      <h2 className="text-sm font-medium text-zinc-400">{curated.length || rel.length ? "Also shipped" : "Shipped"}</h2>
                       <ul className="mt-3 space-y-2 text-sm leading-6 text-zinc-300">
                         {small.map((i) => (
                           <li key={`${i.pr}-${i.text}`} className="flex gap-3">
-                            {i.area ? <span className="mt-0.5 shrink-0 rounded-md border border-white/12 px-1.5 text-[11px] text-zinc-400">{i.area}</span> : null}
+                            {i.area ? <span className="mt-0.5 w-[92px] shrink-0 self-start rounded-md border border-white/12 px-1.5 text-center text-xs leading-5 text-zinc-400">{i.area}</span> : null}
                             <span>{i.text}</span>
                           </li>
                         ))}

@@ -34,7 +34,13 @@ export interface DeploymentExecutionRow {
   dispatchCommitSha?: string | null;
   /** The desktop release request this deploy carries out, when one was named. */
   releaseRequestId?: string | null;
+  /** How it was dispatched: restart, image, workflow or hosted. Absent on older rows. */
+  deployMode?: string | null;
+  /** Image, workflow and hosted deploys: the build digest V19 asked to roll out. */
+  artifactDigest?: string | null;
 }
+
+const EVIDENCE_OPERATION: Record<string, "service_restart" | "image_deploy" | "workflow_deploy" | "hosted_deploy"> = { restart: "service_restart", image: "image_deploy", workflow: "workflow_deploy", hosted: "hosted_deploy" };
 
 export interface DeploymentExecutionRepo {
   deploymentExecution: {
@@ -88,7 +94,9 @@ export interface DeploymentExecutionRepo {
 
 export function serializeDeploymentExecution(row: DeploymentExecutionRow) {
   return {
-    evidence: deploymentEvidence(),
+    // A listed deploy says which build it rolled out, so a promotion picker can tell a digest-backed
+    // deploy from one without (the same evidence the dispatch response carried).
+    evidence: row.deployMode && EVIDENCE_OPERATION[row.deployMode] ? deploymentEvidence(EVIDENCE_OPERATION[row.deployMode], row.artifactDigest ?? null) : deploymentEvidence(),
     id: row.id,
     environmentId: row.environmentId,
     repositoryFullName: row.repositoryFullName,

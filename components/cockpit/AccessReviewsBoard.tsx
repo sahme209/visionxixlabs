@@ -53,7 +53,7 @@ export function AccessReviewsBoard({ api = "/api/control/access-reviews" }: { ap
   }
 
   if (campaigns === null) return <div className="cockpit-card" aria-busy="true"><p role="status" className="cockpit-loading">Loading access reviews…</p></div>;
-  if (campaigns === "error") return <div className="cockpit-card" data-tone="amber"><p role="alert" className="text-sm text-amber-200">Access reviews could not be loaded. Only owners and admins can see them.</p></div>;
+  if (campaigns === "error") return <div role="alert" className="cockpit-notice"><p>Access reviews could not be loaded. Only owners and admins can see them.</p><button type="button" onClick={() => { setCampaigns(null); void load(); }} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   const hasOpen = campaigns.some((c) => c.status === "open");
   const items = (detail?.items ?? []).filter((i) => filter === "all" || (filter === "pending" ? i.decision === "pending" : i.recommendation === "revoke" || i.recommendation === "investigate"));
 

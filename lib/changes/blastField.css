@@ -53,6 +53,12 @@ html[data-theme="light"] .bf {
 .bf-stages { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 0; }
 .bf-stage { display: grid; grid-template-columns: 8px minmax(0, max-content) minmax(0, 1fr) max-content; align-items: baseline; gap: 4px 12px; padding: 8px 0; border-top: 1px solid rgb(127 127 127 / .16); font-size: 12px; }
 .bf-stage .bf-key { align-self: center; }
+.bf-stage[data-pick="true"] { margin: 0 -8px; padding: 8px; border-radius: 6px; transition: background-color .12s cubic-bezier(.2, 0, 0, 1); }
+.bf-stage[data-pick="true"]:hover, .bf-stage[data-pick="true"]:focus-visible, .bf-stage[data-selected="true"] { background: rgb(127 127 127 / .1); }
+.bf-ring-hit { fill: none; stroke: var(--bf-ink); stroke-opacity: 0; stroke-width: 10; pointer-events: stroke; transition: stroke-opacity .12s cubic-bezier(.2, 0, 0, 1); }
+.bf-ring-hit:hover, .bf-ring-hit:focus-visible { stroke-opacity: .08; }
+.bf-ring-hit[data-selected="true"] { stroke-opacity: .14; }
+@media (prefers-reduced-motion: reduce) { .bf-stage[data-pick="true"], .bf-ring-hit { transition: none; } }
 .bf-stage-title { font-size: 13px; font-weight: 500; color: var(--bf-ink); }
 .bf-stage[data-state="refused"] .bf-stage-title { color: var(--bf-ink2); font-weight: 400; }
 .bf-stage-note { color: var(--bf-ink2); }

@@ -16,6 +16,8 @@
  */
 import { createHash } from "node:crypto";
 import { canonicalJson, eventsRoot, recordsRoot, sealHash, type SealableEvent, type SealableRecord, type SealRecord } from "./sealKernel";
+import { subprocessorInUse, subprocessorNoticeWait } from "@/lib/trust/documentLibrary";
+import { AWS_SUBPROCESSOR } from "@/lib/trust/trustCenter";
 
 const DAY_MS = 86_400_000;
 
@@ -34,8 +36,23 @@ export const SEALED_ARCHIVE = {
 } as const;
 
 /** The archive's own switch, on top of V19_PAID_ADDONS: its price is its own live price change. */
-export function sealedArchiveLive(env: Record<string, string | undefined> = process.env): boolean {
-  return env.V19_PAID_ADDONS === "on" && env.V19_SEALED_ARCHIVE === "on";
+export function sealedArchiveLive(env: Record<string, string | undefined> = process.env, now: Date = new Date()): boolean {
+  return env.V19_PAID_ADDONS === "on" && env.V19_SEALED_ARCHIVE === "on" && subprocessorInUse(AWS_SUBPROCESSOR, now);
+}
+
+/**
+ * Whether this workspace can buy a year now. A workspace that has bought before already has its
+ * data on AWS, so it can renew while AWS's notice period for new customers is still running.
+ */
+export function sealedArchiveOpenTo(state: ArchiveState, env: Record<string, string | undefined> = process.env, now: Date = new Date()): boolean {
+  const switchedOn = env.V19_PAID_ADDONS === "on" && env.V19_SEALED_ARCHIVE === "on";
+  return switchedOn && (state !== "not_started" || subprocessorInUse(AWS_SUBPROCESSOR, now));
+}
+
+/** Why a new workspace can't buy yet, when only the subprocessor notice holds it back. */
+export function sealedArchiveWaitReason(state: ArchiveState, env: Record<string, string | undefined> = process.env, now: Date = new Date()): string | null {
+  const switchedOn = env.V19_PAID_ADDONS === "on" && env.V19_SEALED_ARCHIVE === "on";
+  return switchedOn && !sealedArchiveOpenTo(state, env, now) ? subprocessorNoticeWait(AWS_SUBPROCESSOR, "the sealed archive") : null;
 }
 
 export interface ArchivePurchase { status: string; appliedAt: Date | null; refundedAmountCents: number }
@@ -168,6 +185,36 @@ export function archiveOffer(input: { live: boolean; state: ArchiveState; retent
   if (input.stoppedBy === "not_streamed" && input.enabledStreams === 0) return "full";
   if (input.retentionDays !== null && input.retentionDays >= 2190) return "full";
   return "quiet";
+}
+
+/**
+ * Whether to offer renewing a running year early: from the reminder (14 days before the end) on.
+ * The new year starts where this one ends, so renewing early never loses days.
+ */
+export function archiveRenewEarly(state: ArchiveState, activeUntil: Date | null, now: Date = new Date()): boolean {
+  return state === "active" && activeUntil !== null && activeUntil.getTime() - now.getTime() <= SEALED_ARCHIVE.reminderDays * DAY_MS;
+}
+
+/** "7 years", "400 days": how a retention period reads to a person. */
+export function retentionPeriodText(days: number): string {
+  const years = days / 365;
+  return Number.isInteger(years) ? `${years} ${years === 1 ? "year" : "years"}` : `${days} days`;
+}
+
+/**
+ * The customer's own reason for the archive, in their facts, said first in the full offer so it never
+ * reads as a generic upsell (purchase memo rule 1: the work first). Null when there is no specific gap
+ * to name; the offer then falls back to its general description.
+ */
+export function archiveGap(input: { retentionDays: number | null; stoppedBy: string; cutoff: string | null; enabledStreams: number }): string | null {
+  if (input.retentionDays === null) return null;
+  const period = retentionPeriodText(input.retentionDays);
+  if (input.stoppedBy === "not_streamed" && input.enabledStreams === 0) {
+    const before = input.cutoff ? ` from before ${input.cutoff.slice(0, 10)}` : "";
+    return `Your workspace keeps audit history for ${period}. History${before} is due to be removed, but it stays in V19 until a copy exists outside V19, and no audit stream is sending one.`;
+  }
+  if (input.retentionDays >= 2190) return `Your workspace keeps audit history for ${period}. The archive keeps a locked copy outside your own systems for seven years, which nobody can shorten or delete.`;
+  return null;
 }
 
 /** Owner-facing state line, in plain words. */

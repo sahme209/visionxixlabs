@@ -3,7 +3,7 @@ import type { DeploymentRequestSummary } from "../../../lib/tauri/deploymentRequ
 import { SkeletonRows } from "./SkeletonRows";
 
 /**
- * Deployments → Scheduled: submitted change requests whose change window hasn't ended, soonest
+ * Deployments → Calendar: submitted change requests whose change window hasn't ended, soonest
  * first. This is the Deployments side of a change request (the request itself lives in
  * Tickets → Change requests): when the window is open, Deploy in window goes straight to Deploy.
  * Only recorded facts are shown; a window outside its time is never offered as deployable.
@@ -61,7 +61,7 @@ export function ScheduledChanges({ requests, loading, loadError, onDeploy, onOpe
       </div>
       {onOpenChanges && <button type="button" className="btn-secondary" onClick={onOpenChanges}>Open change requests</button>}
     </div>
-    {changes.length === 0 ? <p role="status" className="glass-card p-4 text-sm text-zinc-400">
+    {changes.length === 0 ? <p role="status" className="craft-empty-line">
       Nothing scheduled. Submit a change request with a change window in Tickets → Change requests and it appears here.
     </p> : <ol className="space-y-2" aria-label="Scheduled changes, soonest first">
       {changes.map(change => {

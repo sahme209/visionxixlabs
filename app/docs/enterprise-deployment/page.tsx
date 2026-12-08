@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DocHeader, DocSection, Callout, CodeBlock, DocFooterNav, DocFeedback } from "@/components/docs/DocPrimitives";
+import { DeploymentKitBuilder } from "@/components/docs/DeploymentKitBuilder";
 
 export const metadata: Metadata = {
   title: "Deploy V19 across your organization — V19 Documentation",
@@ -31,8 +32,10 @@ export default function EnterpriseDeploymentPage() {
       />
 
       <Callout variant="safe" title="Short version">
-        Windows: deploy <strong>V19 Studio from the Microsoft Store</strong> (ID <code>9NT5CQGD24GL</code>), which Microsoft signs and keeps up to date, or the MSI. macOS: deploy the Developer ID signed and Apple-notarized disk image. Linux: the <code>.deb</code> or <code>.rpm</code>. Then push organization settings with Group Policy, an Intune ADMX import, a macOS configuration profile or a small JSON file.
+        Windows: deploy <strong>V19 Studio from the Microsoft Store</strong> (ID <code>9NT5CQGD24GL</code>), which Microsoft signs and keeps up to date, or the MSI. macOS: deploy the Developer ID signed and Apple-notarized disk image. Linux: the <code>.deb</code> or <code>.rpm</code>. Then push organization settings with Group Policy, an Intune ADMX import, a macOS configuration profile or a small JSON file. The kit builder below writes the exact commands and files for your tool and the current release.
       </Callout>
+
+      <DeploymentKitBuilder />
 
       <DocSection id="packages" title="Which package to approve" kicker="01">
         <Table
@@ -56,12 +59,12 @@ export default function EnterpriseDeploymentPage() {
         <CodeBlock language="powershell">{`winget install --id 9NT5CQGD24GL --source msstore --accept-package-agreements --accept-source-agreements --silent`}</CodeBlock>
         <h3 className="mt-5 text-[15px] font-medium text-white">MSI</h3>
         <p>The MSI installs for all users under Program Files and keeps the same upgrade code in every release (<code>{"{A3C7DA37-1792-51F2-8B3A-8848B1B33F88}"}</code>), so a newer MSI replaces the older one. Intune detects it by its product code; Configuration Manager can use the MSI product code or the upgrade code as the detection rule.</p>
-        <CodeBlock language="cmd">{`msiexec /i V19_0.1.30_x64_en-US.msi /qn /norestart /l*v %TEMP%\\v19-install.log
-msiexec /x V19_0.1.30_x64_en-US.msi /qn /norestart`}</CodeBlock>
+        <CodeBlock language="cmd">{`msiexec /i V19_<version>_x64_en-US.msi /qn /norestart /l*v %TEMP%\\v19-install.log
+msiexec /x V19_<version>_x64_en-US.msi /qn /norestart`}</CodeBlock>
         <p>The MSI is not listed in the community winget repository yet. Until it is, use the Store ID above with winget, or deploy the MSI directly.</p>
         <h3 className="mt-5 text-[15px] font-medium text-white">Per-user installer (.exe)</h3>
         <p>The <code>-setup.exe</code> installs for the current user without administrator rights. Silent install is <code>/S</code>; remove it with the uninstaller in the user&apos;s profile, also with <code>/S</code>.</p>
-        <CodeBlock language="cmd">{`V19_0.1.30_x64-setup.exe /S`}</CodeBlock>
+        <CodeBlock language="cmd">{`V19_<version>_x64-setup.exe /S`}</CodeBlock>
         <h3 className="mt-5 text-[15px] font-medium text-white">Detection and version reporting</h3>
         <p>The MSI and the per-user installer both register V19 under the standard uninstall keys with the display name <code>V19</code>. This script works as an Intune custom detection rule (it prints the version and exits 0 when V19 is installed) and as an inventory check. The Microsoft Store edition is a packaged app and does not use these keys; Intune tracks it on its own.</p>
         <CodeBlock language="powershell">{`$keys = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',
@@ -76,8 +79,8 @@ if ($app) { Write-Output $app.DisplayVersion; exit 0 } else { exit 1 }`}</CodeBl
           <li><strong>Intune:</strong> add a <strong>macOS app (DMG)</strong> and upload the disk image for your Macs&apos; chip.</li>
           <li><strong>Jamf Pro / Kandji:</strong> upload the DMG as a custom app, or wrap the app in a package for your catalog:</li>
         </ul>
-        <CodeBlock language="bash">{`hdiutil attach V19_0.1.30_aarch64.dmg -nobrowse -mountpoint /tmp/v19
-pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-0.1.30.pkg
+        <CodeBlock language="bash">{`hdiutil attach V19_<version>_aarch64.dmg -nobrowse -mountpoint /tmp/v19
+pkgbuild --component /tmp/v19/V19.app --install-location /Applications V19-<version>.pkg
 hdiutil detach /tmp/v19`}</CodeBlock>
         <p>The app inside stays signed and notarized. Sign the wrapper with your own installer certificate if your tool requires a signed package (for example Intune&apos;s macOS LOB .pkg type).</p>
         <p>To report the installed version, for example as a Jamf Pro extension attribute:</p>
@@ -88,26 +91,26 @@ echo "<result>\${v:-Not installed}</result>"`}</CodeBlock>
 
       <DocSection id="linux" title="Linux" kicker="04">
         <p>Add the <code>.deb</code> or <code>.rpm</code> to your internal repository and install it with your configuration tooling:</p>
-        <CodeBlock language="bash">{`sudo apt install ./V19_0.1.30_amd64.deb
-sudo dnf install ./V19-0.1.30-1.x86_64.rpm`}</CodeBlock>
+        <CodeBlock language="bash">{`sudo apt install ./V19_<version>_amd64.deb
+sudo dnf install ./V19-<version>-1.x86_64.rpm`}</CodeBlock>
       </DocSection>
 
       <DocSection id="verify" title="Check every file before it enters your catalog" kicker="05">
         <p>Download the release public key once from the <a href="https://github.com/sahme209/axiom-releases" target="_blank" rel="noopener noreferrer">release repository</a> (<code>axiom-public-key.asc</code>) and confirm its fingerprint is <code>857B 2A06 984C D231 559F 4BB4 7A96 19F5 9D35 D120</code>. Then:</p>
         <CodeBlock language="bash">{`# Release-key signature on any file
 gpg --import axiom-public-key.asc
-gpg --verify V19_0.1.30_x64_en-US.msi.asc V19_0.1.30_x64_en-US.msi
+gpg --verify V19_<version>_x64_en-US.msi.asc V19_<version>_x64_en-US.msi
 
 # Checksums for every file at once (releases after 0.1.30 include a signed SHA256SUMS)
 gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum -c SHA256SUMS --ignore-missing
 
 # Build provenance: proves the file was built by this repository's release workflow (releases after 0.1.30)
-gh attestation verify V19_0.1.31_aarch64.dmg --repo sahme209/visionxixlabs
+gh attestation verify V19_<version>_aarch64.dmg --repo sahme209/visionxixlabs
 
 # macOS: Developer ID signature and stapled notarization
-codesign --verify --verbose=2 V19_0.1.30_aarch64.dmg
-xcrun stapler validate V19_0.1.30_aarch64.dmg
-spctl --assess --type open --context context:primary-signature --verbose V19_0.1.30_aarch64.dmg`}</CodeBlock>
+codesign --verify --verbose=2 V19_<version>_aarch64.dmg
+xcrun stapler validate V19_<version>_aarch64.dmg
+spctl --assess --type open --context context:primary-signature --verbose V19_<version>_aarch64.dmg`}</CodeBlock>
         <p>Each release also publishes a CycloneDX software bill of materials (<code>-sbom.cdx.json</code>) and a source-bound candidate manifest listing the source commit, build run and SHA-256 of every file.</p>
       </DocSection>
 

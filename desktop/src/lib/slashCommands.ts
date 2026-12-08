@@ -7,7 +7,7 @@
 
 export type SlashCommandName =
   | "build" | "plan" | "inspect" | "engineer" | "deepops"
-  | "new" | "model" | "history" | "details" | "routines" | "help";
+  | "new" | "model" | "history" | "details" | "routines" | "goals" | "memory" | "export" | "help";
 
 export interface SlashCommand {
   name: SlashCommandName;
@@ -29,6 +29,9 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "history", hint: "Search earlier chats" },
   { name: "details", hint: "Show or hide the Details panel" },
   { name: "routines", hint: "Scheduled tasks and watches" },
+  { name: "goals", hint: "Work the Agent keeps doing in the background" },
+  { name: "memory", hint: "What the Agent remembers for you" },
+  { name: "export", aliases: ["copy"], hint: "Copy this chat as Markdown" },
   { name: "help", hint: "Show these commands" },
 ];
 
@@ -94,4 +97,42 @@ export function matchModel<T extends { key: string; label: string; unavailable?:
   const usable = models.filter(option => !option.unavailable);
   return usable.find(option => option.label.toLowerCase() === query || option.key.toLowerCase() === query)
     ?? usable.find(option => query.split(/\s+/).every(part => option.label.toLowerCase().includes(part) || option.key.toLowerCase().includes(part)));
+}
+
+/**
+ * Plain English for the same app actions, so nobody has to learn the
+ * slashes: "start a new chat", "switch to plan mode and add a status page",
+ * "export this chat", "show my routines", "switch to opus". Only short,
+ * clear requests count; anything else goes to the Agent as usual. A model
+ * request counts only when a model actually matches, so "use pnpm" is still
+ * sent to the Agent. For "details", text is "open" or "close".
+ */
+export function parsePlainCommand(input: string, models: ReadonlyArray<{ key: string; label: string; unavailable?: boolean }> = []): { command: SlashCommand; text: string } | null {
+  const raw = input.trim();
+  if (!raw || raw.startsWith("/") || raw.includes("\n")) return null;
+  const clean = raw.replace(/^(?:please|can you|could you|would you|hey|ok|okay)[,\s]+/i, "").replace(/[\s,]*(?:please|thanks|thank you)?[.!?]*$/i, "").trim();
+  const lower = clean.toLowerCase();
+  const command = (name: SlashCommandName) => SLASH_COMMANDS.find(entry => entry.name === name)!;
+
+  const mode = /^(?:(?:switch|change|go|move|put (?:me|it)|set it|turn)(?: back)?(?: over)? (?:to|into)|use|enter|start|let'?s use)? ?(?:the )?(plan|planning|build|building|inspect|ask|read[- ]only|engineer|engineering|deep ?ops)(?: mode)?(?:\s*(?:[,:;.]|and|then|—|-)\s*([\s\S]+))?$/i.exec(clean);
+  if (mode && (/\bmode\b/i.test(clean) || /^(?:switch|change|go|move|put|set|turn|use|enter|let)/i.test(clean))) {
+    const word = mode[1].toLowerCase().replace(/[\s-]/g, "");
+    const name: SlashCommandName = word.startsWith("plan") ? "plan" : word.startsWith("build") ? "build" : word === "inspect" || word === "ask" || word === "readonly" ? "inspect" : word.startsWith("engineer") ? "engineer" : "deepops";
+    return { command: command(name), text: (mode[2] ?? "").trim() };
+  }
+  if (clean.split(/\s+/).length > 9) return null;
+  if (/^(?:(?:start|open|begin|make|create)(?: me)?(?: a| another)? )?(?:new|fresh|blank) (?:chat|conversation)$|^clear (?:the |this )?(?:chat|conversation)$/.test(lower)) return { command: command("new"), text: "" };
+  if (/^(?:export|copy|save)(?: (?:this|the|my|our|whole|entire))*(?: chat| conversation| transcript)(?: as markdown| to (?:the |my )?clipboard)?$/.test(lower)) return { command: command("export"), text: "" };
+  if (/^(?:show|open|see|view|list)(?: me)?(?: (?:my|the|all))* (?:chat history|history|(?:old|past|previous|earlier|older) (?:chats|conversations)|conversations|chats)$/.test(lower)) return { command: command("history"), text: "" };
+  if (/^(?:show|open|see|view|list)(?: me)?(?: (?:my|the|all))* (?:routines|scheduled tasks|schedules|watches)$/.test(lower)) return { command: command("routines"), text: "" };
+  if (/^(?:show|open|see|view|list)(?: me)?(?: (?:my|the|all|your))* (?:goals|background goals|background work)$/.test(lower)) return { command: command("goals"), text: "" };
+  if (/^(?:show|open|see|view)(?: me)?(?: (?:my|the|your))* (?:memory|memories)$/.test(lower)) return { command: command("memory"), text: "" };
+  const details = /^(show|open|hide|close)(?: the)? details(?: panel)?$/.exec(lower);
+  if (details) return { command: command("details"), text: details[1] === "show" || details[1] === "open" ? "open" : "close" };
+  const model = /^(?:switch|change)(?: the)?(?: model)? to (.+?)(?: model)?$|^use (?:the )?(.+?) model$/.exec(lower);
+  if (model) {
+    const name = (model[1] ?? model[2]).trim();
+    if (matchModel(models, name)) return { command: command("model"), text: name };
+  }
+  return null;
 }

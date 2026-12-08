@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: class {} }));
 import { desktopClient } from "../../../desktop/src/lib/desktopClient";
 import { AgentChatView } from "../../../desktop/src/views/AgentChatView";
-import { MODE_COMMANDS, SLASH_COMMANDS, matchModel, parseSlashCommand, slashSuggestions } from "../../../desktop/src/lib/slashCommands";
+import { MODE_COMMANDS, SLASH_COMMANDS, matchModel, parsePlainCommand, parseSlashCommand, slashSuggestions } from "../../../desktop/src/lib/slashCommands";
 
 const models = [
   { key: "vercel_gateway:anthropic/claude-opus-5-5", label: "Claude Opus 5.5" },
@@ -50,6 +50,35 @@ describe("slash command parsing", () => {
 
   it("covers every Agent mode with a command", () => {
     expect([...MODE_COMMANDS].sort()).toEqual(["build", "deepops", "engineer", "inspect", "plan"]);
+  });
+});
+
+describe("plain English app actions", () => {
+  const plain = (text: string) => { const parsed = parsePlainCommand(text, models); return parsed ? [parsed.command.name, parsed.text] : null; };
+  it("understands everyday wording for each action", () => {
+    expect(plain("Start a new chat")).toEqual(["new", ""]);
+    expect(plain("new conversation please")).toEqual(["new", ""]);
+    expect(plain("Export this chat")).toEqual(["export", ""]);
+    expect(plain("copy the conversation to the clipboard")).toEqual(["export", ""]);
+    expect(plain("show my routines")).toEqual(["routines", ""]);
+    expect(plain("show my goals")).toEqual(["goals", ""]);
+    expect(plain("open the background work")).toEqual(["goals", ""]);
+    expect(plain("Can you show me my chat history?")).toEqual(["history", ""]);
+    expect(plain("open my memory")).toEqual(["memory", ""]);
+    expect(plain("hide the details panel")).toEqual(["details", "close"]);
+    expect(plain("show details")).toEqual(["details", "open"]);
+    expect(plain("switch to opus")).toEqual(["model", "opus"]);
+    expect(plain("use the GPT-6 model")).toEqual(["model", "gpt-6"]);
+  });
+  it("switches mode and keeps the request that follows", () => {
+    expect(plain("Switch to plan mode")).toEqual(["plan", ""]);
+    expect(plain("plan mode")).toEqual(["plan", ""]);
+    expect(plain("switch to plan mode and add a status page")).toEqual(["plan", "add a status page"]);
+    expect(plain("go back to build mode")).toEqual(["build", ""]);
+    expect(plain("use read-only mode: why did the deploy fail")).toEqual(["inspect", "why did the deploy fail"]);
+  });
+  it("leaves real requests for the Agent", () => {
+    for (const text of ["build a status page", "plan the migration to Postgres 17", "use pnpm for installs", "switch to the staging branch", "export the users table to CSV", "start a new chat about billing and summarise invoices from last week for me", "what do you remember about me?", "show me the failing tests"]) expect(plain(text)).toBeNull();
   });
 });
 
@@ -122,6 +151,38 @@ describe("slash commands in the Agent composer", () => {
     await screen.findByText(/No available model matches “nonsense”/);
     expect(box.value).toBe("/model nonsense");
     expect(bodies).toHaveLength(0);
+  });
+
+  it("/export copies the chat as Markdown without sending anything", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const box = await ready();
+    fireEvent.change(box, { target: { value: "check the logs" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await screen.findByText("Planned");
+    fireEvent.change(box, { target: { value: "/export" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await screen.findByText(/Copied this chat as Markdown \(2 messages\)/);
+    expect(writeText).toHaveBeenCalledWith("# Slash\n\n## You\n\ncheck the logs\n\n## V19\n\nPlanned\n");
+    expect(bodies).toHaveLength(1);
+    expect(box.value).toBe("");
+  });
+
+  it("plain English does the same as the slash, and real requests are still sent", async () => {
+    const box = await ready();
+    fireEvent.change(box, { target: { value: "switch to plan mode and add a status page" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ message: "add a status page", workspaceContext: { operationMode: "plan" } });
+    fireEvent.change(box, { target: { value: "go back to build mode" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await screen.findByText("Switched to Build mode. Tell the Agent what you’d like.");
+    expect(bodies).toHaveLength(1);
+    fireEvent.change(box, { target: { value: "build a status page" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toMatchObject({ message: "build a status page", workspaceContext: { operationMode: "build" } });
   });
 
   it("text that is not a command is sent as written", async () => {

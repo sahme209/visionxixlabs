@@ -3,8 +3,8 @@ import Link from "next/link";
 import { DocFigure, DocFooterNav, DocHeader, DocSection, DocVideo } from "@/components/docs/DocPrimitives";
 
 export const metadata: Metadata = {
- title: "Change requests and scheduled deploys — V19 Documentation",
- description: "Raise a change request with a window, scope, validation and rollback in Tickets → Change requests, then deploy it from Deployments → Scheduled while its window is open.",
+ title: "Change tickets, change requests and scheduled deploys — V19 Documentation",
+ description: "Raise a V19 change ticket or a full change request in Tickets → Change requests, see it on the deploy calendar, and deploy it while its window is open. V19 change tickets close themselves from what the deploy did.",
  alternates: { canonical: "/docs/change-requests" },
 };
 
@@ -13,7 +13,7 @@ const M = "/docs/whats-new/2026-12-05";
 export default function ChangeRequestsDocsPage() {
  return <>
   <DocHeader kicker="Ship changes" title="Change requests and scheduled deploys."
-   summary="When a change needs a change window, named owners and a way back, raise a change request in the desktop app under Tickets → Change requests. Once it is submitted, it waits in Deployments → Scheduled and can be deployed while its window is open." />
+   summary="When a change needs a change window, named owners and a way back, raise a change request in the desktop app under Tickets → Change requests. Once it is submitted, it waits in Deployments → Calendar and can be deployed while its window is open." />
 
   <DocSection id="raise" kicker="01" title="Raise a change request">
    <p>Open <strong>Tickets → Change requests</strong> and choose <strong>Plan a release</strong>. The form has five steps, and each must be complete before you can submit:</p>
@@ -33,9 +33,9 @@ export default function ChangeRequestsDocsPage() {
    <DocVideo src={`${M}/desktop-home-run-plan.mp4`} poster={`${M}/desktop-home-run-plan-poster.webp`} label="Run the plan: the change request and checks finish, then the plan waits for approvers" caption="Alex Rivera presses Run the plan. The change request is saved, the checks pass, and the plan waits for an approver. Sample data." />
   </DocSection>
 
-  <DocSection id="scheduled" kicker="03" title="Scheduled: changes waiting for their window">
-   <p><strong>Deployments</strong> has three tabs: <strong>Deploy</strong> to start a change, <strong>Runs</strong> to follow it, and <strong>Scheduled</strong>. Scheduled lists submitted change requests whose window hasn&apos;t ended, soonest first. Each row shows the environment, the window and its readiness: <strong>Ready for approval</strong>, or what still needs attention, such as a second approver.</p>
-   <DocFigure src={`${M}/desktop-scheduled.webp`} width={1600} height={1000} alt="Deployments Scheduled tab with one release in its window and one waiting" caption="The checkout fix&apos;s window is open, so Deploy in window is available. The ledger batch opens in 20 hours and still needs a second approver." />
+  <DocSection id="scheduled" kicker="03" title="Calendar: changes waiting for their window">
+   <p><strong>Deployments</strong> has three tabs: <strong>Deploy</strong> to start a change, <strong>Runs</strong> to follow it, and <strong>Calendar</strong>. Calendar holds the team&apos;s deploy calendar (booked deploy slots, change windows and freezes) and, below it, the submitted change requests whose window hasn&apos;t ended, soonest first. Each row shows the environment, the window and its readiness: <strong>Ready for approval</strong>, or what still needs attention, such as a second approver.</p>
+   <DocFigure src={`${M}/desktop-scheduled.webp`} width={1600} height={1000} alt="Deployments Calendar tab list of change requests, with one release in its window and one waiting" caption="The checkout fix&apos;s window is open, so Deploy in window is available. The ledger batch opens in 20 hours and still needs a second approver." />
   </DocSection>
 
   <DocSection id="deploy-in-window" kicker="04" title="Deploy in window">
@@ -44,7 +44,21 @@ export default function ChangeRequestsDocsPage() {
    <p>The <strong>Submitted</strong> card in the delivery summary opens Change requests filtered to Submitted, and the summary names the next booked window.</p>
   </DocSection>
 
-  <DocSection id="related" kicker="05" title="Related">
+  <DocSection id="v19-change-tickets" kicker="05" title="V19 change tickets">
+   <p>Not every change needs a five-step release plan. A <strong>V19 change ticket</strong> is the light version: a title, a summary, the environment, a window, a rollback plan and, if you know it, the commit. Raise one with <strong>New change ticket</strong> at the top of <strong>Tickets → Change requests</strong>, or from the cockpit <strong>Tickets</strong> page. Each ticket gets a key such as <strong>V19-12</strong> and is booked on the deploy calendar, so the team sees it beside everyone else&apos;s slots. The form shows free slots straight away: the next open stretches of the length you need, inside the change windows and clear of freezes and other bookings, and marks the hour of day this environment has failed least (from at least five past deploys; hours in UTC).</p>
+   <ul className="list-disc space-y-2 pl-5 text-zinc-300">
+    <li><strong>Read at a glance.</strong> Tickets sit in lanes in the order you act on them: <strong>Needs your decision</strong>, <strong>Happening now</strong>, <strong>Coming up</strong> and a folded <strong>Finished</strong>. Each shows a five-step track (raised, approved, window open, deployed, closed), the one time that matters (&ldquo;25 min left to deploy&rdquo;) and your next step in a sentence. The list refreshes itself every 30 seconds.</li>
+    <li><strong>Deploy under it.</strong> In the desktop app, once the window is open and you didn&apos;t approve the ticket, <strong>Deploy under it</strong> opens Deployments → Deploy on its environment with the ticket filled in. You still check readiness and deploy.</li>
+    <li><strong>Risk you can read, before you raise it.</strong> The form shows the rating, its reasons and the approvers needed as you type; nothing is saved until you raise it. V19 scores each ticket from facts it already has and lists the reasons: production, a freeze, outside the change windows, overlapping another booking, a recent failure rate of 20% or more on that environment, or no rollback plan. Low and medium risk need one approver; high risk needs two.</li>
+    <li><strong>Three kinds of change.</strong> <strong>Normal</strong> is the default. <strong>Standard</strong> is a routine change agreed once: an owner or admin proposes it in cockpit <strong>Tickets → Standard changes</strong> (environment, optional repository, longest window, rollback plan) and a second owner or admin approves it. A ticket raised from it is approved straight away when it fits: same environment and repository, no longer than allowed, and no freeze, closed window or overlapping booking. If it doesn&apos;t fit, it goes for normal approval and the form says why before you raise it. <strong>Emergency</strong> is for something broken now: say what is broken, the window can start at once and lasts at most 6 hours, and one approver decides whatever the risk. It still can&apos;t pass a freeze; <a href="/docs/break-glass" className="underline underline-offset-2">break-glass</a> stays the way past one. Once deployed, someone other than the requester writes a short review within 3 days; until then it shows <strong>Review due</strong> in their Needs your decision lane, and once it is overdue V19 emails the requester and the people who can write it, once. The list also says how many emergency changes there were in the last 30 days and how many reviews are overdue.</li>
+    <li><strong>Separation of duties.</strong> The person who raised a ticket can&apos;t approve it, each approver counts once, and someone who approved it can&apos;t be the one who deploys with it.</li>
+    <li><strong>One ticket, one deploy.</strong> Set an environment&apos;s change-ticket rule to <strong>Approved V19 change ticket</strong> in cockpit Governance. Deploys to it then need an approved V19 ticket for that environment whose window is open, and each ticket is used once.</li>
+    <li><strong>It closes itself.</strong> A failed deploy closes the ticket as failed straight away. A good deploy is watched for 24 hours, then closes as successful, or successful with issues if incidents were raised in that time. A window that ends with nothing shipped closes as not implemented. Withdrawing or rejecting a ticket cancels its calendar slot.</li>
+   </ul>
+   <p>Jira and ServiceNow stay fully supported: keep them as the rule for environments where your change process already lives there.</p>
+  </DocSection>
+
+  <DocSection id="related" kicker="06" title="Related">
    <ul className="list-disc space-y-1 pl-5 text-zinc-300">
     <li>Who approves and how: <Link href="/docs/approval-workflow">Approval workflow</Link>.</li>
     <li>Environment rules and deployment checks in desktop Settings: <Link href="/docs/settings#desktop-workspace-admin">Settings guide</Link>.</li>

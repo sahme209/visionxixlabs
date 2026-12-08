@@ -15,6 +15,8 @@ import { readBillingPlanWithAvailability } from "@/lib/billing/tenantBillingStor
 import { readCurrentAIAllowance } from "@/lib/billing/currentAIAllowance";
 import type { DesktopBillingSnapshot, DesktopServiceUsage } from "@/lib/desktop/desktopBillingSummary";
 import { readProductionServiceUsage } from "@/lib/billing/productionServiceUsage";
+import { serviceSavingsCents } from "@/lib/billing/servicePricing";
+import { readDesktopStatementExtras } from "@/lib/billing/desktopStatementRead";
 
 import { workspaceAIUsageBudgetsEnabled } from "@/lib/billing/workspaceAIUsageBudget";
 import { readWorkspaceBudgetSettings } from "@/lib/billing/workspaceAIUsageBudgetSettings";
@@ -22,12 +24,12 @@ import { readWorkspaceBudgetSettings } from "@/lib/billing/workspaceAIUsageBudge
 export const dynamic = "force-dynamic";
 
 /**
- * One clear plan label. A workspace on the free trial has no subscription yet, which the billing store
- * records as status "no_plan"; Plan & usage showed that as "14-Day Trial / no plan". Report it as
- * trialing with the catalog's "14-day trial" label instead.
+ * One clear plan label. A workspace with no subscription is on Free (the 14-day trial is retired), which
+ * the billing store records as tier "trial" with status "no_plan". Report it as "Free", the same name the
+ * cockpit and the Plans page use, so nobody wonders what happens on day 15.
  */
 function desktopPlanLabel(plan: { tier: string; status: string; spec: { label: string }; pricingPlan?: { displayName: string } | null }): { label: string; status: string } {
-  if (plan.tier === "trial" && (plan.status === "no_plan" || plan.status === "trialing")) return { label: plan.spec.label, status: "trialing" };
+  if (plan.tier === "trial" && (plan.status === "no_plan" || plan.status === "trialing")) return { label: "Free", status: "free" };
   return { label: plan.pricingPlan?.displayName ?? plan.spec.label, status: plan.status };
 }
 export const runtime = "nodejs";
@@ -51,7 +53,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     : undefined;
   const now = new Date();
   const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-  const [usage, billing, allowance, budgetResult, services, members] = await Promise.all([
+  const [usage, billing, allowance, budgetResult, services, members, extras] = await Promise.all([
     buildUsageSummaryResponse(prisma as unknown as UsageSummaryRepo, organizationId),
     readBillingPlanWithAvailability(organizationId).catch(() => null),
     readCurrentAIAllowance(prisma, organizationId).catch(() => ({ available: false } as const)),
@@ -59,6 +61,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     // Same reads as the cockpit's Usage & billing page; a failed read is "unavailable", never zero.
     Promise.resolve().then(() => readProductionServiceUsage(organizationId, month)).catch(() => null),
     Promise.resolve().then(() => prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null } } })).catch(() => null),
+    // What "This month so far" and "Add credit" need beyond the figures above; optional by design.
+    readDesktopStatementExtras(organizationId, { canManageBilling, now }).catch(() => undefined),
   ]);
   const productionServices: DesktopServiceUsage = services
     ? { available: true, services: services.services, freeServices: services.freeServices, listCents: services.listCents, chargedCents: services.chargedCents, reason: services.reason }
@@ -85,7 +89,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     } : { available: false },
     allowance,
   };
-  return NextResponse.json({ ok: true, data: { ...usage.body.data, members, productionServices, billingSnapshot } }, {
+  const statement = extras ? { ...extras, savingsCents: services ? serviceSavingsCents(services) : 0 } : undefined;
+  return NextResponse.json({ ok: true, data: { ...usage.body.data, members, productionServices, billingSnapshot, ...(statement ? { statement } : {}) } }, {
     status: usage.status, headers,
   });
 }

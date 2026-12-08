@@ -9,6 +9,7 @@
  * both apps show exactly the same picture from the same /changes payload.
  */
 import { CHANGE_PROVIDER_LABEL } from "./changesShared";
+import { buildCloseUp, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 
 export interface GtObserved { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; explainedById?: string | null; acknowledgedAt: string | null }
 export interface GtGoverned { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; status: string; blockedReason: string | null; createdAt: string; appliedAt?: string | null }
@@ -20,6 +21,8 @@ export type GtRailState = "applied" | "passed" | "waiting" | "refused" | "halted
 export interface GtLane { key: string; label: string; sub: string; y: number; state: "receiving" | "quiet" | "never" | "unwatched"; silentFromX: number | null }
 export interface GtDot { id: string; x: number; y: number; kind: GtDotKind; railId: string | null; title: string; actor: string; what: string; when: string; source: string; environment: string }
 export interface GtRailNode { id: string; x: number; state: GtRailState; source: "deployment" | "governed"; label: string; showLabel: boolean; note: string | null; title: string; detail: string; when: string }
+/** What one dot or rail node opens: the single recorded moments behind it. Turned into a close-up by gtCloseUp. */
+export interface GtDetail { title: string; kicker: string; tone: CloseUpTone; steps: CloseUpStepInput[]; facts: Array<CloseUpFact | false> }
 export interface GtScene {
   width: number; height: number; x0: number; x1: number; gateY: number; railY: number; labelWidth: number;
   ticks: { x: number; label: string }[];
@@ -28,6 +31,7 @@ export interface GtScene {
   hiddenLanes: number;
   /** The loose change to show first: the newest one nobody has reviewed. */
   firstLooseId: string | null;
+  details: Record<string, GtDetail>;
 }
 
 export const GROUND_TRUTH_DAYS = 30;
@@ -90,6 +94,16 @@ export function buildGroundTruth(input: {
 
   // The rail: governed changes in the window, plus the deployments that explain an observed change.
   const rail = new Map<string, GtRailNode>();
+  const details: Record<string, GtDetail> = {};
+  const governedById = new Map(input.changes.map((g) => [`governed:${g.id}`, g]));
+  const railSteps = (g: GtGoverned): CloseUpStepInput[] => {
+    const state = RAIL_STATE[g.status] ?? "passed";
+    const asked: CloseUpStepInput = { at: g.createdAt, label: "Asked for in V19", note: g.summary || undefined };
+    if (state === "refused") return [{ ...asked, label: "Asked for in V19, refused at the gate", note: plain(g.blockedReason ?? "refused"), tone: "bad" }];
+    if (state === "waiting") return [asked, { label: "Waiting for approval at the gate", tone: "wait", planned: true }];
+    if (g.appliedAt) return [asked, { at: g.appliedAt, label: state === "applied" ? "Applied by V19" : state === "halted" ? `Halted at ${g.blastRadiusPercent}% by a health check` : state === "failed" ? `Ended: ${plain(g.status)}` : "Passed the gate", tone: state === "applied" || state === "passed" ? "ok" : "bad" }];
+    return [asked];
+  };
   for (const g of input.changes) {
     const t = Date.parse(g.appliedAt ?? g.createdAt);
     if (!inWindow(t)) continue;
@@ -114,10 +128,40 @@ export function buildGroundTruth(input: {
     }
     const kind: GtDotKind = o.explained ? "tied" : o.acknowledgedAt ? "reviewed" : "loose";
     const what = `${o.action} → ${o.resource}`;
+    const tiedTo = railId ? governedById.get(railId) : undefined;
+    details[o.id] = {
+      kicker: "One change in the cloud", title: `${o.action} on ${o.resource}`, tone: kind === "loose" ? "bad" : kind === "tied" ? "ok" : "none",
+      steps: [
+        ...(tiedTo ? railSteps(tiedTo) : []),
+        { at: o.occurredAt, label: `Seen in ${o.environment}`, by: o.actor, note: kind === "tied" ? (tiedTo ? undefined : `Tied to a V19 ${o.explainedBy === "governed_change" ? "governed change" : "deployment"} made around this time.`) : "No V19 deployment or governed change explains it.", tone: kind === "tied" ? "ok" : "bad" },
+        ...(kind === "reviewed" ? [{ at: o.acknowledgedAt, label: "Reviewed by a person" }] : kind === "loose" ? [{ label: "Review still owed", tone: "bad" as const, planned: true }] : []),
+      ],
+      facts: [
+        { label: "Who", value: o.actor, mono: true }, { label: "Action", value: o.action, mono: true }, { label: "Resource", value: o.resource, mono: true },
+        { label: "Environment", value: o.environment }, { label: "Heard from", value: CHANGE_PROVIDER_LABEL[o.provider] ?? o.provider },
+        !!o.explained && !!o.explainedById && { label: o.explainedBy === "governed_change" ? "Governed change" : "Deployment", value: o.explainedById as string, mono: true },
+        { label: "Record", value: o.id, mono: true },
+      ],
+    };
     dots.push({ id: o.id, x: xOf(t), y, kind, railId, actor: o.actor, what, when: formatWhen(new Date(t)), source: CHANGE_PROVIDER_LABEL[o.provider] ?? o.provider, environment: o.environment,
       title: `${kind === "tied" ? "Tied to an approval" : kind === "reviewed" ? "Nobody approved it; reviewed" : "Nobody approved it"}: ${o.actor}, ${what}` });
   }
   const railNodes = [...rail.values()].sort((a, b) => a.x - b.x);
+  // A rail node opens what V19 did and every cloud change tied to it, in order.
+  for (const n of railNodes) {
+    const g = governedById.get(n.id);
+    const seen = observed.filter(({ o }) => o.explained && dots.find((d) => d.id === o.id)?.railId === n.id).sort((a, b) => a.t - b.t);
+    const kept = seen.slice(0, 10);
+    details[n.id] = {
+      kicker: n.source === "governed" ? "One governed change" : "One V19 deployment", title: n.title, tone: n.state === "refused" || n.state === "halted" || n.state === "failed" ? "bad" : n.state === "waiting" ? "wait" : "ok",
+      steps: [...(g ? railSteps(g) : []), ...kept.map(({ o }): CloseUpStepInput => ({ at: o.occurredAt, label: `Seen in ${o.environment}: ${o.action}`, by: o.actor, note: o.resource, tone: "ok" }))],
+      facts: [
+        !!g && { label: "Target", value: (g as GtGoverned).target }, !!g && { label: "Reach", value: `${(g as GtGoverned).blastRadiusPercent}%` }, !!g && { label: "State", value: plain((g as GtGoverned).status) },
+        { label: "Cloud changes tied", value: String(seen.length) }, seen.length > kept.length && { label: "Shown", value: `The first ${kept.length} of ${seen.length}` },
+        { label: "Record", value: n.id.replace(/^(governed|deployment):/, ""), mono: true },
+      ],
+    };
+  }
   // Print a label only where it has room; every node keeps its full title for hover and screen readers.
   let lastLabelX = -Infinity;
   for (const n of railNodes) if (n.x - lastLabelX >= 76) { n.showLabel = true; lastLabelX = n.x; }
@@ -135,7 +179,14 @@ export function buildGroundTruth(input: {
     },
     hiddenLanes: laneRows.length - shown.length,
     firstLooseId: loose[0]?.id ?? null,
+    details,
   };
+}
+
+/** The close-up of one dot or rail node, every time to the second; null when the id is not on the scene. */
+export function gtCloseUp(scene: GtScene, id: string, now: Date, timeZone?: string): CloseUp | null {
+  const d = scene.details[id];
+  return d ? buildCloseUp({ id, title: d.title, kicker: d.kicker, tone: d.tone, steps: d.steps, facts: d.facts, now, timeZone }) : null;
 }
 
 /** The curve from a change in a cloud lane, through the gate, down to the approval that explains it. */

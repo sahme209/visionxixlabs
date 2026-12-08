@@ -59,7 +59,7 @@ const COMMANDS: Array<{view: CustomerView; label: string; keywords: string; key?
   {view: "repository-workspace", label: "Open Repositories", keywords: "github repository git files editor changes diff worktree"},
   {view: "deployment-requests", label: "Open Deployments", keywords: "release workspace deploy approvals recovery"},
   {view: "deployment-requests", key: "deployments-runs", label: "Deployments: Runs", keywords: "running runs workflow history follow", description: "Running and recent deployments", intent: {view: "deployment-requests", filter: "runs"}},
-  {view: "deployment-requests", key: "deployments-scheduled", label: "Deployments: Scheduled", keywords: "scheduled approved change window deploy in window", description: "Approved change requests waiting for their window", intent: {view: "deployment-requests", filter: "scheduled"}},
+  {view: "deployment-requests", key: "deployments-scheduled", label: "Deployments: Calendar", keywords: "calendar change calendar freeze window book scheduled approved change window deploy in window", description: "Approved change requests waiting for their window", intent: {view: "deployment-requests", filter: "scheduled"}},
   {view: "deployment-requests", key: "tickets-change-requests", label: "Tickets: Change requests", keywords: "change request planned release change window rollback plan", description: "Plan a change with a window, scope, validation and rollback", intent: {view: "deployment-requests", filter: "releases"}},
   {view: "tickets", label: "Open Tickets", keywords: "incident case change tickets"},
   {view: "changes", label: "Open Changes", keywords: "production changes cloud console drift outside unexplained review mark reviewed governed config flags firewall database"},

@@ -26,5 +26,7 @@ export const API_KEY_SCOPE_LABELS = [
   { id: "runbook:request", label: "Ask to run a runbook from an alert or script (a person always approves)" },
   { id: "secrets:read", label: "Let a running deployment read the V19 secrets its variables point at" },
   { id: "usage:read", label: "Read AI usage records and monthly totals (FinOps and cost tools)" },
+  { id: "flags:read", label: "Evaluate V19 Flags from your app (OpenFeature)" },
+  { id: "flags:flip", label: "Request V19 Flags changes and report health signals (every change still passes its gates)" },
   { id: "badge:manage", label: "Create, rotate or revoke deployment status badges (owners and admins)" },
 ] as const;

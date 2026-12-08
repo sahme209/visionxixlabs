@@ -12,11 +12,13 @@ import { loadAppEnv } from "@/lib/config/env";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { rebuildUsageSummary } from "@/lib/billing/rebuildUsageSummary";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   return handle(req);
 }
 
@@ -33,7 +35,7 @@ async function handle(req: NextRequest) {
     );
   }
   const auth = req.headers.get("authorization") ?? "";
-  if (auth !== `Bearer ${env.cronSecret}`) {
+  if (!cronBearerMatches(auth, env.cronSecret)) {
     return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   }
 
@@ -64,3 +66,5 @@ async function handle(req: NextRequest) {
     rebuiltAt: new Date().toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/rebuild-usage-summary", scheduledGET);

@@ -8,7 +8,7 @@ import { draftPipeline } from "@/lib/ci/ciPipelineDraft";
 
 type StepDraft = { name: string; run: string; timeoutMinutes: string };
 type Draft = { image: string; timeoutMinutes: string; packages: string; steps: StepDraft[] };
-type Pipeline = { image: string; timeoutMinutes: number; env: Record<string, string>; packages: string[]; steps: Array<{ name: string; run: string; timeoutMinutes: number }> };
+type Pipeline = { image: string; timeoutMinutes: number; env: Record<string, string>; secrets?: string[]; packages: string[]; steps: Array<{ name: string; run: string; timeoutMinutes: number }> };
 type RepoData = { repository: string; defaultBranch: string; baseSha: string; fileSha: string | null; text: string | null; pipeline: Pipeline | null; invalid: string | null };
 type ListData = { repositories: string[]; canPropose: boolean; images: string[] };
 type Opened = { number: number; url: string; branch: string; changes: string[] };
@@ -30,6 +30,7 @@ const ERRORS: Record<string, string> = {
   pipeline_invalid_timeout: "Limits are whole minutes from 1 to 60.",
   pipeline_invalid_packages: "Packages are Debian package names, like jq or postgresql-client, at most 20.",
   pipeline_invalid_env: "One of the settings in the file isn't valid. Fix it on GitHub first.",
+  pipeline_invalid_secrets: "secrets lists up to 20 V19 secret names. Fix it on GitHub first.",
 };
 
 const blankStep = (): StepDraft => ({ name: "", run: "", timeoutMinutes: "" });
@@ -44,8 +45,8 @@ function toDraft(p: Pipeline | null): Draft {
   };
 }
 
-function toInput(d: Draft, env: Record<string, string>) {
-  return { image: d.image, timeoutMinutes: d.timeoutMinutes, packages: d.packages.split(/[\s,]+/).filter(Boolean), env, steps: d.steps };
+function toInput(d: Draft, env: Record<string, string>, secrets?: string[]) {
+  return { image: d.image, timeoutMinutes: d.timeoutMinutes, packages: d.packages.split(/[\s,]+/).filter(Boolean), env, ...(secrets?.length ? { secrets } : {}), steps: d.steps };
 }
 
 /** Test steps editor: change a repository's .v19/ci.json and save it as a pull request (never straight to main). */
@@ -81,7 +82,8 @@ export function PipelineEditor() {
   if (!list) return null;
 
   const env = repo?.pipeline?.env ?? {};
-  const check = draft ? draftPipeline(toInput(draft, env)) : null;
+  const secrets = repo?.pipeline?.secrets;
+  const check = draft ? draftPipeline(toInput(draft, env, secrets)) : null;
   const unchanged = !!(check?.ok && repo && check.text === repo.text);
   const setStep = (i: number, patch: Partial<StepDraft>) => draft && setDraft({ ...draft, steps: draft.steps.map((s, k) => (k === i ? { ...s, ...patch } : s)) });
   const move = (i: number, by: -1 | 1) => {
@@ -109,7 +111,7 @@ export function PipelineEditor() {
   async function propose() {
     if (!repo || !draft) return;
     setBusy(true); setMessage(undefined);
-    const res = await fetch("/api/control/runners/pipeline", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository: repo.repository, expectedFileSha: repo.fileSha, viaAgent, pipeline: toInput(draft, env) }) }).catch(() => null);
+    const res = await fetch("/api/control/runners/pipeline", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository: repo.repository, expectedFileSha: repo.fileSha, viaAgent, pipeline: toInput(draft, env, secrets) }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; data?: Opened; error?: string } | null : null;
     setBusy(false);
     if (res?.ok && body?.ok && body.data) setOpened(body.data);
@@ -180,6 +182,7 @@ export function PipelineEditor() {
                 {check && !check.ok && <span className="text-xs text-rose-300">{ERRORS[check.error] ?? check.error}</span>}
                 {unchanged && <span className="text-xs text-zinc-400">No changes yet.</span>}
                 {Object.keys(env).length > 0 && <span className="text-xs text-zinc-500">Settings in the file ({Object.keys(env).join(", ")}) are kept as they are.</span>}
+                {secrets && secrets.length > 0 && <span className="text-xs text-zinc-500">V19 Secrets in the file ({secrets.join(", ")}) are kept; pushes to {repo?.defaultBranch ?? "the default branch"} receive them, pull requests don&apos;t.</span>}
               </div>
             ) : <p className="text-xs text-zinc-400">You can read the steps. Changing them needs a role that can apply changes.</p>}
             {opened && (

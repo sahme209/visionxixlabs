@@ -14,6 +14,7 @@ import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
 import { PageHero } from "@/components/marketing/PageHero";
 import { ControlPlaneModel } from "@/components/marketing/ControlPlaneModel";
 import { ProductTour } from "@/components/marketing/ProductTour";
+import { OpenWaterSample } from "@/components/marketing/OpenWaterSample";
 import { PageSectionNav } from "@/components/marketing/PageSectionNav";
 import { ArchitectureMap } from "@/components/docs/ArchitectureMap";
 import { GovernedDeploymentModel } from "@/components/marketing/GovernedDeploymentModel";
@@ -22,12 +23,13 @@ import { ConfigPromotionDemo } from "@/components/marketing/ConfigPromotionDemo"
 import { CheckGateDemo } from "@/components/marketing/CheckGateDemo";
 import { PolicyChangeDemo } from "@/components/marketing/PolicyChangeDemo";
 import { ReleaseFlowDiagram } from "@/components/marketing/ReleaseFlowDiagram";
+import { ProductChapters } from "@/components/marketing/ProductChapters";
 import { ProductDisclosure } from "@/components/marketing/ProductDisclosure";
 import { OperateScreens } from "@/components/marketing/ProductBento";
 
 export const metadata: Metadata = {
   title: "V19 product",
-  description: "A calm, governed workspace for deployment evidence, human approval, recovery context, and honest connection state.",
+  description: "One system for the whole release: deploys, change tickets, approvals and audit evidence, in place of a separate tool for each. Your code and CI jobs stay where they are.",
 };
 
 const BOUNDARIES = [
@@ -49,7 +51,7 @@ export default function ProductPage() {
       <main className="overflow-hidden pt-16">
         <section className="border-b border-white/[0.07] px-5 pb-14 pt-16 sm:px-8 sm:pt-24 lg:px-10 lg:pb-20">
           <div className="mx-auto max-w-[1200px]">
-            <PageHero eyebrow="V19 · deployment governance" title="Deployment decisions." muted="Clear from the start." lead="A workspace for deployment proposals, review and recorded outcomes, in the desktop app and the web cockpit. Free to start." actions={<>
+            <PageHero eyebrow="One system for every release" title="Deployment decisions." muted="Clear from the start." lead="The deploy, the change ticket, the approval and the evidence live in one place, in the desktop app and the web cockpit, where you used to run a separate tool for each. Free to start." actions={<>
               <Link href="/download" className="orbit-primary">Download V19</Link>
               <Link href="/docs/approval-workflow" className="orbit-secondary">Read the workflow guide <span aria-hidden="true">↗</span></Link>
             </>} />
@@ -64,8 +66,8 @@ export default function ProductPage() {
         <PageSectionNav items={[
           { href: "#surfaces", label: "Surfaces" },
           { href: "#short-films-title", label: "Films" },
-          { href: "#release-flow", label: "Release flow" },
-          { href: "#deployment-checks", label: "Checks" },
+          { href: "#release-flow", label: "How it is governed" },
+          { href: "#change-windows", label: "Change windows" },
           { href: "#scripted-preview", label: "Try it" },
           { href: "#product-needs-title", label: "Needs you" },
           { href: "#operate-screens-title", label: "Screens" },
@@ -104,41 +106,56 @@ export default function ProductPage() {
         <ControlPlaneModel />
         <ProductTour heading="Walk through the desktop app" />
         <section aria-label="How V19 fits together" className="mx-auto max-w-[1080px] px-5 pt-12 sm:px-8"><ArchitectureMap /></section>
-        <section aria-labelledby="release-flow" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
-          <h2 id="release-flow" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">What happens at each stage of a release</h2>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Choose a stage to see what V19 records, who signs off and which gates apply. The same gates apply whether a person or an AI agent starts the release.</p>
-          <ReleaseFlowDiagram />
-        </section>
-        <section aria-labelledby="config-promotion" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
-          <h2 id="config-promotion" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">Configuration and promotion you can review</h2>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Set configuration once with per-environment overrides and compare environments before promoting. Every desktop deployment records the configuration fingerprint it used, and Governance shows each repository&apos;s promotion order with any gaps.</p>
-          <div className="mt-6 grid gap-5 md:grid-cols-2">
-            {[
-              { src: "/docs/cockpit/variables.webp", alt: "Variables page with workspace defaults, environment overrides and a missing-value warning", caption: "Variables: defaults, overrides, fingerprints and gaps", href: "/docs/workspaces#variables" },
-              { src: "/docs/cockpit/lifecycles.webp", alt: "Promotion lifecycles showing Development to Staging to Production and a production gap warning", caption: "Promotion lifecycles with gap warnings", href: "/docs/governance-approvals#lifecycles" },
-            ].map((f) => (
-              <figure key={f.src} className="overflow-hidden rounded-xl border border-white/10 bg-[#111111]">
-                <Image src={f.src} alt={f.alt} width={1600} height={1000} sizes="(min-width: 768px) 520px, 100vw" className="h-auto w-full" />
-                <figcaption className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-zinc-400"><span>{f.caption}. Sample data.</span><Link href={f.href} className="shrink-0 text-zinc-200 underline underline-offset-4">Read the guide</Link></figcaption>
-              </figure>
-            ))}
-          </div>
-          <ConfigPromotionDemo />
-        </section>
-        <section aria-labelledby="deployment-checks" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
-          <h2 id="deployment-checks" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">Checks that gate each release stage</h2>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Attach smoke tests, health checks, migration dry runs, repository scripts and manual checklists to release stages. They run in your CI, never in V19, and report back as evidence tied to the exact commit. Before a deployment is dispatched, every blocking check for an earlier stage must have passed for that commit.</p>
-          <figure className="mt-6 overflow-hidden rounded-xl border border-white/10 bg-[#111111]">
-            <Image src="/docs/cockpit/checks.webp" alt="Deployment checks page with per-stage counts and checks at Validate, Deploy and Verify" width={1600} height={1000} sizes="(min-width: 1080px) 1040px, 100vw" className="h-auto w-full" />
-            <figcaption className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-zinc-400"><span>Deployment checks per stage. Sample data.</span><Link href="/docs/releaseops#deployment-checks" className="shrink-0 text-zinc-200 underline underline-offset-4">Read the guide</Link></figcaption>
-          </figure>
-          <CheckGateDemo />
-        </section>
-        <section aria-labelledby="two-person-policy" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
-          <h2 id="two-person-policy" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">Two people for every policy change</h2>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Policy rules live in a file you can version in Git. One owner or admin requests a change; a different one approves it; it applies only if the rules have not changed since the request. Changes that loosen governance are called out first.</p>
-          <PolicyChangeDemo />
-        </section>
+        <ProductChapters label="How a release is governed" chapters={[
+          { id: "release-flow", label: "Stages" },
+          { id: "config-promotion", label: "Configuration" },
+          { id: "deployment-checks", label: "Checks" },
+          { id: "change-windows", label: "Change windows" },
+          { id: "two-person-policy", label: "Policy changes" },
+        ]}>
+          <section aria-labelledby="release-flow" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
+            <h2 id="release-flow" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">What happens at each stage of a release</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Choose a stage to see what V19 records, who signs off and which gates apply. The same gates apply whether a person or an AI agent starts the release.</p>
+            <ReleaseFlowDiagram />
+          </section>
+          <section aria-labelledby="config-promotion" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
+            <h2 id="config-promotion" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">Configuration and promotion you can review</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Set configuration once with per-environment overrides and compare environments before promoting. Every desktop deployment records the configuration fingerprint it used, and Governance shows each repository&apos;s promotion order with any gaps.</p>
+            <div className="mt-6 grid gap-5 md:grid-cols-2">
+              {[
+                { src: "/docs/cockpit/variables.webp", alt: "Variables page with workspace defaults, environment overrides and a missing-value warning", caption: "Variables: defaults, overrides, fingerprints and gaps", href: "/docs/workspaces#variables" },
+                { src: "/docs/cockpit/lifecycles.webp", alt: "Promotion lifecycles showing Development to Staging to Production and a production gap warning", caption: "Promotion lifecycles with gap warnings", href: "/docs/governance-approvals#lifecycles" },
+              ].map((f) => (
+                <figure key={f.src} className="overflow-hidden rounded-xl border border-white/10 bg-[#111111]">
+                  <Image src={f.src} alt={f.alt} width={1600} height={1000} sizes="(min-width: 768px) 520px, 100vw" className="h-auto w-full" />
+                  <figcaption className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-zinc-400"><span>{f.caption}. Sample data.</span><Link href={f.href} className="shrink-0 text-zinc-200 underline underline-offset-4">Read the guide</Link></figcaption>
+                </figure>
+              ))}
+            </div>
+            <ConfigPromotionDemo />
+          </section>
+          <section aria-labelledby="deployment-checks" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
+            <h2 id="deployment-checks" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">Checks that gate each release stage</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Attach smoke tests, health checks, migration dry runs, repository scripts and manual checklists to release stages. They run in your CI, never in V19, and report back as evidence tied to the exact commit. Before a deployment is dispatched, every blocking check for an earlier stage must have passed for that commit.</p>
+            <figure className="mt-6 overflow-hidden rounded-xl border border-white/10 bg-[#111111]">
+              <Image src="/docs/cockpit/checks.webp" alt="Deployment checks page with per-stage counts and checks at Validate, Deploy and Verify" width={1600} height={1000} sizes="(min-width: 1080px) 1040px, 100vw" className="h-auto w-full" />
+              <figcaption className="flex items-center justify-between gap-3 px-4 py-3 text-xs text-zinc-400"><span>Deployment checks per stage. Sample data.</span><Link href="/docs/releaseops#deployment-checks" className="shrink-0 text-zinc-200 underline underline-offset-4">Read the guide</Link></figcaption>
+            </figure>
+            <CheckGateDemo />
+          </section>
+          <section aria-labelledby="change-windows" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
+            <h2 id="change-windows" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">When changes can go out</h2>
+            <p className="mt-3 max-w-3xl text-sm leading-7 text-zinc-400">One band per environment across a week. Light stretches are open change windows, dark ones are closed and solid blocks are freezes. Each mark is a release that went out or one V19 turned away, exactly where it happened.</p>
+            <p className="mt-2 text-[13px] text-zinc-500 md:hidden">Swipe sideways to see the whole week.</p>
+            <div className="mt-6"><OpenWaterSample /></div>
+            <p className="mt-3 text-xs leading-5 text-zinc-500">Sample data. In your workspace the bands come from the same rule the release gate uses.</p>
+          </section>
+          <section aria-labelledby="two-person-policy" className="mx-auto max-w-[1080px] px-5 pt-16 sm:px-8">
+            <h2 id="two-person-policy" className="text-2xl font-medium tracking-[-0.03em] text-zinc-100">Two people for every policy change</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-400">Policy rules live in a file you can version in Git. One owner or admin requests a change; a different one approves it; it applies only if the rules have not changed since the request. Changes that loosen governance are called out first.</p>
+            <PolicyChangeDemo />
+          </section>
+        </ProductChapters>
 
         <section aria-labelledby="scripted-preview" className="mx-auto max-w-[1280px] px-5 pt-12 sm:px-8 lg:px-10">
           <h2 id="scripted-preview" className="text-xl font-medium tracking-[-0.03em] text-zinc-100">Scripted interactive preview</h2>

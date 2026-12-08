@@ -14,6 +14,8 @@ import { writeGrowthAudit } from "@/lib/growth/audit";
 import { checkHallucination } from "@/lib/growth/hallucinationCheck";
 import { decideAutopilotAction, loadAutopilotPolicy } from "@/lib/growth/autopilot";
 import type { ContentTopicCategory } from "@/lib/growth/growthModels";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // Existing content-planning budget; no image/provider write in this route.
@@ -27,7 +29,7 @@ const ROTATION: ContentTopicCategory[] = [
   "launch_announcement",
 ];
 
-export async function GET(req: NextRequest)  { return handle(req); }
+async function scheduledGET(req: NextRequest)  { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -35,7 +37,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   if (!secret) {
     return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
   }
-  if ((req.headers.get("authorization") ?? "") !== `Bearer ${secret}`) {
+  if (!cronBearerMatches(req.headers.get("authorization"), secret)) {
     return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   }
 
@@ -184,3 +186,5 @@ function firstSentence(text: string): string {
   const m = text.match(/^([\s\S]{20,160}?[.!?])(\s|$)/);
   return (m?.[1] ?? text.slice(0, 140)).trim();
 }
+
+export const GET = withEngineRun("/api/cron/linkedin-daily-drafts", scheduledGET);

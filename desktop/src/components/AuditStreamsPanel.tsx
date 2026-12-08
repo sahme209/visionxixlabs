@@ -45,7 +45,8 @@ export function AuditStreamsPanel({ canManage }: { canManage: boolean }) {
 
   return <section aria-labelledby="desktop-audit-streams" className="rounded-xl border border-white/8 p-4">
     <h3 id="desktop-audit-streams" className="text-sm font-medium text-zinc-100">Audit streams (SIEM)</h3>
-    <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Send every audit event to your security tools as it happens, in order, resumed from the last accepted event after any outage. Preview destinations follow the vendor&apos;s published API but V19 has not yet delivered to a live account of that product, so send a test event first.</p>
+    <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-400">Send every audit event to your security tools as it happens, in order, resumed from the last accepted event after any outage.</p>
+    <details className="craft-how"><summary>How it works</summary><p>Preview destinations follow the vendor&apos;s published API but V19 has not yet delivered to a live account of that product, so send a test event first.</p></details>
     {loadError && <Notice className="mt-2" onRetry={() => { setLoadError(null); void load(); }}>Couldn&apos;t load audit streams.</Notice>}
     {!streams && !loadError && <p role="status" className="craft-loading mt-2">Loading streams…</p>}
     {streams && streams.length === 0 && <p className="craft-empty-line mt-3">No audit streams yet.</p>}

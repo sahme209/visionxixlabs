@@ -69,9 +69,10 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
   return (
     <section id="image-feeds" aria-labelledby="image-feeds-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="image-feeds-heading" className="text-base font-medium">Image feeds</h2>
-      <p className="mt-1 max-w-2xl text-sm text-zinc-400">See the newest versions of a container image, which commit CI built each digest from, and where each one is deployed. Feeds are read-only and V19 stores no registry password: ECR, Azure Container Registry and Artifact Registry are read with a short-lived V19 identity your cloud trusts (issuer <code>{issuerUrl()}</code>, subject <code>{feedSubject(organizationId, "<feed name>")}</code>), and public images on Docker Hub, GHCR, Quay, ECR Public, MCR and GitLab with the registry&apos;s anonymous pull token. Owners and admins can add feeds.</p>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">See the newest versions of a container image, which commit CI built each digest from, and where each one is deployed.</p>
+      <details className="cockpit-how"><summary>How it works</summary><p>Feeds are read-only and V19 stores no registry password: ECR, Azure Container Registry and Artifact Registry are read with a short-lived V19 identity your cloud trusts (issuer <code>{issuerUrl()}</code>, subject <code>{feedSubject(organizationId, "<feed name>")}</code>), and public images on Docker Hub, GHCR, Quay, ECR Public, MCR and GitLab with the registry&apos;s anonymous pull token. Owners and admins can add feeds.</p></details>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}{detail ? ` ${detail}` : ""}</p>}
-      {feeds === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Image feeds could not be read.</p> : feeds.length === 0 ? <p className="cockpit-empty-line mt-3">No image feeds yet.</p> : (
+      {feeds === null ? <p role="status" className="cockpit-unread mt-3">Image feeds could not be read.</p> : feeds.length === 0 ? <p className="cockpit-empty-line mt-3">No image feeds yet.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {feeds.map((f) => (
             <li key={f.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">
@@ -116,9 +117,10 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
         </div>)}
       <div id="feed-triggers" className="mt-6">
         <h3 className="text-sm font-medium">Feed triggers</h3>
-        <p className="mt-1 max-w-2xl text-sm text-zinc-400">Deploy when a new version matching a tag pattern arrives in a feed. V19 checks every 15 minutes and deploys only images CI reported building, using the git tag with the image tag&apos;s name (or with a leading v) when it points at exactly the commit CI built. It deploys through an API key, as that key&apos;s owner, so every gate still applies. The first check only records the current newest version, so adding a trigger never deploys what is already there.</p>
+        <p className="mt-1 max-w-2xl text-sm text-zinc-400">Deploy when a new version matching a tag pattern arrives in a feed.</p>
+      <details className="cockpit-how"><summary>How it works</summary><p>V19 checks every 15 minutes and deploys only images CI reported building, using the git tag with the image tag&apos;s name (or with a leading v) when it points at exactly the commit CI built. It deploys through an API key, as that key&apos;s owner, so every gate still applies. The first check only records the current newest version, so adding a trigger never deploys what is already there.</p></details>
         {triggerMessage && <p role="status" className="mt-2 text-sm text-zinc-300">{triggerMessage}</p>}
-        {feedTriggers === null ? <p role="status" className="mt-2 text-sm text-zinc-400">Feed triggers could not be read.</p> : feedTriggers.length === 0 ? <p className="cockpit-empty-line mt-2">No feed triggers yet.</p> : (
+        {feedTriggers === null ? <p role="status" className="cockpit-unread mt-2">Feed triggers could not be read.</p> : feedTriggers.length === 0 ? <p className="cockpit-empty-line mt-2">No feed triggers yet.</p> : (
           <ul className="mt-2 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
             {feedTriggers.map((t) => (
               <li key={t.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">
@@ -136,18 +138,18 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
           : triggerOptions.deployKeys.length === 0
           ? <p className="mt-2 text-sm text-zinc-400">Create an API key with the <code>deploy:request</code> scope on the <Link href="/control/api-keys" className="underline">API keys</Link> page first; the trigger deploys as that key&apos;s owner.</p>
           : (
-          <form method="post" action="/api/control/services/feed-triggers" className="mt-3 grid max-w-2xl gap-3 sm:grid-cols-2">
+          <form method="post" action="/api/control/services/feed-triggers" className="mt-3 grid max-w-2xl gap-3 sm:grid-cols-2 lg:max-w-none lg:grid-cols-6">
             <input type="hidden" name="action" value="create" />
             <label className="text-xs text-zinc-400">Image feed<select name="feedId" required className={input}>{feeds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
             <label className="text-xs text-zinc-400">Tag pattern<input name="tagPattern" required maxLength={128} pattern="[A-Za-z0-9._*\-]+" defaultValue="v*" className={input} /></label>
             <label className="text-xs text-zinc-400">Repository the image is built from<select name="repository" required className={input}>{triggerOptions.repos.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
             <label className="text-xs text-zinc-400">Environment<select name="environmentId" required className={input}>{triggerOptions.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
             <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className={input}>{triggerOptions.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
-            <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add feed trigger</button></div>
+            <div className="flex items-end sm:col-span-2 lg:col-span-1 lg:justify-end"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add feed trigger</button></div>
           </form>))}
       </div>
       {canManage && (
-        <form method="post" action="/api/control/services/image-feeds" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2">
+        <form method="post" action="/api/control/services/image-feeds" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2 lg:max-w-none lg:grid-cols-4">
           <input type="hidden" name="action" value="create" />
           <label className="text-xs text-zinc-400">Feed name<input name="name" required maxLength={48} pattern="[a-z0-9][a-z0-9-]*" placeholder="api-images" className={input} /></label>
           <label className="text-xs text-zinc-400">Registry type<select name="kind" className={input}>{Object.entries(KIND_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
@@ -160,7 +162,7 @@ export async function ImageFeedsSection({ organizationId, canManage, selectedFee
           <label className="text-xs text-zinc-400">App client ID (ACR)<input name="clientId" maxLength={36} className={input} /></label>
           <label className="text-xs text-zinc-400">Workload identity provider (Artifact Registry)<input name="workloadIdentityProvider" maxLength={300} className={input} /></label>
           <label className="text-xs text-zinc-400">Service account (Artifact Registry, optional)<input name="serviceAccount" maxLength={120} className={input} /></label>
-          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add image feed</button></div>
+          <div className="flex items-end sm:col-span-2 lg:col-span-1 lg:justify-end"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add image feed</button></div>
         </form>)}
     </section>
   );

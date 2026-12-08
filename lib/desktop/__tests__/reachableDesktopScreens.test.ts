@@ -159,18 +159,22 @@ it('keeps private destinations unmounted when verified identity lacks workspace 
 it('marks the selected tab after keyboard command navigation',async()=>{
  render(createElement(App));
  await screen.findByRole('form',{name:'Workspace planner'});
- const navigation=within(screen.getByRole('navigation',{name:'Workspace sections'}));
- const commands=screen.getByRole('button',{name:'Search or run a command'});
- commands.focus();
- fireEvent.keyDown(commands,{key:'k',ctrlKey:true});
- const field=await screen.findByRole('combobox',{name:'Search desktop commands'});
- expect(document.activeElement).toBe(field);
+ // The workspace keeps loading (counts, needs-you, access) after the planner appears. Wait for the top bar's
+ // command button to be in the document and focused before pressing ⌘K, so the key always reaches the shortcut
+ // listener on window instead of a button React has just replaced. Slow CI runners get a longer wait.
+ const slow={timeout:5000};
+ const commandsButton=()=>screen.getByRole('button',{name:'Search or run a command'});
+ await waitFor(()=>{const button=commandsButton();button.focus();expect(button.isConnected).toBe(true);expect(document.activeElement).toBe(button);},slow);
+ fireEvent.keyDown(document.activeElement!,{key:'k',ctrlKey:true});
+ const field=await screen.findByRole('combobox',{name:'Search desktop commands'},slow);
+ await waitFor(()=>expect(document.activeElement).toBe(field),slow);
  fireEvent.keyDown(field,{key:'Escape'});
- expect(document.activeElement).toBe(commands);
- fireEvent.click(commands);
- fireEvent.change(screen.getByRole('combobox',{name:'Search desktop commands'}),{target:{value:'repositories'}});
- fireEvent.keyDown(screen.getByRole('combobox',{name:'Search desktop commands'}),{key:'Enter'});
- const active=await navigation.findByRole('button',{name:'Repositories'});
- expect(active.getAttribute('aria-current')).toBe('page');
+ await waitFor(()=>expect(document.activeElement).toBe(commandsButton()),slow);
+ fireEvent.click(commandsButton());
+ const search=await screen.findByRole('combobox',{name:'Search desktop commands'},slow);
+ fireEvent.change(search,{target:{value:'repositories'}});
+ fireEvent.keyDown(search,{key:'Enter'});
+ const navigation=within(screen.getByRole('navigation',{name:'Workspace sections'}));
+ await waitFor(()=>expect(navigation.getByRole('button',{name:'Repositories'}).getAttribute('aria-current')).toBe('page'),slow);
  expect(screen.queryByRole('dialog',{name:'Desktop commands'})).toBeNull();
-});
+},20000);

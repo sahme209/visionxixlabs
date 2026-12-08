@@ -1,0 +1,99 @@
+# V19 Watch — V19's own release-health signal
+
+Status: built; it runs only for workspaces that add a service. Not promoted: the monitoring integrations
+(Datadog, Grafana, Checkly, New Relic, Dynatrace, CloudWatch and the rest) stay the default and keep feeding
+release health. Watch is an extra option beside them, for teams that have no monitoring tool yet or want a
+deploy-aware signal V19 owns end to end. Kill switch: `V19_WATCH=off` stops the 5-minute run.
+
+## What it is
+
+- **Service**: a repository deployed to an environment (optionally a V19 Hosting app). Up to 50 per workspace.
+- **Checks**: HTTPS only, public addresses only (every DNS answer is checked inside the connection, so a
+  name that later points at a private address is refused), redirects not followed, GET or HEAD, expected
+  status range, optional "page must contain" text (first 64 KB), 1–10 s timeout, every 5, 15 or 60 minutes.
+  Up to 10 per service. Sent with `User-Agent: V19-Watch/1.0`.
+- **Per release**: each check result stores the deployment that was live then (newest successful
+  `DeploymentExecution` for the repository and environment). Cockpit → Watch → By release shows runs,
+  failures and p95 for the last five releases. For a V19 Hosting app, real requests, 5xx and p95 from the
+  proxy count too (p95 is the p95 of per-minute p95 values: an approximation).
+- **Verdict** (pure kernel `lib/watch/watchKernel.ts`, `releaseHealth`):
+  - Failing: a check failed its last two runs; or half or more of the runs since the release failed; or real
+    traffic has 5% or more 5xx (at least 5) and at least twice the previous release's rate.
+  - Degraded: any failed run; a higher 5xx rate; p95 at least 1.5x + 100 ms slower than the release before.
+  - Not enough data yet (`unknown`): fewer than two runs and fewer than 30 requests. Never treated as healthy.
+- **Acting on a failing release** (once per service and release, `WatchTrigger`, only inside the watch
+  window of 10–240 minutes after it went live):
+  - `notify`: audit `watch.release_failing` + webhook `deployment.watch_failing`.
+  - `rollback`: the same plus the governed rollback (`lib/releaseops/governedRollback.ts`) to the previous
+    successful release, acting as the member who turned it on. Their deploy rights are checked again each
+    time; approvals, change tickets, freezes and blocked releases still apply; the emergency bypass never.
+    Outcomes: rollback_started, rollback_waiting_approval, rollback_refused, no_earlier_release,
+    actor_unavailable.
+  - Latency alone never rolls back.
+- **Signal API** for pipelines and other V19 products (Flags auto-revert, On-call):
+  `GET /api/v1/watch/signal?service=&environment=&repository=` with scope `release_gate:read`;
+  in-process `readWatchSignals()` / `watchSignalsForCommit()` in `lib/watch/watchStore.ts`.
+  SDKs: `getWatchSignal` (TS, Swift), `get_watch_signal` (Python), `GetWatchSignal` (Go).
+- **Status pages**: `/watch/<slug>` (and `/watch/<slug>/badge.svg`), built with V19's own `/status`
+  engine (`dailyBars`, `windowUptime`, `statusBadgeSvg`): 90 days of bars, hours without a check are "not
+  checked", uptime is measured, never promised. Shows service names and status only. Unpublished pages 404.
+
+## Where it lives
+
+- Cockpit: **Build and run → Watch** (`/control/watch`): services, checks, by-release table, failing
+  releases Watch acted on, status pages. Hosting app → Observability shows a "Release health (V19 Watch)" card
+  that links to Watch (prefilled with `?app=`).
+- Desktop: Deployments → release health panel shows a "V19 Watch · <service>" line for the commit; Watch
+  verdicts feed the same Healthy / Investigate / Unhealthy verdict as connected tools. Setup stays in the cockpit
+  (desktop/cockpit placement rule: daily → desktop, setup → cockpit).
+- Agent: `read_release_health` returns the same `watch` field.
+- Cron: `/api/cron/watch` every 5 minutes (`vercel.json`; self-hosted runner reads the same list). Samples
+  are kept 90 days.
+- Data: `WatchService`, `WatchCheck`, `WatchSample`, `WatchTrigger`, `WatchStatusPage`
+  (migration `20261206130000_v19_watch`, must be applied to production before release).
+- Audit: `watch.service_created|updated|deleted`, `watch.check_created|updated|deleted`,
+  `watch.status_page_created|updated|deleted` (field names only), `watch.release_failing`.
+
+## The board (round 2, 2026-12-07)
+
+- `/control/watch` is a live board: a verdict count line at the top (each count jumps to the first service in it), a freshness note ("Live · read 12 s ago", or "Couldn't refresh" with Refresh), refresh every 30 s and on returning to the tab.
+- Services sort failing → degraded → not enough data → healthy (`urgencyRank`).
+- One next step per service from the pure `nextAction` kernel: Roll back to <previous commit> (failing/degraded, earlier release, can manage), rollback in progress, Add the first check, Every check is paused.
+- **Roll back by hand** (`roll_back` on `/api/control/watch`, `rollBackNow`): the same governed rollback, acting as the person who clicked, two-step confirm. Recorded on the release's WatchTrigger (action `manual_rollback`), so neither a person nor Watch starts a second one. Audit `watch.rollback_by_hand`.
+- **Run now** (`run_check`, `runCheckNow`): one run, recorded like a scheduled run against the live release, at most every 30 s per check (`RUN_NOW_COOLDOWN_MS`), claimed like the cron. Never rolls back by itself. Audit `watch.check_run_now`.
+- Releases show as tiles (newest first, live marked) with a per-release verdict from their own runs (`releaseRowVerdict`); each check has a 24-run strip (height = latency, red = failed).
+- "What Watch did" is a timeline; by-hand rollbacks are marked.
+- Hosting card and desktop Release health show the same next step and deep-link to `/control/watch#watch-<service>`.
+
+## Needs you in the desktop app (round 3, 2026-12-07)
+
+- `GET /api/desktop/watch` (desktop session, `pipeline:read`) lists services whose live release is failing or degraded
+  (`watchAttention` in `lib/watch/watchStore.ts`): name, environment, first reasons, live and previous commit, and what
+  Watch already did for that release. Healthy and "not enough data yet" are left out.
+- The desktop reads it with the other "needs you" lists (every minute and on focus): a red Deployments badge, the
+  top-bar bell, the Home Gravity picture (beside failed deploys) and an urgent background alert "A live release looks
+  unhealthy". The alert id carries the live release, so a new failing release alerts again; the same one never repeats.
+- Deployments → Needs you lists unhealthy releases first (before failed deploys and approvals), with the first reason,
+  when it went live, Look closer in Watch, and Roll back to <previous commit> → Yes, roll back.
+- `POST /api/desktop/watch { action: "roll_back", serviceId }` needs `deploy:execute` and runs `rollBackNow` with the
+  desktop's own governed rollback (`runGovernedRollback`, source desktop, the desktop GitHub write guard), as the person
+  clicking. Once per live release, shared with the cockpit board and automatic rollback; an approval is still asked for.
+
+## Honest limits
+
+- Checks run from V19's own servers in one US region; a regional network problem can look like an outage.
+- No browser checks, no multi-region quorum, no SSL-expiry alerts here (certificate tracking is separate).
+- No email/Slack from Watch itself yet: subscribe a webhook endpoint to `deployment.watch_failing`.
+- **V19 Flags auto-revert**: every 5 minutes `/api/cron/v19-flags` judges each flag change with automatic revert on the Watch
+  services in its environment, on data since the flag change's first step (`lib/flags/v19/watchBridge.ts`); a failing
+  service turns the flag back off. Deployments that went live after the flag change, and services already failing
+  before it, are not blamed on the flag. See `docs/product/v19-flags.md`.
+- Public docs guide is pending (docs index is frozen until PR 963 merges).
+
+## Later
+
+V19 On-call pages on `deployment.watch_failing`; multi-region
+check locations; incidents and subscribers on customer status pages (reuse `lib/status` incidents and
+subscriptions).
+
+See also [Live truth](live-truth.md): a service's version address, read every five minutes, says which commit it really serves next to the commit V19 deployed.

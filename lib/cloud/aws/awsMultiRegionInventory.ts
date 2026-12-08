@@ -28,6 +28,7 @@ import type { OrganizationId, SnapshotId } from "@/lib/domain/ids";
 import { id } from "@/lib/domain/ids";
 import type { PreviewSnapshot, PreviewFinding, PreviewRecommendation } from "./awsPreviewScanner";
 import { runLiveAwsInventory, type AwsLiveInventoryResult } from "./awsLiveInventory";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 const MAX_REGIONS_DEFAULT = 4;
 const REGION_DISCOVER_TIMEOUT_MS = 6_000;
@@ -141,6 +142,7 @@ export async function runMultiRegionAwsInventory(input: AwsMultiRegionInventoryI
 async function discoverRegions(discoveryRegion: string): Promise<{ regions: string[]; limitations: string[] }> {
   try {
     const client = new EC2Client({
+      ...AWS_REQUEST_TIMEOUTS,
       region: discoveryRegion,
       credentials: {
         accessKeyId: process.env.AWS_CONNECTOR_BROKER_ACCESS_KEY_ID!,

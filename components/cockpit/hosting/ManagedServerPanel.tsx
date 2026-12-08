@@ -13,7 +13,7 @@ type Server = {
   id: string; name: string; sizeLabel: string; priceCents: number; phase: string; phaseLabel: string;
   paidUntil: string | null; stopsAt: string | null; deletedAfter: string | null; publicIp: string | null; canRenew: boolean;
 };
-type Listing = { ok: true; live: boolean; canEdit: boolean; periodDays: number; graceDays: number; holdDays: number; sizes: Size[]; servers: Server[]; ownServers: number } | { ok: false; error: string };
+type Listing = { ok: true; live: boolean; renewable?: boolean; waitReason?: string | null; canEdit: boolean; periodDays: number; graceDays: number; holdDays: number; sizes: Size[]; servers: Server[]; ownServers: number; gap?: string | null } | { ok: false; error: string };
 const ENDPOINT = "/api/control/hosting/managed-servers";
 const input = "mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-300";
 const ERRORS: Record<string, string> = {
@@ -21,6 +21,7 @@ const ERRORS: Record<string, string> = {
   server_name_taken: "A server with this name already exists.",
   server_limit_reached: "This workspace has the most servers it can have. Remove one first.",
   managed_servers_not_available: "V19-run servers are not available yet.",
+  managed_servers_notice_period: "V19-run servers open to new customers once the subprocessor notice period ends.",
   workspace_owner_required: "Only an owner or admin can start or renew a server.",
   stripe_checkout_unavailable: "Card checkout could not start. Nothing was charged; try again.",
   purchase_already_started: "A checkout for this server already started. Check the list below.",
@@ -55,14 +56,15 @@ export function ManagedServerPanel() {
 
   if (!listing?.ok) return null;
   const { live, canEdit, sizes, servers, ownServers, periodDays, graceDays, holdDays } = listing;
-  if (!live && servers.length === 0) return null;
+  const canRenewNow = listing.renewable ?? live;
+  if (!live && servers.length === 0 && !listing.waitReason) return null;
   // Shown in full only at the moment of need: no server yet, or V19-run servers to manage.
   // A workspace that already runs its own servers sees one quiet line instead of a sales block.
   if (servers.length === 0 && ownServers > 0 && !open) {
     if (!canEdit) return null;
     return (
       <p id="v19-servers" className="mt-6 max-w-2xl text-sm text-zinc-500">
-        Need another server without opening a cloud account?{" "}
+        {listing.gap ?? "Need another server without opening a cloud account?"}{" "}
         <button type="button" onClick={() => setOpen(true)} className="text-zinc-200 underline underline-offset-4 hover:text-white">Let V19 run one</button>
       </p>
     );
@@ -84,9 +86,10 @@ export function ManagedServerPanel() {
     <section id="v19-servers" aria-labelledby="hosting-v19-servers" className="mt-8">
       <h2 id="hosting-v19-servers" className="text-base font-medium">Let V19 run a server</h2>
       <p className="mt-2 max-w-2xl text-sm text-zinc-400">
-        {servers.length === 0 && ownServers === 0 ? "Your apps need a server to run on. Add any server you rent for free, or, with no cloud account of your own, let V19 start one for you." : "V19 starts a server for you, already connected."} It shows under Servers like any other, and adding your own server always stays free.
+        {servers.length === 0 && listing.gap ? listing.gap : servers.length === 0 && ownServers === 0 ? "Your apps need a server to run on. Add any server you rent for free, or, with no cloud account of your own, let V19 start one for you." : "V19 starts a server for you, already connected."} It shows under Servers like any other, and adding your own server always stays free.
         {live ? ` Each payment covers ${periodDays} days, by card. Nothing renews on its own: we email you 7 days before the end. If you don't renew, it keeps running ${graceDays} more days, then stops; its disk is kept until day ${holdDays} after the end, then deleted. Cancel any time and nothing more is charged.` : ""}
       </p>
+      {!live && listing.waitReason ? <p className="mt-2 max-w-2xl text-xs text-zinc-500">{listing.waitReason}</p> : null}
       {live && canEdit && chosen ? (
         <form onSubmit={(e) => { e.preventDefault(); void post({ action: "create", name: form.name, size: form.size }); }} className="mt-4 flex max-w-3xl flex-wrap items-end gap-3">
           <label className="text-xs text-zinc-400">Name<input type="text" required pattern="[a-z0-9][a-z0-9-]{0,38}[a-z0-9]?" placeholder="web-1" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.toLowerCase() })} className={`${input} w-40`} /></label>
@@ -114,7 +117,7 @@ export function ManagedServerPanel() {
               </div>
               {canEdit ? (
                 <div className="flex gap-2">
-                  {live && s.canRenew ? <button type="button" disabled={busy} onClick={() => void post({ action: "renew", serverId: s.id })} className="inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40">Renew, {usd(s.priceCents)} for {periodDays} days</button> : null}
+                  {canRenewNow && s.canRenew ? <button type="button" disabled={busy} onClick={() => void post({ action: "renew", serverId: s.id })} className="inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40">Renew, {usd(s.priceCents)} for {periodDays} days</button> : null}
                   {s.phase === "running" || s.phase === "grace" ? <button type="button" disabled={busy} onClick={() => void post({ action: "cancel", serverId: s.id })} className="inline-flex min-h-8 items-center rounded-lg border border-white/12 px-3 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-40">Cancel</button> : null}
                 </div>
               ) : null}

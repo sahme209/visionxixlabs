@@ -20,6 +20,8 @@ export function SectionTabs({items, label, keepMounted=false, initialId}: {items
  const prefix=useId();
  const buttons=useRef<Array<HTMLButtonElement|null>>([]);
  const pendingAnchor=useRef<string|null>(null);
+ // A link that changes the requested section (?tab=…) on the same page opens it without a reload.
+ useEffect(()=>{if(initialId && items.some(item=>item.id===initialId))setSelected(initialId);},[initialId]); // eslint-disable-line react-hooks/exhaustive-deps
  const openAnchor=useCallback((hash:string)=>{
   let id="";
   try{id=decodeURIComponent(hash.replace(/^#/,""));}catch{return;}

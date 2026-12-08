@@ -1,6 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CircleCheck, CircleDashed, CircleX, GitPullRequest, RefreshCw } from "lucide-react";
 import { desktopClient, type GithubPullDetail, type GithubPullRepository } from "../../lib/desktopClient";
+import { RUNNER_TESTS_ANCHOR, RunnerTestResult } from "./RunnerTestResult";
+import { PreviewLook, subjectCandidates, type PreviewData, type PreviewSubject } from "../deploy/PreviewBeforeApproval";
+import { runnerTestsBadge } from "../../../../lib/ci/ciKernel";
+import { freshnessLabel, laneCounts, PULL_LANE_ORDER, PULL_LANES, triagePulls, type PullLane, type PullLaneInfo } from "../../../../lib/connectors/github/pullTriage";
+import { Notice } from "../Notice";
 
 const MESSAGES: Record<string, string> = {
   merge_check_not_passing: "V19's merge check isn't passing yet. The checklist says what's missing.",
@@ -16,6 +21,13 @@ const MESSAGES: Record<string, string> = {
 };
 const message = (error: string) => MESSAGES[error] ?? "That didn't go through. Try again.";
 
+/** Bring V19 Runner's results into view (the v19/tests check row points here). */
+function showRunnerTests() {
+  const section = document.getElementById(RUNNER_TESTS_ANCHOR);
+  section?.scrollIntoView({ behavior: "smooth", block: "start" });
+  section?.focus({ preventScroll: true });
+}
+
 function StateIcon({ state }: { state: "ok" | "waiting" | "failed" }) {
   if (state === "ok") return <CircleCheck size={15} className="text-emerald-300" aria-label="Done" />;
   if (state === "failed") return <CircleX size={15} className="text-rose-300" aria-label="Blocking" />;
@@ -23,11 +35,12 @@ function StateIcon({ state }: { state: "ok" | "waiting" | "failed" }) {
 }
 const checkState = (state: string): "ok" | "waiting" | "failed" => state === "success" ? "ok" : state === "failure" || state === "error" ? "failed" : "waiting";
 
-function MergeCheckBadge({ state }: { state: string | null }) {
-  if (state === "success") return <span className="text-xs text-emerald-300">Ready to merge</span>;
-  if (state === "failure") return <span className="text-xs text-rose-300">Blocked</span>;
-  if (state === "pending") return <span className="text-xs text-zinc-300">Waiting</span>;
-  return <span className="text-xs text-zinc-500">No V19 rule</span>;
+/** V19 Runner's tests on the head commit; nothing when the runner didn't test it. */
+function TestsBadge({ status }: { status?: string | null }) {
+  const badge = runnerTestsBadge(status);
+  if (!badge) return null;
+  const colour = badge.tone === "green" ? "text-emerald-300" : badge.tone === "red" ? "text-rose-300" : badge.tone === "blue" ? "text-sky-300" : "text-zinc-400";
+  return <span className={`text-xs ${colour}`}>{badge.label}</span>;
 }
 
 /** One file's diff, coloured by line. */
@@ -40,13 +53,24 @@ function Patch({ patch }: { patch: string | null }) {
   );
 }
 
-function PullDetail({ repository, number, onBack }: { repository: string; number: number; onBack: () => void }) {
+/** One pull request: files, checks, V19 merge check, merge. Also opened from Deployments → Approvals ("Review"). */
+export function PullDetail({ repository, number, onBack, backLabel = "Pull requests", showTests = false }: { repository: string; number: number; onBack: () => void; backLabel?: string; showTests?: boolean }) {
   const [pull, setPull] = useState<GithubPullDetail | null>(null);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<"ask" | "merge" | null>(null);
   const [notice, setNotice] = useState<string>();
   const [style, setStyle] = useState<"squash" | "merge" | "rebase">("squash");
   const [reload, setReload] = useState(0);
+  const [preview, setPreview] = useState<PreviewData | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    // Older V19 servers have no preview window: the section simply stays away.
+    void Promise.resolve().then(() => desktopClient.getPreview()).then((r) => { if (!cancelled && r.ok) setPreview(r.data); }, () => undefined);
+    return () => { cancelled = true; };
+  }, [reload]);
+  const headSha = pull?.headSha ?? "";
+  const lookSubject = useMemo<PreviewSubject>(() => ({ kind: "pull_request", repository, number, headSha }), [repository, number, headSha]);
+  const lookRecorded = useCallback(() => setReload((n) => n + 1), []);
   useEffect(() => {
     let cancelled = false;
     void desktopClient.readGithubPull(repository, number).then((r) => { if (cancelled) return; if (r.ok) { setPull(r.data); setError(undefined); } else setError(r.error); });
@@ -69,12 +93,15 @@ function PullDetail({ repository, number, onBack }: { repository: string; number
     if (r.ok) setReload((n) => n + 1);
   }
 
-  const back = <button type="button" className="btn-secondary btn-quiet" onClick={onBack}><ArrowLeft size={15} aria-hidden="true" />Pull requests</button>;
+  const back = <button type="button" className="btn-secondary btn-quiet" onClick={onBack}><ArrowLeft size={15} aria-hidden="true" />{backLabel}</button>;
   if (error) return <div className="space-y-3">{back}<p className="text-sm text-zinc-300">{message(error)}</p></div>;
   if (!pull) return <div className="space-y-3">{back}<p role="status" className="text-sm text-zinc-400">Loading pull request…</p></div>;
   const covered = pull.verdict.environments.length > 0;
   const needsApproval = covered && !pull.verdict.approvedIn && (pull.verdict.reasons.includes("approval_missing") || pull.verdict.reasons.includes("approval_from_contributor"));
   const checks = pull.checks.filter((check) => check.name !== "v19/merge-check");
+  const looks = pull.previewVisits ?? [];
+  // Shown only when there is something to open or something already seen: no empty box on every pull request.
+  const showLook = Boolean(preview) && (looks.length > 0 || (preview!.enabled && pull.open && subjectCandidates(preview!.targets, lookSubject).length > 0));
 
   return (
     <article aria-label={`Pull request ${pull.number}`} className="space-y-4">
@@ -87,6 +114,7 @@ function PullDetail({ repository, number, onBack }: { repository: string; number
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
         <div className="min-w-0 space-y-3">
           {pull.body.trim() && <p className="whitespace-pre-wrap rounded-lg border border-white/10 p-3 text-sm text-zinc-300">{pull.body.slice(0, 10_000)}</p>}
+          <RunnerTestResult repository={pull.repository} commitSha={pull.headSha} focusOnLoad={showTests} />
           <h3 className="text-sm font-medium">Files changed ({pull.files.length})</h3>
           {pull.files.map((file) => (
             <section key={file.path} className="overflow-hidden rounded-lg border border-white/10" aria-label={file.path}>
@@ -114,9 +142,16 @@ function PullDetail({ repository, number, onBack }: { repository: string; number
             )}
             {notice && <p role="status" className="mt-2 text-xs text-zinc-200">{notice}</p>}
           </section>
+          {showLook && preview && (
+            <section aria-label="See it running" className="rounded-lg border border-white/10 p-3">
+              <h3 className="text-sm font-medium">See it running</h3>
+              <p className="mt-1 text-xs text-zinc-400">{pull.open ? "Open this change on one of your workspace's registered addresses before you merge. Your look is recorded on the pull request." : "Looks recorded on this pull request."}</p>
+              <PreviewLook subject={lookSubject} data={pull.open ? preview : { ...preview, enabled: false }} visits={looks} onRecorded={lookRecorded} />
+            </section>
+          )}
           <section aria-label="Checks" className="rounded-lg border border-white/10 p-3">
             <h3 className="text-sm font-medium">Checks</h3>
-            {checks.length === 0 ? <p className="craft-empty-line mt-2">No checks on the latest commit yet.</p> : <ul className="mt-2 space-y-1">{checks.map((check) => <li key={check.name} className="flex gap-2 text-xs"><StateIcon state={checkState(check.state)} />{check.name}</li>)}</ul>}
+            {checks.length === 0 ? <p className="craft-empty-line mt-2">No checks on the latest commit yet.</p> : <ul className="mt-2 space-y-1">{checks.map((check) => <li key={check.name} className="flex gap-2 text-xs"><StateIcon state={checkState(check.state)} />{check.name === "v19/tests" ? <button type="button" className="text-left underline decoration-white/30 underline-offset-2 hover:decoration-white" onClick={() => showRunnerTests()}>{check.name}<span className="sr-only"> (show test results)</span></button> : check.name}</li>)}</ul>}
           </section>
           <section aria-label="Commits" className="rounded-lg border border-white/10 p-3">
             <h3 className="text-sm font-medium">Commits ({pull.commits.length})</h3>
@@ -128,43 +163,95 @@ function PullDetail({ repository, number, onBack }: { repository: string; number
   );
 }
 
-/** Review, approve and merge GitHub pull requests in the desktop app. */
+const LANE_COLOUR: Record<PullLaneInfo["tone"], string> = { red: "text-rose-300", green: "text-emerald-300", blue: "text-sky-300", neutral: "text-zinc-400" };
+/** Re-read the list this often while it is on screen, and whenever the window comes back into focus. */
+const REFRESH_MS = 60_000;
+
+/**
+ * Review, approve and merge GitHub pull requests in the desktop app: one list across repositories,
+ * what needs someone first, each row saying the next step.
+ */
 export function PullRequestsPanel({ active }: { active: boolean }) {
   const [repositories, setRepositories] = useState<GithubPullRepository[] | null>(null);
   const [error, setError] = useState<string>();
-  const [open, setOpen] = useState<{ repository: string; number: number } | null>(null);
+  const [open, setOpen] = useState<{ repository: string; number: number; showTests: boolean } | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [readAt, setReadAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [lane, setLane] = useState<PullLane | null>(null);
   useEffect(() => {
-    if (!active) return;
+    if (!active || open) return;
     let cancelled = false;
-    void desktopClient.listGithubPulls().then((r) => { if (cancelled) return; if (r.ok) { setRepositories(r.data.repositories); setError(undefined); } else setError(r.error); });
+    setLoading(true);
+    void desktopClient.listGithubPulls().then((r) => {
+      if (cancelled) return;
+      setLoading(false);
+      if (r.ok) { setRepositories(r.data.repositories); setError(undefined); setReadAt(Date.now()); } else setError(r.error);
+    });
     return () => { cancelled = true; };
-  }, [active, refresh]);
+  }, [active, open, refresh]);
+  // Never leave a stale list on screen: re-read on a timer and when the person comes back to the window.
+  useEffect(() => {
+    if (!active || open) return;
+    const again = () => setRefresh((n) => n + 1);
+    const timer = window.setInterval(again, REFRESH_MS);
+    const tick = window.setInterval(() => setNow(Date.now()), 15_000);
+    const onFocus = () => { if (readAt && Date.now() - readAt > 15_000) again(); };
+    window.addEventListener("focus", onFocus);
+    return () => { window.clearInterval(timer); window.clearInterval(tick); window.removeEventListener("focus", onFocus); };
+  }, [active, open, readAt]);
 
-  if (open) return <PullDetail repository={open.repository} number={open.number} onBack={() => { setOpen(null); setRefresh((n) => n + 1); }} />;
+  const rows = useMemo(() => triagePulls((repositories ?? []).filter((repo) => repo.ok)), [repositories]);
+  const counts = useMemo(() => laneCounts(rows), [rows]);
+  const shown = lane ? rows.filter((row) => row.lane === lane) : rows;
+  const unreadable = (repositories ?? []).filter((repo) => !repo.ok);
+
+  if (open) return <PullDetail repository={open.repository} number={open.number} showTests={open.showTests} onBack={() => { setOpen(null); setRefresh((n) => n + 1); }} />;
   return (
-    <section aria-label="Pull requests" className="space-y-4">
+    <section aria-label="Pull requests" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="max-w-2xl text-xs text-zinc-400">Review, approve and merge changes on your GitHub repositories here. V19 checks each against the deploy rules of the environments its branch feeds and posts the result on GitHub as v19/merge-check.</p>
-        <button type="button" className="btn-secondary btn-quiet" onClick={() => { setRepositories(null); setRefresh((n) => n + 1); }}><RefreshCw size={15} aria-hidden="true" />Refresh</button>
+        <p className="max-w-2xl text-xs text-zinc-400">Every open pull request on your GitHub repositories, what needs someone first. V19 checks each against the deploy rules of the environments its branch feeds and posts the result on GitHub as v19/merge-check.</p>
+        <span className="flex items-center gap-2">
+          {readAt && <span className="text-xs text-zinc-500" aria-live="polite">{loading ? "Updating…" : freshnessLabel(readAt, now)}</span>}
+          <button type="button" className="btn-secondary btn-quiet" disabled={loading} onClick={() => setRefresh((n) => n + 1)}><RefreshCw size={15} aria-hidden="true" className={loading ? "animate-spin" : undefined} />Refresh</button>
+        </span>
       </div>
-      {error && <p className="text-sm text-zinc-300">Pull requests couldn&apos;t be read. Try again.</p>}
+      {error && <Notice onRetry={() => setRefresh((n) => n + 1)}>Pull requests couldn&apos;t be read.</Notice>}
       {!error && !repositories && <p role="status" className="text-sm text-zinc-400">Loading pull requests…</p>}
       {repositories?.length === 0 && <p className="craft-empty-line">No GitHub repository is registered yet.</p>}
-      {repositories?.map((repo) => (
-        <section key={repo.repository} aria-label={repo.repository} className="rounded-lg border border-white/10">
-          <h3 className="border-b border-white/8 px-3 py-2 font-mono text-xs text-zinc-300">{repo.repository}</h3>
-          {!repo.ok && <p className="px-3 py-2 text-xs text-zinc-400">{repo.error === "github_not_connected" ? "The V19 GitHub App isn't installed on this repository." : "GitHub couldn't be read for this repository."}</p>}
-          {repo.ok && repo.pulls.length === 0 && <p className="craft-empty-line px-3 py-2">No open pull requests.</p>}
-          <ul>{repo.pulls.map((pull) => (
-            <li key={pull.number} className="border-t border-white/5 first:border-t-0">
-              <button type="button" onClick={() => setOpen({ repository: repo.repository, number: pull.number })} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-white/[0.03]">
-                <span className="flex min-w-0 items-start gap-2"><GitPullRequest size={15} className="mt-0.5 shrink-0 text-zinc-400" aria-hidden="true" /><span className="min-w-0"><span className="block truncate text-sm">{pull.title}</span><span className="text-xs text-zinc-500">#{pull.number} by {pull.author || "unknown"} into {pull.targetBranch}{pull.draft ? " · draft" : ""}</span></span></span>
-                <MergeCheckBadge state={pull.mergeCheck} />
-              </button>
-            </li>
-          ))}</ul>
-        </section>
+      {rows.length > 0 && (
+        <div role="group" aria-label="Show pull requests" className="flex flex-wrap gap-1.5">
+          <button type="button" className="studio-home-context-chip text-xs" aria-pressed={lane === null} onClick={() => setLane(null)}>All <span className="text-zinc-500">{rows.length}</span></button>
+          {PULL_LANE_ORDER.filter((key) => counts[key] > 0).map((key) => (
+            <button key={key} type="button" className="studio-home-context-chip text-xs" aria-pressed={lane === key} onClick={() => setLane(lane === key ? null : key)}>
+              <span className={LANE_COLOUR[PULL_LANES[key].tone]}>{PULL_LANES[key].label}</span> <span className="text-zinc-500">{counts[key]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {repositories && repositories.length > 0 && rows.length === 0 && unreadable.length < repositories.length && <p className="craft-empty-line">No open pull requests. Nothing is waiting on you.</p>}
+      {shown.length > 0 && (
+        <ul aria-label={lane ? PULL_LANES[lane].label : "Open pull requests"} className="rounded-lg border border-white/10">
+          {shown.map(({ repository, pull, lane: rowLane }) => {
+            const info = PULL_LANES[rowLane];
+            return (
+              <li key={`${repository}#${pull.number}`} className="border-t border-white/5 first:border-t-0">
+                <button type="button" onClick={() => setOpen({ repository, number: pull.number, showTests: rowLane === "tests_failed" })} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-white/[0.03]" aria-label={`${pull.title}, ${repository} #${pull.number}. ${info.nextStep}`}>
+                  <span className="flex min-w-0 items-start gap-2"><GitPullRequest size={15} className={`mt-0.5 shrink-0 ${LANE_COLOUR[info.tone]}`} aria-hidden="true" /><span className="min-w-0"><span className="block truncate text-sm">{pull.title}</span><span className="text-xs text-zinc-500"><span className="font-mono">{repository}</span> #{pull.number} by {pull.author || "unknown"} into {pull.targetBranch}</span></span></span>
+                  <span className="flex shrink-0 flex-col items-end gap-0.5">
+                    <span className={`text-xs ${LANE_COLOUR[info.tone]}`}>{info.nextStep}</span>
+                    {/* The next step already says the merge check's state; only the test result adds something (and not when it is the reason). */}
+                    {rowLane !== "tests_failed" && <TestsBadge status={pull.tests} />}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {unreadable.map((repo) => (
+        <Notice key={repo.repository} onRetry={() => setRefresh((n) => n + 1)}><span className="font-mono">{repo.repository}</span>: {repo.error === "github_not_connected" ? "the V19 GitHub App isn't installed on this repository." : "GitHub couldn't be read for this repository."}</Notice>
       ))}
     </section>
   );

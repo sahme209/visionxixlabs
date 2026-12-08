@@ -12,6 +12,10 @@ vi.mock("@/lib/auth/currentContext", () => ({ currentContext: io.ctx }));
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: io.sameOrigin }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: io.audit }));
 vi.mock("@/lib/security/credentialVault", () => ({ encryptScopedCredential: (plain: string, ctx: string) => `enc(${ctx})[${plain}]` }));
+vi.mock("@/lib/security/customerKeyServer", async () => {
+  const vault = await import("@/lib/security/credentialVault");
+  return { encryptSecretValue: async (_o: string, v: string, c: string) => vault.encryptScopedCredential(v, c), decryptSecretValue: async (_o: string, v: string, c: string) => vault.decryptScopedCredential(v, c) };
+});
 vi.mock("@/lib/integrations/signals/signalProviders", async (orig) => {
   const real = await orig<typeof import("@/lib/integrations/signals/signalProviders")>();
   return { ...real, SIGNAL_DESCRIPTORS: { ...real.SIGNAL_DESCRIPTORS, datadog: { label: "Datadog", parse: io.parse, probe: io.probe } } };

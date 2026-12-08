@@ -1,5 +1,6 @@
-import { createCipheriv, createDecipheriv, randomBytes, createHash } from "crypto";
+import { createCipheriv, createDecipheriv, randomBytes, createHash, createHmac } from "crypto";
 import { encryptScopedWithKey, decryptScopedWithKey } from "./credentialVaultCrypto";
+import { decryptV3, encryptV3, isV3, readKeyring, keyIdOfV3, type Keyring } from "./keyring";
 
 const ALG = "aes-256-gcm";
 const IV_LEN = 12;
@@ -52,6 +53,8 @@ export function decryptCredential(encrypted: string): string {
  */
 export function encryptScopedCredential(plain: string, context: string): string {
   if (!context.trim()) throw new Error("Credential encryption context is required");
+  const ring = currentKeyring();
+  if (ring.writeV3) return encryptV3(ring, plain, context);
   const key = getKey();
   return encryptScopedWithKey(key, plain, context);
 }
@@ -59,7 +62,41 @@ export function encryptScopedCredential(plain: string, context: string): string 
 /** Decrypts only a context-bound v2 credential envelope. */
 export function decryptScopedCredential(encrypted: string, context: string): string {
   if (!context.trim()) throw new Error("Credential decryption context is required");
+  if (isV3(encrypted)) return decryptV3(currentKeyring(), encrypted, context);
   if (!encrypted.startsWith("v2.")) throw new Error("Invalid scoped credential payload");
   const key = getKey();
   return decryptScopedWithKey(key, encrypted, context);
+}
+
+function currentKeyring(): Keyring {
+  return readKeyring(process.env, () => getKey());
+}
+
+/** Which key a stored scoped credential was written with, without decrypting it. */
+export function scopedCredentialKeyId(encrypted: string): string | null {
+  if (isV3(encrypted)) return keyIdOfV3(encrypted);
+  return encrypted.startsWith("v2.") ? "legacy" : null;
+}
+
+/**
+ * Re-encrypt one scoped credential under the current primary key (key rotation). Returns null when it is
+ * already current or when writing keyed envelopes is off, so callers only write rows that change. The old
+ * key must stay in the keyring until every row is rewrapped; that is the rollback path.
+ */
+export function rewrapScopedCredential(encrypted: string, context: string): string | null {
+  const ring = currentKeyring();
+  if (!ring.writeV3) return null;
+  if (isV3(encrypted) && keyIdOfV3(encrypted) === ring.primary) return null;
+  return encryptV3(ring, decryptScopedCredential(encrypted, context), context);
+}
+
+/**
+ * A short keyed fingerprint of a secret value, bound to its context (V19 Secrets). It tells two versions apart
+ * and links a version to the workloads that received it, without revealing the value: the key never leaves the
+ * server, so a fingerprint can't be checked against guesses offline.
+ */
+export function fingerprintSecretValue(plain: string, context: string): string {
+  if (!context.trim()) throw new Error("Fingerprint context is required");
+  const key = createHash("sha256").update("v19-secret-fingerprint\u0000").update(getKey()).digest();
+  return `fp_${createHmac("sha256", key).update(context).update("\u0000").update(plain, "utf8").digest("hex").slice(0, 16)}`;
 }

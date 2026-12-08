@@ -227,6 +227,52 @@ Moving it for real, once the free Oracle server is up:
 5. Rollback at any step: GitHub has every commit, so switching back is `git remote set-url` and
    removing the push mirror.
 
+## Move a repository to V19 Code in one click (December 6, 2026)
+
+The CarPilot steps above are now one action in the cockpit: Integrations → V19 Code → **Move a
+repository to V19 Code** (owners and admins; `POST /api/dashboard/forgejo-move`). Pick a GitHub
+repository registered in V19, then:
+
+- **Check readiness** reads the repository on GitHub and your server and lists each item as Ready,
+  Needs a look or Blocked: server connected, name on V19 Code free and valid, size (over 2 GB can run
+  past the five-minute limit; then choose Check the copy later), what's copied, CI (`runs-on` read from
+  up to 30 workflow files: macOS or Windows jobs keep running on GitHub through the backup copy until
+  such a runner exists; runner expressions need a look), deploy rules and secrets (GitHub never
+  reveals secret values, so add them on V19 Code by hand).
+- **Rehearse** copies everything (history, every branch and tag, issues, pull requests and their
+  comments, labels, milestones, releases, wiki) through the server's GitHub migration under
+  `<name>-rehearsal-<date>`, using V19's GitHub App token for that copy only, then checks every
+  GitHub branch and tag is on the copy at the same commit. Nothing on GitHub changes.
+- **Move** does the same under the repository's own name, and only once the copy matches: protects
+  the default branch (no direct pushes, `v19/merge-check` required), registers the copy in V19 with
+  the GitHub repository's deploy rules, and adds a push mirror (on each push and hourly) so GitHub is
+  the backup. The mirror needs a GitHub token with Contents: read and write on that repository; V19
+  passes it to the server and doesn't store or log it. Switching back is pointing clones at GitHub and
+  removing the mirror.
+
+Repositories on the do-not-move list (`V19_CODE_MOVE_LOCKED_REPOS`, comma-separated; when unset it is
+`sahme209/visionxixlabs`, so V19's own code stays primary on GitHub until Samir says otherwise) can be
+rehearsed but not moved. A workspace enrolled in Governance refuses the move. Every step is audited
+(`code.repo_move_started`, `code.repo_move_checked` when the copy differs, `code.repo_move_rehearsed`,
+`code.repo_moved`). Code: `lib/integrations/forgejo/repoMove.ts` (pure decisions and request bodies),
+`repoMoveRun.ts` (IO), `components/cockpit/ForgejoMoveRepository.tsx`.
+
+### The page as one path (December 7, 2026)
+
+The V19 Code page now opens with the path a team actually takes, built from V19's own records only
+(the connection row, registered repositories, enabled deploy rules and the move audit events; no call
+to the server or GitHub, so it is instant): **Connect your server → Rehearse a move → Move a repository
+→ Hold pull requests to your rules**. Each step says what is true now ("Connected as dana, checked
+2 min ago", "acme/app-rehearsal-20261207 matched GitHub 3 h ago") and the next step sits first with its
+one button. Anything that needs a person comes before anything else: a disconnected server, a copy that
+didn't match GitHub, or a move whose final step failed. The panel the next step needs is shown first,
+unfinished panels follow and finished ones fold away behind one line. Recent moves lists the last five
+results with how long ago. In the Move panel, readiness lists blockers first with a count line ("1
+blocked · 2 need a look · 5 ready"), and a matching rehearsal offers **Now move acme/app**, which
+switches to a move of the same repository and checks it straight away. If V19's records can't be read,
+the path is left out rather than guessed. Code: `lib/integrations/forgejo/codePath.ts` (pure),
+`codePathRun.ts` (reads), `components/cockpit/CodePathRail.tsx`.
+
 ## Advanced level (December 5, 2026)
 
 Samir: "take things to the very next advanced, powerful level". First big step for V19 Code:

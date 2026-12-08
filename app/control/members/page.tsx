@@ -18,8 +18,7 @@
 import { redirect } from "next/navigation";
 import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
-import { secondAdminPrompt } from "@/lib/members/secondAdmin";
-import { INVITE_FLASH_COOKIE, INVITE_PENDING_COOKIE, INVITE_LIFETIME_DAYS, inviteExpiryLabel, inviteSentLabel, parseInviteFlash, pendingAdminInvites, pendingInvites } from "@/lib/members/pendingInvites";
+import { INVITE_FLASH_COOKIE, INVITE_PENDING_COOKIE, INVITE_LIFETIME_DAYS, inviteExpiryLabel, inviteSentLabel, parseInviteFlash, pendingInvites } from "@/lib/members/pendingInvites";
 import { cookies } from "next/headers";
 import { ROLE_LABEL, ASSIGNABLE_ROLES, type InviteRole } from "@/lib/workforce/domains/inviteLinks";
 import { BROWSER_NAVIGATION_FIELDS, matchesBrowserNavigationMembership, parseBrowserNavigationArrival, parseBrowserNavigationIntent } from "@/lib/desktop/browserNavigationIntent";
@@ -29,7 +28,11 @@ import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { CustomRolesPanel } from "@/components/cockpit/CustomRolesPanel";
 import { RoleTemplatesPanel } from "@/components/cockpit/RoleTemplatesPanel";
 import { findRoleTemplate, templateForRole } from "@/lib/members/roleTemplates";
+import { activityLabel, latestActivity, memberActivity, type MemberActivity } from "@/lib/iam/memberActivity";
 import { capabilitiesForRole, DESKTOP_CAPABILITIES, type DesktopCapability } from "@/lib/desktop/desktopAuthorization";
+import { MAX_EMAIL_DOMAINS, membersOutside } from "@/lib/iam/emailDomainPolicy";
+import { readEmailDomains } from "@/lib/iam/emailDomainPolicyServer";
+import { Keyholders } from "@/components/cockpit/Keyholders";
 
 const CAPABILITY_LABEL: Record<DesktopCapability, string> = {
   "workspace:read": "See the workspace",
@@ -67,6 +70,8 @@ interface MemberRow {
   acceptedAt: Date | null;
   invitedBy: string | null;
   providerScopes: string[];
+  activity: MemberActivity;
+  lastActiveAt: Date | null;
 }
 
 const INVITE_ERRORS: Record<string, string> = {
@@ -76,6 +81,15 @@ const INVITE_ERRORS: Record<string, string> = {
   already_member: "That person is already a member of this workspace. Change their role in the list below instead.",
   invite_self: "You're already a member of this workspace, so you can't invite yourself.",
   secret_misconfigured: "Invitations aren't available on this service right now. Contact support.",
+  email_domain_not_allowed: "That address isn't on this workspace's allowed email domains, so no invitation was created. Check the spelling, or ask an owner to add the domain under Allowed email domains.",
+  email_domain_policy_unavailable: "The allowed email domains couldn't be checked, so no invitation was created. Try again in a minute.",
+};
+
+const DOMAIN_ERRORS: Record<string, string> = {
+  owner_required: "Only an owner can change the allowed email domains. Nothing was changed.",
+  too_many_domains: `List at most ${MAX_EMAIL_DOMAINS} domains. Nothing was changed.`,
+  own_domain_missing: "Your own email domain must stay on the list, so your invitations keep working. Nothing was changed.",
+  invalid_payload: "The list couldn't be read. Nothing was changed.",
 };
 
 export default async function TeamPage({
@@ -106,6 +120,7 @@ export default async function TeamPage({
   const noticeRaw = typeof sp.notice === "string" ? sp.notice : "";
   const inviteTemplate = findRoleTemplate(typeof sp.template === "string" ? sp.template : null);
   const errorRaw = typeof sp.error === "string" ? sp.error : "";
+  const entryRaw = typeof sp.entry === "string" ? sp.entry.slice(0, 80) : "";
   // Show an invite link only if it is one this site issued: our own origin and an
   // /accept-invite/ path. Anything else in the address bar could be a planted phishing link.
   const flashed = parseInviteFlash(await Promise.resolve().then(() => cookies()).then((c) => c.get(INVITE_FLASH_COOKIE)?.value).catch(() => undefined));
@@ -152,6 +167,9 @@ export default async function TeamPage({
         })
       : [];
     const emailByUserId = new Map(users.map((u) => [u.id, u.email]));
+    // Last use: browser visits plus paired desktop check-ins in this workspace.
+    const desktopSeen = new Map((userIds.length ? await Promise.resolve().then(() => prisma.desktopSessionRecord.groupBy({ by: ["userId"], where: { organizationId: String(ctx.organizationId), userId: { in: userIds } }, _max: { lastSeenAt: true } })).catch(() => []) : []).map((d) => [d.userId, d._max.lastSeenAt] as const));
+    const now = new Date();
     members = rows.map((r) => ({
       id: r.id,
       userId: String(r.userId),
@@ -161,6 +179,8 @@ export default async function TeamPage({
       acceptedAt: r.acceptedAt,
       invitedBy: r.invitedBy,
       providerScopes: r.providerScopes,
+      lastActiveAt: latestActivity(r.lastActiveAt, desktopSeen.get(r.userId)),
+      activity: memberActivity({ lastActiveAt: latestActivity(r.lastActiveAt, desktopSeen.get(r.userId)), acceptedAt: r.acceptedAt }, now),
     }));
   } catch {
     membersUnavailable = true;
@@ -174,6 +194,9 @@ export default async function TeamPage({
     members.filter((m) => m.acceptedAt).map((m) => m.email), new Date(),
     new Map((await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: { in: ["member.removed", "invite.revoked"] }, createdAt: { gte: new Date(Date.now() - INVITE_LIFETIME_DAYS * 86_400_000) } }, orderBy: { createdAt: "asc" }, take: 200, select: { subjectId: true, createdAt: true } })).catch(() => [])).map((e) => [e.subjectId, e.createdAt] as const)),
   ) : [];
+  // Allowed email domains for invitations: admins see the list, owners change it. null = couldn't read.
+  const emailDomains = canManage ? await readEmailDomains(String(ctx.organizationId)).catch(() => null) : null;
+  const outsideDomains = emailDomains ? membersOutside(members.filter((m) => m.acceptedAt), emailDomains) : [];
   // Ask Axiom access requests (last 30 days). Requests are notifications; admins change roles below.
   const accessRequests = canManage ? await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "access.requested", createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, summary: true, detailJson: true, createdAt: true, correlationId: true } })).catch(() => []) : [];
 
@@ -181,8 +204,16 @@ export default async function TeamPage({
     <div className="w-full min-w-0">
       <header><h1>Members</h1><p className="mt-1 text-sm leading-6 text-zinc-400">Invite teammates and manage roles in your workspace.</p></header>
 
+      {canManage && (() => {
+        const outsideIds = new Set(outsideDomains.map((m) => m.id));
+        return <Keyholders
+          members={members.filter((m) => m.acceptedAt).map((m) => ({ id: m.id, label: m.email, role: m.role, self: m.isSelf, activity: m.activity.state, joinedAt: m.acceptedAt?.toISOString() ?? null, lastActiveAt: m.lastActiveAt?.toISOString() ?? null, outsideDomains: outsideIds.has(m.id) }))}
+          invites={invites.map((i) => ({ email: i.email, role: i.role, sentAt: i.sentAt.toISOString(), expiresAt: i.expiresAt.toISOString() }))}
+          accessRequests={accessRequests.length} />;
+      })()}
+
       {accessRequests.length > 0 && (
-        <section aria-label="Access requests" className="mb-6 rounded-md border border-sky-400/20 bg-sky-400/4 p-4">
+        <section id="access-requests" aria-label="Access requests" className="mb-6 rounded-md border border-sky-400/20 bg-sky-400/4 p-4">
           <h2 className="text-sm font-medium text-zinc-100">Access requests</h2>
           <p className="mt-1 text-xs text-zinc-400">Members asked through Ask V19. Nothing has changed; adjust a role below if you agree.</p>
           <ul className="mt-3 space-y-2">{accessRequests.map((r) => {
@@ -204,6 +235,11 @@ export default async function TeamPage({
               <p className="text-[12px] text-emerald-200 select-all">{inviteUrlRaw}</p>
             </div>
           )}
+        </section>
+      )}
+      {noticeRaw === "email_domains_saved" && (
+        <section role="status" aria-live="polite" className="mb-6 rounded-md border border-emerald-500/30 bg-emerald-500/6 p-4">
+          <p className="text-[13px] text-emerald-200 ">Allowed email domains saved. New invitations and invitation links already sent now follow the list. Owners and admins got a security alert.</p>
         </section>
       )}
       {noticeRaw === "role_updated" && (
@@ -230,7 +266,7 @@ export default async function TeamPage({
       )}
       {errorRaw === "invite_pending" && (
         <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-white/10 bg-white/4 p-4">
-          <p className="text-[13px] text-amber-100">{pendingRefusal ? <>An invitation to <span className="break-all font-medium">{pendingRefusal.email}</span> is already pending. No second link was created.</> : "An invitation to that email is already pending. No second link was created."} Resend to issue a fresh link, or cancel the pending invite.</p>
+          <p className="text-[13px] text-zinc-100">{pendingRefusal ? <>An invitation to <span className="break-all font-medium">{pendingRefusal.email}</span> is already pending. No second link was created.</> : "An invitation to that email is already pending. No second link was created."} Resend to issue a fresh link, or cancel the pending invite.</p>
           {pendingRefusal && (
             <div className="mt-3 flex flex-wrap gap-2">
               <form action="/api/team/invite" method="POST"><input type="hidden" name="email" value={pendingRefusal.email} /><input type="hidden" name="role" value={pendingRefusal.role} /><input type="hidden" name="resend" value="1" /><button type="submit" className="cockpit-btn">Resend invite</button></form>
@@ -241,23 +277,11 @@ export default async function TeamPage({
       )}
       {errorRaw && errorRaw !== "invite_pending" && (
         <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-rose-500/30 bg-rose-500/6 p-4">
-          <p className="text-[13px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : SIGN_OUT_ERRORS[errorRaw] ? SIGN_OUT_ERRORS[errorRaw] : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : INVITE_ERRORS[errorRaw] ?? "The invitation couldn't be created. Try again; if it keeps happening, contact support."}</p>
+          <p className="text-[13px] text-rose-200 ">{errorRaw === "audit_unconfirmed" ? "The request may already have completed, but its audit record was not confirmed. Review current workspace state before retrying. Invitation links are shown only after audit confirmation." : SIGN_OUT_ERRORS[errorRaw] ? SIGN_OUT_ERRORS[errorRaw] : DOMAIN_ERRORS[errorRaw] ? DOMAIN_ERRORS[errorRaw] : errorRaw === "domain_invalid" ? `${entryRaw ? `“${entryRaw}”` : "One entry"} isn't a domain like example.com. Nothing was changed.` : errorRaw === "governance_enrolled_privilege_increase" ? "This workspace is enrolled in Governance, so promotions and new invitations wait until membership changes have reviewed Governance coverage. Demoting or removing members still works. Nothing was changed." : INVITE_ERRORS[errorRaw] ?? "The invitation couldn't be created. Try again; if it keeps happening, contact support."}</p>
         </section>
       )}
 
       <SectionTabs label="Members sections" keepMounted items={[{ id: "people", label: "People", count: canManage ? invites.length : 0, content: <>
-      {canManage && (() => {
-        const prompt = { ...secondAdminPrompt(members), pendingAdminInvites: pendingAdminInvites(invites) };
-        return prompt.show ? (
-          <section aria-labelledby="second-admin-heading" className="mb-6 rounded-xl border border-white/10 bg-white/2 p-4">
-            <h2 id="second-admin-heading" className="text-sm font-medium text-zinc-100">Add a second admin</h2>
-            <p className="mt-1 text-xs leading-5 text-zinc-400">Only one person can manage this workspace right now. Invite a second owner or admin so someone else can change roles, approve policy changes that need two people, rotate keys and keep billing paid if you are away. Users are free.</p>
-            {prompt.pendingAdminInvites > 0 && <p className="mt-2 text-xs text-zinc-300">{prompt.pendingAdminInvites} admin {prompt.pendingAdminInvites === 1 ? "invitation is" : "invitations are"} waiting to be accepted.</p>}
-            <a href="#invite-heading" className="mt-2 inline-flex text-xs text-zinc-200 underline underline-offset-4">Invite an admin below</a>
-          </section>
-        ) : null;
-      })()}
-
       {canManage && invites.length > 0 && (
         <section aria-labelledby="pending-invites-heading" className="mb-6">
           <h2 id="pending-invites-heading" className="mb-3 text-sm font-medium text-zinc-100">Pending invitations</h2>
@@ -271,7 +295,7 @@ export default async function TeamPage({
                 <span className="break-all text-zinc-200">{invite.email} <span className="text-xs capitalize text-zinc-500">· {invite.role.replaceAll("_", " ")}</span></span>
                 <span className="flex flex-wrap items-center gap-3 text-xs text-zinc-500">
                   <span title={`Sent ${invite.sentAt.toISOString().slice(0, 16).replace("T", " ")} UTC. Link expires ${invite.expiresAt.toISOString().slice(0, 16).replace("T", " ")} UTC.`}>
-                    {sent.charAt(0).toUpperCase() + sent.slice(1)} · <span className={expiry.soon ? "text-amber-200" : undefined}>link {expiry.text}</span>
+                    {sent.charAt(0).toUpperCase() + sent.slice(1)} · <span className={expiry.soon ? "font-medium text-zinc-200" : undefined}>link {expiry.text}</span>
                   </span>
                   <form action="/api/team/invite" method="POST"><input type="hidden" name="email" value={invite.email} /><input type="hidden" name="role" value={invite.role} /><input type="hidden" name="resend" value="1" /><button type="submit" aria-label={`Resend invitation to ${invite.email}`} className="text-zinc-200 underline underline-offset-2">Resend</button></form>
                   <details className="relative">
@@ -321,6 +345,12 @@ export default async function TeamPage({
                         <>
                           <span className="text-zinc-700 mx-1.5">·</span>
                           <span>joined {m.acceptedAt.toISOString().slice(0, 10)}</span>
+                          {canManage && (
+                            <>
+                              <span className="text-zinc-700 mx-1.5">·</span>
+                              <span className={m.activity.state === "inactive" ? "text-zinc-200 font-medium" : undefined}>{activityLabel(m.activity)}</span>
+                            </>
+                          )}
                         </>
                       ) : (
                         <>
@@ -414,6 +444,32 @@ export default async function TeamPage({
               <TeamInviteButton />
             </div>
           </form>
+        </section>
+      )}
+
+      {canManage && (
+        <section id="email-domains" aria-labelledby="email-domains-heading" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-4">
+          <h2 id="email-domains-heading" className="text-sm font-medium text-zinc-100">Allowed email domains</h2>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-zinc-500">Limit invitations to your company email, so a mistyped or personal address never gets a link. A domain also covers its subdomains (example.com allows eu.example.com). Leave it empty to allow any address. Links already sent stop working for addresses the list excludes. People who join through your company sign-in or SCIM follow your identity provider instead. Changes are audited and sent to owners and admins as a security alert.</p>
+          {emailDomains === null ? (
+            <p role="alert" className="mt-3 text-xs text-zinc-300">The list couldn&apos;t be read right now, so new invitations are paused until it can be. Refresh to retry.</p>
+          ) : (
+            <>
+              <p className="mt-3 text-xs text-zinc-300">{emailDomains.length ? <>Invitations go only to <span className="break-all font-medium text-zinc-100">{emailDomains.join(", ")}</span>.</> : "Any email address can be invited."}</p>
+              {outsideDomains.length > 0 && (
+                <p className="mt-2 break-all text-xs text-zinc-400">{outsideDomains.length === 1 ? "1 current member is" : `${outsideDomains.length} current members are`} outside this list and keep their access: {outsideDomains.slice(0, 10).map((m) => m.email).join(", ")}{outsideDomains.length > 10 ? ` and ${outsideDomains.length - 10} more` : ""}. Remove anyone who shouldn&apos;t be here above.</p>
+              )}
+              {currentRole === "owner" ? (
+                <form action="/api/control/members/email-domains" method="POST" className="mt-3 space-y-2">
+                  <label htmlFor="email-domains-input" className="block text-xs text-zinc-400">Domains, separated by commas or new lines (at most {MAX_EMAIL_DOMAINS})</label>
+                  <textarea id="email-domains-input" name="domains" rows={2} maxLength={2000} defaultValue={emailDomains.join(", ")} placeholder="example.com, example.co.uk" className="w-full max-w-xl rounded-lg border border-white/10 bg-[#171717] px-3 py-2 text-xs text-zinc-200 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400" />
+                  <button type="submit" className="cockpit-btn">Save domains</button>
+                </form>
+              ) : (
+                <p className="mt-2 text-xs text-zinc-500">Only an owner can change this list.</p>
+              )}
+            </>
+          )}
         </section>
       )}
 

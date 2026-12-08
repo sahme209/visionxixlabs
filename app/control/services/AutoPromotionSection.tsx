@@ -22,9 +22,10 @@ export async function AutoPromotionSection({ organizationId, canManage, result, 
   return (
     <section id="auto-promotion" aria-labelledby="auto-promotion-heading" className="mt-8 rounded-xl border border-white/8 p-4">
       <h2 id="auto-promotion-heading" className="text-base font-medium">Automatic promotion</h2>
-      <p className="mt-1 max-w-2xl text-sm text-zinc-400">When a repository&apos;s deployment to one environment succeeds, deploy the same commit to the next, optionally after a soak time. V19 checks every 10 minutes and promotes only the latest success, as a promotion: the ref must still point at the exact commit (and image digest) that succeeded, and the next environment&apos;s own change window, freeze, checks, rings and approvals all apply. A promotion waiting for approval, a change window or a freeze is tried again for 24 hours. It deploys through an API key, as that key&apos;s owner; revoke the key to stop it. Only image and workflow deployments can be promoted.</p>
+      <p className="mt-1 max-w-2xl text-sm text-zinc-400">When a repository&apos;s deployment to one environment succeeds, deploy the same commit to the next, optionally after a soak time.</p>
+      <details className="cockpit-how"><summary>How it works</summary><p>V19 checks every 10 minutes and promotes only the latest success, as a promotion: the ref must still point at the exact commit (and image digest) that succeeded, and the next environment&apos;s own change window, freeze, checks, rings and approvals all apply. A promotion waiting for approval, a change window or a freeze is tried again for 24 hours. It deploys through an API key, as that key&apos;s owner; revoke the key to stop it. Only image and workflow deployments can be promoted.</p></details>
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
-      {rules === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Automatic promotions could not be read.</p> : rules.length === 0 ? <p className="cockpit-empty-line mt-3">No automatic promotions yet.</p> : (
+      {rules === null ? <p role="status" className="cockpit-unread mt-3">Automatic promotions could not be read.</p> : rules.length === 0 ? <p className="cockpit-empty-line mt-3">No automatic promotions yet.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {rules.map((r) => (
             <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">
@@ -42,14 +43,14 @@ export async function AutoPromotionSection({ organizationId, canManage, result, 
         : options.deployKeys.length === 0
         ? <p className="mt-3 text-sm text-zinc-400">Create an API key with the <code>deploy:request</code> scope on the <Link href="/control/api-keys" className="underline">API keys</Link> page first; promotions deploy as that key&apos;s owner.</p>
         : (
-        <form method="post" action="/api/control/services/auto-promotions" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2">
+        <form method="post" action="/api/control/services/auto-promotions" className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-2 lg:max-w-none lg:grid-cols-6">
           <input type="hidden" name="action" value="create" />
           <label className="text-xs text-zinc-400">Repository<select name="repository" required className={input}>{options.repos.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Soak time in minutes<input name="soakMinutes" type="number" min={0} max={1440} step={1} defaultValue={0} className={input} /></label>
           <label className="text-xs text-zinc-400">When it succeeds in<select name="fromEnvironmentId" required className={input}>{options.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Promote to<select name="toEnvironmentId" required defaultValue={options.environments[1]?.id} className={input}>{options.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
           <label className="text-xs text-zinc-400">Deploy as API key<select name="apiKeyId" required className={input}>{options.deployKeys.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
-          <div className="sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add automatic promotion</button></div>
+          <div className="flex items-end sm:col-span-2 lg:col-span-1 lg:justify-end"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add automatic promotion</button></div>
         </form>))}
     </section>
   );

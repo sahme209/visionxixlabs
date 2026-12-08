@@ -3,30 +3,37 @@
  * readiness, then dispatch, request approval or use the audited emergency bypass; follow each
  * environment's latest deployment (refresh, retry, cancel, roll back); roll a release out across
  * tenant rings; and decide or follow deploy approvals. Environments, variables, approvals, change
- * windows and targets are configured in Settings → Environments.
+ * windows and targets are configured in Settings → Environments. Secrets shows V19 Secrets' versions, rotation
+ * and which workloads still run an old value (values are set in the cockpit).
  */
 import { Notice } from "../Notice";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { balancedColumns } from "../../../../lib/cockpit/balancedColumns";
 import { PageTabPanel, PageTabs } from "../PageTabs";
-import { DEPLOY_CHANGE_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
+import { DEPLOY_CHANGE_EVENT, DEPLOY_ENVIRONMENT_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, takePendingDeployChange, takePendingDeployEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../../lib/rememberedTab";
 import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { plainError } from "../../lib/errorMessages";
 import { viewerRestriction } from "../../lib/viewerAccess";
 import { activeFreezeLabel, authorityFor, DeployGroup, type EnvironmentListItem } from "./deployShared";
 import { EnvironmentDeployPanel, EnvironmentDeployStatus } from "./EnvironmentDeployPanel";
+import { slotLineFor } from "../../../../lib/deployCalendar/calendarNow";
+import type { CalendarSlot } from "../../../../lib/deployCalendar/calendarKernel";
 import { FanOutPanel } from "./FanOutPanel";
 import { DeployApprovalsPanel } from "./DeployApprovalsPanel";
+import { SecretsPanel } from "./SecretsPanel";
 
 const DEPLOY_SECTION_KEY = "v19.deployments.deploy-section";
+
+const TIER_WORD: Record<string, string> = { dev: "Development", test: "Test", staging: "Staging", stage: "Staging", prod: "Production" };
 
 export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenEnvironments, approvalsWaiting }: { identity: VerifiedDesktopIdentity; now?: Date; active?: boolean; /** Opens Settings → Environments. */ onOpenEnvironments?: () => void; /** Approvals waiting on this person, shown on the Approvals sub-tab. */ approvalsWaiting?: number }) {
   // One job at a time: start a deploy, decide approvals, or roll out by ring. No long scroll through all three.
   const sectionsId = useId();
-  const [section, setSectionState] = useState<DeploySection>(() => readRememberedTab<DeploySection>(DEPLOY_SECTION_KEY, ["deploy", "approvals", "rings"], "deploy"));
+  const [section, setSectionState] = useState<DeploySection>(() => readRememberedTab<DeploySection>(DEPLOY_SECTION_KEY, ["deploy", "approvals", "rings", "secrets"], "deploy"));
   const setSection = useCallback((next: DeploySection) => { setSectionState(next); writeRememberedTab(DEPLOY_SECTION_KEY, next); }, []);
   useEffect(() => {
-    const open = (event: Event) => { const next = (event as CustomEvent<DeploySection>).detail; if (next === "deploy" || next === "approvals" || next === "rings") setSection(next); };
+    const open = (event: Event) => { const next = (event as CustomEvent<DeploySection>).detail; if (next === "deploy" || next === "approvals" || next === "rings" || next === "secrets") setSection(next); };
     window.addEventListener(DEPLOY_SECTION_EVENT, open);
     return () => window.removeEventListener(DEPLOY_SECTION_EVENT, open);
   }, [setSection]);
@@ -35,13 +42,25 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
   const [refreshKey, setRefreshKey] = useState(0);
-  // Deploy in window (Deployments → Scheduled): select the change's environment and link the request.
+  // Deploy in window (Deployments → Calendar): select the change's environment and link the request.
   const [changeTarget, setChangeTarget] = useState<DeployChangeTarget | null>(null);
   useEffect(() => {
-    const open = (event: Event) => { const detail = (event as CustomEvent<DeployChangeTarget>).detail; if (detail?.requestId) { setSection("deploy"); setChangeTarget(detail); } };
+    const take = (detail: DeployChangeTarget | null | undefined) => { if (detail?.requestId || detail?.changeTicket) { setSection("deploy"); setChangeTarget(detail); } };
+    take(takePendingDeployChange());
+    const open = () => take(takePendingDeployChange());
     window.addEventListener(DEPLOY_CHANGE_EVENT, open);
     return () => window.removeEventListener(DEPLOY_CHANGE_EVENT, open);
   }, [setSection]);
+  // "Deploy now" on your open slot (Deployments → Calendar): open Deploy with that environment selected.
+  useEffect(() => {
+    const take = (id: string | null) => { if (id) { setSection("deploy"); setSelectedId(id); } };
+    take(takePendingDeployEnvironment());
+    const open = () => take(takePendingDeployEnvironment());
+    window.addEventListener(DEPLOY_ENVIRONMENT_EVENT, open);
+    return () => window.removeEventListener(DEPLOY_ENVIRONMENT_EVENT, open);
+  }, [setSection]);
+  // Who holds each environment's slot on the deploy calendar. Shown, never enforced: a slot is a plan.
+  const [calendar, setCalendar] = useState<{ slots: CalendarSlot[]; meId: string } | null>(null);
   const changeEnvironment = changeTarget && environments ? matchEnvironment(environments.filter((e) => !e.archivedTenant), changeTarget.environment) : undefined;
   useEffect(() => { if (changeEnvironment) setSelectedId(changeEnvironment.id); }, [changeEnvironment]);
   const load = useCallback(() => {
@@ -49,6 +68,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
       if (r.ok) { setEnvironments(r.data.environments); setError(null); setSelectedId((current) => current || r.data.environments.find((e) => !(e as EnvironmentListItem).archivedTenant)?.id || ""); }
       else setError(plainError(r.error, "Environments couldn't be loaded. Try again shortly."));
     }, () => setError("Environments couldn't be loaded. Try again shortly."));
+    void Promise.resolve().then(() => desktopClient.deployCalendar()).then((r) => { if (r.ok) setCalendar({ slots: r.data.slots, meId: r.data.meId }); }, () => undefined);
     void Promise.resolve().then(() => desktopClient.listDeploymentExecutions()).then((r) => { if (r.ok) setExecutions(r.data.executions); }, () => undefined);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -65,6 +85,11 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   const shown: DeploySection = section === "rings" && live.length === 0 ? "deploy" : section;
   const selected = live.find((e) => e.id === selectedId) ?? null;
   const canDeploy = authorityFor(identity).canDeploy;
+  const slotLine = selected && calendar ? slotLineFor({ environmentId: selected.id, slots: calendar.slots, meId: calendar.meId, now }) : null;
+  const slotTag = (environmentId: string) => {
+    const line = calendar ? slotLineFor({ environmentId, slots: calendar.slots, meId: calendar.meId, now }) : null;
+    return line?.tone === "running" ? "Your slot" : line?.tone === "attention" ? "Booked" : null;
+  };
   const blockedReason = canDeploy ? undefined : viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can.";
   return (
     <section aria-label="Deploy" className="space-y-4">
@@ -73,6 +98,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
           { id: "deploy", label: "Deploy to an environment", hint: "Pick an environment, check readiness and deploy" },
           { id: "approvals", label: "Approvals", count: approvalsWaiting || undefined, countLabel: approvalsWaiting ? `${approvalsWaiting} waiting on you` : undefined, hint: "Deploy and agent approvals waiting on you, and your own requests" },
           ...(live.length > 0 ? [{ id: "rings" as const, label: "Roll out by ring", hint: "Roll one release across tenant rings, one ring at a time" }] : []),
+          { id: "secrets", label: "Secrets", hint: "Secret versions, rotation, and which workloads still run an old value" },
         ]} />
         <p className="text-xs text-zinc-500">Environments, approval rules and change windows are set in {onOpenEnvironments ? <button type="button" className="underline decoration-white/20 underline-offset-2 hover:text-zinc-300" onClick={onOpenEnvironments}>Settings → Environments</button> : "Settings → Environments"}.</p>
       </div>
@@ -80,8 +106,8 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
       <PageTabPanel tabsPrefix={sectionsId} id="deploy" current={shown} className="space-y-4">
         {changeTarget && environments !== null && (
           <div role="status" className="studio-deploy-change flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-[12px] text-zinc-300">
-            <p><span className="text-zinc-500">Change request:</span> {changeTarget.requestTitle}. {changeEnvironment
-              ? <>Deploying to <b className="font-medium text-white">{changeEnvironment.name}</b>, linked to the request. Check readiness, then dispatch.</>
+            <p><span className="text-zinc-500">{changeTarget.changeTicket ? <>Change ticket <span className="font-mono">{changeTarget.changeTicket}</span>:</> : "Change request:"}</span> {changeTarget.requestTitle}. {changeEnvironment
+              ? <>Deploying to <b className="font-medium text-white">{changeEnvironment.name}</b>, {changeTarget.changeTicket ? "under the ticket" : "linked to the request"}. Check readiness, then dispatch.</>
               : changeTarget.environment
                 ? <>Its environment “{changeTarget.environment}” isn't one of your environments. Pick one below.</>
                 : <>It has no environment set. Pick one below.</>}</p>
@@ -92,13 +118,15 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
           {environments === null && !error && <p role="status" className="craft-loading px-4 py-3">Loading environments…</p>}
           {environments !== null && live.length === 0 && <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p className="text-[12px] text-zinc-500">No environments yet. Create development, staging and production first, then deploy here.</p>{onOpenEnvironments && <button type="button" className="btn-secondary" onClick={onOpenEnvironments}>Create environments</button>}</div>}
           {live.length > 0 && (
-            <div role="radiogroup" aria-label="Environment to deploy to" className="flex flex-wrap gap-2 px-4 py-3">
-              {live.map((e) => {
+            <div role="radiogroup" aria-label="Environment to deploy to" className="release-path" style={{ "--cols": balancedColumns(live.length, 6), "--cols-mid": balancedColumns(live.length, 5) } as CSSProperties}>
+              {live.map((e, index) => {
                 const frozen = activeFreezeLabel(e.changeWindowRule ?? null, now);
+                const tier = TIER_WORD[e.tier.toLowerCase()] ?? e.tier;
                 return (
-                  <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className={`rounded-lg border px-3 py-1.5 text-left text-[12px] ${e.id === selectedId ? "border-white/40 bg-white/10 text-white" : "border-white/10 text-zinc-300 hover:bg-white/6"}`}>
-                    {e.name} <span className="text-zinc-500">({e.tier})</span>
-                    {frozen && <span className="ml-2 rounded-full border border-white/10 bg-white/4 px-1.5 py-0.5 text-[12px] text-amber-200">{frozen}</span>}
+                  <button key={e.id} type="button" role="radio" aria-checked={e.id === selectedId} onClick={() => setSelectedId(e.id)} className="release-path-gate" data-row-start={index % balancedColumns(live.length, 6) === 0 ? "" : undefined} data-row-start-mid={index % balancedColumns(live.length, 5) === 0 ? "" : undefined} data-state={frozen ? "frozen" : e.hasApprovalPolicy ? "guarded" : "open"}>
+                    <span className="release-path-tier">{tier.toLowerCase() === e.name.trim().toLowerCase() ? e.tier : tier}{frozen && <span className="release-path-frozen">{frozen}</span>}{!frozen && slotTag(e.id) && <span className="release-path-frozen" data-slot="">{slotTag(e.id)}</span>}</span>
+                    <span className="release-path-name">{e.name}</span>
+                    <span className="release-path-rule"><i aria-hidden="true" />{e.hasApprovalPolicy ? "Approval asked before deploying" : "No approval asked"}</span>
                   </button>);
               })}
             </div>
@@ -106,13 +134,17 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
         </DeployGroup>
         {selected && (
           <DeployGroup label={`Deploy to ${selected.name}`}>
+            {slotLine && <p data-testid="deploy-slot-line" data-tone={slotLine.tone} className="deploy-slot-line mx-4 mt-3">{slotLine.text}</p>}
             <div className="px-4 pt-3"><EnvironmentDeployStatus environmentId={selected.id} executions={executions} onChanged={changed} canDeploy={canDeploy} /></div>
-            <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} linkReleaseRequestId={changeTarget && changeEnvironment?.id === selected.id ? changeTarget.requestId : undefined} />
+            <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} linkReleaseRequestId={changeTarget?.requestId && changeEnvironment?.id === selected.id ? changeTarget.requestId : undefined} prefillChangeTicket={changeTarget?.changeTicket && changeEnvironment?.id === selected.id ? changeTarget.changeTicket : undefined} />
           </DeployGroup>
         )}
       </PageTabPanel>
       <PageTabPanel tabsPrefix={sectionsId} id="approvals" current={shown}>
         <DeployApprovalsPanel environments={environments ?? []} refreshKey={refreshKey} />
+      </PageTabPanel>
+      <PageTabPanel tabsPrefix={sectionsId} id="secrets" current={shown}>
+        <SecretsPanel active={active && shown === "secrets"} />
       </PageTabPanel>
       {live.length > 0 && <PageTabPanel tabsPrefix={sectionsId} id="rings" current={shown}>
         <FanOutPanel environments={environments ?? []} onDeployed={changed} blockedReason={blockedReason} />

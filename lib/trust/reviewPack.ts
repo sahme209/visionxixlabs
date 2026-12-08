@@ -11,7 +11,8 @@ import { PassThrough } from "node:stream";
 import { ZipArchive } from "archiver";
 import { accessibilityReportCsv } from "./accessibilityReport";
 import { controlCounts, controlLibraryCsv } from "./controlLibrary";
-import { DOCUMENT_LIBRARY_LAST_REVIEWED, TRUST_DOCUMENTS } from "./documentLibrary";
+import { sharedResponsibilityCsv } from "./sharedResponsibility";
+import { DOCUMENT_LIBRARY_LAST_REVIEWED, TRUST_DOCUMENTS, subprocessorStartDate } from "./documentLibrary";
 import { dpaMarkdown } from "./dpaTemplate";
 import { questionnaireCsv } from "./securityQuestionnaire";
 import { soc2SelfAssessmentCsv } from "./soc2SelfAssessment";
@@ -33,8 +34,8 @@ const csvCell = (v: string) => {
 };
 
 export function subprocessorsCsv(): string {
-  const rows = SUBPROCESSORS.map((s) => [s.name, s.purpose, s.data, s.location].map(csvCell).join(","));
-  return ["name,purpose,data,location", ...rows].join("\r\n") + "\r\n";
+  const rows = SUBPROCESSORS.map((s) => [s.name, s.purpose, s.data, s.location, subprocessorStartDate(s.name) ?? "already in use"].map(csvCell).join(","));
+  return ["name,purpose,data,location,in_use_from", ...rows].join("\r\n") + "\r\n";
 }
 
 function readme(files: ReadonlyArray<string>): string {
@@ -52,6 +53,11 @@ function readme(files: ReadonlyArray<string>): string {
     "## Files",
     "",
     ...files.map((f) => `- ${f}`),
+    "",
+    "## Live status data (not in this pack, because it changes every hour)",
+    "",
+    "- Incident list, last 12 months: https://visionxixlabs.com/status/incidents.csv",
+    "- Uptime history, last 90 days: https://visionxixlabs.com/status/history.csv",
     "",
     "## Sent on request (Security topic at https://visionxixlabs.com/contact?topic=security)",
     "",
@@ -72,6 +78,7 @@ function readme(files: ReadonlyArray<string>): string {
 export function reviewPackFiles(): Record<string, string> {
   const docs: Record<string, string> = {
     "security-controls.csv": controlLibraryCsv(),
+    "shared-responsibility.csv": sharedResponsibilityCsv(),
     "security-questionnaire.csv": questionnaireCsv(),
     "soc2-self-assessment.csv": soc2SelfAssessmentCsv(),
     "change-control-crosswalk.csv": crosswalkCsv(),

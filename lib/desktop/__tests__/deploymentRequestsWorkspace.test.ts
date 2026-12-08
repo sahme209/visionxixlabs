@@ -5,7 +5,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import { createReleaseClosureDrafts } from "../../../desktop/src/lib/releaseClosureDrafts";
 const m=vi.hoisted(()=>({config:{apiBase:'https://workspace-a.example.test'},revision:0,scope:'A',listeners:new Set<()=>void>(),requests:vi.fn(),executions:vi.fn(),observe:vi.fn(),close:vi.fn(),exact:vi.fn(),revisionSeed:vi.fn(),batchReadiness:vi.fn(),githubEvidence:vi.fn(),playbookGenerate:vi.fn(),playbookRead:vi.fn(),history:vi.fn(),operations:vi.fn(),openBrowser:vi.fn()}));
 vi.mock("@tauri-apps/plugin-shell", () => ({open: m.openBrowser}));
-vi.mock('../../../desktop/src/lib/desktopClient',()=>({desktopClient:{get config(){return m.config},getContextRevision:()=>m.revision,subscribeContext:(listener:()=>void)=>{m.listeners.add(listener);return()=>{m.listeners.delete(listener)}},deploymentRequests:m.requests,listDeploymentExecutions:m.executions,observeDeploymentExecution:m.observe,closeDeploymentRequest:m.close,savedDeploymentRequest:m.exact,deploymentRequestForRevision:m.revisionSeed,releaseBatchReadiness:m.batchReadiness,collectGitHubReleaseEvidence:m.githubEvidence,generateDeploymentPlaybook:m.playbookGenerate,latestDeploymentPlaybook:m.playbookRead,deploymentRequestHistory:m.history,deploymentOperations:m.operations}}));
+vi.mock('../../../desktop/src/lib/desktopClient',()=>({desktopClient:{getChangeTickets:async()=>({ok:false,error:'not_loaded'}),get config(){return m.config},getContextRevision:()=>m.revision,subscribeContext:(listener:()=>void)=>{m.listeners.add(listener);return()=>{m.listeners.delete(listener)}},deploymentRequests:m.requests,listDeploymentExecutions:m.executions,observeDeploymentExecution:m.observe,closeDeploymentRequest:m.close,savedDeploymentRequest:m.exact,deploymentRequestForRevision:m.revisionSeed,releaseBatchReadiness:m.batchReadiness,collectGitHubReleaseEvidence:m.githubEvidence,generateDeploymentPlaybook:m.playbookGenerate,latestDeploymentPlaybook:m.playbookRead,deploymentRequestHistory:m.history,deploymentOperations:m.operations,openWater:async()=>({ok:false,error:'not_loaded'}),deployCalendar:async()=>({ok:false,error:'deploy_calendar_unavailable'})}}));
 // Provider review/execution panels are outside this view-state ownership seam.
 vi.mock('../../../desktop/src/components/ReleaseTicketWorkspace',()=>({
  ReleaseTicketWorkspace:({version}:{version:number})=>createElement('section',{'aria-label':'Release ticket workspace', 'data-release-version':version},
@@ -726,7 +726,7 @@ it("shows the recorded closure time as machine-readable UTC", async () => {
   expect(note.querySelector('time[datetime="2026-11-24T10:15:00.000Z"]')?.textContent).toMatch(/10:15:00.*UTC/);
 });
 
-it('makes Deploy the main action, with Scheduled changes beside it and planning in Change requests', async () => {
+it('makes Deploy the main action, with the deploy calendar and scheduled changes beside it and planning in Change requests', async () => {
   const onModeChange = vi.fn();
   render(createElement(DeploymentRequestsWorkspace, {deployArea: createElement('section', {'aria-label': 'Deploy fixture'}), ownerEmail: 'owner@example.test', onModeChange}));
   // Deploy is the first tab; Deployments has no planner (that lives in Tickets → Change requests).
@@ -735,7 +735,9 @@ it('makes Deploy the main action, with Scheduled changes beside it and planning 
   expect(screen.getByRole('region', {name: 'Deploy fixture'})).toBeTruthy();
   expect(screen.queryByRole('button', {name: 'Plan a release'})).toBeNull();
   expect(screen.queryByRole('tab', {name: /Planned releases/})).toBeNull();
-  fireEvent.click(screen.getByRole('tab', {name: /Scheduled/}));
+  fireEvent.click(screen.getByRole('tab', {name: /Calendar/}));
+  expect(await screen.findByRole('heading', {name: 'Deploy calendar'})).toBeTruthy();
+  expect(await screen.findByRole('alert')).toBeTruthy();
   expect(await screen.findByRole('heading', {name: 'Scheduled changes'})).toBeTruthy();
   expect(screen.queryByRole('region', {name: 'Deploy fixture'})).toBeNull();
   const scheduled = screen.getByRole('heading', {name: 'Scheduled changes'}).closest('section')!;

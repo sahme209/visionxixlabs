@@ -5,7 +5,8 @@
  * history), Automation (Git auto-deploy and deploy hooks) and app-level variables. Reads /ops; writes go through it.
  */
 import { Fragment, useState, type ReactNode } from "react";
-import { describeCron, describeLimits } from "@/lib/hosting/hostingOps";
+import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE } from "@/lib/hosting/hostingOps";
+import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
@@ -22,7 +23,7 @@ export interface OpsEnv {
   targetId: string; environmentId: string; environmentName: string; tier: string; slot: string;
   scale: { instances: number; cpuLimit: number | null; memoryLimitMb: number | null };
   gradualRollout?: { steps: number[]; stepMinutes: number | null; autoRollback: boolean; describe: string };
-  autoDeploy: { branch: string; actsAs: string | null } | null; deployHook: { branch: string | null; actsAs: string | null } | null; runJobs: boolean;
+  autoDeploy: { branch: string; actsAs: string | null; waitChecks: boolean; checks: { state: string; note: string; at: string | null; waitingSha: string | null } | null } | null; deployHook: { branch: string | null; actsAs: string | null } | null; runJobs: boolean;
   traffic: { summary: Summary; points: TrafficPoint[]; topPaths: TopPath[]; lastSampleAt: string | null };
 }
 export interface Ops {
@@ -42,7 +43,7 @@ export interface RoutingView {
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
-  rules: { down: boolean; crashes: boolean; deployFailed: boolean; errorRatePct: number | null; p95Ms: number | null };
+  rules: { down: boolean; crashes: boolean; deployFailed: boolean; newErrors: boolean; errorRatePct: number | null; p95Ms: number | null };
 }
 export interface AlertRow { id: string; kind: string; state: string; slot: string; environmentName: string | null; summary: string; resolvedSummary: string | null; startedAt: string; resolvedAt: string | null; delivered: string[] }
 export type OpsAction = (payload: Record<string, unknown>, done: string) => Promise<{ ok: boolean; data?: Record<string, unknown> }>;
@@ -58,7 +59,7 @@ const EVENT: Record<string, { label: string; tone: Tone }> = {
   recovered: { label: "Recovered", tone: "ok" }, down: { label: "Health check failing", tone: "bad" }, up: { label: "Health check passing again", tone: "ok" },
   scaled: { label: "Scaled", tone: "busy" }, limits_applied: { label: "Limits applied", tone: "busy" },
 };
-const ALERT_TITLE: Record<string, string> = { down: "Down", error_rate: "High error rate", slow: "Slow responses", crashed: "Crashed", out_of_memory: "Out of memory", deploy_failed: "Deploy failed", canary_rolled_back: "Rollout rolled back" };
+const ALERT_TITLE: Record<string, string> = { down: "Down", error_rate: "High error rate", slow: "Slow responses", crashed: "Crashed", out_of_memory: "Out of memory", deploy_failed: "Deploy failed", canary_rolled_back: "Rollout rolled back", new_error: "New error" };
 const alertTitle = (a: AlertRow) => `${ALERT_TITLE[a.kind] ?? a.kind}${a.environmentName ? ` · ${a.environmentName}` : ""}`;
 const RUN: Record<string, { label: string; tone: Tone }> = { requested: { label: "Queued", tone: "busy" }, running: { label: "Running", tone: "busy" }, succeeded: { label: "Succeeded", tone: "ok" }, failed: { label: "Failed", tone: "bad" } };
 
@@ -87,19 +88,6 @@ export function OpsStrip({ ops }: { ops: Ops | null }) {
       {items.map(([k, v, tone]) => <div key={k}><dt>{k}</dt><dd className="flex items-center gap-2">{tone && <StatusDot tone={tone} />}{v}</dd></div>)}
       <div className="hosting-strip-note"><dt>Environment</dt><dd className="text-sm">{live?.environmentName ?? "—"}</dd></div>
     </dl>
-  );
-}
-
-/** Red bar above the tabs while any alert is firing. */
-export function FiringAlerts({ ops, onOpen }: { ops: Ops | null; onOpen: () => void }) {
-  const firing = ops?.alerts?.recent.filter((a) => a.state === "firing") ?? [];
-  if (!firing.length) return null;
-  return (
-    <div className="hosting-alert-bar mt-4" role="status">
-      <StatusDot tone="bad" />
-      <p className="min-w-0 flex-1 text-sm"><span className="font-medium text-zinc-100">{firing.length === 1 ? alertTitle(firing[0]) : `${firing.length} alerts firing`}</span><span className="text-zinc-300"> · {firing.length === 1 ? firing[0].summary : firing.map(alertTitle).join(", ")}</span><span className="ml-2 text-xs text-zinc-400">since {timeAgo(firing[firing.length - 1].startedAt)}</span></p>
-      <button type="button" className="hosting-btn text-xs" onClick={onOpen}>View</button>
-    </div>
   );
 }
 
@@ -400,6 +388,31 @@ export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; b
   );
 }
 
+// ---------- Wait for checks (Git auto-deploy) ----------
+const GATE_TONE: Record<string, Tone> = { waiting: "busy", deployed: "ok", held: "bad", gave_up: "bad", refused: "warn" };
+function CheckGate({ env, canEdit, act, busy }: { env: OpsEnv; canEdit: boolean; act: OpsAction; busy: boolean }) {
+  const a = env.autoDeploy;
+  if (!a) return null;
+  const c = a.checks;
+  return (
+    <div className="hosting-check-gate mt-2">
+      <label className="flex items-center gap-2 text-sm text-zinc-200">
+        <input type="checkbox" checked={a.waitChecks} disabled={!canEdit || busy}
+          onChange={(e) => void act({ action: "auto_deploy_wait_checks", targetId: env.targetId, on: e.currentTarget.checked }, e.currentTarget.checked ? `Pushes to ${a.branch} now wait for their checks before deploying to ${env.environmentName}.` : `Pushes to ${a.branch} deploy to ${env.environmentName} right away again.`)} />
+        Wait for checks to pass
+      </label>
+      <p className="mt-1 text-xs text-zinc-400">{a.waitChecks ? "A push deploys only once every GitHub check on its commit passes. A failed check means no deploy; a newer push replaces a waiting one." : "Every push deploys right away, even if its tests later fail."}</p>
+      {a.waitChecks && c && (
+        <p className="hosting-check-gate-line mt-2 text-xs" role="status">
+          <StatusDot tone={GATE_TONE[c.state] ?? "idle"} live={c.state === "waiting"} />
+          <span className="text-zinc-200">{c.note}</span>
+          {c.at && <span className="text-zinc-500"> · {timeAgo(c.at)}</span>}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ---------- Automation (Settings) ----------
 export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const [branch, setBranch] = useState<Record<string, string>>({});
@@ -420,6 +433,7 @@ export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsA
                     <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm"><StatusPill label={`On · ${env.autoDeploy.branch}`} tone="ok" /><span className="text-xs text-zinc-400">as {env.autoDeploy.actsAs ?? "nobody"}</span>
                       {ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act({ action: "auto_deploy", targetId: env.targetId, branch: null }, `Auto-deploy to ${env.environmentName} turned off.`)}>Turn off</button>}</p>
                   ) : <p className="mt-1.5 text-sm text-zinc-400">Off. Turn it on to deploy every push to a branch.</p>}
+                  {env.autoDeploy && <CheckGate env={env} canEdit={ops.canEdit} act={act} busy={busy} />}
                   {ops.canEdit && !env.autoDeploy && (
                     <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void act({ action: "auto_deploy", targetId: env.targetId, branch: b }, `Every push to ${b} now deploys to ${env.environmentName}.`); }}>
                       <input className="hosting-input hosting-input-inline hosting-mono w-40" aria-label={`Branch that deploys to ${env.environmentName}`} value={b} onChange={(e) => setBranch({ ...branch, [env.targetId]: e.target.value })} />
@@ -456,6 +470,7 @@ export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsA
 type Row = { scope: string; key: string; value: string };
 export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops | null; act: OpsAction; busy: boolean; environments: Array<{ environmentId: string; environmentName: string }> }) {
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [pasting, setPasting] = useState(false);
   if (!ops) return null;
   const saved: Row[] = Object.entries(ops.variables).flatMap(([scope, m]) => Object.entries(m).map(([key, value]) => ({ scope, key, value })));
   const list = rows ?? saved;
@@ -477,8 +492,9 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
   };
   return (
     <Panel title="App variables" note="Plain values for this app (never secrets). They override the environment's variables with the same name; a value for one environment overrides one for all. PORT and V19_* are set by V19."
-      actions={ops.canEdit && rows === null ? <button type="button" className="hosting-btn" onClick={() => setRows(saved.length ? saved : [{ scope: "*", key: "", value: "" }])}>Edit</button> : null}>
-      {ops.canEdit && <SetupAssist task="hosting_variables" className="mb-3" onApply={applyAgent} options={{ "variables.scope": [{ value: "*", label: "All environments" }, ...environments.map((e) => ({ value: e.environmentId, label: e.environmentName }))] }} />}
+      actions={ops.canEdit && rows === null && !pasting ? <div className="flex gap-2"><button type="button" className="hosting-btn" onClick={() => setPasting(true)}>Paste .env</button><button type="button" className="hosting-btn" onClick={() => setRows(saved.length ? saved : [{ scope: "*", key: "", value: "" }])}>Edit</button></div> : null}>
+      {pasting && rows === null && <EnvPaste variables={ops.variables} environments={environments} busy={busy} act={act} onDone={() => setPasting(false)} />}
+      {ops.canEdit && !pasting && <SetupAssist task="hosting_variables" className="mb-3" onApply={applyAgent} options={{ "variables.scope": [{ value: "*", label: "All environments" }, ...environments.map((e) => ({ value: e.environmentId, label: e.environmentName }))] }} />}
       {rows === null ? (saved.length === 0 ? <p className="text-sm text-zinc-500">None yet.</p> : (
         <table className="hosting-table"><thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Applies to</th></tr></thead>
           <tbody>{saved.map((r) => <tr key={`${r.scope}:${r.key}`}><td className="hosting-mono">{r.key}</td><td className="hosting-mono max-w-[24rem] truncate">{r.value}</td><td className="text-zinc-400">{scopeName(r.scope)}</td></tr>)}</tbody></table>
@@ -503,20 +519,76 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
   );
 }
 
+const CHANGE_LABEL = { new: "New", changed: "Changes", same: "Already set" } as const;
+
+/** Paste a .env file: see what saving would add or change before anything is saved. */
+function EnvPaste({ variables, environments, busy, act, onDone }: { variables: Record<string, Record<string, string>>; environments: Array<{ environmentId: string; environmentName: string }>; busy: boolean; act: OpsAction; onDone: () => void }) {
+  const [text, setText] = useState("");
+  const [scope, setScope] = useState("*");
+  const [keep, setKeep] = useState<Set<string>>(new Set());
+  const scopeName = scope === "*" ? "All environments" : environments.find((e) => e.environmentId === scope)?.environmentName ?? "this environment";
+  const parsed = parseEnvPaste(text);
+  const plan = planPaste(parsed, variables[scope] ?? {}, { keepPlain: keep, limit: MAX_VARIABLES_PER_SCOPE, scopeName });
+  const saving = plan.counts.new + plan.counts.changed;
+  const toggle = (key: string) => { const next = new Set(keep); if (next.has(key)) next.delete(key); else next.add(key); setKeep(next); };
+  const save = async () => {
+    if (!plan.merged || !saving) return;
+    const next = { ...variables, [scope]: plan.merged };
+    if ((await act({ action: "variables", variables: next }, `${saving} ${saving === 1 ? "variable" : "variables"} saved for ${scopeName}. They apply from the next deploy.`)).ok) onDone();
+  };
+  return (
+    <form className="hosting-paste space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem]">
+        <label className="hosting-field">Paste your .env<textarea className="hosting-input hosting-mono hosting-paste-box" rows={6} spellCheck={false} autoFocus placeholder={"API_URL=https://api.example.com\nFEATURE_CHECKOUT_V2=on"} value={text} onChange={(e) => setText(e.target.value)} /></label>
+        <label className="hosting-field">Applies to<select className="hosting-input" value={scope} onChange={(e) => setScope(e.target.value)}><option value="*">All environments</option>{environments.map((env) => <option key={env.environmentId} value={env.environmentId}>{env.environmentName}</option>)}</select></label>
+      </div>
+      <p className="text-sm text-zinc-200" aria-live="polite">{plan.summary}</p>
+      {(parsed.problems.length > 0 || parsed.duplicates.length > 0 || parsed.truncated) && (
+        <ul className="space-y-1 text-sm text-zinc-400">
+          {parsed.problems.map((p) => <li key={p.line}>{problemText(p)}</li>)}
+          {parsed.duplicates.length > 0 && <li>{parsed.duplicates.join(", ")} appear{parsed.duplicates.length === 1 ? "s" : ""} more than once; the last line wins.</li>}
+          {parsed.truncated && <li>Only the first 500 lines are read.</li>}
+        </ul>
+      )}
+      {plan.rows.length > 0 && (
+        <table className="hosting-table">
+          <thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Saving</th></tr></thead>
+          <tbody>{plan.rows.map((r) => (
+            <tr key={r.key} className={r.keep ? undefined : "hosting-paste-held"}>
+              <td className="hosting-mono">{r.key}</td>
+              <td className="hosting-mono max-w-[22rem] truncate">{r.secret && !r.keep ? "Hidden" : r.value || <span className="text-zinc-500">(empty)</span>}{r.change === "changed" && r.keep && <div className="text-xs text-zinc-500">was {(variables[scope] ?? {})[r.key] || "(empty)"}</div>}</td>
+              <td>{r.secret && !r.keep ? (
+                <div className="text-sm"><p className="text-zinc-200">Held back: it looks like a credential.</p><p className="text-zinc-400">App variables are stored and shown as plain text. Add it as a secret under <a className="underline" href="/control/variables">Variables &amp; secrets</a>.</p>
+                  <label className="mt-1 flex items-center gap-2 text-zinc-400"><input type="checkbox" checked={false} onChange={() => toggle(r.key)} /> Save as plain text anyway</label></div>
+              ) : (
+                <div className="text-sm"><span className="hosting-matrix-next">{CHANGE_LABEL[r.change]}</span>{r.secret && <label className="mt-1 flex items-center gap-2 text-zinc-400"><input type="checkbox" checked onChange={() => toggle(r.key)} /> Save as plain text anyway</label>}</div>
+              )}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="hosting-btn hosting-btn-primary" disabled={busy || !plan.merged || saving === 0}>{busy ? "Saving…" : saving ? `Save ${saving} ${saving === 1 ? "variable" : "variables"}` : "Nothing to save"}</button>
+        <button type="button" className="hosting-btn hosting-btn-quiet" onClick={onDone}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 export { errorText };
 
 // ---------- Alerts (Settings tab) ----------
 export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.alerts?.settings;
-  const [form, setForm] = useState<{ email: boolean; environments: AlertSettingsView["environments"]; down: boolean; crashes: boolean; deployFailed: boolean; errorRatePct: string; p95Ms: string; slackUrl: string; webhookUrl: string } | null>(null);
+  const [form, setForm] = useState<{ email: boolean; environments: AlertSettingsView["environments"]; down: boolean; crashes: boolean; deployFailed: boolean; newErrors: boolean; errorRatePct: string; p95Ms: string; slackUrl: string; webhookUrl: string } | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [tested, setTested] = useState<string | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { email: saved.email, environments: saved.environments, down: saved.rules.down, crashes: saved.rules.crashes, deployFailed: saved.rules.deployFailed, errorRatePct: saved.rules.errorRatePct === null ? "" : String(saved.rules.errorRatePct), p95Ms: saved.rules.p95Ms === null ? "" : String(saved.rules.p95Ms), slackUrl: "", webhookUrl: "" };
+  const f = form ?? { email: saved.email, environments: saved.environments, down: saved.rules.down, crashes: saved.rules.crashes, deployFailed: saved.rules.deployFailed, newErrors: saved.rules.newErrors, errorRatePct: saved.rules.errorRatePct === null ? "" : String(saved.rules.errorRatePct), p95Ms: saved.rules.p95Ms === null ? "" : String(saved.rules.p95Ms), slackUrl: "", webhookUrl: "" };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const save = async () => {
-    const payload: Record<string, unknown> = { action: "alerts", email: f.email, environments: f.environments, rules: { down: f.down, crashes: f.crashes, deployFailed: f.deployFailed, errorRatePct: f.errorRatePct.trim() ? Number(f.errorRatePct) : null, p95Ms: f.p95Ms.trim() ? Number(f.p95Ms) : null } };
+    const payload: Record<string, unknown> = { action: "alerts", email: f.email, environments: f.environments, rules: { down: f.down, crashes: f.crashes, deployFailed: f.deployFailed, newErrors: f.newErrors, errorRatePct: f.errorRatePct.trim() ? Number(f.errorRatePct) : null, p95Ms: f.p95Ms.trim() ? Number(f.p95Ms) : null } };
     if (f.slackUrl.trim()) payload.slackUrl = f.slackUrl.trim();
     if (f.webhookUrl.trim()) payload.webhookUrl = f.webhookUrl.trim();
     const r = await act(payload, "Alert settings saved.");
@@ -524,13 +596,13 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
   };
   const applyAgent = (v: SetupValues) => {
     const patch: Partial<typeof f> = {};
-    for (const k of ["down", "crashes", "deployFailed", "email"] as const) if (typeof v[k] === "boolean") patch[k] = v[k] as boolean;
+    for (const k of ["down", "crashes", "deployFailed", "newErrors", "email"] as const) if (typeof v[k] === "boolean") patch[k] = v[k] as boolean;
     if (typeof v.errorRatePct === "number") patch.errorRatePct = String(v.errorRatePct);
     if (typeof v.p95Ms === "number") patch.p95Ms = String(v.p95Ms);
     if (v.environments === "all" || v.environments === "not_dev" || v.environments === "production") patch.environments = v.environments;
     set(patch);
   };
-  const check = (key: "down" | "crashes" | "deployFailed", label: string, help: string) => (
+  const check = (key: "down" | "crashes" | "deployFailed" | "newErrors", label: string, help: string) => (
     <label className="hosting-raised flex items-start gap-2 px-3 py-2 text-sm"><input type="checkbox" className="mt-0.5" disabled={dis} checked={f[key]} onChange={(e) => set({ [key]: e.target.checked })} /><span><span className="text-zinc-100">{label}</span><span className="block text-xs text-zinc-400">{help}</span></span></label>
   );
   return (
@@ -547,6 +619,7 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
           </div>
           {check("crashes", "A copy crashes or runs out of memory", "Docker restarts it; you hear about it at most once every 10 minutes.")}
           {check("deployFailed", "A deploy fails or is rolled back", "The previous version keeps serving; the message says why. Includes a gradual rollout V19 rolled back on its own.")}
+          {check("newErrors", "A new kind of error appears", "The app prints an error it never printed before, or one you resolved comes back. At most once every 10 minutes per environment; see them all under Logs → Errors.")}
           <label className="block text-sm"><span className="text-zinc-300">Environments</span>
             <select className="hosting-input" disabled={dis} value={f.environments} onChange={(e) => set({ environments: e.target.value as AlertSettingsView["environments"] })}>
               <option value="all">All environments</option><option value="not_dev">All except development</option><option value="production">Production only</option>

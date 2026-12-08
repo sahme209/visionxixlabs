@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { S3Client, ListBucketsCommand } from "@aws-sdk/client-s3";
 import { requireAdmin } from "@/lib/admin/auth";
 import { resolveAwsCredentials } from "@/lib/cloud/aws/awsCredentialResolver";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const s3 = new S3Client({
+      ...AWS_REQUEST_TIMEOUTS,
       region: resolved.region,
       credentials: resolved.credentials,
     });

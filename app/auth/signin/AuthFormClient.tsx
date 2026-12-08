@@ -138,8 +138,8 @@ function SignInForm() {
   return (
     <div className="isolate flex min-h-screen items-center justify-center bg-[#111111] before:fixed before:inset-0 before:-z-10 before:bg-[#111111] px-6 py-16 text-zinc-100">
       <div className="relative w-full max-w-[230px]">
-        <Link href="/" aria-label="vxix home" className="mx-auto mb-[30px] flex w-fit rounded-sm focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-zinc-300">
-          <Image src="/brand/vxix-mark.svg" alt="vxix" width={24} height={24} priority />
+        <Link href="/" aria-label="V19 home" className="mx-auto mb-[30px] flex w-fit rounded-sm focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-zinc-300">
+          <Image src="/brand/v19-mark.svg" alt="V19" width={30} height={24} priority />
         </Link>
         <div className="mb-[30px] text-center text-[20px] font-medium leading-6 tracking-[-0.02em]">
           <h1 className="leading-6">Welcome to V19</h1>
@@ -259,7 +259,7 @@ function SignInForm() {
         {!switchingAccount && (
           <p className="mt-4 text-center text-xs leading-5 text-zinc-400">
             New to V19? {enabledProviders?.google ? "Continue with Google to create your account, or " : ""}
-            <a href="/download" className="text-zinc-200 underline underline-offset-2 hover:text-white">{enabledProviders?.google ? "download the app" : "Download the app"}</a> to sign up with email. It is free to start.
+            <a href="/start" className="text-zinc-200 underline underline-offset-2 hover:text-white">{enabledProviders?.google ? "start with the app" : "Start with the app"}</a> to sign up with email. It is free to start.
           </p>
         )}
 

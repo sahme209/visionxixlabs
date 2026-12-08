@@ -257,6 +257,14 @@ class VisionXIXLabs:
         """GET /api/v1/slo — error budget health for every environment with an SLO, worst first. Scope: slo:report."""
         return self._get("/api/v1/slo")
 
+    def get_watch_signal(self, service: Optional[str] = None, environment: Optional[str] = None, repository: Optional[str] = None) -> Dict[str, Any]:
+        """GET /api/v1/watch/signal — V19 Watch's release-health verdict per watched service (worst first) and ``overall``.
+
+        Verdicts: healthy | degraded | failing | unknown ("unknown" means too little data, never healthy). Scope: release_gate:read.
+        """
+        query = {k: v for k, v in {"service": service, "environment": environment, "repository": repository}.items() if v}
+        return self._get("/api/v1/watch/signal" + (("?" + urlencode(query)) if query else ""))
+
     def reset_error_budget(self, environment: str, service: str, reason: str) -> Dict[str, Any]:
         """POST /api/v1/environments/{slug}/slo/reset — fresh budget for a service ("*" for all) after its cause is fixed.
 
@@ -644,6 +652,34 @@ class VisionXIXLabs:
         return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/canary", {"environment": environment, "action": action})
 
     # ------------------------------- internals
+
+    def list_flags(self) -> Dict[str, Any]:
+        """GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight.
+        To read flag values in an app, use OpenFeature with an OFREP provider. Scope: flags:read."""
+        return self._get("/api/v1/flags")
+
+    def request_flag_change(self, flag_key: str, environment: str, enabled: bool, reason: str, on_variant: Optional[str] = None, off_variant: Optional[str] = None, steps: Optional[List[int]] = None, step_minutes: Optional[int] = None, auto_revert: Optional[bool] = None, scheduled_for: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/flags/flips — ask to change what a V19 flag serves in one environment, as the key's owner.
+        Each step (e.g. steps=[10, 50, 100]) passes the environment's freezes, change window, approvals and staged
+        rollout; one approval covers every step. Scope: flags:flip."""
+        body: Dict[str, Any] = {"flagKey": flag_key, "environment": environment, "enabled": enabled, "reason": reason}
+        for k, v in (("onVariant", on_variant), ("offVariant", off_variant), ("steps", steps), ("stepMinutes", step_minutes), ("autoRevert", auto_revert), ("scheduledFor", scheduled_for)):
+            if v is not None:
+                body[k] = v
+        return self._post("/api/v1/flags/flips", body)
+
+    def report_flag_health(self, environment: str, verdict: str, reasons: Optional[List[str]] = None, flag_keys: Optional[List[str]] = None) -> Dict[str, Any]:
+        """POST /api/v1/flags/signals — report release health ("healthy", "degraded" or "unhealthy"). "unhealthy"
+        returns V19 flag changes rolling out there (or finished within the hour) with automatic revert on to
+        what they served before. Scope: flags:flip."""
+        if verdict not in ("healthy", "degraded", "unhealthy"):
+            raise ValueError("verdict must be healthy, degraded or unhealthy")
+        body: Dict[str, Any] = {"environment": environment, "verdict": verdict}
+        if reasons is not None:
+            body["reasons"] = reasons
+        if flag_keys is not None:
+            body["flagKeys"] = flag_keys
+        return self._post("/api/v1/flags/signals", body)
 
     def _get(self, path: str) -> Dict[str, Any]:
         return self._execute("GET", path, None)

@@ -43,7 +43,9 @@ export interface BusinessOverview {
   };
   /** Enterprise readiness across workspaces and the service's own reliability. */
   enterprise: null | {
-    uptime30Percent: number | null; uncheckedHours30: number; openStatusIncidents: number;
+    uptime30Percent: number | null; uncheckedHours30: number;
+    /** Set while hourly checks cover less than 30 days: the figure then runs from this UTC day. */
+    uptime30Since?: string | null; openStatusIncidents: number;
     ssoWorkspaces: number; scimWorkspaces: number; enterpriseAccounts: number; enterpriseWorkspaces: number;
     chatApprovers: number; chatChannels: number;
   };
@@ -202,7 +204,7 @@ export async function readBusinessOverview(now = new Date()): Promise<BusinessOv
       ]);
       const uptime = uptimeSummary(dailyBars(samples.map((x) => ({ takenAt: x.takenAt, overall: x.overall as Verdict })), [], now, 30), now);
       return {
-        uptime30Percent: uptime.operationalPercent, uncheckedHours30: uptime.uncheckedHours, openStatusIncidents: incidents,
+        uptime30Percent: uptime.operationalPercent, uncheckedHours30: uptime.uncheckedHours, uptime30Since: uptime.partial ? uptime.since : null, openStatusIncidents: incidents,
         ssoWorkspaces: sso.length, scimWorkspaces: scim.length, enterpriseAccounts: accounts, enterpriseWorkspaces: linked,
         chatApprovers: links, chatChannels: channels,
       };

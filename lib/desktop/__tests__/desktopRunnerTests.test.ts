@@ -1,0 +1,97 @@
+/** @vitest-environment jsdom */
+import { createElement } from "react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+const m = vi.hoisted(() => ({ read: vi.fn(), cancel: vi.fn(), rerun: vi.fn() }));
+vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { readRunnerTestJob: m.read, cancelRunnerTestJob: m.cancel, rerunRunnerTestJob: m.rerun } }));
+import { RunnerTestResult } from "../../../desktop/src/components/pulls/RunnerTestResult";
+
+const sha = "b".repeat(40);
+const job = (over: Record<string, unknown> = {}) => ({
+  id: "job1", owner: "acme", name: "web", commitSha: sha, ref: "refs/pull/7/head", prNumber: 7, event: "pull_request", status: "failed",
+  pipelineSteps: ["Install", "Lint", "Test"], steps: [{ name: "Install", status: "succeeded", durationMs: 42_000 }, { name: "Lint", status: "failed", durationMs: 3_000 }],
+  logTail: "Lint: 2 errors", createdAt: "2026-12-06T10:00:00Z", claimedAt: "2026-12-06T10:00:05Z", finishedAt: "2026-12-06T10:00:50Z",
+  durationMs: 50_000, exitCode: 1, reason: null, statusPosted: "posted", githubDurationMs: null, githubWorkflow: null, cancelRequested: false, ...over,
+});
+const show = () => render(createElement(RunnerTestResult, { repository: "acme/web", commitSha: sha }));
+beforeEach(() => { vi.clearAllMocks(); });
+afterEach(cleanup);
+
+it("shows a failed run with its steps and opens the log, so the reason is right there", async () => {
+  m.read.mockResolvedValue({ ok: true, data: job() });
+  show();
+  expect(await screen.findByText("Failed")).toBeTruthy();
+  expect(m.read).toHaveBeenCalledWith("acme/web", sha);
+  const steps = screen.getByRole("list", { name: "Test steps" });
+  expect(steps.textContent).toMatch(/Install.*passed · 42s/);
+  expect(steps.textContent).toMatch(/Lint.*failed/);
+  expect(steps.textContent).toMatch(/Test.*not started/);
+  expect(screen.getByLabelText("Test log (last 200 KB)").textContent).toBe("Lint: 2 errors");
+  fireEvent.click(screen.getByRole("button", { name: "Hide log" }));
+  expect(screen.queryByLabelText("Test log (last 200 KB)")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Stop tests" })).toBeNull();
+});
+
+it("keeps a passing run's log closed and shows the GitHub comparison", async () => {
+  m.read.mockResolvedValue({ ok: true, data: job({ status: "succeeded", steps: [], githubDurationMs: 200_000 }) });
+  show();
+  expect(await screen.findByText("Passed")).toBeTruthy();
+  expect(screen.getByText(/faster than GitHub/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Show log" })).toBeTruthy();
+});
+
+it("renders nothing when V19 Runner hasn't tested the commit", async () => {
+  m.read.mockResolvedValue({ ok: true, data: null });
+  const { container } = show();
+  await waitFor(() => expect(m.read).toHaveBeenCalled());
+  expect(container.textContent).toBe("");
+});
+
+it("offers Try again when the results can't be read", async () => {
+  m.read.mockResolvedValueOnce({ ok: false, error: "ci_unavailable" }).mockResolvedValueOnce({ ok: true, data: job() });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Failed")).toBeTruthy();
+});
+
+it("stops running tests, and says plainly when the role can't", async () => {
+  m.read.mockResolvedValue({ ok: true, data: job({ status: "running", finishedAt: null, durationMs: null }) });
+  m.cancel.mockResolvedValueOnce({ ok: false, error: "forbidden_role" }).mockResolvedValueOnce({ ok: true, data: {} });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Stop tests" }));
+  expect(await screen.findByText(/Your role can't stop tests/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Stop tests" }));
+  await waitFor(() => expect(m.cancel).toHaveBeenCalledTimes(2));
+  expect(m.cancel).toHaveBeenCalledWith("job1");
+  await waitFor(() => expect(m.read).toHaveBeenCalledTimes(2));
+});
+
+it("names the runner's tests in plain words for pull request lists, nothing when untested", async () => {
+  const { runnerTestsBadge } = await import("../../ci/ciKernel");
+  expect(runnerTestsBadge("failed")).toEqual({ label: "Tests failed", tone: "red" });
+  expect(runnerTestsBadge("succeeded")).toEqual({ label: "Tests passed", tone: "green" });
+  expect(runnerTestsBadge("running")?.tone).toBe("blue");
+  expect(runnerTestsBadge(null)).toBeNull();
+  expect(runnerTestsBadge("something_new")).toBeNull();
+});
+
+it("runs failed tests again and says plainly when nothing would pick them up", async () => {
+  m.read.mockResolvedValueOnce({ ok: true, data: job() }).mockResolvedValue({ ok: true, data: job({ status: "queued", steps: null, logTail: null, claimedAt: null, finishedAt: null, durationMs: null }) });
+  m.rerun.mockResolvedValueOnce({ ok: false, error: "no_runner" }).mockResolvedValueOnce({ ok: true, data: {} });
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Run tests again" }));
+  expect(await screen.findByText(/No server takes this job/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Run tests again" }));
+  expect(await screen.findByText("Waiting for a runner")).toBeTruthy();
+  expect(m.rerun).toHaveBeenCalledWith("job1");
+  expect(screen.queryByRole("button", { name: "Run tests again" })).toBeNull();
+});
+
+it("doesn't offer Run tests again on a passed run or one a newer commit replaced", async () => {
+  m.read.mockResolvedValue({ ok: true, data: job({ status: "cancelled", reason: "superseded_by_newer_commit" }) });
+  show();
+  expect(await screen.findByText("Cancelled")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Run tests again" })).toBeNull();
+});

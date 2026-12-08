@@ -1,0 +1,27 @@
+import { prisma } from "@/lib/db";
+import { SITE_URL } from "@/lib/seo";
+import { maintenanceCalendar, MAINTENANCE_CALENDAR_KEEP_DAYS, type MaintenanceCalendarRow } from "@/lib/status/maintenanceCalendar";
+
+export const dynamic = "force-dynamic";
+
+/** iCalendar feed of scheduled maintenance: subscribe once in any calendar app. Cancelled windows are never listed. */
+export async function GET() {
+  const now = new Date();
+  let rows: MaintenanceCalendarRow[] = [];
+  try {
+    rows = await prisma.statusMaintenance.findMany({
+      where: { status: { in: ["scheduled", "in_progress", "completed"] }, scheduledUntil: { gte: new Date(now.getTime() - MAINTENANCE_CALENDAR_KEEP_DAYS * 24 * 60 * 60 * 1000) } },
+      orderBy: { scheduledFor: "asc" },
+      take: 100,
+      select: { id: true, title: true, body: true, status: true, components: true, scheduledFor: true, scheduledUntil: true, updatedAt: true },
+    });
+  } catch { /* an empty calendar is better than an error for a subscribed client */ }
+  return new Response(maintenanceCalendar(SITE_URL, rows, now), {
+    headers: {
+      "content-type": "text/calendar; charset=utf-8",
+      "content-disposition": 'inline; filename="v19-maintenance.ics"',
+      "cache-control": "public, max-age=300",
+      "access-control-allow-origin": "*",
+    },
+  });
+}

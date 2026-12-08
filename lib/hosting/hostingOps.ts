@@ -226,7 +226,18 @@ export function mergeConfig(environmentPairs: Array<[string, string]>, appVariab
 export interface TopPath { path: string; method: string; count: number; errors: number; p95Ms: number | null }
 /** During a gradual rollout: one minute of one version's share of a slot's traffic. */
 export interface VersionTraffic { rolloutId: string; role: "stable" | "canary"; requests: number; errors: number; p95Ms: number | null; probeOk: boolean | null }
-export interface SlotTraffic { slot: string; requests: number; status2xx: number; status3xx: number; status4xx: number; status5xx: number; p50Ms: number | null; p95Ms: number | null; p99Ms: number | null; bytesOut: number; topPaths: TopPath[]; probeOk: boolean | null; probeMs: number | null; versions?: VersionTraffic[] }
+/** One request from the minute's request log: all errors and slow requests (capped) and a sample of the rest. */
+export type RequestLogKind = "error" | "client" | "slow" | "sample";
+export interface RequestLogLine { at: number; method: string; path: string; status: number; ms: number | null; bytes: number; kind: RequestLogKind }
+export const REQUEST_LOG_RETENTION_MS = 3 * 86_400_000;
+const LOG_KINDS: readonly RequestLogKind[] = ["error", "client", "slow", "sample"];
+export type RuntimeLogLevel = "error" | "warn" | "info";
+export interface RuntimeLogLine { at: number; level: RuntimeLogLevel; text: string; copy: number }
+/** What the live version printed in one minute (agent 0.10.0+): at most 60 lines, errors first, and how many were left out. */
+export interface SlotRuntimeLog { rolloutId: string; lines: RuntimeLogLine[]; dropped: number }
+export const RUNTIME_LOG_RETENTION_MS = 3 * 86_400_000;
+const RUNTIME_LEVELS: readonly RuntimeLogLevel[] = ["error", "warn", "info"];
+export interface SlotTraffic { requestLog?: RequestLogLine[]; runtimeLog?: SlotRuntimeLog; slot: string; requests: number; status2xx: number; status3xx: number; status4xx: number; status5xx: number; p50Ms: number | null; p95Ms: number | null; p99Ms: number | null; bytesOut: number; topPaths: TopPath[]; probeOk: boolean | null; probeMs: number | null; versions?: VersionTraffic[] }
 const int = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null);
 
 export function parseTraffic(raw: unknown): SlotTraffic[] {
@@ -244,14 +255,41 @@ export function parseTraffic(raw: unknown): SlotTraffic[] {
       return path.startsWith("/") && method && count !== null ? [{ path, method, count, errors: int(y.errors, 10_000_000) ?? 0, p95Ms: int(y.p95Ms, 3_600_000) }] : [];
     });
     const probeMs = int(x.probeMs, 120_000);
+    const requestLog = (Array.isArray(x.requestLog) ? x.requestLog : []).slice(0, 60).flatMap((p): RequestLogLine[] => {
+      const y = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+      const path = typeof y.path === "string" ? y.path.replace(/[^\x21-\x7E]/g, "").slice(0, 120) : "";
+      const method = typeof y.method === "string" && /^[A-Z]{3,7}$/.test(y.method) ? y.method : "";
+      const status = int(y.status, 999);
+      const at = typeof y.at === "number" && Number.isFinite(y.at) ? Math.round(y.at) : null;
+      const kind = LOG_KINDS.includes(y.kind as RequestLogKind) ? (y.kind as RequestLogKind) : null;
+      if (!path.startsWith("/") || !method || status === null || status < 100 || at === null || !kind) return [];
+      return [{ at, method, path, status, ms: int(y.ms, 3_600_000), bytes: int(y.bytes, 2_000_000_000) ?? 0, kind }];
+    });
+    const runtimeLog = parseRuntimeLog(x.runtimeLog);
     const versions = (Array.isArray(x.versions) ? x.versions : []).slice(0, 2).flatMap((v): VersionTraffic[] => {
       const y = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
       if (typeof y.rolloutId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(y.rolloutId) || (y.role !== "stable" && y.role !== "canary")) return [];
       const requests = int(y.requests, 10_000_000) ?? 0;
       return [{ rolloutId: y.rolloutId, role: y.role, requests, errors: Math.min(int(y.errors, 10_000_000) ?? 0, requests), p95Ms: int(y.p95Ms, 3_600_000), probeOk: typeof y.probeOk === "boolean" ? y.probeOk : null }];
     });
-    return [{ slot: x.slot, requests: n("requests"), status2xx: n("status2xx"), status3xx: n("status3xx"), status4xx: n("status4xx"), status5xx: n("status5xx"), p50Ms: ms("p50Ms"), p95Ms: ms("p95Ms"), p99Ms: ms("p99Ms"), bytesOut: typeof x.bytesOut === "number" && Number.isFinite(x.bytesOut) && x.bytesOut >= 0 ? Math.min(x.bytesOut, 1e13) : 0, topPaths, probeOk: typeof x.probeOk === "boolean" ? x.probeOk : null, probeMs, ...(versions.length === 2 ? { versions } : {}) }];
+    return [{ slot: x.slot, requests: n("requests"), status2xx: n("status2xx"), status3xx: n("status3xx"), status4xx: n("status4xx"), status5xx: n("status5xx"), p50Ms: ms("p50Ms"), p95Ms: ms("p95Ms"), p99Ms: ms("p99Ms"), bytesOut: typeof x.bytesOut === "number" && Number.isFinite(x.bytesOut) && x.bytesOut >= 0 ? Math.min(x.bytesOut, 1e13) : 0, topPaths, probeOk: typeof x.probeOk === "boolean" ? x.probeOk : null, probeMs, ...(versions.length === 2 ? { versions } : {}), ...(requestLog.length ? { requestLog } : {}), ...(runtimeLog ? { runtimeLog } : {}) }];
   });
+}
+
+function parseRuntimeLog(raw: unknown): SlotRuntimeLog | null {
+  const x = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  if (typeof x.rolloutId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(x.rolloutId)) return null;
+  const lines = (Array.isArray(x.lines) ? x.lines : []).slice(0, 60).flatMap((p): RuntimeLogLine[] => {
+    const y = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+    // Control characters (terminal colours included) are removed; the text stays readable as printed.
+    const text = typeof y.text === "string" ? y.text.replace(/\u001b\[[0-9;]*[A-Za-z]/g, "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, 1000) : "";
+    const at = typeof y.at === "number" && Number.isFinite(y.at) ? Math.round(y.at) : null;
+    const level = RUNTIME_LEVELS.includes(y.level as RuntimeLogLevel) ? (y.level as RuntimeLogLevel) : "info";
+    if (!text || at === null) return [];
+    return [{ at, level, text, copy: int(y.copy, 10) ?? 1 }];
+  });
+  const dropped = int(x.dropped, 10_000_000) ?? 0;
+  return lines.length || dropped ? { rolloutId: x.rolloutId, lines, dropped } : null;
 }
 
 export type RuntimeEventKind = "crashed" | "out_of_memory" | "restarted" | "recovered" | "down" | "up" | "scaled" | "limits_applied";

@@ -6,6 +6,7 @@ const {build}=vi.hoisted(()=>({build:vi.fn()}));
 vi.mock('@/lib/status/publicStatusBuilder',async()=>({...(await vi.importActual<typeof import('@/lib/status/publicStatusBuilder')>('@/lib/status/publicStatusBuilder')),buildPublicStatus:build}));
 vi.mock('@/components/Navigation',()=>({Navigation:()=>null}));
 vi.mock('@/components/Footer',()=>({Footer:()=>null}));
+vi.mock('next/navigation',()=>({useRouter:()=>({refresh:()=>{}})}));
 vi.mock('next/link',()=>({default:({href,children,...props}:any)=>createElement('a',{...props,href},children)}));
 import StatusPage from '../page';
 afterEach(()=>{cleanup();vi.clearAllMocks();});
@@ -28,7 +29,9 @@ it.each([
  expect(screen.getByRole('heading',{level:2,name:'Components'})).toBeDefined();
  const rows=screen.getAllByRole('article');
  expect(rows).toHaveLength(3);
- components.forEach((component,index)=>{
+ // Rows are listed by urgency (down, then not checked, then operational), each with its own evidence.
+ const byUrgency=[components[1],components[0],components[2]];
+ byUrgency.forEach((component,index)=>{
   expect(within(rows[index]).getByRole('heading',{level:3,name:component.label})).toBeDefined();
   expect(within(rows[index]).getByText(({operational:'Operational',degraded:'Degraded',down:'Down',unknown:'Not checked'} as Record<string,string>)[component.verdict])).toBeDefined();
   expect(within(rows[index]).getByText(component.detail)).toBeDefined();

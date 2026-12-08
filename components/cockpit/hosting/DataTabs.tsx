@@ -7,6 +7,109 @@ import { useCallback, useEffect, useState } from "react";
 import { bytesLabel } from "@/lib/hosting/hostingDatabases";
 import { api, errorText, RolloutPill, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
 import { fmtCount, Kpi, Panel } from "./OpsTabs";
+import { formatVital, MIN_SAMPLES, speedSnippet, VITALS, type MetricSummary, type PathSummary, type Rating, type VitalName } from "@/lib/hosting/hostingVitals";
+
+// ---------- Speed Insights ----------
+
+interface Speed {
+  range: ARange; environmentId: string; environments: Array<{ id: string; name: string; tier: string }>; origin: string; capped: boolean;
+  metrics: MetricSummary[]; paths: PathSummary[]; visits: number; headline: string;
+  byDevice: Record<"desktop" | "mobile", { visits: number; lcp: number | null; rating: Rating | null }>;
+}
+const RATING: Record<Rating, { label: string; tone: Tone }> = { good: { label: "Good", tone: "ok" }, needs_improvement: { label: "Needs improvement", tone: "warn" }, poor: { label: "Poor", tone: "bad" } };
+const vital = (name: VitalName, v: number | null) => (v === null ? "—" : formatVital(name, v));
+
+/** Core Web Vitals from real visitors: 75th percentile per metric, by device and the slowest pages first. */
+export function SpeedTab({ appId }: { appId: string }) {
+  const [range, setRange] = useState<ARange>("7d");
+  const [envId, setEnvId] = useState<string | null>(null);
+  const [data, setData] = useState<Speed | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const load = useCallback(async () => {
+    const r = await api<Speed>(`/api/control/hosting/apps/${appId}/speed?range=${range}${envId ? `&environmentId=${encodeURIComponent(envId)}` : ""}`);
+    if (r.ok) { setData(r.data); setError(null); } else setError(errorText(r.error));
+  }, [appId, range, envId]);
+  useEffect(() => {
+    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const loop = async () => { await load(); if (!stop) timer = setTimeout(loop, 60_000); };
+    timer = setTimeout(loop, 0);
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [load]);
+  if (error && !data) return <p className="text-sm text-amber-200">{error}</p>;
+  if (!data) return <div className="hosting-card h-64 animate-pulse" aria-busy="true" aria-label="Loading speed" />;
+  const snippet = speedSnippet(data.origin, appId);
+  const worst = data.metrics.filter((m) => m.rating && m.rating !== "good").sort((a, b) => (a.rating === "poor" ? -1 : 0) - (b.rating === "poor" ? -1 : 0))[0];
+  const setup = (
+    <Panel title={data.visits ? "The script" : "Measure real visits"} note="Add this tag to every page of the app (for example in the root layout). It measures how fast pages load and respond in each visitor's own browser and sends the numbers once, when the page is hidden. No cookies, no storage and nothing that identifies the visitor: only the page path, desktop or mobile, and the numbers.">
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="hosting-mono hosting-raised min-w-0 flex-1 overflow-x-auto whitespace-nowrap px-3 py-2 text-xs text-zinc-200">{snippet}</code>
+        <button type="button" className="hosting-btn text-xs" onClick={() => { void navigator.clipboard?.writeText(snippet); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied" : "Copy"}</button>
+      </div>
+      <p className="mt-2 text-xs text-zinc-500">Measurements count only from this app&apos;s own addresses (its default address and custom domains), never from previews or other sites.</p>
+    </Panel>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        {data.environments.length > 0 && (
+          <div className="hosting-segment" role="group" aria-label="Environment">
+            {data.environments.map((e) => <button key={e.id} type="button" aria-pressed={data.environmentId === e.id} onClick={() => setEnvId(e.id)}>{e.name}</button>)}
+            {data.environments.length > 1 && <button type="button" aria-pressed={data.environmentId === "all"} onClick={() => setEnvId("all")}>All</button>}
+          </div>
+        )}
+        <div className="hosting-segment ml-auto" role="group" aria-label="Time range">
+          {(["24h", "7d", "30d"] as const).map((r) => <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>{r}</button>)}
+        </div>
+      </div>
+      <div className="hosting-speed-headline" data-tone={worst ? RATING[worst.rating!].tone : data.metrics.some((m) => m.rating) ? "ok" : "idle"}>
+        <p className="text-sm font-medium text-zinc-100" aria-live="polite">{data.headline}</p>
+        <p className="mt-1 text-xs text-zinc-400">{RANGE_TEXT[range]} · {fmtCount(data.visits)} page {data.visits === 1 ? "view" : "views"} measured{data.visits ? " · each number is the 75th percentile: 3 in 4 visits were this fast or faster." : "."}{data.capped ? " Based on the newest 50,000 measurements." : ""}</p>
+      </div>
+      {data.visits === 0 ? setup : (
+        <>
+          <div className="hosting-kpis hosting-kpis-5">
+            {data.metrics.map((m) => (
+              <Kpi key={m.name} label={m.name} value={vital(m.name, m.p75)} tone={m.rating ? RATING[m.rating].tone : undefined}
+                sub={m.rating ? `${RATING[m.rating].label} · ${Math.round((m.goodShare ?? 0) * 100)}% of visits good` : m.count ? `${m.count} of ${MIN_SAMPLES} visits needed` : "No measurements yet"} />
+            ))}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Panel title="Pages" note="Slowest first: pages with a poor metric, then by load time. Ids in paths are shown as :id.">
+              <table className="hosting-table" aria-label="Speed by page">
+                <thead><tr><th scope="col">Page</th><th scope="col" className="num">Views</th><th scope="col" className="num">LCP</th><th scope="col" className="num">INP</th><th scope="col" className="num">CLS</th></tr></thead>
+                <tbody>
+                  {data.paths.map((p) => (
+                    <tr key={p.path}>
+                      <td className="hosting-mono max-w-0 truncate" title={p.path}>{p.worst && p.worst !== "good" && <StatusDot tone={RATING[p.worst].tone} />} {p.path}</td>
+                      <td className="num">{fmtCount(p.visits)}</td>
+                      <td className="num">{vital("LCP", p.lcp)}</td><td className="num">{vital("INP", p.inp)}</td><td className="num">{vital("CLS", p.cls)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {data.paths.some((p) => p.lcp === null) && <p className="mt-2 text-xs text-zinc-500">A dash means fewer than {MIN_SAMPLES} visits measured that page.</p>}
+            </Panel>
+            <Panel title="Devices" note="Load time (LCP) for 3 in 4 visits.">
+              <table className="hosting-table"><tbody>
+                {(["desktop", "mobile"] as const).map((d) => (
+                  <tr key={d}><td>{d === "desktop" ? "Desktop" : "Mobile"}</td><td className="num">{fmtCount(data.byDevice[d].visits)} views</td><td className="num">{vital("LCP", data.byDevice[d].lcp)}</td></tr>
+                ))}
+              </tbody></table>
+            </Panel>
+          </div>
+          <details className="hosting-card p-4 text-xs text-zinc-400">
+            <summary className="cursor-pointer text-sm text-zinc-200">What each number means</summary>
+            <ul className="mt-3 space-y-1.5">
+              {(Object.keys(VITALS) as VitalName[]).map((n) => <li key={n}><span className="text-zinc-200">{n}</span>, {VITALS[n].label}: {VITALS[n].what}. Good is {formatVital(n, VITALS[n].good)} or less, poor is over {formatVital(n, VITALS[n].poor)}.</li>)}
+            </ul>
+          </details>
+          {setup}
+        </>
+      )}
+    </div>
+  );
+}
 
 // ---------- Analytics ----------
 
@@ -299,5 +402,116 @@ function DatabaseCard({ d, apps, canEdit, busy, act, revealed, onReveal }: { d: 
         </div>
       )}
     </li>
+  );
+}
+
+// ---------- Usage ----------
+
+type URange = "7d" | "30d" | "90d";
+type UTotals = { requests: number; bytesOut: number; status4xx: number; status5xx: number };
+interface Usage {
+  range: URange;
+  days: Array<UTotals & { day: string }>;
+  totals: UTotals & { errorRate: number | null; deploys: number; failedDeploys: number; buildSeconds: number; builds: number };
+  previous: { requests: number; bytesOut: number } | null;
+  groups: Array<UTotals & { key: string; name: string; deploys: number; buildSeconds: number }>;
+  countedSince: string | null;
+  sentence: string;
+}
+const U_RANGE_TEXT: Record<URange, string> = { "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days" };
+const pct = (v: number | null) => (v === null ? "—" : v === 0 ? "0%" : v < 0.001 ? "<0.1%" : `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`);
+const minutes = (s: number) => (s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60).toLocaleString()} min`);
+const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+
+/** Like Vercel's Usage page: what the app served and how much it was deployed, by day and by environment. Never a price. */
+export function UsageTab({ appId }: { appId: string }) {
+  const [range, setRange] = useState<URange>("30d");
+  const [data, setData] = useState<Usage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const r = await api<Usage>(`/api/control/hosting/apps/${appId}/usage?range=${range}`);
+    if (r.ok) { setData(r.data); setError(null); } else setError(errorText(r.error));
+  }, [appId, range]);
+  useEffect(() => {
+    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const loop = async () => { await load(); if (!stop) timer = setTimeout(loop, 60_000); };
+    timer = setTimeout(loop, 0);
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [load]);
+  if (error && !data) return <p className="text-sm text-zinc-300">{error}</p>;
+  if (!data || data.range !== range) return <div className="hosting-card h-64 animate-pulse" aria-busy="true" aria-label="Loading usage" />;
+  const t = data.totals;
+  const change = (now: number, before: number | undefined) => {
+    if (!data.previous || before === undefined || before <= 0) return null;
+    const c = (now - before) / before;
+    return Math.abs(c) < 0.05 ? "about the same as before" : `${c > 0 ? "up" : "down"} ${Math.round(Math.abs(c) * 100)}% on the period before`;
+  };
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-xs text-zinc-400">V19 doesn&apos;t bill for this: the app runs on your own servers.</p>
+        <div className="hosting-segment ml-auto" role="group" aria-label="Time range">
+          {(["7d", "30d", "90d"] as const).map((r) => <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>{r}</button>)}
+        </div>
+      </div>
+      <div className="hosting-speed-headline" data-tone={t.errorRate !== null && t.errorRate >= 0.05 ? "bad" : t.errorRate !== null && t.errorRate >= 0.01 ? "warn" : t.requests || t.deploys ? "ok" : "idle"}>
+        <p className="text-sm font-medium text-zinc-100" aria-live="polite">{data.sentence}</p>
+        <p className="mt-1 text-xs text-zinc-400">{U_RANGE_TEXT[range]}, by UTC day.{data.countedSince ? ` Counted from ${dayLabel(data.countedSince)}; days before that show nothing because nothing was counted yet, not because there was no traffic.` : ""}</p>
+      </div>
+      <div className="hosting-kpis hosting-kpis-5">
+        <Kpi label="Requests" value={fmtCount(t.requests)} sub={change(t.requests, data.previous?.requests) ?? `${fmtCount(Math.round(t.requests / data.days.length))} a day on average`} />
+        <Kpi label="Data sent" value={bytesLabel(t.bytesOut)} sub={change(t.bytesOut, data.previous?.bytesOut) ?? "Responses to visitors"} />
+        <Kpi label="Server errors" value={pct(t.errorRate)} tone={t.errorRate === null ? undefined : t.errorRate >= 0.05 ? "bad" : t.errorRate >= 0.01 ? "warn" : "ok"} sub={`${fmtCount(t.status5xx)} 5xx · ${fmtCount(t.status4xx)} 4xx`} />
+        <Kpi label="Deploys" value={fmtCount(t.deploys)} tone={t.failedDeploys ? "warn" : undefined} sub={t.failedDeploys ? `${t.failedDeploys} failed` : t.deploys ? "None failed" : "None in this period"} />
+        <Kpi label="Build time" value={t.builds ? minutes(t.buildSeconds) : "—"} sub={t.builds ? `${t.builds} ${t.builds === 1 ? "build" : "builds"} on your servers · ${minutes(t.buildSeconds / t.builds)} each` : "Only Dockerfile builds are timed"} />
+      </div>
+      <Panel title="Requests by day" note="Each bar is one UTC day; the red part is server errors (5xx). Hover a day for its numbers."><UsageChart days={data.days} /></Panel>
+      <Panel title="By environment" note="Previews are every pull request preview, folder upload and release address together.">
+        {data.groups.length ? (
+          <table className="hosting-table" aria-label="Usage by environment">
+            <thead><tr><th scope="col">Environment</th><th scope="col" className="num">Requests</th><th scope="col" className="num">Data sent</th><th scope="col" className="num">5xx</th><th scope="col" className="num">Deploys</th><th scope="col" className="num">Build time</th></tr></thead>
+            <tbody>
+              {data.groups.map((g) => (
+                <tr key={g.key}>
+                  <td>{g.name}</td>
+                  <td className="num">{fmtCount(g.requests)}{t.requests > 0 && g.requests > 0 && <span className="text-zinc-500"> · {Math.round((g.requests / t.requests) * 100)}%</span>}</td>
+                  <td className="num">{bytesLabel(g.bytesOut)}</td>
+                  <td className="num">{fmtCount(g.status5xx)}</td>
+                  <td className="num">{fmtCount(g.deploys)}</td>
+                  <td className="num">{g.buildSeconds ? minutes(g.buildSeconds) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p className="cockpit-empty-line">No environment hosts this app yet.</p>}
+      </Panel>
+    </div>
+  );
+}
+
+function UsageChart({ days }: { days: Usage["days"] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const max = Math.max(1, ...days.map((d) => d.requests));
+  const w = 100 / Math.max(days.length, 1);
+  const h = hover !== null ? days[hover] : null;
+  return (
+    <div className="hosting-chart hosting-usage-chart" onMouseLeave={() => setHover(null)}>
+      <div className="hosting-chart-head"><span className="hosting-legend"><i data-k="2xx" />Requests</span><span className="hosting-legend"><i data-k="5xx" />Server errors</span>
+        <span className="ml-auto text-zinc-300">{h ? <>{dayLabel(h.day)} · <b className="text-zinc-50">{fmtCount(h.requests)}</b> requests · {bytesLabel(h.bytesOut)} · {fmtCount(h.status5xx)} 5xx</> : <>busiest day {fmtCount(max === 1 && !days.some((d) => d.requests) ? 0 : max)}</>}</span></div>
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="hosting-chart-svg" role="img" aria-label={`Requests by day, ${days.reduce((a, d) => a + d.requests, 0)} in total`}>
+        {[10, 20, 30].map((y) => <line key={y} x1="0" x2="100" y1={y} y2={y} className="grid" />)}
+        {days.map((d, i) => {
+          const rh = (d.requests / max) * 40, eh = (Math.min(d.status5xx, d.requests) / max) * 40;
+          return (
+            <g key={d.day} data-active={hover === i ? "" : undefined} onMouseEnter={() => setHover(i)}>
+              <rect className="hit" x={i * w} y={0} width={w} height={40} />
+              <rect data-k="2xx" x={i * w + w * 0.15} y={40 - rh} width={w * 0.7} height={Math.max(rh - eh, 0)} />
+              {eh > 0 && <rect data-k="5xx" x={i * w + w * 0.15} y={40 - eh} width={w * 0.7} height={eh} />}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="hosting-chart-axis"><span>{days[0] ? dayLabel(days[0].day) : ""}</span><span>{days.length ? dayLabel(days[days.length - 1]!.day) : ""}</span></div>
+    </div>
   );
 }

@@ -21,6 +21,7 @@ export interface TrustChange {
 }
 
 export const TRUST_CHANGES_PATH = "/trust/changes";
+export const TRUST_CHANGES_FEED_PATH = "/trust/changes.xml";
 
 const SOURCE_LABEL: Record<TrustChangeSource, string> = {
   update: "Security update",
@@ -75,12 +76,39 @@ export function isReviewDate(value: string | null | undefined): value is string 
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
+/** One-tap review periods, so a reviewer doesn't have to type a date. */
+export const REVIEW_PERIODS: ReadonlyArray<{ readonly label: string; readonly days: number }> = [
+  { label: "Last 7 days", days: 7 },
+  { label: "Last 30 days", days: 30 },
+  { label: "Last 90 days", days: 90 },
+  { label: "Last 12 months", days: 365 },
+];
+
+/** The review date that starts a period ending today, both as YYYY-MM-DD in UTC. */
+export function reviewDateDaysAgo(today: string, days: number): string {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
 /**
  * Changes on or after the review date. The review day itself is included, because a change
  * published later that day may have been missed. An invalid date returns every change.
  */
 export function trustChangesSince(since: string | null | undefined, changes: ReadonlyArray<TrustChange> = trustChanges()): TrustChange[] {
   return isReviewDate(since) ? changes.filter((c) => c.date >= since) : [...changes];
+}
+
+export const TRUST_CHANGE_SOURCES: ReadonlyArray<TrustChangeSource> = ["update", "subprocessor", "document"];
+
+/** A change type from a URL such as ?type=subprocessor; anything else means every type. */
+export function isTrustChangeSource(value: string | null | undefined): value is TrustChangeSource {
+  return value === "update" || value === "subprocessor" || value === "document";
+}
+
+/** Only one type of change, or every change when no valid type is given. */
+export function trustChangesOfType(type: string | null | undefined, changes: ReadonlyArray<TrustChange>): TrustChange[] {
+  return isTrustChangeSource(type) ? changes.filter((c) => c.source === type) : [...changes];
 }
 
 export function trustChangeCounts(changes: ReadonlyArray<TrustChange>): Record<TrustChangeSource, number> {
@@ -92,6 +120,60 @@ export function trustChangeCounts(changes: ReadonlyArray<TrustChange>): Record<T
 /** The date of the newest published change, for the "up to" line on the page. */
 export function latestTrustChangeDate(changes: ReadonlyArray<TrustChange> = trustChanges()): string {
   return changes[0]?.date ?? "";
+}
+
+/** What a returning visitor has not seen yet: the browser keeps the change ids it showed last time. */
+export interface TrustVisitMemory {
+  readonly visited: string;
+  readonly ids: ReadonlyArray<string>;
+}
+
+export interface UnseenTrustChanges {
+  readonly count: number;
+  readonly subprocessorChanges: number;
+  readonly lastVisit: string;
+  readonly href: string;
+  readonly text: string;
+}
+
+/** Reads what the browser stored; anything malformed counts as a first visit. */
+export function parseTrustVisitMemory(raw: string | null | undefined): TrustVisitMemory | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as unknown;
+    if (!v || typeof v !== "object") return null;
+    const { visited, ids } = v as { visited?: unknown; ids?: unknown };
+    if (typeof visited !== "string" || !isReviewDate(visited) || !Array.isArray(ids) || !ids.every((i) => typeof i === "string")) return null;
+    return { visited, ids: ids as string[] };
+  } catch {
+    return null;
+  }
+}
+
+export function trustVisitMemory(today: string, changes: ReadonlyArray<TrustChange> = trustChanges()): TrustVisitMemory {
+  return { visited: today, ids: changes.map((c) => c.id) };
+}
+
+/**
+ * Changes published since the visitor's last look, counted exactly by id so a change added later
+ * on the same day still counts and nothing they saw counts twice. Subprocessor changes are named
+ * first because they can start an objection window. Null on a first visit or when nothing is new.
+ */
+export function unseenTrustChanges(memory: TrustVisitMemory | null, changes: ReadonlyArray<TrustChange> = trustChanges()): UnseenTrustChanges | null {
+  if (!memory) return null;
+  const seen = new Set(memory.ids);
+  const unseen = changes.filter((c) => !seen.has(c.id));
+  if (unseen.length === 0) return null;
+  const subprocessorChanges = unseen.filter((c) => c.source === "subprocessor").length;
+  const noun = unseen.length === 1 ? "change" : "changes";
+  const sub = subprocessorChanges === 0 ? "" : `, including ${subprocessorChanges} subprocessor ${subprocessorChanges === 1 ? "change" : "changes"}`;
+  return {
+    count: unseen.length,
+    subprocessorChanges,
+    lastVisit: memory.visited,
+    href: `${TRUST_CHANGES_PATH}?since=${memory.visited}`,
+    text: `${unseen.length} new ${noun} since your last visit on ${memory.visited}${sub}`,
+  };
 }
 
 function csvCell(value: string): string {
@@ -112,4 +194,37 @@ export function trustChangesCsv(changes: ReadonlyArray<TrustChange>, origin = "h
     /^https?:\/\//.test(c.href) ? c.href : `${origin}${c.href}`,
   ]);
   return [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+}
+
+const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
+/**
+ * Every Trust Center change as one Atom feed, for a vendor-risk team that wants to hear about
+ * security updates, subprocessor changes and document revisions without re-checking the page.
+ * An entry's id includes its date, so a document revised again shows up as a new entry.
+ */
+export function trustChangesFeed(siteUrl: string, changes: ReadonlyArray<TrustChange> = trustChanges()): string {
+  const origin = siteUrl.replace(/\/$/, "");
+  const updated = `${changes[0]?.date ?? latestTrustChangeDate(changes)}T00:00:00Z`;
+  const entries = changes.map((c) => `  <entry>
+    <id>${xml(`${origin}${TRUST_CHANGES_PATH}#${c.id}-${c.date}`)}</id>
+    <title>${xml(`${trustChangeSourceLabel(c.source)}: ${c.title}`)}</title>
+    <link href="${xml(/^https?:\/\//.test(c.href) ? c.href : `${origin}${c.href}`)}"/>
+    <category term="${c.source}" label="${xml(c.label)}"/>
+    <published>${c.date}T00:00:00Z</published>
+    <updated>${c.date}T00:00:00Z</updated>
+    <content type="text">${xml(c.detail)}</content>
+  </entry>`).join("\n");
+  return `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>${xml(`${origin}${TRUST_CHANGES_FEED_PATH}`)}</id>
+  <title>V19 Trust Center changes</title>
+  <subtitle>Security updates, subprocessor changes and document revisions published on the V19 Trust Center.</subtitle>
+  <link rel="self" href="${xml(`${origin}${TRUST_CHANGES_FEED_PATH}`)}"/>
+  <link href="${xml(`${origin}${TRUST_CHANGES_PATH}`)}"/>
+  <updated>${updated}</updated>
+  <author><name>Vision XIX Labs LLC</name></author>
+${entries}
+</feed>
+`;
 }

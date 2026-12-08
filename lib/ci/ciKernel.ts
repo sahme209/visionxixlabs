@@ -39,9 +39,16 @@ export type CiJobStatus = "queued" | "running" | "succeeded" | "failed" | "cance
 export const CI_FINAL: readonly CiJobStatus[] = ["succeeded", "failed", "cancelled", "timed_out"];
 
 export interface CiStep { name: string; run: string; timeoutMinutes: number }
-export interface CiPipeline { image: string; timeoutMinutes: number; env: Record<string, string>; packages: string[]; steps: CiStep[] }
+export interface CiPipeline {
+  image: string; timeoutMinutes: number; env: Record<string, string>; packages: string[]; steps: CiStep[];
+  /**
+   * V19 Secrets the job needs, by name. Given only to default-branch pushes (never to pull requests, whose code
+   * isn't reviewed yet) and only secrets shared by every environment: tests never receive production values.
+   */
+  secrets?: string[];
+}
 
-export type CiPipelineError = "pipeline_not_json" | "pipeline_invalid_image" | "pipeline_no_steps" | "pipeline_too_many_steps" | "pipeline_invalid_step" | "pipeline_invalid_env" | "pipeline_invalid_timeout" | "pipeline_invalid_packages";
+export type CiPipelineError = "pipeline_not_json" | "pipeline_invalid_image" | "pipeline_no_steps" | "pipeline_too_many_steps" | "pipeline_invalid_step" | "pipeline_invalid_env" | "pipeline_invalid_timeout" | "pipeline_invalid_packages" | "pipeline_invalid_secrets";
 
 function minutes(value: unknown, fallback: number): number | null {
   if (value === undefined) return fallback;
@@ -88,7 +95,16 @@ export function parsePipeline(text: string): { ok: true; pipeline: CiPipeline } 
     }
     steps.push({ name: step.name, run: step.run, timeoutMinutes: Math.min(stepTimeout, timeoutMinutes) });
   }
-  return { ok: true, pipeline: { image, timeoutMinutes, env, packages, steps } };
+  const secrets: string[] = [];
+  if (input.secrets !== undefined) {
+    if (!Array.isArray(input.secrets) || input.secrets.length > 20) return { ok: false, error: "pipeline_invalid_secrets" };
+    for (const raw of input.secrets) {
+      const secretName = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+      if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(secretName)) return { ok: false, error: "pipeline_invalid_secrets" };
+      if (!secrets.includes(secretName)) secrets.push(secretName);
+    }
+  }
+  return { ok: true, pipeline: { image, timeoutMinutes, env, packages, steps, ...(secrets.length ? { secrets } : {}) } };
 }
 
 export interface CiTarget { owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: "pull_request" | "push" }
@@ -162,6 +178,26 @@ export function speedComparison(v19Ms: number | null, githubMs: number | null): 
   return { faster: false, label: ratio >= 1.1 ? `${ratio.toFixed(1)}× slower than GitHub (${formatDuration(githubMs)})` : `About as fast as GitHub (${formatDuration(githubMs)})` };
 }
 
+/**
+ * The GitHub Actions run a V19 job is measured against: the slowest run that PASSED on the same commit, from
+ * created to last updated. Only when GitHub finished its own work on that commit: if any run there was cancelled,
+ * failed or timed out, GitHub did less than V19 did, and the time of what is left is not a fair yardstick (on a
+ * busy default branch the test run is often replaced after a minute while a small workflow passes). Skipped runs
+ * did nothing and are ignored. No fair yardstick means no comparison.
+ */
+export function githubYardstick(runs: ReadonlyArray<{ name?: string; status?: string; conclusion?: string | null; created_at?: string; updated_at?: string }>): { name: string; ms: number } | null {
+  let best: { name: string; ms: number } | null = null;
+  for (const run of runs) {
+    if (run.status !== "completed") continue;
+    if (run.conclusion === "skipped" || run.conclusion === "neutral") continue;
+    if (run.conclusion !== "success") return null;
+    if (!run.created_at || !run.updated_at) continue;
+    const ms = Date.parse(run.updated_at) - Date.parse(run.created_at);
+    if (Number.isFinite(ms) && ms > 0 && (!best || ms > best.ms)) best = { name: String(run.name ?? "workflow").slice(0, 100), ms };
+  }
+  return best;
+}
+
 /** Why V19 cancelled a job by itself when the pull request got a newer commit. */
 export const CI_SUPERSEDED_REASON = "superseded_by_newer_commit";
 
@@ -173,6 +209,27 @@ export const CI_SUPERSEDED_REASON = "superseded_by_newer_commit";
 export function supersededJobs<T extends { prNumber: number | null; event: string; commitSha: string; status: string }>(target: Pick<CiTarget, "event" | "prNumber" | "commitSha">, open: readonly T[]): T[] {
   if (target.event !== "pull_request" || target.prNumber === null) return [];
   return open.filter((job) => job.event === "pull_request" && job.prNumber === target.prNumber && job.commitSha !== target.commitSha && (job.status === "queued" || job.status === "running"));
+}
+
+/**
+ * What a runner takes. "all": every pull request head and every push to the default branch. "newest_main": only
+ * pushes to the default branch, and only the newest one still waiting. That is the setting for a machine that is
+ * rented by the hour and starts on demand, where testing every pull request would spend its hours in a day.
+ */
+export type CiScope = "all" | "newest_main";
+export const CI_SCOPES: readonly CiScope[] = ["all", "newest_main"];
+export function ciScopeOf(value: unknown): CiScope { return value === "newest_main" ? "newest_main" : "all"; }
+export function runnerTakes(scope: CiScope, event: string): boolean { return scope === "all" || event === "push"; }
+/** Queue a job only when some switched-on runner would take it; otherwise it would wait six hours and be cancelled. */
+export function someRunnerTakes(scopes: readonly CiScope[], event: string): boolean { return scopes.some((scope) => runnerTakes(scope, event)); }
+
+/**
+ * When every runner is "newest_main", a new push replaces older pushes to the same branch that are still waiting.
+ * The newer commit contains the older ones, so its result answers for the branch. A job that already runs finishes.
+ */
+export function supersededMainJobs<T extends { event: string; ref: string; commitSha: string; status: string }>(target: Pick<CiTarget, "event" | "ref" | "commitSha">, scopes: readonly CiScope[], open: readonly T[]): T[] {
+  if (target.event !== "push" || !scopes.length || scopes.some((scope) => scope === "all")) return [];
+  return open.filter((job) => job.event === "push" && job.ref === target.ref && job.commitSha !== target.commitSha && job.status === "queued");
 }
 
 /**
@@ -263,4 +320,33 @@ export function validRunnerLimits(cpus: unknown, memoryMb: unknown): { cpus: num
   if (typeof cpus !== "number" || !Number.isInteger(cpus) || cpus < 1 || cpus > 64) return null;
   if (typeof memoryMb !== "number" || !Number.isInteger(memoryMb) || memoryMb < 2048 || memoryMb > 262_144) return null;
   return { cpus, memoryMb };
+}
+
+/** A pull request list's short word for V19 Runner's tests on its head commit, with a colour tone. null when it wasn't tested. */
+export function runnerTestsBadge(status: string | null | undefined): { label: string; tone: "neutral" | "blue" | "green" | "red" } | null {
+  switch (status) {
+    case "queued": return { label: "Tests waiting", tone: "neutral" };
+    case "running": return { label: "Tests running", tone: "blue" };
+    case "succeeded": return { label: "Tests passed", tone: "green" };
+    case "failed": return { label: "Tests failed", tone: "red" };
+    case "timed_out": return { label: "Tests timed out", tone: "red" };
+    case "cancelled": return { label: "Tests cancelled", tone: "neutral" };
+    default: return null;
+  }
+}
+
+export type CiRerunRefusal = "job_not_finished" | "job_passed" | "job_superseded" | "pipeline_invalid";
+
+/**
+ * Whether a finished job may run again on the same commit: only a failed, timed-out or cancelled one, never one V19
+ * stopped because a newer commit arrived (test that commit instead), and never one whose .v19/ci.json was invalid
+ * (running it again can't help; fix the file in a new commit). null when it may.
+ */
+export function ciRerunRefusal(job: { status: string; reason: string | null; pipeline: unknown }): CiRerunRefusal | null {
+  if (job.status === "queued" || job.status === "running") return "job_not_finished";
+  if (job.status === "succeeded") return "job_passed";
+  if (job.reason === CI_SUPERSEDED_REASON) return "job_superseded";
+  const steps = (job.pipeline as { steps?: unknown } | null)?.steps;
+  if (!Array.isArray(steps) || steps.length === 0) return "pipeline_invalid";
+  return null;
 }

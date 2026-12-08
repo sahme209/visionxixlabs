@@ -1,6 +1,7 @@
 "use client";
 
 import { V19Helper } from "./V19Helper";
+import { installHoverTips } from "@/lib/ui/hoverTips";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -10,6 +11,7 @@ import { Bell, ChevronDown, CircleHelp, LogOut, Menu, Search, X } from "lucide-r
 import { COCKPIT_NAV_GROUPS as groups, COCKPIT_NAV_ITEMS, COCKPIT_TABS, cockpitPathActive } from "./cockpitNavigation";
 import { CockpitCommandMenu } from "./CockpitCommandMenu";
 import { useTabIndicator } from "./useTabIndicator";
+import { useLiveReviewQueue } from "./useLiveReviewQueue";
 import { reviewCountsByHref, reviewQueueItems, type CockpitReviewQueue } from "@/lib/cockpit/reviewQueueItems";
 
 /** Closes an open <details> menu on outside click or Escape, returning focus to its summary. */
@@ -34,7 +36,7 @@ const iconButton = "relative grid h-8 w-8 shrink-0 cursor-pointer place-items-ce
  * the review bell, help, account), a tab row for everyday pages, and the full menu behind ☰.
  * Pages get the whole width; nothing that used to be in the sidebar is gone.
  */
-export function CockpitShell({ children, email, workspace, roles = [], workspaceOptions = [], currentWorkspace = "", reviewQueue }: { children?: ReactNode; email: string; workspace?: string; roles?: string[]; workspaceOptions?: { id: string; label: string; role: string }[]; currentWorkspace?: string; reviewQueue?: CockpitReviewQueue }) {
+export function CockpitShell({ children, email, workspace, roles = [], workspaceOptions = [], currentWorkspace = "", reviewQueue, backOfficeHref }: { children?: ReactNode; email: string; /** Only for owners (ADMIN_EMAILS): the private back office entrance. */ backOfficeHref?: string; workspace?: string; roles?: string[]; workspaceOptions?: { id: string; label: string; role: string }[]; currentWorkspace?: string; reviewQueue?: CockpitReviewQueue }) {
   const pathname = usePathname() ?? "";
   const [commandRequest, setCommandRequest] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -49,12 +51,16 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
   const active = (href: string) => cockpitPathActive(pathname, href);
   const current = COCKPIT_NAV_ITEMS.find(item => active(item.href));
   const extraTab = current && !COCKPIT_TABS.some(tab => tab.href === current.href) ? current : undefined;
-  const review = reviewQueueItems(reviewQueue);
+  const live = useLiveReviewQueue(reviewQueue, currentWorkspace);
+  const liveQueue = live.queue;
+  const review = reviewQueueItems(liveQueue);
   const tabCounts = reviewCountsByHref(review);
   const reviewTotal = review.reduce((sum, item) => sum + item.count, 0);
-  const reviewKnown = !!reviewQueue && Object.values(reviewQueue).some(value => value !== undefined);
+  const reviewKnown = !!liveQueue && Object.values(liveQueue).some(value => value !== undefined);
   const reviewLabel = reviewTotal ? `Waiting for review: ${reviewTotal}` : "Nothing waiting for review";
 
+  // One quick styled tooltip for every title and every cut-off label (lib/ui/hoverTips.ts).
+  useEffect(() => installHoverTips(), []);
   // Navigating closes every menu.
   useEffect(() => {
     setMenuOpen(false);
@@ -82,7 +88,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
       <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
         className={`relative my-1 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] transition hover:bg-white/5 hover:text-white ${active(href) ? "font-medium text-white" : "text-zinc-400"}`}>
         <Icon aria-hidden size={15} strokeWidth={1.6} className={active(href) ? undefined : "opacity-70"} />{label}
-        {waiting > 0 && <span className="cockpit-tab-count" data-tone={href === "/control/changes" ? "danger" : undefined}><span aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span><span className="sr-only">, {waiting} waiting for review</span></span>}
+        {waiting > 0 && <span className="cockpit-tab-count" data-tip={`${waiting} waiting for review`} data-tone={href === "/control/changes" ? "danger" : undefined}><span aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span><span className="sr-only">, {waiting} waiting for review</span></span>}
       </Link>
     );
   };
@@ -123,7 +129,8 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
             <div className={menuPanel} role="group" aria-label="Waiting for review">
               <p className="mb-2 text-xs font-semibold text-white">Waiting for review</p>
               {review.length === 0 ? <p className="text-xs leading-5 text-zinc-400">Nothing is waiting. Production changes nobody approved, deploy approvals, agent actions and policy changes for this workspace show here.</p>
-                : <ul className="grid gap-1">{review.map(item => <li key={item.key}><Link href={item.href} className="cockpit-btn gap-2.5"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-300" /><span className="flex-1">{item.label[0].toUpperCase() + item.label.slice(1)}</span><span className="text-[12px] text-zinc-400">Review</span></Link></li>)}</ul>}
+                : <ul className="grid gap-1">{review.map(item => <li key={item.key}><Link href={item.href} className="cockpit-btn gap-2.5"><span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${item.key === "unexplainedChanges" ? "bg-red-400" : "bg-amber-300"}`} /><span className="flex-1">{item.label[0].toUpperCase() + item.label.slice(1)}</span><span className="text-[12px] text-zinc-400">Review</span></Link></li>)}</ul>}
+              {live.stale && live.checkedAt && <p role="status" className="mt-2 border-t border-white/8 pt-2 text-[12px] leading-5 text-zinc-400">Couldn&apos;t refresh. These counts are from {new Date(live.checkedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</p>}
             </div>
           </details>}
           <Link href="/account/help" aria-label="Help" title="Help" aria-current={active("/account/help") ? "page" : undefined} className={iconButton}><CircleHelp aria-hidden size={15} /></Link>
@@ -135,6 +142,7 @@ export function CockpitShell({ children, email, workspace, roles = [], workspace
               <div className="mt-3 grid gap-0.5 border-t border-white/8 pt-2 text-[13px]">
                 <Link href="/control/settings" className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Settings & sessions</Link>
                 <Link href="/control/plans" className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Review plans</Link>
+                {backOfficeHref ? <a href={backOfficeHref} rel="noreferrer" title="Founder console and admin pages. Opens with your passkey." className="rounded-md px-2 py-1.5 text-zinc-200 hover:bg-white/5">Back office</a> : null}
                 <button type="button" title="Ends this browser session. Paired desktop sessions can be revoked in Settings." onClick={endSession} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-zinc-200 hover:bg-white/5"><LogOut aria-hidden size={13} />Sign out</button>
               </div>
             </div>

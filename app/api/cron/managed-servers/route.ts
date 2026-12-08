@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { awsManagedMachines, managedAwsConfig } from "@/lib/hosting/managedServerAws";
 import { reconcileManagedServers } from "@/lib/hosting/managedServerStore";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,9 +13,9 @@ export const maxDuration = 300;
  * paid time (and grace) ended, deletes them after the hold, and sends renewal reminders.
  * Refuses without CRON_SECRET. Without V19's AWS settings nothing is launched.
  */
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
-  if (!expected || req.headers.get("authorization") !== `Bearer ${expected}`) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  if (!expected || !cronBearerMatches(req.headers.get("authorization"), expected)) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   const cfg = managedAwsConfig();
   try {
     const machines = cfg ? await awsManagedMachines(cfg) : null;
@@ -22,3 +24,5 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "managed_servers_unavailable" }, { status: 503 });
   }
 }
+
+export const GET = withEngineRun("/api/cron/managed-servers", scheduledGET);

@@ -51,6 +51,7 @@ export function createLinearFetcher(opts: CreateLinearFetcherOptions = {}): Line
       const apiKey = opts.apiKey ?? process.env.LINEAR_API_KEY;
       if (!apiKey) throw new Error("LINEAR_API_KEY not configured");
       const r = await fetchImpl(LINEAR_GRAPHQL, {
+        signal: AbortSignal.timeout(15_000),
         method: "POST",
         headers: {
           "Content-Type": "application/json",

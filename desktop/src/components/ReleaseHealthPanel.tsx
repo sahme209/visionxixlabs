@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { desktopClient, type ReleaseSignalsDto } from "../lib/desktopClient";
+import { openCockpitPage } from "../lib/cockpitLinks";
 
 /** Release health after a deployment, from connected read-only signals and Verify checks. Reading changes nothing. */
 const VERDICT: Record<ReleaseSignalsDto["verification"]["verdict"], { label: string; tone: string }> = {
@@ -8,6 +9,9 @@ const VERDICT: Record<ReleaseSignalsDto["verification"]["verdict"], { label: str
   unhealthy: { label: "Unhealthy", tone: "text-rose-300" },
   no_signals: { label: "No signals connected", tone: "text-zinc-400" },
 };
+
+const WATCH_LABEL = { healthy: "Healthy", degraded: "Degraded", failing: "Failing", unknown: "Not enough data yet" } as const;
+const WATCH_TONE = { healthy: "text-emerald-300", degraded: "text-zinc-200", failing: "text-rose-300", unknown: "text-zinc-400" } as const;
 
 /**
  * When the verdict is unhealthy and a last good version is recorded, the panel offers to prepare a
@@ -40,6 +44,9 @@ export function ReleaseHealthPanel({ defaultRelease, commit, rollback = null }: 
             const open = ([["PagerDuty", d.incidents.pagerduty], ["Opsgenie", d.incidents.opsgenie], ["incident.io", d.incidents.incidentio ?? null], ["Rootly", d.incidents.rootly ?? null], ["Splunk On-Call", d.incidents.splunk_oncall ?? null], ["FireHydrant", d.incidents.firehydrant ?? null], ["Grafana IRM", d.incidents.grafana_oncall ?? null]] as const).filter(([, n]) => n !== null && n !== undefined);
             return open.length > 0 && <p className="text-zinc-400">Open incidents: {open.map(([name, n]) => `${name} ${n}`).join(" · ")}</p>;
           })()}
+          {d.watch && d.watch.length > 0 && <div className="space-y-0.5">{d.watch.map((w) => (
+            <p key={w.serviceId} className="text-zinc-400">V19 Watch · {w.service}: <span className={WATCH_TONE[w.verdict]}>{WATCH_LABEL[w.verdict]}</span> · {w.probes.runs} check {w.probes.runs === 1 ? "run" : "runs"}, {w.probes.failed} failed{w.probes.p95Ms !== null ? `, p95 ${w.probes.p95Ms} ms` : ""}{w.traffic ? ` · ${w.traffic.errors} server errors in ${w.traffic.requests} requests` : ""}
+              {(w.verdict === "failing" || w.verdict === "degraded") && <>{w.reasons[0] ? <span className="block text-zinc-300">{w.reasons[0]}</span> : null}<button type="button" className="underline" onClick={() => void openCockpitPage(`/control/watch#watch-${w.serviceId}`)}>Roll back or look closer in Watch</button></>}</p>))}</div>}
           {d.staleFlags && d.staleFlags.length > 0 && <p className="text-zinc-400">Temporary flags still on after 30 days: {d.staleFlags.join(", ")}</p>}
           {d.verification.missing.length > 0 && <p className="text-zinc-500">Not available: {d.verification.missing.join(", ")}.</p>}
           {d.verification.verdict === "unhealthy" && (rollback

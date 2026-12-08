@@ -129,8 +129,8 @@ export function createForgejoApi(credential: ForgejoCredential, opts: ForgejoApi
     },
 
     /** POST/PATCH/PUT/DELETE JSON; returns the parsed body when there is one. */
-    async write(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<unknown> {
-      const { response, signal } = await send(path, {}, { method, body, accept: "application/json" }, 30_000);
+    async write(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown, ms = 30_000): Promise<unknown> {
+      const { response, signal } = await send(path, {}, { method, body, accept: "application/json" }, ms);
       if (response.status < 200 || response.status >= 300) fail(response, true);
       if (response.status === 204 || response.headers.get("content-type")?.split(";")[0]?.toLowerCase() !== "application/json") {
         void response.body?.cancel().catch(() => {});

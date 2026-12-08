@@ -14,6 +14,7 @@ export async function validateGithubConnection(token: string): Promise<{
   }
   try {
     const res = await fetch("https://api.github.com/user", {
+      signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${token.trim()}` },
     });
     if (res.ok) return { valid: true, status: "linked" };

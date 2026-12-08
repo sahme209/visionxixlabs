@@ -8,8 +8,10 @@
  * never becomes a wall of logos.
  *
  * Drawn by switchboardRender.ts on the cockpit Integrations page, from the connection rows that page
- * already reads.
+ * already reads. Each plug opens a close-up (sbCloseUp): the recorded moments of that connection, to
+ * the second, and what the tool does on the path.
  */
+import { buildCloseUp, type CloseUp, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 
 export type SbStation = "source" | "build" | "approve" | "deploy" | "watch";
 export type SbRole = "tells" | "acts" | "both";
@@ -60,6 +62,10 @@ export const SB_PROVIDERS: Readonly<Record<string, SbProvider>> = {
   splunk_observability: { name: "Splunk Observability", station: "watch", role: "tells" },
   checkly: { name: "Checkly", station: "watch", role: "tells" },
   elastic: { name: "Elastic", station: "watch", role: "tells" },
+  statuspage: { name: "Statuspage", station: "watch", role: "tells" },
+  terraform_cloud: { name: "HCP Terraform", station: "deploy", role: "tells" },
+  sonarcloud: { name: "SonarCloud", station: "watch", role: "tells" },
+  rollbar: { name: "Rollbar", station: "watch", role: "tells" },
   aws_cloudwatch: { name: "Amazon CloudWatch alarms", station: "watch", role: "tells" },
   azure_monitor: { name: "Azure Monitor", station: "watch", role: "tells" },
 };
@@ -69,7 +75,12 @@ export interface SbConnection {
   tone: SbTone;
   /** The connection's state in plain words, e.g. "Connected", "Check overdue". */
   state: string;
+  /** Recorded moments of this connection (connected, last checked, revoked), for its close-up. ISO times. */
+  moments?: readonly SbMoment[];
 }
+export interface SbMoment { at: string | null; label: string; tone?: CloseUpTone }
+/** What one plug opens. Turned into a close-up by sbCloseUp. */
+export interface SbDetail { title: string; kicker: string; tone: CloseUpTone; steps: CloseUpStepInput[]; station: string; role: SbRole; state: string }
 
 export interface SbInput {
   /** Connected tools only. Anything in SB_PROVIDERS that is not listed counts as "can plug in". */
@@ -84,6 +95,8 @@ export interface SbScene {
   width: number; height: number; spineY: number; x0: number; x1: number;
   stations: SbStationScene[]; plugs: SbPlug[]; attention: SbAttention[];
   connected: number; available: number; headline: string;
+  /** Keyed by provider. */
+  details: Record<string, SbDetail>;
 }
 
 export const SB_ROW = 36;
@@ -138,9 +151,39 @@ export function buildSwitchboard(input: SbInput): SbScene {
     .map((c) => ({ provider: c.provider, name: SB_PROVIDERS[c.provider].name, tone: c.tone, state: c.state }));
   const connected = connections.length;
   const available = Object.keys(SB_PROVIDERS).length - connected;
+  const details: Record<string, SbDetail> = {};
+  for (const c of connections) {
+    const p = SB_PROVIDERS[c.provider];
+    const station = SB_STATIONS.find((st) => st.id === p.station)!.label;
+    details[c.provider] = {
+      title: p.name, kicker: `${station} · ${c.state}`, tone: c.tone === "ok" ? "ok" : c.tone === "bad" ? "bad" : "wait", station, role: p.role, state: c.state,
+      steps: (c.moments ?? []).filter((m) => m.at).map((m) => ({ at: m.at, label: m.label, tone: m.tone })),
+    };
+  }
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   return {
-    width, height, spineY, x0, x1, stations, plugs, attention, connected, available,
+    width, height, spineY, x0, x1, stations, plugs, attention, connected, available, details,
     headline: connected === 0 ? "Nothing is plugged in yet" : `${plural(connected, "tool", "tools")} plugged in${attention.length ? `, ${plural(attention.length, "needs", "need")} attention` : ""}`,
   };
+}
+
+const SB_ROLE_WORDS: Record<SbRole, string> = {
+  tells: "Tells V19 things. V19 never acts in it.",
+  acts: "V19 acts in it, under your approval rules.",
+  both: "Tells V19 things, and V19 acts in it under your approval rules.",
+};
+
+/** The close-up for one plugged-in tool: each recorded moment of the connection, and what it does on the path. */
+export function sbCloseUp(scene: SbScene, provider: string, now: Date, timeZone?: string): CloseUp | null {
+  const d = scene.details[provider];
+  if (!d) return null;
+  return buildCloseUp({
+    id: provider, title: d.title, kicker: d.kicker, tone: d.tone, steps: d.steps, now, timeZone,
+    facts: [
+      { label: "Works at", value: d.station },
+      { label: "What it does", value: SB_ROLE_WORDS[d.role] },
+      { label: "State now", value: d.state },
+      d.steps.length === 0 && { label: "Recorded moments", value: "None recorded for this connection" },
+    ],
+  });
 }

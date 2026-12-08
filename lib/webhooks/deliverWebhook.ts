@@ -19,6 +19,7 @@ import { prisma } from "@/lib/db";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { signWebhookPayload } from "@/lib/security/webhookSignatureValidator";
+import { decryptField, encryptField, isEncryptedValue, isEncryptionConfigured } from "@/lib/security/fieldEncryption";
 import { classifyDeliveryOutcome } from "./classifyDeliveryOutcome";
 import { computeWebhookRetry } from "./computeWebhookRetry";
 import { buildWebhookHeaders, serializeEnvelope, type WebhookEnvelope } from "./buildWebhookPayload";
@@ -28,6 +29,7 @@ import { isWebhookEventKind } from "./webhookEventKinds";
 import { mayDeliverTenantWebhook } from "@/lib/governance/intelligence/enrolledRefusal";
 
 const DELIVERY_TIMEOUT_MS = 10_000;
+const GOVERNANCE_HOLD_RECHECK_MS = 5 * 60_000;
 const RESPONSE_BODY_MAX_BYTES = 2_048;
 
 export interface DeliverResult {
@@ -120,12 +122,21 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
   // Governance F18: while the workspace is enrolled, only security webhooks
   // leave. Others stay queued untouched (never marked delivered or failed),
   // so they go out once the family is covered or the workspace unenrolls.
+  // Only the next check time moves (5 minutes on): otherwise the oldest held
+  // rows would fill every queue run and starve deliverable ones.
   if (!await mayDeliverTenantWebhook(endpoint.organizationId, envelope.type)) {
+    const heldUntil = new Date(Date.now() + GOVERNANCE_HOLD_RECHECK_MS);
+    try {
+      await prisma.webhookDelivery.updateMany({
+        where: { id: deliveryId, status: "queued" },
+        data: { nextAttemptAt: heldUntil },
+      });
+    } catch { /* best-effort: the row stays queued either way */ }
     return {
       deliveryId,
       outcomeKind: "governance_coverage_unavailable",
       retryable: true,
-      nextAttemptAt: delivery.nextAttemptAt ?? null,
+      nextAttemptAt: heldUntil,
       finalDeadletter: false,
     };
   }
@@ -150,12 +161,16 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
     outcomeInput = { httpStatus: null, invalidUrl: true };
   } else if (endpoint.revokedAt !== null) {
     outcomeInput = { httpStatus: null, endpointDisabled: true };
+  } else if (signingSecret(endpoint.secret) === null) {
+    // The stored signing secret could not be decrypted: never sign with anything else.
+    outcomeInput = { httpStatus: null, endpointDisabled: true };
   } else {
     // Discord, Google Chat and Slack incoming-webhook addresses get a readable message in their
     // own format; every other address gets the canonical signed envelope.
     const chat = chatDestination(endpoint.url);
     const body = chat ? chatMessageBody(chat, envelope) : serializeEnvelope(envelope);
-    const signatureHex = signWebhookPayload(endpoint.secret, body, envelope.timestampSec);
+    const signatureHex = signWebhookPayload(signingSecret(endpoint.secret) as string, body, envelope.timestampSec);
+    await encryptLegacySecret(endpoint.id, endpoint.secret);
     const headers = buildWebhookHeaders({
       signatureHex,
       timestampSec: envelope.timestampSec,
@@ -289,4 +304,26 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
     nextAttemptAt,
     finalDeadletter,
   };
+}
+
+/** Webhook signing secrets are stored encrypted (enc:v1); older rows are plain and still work. */
+/**
+ * Endpoints created before secrets were encrypted still hold the signing
+ * secret in plain text. The first delivery rewrites it encrypted. The write
+ * only lands if the row still holds the same plain value (compare-and-swap),
+ * and the encrypted copy is checked to read back to the same secret first.
+ * Best-effort: a failed rewrite never affects the delivery.
+ */
+export async function encryptLegacySecret(endpointId: string, stored: string): Promise<boolean> {
+  if (isEncryptedValue(stored) || !isEncryptionConfigured()) return false;
+  try {
+    const sealed = encryptField(stored);
+    if (!isEncryptedValue(sealed) || decryptField(sealed) !== stored) return false;
+    const res = await prisma.webhookEndpoint.updateMany({ where: { id: endpointId, secret: stored }, data: { secret: sealed } });
+    return res.count === 1;
+  } catch { return false; }
+}
+
+function signingSecret(stored: string): string | null {
+  try { return decryptField(stored); } catch { return null; }
 }

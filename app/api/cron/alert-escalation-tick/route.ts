@@ -25,11 +25,25 @@ import {
 } from "@/lib/alerts/connectorSetupToAlertCron";
 import type { AlertEscalationRepo } from "@/lib/alerts/alertEscalationRepo";
 import { isMissingTable } from "@/lib/connectors/setupDigestResponder";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest)  { return handle(req); }
+/** Stop starting workspaces after this long, leaving headroom under maxDuration. */
+const ALERT_TICK_BUDGET_MS = 45_000;
+
+function shuffled<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+async function scheduledGET(req: NextRequest)  { return handle(req); }
 export async function POST(req: NextRequest) { return handle(req); }
 
 async function handle(req: NextRequest): Promise<NextResponse> {
@@ -41,7 +55,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     );
   }
   const auth = req.headers.get("authorization") ?? "";
-  if (auth !== `Bearer ${env.cronSecret}`) {
+  if (!cronBearerMatches(auth, env.cronSecret)) {
     return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   }
 
@@ -64,28 +78,40 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   }
 
   const perOrg: Array<{ organizationId: string; inspected: number; fired: number; cleared: number; noop: number; errored: number }> = [];
-  let totalFired = 0, totalCleared = 0;
+  let totalFired = 0, totalCleared = 0, orgsFailed = 0, orgsDeferred = 0;
 
-  for (const organizationId of orgIds) {
-    const r = await tickConnectorSetupToAlertEscalation(
-      prisma as unknown as ConnectorListRepo,
-      prisma as unknown as AlertEscalationRepo,
-      organizationId,
-    );
-    perOrg.push({
-      organizationId,
-      ...r.summary,
-    });
-    totalFired += r.summary.fired;
-    totalCleared += r.summary.cleared;
+  // Random order so a large or failing workspace can't keep the others waiting every tick; each
+  // workspace stands alone, and no new one starts after the budget (the next tick picks it up).
+  const startedAt = Date.now();
+  for (const [i, organizationId] of shuffled(orgIds).entries()) {
+    if (Date.now() - startedAt >= ALERT_TICK_BUDGET_MS) {
+      orgsDeferred = orgIds.length - i;
+      break;
+    }
+    try {
+      const r = await tickConnectorSetupToAlertEscalation(
+        prisma as unknown as ConnectorListRepo,
+        prisma as unknown as AlertEscalationRepo,
+        organizationId,
+      );
+      perOrg.push({ organizationId, ...r.summary });
+      totalFired += r.summary.fired;
+      totalCleared += r.summary.cleared;
+    } catch {
+      orgsFailed++;
+    }
   }
 
   return NextResponse.json({
     ok: true,
     generatedAt: new Date().toISOString(),
     orgsInspected: orgIds.length,
+    orgsFailed,
+    orgsDeferred,
     totalFired,
     totalCleared,
     perOrg,
   });
 }
+
+export const GET = withEngineRun("/api/cron/alert-escalation-tick", scheduledGET);

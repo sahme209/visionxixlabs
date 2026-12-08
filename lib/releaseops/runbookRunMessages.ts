@@ -23,5 +23,6 @@ export const RUN_ERRORS: Record<string, string> = {
   approver_no_longer_eligible: "An approver left the approver group or the workspace. Ask again.",
   change_ticket_required: "This environment needs an approved change ticket. Enter it, then run again.",
   change_ticket_not_approved: "That change ticket isn't approved.",
-  change_ticket_not_recorded: "V19 hasn't received that change ticket from your change system yet.",
+  change_ticket_not_recorded: "V19 has no record of that change ticket yet.",
+  change_ticket_approved_by_deployer: "You approved that change ticket, so someone else has to run this.",
 };

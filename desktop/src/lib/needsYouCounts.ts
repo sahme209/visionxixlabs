@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { desktopClient, type VerifiedDesktopIdentity } from "./desktopClient";
+import { desktopClient, type VerifiedDesktopIdentity, type WatchAttention } from "./desktopClient";
 import { readTicketDirectory } from "./ticketDirectoryClient";
 import { needsReview } from "../../../lib/changes/changesShared";
 
@@ -9,9 +9,11 @@ const REFRESH_MS = 60_000;
 
 /** Something that needs this person, with a stable id so alerts fire once per item. */
 export interface NeedsYouItem {
-  id: string; kind: "approval" | "failed_run" | "ticket" | "change"; title: string;
+  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page" | "watch"; title: string;
   /** When it started waiting, and one short line of context, for the Gravity picture on Home. */
   since?: string; detail?: string;
+  /** Recorded with it, for its close-up: who asked, when it expires by itself, and a few facts. */
+  by?: string; expiresAt?: string; facts?: Array<{ label: string; value: string; mono?: boolean }>;
 }
 
 /**
@@ -24,6 +26,12 @@ export interface NeedsYouCounts {
   tickets?: number;
   /** Production changes no V19 deploy explains that nobody has reviewed yet. */
   changes?: number;
+  /** V19 On-call pages paging you that nobody has acknowledged yet. */
+  pages?: number;
+  /** V19 Watch services whose live release is failing or degraded. */
+  watch?: number;
+  /** The services behind `watch`, for the Deployments "Needs you" rows and their Roll back button. */
+  watchServices?: WatchAttention[];
   /** Every counted item, for alerts. Only items from reads that succeeded. */
   items: NeedsYouItem[];
 }
@@ -59,25 +67,30 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
   const canRead = identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read");
   if (!canRead) return { items };
   const config = desktopClient.config;
-  const [deploy, gateway, runs, tickets, changes] = await Promise.all([
+  const [deploy, gateway, runs, tickets, changes, onCall, watch] = await Promise.all([
     settle(() => desktopClient.listDeployApprovalsToDecide()),
     settle(() => desktopClient.listGatewayRequestsToDecide()),
     settle(() => desktopClient.listDeploymentExecutions()),
     identity.userId ? settle(() => readTicketDirectory(config.apiBase, config.sessionToken, signal)) : Promise.resolve(undefined),
     settle(() => desktopClient.getProductionChanges()),
+    settle(() => desktopClient.getOnCall()),
+    settle(() => desktopClient.getWatchAttention()),
   ]);
   const result: NeedsYouCounts = { items };
   if (deploy?.ok) {
     const pending = deploy.data.requests.filter(request => request.status === "pending");
     const gatewayPending = gateway?.ok ? gateway.data.requests : [];
     result.approvals = pending.length + gatewayPending.length;
-    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: `Approve a deploy of ${request.repositoryFullName}`, since: request.createdAt, detail: request.requestedBy ? `asked by ${request.requestedBy}` : undefined }));
-    gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}`, since: request.createdAt, detail: request.environment }));
+    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: `Approve a deploy of ${request.repositoryFullName}`, since: request.createdAt, detail: request.requestedBy ? `asked by ${request.requestedBy}` : undefined, by: request.requestedBy, expiresAt: request.expiresAt,
+      facts: [...(request.commitSha ? [{ label: "Commit", value: request.commitSha.slice(0, 12), mono: true }] : []), ...(typeof request.requiredApprovals === "number" ? [{ label: "Approvals", value: `${request.approvals ?? 0} of ${request.requiredApprovals}` }] : [])] }));
+    gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}`, since: request.createdAt, detail: request.environment, by: request.agentName, expiresAt: request.expiresAt,
+      facts: [{ label: "Environment", value: request.environment }, ...(request.target ? [{ label: "Target", value: request.target.slice(0, 120) }] : []), ...(request.riskLevel ? [{ label: "Risk", value: request.riskLevel.replaceAll("_", " ") }] : [])] }));
   }
   if (runs?.ok) {
     const failed = recentFailedRuns(runs.data.executions, now);
     result.failedRuns = failed.length;
-    failed.forEach(run => items.push({ id: `run:${run.id}`, kind: "failed_run", title: `Deploy of ${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""} failed`, since: run.createdAt }));
+    failed.forEach(run => items.push({ id: `run:${run.id}`, kind: "failed_run", title: `Deploy of ${run.repositoryFullName}${run.sourceRef ? `@${run.sourceRef}` : ""} failed`, since: run.createdAt,
+      facts: [{ label: "Repository", value: run.repositoryFullName }, ...(run.sourceRef ? [{ label: "Source", value: run.sourceRef, mono: true }] : [])] }));
   }
   if (tickets && tickets.workspaceId === identity.organizationId && tickets.actorId === identity.userId
     && tickets.assignmentAvailable && tickets.sources.incidents.state === "available") {
@@ -89,9 +102,34 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
   if (changes?.ok && (!changes.data.workspaceId || changes.data.workspaceId === identity.organizationId)) {
     const unreviewed = changes.data.observed.filter(needsReview);
     result.changes = unreviewed.length;
-    unreviewed.forEach(change => items.push({ id: `change:${change.id}`, kind: "change", title: `${change.actor} changed ${change.resource} in ${change.environment}`, since: change.occurredAt, detail: "no V19 deploy explains it" }));
+    unreviewed.forEach(change => items.push({ id: `change:${change.id}`, kind: "change", title: `${change.actor} changed ${change.resource} in ${change.environment}`, since: change.occurredAt, detail: "no V19 deploy explains it", by: change.actor,
+      facts: [{ label: "Environment", value: change.environment }, { label: "What changed", value: change.resource }] }));
+  }
+  if (onCall?.ok) {
+    result.pages = onCall.data.myPages.length;
+    onCall.data.myPages.forEach(page => items.push({ id: `page:${page.id}`, kind: "page", title: page.incident?.title ?? "A deployment incident", since: page.triggeredAt, detail: page.cause?.label ?? `${page.incident?.severity ?? "unknown"} severity` }));
+  }
+  if (watch?.ok) {
+    result.watch = watch.data.services.length;
+    result.watchServices = watch.data.services;
+    watch.data.services.forEach(service => items.push(watchItem(service)));
   }
   return result;
+}
+
+/** One Watch service as a "needs you" item. The id carries the live release, so a new failing release alerts again. */
+export function watchItem(service: WatchAttention): NeedsYouItem {
+  return {
+    id: `watch:${service.serviceId}:${service.release?.executionId ?? "none"}`, kind: "watch",
+    title: `${service.service} in ${service.environment} is ${service.verdict}`,
+    since: service.release?.liveSince, detail: service.reasons[0],
+    facts: [{ label: "Repository", value: service.repositoryFullName }, ...(service.release?.commitSha ? [{ label: "Live commit", value: service.release.commitSha.slice(0, 12), mono: true }] : [])],
+  };
+}
+
+/** True once any list behind the bell was read, so "nothing needs you" is said only when it is known. */
+export function needsYouKnown(counts: Pick<NeedsYouCounts, "approvals" | "failedRuns" | "tickets" | "changes" | "pages" | "watch">) {
+  return counts.approvals !== undefined || counts.failedRuns !== undefined || counts.tickets !== undefined || counts.changes !== undefined || counts.pages !== undefined || counts.watch !== undefined;
 }
 
 /** Live counts: read on mount, every minute, and when the window regains focus. */

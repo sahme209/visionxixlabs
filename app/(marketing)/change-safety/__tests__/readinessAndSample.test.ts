@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import RegulationPage from "../[regulation]/page";
 import { GET as getSampleCsv } from "../[regulation]/sample-pack.csv/route";
-import { ReadinessCheck, readinessSummary } from "../[regulation]/ReadinessCheck";
+import { ReadinessCheck, readinessCsv, readinessSummary } from "../[regulation]/ReadinessCheck";
 import { READINESS_QUESTIONS, REGULATION_PAGES, regulationControlRows } from "@/lib/marketing/regulationPages";
 import { describeException, samplePack, samplePackCsv } from "@/lib/marketing/samplePack";
 import { REGULATOR_FRAMEWORKS } from "@/lib/compliance/regulatorPack";
@@ -54,6 +54,28 @@ describe("readiness self-check", () => {
     const s = readinessSummary(controls, { recorded: "yes", tested: "no", reviewed: "partly" });
     expect(s.answered).toBe(3);
     expect(s.gaps.map((g) => g.key)).toEqual(["tested", "reviewed"]);
+    expect(s).toMatchObject({ missing: 1, sometimes: 1 });
+  });
+
+  it("lists controls not done today before ones done sometimes, keeping question order within each", () => {
+    const controls = controlsFor("dora");
+    const s = readinessSummary(controls, { recorded: "partly", tested: "no", reviewed: "partly" });
+    expect(s.gaps.map((g) => g.key)).toEqual(["tested", "recorded", "reviewed"]);
+    expect(s).toMatchObject({ missing: 1, sometimes: 2 });
+  });
+
+  it("exports the visitor's own answers as a formula-safe CSV", () => {
+    const controls = controlsFor("sox");
+    const csv = readinessCsv("SOX", controls, { recorded: "yes", tested: "no" });
+    const lines = csv.trim().split("\n");
+    expect(lines[0]).toContain("not an assessment");
+    expect(lines[1]).toBe(`"Framework","Reference","Control","Question","Your answer","What V19 would record"`);
+    expect(lines).toHaveLength(2 + controls.length);
+    expect(csv).toContain(`"Yes, every time"`);
+    expect(csv).toContain(`"No"`);
+    expect(csv).toContain(`"Not answered"`);
+    const risky = readinessCsv("SOX", [{ ...controls[0], name: "=HYPERLINK(1)" }], {});
+    expect(risky).toContain(`"'=HYPERLINK(1)"`);
   });
 
   it("shows each gap with what V19 records, and starts over", () => {
@@ -68,6 +90,7 @@ describe("readiness self-check", () => {
     expect(status).toContain("not done today");
     expect(status).toContain(controls.find((c) => c.key === "tested")!.v19);
     expect(status).toContain("nothing is sent or saved");
+    expect(screen.getByRole("button", { name: "Download your answers (CSV)" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start over" }));
     expect(screen.getByRole("status").textContent).toContain("Answer the questions above");
   });

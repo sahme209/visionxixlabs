@@ -1,0 +1,44 @@
+/* Reservoir: this month's AI allowance as a level that drains (lib/billing/reservoir.ts). Own stylesheet,
+   shared by the cockpit and the desktop app. One data colour; sizes, radii and motion follow
+   docs/product/design-tokens.md. */
+.rv {
+  --rv-ink: #ededee; --rv-ink2: #a4a4a8; --rv-ink3: #6c6c72;
+  --rv-line: rgb(255 255 255 / .14); --rv-faint: rgb(255 255 255 / .06); --rv-surface: #131314; --rv-data: #6aa8ff;
+  border: 1px solid var(--rv-line); border-radius: 12px; padding: 16px; color: var(--rv-ink); background: var(--rv-surface);
+}
+html[data-theme="light"] .rv {
+  --rv-ink: #1f1d19; --rv-ink2: #5d5a52; --rv-ink3: #8b877d;
+  --rv-line: rgb(31 29 25 / .2); --rv-faint: rgb(31 29 25 / .08); --rv-surface: #fffefa; --rv-data: #2f6fd6;
+}
+.rv-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; margin-bottom: 12px; }
+.rv-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--rv-ink3); }
+.rv-headline { margin: 4px 0 0; font-size: 15px; font-weight: 600; color: var(--rv-ink); }
+.rv-sub, .rv-more { margin: 4px 0 0; font-size: 12px; color: var(--rv-ink2); }
+.rv-keys { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--rv-ink2); }
+.rv-key { display: inline-flex; align-items: center; gap: 8px; }
+.rv-key i { display: block; width: 24px; height: 0; border-top: 2px solid var(--rv-data); }
+.rv-key i.rv-key-pace { border-top: 2px dotted var(--rv-data); }
+.rv-scroll { overflow-x: auto; }
+.rv-svg { display: block; }
+.rv-svg text { font-family: inherit; }
+.rv-grid { stroke: var(--rv-faint); }
+.rv-tick { font-size: 11px; fill: var(--rv-ink3); }
+.rv-tick[data-today="true"] { fill: var(--rv-ink); font-weight: 600; }
+.rv-area { fill: var(--rv-data); opacity: .12; }
+.rv-line { fill: none; stroke: var(--rv-data); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rv-pace { fill: none; stroke: var(--rv-data); stroke-width: 1.5; stroke-dasharray: 2 6; stroke-linecap: round; }
+.rv-end { fill: var(--rv-surface); stroke: var(--rv-data); stroke-width: 1.5; }
+.rv-now { fill: var(--rv-data); }
+.rv-now-label { font-size: 13px; font-weight: 600; fill: var(--rv-ink); }
+.rv-note { font-size: 12px; fill: var(--rv-ink2); }
+.rv-eyebrow-svg { font-size: 11px; letter-spacing: .08em; fill: var(--rv-ink3); }
+.rv-part, .rv-swatch { fill: var(--rv-data); background: var(--rv-data); }
+.rv-part[data-rank="0"], .rv-swatch[data-rank="0"] { opacity: .95; }
+.rv-part[data-rank="1"], .rv-swatch[data-rank="1"] { opacity: .62; }
+.rv-part[data-rank="2"], .rv-swatch[data-rank="2"] { opacity: .42; }
+.rv-part[data-rank="3"], .rv-swatch[data-rank="3"] { opacity: .28; }
+.rv-part[data-rank="4"], .rv-swatch[data-rank="4"] { opacity: .18; }
+.rv-tasks { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--rv-ink2); }
+.rv-tasks li { display: inline-flex; align-items: center; gap: 8px; }
+.rv-tasks b { font-weight: 500; color: var(--rv-ink); font-variant-numeric: tabular-nums; }
+.rv-swatch { display: block; width: 12px; height: 8px; border-radius: 2px; }

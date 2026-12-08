@@ -7,7 +7,7 @@
  * outage got through (its change was re-rated from High to Low and skipped staged testing).
  */
 
-export const CHANGE_KINDS = ["config", "feature_flag", "policy", "database", "iam", "network", "infrastructure", "deployment", "other"] as const;
+export const CHANGE_KINDS = ["config", "feature_flag", "secret", "policy", "database", "iam", "network", "infrastructure", "deployment", "other"] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
 /** Kinds submitted through /api/v1/changes (deployments have their own route). */
 export const SUBMITTABLE_KINDS = ["config", "feature_flag", "policy", "database", "iam", "network", "infrastructure", "other"] as const;
@@ -40,7 +40,7 @@ export interface ChangeRiskInput {
 
 export interface ChangeRisk { level: RiskLevel; score: number; reasons: string[]; declaredRaised: boolean }
 
-const KIND_WEIGHT: Record<ChangeKind, number> = { iam: 3, network: 3, database: 3, policy: 2, infrastructure: 2, config: 2, deployment: 1, feature_flag: 1, other: 2 };
+const KIND_WEIGHT: Record<ChangeKind, number> = { iam: 3, network: 3, database: 3, policy: 2, infrastructure: 2, config: 2, secret: 2, deployment: 1, feature_flag: 1, other: 2 };
 
 export function levelRank(level: RiskLevel): number { return RISK_LEVELS.indexOf(level); }
 

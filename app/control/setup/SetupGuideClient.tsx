@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { IntegrationConnectionAction } from "@/components/auth/IntegrationConnectionAction";
 import { environmentCreateError, missingStarterEnvironments, type SetupGuide, type SetupGuideStep } from "@/lib/onboarding/setupGuide";
+import { letApproveErrorMessage } from "@/lib/onboarding/productionApprovers";
 
 const primary = "cockpit-btn cockpit-btn-primary";
 const secondary = "cockpit-btn";
 const textLink = "text-xs text-zinc-300 underline underline-offset-4 hover:text-zinc-100";
 
-export function SetupGuideClient({ guide, environments, canManage, firstReceipt = null }: { guide: SetupGuide; environments: string[]; canManage: boolean; firstReceipt?: ReactNode }) {
+export function SetupGuideClient({ guide, environments, canManage, isOwner = false, candidates = [], firstReceipt = null }: { guide: SetupGuide; environments: string[]; canManage: boolean; isOwner?: boolean; candidates?: { userId: string; name: string }[]; firstReceipt?: ReactNode }) {
   const pct = Math.round((guide.done / guide.total) * 100);
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
@@ -52,7 +53,7 @@ export function SetupGuideClient({ guide, environments, canManage, firstReceipt 
             {s.id === "environments" && <EnvironmentsStep existing={environments} canManage={canManage} />}
             {s.id === "deploy" && <DeployStep done={s.done} />}
             {s.id === "deploy" && s.done && firstReceipt && <div className="mt-4">{firstReceipt}</div>}
-            {s.id === "team" && <TeamStep canManage={canManage} />}
+            {s.id === "team" && <TeamStep canManage={canManage} isOwner={isOwner} candidates={candidates} />}
           </StepCard>
         ))}
       </div>
@@ -72,7 +73,7 @@ function StepMark({ step, index, small = false }: { step: SetupGuideStep; index:
 function StepCard({ step, index, children }: { step: SetupGuideStep; index: number; children: ReactNode }) {
   const label = step.done ? "Done" : step.current ? "Next" : "To do";
   return (
-    <section id={step.id} aria-labelledby={`${step.id}-heading`} className={`scroll-mt-24 rounded-2xl bg-[#111111] p-4 ${step.current ? "ring-1 ring-white/15" : ""}`}>
+    <section id={step.id} aria-labelledby={`${step.id}-heading`} className={`cockpit-card scroll-mt-24 ${step.current ? "ring-1 ring-white/15" : ""}`}>
       <div className="flex items-start gap-3">
         <StepMark step={step} index={index} />
         <div className="min-w-0 flex-1">
@@ -131,6 +132,14 @@ function EnvironmentsStep({ existing, canManage }: { existing: string[]; canMana
         }
       }
     }
+    // The recommended Production deploy rule (default branch, merged PR, passing tests, promoted from
+    // Staging) for each registered repository; adds nothing until a repository is registered.
+    const deployRule = await fetch("/api/control/branch-policies/recommended", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => null);
+    if (!deployRule?.ok) {
+      setState({ working: false, error: "Staging and Production were created, but Production's deploy rule could not be added. The desktop app offers it again when you deploy to Production." });
+      router.refresh();
+      return;
+    }
     setState({ working: false, error: null });
     router.refresh();
   }
@@ -146,7 +155,7 @@ function EnvironmentsStep({ existing, canManage }: { existing: string[]; canMana
         <Link href="/control/import" className={missing.length ? textLink : secondary}>Import from Harness or Octopus</Link>
         {existing.length > 0 && <Link href="/control/governance" className={textLink}>Set approval rules</Link>}
       </div>
-      {missing.length > 0 && <p className="mt-2 text-xs text-zinc-500">Production is created with an approval rule: each deploy waits for one owner or admin other than the person deploying. You can raise it later in Governance.</p>}
+      {missing.length > 0 && <p className="mt-2 text-xs text-zinc-500">Production is created with an approval rule: each deploy waits for one owner or admin other than the person deploying. Its deploy rule takes only your main branch from a merged pull request with passing tests, after the same commit succeeded in Staging. You can change both later.</p>}
       {state.error && <p role="alert" className="mt-2 text-xs text-zinc-200">{state.error}</p>}
     </div>
   );
@@ -178,10 +187,28 @@ function DeployStep({ done }: { done: boolean }) {
   );
 }
 
-function TeamStep({ canManage }: { canManage: boolean }) {
+function TeamStep({ canManage, isOwner, candidates }: { canManage: boolean; isOwner: boolean; candidates: { userId: string; name: string }[] }) {
+  const router = useRouter();
+  const [state, setState] = useState<{ working: string | null; error: string | null }>({ working: null, error: null });
+  async function letApprove(userId: string) {
+    setState({ working: userId, error: null });
+    const res = await fetch("/api/control/approvers/production", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    setState({ working: null, error: res?.ok && body?.ok ? null : letApproveErrorMessage(body?.error) });
+    router.refresh();
+  }
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {canManage ? <Link href="/control/members?template=approver#invite-heading" className={primary}>Invite an approver</Link> : <OwnerOnly />}
+    <div>
+      <div className="flex flex-wrap items-center gap-3">
+        {isOwner && candidates.map((c, i) => (
+          <button key={c.userId} type="button" onClick={() => letApprove(c.userId)} disabled={state.working !== null} className={i === 0 ? primary : secondary}>
+            {state.working === c.userId ? "Saving…" : `Let ${c.name} approve Production`}
+          </button>
+        ))}
+        {canManage ? <Link href="/control/members?template=approver#invite-heading" className={isOwner && candidates.length ? textLink : primary}>Invite an approver</Link> : <OwnerOnly />}
+      </div>
+      {!isOwner && canManage && candidates.length > 0 && <p className="mt-2 text-xs text-zinc-500">An owner chooses who approves Production.</p>}
+      {state.error && <p role="alert" className="mt-2 text-xs text-zinc-200">{state.error}</p>}
     </div>
   );
 }

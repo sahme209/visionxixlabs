@@ -270,5 +270,488 @@ p.cockpit-empty-line::before {
 /* A summary card that opens the list behind its number. */
 a.cockpit-card-link { display: block; transition: border-color .12s ease, transform .12s ease; }
 a.cockpit-card-link:hover { border-color: rgb(255 255 255 / .18); transform: translateY(-1px); }
+a.cockpit-card-link[aria-current="true"] { border-color: rgb(255 255 255 / .28); background: rgb(255 255 255 / .05); }
 a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { a.cockpit-card-link { transition: none; } a.cockpit-card-link:hover { transform: none; } }
+
+/* Round 21: one calm failure row (neutral surface, small dot, action on the right) and one select
+   control (32px, own chevron) across the cockpit. Usage & billing keeps its own scoped styles. */
+.cockpit-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 48px; padding: 8px 12px 8px 16px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: rgb(255 255 255 / .02); font-size: 13px; line-height: 20px; color: #e4e4e7; }
+.cockpit-notice::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #fbbf24; }
+.cockpit-notice > p { flex: 1 1 240px; margin: 0; }
+.cockpit-notice > :is(button, a) { margin-inline-start: auto; }
+.cockpit-content select:not([multiple], [size], [class*="ub-"]) {
+  appearance: none; -webkit-appearance: none; height: 32px; padding-block: 0; padding-inline: 12px 30px;
+  border: 1px solid rgb(255 255 255 / .1); border-radius: 6px; background-color: #111; color: #e4e4e7; font-size: 13px; line-height: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%23a1a1aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+  transition: border-color .12s cubic-bezier(.2,0,0,1);
+}
+.cockpit-content select:not([multiple], [size], [class*="ub-"]):hover { border-color: rgb(255 255 255 / .18); }
+.cockpit-content select:not([multiple], [size], [class*="ub-"]):disabled { opacity: .5; }
+@media (max-width: 639px) { .cockpit-content select:not([multiple], [size], [class*="ub-"]) { height: 40px; line-height: 38px; } }
+
+/* Round 22: Governance drawn as the path a release takes. One gate per environment, left to right, with
+   the approvals it asks for (pips) and what it holds now; Agent decisions sit beside the path. */
+.cockpit-gates { --green: #4ade80; --amber: #fbbf24; --red: #f87171; --blue: #60a5fa; --tone: #71717a; margin-top: 20px; padding: 20px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: linear-gradient(180deg, rgb(255 255 255 / .035), rgb(255 255 255 / .015)); }
+.cockpit-gates-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.cockpit-gates-headline { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 550; letter-spacing: -.01em; color: #f4f4f5; }
+.cockpit-gates-headline::before { content: ""; width: 8px; height: 8px; border-radius: 999px; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 18%, transparent); }
+.cockpit-gates-headline[data-tone="green"] { --tone: var(--green); }
+.cockpit-gates-headline[data-tone="amber"] { --tone: var(--amber); }
+.cockpit-gates-headline[data-tone="red"] { --tone: var(--red); }
+.cockpit-gates-detail { font-size: 13px; color: #a1a1aa; }
+.cockpit-gates-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); gap: 16px; margin-top: 16px; align-items: stretch; }
+@media (max-width: 900px) { .cockpit-gates-body { grid-template-columns: minmax(0, 1fr); } }
+.cockpit-gates-path { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 172px), 1fr)); gap: 12px 28px; min-width: 0; padding: 2px; }
+.cockpit-gate { position: relative; min-width: 0; display: flex; }
+/* The track between two gates, with a small arrowhead: releases move left to right. */
+.cockpit-gate + .cockpit-gate::before { content: ""; position: absolute; top: 50%; left: -27px; width: 26px; height: 1px; background: rgb(255 255 255 / .18); }
+.cockpit-gate + .cockpit-gate::after { content: ""; position: absolute; top: calc(50% - 3px); left: -8px; width: 6px; height: 6px; border-top: 1px solid rgb(255 255 255 / .35); border-right: 1px solid rgb(255 255 255 / .35); transform: rotate(45deg); }
+.cockpit-gate > :is(a, span) { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px 16px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: #111; transition: border-color .12s ease, transform .12s ease, box-shadow .18s ease; animation: cockpit-gate-in .4s cubic-bezier(.2,.8,.2,1) both; }
+.cockpit-gate:nth-child(2) > * { animation-delay: 60ms; } .cockpit-gate:nth-child(3) > * { animation-delay: 120ms; } .cockpit-gate:nth-child(n+4) > * { animation-delay: 180ms; }
+.cockpit-gate > a:hover { border-color: rgb(255 255 255 / .22); transform: translateY(-1px); box-shadow: 0 6px 18px rgb(0 0 0 / .25); }
+.cockpit-gate > a:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+.cockpit-gate[data-state="holding"] { --tone: var(--amber); }
+.cockpit-gate[data-state="guarded"] { --tone: var(--green); }
+.cockpit-gate[data-state="exposed"] { --tone: var(--amber); }
+.cockpit-gate[data-state="holding"] > a { border-color: color-mix(in srgb, var(--amber) 38%, transparent); }
+.cockpit-gate[data-state="ghost"] > span { border-style: dashed; background: transparent; animation: none; }
+.cockpit-gate-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; }
+.cockpit-gate-tier { font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: #a1a1aa; }
+.cockpit-gate-held { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.cockpit-gate-name { font-size: 15px; font-weight: 550; color: #f4f4f5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cockpit-gate-pips { display: flex; gap: 4px; margin-top: 2px; }
+.cockpit-gate-pips > i { width: 18px; height: 5px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .22); }
+.cockpit-gate-pips > i[data-on] { border-color: transparent; background: var(--tone); }
+.cockpit-gate[data-state="exposed"] .cockpit-gate-pips > i { border-color: color-mix(in srgb, var(--amber) 70%, transparent); }
+.cockpit-gate-rule { font-size: 12px; line-height: 1.45; color: #a1a1aa; }
+.cockpit-gate[data-state="exposed"] .cockpit-gate-rule { color: #e4e4e7; }
+.cockpit-gate-progress { display: grid; gap: 5px; margin-top: auto; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / .07); }
+.cockpit-gate-progress-label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #d4d4d8; }
+.cockpit-gate-progress-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cockpit-gate-progress-label > b { font-weight: 500; font-variant-numeric: tabular-nums; color: #f4f4f5; }
+.cockpit-gates-ghost { display: grid; gap: 12px; align-content: center; min-width: 0; }
+.cockpit-gates-ghost .cockpit-gates-path { opacity: .7; }
+.cockpit-gates-ghost-text { max-width: 44rem; font-size: 13px; line-height: 1.55; color: #a1a1aa; }
+.cockpit-gates-ghost-text .cockpit-link { font-size: 13px; }
+.cockpit-gates-agents { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: #111; }
+.cockpit-gates-agents[data-tone="red"] { border-color: color-mix(in srgb, var(--red) 38%, transparent); }
+.cockpit-gates-agents-value { font-size: 26px; line-height: 1.1; font-weight: 550; letter-spacing: -.02em; color: #f4f4f5; font-variant-numeric: tabular-nums; }
+.cockpit-gates-agents .cockpit-pulse-foot { margin-top: 0; }
+.cockpit-gates-agents-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: auto; padding-top: 8px; }
+@keyframes cockpit-gate-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cockpit-gate > :is(a, span) { animation: none; transition: none; } .cockpit-gate > a:hover { transform: none; } }
+/* Nothing to decide: one calm panel instead of a card and two empty sections. */
+.cockpit-allclear { display: grid; justify-items: center; gap: 6px; padding: 36px 24px; border: 1px dashed rgb(255 255 255 / .12); border-radius: 12px; text-align: center; }
+.cockpit-allclear > svg { width: 36px; height: 36px; margin-bottom: 6px; fill: none; stroke: #4ade80; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cockpit-allclear > h2 { font-size: 14px; font-weight: 500; color: #f4f4f5; }
+.cockpit-allclear > p { max-width: 34rem; font-size: 13px; line-height: 1.55; color: #a1a1aa; }
+/* A page's one-line brief: what happened (headline with dot) and the few numbers behind it, each opening its list. */
+.cockpit-brief { --green: #4ade80; --amber: #fbbf24; --red: #f87171; --tone: #71717a; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin-top: 20px; padding: 18px 20px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: linear-gradient(180deg, rgb(255 255 255 / .035), rgb(255 255 255 / .015)); }
+.cockpit-brief > .cockpit-gates-head { flex: 1 1 420px; flex-direction: column; align-items: flex-start; gap: 6px; }
+.cockpit-brief-facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cockpit-brief-facts > div { position: relative; display: grid; gap: 2px; min-width: 132px; padding: 10px 14px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: #111; transition: border-color .12s ease; }
+.cockpit-brief-facts > div:has(a):hover { border-color: rgb(255 255 255 / .22); }
+.cockpit-brief-facts dt { font-size: 12px; color: #a1a1aa; }
+.cockpit-brief-facts dd { font-size: 20px; line-height: 1.2; font-weight: 550; font-variant-numeric: tabular-nums; color: #f4f4f5; }
+.cockpit-brief-facts > div[data-tone="amber"] dd { color: var(--amber); }
+.cockpit-brief-facts > div[data-tone="red"] dd { color: var(--red); }
+.cockpit-brief-facts a { position: absolute; inset: 0; display: flex; justify-content: flex-end; padding: 8px 12px; border-radius: inherit; font-size: 13px; color: transparent; }
+.cockpit-brief-facts > div:hover a, .cockpit-brief-facts a:focus-visible { color: #a1a1aa; }
+.cockpit-brief-facts a:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+/* The audit trail as marks: one square per loaded record, oldest to newest; the legend filters the list. */
+.cockpit-audit-trail { display: grid; gap: 10px; margin-top: 14px; }
+.cockpit-audit-strip { display: flex; flex-wrap: wrap; gap: 3px; }
+.cockpit-audit-strip > li { width: 10px; height: 18px; border-radius: 3px; background: rgb(255 255 255 / .14); transition: opacity .12s ease; }
+.cockpit-audit-strip > li[data-tone="ok"] { background: color-mix(in srgb, #4ade80 70%, transparent); }
+.cockpit-audit-strip > li[data-tone="bad"] { background: #f87171; }
+.cockpit-audit-strip > li[data-tone="held"] { background: #fbbf24; }
+.cockpit-audit-strip > li[data-dim] { opacity: .22; }
+.cockpit-audit-legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.cockpit-audit-legend > button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .1); border-radius: 999px; font-size: 12px; color: #a1a1aa; transition: border-color .12s ease, background-color .12s ease; }
+.cockpit-audit-legend > button::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: #71717a; }
+.cockpit-audit-legend > button[data-tone="ok"]::before { background: #4ade80; }
+.cockpit-audit-legend > button[data-tone="bad"]::before { background: #f87171; }
+.cockpit-audit-legend > button[data-tone="held"]::before { background: #fbbf24; }
+.cockpit-audit-legend > button b { font-weight: 500; color: #f4f4f5; font-variant-numeric: tabular-nums; }
+.cockpit-audit-legend > button:hover:not(:disabled) { border-color: rgb(255 255 255 / .22); }
+.cockpit-audit-legend > button[aria-pressed="true"] { border-color: rgb(255 255 255 / .3); background: rgb(255 255 255 / .06); color: #f4f4f5; }
+.cockpit-audit-legend > button:disabled { opacity: .45; }
+.cockpit-audit-legend > button:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .cockpit-audit-strip > li { transition: none; } }
+
+/* Round 23: Runners. The speed claim is drawn as two lanes on one scale, and every job shows where its time went. */
+.cockpit-card.cockpit-card-flush { padding: 0; overflow: hidden; }
+.cockpit-state-dot[data-tone="blue"] { background: #60a5fa; }
+.cockpit-race { align-items: stretch; }
+.cockpit-race-lanes { flex: 1 1 380px; display: grid; gap: 10px; align-content: center; }
+.cockpit-race-lanes > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 12px; }
+.cockpit-race-lanes dt { font-size: 12px; color: #a1a1aa; }
+.cockpit-race-lanes dd { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cockpit-race-lanes dd > span { flex: 0 1 var(--w); min-width: 6px; height: 10px; border-radius: 999px; background: #52525b; transform-origin: left; animation: cockpit-pulse-grow .6s cubic-bezier(.2,.8,.2,1) both; }
+.cockpit-race-lanes > div[data-lane="v19"] dd > span { background: #f4f4f5; }
+.cockpit-race-lanes dd > b { flex: none; font-size: 13px; font-weight: 550; font-variant-numeric: tabular-nums; color: #f4f4f5; }
+.cockpit-race-lanes > div[data-lane="github"] dd > b { font-weight: 400; color: #a1a1aa; }
+.cockpit-runner-input { height: 32px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .1); border-radius: 6px; background: #111; font-size: 13px; color: #e4e4e7; }
+.cockpit-audit-strip > li[data-tone="live"] { background: #60a5fa; }
+.cockpit-job-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 16px; border-top: 1px solid rgb(255 255 255 / .05); }
+.cockpit-job-row:first-child { border-top: 0; }
+.cockpit-job-time { flex: 0 1 300px; display: grid; gap: 4px; min-width: 160px; }
+.cockpit-job-time-bar { display: flex; height: 6px; border-radius: 999px; background: rgb(255 255 255 / .05); overflow: hidden; }
+.cockpit-job-time-bar > i { height: 100%; }
+.cockpit-job-time-bar > i[data-part="wait"], .cockpit-job-key > span[data-part="wait"] { background: repeating-linear-gradient(135deg, rgb(255 255 255 / .28) 0 2px, rgb(255 255 255 / .1) 2px 4px); }
+.cockpit-job-time-bar > i[data-part="run"], .cockpit-job-key > span[data-part="run"] { background: #a1a1aa; }
+.cockpit-job-time[data-tone="ok"] i[data-part="run"] { background: #4ade80; }
+.cockpit-job-time[data-tone="bad"] i[data-part="run"] { background: #f87171; }
+.cockpit-job-time[data-tone="live"] i[data-part="run"] { background: #60a5fa; }
+.cockpit-job-time-bar[data-lane="github"] { height: 3px; background: transparent; }
+.cockpit-job-time-bar[data-lane="github"] > i, .cockpit-job-key > span[data-part="github"] { background: #52525b; border-radius: 999px; }
+.cockpit-job-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 10px 16px; border-top: 1px solid rgb(255 255 255 / .05); font-size: 12px; color: #a1a1aa; }
+.cockpit-job-key > span { display: inline-block; width: 14px; height: 6px; margin-inline-start: 10px; border-radius: 999px; }
+.cockpit-job-key > span:first-child { margin-inline-start: 0; }
+.cockpit-job-key > span[data-part="github"] { height: 3px; }
+@media (prefers-reduced-motion: reduce) { .cockpit-race-lanes dd > span { animation: none; } }
+.cockpit-job-row > button { width: 92px; }
+@media (min-width: 720px) { .cockpit-job-time:last-child { margin-inline-end: 112px; } }
+
+/* Hosting: what runs where. One lane per server, one slot per app environment placed on it. */
+.cockpit-fleet { align-items: stretch; }
+.cockpit-fleet-lanes { flex: 1 1 520px; display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cockpit-fleet-lanes > li { display: grid; grid-template-columns: minmax(120px, 180px) 96px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; padding: 6px 8px 6px 12px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: #111; }
+.cockpit-fleet-lanes > li[data-health="offline"] { border-style: dashed; }
+.cockpit-fleet-server { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; font-weight: 500; color: #f4f4f5; }
+.cockpit-fleet-load { position: relative; display: block; height: 20px; border-radius: 6px; background: rgb(255 255 255 / .05); overflow: hidden; }
+.cockpit-fleet-load > i { position: absolute; inset: 0 auto 0 0; width: var(--w, 0%); background: rgb(255 255 255 / .16); transition: width .24s ease; }
+.cockpit-fleet-load > b { position: relative; display: block; padding-inline: 8px; font-size: 12px; line-height: 20px; font-weight: 500; font-variant-numeric: tabular-nums; color: #d4d4d8; white-space: nowrap; }
+.cockpit-fleet-slots { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.cockpit-fleet-none { font-size: 12px; color: #71717a; }
+.cockpit-fleet-slot { --tone: #71717a; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .1); border-radius: 6px; background: rgb(255 255 255 / .03); font-size: 12px; color: #f4f4f5; transition: border-color .12s ease, background-color .12s ease; }
+.cockpit-fleet-slot::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--tone); }
+.cockpit-fleet-slot > span:last-child { color: #a1a1aa; }
+.cockpit-fleet-slot:hover { border-color: rgb(255 255 255 / .24); background: rgb(255 255 255 / .06); }
+.cockpit-fleet-slot[data-state="live"] { --tone: var(--green); }
+.cockpit-fleet-slot[data-state="rolling"] { --tone: #60a5fa; }
+.cockpit-fleet-slot[data-state="trouble"] { --tone: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
+@media (max-width: 720px) { .cockpit-fleet-lanes > li { grid-template-columns: 1fr 96px; } .cockpit-fleet-slots { grid-column: 1 / -1; } }
+
+/* Round 29: Overview opens with one brief of what needs the person; each line opens the place where it is decided. */
+.cockpit-needs { display: block; }
+.cockpit-needs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.cockpit-needs-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px; margin-top: 14px; }
+.cockpit-needs-rows > li { position: relative; display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 10px 14px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: #111; font-size: 13px; line-height: 1.5; color: #d4d4d8; transition: border-color .12s ease; }
+.cockpit-needs-rows > li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #71717a; transform: translateY(-1px); }
+.cockpit-needs-rows > li[data-tone="amber"]::before { background: var(--amber); }
+.cockpit-needs-rows > li[data-tone="red"]::before { background: var(--red); }
+.cockpit-needs-rows > li[data-tone="green"]::before { background: var(--green); }
+.cockpit-needs-rows > li[data-tone="blue"]::before { background: #60a5fa; }
+.cockpit-needs-rows > li:has(> a):hover { border-color: rgb(255 255 255 / .22); }
+.cockpit-needs-rows > li > a { flex: 1; color: #f4f4f5; }
+.cockpit-needs-rows > li > a::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.cockpit-needs-rows > li > a::after { content: "→"; float: right; color: #71717a; }
+.cockpit-needs-rows > li > a:focus-visible { outline: none; }
+.cockpit-needs-rows > li:has(> a:focus-visible) { outline: 2px solid #a1a1aa; outline-offset: 2px; }
+.cockpit-needs-rows > li > span a { color: #f4f4f5; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgb(255 255 255 / .3); }
+
+/* Round 30: Overview run list in aligned columns with a status dot; allowance as a meter. */
+.cockpit-run-rows { margin-top: 12px; font-size: 13px; }
+.cockpit-run-rows > li { display: grid; grid-template-columns: minmax(120px, 160px) minmax(100px, 150px) minmax(0, 1fr) auto minmax(96px, auto); align-items: baseline; gap: 4px 16px; padding: 8px 8px; border-top: 1px solid rgb(255 255 255 / .06); border-radius: 6px; }
+.cockpit-run-rows > li:first-child { border-top: 0; }
+.cockpit-run-rows > li[data-selected] { background: rgb(255 255 255 / .04); }
+.cockpit-run-rows > li > :last-child { justify-self: end; }
+@media (max-width: 900px) { .cockpit-run-rows > li { grid-template-columns: 1fr 1fr; } }
+.cockpit-run-outcome { display: inline-flex; align-items: baseline; gap: 8px; color: #e4e4e7; }
+.cockpit-run-outcome::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #71717a; transform: translateY(-1px); }
+.cockpit-run-outcome[data-tone="ok"]::before { background: #4ade80; }
+.cockpit-run-outcome[data-tone="bad"]::before { background: #f87171; }
+.cockpit-meter { display: flex; height: 6px; margin-top: 10px; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / .08); }
+.cockpit-meter > i { display: block; height: 100%; background: #4ade80; }
+.cockpit-meter > i[data-held] { background: repeating-linear-gradient(135deg, #a1a1aa 0 3px, transparent 3px 6px); }
+
+/* Round 34: Runs. A lane is a picture of who holds the environment and who is in line; pipeline speed is one bar split into waiting and running. */
+.cockpit-lane-track { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 6px; }
+.cockpit-lane-track > span { --tone: #71717a; position: relative; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .1); border-radius: 6px; background: rgb(255 255 255 / .03); font-size: 12px; color: #a1a1aa; white-space: nowrap; }
+.cockpit-lane-track > span > b { font-weight: 500; color: #f4f4f5; }
+.cockpit-lane-track > span::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--tone); }
+.cockpit-lane-track > span + span::after { content: ""; position: absolute; left: -15px; top: 50%; width: 11px; height: 1px; background: rgb(255 255 255 / .2); }
+.cockpit-lane-track > span[data-state="deploying"] { --tone: #60a5fa; border-color: rgb(96 165 250 / .4); }
+.cockpit-lane-track > span[data-state="turn"] { --tone: #f4f4f5; border-color: rgb(255 255 255 / .28); }
+.cockpit-lane-track > span[data-state="overlap"] { --tone: #f87171; border-color: rgb(248 113 113 / .4); }
+.cockpit-lane-track > span[data-state="waiting"] { border-style: dashed; }
+.cockpit-lane-track > span[data-state="waiting"]::before { display: none; }
+.cockpit-lane-track > span[data-state="waiting"] > i { font-style: normal; font-variant-numeric: tabular-nums; color: #71717a; }
+
+.cockpit-speed { display: grid; grid-template-columns: minmax(180px, 240px) repeat(3, minmax(0, 1fr)); gap: 12px 24px; align-items: start; margin: 0; }
+.cockpit-speed > div { display: grid; gap: 2px; min-width: 0; }
+.cockpit-speed dt { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #a1a1aa; }
+.cockpit-speed dd { margin: 0; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; color: #f4f4f5; }
+.cockpit-speed dd + dd { font-size: 12px; font-weight: 400; color: #a1a1aa; }
+.cockpit-speed > div[data-part="total"] { grid-row: 1 / span 2; }
+.cockpit-speed > div[data-part="total"] dd:first-of-type { font-size: 28px; font-weight: 600; letter-spacing: -.02em; line-height: 36px; }
+.cockpit-speed-bar { grid-column: 2 / -1; display: flex !important; gap: 2px !important; height: 10px; margin-top: 6px; border-radius: 999px; overflow: hidden; }
+.cockpit-speed-bar > i { height: 100%; min-width: 4px; transform-origin: left; animation: cockpit-pulse-grow .6s cubic-bezier(.2,.8,.2,1) both; }
+.cockpit-speed-bar > i[data-part="wait"], .cockpit-speed > div[data-part="wait"] dt::before { background: repeating-linear-gradient(135deg, rgb(255 255 255 / .34) 0 2px, rgb(255 255 255 / .12) 2px 4px); }
+.cockpit-speed-bar > i[data-part="run"], .cockpit-speed > div[data-part="run"] dt::before { background: #60a5fa; }
+.cockpit-speed > div:is([data-part="wait"], [data-part="run"]) dt::before { content: ""; width: 10px; height: 10px; border-radius: 999px; }
+.cockpit-speed > div[data-part="approval"] { padding-inline-start: 24px; border-inline-start: 1px solid rgb(255 255 255 / .08); }
+@media (max-width: 900px) { .cockpit-speed { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cockpit-speed > div[data-part="total"] { grid-row: auto; } .cockpit-speed-bar { grid-column: 1 / -1; } .cockpit-speed > div[data-part="approval"] { padding-inline-start: 0; border: 0; } }
+@media (prefers-reduced-motion: reduce) { .cockpit-speed-bar > i { animation: none; } }
+
+/* Round 38, balance: intro sentences run the width of their section instead of stopping half way, and the Hosting fleet is one headline row over a full-width row of servers. */
+@media (min-width: 1100px) {
+  .cockpit-content p:is(.max-w-xl, .max-w-2xl, .max-w-3xl):not(.mx-auto, .text-center, .cockpit-empty *) { max-width: none; }
+  .cockpit-brief.cockpit-fleet { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .cockpit-brief.cockpit-fleet > .cockpit-gates-head { flex: none; flex-direction: row; align-items: baseline; justify-content: space-between; }
+  .cockpit-brief.cockpit-fleet > .cockpit-fleet-lanes { flex: 0 0 auto; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px; }
+  .cockpit-fleet-lanes > li { grid-template-columns: minmax(0, 1fr) 96px; align-content: start; padding: 10px 12px; }
+  .cockpit-fleet-slots { grid-column: 1 / -1; }
+}
+
+/* Round 39: Insights sections that have nothing to show yet pack side by side as
+   quiet cards instead of stacking six headings down the page. A lone one fills the row. */
+.cockpit-insight-flow { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.cockpit-insight-flow > * { flex: 1 1 100%; min-width: 0; }
+.cockpit-insight-flow > section { margin-top: 12px; }
+@media (min-width: 900px) {
+  .cockpit-insight-flow > section:not(:has(> :not(h2, p, details.cockpit-how))) {
+    flex: 1 1 calc(50% - 6px);
+    margin-top: 0;
+    padding: 14px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+  }
+}
+
+/* Round 41: short forms run as one balanced row across the page instead of wrapping
+   in the left half. */
+.cockpit-form-row > label { flex: 1 1 150px; min-width: 0; }
+.cockpit-form-row > label > :is(input, select) { width: 100%; }
+@media (min-width: 1100px) {
+  .cockpit-email-form { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; align-items: end; column-gap: 24px; }
+  .cockpit-email-form > fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; min-height: 32px; }
+  .cockpit-email-form > fieldset > legend { margin-bottom: 4px; }
+  .cockpit-email-form > fieldset > label { margin-top: 0; }
+}
+
+/* Round 45: two short sibling sections sit side by side at equal height instead of two wide,
+   mostly empty cards stacked. */
+.cockpit-pair { display: grid; gap: 12px; margin-top: 20px; }
+.cockpit-pair > section { margin-top: 0; }
+@media (min-width: 1100px) {
+  .cockpit-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+/* Round 47: cockpit change tickets match the desktop: aligned columns (title, environment,
+   window, risk, state), one white Approve, and the open ticket's facts in one inset panel. */
+.cockpit-ticket-actions:empty { display: none; }
+.cockpit-ticket-detail {
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+@media (min-width: 1100px) {
+  .cockpit-ticket-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    align-items: center;
+    gap: 16px;
+    min-height: 32px;
+  }
+  .cockpit-ticket-meta {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1.1fr) 112px minmax(0, 1.2fr);
+    gap: 12px;
+    margin-top: 0;
+  }
+  .cockpit-ticket-actions, .cockpit-ticket-actions:empty { display: flex; min-width: 152px; justify-content: flex-end; }
+}
+
+/* Round 49: Insights → AI cost by task. Each task is a tile and the tiles fill the row, so the bars no
+   longer stop at half the page with the right side empty. */
+.cockpit-cost-rows { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); list-style: none; padding: 0; }
+.cockpit-cost-row { border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: #111111; padding: 14px 16px; }
+
+/* Round 50: long release paths wrap into even rows instead of scrolling under the Agent card (Governance)
+   or squeezing until tiles overlap (Overview → Recent deployments). The column count comes from
+   balancedColumns(); the track arrow is not drawn before the first gate of a row. */
+@media (min-width: 1280px) { .cockpit-gates-path { grid-template-columns: repeat(var(--cols-mid, 5), minmax(0, 1fr)); } .cockpit-gate[data-row-start-mid]::before, .cockpit-gate[data-row-start-mid]::after { display: none; } }
+@media (min-width: 1700px) { .cockpit-gates-path { grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); } .cockpit-gate[data-row-start-mid]::before, .cockpit-gate[data-row-start-mid]::after { display: block; } .cockpit-gate[data-row-start]::before, .cockpit-gate[data-row-start]::after { display: none; } }
+@media (max-width: 1279px) { .cockpit-gate::before, .cockpit-gate::after { display: none; } }
+.cockpit-gates-ghost .cockpit-gates-path { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cockpit-flow-path { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); gap: 8px; list-style: none; padding: 0; }
+@media (min-width: 1100px) { .cockpit-flow-path { grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .cockpit-flow-path > li[data-row-start] > .cockpit-flow-arrow { display: none; } }
+@media (max-width: 1099px) { .cockpit-flow-arrow { display: none; } }
+
+/* Round 51: hover tips (lib/ui/hoverTips.ts). One quick tooltip for every title and every cut-off label:
+   dark in both themes, small, never wider than 320px, above the target unless there is no room. */
+.v19-tip { position: fixed; z-index: 2147483000; max-width: min(320px, calc(100vw - 16px)); padding: 6px 10px; border: 1px solid rgb(255 255 255 / .14); border-radius: 6px; background: #1c1c1f; color: #f4f4f5; font-size: 12px; line-height: 1.45; font-weight: 450; letter-spacing: 0; white-space: pre-line; overflow-wrap: anywhere; box-shadow: 0 8px 24px rgb(0 0 0 / .45), 0 1px 0 rgb(255 255 255 / .04) inset; animation: v19-tip-in .12s ease both; }
+.v19-tip[data-side="bottom"] { --v19-tip-from: -3px; }
+@keyframes v19-tip-in { from { opacity: 0; transform: translateY(var(--v19-tip-from, 3px)); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .v19-tip { animation: none; } }
+
+/* Round 53: Services delivery health. Cards share rows evenly for any number of environments, and each card draws its success rate. */
+.cockpit-health-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+@media (min-width: 1024px) { .cockpit-health-grid { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); } }
+.cockpit-meter[data-tone="degraded"] > i { background: #a1a1aa; }
+.cockpit-meter[data-tone="failing"] > i { background: #f87171; }
+
+/* Round 54: Services catalog with many environments. Compact cells (dot + date, run squares; the rest on hover). */
+.cockpit-content table[data-compact] { table-layout: auto; }
+.cockpit-content table[data-compact] thead th { white-space: normal; line-height: 1.25; }
+.cockpit-content table[data-compact] .cockpit-catalog-cell { display: inline-block; white-space: nowrap; cursor: default; }
+
+/* Round 56: Services deploy templates read as a gallery of tiles (title + what it is for).
+   Two per row; an opened tile and the odd last one take the full row. */
+.cockpit-template-grid { display: grid; gap: 12px; margin-top: 16px; align-items: start; }
+.cockpit-template-grid > details { margin-top: 0; transition: border-color .12s ease; }
+.cockpit-template-grid > details:not([open]):hover { border-color: rgb(255 255 255 / .16); }
+.cockpit-template-grid > details > summary { min-height: 28px; }
+.cockpit-template-grid > details > summary > h3 { min-width: 0; }
+.cockpit-template-hint { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #a1a1aa; }
+@media (min-width: 1100px) {
+  .cockpit-template-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: dense; }
+  .cockpit-template-grid > details:is([open], :last-child:nth-child(odd)) { grid-column: 1 / -1; }
+}
+
+/* Round 57: a section that could not be read says so as one calm row with a dot, the same
+   everywhere, instead of a loose grey sentence. */
+.cockpit-unread { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 14px; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; background: rgb(255 255 255 / .02); font-size: 13px; line-height: 20px; color: #d4d4d8; }
+.cockpit-unread::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: #fbbf24; }
+.cockpit-content p.cockpit-unread { max-width: none; }
+
+/* Round 57: while one deploy template is open the tiles run as a list, so no tile is left
+   alone on half a row. */
+@media (min-width: 1100px) {
+  .cockpit-template-grid:has(> details[open]) > details { grid-column: 1 / -1; }
+}
+
+/* Round 58: a card leads with one sentence; the fine print sits behind "How it works". */
+.cockpit-how { margin-top: 6px; font-size: 13px; }
+.cockpit-how > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; cursor: pointer; list-style: none; color: #a1a1aa; border-radius: 6px; transition: color .12s ease; }
+.cockpit-how > summary::-webkit-details-marker { display: none; }
+.cockpit-how > summary::after { content: "›"; font-size: 12px; transition: transform .12s ease; }
+.cockpit-how[open] > summary::after { transform: rotate(90deg); }
+.cockpit-how > summary:hover, .cockpit-how[open] > summary { color: #e4e4e7; }
+.cockpit-how > p { margin-top: 6px; font-size: 14px; line-height: 20px; color: #a1a1aa; }
+
+/* Round 65: the page-level "How it works" (CockpitPageHeader) is the same toggle as the one on cards. */
+.cockpit-content header > .cockpit-how { margin-top: 8px; }
+/* Closed, the toggle sits on the lead sentence's line instead of taking a row of its own. */
+.cockpit-content :not(header) > p:has(+ .cockpit-how:not([open])) { display: inline-block; vertical-align: baseline; }
+.cockpit-content :not(header) > .cockpit-how:not([open]) { display: inline-block; margin: 0 0 0 10px; vertical-align: baseline; }
+.cockpit-content :not(header) > .cockpit-how:not([open]) > summary { min-height: 0; }
+
+/* Round 66: an empty state on a page that already has a white primary keeps its own action outlined. */
+.cockpit-empty-action.cockpit-empty-action-quiet { background: transparent; color: #f4f4f5; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); }
+.cockpit-empty-action.cockpit-empty-action-quiet:hover { background: rgb(255 255 255 / .06); }
+
+/* Round 69: a text or number field is the same 32px control as a select, so a row of fields lines up.
+   Bordered fields only; billing keeps its own scale. */
+.cockpit-content input[class*="border"]:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"], [class*="ub-"]) {
+  height: 32px; padding-block: 0; border-radius: 6px; font-size: 13px; transition: border-color .12s cubic-bezier(.2,0,0,1);
+}
+.cockpit-content input[class*="border"]:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"], [class*="ub-"]):hover:not(:disabled, :focus) { border-color: rgb(255 255 255 / .18); }
+@media (max-width: 639px) { .cockpit-content input[class*="border"]:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"], [class*="ub-"]) { height: 40px; } }
+
+/* Round 78: AI call log. The Calls card shows the mix of outcomes as one thin bar. */
+.cockpit-call-mix { display: flex; gap: 2px; height: 6px; margin-top: 12px; border-radius: 999px; overflow: hidden; }
+.cockpit-call-mix > i { flex-basis: 0; min-width: 4px; background: #4ade80; }
+.cockpit-call-mix > i[data-part="error"] { background: #f87171; }
+.cockpit-call-mix > i[data-part="timeout"] { background: #fbbf24; }
+.cockpit-call-mix > i[data-part="paused"] { background: rgb(128 128 128 / .45); }
+
+/* Governance → Approvals queue (DeployApprovalQueue.tsx), the cockpit twin of desktop Deployments → Approvals. */
+.caq { display: grid; border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; overflow: hidden; background: rgb(255 255 255 / .015); }
+.caq-flash { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 16px; border-bottom: 1px solid rgb(255 255 255 / .07); font-size: 13px; color: #f4f4f5; background: rgb(74 222 128 / .07); }
+.caq-flash[data-error] { background: rgb(248 113 113 / .08); }
+.caq-flash > button { display: inline-flex; padding: 4px; border-radius: 6px; color: #a1a1aa; }
+.caq-flash > button:hover { color: #f4f4f5; background: rgb(255 255 255 / .06); }
+.caq-bulk { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid rgb(255 255 255 / .12); background: #1c1c1e; box-shadow: 0 12px 24px -18px rgb(0 0 0 / .8); font-size: 13px; }
+.caq-input { flex: 1 1 220px; min-width: 180px; height: 28px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .12); border-radius: 6px; background: rgb(0 0 0 / .3); font-size: 12px; color: #f4f4f5; }
+.caq-input:focus { outline: none; border-color: rgb(125 211 252 / .6); box-shadow: 0 0 0 3px rgb(125 211 252 / .15); }
+.caq-group + .caq-group { border-top: 1px solid rgb(255 255 255 / .1); }
+.caq-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid rgb(255 255 255 / .06); background: rgb(255 255 255 / .025); }
+.caq-group-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: #f4f4f5; }
+.caq-count { min-width: 20px; padding: 0 7px; border-radius: 999px; background: rgb(255 255 255 / .1); font-size: 12px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.caq-group-note { margin-inline-start: auto; font-size: 12px; color: #8f8e8a; }
+.caq input[type="checkbox"] { width: 15px; height: 15px; accent-color: #7dd3fc; cursor: pointer; }
+.caq-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: start; gap: 4px 14px; padding: 14px 16px; border-bottom: 1px solid rgb(255 255 255 / .06); transition: background-color .12s ease; }
+.caq-row:last-child { border-bottom: 0; }
+.caq-row:hover { background: rgb(255 255 255 / .02); }
+.caq-row[data-selected] { background: rgb(125 211 252 / .06); }
+.caq-row[data-open] { background: rgb(255 255 255 / .035); }
+.caq-check { display: inline-flex; padding-top: 2px; }
+.caq-body { min-width: 0; display: grid; gap: 3px; }
+.caq-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 14px; line-height: 20px; font-weight: 550; color: #f4f4f5; overflow-wrap: anywhere; }
+.caq-number { font-weight: 400; color: #8f8e8a; font-variant-numeric: tabular-nums; }
+.caq-chip { align-self: center; padding: 0 8px; border: 1px solid rgb(248 113 113 / .45); border-radius: 999px; font-size: 12px; line-height: 18px; color: #fca5a5; }
+.caq-chip[data-soon] { border-color: rgb(255 255 255 / .22); color: rgb(228 228 231); }
+.caq-meta { margin: 0; font-size: 12px; line-height: 18px; color: #8f8e8a; overflow-wrap: anywhere; }
+.caq-meta .font-mono { color: #b9b8b3; }
+.caq-note { margin: 4px 0 0; padding: 7px 10px; border-left: 2px solid rgb(255 255 255 / .16); font-size: 12px; line-height: 18px; color: #b9b8b3; }
+.caq-note[data-tone="info"] { border-left-color: #7dd3fc; background: rgb(125 211 252 / .06); }
+.caq-error { margin: 4px 0 0; font-size: 12px; color: #fca5a5; }
+.caq-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.caq-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; color: #8f8e8a; transition: background-color .12s ease, color .12s ease; }
+.caq-icon:hover:not(:disabled) { background: rgb(255 255 255 / .08); color: #f4f4f5; }
+.caq-needs { padding: 0 10px; font-size: 12px; line-height: 26px; color: #8f8e8a; border: 1px dashed rgb(255 255 255 / .16); border-radius: 6px; }
+.caq-confirm { display: grid; gap: 8px; margin-top: 8px; padding: 12px; border: 1px solid rgb(255 255 255 / .12); border-radius: 12px; background: #151516; }
+.caq-confirm-what { margin: 0; font-size: 13px; line-height: 19px; color: #f4f4f5; }
+.caq-confirm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.caq-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.caq-reasons > button { padding: 2px 10px; border: 1px solid rgb(255 255 255 / .08); border-radius: 999px; font-size: 12px; line-height: 18px; color: #b9b8b3; }
+.caq-reasons > button:hover { border-color: rgb(255 255 255 / .18); color: #f4f4f5; }
+.cockpit-btn[data-variant="quiet"] { border-color: transparent; background: transparent; }
+@media (max-width: 760px) { .caq-row { grid-template-columns: 20px minmax(0, 1fr); } .caq-actions { grid-column: 2; justify-content: flex-start; } .caq-group-note { margin-inline-start: 0; flex-basis: 100%; } }
+/* Round 80: AI & Agents configuration. Identity on the left, model routing and the spending limit stacked beside it, autonomy across the bottom, so no card ends half empty. */
+@media (min-width: 1024px) {
+  .cockpit-agent-config { grid-template-areas: "identity model" "identity budget" "autonomy autonomy"; grid-template-rows: auto 1fr auto; }
+  .cockpit-agent-config > [aria-labelledby="agent-identity-heading"] { grid-area: identity; }
+  .cockpit-agent-config > [aria-labelledby="agent-model-heading"] { grid-area: model; }
+  .cockpit-agent-config > [aria-labelledby="agent-budget-heading"] { grid-area: budget; display: flex; flex-direction: column; }
+  .cockpit-agent-config > [aria-labelledby="agent-budget-heading"] > div:last-child { margin-top: auto; padding-top: 16px; }
+  .cockpit-agent-config > [aria-labelledby="agent-autonomy-heading"] { grid-area: autonomy; display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  .cockpit-agent-config > [aria-labelledby="agent-autonomy-heading"] > :not(label) { grid-column: 1 / -1; }
+}
+
+/* Round 81: an odd number of Agent profiles leaves no half-empty last row. */
+@media (min-width: 640px) {
+  .cockpit-agent-profiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+/* Round 83: every AI call summary card carries its share of all calls as a bar on one baseline. */
+.cockpit-call-card { display: flex; flex-direction: column; }
+.cockpit-call-card > :is(.cockpit-call-mix, .cockpit-call-share) { margin-top: auto; }
+.cockpit-call-card > dd:has(+ :is(.cockpit-call-mix, .cockpit-call-share)) { margin-bottom: 12px; }
+.cockpit-call-share { display: block; height: 6px; border-radius: 999px; background: rgb(255 255 255 / .08); overflow: hidden; }
+.cockpit-call-share > i { display: block; height: 100%; min-width: 4px; border-radius: 999px; background: rgb(161 161 170 / .7); }
+.cockpit-call-share[data-tone="green"] > i { background: #4ade80; }
+.cockpit-call-share[data-tone="amber"] > i { background: #fbbf24; }
+.cockpit-call-share[data-tone="red"] > i { background: #f87171; }
+
+/* Round 87: a notice about a refused or failed save carries a red dot. */
+.cockpit-notice[data-tone="red"]::before { background: #f87171; }
+
+/* Round 90: account facts read as a row of label-over-value fields instead of a label far left and a value far right. */
+@media (min-width: 1024px) {
+  .cockpit-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .cockpit-facts > div { margin: 0; padding: 12px 16px; border: 1px solid rgb(255 255 255 / .08) !important; border-radius: 12px; background: rgb(255 255 255 / .02); }
+  .cockpit-facts > div.flex { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 4px; }
+  .cockpit-facts > div:not(.flex) { grid-column: 1 / -1; }
+  .cockpit-facts > div > dt { font-size: 12px; line-height: 16px; }
+  .cockpit-facts > div > dd { max-width: none; text-align: left; }
+  .cockpit-facts ~ p { max-width: none; }
+}
+
+/* Round 91: Desktop & provider setup fills the page; provider steps and release integrity share a row. */
+@media (min-width: 1100px) {
+  .cockpit-desktop { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; }
+  .cockpit-desktop > * { grid-column: 1 / -1; }
+  .cockpit-desktop > .cockpit-desktop-hero { grid-row: 1; }
+  .cockpit-desktop > .cockpit-desktop-setup { grid-row: 2; grid-column: 1; }
+  .cockpit-desktop > .cockpit-desktop-integrity { grid-row: 2; grid-column: 2; margin-bottom: 24px; }
+  .cockpit-desktop > .cockpit-desktop-downloads { grid-row: 3; }
+  .cockpit-desktop p { max-width: none; }
+}

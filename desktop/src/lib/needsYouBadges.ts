@@ -10,10 +10,14 @@ export function needsYouBadges(view: CustomerView, counts?: NeedsYouCounts): Nee
   const badges: NeedsYouBadge[] = [];
   const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   // Most urgent first: the tab count and the top-bar bell take the first badge's colour.
+  if (view === "deployment-requests" && counts.watch) badges.push({ key: "watch", count: counts.watch, tone: "red",
+    label: plural(counts.watch, "live release V19 Watch says is unhealthy", "live releases V19 Watch says are unhealthy"), intent: { view, filter: "runs" } });
   if (view === "deployment-requests" && counts.failedRuns) badges.push({ key: "failed", count: counts.failedRuns, tone: "red",
     label: plural(counts.failedRuns, "failed deploy in the last day", "failed deploys in the last day"), intent: { view, filter: "failed_runs" } });
   if (view === "deployment-requests" && counts.approvals) badges.push({ key: "approvals", count: counts.approvals, tone: "amber",
     label: plural(counts.approvals, "approval waiting on you", "approvals waiting on you"), intent: { view, filter: "approvals_waiting" } });
+  if (view === "tickets" && counts.pages) badges.push({ key: "pages", count: counts.pages, tone: "red",
+    label: plural(counts.pages, "on-call page waiting on you", "on-call pages waiting on you"), intent: { view, filter: "on_call" } });
   if (view === "tickets" && counts.tickets) badges.push({ key: "tickets", count: counts.tickets, tone: "amber",
     label: plural(counts.tickets, "open ticket assigned to you", "open tickets assigned to you"), intent: { view, filter: "assigned_to_me" } });
   if (view === "changes" && counts.changes) badges.push({ key: "changes", count: counts.changes, tone: "red",

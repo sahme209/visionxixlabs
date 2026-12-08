@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildSeal, type SealableEvent, type SealableRecord } from "../sealKernel";
 import {
-  archiveObjectKey, archiveOffer, archivePeriods, archiveStatus, archiveStatusText, buildArchiveBundle, planArchive, retainUntil,
-  SEALED_ARCHIVE, sealedArchiveLive, verifyArchiveBundle,
+  archiveGap, archiveObjectKey, archiveOffer, archivePeriods, archiveRenewEarly, archiveStatus, archiveStatusText, buildArchiveBundle, planArchive, retainUntil,
+  SEALED_ARCHIVE, sealedArchiveLive, sealedArchiveOpenTo, sealedArchiveWaitReason, verifyArchiveBundle,
 } from "../sealedArchive";
 import { findAddOn, findAddOnsForPlan, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
 import { offeredPaidAddOns, SEALED_ARCHIVE_BUTTON, usdWhole } from "@/lib/billing/paidAddOns";
@@ -21,9 +21,12 @@ describe("sealed archive switch and catalog", () => {
     expect(sealedArchiveLive({})).toBe(false);
     expect(sealedArchiveLive({ V19_PAID_ADDONS: "on" })).toBe(false);
     expect(sealedArchiveLive({ V19_SEALED_ARCHIVE: "on" })).toBe(false);
-    expect(sealedArchiveLive({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" })).toBe(true);
+    expect(sealedArchiveLive({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" }, new Date("2026-12-21T00:00:00Z"))).toBe(true);
+    // AWS is announced as a subprocessor from 2026-12-21: no new purchase before that day.
+    expect(sealedArchiveLive({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" }, new Date("2026-12-20T23:59:59Z"))).toBe(false);
     expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on" }).some((a) => a.key === "sealed_archive")).toBe(false);
-    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" }).some((a) => a.key === "sealed_archive")).toBe(true);
+    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" }, new Date("2026-12-21T00:00:00Z")).some((a) => a.key === "sealed_archive")).toBe(true);
+    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" }, new Date("2026-12-07T12:00:00Z")).some((a) => a.key === "sealed_archive")).toBe(false);
   });
   it("shows the same price on the button, in the catalog and in the kernel, and is never a credit pack", () => {
     expect(SEALED_ARCHIVE_BUTTON).toBe(`Start the sealed archive, ${usdWhole(SEALED_ARCHIVE.priceCents)} for 12 months`);
@@ -35,8 +38,21 @@ describe("sealed archive switch and catalog", () => {
   it("cannot be bought while switched off (the route checks the switch before recording anything)", () => {
     const route = readFileSync("app/api/control/audit/sealed-archive/route.ts", "utf8");
     const post = route.slice(route.indexOf("export async function POST"));
-    expect(post.indexOf("sealedArchiveLive()")).toBeGreaterThan(0);
-    expect(post.indexOf("sealedArchiveLive()")).toBeLessThan(post.indexOf("createSealedArchiveIntent("));
+    expect(post.indexOf("sealedArchiveOpenTo(archiveState)")).toBeGreaterThan(0);
+    expect(post.indexOf("sealedArchiveOpenTo(archiveState)")).toBeLessThan(post.indexOf("createSealedArchiveIntent("));
+  });
+  it("waits for AWS's subprocessor notice for new workspaces, but lets existing ones renew", () => {
+    const on = { V19_PAID_ADDONS: "on", V19_SEALED_ARCHIVE: "on" };
+    const during = new Date("2026-12-10T00:00:00Z"), after = new Date("2026-12-21T00:00:00Z");
+    expect(sealedArchiveOpenTo("not_started", on, during)).toBe(false);
+    expect(sealedArchiveOpenTo("active", on, during)).toBe(true);
+    expect(sealedArchiveOpenTo("lapsed", on, during)).toBe(true);
+    expect(sealedArchiveOpenTo("not_started", on, after)).toBe(true);
+    expect(sealedArchiveOpenTo("active", {}, during)).toBe(false);
+    expect(sealedArchiveWaitReason("not_started", on, during)).toBe("New customers can start the sealed archive from December 21, 2026, 14 days after we announced Amazon Web Services as a subprocessor. Existing customers can renew as usual.");
+    expect(sealedArchiveWaitReason("active", on, during)).toBeNull();
+    expect(sealedArchiveWaitReason("not_started", {}, during)).toBeNull();
+    expect(sealedArchiveWaitReason("not_started", on, after)).toBeNull();
   });
   it("runs every hour after the seal run", () => {
     const crons = JSON.parse(readFileSync("vercel.json", "utf8")).crons as Array<{ path: string; schedule: string }>;
@@ -129,5 +145,27 @@ describe("when to offer it", () => {
   it("offers nothing when switched off or already running", () => {
     expect(archiveOffer({ ...base, live: false, stoppedBy: "not_streamed" })).toBe("none");
     expect(archiveOffer({ ...base, state: "active", stoppedBy: "not_streamed" })).toBe("none");
+  });  it("names the workspace's own gap first, in its own facts", () => {
+    expect(archiveGap({ retentionDays: 365, stoppedBy: "not_streamed", cutoff: "2025-12-07T00:00:00.000Z", enabledStreams: 0 }))
+      .toBe("Your workspace keeps audit history for 1 year. History from before 2025-12-07 is due to be removed, but it stays in V19 until a copy exists outside V19, and no audit stream is sending one.");
+    expect(archiveGap({ retentionDays: 2555, stoppedBy: "done", cutoff: null, enabledStreams: 1 })).toMatch(/^Your workspace keeps audit history for 7 years\./);
+    expect(archiveGap({ retentionDays: 400, stoppedBy: "not_streamed", cutoff: null, enabledStreams: 0 })).toMatch(/for 400 days\. History is due/);
+  });
+  it("names no gap when there is none to name", () => {
+    expect(archiveGap({ retentionDays: 365, stoppedBy: "done", cutoff: null, enabledStreams: 0 })).toBeNull();
+    expect(archiveGap({ retentionDays: 365, stoppedBy: "not_streamed", cutoff: null, enabledStreams: 1 })).toBeNull();
+    expect(archiveGap({ retentionDays: null, stoppedBy: "not_streamed", cutoff: null, enabledStreams: 0 })).toBeNull();
+  });
+});
+
+describe("renewing early", () => {
+  const now = new Date("2026-12-07T00:00:00Z");
+  const at = (d: number) => new Date(now.getTime() + d * 86_400_000);
+  it("is offered from the 14-day reminder on, only while a year is running", () => {
+    expect(archiveRenewEarly("active", at(14), now)).toBe(true);
+    expect(archiveRenewEarly("active", at(3), now)).toBe(true);
+    expect(archiveRenewEarly("active", at(15), now)).toBe(false);
+    expect(archiveRenewEarly("lapsed", at(-1), now)).toBe(false);
+    expect(archiveRenewEarly("not_started", null, now)).toBe(false);
   });
 });

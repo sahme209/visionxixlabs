@@ -37,6 +37,7 @@ const m = vi.hoisted(() => ({
   webhook: vi.fn(async (..._a: unknown[]) => ({})),
 }));
 
+vi.mock("@/lib/deployLanes/laneStore", () => ({ enterLaneForV19Deploy: async () => ({ ok: true, claimId: null }), attachLaneExecution: async () => undefined, abandonLaneClaim: async () => undefined }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.session }));
 vi.mock("@/lib/desktop/currentGithubWriteAuthority", () => ({
   createCurrentGithubWriteGuard: () => Object.assign(m.guard, { resolveToken: m.resolveToken }),

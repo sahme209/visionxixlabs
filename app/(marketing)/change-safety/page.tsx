@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RoiCalculator } from "./RoiCalculator";
+import "@/components/marketing/phone-collapse.css";
+import { BlastFieldSample } from "@/components/marketing/BlastFieldSample";
 import { HeroFigure } from "@/components/marketing/HeroFigure";
 
 export const metadata: Metadata = {
@@ -45,6 +47,9 @@ const FRAMEWORKS = [
   { name: "SOC 2", ref: "CC8.1 change management", href: "/change-safety/soc-2" },
   { name: "PCI DSS v4.0.1", ref: "6.5.1 change procedures and 6.5.4 separation of duties", href: "/change-safety/pci-dss" },
   { name: "HIPAA Security Rule", ref: "Audit controls and activity review, 45 CFR 164.308 and 164.312", href: "/change-safety/hipaa" },
+  { name: "ISO/IEC 27001:2022", ref: "Annex A 8.32 change management", href: "/change-safety/iso-27001" },
+  { name: "HITRUST CSF", ref: "10.k change control and 09.aa audit logging", href: "/change-safety/hitrust" },
+  { name: "NIST SP 800-53 Rev. 5", ref: "CM-3 configuration change control, for FedRAMP and federal systems", href: "/change-safety/nist-800-53" },
 ];
 
 const SOURCES = [
@@ -70,6 +75,7 @@ export default function ChangeSafetyPage() {
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link href={signInTo("/control")} className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Start free</Link>
+          <Link href="/check" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Check your last 90 days, free</Link>
           <a href="#estimate" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Estimate your saving</a>
         </div>
         <HeroFigure kind="gate" />
@@ -77,12 +83,13 @@ export default function ChangeSafetyPage() {
 
       <section aria-labelledby="cs-incidents" className="mx-auto max-w-[1080px] px-5 pb-16 sm:px-8">
         <h2 id="cs-incidents" className="text-xl font-medium tracking-tight text-zinc-100">What one change has cost</h2>
-        <ul className="mt-6 divide-y divide-white/8 border-y border-white/8">
+        <p className="mt-2 text-[13px] text-zinc-500 md:hidden">Swipe for all {INCIDENTS.length}.</p>
+        <ul tabIndex={0} aria-label="What one change has cost" className="phone-swipe mt-4 gap-3 md:mt-6 md:block md:divide-y md:divide-white/8 md:border-y md:border-white/8">
           {INCIDENTS.map((i) => (
-            <li key={i.who} className="grid gap-2 py-5 sm:grid-cols-[1fr_1.6fr_auto] sm:items-baseline sm:gap-6">
+            <li key={i.who} className="grid content-start gap-2 rounded-2xl border border-white/8 bg-[#111111] p-5 md:rounded-none md:border-0 md:bg-transparent md:px-0 md:py-5 md:grid-cols-[1fr_1.6fr_auto] md:items-baseline md:gap-6">
               <span className="text-sm font-medium text-zinc-200">{i.who}</span>
               <span className="text-sm leading-6 text-zinc-400">{i.what}</span>
-              <span className="sm:text-right">
+              <span className="order-first md:order-none md:text-right">
                 <span className="block whitespace-nowrap text-2xl font-medium tabular-nums text-zinc-100">{i.cost}</span>
                 <span className="block text-xs text-zinc-500">{i.note}</span>
               </span>
@@ -97,7 +104,8 @@ export default function ChangeSafetyPage() {
       <section aria-labelledby="cs-how" className="border-y border-white/8 bg-[var(--public-surface)]">
         <div className="mx-auto max-w-[1080px] px-5 py-16 sm:px-8">
           <h2 id="cs-how" className="text-xl font-medium tracking-tight text-zinc-100">How V19 closes the gap</h2>
-          <ul className="mt-6 grid gap-4 md:grid-cols-2">
+          <p className="mt-2 text-[13px] text-zinc-500 md:hidden">Swipe for all {PILLARS.length}.</p>
+          <ul tabIndex={0} aria-label="How V19 closes the gap" className="phone-swipe mt-4 grid gap-4 md:mt-6 md:grid-cols-2">
             {PILLARS.map((p) => (
               <li key={p.title} className="rounded-2xl border border-white/8 bg-[#111111] p-6">
                 <h3 className="text-base text-zinc-100">{p.title}</h3>
@@ -105,6 +113,15 @@ export default function ChangeSafetyPage() {
               </li>
             ))}
           </ul>
+          <div className="mt-10">
+            <h3 className="text-base font-medium text-zinc-100">A change reaches a small part of the fleet first</h3>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
+              Each dot is a share of the fleet. The first stage must be small, each stage is watched before the next,
+              and a request that is too wide is refused at the gate.
+            </p>
+            <div className="mt-5"><BlastFieldSample /></div>
+            <p className="mt-3 text-xs leading-5 text-zinc-500">Sample data. In your workspace this picture follows your own staged changes.</p>
+          </div>
           <p className="mt-6 max-w-3xl text-xs leading-5 text-zinc-500">
             V19 governs the changes it is told about and the audit events it receives. It does not run your config or flag
             system for you, and it sees changes made elsewhere only when those audit logs are delivered to it.
@@ -124,20 +141,21 @@ export default function ChangeSafetyPage() {
         <h2 id="cs-audit" className="text-xl font-medium tracking-tight text-zinc-100">What your auditor gets</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">
           The regulator pack lists, for a date range, how many changes met each control and which did not, mapped to
-          the frameworks below (plus ISO 27001 A.8.32 and HITRUST). Open one to see the mapping control by control:
+          the eight frameworks below. Open one to see the mapping control by control:
         </p>
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+        <ul tabIndex={0} aria-label="Frameworks" className="phone-swipe mt-6 gap-3 md:grid md:grid-cols-2">
           {FRAMEWORKS.map((f) => (
             <li key={f.name}>
-              <Link href={f.href} className="block h-full rounded-2xl border border-white/8 p-5 hover:bg-white/5">
+              <Link href={f.href} className="block h-full rounded-2xl border border-white/8 p-4 hover:bg-white/5 sm:p-5">
                 <p className="text-base text-zinc-100">{f.name} <span aria-hidden="true" className="text-zinc-500">→</span></p>
                 <p className="mt-1 text-sm text-zinc-400">{f.ref}</p>
               </Link>
             </li>
           ))}
         </ul>
+        <p className="mt-2 text-xs text-zinc-500 md:hidden">Swipe for all {FRAMEWORKS.length}.</p>
         <p className="mt-4 text-sm text-zinc-400">
-          <Link href="/change-safety/crosswalk" className="underline underline-offset-4 hover:text-zinc-200">See all seven frameworks side by side</Link> in the crosswalk, or download it as a spreadsheet.
+          <Link href="/change-safety/crosswalk" className="underline underline-offset-4 hover:text-zinc-200">See all eight frameworks side by side</Link> in the crosswalk, or download it as a spreadsheet.
         </p>
         <p className="mt-4 max-w-2xl text-xs leading-5 text-zinc-500">
           The mapping is V19&apos;s reading of each framework. Coverage is measured, not certified: your auditor decides
@@ -151,6 +169,7 @@ export default function ChangeSafetyPage() {
           <li><strong className="font-medium text-zinc-200">Free to start.</strong> Users, projects, environments and deployments are never charged.</li>
           <li><strong className="font-medium text-zinc-200">Coming from Harness or Octopus?</strong> <Link href="/switch" className="underline underline-offset-4 hover:text-zinc-200">Paste a pipeline</Link> and V19 creates your environments.</li>
           <li><strong className="font-medium text-zinc-200">Security review.</strong> Answers, data handling and retention are on the <Link href="/trust" className="underline underline-offset-4 hover:text-zinc-200">trust page</Link>.</li>
+          <li><strong className="font-medium text-zinc-200">Look back first.</strong> <Link href="/check" className="underline underline-offset-4 hover:text-zinc-200">Check the last 90 days</Link> of your AWS, Azure or Google Cloud audit log in your browser, with no account, and see which changes no pipeline made.</li>
           <li><strong className="font-medium text-zinc-200">Watch first.</strong> Send your audit logs (one template on AWS or Azure, no code) and see your unexplained production changes before you gate anything. <Link href="/docs/audit-logs#changes-outside-v19" className="underline underline-offset-4 hover:text-zinc-200">How to set it up</Link>.</li>
         </ul>
       </section>

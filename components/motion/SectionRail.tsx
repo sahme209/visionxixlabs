@@ -77,18 +77,18 @@ export function SectionRail({ items }: { items: readonly SectionRailItem[] }) {
             {/* Revealed on hover or keyboard focus without shifting the dot. */}
             <span
               className={`opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 mono-label text-[9.5px] ${
-                active ? "text-brand-coral/95" : "text-zinc-400"
+                active ? "text-zinc-200" : "text-zinc-400"
               } whitespace-nowrap`}
             >
-              {item.num && <span className="text-brand-coral/85 mr-2 tabular-nums">{item.num}</span>}
+              {item.num && <span className="text-zinc-200 mr-2 tabular-nums">{item.num}</span>}
               {item.label}
             </span>
             {/* The dot */}
             <span
               className={`shrink-0 rounded-full transition-all duration-300 ${
                 active
-                  ? "w-2.5 h-2.5 bg-brand-coral shadow-[0_0_12px_rgba(255,120,61,0.55)]"
-                  : "w-1.5 h-1.5 bg-zinc-600 group-hover:bg-brand-coral/75"
+                  ? "w-2.5 h-2.5 bg-zinc-200 shadow-[0_0_12px_rgba(255,120,61,0.55)]"
+                  : "w-1.5 h-1.5 bg-zinc-600 group-hover:bg-white/38"
               }`}
             />
           </a>

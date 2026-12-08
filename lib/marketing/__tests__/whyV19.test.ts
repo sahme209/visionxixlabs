@@ -32,9 +32,12 @@ describe("Why V19 page data", () => {
   it("is honest about gaps: some answers are partial and some are not yet", () => {
     expect(questions.some((q) => q.standing === "not_yet")).toBe(true);
     expect(questions.some((q) => q.standing === "partly")).toBe(true);
-    // The two questions a startup must answer plainly stay marked as gaps until they are really closed.
+    // Third-party assurance stays a gap until a report really exists; outage handling is partial
+    // because the GitHub App protection-rule path still waits on GitHub's own 30-day limit.
     expect(questions.find((q) => q.id === "why-trust")?.standing).toBe("not_yet");
-    expect(questions.find((q) => q.id === "why-down")?.standing).toBe("not_yet");
+    expect(questions.find((q) => q.id === "why-down")?.standing).toBe("partly");
+    expect(questions.find((q) => q.id === "why-down")?.a).toMatch(/30 days/);
+    expect(questions.find((q) => q.id === "why-go-away")?.a).toMatch(/no escrow agent is signed/);
     expect(questions.find((q) => q.id === "why-trust")?.a).toMatch(/no SOC 2 report and no third-party penetration test/);
   });
 
@@ -46,5 +49,27 @@ describe("Why V19 page data", () => {
       expect(route, `no page for ${path}`).toBeTruthy();
       if (hash && route) expect(readFileSync(`${route}/page.tsx`, "utf8"), `missing #${hash} on ${path}`).toMatch(new RegExp(`id(=|: )["\`{][^"\`]*${hash}`));
     }
+  });
+});
+
+describe("Why ladder", () => {
+  it("numbers every question in order and links each to the next", async () => {
+    const { whyLadder } = await import("../whyV19");
+    const ladder = whyLadder();
+    expect(ladder.map((s) => s.id)).toEqual(questions.map((q) => q.id));
+    ladder.forEach((s, i) => {
+      expect(s.step).toBe(i + 1);
+      expect(s.next?.id ?? null).toBe(ladder[i + 1]?.id ?? null);
+    });
+  });
+
+  it("lists gaps weakest first and counts add up", async () => {
+    const { whyGaps, whyStandingCounts } = await import("../whyV19");
+    const gaps = whyGaps();
+    expect(gaps[0]?.standing).toBe("not_yet");
+    expect(gaps.every((g) => g.standing !== "holds")).toBe(true);
+    const c = whyStandingCounts();
+    expect(c.holds + c.partly + c.not_yet).toBe(questions.length);
+    expect(gaps.length).toBe(c.partly + c.not_yet);
   });
 });

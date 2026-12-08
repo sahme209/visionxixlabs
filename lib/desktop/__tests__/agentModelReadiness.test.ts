@@ -2,7 +2,8 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-const m = vi.hoisted(() => ({ invoke: vi.fn(), preferences: vi.fn(), client: { subscribeContext: () => () => {}, getContextRevision: () => 0, config: {} as { sessionToken?: string }, hasAuth: vi.fn(), verifyCurrentCredential: vi.fn(), listWorkspaceMembers: vi.fn(), listAgentConversations: vi.fn(), getAgentConversation: vi.fn(), aiProviderStatus: vi.fn(), listAgentSkills: vi.fn(), listGithubRepositories: vi.fn(), listGithubBranches: vi.fn(), listGithubFiles: vi.fn(), listEnvironments: vi.fn(), sendAgentMessage: vi.fn(), createAgentConversation: vi.fn(), forkAgentConversation: vi.fn(), approveAgentAction: vi.fn(), rejectAgentAction: vi.fn(), deploymentRequests: vi.fn(), listDeploymentExecutions: vi.fn(), airflowConnection: vi.fn(), listAirflowAutomations: vi.fn() } }));
+const m = vi.hoisted(() => ({ invoke: vi.fn(), preferences: vi.fn(), client: { subscribeContext: () => () => {}, getContextRevision: () => 0, config: {} as { sessionToken?: string }, hasAuth: vi.fn(), verifyCurrentCredential: vi.fn(), listWorkspaceMembers: vi.fn(), listAgentConversations: vi.fn(), getAgentConversation: vi.fn(), aiProviderStatus: vi.fn(), listAgentSkills: vi.fn(), listGithubRepositories: vi.fn(), listGithubBranches: vi.fn(), listGithubFiles: vi.fn(), listEnvironments: vi.fn(), sendAgentMessage: vi.fn(), createAgentConversation: vi.fn(), forkAgentConversation: vi.fn(), approveAgentAction: vi.fn(), rejectAgentAction: vi.fn(), deploymentRequests: vi.fn(), listDeploymentExecutions: vi.fn(), airflowConnection: vi.fn(), listAirflowAutomations: vi.fn(), usageSummary: vi.fn(), creditCheckout: vi.fn() }, shellOpen: vi.fn() }));
+vi.mock("@tauri-apps/plugin-shell", () => ({ open: m.shellOpen }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: m.invoke }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: m.client }));
 vi.mock("../../../desktop/src/lib/useNativeMenuActions", () => ({ useNativeMenuActions: vi.fn(), useUpdateMenuCheck: () => {} }));
@@ -98,6 +99,18 @@ it("blocks new sends while model verification is loading", async () => {
   await draft(); await screen.findByText(/Checking workspace models/); fireEvent.keyDown(screen.getByRole("textbox", {name:"Agent request"}), { key: "Enter" });
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
   await act(async () => { pending.resolve(ready); });
+});
+it("keeps Send available while a focus recheck of a verified model is in flight", async () => {
+  render(createElement(AgentChatView)); await draft();
+  await waitFor(() => expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false));
+  const pending = deferred<unknown>(); m.client.aiProviderStatus.mockReturnValue(pending.promise);
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(m.client.aiProviderStatus.mock.calls.length).toBeGreaterThan(1));
+  expect(screen.queryByText(/Checking workspace models/)).toBeNull();
+  expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(false);
+  await act(async () => { pending.resolve({ ok: false, error: "unavailable" }); });
+  await screen.findByText(/Workspace models could not be verified/);
+  expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
 it("ignores an old model retry after credential replacement", async () => {
   const old = deferred<unknown>(); m.client.aiProviderStatus.mockResolvedValueOnce({ ok: false, error: "unavailable" }).mockReturnValueOnce(old.promise).mockResolvedValue({ ok: true, data: { ...ready.data, providers: [], policy: { enabled: false, allowedProviders: [], modelSelections: {}, fallbackOrder: [] } } });
@@ -842,12 +855,46 @@ it("searches saved conversation titles and retains separate drafts while switchi
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
 it("retains a blocked request for explicit draft restoration and opens the correct settings",async()=>{
- const settings=vi.fn();m.client.sendAgentMessage.mockResolvedValue({ok:true,data:{reply:"AI credits exhausted",proposal:null,usage:null,issue:"workspace_ai_credit_pool_exhausted"}});
+ const settings=vi.fn();m.client.sendAgentMessage.mockResolvedValue({ok:true,data:{reply:"Model not allowed",proposal:null,usage:null,issue:"workspace_ai_model_not_allowed"}});
  render(createElement(AgentChatView,{onOpenSettings:settings}));await draft();fireEvent.click(screen.getByRole("button",{name:"Send"}));
  fireEvent.click(await screen.findByRole("button",{name:"Restore request draft"}));
  expect((screen.getByRole("textbox", {name:"Agent request"}) as HTMLTextAreaElement).value).toBe("Keep this unsent request");
- fireEvent.click(screen.getByRole("button",{name:"Review plan & usage"}));expect(settings).toHaveBeenCalledWith("plan");
+ fireEvent.click(screen.getByRole("button",{name:"Review model settings"}));expect(settings).toHaveBeenCalledWith("models");
  expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1);
+});
+describe("when a step stops for credit",()=>{
+ const pack={sku:"ai_credits_10",priceCents:1000,creditCents:1000,bonusCents:0};
+ const usage=(addOnCents:number,canManageBilling=true)=>({ok:true,data:{periodMonth:"2026-12",aiInvocationCount:3,aiInputTokens:1,aiOutputTokens:1,aiCostCents:0,
+  billingSnapshot:{version:1,plan:{available:false},canManageBilling,allowance:{available:true,baseCents:0,addOnCents,poolCents:addOnCents,usedCents:0,heldCents:0,includedRemainingCents:addOnCents ? addOnCents : 0,overagePolicy:"block"}},
+  statement:{ai:null,savingsCents:0,paidServices:null,credit:{open:true,packs:[pack]}}}});
+ const outOfCredit={ok:true,data:{reply:"Out of credit",proposal:null,usage:null,issue:"workspace_ai_credit_pool_exhausted"}};
+ it("shows a calm offer instead of a failure, pays on Stripe and continues the same request once",async()=>{
+  m.client.sendAgentMessage.mockResolvedValueOnce(outOfCredit);
+  m.client.usageSummary.mockResolvedValueOnce(usage(0)).mockResolvedValue(usage(1000));
+  m.client.creditCheckout.mockResolvedValue({ok:true,data:{url:"https://checkout.stripe.com/c/pay/fixture"}});
+  m.shellOpen.mockResolvedValue(undefined);
+  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Send"}));
+  const card=await screen.findByTestId("agent-credit-stop");
+  expect(screen.queryByText("Request needs attention")).toBeNull();
+  expect(card.textContent).toContain("nothing was charged");
+  fireEvent.click(await within(card).findByRole("button",{name:"Add $10 of credit"}));
+  await waitFor(()=>expect(m.shellOpen).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/fixture"));
+  fireEvent.click(await within(card).findByRole("button",{name:"I've paid, check now"}));
+  fireEvent.click(await within(card).findByRole("button",{name:"Continue where I stopped"}));
+  await waitFor(()=>expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(2));
+  expect(m.client.sendAgentMessage.mock.calls[1][1]).toBe("Keep this unsent request");
+ });
+ it("tells a member who can add credit and keeps the request",async()=>{
+  m.client.sendAgentMessage.mockResolvedValueOnce(outOfCredit);
+  m.client.usageSummary.mockResolvedValue(usage(0,false));
+  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Send"}));
+  const card=await screen.findByTestId("agent-credit-stop");
+  await within(card).findByText(/owner or admin can add credit/);
+  expect(within(card).queryByRole("button",{name:/of credit$/})).toBeNull();
+  fireEvent.click(within(card).getByRole("button",{name:"Edit the request"}));
+  expect((screen.getByRole("textbox", {name:"Agent request"}) as HTMLTextAreaElement).value).toBe("Keep this unsent request");
+  expect(m.client.creditCheckout).not.toHaveBeenCalled();expect(m.client.sendAgentMessage).toHaveBeenCalledTimes(1);
+ });
 });
 it("does not pull a reader down during streaming and offers explicit jump to latest",async()=>{
  const pending=deferred<unknown>();m.client.sendAgentMessage.mockReturnValue(pending.promise);
@@ -896,7 +943,7 @@ it("searches all saved titles only on request and ignores a response for an edit
   render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));
   fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});
   expect(m.client.listAgentConversations).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button",{name:"Search all saved titles"}));
+  fireEvent.click(screen.getByRole("button",{name:"Search all chats"}));
   expect(m.client.listAgentConversations).toHaveBeenLastCalledWith({query:"Airflow"});
   fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"release"}});
   await act(async()=>{pending.resolve({ok:true,data:{conversations:[{...summary,id:"old-query",title:"Airflow old result"}],nextCursor:null}});});
@@ -910,11 +957,20 @@ it("shows a bounded retryable history error without replacing current chat",asyn
   expect(screen.queryByText("private transport detail")).toBeNull();expect(screen.getByRole("button",{name:"Load older chats"})).toBeTruthy();
 });
 
+it("shows where a search found the words inside a chat",async()=>{
+  const found={...summary,id:"found-chat",title:"Release prep",match:{role:"assistant",excerpt:"…the Airflow DAG import timed out…"}};
+  m.client.listAgentConversations.mockResolvedValueOnce({ok:true,data:{conversations:[summary]}}).mockResolvedValueOnce({ok:true,data:{conversations:[found],nextCursor:null,historyQueryVersion:1,searchesMessages:true}});
+  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));
+  fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});
+  fireEvent.keyDown(screen.getByRole("searchbox",{name:"Search conversations"}),{key:"Enter"});
+  await screen.findByText(/Chats that mention “Airflow” in the title or a message/);
+  expect(screen.getByRole("button",{name:/Release prep.*V19: …the Airflow DAG import timed out…/})).toBeTruthy();
+});
 it("opens a server title match and restores the first chat draft when returning",async()=>{
   const match={...summary,id:"older-chat",title:"Airflow from last month"};
   m.client.listAgentConversations.mockResolvedValueOnce({ok:true,data:{conversations:[summary]}}).mockResolvedValueOnce({ok:true,data:{conversations:[match],nextCursor:null,historyQueryVersion:1}});
   m.client.getAgentConversation.mockImplementation(async id=>({ok:true,data:{...(id===match.id?match:summary),turns:[],actions:[]}}));
-  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});fireEvent.click(screen.getByRole("button",{name:"Search all saved titles"}));
+  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});fireEvent.click(screen.getByRole("button",{name:"Search all chats"}));
   fireEvent.click(await screen.findByRole("button",{name:match.title}));
   await waitFor(()=>expect((screen.getByRole("combobox",{name:"Agent conversation"}) as HTMLSelectElement).value).toBe(match.id));
   fireEvent.change(screen.getByRole("combobox",{name:"Agent conversation"}),{target:{value:summary.id}});
@@ -922,7 +978,7 @@ it("opens a server title match and restores the first chat draft when returning"
 });
 it("does not label an old service's unfiltered response as saved title matches",async()=>{
   m.client.listAgentConversations.mockResolvedValue({ok:true,data:{conversations:[summary]}});
-  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});fireEvent.click(screen.getByRole("button",{name:"Search all saved titles"}));
+  render(createElement(AgentChatView));await draft();fireEvent.click(screen.getByRole("button",{name:"Search chats"}));fireEvent.change(screen.getByRole("searchbox",{name:"Search conversations"}),{target:{value:"Airflow"}});fireEvent.click(screen.getByRole("button",{name:"Search all chats"}));
   await screen.findByText(/This service needs an update/);expect(screen.queryByText(/Saved title matches for/)).toBeNull();
 });
 it("restores the chosen Inspect mode after remount without carrying it into another workspace",async()=>{

@@ -21,7 +21,18 @@ it('keeps configuration focused and preserves identity/tool drafts when switchin
  fireEvent.click(screen.getByRole('button',{name:'Save identity'}));
  await screen.findByText('Agent identity saved and reloaded.');
  const request=fetcher.mock.calls.find(([,options])=>options?.method==='PATCH')!;
- expect(JSON.parse(String(request[1]?.body))).toEqual({section:'agent_identity',displayName:'Draft Agent',enabled:false,allowedTools:['list_environments','trigger_aws_deploy'],devBranchWrites:true,appControl:'off'});
+ expect(JSON.parse(String(request[1]?.body))).toEqual({section:'agent_identity',displayName:'Draft Agent',enabled:false,allowedTools:['list_environments','trigger_aws_deploy'],devBranchWrites:true,appControl:'off',backgroundGoals:false,backgroundModel:null});
+});
+it('offers only approved models for background work and saves the choice',async()=>{
+ const withModels={...fixture,providerPolicy:{enabled:true,allowedProviders:['vercel_gateway'],modelSelections:{vercel_gateway:'anthropic/claude-sonnet-4.5'},fallbackOrder:['vercel_gateway'],gatewaySelection:{version:1,defaultModelId:'anthropic/claude-sonnet-4.5',approvedModelIds:['anthropic/claude-sonnet-4.5','anthropic/claude-haiku-4.5']}},availableProviders:['vercel_gateway'],gatewayModels:[{id:'anthropic/claude-sonnet-4.5',label:'Claude Sonnet 4.5',tier:'preferred'},{id:'anthropic/claude-haiku-4.5',label:'Claude Haiku 4.5',tier:'fast'},{id:'openai/gpt-5',label:'GPT-5',tier:'preferred'}],agentIdentity:{...fixture.agentIdentity,backgroundModel:'openai/gpt-5'}};
+ const fetcher=vi.fn(async(_url:string,options?:RequestInit)=>Response.json(options?.method==='PATCH'?{ok:true}:{ok:true,data:withModels}));vi.stubGlobal('fetch',fetcher);render(createElement(AIGovernancePanel));
+ const select=await screen.findByRole('combobox',{name:/Model for background work/}) as HTMLSelectElement;
+ expect(Array.from(select.options).map(option=>option.textContent)).toEqual(['Same as the Agent','Claude Sonnet 4.5','Claude Haiku 4.5']);
+ expect(select.value).toBe('');
+ fireEvent.change(select,{target:{value:'anthropic/claude-haiku-4.5'}});
+ fireEvent.click(screen.getByRole('button',{name:'Save identity'}));
+ await waitFor(()=>expect(fetcher.mock.calls.some(([,options])=>options?.method==='PATCH')).toBe(true));
+ expect(JSON.parse(String(fetcher.mock.calls.find(([,options])=>options?.method==='PATCH')![1]?.body)).backgroundModel).toBe('anthropic/claude-haiku-4.5');
 });
 it('supports keyboard navigation between focused views',async()=>{
  show();const tab=await screen.findByRole('tab',{name:'Configuration'});tab.focus();fireEvent.keyDown(tab,{key:'ArrowRight'});

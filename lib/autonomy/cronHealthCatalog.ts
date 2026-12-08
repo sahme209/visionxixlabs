@@ -54,7 +54,7 @@ export const CRON_CATALOG: CronSpec[] = [
     id: "cron-drain-retries",
     label: "Outbound retry drain",
     schedule: "*/5 * * * *",
-    description: "Every 5 minutes, attempts one final send on each pending OutboundNotificationRetry row older than 5 minutes. Rows resolve to 'succeeded' or 'failed_terminal' — never re-queued.",
+    description: "Every 5 minutes, attempts one final send on each pending OutboundNotificationRetry row older than 5 minutes. Each row is claimed before sending (five at a time, 35 s budget) and resolves to 'succeeded' or 'failed_terminal' — never re-queued.",
     routePath: "/api/notifications/cron-drain-retries",
   },
 ];

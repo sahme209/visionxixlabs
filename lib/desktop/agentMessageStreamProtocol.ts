@@ -37,6 +37,15 @@ export const AGENT_TOOL_ACTIVITY_LABELS: Readonly<Record<string, string>> = {
   list_agent_routines: "Checking your routines",
   create_agent_routine: "Setting up a routine",
   manage_agent_routine: "Updating a routine",
+  list_agent_goals: "Checking your background goals",
+  start_agent_goal: "Starting a background goal",
+  manage_agent_goal: "Updating a background goal",
+  list_agent_memory: "Checking what you asked it to remember",
+  save_agent_memory: "Remembering that",
+  forget_agent_memory: "Forgetting that",
+  run_helper_agents: "Asking helper agents",
+  run_sandbox_commands: "Starting commands in the sandbox",
+  read_sandbox_run: "Waiting for the sandbox run",
   inspect_github_repository: "Inspecting repository",
   search_github_code: "Searching repository code",
   read_github_file: "Reading repository file",
@@ -63,7 +72,7 @@ export function isAgentToolActivity(value: unknown): value is AgentToolActivity 
 
 export const AGENT_MESSAGE_ISSUES = [
   "workspace_ai_disabled", "workspace_ai_provider_unavailable", "workspace_ai_model_not_allowed", "workspace_ai_policy_unavailable",
-  "workspace_ai_credit_meter_unavailable", "workspace_ai_credit_pool_exhausted", "workspace_ai_credit_budget_exceeded", "workspace_ai_invoice_overdue", "workspace_ai_images_unsupported", "workspace_agent_disabled", "workspace_agent_policy_unavailable",
+  "workspace_ai_credit_meter_unavailable", "workspace_ai_credit_pool_exhausted", "workspace_ai_credit_budget_exceeded", "workspace_ai_invoice_overdue", "workspace_ai_images_unsupported", "workspace_ai_byok_key_failed", "workspace_agent_disabled", "workspace_agent_policy_unavailable",
   "agent_tool_not_allowed", "decision_malformed", "max_iterations_exceeded", "tool_execution_failed", "request_failed",
 ] as const;
 export type AgentMessageIssue = typeof AGENT_MESSAGE_ISSUES[number];

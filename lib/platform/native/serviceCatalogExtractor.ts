@@ -24,6 +24,7 @@ import { Storage } from "@google-cloud/storage";
 import { resolveAwsCredentials } from "@/lib/cloud/aws/awsCredentialResolver";
 import type { ServiceRef, ServiceEnvironment, ServiceCatalogView } from "./serviceCatalog";
 import type { OrganizationId } from "@/lib/domain/ids";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 interface ExtractInput {
   organizationId: OrganizationId;
@@ -61,7 +62,7 @@ async function extractAws(orgId: OrganizationId, services: ServiceRef[], envs: S
   try {
     const resolved = await resolveAwsCredentials({ sessionLabel: "service-catalog-extract" });
     if (resolved.mode === "blocked") return { ok: false, count: 0, reason: resolved.reason };
-    const s3 = new S3Client({ region: resolved.region, credentials: resolved.credentials });
+    const s3 = new S3Client({ ...AWS_REQUEST_TIMEOUTS, region: resolved.region, credentials: resolved.credentials });
     const out = await s3.send(new ListBucketsCommand({}));
     let count = 0;
     for (const b of out.Buckets ?? []) {
@@ -145,7 +146,7 @@ async function extractGithub(orgId: OrganizationId, services: ServiceRef[], envs
       "User-Agent": "visionxixlabs-service-catalog",
       Accept: "application/vnd.github+json",
     };
-    const res = await fetch("https://api.github.com/user/repos?per_page=30&sort=updated", { headers });
+    const res = await fetch("https://api.github.com/user/repos?per_page=30&sort=updated", { signal: AbortSignal.timeout(15_000), headers });
     if (!res.ok) return { ok: false, count: 0, reason: `GitHub HTTP ${res.status}` };
     const repos = (await res.json()) as Array<{ full_name?: string; private?: boolean; updated_at?: string; created_at?: string; topics?: string[]; html_url?: string; archived?: boolean }>;
     let count = 0;

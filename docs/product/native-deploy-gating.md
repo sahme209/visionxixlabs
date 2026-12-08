@@ -117,6 +117,10 @@ reaches the approval step, V19 retries until the step is waiting. Unexpanded exp
 connected (Harness `currentUser`, Octopus `users/me`) and stored encrypted; one connection
 per tool per workspace; https public addresses only, checked again before each call.
 
+**One deploy at a time:** when the V19 environment a gate names has its deploy lane on, an approved
+run also waits for its turn before V19 reports the gate as passed. See [deploy lanes](deploy-lanes.md),
+including the `/api/v1/gates/finished` step that ends a run's hold for Azure DevOps, Harness and Octopus.
+
 **Honest limit:** the Harness and Octopus calls follow the vendors' published APIs and are
 covered by unit tests; they have not yet been run against a live Harness or Octopus account.
 

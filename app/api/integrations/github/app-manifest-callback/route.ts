@@ -64,6 +64,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       method: "POST",
       headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
       cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
     });
     if (!exchange.ok) {
       await recordFailureAudit({

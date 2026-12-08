@@ -27,6 +27,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { AGENT_WORKFORCE_REGISTRY } from "@/lib/workforce/agentWorkforceRegistry";
 import { runEngineerAgi, persistEngineerAgiResult } from "@/lib/workforce/engineerAgi";
+import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { withEngineRun } from "@/lib/engine/engineRun.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,10 +38,10 @@ const HARD_DEADLINE_MS = 270_000;
 const PER_WORKSPACE_BUDGET = 5;
 const ACTIVE_WINDOW_DAYS = 30;
 
-export async function GET(req: NextRequest) {
+async function scheduledGET(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
   if (!expected) return NextResponse.json({ ok: false, reason: "cron_not_configured" }, { status: 503 });
-  if (req.headers.get("authorization") !== `Bearer ${expected}`) {
+  if (!cronBearerMatches(req.headers.get("authorization"), expected)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
@@ -132,3 +134,5 @@ export async function GET(req: NextRequest) {
     sweptAt: new Date().toISOString(),
   });
 }
+
+export const GET = withEngineRun("/api/cron/engineer-agi-tick", scheduledGET);

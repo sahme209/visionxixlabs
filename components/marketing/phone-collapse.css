@@ -21,3 +21,22 @@
   table.phone-stack tr { padding: 10px 0; }
   table.phone-stack td { padding-top: 2px !important; padding-bottom: 2px !important; font-size: 13px; line-height: 20px; }
 }
+
+/* Phones only: a short row of cards scrolls sideways (one card at a time) instead of stacking tall. */
+@media screen and (max-width: 767px) {
+  .phone-swipe { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 0; padding-bottom: 6px; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .phone-swipe::-webkit-scrollbar { display: none; }
+  .phone-swipe > * { flex: 0 0 86%; scroll-snap-align: start; }
+  .phone-swipe:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.6); outline-offset: 4px; border-radius: 16px; }
+}
+
+/* A stacked table whose rows swipe sideways: one row card at a time. */
+@media screen and (max-width: 767px) {
+  table.phone-stack tbody.phone-swipe { display: flex; gap: 12px; }
+  table.phone-stack tbody.phone-swipe > tr { flex: 0 0 86%; }
+}
+
+/* Phones only: the estimate form shows one group of figures at a time (chosen with the buttons above it). */
+@media screen and (max-width: 767px) {
+  .roi-groups > fieldset[data-current="false"] { display: none; }
+}

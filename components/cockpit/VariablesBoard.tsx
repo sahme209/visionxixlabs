@@ -57,7 +57,7 @@ export function VariablesBoard() {
     finally { setBusy(false); }
   }
 
-  if (loadError) return <p role="alert" className="mt-8 text-sm text-amber-300">Variables could not be loaded. Refresh to try again.</p>;
+  if (loadError) return <div role="alert" className="cockpit-notice mt-8"><p>Variables could not be loaded. Refresh to try again.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!board) return <p role="status" className="cockpit-loading mt-8">Loading variables…</p>;
   const columns = [{ id: "", label: "Workspace default", scopeKey: "workspace" }, ...(board.sets ?? []).map((v) => ({ id: "", label: `Set: ${v.name}`, scopeKey: `set:${v.slug}` })), ...board.environments.map((e) => ({ id: e.id, label: e.name, scopeKey: `env:${e.id}` }))];
   const editing = draft.expectedVersion !== undefined;

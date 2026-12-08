@@ -20,7 +20,7 @@ describe("mobile website contract", () => {
     const page = source("components/marketing/AxiomPublicHero.tsx");
 
     expect(source("app/orbit-public.css")).toContain(".public-home-actions :is(a) { min-height:44px;");
-    expect(page).toContain("Download V19");
+    expect(page).toContain("Start free");
     expect(page).toContain("<DemoStage chips>");
     expect(source("components/marketing/v19demo/DemoStage.tsx")).toContain("Explore the scripted tour");
   });
@@ -31,7 +31,7 @@ describe("mobile website contract", () => {
     expect(navigation).toContain("const mobileLinks = [");
     expect(navigation).toContain('{ href: "/product", label: "Product" }');
     expect(navigation).toContain('{ href: "/demo", label: "Demo"');
-    expect(navigation).toContain('{ href: "/why", label: "Why V19" }');
+    expect(navigation).toContain('{ href: "/why", label: "Why" }');
     expect(navigation).toContain('{ href: "/plans", label: "Pricing" }');
     expect(navigation).toContain('{ href: "/integrations", label: "Integrations" }');
     expect(navigation).toContain('{ href: "/security", label: "Security" }');

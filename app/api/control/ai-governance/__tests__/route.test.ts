@@ -94,6 +94,49 @@ describe("/api/control/ai-governance", () => {
     expect(mocks.saveIdentity).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "org-session", updatedBy: "user-1" }));
     expect(mocks.recordAudit).toHaveBeenCalled();
   });
+  describe("background model", () => {
+    const identity = { section: "agent_identity", displayName: "V19", enabled: true, allowedTools: ["list_environments"] };
+    const approved = { enabled: true, allowedProviders: ["vercel_gateway"], modelSelections: { vercel_gateway: "anthropic/claude-haiku-4.5" }, fallbackOrder: ["vercel_gateway"] };
+    it("saves a model that is on the workspace's approved list and audits it", async () => {
+      mocks.loadPolicy.mockResolvedValue({ storageState: "ready", policy: approved });
+      const { PATCH } = await import("../route");
+      const response = await PATCH(request({ ...identity, backgroundModel: "anthropic/claude-haiku-4.5" }));
+      expect(response.status).toBe(200);
+      expect(mocks.saveIdentity).toHaveBeenCalledWith(expect.objectContaining({ backgroundModel: "anthropic/claude-haiku-4.5" }));
+      expect(mocks.recordAudit.mock.calls[0][0].detail.backgroundModel).toBe("anthropic/claude-haiku-4.5");
+    });
+    it("refuses a model the workspace has not approved, before anything is saved", async () => {
+      mocks.loadPolicy.mockResolvedValue({ storageState: "ready", policy: approved });
+      const { PATCH } = await import("../route");
+      const response = await PATCH(request({ ...identity, backgroundModel: "openai/gpt-5-mini" }));
+      expect(response.status).toBe(422);
+      expect((await response.json()).error).toBe("background_model_not_approved");
+      expect(mocks.saveIdentity).not.toHaveBeenCalled();
+    });
+    it("does not save a model while the model policy cannot be read", async () => {
+      mocks.loadPolicy.mockResolvedValue({ storageState: "unavailable", policy: null });
+      const { PATCH } = await import("../route");
+      const response = await PATCH(request({ ...identity, backgroundModel: "anthropic/claude-haiku-4.5" }));
+      expect(response.status).toBe(503);
+      expect(mocks.saveIdentity).not.toHaveBeenCalled();
+    });
+    it("goes back to the Agent's own model without reading the model policy", async () => {
+      const { PATCH } = await import("../route");
+      const response = await PATCH(request({ ...identity, backgroundModel: "" }));
+      expect(response.status).toBe(200);
+      expect(mocks.saveIdentity).toHaveBeenCalledWith(expect.objectContaining({ backgroundModel: null }));
+      expect(mocks.loadPolicy).not.toHaveBeenCalled();
+      expect(mocks.recordAudit.mock.calls[0][0].detail.backgroundModel).toBe("same_as_agent");
+    });
+    it("refuses a managed route or a malformed model id", async () => {
+      const { PATCH } = await import("../route");
+      for (const backgroundModel of ["service-default", "vmc/cheap", "not a model", 7]) {
+        expect((await PATCH(request({ ...identity, backgroundModel }))).status).toBe(422);
+      }
+      expect(mocks.saveIdentity).not.toHaveBeenCalled();
+    });
+  });
+
   it.each(["P2021","P2022"])("reports %s identity storage readiness without exposing metadata", async code => {
     mocks.readIdentity.mockRejectedValue({code,message:"private schema detail"});
     const { GET }=await import("../route");const response=await GET();const body=await response.json();

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Callout, DocFooterNav, DocHeader, DocSection, DocFigure } from "@/components/docs/DocPrimitives";
 export const metadata: Metadata = {
  title: "API keys — V19 Documentation",
- description: "Create and revoke scoped, expiring workspace API keys for agents and CI.",
+ description: "Create, rotate and revoke scoped, expiring workspace API keys for agents and CI.",
  alternates: { canonical: "/docs/api-keys" },
 };
 export default function ApiKeysDocsPage() {
@@ -32,7 +32,13 @@ export default function ApiKeysDocsPage() {
   <DocSection id="revoke" kicker="03" title="Revoke a key">
    <p>Revoke a key from the list as soon as it may have been exposed or is no longer needed. Revocation takes effect immediately and is recorded in the audit log. A workspace can hold up to 20 active keys.</p>
   </DocSection>
-  <DocSection id="ci" kicker="04" title="Use a key in CI">
+  <DocSection id="rotate" kicker="04" title="Rotate a key before it expires">
+   <p>Keys always expire, so a pipeline stops working the day its key runs out. Fourteen days before a key expires, every verified owner and admin gets one email listing the keys about to stop, with when each was last used, and the <code>api_key.expiring</code> webhook fires for each key. The key list says the same thing next to the key, and marks keys nobody has used for 30 days so you can revoke what isn&apos;t needed.</p>
+   <p>To replace a key, choose <strong>Rotate</strong> on it, in the cockpit&apos;s API keys page or in the desktop app under Settings &rarr; API keys, and pick when the old key stops: after one day, after seven days, or now. V19 makes a new key with the same name, permissions, environment and IP ranges, lasting as long as the original was given, and shows its secret once. Put the new secret where the old one is used before the overlap ends; the old key never works past its own expiry. Rotating with the old key stopping now also cancels anything an agent asked for with it that hasn&apos;t started, as revoking does.</p>
+   <p id="lifelines"><strong>Key lifelines.</strong> Above the key list (in the cockpit and in the desktop app), every key is drawn as a line on one timeline, from the day it was made to the day it stops working, with a marker for today. The part already lived is thin, the part still to come is thick, and a small diamond marks the last time it was used. Keys that stop soonest are at the top; a key that stops within 14 days turns yellow, within 3 days red. A rotated key turns dotted for the overlap it still has, and keys that were revoked or ran out in the last two weeks stay on the timeline in grey. Above the timeline, the keys that need someone are listed most urgent first, each with one button: <em>Rotate it</em> for a key about to stop, <em>Revoke it</em> for a key nobody has used in 30 days. The buttons open the same Rotate and Revoke steps as the list, so nothing happens without your confirmation. Click a line for its close-up: made, last used, rotated and when it stops, to the second.</p>
+   <p>A key can be rotated once; after that, rotate its replacement. While both keys overlap they count toward the 20 active keys, and a workspace enrolled in Governance can only rotate with the old key stopping now. Each rotation is in the audit log with who did it and when the old key ends, sends the <code>api_key.rotated</code> webhook, and, because it makes a new key, raises a security alert for owners and admins.</p>
+  </DocSection>
+  <DocSection id="ci" kicker="05" title="Use a key in CI">
    <p>Two endpoints are built for pipelines. With <em>read pipeline runs</em>, <code>GET /api/v1/environments/{"{slug}"}/variables</code> returns an environment&apos;s resolved configuration and its fingerprint, so a deployment can load its settings and record which configuration it used. With <em>report deployment check results</em>, <code>POST /api/v1/checks/results</code> records the result of a deployment check for a commit; the workflow generated on the Checks page uses it when the repository has a <code>V19_API_KEY</code> secret.</p>
    <p>With <em>request governed deployments from CI</em>, a pipeline asks V19 to deploy and every gate still applies (freezes, change windows, branch policy, approvals, checks). A gate refusal returns its code, for example <code>deploy_approval_required</code>; retry with the same <code>Idempotency-Key</code> after people approve. From Bash, use the <code>vxl</code> CLI:</p>
    <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 text-xs"><code>{`export VXL_API_KEY="$V19_API_KEY"

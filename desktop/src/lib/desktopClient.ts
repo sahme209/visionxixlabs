@@ -1,4 +1,7 @@
+import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTickets/v19/ticketPresentation";
+import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
+import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
 import type { EvidenceDeliveryView, EvidenceScheduleView } from "../../../lib/compliance/evidenceScheduleShared";
 import { batchHistoryPageSchema, type BatchHistoryCursor, type BatchHistoryPage } from "../../../lib/desktop/batchHistoryContract";
@@ -74,7 +77,10 @@ export type { ReviewScheduleView };
 
 const DEFAULT_API_BASE = "https://visionxixlabs.com";
 
-export interface WorkspaceApiKey { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; createdAt: string; allowedCidrs: string[] }
+/** The reach recorded with one decision (lib/reach/reachStore.ts). */
+export interface ReachRecordView { subjectKind: string; subjectId: string; userId: string; decision: string; digest: string; seen: "same" | "changed" | "not_opened"; recordedAt: string; by?: string | null; reached?: string | null }
+
+export interface WorkspaceApiKey { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs: string[] }
 export interface WorkspaceDeploymentCheck { key: string; name: string; kind: string; stage: string; mode: string; enabled: boolean; version: number; updatedAt: string; latest?: { status: string; reportedAt: string; commit: string | null; runUrl: string | null } | null }
 export interface WorkspaceRunbook { key: string; title: string; trigger: string; enabled: boolean; version: number; updatedAt: string; invalid: boolean; steps: Array<{ title: string; approval: string }>; approvals: { gated: number; strongest: string } | null; execution: { repository: string; workflowFile: string; environments: string[] } | null; recentRuns?: Array<{ id: string; status: string; reason: string; createdAt: string }> }
 export interface WorkspaceTenant { slug: string; name: string; ring: number | null; archived: boolean; environments: Array<{ slug: string; name: string; tier: string; ring: number | null; releases: Array<{ repository: string; commit: string | null; ref: string | null; at: string }> }> }
@@ -103,6 +109,7 @@ export interface DesktopClientConfig {
 
 export type CollaborationValidationResult={ok:true;data:{status:'active'}}|{ok:false;error:string;errorCode:string;outcomeUnconfirmed:boolean;retryAllowed:false};
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
+
 
 export type ConnectorState = "not_connected" | "connected" | "needs_reconnect" | "pending_sign_in" | "blocked";
 export type ConnectorMode = "allowed" | "reads" | "ask" | "blocked";
@@ -203,6 +210,9 @@ export interface WorkspaceMember {
   updatedAt: string;
   /** The workspace custom role narrowing this member's built-in role, if any. */
   customRoleId?: string | null;
+  /** Owners and admins only: last web visit or desktop check-in, and what that means. */
+  lastActiveAt?: string | null;
+  activity?: "active" | "inactive" | "unknown";
 }
 
 export type DesktopIntegrationStatus = {
@@ -275,6 +285,20 @@ export type DatabaseChangeEvidence =
 export interface GatewayApprovalRequestView {
   id: string; agentName: string; actionKind: string; environment: string; target: string; summary: string;
   riskLevel: string; awaitingSecondApprover: boolean; createdAt: string; expiresAt: string;
+  /** The workspace environment the request names, when it names one. */
+  environmentId?: string | null;
+  /** Looks recorded on this request in the preview window. */
+  visits?: GatewayLookView[];
+  /** A short headline from the summary ("Publish desktop-v0.1.39 to customers"). */
+  headline?: string;
+  /** Who can decide it, said before anyone presses Approve. Absent when it couldn't be read. */
+  who?: { canDecide: boolean; sentence: string; nobody: boolean } | null;
+}
+export type GatewayLookView = PreviewVisitView & { phase: GatewayLookPhase };
+/** A request approved in the last day that names an environment: the agent's result is its own report. */
+export interface GatewayRequestToCheckView {
+  id: string; agentName: string; environment: string; environmentId: string; target: string; summary: string;
+  decidedAt: string; outcome: string | null; outcomeAt: string | null; visits: GatewayLookView[];
 }
 
 export interface DeployApprovalRequestView {
@@ -285,6 +309,14 @@ export interface DeployApprovalRequestView {
   yours?: boolean;
   /** Approved by its requester as the only member of the workspace. */
   selfApproved?: boolean;
+  /** Who asked, in words ("sahme209 on GitHub", a member's name). Lists of requests to decide only. */
+  requester?: string;
+  /** V19 asked by itself (the merge check), on behalf of a GitHub pull request's author. */
+  automatic?: boolean;
+  /** The GitHub pull request a merge request is for, as GitHub reports it now. */
+  pull?: { number: number; title: string; url: string; author: string; targetBranch: string };
+  /** The reader wrote or committed part of the change, so their approval can't count (two-person rule). */
+  wroteIt?: boolean;
 }
 
 export interface FanOutStatusDto {
@@ -298,7 +330,52 @@ export interface FanOutStatusDto {
 /** An audit stream as the API lists it; tokens are never returned. */
 export interface GovernedChangeView { id: string; environment: string; kind: string; target: string; summary: string; blastRadiusPercent: number; risk: string; status: string; blockedReason: string | null; emergency: boolean; agentId: string | null; createdAt: string; appliedAt: string | null; rollout?: string | null; stagePolicy?: { staged: boolean; firstStageMaxPercent: number; bakeMinutes: number } | null }
 export interface ObservedChangeView { id: string; provider: string; environment: string; actor: string; action: string; resource: string; occurredAt: string; explained: boolean; explainedBy: string | null; reason: string; acknowledgedNote: string | null; acknowledgedAt: string | null }
+/** A V19 Watch service whose live release is failing or degraded (GET /api/desktop/watch). */
+export interface WatchAttention {
+  serviceId: string; service: string; environment: string; repositoryFullName: string;
+  verdict: "failing" | "degraded"; reasons: string[];
+  release: { executionId: string; commitSha: string | null; liveSince: string } | null;
+  previous: { commitSha: string | null } | null;
+  outcome: "notified" | "rollback_started" | "rollback_waiting_approval" | "rollback_refused" | "no_earlier_release" | "actor_unavailable" | null;
+  checkedAt: string;
+}
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
+/** V19 On-call, as GET /api/desktop/on-call returns it (same shape as the cockpit's On-call page). */
+export type { SecretsOverview, SecretView } from "../../../lib/secrets/secretsViews";
+
+export interface OnCallPageRead {
+  id: string; status: "triggered" | "acknowledged" | "resolved" | string; stepIndex: number; triggeredAt: string; nextEscalationAt: string | null;
+  currentUserIds: string[]; acknowledgedByUserId: string | null; acknowledgedAt: string | null; resolvedAt: string | null; canAcknowledge: boolean;
+  incident: { id: string; title: string; severity: string; status: string; summary: string | null; externalUrl: string | null } | null;
+  cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
+  events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
+  /** Who the page moves to if nobody acknowledges, and when; null once escalation has run out. */
+  nextStep?: { at: string | null; userId: string | null; scheduleName: string | null } | null;
+}
+/** V19 Flags as the desktop app reads them (GET /api/desktop/flags; lib/flags/v19/flagStore.ts FlagView). */
+export interface DesktopFlagFlip {
+  id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string; status: string;
+  currentStep: number; currentPercent: number | null; completedAt: string | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null;
+  revertedReason: string | null; createdAt: string;
+}
+export interface DesktopFlag {
+  id: string; key: string; name: string; description: string; type: string; variants: Record<string, boolean | string | number>; defaultOnVariant: string; defaultOffVariant: string;
+  environments: Array<{ environmentId: string; environment: string; slug: string; tier: string; state: { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number }; summary: string; openFlip: DesktopFlagFlip | null }>;
+  recentFlips: DesktopFlagFlip[];
+}
+export interface DesktopFlagsData { canChange: boolean; flags: DesktopFlag[] }
+
+export interface OnCallData {
+  canManage: boolean; me: string; pagingEnabled: boolean; now: string;
+  members: Array<{ id: string; name: string; email: string }>;
+  schedules: Array<{ id: string; name: string; timeZone: string; shiftHours: number; participantUserIds: string[];
+    now: { userId: string | null; source: string; from: string | null; until: string | null };
+    rotation?: { userId: string | null; from: string | null; until: string | null }; canCover?: boolean;
+    next: Array<{ userId: string; from: string; until: string }>; overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string; canRelease?: boolean }> }>;
+  policies: Array<{ id: string; name: string; severities: string[]; repeatTimes: number; steps: Array<{ afterMinutes: number; target: { kind: "schedule" | "user"; id: string } }> }>;
+  pages: OnCallPageRead[]; myPages: OnCallPageRead[];
+}
+
 export interface ProductionChangesData {
   canAcknowledge: boolean; workspaceId?: string;
   counts: { unexplained30d: number; observed30d: number; halted30d: number; blocked30d: number; watchedEnvironments: number };
@@ -306,7 +383,7 @@ export interface ProductionChangesData {
 }
 export interface PrivilegedAccessGrantView {
   id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
-  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
+  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; activatedAt?: string | null; expiresAt: string | null; endedAt?: string | null; minutesLeft: number; endReason: string | null;
   reviewedAt: string | null; reviewNote: string | null; needsReview: boolean;
 }
 export interface PrivilegedAccessData {
@@ -366,7 +443,7 @@ export interface GithubPullRepository {
   repository: string;
   ok: boolean;
   error?: string;
-  pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null }>;
+  pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests?: string | null }>;
 }
 
 /** One GitHub pull request as V19 shows it. */
@@ -393,6 +470,33 @@ export interface GithubPullDetail {
   files: Array<{ path: string; status: string; additions: number; deletions: number; patch: string | null; previousPath: string | null }>;
   filesComplete: boolean;
   approvals: Array<{ id: string; environment: string; status: string; approvals: number; required: number }>;
+  /** Looks people took at this pull request in the preview window. */
+  previewVisits?: PreviewVisitView[];
+}
+
+/** A V19 Runner test job (lib/ci/ciJobHttp.ts). */
+export interface RunnerTestJob {
+  id: string;
+  owner: string;
+  name: string;
+  commitSha: string;
+  ref: string;
+  prNumber: number | null;
+  event: string;
+  status: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "timed_out";
+  pipelineSteps: string[];
+  steps: Array<{ name: string; status: string; durationMs: number | null }> | null;
+  logTail: string | null;
+  createdAt: string;
+  claimedAt: string | null;
+  finishedAt: string | null;
+  durationMs: number | null;
+  exitCode: number | null;
+  reason: string | null;
+  statusPosted: string | null;
+  githubDurationMs: number | null;
+  githubWorkflow: string | null;
+  cancelRequested: boolean;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
@@ -641,6 +745,9 @@ export interface EnterpriseAiUsageView {
   lines: Array<{ organizationId: string; person: string; billedCents: number; inputTokens: number; outputTokens: number; calls: number }>;
 }
 
+/** One memory as GET /api/desktop/agent/memory returns it (lib/axiom/agentRuntime/agentMemoryStore.ts memoryView). */
+export interface AgentMemorySummary { id: string; text: string; savedAt: string }
+
 /** One routine as GET /api/desktop/agent/routines returns it (lib/axiom/agentRuntime/routineStore.ts routineView). */
 export interface AgentRoutineSummary {
   id: string;
@@ -656,6 +763,29 @@ export interface AgentRoutineSummary {
   runs: number;
   conversationId: string;
   createdByUserId: string;
+}
+
+/** One background goal as GET /api/desktop/agent/goals returns it (lib/axiom/agentRuntime/goals.ts goalView, plus `mine`). */
+export interface AgentGoalSummary {
+  id: string;
+  title: string;
+  goal: string;
+  repositoryFullName: string | null;
+  status: "active" | "waiting_person" | "done" | "stopped" | "out_of_time" | "failed" | string;
+  legs: number;
+  plan: Array<{ text: string; status: string }>;
+  lastSummary: string | null;
+  startedAt: string;
+  deadlineAt: string;
+  finishedAt: string | null;
+  conversationId: string;
+  createdByUserId: string;
+  /** Model calls so far and the tokens the provider reported for them (not a price). Absent on older servers. */
+  usage?: { modelCalls: number; inputTokens: number; outputTokens: number; model: string | null };
+  /** Why a waiting goal waits (a GOAL_WAITING_ERRORS code, e.g. a credit stop), or null. Absent on older servers. */
+  waitingFor?: string | null;
+  /** Started by the signed-in person: only they can answer it and set it going again. */
+  mine: boolean;
 }
 
 export class DesktopClient {
@@ -948,6 +1078,11 @@ export class DesktopClient {
 
   desktopBillingPortal(): Promise<ApiResult<{ url: string }>> {
     return this.post("/api/desktop/billing/portal", {});
+  }
+
+  /** Starts a one-time AI credit Checkout; the returned Stripe page opens in the browser. */
+  creditCheckout(sku: string, idempotencyKey: string): Promise<ApiResult<{ url: string }>> {
+    return this.post("/api/desktop/billing/checkout", { sku }, { "Idempotency-Key": idempotencyKey });
   }
 
   usageSummary(): Promise<ApiResult<DesktopUsageSummary>> {
@@ -1471,8 +1606,9 @@ export class DesktopClient {
   }
 
   // ── Pipeline run map (GitHub Actions runs read through the V19 GitHub App) ──
-  pipelineRuns(repository?: string | null): Promise<ApiResult<PipelineRunList>> {
-    return this.get(`/api/desktop/pipeline-runs${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`);
+  /** Without a repository the server opens the one in context (a running run, then `preferred`, then the newest activity). */
+  pipelineRuns(repository?: string | null, preferred?: string | null): Promise<ApiResult<PipelineRunList>> {
+    return this.get(`/api/desktop/pipeline-runs${repositoryQuery(repository, preferred)}`);
   }
 
   pipelineRun(repository: string, runId: number): Promise<ApiResult<PipelineRunGraph>> {
@@ -1495,8 +1631,8 @@ export class DesktopClient {
   }
 
   /** Measured CI speed for one repository over the last 7 days (GitHub's own timestamps). */
-  pipelineSpeed(repository?: string | null): Promise<ApiResult<PipelineSpeedData>> {
-    return this.get(`/api/desktop/pipeline-speed${repository ? `?repository=${encodeURIComponent(repository)}` : ""}`);
+  pipelineSpeed(repository?: string | null, preferred?: string | null): Promise<ApiResult<PipelineSpeedData>> {
+    return this.get(`/api/desktop/pipeline-speed${repositoryQuery(repository, preferred)}`);
   }
 
   /** Cancels runs a newer run of the same workflow and branch already replaced. Owners and admins; audited per run. */
@@ -1530,8 +1666,15 @@ export class DesktopClient {
   signalConnection(provider: SignalProviderId): Promise<ApiResult<SignalConnectionState>> { return this.get(`/api/desktop/signals/${provider}/connection`); }
   saveSignalConnection(provider: SignalProviderId, input: Record<string, string>): Promise<ApiResult<SignalConnectionState>> { return this.put(`/api/desktop/signals/${provider}/connection`, input); }
   disconnectSignalConnection(provider: SignalProviderId): Promise<ApiResult<{ provider: SignalProviderId; disconnected: boolean }>> { return this.delete(`/api/desktop/signals/${provider}/connection`); }
+  /** V19 Batch (docs/product/v19-batch.md): `query` is "", "flow=<id>" or "run=<id>". */
+  v19BatchRead<T = unknown>(query = ""): Promise<ApiResult<T>> { return this.get(`/api/desktop/v19-batch${query ? `?${query}` : ""}`); }
+  v19BatchAction<T = unknown>(body: Record<string, unknown>): Promise<ApiResult<T>> { return this.post("/api/desktop/v19-batch", body); }
   batchConnection(provider: BatchProviderId): Promise<ApiResult<BatchConnectionState>> { return this.get(`/api/desktop/batch/${provider}/connection`); }
-  saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
+  saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string; ca?: string; allowActions?: boolean }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
+  batchJobs(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; jobs: BatchSchedulerJob[]; actionsEnabled: boolean; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/jobs`); }
+  batchRuns(provider: BatchProviderId, jobId: string): Promise<ApiResult<{ provider: BatchProviderId; jobId: string; runs: BatchSchedulerRun[]; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/runs?job=${encodeURIComponent(jobId)}`); }
+  batchAction(provider: BatchProviderId, input: { jobId: string; action: BatchSchedulerAction; reason: string }): Promise<ApiResult<{ correlationId: string; runId?: string; paused?: boolean }>> { return this.post(`/api/desktop/batch/${provider}/actions`, input); }
+  batchEvidence(): Promise<ApiResult<{ entries: BatchEvidenceEntry[] }>> { return this.get(`/api/desktop/batch/evidence`); }
   disconnectBatchConnection(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; disconnected: boolean }>> { return this.delete(`/api/desktop/batch/${provider}/connection`); }
   listAirflowDags(): Promise<ApiResult<{ dags: AirflowDag[] }>> { return this.get("/api/desktop/airflow/dags"); }
   listAirflowTaskInstances(dagId: string, dagRunId: string, offset = 0): Promise<ApiResult<AirflowTaskPage>> {
@@ -1566,6 +1709,20 @@ export class DesktopClient {
   readGithubPull(repository: string, number: number): Promise<ApiResult<GithubPullDetail>> {
     const [owner, repo] = repository.split("/");
     return this.get(`/api/desktop/github/pulls/${encodeURIComponent(owner ?? "")}/${encodeURIComponent(repo ?? "")}/${number}`);
+  }
+
+  /** The V19 Runner test job for one commit, or null when V19 Runner hasn't tested it. */
+  readRunnerTestJob(repository: string, commitSha: string): Promise<ApiResult<RunnerTestJob | null>> {
+    return this.get(`/api/desktop/runner-jobs?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commitSha)}`);
+  }
+
+  /** Run a failed, timed-out or cancelled test job again on the same commit. */
+  rerunRunnerTestJob(jobId: string): Promise<ApiResult<Record<string, never>>> {
+    return this.post(`/api/desktop/runner-jobs/${encodeURIComponent(jobId)}/rerun`, {});
+  }
+
+  cancelRunnerTestJob(jobId: string): Promise<ApiResult<Record<string, never>>> {
+    return this.post(`/api/desktop/runner-jobs/${encodeURIComponent(jobId)}/cancel`, {});
   }
 
   requestGithubMergeApproval(repository: string, number: number): Promise<ApiResult<{ requests: Array<{ id: string; environment: string; status: string; created: boolean }> }>> {
@@ -1665,6 +1822,11 @@ export class DesktopClient {
 
   revokeApiKey(id: string): Promise<ApiResult<{ revoked: boolean }>> {
     return this.delete(`/api/desktop/api-keys/${encodeURIComponent(id)}`);
+  }
+
+  /** Replace a key with a same-shaped one; the old key works for the chosen overlap. The new secret is returned this once only. */
+  rotateApiKey(id: string, overlapHours: number): Promise<ApiResult<{ apiKey: { id: string; prefix: string; env: string; scopes: string[]; expiresAt: string | null; plaintext: string; allowedCidrs: string[] }; oldKeyEndsAt: string }>> {
+    return this.post(`/api/desktop/api-keys/${encodeURIComponent(id)}/rotate`, { overlapHours });
   }
 
   getGithubWorkflowInputs(repositoryFullName: string, ref: string, path: string): Promise<ApiResult<{
@@ -1777,13 +1939,13 @@ export class DesktopClient {
   }
 
   /** Agent gateway requests waiting for a decision (V19 release gates, AI agents). */
-  listGatewayRequestsToDecide(): Promise<ApiResult<{ requests: GatewayApprovalRequestView[] }>> {
+  listGatewayRequestsToDecide(): Promise<ApiResult<{ requests: GatewayApprovalRequestView[]; toCheck?: GatewayRequestToCheckView[] }>> {
     return this.get("/api/desktop/gateway-requests");
   }
 
   /** Owners and admins decide an Agent gateway request; the same rules as the web Agent gateway apply. */
-  decideGatewayRequest(id: string, decision: "approve" | "reject", note: string): Promise<ApiResult<{ status: string; awaitingSecondApprover: boolean }>> {
-    return this.post(`/api/desktop/gateway-requests/${encodeURIComponent(id)}/decide`, { decision, note });
+  decideGatewayRequest(id: string, decision: "approve" | "reject", note: string, reachDigest?: string): Promise<ApiResult<{ status: string; awaitingSecondApprover: boolean }>> {
+    return this.post(`/api/desktop/gateway-requests/${encodeURIComponent(id)}/decide`, { decision, note, ...(reachDigest ? { reachDigest } : {}) });
   }
 
   /** The approval requests you made, newest first, with how many approvals each has. */
@@ -1791,8 +1953,10 @@ export class DesktopClient {
     return this.get("/api/desktop/deploy-approvals");
   }
 
-  decideDeployApproval(id: string, decision: "approve" | "reject", note?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
-    return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}) });
+  /** reachDigest: the Reach picture the person opened, recorded with the decision (lib/reach). */
+  /** dismiss: close a request nobody needs, with a reason; it never counts as an approval. */
+  decideDeployApproval(id: string, decision: "approve" | "reject" | "dismiss", note?: string, reachDigest?: string): Promise<ApiResult<{ status: string; approvals: number; requiredApprovals: number }>> {
+    return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}), ...(reachDigest ? { reachDigest } : {}) });
   }
 
   requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string; kind?: "deploy" | "bypass" }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {
@@ -1826,9 +1990,11 @@ export class DesktopClient {
   }
 
   listAgentConversations(options?: { query?: string; cursor?: string }): Promise<ApiResult<{
-    conversations: Array<{ id: string; title: string | null; turnCount: number; createdAt: string; updatedAt: string }>;
+    conversations: Array<{ id: string; title: string | null; turnCount: number; createdAt: string; updatedAt: string; match?: { role: "user" | "assistant"; excerpt: string } }>;
     nextCursor?: string | null;
     historyQueryVersion?: number;
+    /** Newer services also search what was said in each chat, not only titles. */
+    searchesMessages?: boolean;
   }>> {
     const query = new URLSearchParams();
     if (options?.query) query.set("q", options.query);
@@ -1873,6 +2039,8 @@ export class DesktopClient {
     proposal: { id: string; requiresIndependentReviewer?: boolean; toolName: string; argsJson: unknown; riskLevel: string; status: string } | null;
     /** Provider-reported token evidence, not a settled customer credit charge. */
     usage: { decisionSteps: number; inputTokens: number | null; outputTokens: number | null; totalTokens: number | null } | null;
+    /** The request's id for its receipt (agentRequestReceipt). Absent on older servers. */
+    receiptRef?: string;
   }>> {
     const path = `/api/desktop/agent/conversations/${encodeURIComponent(conversationId)}/messages`;
     const body = { message, preferredProvider, workspaceContext, ...(preferredModel ? { preferredModel } : {}), ...(streaming?.onActivity ? {streamFeatures: [AGENT_TOOL_ACTIVITY_FEATURE]} : {}),
@@ -1899,6 +2067,11 @@ export class DesktopClient {
     return this.delete(`/api/desktop/agent/playbooks/${encodeURIComponent(id)}`);
   }
 
+  /** Put the Agent's v19/ branch back to its last commit before `before`, as a new commit (history kept). */
+  rewindAgentBranch(input: { repositoryFullName: string; branch: string; before: string }): Promise<ApiResult<{ fromSha: string; toSha: string; newSha: string; files: string[] }>> {
+    return this.post("/api/desktop/agent/rewind", input);
+  }
+
   /** The person's scheduled Agent tasks and watches (owners and admins see all). */
   listAgentRoutines(): Promise<ApiResult<{ routines: AgentRoutineSummary[] }>> {
     return this.get("/api/desktop/agent/routines");
@@ -1906,6 +2079,54 @@ export class DesktopClient {
 
   manageAgentRoutine(id: string, action: "pause" | "resume" | "delete"): Promise<ApiResult<unknown>> {
     return this.patch(`/api/desktop/agent/routines/${encodeURIComponent(id)}`, { action });
+  }
+
+  /** What one Agent request cost in AI credit: settled cents, and at most how much is still settling. */
+  agentRequestReceipt(ref: string): Promise<ApiResult<{ chargedCents: number; settlingAtMostCents: number; calls: number; text: string }>> {
+    return this.get(`/api/desktop/agent/receipts/${encodeURIComponent(ref)}`);
+  }
+
+  /** The person's background goals (owners and admins see all) and whether an admin turned them on. */
+  listAgentGoals(): Promise<ApiResult<{ enabled: boolean; goals: AgentGoalSummary[] }>> {
+    return this.get("/api/desktop/agent/goals");
+  }
+
+  /** Stop a goal, or set it going again with the person's answer. */
+  manageAgentGoal(id: string, action: "stop" | "resume", note?: string): Promise<ApiResult<unknown>> {
+    return this.patch(`/api/desktop/agent/goals/${encodeURIComponent(id)}`, note ? { action, note } : { action });
+  }
+
+  /** The preview window's registered addresses for this workspace, with the commit live on each, and recent visits. */
+  getPreview(): Promise<ApiResult<{ enabled: boolean; screenshots?: boolean; canManage: boolean; targets: PreviewTarget[]; visits: PreviewVisitView[] }>> {
+    return this.get("/api/desktop/preview");
+  }
+
+  /** Records one finished look in the preview window as evidence. Grants nothing. */
+  recordPreviewVisit(visit: unknown): Promise<ApiResult<{ visit: PreviewVisitView }>> {
+    return this.post("/api/desktop/preview/visits", visit);
+  }
+
+  /** Files one picture of a page for a visit this person just recorded (only when the workspace keeps pictures). */
+  recordPreviewScreenshot(visitId: string, picture: { path: string; takenAt: string; width: number; height: number; dataBase64: string }): Promise<ApiResult<{ screenshot: PreviewScreenshotView }>> {
+    return this.post(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}/screenshots`, picture);
+  }
+
+  /** One picture kept with a preview visit. */
+  getPreviewScreenshot(visitId: string, position: number): Promise<ApiResult<{ dataBase64: string; sha256: string; path: string }>> {
+    return this.get(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}/screenshots/${position}`);
+  }
+
+  /** What the person asked the Agent to remember across chats (their own only). */
+  listAgentMemories(): Promise<ApiResult<{ memories: AgentMemorySummary[] }>> {
+    return this.get("/api/desktop/agent/memory");
+  }
+
+  addAgentMemory(text: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/agent/memory", { text });
+  }
+
+  forgetAgentMemory(id: string): Promise<ApiResult<unknown>> {
+    return this.delete(`/api/desktop/agent/memory/${encodeURIComponent(id)}`);
   }
 
   /** Records what happened when the Agent operated the app. Grants nothing. */
@@ -2047,6 +2268,12 @@ export class DesktopClient {
     return this.post("/api/desktop/branch-policies", input);
   }
 
+  /** Adds the recommended Production rule (default branch, merged PR, passing tests, promoted from
+   * Staging) wherever a GitHub repository and a production environment have none. Owners and admins. */
+  applyRecommendedProductionRules(input: { repositoryId?: string; environmentId?: string } = {}): Promise<ApiResult<{ created: number; promotesFrom: string | null; reason: "no_staging" | "no_repository" | "already_has_rule" | "no_production" | null }>> {
+    return this.post("/api/desktop/branch-policies/recommended", input);
+  }
+
   listWorkspaceMembers(): Promise<ApiResult<{ currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[]; customRoles?: WorkspaceCustomRole[]; customRolesAvailable?: boolean; pendingInvites?: PendingWorkspaceInvite[] | null }>> {
     return this.get("/api/desktop/workspace-members");
   }
@@ -2084,6 +2311,76 @@ export class DesktopClient {
   /** Owners and admins record that an unexplained change was reviewed; it stays unexplained in the record. */
   acknowledgeProductionChange(observedChangeId: string, note: string): Promise<ApiResult<unknown>> {
     return this.post("/api/desktop/changes", { observedChangeId, note });
+  }
+
+  /** V19 Secrets: versions, rotation and which workloads run which version. Values are never returned. */
+  getSecrets(): Promise<ApiResult<SecretsOverview>> {
+    return this.get("/api/desktop/secrets");
+  }
+
+  /** V19 Flags: every flag and what each environment serves (Changes → Flags). Flags are created in the cockpit. */
+  getFlags(): Promise<ApiResult<DesktopFlagsData>> {
+    return this.get("/api/desktop/flags");
+  }
+
+  /** Turn a flag on (with a rollout plan) or off in one environment; it passes that environment's gates and approvals. */
+  requestFlagChange(input: { flagKey: string; environment: string; enabled: boolean; onVariant?: string; steps?: number[]; stepMinutes?: number; autoRevert?: boolean; scheduledFor?: string; reason: string }): Promise<ApiResult<DesktopFlagFlip>> {
+    return this.post("/api/desktop/flags", { action: "flip", ...input });
+  }
+
+  /** Stop a flag change that is scheduled, waiting for approval or rolling out (steps already out stay). */
+  cancelFlagChange(flipId: string): Promise<ApiResult<{ id: string }>> {
+    return this.post("/api/desktop/flags", { action: "cancel", flipId });
+  }
+
+  /** V19 On-call: who is on call, pages sent to you and recent pages. Set up in the cockpit. */
+  getOnCall(): Promise<ApiResult<OnCallData>> {
+    return this.get("/api/desktop/on-call");
+  }
+
+  /** Acknowledge a page sent to you (owners and admins may acknowledge any page): it stops escalating. */
+  acknowledgeOnCallPage(pageId: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/on-call", { action: "acknowledge", pageId });
+  }
+
+  /** "I'll cover": take a schedule's on-call shifts yourself until `endsAt` (from now, or from `startsAt`). */
+  coverOnCallShift(scheduleId: string, endsAt: string, startsAt?: string): Promise<ApiResult<{ id: string; replacedUserId: string | null; emailed?: boolean }>> {
+    return this.post("/api/desktop/on-call", { action: "cover", scheduleId, endsAt, ...(startsAt ? { startsAt } : {}) });
+  }
+
+  /** Hand a shift you covered back to the rotation. */
+  releaseOnCallCover(overrideId: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/on-call", { action: "release_cover", id: overrideId });
+  }
+
+  /** V19 Watch services whose live release is failing or degraded (healthy ones are left out). Set up in the cockpit. */
+  getWatchAttention(): Promise<ApiResult<{ services: WatchAttention[] }>> {
+    return this.get("/api/desktop/watch");
+  }
+
+  /** Roll a V19 Watch service back to its previous release now, as you: the governed rollback, once per live release. */
+  rollBackWatchService(serviceId: string): Promise<ApiResult<{ outcome: NonNullable<WatchAttention["outcome"]>; detail: string | null; rollbackExecutionId: string | null }>> {
+    return this.post("/api/desktop/watch", { action: "roll_back", serviceId });
+  }
+
+  /** V19 change tickets (V19-<n>): list, with progress and whether you can decide each one. */
+  getChangeTickets(): Promise<ApiResult<TicketList>> {
+    return this.get("/api/desktop/change-tickets");
+  }
+
+  /** Raise (action "create"), approve, reject, withdraw or review (an emergency) a V19 change ticket. */
+  changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string; preApproved?: boolean; changeType?: string; standardMisfit?: string[] }>> {
+    return this.post("/api/desktop/change-tickets", body);
+  }
+
+  /** The risk a ticket would get as typed so far; nothing is saved. { incomplete } until the window is valid. */
+  previewChangeTicket(body: Record<string, unknown>): Promise<ApiResult<TicketPreview & { incomplete?: undefined } | { incomplete: string }>> {
+    return this.post("/api/desktop/change-tickets", { ...body, action: "preview" });
+  }
+
+  /** Free slots of `minutes` on one environment over the next `days`. */
+  getChangeSlots(environmentId: string, minutes: number, days = 14): Promise<ApiResult<SlotData>> {
+    return this.get(`/api/desktop/change-tickets?slots=1&environmentId=${encodeURIComponent(environmentId)}&minutes=${minutes}&days=${days}`);
   }
 
   /** Just-in-time privileged access: the policy, your own requests, and (owners and admins) everyone's. */
@@ -2157,6 +2454,106 @@ export class DesktopClient {
   /** What the release record picture reads for one commit (approvals, deployments, checks, the audit seal). */
   releaseRecord(repository: string, commit: string): Promise<ApiResult<{ record: import("../../../lib/releaseops/custodyThread").CustodyRecord; digest: string; signed: boolean }>> {
     return this.get(`/api/desktop/releases/record?repository=${encodeURIComponent(repository)}&commit=${encodeURIComponent(commit)}`);
+  }
+
+  /** This month's recorded AI spend per day, by task, for the Reservoir picture. */
+  reservoir(): Promise<ApiResult<{ days: import("../../../lib/billing/reservoir").RvDay[]; truncated: boolean; readAt: string }>> {
+    return this.get("/api/desktop/reservoir");
+  }
+
+  /** What differs between two environments for one repository before a promotion (Deployments → Runs → Compare environments). */
+  promotionDiff(fromEnvironmentId: string, toEnvironmentId: string, repository: string): Promise<ApiResult<{ diff: import("../../../lib/promotionDiff/promotionDiffKernel").PromotionDiff }>> {
+    return this.get(`/api/desktop/promotion-diff?from=${encodeURIComponent(fromEnvironmentId)}&to=${encodeURIComponent(toEnvironmentId)}&repository=${encodeURIComponent(repository)}`);
+  }
+
+  /** Live truth: per V19 Watch service, the commit V19 deployed vs the commit the service says it serves (Deployments → Runs → Live truth). */
+  liveTruth(): Promise<ApiResult<{ services: import("../../../lib/watch/liveTruth").LiveTruthRowJson[] }>> {
+    return this.get("/api/desktop/live-truth");
+  }
+
+  /** Read one service's version address now (at most once a minute). */
+  liveTruthCheck(serviceId: string): Promise<ApiResult<{ truth: import("../../../lib/watch/liveTruth").LiveTruthRowJson["truth"] }>> {
+    return this.post("/api/desktop/live-truth", { action: "check", serviceId });
+  }
+
+  /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */
+  deployLanes(): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneBoardData>> {
+    return this.get("/api/desktop/deploy-lanes");
+  }
+
+  /** One environment's who-did-what-when timeline. */
+  deployLaneTimeline(environmentId: string, days: number): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneTimelineData>> {
+    return this.get(`/api/desktop/deploy-lanes/timeline?environment=${encodeURIComponent(environmentId)}&days=${days}`);
+  }
+
+  /** Owners and admins: one deploy at a time on or off for an environment, and the longest hold. Audited. */
+  setDeployLane(environmentId: string, mode: "off" | "one_at_a_time", maxHoldMinutes: number): Promise<ApiResult<{ saved: true }>> {
+    return this.post("/api/desktop/deploy-lanes/settings", { environmentId, mode, maxHoldMinutes });
+  }
+
+  /** Leave the line yourself, or (owners and admins) release anyone's place or hold. Audited. */
+  releaseDeployLane(claimId: string): Promise<ApiResult<{ released: true }>> {
+    return this.post("/api/desktop/deploy-lanes/release", { claimId });
+  }
+
+  /** The deploy calendar: environments, booked slots, last week's deploys, the workspace rules and your own subscription link. */
+  deployCalendar(): Promise<ApiResult<import("../../../lib/deployCalendar/calendarPresentation").DeployCalendarData>> {
+    return this.get("/api/desktop/deploy-calendar");
+  }
+
+  /** Book a deploy slot on one environment. Checked against the change window and other slots; audited. */
+  bookDeploySlot(input: { environmentId: string; title: string; startsAt: string; endsAt: string; repositoryFullName?: string; ref?: string; note?: string }): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; verdict: "clear" | "warn" }>> {
+    return this.post("/api/desktop/deploy-calendar/slots", input);
+  }
+
+  /** Cancel a slot you booked (owners and admins: anyone's). Kept on the record; audited. */
+  cancelDeploySlot(slotId: string): Promise<ApiResult<{ cancelled: true }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/cancel", { slotId });
+  }
+
+  /** Make your calendar subscription link (replaces your earlier one). The link is shown only this once. */
+  createDeployCalendarFeed(): Promise<ApiResult<{ url: string; webcalUrl: string }>> {
+    return this.post("/api/desktop/deploy-calendar/feed", {});
+  }
+
+  /** Stop your calendar subscription link. */
+  stopDeployCalendarFeed(): Promise<ApiResult<{ revoked: true }>> {
+    return this.post("/api/desktop/deploy-calendar/feed/stop", {});
+  }
+
+  /** What the Open water picture draws: environments with their change windows, and recent deploys and refusals. */
+  openWater(): Promise<ApiResult<import("../../../lib/releaseops/openWater").OpenWaterData>> {
+    return this.get("/api/desktop/open-water");
+  }
+
+  /** What the Recovery picture draws: deployment incidents that are open or were reported in the last 30 days. */
+  recovery(): Promise<ApiResult<import("../../../lib/releaseops/recovery").RecoveryData>> {
+    return this.get("/api/desktop/recovery");
+  }
+
+  /** What a change on an approval touches, and the reach already recorded on its decisions (lib/reach). */
+  reach(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ reach: import("../../../lib/reach/reach").ReachData; records: ReachRecordView[] }>> {
+    return this.get("approval" in subject ? `/api/desktop/reach?approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?gateway=${encodeURIComponent(subject.gateway)}`);
+  }
+
+  /** The approval row's one line (where it lands, how the last times there went), read without the code compare. */
+  reachGlance(subject: { approval: string } | { gateway: string }): Promise<ApiResult<{ glance: import("../../../lib/reach/reach").ReachGlance; records: ReachRecordView[] }>> {
+    return this.get("approval" in subject ? `/api/desktop/reach?glance=1&approval=${encodeURIComponent(subject.approval)}` : `/api/desktop/reach?glance=1&gateway=${encodeURIComponent(subject.gateway)}`);
+  }
+
+  /** The glance line for up to 20 waiting approvals at once (keyed by approval id; unreadable ones left out). */
+  reachGlances(ids: readonly string[]): Promise<ApiResult<{ glances: Record<string, { glance: import("../../../lib/reach/reach").ReachGlance; records: ReachRecordView[] }> }>> {
+    return this.get(`/api/desktop/reach?glances=${ids.slice(0, 20).map(encodeURIComponent).join(",")}`);
+  }
+
+  /** The reach recorded on these decided requests, with who decided and what it reached then. */
+  reachRecords(ids: readonly string[]): Promise<ApiResult<{ records: ReachRecordView[] }>> {
+    return this.get(`/api/desktop/reach?records=${ids.slice(0, 50).map(encodeURIComponent).join(",")}`);
+  }
+
+  /** What the Cover picture draws: every repository, environment and branch deploy rule between them. */
+  ruleCover(): Promise<ApiResult<import("../../../lib/releaseops/ruleCover").CoverData & { readAt: string }>> {
+    return this.get("/api/desktop/rule-cover");
   }
 
   /** The workspace audit log as CSV or NDJSON (owners and admins), the same export as the cockpit. */
@@ -2937,8 +3334,13 @@ export class DesktopClient {
   }
 
   /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
-  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number }>> {
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number; approverCandidates?: Array<{ userId: string; name: string }>; canLetApprove?: boolean }>> {
     return this.get("/api/desktop/setup");
+  }
+
+  /** Let a member who joined as an approver approve Production (owners only). Audited. */
+  letApproveProduction(userId: string): Promise<ApiResult<{ groupName: string; approvers: number; changed: boolean }>> {
+    return this.post("/api/desktop/approvers/production", { userId });
   }
 
   /** Records once that this person finished the sample first deploy (an audit note; nothing is deployed). */
@@ -3104,20 +3506,26 @@ function validOperationToken(value:string){return typeof value==='string'&&/^\S{
 function validOperationUuid(value:string){return typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value)}
 
 
-export type BatchProviderId = "prefect" | "dagster" | "argo_workflows";
+export type BatchProviderId = "prefect" | "dagster" | "argo_workflows" | "control_m" | "databricks" | "kubernetes_cronjobs";
+export type BatchSchedulerAction = "trigger" | "pause" | "resume";
+export interface BatchSchedulerJob { id: string; name: string; paused: boolean | null; canTrigger: boolean; canPause: boolean; detail: string | null; /** Newest run seen with the job list: null = none recently; absent = couldn't be read. */ lastRun?: BatchSchedulerRun | null }
+export interface BatchSchedulerRun { id: string; state: string; normalized: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "unknown"; startedAt: string | null; endedAt: string | null }
+export interface BatchEvidenceEntry { id: string; at: string; provider: string; providerLabel: string; jobId: string; action: BatchSchedulerAction; reason: string | null; actor: string | null; status: "requested" | "completed" | "failed" | "refused" | "unknown"; runId: string | null; errorCode: string | null }
 export interface ReleaseSignalsDto {
   release: string;
   incidents: { pagerduty: number | null; opsgenie: number | null; incidentio?: number | null; rootly?: number | null; splunk_oncall?: number | null; firehydrant?: number | null; grafana_oncall?: number | null };
   newIssues: Array<{ title: string; level: string | null; count: number | null; url: string | null }> | null;
   monitors: { alerting: number; warning: number; ok: number; noData: number } | null;
   staleFlags: string[] | null;
+  /** V19 Watch verdicts for the services this commit is live on (V19's own checks; older servers omit it). */
+  watch?: Array<{ serviceId: string; service: string; verdict: "healthy" | "degraded" | "failing" | "unknown"; reasons: string[]; probes: { runs: number; failed: number; p95Ms: number | null }; traffic: { requests: number; errors: number; p95Ms: number | null } | null }> | null;
   unavailable: string[];
   verification: { verdict: "healthy" | "investigate" | "unhealthy" | "no_signals"; reasons: string[]; missing: string[] };
 }
 import type { SignalProviderId } from "./signalProviderForms";
 export type { SignalProviderId };
 export interface SignalConnectionState { provider: SignalProviderId; label?: string; connected?: boolean; status: string; settings?: Record<string, string | number>; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
-export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
+export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; customCa?: boolean; authority: "observation_only" | "governed_actions" }
 
 /** Whether an environment's change window allows a deployment right now (advisory; the gate runs again at dispatch). */
 export interface DeploymentWindowNow { environment?: string; status: "open" | "outside_window" | "frozen" | "refused_unreadable_rule"; closesAt?: string; freezeReason?: string; until?: string; nextOpen?: string | null }
@@ -3161,13 +3569,16 @@ export interface PipelineAdvice {
   workflowName: string; workflowPath: string | null; title: string; measured: string; fix: string; snippet: string | null; minutes: number;
   /** flaky_job: tests the failed attempts' logs named (older servers omit it). */
   flakyTests?: Array<{ name: string; failures: number }>;
+  /** Cockpit page where the fix is made, when it is not a workflow file. */
+  link?: { label: string; href: string };
 }
-export interface PipelineSpeedData { repositories: string[]; repository: string | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
+export type RepositoryChoiceReason = "requested" | "only" | "running" | "preferred" | "recent" | "newest";
+export interface PipelineSpeedData { repositories: string[]; repository: string | null; chosenBecause?: RepositoryChoiceReason | null; report: PipelineSpeedReport | null; autoCancel?: boolean }
 
 /** Mirrors lib/pipelineRuns/runGraph.ts (server). Rendered as-is; the server lays out the map. */
 export type PipelineNodeStatus = "pending" | "queued" | "running" | "waiting" | "success" | "failed" | "cancelled" | "skipped";
 export interface PipelineRunListItem { id: number; title: string; workflowName: string; runNumber: number | null; status: PipelineNodeStatus; branch: string | null; event: string | null; createdAt: string | null; url: string | null }
-export interface PipelineRunList { repositories: string[]; repository: string | null; runs: PipelineRunListItem[] }
+export interface PipelineRunList { repositories: string[]; repository: string | null; chosenBecause?: RepositoryChoiceReason | null; runs: PipelineRunListItem[] }
 export interface PipelineGate { kind: "v19_approval" | "github_environment"; environment: string; state: "pending" | "approved" | "rejected" | "expired" | "other"; requestId?: string; summary?: string; awaitingSecondApprover?: boolean; reviewers?: string[]; waitingSince?: string | null; decidedAt?: string | null; note?: string | null }
 export type PipelineRunAction = "rerun_failed" | "rerun" | "cancel";
 export type PipelineEvidenceKind = "tests" | "scan" | "sbom" | "signature" | "provenance";
@@ -3183,4 +3594,9 @@ export interface PipelineRunGraph {
   run: { id: number; title: string; workflowName: string; workflowPath: string | null; runNumber: number | null; attempt: number | null; event: string | null; status: PipelineNodeStatus; branch: string | null; commit: string | null; actor: string | null; url: string | null; createdAt: string | null; startedAt: string | null; durationMs: number | null; artifacts: number | null; baselineMs: number | null; actions: PipelineRunAction[]; artifactList: Array<{ name: string; sizeBytes: number | null; expired: boolean }>; evidence: PipelineEvidence[]; canRerunJobs?: boolean };
   nodes: PipelineNode[]; edges: Array<{ from: string; to: string }>; runGates: PipelineGate[];
   insights: { criticalPath: string[]; criticalPathMs: number; slowestNodeId: string | null; approvalWaitMs: number; pendingGates: number; failedNodes: string[]; longestQueueMs: number; regressions: Array<{ nodeId: string; durationMs: number; baselineMs: number; deltaMs: number }>; baselineRuns: number; annotations?: { failure: number; warning: number; notice: number } };
+}
+
+function repositoryQuery(repository?: string | null, preferred?: string | null): string {
+  if (repository) return `?repository=${encodeURIComponent(repository)}`;
+  return preferred ? `?preferred=${encodeURIComponent(preferred)}` : "";
 }

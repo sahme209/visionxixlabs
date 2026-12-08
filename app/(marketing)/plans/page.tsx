@@ -47,7 +47,7 @@ const PLAN_QUESTIONS: { q: string; a: string }[] = [
   { q: "Do I need a card to start?", a: "No. You can create a workspace and run governed deployments through your own runner without a card." },
   { q: "Can I be charged more than I prepaid?", a: "No. The cost of each AI action is shown before it runs, and an action never costs more than the hold shown before it runs." },
   { q: "Do credits expire, and can I get a refund?", a: `Paid credits never expire (bonus credit from larger packs expires 12 months after payment). Unused prepaid balance is refundable on request within ${AI_RATE_CARD.refundWindowDays} days of purchase.` },
-  { q: "Can I use my own AI provider key?", a: "Yes. Bring your own Anthropic or OpenAI key and V19 charges 10% of the provider's list price, paid from your prepaid balance." },
+  { q: "Can I use my own AI provider key?", a: "Yes. Bring your own Anthropic or OpenAI key. The first $50 of own-key usage each month has no fee; after that V19 charges 10% of the provider's list price, paid from your prepaid balance." },
   { q: "Do companies need a sales call or contract?", a: "No. Annual commitments start at $5,000 a year and are bought with a click on standard click-through terms. Every dollar becomes credit for AI and production services." },
 ];
 
@@ -85,7 +85,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             Free to explore.<br /><span className="text-zinc-400">Prepay only for what you use.</span>
           </h1>
           <p className="max-w-xl text-base leading-7 text-zinc-400">
-            Approvals, audit history and recovery are part of V19 for every workspace, with unlimited users. You pay only from a prepaid balance: for AI as you use it, and from 1 July 2027 for production services above your free ones. No seats, no contract, and you are never charged more than you prepaid.
+            One system for the whole release process: deploys, change tickets, approvals and audit evidence are part of V19 for every workspace, with unlimited users. You pay only from a prepaid balance: for AI as you use it, and from 1 July 2027 for production services above your free ones. No seats, no contract, and you are never charged more than you prepaid.
           </p>
         </div>
       </section>
@@ -103,7 +103,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <li>Free for personal projects too: <Link href="/personal" className="underline underline-offset-4">guard your own deploys and AI agent</Link></li>
           </ul>
           <div className="mt-auto pt-8">
-            <Link href="/auth/signup" className="flex min-h-11 items-center justify-center rounded-lg bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-white">Create a free account</Link>
+            <Link href="/start" className="flex min-h-11 items-center justify-center rounded-lg bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-white">Create a free account</Link>
             <p className="mt-2 text-center text-xs text-zinc-400">Then <Link href="/download" className="underline underline-offset-4">download the desktop app</Link> and sign in. Invited teammates join from their invite link.</p>
           </div>
         </article>
@@ -122,7 +122,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <li>Cost shown before each action</li>
             <li>Never charged more than you prepaid</li>
             <li>Minimum top-up {usd(AI_RATE_CARD.minimumTopUpCents)}; credits never expire</li>
-            <li>Bring your own Anthropic or OpenAI key: 10% of the provider&apos;s list price</li>
+            <li>Bring your own Anthropic or OpenAI key: the first $50 each month has no fee, then 10% of the provider&apos;s list price</li>
             <li>Moving from Harness or Octopus? <Link href="/switch" className="underline underline-offset-4">6 months of free services and up to $2,500 of credit</Link></li>
             {starterLaneConfigured() && <li>{STARTER.bankActions} free AI actions to start, plus {STARTER.monthlyActions} a month, on {STARTER_LABEL}, while this offer lasts</li>}
           </ul>

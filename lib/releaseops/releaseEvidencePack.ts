@@ -1,6 +1,8 @@
 /**
  * Release evidence pack (parity item: exportable release evidence; version 2 adds artifact digests,
- * SBOM/provenance/signing checks, one merged timeline and the audit seal that covers the events). For ONE repository commit, gathers
+ * SBOM/provenance/signing checks, one merged timeline and the audit seal that covers the events; version 3
+ * adds the looks people and the Agent took at the release running in the desktop preview window, with the
+ * SHA-256 of every picture kept, so the pictures in the zip are covered by the signed digest). For ONE repository commit, gathers
  * what V19 recorded: every deployment of that commit (environment, who, when, policy, configuration
  * fingerprint, outcome), every deployment check result CI reported for it, every deploy approval
  * request for it (requester, approvers, which deployment used it) and audit events on those deployments. The builder is pure and deterministic (sorted keys and arrays) so the SHA-256 digest of
@@ -12,7 +14,7 @@
  */
 import { createHash } from "node:crypto";
 
-export const EVIDENCE_PACK_FORMAT = "v19.release-evidence/v2";
+export const EVIDENCE_PACK_FORMAT = "v19.release-evidence/v3";
 
 export interface PackDeployment {
   id: string; environment: string; environmentTier: string | null; sourceRef: string | null; triggeredByUserId: string;
@@ -42,6 +44,35 @@ export interface PackApproval {
   approvals: Array<{ userId: string; at: string; note?: string; email?: string | null }>; status: string; decidedNote: string | null;
   createdAt: string; usedAt: string | null; usedByExecutionId: string | null;
 }
+/** A picture kept with a preview visit. `file` is its name inside the zip; `sha256` is of that file's bytes. */
+export interface PackPreviewPicture { file: string; path: string; takenAt: string; sha256: string; bytes: number; width: number; height: number }
+/**
+ * One look at this commit running, in the desktop preview window, before a deploy approval was decided.
+ * `buildMatch` is "same" only when V19 Hosting reported this exact commit live on the host at that moment.
+ */
+export interface PackPreviewVisit {
+  id: string; actor: "person" | "agent"; by: string; host: string; approvalId: string | null;
+  startedAt: string; endedAt: string; seconds: number; liveCommitSha: string | null;
+  buildMatch: "same" | "different" | "unknown"; buildChanged: boolean;
+  pages: Array<{ path: string; title: string; at: string }>;
+  /** Navigations the window refused during the visit. */
+  refused: Array<{ host: string; reason: string; at: string }>;
+  /** The HTTP status the address answered to the desktop's plain request, when one was made. */
+  answeredStatus: number | null;
+  pictures: PackPreviewPicture[];
+}
+/**
+ * What a change touched when someone decided its deploy approval (V19 Reach), recorded with the decision:
+ * apps, customer labels, secrets by name and version (never a value), live flags, code areas inferred from
+ * file names, and how the last releases there went. `seen` says whether the person deciding had opened that
+ * picture ("same"), opened one that changed before they decided ("changed"), or not opened it.
+ */
+export interface PackReachRecord {
+  id: string; approvalId: string; by: string; decision: "approve" | "reject"; recordedAt: string; digest: string;
+  seen: "same" | "changed" | "not_opened"; environment: string | null;
+  apps: string[]; customers: string[]; secrets: string[]; flags: string[]; codeAreas: string[];
+  lastTimes: number; lastTimesWentWrong: number;
+}
 export interface PackAuditEvent { kind: string; subjectId: string; outcome: string; summary: string; actorUserId: string | null; createdAt: string }
 export interface ReleaseEvidencePackInput {
   organizationId: string; repositoryFullName: string; commitSha: string; generatedAt: string;
@@ -49,18 +80,24 @@ export interface ReleaseEvidencePackInput {
   approvals?: PackApproval[];
   changeTickets?: PackChangeTicketRecord[];
   auditIntegrity?: PackAuditIntegrity;
+  previewVisits?: PackPreviewVisit[];
+  reach?: PackReachRecord[];
 }
 export interface ReleaseEvidencePack {
   format: typeof EVIDENCE_PACK_FORMAT;
   subject: { organizationId: string; repositoryFullName: string; commitSha: string };
   generatedAt: string;
-  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number; artifactDigests: number; supplyChainChecks: number };
+  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number; artifactDigests: number; supplyChainChecks: number; previewVisits: number; previewPictures: number; reachRecords: number };
   gaps: string[];
   deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[]; approvals: PackApproval[]; changeTickets: PackChangeTicketRecord[];
   /** Image digests recorded for this commit by deployments and by build-once artifact checks. */
   artifacts: PackArtifact[];
   /** CI checks that report SBOM, provenance, signing, attestation or vulnerability-scan results. */
   supplyChain: PackCheckResult[];
+  /** Looks taken at this commit running, in the desktop preview window. Empty when nobody looked there. */
+  previewVisits: PackPreviewVisit[];
+  /** What each change touched when its approval was decided (V19 Reach). Empty when none was recorded. */
+  reach: PackReachRecord[];
   /** Everything above in one chronological list. */
   timeline: PackTimelineEntry[];
   auditIntegrity: PackAuditIntegrity | null;
@@ -100,7 +137,11 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   const changeTickets = [...(input.changeTickets ?? [])].sort(by((t) => `${t.recordedAt}\u0000${t.ticketKey}`));
   const artifacts = collectArtifacts(deployments, checkResults);
   const supplyChain = checkResults.filter((c) => SUPPLY_CHAIN_CHECK.test(c.checkKey));
-  const timeline = buildTimeline(deployments, checkResults, auditEvents, approvals, changeTickets);
+  const previewVisits = [...(input.previewVisits ?? [])]
+    .map((v) => ({ ...v, pictures: [...v.pictures].sort(by((p) => p.file)) }))
+    .sort(by((v) => `${v.startedAt}\u0000${v.id}`));
+  const reach = [...(input.reach ?? [])].sort(by((r) => `${r.recordedAt}\u0000${r.id}`));
+  const timeline = buildTimeline(deployments, checkResults, auditEvents, approvals, changeTickets, previewVisits, reach);
   const auditIntegrity = input.auditIntegrity ?? null;
   const successful = deployments.filter((d) => d.status === "completed" && d.conclusion === "success");
   const gaps: string[] = [];
@@ -116,6 +157,10 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   if (deployments.length > 0 && !supplyChain.some((c) => PROVENANCE_CHECK.test(c.checkKey))) gaps.push("No provenance, attestation or signature check result was reported by CI for this commit.");
   if (auditIntegrity && !auditIntegrity.latestSeal && auditEvents.length > 0) gaps.push("The workspace audit log has not been sealed yet, so these audit events are not covered by a tamper-evident seal.");
   else if (auditIntegrity && auditIntegrity.eventsNotYetSealed > 0) gaps.push(`${auditIntegrity.eventsNotYetSealed} of these audit events are newer than the latest audit seal; they will be covered by the next seal.`);
+  const otherBuild = [...new Set(previewVisits.filter((v) => v.buildMatch === "different" || v.buildChanged).map((v) => v.host))].sort();
+  if (otherBuild.length) gaps.push(`A look at the running release was recorded while ${otherBuild.join(", ")} was serving a different commit, or the commit changed during the look. What was seen there was not this commit.`);
+  const changedUnder = reach.filter((r) => r.decision === "approve" && r.seen === "changed");
+  if (changedUnder.length) gaps.push(`${changedUnder.length === 1 ? "One approval was" : `${changedUnder.length} approvals were`} given after what the change touched had changed since the approver looked (${changedUnder.map((r) => r.by).join(", ")}). The pack keeps what it touched at the moment of the decision.`);
   const pack: ReleaseEvidencePack = {
     format: EVIDENCE_PACK_FORMAT,
     subject: { organizationId: input.organizationId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha.toLowerCase() },
@@ -130,8 +175,11 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
       approvals: approvals.length,
       artifactDigests: new Set(artifacts.map((a) => a.digest)).size,
       supplyChainChecks: supplyChain.length,
+      previewVisits: previewVisits.length,
+      previewPictures: previewVisits.reduce((n, v) => n + v.pictures.length, 0),
+      reachRecords: reach.length,
     },
-    gaps, deployments, checkResults, auditEvents, approvals, changeTickets, artifacts, supplyChain, timeline, auditIntegrity,
+    gaps, deployments, checkResults, auditEvents, approvals, changeTickets, artifacts, supplyChain, previewVisits, reach, timeline, auditIntegrity,
   };
   // The digest covers the evidence, not the generation time, so re-exporting the same records matches.
   // Hashed after a JSON round trip, so the digest is exactly what an auditor recomputes from the file.
@@ -146,8 +194,26 @@ function collectArtifacts(deployments: readonly PackDeployment[], checks: readon
   return out.sort(by((a) => `${a.at}\u0000${a.ref}\u0000${a.digest}`));
 }
 
-function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[]): PackTimelineEntry[] {
+/** One line for a preview visit, the same wherever the pack lists it. */
+export function previewVisitSummary(v: PackPreviewVisit): string {
+  const pages = new Set(v.pages.map((p) => p.path)).size;
+  const build = v.buildChanged ? "the commit on the address changed during the look" : v.buildMatch === "same" ? "serving this commit" : v.buildMatch === "different" ? `serving a different commit${v.liveCommitSha ? ` (${v.liveCommitSha.slice(0, 12)})` : ""}` : "build not known to V19";
+  const who = v.actor === "agent" ? `The V19 Agent (for ${v.by}) checked` : `${v.by} looked at`;
+  return `${who} ${v.host} in the preview window for ${v.seconds}s, ${pages} page${pages === 1 ? "" : "s"}, ${build}${v.answeredStatus !== null ? `, answered ${v.answeredStatus}` : ""}${v.pictures.length ? `, ${v.pictures.length} picture${v.pictures.length === 1 ? "" : "s"} kept` : ""}`;
+}
+
+/** One line for a Reach record, the same wherever the pack lists it. */
+export function reachRecordSummary(r: PackReachRecord): string {
+  const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+  const parts = [r.apps.length ? plural(r.apps.length, "app") : null, r.customers.length ? plural(r.customers.length, "customer label") : null, r.secrets.length ? plural(r.secrets.length, "secret") : null, r.flags.length ? plural(r.flags.length, "live flag") : null].filter(Boolean);
+  const seen = r.seen === "same" ? "the picture they saw" : r.seen === "changed" ? "it had changed since they looked" : "they had not opened it";
+  return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"} (${seen})`;
+}
+
+function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = []): PackTimelineEntry[] {
   const t: PackTimelineEntry[] = [];
+  for (const r of reach) t.push({ at: r.recordedAt, kind: "reach.recorded", summary: reachRecordSummary(r), ref: r.approvalId });
+  for (const v of previews) t.push({ at: v.startedAt, kind: "preview.visited", summary: previewVisitSummary(v), ref: v.id });
   for (const a of approvals) {
     t.push({ at: a.createdAt, kind: "approval.requested", summary: `Deploy approval requested for ${a.environment} by ${a.requestedByEmail ?? a.requestedBy} (${a.requiredApprovals} needed)`, ref: a.id });
     for (const x of a.approvals) t.push({ at: x.at, kind: "approval.granted", summary: `Approved by ${x.email ?? x.userId} for ${a.environment}`, ref: a.id });

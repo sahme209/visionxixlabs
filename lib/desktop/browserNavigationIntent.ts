@@ -4,11 +4,19 @@ import { z } from "zod";
 const opaque = z.string().min(1).max(200).regex(/^[A-Za-z0-9_-]+$/);
 const instant = z.string().max(32).refine(value => { try { return new Date(value).toISOString() === value; } catch { return false; } });
 const schema = z.object({ destination: z.literal("members"), expectedUserId: opaque, organizationId: opaque,
- membershipAcceptedAt: instant, membershipUpdatedAt: instant, issuedAt: instant, expiresAt: instant }).strict();
+ membershipAcceptedAt: instant, membershipUpdatedAt: instant, issuedAt: instant, expiresAt: instant,
+ // Optional: open the invite with the Approver role template selected (lib/members/roleTemplates.ts). Grants nothing.
+ template: z.literal("approver").optional() }).strict();
 export type BrowserNavigationIntent = Readonly<z.infer<typeof schema>>;
 export const BROWSER_NAVIGATION_FIELDS = ["destination", "expectedUserId", "organizationId", "membershipAcceptedAt", "membershipUpdatedAt", "issuedAt", "expiresAt"] as const;
+/** Optional fields: a hint may carry them, but their absence never makes a request look like navigation. */
+export const BROWSER_NAVIGATION_OPTIONAL_FIELDS = ["template"] as const;
 export function parseBrowserNavigationIntent(input: unknown, now: number): BrowserNavigationIntent | null {
- const parsed = schema.safeParse(input);
+ // A form or query with no template sends null or ""; treat that as absent.
+ const cleaned = input && typeof input === "object" && !Array.isArray(input)
+  ? Object.fromEntries(Object.entries(input as Record<string, unknown>).filter(([key, value]) => !((BROWSER_NAVIGATION_OPTIONAL_FIELDS as readonly string[]).includes(key) && (value === null || value === undefined || value === ""))))
+  : input;
+ const parsed = schema.safeParse(cleaned);
  if (!parsed.success || !Number.isSafeInteger(now) || now < 0) return null;
  const hint = parsed.data, issued = Date.parse(hint.issuedAt), expiry = Date.parse(hint.expiresAt);
  if (issued > now || expiry <= now || expiry <= issued || expiry - issued > 300_000) return null;

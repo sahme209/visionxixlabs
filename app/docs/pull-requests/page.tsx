@@ -18,9 +18,10 @@ export default function PullRequestsDocsPage() {
   <DocSection id="where" kicker="01" title="Where to find it">
    <ul className="list-disc space-y-1 pl-5 text-zinc-300">
     <li>Desktop app: <strong>Repositories → Pull requests</strong>.</li>
-    <li>Cockpit: <Link href="/control/pulls">Pull requests</Link>.</li>
+    <li>Cockpit: <Link href="/control/code?source=github">Code</Link> (pull requests on GitHub).</li>
    </ul>
-   <p>The list shows the open pull requests of every GitHub repository registered in V19, with the author, the checks and the V19 merge check of each. A repository needs at least one enabled deploy rule (Cockpit → Governance → Branch deploy rules) for the merge check to apply.</p>
+   <p>The list shows the open pull requests of every GitHub repository registered in V19, with the author, the V19 merge check of each and, when a V19 Runner tested the latest commit, its test result (Tests passed, Tests failed, Tests running and so on). A repository needs at least one enabled deploy rule (Cockpit → Governance → Branch deploy rules) for the merge check to apply.</p>
+   <p>The list is in the order to act on it: tests failed first, then blocked by the merge check, ready to merge, waiting on checks or an approver, no V19 rule, and drafts last, newest first within each. Every row says its next step (for example <em>Read why the tests failed</em> or <em>Review and merge</em>). In the desktop app the pull requests of all repositories form one list with a chip per state and its count to show only that state; the list reads itself again every minute and when you come back to the window, and says when it was last updated. Opening a pull request whose tests failed lands on the test result. A repository GitHub can&apos;t read is a notice with Try again under the list. In the cockpit each repository keeps its own list in the same order.</p>
    <DocFigure src={`${M}/desktop-pull-requests.webp`} width={1600} height={678} alt="Repositories, Pull requests tab listing four open pull requests with check and merge-check states" caption="Open pull requests across payments-api and ledger-sync, with checks and the V19 merge check for each. Sample data." />
   </DocSection>
 
@@ -31,6 +32,7 @@ export default function PullRequestsDocsPage() {
     <li><strong>Ask for approval</strong> files one merge approval request for each environment the rule covers (subject <code>github:owner/repo</code>). It is valid for 7 days. Approvers decide it under Governance → Approvals, and V19 checks the pull request again straight after.</li>
     <li><strong>Merge</strong> is for owners and admins, and members with the apply permission. V19 checks again first and refuses a pull request that is closed, a draft, has new commits since you looked, or doesn&apos;t pass the merge check. The merge is pinned to the exact commit you reviewed, so a push in between makes GitHub refuse it.</li>
    </ul>
+   <p>When a <Link href="/docs/runners">V19 Runner</Link> tested the latest commit, the desktop app shows <strong>Tests on V19 Runner</strong> above the changed files: passed, failed, timed out or cancelled, how long it took and how that compares with GitHub, each step with its time, and the end of the log (opened straight away when the tests failed). Choosing <code>v19/tests</code> in the checks list jumps there; in the cockpit it opens the job under Runners. While the tests wait or run, the result follows them live, and members who may apply changes can choose <strong>Stop tests</strong> (audited as <code>ci.job_cancel_requested</code>). After a failure, timeout or a cancel by a person, <strong>Run tests again</strong> tests the same commit again (audited as <code>ci.job_rerun_requested</code>).</p>
    <p>Approval requests are audited as <code>github.merge_approval_requested</code> and merges as <code>github.pull_merged</code>.</p>
   </DocSection>
 
@@ -53,6 +55,7 @@ export default function PullRequestsDocsPage() {
     <li>Adds <code>v19/merge-check</code> as a required status check in the branch protection rule or ruleset for main.</li>
    </ol>
    <Callout variant="warning" title="Order matters">Do step 2 only after V19 is posting the status on that repository. Until then, GitHub would block every pull request waiting for a status that never arrives. Admin bypass, if your ruleset allows it, is unchanged.</Callout>
+   <p>Once the permission is approved, V19 posts the status on the next check, usually within 5 minutes; it no longer waits for an old sign-in to the App to expire. When the merge check finds a pull request waiting only for someone&apos;s approval, V19 files the approval request for the author by itself, once for each environment and newest commit, so nobody has to press <strong>Ask for approval</strong> first. A new push replaces the request for the older commit. The approval rules don&apos;t change.</p>
   </DocSection>
 
   <DocSection id="related" kicker="05" title="Related">

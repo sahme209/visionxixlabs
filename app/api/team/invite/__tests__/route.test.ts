@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   requireContext: vi.fn(),
+  checkDomain: vi.fn(async () => ({ ok: true })),
   findMembership: vi.fn(),
   createInviteToken: vi.fn(),
   recordAudit: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("@/lib/workforce/domains/inviteLinks", () => ({
   createInviteToken: mocks.createInviteToken,
   ASSIGNABLE_ROLES: ["admin", "operator", "security_reviewer", "finance_viewer", "read_only"],
 }));
+vi.mock("@/lib/iam/emailDomainPolicyServer", () => ({ checkInviteDomain: mocks.checkDomain }));
 vi.mock("@/lib/audit/requiredAudit", () => ({ recordRequiredAudit: mocks.recordAudit }));
 
 function formRequest(fields: Record<string, string>) {
@@ -89,6 +91,16 @@ describe("POST /api/team/invite — organization membership lifecycle", () => {
     mocks.findUser.mockResolvedValueOnce({ id: "user-2" });
     res = await POST(formRequest({ email: "ben@acme.test", role: "admin" }) as never);
     expect(locationOf(res).searchParams.get("error")).toBe("already_member");
+    expect(mocks.createInviteToken).not.toHaveBeenCalled();
+  });
+
+  it("refuses an address outside the allowed email domains — never mints a token", async () => {
+    mocks.findMembership.mockResolvedValue({ role: "owner", acceptedAt: new Date() });
+    mocks.checkDomain.mockResolvedValueOnce({ ok: false, error: "email_domain_not_allowed" } as never);
+    const { POST } = await import("../route");
+    const res = await POST(formRequest({ email: "someone@gmail.com", role: "read_only" }));
+    expect(locationOf(res).searchParams.get("error")).toBe("email_domain_not_allowed");
+    expect(mocks.checkDomain).toHaveBeenCalledWith("org-1", "someone@gmail.com");
     expect(mocks.createInviteToken).not.toHaveBeenCalled();
   });
 

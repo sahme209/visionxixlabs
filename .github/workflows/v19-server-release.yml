@@ -10,21 +10,29 @@
 #                      rebuilt: production refuses a commit staging is not running, and an image whose
 #                      digest differs from the one V19 sent. Until the DNS cutover this is the hidden copy
 #                      (next.visionxixlabs.com); visitors still reach Vercel.
+#   server-preview     the same production slot and the same rules (never builds, only what staging runs,
+#                      digest checked), for the hidden copy before anyone can be the second approver
+#                      server-production asks for. It refuses as soon as the slot could be live: when
+#                      V19_SERVER_CRON_ENABLED is true, or when visionxixlabs.com resolves to the server
+#                      (or can't be resolved). After the cutover only server-production deploys there.
 #
 # Build machines: GitHub's free runners today. The repository variables V19_RUNNER_ARM64 and
 # V19_RUNNER_AMD64 move the builds to our own self-hosted runners with no workflow change.
 # The server is reached over SSH with repository secrets V19_SERVER_HOST, V19_SERVER_SSH_KEY and
 # V19_SERVER_KNOWN_HOSTS (user: variable V19_SERVER_USER, default deploy). Without them the deploy
 # environments refuse; server-image still works. Each deploy copies the commit's server files, writes the
-# slot's settings from Vercel's production settings (NEXTAUTH_URL and V19_CRON_ENABLED set for this
-# server; crons stay off unless the variable V19_SERVER_CRON_ENABLED is true, which happens only at the
-# DNS cutover), and logs in to the registry with this run's token only.
+# slot's settings (NEXTAUTH_URL and V19_CRON_ENABLED set for this server; crons stay off unless the
+# variable V19_SERVER_CRON_ENABLED is true, which happens only at the DNS cutover), and logs in to the
+# registry with this run's token only. Settings come from Vercel's production settings until the variable
+# V19_SERVER_SETTINGS_SOURCE says otherwise: "compare" reports what V19 is missing, "v19" reads the
+# environment's settings from V19 itself (scripts/v19-server-release/settings-from-v19.mjs, secret
+# V19_SERVER_SETTINGS_KEY with pipeline:read and secrets:read) so Vercel can be cancelled.
 name: V19 server release
 on:
   workflow_dispatch:
     inputs:
       environment:
-        description: V19 environment (server-image, server-staging or server-production; sent by V19)
+        description: V19 environment (server-image, server-staging, server-preview or server-production; sent by V19)
         required: true
         type: string
       commit:
@@ -32,7 +40,7 @@ on:
         required: true
         type: string
       digest:
-        description: Image digest V19 checked (sha256:...; production refuses any other image)
+        description: Digest V19 checked (sha256:...; the commit's signed source archive or its image; any other digest is refused)
         required: false
         type: string
         default: ""
@@ -50,7 +58,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/sahme209/visionxixlabs
+  # Same registry setting as v19-server-image.yml (GitHub's by default, or V19 Code's own).
+  REGISTRY: ${{ vars.V19_IMAGE_REGISTRY || 'ghcr.io' }}
+  IMAGE: ${{ vars.V19_IMAGE_REGISTRY || 'ghcr.io' }}/${{ vars.V19_IMAGE_PATH || 'sahme209/visionxixlabs' }}
+  REGISTRY_USER: ${{ vars.V19_REGISTRY_USER || github.actor }}
   STAGE: ${{ inputs.environment }}
   COMMIT: ${{ inputs.commit }}
   DIGEST: ${{ inputs.digest }}
@@ -64,20 +75,36 @@ jobs:
       slot: ${{ steps.inputs.outputs.slot }}
       published: ${{ steps.image.outputs.published }}
       digest: ${{ steps.image.outputs.digest }}
+      source: ${{ steps.source.outputs.digest }}
     steps:
       - name: Inputs
         id: inputs
         env:
           EXECUTION: ${{ inputs.v19_execution }}
           HAS_SERVER: ${{ secrets.V19_SERVER_HOST != '' && secrets.V19_SERVER_SSH_KEY != '' && secrets.V19_SERVER_KNOWN_HOSTS != '' }}
+          HOST: ${{ secrets.V19_SERVER_HOST }}
+          LIVE_DOMAIN: ${{ vars.V19_SERVER_LIVE_DOMAIN || 'visionxixlabs.com' }}
+          CUTOVER: ${{ vars.V19_SERVER_CRON_ENABLED == 'true' }}
         run: |
           set -euo pipefail
+          [[ "$REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]+)?$ && "$IMAGE" =~ ^[a-z0-9.:-]+/[a-z0-9._/-]+$ && "$REGISTRY_USER" =~ ^[A-Za-z0-9._-]+(\[bot\])?$ ]] \
+            || { echo "::error::V19_IMAGE_REGISTRY, V19_IMAGE_PATH or V19_REGISTRY_USER is not a plain registry host, image path or user name."; exit 1; }
           case "$STAGE" in
             server-image) slot="" ;;
             server-staging) slot=staging ;;
-            server-production) slot=production ;;
-            *) echo "::error::environment must be server-image, server-staging or server-production (got '$STAGE')"; exit 1 ;;
+            server-production|server-preview) slot=production ;;
+            *) echo "::error::environment must be server-image, server-staging, server-preview or server-production (got '$STAGE')"; exit 1 ;;
           esac
+          if [ "$STAGE" = server-preview ]; then
+            # The hidden copy has no visitors, so it doesn't need server-production's second approver.
+            # Once the slot can be live, it does: refuse and send the release to server-production.
+            [ "${CUTOVER:-}" != true ] || { echo "::error::Scheduled jobs are on for the production slot (cutover). Release to server-production instead."; exit 1; }
+            addrs=$(getent ahosts "${LIVE_DOMAIN:-visionxixlabs.com}" | awk '{print $1}' | sort -u) || addrs=""
+            [ -n "$addrs" ] || { echo "::error::Could not resolve ${LIVE_DOMAIN:-visionxixlabs.com}, so V19 can't tell whether the production slot is live. Release to server-production instead."; exit 1; }
+            if [ -n "${HOST:-}" ] && grep -qxF "$HOST" <<<"$addrs"; then
+              echo "::error::${LIVE_DOMAIN:-visionxixlabs.com} points at the server, so the production slot is live. Release to server-production instead."; exit 1
+            fi
+          fi
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full SHA"; exit 1; }
           [ -z "$DIGEST" ] || [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::digest must be sha256:<64 hex>"; exit 1; }
           [ -z "$EXECUTION" ] || [[ "$EXECUTION" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "::error::v19_execution is not a V19 deployment record"; exit 1; }
@@ -106,17 +133,29 @@ jobs:
             echo "Waiting for $pending CI run(s) on $COMMIT..."; sleep 30
           done
           echo "CI on $COMMIT passed."
+      # V19 checks the build-once digest CI reported for the commit: the source archive from test.yml
+      # (git archive of the commit). Recompute it here so the deploy can tell it apart from the image digest.
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.commit }}", persist-credentials: false, fetch-depth: 1 }
+      - name: Source-archive digest of the commit
+        id: source
+        run: |
+          set -euo pipefail
+          digest="sha256:$(git archive --format=tar "$COMMIT" | sha256sum | cut -d' ' -f1)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Source archive of $COMMIT is $digest."
       - name: Is the image already published?
         id: image
         run: |
           set -euo pipefail
-          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          echo "${{ secrets.V19_REGISTRY_TOKEN || github.token }}" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin >/dev/null
           if digest=$(docker buildx imagetools inspect "$IMAGE:$COMMIT" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest) && [[ "$digest" =~ ^sha256: ]]; then
             echo "published=true" >> "$GITHUB_OUTPUT"; echo "digest=$digest" >> "$GITHUB_OUTPUT"
             echo "$IMAGE:$COMMIT is published ($digest)."
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
-            [ "$STAGE" != server-production ] || { echo "::error::$COMMIT has no published image. Release it to server-staging first; production never builds."; exit 1; }
+            case "$STAGE" in server-production|server-preview) echo "::error::$COMMIT has no published image. Release it to server-staging first; production never builds."; exit 1 ;; esac
             echo "$IMAGE:$COMMIT is not published yet; building it."
           fi
 
@@ -146,6 +185,7 @@ jobs:
       PUBLIC_URL: ${{ needs.preflight.outputs.slot == 'production' && (vars.V19_SERVER_PRODUCTION_URL || 'https://next.visionxixlabs.com') || (vars.V19_SERVER_STAGING_URL || 'https://staging.visionxixlabs.com') }}
       CRON_ENABLED: ${{ needs.preflight.outputs.slot == 'production' && vars.V19_SERVER_CRON_ENABLED == 'true' && 'true' || 'false' }}
       BUILT: ${{ needs.image.outputs.digest || needs.preflight.outputs.digest }}
+      SOURCE: ${{ needs.preflight.outputs.source }}
       HOST: ${{ secrets.V19_SERVER_HOST }}
       USER_NAME: ${{ vars.V19_SERVER_USER || 'deploy' }}
     steps:
@@ -153,8 +193,9 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$BUILT" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No image digest for $COMMIT."; exit 1; }
-          if [ -n "$DIGEST" ] && [ "$DIGEST" != "$BUILT" ]; then
-            echo "::error::V19 checked $DIGEST but $IMAGE:$COMMIT is $BUILT. Nothing was deployed."; exit 1
+          # V19 sends the digest it checked: the commit's source archive (what CI reports) or the image itself.
+          if [ -n "$DIGEST" ] && [ "$DIGEST" != "$BUILT" ] && [ "$DIGEST" != "${SOURCE:-}" ]; then
+            echo "::error::V19 checked $DIGEST, but $COMMIT's source archive is ${SOURCE:-unknown} and $IMAGE:$COMMIT is $BUILT. Nothing was deployed."; exit 1
           fi
           echo "Deploying $IMAGE:$COMMIT@$BUILT to $SLOT."
       - name: Connect to the server
@@ -177,28 +218,66 @@ jobs:
           ssh v19-server 'install -d -m 750 /opt/v19 /opt/v19/sites'
           scp -q deploy/server/docker-compose.yml deploy/server/Caddyfile deploy/server/deploy.sh v19-server:/opt/v19/
           ssh v19-server 'chmod 750 /opt/v19/deploy.sh && cd /opt/v19 && umask 077 && touch .env production.env staging.env'
-      - name: Settings for ${{ needs.preflight.outputs.slot }} (from Vercel production; values are never printed)
+      - name: Settings for ${{ needs.preflight.outputs.slot }} (values are never printed)
         env:
+          # vercel (today): Vercel's production settings. compare: still Vercel, and reports which settings
+          # V19 is missing or holds differently (names only). v19: the environment's settings in V19 itself
+          # (configuration variables + V19 Secrets), so the server no longer needs Vercel.
+          SOURCE: ${{ vars.V19_SERVER_SETTINGS_SOURCE || 'vercel' }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          V19_SETTINGS_KEY: ${{ secrets.V19_SERVER_SETTINGS_KEY }}
+          V19_API_URL: ${{ vars.V19_API_URL || 'https://visionxixlabs.com' }}
+          EXECUTION: ${{ inputs.v19_execution }}
         run: |
           set -euo pipefail
-          for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do [ -n "${!v}" ] || { echo "::error::Repository secret $v is not set"; exit 1; }; done
           umask 077
-          npx --yes vercel@50.1.6 env pull "$RUNNER_TEMP/settings.env" --yes --environment=production --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" >/dev/null
-          {
-            # Vercel's own runtime variables describe Vercel, not this server; this server's values follow.
-            grep -vE '^(VERCEL|VERCEL_[A-Z0-9_]*|NEXTAUTH_URL|NODE_ENV|V19_CRON_ENABLED)=' "$RUNNER_TEMP/settings.env" | grep -E '^[A-Za-z_][A-Za-z0-9_]*=' || true
-            echo "NODE_ENV=production"
-            echo "NEXTAUTH_URL=$PUBLIC_URL"
-            echo "V19_CRON_ENABLED=$CRON_ENABLED"
-          } > "$RUNNER_TEMP/slot.env"
-          echo "$(wc -l < "$RUNNER_TEMP/slot.env") settings for $SLOT at $PUBLIC_URL; scheduled jobs here: $CRON_ENABLED."
-          ssh v19-server "umask 077 && cat > /opt/v19/$SLOT.env.new && mv /opt/v19/$SLOT.env.new /opt/v19/$SLOT.env" < "$RUNNER_TEMP/slot.env"
-          rm -f "$RUNNER_TEMP/settings.env" "$RUNNER_TEMP/slot.env"
+          case "$SOURCE" in vercel|compare|v19) ;; *) echo "::error::V19_SERVER_SETTINGS_SOURCE must be vercel, compare or v19 (not '$SOURCE')."; exit 1 ;; esac
+          # Vercel's own runtime variables describe Vercel, not this server; this server's values follow.
+          host_free() { grep -vE '^(VERCEL|VERCEL_[A-Z0-9_]*|NEXTAUTH_URL|NODE_ENV|V19_CRON_ENABLED)=' "$1" | grep -E '^[A-Za-z_][A-Za-z0-9_]*=' || true; }
+          keys() { cut -d= -f1 "$1" | sort -u; }
+          if [ "$SOURCE" != v19 ]; then
+            for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do [ -n "${!v}" ] || { echo "::error::Repository secret $v is not set"; exit 1; }; done
+            npx --yes vercel@50.1.6 env pull "$RUNNER_TEMP/settings.env" --yes --environment=production --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" >/dev/null
+            host_free "$RUNNER_TEMP/settings.env" > "$RUNNER_TEMP/base.env"
+          fi
+          if [ "$SOURCE" != vercel ]; then
+            code=0; node scripts/v19-server-release/settings-from-v19.mjs "$STAGE" "$EXECUTION" "$RUNNER_TEMP/v19.env" || code=$?
+            if [ "$SOURCE" = compare ]; then
+              if [ "$code" = 0 ]; then
+                missing=$(comm -23 <(keys "$RUNNER_TEMP/base.env") <(keys "$RUNNER_TEMP/v19.env") | paste -sd, -)
+                extra=$(comm -13 <(keys "$RUNNER_TEMP/base.env") <(keys "$RUNNER_TEMP/v19.env") | paste -sd, -)
+                differ=$(comm -12 <(comm -23 <(sort "$RUNNER_TEMP/base.env") <(sort "$RUNNER_TEMP/v19.env") | cut -d= -f1 | sort -u) <(keys "$RUNNER_TEMP/v19.env") | paste -sd, -)
+                echo "### Settings in V19 compared with Vercel" >> "$GITHUB_STEP_SUMMARY"
+                echo "Missing in V19: ${missing:-none}. Only in V19: ${extra:-none}. Different value: ${differ:-none}." | tee -a "$GITHUB_STEP_SUMMARY"
+                [ -z "$missing$differ" ] && echo "V19 holds every setting with the same value: V19_SERVER_SETTINGS_SOURCE can be set to v19." | tee -a "$GITHUB_STEP_SUMMARY"
+              else
+                echo "::warning::Could not read the settings from V19 for comparison; this deploy uses Vercel's settings as before."
+              fi
+            elif [ "$code" = 0 ]; then
+              cp "$RUNNER_TEMP/v19.env" "$RUNNER_TEMP/base.env"
+            elif [ "$code" = 2 ] && ssh v19-server "test -s /opt/v19/$SLOT.env"; then
+              # V19 is the website this server runs: if it can't answer, keep the settings the slot already has.
+              echo "::warning::V19 could not be reached; $SLOT keeps the settings already on the server."
+              touch "$RUNNER_TEMP/keep"
+            else
+              exit 1
+            fi
+          fi
+          if [ ! -e "$RUNNER_TEMP/keep" ]; then
+            {
+              cat "$RUNNER_TEMP/base.env"
+              echo "NODE_ENV=production"
+              echo "NEXTAUTH_URL=$PUBLIC_URL"
+              echo "V19_CRON_ENABLED=$CRON_ENABLED"
+            } > "$RUNNER_TEMP/slot.env"
+            echo "$(wc -l < "$RUNNER_TEMP/slot.env") settings for $SLOT at $PUBLIC_URL from $([ "$SOURCE" = v19 ] && echo V19 || echo Vercel); scheduled jobs here: $CRON_ENABLED."
+            ssh v19-server "umask 077 && cat > /opt/v19/$SLOT.env.new && mv /opt/v19/$SLOT.env.new /opt/v19/$SLOT.env" < "$RUNNER_TEMP/slot.env"
+          fi
+          rm -f "$RUNNER_TEMP/settings.env" "$RUNNER_TEMP/base.env" "$RUNNER_TEMP/v19.env" "$RUNNER_TEMP/slot.env" "$RUNNER_TEMP/keep"
       - name: Registry login for this deploy only
-        run: echo "${{ github.token }}" | ssh v19-server 'docker login ghcr.io -u v19-deploy --password-stdin >/dev/null'
+        run: echo "${{ secrets.V19_REGISTRY_TOKEN || github.token }}" | ssh v19-server "docker login '$REGISTRY' -u '$REGISTRY_USER' --password-stdin >/dev/null"
       - name: Production runs only what staging ran
         if: needs.preflight.outputs.slot == 'production'
         run: |
@@ -206,9 +285,9 @@ jobs:
           staged=$(ssh v19-server /opt/v19/deploy.sh current staging)
           [ "$staged" = "$COMMIT" ] || { echo "::error::Staging on the server runs '${staged:-nothing}', not $COMMIT. Release $COMMIT to server-staging first."; exit 1; }
       - name: Deploy (waits for health; on failure the server goes back to the previous image)
-        run: ssh v19-server /opt/v19/deploy.sh "$SLOT" "$COMMIT" "$BUILT"
+        run: ssh v19-server "V19_IMAGE='$IMAGE' /opt/v19/deploy.sh '$SLOT' '$COMMIT' '$BUILT'"
       - name: Status
         if: always()
         run: |
-          ssh v19-server 'docker logout ghcr.io >/dev/null 2>&1 || true'
+          ssh v19-server "docker logout '$REGISTRY' >/dev/null 2>&1 || true"
           ssh v19-server /opt/v19/deploy.sh status || true

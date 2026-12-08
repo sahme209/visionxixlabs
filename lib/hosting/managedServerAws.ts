@@ -1,5 +1,6 @@
 import "server-only";
 import type { MachineState, ManagedServerSizeDef } from "./managedServers";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 /**
  * V19's own AWS account for V19-run servers. Configured only by environment variables; with any
@@ -47,8 +48,8 @@ export async function awsManagedMachines(cfg: ManagedAwsConfig): Promise<Managed
   const ec2 = await import("@aws-sdk/client-ec2");
   const ssm = await import("@aws-sdk/client-ssm");
   const credentials = { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey };
-  const client = new ec2.EC2Client({ region: cfg.region, credentials });
-  const params = new ssm.SSMClient({ region: cfg.region, credentials });
+  const client = new ec2.EC2Client({ region: cfg.region, credentials, ...AWS_REQUEST_TIMEOUTS });
+  const params = new ssm.SSMClient({ region: cfg.region, credentials, ...AWS_REQUEST_TIMEOUTS });
   return {
     async launch({ size, userData, clientToken, tags }) {
       const ami = (await params.send(new ssm.GetParameterCommand({ Name: UBUNTU_AMI_PARAMETER }))).Parameter?.Value;

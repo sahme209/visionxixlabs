@@ -4,6 +4,8 @@
  * wrappers own the clock and what opening a row does.
  */
 import { gravityWedge, type GvScene } from "./gravity";
+import type { CloseUp } from "../closeUp/closeUp";
+import { closeUpPick, renderCloseUp } from "../closeUp/closeUpRender";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type GvH = (type: string, props: Record<string, unknown> | null, ...children: any[]) => any;
@@ -15,7 +17,11 @@ export interface GvRenderOptions {
   onOpen?: (id: string) => void;
   /** Link form of the same, for server-rendered pages. */
   hrefFor?: (id: string) => string | undefined;
+  /** Follows a link from the close-up's "Open it" on pages that use `hrefFor`. */
+  onNavigate?: (href: string) => void;
   maxRows?: number;
+  /** The waiting thing whose close-up is open, and how to open another; without `onSelect` the picture is a still image. */
+  selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null;
 }
 
 export function renderGravity(h: GvH, scene: GvScene, opts: GvRenderOptions) {
@@ -34,10 +40,17 @@ export function renderGravity(h: GvH, scene: GvScene, opts: GvRenderOptions) {
   for (const dot of scene.dots) {
     svg.push(h("path", { key: `t${dot.id}`, className: "gv-trail", "data-tone": dot.tone, d: `M${dot.edgeX.toFixed(1)} ${dot.edgeY.toFixed(1)} L${dot.x.toFixed(1)} ${dot.y.toFixed(1)}` }));
   }
+  const titles = new Map(scene.rows.map((row) => [row.id, row]));
   for (const dot of scene.dots) {
-    if (dot.first) svg.push(h("circle", { key: `h${dot.id}`, className: "gv-halo", "data-tone": dot.tone, cx: dot.x.toFixed(1), cy: dot.y.toFixed(1), r: 8 }));
-    svg.push(h("circle", { key: `d${dot.id}`, className: "gv-dot", "data-tone": dot.tone, cx: dot.x.toFixed(1), cy: dot.y.toFixed(1), r: dot.first ? 5 : 4 }));
-    if (dot.rank <= 5) svg.push(h("text", { key: `n${dot.id}`, className: "gv-rank", x: (dot.x + (dot.x < cx ? -9 : 9)).toFixed(1), y: (dot.y + 4).toFixed(1), textAnchor: dot.x < cx ? "end" : "start" }, String(dot.rank)));
+    const parts = [
+      opts.onSelect ? h("circle", { key: "p", className: "cu-hit", cx: dot.x.toFixed(1), cy: dot.y.toFixed(1), r: 11 }) : null,
+      dot.first ? h("circle", { key: "h", className: "gv-halo", "data-tone": dot.tone, cx: dot.x.toFixed(1), cy: dot.y.toFixed(1), r: 8 }) : null,
+      h("circle", { key: "d", className: "gv-dot", "data-tone": dot.tone, cx: dot.x.toFixed(1), cy: dot.y.toFixed(1), r: dot.first ? 5 : 4 }),
+      opts.selectedId === dot.id ? h("circle", { key: "s", className: "gv-picked", cx: dot.x.toFixed(1), cy: dot.y.toFixed(1), r: 8 }) : null,
+      dot.rank <= 5 ? h("text", { key: "n", className: "gv-rank", x: (dot.x + (dot.x < cx ? -9 : 9)).toFixed(1), y: (dot.y + 4).toFixed(1), textAnchor: dot.x < cx ? "end" : "start" }, String(dot.rank)) : null,
+    ];
+    const row = titles.get(dot.id);
+    svg.push(h("g", { key: `d${dot.id}`, ...closeUpPick(dot.id, opts.selectedId, opts.onSelect, `${row ? `${row.title}, waiting ${row.age}` : "Waiting"}. Open the close-up.`) }, ...parts));
   }
   svg.push(h("circle", { key: "core", className: "gv-core", cx, cy, r: scene.core }));
   svg.push(h("text", { key: "total", className: "gv-total", x: cx, y: cy + 2, textAnchor: "middle" }, String(scene.total)));
@@ -57,7 +70,7 @@ export function renderGravity(h: GvH, scene: GvScene, opts: GvRenderOptions) {
 
   return h("section", { className: "gv", "aria-label": "Needs you" },
     h("div", { className: "gv-body" },
-      h("svg", { className: "gv-svg", viewBox: `0 0 ${size} ${size}`, width: size, height: size, role: "img", "aria-label": label }, ...svg),
+      h("svg", { className: "gv-svg", viewBox: `0 0 ${size} ${size}`, width: size, height: size, role: opts.onSelect ? "group" : "img", "aria-label": label }, ...svg),
       h("div", { className: "gv-side" },
         h("span", { className: "gv-eyebrow" }, "LONGEST WAITING FIRST"),
         h("p", { className: "gv-headline", role: "status" }, scene.headline),
@@ -67,8 +80,13 @@ export function renderGravity(h: GvH, scene: GvScene, opts: GvRenderOptions) {
           const inner = href ? h("a", { className: "gv-row", href }, ...rowBody(row))
             : opts.onOpen ? h("button", { type: "button", className: "gv-row", onClick: () => opts.onOpen!(row.id) }, ...rowBody(row))
             : h("div", { className: "gv-row" }, ...rowBody(row));
-          return h("li", { key: row.id }, inner);
+          return h("li", { key: row.id, "data-selected": opts.selectedId === row.id ? "true" : undefined }, inner);
         })),
         more > 0 ? h("p", { className: "gv-more" }, `and ${more} more, all newer than these`) : null,
-        scene.unreadNote ? h("p", { className: "gv-unread-note" }, h("i", { className: "gv-key", "data-tone": "none" }), scene.unreadNote) : null)));
+        scene.unreadNote ? h("p", { className: "gv-unread-note" }, h("i", { className: "gv-key", "data-tone": "none" }), scene.unreadNote) : null)),
+    opts.onSelect && scene.dots.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a dot to see that wait to the second.") : null,
+    opts.closeUp ? renderCloseUp(h, opts.closeUp, {
+      onClose: () => opts.onSelect?.(null),
+      action: opts.onOpen || opts.hrefFor?.(opts.closeUp.id) ? { label: "Open it", onClick: () => { const id = opts.closeUp!.id; if (opts.onOpen) opts.onOpen(id); else opts.onNavigate?.(opts.hrefFor!(id)!); } } : null,
+    }) : null);
 }

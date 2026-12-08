@@ -6,7 +6,7 @@ import { WeekReviewView } from "../WeekReview";
 import { weekReview, type WeekCounts } from "@/lib/founder/weekReview";
 afterEach(cleanup);
 
-const zero: WeekCounts = { newWorkspaces: 0, activeWorkspaces: 0, firstTimePayers: 0, netCents: 0, refundedCents: 0, deployments: 0, failedDeployments: 0, aiCalls: 0, supportConversations: 0, passedToYou: 0, incidentsOpened: 0, automaticActions: 0 };
+const zero: WeekCounts = { newWorkspaces: 0, activeWorkspaces: 0, firstTimePayers: 0, netCents: 0, refundedCents: 0, deployments: 0, failedDeployments: 0, aiCalls: 0, supportConversations: 0, passedToYou: 0, incidentsOpened: 0, automaticActions: 0, accountsReached: 0 };
 
 describe("WeekReviewView", () => {
   it("shows highlights and grouped tables with links to the detail pages", () => {

@@ -1,0 +1,58 @@
+/* Open water: when changes can go out, one band per environment across a week (lib/releaseops/openWater.ts).
+   Own stylesheet, shared by the cockpit and the desktop app. Colour is status only; sizes, radii and
+   motion follow docs/product/design-tokens.md. */
+.ow {
+  --ow-ink: #ededee; --ow-ink2: #a4a4a8; --ow-ink3: #6c6c72;
+  --ow-line: rgb(255 255 255 / .14); --ow-faint: rgb(255 255 255 / .06); --ow-surface: #131314; --ow-pill-ink: #0a0a0b;
+  --ow-open: rgb(255 255 255 / .13); --ow-frozen: #47474e; --ow-ok: #3ecf8e; --ow-bad: #f0616d;
+  border: 1px solid var(--ow-line); border-radius: 12px; padding: 16px; color: var(--ow-ink); background: var(--ow-surface);
+}
+html[data-theme="light"] .ow {
+  --ow-ink: #1f1d19; --ow-ink2: #5d5a52; --ow-ink3: #8b877d;
+  --ow-line: rgb(31 29 25 / .2); --ow-faint: rgb(31 29 25 / .08); --ow-surface: #f4f2ec; --ow-pill-ink: #fffefa;
+  --ow-open: #fffefa; --ow-frozen: #b9b5aa; --ow-ok: #128a57; --ow-bad: #cf3341;
+}
+.ow-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; margin-bottom: 12px; }
+.ow-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ow-ink3); }
+.ow-headline { margin: 4px 0 0; font-size: 15px; font-weight: 600; color: var(--ow-ink); }
+.ow-sub, .ow-more { margin: 4px 0 0; font-size: 12px; color: var(--ow-ink2); }
+.ow-keys { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ow-ink2); }
+.ow-key { display: inline-flex; align-items: center; gap: 8px; }
+.ow-key i { display: block; width: 20px; height: 10px; border-radius: 3px; border: 1px solid var(--ow-line); }
+.ow-key i.ow-key-open { background: var(--ow-open); border-color: transparent; }
+.ow-key i.ow-key-frozen { background: var(--ow-frozen); border-color: var(--ow-ink2); }
+.ow-key i.ow-key-booked { width: 16px; background: var(--ow-ink); border-color: transparent; border-radius: 5px; }
+.ow-key i.ow-key-out { width: 7px; height: 7px; border-radius: 50%; border: 0; background: var(--ow-ok); }
+.ow-key i.ow-key-refused { width: 0; height: 12px; border: 0; border-left: 2.5px solid var(--ow-bad); border-radius: 0; }
+.ow-scroll { overflow-x: auto; }
+.ow-svg { display: block; }
+.ow-svg text { font-family: inherit; }
+.ow-grid { stroke: var(--ow-faint); }
+.ow-day { font-size: 12px; fill: var(--ow-ink3); }
+.ow-day[data-today="true"] { fill: var(--ow-ink); font-weight: 600; }
+.ow-name { font-size: 13px; font-weight: 500; fill: var(--ow-ink); }
+.ow-rule { font-size: 11px; fill: var(--ow-ink3); }
+.ow-rule[data-unreadable="true"] { fill: var(--ow-bad); }
+.ow-band { fill: none; stroke: var(--ow-line); }
+.ow-band[data-unreadable="true"] { stroke-dasharray: 2 5; }
+.ow-seg[data-state="open"] { fill: var(--ow-open); }
+.ow-seg[data-state="frozen"] { fill: var(--ow-frozen); }
+.ow-frozen-edge { stroke: var(--ow-ink2); stroke-width: 1; }
+.ow-frozen-label { font-size: 11px; fill: var(--ow-ink2); }
+.ow-past { fill: var(--ow-surface); opacity: .3; pointer-events: none; }
+.ow-out { fill: var(--ow-ok); }
+.ow-refused { stroke: var(--ow-bad); stroke-width: 2.5; stroke-linecap: round; }
+.ow-booked { fill: var(--ow-ink); }
+.ow-now { stroke: var(--ow-ink); stroke-width: 1.5; }
+.ow-now-pill { fill: var(--ow-ink); }
+.ow-now-label { font-size: 11px; font-weight: 600; fill: var(--ow-pill-ink); }
+.ow-now-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--ow-ink2); }
+.ow-now-list li { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ow-now-list b { font-weight: 500; color: var(--ow-ink); white-space: nowrap; }
+.ow-now-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ow-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ow-ok); transform: translateY(-1px); }
+.ow-dot[data-state="closed"] { background: transparent; border: 1px solid var(--ow-ink2); }
+.ow-dot[data-state="frozen"] { background: var(--ow-bad); }
+/* Marks open a close-up: an invisible wider target, and a ring on the one that is open. */
+.ow-hit { fill: transparent; }
+.ow-mark[data-selected="true"] .ow-hit { fill: none; stroke: var(--ow-ink); stroke-width: 1.5; }

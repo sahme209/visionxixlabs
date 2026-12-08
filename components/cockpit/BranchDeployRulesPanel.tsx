@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ADD_BRANCH_RULE } from "./RuleCover";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
 import type { SetupValues } from "@/lib/setupAssist/setupAssist";
 
@@ -69,6 +70,22 @@ export function BranchDeployRulesPanel() {
   const env = (id: string | null) => board?.environments.find((e) => e.id === id);
   const targetIsProd = env(draft?.environmentId ?? null)?.tier === "prod";
 
+  // The Cover picture asks for a new rule for one repository and environment: open the form already
+  // pointed at that pair, bring it into view and put the cursor in the one field still to fill.
+  const pattern = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onAdd = (event: Event) => {
+      const want = (event as CustomEvent<{ repositoryId?: string; environmentId?: string }>).detail;
+      if (!board?.canManage || !want?.repositoryId || !want.environmentId) return;
+      if (!board.repositories.some((r) => r.id === want.repositoryId) || !board.environments.some((e) => e.id === want.environmentId)) return;
+      setDraft({ ...emptyDraft(), repositoryId: want.repositoryId, environmentId: want.environmentId });
+      setMessage(undefined);
+      requestAnimationFrame(() => { pattern.current?.scrollIntoView({ block: "center" }); pattern.current?.focus(); });
+    };
+    window.addEventListener(ADD_BRANCH_RULE, onAdd);
+    return () => window.removeEventListener(ADD_BRANCH_RULE, onAdd);
+  }, [board]);
+
   async function save() {
     if (!draft) return;
     setBusy(true);
@@ -92,7 +109,7 @@ export function BranchDeployRulesPanel() {
     setMessage(errorText(body?.error));
   }
 
-  if (loadFailed) return <p className="mt-3 text-sm text-amber-300">Branch deploy rules could not be read. <button type="button" onClick={() => void load()} className="underline">Try again</button></p>;
+  if (loadFailed) return <div role="alert" className="cockpit-notice mt-3"><p>Branch deploy rules could not be read.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!board) return <p role="status" className="cockpit-loading mt-3" aria-live="polite">Loading branch deploy rules…</p>;
 
   // Production deploys of a repository are refused until it has an enabled rule for that production environment.
@@ -140,7 +157,7 @@ export function BranchDeployRulesPanel() {
                 <option value="">Choose…</option>{board.repositories.map((r) => <option key={r.id} value={r.id}>{r.displayName}</option>)}
               </select></label>
             <label className="text-xs text-zinc-400">Branch pattern
-              <input required value={draft.branchPattern} onChange={(e) => setDraft({ ...draft, branchPattern: e.target.value })} placeholder="main or release/*" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 font-mono text-sm text-zinc-100" /></label>
+              <input ref={pattern} required value={draft.branchPattern} onChange={(e) => setDraft({ ...draft, branchPattern: e.target.value })} placeholder="main or release/*" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 font-mono text-sm text-zinc-100" /></label>
             <label className="text-xs text-zinc-400">Deploys to
               <select required value={draft.environmentId} onChange={(e) => setDraft({ ...draft, environmentId: e.target.value })} className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100">
                 <option value="">Choose…</option>{board.environments.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.tier})</option>)}

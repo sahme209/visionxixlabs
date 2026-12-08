@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link";
 import { PulseCard } from "@/components/cockpit/OverviewPulse";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
+import { BorrowedTime } from "@/components/cockpit/BorrowedTime";
 import { privilegedAccessErrorText, ELEVATABLE_ROLES, BREAK_GLASS_MAX_MINUTES, MIN_MINUTES } from "@/lib/iam/privilegedAccess";
 
 interface Grant {
   id: string; userId: string; userLabel: string; role: string; reason: string; ticket: string | null; minutes: number; status: string; breakGlass: boolean;
-  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; expiresAt: string | null; minutesLeft: number; endReason: string | null;
+  requestedAt: string; decidedByUserId: string | null; decisionNote: string | null; activatedAt?: string | null; expiresAt: string | null; endedAt?: string | null; minutesLeft: number; endReason: string | null;
   reviewedAt: string | null; reviewNote: string | null; needsReview: boolean;
 }
 interface Policy { enabled: boolean; maxMinutes: number; allowedRoles: string[]; breakGlass: boolean; requireTicket: boolean }
@@ -39,8 +40,10 @@ function Status({ g }: { g: Grant }) {
  */
 type TabId = "mine" | "decide" | "history" | "policy" | "reviews";
 
-export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {}) {
-  const [tab, setTab] = useState<TabId>("mine");
+const TAB_IDS: readonly TabId[] = ["mine", "decide", "history", "policy", "reviews"];
+
+export function PrivilegedAccessBoard({ reviews, standing, initialTab }: { reviews?: ReactNode; standing?: number | null; initialTab?: string } = {}) {
+  const [tab, setTab] = useState<TabId>(TAB_IDS.includes(initialTab as TabId) ? initialTab as TabId : "mine");
   const tabButtons = useRef<Array<HTMLButtonElement | null>>([]);
   const [data, setData] = useState<Data | "error" | null>(null);
   const [form, setForm] = useState({ role: "operator", minutes: 60, reason: "", ticket: "", breakGlass: false });
@@ -71,7 +74,7 @@ export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {})
 
   const reviewsOnly = reviews ? <section aria-label="Access reviews" className="mt-6">{reviews}</section> : null;
   if (data === null) return <><div className="cockpit-card" aria-busy="true"><p role="status" className="cockpit-loading">Loading time-limited access…</p></div>{reviewsOnly}</>;
-  if (data === "error") return <><div className="cockpit-card" data-tone="amber"><p role="alert" className="text-sm text-amber-200">Time-limited access could not be loaded.</p><p className="cockpit-empty-line mt-1">Nothing was changed. Refresh the page to try again.</p></div>{reviewsOnly}</>;
+  if (data === "error") return <><div role="alert" className="cockpit-notice"><p>Time-limited access could not be loaded. Nothing was changed.</p><button type="button" onClick={() => { setData(null); void load(); }} className="cockpit-btn cockpit-btn-sm">Try again</button></div>{reviewsOnly}</>;
   const { policy } = data;
   const open = data.mine.find((g) => g.status === "pending" || g.status === "active") ?? null;
   const cap = form.breakGlass ? Math.min(BREAK_GLASS_MAX_MINUTES, policy.maxMinutes) : policy.maxMinutes;
@@ -104,6 +107,8 @@ export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {})
           </PulseCard>
         </dl>
       )}
+
+      {policy.enabled && <div className="mt-4"><BorrowedTime grants={data.grants ?? data.mine} standing={data.me.isAdmin ? standing : undefined} /></div>}
 
       {tabs.length > 1 && (
         <div role="tablist" aria-label="Privileged access sections" className="cockpit-subtabs">
@@ -196,7 +201,7 @@ export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {})
                 <thead className="text-zinc-400"><tr><th className="p-3 font-medium">Person</th><th className="p-3 font-medium">Role</th><th className="p-3 font-medium">Status</th><th className="p-3 font-medium">Reason</th><th className="p-3 font-medium">Asked</th><th className="p-3 font-medium" /></tr></thead>
                 <tbody className="divide-y divide-white/[0.07] text-zinc-200">{(data.grants ?? []).map((g) => (
                   <tr key={g.id}><td className="p-3">{g.userLabel}</td><td className="p-3">{ROLE_LABEL[g.role] ?? g.role} · {g.minutes} min</td><td className="p-3"><Status g={g} /></td><td className="max-w-xs truncate p-3" title={g.reason}>{g.reason}</td><td className="p-3 text-zinc-400">{fmt(g.requestedAt)}</td>
-                    <td className="p-3">{g.status === "active" && g.userId !== data.me.userId && <button type="button" disabled={busy} className={ghost} onClick={() => void act({ action: "revoke", grantId: g.id }, "Access revoked.")}>Revoke</button>}</td></tr>))}</tbody>
+                    <td className="px-3 py-1 text-right">{g.status === "active" && g.userId !== data.me.userId && <button type="button" disabled={busy} className={ghost} onClick={() => void act({ action: "revoke", grantId: g.id }, "Access revoked.")}>Revoke</button>}</td></tr>))}</tbody>
               </table>
             </div>)}
           </>}
@@ -205,10 +210,10 @@ export function PrivilegedAccessBoard({ reviews }: { reviews?: ReactNode } = {})
             <form className="cockpit-card" onSubmit={(e) => { e.preventDefault(); void act({ action: "policy", ...policyDraft }, "Policy saved."); }}>
               <h2 className="text-[15px] font-medium text-zinc-100">Policy</h2>
               <label className="mt-3 flex items-center gap-2 text-sm text-zinc-200"><input type="checkbox" checked={policyDraft.enabled} onChange={(e) => setPolicyDraft({ ...policyDraft, enabled: e.target.checked })} />Let members ask for time-limited higher access</label>
-              <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-[12rem_1fr]">
+              <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-[16rem_1fr]">
                 <label className="text-xs text-zinc-400">Longest grant, in minutes ({MIN_MINUTES}–1440)<input type="number" min={MIN_MINUTES} max={1440} step={15} value={policyDraft.maxMinutes} onChange={(e) => setPolicyDraft({ ...policyDraft, maxMinutes: Number(e.target.value) })} className={input} /></label>
                 <fieldset className="text-xs text-zinc-400"><legend>Roles members may ask for</legend>
-                  <div className="mt-1 flex flex-wrap gap-3">{ELEVATABLE_ROLES.map((r) => <label key={r} className="flex items-center gap-1.5 text-zinc-200"><input type="checkbox" checked={policyDraft.allowedRoles.includes(r)} onChange={(e) => setPolicyDraft({ ...policyDraft, allowedRoles: e.target.checked ? [...policyDraft.allowedRoles, r] : policyDraft.allowedRoles.filter((x) => x !== r) })} />{ROLE_LABEL[r]}</label>)}</div>
+                  <div className="mt-1 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">{ELEVATABLE_ROLES.map((r) => <label key={r} className="flex items-center gap-1.5 text-zinc-200"><input type="checkbox" checked={policyDraft.allowedRoles.includes(r)} onChange={(e) => setPolicyDraft({ ...policyDraft, allowedRoles: e.target.checked ? [...policyDraft.allowedRoles, r] : policyDraft.allowedRoles.filter((x) => x !== r) })} />{ROLE_LABEL[r]}</label>)}</div>
                 </fieldset>
               </div>
               <label className="mt-3 flex items-center gap-2 text-sm text-zinc-200"><input type="checkbox" checked={policyDraft.requireTicket} onChange={(e) => setPolicyDraft({ ...policyDraft, requireTicket: e.target.checked })} />Require a ticket or change reference</label>

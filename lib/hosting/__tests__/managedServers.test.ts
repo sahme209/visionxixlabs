@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  serverGap,
   bootScript, launchClientToken, machineAction, MANAGED_SERVER, MANAGED_SERVER_SIZES, managedServerButton, managedServerDates, managedServerPhase,
-  managedServersLive, paidUntil, renewalReminderDue, validManagedServerName, type PeriodPurchase,
+  managedServersLive, managedServersRenewable, managedServersWaitReason, paidUntil, renewalReminderDue, validManagedServerName, type PeriodPurchase,
 } from "../managedServers";
 import { findAddOn, isOfferedAddOn } from "@/lib/billing/addOnCatalog";
 import { offeredPaidAddOns } from "@/lib/billing/paidAddOns";
@@ -28,10 +29,19 @@ describe("V19-run server prices", () => {
   it("is offered only when paid add-ons AND this add-on are switched on", () => {
     expect(managedServersLive({})).toBe(false);
     expect(managedServersLive({ V19_PAID_ADDONS: "on" })).toBe(false);
-    expect(managedServersLive({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" })).toBe(true);
+    expect(managedServersLive({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }, new Date("2026-12-21T00:00:00Z"))).toBe(true);
+    expect(managedServersLive({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }, new Date("2026-12-20T23:59:59Z"))).toBe(false);
     expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on" }).map((a) => a.key)).toEqual(["auditor_room"]);
-    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }).map((a) => a.key)).toEqual(["auditor_room", "managed_servers"]);
+    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }, new Date("2026-12-21T00:00:00Z")).map((a) => a.key)).toEqual(["auditor_room", "managed_servers"]);
+    expect(offeredPaidAddOns({ V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" }, new Date("2026-12-07T12:00:00Z")).map((a) => a.key)).toEqual(["auditor_room"]);
     expect(offeredPaidAddOns({ V19_MANAGED_SERVERS: "on" })).toEqual([]);
+    const on = { V19_PAID_ADDONS: "on", V19_MANAGED_SERVERS: "on" };
+    // Renewing an existing server is not held by AWS's notice period for new customers.
+    expect(managedServersRenewable(on)).toBe(true);
+    expect(managedServersRenewable({ V19_PAID_ADDONS: "on" })).toBe(false);
+    expect(managedServersWaitReason(on, new Date("2026-12-10T00:00:00Z"))).toMatch(/^New customers can start V19-run servers from December 21, 2026, 14 days after we announced Amazon Web Services/);
+    expect(managedServersWaitReason(on, new Date("2026-12-21T00:00:00Z"))).toBeNull();
+    expect(managedServersWaitReason({}, new Date("2026-12-10T00:00:00Z"))).toBeNull();
   });
 });
 
@@ -117,5 +127,16 @@ describe("what the free part saved", () => {
     expect(serviceSavingsCents({ services: 12, freeServices: 10, listCents: 3000, chargedCents: 0, reason: "before_charging_starts" })).toBe(15000 + 3000);
     expect(serviceSavingsCents({ services: 12, freeServices: 10, listCents: 3000, chargedCents: 3000, reason: "charged" })).toBe(15000);
     expect(serviceSavingsCents({ services: 0, freeServices: 10, listCents: 0, chargedCents: 0, reason: "within_free" })).toBe(0);
+  });
+});
+
+describe("the workspace's own reason for a V19-run server", () => {
+  it("names the hosted apps that have no server yet, with the free way first", () => {
+    expect(serverGap(["web"], 0)).toBe("Your app web has no server to run on yet. Add any server you rent for free, or let V19 start one with no cloud account of your own.");
+    expect(serverGap(["web", "api"], 2)).toBe("Your apps web and api have no server to run on yet. Add them to one of your servers for free, or let V19 start one.");
+    expect(serverGap(["a", "b", "c", "d", "e"], 1)).toMatch(/^Your apps a, b, c and 2 more have no server/);
+  });
+  it("names nothing when every app has a server", () => {
+    expect(serverGap([], 0)).toBeNull();
   });
 });

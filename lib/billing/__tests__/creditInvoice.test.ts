@@ -31,6 +31,7 @@ vi.mock("@/lib/db", () => {
     update: async ({ where, data }: any) => Object.assign(db.purchases.find((r) => r.id === where.id)!, data),
     updateMany: async ({ where, data }: any) => { const rows = db.purchases.filter((r) => match(r, where)); rows.forEach((r) => Object.assign(r, data)); return { count: rows.length }; },
     findUniqueOrThrow: async ({ where }: any) => db.purchases.find((r) => r.id === where.id)!,
+    findUnique: async ({ where }: any) => db.purchases.find((r) => r.id === where.id) ?? null,
   };
   const invoice = {
     findMany: async ({ where }: any) => db.invoices.filter((r) => match(r, where)),
@@ -38,6 +39,7 @@ vi.mock("@/lib/db", () => {
     findFirst: async ({ where }: any) => db.invoices.filter((r) => match(r, where)).at(-1) ?? null,
     create: async ({ data }: any) => { const row = { id: `ci${db.invoices.length + 1}`, createdAt: new Date(), paidAt: null, ...data }; db.invoices.push(row); return row; },
     update: async ({ where, data }: any) => Object.assign(db.invoices.find((r) => r.id === where.id)!, data),
+    updateMany: async ({ where, data }: any) => { const rows = db.invoices.filter((r) => match(r, where)); rows.forEach((r) => Object.assign(r, data)); return { count: rows.length }; },
   };
   const prisma: any = {
     addOnPurchase: purchase, creditInvoice: invoice,
@@ -49,8 +51,8 @@ vi.mock("@/lib/db", () => {
   return { prisma };
 });
 
-import { CREDIT_INVOICE, creditInvoiceEligibility, invoiceEventStatus, validInvoiceAmount } from "../creditInvoiceTerms";
-import { applyCreditInvoiceEvent, issueCreditInvoice, readCreditInvoiceState } from "../creditInvoice";
+import { CREDIT_INVOICE, creditInvoiceEligibility, invoiceEventStatus, prepayInvoiceEligibility, purchaseOrderNumber, validInvoiceAmount, validPrepayAmount } from "../creditInvoiceTerms";
+import { applyCreditInvoiceEvent, issueCreditInvoice, issuePrepayInvoice, readCreditInvoiceState } from "../creditInvoice";
 import { hasOverdueCreditInvoice } from "../creditInvoiceOverdue";
 
 const paidMonth = (month: string) => db.purchases.push({ id: `paid-${month}`, organizationId: "org", sku: "ai_credits_500", pricePaidCents: 50_000, status: "paid", periodMonth: month, idempotencyKey: month, deliveredAICreditsCents: 50_000, createdAt: new Date("2026-01-01") });
@@ -191,5 +193,95 @@ describe("invoice events and the AI pause", () => {
     expect([org, at]).toEqual(["org", now.toISOString()]);
     tx.$queryRawUnsafe.mockResolvedValue([{ overdue: false }]);
     expect(await hasOverdueCreditInvoice(tx as any, "org", now)).toBe(false);
+  });
+});
+
+describe("invoice first, credit when paid", () => {
+  const prepay = (amountCents = 20_000, key = "p".repeat(20), poNumber: string | null = "PO-4471") =>
+    issuePrepayInvoice({ organizationId: "org", actorId: "u", email: "cfo@acme.example", companyName: "acme.example", amountCents, idempotencyKey: key, poNumber }, now);
+  const meta = (inv: Row) => ({ organizationId: "org", addOnPurchaseId: inv.purchaseId });
+  const event = (type: string, inv: Row) => applyCreditInvoiceEvent({ type, livemode: false }, { id: inv.stripeInvoiceId, metadata: meta(inv) }, now);
+
+  it("needs only a company domain, with at most 3 unpaid at once", () => {
+    expect(prepayInvoiceEligibility({ domain: "acme.example", awaiting: 0 })).toMatchObject({ eligible: true });
+    expect(prepayInvoiceEligibility({ domain: null, awaiting: 0 })).toMatchObject({ eligible: false, reason: "no_company_domain" });
+    expect(prepayInvoiceEligibility({ domain: "acme.example", awaiting: 3 })).toMatchObject({ eligible: false, reason: "too_many_awaiting" });
+  });
+
+  it("accepts whole dollars from $100 to $25,000", () => {
+    expect(validPrepayAmount(10_000)).toBe(true);
+    expect(validPrepayAmount(2_500_000)).toBe(true);
+    expect(validPrepayAmount(9_900)).toBe(false);
+    expect(validPrepayAmount(10_050)).toBe(false);
+    expect(validPrepayAmount(2_500_100)).toBe(false);
+  });
+
+  it("reads a purchase order number or refuses odd ones", () => {
+    expect(purchaseOrderNumber(undefined)).toBeNull();
+    expect(purchaseOrderNumber("  ")).toBeNull();
+    expect(purchaseOrderNumber("  PO  4471 ")).toBe("PO 4471");
+    expect(purchaseOrderNumber("4500012345/01")).toBe("4500012345/01");
+    expect(purchaseOrderNumber("<script>")).toBe("invalid");
+    expect(purchaseOrderNumber("x".repeat(41))).toBe("invalid");
+    expect(purchaseOrderNumber(42)).toBe("invalid");
+  });
+
+  it("works on day one, sends the PO number and adds no credit yet", async () => {
+    const result = await prepay();
+    expect(result).toMatchObject({ ok: true, amountCents: 20_000 });
+    expect(m.dispatch).toHaveBeenCalledWith(expect.objectContaining({ poNumber: "PO-4471", amountCents: 20_000, daysUntilDue: 30 }));
+    expect(db.invoices[0]).toMatchObject({ status: "awaiting_payment" });
+    expect(db.purchases[0]).toMatchObject({ sku: "invoice_prepay_credit", status: "pending", deliveredAICreditsCents: 0 });
+  });
+
+  it("refuses personal mail and a fourth unpaid invoice", async () => {
+    db.owner = { email: "me@gmail.com", emailVerifiedAt: new Date() };
+    expect(await prepay()).toMatchObject({ ok: false, error: "not_eligible", reason: "no_company_domain" });
+    db.owner = { email: "cfo@acme.example", emailVerifiedAt: new Date() };
+    for (const k of ["a", "b", "c"]) expect(await prepay(20_000, k.repeat(20))).toMatchObject({ ok: true });
+    expect(await prepay(20_000, "d".repeat(20))).toMatchObject({ ok: false, reason: "too_many_awaiting" });
+  });
+
+  it("a retry with the same key never invoices twice", async () => {
+    await prepay();
+    await prepay();
+    expect(m.dispatch).toHaveBeenCalledTimes(1);
+    expect(db.invoices).toHaveLength(1);
+  });
+
+  it("adds the credit once when paid", async () => {
+    await prepay();
+    const inv = db.invoices[0];
+    expect(await event("invoice.paid", inv)).toBe("applied");
+    expect(await event("invoice.paid", inv)).toBe("unchanged");
+    expect(inv).toMatchObject({ status: "paid", paidAt: now });
+    expect(db.purchases[0]).toMatchObject({ status: "paid", deliveredAICreditsCents: 20_000, appliedAt: now });
+  });
+
+  it("voided adds nothing and takes nothing", async () => {
+    await prepay();
+    const inv = db.invoices[0];
+    expect(await event("invoice.voided", inv)).toBe("applied");
+    expect(inv.status).toBe("void");
+    expect(db.purchases[0]).toMatchObject({ status: "failed", deliveredAICreditsCents: 0 });
+  });
+
+  it("uncollectible closes it, and a late payment still adds the credit", async () => {
+    await prepay();
+    const inv = db.invoices[0];
+    await event("invoice.marked_uncollectible", inv);
+    expect(inv.status).toBe("void");
+    expect(await event("invoice.paid", inv)).toBe("applied");
+    expect(db.purchases[0]).toMatchObject({ status: "paid", deliveredAICreditsCents: 20_000 });
+  });
+
+  it("an unpaid invoice is never overdue and never counts against the net-30 limit", async () => {
+    ["2026-08", "2026-09", "2026-10"].forEach(paidMonth);
+    await prepay(2_000_000);
+    const later = new Date("2027-03-01T00:00:00Z");
+    const state = await readCreditInvoiceState("org", later);
+    expect(state.eligibility).toEqual({ eligible: true, availableCents: 2_500_000 });
+    expect(state.prepay).toMatchObject({ eligible: true });
+    expect(state.invoices[0]).toMatchObject({ status: "awaiting_payment", payUrl: "https://invoice.stripe.com/x" });
   });
 });

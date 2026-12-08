@@ -6,7 +6,9 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
+import { Notice } from "./Notice";
 import { SetupAssist } from "./SetupAssist";
+import { BorrowedTime } from "./BorrowedTime";
 import { desktopClient, type AccessReviewCampaignView, type AccessReviewItemView, type PrivilegedAccessData } from "../lib/desktopClient";
 import { BREAK_GLASS_MAX_MINUTES, ELEVATABLE_ROLES, MIN_MINUTES, privilegedAccessErrorText } from "../../../lib/iam/privilegedAccess";
 import { BUILT_IN_ROLES, accessReviewErrorText } from "../../../lib/iam/accessReviewShared";
@@ -45,7 +47,7 @@ export function PrivilegedAccessPanel() {
     finally { setBusy(false); }
   }
 
-  if (loadError) return <p role="alert" className="text-xs text-amber-300">{loadError}</p>;
+  if (loadError) return <Notice tone="warning" onRetry={() => void load()}>{loadError}</Notice>;
   if (!data) return <SkeletonRows rows={3} label="Loading time-limited access…" />;
   const open = data.mine.find((g) => g.status === "pending" || g.status === "active") ?? null;
   const cap = form.breakGlass ? Math.min(BREAK_GLASS_MAX_MINUTES, data.policy.maxMinutes) : data.policy.maxMinutes;
@@ -54,6 +56,7 @@ export function PrivilegedAccessPanel() {
 
   return (
     <div className="space-y-4">
+      {data.policy.enabled && <BorrowedTime grants={data.grants ?? data.mine} />}
       <div>
         <h3 className="text-sm font-medium text-zinc-100">Your access</h3>
         {!data.policy.enabled ? <p className="mt-1 text-xs text-zinc-400">Time-limited access isn&apos;t turned on for this workspace.{data.me.isAdmin ? " Turn it on in the policy below." : " An owner or admin can turn it on."}</p>

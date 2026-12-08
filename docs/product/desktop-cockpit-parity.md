@@ -1,6 +1,6 @@
 # Desktop and cockpit: where each feature lives
 
-Last reviewed: 2026-12-05
+Last reviewed: 2026-12-06
 
 V19 has two apps. They are meant for different jobs.
 
@@ -16,18 +16,21 @@ The placement list in code is `desktop/src/lib/cockpitParity.ts`. The test `lib/
 | Cockpit page | Where it lives | In the desktop app | Stays in the cockpit |
 |---|---|---|---|
 | `/control` Overview | Both | Home | |
-| `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals); Settings → Environments (branch deploy rules) | Approval policy proposals, approver groups, policy as code. Branch deploy rules are editable in both (new in the cockpit, 2026-12-05) |
+| `/control/governance` Governance | Both | Deployments → Approvals (decide deploy approvals); Settings → Environments (branch deploy rules); Deployments → Approvals → See it running (preview window, also on merge approvals, agent requests and "Agent changes to check"); Repositories → Pull requests → See it running | Approval policy proposals, approver groups, policy as code. Branch deploy rules are editable in both (new in the cockpit, 2026-12-05). Preview window on/off and added hosts (admin setting, including whether pictures of pages are kept; the window itself is desktop-only, visits and their pictures show in both; looks on a pull request show on the cockpit pull request page and looks on an agent's request on the cockpit Agent gateway page). |
 | `/control/runs` Runs | Both | Deployments → Runs | |
 | `/control/tickets` Tickets | Both | Tickets | |
+| `/control/on-call` On-call | Both | Tickets → On-call (who is on call, your pages, Acknowledge) | Setting up schedules, overrides and escalation policies |
 | `/control/changes` Changes | Both (new in desktop, 2026-12-05) | Changes tab (beside Tickets, ⌘3): review unexplained changes, governed changes, watch health | Setting up cloud change watches (AWS, Azure, Google Cloud, Kubernetes) |
 | `/control/insights` Insights | Cockpit, linked | | Delivery metrics. Evidence files for auditors, including the paid Auditor Room under the regulator pack, are in Audit & security → Evidence for auditors (desktop: Settings → Audit); evidence for one release is also downloadable from Deployments |
-| `/control/services` Services | Cockpit, linked | | Built-in secrets, automatic promotion, per-service settings |
+| `/control/services` Services | Cockpit, linked | | Automatic promotion, per-service settings (the older secrets form now hands off to Secrets) |
 | `/control/import` Import | Cockpit, linked | | One-time pipeline migration |
 | `/control/variables` Variables | Both | Settings → Environments → Configuration (per-environment values) | Workspace defaults and variable sets |
-| `/control/pulls` Pull requests | Both (new, 2026-12-05) | Repositories → Pull requests: diff, checks, V19 merge check, ask for approval, merge | Same as desktop |
-| `/control/code` Code | Cockpit, linked | Repositories covers GitHub; V19 Code review moves to desktop when customers move to V19 Code | V19 Code browsing, pull request review and merge |
-| `/control/runners` Runners | Cockpit, linked | | Admin setup: which servers run test jobs, the job list with GitHub speed comparison and logs |
+| `/control/code` Code | Both (pull requests on GitHub, 2026-12-06) | Repositories → Pull requests: diff, checks, V19 merge check, ask for approval, merge; Tests on V19 Runner (result, steps, log, Stop tests) for the head commit, and a test word on each list row | Pull requests on GitHub (`?source=github`, summary cards filter by merge check, a test word on each row; the old `/control/pulls` link redirects here; v19/tests opens the job under Runners); repositories on your own V19 Code server: code browser, issues, CI runs, change records |
+| `/control/runners` Runners | Cockpit, linked | Each pull request's test result, steps and log are on the desktop pull request page (daily review) | Admin setup: which servers run test jobs, the job list with GitHub speed comparison and logs |
+| `/control/secrets` Secrets | Both | Deployments → Secrets (each secret's version, rotation due, waiting changes, workloads still on an old version) | Setting, rotating, restoring and deleting values; rotation reminders |
+| `/control/flags` Flags | Both | Changes → Flags: turn a flag on or off per environment with a gradual rollout, schedule it, stop a rollout, see recent flag changes | Create flags |
 | `/control/hosting` Hosting | Cockpit, linked | | Early version; apps on your own servers. V19-run servers (paid add-on, switched off) are offered here |
+| `/control/watch` Watch | Both | Deployments → environment → Release health (V19 Watch line) | Setup of checks, rollback mode and public status pages stays in the cockpit |
 | `/control/checks` Checks | Both | Settings → Checks | |
 | `/control/runbooks` Runbooks | Both | Runbooks | |
 | `/control/tenants` Tenants | Both | Settings → Tenants | |
@@ -63,7 +66,7 @@ Every "Cockpit, linked" page and every "Stays in the cockpit" part is listed in 
 
 - **Branch deploy rules** can be added and removed in cockpit Governance, next to the promotion lifecycles they define. Production rules must still require a merged pull request, passing tests and promotion from an earlier environment, in both apps. Removing a rule pauses while Governance is enrolled. Each change is audited with the app it came from.
 - **Release-signal tools** can be connected, have their key replaced, or be disconnected from cockpit Integrations, with the same 26 forms as the desktop app. Owners and admins only; the server re-checks that the person is still an admin right before saving. Secrets are never shown or pre-filled.
-- **AI call log** is reachable in both apps. The desktop screen existed but had no way in; it is now Settings → AI → AI calls.
+- **AI call log** is reachable in both apps. Since December 7, 2026 it also lists the Agent's own model calls, as three features: Agent (V19's hosted lane), Agent on your own Anthropic key, and Agent on free starter actions. Only calls that reached a model are listed; a Stop or a refusal before the call is not. The log shows that a call ran on your key, not what Anthropic charged for it: the amount is on your Anthropic usage page. The desktop screen existed but had no way in; it is now Settings → AI → AI calls.
 
 ## Round 1 (2026-12-05)
 

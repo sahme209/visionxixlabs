@@ -154,8 +154,8 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
     <div className={cockpit ? "text-zinc-100" : "axiom-canvas public-download-page min-h-screen text-zinc-100"}>
       {!cockpit && <Navigation />}
 
-      <main className={cockpit ? "max-w-5xl" : undefined}>
-        <section className={cockpit ? "mb-6" : "mx-auto max-w-[1280px] px-4 pb-8 pt-24 sm:px-8 sm:pb-14 lg:pt-28 lg:px-10"}>
+      <main className={cockpit ? "cockpit-desktop w-full min-w-0" : undefined}>
+        <section className={cockpit ? "cockpit-desktop-hero mb-6" : "mx-auto max-w-[1280px] px-4 pb-8 pt-24 sm:px-8 sm:pb-14 lg:pt-28 lg:px-10"}>
           <div className={cockpit ? "max-w-3xl" : "grid gap-6 border-b border-white/[0.07] pb-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16"}>
             <div>
             {!cockpit && <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-400">V19 for desktop</p>}
@@ -199,7 +199,7 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
 
         {!cockpit && <div className="mx-auto max-w-[1280px] px-4 pb-16 sm:px-8 lg:px-10"><TiltShot src="/images/app/desktop-home-full.webp" alt="The V19 desktop app home screen: top bar with search and a notification bell, a row of tabs, and the four-step Get set up checklist." caption="The V19 desktop app, shown with a sample workspace." /></div>}
 
-        {cockpit && <section aria-label="Provider setup requirements" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-4">
+        {cockpit && <section aria-label="Provider setup requirements" className="cockpit-desktop-setup mb-6 rounded-xl border border-white/8 bg-white/1.5 p-4">
           <h2 className="text-sm font-medium text-zinc-100">Connect a provider securely</h2>
           <ol className="mt-3 list-decimal space-y-2 pl-4 text-xs leading-5 text-zinc-400">
             <li>Sign in to V19 using the same account and workspace as this cockpit.</li>
@@ -208,7 +208,7 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
           </ol>
           <p className="mt-3 text-xs leading-5 text-zinc-500">Cloud enrollment is not available from this web page. Azure, AWS, and Google Cloud remain setup-required until their supported flow is configured and validated. Source-code capabilities may differ from published installers.</p>
         </section>}
-        <section id="downloads" className={cockpit ? "mb-6 scroll-mt-6" : "mx-auto max-w-[1280px] px-4 pb-16 sm:px-8 lg:px-10"}>
+        <section id="downloads" className={cockpit ? "cockpit-desktop-downloads mb-6 scroll-mt-6" : "mx-auto max-w-[1280px] px-4 pb-16 sm:px-8 lg:px-10"}>
           <div className={cockpit ? "mb-3" : "mb-6 border-t border-white/8 pt-8"}>
             <h2 className={cockpit ? "text-sm font-medium text-zinc-100" : "text-2xl font-medium tracking-[-0.035em] text-zinc-100 sm:text-3xl"}>{cockpit ? "Desktop installers" : "Use V19 on your workstation."}</h2>
             <p className={cockpit ? "mt-1 text-xs text-zinc-500" : "mt-2 text-base text-zinc-400"}>One governed workspace on macOS, Windows and Linux. Sizes are download sizes; installed size may differ.</p>
@@ -275,7 +275,7 @@ export function DownloadContent({ cockpit = false }: { cockpit?: boolean }) {
           </section>
         ) : null}
 
-        <section className={cockpit ? "rounded-xl border border-white/8 bg-white/1.5" : "border-y border-white/[0.07] bg-[#131313]"}>
+        <section className={cockpit ? "cockpit-desktop-integrity rounded-xl border border-white/8 bg-white/1.5" : "border-y border-white/[0.07] bg-[#131313]"}>
           <div className={cockpit ? "grid gap-4 p-4" : "mx-auto grid max-w-[1280px] gap-8 px-4 py-12 sm:px-8 md:grid-cols-[1fr_auto] md:items-center lg:px-10"}>
             <div>
               <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-400">Release integrity</p>
@@ -339,7 +339,7 @@ function DownloadCard({
                   href={MICROSOFT_STORE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={compact ? "inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-zinc-100 px-2 text-xs font-medium text-zinc-900 hover:bg-white" : "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-lg bg-[#efefea] px-4 text-sm font-medium text-[#11120f] transition hover:bg-white"}
+                  className={compact ? "inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg border border-white/15 px-2 text-xs font-medium text-zinc-200 hover:border-white/30 hover:text-white" : "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-lg bg-[#efefea] px-4 text-sm font-medium text-[#11120f] transition hover:bg-white"}
                 >
                   <ArrowDownTrayIcon className="h-4 w-4" />
                   Get it from the Microsoft Store
@@ -352,7 +352,7 @@ function DownloadCard({
                 download={available && asset ? asset.fileName : undefined}
                 className={id === "windows"
                   ? (compact ? "inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg border border-white/15 px-2 text-xs font-medium text-zinc-200 hover:border-white/30 hover:text-white" : "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-lg border border-white/15 px-4 text-sm font-medium text-zinc-200 transition hover:border-white/30 hover:text-white")
-                  : (compact ? "inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-zinc-100 px-2 text-xs font-medium text-zinc-900 hover:bg-white" : "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-lg bg-[#efefea] px-4 text-sm font-medium text-[#11120f] transition hover:bg-white")}
+                  : (compact ? "inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg border border-white/15 px-2 text-xs font-medium text-zinc-200 hover:border-white/30 hover:text-white" : "inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-lg bg-[#efefea] px-4 text-sm font-medium text-[#11120f] transition hover:bg-white")}
               >
                 <ArrowDownTrayIcon className="h-4 w-4" />
                 {installerActionLabel(id, available)}

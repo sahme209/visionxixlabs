@@ -9,13 +9,15 @@ vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => m.ctx 
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: () => true }));
 vi.mock("@/lib/auth/platformAdmin", () => ({ isAdminOrOwner: ({ roles }: { roles: string[] }) => roles.includes("owner") || roles.includes("admin") }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
-vi.mock("@/lib/security/credentialVault", () => ({ encryptScopedCredential: m.encrypt }));
+vi.mock("@/lib/security/customerKeyServer", () => ({ encryptSecretValue: async (_org: string, v: string, ctx: string) => m.encrypt(v, ctx) }));
 vi.mock("@/lib/db", () => ({ prisma: { environment: { findFirst: m.env }, releaseSecret: { findUnique: m.find, findFirst: m.findFirst, count: m.count, upsert: m.upsert, deleteMany: m.del } } }));
 
 const post = (fields: Record<string, string>) => new NextRequest("https://visionxixlabs.com/api/control/services/secrets", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) });
 const result = (res: Response) => new URL(res.headers.get("location")!).searchParams.get("secret");
 
 beforeEach(() => {
+  // The direct form is the V19_SECRETS=off path; with V19 Secrets on, changes go through the Secrets page.
+  process.env.V19_SECRETS = "off";
   m.ctx.roles = ["owner"];
   m.env.mockResolvedValue({ id: "prod" });
   m.find.mockResolvedValue(null);
@@ -25,9 +27,16 @@ beforeEach(() => {
   m.audit.mockResolvedValue(undefined);
   m.encrypt.mockImplementation((v: string, ctx: string) => `enc(${v.length})@${ctx}`);
 });
-afterEach(() => vi.resetAllMocks());
+afterEach(() => { vi.resetAllMocks(); delete process.env.V19_SECRETS; });
 
 describe("POST /api/control/services/secrets", () => {
+  it("changes nothing while V19 Secrets is on and points at the Secrets page", async () => {
+    delete process.env.V19_SECRETS;
+    const { POST } = await import("../route");
+    expect(result(await POST(post({ action: "set", name: "db-password", value: "hunter2" })))).toBe("moved");
+    expect(m.encrypt).not.toHaveBeenCalled();
+    expect(m.upsert).not.toHaveBeenCalled();
+  });
   it("encrypts the value bound to workspace, name and environment, and never audits it", async () => {
     const { POST } = await import("../route");
     const res = await POST(post({ action: "set", name: "db-password", environmentId: "prod", value: "hunter2" }));

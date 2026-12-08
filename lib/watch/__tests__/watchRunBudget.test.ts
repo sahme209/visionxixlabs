@@ -1,0 +1,47 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const db = vi.hoisted(() => ({
+  watchCheck: { findMany: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+  watchService: { findMany: vi.fn() },
+  watchSample: { create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn() },
+  watchTrigger: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+  deploymentExecution: { findMany: vi.fn(), findFirst: vi.fn() },
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => ({ prisma: db }));
+vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: vi.fn() }));
+vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: vi.fn() }));
+
+import * as store from "../watchStore";
+import type { Prober } from "../watchProbe";
+
+const check = (id: string) => ({ id, serviceId: "svc", organizationId: "org", enabled: true, lastRunAt: null, intervalMinutes: 5, url: "https://x.test", method: "GET", timeoutMs: 1000, mustContain: null, expectStatusMin: 200, expectStatusMax: 299, lastOk: null });
+const probe: Prober = vi.fn(async () => ({ kind: "response" as const, status: 200, latencyMs: 5, body: "" }));
+const rollback = vi.fn();
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  db.watchService.findMany.mockResolvedValue([]); // no service rows: checks are skipped, nothing to judge
+  db.watchCheck.updateMany.mockResolvedValue({ count: 1 });
+  db.watchSample.deleteMany.mockResolvedValue({ count: 0 });
+});
+
+describe("runWatch time budget", () => {
+  it("stops starting new batches once the probe budget is spent", async () => {
+    db.watchCheck.findMany.mockResolvedValue(Array.from({ length: 25 }, (_, i) => check(`c${i}`)));
+    let t = 0;
+    const seen: number[] = [];
+    const clock = () => { seen.push(t); const v = t; t += store.WATCH_PROBE_BUDGET_MS; return v; };
+    await store.runWatch({ probe, rollback, clock }, new Date());
+    // start, batch 1 check (0 elapsed), batch 2 check (over budget) → stop
+    expect(seen.length).toBe(3);
+  });
+
+  it("finishes the run when one check's sample can't be saved", async () => {
+    db.watchCheck.findMany.mockResolvedValue([check("a"), check("b")]);
+    db.watchService.findMany.mockResolvedValue([{ id: "svc", organizationId: "org", environmentId: "env", repositoryFullName: "acme/app", name: "App", rollbackMode: "notify", windowMinutes: 30, rollbackUserId: null }]);
+    db.watchSample.create.mockRejectedValueOnce(new Error("db hiccup")).mockResolvedValue({});
+    db.watchCheck.update.mockResolvedValue({});
+    await expect(store.runWatch({ probe, rollback }, new Date())).resolves.toMatchObject({ pruned: 0 });
+  });
+});

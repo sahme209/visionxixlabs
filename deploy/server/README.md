@@ -13,7 +13,10 @@ What runs here: `production` and `staging` (the same Docker image as `deploy/sel
    public key in it. It creates the `deploy` user (key only), installs Docker, opens 80 and 443 in the
    instance firewall, adds 2 GB swap, rotating container logs and nightly security updates, and
    prepares `/opt/v19`. On Oracle, also allow 80 and 443 in the VCN security list (the retry workflow
-   does this itself).
+   does this itself). On AWS (Future Startup, us-east-2), run `deploy/aws/create-website-server.sh`
+   once in CloudShell instead: it creates a t4g.small (about $18.30 a month with disk and IP), the
+   security group, an Elastic IP and a $20/month budget with email alerts, and prints the host and
+   known_hosts values from the server's own boot log.
 2. Add the repository secrets `V19_SERVER_HOST`, `V19_SERVER_SSH_KEY` (the deploy private key) and
    `V19_SERVER_KNOWN_HOSTS` (`ssh-keyscan <host>`).
 3. Point `next.visionxixlabs.com` and `staging.visionxixlabs.com` at the server. Production
@@ -30,8 +33,30 @@ the 6 GB free machine with V19 Code without starving production, and each deploy
 stage runs or can roll back to.
 
 Nothing else is copied by hand: every V19 deploy sends the commit's `docker-compose.yml`, `Caddyfile`
-and `deploy.sh`, writes the slot's settings from Vercel's production settings (with `NEXTAUTH_URL` for
-that slot and scheduled jobs off), and logs in to the registry with that run's token only.
+and `deploy.sh`, writes the slot's settings (with `NEXTAUTH_URL` for that slot and scheduled jobs off),
+and logs in to the registry with that run's token only.
+
+## Where the settings come from (leaving Vercel)
+
+The repository variable `V19_SERVER_SETTINGS_SOURCE` picks the source of the app's settings:
+
+| Value | Settings used | What else happens |
+|---|---|---|
+| `vercel` (default) | Vercel's production settings, as before | nothing |
+| `compare` | still Vercel's | the run summary lists settings **missing in V19**, **only in V19** and with a **different value** (names only) |
+| `v19` | the V19 environment's own settings: its configuration variables, and V19 Secrets for any variable set to `secret://v19/<name>` | V19 records which secret version each release received |
+
+Moving over: in cockpit, give each setting a home (plain values as workspace configuration variables,
+credentials in **Secrets** with the variable pointing at `secret://v19/<name>`; per-environment overrides
+on `server-staging`, `server-preview` and `server-production`). Create an API key with `pipeline:read`
+and `secrets:read` and store it as the repository secret `V19_SERVER_SETTINGS_KEY`. Set the variable to
+`compare` and release until the summary says V19 holds every setting with the same value, then switch to
+`v19`. After that the server needs nothing from Vercel.
+
+`v19` never deploys half a configuration: a missing secret, a value V19 withholds as credential-like, a
+conflict between variable sets or an empty environment stops the release. Because V19 is the website
+this server runs, a release that can't reach V19 at all keeps the settings the slot already has (with a
+warning) instead of failing; the first release of a slot still needs V19 to answer.
 
 ## Releasing through V19 (the normal way)
 
@@ -44,11 +69,12 @@ and starts `.github/workflows/v19-server-release.yml`.
 | `server-image` | Builds the commit's image (Arm + x86) on GitHub's free runners and publishes it. Deploys nothing. |
 | `server-staging` | Builds the image if it isn't published yet, then runs it as staging on the server. |
 | `server-production` | Runs the image staging already runs. Never rebuilds; refuses an image whose digest differs from the one V19 sent. Until the DNS cutover this is the hidden copy at `next.visionxixlabs.com`. |
+| `server-preview` | Same production slot and the same rules as `server-production`, without its second approver, for the hidden copy only. Refuses once the slot could be live: `V19_SERVER_CRON_ENABLED` is `true`, or `visionxixlabs.com` (variable `V19_SERVER_LIVE_DOMAIN`) resolves to the server or can't be resolved. After the cutover only `server-production` deploys there. |
 
-All three point at the workflow target `v19-server-release.yml`. Give `server-production` V19's
+All four point at the workflow target `v19-server-release.yml`. Give `server-production` V19's
 pre-deploy approval. The workflow reaches the server over SSH with the repository secrets
 `V19_SERVER_HOST`, `V19_SERVER_SSH_KEY` (the `deploy` user's key) and `V19_SERVER_KNOWN_HOSTS`;
-until they exist the two deploy environments refuse and `server-image` still works.
+until they exist the deploy environments refuse and `server-image` still works.
 
 **Build machines.** Builds run on GitHub's free runners while the repository is public ($0). The
 repository variables `V19_RUNNER_ARM64` and `V19_RUNNER_AMD64` switch each architecture to a

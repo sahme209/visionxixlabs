@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const c = vi.hoisted(() => ({
-  listApiKeys: vi.fn(), createApiKey: vi.fn(), revokeApiKey: vi.fn(),
+  listApiKeys: vi.fn(), createApiKey: vi.fn(), revokeApiKey: vi.fn(), rotateApiKey: vi.fn(),
   listDeploymentCheckCatalog: vi.fn(), listRunbooks: vi.fn(), listTenants: vi.fn(), listRollouts: vi.fn(), controlRollout: vi.fn(),
 }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: c }));
@@ -33,8 +33,8 @@ describe("desktop API keys screen", () => {
 
   it("lists active keys, creates a key and shows its secret once, and revokes", async () => {
     render(createElement(ApiKeysSection, { canManage: true }));
-    await screen.findByText("ci-deploy");
-    expect(screen.queryByText("old")).toBeNull();
+    await screen.findByRole("button", { name: "Revoke ci-deploy" });
+    expect(screen.queryByRole("button", { name: "Revoke old" })).toBeNull(); // ended keys are not in the active list (the lifeline still shows recent ones in grey)
     expect(screen.getByText(/1 revoked or expired key is kept/)).toBeTruthy();
     expect(screen.queryByPlaceholderText("github-actions-deploy")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New key" }));
@@ -54,7 +54,7 @@ describe("desktop API keys screen", () => {
   it("explains a refusal in plain words", async () => {
     c.createApiKey.mockResolvedValueOnce({ ok: false, error: "too_many_keys" });
     render(createElement(ApiKeysSection, { canManage: true }));
-    await screen.findByText("ci-deploy");
+    await screen.findByRole("button", { name: "Revoke ci-deploy" });
     fireEvent.click(screen.getByRole("button", { name: "New key" }));
     fireEvent.change(screen.getByPlaceholderText("github-actions-deploy"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
@@ -76,8 +76,8 @@ describe("desktop API key permissions", () => {
     const soon = new Date(Date.now() + 3 * 86_400_000).toISOString();
     c.listApiKeys.mockResolvedValueOnce({ ok: true, data: { apiKeys: [{ ...key, expiresAt: soon, scopes: ["governance:read", "governance:request"] }] } });
     render(createElement(ApiKeysSection, { canManage: true }));
-    await screen.findByText("ci-deploy");
-    expect(screen.getByText("expires in 3 days").className).toContain("amber");
+    await screen.findByRole("button", { name: "Revoke ci-deploy" });
+    expect(screen.getByText("expires in 3 days").className).toContain("text-zinc-100");
     expect(screen.getByText("2 permissions")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Revoke ci-deploy" }));
     fireEvent.click(screen.getByRole("button", { name: "Keep" }));
@@ -88,6 +88,29 @@ describe("desktop API key permissions", () => {
     expect((screen.getByLabelText(/governance:request/) as HTMLInputElement).checked).toBe(false);
     expect((screen.getByRole("button", { name: "Create key" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Give the key a name.")).toBeTruthy();
+  });
+
+  it("rotates a key with the chosen overlap and shows the new secret once", async () => {
+    const soon = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    c.listApiKeys.mockResolvedValue({ ok: true, data: { apiKeys: [{ ...key, expiresAt: soon, createdAt: new Date(Date.now() - 25 * 86_400_000).toISOString() }] } });
+    c.rotateApiKey.mockResolvedValueOnce({ ok: true, data: { apiKey: { id: "k2", prefix: "vxl_live_cd", env: "live", scopes: ["deploy:request"], expiresAt: null, plaintext: "vxl_live_rotated", allowedCidrs: [] }, oldKeyEndsAt: new Date(Date.now() + 86_400_000).toISOString() } });
+    render(createElement(ApiKeysSection, { canManage: true }));
+    expect(await screen.findByText("expires in 5 days: rotate it to keep things working")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Rotate ci-deploy" }));
+    fireEvent.change(screen.getByLabelText("When the old key stops"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rotate now" }));
+    expect(await screen.findByText("vxl_live_rotated")).toBeTruthy();
+    expect(c.rotateApiKey).toHaveBeenCalledWith("k1", 0);
+    c.listApiKeys.mockReset();
+  });
+
+  it("explains a refused rotation", async () => {
+    c.listApiKeys.mockResolvedValueOnce({ ok: true, data: { apiKeys: [key] } });
+    c.rotateApiKey.mockResolvedValueOnce({ ok: false, error: "governance_enrolled_credential_increase" });
+    render(createElement(ApiKeysSection, { canManage: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Rotate ci-deploy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rotate now" }));
+    expect(await screen.findByText(/enrolled in Governance, so the old and new keys can't overlap/)).toBeTruthy();
   });
 
   it("says when there are no active keys and how to make one", async () => {

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { MousePointer2, Square, X } from "lucide-react";
 import type { AppControlPlan, AppControlStep, AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 import { APP_CONTROL_EXCLUDE_ATTR, describeAppStep, runAppPlan } from "../lib/appControlRunner";
+import { runAgentPreviewStep } from "../lib/previewWindow";
 
 export type AppRunRequest = { id: string; mode: "ask" | "auto"; plan: AppControlPlan; message: string };
 
@@ -52,6 +53,7 @@ export function AppControlOverlay({ run, labels, openView, onFinished }: {
     void runAppPlan(run.plan, {
       openView: view => openViewRef.current(view),
       shouldStop: () => stopped.current || cancelled,
+      preview: (step, shouldStop) => runAgentPreviewStep(step, run.id, shouldStop),
       onStep: (index, step, rect) => {
         setCurrent({ index, step });
         if (rect) setCursor({ x: rect.left + Math.min(rect.width / 2, 40), y: rect.top + rect.height / 2 });

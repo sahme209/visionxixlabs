@@ -25,7 +25,7 @@ export async function EmailNotificationsSection({ organizationId, userId, result
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">Get an email when a deployment succeeds or fails, or when one needs your approval, for every environment or just one. These are your own settings: V19 only emails your verified address{user?.email ? ` (${user.email})` : ""}, once per event. Approval emails go only to people who can approve that environment.</p>
       {user && !user.emailVerifiedAt && <p role="status" className="mt-2 text-sm text-amber-200">Verify your email address first; V19 doesn&apos;t send release emails to an unverified address.</p>}
       {message && <p role="status" className="mt-2 text-sm text-zinc-300">{message}</p>}
-      {rows === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Your email settings could not be read.</p> : rows.length === 0 ? <p className="mt-3 text-sm text-zinc-400">You get no release emails.</p> : (
+      {rows === null ? <p role="status" className="cockpit-unread mt-3">Your email settings could not be read.</p> : rows.length === 0 ? <p className="mt-3 text-sm text-zinc-400">You get no release emails.</p> : (
         <ul className="mt-3 divide-y divide-white/[0.07] rounded-lg border border-white/8 text-sm">
           {rows.map((r) => (
             <li key={r.environmentId || "all"} className="flex flex-wrap items-start justify-between gap-3 px-3 py-2">
@@ -36,7 +36,7 @@ export async function EmailNotificationsSection({ organizationId, userId, result
               <form method="post" action="/api/control/services/email-notifications"><input type="hidden" name="action" value="remove" /><input type="hidden" name="environmentId" value={r.environmentId} /><button type="submit" className="cockpit-btn cockpit-btn-sm">Stop</button></form>
             </li>))}
         </ul>)}
-      <form method="post" action="/api/control/services/email-notifications" className="mt-4 grid max-w-2xl gap-3">
+      <form method="post" action="/api/control/services/email-notifications" className="cockpit-email-form mt-4 grid max-w-2xl gap-3">
         <input type="hidden" name="action" value="save" />
         <label className="text-xs text-zinc-400">Environment<select name="environmentId" className="mt-1 block w-full rounded-md border border-white/10 bg-black px-2 py-1.5 text-sm text-zinc-100"><option value="">Every environment</option>{environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
         <fieldset className="text-xs text-zinc-400"><legend>Email me when</legend>

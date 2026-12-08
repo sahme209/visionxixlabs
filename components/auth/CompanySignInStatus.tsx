@@ -21,7 +21,7 @@ export function CompanySignInStatus({ connections, provisioning, signInMethod }:
   return (
     <section className="mt-6 rounded-xl border border-white/8 bg-[#171717] p-6" aria-labelledby="company-sign-in-heading">
       <h2 id="company-sign-in-heading" className="text-base font-medium">Company sign-in (SSO)</h2>
-      <dl className="mt-5 divide-y divide-white/8 text-sm">
+      <dl className="cockpit-facts mt-5 divide-y divide-white/8 text-sm">
         <div className="flex flex-wrap justify-between gap-3 py-4"><dt className="text-zinc-400">This browser session</dt><dd>{signInMethod === COMPANY_SIGN_IN_PROVIDER ? "Signed in with company sign-in" : "Signed in without company sign-in"}</dd></div>
         {live.length === 0 ? (
           <div className="flex flex-wrap justify-between gap-3 py-4"><dt className="text-zinc-400">Connection</dt><dd>None</dd></div>

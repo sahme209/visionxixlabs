@@ -10,9 +10,9 @@ export function CockpitPageHeader({ title, description, howItWorks }: { title: s
       <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
       <p className="mt-1 max-w-2xl text-[13px] leading-5 text-zinc-400">{description}</p>
       {howItWorks && (
-        <details className="group mt-3 max-w-3xl text-xs leading-5 text-zinc-400">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-zinc-300 hover:text-white [&::-webkit-details-marker]:hidden"><span aria-hidden className="transition group-open:rotate-90">›</span> How it works</summary>
-          <div className="mt-2 space-y-2 border-l border-white/10 pl-3">{howItWorks}</div>
+        <details className="cockpit-how max-w-3xl">
+          <summary>How it works</summary>
+          <div className="mt-2 space-y-2 border-l border-white/10 pl-3 text-[13px] leading-5 text-zinc-400">{howItWorks}</div>
         </details>
       )}
     </header>

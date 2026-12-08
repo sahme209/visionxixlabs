@@ -22,7 +22,7 @@ const guides = [
   ['Approval workflow', 'documentation.web.approvals', 'https://visionxixlabs.com/docs/approval-workflow'],
   ['Deployment readiness', 'documentation.web.readiness', 'https://visionxixlabs.com/docs/releaseops/readiness'],
   ['AWS ECS rollback', 'documentation.web.rollback', 'https://visionxixlabs.com/docs/rollback'],
-  ['Batch providers', 'documentation.web.batch-providers', 'https://visionxixlabs.com/docs/batch-providers'],
+  ['Batch schedulers', 'documentation.web.batch-providers', 'https://visionxixlabs.com/docs/batch-providers'],
   ['Integration setup', 'documentation.web.integration-setup', 'https://visionxixlabs.com/docs/integration-setup'],
   ['Glossary', 'documentation.web.glossary', 'https://visionxixlabs.com/docs/glossary'],
   ['Troubleshooting', 'documentation.web.troubleshooting', 'https://visionxixlabs.com/docs/troubleshooting'],
@@ -74,7 +74,7 @@ it('searches the guide list and focuses an in-page destination without opening a
   const index = within(screen.getByRole('navigation', {name: 'Documentation guides'}));
   expect(index.getByRole('button', {name: 'Release governance'}).getAttribute('aria-current')).toBe('page');
   expect(index.getByRole('link', {name: 'Deployment readiness'})).toBeTruthy();
-  expect(index.queryByRole('link', {name: 'Batch providers'})).toBeNull();
+  expect(index.queryByRole('link', {name: 'Batch schedulers'})).toBeNull();
   fireEvent.change(search, {target: {value: 'troubleshooting'}});
   expect(screen.getByRole('link', {name: "Troubleshooting"})).toBeTruthy();
   expect(screen.queryByRole('link', {name: "Product documentation"})).toBeNull();
@@ -315,7 +315,7 @@ it('explains batch waiting and recovery without granting release authority', () 
   const maps = within(screen.getByRole('navigation', {name: 'Workflow maps'}));
   fireEvent.click(maps.getByRole('button', {name: 'Batches'}));
   expect(screen.getByRole('heading', {name: 'Batch dependencies workflow map'})).toBeTruthy();
-  expect(screen.getByRole('button', {name: 'Inspect other batch providers, Read only'})).toBeTruthy();
+  expect(screen.getByRole('button', {name: 'Run jobs on other schedulers, Read only unless allowed'})).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', {name: 'Check the declared batches'}));
   const check = within(screen.getByRole('complementary', {name: 'Check the declared batches'}));

@@ -135,7 +135,7 @@ export function ServicePipeline() {
               className={`text-left rounded-xl p-5 transition-all duration-300 ${
                 isExpanded
                   ? "surface-frost shadow-axiom-coral-glow"
-                  : "surface-glass hover:border-brand-coral/20"
+                  : "surface-glass hover:border-white/10"
               }`}
             >
               <div className="flex items-center gap-2 mb-4">

@@ -1,17 +1,22 @@
 /**
  * Draws the Switchboard scene (lib/integrations/switchboard.ts). Takes the caller's `createElement` as
- * `h` and uses no hooks or handlers, so the cockpit page can draw it on the server; the only motion is CSS.
+ * `h` and uses no hooks. Without options it has no handlers and can be drawn on the server; with
+ * `onSelect` each plug opens its close-up (the wrapper holds which one).
  */
 import type { SbScene } from "./switchboard";
+import type { CloseUp } from "../closeUp/closeUp";
+import { closeUpPick, renderCloseUp } from "../closeUp/closeUpRender";
+
+export interface SbRenderOptions { selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type SbH = (type: string, props: Record<string, unknown> | null, ...children: any[]) => any;
 
-export function renderSwitchboard(h: SbH, scene: SbScene) {
+export function renderSwitchboard(h: SbH, scene: SbScene, opts: SbRenderOptions = {}) {
   const { spineY } = scene;
   const svg: unknown[] = [];
-  svg.push(h("text", { key: "lt", className: "sb-side-label", x: scene.x0, y: 16 }, "TELLS V19"));
-  svg.push(h("text", { key: "lb", className: "sb-side-label", x: scene.x0, y: scene.height - 8 }, "V19 ACTS HERE"));
+  svg.push(h("text", { key: "lt", className: "sb-side-label", x: scene.x0, y: 16 }, "Tells V19"));
+  svg.push(h("text", { key: "lb", className: "sb-side-label", x: scene.x0, y: scene.height - 8 }, "V19 acts here"));
   for (const station of scene.stations) {
     if (station.tellsTop !== null) svg.push(h("path", { key: `tu${station.id}`, className: "sb-trunk", "data-side": "tells", d: `M${station.x} ${station.tellsTop} V${spineY - 9}` }));
     if (station.actsBottom !== null) {
@@ -21,7 +26,7 @@ export function renderSwitchboard(h: SbH, scene: SbScene) {
   }
   for (const plug of scene.plugs) {
     svg.push(h("path", { key: `s${plug.key}`, className: "sb-stub", "data-side": plug.side, "data-tone": plug.tone, d: `M${plug.trunkX} ${plug.y} H${plug.x}` }));
-    svg.push(h("g", { key: `p${plug.key}`, className: "sb-plug", "data-tone": plug.tone },
+    svg.push(h("g", { key: `p${plug.key}`, className: "sb-plug", "data-tone": plug.tone, ...closeUpPick(plug.provider, opts.selectedId, opts.onSelect, `${plug.name}: ${plug.state}. Open the close-up.`) },
       h("title", null, `${plug.name}: ${plug.state}`),
       h("rect", { className: "sb-chip", x: plug.x, y: plug.y - 14, width: plug.width, height: 28, rx: 14 }),
       h("circle", { className: "sb-dot", cx: plug.x + 14, cy: plug.y, r: 3.5 }),
@@ -41,7 +46,7 @@ export function renderSwitchboard(h: SbH, scene: SbScene) {
   return h("section", { className: "sb", "aria-label": "Where your tools plug in" },
     h("div", { className: "sb-head" },
       h("div", { className: "sb-head-text" },
-        h("span", { className: "sb-eyebrow" }, "WHERE YOUR TOOLS PLUG IN"),
+        h("span", { className: "sb-eyebrow" }, "Where your tools plug in"),
         h("p", { className: "sb-headline", role: "status" }, scene.headline),
         h("p", { className: "sb-sub" }, "The line is the path every change takes. Above it a tool tells V19 things. Below it V19 does things in the tool, under your approval rules.")),
       h("div", { className: "sb-legend" },
@@ -49,7 +54,9 @@ export function renderSwitchboard(h: SbH, scene: SbScene) {
         scene.attention.some((a) => a.tone === "attention") ? h("span", { className: "sb-legend-item" }, h("i", { className: "sb-key", "data-tone": "attention" }), "Needs a check") : null,
         scene.attention.some((a) => a.tone === "bad") ? h("span", { className: "sb-legend-item" }, h("i", { className: "sb-key", "data-tone": "bad" }), "Revoked or failed") : null)),
     h("div", { className: "sb-scroll" },
-      h("svg", { className: "sb-svg", viewBox: `0 0 ${scene.width} ${scene.height}`, width: scene.width, height: scene.height, role: "img", "aria-label": label }, ...svg)),
+      h("svg", { className: "sb-svg", viewBox: `0 0 ${scene.width} ${scene.height}`, width: scene.width, height: scene.height, role: opts.onSelect ? "group" : "img", "aria-label": label }, ...svg)),
     scene.attention.length ? h("ul", { className: "sb-attention" }, ...scene.attention.map((a) =>
-      h("li", { key: a.provider }, h("i", { className: "sb-key", "data-tone": a.tone }), h("b", null, a.name), ` ${a.state}. ${a.tone === "bad" ? "V19 is not receiving from it or acting in it until it is reconnected below." : "Open it below to check the connection."}`))) : null);
+      h("li", { key: a.provider }, h("i", { className: "sb-key", "data-tone": a.tone }), h("b", null, a.name), ` ${a.state}. ${a.tone === "bad" ? "V19 is not receiving from it or acting in it until it is reconnected below." : "Open it below to check the connection."}`))) : null,
+    opts.onSelect && scene.plugs.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a tool to see its connection to the second.") : null,
+    opts.closeUp ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onSelect?.(null) }) : null);
 }

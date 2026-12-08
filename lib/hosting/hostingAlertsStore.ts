@@ -124,10 +124,10 @@ async function scopeFor(organizationId: string, serverId: string, slot: string):
   return { organizationId, appId: app.id, appName: app.name, targetId: target.id, slot, environmentName: env?.name ?? "An environment", settings };
 }
 
-const appUrl = (appId: string, rolloutId?: string) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : "tab=observability"}`;
+const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : "tab=observability"}`;
 
 async function announce(scope: Scope, alert: { id: string; kind: AlertKind; startedAt: Date }, state: AlertState, summary: string, rolloutId?: string) {
-  const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId), at: new Date() });
+  const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId, alert.kind), at: new Date() });
   const delivered = await deliver(scope.organizationId, scope.settings, message);
   await prisma.hostingAlert.update({ where: { id: alert.id }, data: { delivered: { push: delivered.map((d) => (state === "resolved" ? `resolved:${d}` : d)) } } }).catch(() => undefined);
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
@@ -201,6 +201,15 @@ export async function alertOnCanaryRollback(organizationId: string, serverId: st
     const scope = await scopeFor(organizationId, serverId, slot);
     if (!scope) return;
     await notice(scope, "canary_rolled_back", `Commit ${commitSha.slice(0, 7)} was rolled back during its gradual rollout: ${reason}. All traffic is back on the live version.`, now, rolloutId);
+  } catch { /* best-effort */ }
+}
+
+/** An error the app never printed before, or one marked resolved came back (hostingErrorGroupStore decides which). */
+export async function alertOnNewError(organizationId: string, serverId: string, slot: string, summary: string, now = new Date()): Promise<void> {
+  try {
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope) return;
+    await notice(scope, "new_error", summary, now);
   } catch { /* best-effort */ }
 }
 

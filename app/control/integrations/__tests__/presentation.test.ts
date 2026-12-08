@@ -27,10 +27,10 @@ it('binds Jira setup to the server-rendered workspace/user without broadening vi
 it('discovers existing Outlook and ServiceNow settings without inventing connection health',async()=>{
  io.context.mockResolvedValue({isAuthenticated:true,organizationId:'org-current',userId:'user-current',email:'owner@example.test',roles:['owner']});io.admin.mockReturnValue(true);
  render(await Integrations());
- expect(screen.getByRole('link',{name:'Open Outlook settings'}).getAttribute('href')).toBe('/account/integrations/outlook');
- expect(screen.getByRole('link',{name:'Open ServiceNow settings'}).getAttribute('href')).toBe('/account/integrations/servicenow');
+ expect(screen.getByRole('link',{name:'Open Outlook settings',hidden:true}).getAttribute('href')).toBe('/account/integrations/outlook');
+ expect(screen.getByRole('link',{name:'Open ServiceNow settings',hidden:true}).getAttribute('href')).toBe('/account/integrations/servicenow');
  for(const name of ['Outlook','ServiceNow']){
-  const row=screen.getByRole('heading',{name}).closest('article')!;
+  const row=screen.getByRole('heading',{name,hidden:true}).closest('article')!;
   expect(row.textContent).toMatch(name==='Outlook'?/current connection status is not shown here/i:/status is checked in settings/i);
   expect(row.textContent).not.toMatch(/\bconnected\b|\bactive\b|\bvalidated\b/i);
  }
@@ -41,10 +41,10 @@ it('discovers existing Outlook and ServiceNow settings without inventing connect
 
 it('keeps new setup controls unavailable to a read-only viewer while showing provider purpose',async()=>{
  render(await Integrations());
- expect(screen.getByRole('heading',{name:'Outlook'})).toBeTruthy();
- expect(screen.getByRole('heading',{name:'ServiceNow'})).toBeTruthy();
- expect(screen.queryByRole('link',{name:'Open Outlook settings'})).toBeNull();
- expect(screen.queryByRole('link',{name:'Open ServiceNow settings'})).toBeNull();
+ expect(screen.getByRole('heading',{name:'Outlook',hidden:true})).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'ServiceNow',hidden:true})).toBeTruthy();
+ expect(screen.queryByRole('link',{name:'Open Outlook settings',hidden:true})).toBeNull();
+ expect(screen.queryByRole('link',{name:'Open ServiceNow settings',hidden:true})).toBeNull();
  expect(screen.getByText('Read-only access')).toBeTruthy();
  expect(io.jira.mock.calls[0][0].canManage).toBe(false);
 });
@@ -53,9 +53,9 @@ it('keeps admin settings navigation independent of unavailable aggregate records
  io.context.mockResolvedValue({isAuthenticated:true,organizationId:'org-current',userId:'user-current',email:'admin@example.test',roles:['admin']});io.admin.mockReturnValue(true);io.connections.mockRejectedValue(new Error('synthetic aggregate unavailable'));
  render(await Integrations());
  expect(screen.getByRole('alert').textContent).toContain('Connection records are temporarily unavailable');
- expect(screen.getByRole('link',{name:'Open Outlook settings'}).getAttribute('href')).toBe('/account/integrations/outlook');
- expect(screen.getByRole('link',{name:'Open ServiceNow settings'}).getAttribute('href')).toBe('/account/integrations/servicenow');
- for(const name of ['Outlook','ServiceNow'])expect(screen.getByRole('heading',{name}).closest('article')!.textContent).not.toMatch(/\bconnected\b|\bactive\b|\bvalidated\b/i);
+ expect(screen.getByRole('link',{name:'Open Outlook settings',hidden:true}).getAttribute('href')).toBe('/account/integrations/outlook');
+ expect(screen.getByRole('link',{name:'Open ServiceNow settings',hidden:true}).getAttribute('href')).toBe('/account/integrations/servicenow');
+ for(const name of ['Outlook','ServiceNow'])expect(screen.getByRole('heading',{name,hidden:true}).closest('article')!.textContent).not.toMatch(/\bconnected\b|\bactive\b|\bvalidated\b/i);
  expect(io.jira.mock.calls[0][0].canManage).toBe(false);
 });
 
@@ -63,8 +63,8 @@ it('does not expose setup links or query records without current membership',asy
  io.context.mockResolvedValue({isAuthenticated:true,organizationId:'org-current',userId:'user-current',email:'reader@example.test',roles:[]});
  render(await Integrations());
  expect(screen.getByRole('alert').textContent).toContain('current workspace membership');
- expect(screen.queryByRole('heading',{name:'Outlook'})).toBeNull();
- expect(screen.queryByRole('link',{name:'Open ServiceNow settings'})).toBeNull();
+ expect(screen.queryByRole('heading',{name:'Outlook',hidden:true})).toBeNull();
+ expect(screen.queryByRole('link',{name:'Open ServiceNow settings',hidden:true})).toBeNull();
  expect(io.connections).not.toHaveBeenCalled();expect(io.cloud).not.toHaveBeenCalled();
 });
 
@@ -72,15 +72,15 @@ it('shows V19 Code (Forgejo) with its real stored state and a manage link only f
  io.context.mockResolvedValue({isAuthenticated:true,organizationId:'org-current',userId:'user-current',email:'owner@example.test',roles:['owner']});io.admin.mockReturnValue(true);
  io.connections.mockResolvedValue([{provider:'forgejo',status:'active',scopesJson:{},lastValidatedAt:new Date()}]);
  render(await Integrations());
- const row=screen.getByRole('heading',{name:'V19 Code (Forgejo)'}).closest('article')!;
+ const row=screen.getByRole('heading',{name:'V19 Code (Forgejo)',hidden:true}).closest('article')!;
  expect(row.textContent).toMatch(/Connected/);
  expect(row.textContent).toMatch(/standby copies/i);
- expect(screen.getByRole('link',{name:'Manage V19 Code'}).getAttribute('href')).toBe('/control/integrations/forgejo');
+ expect(screen.getByRole('link',{name:'Manage V19 Code',hidden:true}).getAttribute('href')).toBe('/control/integrations/forgejo');
 });
 
 it('shows V19 Code as not connected, with no setup link for a read-only viewer',async()=>{
  render(await Integrations());
- const row=screen.getByRole('heading',{name:'V19 Code (Forgejo)'}).closest('article')!;
+ const row=screen.getByRole('heading',{name:'V19 Code (Forgejo)',hidden:true}).closest('article')!;
  expect(row.textContent).toMatch(/Not connected/);
- expect(screen.queryByRole('link',{name:/V19 Code/})).toBeNull();
+ expect(screen.queryByRole('link',{name:/V19 Code/,hidden:true})).toBeNull();
 });

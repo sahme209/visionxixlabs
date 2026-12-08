@@ -17,8 +17,10 @@ import { CinematicAxiomDemo } from "@/components/marketing/CinematicAxiomDemo";
 import { AxiomPublicHero } from "@/components/marketing/AxiomPublicHero";
 import { PublicFeatureSection } from "@/components/marketing/PublicFeatureSection";
 import { PublicFeaturePanel } from "@/components/marketing/PublicFeaturePanel";
+import { ReplacesBand } from "@/components/marketing/ReplacesBand";
 import { WorksWithStrip } from "@/components/marketing/WorksWithStrip";
 import { ScrollStory } from "@/components/marketing/ScrollStory";
+import { GroundTruthSample } from "@/components/marketing/GroundTruthSample";
 import { LaunchFilmSection } from "@/components/marketing/V19Films";
 
 const phases = ["Window", "Scope", "Execution", "Validation", "Recovery"];
@@ -37,13 +39,17 @@ const reasons = [
 export default function Home() {
   return (
     <div className="axiom-canvas min-h-screen text-white">
-      {/* Match the artwork breakpoint in orbit-public.css. */}
-      <link rel="preload" as="image" type="image/avif" href="/images/marketing/axiom-painted-basin-compact-v1.avif" media="(max-width: 700px)" fetchPriority="high" />
       <Navigation />
+      {/* The hero frame's painting is the largest thing in the first view. It is a CSS
+          background, so the browser only finds it after the stylesheet; these hints start it early. */}
+      <link rel="preload" as="image" type="image/avif" fetchPriority="high" href="/images/marketing/axiom-painted-basin-compact-v1.avif" media="(max-width: 900px)" />
+      <link rel="preload" as="image" type="image/avif" fetchPriority="high" href="/images/marketing/axiom-painted-basin-v1.avif" media="(min-width: 901px)" />
       <main>
         <AxiomPublicHero />
 
         <WorksWithStrip />
+
+        <ReplacesBand />
 
         {/* One story, in the order a buyer asks: why it matters, how a change
             moves, what gets recorded, try it, watch it. More screens and the
@@ -51,10 +57,12 @@ export default function Home() {
         <section className="px-5 py-24 sm:px-8 lg:px-10" aria-labelledby="public-benefits-title">
           <div className="mx-auto max-w-[1080px]">
             <div className="public-section-intro"><p>Why V19</p><h2 id="public-benefits-title">Your tools show what they approved.<br/><span>V19 shows what nobody did.</span></h2></div>
+            <div className="mt-10"><GroundTruthSample /></div>
+            <p className="mt-3 text-[13px] leading-6 text-zinc-500">Sample data. Top: what your cloud&apos;s audit log says happened. Bottom: what was approved in V19. A change with no line down to an approval is the one nobody approved.</p>
             <div className="mt-10 grid gap-4 md:grid-cols-3">
               {reasons.map((r) => <EvidenceCard key={r.title} icon={<r.icon className="h-5 w-5" />} title={r.title} detail={r.copy} />)}
             </div>
-            <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet.</p>
+            <p className="mt-8 text-sm leading-6 text-zinc-400"><Link href="/check" className="underline underline-offset-4 hover:text-zinc-200">See it for your own cloud in five minutes</Link>: a free 90-day check that runs in your browser, no account. <Link href="/why" className="underline underline-offset-4 hover:text-zinc-200">Every follow-up question, answered</Link>, including what V19 does not do yet. <Link href="/proof" className="underline underline-offset-4 hover:text-zinc-200">Our own release record</Link>: V19 ships V19.</p>
           </div>
         </section>
 
@@ -106,9 +114,9 @@ export default function Home() {
         <section className="mx-auto max-w-[1128px] px-6 py-24 text-center">
           <div className="craft-closing rounded-xl bg-[#171615] px-6 py-16">
             <h2 className="text-4xl leading-tight">Start with your next release.</h2>
-            <p className="mx-auto mt-5 max-w-xl text-base leading-6 text-zinc-400">Free to start. Download the desktop app, connect GitHub and run your first governed deployment.</p>
+            <p className="mx-auto mt-5 max-w-xl text-base leading-6 text-zinc-400">Free to start, no card. Install the app, connect GitHub and run your first governed deployment in about ten minutes.</p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-6">
-              <Link href="/download" className="orbit-primary">Download V19 <ArrowRightIcon className="ml-2 h-4 w-4" /></Link>
+              <Link href="/start" className="orbit-primary">Start free <ArrowRightIcon className="ml-2 h-4 w-4" /></Link>
               <Link href="/plans" className="orbit-secondary">See plans <ArrowRightIcon className="h-4 w-4" /></Link>
             </div>
           </div>

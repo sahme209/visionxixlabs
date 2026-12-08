@@ -11,6 +11,9 @@
  * Prices are a PROPOSAL until the owner approves them; nothing is offered or sold until
  * V19_MANAGED_SERVERS=on (on top of V19_PAID_ADDONS=on).
  */
+import { subprocessorInUse, subprocessorNoticeWait } from "@/lib/trust/documentLibrary";
+import { AWS_SUBPROCESSOR } from "@/lib/trust/trustCenter";
+
 
 export type ManagedServerSize = "small" | "medium" | "large";
 
@@ -60,8 +63,18 @@ export const managedServerSizeForSku = (sku: string): ManagedServerSizeDef | nul
 export const managedServerButton = (s: ManagedServerSizeDef) => `Start ${s.label.toLowerCase()} server, $${s.priceCents / 100} for 30 days`;
 
 /** V19-run servers are offered only when paid add-ons are on AND this add-on's price was approved. */
-export function managedServersLive(env: Record<string, string | undefined> = process.env): boolean {
+export function managedServersLive(env: Record<string, string | undefined> = process.env, now: Date = new Date()): boolean {
+  return env.V19_PAID_ADDONS === "on" && env.V19_MANAGED_SERVERS === "on" && subprocessorInUse(AWS_SUBPROCESSOR, now);
+}
+
+/** Renewing a server a workspace already has: its data is already on AWS, so the notice period doesn't hold it. */
+export function managedServersRenewable(env: Record<string, string | undefined> = process.env): boolean {
   return env.V19_PAID_ADDONS === "on" && env.V19_MANAGED_SERVERS === "on";
+}
+
+/** Why a new server can't be started yet, when only the subprocessor notice holds it back. */
+export function managedServersWaitReason(env: Record<string, string | undefined> = process.env, now: Date = new Date()): string | null {
+  return managedServersRenewable(env) && !managedServersLive(env, now) ? subprocessorNoticeWait(AWS_SUBPROCESSOR, "V19-run servers") : null;
 }
 
 const DAY = 86_400_000;
@@ -175,3 +188,18 @@ export function bootScript(installCommand: string): string {
 
 /** AWS idempotency: one launch per server and generation, so a retried cron never starts two machines. */
 export const launchClientToken = (serverId: string, generation: number) => `v19ms-${serverId}-${generation}`.slice(0, 64);
+
+/**
+ * The workspace's own reason for a V19-run server, in its facts, said first in the offer (purchase
+ * memo rule 1: the work first). Hosted apps with no server to run on are the gap; null when there are
+ * none, and the offer keeps its general words.
+ */
+export function serverGap(waitingApps: readonly string[], ownServers: number): string | null {
+  if (waitingApps.length === 0) return null;
+  const shown = waitingApps.slice(0, 3);
+  const rest = waitingApps.length - shown.length;
+  const names = rest > 0 ? `${shown.join(", ")} and ${rest} more` : shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : shown[0];
+  const what = waitingApps.length === 1 ? `Your app ${names} has no server to run on yet.` : `Your apps ${names} have no server to run on yet.`;
+  const how = ownServers > 0 ? `${waitingApps.length === 1 ? "Add it" : "Add them"} to one of your servers for free, or let V19 start one.` : "Add any server you rent for free, or let V19 start one with no cloud account of your own.";
+  return `${what} ${how}`;
+}

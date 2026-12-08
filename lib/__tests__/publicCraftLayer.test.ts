@@ -22,4 +22,10 @@ describe("public craft layer", () => {
     expect(craft).toContain("prefers-reduced-motion: reduce");
     expect(craft).toMatch(/\.craft-closing\)::after \{[^}]*background: linear-gradient\(180deg, rgb\(14 13 11 \/ \.93\)/);
   });
+  it("never puts the painting back behind interior page headlines", () => {
+    const after = craft.slice(craft.indexOf("Round 6: no warm glare"));
+    expect(after.length).toBeGreaterThan(0);
+    const rules = after.replace(/\/\*[\s\S]*?\*\//g, "").split("}").map((rule) => rule.split("{"));
+    for (const parts of rules) if (parts[parts.length - 2]?.includes(".public-page-hero::before")) expect(parts[parts.length - 1], parts[parts.length - 2]).not.toMatch(/url\(|image-set\(/);
+  });
 });

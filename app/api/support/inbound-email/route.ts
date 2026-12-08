@@ -64,7 +64,7 @@ async function fetchReceivedEmail(id: string): Promise<ReceivedEmail | null> {
   const key = process.env.RESEND_API_KEY;
   if (!key?.startsWith("re_") || !/^[A-Za-z0-9-]{1,100}$/.test(id)) return null;
   try {
-    const res = await fetch(`https://api.resend.com/emails/receiving/${id}`, { headers: { Authorization: `Bearer ${key}` } });
+    const res = await fetch(`https://api.resend.com/emails/receiving/${id}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return null;
     return (await res.json()) as ReceivedEmail;
   } catch {

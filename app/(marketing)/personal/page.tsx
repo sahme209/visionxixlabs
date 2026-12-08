@@ -51,7 +51,7 @@ export default function PersonalPage() {
           <Link href="/download" className="inline-flex min-h-11 items-center rounded-full bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 hover:bg-white">Download V19, free</Link>
           <a href="#start" className="inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-sm text-zinc-200 hover:bg-white/5">Pick a starting point</a>
         </div>
-        <p className="mt-3 text-xs text-zinc-500">No card. Create a free account, choose Just me, and download the desktop app.</p>
+        <p className="mt-3 text-xs text-zinc-500">No card. Download the app, choose Create account, then Just me.</p>
         <HeroFigure kind="padlock" />
       </section>
 
@@ -83,11 +83,6 @@ export default function PersonalPage() {
             {INCLUDED.map((line) => <li key={line}>{line}</li>)}
             {starter && <li>{STARTER.bankActions} free AI actions to start, plus {STARTER.monthlyActions} a month, on {STARTER_LABEL}, while this offer lasts</li>}
           </ul>
-          <p className="mt-4 text-xs leading-5 text-zinc-500">
-            For AI at no cost, run the free V19 AI model on your own computer (<Link href="/docs/offline-ai#free-local-model" className="underline underline-offset-4">Free starter AI on this device</Link>).
-            V19's hosted AI is prepaid, from $10, and the cost is shown before each action. Your CI and cloud providers bill you
-            for their own services. There is no personal subscription and no uptime promise.
-          </p>
         </div>
         <div>
           <h2 className="text-xl font-medium tracking-tight text-zinc-100">Using it at work?</h2>
@@ -105,6 +100,11 @@ export default function PersonalPage() {
             <Link href="/plans" className="underline underline-offset-4 hover:text-zinc-200">plans</Link>. No sales call needed.
           </p>
         </div>
+        <p className="text-xs leading-5 text-zinc-500 md:col-span-2">
+          For AI at no cost, run the free V19 AI model on your own computer (<Link href="/docs/offline-ai#free-local-model" className="underline underline-offset-4">Free starter AI on this device</Link>).
+          V19's hosted AI is prepaid, from $10, and the cost is shown before each action. Your CI and cloud providers bill you
+          for their own services. There is no personal subscription and no uptime promise.
+        </p>
       </section>
 
       <section aria-labelledby="personal-why" className="mx-auto max-w-[1080px] px-5 pb-24 sm:px-8">

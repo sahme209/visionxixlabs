@@ -5,19 +5,22 @@
  * in the count; the server rechecks the role and writes the audit entry (lib/changes/changesHttp.ts).
  * Setting up watches (cloud templates, account tags) stays in the cockpit, linked from here.
  */
+import { CraftEmpty } from "./CraftEmpty";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 import { desktopClient, type ObservedChangeView, type ProductionChangesData } from "../lib/desktopClient";
 import { openCockpitPage } from "../lib/cockpitLinks";
 import { PageTabPanel, PageTabs } from "./PageTabs";
 import { BlastField } from "./BlastField";
+import { FlagsSection } from "./FlagsSection";
 import { GroundTruth } from "./GroundTruth";
+import { ChangesLookBack } from "./ChangesLookBack";
 import { ACKNOWLEDGE_NOTE_MIN, CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText, needsReview } from "../../../lib/changes/changesShared";
 import { changeKindLabel } from "../lib/releaseLabels";
 import { refusalText } from "../../../lib/changes/blastField";
 
 export type ProductionChangesSection = Section;
-type Section = "review" | "seen" | "governed" | "watches";
+type Section = "review" | "seen" | "governed" | "flags" | "watches" | "lookback";
 const RISK_TONE: Record<string, "red" | "amber" | undefined> = { critical: "red", high: "amber" };
 const when = (iso: string) => new Date(iso).toLocaleString();
 
@@ -38,6 +41,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string }>();
+  const [flagCount, setFlagCount] = useState<number>();
 
   const load = useCallback(async () => {
     const r = await desktopClient.getProductionChanges().catch(() => ({ ok: false as const, error: undefined }));
@@ -66,7 +70,9 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
     { id: "review", label: "To review", count: data ? toReview.length : undefined, hint: "Unexplained production changes nobody has reviewed yet" },
     { id: "seen", label: "Seen in audit logs", count: data?.observed.length, hint: "Every change V19 received from your cloud audit logs" },
     { id: "governed", label: "Governed changes", count: data?.changes.length, hint: "Config, flag, firewall and database changes your automation submitted" },
+    { id: "flags", label: "Flags", count: flagCount, hint: "Turn V19 flags on or off per environment through the same approvals and freezes" },
     { id: "watches", label: "Watched accounts", count: data?.watches?.length, hint: "Whether each watched cloud account is sending its audit log" },
+    { id: "lookback", label: "Look back 90 days", hint: "Check the last 90 days of a cloud audit log for changes your pipeline didn't make, before or after you watch it" },
   ];
 
   return <section aria-label="Production changes" className="studio-tickets studio-production-changes">
@@ -75,23 +81,29 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
       <button type="button" className="read-notice-retry" onClick={() => { setLoadError(undefined); setData(undefined); void load(); }}>Try again</button></div>}
     {data === undefined && !loadError && <p role="status" className="craft-loading">Loading production changes…</p>}
     {data && <>
-      <dl className="delivery-pulse-cards" aria-label="Production changes in the last 30 days">
-        {([
-          ["Unexplained (30 days)", data.counts.unexplained30d, data.counts.unexplained30d ? "red" : "green", "review"],
-          ["Seen in audit logs (30 days)", data.counts.observed30d, "blue", "seen"],
-          ["Refused at a gate (30 days)", data.counts.blocked30d, data.counts.blocked30d ? "amber" : "green", "governed"],
-          ["Halted by a health check (30 days)", data.counts.halted30d, data.counts.halted30d ? "amber" : "green", "governed"],
-        ] as const).map(([label, value, tone, target]) => <div key={label} className="delivery-pulse-card" data-tone={tone}>
-          <dt><span aria-hidden="true" className="delivery-pulse-dot" data-tone={tone}/>{label}</dt>
-          <dd className="delivery-pulse-value">{value}</dd>
-          <button type="button" className="delivery-pulse-open" aria-label={`Show ${label.toLowerCase()}`} onClick={() => setSection(target)}><span aria-hidden="true">→</span></button>
-        </div>)}
-      </dl>
+      <div className="changes-brief">
+        <p className="changes-brief-headline" data-tone={data.counts.unexplained30d ? "red" : data.counts.watchedEnvironments ? "green" : undefined}>
+          {data.counts.unexplained30d ? `${data.counts.unexplained30d} production change${data.counts.unexplained30d === 1 ? "" : "s"} nobody approved` : data.counts.watchedEnvironments ? "Every production change traces back to an approval" : "Production isn't being watched yet"}
+          <small>last 30 days{toReview.length ? ` · ${toReview.length} still to review` : ""}</small>
+        </p>
+        <dl className="changes-brief-facts" aria-label="Production changes in the last 30 days">
+          {([
+            ["Unexplained (30 days)", "unexplained", data.counts.unexplained30d, data.counts.unexplained30d ? "red" : "green", "review"],
+            ["Seen in audit logs (30 days)", "seen in audit logs", data.counts.observed30d, "blue", "seen"],
+            ["Refused at a gate (30 days)", "refused at a gate", data.counts.blocked30d, data.counts.blocked30d ? "amber" : "green", "governed"],
+            ["Halted by a health check (30 days)", "halted by a health check", data.counts.halted30d, data.counts.halted30d ? "amber" : "green", "governed"],
+          ] as const).map(([label, short, value, tone, target]) => <div key={label} data-tone={tone}>
+            <dd>{value}</dd><dt>{short}</dt>
+            <button type="button" aria-label={`Show ${label.toLowerCase()}`} onClick={() => setSection(target)} />
+          </div>)}
+        </dl>
+      </div>
       {data.counts.watchedEnvironments === 0 && <p role="status" className="mt-3 text-xs text-zinc-400">
         No environment watches a cloud account yet, so changes made outside V19 can't be seen. An owner or admin sets up a watch once in the cockpit.{" "}
         <button type="button" className="underline underline-offset-4 hover:text-zinc-200" onClick={() => void openCockpitPage("/control/changes")}>Set up a change watch</button>
+        {" "}Meanwhile you can{" "}<button type="button" className="underline underline-offset-4 hover:text-zinc-200" onClick={() => setSection("lookback")}>look back at the last 90 days</button> without connecting anything.
       </p>}
-      {quietWatches.length > 0 && <p role="status" className="mt-3 text-xs text-amber-300">
+      {quietWatches.length > 0 && <p role="status" className="changes-brief-note">
         {quietWatches.length === 1 ? "One watched account has" : `${quietWatches.length} watched accounts have`} sent nothing recently. A silent watch looks just like a safe account.{" "}
         <button type="button" className="underline underline-offset-4" onClick={() => setSection("watches")}>Check watched accounts</button>
       </p>}
@@ -119,7 +131,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
       </PageTabPanel>
 
       <PageTabPanel tabsPrefix="production-changes" id="seen" current={section}>
-        {data.observed.length === 0 ? <p role="status" className="text-xs text-zinc-400">No changes received from audit logs yet.</p>
+        {data.observed.length === 0 ? <CraftEmpty figure="changes" title="No changes received from audit logs yet">When a watched cloud account reports a change, it appears here with whether V19 can explain it.</CraftEmpty>
           : <ul className="space-y-2" aria-label="Changes seen in audit logs">{data.observed.map(o => <li key={o.id} className="rounded-lg border border-white/10 p-3 text-xs">
             <ObservedLine change={o} />
             {o.acknowledgedNote && <p className="mt-1 text-zinc-400">Review: {o.acknowledgedNote}</p>}
@@ -133,6 +145,14 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
             <p className="mt-1 text-zinc-300">{g.summary}</p>
             <p className="mt-1"><span className="status-text" data-tone={RISK_TONE[g.risk]}>{g.risk} risk</span> · {g.blastRadiusPercent}% of the fleet · {GOVERNED_CHANGE_STATUS_LABEL[g.status] ?? g.status}{g.blockedReason ? ` (${refusalText(g.blockedReason)})` : ""}{g.emergency ? " · emergency" : ""}{g.agentId ? ` · AI agent ${g.agentId}` : ""}</p>
           </li>)}</ul></>}
+      </PageTabPanel>
+
+      <PageTabPanel tabsPrefix="production-changes" id="flags" current={section}>
+        <FlagsSection active={active && section === "flags"} onCount={setFlagCount} />
+      </PageTabPanel>
+
+      <PageTabPanel tabsPrefix="production-changes" id="lookback" current={section}>
+        <ChangesLookBack onSetUpWatch={() => void openCockpitPage("/control/changes")} />
       </PageTabPanel>
 
       <PageTabPanel tabsPrefix="production-changes" id="watches" current={section}>
@@ -153,12 +173,13 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
 function ObservedLine({ change: o }: { change: ObservedChangeView }) {
   const state = o.explained ? "Explained" : o.acknowledgedAt ? "Unexplained, reviewed" : "Unexplained";
   const tone = o.explained ? "green" : o.acknowledgedAt ? "blue" : "red";
+  const arrow = <span aria-hidden="true" className="change-path-arrow">{" → "}</span>;
   return <>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <span className="font-medium text-zinc-100"><span aria-hidden="true" className="delivery-pulse-dot" data-tone={tone}/>{state} · {o.environment}</span>
       <span className="text-zinc-500">{CHANGE_PROVIDER_LABEL[o.provider] ?? o.provider} · {when(o.occurredAt)}</span>
     </div>
-    <p className="mt-1 break-all font-mono text-zinc-300">{o.actor} → {o.action} → {o.resource}</p>
+    <p className="change-path" data-tone={tone}><span title="Who made the change">{o.actor}</span>{arrow}<span title="What they did">{o.action}</span>{arrow}<span title="What it changed">{o.resource}</span></p>
     <p className="mt-1 text-zinc-400">{o.reason}</p>
   </>;
 }

@@ -6,11 +6,12 @@
 export type CockpitSection = { id: string; label: string; page: string; pageLabel: string; keywords?: string };
 
 export const COCKPIT_SECTIONS: readonly CockpitSection[] = [
-  { id: "deploy-approvals-heading", label: "Deployments waiting for approval", page: "/control/governance", pageLabel: "Governance", keywords: "approve sign off waiting" },
+  { id: "deploy-approvals-heading", label: "Deployments and merges waiting for approval", page: "/control/governance", pageLabel: "Governance", keywords: "approve sign off waiting merge pull request dismiss" },
   { id: "environment-approvals-heading", label: "Environment approvals", page: "/control/governance", pageLabel: "Governance", keywords: "rule approvers production two person" },
   { id: "approver-groups-heading", label: "Approver groups", page: "/control/governance", pageLabel: "Governance", keywords: "cab team reviewers" },
   { id: "branch-rules-heading", label: "Branch deploy rules", page: "/control/governance", pageLabel: "Governance", keywords: "branch protection main release" },
   { id: "lifecycles-heading", label: "Promotion lifecycles", page: "/control/governance", pageLabel: "Governance", keywords: "promote dev staging prod order" },
+  { id: "preview-window-heading", label: "Preview window", page: "/control/governance", pageLabel: "Governance", keywords: "preview staging look before approve allowed hosts evidence visit" },
   { id: "policy-as-code-heading", label: "Policy as code", page: "/control/governance", pageLabel: "Governance", keywords: "rego opa yaml rules" },
   { id: "pending-approvals-heading", label: "Agent actions waiting for approval", page: "/control/governance", pageLabel: "Governance", keywords: "ai agent approve" },
   { id: "organization-roles-heading", label: "Organization roles", page: "/control/governance", pageLabel: "Governance", keywords: "rbac permissions" },

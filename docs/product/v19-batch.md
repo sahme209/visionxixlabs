@@ -1,0 +1,105 @@
+# V19 Batch — run governed batch jobs on V19 itself
+
+_Last reviewed 2026-12-06._
+
+V19 Batch is V19's own job orchestrator. It sits beside the schedulers V19 connects to (Airflow, Control-M,
+Dagster, Prefect, Argo and others, which keep working as before) as the **Run on V19** option: for teams that
+don't run a scheduler yet, or that want a few jobs governed end to end without one.
+
+## Why it exists (the question a customer asks)
+
+A connected scheduler is governed from the outside: V19 can watch it and gate actions it starts, but anyone with
+access to the scheduler can still change a job. V19 Batch is governed from the inside: **a job only runs the exact
+definition someone else approved**, every run says which approved version it ran and who approved it, and a
+freeze on the job's environment stops changes. That is the one thing it does that a connected scheduler can't, and
+it is why it lives in V19.
+
+## What a flow is
+
+A flow is one DAG, written as a form (desktop Batches → Run on V19, or the cockpit) or JSON:
+
+```json
+{
+  "name": "nightly-ledger",
+  "serverId": "<a V19 Hosting server in this workspace>",
+  "environmentId": "<optional: freezes and approver group come from it>",
+  "schedule": "0 2 * * *",
+  "image": "python:3.12-slim",
+  "slaMinutes": 90,
+  "maxActiveRuns": 1,
+  "env": { "REGION": "us" },
+  "tasks": [
+    { "name": "extract", "command": "python extract.py", "retries": 2, "retryDelaySeconds": 60, "timeoutMinutes": 30 },
+    { "name": "load", "command": "python load.py", "dependsOn": ["extract"] }
+  ]
+}
+```
+
+Limits: 30 tasks, 20 env values (no credential-named keys: secrets are a later round), commands up to 4,000
+characters, timeouts up to 6 hours, up to 5 retries, schedules are 5-field cron in UTC (the same parser as Hosting
+jobs). Cycles, unknown dependencies and duplicate names are refused.
+
+## Governed changes
+
+- Creating or changing a flow is a **change request** (`BatchFlowChange`): the full definition, its SHA-256 digest
+  and a summary of what changed (tasks added, removed, changed; schedule; image; SLA).
+- Someone other than the requester approves it: an owner or admin, or a member of the environment's approver group
+  when it has one. The owner of a one-person workspace may approve their own change from the desktop app after a
+  sign-in in the last 12 hours, recorded as self-approved (the same rule as deploys,
+  `lib/releaseops/soloSelfApproval.ts`).
+- A freeze on the flow's environment blocks approving changes and starting backfills. Scheduled runs of the
+  already-approved version keep running.
+- A change proposed against an older version is refused at approval (`change_stale`).
+- Pause and resume are immediate for owners and admins (pausing only makes things safer) and audited.
+
+## Runs
+
+- **Scheduled**: each cron time becomes one run, once (unique per flow and logical time). Missed times while V19
+  was unreachable are not caught up; the next time runs.
+- **Run now**: owners, admins and operators.
+- **Backfill**: owners and admins pick a UTC range; every schedule time in it (at most 100) becomes a run, oldest
+  first, limited by `maxActiveRuns`.
+- Each task runs in a fresh container on the chosen server through the V19 Hosting agent (the same pull agent that
+  runs Hosting jobs and V19 Runner test jobs): no inbound port, the server asks V19 for work. Tasks get
+  `V19_RUN_ID`, `V19_TASK`, `V19_ATTEMPT` and `V19_LOGICAL_DATE` so a backfill processes the right day.
+- **Dependencies**: a task is queued when all its upstream tasks succeeded. A task that fails after its retries
+  marks everything downstream `upstream_failed`.
+- **Retries** wait `retryDelaySeconds` (doubling each attempt). A server that stops reporting for 3 minutes loses
+  the task, which counts as a failed attempt (`runner_lost`).
+- **SLA**: a scheduled or hand-started run not finished `slaMinutes` after its logical time is marked late and alerts once (whether it is still running or finishes late). Backfills of past days have no SLA, since an old day is late by definition.
+- **Alerts**: failed runs and SLA misses email the workspace's owners and admins and are written to the audit trail.
+- **Retry from failure**: on a failed or cancelled run, owners, admins and operators choose **Retry failed tasks**.
+  V19 starts a new run (trigger `retry`) of the **same approved version** as that run, never a newer definition.
+  Tasks that succeeded are carried over as succeeded and are not run again; every other task starts again in
+  dependency order. Tasks get the retried run's data date as `V19_LOGICAL_DATE`. Each run can be retried once (the
+  retry can itself be retried); a run with nothing left to run can't be. The new run's sealed record names the run
+  it retried (`retryOfRunId`), and the audit event `batch.run_retried` lists which tasks re-ran and which were
+  carried over. Migration `20261207190000_batch_retry_from_failure` adds `BatchRun.retryOfRunId` and
+  `retryForDate`.
+- **Needs you**: the top of the panel lists what needs a person, urgent first, each with its action right there:
+  a flow whose latest run failed (Retry failed tasks, See what failed), a run past its SLA (Open run), an active
+  scheduled flow whose server stopped checking in, and a change waiting for your approval (your own requests are
+  left out: someone else approves them). It is computed on the server from the latest runs, so a failure goes away
+  as soon as it is retried or a newer run exists. With nothing to do it says "All clear". It refreshes every
+  15 seconds and says so when a refresh fails instead of showing old data as current.
+- **Timeline**: runs show as bars on one scale (how long each took, newest first, a running bar grows live), and a
+  run shows each task's attempts as bars on the run's own clock; carried-over tasks show as an outline.
+- **Evidence**: when a run ends V19 seals it: flow version, definition digest, the approving change and its
+  approver, every task attempt with exit code and times. The SHA-256 of that record is stored on the run and in
+  the audit event `batch.run_finished`.
+
+## Where it lives
+
+- Desktop: Batches → **Run on V19** (daily use: runs, approvals, run now, backfill, changes).
+- Cockpit: **Batches** page (`/control/airflow`) → Run on V19 tab, for setup from a browser.
+- Connections to other schedulers stay in Apps & Skills.
+- Code: kernel `lib/batch/batchKernel.ts` (pure), store `lib/batch/batchStore.ts`, shared HTTP
+  `lib/batch/batchHttp.ts`, routes `/api/control/batch`, `/api/desktop/v19-batch`, agent routes
+  `/api/hosting/agent/batch/*`, cron `/api/cron/v19-batch` (every 5 minutes: SLA, lost servers, schedules when no
+  server is polling), agent `deploy/hosting/agent.mjs` (batch loop).
+
+## What it is not (yet)
+
+Honest limits of the first version: one server per flow (no fan-out across machines), no secrets in task
+environments, no sensors/event triggers, no cross-flow dependencies, no per-task images, no catch-up of missed
+schedule times. These are the natural next rounds.

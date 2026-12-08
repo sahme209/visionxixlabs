@@ -1,0 +1,197 @@
+[
+  {
+    "name": "signed in as owner and read Run on V19",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"canAdminister\":true,\"canOperate\":true,\"userId\":\"u_alice\",\"servers\":[{\"id\":\"srv_e2e\",\"name\":\"batch-box\",\"online\":true}],\"environments\":[{\"id\":\"env_prod\",\"name\":\"Production\",\"tier\":\""
+  },
+  {
+    "name": "a dependency loop is refused",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "a credential-named env value is refused",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "owner proposes a new flow",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"changeId\":\"cmxdj4q6p0002sn7dro8maznv\",\"flowId\":\"cmxdj4q6m0001sn7diwh0xdez\"}}"
+  },
+  {
+    "name": "an unapproved flow can't run",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "requester can't approve their own change in a team workspace (cockpit)",
+    "ok": true,
+    "detail": "self_approval_desktop_only"
+  },
+  {
+    "name": "a second admin approves version 1",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"status\":\"approved\",\"version\":1}}"
+  },
+  {
+    "name": "an approver can reject a change",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"status\":\"rejected\",\"version\":0}}"
+  },
+  {
+    "name": "operators start runs by hand",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "DAG ran in order and succeeded",
+    "ok": true,
+    "detail": "succeeded"
+  },
+  {
+    "name": "transform failed once then succeeded on retry",
+    "ok": true,
+    "detail": "[{\"reason\":null,\"status\":\"failed\",\"attempt\":1,\"exitCode\":3,\"startedAt\":\"2026-12-07T17:13:57.176Z\",\"finishedAt\":\"2026-12-07T17:13:57.939Z\"},{\"reason\":null,\"status\":\"succeeded\",\"attempt\":2,\"exitCode\":0,\"startedAt\":\"2026-12-07T17:14:07.177Z\",\"finishedAt\":\"2026-12-07T17:14:07.934Z\"}]"
+  },
+  {
+    "name": "task saw its environment (logical date, region, attempt)",
+    "ok": true,
+    "detail": "r at 2026-12-07T17:13:47.288Z\n##v19 V19 Batch 0.7.1 on x64 · nightly-ledger/extract attempt 1 · alpine:3.20\nextract for 2026-12-07T17:13:41.000Z region us attempt 1\n##v19 attempt 1 succeeded (exit 0)\n"
+  },
+  {
+    "name": "order: load started after transform finished",
+    "ok": true,
+    "detail": "2026-12-07T17:14:07.934Z → 2026-12-07T17:14:17.177Z"
+  },
+  {
+    "name": "run sealed with evidence digest naming the approval",
+    "ok": true,
+    "detail": "d4ed2419afcbe745221c3d0203a14604b31dcd32073385eec13c66c3ca3ed0cb"
+  },
+  {
+    "name": "a failed task fails the run and blocks downstream",
+    "ok": true,
+    "detail": "failed failed/7 upstream_failed"
+  },
+  {
+    "name": "fix-later fails first: publish exits 4, notify blocked",
+    "ok": true,
+    "detail": "failed"
+  },
+  {
+    "name": "Needs you lists the failure first, with its run",
+    "ok": true,
+    "detail": "[{\"kind\":\"failed\",\"flowId\":\"cmxdj4qc20005sn7dj6cp23sh\",\"flowName\":\"flaky-report\",\"runId\":\"cmxdj4qom000tsn7dl021q18n\",\"since\":\"2026-12-07T17:13:57.967Z\"},{\"kind\":\"failed\",\"flowId\":\"cmxdj5l970016sn7dgvixccva\",\"flowName\":\"fix-later\",\"runId\":\"cmxdj5lcm001asn7dslax949b\",\"since\":\"2026-12-07T17:14:37.931Z\"}]"
+  },
+  {
+    "name": "a succeeded run can't be retried",
+    "ok": true,
+    "detail": "run_not_retryable"
+  },
+  {
+    "name": "retry re-runs only the failed branch",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"runId\":\"cmxdj78bo001lsn7d6segt1e8\",\"rerun\":[\"publish\",\"notify\"],\"carried\":[\"prep\"]}}"
+  },
+  {
+    "name": "a run can be retried only once",
+    "ok": true,
+    "detail": "run_already_retried"
+  },
+  {
+    "name": "Needs you drops the failure as soon as it is retried",
+    "ok": true,
+    "detail": "[{\"kind\":\"failed\",\"flowId\":\"cmxdj4qc20005sn7dj6cp23sh\",\"flowName\":\"flaky-report\",\"runId\":\"cmxdj4qom000tsn7dl021q18n\",\"since\":\"2026-12-07T17:13:57.967Z\"}]"
+  },
+  {
+    "name": "the retry succeeds on the same approved version",
+    "ok": true,
+    "detail": "succeeded retry v1"
+  },
+  {
+    "name": "prep was carried over, not run again",
+    "ok": true,
+    "detail": "{\"id\":\"cmxdj78bq001msn7dtpxl13wg\",\"organizationId\":\"ws_e383094d4770a80f\",\"runId\":\"cmxdj78bo001lsn7d6segt1e8\",\"flowId\":\"cmxdj5l970016sn7dgvixccva\",\"taskName\":\"prep\",\"status\":\"succeeded\",\"attempt\":0,\"notBefore\":null,\"serverId\":null,\"leaseExpiresAt\":null,\"cancelRequested\":false,\"exitCode\":null,\"logTail\":\"##v19 succeeded in run cmxdj5lcm001asn7dslax949b; carried over, not run again\\n\",\"attempts\":[],\"startedAt\":null,\"finishedAt\":\"2026-12-07T17:15:37.559Z\",\"createdAt\":\"2026-12-07T17:15:37.574Z\"}"
+  },
+  {
+    "name": "publish saw the ORIGINAL run's data date",
+    "ok": true,
+    "detail": "7:15:47.192Z\n##v19 V19 Batch 0.7.1 on x64 · fix-later/publish attempt 1 · alpine:3.20\npublished for 2026-12-07T17:14:21.000Z\n##v19 attempt 1 succeeded (exit 0)\n"
+  },
+  {
+    "name": "the retry's sealed record names the run it retried",
+    "ok": true,
+    "detail": "bda5f64671deef7f6b3f8986a8080f39852c3a84d2572d62b946e322cbadcdf8"
+  },
+  {
+    "name": "cancel stops a running container",
+    "ok": true,
+    "detail": "cancelled cancelled"
+  },
+  {
+    "name": "owner freezes production",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"environments\":[\"Production\"],\"skipped\":[],\"startsAt\":\"2026-12-07T17:16:11.326Z\",\"endsAt\":\"2026-12-07T18:16:11.326Z\"}}"
+  },
+  {
+    "name": "a change can be proposed during a freeze",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "approving is held by the freeze",
+    "ok": true,
+    "detail": "environment_frozen"
+  },
+  {
+    "name": "backfill is held by the freeze",
+    "ok": true,
+    "detail": "environment_frozen"
+  },
+  {
+    "name": "freeze ended",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"environments\":[\"Production\"],\"skipped\":[],\"startsAt\":null,\"endsAt\":null}}"
+  },
+  {
+    "name": "after the freeze, version 2 is approved",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"status\":\"approved\",\"version\":2}}"
+  },
+  {
+    "name": "backfill creates one run per schedule time",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"runIds\":[\"cmxdj7yke0024sn7dtvbxjijv\",\"cmxdj7ykk0029sn7d63deq5nv\",\"cmxdj7ykp002esn7dd7to2hm1\"],\"skipped\":0}}"
+  },
+  {
+    "name": "backfill runs succeed on version 2, each for its own day",
+    "ok": true,
+    "detail": "[[\"succeeded\",\"2026-12-05T02:00\",2,4,\"2026-12-05T02:00\"],[\"succeeded\",\"2026-12-06T02:00\",2,4,\"2026-12-06T02:00\"],[\"succeeded\",\"2026-12-07T02:00\",2,4,\"2026-12-07T02:00\"]]"
+  },
+  {
+    "name": "cron sweep marks a run past its SLA",
+    "ok": true,
+    "detail": "{\"ok\":true,\"scheduled\":0,\"lost\":0,\"late\":0,\"ranAt\":\"2026-12-07T17:18:40.461Z\"}"
+  },
+  {
+    "name": "a scheduled run starts and succeeds by itself",
+    "ok": true,
+    "detail": "{\"id\":\"cmxdjafs1002psn7dmi3qriht\",\"organizationId\":\"ws_e383094d4770a80f\",\"flowId\":\"cmxdj4qjy000hsn7dw55xvxas\",\"version\":1,\"definitionDigest\":\"4c38cc124ffa4179c74cbcbedb6697fd69b49afd44fa97fed88804b12869f7ea\",\"trigger\":\"schedule\",\"logicalDate\":\"2026-12-07T17:18:00.000Z\",\"retryOfRunId\":null,\"retryForDate\":null,\"status\":\"succeeded\",\"requestedByUserId\":null,\"slaDueAt\":null,\"slaMissed\":false,\"slaAlertedAt\":null,\"startedAt\":\"2026-12-07T17:18:07.226Z\",\"finishedAt\":\"2026-12-07T17:18:07.956Z\",\"evidenceDigest\":\"cfe5cfe5d860a93292c9f8935abdbe91566714455886fd69a16ca5b0fa9e5dac\",\"createdAt\":\"2026-12-07T17:18:07.201Z\"}"
+  },
+  {
+    "name": "an admin can pause a flow",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"status\":\"paused\"}}"
+  },
+  {
+    "name": "desktop route requires a desktop session",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "every decision is in the audit trail",
+    "ok": true,
+    "detail": "batch.backfill_started|1, batch.change_approved|7, batch.change_proposed|8, batch.change_rejected|1, batch.flow_paused|1, batch.run_cancel_requested|1, batch.run_finished|14, batch.run_retried|1, batch.run_started|5, batch.sla_missed|1"
+  }
+]

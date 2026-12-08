@@ -8,6 +8,9 @@
  * Every price here is a PROPOSAL until the owner approves it. Add-ons stay hidden from customers
  * and cannot be bought until V19_PAID_ADDONS=on, because showing a new price is a live price change.
  */
+import { subprocessorInUse } from "@/lib/trust/documentLibrary";
+import { AWS_SUBPROCESSOR } from "@/lib/trust/trustCenter";
+
 
 export type PaidAddOnKey = "auditor_room" | "managed_servers" | "build_minutes" | "sealed_archive" | "standby_code_copy" | "ai_top_up_in_flow";
 export type PaidAddOnStage = "built" | "planned" | "exists";
@@ -36,7 +39,7 @@ export const AUDITOR_ROOM = {
 } as const;
 
 export const PAID_ADD_ONS: readonly PaidAddOn[] = [
-  { key: "auditor_room", rank: 1, name: "Auditor Room", priceLine: "$299 per audit period (90 days), paid once by card, no renewal", placement: "Audit & security, Evidence for auditors, under the regulator evidence pack", freePath: "Download the pack yourself and send it", stage: "built" },
+  { key: "auditor_room", rank: 1, name: "Auditor Room", priceLine: "$299 per audit period (90 days), paid once by card, no renewal, full refund if your auditor never opens it", placement: "Audit & security, Evidence for auditors, under the regulator evidence pack", freePath: "Download the pack yourself and send it", stage: "built" },
   { key: "managed_servers", rank: 2, name: "V19-run servers", priceLine: "Small $29, Medium $59, Large $119 for 30 days, paid by card, no automatic renewal", placement: "Hosting, Servers, \"Let V19 run a server\"", freePath: "Run it on your own server", stage: "built" },
   { key: "build_minutes", rank: 3, name: "V19 build minutes", priceLine: "Linux 2-core $0.008/minute, 4-core $0.016/minute, macOS $0.16/minute; first 1,000 Linux minutes free each month", placement: "The pipeline speed card when runs wait for a runner", freePath: "Your own runners or GitHub's", stage: "planned" },
   { key: "sealed_archive", rank: 4, name: "Sealed 7-year archive", priceLine: "$290 for 12 months, paid once by card, no renewal; everything archived stays locked for seven years", placement: "Audit & security, Streams & retention, when removal waits for a copy outside V19 or retention is six years or more", freePath: "Stream the audit trail to your own bucket", stage: "built" },
@@ -53,9 +56,10 @@ export function paidAddOnsLive(env: Record<string, string | undefined> = process
  * The add-ons a customer can actually buy right now: built, switched on, and (for V19-run servers
  * and the sealed archive) separately approved, because each one's price is its own live price change.
  */
-export function offeredPaidAddOns(env: Record<string, string | undefined> = process.env): PaidAddOn[] {
+export function offeredPaidAddOns(env: Record<string, string | undefined> = process.env, now: Date = new Date()): PaidAddOn[] {
   if (!paidAddOnsLive(env)) return [];
-  return PAID_ADD_ONS.filter((a) => a.stage === "built" && (a.key !== "managed_servers" || env.V19_MANAGED_SERVERS === "on") && (a.key !== "sealed_archive" || env.V19_SEALED_ARCHIVE === "on"));
+  const awsInUse = subprocessorInUse(AWS_SUBPROCESSOR, now);
+  return PAID_ADD_ONS.filter((a) => a.stage === "built" && (a.key !== "managed_servers" || (env.V19_MANAGED_SERVERS === "on" && awsInUse)) && (a.key !== "sealed_archive" || (env.V19_SEALED_ARCHIVE === "on" && awsInUse)));
 }
 
 export const usdWhole = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
