@@ -15,7 +15,7 @@
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-type Purpose = "password_reset" | "refund_confirm" | "rating" | "status_confirm" | "status_unsubscribe";
+type Purpose = "password_reset" | "refund_confirm" | "rating" | "status_confirm" | "status_unsubscribe" | "record_unsubscribe";
 
 export function supportTokenSecret(env: Record<string, string | undefined> = process.env): string | null {
   const s = env.SUPPORT_TOKEN_SECRET?.trim() || env.NEXTAUTH_SECRET?.trim() || env.AUTH_SECRET?.trim();
@@ -114,6 +114,16 @@ export function issueStatusToken(secret: string, kind: "confirm" | "unsubscribe"
 export function verifyStatusToken(secret: string, kind: "confirm" | "unsubscribe", token: unknown, now = new Date()): string | null {
   const p = open(secret, kind === "confirm" ? "status_confirm" : "status_unsubscribe", token, now);
   return p && typeof p.e === "string" && p.e.length <= 254 ? p.e : null;
+}
+
+/** Link in the Monday change record that stops (or restarts) it for one user. */
+export function issueRecordUnsubscribeToken(secret: string, userId: string, now = new Date()): string {
+  return sign(secret, "record_unsubscribe", { u: userId, exp: now.getTime() + STATUS_UNSUBSCRIBE_TTL_MS });
+}
+
+export function verifyRecordUnsubscribeToken(secret: string, token: unknown, now = new Date()): string | null {
+  const p = open(secret, "record_unsubscribe", token, now);
+  return p && typeof p.u === "string" && p.u.length > 0 && p.u.length <= 64 ? p.u : null;
 }
 
 /**
