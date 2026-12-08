@@ -3,7 +3,7 @@ import {NextResponse,type NextRequest} from 'next/server';
 import {prisma} from '@/lib/db';
 import {withGithubAbort} from '@/lib/connectors/github/boundedGithubRead';
 import {resolveRequestDesktopSession} from './resolveRequestDesktopSession';
-import {decryptScopedCredential} from '@/lib/security/credentialVault';
+import {decryptSecretValue} from '@/lib/security/customerKeyServer';
 import {connectionCredentialContext} from '@/lib/integrations/tenantAuthorization';
 import {createTenantSlackChannelReader} from '@/lib/integrations/slack/tenantSlackChannels';
 import {slackChannelCursorSchema} from './slackChannelsContract';
@@ -21,7 +21,7 @@ export async function handleSlackChannels(request:NextRequest){
  const reader=createTenantSlackChannelReader({
   readConnection:async organizationId=>prisma.tenantIntegrationConnection.findUnique({where:{organizationId_provider:{organizationId,provider:'slack'}},select:{id:true,organizationId:true,provider:true,status:true,encryptedCredential:true,externalAccountId:true,scopesJson:true,consentedByUserId:true,updatedAt:true,revokedAt:true}}),
   assertCurrent:async(organizationId,row)=>{const current=await principal();if(current.id!==initial.id||current.userId!==initial.userId||current.organizationId!==initial.organizationId||organizationId!==initial.organizationId||row&&row.consentedByUserId!==current.userId)throw new AuthorityChanged()},
-  readToken:async row=>decryptScopedCredential(row.encryptedCredential,connectionCredentialContext({organizationId:row.organizationId,provider:'slack',connectionId:row.id})),
+  readToken:async row=>decryptSecretValue(row.organizationId,row.encryptedCredential,connectionCredentialContext({organizationId:row.organizationId,provider:'slack',connectionId:row.id})),
  });
  const data=await reader.read({organizationId:initial.organizationId,cursor:cursor&&cursor.success?cursor.data:undefined,signal});signal.throwIfAborted();return reply({ok:true,data});
  }catch(e){return e instanceof AuthorityChanged?reply({ok:false,error:'desktop_session_required'},401):reply({ok:false,error:'slack_channels_unavailable'},409)}

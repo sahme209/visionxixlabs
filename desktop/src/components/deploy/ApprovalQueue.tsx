@@ -21,6 +21,7 @@ import { openExternal } from "../../lib/notifications";
 import { approvalUrgency, groupApprovals, sortByUrgency, summarizeApproval, waitedFor, wroteChangeSentence } from "../../../../lib/releaseops/approvalQueueKernel";
 import { ReachBeforeApproval } from "./ReachBeforeApproval";
 import { PreviewBeforeApproval, type PreviewData } from "./PreviewBeforeApproval";
+import { lookReason } from "../../../../lib/preview/previewKernel";
 
 type Action = "approve" | "reject" | "dismiss";
 const ACTION_VERB: Record<Action, string> = { approve: "Approve", reject: "Reject", dismiss: "Dismiss" };
@@ -158,6 +159,8 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
               {group.items.map(({ q, env, requester, summary }) => {
                 const action = open?.id === q.id ? open.action : null;
                 const github = q.repositoryFullName.startsWith("github:");
+                // The approver's own look at this commit, offered as a ready reason (recorded like any typed one).
+                const ownLook = action === "approve" && preview ? lookReason(preview.visits.filter((visit) => visit.approvalId === q.id), q.commitSha) : null;
                 const soon = approvalUrgency({ expiresAt: q.expiresAt }).expiresSoon;
                 return (
                   <li key={q.id} className="aq-row" data-kind={summary.kind} data-open={action ? "true" : undefined} data-selected={selected.has(q.id) ? "true" : undefined}>
@@ -189,7 +192,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                             <button type="button" className={action === "approve" ? "btn-primary btn-sm" : "btn-secondary btn-sm"} disabled={busy} onClick={() => void confirm(q, action)}>{action === "approve" ? (summary.kind === "bypass" ? "Agree to bypass" : q.yours ? "Approve my request" : "Confirm approval") : action === "reject" ? (q.yours ? "Withdraw" : "Confirm rejection") : "Dismiss"}</button>
                             <button type="button" className="btn-secondary btn-quiet btn-sm" onClick={() => setOpen(null)}>Cancel</button>
                           </div>
-                          <div className="aq-reasons">{REASONS[action].map((reason) => <button key={reason} type="button" onClick={() => setNotes((n) => ({ ...n, [q.id]: reason }))}>{reason}</button>)}</div>
+                          <div className="aq-reasons">{(action === "approve" && ownLook ? [ownLook, ...REASONS.approve] : REASONS[action]).map((reason) => <button key={reason} type="button" onClick={() => setNotes((n) => ({ ...n, [q.id]: reason }))}>{reason}</button>)}</div>
                         </div>
                       )}
                       {errors[q.id] && <p role="alert" className="aq-error">{errors[q.id]}</p>}

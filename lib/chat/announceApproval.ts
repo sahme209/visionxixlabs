@@ -8,7 +8,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { SITE_URL } from "@/lib/seo";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { sendSlackMessage } from "@/lib/integrations/slack/slackAdapter";
 import { approvalRequestBlocks } from "./slackApprovalBlocks";
 import { teamsApprovalCard } from "./teams/teamsCards";
@@ -41,7 +41,7 @@ async function announceInSlack(input: { organizationId: string; approvalRequestI
     if (!conn || conn.status !== "active" || conn.revokedAt || !Array.isArray(conn.scopesJson) || !conn.scopesJson.includes("chat:write")) return;
     const snap = await prisma.engineerApprovalSnapshot.findUnique({ where: { approvalRequestId: input.approvalRequestId }, select: { organizationId: true, action: true, riskLevel: true, requiredApprovers: true, status: true } });
     if (!snap || snap.organizationId !== input.organizationId || snap.status !== "pending") return;
-    const token = decryptScopedCredential(conn.encryptedCredential, connectionCredentialContext({ organizationId: input.organizationId, provider: "slack", connectionId: conn.id }));
+    const token = await decryptSecretValue(input.organizationId, conn.encryptedCredential, connectionCredentialContext({ organizationId: input.organizationId, provider: "slack", connectionId: conn.id }));
     const msg = approvalRequestBlocks({ approvalRequestId: input.approvalRequestId, title: input.title.slice(0, 150), action: snap.action, riskLevel: snap.riskLevel, requiredApprovers: snap.requiredApprovers, openUrl: openUrl(input.approvalRequestId) });
     await sendSlackMessage({ mode: "bot_token", destination: channel.channelId, botToken: token, text: msg.text, blocks: msg.blocks });
   } catch { /* best-effort */ }
