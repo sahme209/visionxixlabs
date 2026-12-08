@@ -217,6 +217,16 @@ it("reads canonical release facts for the selected incident under pipeline read 
   expect(document.activeElement).toBe(button);
 });
 
+it("shows a failed deployment run, without a release-record link, when the incident links a run", async () => {
+  m.releases.mockResolvedValue({...linkedRecord,linkedTo:"deployment",release:{...linkedRecord.release,tag:"main"}});
+  show(scopedIdentity);
+  fireEvent.click(await screen.findByRole("button", {name: "View linked release"}));
+  expect(await screen.findByText("Deployment run · main · failed")).toBeTruthy();
+  expect(screen.getByText(/see it in Deployments → Runs/)).toBeTruthy();
+  expect(screen.queryByRole("link",{name:"Open release record in browser"})).toBeNull();
+  expect(screen.queryByText(/could not be verified/)).toBeNull();
+});
+
 it("keeps an incident readable when the linked release is unavailable", async () => {
   m.releases.mockResolvedValue({...linkedRecord,actorId:"foreign"});
   show(scopedIdentity);

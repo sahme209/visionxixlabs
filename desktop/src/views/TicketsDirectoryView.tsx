@@ -105,7 +105,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   onOpenReleases: () => void;
   onOpenSavedDraft?: (release: SavedReleaseLink) => void;
   onParkedDraftsChange?: (hasDrafts: boolean) => void;
-  onPrepareRemediation?: (incident: Extract<TicketRecord, {kind: "incident"}>, release: IncidentRelease["release"]) => void;
+  onPrepareRemediation?: (incident: Extract<TicketRecord, {kind: "incident"}>, release: IncidentRelease["release"], linkedTo?: IncidentRelease["linkedTo"]) => void;
 }) {
   const canRead = identity.kind === "desktop_session" && Boolean(identity.userId) && identity.capabilities.includes("workspace:read");
   const canReport = canRead && canReportDeploymentIncident(identity.role);
@@ -380,10 +380,10 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
     && canReadLinkedReleases && onPrepareRemediation && (
     <IncidentReleaseLink key={JSON.stringify([record.id, record.releaseId, revision])}
       incident={record} identity={identity} revision={revision} active={active && canRead} actionRef={remediationAction}
-      label="Prepare remediation plan" onOpen={release => {
+      label="Prepare remediation plan" onOpen={(release, linkedTo) => {
         setSelected(key(record));
         ticketReturn.current = {ticket: key(record), releaseId: release.id};
-        onPrepareRemediation(record, release);
+        onPrepareRemediation(record, release, linkedTo);
       }} />
   );
   const evidenceHistory = record?.kind === "incident" && updateEvidence?.workspaceId === identity.organizationId &&
@@ -1039,7 +1039,7 @@ function IncidentReleaseLink({incident, identity, revision, active, actionRef, o
   include?: "evidence" | "recovery" | "sources";
   collectionAttempts?: Map<string, IncidentCollectionRequest>;
   label: string;
-  onOpen?: (release: IncidentRelease["release"]) => void;
+  onOpen?: (release: IncidentRelease["release"], linkedTo: IncidentRelease["linkedTo"]) => void;
 }) {
   const [status, setStatus] = useState<"idle" | "reading" | "unavailable">("idle");
   const [details, setDetails] = useState<IncidentRelease>();
@@ -1066,7 +1066,7 @@ function IncidentReleaseLink({incident, identity, revision, active, actionRef, o
       return;
     }
     setStatus("idle");
-    if (onOpen) onOpen(result.release);
+    if (onOpen) onOpen(result.release, result.linkedTo);
     else setDetails(result);
   }
 
@@ -1079,13 +1079,17 @@ function IncidentReleaseLink({incident, identity, revision, active, actionRef, o
     {status === "unavailable" && <p role="status">The current linked release could not be verified. Refresh the ticket and try again.</p>}
     {details && <div className="min-w-0 space-y-1">
       <div role="status">
-        <p>{details.release.tag ?? "Untagged release"} · {stateLabel(details.release.status)}</p>
+        {details.linkedTo === "deployment"
+          ? <p>Deployment run · {details.release.tag ?? "unknown branch or tag"} · {stateLabel(details.release.status)}</p>
+          : <p>{details.release.tag ?? "Untagged release"} · {stateLabel(details.release.status)}</p>}
         <p>Recorded commit {details.release.commit ? <code className="break-all">{details.release.commit}</code> : "unavailable"}</p>
         {(include === "evidence" || include === "sources") && <SavedIncidentEvidence evidence={details.evidence}/>}
       </div>
-      <ExternalLink className="studio-ticket-release-action" href={`${cockpitOrigin()}/control/releases/${encodeURIComponent(details.release.id)}`}>
-        Open release record in browser
-      </ExternalLink>
+      {details.linkedTo === "deployment"
+        ? <p className="text-xs text-zinc-400">This incident was opened for a V19 deploy that failed. That run has no release record; see it in Deployments → Runs.</p>
+        : <ExternalLink className="studio-ticket-release-action" href={`${cockpitOrigin()}/control/releases/${encodeURIComponent(details.release.id)}`}>
+          Open release record in browser
+        </ExternalLink>}
       {include === "sources" && <>
         <IncidentSourceLinks sources={details.sources}/>
         {identity.userId && incident.revision && collectionAttempts && canChangeIncidentStatus(identity.role) && <IncidentCollectionForm

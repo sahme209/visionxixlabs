@@ -110,6 +110,8 @@ export const incidentReleaseShape = z.object({
   evidence: incidentEvidence.optional(),
   sources: incidentSourceEvidence.optional(),
   recovery: incidentRecovery.optional(),
+  /** Present only when the incident links a V19 deployment run rather than a release record. */
+  linkedTo: z.literal("deployment").optional(),
   release: z.object({
     id: ticketLinkId,
     tag: z.string().max(120).nullable(),

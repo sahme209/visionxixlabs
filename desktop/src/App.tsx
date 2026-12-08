@@ -588,13 +588,15 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
               onOpenChangeRequests={() => { navigate("deployment-requests"); setReleaseMode("changes"); }}
               requestedSection={ticketsSectionRequest}
               onOpenSavedDraft={release => {if (ticketsActive) selectSavedRelease(release, "tickets");}}
-              onPrepareRemediation={(incident, release) => {
+              onPrepareRemediation={(incident, release, linkedTo) => {
                 if (!ticketsActive || desktopClient.config !== verifiedConfig || desktopClient.getContextRevision() !== contextRevision) return;
                 const text = [
                   "Draft a remediation plan for review. Separate recorded facts from hypotheses, and identify the required evidence, approvals, validation and recovery. Keep the plan read-only.",
                   `Incident: ${JSON.stringify(incident.id)} · ${incident.severity} · ${incident.status}`,
-                  `Linked release record: ${JSON.stringify(release.id)} · ${release.status}`,
-                  `Recorded tag: ${release.tag ? JSON.stringify(release.tag) : "unavailable"}`,
+                  linkedTo === "deployment"
+                    ? `Linked deployment run (failed V19 deploy, no release record): ${JSON.stringify(release.id)} · ${release.status}`
+                    : `Linked release record: ${JSON.stringify(release.id)} · ${release.status}`,
+                  `Recorded ${linkedTo === "deployment" ? "branch or tag" : "tag"}: ${release.tag ? JSON.stringify(release.tag) : "unavailable"}`,
                   `Recorded commit: ${release.commit ?? "unavailable"}`,
                 ].join("\n\n");
                 const owner = {context: verifiedConfig, revision: contextRevision, identityKey};
