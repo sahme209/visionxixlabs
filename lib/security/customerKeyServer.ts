@@ -6,6 +6,7 @@ import { issuerUrl, TOKEN_TTL_SECONDS } from "@/lib/credentials/deployToken";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { secretContext } from "@/lib/releaseops/releaseSecrets";
 import { secretPendingContext } from "@/lib/secrets/secretsKernel";
+import { byokEncryptionContext, isByokProvider } from "@/lib/ai/workspaceByokPolicy";
 import { decryptScopedCredential, encryptScopedCredential } from "./credentialVault";
 import {
   accountIdOfRole, amzDate, customerKeyPolicies, customerKeySubject, dataKeyId, DATA_KEY_CACHE_MS, decryptWithDataKey,
@@ -150,18 +151,20 @@ export async function decryptSecretValue(org: string, value: string, context: st
 
 // ---- Every stored value of the workspace, for moving between keys ----
 
-interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest"; id: string; field: "ciphertext" | "pendingCiphertext"; value: string; context: string }
+interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey"; value: string; context: string }
 
 async function storedValues(org: string): Promise<Stored[]> {
-  const [current, versions, pending] = await Promise.all([
+  const [current, versions, pending, providerKeys] = await Promise.all([
     db.releaseSecret.findMany({ where: { organizationId: org }, select: { id: true, name: true, environmentId: true, ciphertext: true } }),
     db.secretVersion.findMany({ where: { organizationId: org, ciphertext: { not: null } }, select: { id: true, name: true, environmentId: true, ciphertext: true } }),
     db.secretChangeRequest.findMany({ where: { organizationId: org, pendingCiphertext: { not: null } }, select: { id: true, pendingCiphertext: true } }),
+    db.workspaceProviderKey.findMany({ where: { organizationId: org }, select: { provider: true, encryptedKey: true } }),
   ]);
   return [
-    ...current.map((r: any) => ({ table: "releaseSecret" as const, id: r.id, field: "ciphertext" as const, value: r.ciphertext, context: secretContext(org, r.name, r.environmentId) })),
-    ...versions.map((r: any) => ({ table: "secretVersion" as const, id: r.id, field: "ciphertext" as const, value: r.ciphertext, context: secretContext(org, r.name, r.environmentId) })),
-    ...pending.map((r: any) => ({ table: "secretChangeRequest" as const, id: r.id, field: "pendingCiphertext" as const, value: r.pendingCiphertext, context: secretPendingContext(org, r.id) })),
+    ...current.map((r: any) => ({ table: "releaseSecret" as const, id: r.id, where: { id: r.id }, field: "ciphertext" as const, value: r.ciphertext, context: secretContext(org, r.name, r.environmentId) })),
+    ...versions.map((r: any) => ({ table: "secretVersion" as const, id: r.id, where: { id: r.id }, field: "ciphertext" as const, value: r.ciphertext, context: secretContext(org, r.name, r.environmentId) })),
+    ...pending.map((r: any) => ({ table: "secretChangeRequest" as const, id: r.id, where: { id: r.id }, field: "pendingCiphertext" as const, value: r.pendingCiphertext, context: secretPendingContext(org, r.id) })),
+    ...providerKeys.filter((r: any) => isByokProvider(r.provider)).map((r: any) => ({ table: "workspaceProviderKey" as const, id: r.provider, where: { organizationId: org, provider: r.provider }, field: "encryptedKey" as const, value: r.encryptedKey, context: byokEncryptionContext(org, r.provider) })),
   ];
 }
 
@@ -172,7 +175,7 @@ export async function moveValues(org: string, read: (s: Stored) => Promise<strin
     if (!needsMove(s)) continue;
     try {
       const next = await write(await read(s), s);
-      const r = await db[s.table].updateMany({ where: { id: s.id, [s.field]: s.value }, data: { [s.field]: next } });
+      const r = await db[s.table].updateMany({ where: { ...s.where, [s.field]: s.value }, data: { [s.field]: next } });
       if (r.count === 1) moved++;
     } catch { failed++; }
   }
@@ -233,8 +236,8 @@ export async function removeCustomerKey(input: { organizationId: string; role: s
     // Abandoned: the values can never be read again. Remove them so nothing pretends they still work.
     for (const s of await storedValues(org)) {
       if (!isCustomerKeyEnvelope(s.value)) continue;
-      if (s.table === "releaseSecret") await db.releaseSecret.deleteMany({ where: { id: s.id } }).catch(() => undefined);
-      else await db[s.table].updateMany({ where: { id: s.id }, data: { [s.field]: null } }).catch(() => undefined);
+      if (s.table === "releaseSecret" || s.table === "workspaceProviderKey") await db[s.table].deleteMany({ where: s.where }).catch(() => undefined);
+      else await db[s.table].updateMany({ where: s.where, data: { [s.field]: null } }).catch(() => undefined);
       lost++;
     }
   }
