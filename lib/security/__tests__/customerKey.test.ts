@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => {
   process.env.CREDENTIAL_ENCRYPTION_KEY = "test-only-credential-key-that-is-long-enough-for-aes-gcm";
-  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [], externalGateConnection: [], auditStream: [], webhookEndpoint: [], hostingApp: [], hostingDatabase: [], workspaceIncidentWebhook: [] };
+  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [], externalGateConnection: [], auditStream: [], webhookEndpoint: [], hostingApp: [], hostingDatabase: [], workspaceIncidentWebhook: [], cloudAccount: [], cloudAccountCredential: [] };
   const match = (row: Record<string, any>, where: Record<string, any>) => Object.entries(where).every(([k, v]) => (v && typeof v === "object" && "not" in v ? row[k] !== v.not : v && typeof v === "object" && "in" in v ? v.in.includes(row[k]) : row[k] === v));
   const model = (name: string) => ({
     findUnique: async ({ where }: any) => tables[name].find((r) => match(r, where)) ?? null,
@@ -42,6 +42,8 @@ import { encryptField, _resetEncryptionKeyCache } from "../fieldEncryption";
 import { openWebhookSecret, sealWebhookSecret, webhookSecretContext } from "@/lib/webhooks/webhookSecret";
 import { hostingDestinationContext, openHostingDestination, sealHostingDestination } from "@/lib/hosting/hostingDestinationSecret";
 import { incidentWebhookContext } from "@/lib/incidents/incidentWebhookContext";
+import { gcpAccountContext } from "@/lib/cloud/gcp/guided/accountContext";
+import { readGcpGuidedSummary } from "@/lib/cloud/gcp/guided/summary";
 import { hostingDatabasePasswordContext, openHostingDatabasePassword, sealHostingDatabasePassword } from "@/lib/hosting/hostingDatabasePassword";
 
 const KEY = new Uint8Array(32).fill(7);
@@ -356,6 +358,34 @@ describe("customer key server", () => {
     expect(w.revokedAt).toBeInstanceOf(Date);
   });
 
+  it("moves connected GCP project tokens with the customer key, leaves other clouds on V19 keys, and revokes the connection if the key is abandoned", async () => {
+    const gctx = gcpAccountContext("ws_1", "acc_gcp", 1);
+    const tokens = JSON.stringify({ kind: "gcp_guided_oauth_v1", projectId: "proj-1", refreshToken: "rt" });
+    const validatedAt = new Date("2026-12-01T00:00:00Z");
+    h.tables.cloudAccount.push({ id: "acc_gcp", organizationId: "ws_1", provider: "gcp", externalAccountId: "proj-1", credentialRef: "cloud-v2:acc_gcp", enabled: false, autopilotMode: "observe_only" });
+    h.tables.cloudAccount.push({ id: "acc_aws", organizationId: "ws_1", provider: "aws", externalAccountId: "123456789012", credentialRef: "cloud-v2:acc_aws", enabled: false, autopilotMode: "observe_only" });
+    h.tables.cloudAccountCredential.push({ id: "acc_gcp", organizationId: "ws_1", version: 1, revokedAt: null, validatedAt, encryptedConfiguration: encryptScopedCredential(tokens, gctx) });
+    const awsValue = encryptScopedCredential("{}", "aws-ctx");
+    h.tables.cloudAccountCredential.push({ id: "acc_aws", organizationId: "ws_1", version: 1, revokedAt: null, validatedAt, encryptedConfiguration: awsValue });
+    expect(await save()).toMatchObject({ ok: true, failed: 0 });
+    const [g, a] = h.tables.cloudAccountCredential;
+    expect(isCustomerKeyEnvelope(g.encryptedConfiguration)).toBe(true);
+    expect(a.encryptedConfiguration).toBe(awsValue);
+    // Bound to the account and its version.
+    await expect(decryptSecretValue("ws_1", g.encryptedConfiguration, gcpAccountContext("ws_1", "acc_gcp", 2), deps)).rejects.toThrow();
+    const open = (o: string, c: string, x: string) => decryptSecretValue(o, c, x, deps);
+    const repo = { cloudAccount: { findMany: async () => [{ ...h.tables.cloudAccount[0], credential: g }] } };
+    expect(await readGcpGuidedSummary(repo as any, "ws_1", open)).toMatchObject({ status: "read_only_connected" });
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toMatchObject({ ok: true, lost: 0 });
+    expect(decryptScopedCredential(g.encryptedConfiguration, gctx)).toBe(tokens);
+    await save();
+    forgetCachedDataKeys(); kmsUp = false;
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toMatchObject({ ok: true, lost: 2 });
+    expect(g.revokedAt).toBeInstanceOf(Date);
+    expect(g.encryptedConfiguration).toBe("");
+    expect(a.revokedAt).toBeNull();
+  });
+
   it("moves hosting database passwords (field-key and sealed) with the customer key, back on removal, and marks the database if the key is abandoned", async () => {
     process.env.FIELD_ENCRYPTION_KEY = "test-field-key"; _resetEncryptionKeyCache();
     h.tables.hostingDatabase.push({ id: "db_1", organizationId: "ws_1", slug: "orders-ab12", status: "running", reason: null, passwordCiphertext: encryptField("pw-old") });
@@ -389,7 +419,7 @@ describe("customer key server", () => {
   });
 
   it("every V19 Secrets read and write goes through the customer key helpers", () => {
-    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/desktop/connectedActionsHttp.ts", "lib/integrations/connectedActionConsentRuntime.ts", "app/api/desktop/integrations/teams/validate/route.ts", "app/api/desktop/integrations/linear/validate/route.ts", "app/api/integrations/teams/callback/route.ts", "app/api/integrations/linear/callback/route.ts", "lib/chat/announceApproval.ts", "lib/desktop/slackNotificationsHttp.ts", "lib/desktop/slackChannelsHttp.ts", "app/api/desktop/integrations/slack/validate/route.ts", "app/api/integrations/slack/callback/route.ts", "app/api/integrations/jira/callback/route.ts", "lib/releaseops/readJiraTicketChoices.ts", "lib/releaseops/readJiraCreateMetadata.ts", "lib/integrations/jira/jiraReadActivation.ts", "lib/integrations/jira/jiraSiteSelection.ts", "lib/integrations/jira/jiraRefreshPersistence.ts", "lib/integrations/jira/jiraTicketWriteConnection.ts", "lib/desktop/jiraTicketCredential.ts", "lib/desktop/jiraCreatePreviewHttp.ts", "lib/desktop/serviceNowTicketConnection.ts", "lib/integrations/servicenow/serviceNowRefreshPersistence.ts", "lib/integrations/servicenow/serviceNowTenantConnection.ts", "lib/desktop/outlookActionsHttp.ts", "lib/integrations/outlook/outlookConnectionStore.ts", "lib/externalGates/externalGateService.ts", "lib/audit/auditStreamToken.ts", "lib/webhooks/webhookSecret.ts", "lib/hosting/hostingDestinationSecret.ts", "lib/hosting/hostingDatabasePassword.ts", "lib/incidents/workspaceIncidentWebhook.ts", "lib/releaseops/gitlabPendingRegistration.ts", "lib/releaseops/gitlabReadActivation.ts", "lib/releaseops/gitlabScopedEvidence.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
+    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/desktop/connectedActionsHttp.ts", "lib/integrations/connectedActionConsentRuntime.ts", "app/api/desktop/integrations/teams/validate/route.ts", "app/api/desktop/integrations/linear/validate/route.ts", "app/api/integrations/teams/callback/route.ts", "app/api/integrations/linear/callback/route.ts", "lib/chat/announceApproval.ts", "lib/desktop/slackNotificationsHttp.ts", "lib/desktop/slackChannelsHttp.ts", "app/api/desktop/integrations/slack/validate/route.ts", "app/api/integrations/slack/callback/route.ts", "app/api/integrations/jira/callback/route.ts", "lib/releaseops/readJiraTicketChoices.ts", "lib/releaseops/readJiraCreateMetadata.ts", "lib/integrations/jira/jiraReadActivation.ts", "lib/integrations/jira/jiraSiteSelection.ts", "lib/integrations/jira/jiraRefreshPersistence.ts", "lib/integrations/jira/jiraTicketWriteConnection.ts", "lib/desktop/jiraTicketCredential.ts", "lib/desktop/jiraCreatePreviewHttp.ts", "lib/desktop/serviceNowTicketConnection.ts", "lib/integrations/servicenow/serviceNowRefreshPersistence.ts", "lib/integrations/servicenow/serviceNowTenantConnection.ts", "lib/desktop/outlookActionsHttp.ts", "lib/integrations/outlook/outlookConnectionStore.ts", "lib/externalGates/externalGateService.ts", "lib/audit/auditStreamToken.ts", "lib/webhooks/webhookSecret.ts", "lib/hosting/hostingDestinationSecret.ts", "lib/hosting/hostingDatabasePassword.ts", "lib/incidents/workspaceIncidentWebhook.ts", "lib/cloud/gcp/guided/summary.ts", "lib/cloud/gcp/guided/runtime.ts", "lib/releaseops/gitlabPendingRegistration.ts", "lib/releaseops/gitlabReadActivation.ts", "lib/releaseops/gitlabScopedEvidence.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
       const src = readFileSync(f, "utf8");
       expect(src, f).toMatch(/SecretValue\(/);
       expect(src, f).not.toMatch(/(en|de)cryptScopedCredential\([^)]*secret/i);
