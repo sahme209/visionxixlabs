@@ -33,6 +33,8 @@ import { capabilitiesForRole, DESKTOP_CAPABILITIES, type DesktopCapability } fro
 import { MAX_EMAIL_DOMAINS, membersOutside } from "@/lib/iam/emailDomainPolicy";
 import { readEmailDomains } from "@/lib/iam/emailDomainPolicyServer";
 import { Keyholders } from "@/components/cockpit/Keyholders";
+import { AccessMap } from "@/components/cockpit/AccessMap";
+import { effectiveRole } from "@/lib/iam/privilegedAccess";
 
 const CAPABILITY_LABEL: Record<DesktopCapability, string> = {
   "workspace:read": "See the workspace",
@@ -70,6 +72,7 @@ interface MemberRow {
   acceptedAt: Date | null;
   invitedBy: string | null;
   providerScopes: string[];
+  customRoleId: string | null;
   activity: MemberActivity;
   lastActiveAt: Date | null;
 }
@@ -179,6 +182,7 @@ export default async function TeamPage({
       acceptedAt: r.acceptedAt,
       invitedBy: r.invitedBy,
       providerScopes: r.providerScopes,
+      customRoleId: r.customRoleId ?? null,
       lastActiveAt: latestActivity(r.lastActiveAt, desktopSeen.get(r.userId)),
       activity: memberActivity({ lastActiveAt: latestActivity(r.lastActiveAt, desktopSeen.get(r.userId)), acceptedAt: r.acceptedAt }, now),
     }));
@@ -199,6 +203,37 @@ export default async function TeamPage({
   const outsideDomains = emailDomains ? membersOutside(members.filter((m) => m.acceptedAt), emailDomains) : [];
   // Ask Axiom access requests (last 30 days). Requests are notifications; admins change roles below.
   const accessRequests = canManage ? await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "access.requested", createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, summary: true, detailJson: true, createdAt: true, correlationId: true } })).catch(() => []) : [];
+
+  // Access map: the same three layers the request checks apply (role, active elevation, custom role).
+  // Each layer is read on its own; one that can't be read is said on the map, never guessed.
+  const accessMap = canManage ? await (async () => {
+    const orgId = String(ctx.organizationId);
+    const now = new Date();
+    const [customRoles, grants] = await Promise.all([
+      Promise.resolve().then(() => prisma.workspaceCustomRole.findMany({ where: { organizationId: orgId }, select: { id: true, name: true, removedCapabilities: true } })).catch(() => null),
+      Promise.resolve().then(() => prisma.privilegedAccessGrant.findMany({ where: { organizationId: orgId, status: "active", expiresAt: { gt: now } }, select: { userId: true, role: true, status: true, requestedAt: true, expiresAt: true, breakGlass: true } })).catch(() => null),
+    ]);
+    const roleById = new Map((customRoles ?? []).map((r) => [r.id, r]));
+    const roles = Object.keys(ROLE_LABEL) as InviteRole[];
+    return {
+      members: members.filter((m) => m.acceptedAt).map((m) => {
+        const grant = grants?.find((g) => g.userId === m.userId) ?? null;
+        const elevated = grant ? effectiveRole(m.role, grant, now) : m.role;
+        const custom = m.customRoleId ? roleById.get(m.customRoleId) : undefined;
+        return {
+          id: m.id, label: m.email, role: m.role, self: m.isSelf,
+          customRole: custom ? { name: custom.name, removed: custom.removedCapabilities } : null,
+          elevation: grant && grant.expiresAt && elevated !== m.role ? { role: grant.role, endsAt: grant.expiresAt.toISOString(), breakGlass: grant.breakGlass } : null,
+        };
+      }),
+      capabilities: DESKTOP_CAPABILITIES.map((id) => ({ id, label: CAPABILITY_LABEL[id] })),
+      roleCapabilities: Object.fromEntries(roles.map((r) => [r, capabilitiesForRole(r)])),
+      roleLabels: Object.fromEntries(roles.map((r) => [r, ROLE_LABEL[r].label])),
+      customRolesKnown: customRoles !== null,
+      elevationsKnown: grants !== null,
+      now: now.toISOString(),
+    };
+  })() : null;
 
   return (
     <div className="w-full min-w-0">
@@ -477,6 +512,7 @@ export default async function TeamPage({
       )}
 
       </> }, { id: "roles", label: "Roles", content: <>
+      {accessMap && <AccessMap {...accessMap} />}
       {!membersUnavailable && (
         <section aria-labelledby="custom-roles-heading" className="mb-6 rounded-xl border border-white/8 bg-white/1.5 p-4">
           <h2 id="custom-roles-heading" className="text-sm font-medium text-zinc-100">Custom roles</h2>
