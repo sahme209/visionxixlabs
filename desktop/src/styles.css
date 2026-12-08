@@ -2688,7 +2688,6 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
    also" offers the things beyond chat (use the app, schedules, watches, build and ship); every reply
    is signed by the capsule; live work gets a moving sheen. */
 .agent-launch { position: relative; isolation: isolate; }
-.agent-launch::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60% 45% at 50% 32%, rgb(120 150 255 / 0.07), transparent 70%), radial-gradient(40% 30% at 50% 78%, rgb(255 255 255 / 0.025), transparent 70%); }
 .agent-hero-figure { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 112px; height: 72px; margin: 0 auto 6px; animation: agent-hero-rise .7s cubic-bezier(.2,0,0,1) both; }
 .agent-hero-figure::before { content: ""; position: absolute; inset: -6px 2px; border-radius: 999px; background: radial-gradient(closest-side, rgb(140 170 255 / 0.16), transparent); filter: blur(6px); animation: agent-hero-halo 5s ease-in-out infinite; }
 .agent-hero-figure .agent-figure { position: relative; }
@@ -2717,7 +2716,6 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
 .agent-steps::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgb(106 168 255 / 0.8), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: agent-steps-sheen 1.8s linear infinite; }
 @keyframes agent-steps-sheen { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 
-:root[data-theme="light"] .agent-launch::before { background: radial-gradient(60% 45% at 50% 32%, rgb(90 120 220 / 0.07), transparent 70%); }
 :root[data-theme="light"] .agent-launch-abilities-row button { color: #3f3f46; border-color: rgba(0,0,0,0.12); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2725,16 +2723,11 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
 }
 
 /* Agent "new era", round 3 (December 7, 2026): calm-instrument touches, kept in the current colours.
-   A faint dot grid sits behind the conversation and brightens toward the composer as the Agent
-   listens (you are typing) and works; while it works a thin line of light runs round the composer;
+   (The dot grid of that round gave way to the aura on December 8: see AgentCore.css.) While it works a thin line of light runs round the composer;
    steps read as one signal line that lights up as each step finishes, with a monospace +m:ss time;
    the launch capsule leans toward the composer while you type. Everything is still with reduced motion. */
 @property --agent-trace-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 .agent-chat-column { position: relative; isolation: isolate; }
-.agent-chat-column::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(circle, rgb(var(--neutral-white) / 0.09) 1px, transparent 1.6px); background-size: 24px 24px; background-position: center; -webkit-mask-image: radial-gradient(70% 55% at 50% 86%, #000, transparent 75%); mask-image: radial-gradient(70% 55% at 50% 86%, #000, transparent 75%); opacity: .35; transition: opacity .24s cubic-bezier(.2,0,0,1); }
-.agent-chat-column[data-agent-signal="listening"]::after { opacity: .6; }
-.agent-chat-column[data-agent-signal="working"]::after { opacity: .9; animation: agent-signal-breathe 3.6s ease-in-out infinite; }
-@keyframes agent-signal-breathe { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
 
 .agent-composer-live::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: 12px; padding: 1px; background: conic-gradient(from var(--agent-trace-angle), transparent 0 70%, rgb(140 170 255 / 0.85) 86%, transparent 100%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: agent-composer-trace 2.4s linear infinite; }
 @keyframes agent-composer-trace { to { --agent-trace-angle: 360deg; } }
@@ -2749,12 +2742,11 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
 .agent-hero-figure-leaning .agent-figure { transform: translateY(5px) scale(1.04); }
 .agent-hero-figure-leaning::before { opacity: 1; }
 
-:root[data-theme="light"] .agent-chat-column::after { background-image: radial-gradient(circle, rgba(0,0,0,0.1) 1px, transparent 1.6px); }
 :root[data-theme="light"] .agent-composer-live::after { background: conic-gradient(from var(--agent-trace-angle), transparent 0 70%, rgb(70 100 210 / 0.7) 86%, transparent 100%); }
 :root[data-theme="light"] .agent-step-completed::before { background: rgb(70 100 210 / 0.45); }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-chat-column[data-agent-signal="working"]::after, .agent-composer-live::after { animation: none !important; }
+  .agent-composer-live::after { animation: none !important; }
   .agent-hero-figure .agent-figure { transition: none; }
   .agent-hero-figure-leaning .agent-figure { transform: none; }
 }

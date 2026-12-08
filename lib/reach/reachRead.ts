@@ -19,6 +19,7 @@ import { previewImpact } from "@/lib/impact/impactKernel";
 import { checkUndo, type UndoInputFile } from "@/lib/undoCheck/undoKernel";
 import { readKubeReview } from "@/lib/kubeReview/kubeReviewRead";
 import type { KubeReviewReport } from "@/lib/kubeReview/kubeReviewKernel";
+import { readDepReview } from "@/lib/depReview/depReviewRead";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { flagChangeSentence, secretChangeSentence, type ReachData, type ReachSubjectKind } from "./reach";
 
@@ -199,8 +200,10 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
         const p = previewImpact(read.files.map((f) => f.path));
         const undo = checkUndo({ files: read.files, base });
         // Kubernetes change review: what the manifests in the diff do to the cluster. Fails on its own.
-        const kube = await readKubeReview({ token: read.token, owner: read.owner, repo: read.repo, base, head: subject.commit, files: read.files, tags: environment?.tags ?? [] }).catch(() => null);
-        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(undo ? { undo } : {}), ...(kube ? { kube } : {}) };
+        // Kubernetes change review and dependency change review run side by side; each fails on its own.
+        const reviewInput = { token: read.token, owner: read.owner, repo: read.repo, base, head: subject.commit, files: read.files, tags: environment?.tags ?? [] };
+        const [kube, deps] = await Promise.all([readKubeReview(reviewInput).catch(() => null), readDepReview(reviewInput).catch(() => null)]);
+        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(undo ? { undo } : {}), ...(kube ? { kube } : {}), ...(deps ? { deps } : {}) };
       }
       else code = { state: "unavailable", base, files: 0, areas: [], rollback: null, note: read.note };
     }

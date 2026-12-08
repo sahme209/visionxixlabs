@@ -90,7 +90,7 @@ export function SupportOverviewView({ overview: o, followUpsVersion = null, now 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">V19 Support</h1>
-          <p className="mt-1 max-w-3xl text-sm text-zinc-400">V19 Support is the AI assistant that answers email, in-app chat and the contact form on its own. This page shows its conversations from the last 30 days. What it passed to you comes first; reply from your own email and mark it answered here or in Contact requests on <Link href="/founder/operations#contact-requests-heading" className={link}>Run the business</Link>.</p>
+          <p className="mt-1 max-w-3xl text-sm text-zinc-400">V19 Support is the AI assistant that answers email, in-app chat and the contact form on its own. This page shows its conversations from the last 30 days. What it passed to you comes first: let V19 AI draft the reply and send it after you review it, or reply from your own email and mark it answered here or in Contact requests on <Link href="/founder/operations#contact-requests-heading" className={link}>Run the business</Link>. <Link href="/founder/support/quality" className={link}>See how close V19 AI&apos;s drafts are</Link>.</p>
         </div>
         {live && <AutoRefresh generatedAt={now} />}
       </div>
