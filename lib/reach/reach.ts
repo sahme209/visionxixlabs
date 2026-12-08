@@ -15,7 +15,7 @@
  */
 import { buildCloseUp, closeUpMoment, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 import { UNDO_KIND_LABEL, UNDO_VERDICT_LABEL, type UndoReport } from "../undoCheck/undoKernel";
-import { KUBE_RULES, KUBE_VERDICT_LABEL, type KubeReviewReport } from "../kubeReview/kubeReviewKernel";
+import { KUBE_RULES, KUBE_VERDICT_LABEL, type KubeReviewReport } from "../kubeReview/kubeReviewRules";
 
 export type ReachSource = "recorded" | "label" | "inferred" | "read";
 /** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
