@@ -5,6 +5,7 @@ import { buildReach, flagChangeSentence, reachEvidenceLine, reachGlance, rhClose
 import { renderReach, type RhH } from "../reachRender";
 import { reachFixture } from "./reachFixtures";
 import { checkUndo } from "../../undoCheck/undoKernel";
+import { reviewKubernetes } from "../../kubeReview/kubeReviewKernel";
 
 describe("Reach kernel", () => {
   it("fans out one row per lane and says what it reaches", () => {
@@ -91,6 +92,19 @@ describe("Reach kernel", () => {
     expect(html).toContain("Your decision records this picture.");
   });
 
+  it("puts the Kubernetes change review first in the code lane and names the risky object", () => {
+    const base = reachFixture();
+    const pvc = "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata: { name: orders-db, namespace: shop }\nspec: {}\n";
+    const kube = reviewKubernetes({ files: [{ path: "k8s/db.yaml", before: pvc, after: null }] })!;
+    const scene = buildReach({ data: reachFixture({ code: { ...base.code, kube } }), width: 900 });
+    expect(scene.nodes.filter((n) => n.lane === "code")[0]).toMatchObject({ id: "code:kube", label: "Kubernetes: policy says stop", source: "read", tone: "bad" });
+    expect(scene.sub).toContain("The policy says stop: deletes PersistentVolumeClaim shop/orders-db");
+    const close = rhCloseUp(scene, "code:kube", new Date(base.readAt), "UTC")!;
+    const html = renderToStaticMarkup(renderReach(createElement as unknown as RhH, scene, { selectedId: "code:kube", onSelect: () => undefined, closeUp: close }));
+    expect(html).toContain("Deletes stored data (policy: stop)");
+    expect(html).toContain("never read secret values");
+  });
+
   it("puts the Undo check first in the code lane and says what Roll back won't undo", () => {
     const base = reachFixture();
     const undo = checkUndo({ base: base.code.base, files: [{ path: "prisma/migrations/20261207_ref/migration.sql", status: "added", patch: "@@ -0,0 +1,1 @@\n+ALTER TABLE \"Booking\" DROP COLUMN \"booking_ref\";" }] })!;
@@ -104,7 +118,7 @@ describe("Reach kernel", () => {
     expect(scene.hasRead).toBe(true);
     const close = rhCloseUp(scene, "code:undo", new Date(data.readAt), "UTC")!;
     const html = renderToStaticMarkup(renderReach(createElement as unknown as RhH, scene, { selectedId: "code:undo", onSelect: () => undefined, closeUp: close }));
-    expect(html).toContain("read from the migration text");
+    expect(html).toContain("read from the change&#x27;s own text");
     expect(html).toContain("Removes: Booking.booking_ref");
     expect(html).toContain("migration.sql, line 1");
     expect(html).toContain("It did not run it or look at the older code.");

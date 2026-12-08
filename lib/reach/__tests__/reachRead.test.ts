@@ -16,6 +16,7 @@ const db = vi.hoisted(() => ({
   v19FlagState: { findMany: vi.fn(), findFirst: vi.fn() },
   v19Flag: { findMany: vi.fn(), findFirst: vi.fn() },
   ciJob: { findFirst: vi.fn() },
+  deploymentExecution: { findFirst: vi.fn() },
   release: { findMany: vi.fn() },
   watchTrigger: { findMany: vi.fn() },
   deploymentIncident: { findMany: vi.fn() },
@@ -156,6 +157,39 @@ describe("recordReachDecision", () => {
     const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
     expect(data!.code.undo).toMatchObject({ verdict: "old_code_breaks", counts: { destroys: 1, safe: 1 } });
     expect(data!.code.undo!.findings[0]).toMatchObject({ object: "Booking.booking_ref", line: 2 });
+  });
+});
+
+describe("readReach: Kubernetes change review", () => {
+  const deploy = (image: string) => `apiVersion: apps/v1\nkind: Deployment\nmetadata: { name: orders, namespace: shop }\nspec:\n  template:\n    spec:\n      containers:\n        - name: api\n          image: ${image}\n`;
+  it("reads the manifests at both commits and reports what the change introduces, using the environment's tags", async () => {
+    db.environment.findFirst.mockResolvedValue({ id: "env_prod", name: "Production", tier: "prod", tags: ["k8s-registry:ghcr.io"] });
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      calls.push(url);
+      if (url.includes("/compare/")) return new Response(JSON.stringify({ files: [{ filename: "k8s/orders.yaml", status: "modified" }, { filename: "app/page.tsx", status: "modified" }] }), { status: 200 });
+      if (url.includes(`ref=${LIVE}`)) return new Response(deploy(`ghcr.io/acme/orders@sha256:${"a".repeat(64)}`), { status: 200 });
+      return new Response(deploy("quay.io/acme/orders:2.0.0"), { status: 200 });
+    }));
+    const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
+    expect(calls.filter((u) => u.includes("/contents/k8s/orders.yaml"))).toHaveLength(2);
+    expect(data!.code.kube).toMatchObject({ verdict: "stop", counts: { changed: 1, block: 1, warn: 1 } });
+    expect(data!.code.kube!.findings.map((f) => f.rule)).toEqual(["image-registry", "image-not-pinned"]);
+  });
+
+  it("compares with the last successful pipeline deploy when no V19 Hosting app runs the repository", async () => {
+    db.hostingTarget.findMany.mockResolvedValue([]);
+    db.hostingRollout.findMany.mockResolvedValue([]);
+    db.deploymentExecution.findFirst.mockResolvedValue({ sourceCommitSha: OLD });
+    const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
+    expect(data!.code).toMatchObject({ state: "read", base: OLD });
+    expect(db.deploymentExecution.findFirst.mock.calls[0][0].where).toMatchObject({ environmentId: "env_prod", status: "completed", conclusion: "success" });
+  });
+
+  it("leaves the review out when GitHub will not return the manifests, rather than calling them harmless", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("/compare/") ? new Response(JSON.stringify({ files: [{ filename: "deploy/svc.yaml", status: "modified" }] }), { status: 200 }) : new Response("no", { status: 500 }))));
+    const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
+    expect(data!.code.kube).toMatchObject({ verdict: "not_checked", files: [{ path: "deploy/svc.yaml", state: "not_checked" }] });
   });
 });
 
