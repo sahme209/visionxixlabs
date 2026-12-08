@@ -1292,6 +1292,8 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   // With App control available the panel also holds Playbooks, so it can always be opened.
   // Always available: approval rules (Build) and routines live here even before any evidence.
   const detailsAvailable = true;
+  // Beside the build workspace the chat lane is narrow, so the Details pill shrinks to an icon and the transcript keeps a gutter for it instead of running under it.
+  const detailsPillBesideNarrowChat = showBuildWorkspace && detailsAvailable && !detailsOpen;
   // Opening the workspace narrows the chat; keep the latest message in view.
   useEffect(() => {
     if (!showBuildWorkspace) return;
@@ -1774,7 +1776,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           full-height column on the right. */}
       <div data-agent-signal={sending ? "working" : input.trim() ? "listening" : "idle"} className={`agent-chat-column flex min-h-0 min-w-0 flex-1 flex-col${turns.length === 0 && !sending ? " agent-launch" : ""}`}>
       <div className="relative min-h-0 flex-1">
-      <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className="h-full min-w-0 flex-1 overflow-y-auto px-5 py-5">
+      <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className={`h-full min-w-0 flex-1 overflow-y-auto px-5 py-5${detailsPillBesideNarrowChat ? " agent-details-gutter" : ""}`}>
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
             <div className="agent-empty-state text-center">
@@ -2091,7 +2093,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         </div>
       </div>
       </div>
-      {detailsAvailable && !detailsOpen && <button data-help-id="agent.workspace.details-open" type="button" onClick={() => toggleDetails(true)} aria-expanded={false} aria-controls="agent-details-panel" className="absolute right-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-axiom-surface-2 px-3 py-1.5 text-xs text-zinc-300 shadow-lg hover:text-white"><PanelRightOpen size={13} aria-hidden="true" />{detailCount > 0 ? `Details · ${detailCount}` : "Details"}</button>}
+      {detailsAvailable && !detailsOpen && <button data-help-id="agent.workspace.details-open" type="button" onClick={() => toggleDetails(true)} aria-expanded={false} aria-controls="agent-details-panel" aria-label={detailsPillBesideNarrowChat ? (detailCount > 0 ? `Details, ${detailCount}` : "Details") : undefined} title={detailsPillBesideNarrowChat ? "Details" : undefined} className={`absolute top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-axiom-surface-2 text-xs text-zinc-300 shadow-lg hover:text-white ${detailsPillBesideNarrowChat ? "right-2 px-2 py-1.5" : "right-4 px-3 py-1.5"}`}><PanelRightOpen size={13} aria-hidden="true" />{detailsPillBesideNarrowChat ? (detailCount > 0 ? detailCount : null) : detailCount > 0 ? `Details · ${detailCount}` : "Details"}</button>}
       {detailsAvailable && detailsOpen && <aside id="agent-details-panel" aria-label="Agent details" className={`agent-details-panel absolute inset-y-0 right-0 z-10 flex w-80 max-w-[85%] flex-col border-l border-white/10 bg-axiom-surface-2 shadow-xl ${showBuildWorkspace ? "" : "xl:static xl:max-w-none xl:shadow-none"}`}>
         <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
           <p className="text-xs font-medium text-zinc-200">Details</p>
