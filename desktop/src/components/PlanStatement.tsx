@@ -228,6 +228,7 @@ function AddCredit({ packs, figures, readAt, onClose, refresh, refreshing }: {
           ? <><p className="ub-note" role="status">Finish paying on Stripe&apos;s page in your browser. The credit shows here once Stripe confirms the payment.</p><button type="button" className="btn-secondary" disabled={refreshing} onClick={refresh}>{refreshing ? "Checking…" : "Check for the credit"}</button></>
           : <><p className="ub-note">Opens Stripe&apos;s secure page in your browser. Card details never enter this app, and nothing is added until Stripe confirms.</p><button type="button" data-help-id="settings.workspace.add-credit-pay" className="btn-primary" disabled={state === "starting"} onClick={() => void pay()}>{state === "starting" ? "Opening Stripe…" : `Pay ${money(pack.priceCents).replace(/\.00$/, "")} on Stripe`}</button></>}
       </div>
+      <div className="ub-row mt-3"><p className="ub-note">Need an invoice or a purchase order number for your finance team? Get a Stripe invoice; the credit is added when it&apos;s paid.</p><OpenInCockpit href="/control/usage-billing?tab=credits#invoice-heading" label="Pay by invoice" /></div>
     </section>
   );
 }

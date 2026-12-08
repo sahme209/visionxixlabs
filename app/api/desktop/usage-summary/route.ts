@@ -24,12 +24,12 @@ import { readWorkspaceBudgetSettings } from "@/lib/billing/workspaceAIUsageBudge
 export const dynamic = "force-dynamic";
 
 /**
- * One clear plan label. A workspace on the free trial has no subscription yet, which the billing store
- * records as status "no_plan"; Plan & usage showed that as "14-Day Trial / no plan". Report it as
- * trialing with the catalog's "14-day trial" label instead.
+ * One clear plan label. A workspace with no subscription is on Free (the 14-day trial is retired), which
+ * the billing store records as tier "trial" with status "no_plan". Report it as "Free", the same name the
+ * cockpit and the Plans page use, so nobody wonders what happens on day 15.
  */
 function desktopPlanLabel(plan: { tier: string; status: string; spec: { label: string }; pricingPlan?: { displayName: string } | null }): { label: string; status: string } {
-  if (plan.tier === "trial" && (plan.status === "no_plan" || plan.status === "trialing")) return { label: plan.spec.label, status: "trialing" };
+  if (plan.tier === "trial" && (plan.status === "no_plan" || plan.status === "trialing")) return { label: "Free", status: "free" };
   return { label: plan.pricingPlan?.displayName ?? plan.spec.label, status: plan.status };
 }
 export const runtime = "nodejs";
