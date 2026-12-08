@@ -44,29 +44,42 @@ const PROD_WORDS = new Set(["prod", "production", "live"]);
 const STAGE_WORDS = new Set(["stage", "staging", "preprod", "pre-prod", "uat"]);
 const DEV_WORDS = new Set(["dev", "development", "sandbox"]);
 
-/** The environment the goal names, by slug, name or tier ("prod" finds the production-tier one). Only an unambiguous match. */
-export function environmentFromText<T extends PlanEnvironment>(text: string, environments: readonly T[]): T | undefined {
+/**
+ * The environments the goal could mean, best evidence first: its full name as a phrase ("V19 development"; the
+ * longest matching name wins over a shorter one inside it), else its slug, else a tier word ("prod" finds the
+ * production-tier ones). Several candidates mean the goal is not clear on its own.
+ */
+export function environmentCandidates<T extends PlanEnvironment>(text: string, environments: readonly T[]): T[] {
   const typed = words(text);
-  const bySlugOrName = environments.filter((environment) =>
-    typed.includes(environment.slug.toLowerCase()) || typed.includes(environment.name.toLowerCase()));
-  if (bySlugOrName.length === 1) return bySlugOrName[0];
-  if (bySlugOrName.length > 1) return undefined;
+  const phrase = ` ${typed.join(" ")} `;
+  const nameWords = (environment: T) => words(environment.name).join(" ");
+  const byName = environments.filter((environment) => nameWords(environment) && phrase.includes(` ${nameWords(environment)} `));
+  // "V19 development" also contains "development"; the longer name is what was typed.
+  const longest = byName.filter((environment) => !byName.some((other) => other !== environment
+    && nameWords(other).length > nameWords(environment).length && ` ${nameWords(other)} `.includes(` ${nameWords(environment)} `)));
+  if (longest.length) return longest;
+  const bySlug = environments.filter((environment) => typed.includes(environment.slug.toLowerCase()));
+  if (bySlug.length) return bySlug;
   const tiers = [[PROD_WORDS, "production"], [STAGE_WORDS, "staging"], [DEV_WORDS, "dev"]] as const;
   for (const [vocabulary, tier] of tiers) {
     if (!typed.some((word) => vocabulary.has(word))) continue;
-    const matches = environments.filter((environment) => (environment.tier ?? "").toLowerCase() === tier
+    return environments.filter((environment) => (environment.tier ?? "").toLowerCase() === tier
       || (tier === "dev" && (environment.tier ?? "").toLowerCase() === "development"));
-    return matches.length === 1 ? matches[0] : undefined;
   }
-  return undefined;
+  return [];
+}
+
+/** The environment the goal names, by name, slug or tier word. Only an unambiguous match. */
+export function environmentFromText<T extends PlanEnvironment>(text: string, environments: readonly T[]): T | undefined {
+  const candidates = environmentCandidates(text, environments);
+  return candidates.length === 1 ? candidates[0] : undefined;
 }
 
 /** True when the goal names an environment (any slug, name or tier word) even if not one V19 can pick out
  *  uniquely. Then the plan must not quietly fall back to another chosen environment. */
 export function environmentMentioned(text: string, environments: readonly PlanEnvironment[]): boolean {
-  const typed = words(text);
-  if (environments.some((environment) => typed.includes(environment.slug.toLowerCase()) || typed.includes(environment.name.toLowerCase()))) return true;
-  return typed.some((word) => PROD_WORDS.has(word) || STAGE_WORDS.has(word) || DEV_WORDS.has(word));
+  if (environmentCandidates(text, environments).length) return true;
+  return words(text).some((word) => PROD_WORDS.has(word) || STAGE_WORDS.has(word) || DEV_WORDS.has(word));
 }
 
 /** The repository the goal names by its full name or its short name. Only an unambiguous match. */

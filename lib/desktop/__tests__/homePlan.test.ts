@@ -9,7 +9,7 @@ const client = vi.hoisted(() => ({
   listDeploymentExecutions: vi.fn(), rollbackDeployment: vi.fn(), observeDeploymentExecution: vi.fn(),
 }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: client }));
-import { environmentFromText, environmentMentioned, goalFromText, handoffText, needsChangeRequest, planSteps, repositoryFromText, runStatusText, sourceFromText, type PlanTarget } from "../../../desktop/src/lib/homePlan";
+import { environmentCandidates, environmentFromText, environmentMentioned, goalFromText, handoffText, needsChangeRequest, planSteps, repositoryFromText, runStatusText, sourceFromText, type PlanTarget } from "../../../desktop/src/lib/homePlan";
 import { HomePlanRunner } from "../../../desktop/src/components/home/HomePlanRunner";
 
 const environments = [
@@ -39,6 +39,17 @@ describe("reading a goal", () => {
     expect(environmentMentioned("deploy to production", twoProd)).toBe(true);
     expect(environmentMentioned("deploy to b", twoProd)).toBe(true);
     expect(environmentMentioned("ship it somewhere", environments)).toBe(false);
+  });
+  it("prefers the environment whose whole name was typed, as on the Mac (Development · dev beside V19 development)", () => {
+    const mac = [
+      { id: "d", slug: "dev", name: "Development", tier: "dev" },
+      { id: "v", slug: "development", name: "V19 development", tier: "dev" },
+      { id: "p", slug: "prod", name: "Production", tier: "production" },
+    ];
+    expect(environmentFromText("Deploy main to Development.", mac)?.id).toBe("d");
+    expect(environmentFromText("Deploy main to V19 development", mac)?.id).toBe("v");
+    expect(environmentCandidates("deploy to dev", mac).map((e) => e.id)).toEqual(["d"]);
+    expect(environmentCandidates("ship to the sandbox", mac).map((e) => e.id)).toEqual(["d", "v"]);
   });
   it("finds the repository by full or short name", () => {
     expect(repositoryFromText("roll back payments-api in staging", ["acme/payments-api", "acme/web"])).toBe("acme/payments-api");
