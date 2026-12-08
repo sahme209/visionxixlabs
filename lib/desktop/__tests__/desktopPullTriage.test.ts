@@ -71,14 +71,14 @@ it("says so when nothing is open, and offers Try again when the list can't be re
 
 it("says on the row who has seen the change running, coloured by what was seen, and nothing where nobody looked", async () => {
   m.pulls.mockResolvedValue({ ok: true, data: { repositories: [{ repository: "acme/web", ok: true, pulls: [
-    row(5, "Copy fix", "success", { look: { state: "seen", line: "Seen running by Dana and you, 4 min ago, serving this commit." } }),
+    row(5, "Copy fix", "success", { look: { state: "seen", line: "Dana and you saw this commit running, 4 min ago." } }),
     row(9, "New pricing", "pending", { look: { state: "different", line: "Looked at by Lee, 2 h ago, but the address was serving a different commit." } }),
     row(7, "Header", "pending"),
   ] }] } });
   render(createElement(PullRequestsPanel, { active: true }));
   const list = await screen.findByRole("list", { name: "Open pull requests" });
   const copy = within(list).getByRole("button", { name: /Copy fix/ });
-  expect(copy.getAttribute("aria-label")).toBe("Copy fix, acme/web #5. Review and merge. Seen running by Dana and you, 4 min ago, serving this commit.");
+  expect(copy.getAttribute("aria-label")).toBe("Copy fix, acme/web #5. Review and merge. Dana and you saw this commit running, 4 min ago.");
   expect(copy.querySelector("[data-look-state]")?.getAttribute("data-look-state")).toBe("seen");
   expect(copy.querySelector("[data-look-state] .bg-emerald-400")).toBeTruthy();
   expect(within(list).getByRole("button", { name: /New pricing/ }).querySelector("[data-look-state] .bg-amber-400")).toBeTruthy();

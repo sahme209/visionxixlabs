@@ -351,7 +351,7 @@ describe("See it running on a pull request and on an agent's request", () => {
     m.pull.mockResolvedValue({ ok: true, data: pull({ previewVisits: [visit({ commitSha: "c".repeat(40), liveCommitSha: "c".repeat(40) })] }) });
     await openPull();
     const section = await screen.findByRole("region", { name: "See it running" });
-    expect(section.textContent).toContain("Nobody has seen the latest commit running. The 1 look was at an earlier commit.");
+    expect(section.textContent).toContain("Nobody has seen the latest commit running. The only look was at an earlier commit.");
     fireEvent.click(within(section).getByRole("button", { name: "Show the look" }));
     expect(section.textContent).toContain("at the earlier commit ccccccc.");
     expect(section.textContent).not.toContain("serving this commit");

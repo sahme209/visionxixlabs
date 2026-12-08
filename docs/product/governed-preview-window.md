@@ -1,6 +1,6 @@
 # Preview window: look at a release before you approve it
 
-Last reviewed: 2026-12-06
+Last reviewed: 2026-12-08
 
 ## Why it exists
 
@@ -100,7 +100,7 @@ The line is worked out from the recorded looks each time it is shown (`lookSumma
 
 **In the cockpit.** Governance → Preview window → "What has been seen running" lists the workspace's looks by what they were for, newest first: one line per approval, pull request or Agent gateway request (for example "Pull request #7 in acme/web" and under it "Seen running by Lee, 3 min ago, serving this commit."), with every look, its pages and its pictures one press away (`groupLooksBySubject`). A pull request there is compared with the newest commit anyone looked at, so a look before a later push is counted as an earlier one. The dot is green when a look saw the commit, amber only when the address was serving something else, and grey when V19 cannot know. The Agent gateway page says each request's looks the same way, and each look keeps when it happened against the decision (before it, after it was approved, after the agent reported). A look at an agent's request records that someone opened that environment's address, never what the agent changed.
 
-**On the pull request lists.** Desktop Repositories → Pull requests and cockpit Code (GitHub) carry the same one line under each open pull request someone has looked at ("Seen running by Dana and you, 4 min ago, serving this commit."), coloured by `lookTone`: green only for a look at its current head, amber only when the address was serving something else, grey otherwise. The looks for the whole list come from one query (`listPreviewVisitsForPulls`, the same rows the pull request page counts) and are summarised for the reader on the server, so "you" means the person reading. A pull request nobody has looked at shows nothing on the list: "Nobody has seen this running yet." stays on the pull request page, beside the button to look. If the looks can't be read, the list still shows without them.
+**On the pull request lists.** Desktop Repositories → Pull requests and cockpit Code (GitHub) carry the same fact in a few words under each open pull request someone has looked at (`LookSummary.short`: "Dana and you saw this commit running, 4 min ago.", "Dana looked 5 min ago, but it was serving another commit.", "Lee looked 5 min ago, but V19 can't say which commit it was serving.", "Only seen at an earlier commit, by Dana, 2 h ago."), people first so a row reads at a glance, coloured by `lookTone`: green only for a look at its current head, amber only when the address was serving something else, grey otherwise. The looks for the whole list come from one query (`listPreviewVisitsForPulls`, the same rows the pull request page counts) and are summarised for the reader on the server, so "you" means the person reading. A pull request nobody has looked at shows nothing on the list: "Nobody has seen this running yet." stays on the pull request page, beside the button to look. If the looks can't be read, the list still shows without them.
 
 ## Pictures of the pages
 

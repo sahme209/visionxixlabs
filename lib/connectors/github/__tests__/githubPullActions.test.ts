@@ -98,8 +98,8 @@ describe("listGithubPullsForV19", () => {
     const { repositories } = await listGithubPullsForV19("org", { viewerId: "u1" });
     expect(m.looks).toHaveBeenCalledWith("org", [{ repository: "Acme/Web", number: 7, headSha: "a".repeat(40) }, { repository: "Acme/Web", number: 8, headSha: "b".repeat(40) }, { repository: "Acme/Web", number: 9, headSha: "c".repeat(40) }], "u1");
     const [seen, earlier, none] = repositories[0]!.pulls.map((pull) => pull.look);
-    expect(seen).toEqual({ state: "seen", line: expect.stringMatching(/^Seen running by you, .*serving this commit\.$/) });
-    expect(earlier).toMatchObject({ state: "earlier", line: expect.stringContaining("Nobody has seen the latest commit running.") });
+    expect(seen).toEqual({ state: "seen", line: expect.stringMatching(/^You saw this commit running, \d+ min ago\.$/) });
+    expect(earlier).toMatchObject({ state: "earlier", line: expect.stringMatching(/^Only seen at an earlier commit, by Dana, \d+ min ago\.$/) });
     expect(none).toBeNull();
   });
 
