@@ -11,7 +11,10 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { readWorkspaceNames, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
 import { WORKSPACE_DATA_TABLES } from "./workspaceDataTables";
 import {
-  addCounts, afterPass, buildReceipt, deletionRefusal, deletionView, receiptDigest, receiptEmail, scheduledEmail, scheduledFor, signReceiptDigest,
+  ACCOUNT_USER_TABLES, accountDeletionRefusal, accountKey, accountScheduledEmail, soleOwnedSharedWorkspaces, type AccountRefusal,
+} from "./accountDeletion";
+import {
+  addCounts, afterPass, buildReceipt, deletionRefusal, deletionView, planStillBills, receiptDigest, receiptEmail, scheduledEmail, scheduledFor, signReceiptDigest,
   type DeletionRefusal, type DeletionView, type PassResult,
 } from "./workspaceDeletion";
 
@@ -99,6 +102,94 @@ export async function cancelDeletion(input: { organizationId: string; role: stri
   return { ok: true };
 }
 
+/** Shared workspaces this person is the only owner of while others are still members. */
+async function soleOwnerOf(userId: string, personalWorkspaceId: string): Promise<string[]> {
+  const owned = await db.orgMembership.findMany({ where: { userId, role: "owner", acceptedAt: { not: null } }, select: { organizationId: true }, take: 200 });
+  const orgs = owned.map((m: { organizationId: string }) => m.organizationId).filter((o: string) => o !== personalWorkspaceId);
+  if (!orgs.length) return [];
+  const all = await db.orgMembership.findMany({ where: { organizationId: { in: orgs }, acceptedAt: { not: null } }, select: { organizationId: true, userId: true, role: true }, take: 5000 });
+  return soleOwnedSharedWorkspaces(all, userId, personalWorkspaceId);
+}
+
+export type AccountScheduleResult = { ok: true; view: DeletionView } | { ok: false; error: AccountRefusal; workspaces?: string[] };
+
+/** "Delete my account": schedules the personal workspace's deletion with the account attached. */
+export async function scheduleAccountDeletion(input: { userId: string; email: string; confirm: string; now?: Date }): Promise<AccountScheduleResult> {
+  const now = input.now ?? new Date();
+  const personal = String(deriveWorkspaceIdFromEmail(input.email));
+  const [open, holds, plan, sole] = await Promise.all([
+    db.workspaceDeletion.findFirst({ where: { OR: [{ workspaceId: personal }, { accountUserId: input.userId }], status: { in: OPEN } } }),
+    db.auditLegalHold.count({ where: { organizationId: personal, releasedAt: null } }),
+    db.tenantBillingPlan.findUnique({ where: { organizationId: personal }, select: { status: true, stripeSubscriptionId: true, cancelAtPeriodEnd: true } }).catch(() => "unreadable" as const),
+    soleOwnerOf(input.userId, personal),
+  ]);
+  const refusal = accountDeletionRefusal({
+    email: input.email, confirm: input.confirm, open: Boolean(open), soleOwnerOf: sole, activeLegalHolds: holds,
+    planStillBills: plan === "unreadable" ? "unreadable" : planStillBills(plan),
+  });
+  if (refusal) return { ok: false, error: refusal, ...(refusal === "sole_owner" ? { workspaces: sole } : {}) };
+  const at = scheduledFor(now);
+  const row = await db.workspaceDeletion.create({ data: {
+    workspaceId: personal, workspaceName: null, requestedBy: input.userId, requestedEmail: input.email, accountUserId: input.userId,
+    notifyEmails: [input.email], requestedAt: now, scheduledFor: at, status: "scheduled",
+  } });
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: personal, kind: "account.deletion_scheduled", subjectKind: "user", subjectId: input.userId,
+    summary: `Account deletion scheduled for ${at.toISOString()} (can be cancelled until then)`, actorUserId: input.userId, detailJson: { deletionId: row.id, scheduledFor: at.toISOString() },
+  }).catch(() => false);
+  await send([input.email], accountScheduledEmail({ email: input.email, at, link: `${origin()}/control/settings?section=security#account-deletion` }));
+  return { ok: true, view: deletionView(row) };
+}
+
+export async function readAccountDeletion(userId: string): Promise<DeletionView> {
+  return deletionView(await db.workspaceDeletion.findFirst({ where: { accountUserId: userId, status: { in: OPEN } }, orderBy: { requestedAt: "desc" } }));
+}
+
+export async function cancelAccountDeletion(input: { userId: string; now?: Date }): Promise<{ ok: true } | { ok: false; error: "nothing_to_cancel" | "already_started" }> {
+  const row = await db.workspaceDeletion.findFirst({ where: { accountUserId: input.userId, status: { in: OPEN } }, orderBy: { requestedAt: "desc" } });
+  if (!row) return { ok: false, error: "nothing_to_cancel" };
+  const now = input.now ?? new Date();
+  const r = await db.workspaceDeletion.updateMany({ where: { id: row.id, status: "scheduled" }, data: { status: "cancelled", cancelledAt: now, cancelledBy: input.userId } });
+  if (r.count !== 1) return { ok: false, error: "already_started" };
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: row.workspaceId, kind: "account.deletion_cancelled", subjectKind: "user", subjectId: input.userId,
+    summary: "Account deletion was cancelled", actorUserId: input.userId, detailJson: { deletionId: row.id },
+  }).catch(() => false);
+  return { ok: true };
+}
+
+/** After the personal workspace: the person's own rows elsewhere, then the sign-in account. */
+export async function deleteAccountRows(
+  userId: string,
+  remove: (table: string, userId: string) => Promise<number> = async (table, id) => (await db[delegate(table)].deleteMany({ where: { userId: id } })).count,
+  removeUser: (userId: string) => Promise<number> = async (id) => (await db.user.deleteMany({ where: { id } })).count,
+): Promise<{ removed: Record<string, number>; failed: Record<string, string> }> {
+  const removed: Record<string, number> = {};
+  const failed: Record<string, string> = {};
+  for (const table of ACCOUNT_USER_TABLES) {
+    try {
+      const n = await remove(table, userId);
+      if (n > 0) removed[accountKey(table)] = n;
+    } catch (e) {
+      const code = (e as { code?: unknown })?.code;
+      failed[accountKey(table)] = typeof code === "string" ? code : "delete_failed";
+    }
+  }
+  // The account goes only when everything before it went: a half-removed person can still sign in and ask again.
+  if (Object.keys(failed).length === 0) {
+    try {
+      const n = await removeUser(userId);
+      if (n > 0) removed[accountKey("User")] = n;
+    } catch (e) {
+      const code = (e as { code?: unknown })?.code;
+      failed[accountKey("User")] = typeof code === "string" ? code : "delete_failed";
+    }
+  } else {
+    failed[accountKey("User")] = "waiting_for_other_rows";
+  }
+  return { removed, failed };
+}
+
 function delegate(table: string): string {
   return table.charAt(0).toLowerCase() + table.slice(1);
 }
@@ -132,7 +223,7 @@ export async function deletionPass(organizationId: string, deadline: number, tab
 async function finish(row: Db, status: "completed" | "incomplete", removed: Record<string, number>, failed: Record<string, string>, now: Date): Promise<void> {
   const receipt = buildReceipt({
     workspaceId: row.workspaceId, workspaceName: row.workspaceName, requestedEmail: row.requestedEmail, requestedAt: row.requestedAt, scheduledFor: row.scheduledFor,
-    startedAt: row.startedAt ?? now, finishedAt: now, status, removed, failed,
+    startedAt: row.startedAt ?? now, finishedAt: now, status, removed, failed, account: Boolean(row.accountUserId),
   });
   const digest = receiptDigest(receipt);
   const signature = signReceiptDigest(digest, process.env.AUDIT_SIGNING_KEY);
@@ -158,6 +249,15 @@ export async function runDueDeletions(budgetMs: number, now: Date = new Date()):
         if (r.count === 1) { out.blocked++; await send(row.notifyEmails ?? [], { subject: "Workspace deletion stopped by a legal hold", text: `The deletion of workspace ${row.workspaceName ?? row.workspaceId} did not run because a legal hold is active on its audit log. Release the hold and ask again if the workspace should still be deleted.\n\nSent by V19.` }); }
         continue;
       }
+      // An account deletion never leaves a shared workspace without an owner: re-checked at the deadline.
+      if (row.accountUserId) {
+        const sole = await soleOwnerOf(row.accountUserId, row.workspaceId).catch(() => ["unreadable"]);
+        if (sole.length > 0) {
+          const c = await db.workspaceDeletion.updateMany({ where: { id: row.id, status: "scheduled" }, data: { status: "cancelled", cancelledAt: now, cancelledBy: "sole_owner" } });
+          if (c.count === 1) { out.blocked++; await send(row.notifyEmails ?? [], { subject: "Your V19 account was not deleted", text: "Deleting your account did not run because you are now the only owner of a shared workspace that still has other members. Make someone else an owner, or delete that workspace, then ask again.\n\nSent by V19." }); }
+          continue;
+        }
+      }
       const r = await db.workspaceDeletion.updateMany({ where: { id: row.id, status: "scheduled" }, data: { status: "deleting", startedAt: now } });
       if (r.count === 1) out.started++;
     }
@@ -182,6 +282,14 @@ export async function runDueDeletions(budgetMs: number, now: Date = new Date()):
         out.continuing++;
         await db.workspaceDeletion.update({ where: { id: row.id }, data: { leaseUntil: null } }).catch(() => undefined);
         continue;
+      }
+      if (row.accountUserId && outcome === "completed") {
+        const acct = await deleteAccountRows(row.accountUserId).catch(() => ({ removed: {}, failed: { [accountKey("User")]: "delete_failed" } }));
+        removed = addCounts(removed, acct.removed);
+        failed = acct.failed;
+        if (Object.keys(acct.failed).length > 0) outcome = "incomplete";
+      } else if (row.accountUserId) {
+        failed = { ...failed, [accountKey("User")]: "waiting_for_workspace" };
       }
       await finish({ ...row, startedAt: row.startedAt ?? now }, outcome, removed, failed, new Date());
       if (outcome === "completed") out.completed++; else out.incomplete++;

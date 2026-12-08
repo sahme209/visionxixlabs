@@ -22,7 +22,8 @@ Self-assessment, not an audit. V19 does not claim SOC 2 or HIPAA compliance and 
 4. Customers can't see who in V19 (people, Agent, support) read their data. **Round 2: back-office views and changes are in the customer's audit log.**
 5. No one-click "delete my workspace and its data" with a receipt. **Round 4: owners schedule it themselves, 7-day grace, signed receipt by email.**
 6. No plain-words Data security page for buyers. **Round 5: /trust/data.**
-7. Customer-managed keys (bring your own KMS key). **Later round.**
+7. A person could not delete their own account or personal workspace without asking us. **Round 6: Delete my account.**
+8. Customer-managed keys (bring your own KMS key). **Later round.**
 
 ## Round 1 (this change)
 
@@ -61,3 +62,11 @@ Migration `20261208020000_workspace_deletion` must be applied to production with
 ## Round 5 — a plain-words data page (December 8, 2026)
 
 `/trust/data` ("How V19 protects your data") says in plain words what V19 keeps and how it is locked, what is taken out before an AI model sees anything, when someone at V19 looks at a workspace (and what that list does not cover), how to export everything and how an owner deletes a workspace with a signed receipt, followed by what we don't promise (no SOC 2, no HIPAA claim, no BAA; minimization is not a guarantee; backups; personal workspaces and accounts not yet deletable in the product). Text lives in `lib/trust/dataProtection.ts`; the Trust Center has a card for it, it is in the sitemap, `/trust/leaving` step 3 now names self-serve deletion, `/docs/settings#delete-workspace` explains the panel, and the security update `2026-12-08-delete-workspace-with-receipt` covers round 4. Tests: `app/(marketing)/trust/__tests__/dataProtection.test.ts` (no certification or guarantee claim, every link exists). No migration.
+
+## Round 6 — delete my own account (December 8, 2026)
+
+Any signed-in person can schedule deletion of their own account in cockpit Settings → Security → Delete my account (`components/auth/AccountDeletionPanel.tsx`, `/api/control/account-deletion`, acts only on the caller), typing their sign-in email. Refusals in `accountDeletionRefusal` (`lib/security/accountDeletion.ts`), in order: email mismatch, already scheduled, sole owner of a shared workspace others still use (named back to them; `soleOwnedSharedWorkspaces`), active legal hold on the personal workspace, plan unreadable, personal plan still billing. It reuses the workspace deletion pipeline: a `WorkspaceDeletion` row for the personal workspace with `accountUserId` set, 7 days to cancel, a cancel link by email, audit `account.deletion_scheduled|deletion_cancelled` (security alerts high/medium).
+
+When due, the hourly job checks sole ownership again (if it became true or can't be read, the request is cancelled and the person emailed). After the personal workspace is clean, `deleteAccountRows` removes the person's own rows outside any workspace (`ACCOUNT_USER_TABLES`: desktop sessions, memberships, Agent chats, AI call history, execution logs, readiness reports, Terraform jobs, enterprise admin flags) and then the `User` row (its cascades remove sign-in links and email tokens). The account goes only when everything before it went, so a half-removed person can still sign in and ask again; the receipt names `account:<table>` rows and says incomplete. Kept: what the person did in shared workspaces and approval votes, listed in the receipt.
+
+Migration `20261208070000_account_deletion` (`WorkspaceDeletion.accountUserId` + index) must be applied to production with the deploy.

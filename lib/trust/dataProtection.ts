@@ -99,6 +99,13 @@ export const DATA_PROTECTION_SECTIONS: ReadonlyArray<DataProtectionSection> = [
         href: "/docs/settings#delete-workspace",
         linkText: "Settings guide",
       },
+      {
+        id: "data-delete-account",
+        title: "Delete your own account",
+        body: "Anyone can delete their own V19 account in cockpit Settings → Security by typing their sign-in email. Nothing is removed for 7 days and they can cancel until then. Then V19 deletes their personal workspace, their memberships, desktop sessions and own chat and AI history, and finally the sign-in account, and emails a signed receipt. It is refused while they are the only owner of a shared workspace that others still use, so a team is never left without an owner. What they did in shared workspaces stays with those workspaces.",
+        href: "/docs/settings#delete-account",
+        linkText: "Settings guide",
+      },
     ],
   },
 ];
@@ -107,6 +114,6 @@ export const DATA_PROTECTION_NOT_PROMISED: ReadonlyArray<string> = [
   "We are not SOC 2 audited or certified, and we do not claim HIPAA compliance or sign business associate agreements.",
   "Removing identifiers before AI lowers risk; it does not catch every way personal data can be written.",
   "Database backups keep deleted rows until they expire on the provider's normal schedule, and the deletion receipt says so.",
-  "A personal workspace and a person's own sign-in account cannot be deleted from the product yet; ask us from the contact page.",
+  "Deleting your account does not remove what you did inside shared workspaces, such as approvals and audit records; those belong to the workspace.",
   "None of this is audited. It is our own description of how the product works today.",
 ];
