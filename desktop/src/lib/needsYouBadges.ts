@@ -14,6 +14,8 @@ export function needsYouBadges(view: CustomerView, counts?: NeedsYouCounts): Nee
     label: plural(counts.watch, "live release V19 Watch says is unhealthy", "live releases V19 Watch says are unhealthy"), intent: { view, filter: "runs" } });
   if (view === "deployment-requests" && counts.failedRuns) badges.push({ key: "failed", count: counts.failedRuns, tone: "red",
     label: plural(counts.failedRuns, "failed deploy in the last day", "failed deploys in the last day"), intent: { view, filter: "failed_runs" } });
+  if (view === "deployment-requests" && counts.guard) badges.push({ key: "guard", count: counts.guard, tone: "amber",
+    label: plural(counts.guard, "production environment the production guard holds until something is set up", "production environments the production guard holds until something is set up"), intent: { view, filter: "deploy" } });
   if (view === "deployment-requests" && counts.approvals) badges.push({ key: "approvals", count: counts.approvals, tone: "amber",
     label: plural(counts.approvals, "approval waiting on you", "approvals waiting on you"), intent: { view, filter: "approvals_waiting" } });
   if (view === "tickets" && counts.pages) badges.push({ key: "pages", count: counts.pages, tone: "red",

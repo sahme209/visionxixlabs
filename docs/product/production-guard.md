@@ -119,7 +119,23 @@ budgets) runs `syncGuardPages` (`lib/guard/guardPagesServer.ts`, kernel `guardPa
   warning when most went unanswered (at least four, half or more unanswered). Unreadable is said, never "no pages".
 - No migration.
 
+## Round 5: the guard where people deploy
+
+The guard spoke only once someone pressed Check readiness. Now it is said before that (`lib/guard/guardStanding.ts`,
+pure; route `GET /api/desktop/guard` over `guardOverview`, desktop sessions with `pipeline:read`):
+
+- Desktop Deployments → Deploy: each production environment button carries a short tag (Guard on, Guard holding,
+  Fixes only, Guard checking) and the selected environment gets one line (`guardStanding`): every rule holds (and each
+  deploy still needs its commit to have run below production for the soak time), production is unhealthy so only a
+  rollback or a stated fix goes out, the guard holds every deploy and what fixes it, it can't check right now, or it is
+  off. Unreadable means no line; Check readiness still gives the full rules.
+- Needs you (owners and admins): a guarded environment the guard holds because something is missing, no Watch on it
+  or nobody on call (`guardSetupGaps`). A fire is not listed here, it already reaches Needs you through Watch and the
+  On-call pages of round 4; an unreadable fact usually clears in a minute. The item's id names what is missing, so it
+  alerts once and again only when that changes. It counts on the Deployments badge (amber), sits with production
+  problems on Home, alerts from the background, and opens On-call when only a rotation is missing, Deploy otherwise.
+- No migration.
+
 ## Next rounds
 
-- Guard line in desktop Deployments environment header and Needs you when a guarded environment is on fire.
 - Guard rules in the release evidence pack.

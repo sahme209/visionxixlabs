@@ -71,3 +71,11 @@ it("alerts first, and urgently, when a live release looks unhealthy, and opens D
   expect(alerts[0]).toEqual({title: "A live release looks unhealthy", body: "Checkout in Production is failing · 3 of 4 check runs failed", intent: {view: "deployment-requests", filter: "runs"}, urgent: true});
   expect(alerts[1].title).toBe("Approval waiting on you");
 });
+
+it("a production guard gap alerts from the background and opens On-call or Deploy by what is missing", async () => {
+  const { guardIntent } = await import("../../../desktop/src/lib/needsYouAlerts");
+  const gap = {id: "guard:p1:someone_on_call", kind: "guard" as const, title: "Production guard is holding every deploy to Production", detail: "No on-call rotation has anyone on it."};
+  const [alert] = alertsFor([gap]);
+  expect(alert).toEqual({title: "Production guard is holding deploys", body: `${gap.title} · ${gap.detail}`, intent: {view: "tickets", filter: "on_call"}});
+  expect(guardIntent("guard:p1:watched+someone_on_call")).toEqual({view: "deployment-requests", filter: "deploy"});
+});
