@@ -56,10 +56,15 @@ async function handle(req: NextRequest) {
   const outcomes: Array<{ tenantId: string; sent: boolean; reason?: string; total: number }> = [];
 
   for (const tenantId of tenantIds) {
+    // A flag that can't be read skips this tenant only; the others still get their digest.
     const flagOn = await isFlagEnabled({
       organizationId: String(tenantId),
       key: "notifications.weekly_digest",
-    });
+    }).catch(() => null);
+    if (flagOn === null) {
+      outcomes.push({ tenantId: String(tenantId), sent: false, reason: "flag_unreadable:notifications.weekly_digest", total: 0 });
+      continue;
+    }
     if (!flagOn) {
       outcomes.push({
         tenantId: String(tenantId),

@@ -112,3 +112,47 @@ describe("checkEventSha", () => {
     expect(checkEventSha("push", { after: SHA })).toBeNull();
   });
 });
+
+describe("sweepWaitingAutoDeploys (round 40)", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    for (const f of [updateMany, update, findMany, audit, deploy, checks, head, token]) f.mockReset();
+    token.mockResolvedValue({ ok: true, token: "t" });
+    updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  it("looks at a few environments at a time, never more than the limit", async () => {
+    const { sweepWaitingAutoDeploys, HOSTING_SWEEP_CONCURRENCY } = await import("../hostingCheckGateStore");
+    findMany.mockResolvedValue(Array.from({ length: 12 }, (_, i) => target({ id: `t${i}` })));
+    let active = 0, peak = 0;
+    checks.mockImplementation(async () => { active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 2)); active--; return digest([{ name: "Tests", status: "in_progress", conclusion: null }]); });
+    const runs = await sweepWaitingAutoDeploys(now);
+    expect(runs).toHaveLength(12);
+    expect(runs.every((r) => r.outcome === "waiting")).toBe(true);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(HOSTING_SWEEP_CONCURRENCY);
+  });
+
+  it("leaves the rest for the next run once its time budget is spent", async () => {
+    const { sweepWaitingAutoDeploys, HOSTING_SWEEP_BUDGET_MS } = await import("../hostingCheckGateStore");
+    findMany.mockResolvedValue(Array.from({ length: 8 }, (_, i) => target({ id: `t${i}` })));
+    checks.mockResolvedValue(digest([{ name: "Tests", status: "in_progress", conclusion: null }]));
+    let t = 0;
+    const clock = () => { t += HOSTING_SWEEP_BUDGET_MS / 4; return t; };
+    const runs = await sweepWaitingAutoDeploys(now, 50, clock);
+    expect(runs).toHaveLength(8);
+    expect(runs.some((r) => r.outcome === "deferred")).toBe(true);
+    expect(runs.some((r) => r.outcome === "waiting")).toBe(true);
+  });
+
+  it("one environment that throws is counted unreadable and the others still run", async () => {
+    const { sweepWaitingAutoDeploys } = await import("../hostingCheckGateStore");
+    findMany.mockResolvedValue([target({ id: "bad" }), target({ id: "good" })]);
+    updateMany.mockImplementation(async (a: { where: { id: string } }) => { if (a.where.id === "bad") throw new Error("db down"); return { count: 1 }; });
+    checks.mockResolvedValue(digest([{ name: "Tests", status: "in_progress", conclusion: null }]));
+    const runs = await sweepWaitingAutoDeploys(now);
+    expect(runs).toHaveLength(2);
+    expect(runs.find((r) => r.targetId === "bad")?.outcome).toBe("unreadable");
+    expect(runs.find((r) => r.targetId === "good")?.outcome).toBe("waiting");
+  });
+});
