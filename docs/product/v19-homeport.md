@@ -327,6 +327,17 @@ whether pull requests get previews. It is placed into environments (environment 
   Rule in `lib/hosting/hostingVariableMatrix.ts` (`variableMatrix`), returned as `variableMatrix` with the app. No
   migration and no agent change.
 
+## Close a gap or apply changes in one press (December 8, upgrade round L)
+
+- **Use the nearest environment's value.** A cell that is "Not set" while another environment has a plain value offers
+  "Use Staging's value" (the button names the environment it copies from, and its tooltip shows the value). It saves an
+  app variable for that environment only; the table refreshes at once. It copies from the nearest environment by tier
+  (a gap in Development takes Staging's value before Production's) and never copies a secret. Owners and admins only.
+- **Deploy to apply.** Each sentence saying "The next deploy to Staging changes 2 variables" carries a "Deploy to apply"
+  button that opens the deploy dialog for that environment with the branch it runs now; the deploy itself goes through
+  the usual checks and approvals. `copySource`, `gapNotes` and `pendingNotes` in `lib/hosting/hostingVariableMatrix.ts`.
+  No migration and no agent change.
+
 ## Settings and secrets
 
 - Plain configuration variables of the environment are sent with the rollout (as today for workflows).
@@ -363,3 +374,21 @@ Production DNS still changes only with Samir's explicit yes.
 4. Custom build commands without a Dockerfile (buildpacks); autoscaling across servers; alerts by email or
    Slack on crash or downtime.
 5. Offer to customers (only after V19's own site has run on it stably).
+
+## Paste a .env file (December 8, upgrade round M)
+
+- **Paste .env** in App variables (Environment tab) takes the lines of a `.env` file and a target (all environments or
+  one). Nothing is saved until the person presses Save; before that V19 shows one sentence on what saving does ("Saving
+  adds 3 variables and changes 1 for Staging") and marks each line New, Changes (with the old value) or Already set.
+- It reads blank lines and `#` comments, `export NAME=value`, `"double quotes"` with `\n`, `\t`, `\"` and `\\`,
+  `'single quotes'` as written, and an unquoted value up to ` #`. When a name appears twice, the last line wins and V19
+  says so. At most 500 lines are read.
+- Lines it can't use are listed by line number and skipped: no `NAME=value`, an invalid name, `PORT` or `V19_*` (V19
+  sets those), a value over 4,096 characters, or a quote that is never closed.
+- A line that looks like a credential, by its name (password, secret, token, private, API key, `*_KEY`,
+  `DATABASE_URL`, `*_DSN`) or its value (known key shapes, a URL with a password), is held back with its value hidden,
+  because app variables are stored and shown as plain text. The person adds it as a V19 secret under Variables &
+  secrets, or ticks "Save as plain text anyway" on purpose.
+- Saving can't push one target past 100 variables; V19 says so instead of saving. The save goes through the same
+  variables save as editing by hand (owners and admins), and the "What each environment gets" table shows the change
+  on the next deploy. Kernel `lib/hosting/hostingEnvPaste.ts`. No migration.

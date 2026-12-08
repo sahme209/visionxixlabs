@@ -50,6 +50,10 @@ export interface VariableMatrix {
   rows: MatrixRow[];
   /** Plain sentences, most important first: gaps in production, other gaps, pending changes. */
   notes: string[];
+  /** The gap sentences alone, in the same order. */
+  gapNotes: string[];
+  /** One sentence per environment whose next deploy changes variables. */
+  pendingNotes: Array<{ environmentId: string; count: number; text: string }>;
 }
 
 const TIER_ORDER = ["prod", "preprod", "stage", "uat", "qa", "test", "dev"];
@@ -115,11 +119,31 @@ export function variableMatrix(input: MatrixInput): VariableMatrix {
     const changes = rows.filter((r) => r.cells[e.environmentId].next !== null).length;
     return { environmentId: e.environmentId, environmentName: e.environmentName, tier: e.tier, changesOnNextDeploy: changes, runningKnown: e.running !== null };
   });
-  for (const e of environments) if (e.changesOnNextDeploy) notes.push(`The next deploy to ${e.environmentName} changes ${e.changesOnNextDeploy} variable${e.changesOnNextDeploy === 1 ? "" : "s"} compared with the version running now.`);
-  return { environments, rows, notes };
+  const gapNotes = [...notes];
+  const pendingNotes = environments.filter((e) => e.changesOnNextDeploy).map((e) => ({ environmentId: e.environmentId, count: e.changesOnNextDeploy,
+    text: `The next deploy to ${e.environmentName} changes ${e.changesOnNextDeploy} variable${e.changesOnNextDeploy === 1 ? "" : "s"} compared with the version running now.` }));
+  notes.push(...pendingNotes.map((p) => p.text));
+  return { environments, rows, notes, gapNotes, pendingNotes };
 }
 
 function list(xs: string[]): string {
   if (xs.length <= 2) return xs.join(" and ");
   return `${xs.slice(0, 2).join(", ")} and ${xs.length - 2} more`;
+}
+
+/**
+ * Where to copy a missing plain value from: the nearest environment by tier that has it as a plain value (so a gap in
+ * Development takes Staging's value before Production's). Secrets are never copied; null when no plain value exists.
+ */
+export function copySource(matrix: Pick<VariableMatrix, "environments" | "rows">, key: string, environmentId: string): { environmentId: string; environmentName: string; value: string } | null {
+  const row = matrix.rows.find((r) => r.key === key);
+  const target = matrix.environments.find((e) => e.environmentId === environmentId);
+  if (!row || !target || row.cells[environmentId]?.source) return null;
+  const candidates = matrix.environments
+    .filter((e) => e.environmentId !== environmentId)
+    .map((e) => ({ e, cell: row.cells[e.environmentId] }))
+    .filter((c): c is { e: typeof c.e; cell: MatrixCell & { value: string } } => Boolean(c.cell && c.cell.source && c.cell.source !== "secret" && c.cell.value !== null))
+    .sort((a, b) => Math.abs(rank(a.e.tier) - rank(target.tier)) - Math.abs(rank(b.e.tier) - rank(target.tier)) || rank(b.e.tier) - rank(a.e.tier));
+  const best = candidates[0];
+  return best ? { environmentId: best.e.environmentId, environmentName: best.e.environmentName, value: best.cell.value } : null;
 }

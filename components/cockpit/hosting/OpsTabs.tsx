@@ -5,7 +5,8 @@
  * history), Automation (Git auto-deploy and deploy hooks) and app-level variables. Reads /ops; writes go through it.
  */
 import { Fragment, useState, type ReactNode } from "react";
-import { describeCron, describeLimits } from "@/lib/hosting/hostingOps";
+import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE } from "@/lib/hosting/hostingOps";
+import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
@@ -443,6 +444,7 @@ export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsA
 type Row = { scope: string; key: string; value: string };
 export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops | null; act: OpsAction; busy: boolean; environments: Array<{ environmentId: string; environmentName: string }> }) {
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [pasting, setPasting] = useState(false);
   if (!ops) return null;
   const saved: Row[] = Object.entries(ops.variables).flatMap(([scope, m]) => Object.entries(m).map(([key, value]) => ({ scope, key, value })));
   const list = rows ?? saved;
@@ -464,8 +466,9 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
   };
   return (
     <Panel title="App variables" note="Plain values for this app (never secrets). They override the environment's variables with the same name; a value for one environment overrides one for all. PORT and V19_* are set by V19."
-      actions={ops.canEdit && rows === null ? <button type="button" className="hosting-btn" onClick={() => setRows(saved.length ? saved : [{ scope: "*", key: "", value: "" }])}>Edit</button> : null}>
-      {ops.canEdit && <SetupAssist task="hosting_variables" className="mb-3" onApply={applyAgent} options={{ "variables.scope": [{ value: "*", label: "All environments" }, ...environments.map((e) => ({ value: e.environmentId, label: e.environmentName }))] }} />}
+      actions={ops.canEdit && rows === null && !pasting ? <div className="flex gap-2"><button type="button" className="hosting-btn" onClick={() => setPasting(true)}>Paste .env</button><button type="button" className="hosting-btn" onClick={() => setRows(saved.length ? saved : [{ scope: "*", key: "", value: "" }])}>Edit</button></div> : null}>
+      {pasting && rows === null && <EnvPaste variables={ops.variables} environments={environments} busy={busy} act={act} onDone={() => setPasting(false)} />}
+      {ops.canEdit && !pasting && <SetupAssist task="hosting_variables" className="mb-3" onApply={applyAgent} options={{ "variables.scope": [{ value: "*", label: "All environments" }, ...environments.map((e) => ({ value: e.environmentId, label: e.environmentName }))] }} />}
       {rows === null ? (saved.length === 0 ? <p className="text-sm text-zinc-500">None yet.</p> : (
         <table className="hosting-table"><thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Applies to</th></tr></thead>
           <tbody>{saved.map((r) => <tr key={`${r.scope}:${r.key}`}><td className="hosting-mono">{r.key}</td><td className="hosting-mono max-w-[24rem] truncate">{r.value}</td><td className="text-zinc-400">{scopeName(r.scope)}</td></tr>)}</tbody></table>
@@ -487,6 +490,62 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
         </form>
       )}
     </Panel>
+  );
+}
+
+const CHANGE_LABEL = { new: "New", changed: "Changes", same: "Already set" } as const;
+
+/** Paste a .env file: see what saving would add or change before anything is saved. */
+function EnvPaste({ variables, environments, busy, act, onDone }: { variables: Record<string, Record<string, string>>; environments: Array<{ environmentId: string; environmentName: string }>; busy: boolean; act: OpsAction; onDone: () => void }) {
+  const [text, setText] = useState("");
+  const [scope, setScope] = useState("*");
+  const [keep, setKeep] = useState<Set<string>>(new Set());
+  const scopeName = scope === "*" ? "All environments" : environments.find((e) => e.environmentId === scope)?.environmentName ?? "this environment";
+  const parsed = parseEnvPaste(text);
+  const plan = planPaste(parsed, variables[scope] ?? {}, { keepPlain: keep, limit: MAX_VARIABLES_PER_SCOPE, scopeName });
+  const saving = plan.counts.new + plan.counts.changed;
+  const toggle = (key: string) => { const next = new Set(keep); if (next.has(key)) next.delete(key); else next.add(key); setKeep(next); };
+  const save = async () => {
+    if (!plan.merged || !saving) return;
+    const next = { ...variables, [scope]: plan.merged };
+    if ((await act({ action: "variables", variables: next }, `${saving} ${saving === 1 ? "variable" : "variables"} saved for ${scopeName}. They apply from the next deploy.`)).ok) onDone();
+  };
+  return (
+    <form className="hosting-paste space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem]">
+        <label className="hosting-field">Paste your .env<textarea className="hosting-input hosting-mono hosting-paste-box" rows={6} spellCheck={false} autoFocus placeholder={"API_URL=https://api.example.com\nFEATURE_CHECKOUT_V2=on"} value={text} onChange={(e) => setText(e.target.value)} /></label>
+        <label className="hosting-field">Applies to<select className="hosting-input" value={scope} onChange={(e) => setScope(e.target.value)}><option value="*">All environments</option>{environments.map((env) => <option key={env.environmentId} value={env.environmentId}>{env.environmentName}</option>)}</select></label>
+      </div>
+      <p className="text-sm text-zinc-200" aria-live="polite">{plan.summary}</p>
+      {(parsed.problems.length > 0 || parsed.duplicates.length > 0 || parsed.truncated) && (
+        <ul className="space-y-1 text-sm text-zinc-400">
+          {parsed.problems.map((p) => <li key={p.line}>{problemText(p)}</li>)}
+          {parsed.duplicates.length > 0 && <li>{parsed.duplicates.join(", ")} appear{parsed.duplicates.length === 1 ? "s" : ""} more than once; the last line wins.</li>}
+          {parsed.truncated && <li>Only the first 500 lines are read.</li>}
+        </ul>
+      )}
+      {plan.rows.length > 0 && (
+        <table className="hosting-table">
+          <thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Saving</th></tr></thead>
+          <tbody>{plan.rows.map((r) => (
+            <tr key={r.key} className={r.keep ? undefined : "hosting-paste-held"}>
+              <td className="hosting-mono">{r.key}</td>
+              <td className="hosting-mono max-w-[22rem] truncate">{r.secret && !r.keep ? "Hidden" : r.value || <span className="text-zinc-500">(empty)</span>}{r.change === "changed" && r.keep && <div className="text-xs text-zinc-500">was {(variables[scope] ?? {})[r.key] || "(empty)"}</div>}</td>
+              <td>{r.secret && !r.keep ? (
+                <div className="text-sm"><p className="text-zinc-200">Held back: it looks like a credential.</p><p className="text-zinc-400">App variables are stored and shown as plain text. Add it as a secret under <a className="underline" href="/control/variables">Variables &amp; secrets</a>.</p>
+                  <label className="mt-1 flex items-center gap-2 text-zinc-400"><input type="checkbox" checked={false} onChange={() => toggle(r.key)} /> Save as plain text anyway</label></div>
+              ) : (
+                <div className="text-sm"><span className="hosting-matrix-next">{CHANGE_LABEL[r.change]}</span>{r.secret && <label className="mt-1 flex items-center gap-2 text-zinc-400"><input type="checkbox" checked onChange={() => toggle(r.key)} /> Save as plain text anyway</label>}</div>
+              )}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="hosting-btn hosting-btn-primary" disabled={busy || !plan.merged || saving === 0}>{busy ? "Saving…" : saving ? `Save ${saving} ${saving === 1 ? "variable" : "variables"}` : "Nothing to save"}</button>
+        <button type="button" className="hosting-btn hosting-btn-quiet" onClick={onDone}>Cancel</button>
+      </div>
+    </form>
   );
 }
 

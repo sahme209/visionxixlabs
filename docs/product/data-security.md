@@ -18,8 +18,8 @@ Self-assessment, not an audit. V19 does not claim SOC 2 or HIPAA compliance and 
 
 1. Personal and health identifiers (SSNs, card numbers, MRNs, dates of birth, member ids, IBANs) could reach a model provider inside Agent context. **Fixed in round 1.**
 2. One master credential key with no key id: no way to rotate without re-encrypting everything at once, and no rollback. **Round 1: keyring with key ids and per-record derived keys.**
-3. Customer webhook signing secrets and the internal webhook signing private keys were plain text at rest. **Round 1 encrypts new webhook secrets; existing rows are rewritten in round 2.**
-4. Customers can't see who in V19 (people, Agent, support) read their data. **Round 2.**
+3. Customer webhook signing secrets and the internal webhook signing private keys were plain text at rest. **Round 1 encrypts new webhook secrets; round 3 rewrites existing rows encrypted on their next delivery.**
+4. Customers can't see who in V19 (people, Agent, support) read their data. **Round 2: back-office views and changes are in the customer's audit log.**
 5. No one-click "delete my workspace and its data" with a receipt. **Round 2.**
 6. No plain-words Data security page for buyers. **Round 2, with the Trust Center.**
 7. Customer-managed keys (bring your own KMS key). **Later round.**
@@ -39,3 +39,7 @@ When someone at V19 opens a workspace's account summary in the back office (`/fo
 Customers see it in cockpit Audit & security → Activity → "V19 access to your data" (last 90 days, at most 50 rows): what was done, the V19 person (a `@visionxixlabs.com` address by name, anything else as "V19 staff") and the time. A log that cannot be read says so; it is never shown as "nobody". The records are ordinary audit records, so they also go to audit streams, exports and sealing.
 
 Limits, stated plainly: only these back-office surfaces record so far; direct database access by an operator (for example through the Neon console) is not seen by the application and is not listed. Covered by `lib/security/__tests__/v19Access.test.ts` and demo step `8j`.
+
+## Round 3 — old webhook secrets encrypted (December 8, 2026)
+
+Webhook endpoints created before round 1 still held their signing secret in plain text. On the endpoint's next delivery, `encryptLegacySecret` (`lib/webhooks/deliverWebhook.ts`) rewrites it with `encryptField`, only when `FIELD_ENCRYPTION_KEY` is set, only after checking the encrypted copy reads back to the same secret, and only if the row still holds that plain value (compare-and-swap). The customer's secret does not change, so their signature checks keep working. Best-effort: a failed rewrite never affects the delivery. An endpoint that never delivers again keeps its plain secret until it does. Tests: `lib/webhooks/__tests__/legacySecretEncryption.test.ts`. No migration.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { variableMatrix, type MatrixEnvInput } from "@/lib/hosting/hostingVariableMatrix";
+import { copySource, variableMatrix, type MatrixEnvInput } from "@/lib/hosting/hostingVariableMatrix";
 
 const env = (id: string, name: string, tier: string, over: Partial<MatrixEnvInput> = {}): MatrixEnvInput => ({ environmentId: id, environmentName: name, tier, variables: [], running: null, ...over });
 
@@ -49,5 +49,25 @@ describe("variableMatrix", () => {
     const m = variableMatrix({ environments: [env("p", "Production", "prod", { variables: [{ key: "A", value: "1" }] })], appVariables: {}, secrets: [] });
     expect(m.rows[0].cells.p.next).toBeNull();
     expect(m.notes).toEqual([]);
+  });
+
+  it("splits gap sentences from pending changes so each can carry its own action", () => {
+    const m = variableMatrix({
+      environments: [env("p", "Production", "prod", { running: [["A", "0"]] }), env("s", "Staging", "stage", { variables: [{ key: "A", value: "1" }] })],
+      appVariables: {}, secrets: [],
+    });
+    expect(m.gapNotes).toEqual(["Production doesn't have A, which Staging has."]);
+    expect(m.pendingNotes).toEqual([{ environmentId: "p", count: 1, text: "The next deploy to Production changes 1 variable compared with the version running now." }]);
+  });
+
+  it("copies a missing value from the nearest environment, never a secret", () => {
+    const m = variableMatrix({
+      environments: [env("p", "Production", "prod", { variables: [{ key: "A", value: "prod" }, { key: "S", value: "plain" }] }), env("s", "Staging", "stage", { variables: [{ key: "A", value: "stage" }] }), env("d", "Development", "dev")],
+      appVariables: {}, secrets: [{ key: "S", environmentIds: ["p"] }],
+    });
+    expect(copySource(m, "A", "d")).toEqual({ environmentId: "s", environmentName: "Staging", value: "stage" });
+    expect(copySource(m, "S", "d")).toBeNull();
+    expect(copySource(m, "A", "p")).toBeNull();
+    expect(copySource(m, "MISSING", "d")).toBeNull();
   });
 });
