@@ -144,3 +144,12 @@ The password of each V19 Hosting database (`HostingDatabase.passwordCiphertext`)
 ## Round 22 — incoming incident webhook secrets under your own key (December 8, 2026)
 
 The signing secret of each incoming incident webhook (`WorkspaceIncidentWebhook.encryptedSecret`, PagerDuty and Opsgenie, used for incident auto-freeze) was already bound to the workspace and the endpoint but always sealed with V19's keys. It now goes through `encryptSecretValue`/`decryptSecretValue` in `lib/incidents/workspaceIncidentWebhook.ts` with the same context (`lib/incidents/incidentWebhookContext.ts`), so it moves with the workspace's own key and back on removal. Existing secrets keep opening. While the key is unreachable a delivery cannot be verified and is refused, as with any unknown endpoint. Abandoning an unreachable key revokes the affected endpoints; they need adding again in the incident tool. No migration.
+
+## What deliberately stays on V19's keys (December 8, 2026)
+
+After round 22 every workspace credential V19 uses to reach a customer's tools moves with the workspace's own key, except these, which stay on V19's own keys on purpose:
+
+- Company sign-in (tenant SSO) OIDC client secrets (`TenantIdentityProvider.encryptedClientSecret`): signing in must never depend on the customer's KMS key being reachable, or an unreachable or abandoned key would lock the whole company out, including the owners who would fix it.
+- Multi-factor secrets: they belong to a person, not a workspace.
+- Short-lived values consumed once: PKCE verifiers and sign-in attempts in progress, and each waiting deploy gate's callback.
+- Cloud account enrollments (AWS, Azure, GCP) and Terraform saved-plan artifacts: not moved yet; each reads its value synchronously inside long validation chains, so moving them is a larger change tracked as later work.
