@@ -12,6 +12,7 @@ import { Sidebar } from "./components/Sidebar";
 import { useDesktopUsage } from "./lib/useDesktopUsage";
 import { createReleaseClosureDrafts } from "./lib/releaseClosureDrafts";
 import { TopBar } from "./components/TopBar";
+import { V19Helper } from "./components/V19Helper";
 import { WorkspaceViewBoundary } from "./components/WorkspaceViewBoundary";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { setCrashReportView } from "./lib/crashReporter";
@@ -660,6 +661,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           </div>
         </DesktopDialog>
       ) : <WorkspaceCommands open={commandsOpen} onOpenChange={setCommandsOpen} onNavigate={navigate} needsYou={needsYou} onOpenSettings={section => { navigate("settings"); setSettingsDestination(section); }} onOpenRelease={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? release => selectSavedRelease(release) : undefined} />}
+      {!settingsOpen && <V19Helper currentView={welcomeVisible ? "home" : activeView} onOpenPage={id => { if (id === "home") openWelcome(); else navigate(id as CustomerView); }}
+        onAskAgent={text => offerAgentDraft(text)} onOpenModels={() => { navigate("settings"); setSettingsDestination("models"); }} />}
     </div>
   );
 }
