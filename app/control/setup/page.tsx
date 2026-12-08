@@ -23,7 +23,7 @@ export default async function SetupPage() {
   return (
     <div className="w-full min-w-0">
       <h1 className="text-2xl font-medium tracking-tight">Set up V19</h1>
-      <p className="mt-1 max-w-2xl text-[13px] leading-5 text-zinc-400">Four steps from an empty workspace to a production deploy that waits for a second person and leaves a receipt. Each step is marked done only when its record exists in this workspace.</p>
+      <p className="mt-1 max-w-2xl text-[13px] leading-5 text-zinc-400">Four steps from an empty workspace to a production deploy that is approved and leaves a receipt: by a second person, or by you after a fresh sign-in while it's just you. Each step is marked done only when its record exists in this workspace.</p>
       {facts ? (
         <SetupGuideClient guide={buildSetupGuide(facts, details)} environments={details?.environments.map((e) => e.name) ?? []} canManage={canManage} isOwner={context.roles.includes("owner")} candidates={details?.candidates ?? []} firstReceipt={firstDeploy && evidencePackHref(firstDeploy) ? <FirstReceiptCard deploy={firstDeploy} headingLevel={3} /> : null} />
       ) : (
