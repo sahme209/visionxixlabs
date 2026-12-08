@@ -86,8 +86,17 @@ export async function listReachForEvidence(organizationId: string, approvalIds: 
       flags: (data?.flags ?? []).map((f) => `${f.key}@${f.rolloutPercent}%`).sort(),
       codeAreas: data?.code?.state === "read" ? data.code.areas.map((a) => a.area).sort() : [],
       lastTimes: history.length, lastTimesWentWrong: history.filter((h) => ["incident", "rolled_back", "failed", "health_failed"].includes(h.outcome)).length,
+      kubernetes: kubeLine(data),
     };
   });
+}
+
+/** "stop: data-delete, cluster-admin" from a recorded snapshot's Kubernetes change review, or null. */
+function kubeLine(data: Partial<ReachData> | null): string | null {
+  const kube = data?.code?.state === "read" ? data.code.kube : undefined;
+  if (!kube || typeof kube.verdict !== "string") return null;
+  const rules = [...new Set((Array.isArray(kube.findings) ? kube.findings : []).map((f) => f.rule))];
+  return `${kube.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}`;
 }
 
 /** Records the reach once the decision's response has been sent, so the decision never waits on GitHub. */

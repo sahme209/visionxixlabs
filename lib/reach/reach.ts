@@ -15,6 +15,7 @@
  */
 import { buildCloseUp, closeUpMoment, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 import { UNDO_KIND_LABEL, UNDO_VERDICT_LABEL, type UndoReport } from "../undoCheck/undoKernel";
+import { KUBE_RULES, KUBE_VERDICT_LABEL, type KubeReviewReport } from "../kubeReview/kubeReviewKernel";
 
 export type ReachSource = "recorded" | "label" | "inferred" | "read";
 /** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
@@ -52,6 +53,8 @@ export interface ReachData {
     note: string | null;
     /** Undo check: what Roll back would and would not undo, read from the migration SQL. Absent when no migration changed. */
     undo?: UndoReport;
+    /** Kubernetes change review: what the manifests in the diff do to the cluster. Absent when no manifest changed. */
+    kube?: KubeReviewReport;
   };
   /** The last times this repository (or, for agent requests, this target) shipped to this environment, newest first. */
   history: Array<{
@@ -182,7 +185,7 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
         facts: [r.detail ? { label: "Detail", value: r.detail } : null, { label: "Source", value: r.kind === "tests" ? "Recorded by V19 Runner" : "Recorded by V19 Hosting" }],
       },
     }));
-    case "code": return data.code.state === "read" ? [...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs").map((a): LaneItem => ({
+    case "code": return data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs").map((a): LaneItem => ({
       id: `code:${a.area}`, label: AREA_WORD[a.area] ?? a.area, source: "inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none",
       detail: {
         title: AREA_WORD[a.area] ?? a.area, kicker: "Code, inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none", steps: [],
@@ -217,6 +220,34 @@ function undoItem(data: ReachData, undo: UndoReport): LaneItem {
         { label: "Read", value: `${plural(undo.files.filter((f) => f.state === "read").length, "migration file")}, ${plural(Object.values(undo.counts).reduce((a, b) => a + b, 0), "statement")}` },
         ...undo.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").slice(-2).join("/"), value: f.note as string })),
         { label: "How V19 knows", value: "It read the SQL text the release adds, statement by statement. It did not run it or look at the older code." },
+      ],
+    },
+  };
+}
+
+const KUBE_TONE: Record<KubeReviewReport["verdict"], RhTone> = { stop: "bad", look: "wait", routine: "ok", not_checked: "wait" };
+
+/** The Kubernetes change review as a node in the code lane: its verdict, each finding with the object and the fix, and what was not read. */
+function kubeItem(data: ReachData, kube: KubeReviewReport): LaneItem {
+  const tone = KUBE_TONE[kube.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = kube.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${KUBE_RULES[f.rule].label}${f.action === "block" ? " (policy: stop)" : ""}`, note: `${f.why} ${f.fix} (${f.file.split("/").slice(-2).join("/")})`,
+    tone: f.action === "block" ? "bad" as const : "wait" as const,
+  }));
+  if (kube.findings.length > 8) steps.push({ at: null, label: `${kube.findings.length - 8} more not shown` });
+  const objects = kube.objects.slice(0, 6).map((o) => `${o.change} ${o.kind} ${o.namespace ? `${o.namespace}/` : ""}${o.name}`).join(", ");
+  return {
+    id: "code:kube", label: KUBE_VERDICT_LABEL[kube.verdict], source: "read", tone,
+    detail: {
+      title: KUBE_VERDICT_LABEL[kube.verdict], kicker: "Kubernetes change review", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: kube.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        objects ? { label: "Objects", value: `${objects}${kube.objects.length > 6 ? `, and ${kube.objects.length - 6} more` : ""}` } : null,
+        kube.policy.off.length || kube.policy.changed.length || kube.policy.registries.length ? { label: "Environment policy", value: [kube.policy.off.length ? `off: ${kube.policy.off.join(", ")}` : null, ...kube.policy.changed.map((c) => `${c.rule}: ${c.action}`), kube.policy.registries.length ? `registries: ${kube.policy.registries.join(", ")}` : null].filter(Boolean).join("; ") } : null,
+        ...kube.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").slice(-2).join("/"), value: f.note as string })),
+        { label: "How V19 knows", value: "It read the manifests at both commits and compared them object by object. It did not apply or render them, and never read secret values." },
       ],
     },
   };
@@ -270,7 +301,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
   const headline = parts.length ? `Reaches ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} in ${env}` : `Nothing on record in ${env} is tied to this yet`;
   const sensitive = data.code.state === "read" ? data.code.areas.filter((a) => SENSITIVE_AREAS.has(a.area)).map((a) => (AREA_WORD[a.area] ?? a.area).toLowerCase()) : [];
   const sub = data.code.state === "read"
-    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
+    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.kube && data.code.kube.verdict !== "routine" ? ` ${data.code.kube.sentence}` : ""}${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
     : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}`
       : CHANGE_KINDS.has(data.subject.kind) && data.subject.summary ? `What changes: ${clip(data.subject.summary, 160)}` : data.code.note ?? "";
   const bad = history.filter((h) => BAD.has(h.outcome));
