@@ -6,7 +6,7 @@
  * of its own. Drawn by runwayRender.ts; RwData is declared here so no client imports server code.
  */
 import { buildCloseUp, closeUpSpan, type CloseUp, type CloseUpStepInput, type CloseUpFact, type CloseUpTone } from "../closeUp/closeUp";
-import { ciReasonLabel } from "./ciKernel";
+import { CI_SUPERSEDED_REASON, ciReasonLabel } from "./ciKernel";
 
 export interface RwStepReport { name: string; status: string; durationMs: number | null }
 
@@ -43,6 +43,8 @@ export interface RwTick { x: number; label: string }
 
 export interface RwDetail {
   title: string; tone: CloseUpTone; steps: CloseUpStepInput[]; facts: (CloseUpFact | false | null)[];
+  /** True when the same run can be queued again: it failed, timed out or was stopped, and no newer commit replaced it. */
+  rerun: boolean;
 }
 
 export interface RwScene {
@@ -177,6 +179,17 @@ export function buildRunway(input: RwInput): RwScene {
 
 const STEP_WORD: Record<string, string> = { succeeded: "passed", failed: "failed", skipped: "skipped", running: "running", timed_out: "timed out" };
 
+/**
+ * Whether "Run tests again" is worth offering for a run. It mirrors the server's own refusals
+ * (ciRerunRefusal in ciKernel.ts), which still decide: not while it waits or runs, not after it passed,
+ * not when a newer commit replaced it, and not without a pipeline to run.
+ */
+export function rwMayRerun(j: Pick<RwJob, "status" | "reason" | "pipelineSteps">): boolean {
+  if (j.status !== "failed" && j.status !== "timed_out" && j.status !== "cancelled") return false;
+  if (j.reason === CI_SUPERSEDED_REASON) return false;
+  return (j.pipelineSteps?.length ?? 0) > 0;
+}
+
 function detailOf(j: RwJob, runner: string | null, waitMs: number, runMs: number | null, tone: RwTone): RwDetail {
   const sha = j.commitSha.slice(0, 7);
   const steps: CloseUpStepInput[] = [{
@@ -205,6 +218,7 @@ function detailOf(j: RwJob, runner: string | null, waitMs: number, runMs: number
   return {
     title: `${j.owner}/${j.name} · ${j.prNumber !== null ? `pull request #${j.prNumber}` : j.ref} · ${RESULT[j.status] ?? j.status}`,
     tone: tone === "ok" ? "ok" : tone === "bad" ? "bad" : tone === "wait" ? "wait" : "none",
+    rerun: rwMayRerun(j),
     steps,
     facts: [
       { label: j.claimedAt ? "Waited for a runner" : j.status === "queued" ? "Waiting so far" : "Waited", value: closeUpSpan(waitMs) },

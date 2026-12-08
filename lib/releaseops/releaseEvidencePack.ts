@@ -44,7 +44,7 @@ export interface PackApproval {
   id: string; environment: string; requestedBy: string; requestedByEmail?: string | null; reason: string; requiredApprovals: number;
   /** Who could approve: the approver group's name, or "Owners and admins". */
   approvers?: string;
-  approvals: Array<{ userId: string; at: string; note?: string; email?: string | null }>; status: string; decidedNote: string | null;
+  approvals: Array<{ userId: string; at: string; note?: string; email?: string | null; /** Recorded by the V19 Agent on this person's behalf under their approval hand-off: still their one approval. */ byAgent?: boolean; handoffId?: string; conditions?: string[] }>; status: string; decidedNote: string | null;
   createdAt: string; usedAt: string | null; usedByExecutionId: string | null;
 }
 /** A picture kept with a preview visit. `file` is its name inside the zip; `sha256` is of that file's bytes. */
@@ -246,7 +246,7 @@ function buildTimeline(deployments: readonly PackDeployment[], checks: readonly 
   for (const v of previews) t.push({ at: v.startedAt, kind: "preview.visited", summary: previewVisitSummary(v), ref: v.id });
   for (const a of approvals) {
     t.push({ at: a.createdAt, kind: "approval.requested", summary: `Deploy approval requested for ${a.environment} by ${a.requestedByEmail ?? a.requestedBy} (${a.requiredApprovals} needed)`, ref: a.id });
-    for (const x of a.approvals) t.push({ at: x.at, kind: "approval.granted", summary: `Approved by ${x.email ?? x.userId} for ${a.environment}`, ref: a.id });
+    for (const x of a.approvals) t.push({ at: x.at, kind: "approval.granted", summary: x.byAgent ? `Approved by the V19 Agent on behalf of ${x.email ?? x.userId} for ${a.environment}, under their hand-off` : `Approved by ${x.email ?? x.userId} for ${a.environment}`, ref: a.id });
     if (a.usedAt) t.push({ at: a.usedAt, kind: "approval.used", summary: `Approval used by deployment ${a.usedByExecutionId ?? "(unknown)"}`, ref: a.id });
   }
   for (const k of tickets) t.push({ at: k.recordedAt, kind: "change_ticket.recorded", summary: `${k.provider} ${k.ticketKey} recorded as ${k.state}${k.approvedBy ? `, approved by ${k.approvedBy}` : ""}`, ref: k.ticketKey });

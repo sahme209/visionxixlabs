@@ -4,6 +4,7 @@ import { restartWorkflowSourceFromArgs } from "@/lib/tauri/agentRestartWorkflowS
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
 import { DeployApprovalQueue, type QueueItem } from "@/components/cockpit/DeployApprovalQueue";
+import { ApprovalHandoffPanel } from "@/components/cockpit/ApprovalHandoffPanel";
 import type { QueueFacts, QueuePull } from "@/lib/releaseops/approvalQueue";
 import { approvalUrgency, githubPullReviewPath, sortByUrgency, summarizeApproval, waitedFor } from "@/lib/releaseops/approvalQueueKernel";
 import { Reach } from "@/components/cockpit/Reach";
@@ -240,6 +241,10 @@ export default async function GovernancePage() {
         <h2 id="preview-window-heading" className="scroll-mt-28 text-base font-medium">Preview window</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">A window in the desktop app that shows a release running before someone approves it. It opens only this workspace&apos;s registered addresses, keeps no sign-ins, downloads nothing, and records each look on the approval. It is not a browser.</p>
         <PreviewWindowPanel organizationId={organizationId} />
+      </section> }, { id: "handoffs", label: "Agent hand-offs", content: <section aria-labelledby="agent-handoffs-heading" className="border-t border-white/8 py-6">
+        <h2 id="agent-handoffs-heading" className="scroll-mt-28 text-base font-medium">Agent hand-offs</h2>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">An approver who would otherwise sit and wait hands their approval of a deploy to the V19 Agent. It approves for them once every condition holds and records it as approved by the Agent on their behalf. It counts as that person&apos;s approval, never a second person&apos;s.</p>
+        <ApprovalHandoffPanel />
       </section> }, { id: "calendar", label: "Deploy calendar", content: <section aria-labelledby="deploy-calendar-heading" className="border-t border-white/8 py-6">
         <h2 id="deploy-calendar-heading" className="scroll-mt-28 text-base font-medium">Deploy calendar</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">People book when they plan to deploy in the desktop app, Deployments → Calendar. V19 checks every slot against the release gate&apos;s change windows and freezes and against the other slots, and afterwards records whether the deploy went out on time, late or not at all. A slot never lets a deploy past the gate.</p>

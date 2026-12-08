@@ -13,7 +13,7 @@ export const WORKSPACE_DATA_TABLES: readonly string[] = [
   "AgentMemory", "AgentPlaybook", "AgentRoutine", "AgentSandboxRun", "AgentSkillInstallation",
   "AgentWorkspaceMemory", "AiCallLog", "AiMemoryChatTurn", "AiMemorySummaryLog", "AiRationaleEnrichment",
   "AirflowAutomation", "AirflowAutomationExecution", "AirflowDagRunSnapshot", "AlertEscalationSession",
-  "Application", "ApprovalReach", "ApproverGroup", "AuditEvent", "AuditLegalHold", "AuditRetentionPolicy",
+  "Application", "ApprovalHandoff", "ApprovalReach", "ApproverGroup", "AuditEvent", "AuditLegalHold", "AuditRetentionPolicy",
   "AuditSeal", "AuditStream", "AuditorRoom", "AutoPromotionRule", "AutomaticAICreditDispatchClaim",
   "AutomaticAICreditSetupAttempt", "AutomaticAICreditSetupReceipt", "AutomaticAICreditTopUpConsent",
   "AutomaticAICreditTopUpIntent", "AutonomousTickLog", "AutonomyDecisionRationale",

@@ -70,3 +70,18 @@ it("keeps the last results and says when a refresh failed", async () => {
   expect(screen.getByText(/Couldn.t refresh\. These results are from/)).toBeTruthy();
   expect(screen.getByRole("region", { name: "Test jobs" }).textContent).toMatch(/acme\/app #7/);
 });
+
+it("marks flaky passes, counts them, and stops offering Run again after five attempts", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => reply(data([
+    { ...job("f", "succeeded", "2026-12-07T12:00:00Z"), attempt: 2, flaky: { label: "Flaky: passed on attempt 2 after attempt 1 failed on the same commit", failedStep: "Test" } },
+    { ...job("l", "failed", "2026-12-07T11:00:00Z", null, "main"), attempt: 5 },
+  ]))));
+  render(createElement(RunnersPanel));
+  await flush();
+  const jobs = screen.getByRole("region", { name: "Test jobs" });
+  expect(jobs.textContent).toMatch(/1 flaky/);
+  expect(jobs.textContent).toMatch(/Flaky: passed on attempt 2 after attempt 1 failed on the same commit, first in “Test”/);
+  const look = screen.getByRole("region", { name: "Tests that need a look" });
+  expect(within(look).getByRole("link", { name: /Read why acme\/app main failed/ })).toBeTruthy();
+  expect(within(look).queryByRole("button", { name: "Run again" })).toBeNull();
+});

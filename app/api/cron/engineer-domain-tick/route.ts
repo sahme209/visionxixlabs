@@ -33,6 +33,7 @@ import { DOMAIN_RUNNERS, type DomainRunner, type DomainOutcome } from "@/lib/wor
 import { persistTickSummary } from "@/lib/workforce/domains/tickLog";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
 import { withEngineRun } from "@/lib/engine/engineRun.server";
+import { shuffleInPlace } from "@/lib/cron/fairOrder";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -67,6 +68,9 @@ async function scheduledGET(req: NextRequest) {
       _count: { _all: true },
     });
     activeOrgRows = grouped as unknown as typeof activeOrgRows;
+    // Random order each run: the deadline then leaves out different
+    // workspaces each time instead of always the same tail.
+    shuffleInPlace(activeOrgRows);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/relation .* does not exist|table .* does not exist/i.test(msg)) {
@@ -202,6 +206,8 @@ async function scheduledGET(req: NextRequest) {
     workspaces: activeOrgRows.length,
     sweepableRunners: sweepable.length,
     perWorkspaceBudget: PER_WORKSPACE_BUDGET,
+    // Workspaces the deadline left for the next run.
+    deferredWorkspaces: activeOrgRows.length - Object.keys(perWorkspace).length,
     totalRan,
     durationMs: Date.now() - startedAt,
     perWorkspace,

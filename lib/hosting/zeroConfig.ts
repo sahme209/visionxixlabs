@@ -11,13 +11,15 @@
  *   Python                             requirements.txt, pyproject.toml or Pipfile (Django, FastAPI, Flask or a command)
  *   Go                                 go.mod
  *   Plain static site                  index.html
- * Install, build and start commands can always be overridden per app.
+ * Install, build and start commands can always be overridden per app, in its Settings or in a v19.json in the root
+ * directory (the file wins; rules in hostingRepoConfig.ts).
  */
 
 import { appendToTar, readTar, subdirectoryOf } from "@/lib/hosting/tarStrip";
+import { MAX_COMMAND_CHARS, REPO_CONFIG_FILE, applyRepoConfig, fromFileLabel, parseRepoConfig, type CommandKey } from "@/lib/hosting/hostingRepoConfig";
 
 export const AUTO_DOCKERFILE = ".v19/Dockerfile";
-export const MAX_COMMAND_CHARS = 500;
+export { MAX_COMMAND_CHARS };
 const ROOT_RE = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._@\/-]{0,200}$/;
 
 export interface AutoBuildSettings { rootDirectory: string; installCommand: string | null; buildCommand: string | null; startCommand: string | null; port: number }
@@ -29,6 +31,8 @@ export interface DetectedBuild {
   dockerfile: string;
   /** Extra files written next to the Dockerfile (e.g. .v19/Caddyfile for static sites). */
   extraFiles: Array<{ name: string; content: string }>;
+  /** Commands that came from v19.json in the repository rather than the app's Settings or detection. */
+  fromFile?: CommandKey[];
   /** Set when the app has its own Dockerfile: V19 builds with it, using its folder as the build context. */
   repoDockerfile?: string;
 }
@@ -48,7 +52,7 @@ export function normalizeRoot(root: string): string {
 export function wantsFile(name: string, root: string): boolean {
   const rel = root ? (name.startsWith(`${root}/`) ? name.slice(root.length + 1) : null) : name;
   if (rel === null) return name === "package.json" || name === "pnpm-workspace.yaml";
-  return ["Dockerfile", "package.json", "requirements.txt", "pyproject.toml", "Pipfile", "go.mod", "manage.py", "main.py", "app.py", "server.py", ".nvmrc", ".node-version", ".python-version", "runtime.txt", "index.html"].includes(rel) || /^[^/]+\/wsgi\.py$/.test(rel) || /^(app|src)\/main\.py$/.test(rel);
+  return ["Dockerfile", "package.json", "requirements.txt", "pyproject.toml", "Pipfile", "go.mod", "manage.py", "main.py", "app.py", "server.py", ".nvmrc", ".node-version", ".python-version", "runtime.txt", "index.html", REPO_CONFIG_FILE].includes(rel) || /^[^/]+\/wsgi\.py$/.test(rel) || /^(app|src)\/main\.py$/.test(rel);
 }
 
 interface Pkg { name?: string; scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string>; engines?: { node?: string }; packageManager?: string; main?: string; workspaces?: unknown }
@@ -161,8 +165,31 @@ function failing(reason: string): DetectedBuild {
   return { framework: "unknown", summary: "nothing detected", install: null, build: null, start: null, extraFiles: [], dockerfile: `${header("nothing detected")}FROM alpine:3.20\nRUN ${shell(`echo ${q(text)} >&2; exit 1`)}\n` };
 }
 
-/** Decide how to build. `names` lists every path in the repository; `files` holds the contents wantsFile asked for. */
+/** A build that stops at once and says what is wrong with v19.json (the failure card quotes the line). */
+function failingConfig(problem: string): DetectedBuild {
+  // Plain words only: the line is echoed by a shell, and a JSON parse error can quote the file's own text.
+  const text = `${REPO_CONFIG_FILE}: ${problem.replace(/"/g, "'").replace(/[$`\\]/g, "")}`;
+  return { framework: "unknown", summary: `${REPO_CONFIG_FILE} not valid`, install: null, build: null, start: null, extraFiles: [], dockerfile: `${header(`${REPO_CONFIG_FILE} not valid`)}FROM alpine:3.20\nRUN ${shell(`echo ${q(text)} >&2; exit 1`)}\n` };
+}
+
+/**
+ * Decide how to build. `names` lists every path in the repository; `files` holds the contents wantsFile asked for.
+ * A v19.json in the root directory sets commands for this commit over the app's Settings (hostingRepoConfig.ts).
+ */
 export function detectBuild(names: string[], files: Map<string, string>, settings: AutoBuildSettings): DetectedBuild {
+  const root = normalizeRoot(settings.rootDirectory);
+  const text = files.get(root ? `${root}/${REPO_CONFIG_FILE}` : REPO_CONFIG_FILE);
+  if (text === undefined) return detectWith(names, files, settings);
+  const parsed = parseRepoConfig(text);
+  if (!parsed.ok) return failingConfig(parsed.problem);
+  const { settings: merged, fromFile } = applyRepoConfig(settings, parsed.config);
+  const detected = detectWith(names, files, merged);
+  const label = fromFileLabel(fromFile);
+  if (!label || detected.framework === "unknown") return detected;
+  return { ...detected, summary: `${detected.summary} · ${label}`, fromFile };
+}
+
+function detectWith(names: string[], files: Map<string, string>, settings: AutoBuildSettings): DetectedBuild {
   const root = normalizeRoot(settings.rootDirectory);
   const set = new Set(names.map((n) => n.replace(/\/$/, "")));
   const at = (f: string) => (root ? `${root}/${f}` : f);

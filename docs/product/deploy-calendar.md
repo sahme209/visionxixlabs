@@ -30,7 +30,7 @@ A month grid of free-text events solves none of these, because it doesn't know t
 
 | Place | What |
 |---|---|
-| Desktop → Deployments → **Calendar** (was Scheduled) | Right now (most urgent first, with Deploy now and Find a new time), book a slot from offered clear times with a live check, Open water picture with slot bars (1 day back, 14 days), Booked ahead with re-checks and Cancel, Planned and what happened (7 days), your calendar link. Approved change requests waiting for their window stay listed below. |
+| Desktop → Deployments → **Calendar** (was Scheduled) | Right now (most urgent first, with Deploy now and Find a new time), book a slot from offered clear times with a live check, Open water picture with slot bars (1 day back, 14 days; an open window's close-up has "Book a slot here", which opens the form on that environment and start), Booked ahead with re-checks and Cancel, Planned and what happened (7 days), your calendar link. Approved change requests waiting for their window stay listed below. |
 | Desktop → Deployments → **Deploy** | One line on whose slot the selected environment has now or next, and a "Your slot" or "Booked" tag on the environment card. Never refuses. |
 | Cockpit → Governance → **Deploy calendar** | Workspace rules (overlaps, subscriptions, feed detail), booked slots with Cancel, the 7-day record, every working subscription link with Stop. |
 | `GET /api/calendar/feed/<link>` | The iCalendar feed. Every refusal is the same 404. |
