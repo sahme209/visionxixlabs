@@ -168,12 +168,12 @@ async function runAgiCockpitNowForOrganization(orgId: string, actorUserId: strin
   };
 
   // Phase 530 — Scope the tick to this org by injecting a single-org
-  // organization.findMany result. Aggressive skip thresholds (0.0001h)
+  // workspace listing. Aggressive skip thresholds (0.0001h)
   // so every engine actually fires on demand.
   const scopedRepo: AutonomousTickRepo = {
     ...(prisma as unknown as AutonomousTickRepo),
-    organization: {
-      async findMany() { return [{ id: orgId }]; },
+    orgMembership: {
+      async findMany() { return [{ organizationId: orgId }]; },
     },
   };
 
