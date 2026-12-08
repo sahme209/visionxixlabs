@@ -18,7 +18,7 @@ import { pickSecrets, secretContext } from "@/lib/releaseops/releaseSecrets";
 import { recordSecretUses } from "@/lib/secrets/secretsStore";
 import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
-import { canMove, cleanFacts, configPairs, desiredState, executionOutcome, hashToken, isStalledRollout, ROLLOUT_IN_FLIGHT, ROLLOUT_SERVER_QUIET_MS, ROLLOUT_STALL_MS, ROLLOUT_STALLED_REASON, redactLogTail, newServerCredential, tokenShapeOk, type RolloutReport, type RolloutRow, type RolloutStatus, type ServerFacts } from "@/lib/hosting/hostingKernel";
+import { canMove, cleanFacts, configPairs, desiredState, executionOutcome, hashToken, isStalledRollout, ROLLOUT_IN_FLIGHT, ROLLOUT_SERVER_QUIET_MS, ROLLOUT_STALL_MS, ROLLOUT_STALLED_REASON, redactLogTail, redactRuntimeLine, newServerCredential, tokenShapeOk, type RolloutReport, type RolloutRow, type RolloutStatus, type ServerFacts } from "@/lib/hosting/hostingKernel";
 import { buildImageTag, defaultHost, MAX_LOG_CHUNKS_PER_ROLLOUT, METRIC_RETENTION_MS, secretEnvKey, type LogBatch, type MetricsSample, type RouteStatus } from "@/lib/hosting/hostingPlatform";
 import { listTar, stripTopDirectory } from "@/lib/hosting/tarStrip";
 import { dropUploadArchive, uploadArchive } from "@/lib/hosting/hostingUploadsStore";
@@ -29,7 +29,7 @@ import { canaryPercent } from "@/lib/hosting/hostingCanary";
 import { RELEASE_ADDRESS_HOURS } from "@/lib/hosting/hostingReleaseAddress";
 import type { AnalyticsSample } from "@/lib/hosting/hostingAnalytics";
 import type { DatabaseReport } from "@/lib/hosting/hostingDatabases";
-import { jobsOf, limitsLabel, mergeConfig, REQUEST_LOG_RETENTION_MS, TRAFFIC_RETENTION_MS, variablesOf, type JobResult, type RuntimeEvent, type SlotTraffic } from "@/lib/hosting/hostingOps";
+import { jobsOf, limitsLabel, mergeConfig, REQUEST_LOG_RETENTION_MS, RUNTIME_LOG_RETENTION_MS, TRAFFIC_RETENTION_MS, variablesOf, type JobResult, type RuntimeEvent, type SlotTraffic } from "@/lib/hosting/hostingOps";
 import { dayStart, USAGE_RETENTION_DAYS } from "@/lib/hosting/hostingUsage";
 
 export type HostingServerRow = NonNullable<Awaited<ReturnType<typeof prisma.hostingServer.findUnique>>>;
@@ -284,6 +284,7 @@ async function storeTraffic(server: HostingServerRow, traffic: SlotTraffic[], no
   if (data.length) await prisma.hostingSlotSample.createMany({ data });
   if (now.getMinutes() % 10 === 0) await prisma.hostingSlotSample.deleteMany({ where: { serverId: server.id, at: { lt: new Date(now.getTime() - TRAFFIC_RETENTION_MS) } } });
   await storeRequestLog(server, traffic.filter((t) => owners.has(t.slot)), now).catch(() => undefined);
+  await storeRuntimeLog(server, traffic.filter((t) => owners.has(t.slot)), now).catch(() => undefined);
   await addUsageDays(server.organizationId, data.map((d) => ({ slot: d.slot, appId: owners.get(d.slot)?.appId ?? null, requests: d.requests, bytesOut: d.bytesOut, status4xx: d.status4xx, status5xx: d.status5xx })), now).catch(() => undefined);
 }
 
@@ -296,6 +297,30 @@ async function storeRequestLog(server: HostingServerRow, traffic: SlotTraffic[],
   })));
   if (data.length) await prisma.hostingRequestSample.createMany({ data });
   if (now.getMinutes() % 10 === 5) await prisma.hostingRequestSample.deleteMany({ where: { serverId: server.id, at: { lt: new Date(t - REQUEST_LOG_RETENTION_MS) } } });
+}
+
+/**
+ * What each live version printed this minute. Lines keep Docker's timestamp unless the server clock is far off; a
+ * line naming a release that isn't this server's on that slot is stored without one. Lines left out by the agent's
+ * cap become one "dropped" marker so the log never looks complete when it isn't.
+ */
+async function storeRuntimeLog(server: HostingServerRow, traffic: SlotTraffic[], now: Date): Promise<void> {
+  const t = now.getTime();
+  const logs = traffic.filter((s) => s.runtimeLog);
+  if (logs.length) {
+    const ids = [...new Set(logs.map((s) => s.runtimeLog!.rolloutId))];
+    const owned = new Set((await prisma.hostingRollout.findMany({ where: { id: { in: ids }, serverId: server.id, organizationId: server.organizationId }, select: { id: true, slot: true } })).map((r) => `${r.slot}|${r.id}`));
+    const data = logs.flatMap((s) => {
+      const log = s.runtimeLog!;
+      const rolloutId = owned.has(`${s.slot}|${log.rolloutId}`) ? log.rolloutId : null;
+      const base = { organizationId: server.organizationId, serverId: server.id, slot: s.slot, rolloutId };
+      const rows: Array<typeof base & { at: Date; level: string; text: string; copy: number }> = log.lines.map((l) => ({ ...base, at: new Date(l.at > t - 10 * 60_000 && l.at < t + 2 * 60_000 ? l.at : t), level: l.level, text: redactRuntimeLine(l.text), copy: l.copy }));
+      if (log.dropped > 0) rows.push({ ...base, at: now, level: "dropped", text: `${log.dropped.toLocaleString("en-US")} more line${log.dropped === 1 ? "" : "s"} this minute were left out (at most 60 a minute are kept, errors first)`, copy: 1 });
+      return rows;
+    });
+    if (data.length) await prisma.hostingRuntimeLog.createMany({ data });
+  }
+  if (now.getMinutes() % 10 === 7) await prisma.hostingRuntimeLog.deleteMany({ where: { serverId: server.id, at: { lt: new Date(t - RUNTIME_LOG_RETENTION_MS) } } });
 }
 
 /** Adds this minute's traffic to each slot's UTC day total, so usage outlives the 7 days of per-minute samples. */
