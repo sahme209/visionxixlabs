@@ -1816,10 +1816,13 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             </div>
             {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
           </div>}
-          {sending && operationMode !== "build" && <div className="rounded-xl border border-white/15 bg-white/3 px-4 py-3" role="group" aria-label="Agent response in progress">
-            <div className="flex items-center justify-between gap-4"><p className="text-xs text-zinc-200" role="status">Draft · decision and usage verification pending</p><button data-help-id="agent.workspace.stop-response" type="button" onClick={() => messageAbort.current?.abort()} className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop response</button></div>
-            {streamingDraft && <p className="mt-3 whitespace-pre-wrap wrap-break-word text-sm text-zinc-300">{streamingDraft}</p>}
-            <p className="mt-2 text-[11px] text-zinc-500">Draft text does not approve or execute changes. Completed work remains recorded if you stop.</p>
+          {sending && operationMode !== "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
+            <div className="flex items-center justify-between gap-4">
+              {/* While steps are listed above, their card already shows the timer, so this line only keeps Stop (and a spoken status). */}
+              <p role="status" className={toolActivity.length > 0 && !streamingDraft ? "sr-only" : "flex items-center gap-3 text-xs text-zinc-400"}>{toolActivity.length === 0 && <AgentCore compact mode={streamingDraft ? "working" : "listening"} pulseKey={streamingDraft.length} />}{streamingDraft ? "V19 is answering" : toolActivity.length > 0 ? "V19 is looking into it" : "V19 is thinking"}{toolActivity.length === 0 && <span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span>}</p>
+              <button data-help-id="agent.workspace.stop-response" type="button" onClick={() => messageAbort.current?.abort()} aria-label="Stop response" className="ml-auto rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
+            </div>
+            {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
           </div>}
           <AgentApprovedActions key={`approved-${conversationId}`} actions={approvedActions}
             read={(proposalId,signal) => transportContext === desktopClient.config
