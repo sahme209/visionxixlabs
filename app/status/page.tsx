@@ -14,7 +14,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
-import { buildPublicStatus, componentsByUrgency, statusHeadline, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
+import { buildPublicStatus, componentsByUrgency, statusHeadline, statusTabTitle, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
+import { cache } from "react";
 import { prisma } from "@/lib/db";
 import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, maintenanceTimingText, uptimeSummary, uptimeWindows, uptimeWindowsText, formatUtcDay, type DayBar, type DayState } from "@/lib/status/statusHistory";
 import { loadStatusHistory } from "@/lib/status/statusHistory.server";
@@ -31,9 +32,24 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Status — V19 | Vision XIX Labs",
-  description: "Live V19 status: each component, measured 90-day uptime, incidents and scheduled maintenance. Measured, not promised: there is no uptime commitment.",
+// One status read per request, shared by the tab title and the page.
+const loadReport = cache(() => buildPublicStatus());
+
+const STATUS_DESCRIPTION = "Live V19 status: each component, measured 90-day uptime, incidents and scheduled maintenance. Measured, not promised: there is no uptime commitment.";
+
+/** The tab title leads with the live headline, and an open tab refreshes every minute, so a background tab stays truthful. */
+export async function generateMetadata(): Promise<Metadata> {
+  let title = "Status — V19 | Vision XIX Labs";
+  try {
+    title = statusTabTitle(await loadReport());
+  } catch {
+    // Fall back to the plain title; the page itself says when the status could not be read.
+  }
+  return { ...STATUS_METADATA, title };
+}
+
+const STATUS_METADATA: Metadata = {
+  description: STATUS_DESCRIPTION,
   // Lets feed readers, calendar apps and status aggregators find the machine-readable versions.
   alternates: { types: { "application/atom+xml": "/status/feed.xml", "application/json": STATUSPAGE_SUMMARY_PATH, "text/calendar": MAINTENANCE_CALENDAR_PATH } },
 };
@@ -135,7 +151,7 @@ function Bars({ bars, label, now, height = "h-9" }: { bars: readonly DayBar[]; l
 const pct = (p: number | null) => (p === null ? "no data" : `${p}%`);
 
 export default async function StatusPage() {
-  const report = await buildPublicStatus();
+  const report = await loadReport();
   const now = new Date();
   const [history, maintenance] = await Promise.all([loadStatusHistory(now), loadMaintenance()]);
   const inMaintenance = new Set(maintenance.filter((m) => m.status === "in_progress").flatMap((m) => m.components));
