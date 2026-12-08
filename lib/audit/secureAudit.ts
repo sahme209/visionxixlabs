@@ -165,6 +165,10 @@ export type AuditAction =
   // Outbound webhook delivery — Phase 395.
   | "workforce.webhook_endpoint_created"
   | "workforce.webhook_endpoint_revoked"
+  // V19 staff reached into a customer workspace (lib/security/v19Access.ts).
+  | "v19_access.workspace_viewed"
+  | "v19_access.api_key_minted"
+  | "v19_access.webhook_endpoint_changed"
   | "workforce.webhook_event_dispatched"
   | "workforce.webhook_delivered"
   | "workforce.webhook_retry_scheduled"

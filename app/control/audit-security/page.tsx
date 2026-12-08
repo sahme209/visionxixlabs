@@ -10,6 +10,8 @@ import { AuditStreamsPanel } from "@/components/cockpit/AuditStreamsPanel";
 import { AuditRetentionPanel } from "@/components/cockpit/AuditRetentionPanel";
 import { SealedArchivePanel } from "@/components/cockpit/SealedArchivePanel";
 import { AuditorEvidenceSections } from "@/components/cockpit/AuditorEvidenceSections";
+import { V19AccessPanel } from "@/components/cockpit/V19AccessPanel";
+import { V19_ACCESS_ACTIONS, V19_ACCESS_WINDOW_DAYS, v19AccessRows } from "@/lib/security/v19Access";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +35,7 @@ export default async function AuditSecurityPage() {
   const organizationId = String(context.organizationId);
   const now = new Date();
   const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const [records, activeSessions, blockedLastDay, failuresLastDay] = await Promise.all([
+  const [records, activeSessions, blockedLastDay, failuresLastDay, v19Access] = await Promise.all([
     prisma.secureAuditRecord.findMany({
       where: { organizationId },
       orderBy: { occurredAt: "desc" },
@@ -43,6 +45,12 @@ export default async function AuditSecurityPage() {
     prisma.desktopSessionRecord.count({ where: { organizationId, revokedAt: null, expiresAt: { gt: now } } }),
     prisma.secureAuditRecord.count({ where: { organizationId, outcome: "blocked", occurredAt: { gte: since } } }),
     prisma.secureAuditRecord.count({ where: { organizationId, outcome: "failure", occurredAt: { gte: since } } }),
+    prisma.secureAuditRecord.findMany({
+      where: { organizationId, action: { in: [...V19_ACCESS_ACTIONS] }, createdAt: { gte: new Date(now.getTime() - V19_ACCESS_WINDOW_DAYS * 24 * 60 * 60 * 1000) } },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: { createdAt: true, detail: true, entityRef: true },
+    }).then(v19AccessRows).catch(() => null),
   ]);
 
   return (
@@ -65,6 +73,7 @@ export default async function AuditSecurityPage() {
 
       <SectionTabs label="Audit and security sections" keepMounted items={[
         { id: "activity", label: "Activity", content: <>
+      <V19AccessPanel rows={v19Access} />
       <AuditEvidencePanel records={records.map(record => ({ ...record, occurredAt: record.occurredAt.toISOString() }))} />
       <form action="/api/control/audit-security/export" method="get" aria-labelledby="audit-export-heading" className="mt-6 rounded-xl border border-white/8 bg-[#111111] p-4">
         <h2 id="audit-export-heading" className="text-sm font-medium">Export audit log</h2>
