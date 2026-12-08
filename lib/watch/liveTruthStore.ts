@@ -109,7 +109,8 @@ export async function runLiveTruth(deps: { read: VersionProber; clock?: () => nu
       if (truth.verdict === "serving_previous" || truth.verdict === "serving_other") mismatched++;
     } catch { /* one service's failure never stops the run */ }
   }
-  const pruned = (await prisma.liveTruthReading.deleteMany({ where: { at: { lt: new Date(now.getTime() - READING_RETENTION_DAYS * DAY) } } })).count;
+  // Pruning is housekeeping: a failure here never fails a run whose reads went through.
+  const pruned = await prisma.liveTruthReading.deleteMany({ where: { at: { lt: new Date(now.getTime() - READING_RETENTION_DAYS * DAY) } } }).then((r) => r.count, () => 0);
   return { ran, mismatched, pruned };
 }
 

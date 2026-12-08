@@ -440,17 +440,20 @@ export async function sweepTickets(now: Date, send: SendEmail = resendSend): Pro
   const byOrg = new Map<string, typeof open>();
   for (const t of open) byOrg.set(t.organizationId, [...(byOrg.get(t.organizationId) ?? []), t]);
   let closed = 0;
+  // One workspace whose deploy facts can't be read waits for the next hour; the others still close.
   for (const [organizationId, tickets] of byOrg) {
-    const facts = await deployFacts(organizationId, tickets);
-    for (const t of tickets) {
-      const p = ticketProgress(t, facts.get(t.number) ?? [], now, null);
-      if (p.phase !== "closed") continue;
-      const closure: Closure = p.closure;
-      const r = await prisma.v19ChangeTicket.updateMany({ where: { id: t.id, closedAt: null, updatedAt: t.updatedAt }, data: { state: "closed", closure: closureJson(closure), closedAt: closure.closedAt } });
-      if (r.count !== 1) continue;
-      closed += 1;
-      await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "change_ticket.closed", subjectKind: "change_ticket", subjectId: t.id, summary: `Closed ${ticketKey(t.number)} "${t.title}": ${closure.outcome.replaceAll("_", " ")}. ${closure.summary}`, actorUserId: "system" }).catch(() => undefined);
-    }
+    try {
+      const facts = await deployFacts(organizationId, tickets);
+      for (const t of tickets) {
+        const p = ticketProgress(t, facts.get(t.number) ?? [], now, null);
+        if (p.phase !== "closed") continue;
+        const closure: Closure = p.closure;
+        const r = await prisma.v19ChangeTicket.updateMany({ where: { id: t.id, closedAt: null, updatedAt: t.updatedAt }, data: { state: "closed", closure: closureJson(closure), closedAt: closure.closedAt } });
+        if (r.count !== 1) continue;
+        closed += 1;
+        await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "change_ticket.closed", subjectKind: "change_ticket", subjectId: t.id, summary: `Closed ${ticketKey(t.number)} "${t.title}": ${closure.outcome.replaceAll("_", " ")}. ${closure.summary}`, actorUserId: "system" }).catch(() => undefined);
+      }
+    } catch { /* next hour */ }
   }
   return { closed, reminded: await remindOverdueReviews(now, send) };
 }
@@ -499,7 +502,9 @@ async function remindOverdueReviews(now: Date, send: SendEmail): Promise<number>
     const byOrg = new Map<string, typeof owing>();
     for (const t of owing) if (!already.has(t.id)) byOrg.set(t.organizationId, [...(byOrg.get(t.organizationId) ?? []), t]);
     for (const [organizationId, list] of byOrg) {
-      const facts = await deployFacts(organizationId, list);
+      // A workspace whose deploy facts can't be read is reminded next hour; the others still are.
+      const facts = await deployFacts(organizationId, list).catch(() => null);
+      if (!facts) continue;
       for (const t of list) {
         const deployed = deployedAt(ticketProgress(t, facts.get(t.number) ?? [], now, parseClosure(t.closure)));
         if (!deployed || !reviewOverdue({ changeType: t.changeType, review: null, deployedAt: deployed }, now)) continue;

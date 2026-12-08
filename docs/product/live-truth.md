@@ -52,6 +52,7 @@ An answer is "Not known", never a match, when:
   - reading the address: `lib/watch/liveTruthProbe.ts`
 - Routes: `/api/control/live-truth` (cockpit) and `/api/desktop/live-truth` (desktop sessions only).
 - Migration `20261207200000_live_truth` must be applied to production with the deploy.
+- Migration `20261208000000_live_truth_reading_at` adds the index the 30-day prune uses; apply it the same way. A failed prune never fails a run.
 
 ## What it does not do
 

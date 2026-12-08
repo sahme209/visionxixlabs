@@ -86,6 +86,11 @@ describe("runLiveTruth", () => {
     const read = vi.fn().mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce({ kind: "response", status: 200, header: null, body: A });
     expect(await runLiveTruth({ read })).toEqual({ ran: 1, mismatched: 0, pruned: 0 });
   });
+  it("never fails a run because pruning old readings failed", async () => {
+    db.liveTruthSource.findMany.mockResolvedValue([]);
+    db.liveTruthReading.deleteMany.mockRejectedValueOnce(new Error("db down"));
+    expect(await runLiveTruth({ read: vi.fn() })).toEqual({ ran: 0, mismatched: 0, pruned: 0 });
+  });
 });
 
 describe("readLiveTruth", () => {
