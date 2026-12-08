@@ -24,6 +24,7 @@ import { Storage } from "@google-cloud/storage";
 import { resolveAwsCredentials } from "@/lib/cloud/aws/awsCredentialResolver";
 import type { ServiceRef, ServiceEnvironment, ServiceCatalogView } from "./serviceCatalog";
 import type { OrganizationId } from "@/lib/domain/ids";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 interface ExtractInput {
   organizationId: OrganizationId;
@@ -61,7 +62,7 @@ async function extractAws(orgId: OrganizationId, services: ServiceRef[], envs: S
   try {
     const resolved = await resolveAwsCredentials({ sessionLabel: "service-catalog-extract" });
     if (resolved.mode === "blocked") return { ok: false, count: 0, reason: resolved.reason };
-    const s3 = new S3Client({ region: resolved.region, credentials: resolved.credentials });
+    const s3 = new S3Client({ ...AWS_REQUEST_TIMEOUTS, region: resolved.region, credentials: resolved.credentials });
     const out = await s3.send(new ListBucketsCommand({}));
     let count = 0;
     for (const b of out.Buckets ?? []) {

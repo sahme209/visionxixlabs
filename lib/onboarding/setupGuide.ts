@@ -16,9 +16,15 @@ export interface SetupDetails {
   lastDeploy: { repository: string; environment: string | null; status: string; at: string } | null;
   /** Accepted members. */
   members: number;
-  /** Accepted owners and admins: the people who can approve production. */
+  /** The people who can approve Production: its approver group's members, or owners and admins. */
   approvers: number;
-  /** Owner and admin invitations not yet accepted. They do not count as approvers until accepted. */
+  /** The same without the person looking, who never approves their own deploy. Unset when unknown. */
+  otherApprovers?: number;
+  /** Production's approver group, when it has one. */
+  approverGroup?: string | null;
+  /** Members who joined as approvers and cannot approve Production yet (the step offers each). */
+  candidates?: { userId: string; name: string }[];
+  /** Owner, admin and approver invitations not yet accepted. They do not count until accepted. */
   pendingApprovers?: number;
 }
 
@@ -46,13 +52,17 @@ function deploySummary(d: SetupDetails["lastDeploy"]): string | null {
 }
 
 function teamSummary(details: SetupDetails, soloOwner: boolean, company: boolean): string | null {
-  if (soloOwner && details.approvers <= 1 && company && !(details.pendingApprovers ?? 0)) return "Only you so far. Until a second owner or admin joins, you approve your own production deploys after a fresh sign-in, recorded as self-approved. Invite one so production gets a second person.";
+  const candidate = details.candidates?.[0];
+  if (candidate) return `${candidate.name} joined as an approver.${details.candidates!.length > 1 ? ` ${details.candidates!.length - 1} more did too.` : ""} Let them approve Production: an owner puts them in ${details.approverGroup ?? "a Production approver group"}, and they still can't deploy or change settings.`;
+  if (soloOwner && details.approvers <= 1 && company && !(details.pendingApprovers ?? 0)) return "Only you so far. Until someone else can approve, you approve your own production deploys after a fresh sign-in, recorded as self-approved. Invite an approver so production gets a second person.";
   if (soloOwner && details.approvers <= 1 && !company) return "Just you: you approve your own production deploys after a fresh sign-in, recorded as self-approved.";
-  if (details.approvers >= 2) return `${details.approvers} people can approve production (owners and admins).`;
+  const who = details.approverGroup ? `members of ${details.approverGroup}` : "owners and admins";
+  const others = details.otherApprovers ?? details.approvers - 1;
+  if (others >= 1) return `${details.approvers} ${details.approvers === 1 ? "person" : "people"} can approve Production (${who})${details.otherApprovers !== undefined && details.otherApprovers < details.approvers ? `, ${others} besides you` : ""}.`;
   const pending = details.pendingApprovers ?? 0;
-  if (pending > 0) return `${pending === 1 ? "An owner or admin invitation is" : `${pending} owner or admin invitations are`} waiting to be accepted. This step is done once someone accepts.`;
+  if (pending > 0) return `${pending === 1 ? "An approver invitation is" : `${pending} approver invitations are`} waiting to be accepted. This step is done once someone accepts.`;
   if (details.members < 2) return null;
-  return `${details.members} people in the workspace, but only ${details.approvers === 1 ? "one of them" : "none of them"} can approve production. Invite an owner or admin, or change a member's role in Members.`;
+  return `${details.members} people in the workspace, but nobody besides the person deploying can approve Production (${who}). Invite an approver, or change a member's role in Members.`;
 }
 
 export function buildSetupGuide(facts: FirstDeployFacts, details: SetupDetails | null): SetupGuide {

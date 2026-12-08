@@ -22,6 +22,7 @@ import {
 import { registerExecutionPlugin } from "../executionRegistry";
 import { getCredentialProvider } from "../credentials";
 import type { ExecutionPluginContext, PluginResult } from "../types";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 const ADMIN_POLICY_ARN = "arn:aws:iam::aws:policy/AdministratorAccess";
 const UNUSED_DAYS_THRESHOLD = 90;
@@ -36,6 +37,7 @@ type IAMCreds = {
 function createIAMClient(creds: IAMCreds): IAMClient {
   const region = creds.region ?? "us-east-1";
   return new IAMClient({
+    ...AWS_REQUEST_TIMEOUTS,
     region,
     credentials: {
       accessKeyId: creds.accessKeyId,

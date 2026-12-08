@@ -16,6 +16,7 @@ import {
 import { registerExecutionPlugin } from "../executionRegistry";
 import { getCredentialProvider } from "../credentials";
 import type { ExecutionPluginContext, PluginResult } from "../types";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 type PublicBucketResult = {
   name: string;
@@ -79,6 +80,7 @@ async function run(
 
   const region = creds.region ?? "us-east-1";
   const client = new S3Client({
+    ...AWS_REQUEST_TIMEOUTS,
     region,
     credentials: {
       accessKeyId: creds.accessKeyId,

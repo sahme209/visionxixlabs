@@ -17,13 +17,14 @@ import { Freshness, useLiveRefresh } from "./LiveStatus";
 import { AttentionStrip } from "./AttentionStrip";
 import { ReleaseTracks } from "./ReleaseTrack";
 import { attentionItems } from "@/lib/hosting/hostingAttention";
+import { EMPTY_FINDER, filterReleases, finderFacets, finderSummary, FINDER_OUTCOMES, isFiltered, parseFinder, writeFinder, type FinderState } from "@/lib/hosting/hostingDeployFinder";
 import { ReleaseAddress, type ReleaseAddressView } from "./ReleaseAddress";
 import { BuildStrip, ClearBuildCache } from "./BuildCache";
 import { FailureCard } from "./FailureCard";
 import type { FailureExplanation, FailureFix } from "@/lib/hosting/hostingFailure";
 import { domainNeedsYou, type DomainRecord, type DomainSetup, type DomainStep } from "@/lib/hosting/hostingDomainSetup";
 import type { BuildStats } from "@/lib/hosting/hostingBuildCache";
-import type { MatrixCell, VariableMatrix } from "@/lib/hosting/hostingVariableMatrix";
+import { copySource, type MatrixCell, type VariableMatrix } from "@/lib/hosting/hostingVariableMatrix";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
 import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
@@ -290,7 +291,14 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
         {tab === "logs" && <LiveLogs data={data} />}
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} reload={load} />}
-        {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} focusVariable={focusVariable} onFocused={() => setFocusVariable(null)} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
+        {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} focusVariable={focusVariable} onFocused={() => setFocusVariable(null)}
+          canCopy={Boolean(ops?.canEdit)}
+          onCopy={async (key, environmentId, value, from) => {
+            const variables = { ...(ops?.variables ?? {}), [environmentId]: { ...(ops?.variables?.[environmentId] ?? {}), [key]: value } };
+            const envName = data.environments.find((e) => e.environmentId === environmentId)?.environmentName ?? "this environment";
+            return (await opsAction({ action: "variables", variables }, `${key} set for ${envName} with ${from}'s value. It applies from the next deploy.`)).ok;
+          }}
+          onDeploy={(environmentId) => { const env = data.environments.find((e) => e.environmentId === environmentId); if (env) setDeploy({ environmentId, ref: env.current?.branch ?? "main", changeTicket: "", stabilityReason: "" }); }} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
         {tab === "settings" && <Settings key={JSON.stringify(data.app)} focusField={focusField} onFocused={() => setFocusField(null)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
       </div>
@@ -325,16 +333,78 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
   const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
   const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
   const canaryIds = new Set(data.environments.map((e) => e.canary?.id).filter(Boolean));
-  const shownRollout = data.releases.find((r) => r.id === selected) ?? data.releases[0];
+  // Filters live in the address, so a filtered list can be shared; read once on mount.
+  const [finder, setFinderState] = useState<FinderState>(EMPTY_FINDER);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { setFinderState(parseFinder(new URL(window.location.href).searchParams)); }, []);
+  const finderCtx = useMemo(() => ({
+    currentIds: new Set(data.environments.flatMap((e) => [e.current?.id, e.canary?.id]).filter((id): id is string => Boolean(id))),
+    envNames: new Map(data.environments.map((e) => [e.environmentId, e.environmentName])),
+  }), [data.environments]);
+  const listed = useMemo(() => filterReleases(data.releases, finder, finderCtx), [data.releases, finder, finderCtx]);
+  const facets = useMemo(() => finderFacets(data.releases, finder, finderCtx, data.environments.map((e) => e.environmentId)), [data.releases, finder, finderCtx, data.environments]);
+  const summary = finderSummary(listed.length, data.releases.length, finder, finderCtx);
+  const setFinder = (next: FinderState) => {
+    setFinderState(next);
+    const url = new URL(window.location.href); writeFinder(url.searchParams, next); window.history.replaceState(null, "", url.toString());
+    // Show the newest match on the right, so the detail always belongs to the list beside it.
+    const first = filterReleases(data.releases, next, finderCtx)[0];
+    if (first && first.id !== selected) onSelect(first.id);
+  };
+  // "/" jumps to the search box, as on most developer tools; never while typing somewhere else.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+      e.preventDefault(); searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const fallback = listed[0] ?? data.releases[0];
+  const shownRollout = data.releases.find((r) => r.id === selected) ?? fallback;
   const shownEnv = data.environments.find((e) => e.environmentId === shownRollout?.environmentId);
-  const shown = selected && data.releases.some((r) => r.id === selected) ? selected : data.releases[0]?.id ?? null;
+  const shown = selected && data.releases.some((r) => r.id === selected) ? selected : fallback?.id ?? null;
   if (data.releases.length === 0) return <p className="cockpit-empty-line">No deployments yet. Press Deploy to run the first one.</p>;
   return (
     <>
     <ReleaseTracks environments={data.environments} releases={data.releases} currentIds={currentIds as Set<string>} selected={shown} onSelect={onSelect} />
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-      <ol className="hosting-timeline space-y-1.5" aria-label="Deployments, newest first">
-        {data.releases.map((r) => {
+      <div className="min-w-0 space-y-3">
+      {data.releases.length > 1 && (
+        <div className="hosting-finder" role="search" aria-label="Find a deployment">
+          <input ref={searchRef} type="search" className="hosting-input mt-0" value={finder.find} maxLength={200} placeholder="Find by commit, branch, person or error   /" aria-label="Find a deployment by commit, branch, person or error"
+            onChange={(e) => setFinder({ ...finder, find: e.target.value })} onKeyDown={(e) => { if (e.key === "Escape" && finder.find) { e.stopPropagation(); setFinder({ ...finder, find: "" }); } }} />
+          <div className="hosting-segment hosting-finder-outcomes" role="group" aria-label="Outcome">
+            {FINDER_OUTCOMES.map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={finder.outcome === id} disabled={id !== "all" && finder.outcome !== id && facets.outcomes[id] === 0} onClick={() => setFinder({ ...finder, outcome: id })}>
+                {label} <span className="hosting-finder-count">{facets.outcomes[id]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {facets.environments.length > 1 && (
+              <select className="hosting-input hosting-input-inline mt-0" aria-label="Environment" value={finder.env} onChange={(e) => setFinder({ ...finder, env: e.target.value })}>
+                <option value="all">Every environment</option>
+                {facets.environments.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.count})</option>)}
+              </select>
+            )}
+            {facets.branches.length > 1 && (
+              <select className="hosting-input hosting-input-inline hosting-mono mt-0" aria-label="Branch" value={finder.branch} onChange={(e) => setFinder({ ...finder, branch: e.target.value })}>
+                <option value="all">Every branch</option>
+                {facets.branches.map((b) => <option key={b.name} value={b.name}>{b.name} ({b.count})</option>)}
+              </select>
+            )}
+          </div>
+          {summary && (
+            <p className="flex flex-wrap items-center gap-2 text-xs text-zinc-400" aria-live="polite">
+              <span>{summary}</span>
+              <button type="button" className="hosting-btn hosting-btn-quiet text-xs" onClick={() => setFinder(EMPTY_FINDER)}>Clear filters</button>
+            </p>
+          )}
+        </div>
+      )}
+      <ol className="hosting-timeline space-y-1.5" aria-label={isFiltered(finder) ? "Matching deployments, newest first" : "Deployments, newest first"}>
+        {listed.map((r) => {
           // A healthy deploy that is no longer the environment's current one ran and was replaced by a newer one.
           const replaced = r.status === "healthy" && !currentIds.has(r.id) && !canaryIds.has(r.id);
           const tone = (replaced ? "idle" : r.status === "healthy" ? "ok" : r.status === "failed" ? "bad" : IN_PROGRESS.has(r.status) ? "busy" : "idle") as "ok" | "bad" | "busy" | "idle";
@@ -359,6 +429,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
           );
         })}
       </ol>
+      </div>
       <div className="min-w-0 space-y-4">
         {shownRollout?.canary && (
           <CanaryPanel envName={envName(shownRollout.environmentId)} canary={shownRollout.canary} newSha={shownRollout.commitSha} busy={busy}
@@ -544,7 +615,8 @@ const SOURCE_LABEL: Record<NonNullable<MatrixCell["source"]>, string> = { enviro
 const NEXT_LABEL: Record<NonNullable<MatrixCell["next"]>, string> = { added: "New on next deploy", changed: "Changes on next deploy", removed: "Gone on next deploy" };
 
 /** One table: every variable a deploy hands the app, per environment, where it comes from, and what the next deploy changes. */
-function VariableMatrixView({ matrix, focus, onFocused }: { matrix: VariableMatrix; focus: string | null; onFocused: () => void }) {
+function VariableMatrixView({ matrix, focus, onFocused, canCopy, onCopy, onDeploy, busy }: { matrix: VariableMatrix; focus: string | null; onFocused: () => void; canCopy: boolean; onCopy?: CopyVariable; onDeploy?: (environmentId: string) => void; busy: boolean }) {
+  const [copying, setCopying] = useState<string | null>(null);
   const rowRef = useRef<HTMLTableRowElement | null>(null);
   const [flash, setFlash] = useState<string | null>(focus);
   useEffect(() => {
@@ -560,7 +632,17 @@ function VariableMatrixView({ matrix, focus, onFocused }: { matrix: VariableMatr
   return (
     <Section title="What each environment gets" note={<>Every variable a deploy hands the app, by environment: where the value comes from and what the next deploy changes compared with the version running now. Secret values are never shown. Edit environment variables under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>, app variables below.</>}>
       {missingEverywhere && <p className="hosting-matrix-note hosting-matrix-note-focus mb-3 text-sm">{missingEverywhere} isn&apos;t set in any environment yet. Add it under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>, as an app variable below, or as a secret above.</p>}
-      {matrix.notes.length > 0 && <ul className="mb-3 space-y-1">{matrix.notes.map((n) => <li key={n} className="hosting-matrix-note text-sm">{n}</li>)}</ul>}
+      {(matrix.gapNotes.length > 0 || matrix.pendingNotes.length > 0) && (
+        <ul className="mb-3 space-y-1">
+          {matrix.gapNotes.map((n) => <li key={n} className="hosting-matrix-note text-sm">{n}</li>)}
+          {matrix.pendingNotes.map((p) => (
+            <li key={p.environmentId} className="hosting-matrix-note flex flex-wrap items-center gap-3 text-sm">
+              <span>{p.text}</span>
+              {onDeploy && <button type="button" className="hosting-btn ml-auto text-xs" disabled={busy} onClick={() => onDeploy(p.environmentId)}>Deploy to apply</button>}
+            </li>
+          ))}
+        </ul>
+      )}
       {matrix.rows.length === 0 ? <p className="text-sm text-zinc-500">No variables yet. V19 always sets PORT and the V19_* variables itself.</p> : (
         <div className="overflow-x-auto">
           <table className="hosting-matrix">
@@ -574,7 +656,21 @@ function VariableMatrixView({ matrix, focus, onFocused }: { matrix: VariableMatr
                     const gap = r.missingIn.includes(e.environmentId);
                     return (
                       <td key={e.environmentId} className={gap ? "hosting-matrix-gap" : undefined}>
-                        {c.source === null ? <span className="text-zinc-500">{gap ? "Not set" : "—"}</span> : (
+                        {c.source === null ? (() => {
+                          const from = gap && canCopy && onCopy ? copySource(matrix, r.key, e.environmentId) : null;
+                          const id = `${r.key}:${e.environmentId}`;
+                          return (
+                            <>
+                              <span className="block text-zinc-500">{gap ? "Not set" : "—"}</span>
+                              {from && (
+                                <div className="mt-1"><button type="button" className="hosting-btn text-xs" title={`Sets ${r.key} for ${e.environmentName} to ${from.value}`} disabled={busy || copying !== null}
+                                  onClick={async () => { setCopying(id); await onCopy!(r.key, e.environmentId, from.value, from.environmentName); setCopying(null); }}>
+                                  {copying === id ? "Saving…" : `Use ${from.environmentName}'s value`}
+                                </button></div>
+                              )}
+                            </>
+                          );
+                        })() : (
                           <>
                             {c.source === "secret" ? <span className="text-zinc-300">Secret · value hidden</span> : <span className="hosting-mono block max-w-[16rem] truncate text-zinc-100" title={c.value ?? ""}>{c.value === "" ? <span className="text-zinc-500">(empty)</span> : c.value}</span>}
                             <span className="block text-[12px] text-zinc-500">{SOURCE_LABEL[c.source]}{c.overrides ? ` · wins over ${SOURCE_LABEL[c.overrides].toLowerCase()}` : ""}</span>
@@ -594,13 +690,15 @@ function VariableMatrixView({ matrix, focus, onFocused }: { matrix: VariableMatr
   );
 }
 
-function Environment({ data, busy, save, extra, focusVariable = null, onFocused = () => {} }: { data: Detail; busy: boolean; save: Save; extra?: ReactNode; focusVariable?: string | null; onFocused?: () => void }) {
+type CopyVariable = (key: string, environmentId: string, value: string, from: string) => Promise<boolean>;
+
+function Environment({ data, busy, save, extra, focusVariable = null, onFocused = () => {}, canCopy = false, onCopy, onDeploy }: { data: Detail; busy: boolean; save: Save; extra?: ReactNode; focusVariable?: string | null; onFocused?: () => void; canCopy?: boolean; onCopy?: CopyVariable; onDeploy?: (environmentId: string) => void }) {
   const [picked, setPicked] = useState<string[]>(data.app.secretNames);
   const changed = picked.slice().sort().join() !== data.app.secretNames.slice().sort().join();
   const envKey = (n: string) => { const k = n.toUpperCase().replace(/[^A-Z0-9_]/g, "_"); return /^[0-9]/.test(k) ? `_${k}` : k; };
   return (
     <div className="space-y-4">
-      {data.variableMatrix && <VariableMatrixView matrix={data.variableMatrix} focus={focusVariable} onFocused={onFocused} />}
+      {data.variableMatrix && <VariableMatrixView matrix={data.variableMatrix} focus={focusVariable} onFocused={onFocused} canCopy={canCopy && data.canEdit} onCopy={onCopy} onDeploy={data.canEdit ? onDeploy : undefined} busy={busy} />}
       <Section title="Secrets" note="Pick which of the workspace's V19 secrets this app receives. Each becomes an environment variable (db-password → DB_PASSWORD), decrypted only on the way to your server, for environments the secret belongs to. Previews never get secrets.">
         {data.availableSecrets.length === 0 ? <p className="text-sm text-zinc-400">No secrets in this workspace yet. Add them under <Link className="underline" href="/control/variables">Variables &amp; secrets</Link>.</p> : (
           <ul className="grid gap-2 sm:grid-cols-2">

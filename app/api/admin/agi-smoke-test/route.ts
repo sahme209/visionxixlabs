@@ -20,6 +20,7 @@ import { Storage } from "@google-cloud/storage";
 import { ClientSecretCredential } from "@azure/identity";
 import { ResourceManagementClient } from "@azure/arm-resources";
 import { resolveAwsCredentials } from "@/lib/cloud/aws/awsCredentialResolver";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -34,7 +35,7 @@ async function awsLeg(): Promise<LegResult> {
   try {
     const r = await resolveAwsCredentials({ sessionLabel: "smoke" });
     if (r.mode === "blocked") return { ok: false, summary: `AWS blocked: ${r.reason}` };
-    const s3 = new S3Client({ region: r.region, credentials: r.credentials });
+    const s3 = new S3Client({ ...AWS_REQUEST_TIMEOUTS, region: r.region, credentials: r.credentials });
     const out = await s3.send(new ListBucketsCommand({}));
     const count = out.Buckets?.length ?? 0;
     const names = (out.Buckets ?? []).slice(0, 3).map((b) => b.Name ?? "?");
