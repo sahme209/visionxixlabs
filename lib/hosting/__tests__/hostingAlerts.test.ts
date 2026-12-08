@@ -11,7 +11,7 @@ describe("storedSettingsOf", () => {
   it("defaults to email on, sensible rules and all environments", () => {
     const s = storedSettingsOf(null);
     expect(s.email).toBe(true);
-    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, newErrors: true, errorRatePct: 5, p95Ms: null });
+    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, errorRatePct: 5, p95Ms: null });
     expect(s.environments).toBe("all");
   });
   it("turns new-error alerts on for settings saved before they existed, and keeps them off once turned off", () => {
@@ -95,6 +95,9 @@ describe("environments and rules", () => {
     expect(ruleEnabled({ ...rules, p95Ms: null }, "slow")).toBe(false);
     expect(ruleEnabled(rules, "new_error")).toBe(true);
     expect(ruleEnabled({ ...rules, newErrors: false }, "new_error")).toBe(false);
+    expect(ruleEnabled(rules, "release_worse")).toBe(true);
+    expect(ruleEnabled({ ...rules, releaseWorse: false }, "release_worse")).toBe(false);
+    expect(storedSettingsOf({ rules: { newErrors: false } }).rules.releaseWorse).toBe(true);
   });
 });
 

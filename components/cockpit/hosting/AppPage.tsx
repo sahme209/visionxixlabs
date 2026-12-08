@@ -73,9 +73,9 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   const [logsIssue, setLogsIssue] = useState<RuntimeIssueFilter | null>(null);
   // The release a person is about to go back to, confirmed in place (on the environment card or under its row).
   // Where it was asked (the environment card or a row of the list), so only that one place shows the confirmation.
-  const [pendingRollback, setPending] = useState<{ release: Rollout; at: "card" | "list" } | null>(null);
+  const [pendingRollback, setPending] = useState<{ release: Rollout; at: "card" | "list" | "health" } | null>(null);
   const [rollbackError, setRollbackError] = useState<string | null>(null);
-  const setPendingRollback = useCallback((p: { release: Rollout; at: "card" | "list" } | null) => { setPending(p); setRollbackError(null); }, []);
+  const setPendingRollback = useCallback((p: { release: Rollout; at: "card" | "list" | "health" } | null) => { setPending(p); setRollbackError(null); }, []);
   const [selectedRollout, setSelected] = useState<string | null>(initialRollout);
   // The selected deployment is part of the address, so a link (from an alert, a chat, the audit log) opens it.
   const setSelectedRollout = useCallback((id: string | null) => {
@@ -349,7 +349,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   );
 }
 
-function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, onFix, busy, onShowIssue, onOpenErrors }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; onFix: (r: Rollout, fix: FailureFix) => void; busy: boolean; onShowIssue: (issue: RuntimeIssueFilter) => void; onOpenErrors: () => void }) {
+function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, onFix, busy, onShowIssue, onOpenErrors }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" | "health" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" | "health" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; onFix: (r: Rollout, fix: FailureFix) => void; busy: boolean; onShowIssue: (issue: RuntimeIssueFilter) => void; onOpenErrors: () => void }) {
   const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
   const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
   const canaryIds = new Set(data.environments.map((e) => e.canary?.id).filter(Boolean));
@@ -463,8 +463,19 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
           <FailureCard failure={shownRollout.failure} canEdit={data.canEdit} onFix={(fix) => onFix(shownRollout, fix)}
             previousSha={(() => { const cur = shownEnv?.current; return cur && new Date(cur.createdAt) < new Date(shownRollout.createdAt) ? shortSha(cur.commitSha) : null; })()} />
         )}
-        {shownRollout && shownRollout.id === shown && <ReleaseHealthCard health={health[shownRollout.id]} onSelect={onSelect} onOpenErrors={onOpenErrors}
-          onShowLines={(i, environmentId) => onShowIssue({ fingerprint: i.fingerprint, title: i.title, environmentId })} />}
+        {shownRollout && shownRollout.id === shown && (() => {
+          // A live release that is clearly worse offers to go back to the one before it, in place.
+          const h = health[shownRollout.id];
+          const back = h?.verdict === "worse" && h.current && h.previous ? data.releases.find((x) => x.id === h.previous!.id) ?? null : null;
+          const envCurrent = shownEnv?.current ?? null;
+          const canBack = !!back && envCurrent?.id === shownRollout.id && canRollBackTo(back, { currentId: envCurrent.id, currentSha: envCurrent.commitSha, canaryId: shownEnv?.canary?.id ?? null });
+          const asking = canBack && pendingRollback?.at === "health" && pendingRollback.release.id === back!.id;
+          const action = !canBack ? null : asking
+            ? <RollbackConfirm to={back!} from={envCurrent} envName={envName(shownRollout.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(back!)} onCancel={() => onAskRollback(null)} />
+            : <button type="button" disabled={busy} className="hosting-btn text-xs" onClick={() => onAskRollback({ release: back!, at: "health" })}>Roll back to {shortSha(back!.commitSha)}</button>;
+          return <ReleaseHealthCard health={h} onSelect={onSelect} onOpenErrors={onOpenErrors} action={action}
+            onShowLines={(i, environmentId) => onShowIssue({ fingerprint: i.fingerprint, title: i.title, environmentId })} />;
+        })()}
         {shownRollout && shownRollout.id === shown && <BuildStrip release={shownRollout} releases={data.releases} />}
         {shownRollout && shownRollout.id === shown && <ReleaseAddress key={`address-${shownRollout.id}`} appId={data.app.id} release={shownRollout} hasPreviewServer={Boolean(data.app.previewServerId)} onChanged={reload} />}
         {shown && <LogViewer key={shown} rolloutId={shown} title="Build and deploy output" replaced={!currentIds.has(shown) && !canaryIds.has(shown)} />}
