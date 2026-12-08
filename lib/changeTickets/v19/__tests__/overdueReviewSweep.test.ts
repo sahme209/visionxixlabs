@@ -6,6 +6,7 @@ const m = vi.hoisted(() => ({
   users: vi.fn(async (_args?: unknown): Promise<unknown[]> => []),
   admins: vi.fn(async (_args?: unknown): Promise<unknown[]> => [{ userId: "admin1" }, { userId: "req" }]),
   append: vi.fn(async (_repo?: unknown, _input?: unknown) => true),
+  executions: vi.fn(async (_args?: unknown): Promise<unknown[]> => []),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("resend", () => ({ Resend: vi.fn() }));
@@ -13,7 +14,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     v19ChangeTicket: { findMany: (a: { where: { changeType?: string } }) => (a.where.changeType === "emergency" ? m.tickets(a) : Promise.resolve([])) },
     auditEvent: { findMany: m.audits },
-    deploymentExecution: { findMany: async () => [] },
+    deploymentExecution: { findMany: m.executions },
     deploymentIncident: { findMany: async () => [] },
     environment: { findFirst: async () => ({ approverGroupId: null }) },
     approverGroup: { findFirst: async () => null },
@@ -71,4 +72,19 @@ it("sends nothing when the reminder can't be recorded, and never fails the sweep
   expect(send).not.toHaveBeenCalled();
   m.tickets.mockRejectedValueOnce(Object.assign(new Error("relation does not exist"), { code: "P2022" }));
   expect(await sweepTickets(now, send)).toEqual({ closed: 0, reminded: 0 });
+});
+
+it("still reminds other workspaces when one workspace's deploys can't be read", async () => {
+  const send = vi.fn(async () => true);
+  m.tickets.mockResolvedValueOnce([ticket({ id: "tA", organizationId: "broken" }), ticket({ id: "tB", organizationId: "o" })]);
+  m.executions.mockImplementation(async (a?: unknown) => {
+    if ((a as { where: { organizationId: string } }).where.organizationId === "broken") throw new Error("db down");
+    return [];
+  });
+  m.users.mockResolvedValue([{ id: "req", email: "req@acme.test" }]);
+  expect((await sweepTickets(now, send)).reminded).toBe(1);
+  expect(m.append).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ subjectId: "tB" }));
+  m.executions.mockImplementation(async () => []);
+  m.users.mockReset();
+  m.users.mockImplementation(async () => []);
 });
