@@ -7,7 +7,7 @@ import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
-import { decryptScopedCredential, encryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
 import { microsoftCredentialRefreshDue, parseStoredMicrosoftCredential, type StoredMicrosoftCredential } from "@/lib/integrations/microsoftCredential";
 
 export const dynamic = "force-dynamic";
@@ -95,7 +95,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   let credential: StoredMicrosoftCredential;
   try {
     await currentAuthority();
-    const stored = parseStoredMicrosoftCredential(decryptScopedCredential(connection.encryptedCredential, connectionCredentialContext({ organizationId: session.organizationId, provider: "teams", connectionId: connection.id })));
+    const stored = parseStoredMicrosoftCredential(await decryptSecretValue(session.organizationId, connection.encryptedCredential, connectionCredentialContext({ organizationId: session.organizationId, provider: "teams", connectionId: connection.id })));
     if (!stored) throw new Error("missing_access_token");
     credential = stored;
   } catch { return finish(false, "teams_credential_unavailable"); }
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if(refreshedCredential)throw new TeamsRefreshOutcomeUnknown();
       return finish(false,"teams_validation_failed");
     }
-    encryptedCredential = encryptScopedCredential(JSON.stringify(credential), connectionCredentialContext({ organizationId: session.organizationId, provider: "teams", connectionId: connection.id }));
+    encryptedCredential = await encryptSecretValue(session.organizationId, JSON.stringify(credential), connectionCredentialContext({ organizationId: session.organizationId, provider: "teams", connectionId: connection.id }));
   } catch(error) { if(error instanceof TeamsRefreshOutcomeUnknown||refreshedCredential||refreshClaimed)return NextResponse.json({ok:false,error:"teams_refresh_outcome_unknown",retryAllowed:false},{status:503});return finish(false, "teams_validation_failed"); }
   return await finish(true, "teams_validation_failed", encryptedCredential);
   }finally{io.dispose()}

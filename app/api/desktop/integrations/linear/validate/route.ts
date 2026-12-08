@@ -7,7 +7,7 @@ import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
-import { decryptScopedCredential, encryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
 import { linearCredentialRefreshDue, parseStoredLinearCredential, type StoredLinearCredential } from "@/lib/integrations/linearCredential";
 
 export const dynamic = "force-dynamic";
@@ -94,7 +94,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   let credential: StoredLinearCredential;
   try {
     await currentAuthority();
-    const stored = parseStoredLinearCredential(decryptScopedCredential(connection.encryptedCredential, connectionCredentialContext({ organizationId: session.organizationId, provider: "linear", connectionId: connection.id })));
+    const stored = parseStoredLinearCredential(await decryptSecretValue(session.organizationId, connection.encryptedCredential, connectionCredentialContext({ organizationId: session.organizationId, provider: "linear", connectionId: connection.id })));
     if (!stored) throw new Error("missing_access_token");
     credential = stored;
   } catch { return finish(false, "linear_credential_unavailable"); }
@@ -130,7 +130,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const identity=payload?.data?.viewer?.id;
     if(typeof identity!=='string'||!identity.trim()||Buffer.byteLength(identity,'utf8')>240||/[\x00-\x20\x7f]/.test(identity)||payload?.errors?.length){if(refreshedCredential)throw new LinearRefreshOutcomeUnknown();return finish(false,"linear_validation_failed")}
     externalAccountId=identity;
-    encryptedCredential = encryptScopedCredential(JSON.stringify(credential), connectionCredentialContext({ organizationId: session.organizationId, provider: "linear", connectionId: connection.id }));
+    encryptedCredential = await encryptSecretValue(session.organizationId, JSON.stringify(credential), connectionCredentialContext({ organizationId: session.organizationId, provider: "linear", connectionId: connection.id }));
   } catch(error) { if(error instanceof LinearRefreshOutcomeUnknown||refreshedCredential||refreshClaimed)return NextResponse.json({ok:false,error:"linear_refresh_outcome_unknown",retryAllowed:false},{status:503});return finish(false, "linear_validation_failed"); }
   return await finish(true, "linear_validation_failed", encryptedCredential,externalAccountId);
   }finally{io.dispose()}
