@@ -34,6 +34,7 @@ describe("cockpit V19 AI helper", () => {
     expect(await answerCockpitHelper({ question: " ", path: "/control", history: [] }, vi.fn() as unknown as typeof fetch, {} as unknown as NodeJS.ProcessEnv)).toMatchObject({ ok: false, status: 400 });
     expect(readHelperBody({ question: "x", path: "https://evil" })).toBeNull();
     expect(readHelperBody({ question: "x", path: "/control", history: [{ role: "system", text: "y" }, { role: "you", text: "z" }] })?.history).toEqual([{ role: "you", text: "z" }]);
+    expect(readHelperBody({ question: "x", path: "/control", onScreen: ["Needs you", 5] })?.onScreen).toEqual(["Needs you"]);
   });
 
   it("limits each person to 20 questions a minute", () => {

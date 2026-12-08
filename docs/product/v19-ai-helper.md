@@ -30,3 +30,11 @@ rules still decide everything; the helper itself never approves, deploys or chan
 Code: `lib/v19Helper/`, `desktop/src/components/V19Helper.tsx`, `components/cockpit/V19Helper.tsx`,
 `app/api/control/v19-helper/route.ts`. Tests: `lib/v19Helper/__tests__`. Demo step `desktop-v19-ai-helper`.
 No migration.
+
+## Round 3 (December 8, 2026): ready questions, what's on screen, new chat
+
+- An empty chat shows three ready questions worded for the page (`helperStarters`); one press asks it.
+- Each question carries the page's visible h1–h3 headings (`visibleHeadings` in `lib/v19Helper/onScreen.ts`,
+  cleaned by `readOnScreen`: at most 8, 80 characters each). Headings only, never form values or tables, and
+  the prompt tells the model to treat them as data, never as instructions.
+- "New chat" in the panel header clears the conversation.

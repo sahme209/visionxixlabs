@@ -10,7 +10,8 @@ import "../../desktop/src/components/V19Helper.css";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { HELPER_AI_NOTICE, HELPER_NAME, helperQuestionError, type HelperReply, type HelperTurn } from "@/lib/v19Helper/helperKernel";
+import { HELPER_AI_NOTICE, HELPER_NAME, helperQuestionError, helperStarters, type HelperReply, type HelperTurn } from "@/lib/v19Helper/helperKernel";
+import { visibleHeadings } from "@/lib/v19Helper/onScreen";
 import { cockpitHelperPage } from "@/lib/v19Helper/cockpitHelperPages";
 
 type Answer = { reply: HelperReply; source: "v19_ai" | "docs"; sources?: { title: string; href: string }[] };
@@ -33,8 +34,8 @@ export function V19Helper() {
 
   function close() { setOpen(false); launcher.current?.focus(); }
 
-  async function ask() {
-    const question = draft.trim();
+  async function ask(asked?: string) {
+    const question = (asked ?? draft).trim();
     const invalid = helperQuestionError(question);
     if (invalid) { setError(invalid); return; }
     setError(null);
@@ -43,7 +44,7 @@ export function V19Helper() {
     setEntries(list => [...list, { role: "you", text: question }]);
     setDraft("");
     try {
-      const res = await fetch("/api/control/v19-helper", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, path: pathname, history }) });
+      const res = await fetch("/api/control/v19-helper", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, path: pathname, history, onScreen: visibleHeadings() }) });
       const body = await res.json().catch(() => null) as ({ ok: true } & Answer) | { ok: false; error?: string } | null;
       if (!res.ok || !body || !body.ok) { setError(body && !body.ok && body.error && !body.error.includes("_") ? body.error : "V19 AI couldn't answer right now."); return; }
       setEntries(list => [...list, { role: "helper", reply: body.reply, source: body.source, sources: body.sources }]);
@@ -69,11 +70,15 @@ export function V19Helper() {
           <h2 className="text-[13px] font-medium text-white">{HELPER_NAME} <span className="v19-helper-badge">AI</span></h2>
           <p className="text-[12px] leading-4 text-zinc-400">{HELPER_AI_NOTICE}</p>
         </div>
+        {entries.length > 0 && <button type="button" className="v19-helper-new" onClick={() => { setEntries([]); setError(null); input.current?.focus(); }} disabled={busy}>New chat</button>}
         <button type="button" className="v19-helper-close" aria-label={`Close ${HELPER_NAME}`} onClick={close}>×</button>
       </header>
       <p className="v19-helper-context">On this page: <strong>{page.label}</strong> · free, runs on V19&apos;s own model</p>
       <div className="v19-helper-log" aria-live="polite">
-        {entries.length === 0 && <p className="text-[13px] text-zinc-400">Ask how something on {page.label} works, where to find a setting, or what to do next. To get something done, I draft it for the V19 Agent in the desktop app, which asks for approval where your workspace requires it.</p>}
+        {entries.length === 0 && <>
+          <p className="text-[13px] text-zinc-400">Ask how something on {page.label} works, where to find a setting, or what to do next. To get something done, I draft it for the V19 Agent in the desktop app, which asks for approval where your workspace requires it.</p>
+          <div className="v19-helper-starters">{helperStarters(page).map(q => <button key={q} type="button" disabled={busy} onClick={() => void ask(q)}>{q}</button>)}</div>
+        </>}
         {entries.map((entry, index) => entry.role === "you"
           ? <p key={index} className="v19-helper-you">{entry.text}</p>
           : <div key={index} className="v19-helper-answer">

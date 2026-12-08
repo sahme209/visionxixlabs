@@ -28,3 +28,18 @@
 :root[data-theme="light"] .v19-helper-launcher, :root[data-theme="light"] .v19-helper-panel { background: #fff; color: #18181b; border-color: rgb(0 0 0 / 0.12); }
 :root[data-theme="light"] .v19-helper-compose textarea { background: #fafafa; color: #18181b; border-color: rgb(0 0 0 / 0.15); }
 @media (prefers-reduced-motion: reduce) { .v19-helper-panel { transition: none; } }
+
+.v19-helper-starters { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 10px; }
+.v19-helper-starters button {
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px; background: transparent;
+  color: #e4e4e7; font-size: 12px; line-height: 16px; padding: 6px 10px; text-align: left; cursor: pointer;
+}
+.v19-helper-starters button:hover { background: rgba(255, 255, 255, 0.06); }
+.v19-helper-starters button:focus-visible, .v19-helper-new:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.v19-helper-starters button:disabled, .v19-helper-new:disabled { opacity: 0.4; cursor: default; }
+.v19-helper-new {
+  border: 0; background: transparent; color: #a1a1aa; font-size: 12px; padding: 4px 6px; border-radius: 6px; cursor: pointer;
+}
+.v19-helper-new:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+:root[data-theme="light"] .v19-helper-starters button { border-color: rgba(0, 0, 0, 0.14); color: #27272a; }
+:root[data-theme="light"] .v19-helper-starters button:hover, :root[data-theme="light"] .v19-helper-new:hover { background: rgba(0, 0, 0, 0.05); color: #000; }
