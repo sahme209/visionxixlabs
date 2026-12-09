@@ -77,7 +77,7 @@ export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: Runn
                     <ol className="mt-2 flex flex-wrap gap-1.5" aria-label="Steps">
                       {deploy.steps.map((step, i) => {
                         const tone = stepTone(step.status);
-                        return <li key={`${i}-${step.name}`} className={`rounded-full border px-2 py-0.5 text-[11px] ${CHIP[tone]}`} aria-current={tone === "now" ? "step" : undefined}>{step.name}<span className="sr-only"> ({tone === "now" ? "running now" : step.status})</span></li>;
+                        return <li key={`${i}-${step.name}`} className={`rounded-full border px-2 py-0.5 text-xs ${CHIP[tone]}`} aria-current={tone === "now" ? "step" : undefined}>{step.name}<span className="sr-only"> ({tone === "now" ? "running now" : step.status})</span></li>;
                       })}
                     </ol>
                   )}
@@ -135,9 +135,9 @@ function DeployLog({ id, status, failedStep }: { id: string; status: string; fai
       {failed && <p role="status" className="text-xs text-zinc-400">{log == null ? "The log couldn't be read right now." : `Couldn't refresh. Showing the log from ${readAt ? new Date(readAt).toLocaleTimeString() : "earlier"}.`} <button type="button" onClick={() => void read()} className="underline">Try again</button></p>}
       {log === undefined && !failed && <p role="status" className="text-xs text-zinc-400">Reading the log…</p>}
       {log != null && (
-        <pre ref={box} tabIndex={0} aria-label="Deploy log" className="max-h-80 overflow-auto rounded-lg border border-white/8 bg-black/40 p-3 font-mono text-[11px] leading-4 text-zinc-300">{log || (status === "queued" ? "Waiting for the runner to pick this up." : "Nothing written yet.")}</pre>
+        <pre ref={box} tabIndex={0} aria-label="Deploy log" className="max-h-80 overflow-auto rounded-lg border border-white/8 bg-black/40 p-3 font-mono text-xs leading-4 text-zinc-300">{log || (status === "queued" ? "Waiting for the runner to pick this up." : "Nothing written yet.")}</pre>
       )}
-      {log != null && logRefreshMs(status) && <p className="mt-1 text-[11px] text-zinc-500">Updates every few seconds while the deploy runs. Secret values are masked.</p>}
+      {log != null && logRefreshMs(status) && <p className="mt-1 text-xs text-zinc-500">Updates every few seconds while the deploy runs. Secret values are masked.</p>}
     </div>
   );
 }
