@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { CUSTOMER_KEY_INPUT_TEXT, customerKeySentence, type CustomerKeyInputError } from "@/lib/security/customerKey";
-import { policiesFor, readCustomerKey, readCustomerKeyUses, removeCustomerKey, saveCustomerKey } from "@/lib/security/customerKeyServer";
-import { KEY_USE_EXPLAINER, keyUseSummary } from "@/lib/security/customerKeyUse";
+import { checkCustomerKey, policiesFor, readCustomerKey, readCustomerKeyUses, removeCustomerKey, saveCustomerKey } from "@/lib/security/customerKeyServer";
+import { KEY_USE_EXPLAINER, keyCheckSentence, keyUseSummary } from "@/lib/security/customerKeyUse";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 }
 
-/** POST { action: "save", region, roleArn, keyArn } | { action: "remove", abandon?: true }. Owners only. */
+/** POST { action: "save", region, roleArn, keyArn } | { action: "remove", abandon?: true } (owners) | { action: "check" } (owners and admins). */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!isSameOriginRequest(request)) return NextResponse.json({ ok: false, error: "cross_origin_refused" }, { status: 403, headers: noStore });
   const c = await currentContext();
@@ -44,6 +44,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const r = await saveCustomerKey({ ...base, raw: { region: body.region, roleArn: body.roleArn, keyArn: body.keyArn } });
       const message = r.ok ? undefined : CUSTOMER_KEY_INPUT_TEXT[r.error as CustomerKeyInputError];
       return NextResponse.json(message ? { ...r, message } : r, { status: r.ok ? 200 : r.error === "owner_required" ? 403 : r.error === "key_check_failed" || r.error === "already_configured" || r.error === "not_available" ? 409 : 400, headers: noStore });
+    }
+    if (body?.action === "check") {
+      const r = await checkCustomerKey(base);
+      return NextResponse.json(r.ok ? { ...r, sentence: keyCheckSentence(r.check) } : r, { status: r.ok ? 200 : r.error === "owner_or_admin_required" ? 403 : 409, headers: noStore });
     }
     if (body?.action === "remove") {
       const r = await removeCustomerKey({ ...base, abandon: body.abandon === true });

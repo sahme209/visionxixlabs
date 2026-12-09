@@ -19,11 +19,17 @@
  * skips the other gates. The guard lowers the chance of a bad release reaching customers; it never promises none will.
  *
  * Opt in per production environment with the tag `guard:strict`; `guard-soak:<minutes>` sets the soak (10 to 1440).
+ * Round 12: `guard-coverage:on` (off by default) makes "someone is on call" also look ahead: the deploy is held while
+ * the On-call forecast shows a critical or high page reaching nobody within the next COVERAGE_HOLD_HOURS.
  */
 
 export const GUARD_TAG = "guard:strict";
 export const SOAK_TAG_PREFIX = "guard-soak:";
 export const DEFAULT_SOAK_MINUTES = 30;
+/** Opt-in tag: hold deploys while the On-call forecast has a gap soon (round 12). */
+export const COVERAGE_HOLD_TAG = "guard-coverage:on";
+/** How far ahead the coverage hold looks: the first day is when a fresh release most often pages someone. */
+export const COVERAGE_HOLD_HOURS = 24;
 export const MIN_SOAK_MINUTES = 10;
 export const MAX_SOAK_MINUTES = 1440;
 /** A fix-forward reason must say what is being fixed. */
@@ -39,21 +45,25 @@ export const GUARD_RULE_TEXT: Record<GuardRule, { title: string; doctrine: strin
   someone_on_call: { title: "Someone is on call", doctrine: "An on-call rotation with at least one person exists, so every alert reaches a human." },
 };
 
-export interface GuardPolicy { soakMinutes: number }
+export interface GuardPolicy { soakMinutes: number; /** Hold deploys while a critical or high page would reach nobody soon. */ coverageHold: boolean }
 
 /** The guard policy of a production environment, or null when the guard is off (or the environment isn't production). */
 export function guardPolicyFor(tags: readonly string[] | null | undefined, tier: string): GuardPolicy | null {
   if (tier !== "prod" || !Array.isArray(tags) || !tags.includes(GUARD_TAG)) return null;
   const t = tags.find((x) => x.startsWith(SOAK_TAG_PREFIX));
   const n = t ? Number(t.slice(SOAK_TAG_PREFIX.length)) : DEFAULT_SOAK_MINUTES;
-  return { soakMinutes: Number.isInteger(n) && n >= MIN_SOAK_MINUTES && n <= MAX_SOAK_MINUTES ? n : DEFAULT_SOAK_MINUTES };
+  return { soakMinutes: Number.isInteger(n) && n >= MIN_SOAK_MINUTES && n <= MAX_SOAK_MINUTES ? n : DEFAULT_SOAK_MINUTES, coverageHold: tags.includes(COVERAGE_HOLD_TAG) };
 }
 
-/** The environment's tags with the guard turned on (with this soak) or off. Other tags are kept in order. */
-export function withGuardTags(tags: readonly string[], setting: { on: false } | { on: true; soakMinutes: number }): string[] {
-  const rest = tags.filter((t) => t !== GUARD_TAG && !t.startsWith(SOAK_TAG_PREFIX));
+/**
+ * The environment's tags with the guard turned on (with this soak) or off. Other tags are kept in order. The coverage
+ * hold keeps its current setting unless `coverageHold` says otherwise; switching the guard off removes it too.
+ */
+export function withGuardTags(tags: readonly string[], setting: { on: false } | { on: true; soakMinutes: number; coverageHold?: boolean }): string[] {
+  const rest = tags.filter((t) => t !== GUARD_TAG && !t.startsWith(SOAK_TAG_PREFIX) && t !== COVERAGE_HOLD_TAG);
   if (!setting.on) return rest;
-  return [...rest, GUARD_TAG, ...(setting.soakMinutes === DEFAULT_SOAK_MINUTES ? [] : [`${SOAK_TAG_PREFIX}${setting.soakMinutes}`])];
+  const hold = setting.coverageHold ?? tags.includes(COVERAGE_HOLD_TAG);
+  return [...rest, GUARD_TAG, ...(setting.soakMinutes === DEFAULT_SOAK_MINUTES ? [] : [`${SOAK_TAG_PREFIX}${setting.soakMinutes}`]), ...(hold ? [COVERAGE_HOLD_TAG] : [])];
 }
 
 /** Error budget target the guard sets when it is switched on for an environment with none (round 2). */
@@ -89,6 +99,11 @@ export interface GuardFacts {
   incidents: Array<{ title: string; severity: string }> | null;
   /** On-call rotations with at least one person. */
   staffedRotations: number | null;
+  /**
+   * Only when the coverage hold is on: stretches of the On-call forecast where a critical or high page would reach
+   * nobody (`nobody`) or no escalation policy pages them (`no_policy`). Null when the forecast couldn't be worked out.
+   */
+  coverageGaps?: Array<{ kind: "nobody" | "no_policy"; from: Date; until: Date }> | null;
 }
 
 export type RuleStatus = "met" | "broken" | "unknown" | "not_applicable";
@@ -148,7 +163,31 @@ function onCallRule(f: GuardFacts): RuleState {
   const rule = "someone_on_call" as const;
   if (f.staffedRotations === null) return { rule, status: "unknown", why: "V19 couldn't read on-call rotations.", fix: "Try again in a minute. The guard holds deploys until it can check." };
   if (f.staffedRotations === 0) return { rule, status: "broken", why: "No on-call rotation has anyone on it, so an alert would reach no one.", fix: "Set up a rotation in On-call (Tickets → On-call in the desktop app, or Delivery → On-call here)." };
-  return { rule, status: "met", why: `${f.staffedRotations} on-call rotation${f.staffedRotations === 1 ? "" : "s"} with people on ${f.staffedRotations === 1 ? "it" : "them"}.`, fix: null };
+  const staffed = `${f.staffedRotations} on-call rotation${f.staffedRotations === 1 ? "" : "s"} with people on ${f.staffedRotations === 1 ? "it" : "them"}`;
+  if (f.coverageGaps === undefined) return { rule, status: "met", why: `${staffed}.`, fix: null };
+  if (f.coverageGaps === null) return { rule, status: "unknown", why: "V19 couldn't work out who would be paged over the next day.", fix: "Try again in a minute. The guard holds deploys until it can check." };
+  const gap = coverageHoldGap(f.coverageGaps, f.now);
+  if (!gap) return { rule, status: "met", why: `${staffed}, and a critical or high page would reach someone for the next ${COVERAGE_HOLD_HOURS} hours.`, fix: null };
+  if (gap.kind === "no_policy") return { rule, status: "broken", why: "No escalation policy pages critical or high incidents, so an alert would reach no one.", fix: "Add an escalation policy for critical and high incidents in On-call." };
+  const startsIn = Math.max(1, Math.round((gap.from.getTime() - f.now.getTime()) / 3_600_000));
+  const when = gap.from.getTime() <= f.now.getTime() ? "right now" : `in ${startsIn} hour${startsIn === 1 ? "" : "s"}`;
+  return { rule, status: "broken", why: `A critical or high page would reach nobody ${when}, for ${hoursSpan(gap)}.`, fix: "Cover that stretch in On-call (a cover shift or another person on the rotation), then deploy." };
+}
+
+/**
+ * The first forecast gap that matters to a deploy now: one already running or starting within COVERAGE_HOLD_HOURS.
+ * `late` stretches never count (someone is still reached), and gaps further out are left to On-call.
+ */
+export function coverageHoldGap<G extends { kind: string; from: Date; until: Date }>(gaps: readonly G[], now: Date): G | null {
+  const horizon = now.getTime() + COVERAGE_HOLD_HOURS * 3_600_000;
+  return [...gaps]
+    .filter((g) => (g.kind === "nobody" || g.kind === "no_policy") && g.until.getTime() > now.getTime() && g.from.getTime() < horizon)
+    .sort((a, b) => a.from.getTime() - b.from.getTime())[0] ?? null;
+}
+
+function hoursSpan(g: { from: Date; until: Date }): string {
+  const h = Math.max(1, Math.round((g.until.getTime() - g.from.getTime()) / 3_600_000));
+  return `about ${h} hour${h === 1 ? "" : "s"}`;
 }
 
 export interface GuardReport { rules: RuleState[]; verdict: "clear" | "blocked" | "unknown" }

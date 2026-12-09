@@ -243,6 +243,21 @@ never interrupt anyone; stretches already over are dropped; the id carries the f
 bell alerts again only when the gap changes; unreadable coverage makes no item and the page says it couldn't be worked
 out, never that everything is covered. Still a forecast; it changes nothing. No migration.
 
+## Round 12: wait for On-call gaps (opt-in)
+
+An owner or admin can make "Someone is on call" look ahead (cockpit Watch → Production guard → "Wait for On-call
+gaps", tag `guard-coverage:on`, off by default so nothing changes for existing workspaces). With it on, the rule also
+reads the On-call forecast (`readCoverage`) and breaks when a critical or high page would reach nobody (`nobody`) or no
+escalation policy pages them (`no_policy`) at any moment from now to 24 hours ahead (`COVERAGE_HOLD_HOURS`,
+`coverageHoldGap` in `lib/guard/guardKernel.ts`). `late` stretches never hold (someone is still reached) and gaps further
+out are left to On-call. An unreadable forecast is "unknown" and holds the deploy, as every guard fact does. Because the
+rule is one a person fixes (cover the stretch), a fix-forward reason does not get past it, gateway requests are refused
+at once (`production_guard_refuses`) and owners and admins see the usual guard Needs you item. Rollbacks and the
+audited emergency bypass are never held. Changing the soak keeps the setting; switching the guard off removes it. Audit
+`guard.coverage_hold_on|off`; turning it off is security alert `guard_coverage_hold_off` (medium). Why 24 hours: a fresh
+release most often pages someone on its first day; a longer window would hold deploys for gaps days away that the
+team can still fix. No migration.
+
 ## Next rounds
 
 - Rotation gaps: hours in the last 30 days when a guarded production environment had nobody on call.
