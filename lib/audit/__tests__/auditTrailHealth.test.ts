@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RETENTION_HREF, SEALING_HREF, STREAMS_HREF, WAITING_CAP, ageText, auditTrailHealth, streamErrorWords, type AthFacts, type AthStream } from "../auditTrailHealth";
+import { RETENTION_HREF, SEALING_HREF, STREAMS_HREF, WAITING_CAP, ageText, auditTrailHealth, streamErrorWords, type AthEvidenceSchedule, type AthFacts, type AthStream } from "../auditTrailHealth";
 
 const now = new Date("2026-12-09T12:00:00Z");
 const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
@@ -84,5 +84,41 @@ describe("auditTrailHealth", () => {
     expect(streamErrorWords("http_503")).toBe("the destination answered HTTP 503");
     expect(streamErrorWords("destination_refused:private")).toContain("private");
     expect(streamErrorWords(null)).toContain("didn't accept");
+  });
+});
+
+describe("auditTrailHealth — scheduled evidence", () => {
+  const sched = (o: Partial<AthEvidenceSchedule> = {}): AthEvidenceSchedule => ({ name: "Monthly DORA", enabled: true, nextRunAt: hoursAgo(-24), lastStatus: "delivered", lastError: null, destinationStream: "bucket", ...o });
+
+  it("is quiet when every schedule delivered, and counts them in the sub line", () => {
+    const s = auditTrailHealth(facts({ evidence: [sched(), sched({ name: "Paused", enabled: false, lastStatus: "failed", nextRunAt: hoursAgo(100) })] }), now);
+    expect(s.tone).toBe("ok");
+    expect(s.sub).toContain("1 evidence schedule on.");
+  });
+
+  it("calls a pack more than 3 hours late red, but not one just due", () => {
+    expect(auditTrailHealth(facts({ evidence: [sched({ nextRunAt: hoursAgo(2) })] }), now).tone).toBe("ok");
+    const s = auditTrailHealth(facts({ evidence: [sched({ nextRunAt: hoursAgo(5), lastStatus: "failed" })] }), now);
+    expect(s.needs).toHaveLength(1);
+    expect(s.needs[0]).toMatchObject({ kind: "evidence_late", tone: "bad", href: "#evidence-schedules-heading" });
+    expect(s.needs[0].title).toBe('The evidence pack "Monthly DORA" is 5 hours late');
+  });
+
+  it("names a pack that couldn't be built", () => {
+    const n = auditTrailHealth(facts({ evidence: [sched({ lastStatus: "failed", lastError: "pack_unavailable" })] }), now).needs[0];
+    expect(n).toMatchObject({ kind: "evidence_failed", tone: "bad" });
+    expect(n.detail).toContain("The evidence couldn't be read for that period.");
+  });
+
+  it("names a pack kept in V19 but not written to the bucket, red when the stream is gone", () => {
+    const refused = auditTrailHealth(facts({ evidence: [sched({ lastStatus: "stored", lastError: "http_403" })] }), now).needs[0];
+    expect(refused).toMatchObject({ kind: "evidence_not_in_bucket", tone: "wait", title: 'The last evidence pack "Monthly DORA" didn\'t reach bucket' });
+    const gone = auditTrailHealth(facts({ evidence: [sched({ lastStatus: "stored", lastError: "stream_missing" })] }), now).needs[0];
+    expect(gone).toMatchObject({ tone: "bad", href: "#audit-trail-streams" });
+    expect(auditTrailHealth(facts({ evidence: [sched({ lastStatus: "stored", destinationStream: null })] }), now).tone).toBe("ok");
+  });
+
+  it("never judges schedules it couldn't read", () => {
+    expect(auditTrailHealth(facts({ evidence: null }), now)).toMatchObject({ tone: "ok", needs: [] });
   });
 });

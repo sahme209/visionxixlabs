@@ -2,8 +2,11 @@
  * Audit trail health (pure): is the workspace's audit history still being sealed, is every audit stream
  * getting it to the customer's own tools, and is retention removing old history as set. Facts are read by
  * auditTrailHealthFacts.ts; drawn by components/cockpit/AuditTrailHealth.tsx at the top of cockpit
- * Audit & security (owners and admins). Read-only: it never retries, switches on or removes anything.
+ * Audit & security (owners and admins). It also checks scheduled evidence delivery: a pack that failed,
+ * one kept in V19 but not written to the chosen bucket, and a schedule whose pack is late.
+ * Read-only: it never retries, switches on or removes anything.
  */
+import { deliveryErrorText } from "@/lib/compliance/evidenceScheduleShared";
 
 /** Unsealed history older than this means the hourly sealing has stopped for this workspace. */
 export const SEAL_STALE_HOURS = 3;
@@ -13,6 +16,8 @@ export const BEHIND_HOURS = 2;
 export const BAD_HOURS = 24;
 /** Waiting events counted at most (the line then says "more than"). */
 export const WAITING_CAP = 10_000;
+/** A schedule whose pack is this late (the job runs every hour) has stopped running. */
+export const EVIDENCE_LATE_HOURS = 3;
 
 export interface AthStream {
   name: string;
@@ -26,6 +31,15 @@ export interface AthStream {
   waiting: number | null;
   oldestWaitingAt: Date | null;
 }
+export interface AthEvidenceSchedule {
+  name: string;
+  enabled: boolean;
+  nextRunAt: Date;
+  /** delivered | stored | failed, or null before the first pack. */
+  lastStatus: string | null;
+  lastError: string | null;
+  destinationStream: string | null;
+}
 export interface AthFacts {
   streams: AthStream[];
   /** Retention policy, or null when the workspace keeps everything (no policy row). */
@@ -33,15 +47,18 @@ export interface AthFacts {
   /** The newest seal's upper bound (null when nothing is sealed yet) and the oldest event after it. */
   sealedThrough: Date | null;
   oldestUnsealedAt: Date | null;
+  /** Evidence schedules; null when they couldn't be read (never judged), absent on older callers. */
+  evidence?: AthEvidenceSchedule[] | null;
 }
 
-export type AthKind = "sealing_stopped" | "window_altered" | "stream_off" | "stream_failing" | "stream_behind" | "retention_waiting" | "retention_key" | "no_outside_copy";
+export type AthKind = "sealing_stopped" | "window_altered" | "stream_off" | "stream_failing" | "stream_behind" | "retention_waiting" | "retention_key" | "no_outside_copy" | "evidence_failed" | "evidence_late" | "evidence_not_in_bucket";
 export interface AthNeed { kind: AthKind; tone: "bad" | "wait"; title: string; detail: string; href: string; action: string }
 export interface AuditTrailScene { tone: "ok" | "wait" | "bad"; headline: string; sub: string; needs: AthNeed[] }
 
 export const STREAMS_HREF = "#audit-trail-streams";
 export const RETENTION_HREF = "#audit-trail-retention";
 export const SEALING_HREF = "/docs/audit-logs#trail-health";
+export const EVIDENCE_HREF = "#evidence-schedules-heading";
 
 const HOUR = 3_600_000;
 const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
@@ -115,7 +132,21 @@ export function auditTrailHealth(f: AthFacts, now: Date): AuditTrailScene {
     }
   }
 
-  const order: Record<AthKind, number> = { sealing_stopped: 0, window_altered: 1, stream_off: 2, stream_failing: 3, stream_behind: 4, retention_waiting: 5, retention_key: 6, no_outside_copy: 7 };
+  for (const e of f.evidence ?? []) {
+    if (!e.enabled) continue;
+    const late = t - e.nextRunAt.getTime();
+    if (late > EVIDENCE_LATE_HOURS * HOUR) {
+      needs.push({ kind: "evidence_late", tone: "bad", title: `The evidence pack "${e.name}" is ${ageText(late)} late`, detail: "Scheduled packs are built every hour once a period ends, so the job isn't reaching this schedule. Use Deliver last period now to get the pack meanwhile; once the job runs again it delivers the late period on its own.", href: EVIDENCE_HREF, action: "Deliver it now" });
+    } else if (e.lastStatus === "failed") {
+      const why = deliveryErrorText(e.lastError) || "The pack couldn't be built.";
+      needs.push({ kind: "evidence_failed", tone: "bad", title: `The last evidence pack "${e.name}" wasn't built`, detail: `${why} Nothing was kept for that period. Use Deliver last period now to try again.`, href: EVIDENCE_HREF, action: "Try again" });
+    } else if (e.lastStatus === "stored" && e.destinationStream && e.lastError) {
+      const gone = e.lastError === "stream_missing";
+      needs.push({ kind: "evidence_not_in_bucket", tone: gone ? "bad" : "wait", title: `The last evidence pack "${e.name}" didn't reach ${e.destinationStream}`, detail: `${deliveryErrorText(e.lastError)} ${gone ? "Every later pack will stop there too until the schedule points at a bucket stream that is on." : "Download it here meanwhile, or fix the bucket and deliver it again."}`, href: gone ? STREAMS_HREF : EVIDENCE_HREF, action: gone ? "See streams" : "See the pack" });
+    }
+  }
+
+  const order: Record<AthKind, number> = { sealing_stopped: 0, window_altered: 1, stream_off: 2, stream_failing: 3, stream_behind: 4, evidence_late: 5, evidence_failed: 6, evidence_not_in_bucket: 7, retention_waiting: 8, retention_key: 9, no_outside_copy: 10 };
   needs.sort((a, b) => (a.tone === b.tone ? order[a.kind] - order[b.kind] : a.tone === "bad" ? -1 : 1));
   const tone: AuditTrailScene["tone"] = needs.some((n) => n.tone === "bad") ? "bad" : needs.length ? "wait" : "ok";
   const headline = needs.length ? `${plural(needs.length, "audit trail problem")} to look at` : "Audit history is sealed and delivered";
@@ -123,5 +154,7 @@ export function auditTrailHealth(f: AthFacts, now: Date): AuditTrailScene {
   const subParts = [f.sealedThrough ? `Sealed through ${f.sealedThrough.toISOString().slice(0, 16).replace("T", " ")} UTC.` : "Nothing is sealed yet."];
   subParts.push(on ? `${plural(on, "audit stream")} on.` : "No audit stream is on.");
   subParts.push(r && r.retentionDays !== null ? `History is kept ${r.retentionDays} days.` : "All history is kept.");
+  const packs = (f.evidence ?? []).filter((e) => e.enabled).length;
+  if (packs) subParts.push(`${plural(packs, "evidence schedule")} on.`);
   return { tone, headline, sub: subParts.join(" "), needs };
 }
