@@ -5,6 +5,8 @@
  */
 
 export const MAX_FIREWALL_RULES = 20;
+/** Rate limits (lib/hosting/hostingRateLimits.ts) share this id space and report their counts with the rules. */
+export const MAX_RATE_LIMITS = 10;
 export const FIREWALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 export type FirewallMethod = (typeof FIREWALL_METHODS)[number];
 export type FirewallAction = "deny" | "log";
@@ -156,7 +158,7 @@ export function firewallHitsOf(raw: unknown): Record<string, number> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   let n = 0;
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (n >= MAX_FIREWALL_RULES + MANAGED_ID_SET.size) break;
+    if (n >= MAX_FIREWALL_RULES + MAX_RATE_LIMITS + MANAGED_ID_SET.size) break;
     if (!FIREWALL_RULE_ID_RE.test(k) || typeof v !== "number" || !Number.isInteger(v) || v <= 0) continue;
     out[k] = Math.min(v, 1_000_000);
     n++;

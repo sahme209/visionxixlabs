@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.17.0";
+const VERSION = "0.18.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -471,6 +471,21 @@ const FW_FORBIDDEN_HEADERS = ["authorization", "cookie", "proxy-authorization", 
 const MANAGED_PROBE_PATHS = ["/.env", "/.env.*", "/.git", "/.git/*", "/.svn/*", "/.hg/*", "/.aws/*", "/.ssh/*", "/.DS_Store", "/.htaccess", "/.htpasswd", "/wp-login.php", "/wp-admin/*", "/wp-config.php*", "/xmlrpc.php", "/phpmyadmin*", "/pma/*", "/cgi-bin/*", "/vendor/phpunit/*", "/server-status", "/actuator/*", "/boaform/*", "/HNAP1*"];
 const MANAGED_SCANNER_AGENTS = ["sqlmap", "Nikto", "nikto", "Nmap", "nmap", "masscan", "zgrab", "Nuclei", "nuclei", "WPScan", "wpscan", "DirBuster", "gobuster", "Fuzz Faster U Fool", "Acunetix", "Netsparker", "Nessus", "OpenVAS", "ZmEu"];
 const managedMode = (v) => (v === "log" || v === "deny" ? v : "off");
+// Rate limits: the same checks as V19 (lib/hosting/hostingRateLimits.ts); their ids share the firewall's id space.
+const RL_WINDOWS = [10, 60, 600];
+function cleanRateLimits(list, ruleIds) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (out.length >= 10) break;
+    if (!x || !FW_ID_RE.test(x.id) || x.id === "rmprobes" || x.id === "rmscanners" || ruleIds.includes(x.id) || out.some((o) => o.id === x.id) || (x.action !== "deny" && x.action !== "log")) continue;
+    if (typeof x.path !== "string" || !FROM_RE.test(x.path) || x.path.includes("//") || x.path.split("/").includes("..")) continue;
+    const methods = Array.isArray(x.methods) ? x.methods : [];
+    if (methods.length > FW_METHODS.length || !methods.every((m) => FW_METHODS.includes(m))) continue;
+    if (!Number.isInteger(x.limit) || x.limit < 1 || x.limit > 10_000 || !RL_WINDOWS.includes(x.windowSeconds)) continue;
+    out.push({ id: x.id, action: x.action, path: x.path, methods: [...new Set(methods)], limit: x.limit, windowSeconds: x.windowSeconds });
+  }
+  return out;
+}
 function cleanFirewallRules(list) {
   const out = [];
   for (const x of Array.isArray(list) ? list : []) {
@@ -504,7 +519,7 @@ function cleanRouting(r) {
     ? (typeof ma.appId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(ma.appId) && Number.isInteger(ma.version) && ma.version > 0 && typeof ma.key === "string" && /^[A-Za-z0-9_-]{43}$/.test(ma.key)
       ? { appId: ma.appId, version: ma.version, key: ma.key } : { locked: true })
     : null;
-  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), firewallRules: cleanFirewallRules(r?.firewall?.rules), managed: { probes: managedMode(r?.firewall?.managed?.probes), scanners: managedMode(r?.firewall?.managed?.scanners) }, maintenance, memberAccess };
+  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), firewallRules: cleanFirewallRules(r?.firewall?.rules), rateLimits: cleanRateLimits(r?.firewall?.rateLimits, cleanFirewallRules(r?.firewall?.rules).map((x) => x.id)), managed: { probes: managedMode(r?.firewall?.managed?.probes), scanners: managedMode(r?.firewall?.managed?.scanners) }, maintenance, memberAccess };
 }
 /** The maintenance page: one line of the owner's words, no scripts, nothing fetched. */
 function maintenancePage(message) {
@@ -541,6 +556,13 @@ function routingLines(routing, slot = "") {
     matchers.push(`  @v19fw${i} {\n${conds.map((c) => `    ${c}`).join("\n")}\n  }`);
     handlers.push(`    log_append @v19fw${i} v19_rule ${x.id}`);
     if (x.action === "deny") handlers.push(`    respond @v19fw${i} "Forbidden" 403`);
+  });
+  // Rate limits: this agent counts each visitor address per environment and limit (in memory, a fixed window) and
+  // answers 429 with Retry-After over the limit, or 200 to let the request through ("log" only counts).
+  if (SLOT_RE.test(slot)) r.rateLimits.forEach((x, i) => {
+    const conds = [`path ${x.path}`, ...(x.methods.length ? [`method ${x.methods.join(" ")}`] : [])];
+    matchers.push(`  @v19rl${i} {\n${conds.map((c) => `    ${c}`).join("\n")}\n  }`);
+    handlers.push(`    forward_auth @v19rl${i} ${AGENT_HOST}:${ACCESS_PORT} {\n      uri /v19/limit?slot=${slot}&rule=${x.id}\n      header_up X-V19-Client {remote_host}\n    }`);
   });
   // Maintenance mode answers before redirects and the password, so nothing of the app is reached; the team's own
   // addresses still get through to check the work. Retry-After tells crawlers to come back; nothing is cached.
@@ -1085,6 +1107,7 @@ async function traffic() {
     }
     const firewallHits = {};
     for (const l of lines) if (l.rule) firewallHits[l.rule] = (firewallHits[l.rule] ?? 0) + 1;
+    for (const [id, n] of takeLimitHits(slot)) firewallHits[id] = (firewallHits[id] ?? 0) + n;
     out.push({ slot, ...(versions ? { versions } : {}), ...(Object.keys(firewallHits).length ? { firewallHits } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, requestLog: requestLog(lines), runtimeLog: r.containers.length ? await runtimeLog(slot, r).catch(() => undefined) : undefined, probeOk: p.ok, probeMs: p.ms });
   }
   return out;
@@ -1676,10 +1699,58 @@ function accessContext(slot, hostHeader) {
   if (!live.domains.includes(host)) return { error: 403 };
   return { ma, host };
 }
+// ---------- rate limits ----------
+//
+// A fixed window per environment (slot), limit and visitor address, the same rule as countRequest in
+// lib/hosting/hostingRateLimits.ts. Kept in memory only, so a restart starts every window again. At most
+// RL_MAX_KEYS addresses are tracked; when that is full and nothing has expired, new addresses are let through
+// uncounted rather than refused.
+const RL_MAX_KEYS = 100_000;
+const rlCounters = new Map();
+const rlHits = new Map();
+function countRequest(counters, key, limit, windowSeconds, nowMs) {
+  const c = counters.get(key);
+  const windowMs = windowSeconds * 1000;
+  if (!c || nowMs - c.start >= windowMs) {
+    counters.set(key, { start: nowMs, n: 1 });
+    return { over: 1 > limit, retryAfter: windowSeconds };
+  }
+  c.n++;
+  return { over: c.n > limit, retryAfter: Math.max(1, Math.ceil((c.start + windowMs - nowMs) / 1000)) };
+}
+function pruneLimits(nowMs) {
+  for (const [k, c] of rlCounters) if (nowMs - c.start >= 600_000) rlCounters.delete(k);
+}
+setInterval(() => pruneLimits(Date.now()), 60_000).unref();
+function takeLimitHits(slot) {
+  const out = [];
+  for (const [k, n] of rlHits) if (k.startsWith(`${slot}|`)) { out.push([k.slice(slot.length + 1), n]); rlHits.delete(k); }
+  return out;
+}
+function handleLimit(url, req, res) {
+  const slot = url.searchParams.get("slot") || "";
+  const id = url.searchParams.get("rule") || "";
+  const live = SLOT_RE.test(slot) && FW_ID_RE.test(id) ? running.get(slot) : undefined;
+  const rule = live ? cleanRouting(live.routing).rateLimits.find((x) => x.id === id) : undefined;
+  if (!rule) return accessReply(res, 200); // a limit that was just removed lets the request through
+  const ip = String(req.headers["x-v19-client"] || "").trim().slice(0, 64);
+  if (!ip) return accessReply(res, 200);
+  const now = Date.now();
+  const key = `${slot}|${id}|${ip}`;
+  if (!rlCounters.has(key) && rlCounters.size >= RL_MAX_KEYS) { pruneLimits(now); if (rlCounters.size >= RL_MAX_KEYS) return accessReply(res, 200); }
+  const c = countRequest(rlCounters, key, rule.limit, rule.windowSeconds, now);
+  if (!c.over) return accessReply(res, 200);
+  const hk = `${slot}|${id}`;
+  rlHits.set(hk, (rlHits.get(hk) ?? 0) + 1);
+  if (rule.action === "log") return accessReply(res, 200);
+  return accessReply(res, 429, { "Retry-After": String(c.retryAfter) }, "Too many requests. Try again shortly.");
+}
+
 const accessReply = (res, status, headers = {}, body = "") => { res.writeHead(status, { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8", ...headers }); res.end(body); };
 function handleAccess(req, res) {
   const url = new URL(req.url || "/", "http://agent");
   const now = Math.floor(Date.now() / 1000);
+  if (req.method === "GET" && url.pathname === "/v19/limit") return handleLimit(url, req, res);
   if (req.method === "GET" && url.pathname === "/v19/check") {
     const slot = url.searchParams.get("slot") || "";
     const c = accessContext(slot, req.headers["x-forwarded-host"] || req.headers.host);

@@ -93,6 +93,8 @@ export const HOSTING_ERRORS: Record<string, string> = {
   firewall_rule_invalid: "Each firewall rule needs a name and at least one condition: a path starting with / (ending in * for everything under it), methods, or up to 80 letters, digits and simple punctuation a User-Agent or header must contain (no quotes or *; Authorization, Cookie and Host can't be matched).",
   too_many_firewall_rules: "An app can have up to 20 firewall rules.",
   firewall_managed_invalid: "Each protection set is Off, Count only or Refuse.",
+  rate_limit_invalid: "Each rate limit needs a name, a path like /api/login or /api/*, a number of requests from 1 to 10,000 and a window.",
+  too_many_rate_limits: "Keep it to 10 rate limits.",
   build_command_invalid: "Install, build and start commands must be one line of at most 500 characters.",
   image_repository_invalid: "Image must be a repository without tag or digest, e.g. ghcr.io/acme/web.",
   port_invalid: "Port must be between 1 and 65535.",
