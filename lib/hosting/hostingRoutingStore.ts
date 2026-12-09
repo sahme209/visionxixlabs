@@ -4,23 +4,73 @@ import "server-only";
  * check-in and apply them without a redeploy. The password is stored only as a bcrypt hash; the server receives
  * that hash, never the password.
  */
+import { randomBytes } from "node:crypto";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { describeRouting, routingOf, validateRouting, type RoutingRules } from "@/lib/hosting/hostingRouting";
+import { AUTOMATION_USER, automationAccessOf, describeRouting, routingOf, validateRouting, type RoutingRules } from "@/lib/hosting/hostingRouting";
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 type Ctx = { organizationId: string; userId: string };
 
-export interface RoutingView extends RoutingRules { passwordSet: boolean }
+/** `automation`: when the automation token was made (never the token or its hash). */
+export interface RoutingView extends RoutingRules { passwordSet: boolean; automation: { createdAt: string } | null }
 
 export function routingView(app: { routing: unknown; previewPasswordHash: string | null }): RoutingView {
-  return { ...routingOf(app.routing), passwordSet: Boolean(app.previewPasswordHash) };
+  const automation = automationAccessOf(app.routing);
+  return { ...routingOf(app.routing), passwordSet: Boolean(app.previewPasswordHash), automation: automation ? { createdAt: automation.createdAt } : null };
+}
+
+/** The automation token keeps living in the routing JSON when the rules are saved. */
+function keepAutomation(routing: unknown): Record<string, unknown> {
+  const a = automationAccessOf(routing);
+  return a ? { automation: { hash: a.hash, createdAt: a.createdAt, createdBy: a.createdBy } } : {};
+}
+
+/**
+ * Makes (or replaces) the app's automation token: tests, uptime monitors and crawlers sign in with user
+ * "automation" and the token wherever the preview password applies. Returned once; only a bcrypt hash is stored,
+ * so V19 can never show it again. Replacing stops the old token on each server's next check-in.
+ */
+export async function createAutomationToken(ctx: Ctx, appId: string): Promise<{ ok: true; secret: string } | { ok: false; error: string }> {
+  if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, routing: true, updatedAt: true } });
+  if (!app) return { ok: false, error: "app_not_found" };
+  const replaced = Boolean(automationAccessOf(app.routing));
+  const secret = `v19pa_${randomBytes(24).toString("base64url")}`;
+  const base = app.routing && typeof app.routing === "object" && !Array.isArray(app.routing) ? (app.routing as Record<string, unknown>) : {};
+  const routing = { ...base, automation: { hash: await hash(secret, 10), createdAt: new Date().toISOString(), createdBy: ctx.userId } };
+  // Compare-and-swap on updatedAt, so a routing save made meanwhile is never overwritten with old rules.
+  const done = await prisma.hostingApp.updateMany({ where: { id: app.id, organizationId: ctx.organizationId, updatedAt: app.updatedAt }, data: { routing } });
+  if (done.count !== 1) return { ok: false, error: "routing_changed" };
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: ctx.organizationId, kind: "hosting.automation_token_created", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
+    summary: `${replaced ? "Replaced the" : "Made an"} automation token for ${app.name} (sign-in "${AUTOMATION_USER}")`,
+    detailJson: { replaced },
+  }).catch(() => undefined);
+  return { ok: true, secret };
+}
+
+/** Removes the automation token; it stops working on each server's next check-in. */
+export async function removeAutomationToken(ctx: Ctx, appId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, routing: true, updatedAt: true } });
+  if (!app) return { ok: false, error: "app_not_found" };
+  if (!automationAccessOf(app.routing)) return { ok: false, error: "no_automation_token" };
+  const { automation: _gone, ...rest } = app.routing as Record<string, unknown>;
+  void _gone;
+  const done = await prisma.hostingApp.updateMany({ where: { id: app.id, organizationId: ctx.organizationId, updatedAt: app.updatedAt }, data: { routing: rest as object } });
+  if (done.count !== 1) return { ok: false, error: "routing_changed" };
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: ctx.organizationId, kind: "hosting.automation_token_removed", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
+    summary: `Removed the automation token for ${app.name}`, detailJson: {},
+  }).catch(() => undefined);
+  return { ok: true };
 }
 
 export async function saveRouting(ctx: Ctx, appId: string, raw: Record<string, unknown>): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
-  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, previewPasswordHash: true, routing: true } });
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, previewPasswordHash: true, routing: true, updatedAt: true } });
   if (!app) return { ok: false, error: "app_not_found" };
   const checked = validateRouting(raw);
   if (!checked.ok) return checked;
@@ -40,7 +90,9 @@ export async function saveRouting(ctx: Ctx, appId: string, raw: Record<string, u
   }
   const before = routingOf(app.routing).maintenance.environmentIds;
   const maintenance = { environmentIds: [...rules.maintenance.environmentIds], message: rules.maintenance.message, allowIps: [...rules.maintenance.allowIps] };
-  await prisma.hostingApp.update({ where: { id: app.id }, data: { routing: { redirects: rules.redirects.map((r) => ({ ...r })), rewrites: rules.rewrites.map((r) => ({ ...r })), domainRedirects: rules.domainRedirects.map((r) => ({ ...r })), headers: rules.headers.map((h) => ({ ...h })), protect: rules.protect, firewall: { blockIps: [...rules.firewall.blockIps], allowIps: [...rules.firewall.allowIps] }, maintenance }, previewPasswordHash: passwordHash } });
+  // Compare-and-swap: an automation token made meanwhile is never dropped by rules read before it existed.
+  const saved = await prisma.hostingApp.updateMany({ where: { id: app.id, organizationId: ctx.organizationId, updatedAt: app.updatedAt }, data: { routing: { redirects: rules.redirects.map((r) => ({ ...r })), rewrites: rules.rewrites.map((r) => ({ ...r })), domainRedirects: rules.domainRedirects.map((r) => ({ ...r })), headers: rules.headers.map((h) => ({ ...h })), protect: rules.protect, firewall: { blockIps: [...rules.firewall.blockIps], allowIps: [...rules.firewall.allowIps] }, maintenance, ...keepAutomation(app.routing) }, previewPasswordHash: passwordHash } });
+  if (saved.count !== 1) return { ok: false, error: "routing_changed" };
   const turnedOn = maintenance.environmentIds.filter((id) => !before.includes(id));
   const turnedOff = before.filter((id) => !maintenance.environmentIds.includes(id));
   if (turnedOn.length || turnedOff.length) {

@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.13.0";
+const VERSION = "0.14.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -461,7 +461,9 @@ function cleanRouting(r) {
   const redirects = Array.isArray(r?.redirects) ? r.redirects.filter((x) => x && FROM_RE.test(x.from) && TO_RE.test(x.to) && [301, 302, 307, 308].includes(x.status) && (!x.to.endsWith("*") || x.from.endsWith("*"))).slice(0, 50) : [];
   const rewrites = Array.isArray(r?.rewrites) ? r.rewrites.filter(rewriteOk).slice(0, 20) : [];
   const headers = Array.isArray(r?.headers) ? r.headers.filter((x) => x && FROM_RE.test(x.path) && HEADER_NAME_RE.test(x.name) && HEADER_VALUE_RE.test(x.value)).slice(0, 20) : [];
-  const auth = r?.basicAuth && /^[a-z0-9]{1,32}$/.test(r.basicAuth.user) && BCRYPT_RE.test(r.basicAuth.hash) ? { user: r.basicAuth.user, hash: r.basicAuth.hash } : null;
+  const okAccount = (a) => a && typeof a.user === "string" && typeof a.hash === "string" && /^[a-z0-9]{1,32}$/.test(a.user) && BCRYPT_RE.test(a.hash);
+  const second = okAccount(r?.basicAuth?.automation) && r.basicAuth.automation.user !== r.basicAuth.user ? { user: r.basicAuth.automation.user, hash: r.basicAuth.automation.hash } : null;
+  const auth = okAccount(r?.basicAuth) ? { user: r.basicAuth.user, hash: r.basicAuth.hash, automation: second } : null;
   const ips = (list) => Array.isArray(list) ? list.filter((x) => typeof x === "string" && IP_RE.test(x)).slice(0, 100) : [];
   const m = r?.maintenance;
   const maintenance = m && typeof m.message === "string" && MAINTENANCE_MESSAGE_RE.test(m.message) ? { message: m.message, allowIps: ips(m.allowIps).slice(0, 20) } : null;
@@ -491,7 +493,8 @@ function routingLines(routing) {
     matchers.push(`  @v19dr${i} host ${x.from}`);
     handlers.push(`    redir @v19dr${i} https://${x.to}{uri} ${x.status}`);
   });
-  if (r.basicAuth) handlers.push(`    basic_auth {\n      ${r.basicAuth.user} ${r.basicAuth.hash}\n    }`);
+  // The automation token is a second account beside the people's password, for tests and monitors.
+  if (r.basicAuth) handlers.push(`    basic_auth {\n      ${r.basicAuth.user} ${r.basicAuth.hash}${r.basicAuth.automation ? `\n      ${r.basicAuth.automation.user} ${r.basicAuth.automation.hash}` : ""}\n    }`);
   r.redirects.forEach((x, i) => {
     if (x.from.endsWith("*")) {
       const re = `^${escapeRe(x.from.slice(0, -1))}(.*)$`;
