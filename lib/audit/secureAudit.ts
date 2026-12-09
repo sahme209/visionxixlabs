@@ -64,6 +64,8 @@ export type AuditAction =
   | "autonomy.change"
   | "members.invite"
   | "members.remove"
+  // Tidied up what someone who left still held (hand-offs, Agent goals/routines, deploy slots, API keys)
+  | "members.left_behind_tidied"
   // Audit data
   | "audit.export"
   // Auditor Room (paid add-on): opened, viewed by the auditor, closed
