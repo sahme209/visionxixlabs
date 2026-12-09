@@ -6,6 +6,8 @@ const db = vi.hoisted(() => ({
   watchSample: { create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn() },
   watchTrigger: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
   deploymentExecution: { findMany: vi.fn(), findFirst: vi.fn() },
+  watchMetricCheck: { findMany: vi.fn(async () => []), updateMany: vi.fn(), update: vi.fn() },
+  watchMetricResult: { findMany: vi.fn(async () => []), create: vi.fn(), deleteMany: vi.fn(async () => ({ count: 0 })) },
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: db }));
@@ -33,8 +35,9 @@ describe("runWatch time budget", () => {
     const seen: number[] = [];
     const clock = () => { seen.push(t); const v = t; t += store.WATCH_PROBE_BUDGET_MS; return v; };
     await store.runWatch({ probe, rollback, clock }, new Date());
-    // start, batch 1 check (0 elapsed), batch 2 check (over budget) → stop
-    expect(seen.length).toBe(3);
+    // start, batch 1 check (0 elapsed), batch 2 check (over budget) → stop, then the metric pass is skipped (over budget)
+    expect(seen.length).toBe(4);
+    expect(db.watchMetricCheck.findMany).not.toHaveBeenCalled();
   });
 
   it("finishes the run when one check's sample can't be saved", async () => {

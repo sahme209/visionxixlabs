@@ -8667,6 +8667,54 @@ model WatchSample {
   @@index([organizationId, at])
 }
 
+/// A V19 Watch metric check: a query V19 runs against the workspace's own Prometheus, Datadog or CloudWatch connection
+/// during a gradual rollout and the soak window, comparing the metric since the change with just before it.
+model WatchMetricCheck {
+  id             String    @id @default(cuid())
+  organizationId String
+  serviceId      String
+  name           String
+  /// prometheus | datadog | aws_cloudwatch (the workspace's release-signal connection is used)
+  provider       String
+  query          String    @db.Text
+  /// lower_is_better | higher_is_better
+  direction      String    @default("lower_is_better")
+  warnPercent    Int       @default(20)
+  failPercent    Int       @default(50)
+  /// Changes smaller than this (in the metric's unit) never count.
+  minChange      Float     @default(0)
+  enabled        Boolean   @default(true)
+  lastRunAt      DateTime?
+  /// pass | degraded | failing | unknown
+  lastVerdict    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, serviceId])
+  @@index([enabled, lastRunAt])
+}
+
+/// One comparison by a Watch metric check, for a release (executionId) or a V19 Hosting canary (canaryRolloutId).
+model WatchMetricResult {
+  id              String   @id @default(cuid())
+  organizationId  String
+  serviceId       String
+  checkId         String
+  executionId     String?
+  canaryRolloutId String?
+  at              DateTime @default(now())
+  /// pass | degraded | failing | unknown
+  verdict         String
+  current         Float?
+  baseline        Float?
+  changePercent   Float?
+  reason          String   @db.Text
+
+  @@index([serviceId, executionId, at])
+  @@index([canaryRolloutId, at])
+  @@index([organizationId, at])
+}
+
 /// A failing release Watch acted on, once per service and deployment. action: notify | rollback.
 /// outcome: notified | rollback_started | rollback_waiting_approval | rollback_refused | no_earlier_release | actor_unavailable
 model WatchTrigger {

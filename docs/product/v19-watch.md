@@ -79,6 +79,17 @@ deploy-aware signal V19 owns end to end. Kill switch: `V19_WATCH=off` stops the 
   desktop's own governed rollback (`runGovernedRollback`, source desktop, the desktop GitHub write guard), as the person
   clicking. Once per live release, shared with the cockpit board and automatic rollback; an approval is still asked for.
 
+## Metric checks during canary and soak (2026-12-09)
+
+From the Harness/Octopus gap audit: V19 itself queries the team's own metrics during a gradual rollout and the soak after a release, compares with before the change and feeds the result into rollback. Before this, release health only read alert states (`lib/integrations/signals/releaseSignals.ts`) and the canary only compared the traffic V19 Hosting's proxy saw.
+
+- **Where**: cockpit Watch, under each service, "Add metric check" (`components/cockpit/watch/MetricChecks.tsx`); `POST /api/control/watch` `save_metric_check` / `delete_metric_check`; audit `watch.metric_check_created|updated|deleted`. Up to 5 per service.
+- **Providers**: the workspace's existing release-signal connections, read-only. Prometheus or Grafana: `GET /api/v1/query_range` (`PrometheusReadClient.queryRange`, one point a minute, ~250 points max). Datadog: `GET /api/v1/query` (`DatadogReadClient.querySeries`; app key needs `timeseries_query`). CloudWatch: `GetMetricData` with a Metrics Insights `SELECT` expression through the keyless role (`readCloudWatchMetric`; role needs `cloudwatch:GetMetricData`). A query must return exactly one series (`metric_series_count:<n>` otherwise).
+- **Rules** (`lib/watch/metricVerification.ts`, pure): windows `compareWindows` (since the change, at most the last hour, at least 5 minutes old; baseline the same length before the change, at least 30 minutes); `compareMetric` averages each window, needs 3 points in each, counts only the worse direction, ignores changes up to `minChange`, degraded at `warnPercent` (default 20), failing at `failPercent` (default 50). A 0 baseline has no percentage: failing only past a set `minChange`, else at most degraded. Unreadable or too few points is `unknown`, with the reason, never a pass and never a rollback.
+- **When**: the Watch cron (`runMetricChecks` in `lib/watch/watchMetricsServer.ts`, every 5 minutes, 45 s budget, claimed by `lastRunAt`, `V19_WATCH_METRICS=off`) runs a check only while a V19 Hosting canary of the service's app is running (subject `canaryRolloutId`, window from the canary's first minute) or the live release is inside the service's window (`executionId`). Results are `WatchMetricResult` rows (90 days).
+- **Into rollback**: `releaseHealth` takes the newest line per check for the live release: failing → Failing (Watch notifies or starts the governed rollback, as before), degraded → Degraded, unknown listed as a reason. `tendCanaries` reads `canaryMetricRollbackReason`; `canaryDecision` rolls back on it when automatic rollback is on and otherwise holds (never advances or promotes past a failing metric). First failure per check audited `watch.metric_failing`.
+- **Honest limits**: a whole-service metric dilutes a small canary unless the query selects the new version; averages hide short spikes; one comparison per 5 minutes; live calls to each provider not yet observed from production (tested with mocked providers). Migration `20261209100000_watch_metric_checks` must be applied to production with the deploy.
+
 ## Honest limits
 
 - Checks run from V19's own servers in one US region; a regional network problem can look like an outage.
