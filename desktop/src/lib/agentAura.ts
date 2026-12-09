@@ -31,11 +31,13 @@ export function auraTargets(lit: readonly AgentCoreAbility[], base: readonly Aur
 
 /**
  * How high the light stands, 0 to 1. `bump` is the fading trace of the last keystroke (1 right after
- * it); `level` is the microphone level when there is one; `seconds` only makes working breathe.
+ * it); `level` is the microphone level when there is one; `seconds` makes working and hearing breathe.
  */
 export function auraEnergy(mode: AgentCoreMode, bump: number, level: number, seconds: number): number {
   const clamp = (value: number) => Math.max(0, Math.min(1, value));
-  if (mode === "hearing") return clamp(Math.max(0.4, level * 1.6));
+  // Speaking moves the light three ways: the microphone level when the app has one, a lift for each
+  // word that lands in the box (`bump`), and a slow breath so an open microphone is never a still picture.
+  if (mode === "hearing") return clamp(Math.max(0.42 + 0.08 * Math.sin(seconds * 2.4) + 0.4 * clamp(bump), level * 1.6));
   if (mode === "working") return clamp(0.55 + 0.15 * Math.sin(seconds * 1.6));
   if (mode === "listening") return clamp(0.35 + 0.5 * clamp(bump));
   return clamp(0.5 * clamp(bump));
