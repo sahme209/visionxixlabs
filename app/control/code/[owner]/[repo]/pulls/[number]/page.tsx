@@ -22,6 +22,7 @@ import type { ParsedDiff } from "@/lib/integrations/forgejo/unifiedDiff";
 import type { PullStack } from "@/lib/integrations/forgejo/pullStacks";
 import { FAIL_TEXT, inQueueOrder, queueLine, queuePlace, REMOVE_TEXT, type FailReason, type RemoveReason } from "@/lib/integrations/forgejo/mergeQueue";
 import { readQueue, type QueueView } from "@/lib/integrations/forgejo/mergeQueueServer";
+import { autoMergeEnding, daysLeft, VIA_QUEUE, waitingLine } from "@/lib/integrations/forgejo/autoMerge";
 import type { HistoryVerdict, SignatureState } from "@/lib/integrations/forgejo/historyRules";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
 
@@ -174,6 +175,15 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   const ready = pull.state === "open" && verdict?.state === "success" && pull.mergeable !== false && !historyBlocked;
   const queue = await readQueue(organizationId, data.repository.id);
   const place = queue ? queuePlace(queue.active, pull.number) : null;
+  const waitingEntry = pull.state === "open" ? queue?.waiting.find((entry) => entry.number === pull.number) ?? null : null;
+  const autoMerge = waitingEntry ? {
+    byName: waitingEntry.queuedByName,
+    viaQueue: waitingEntry.reason === VIA_QUEUE,
+    style: waitingEntry.style,
+    daysLeft: daysLeft(waitingEntry, new Date()),
+    line: waitingLine({ headSha: waitingEntry.headSha, enqueuedAt: waitingEntry.enqueuedAt, viaQueue: waitingEntry.reason === VIA_QUEUE }, waitingEntry.reasonContexts),
+  } : null;
+  const lastAutoMerge = pull.state === "open" ? queue?.autoRecent.find((entry) => entry.number === pull.number && entry.reason !== "auto:merged") ?? null : null;
   const timeline = [
     ...data.reviews.filter((review) => review.state === "APPROVED" || review.state === "REQUEST_CHANGES" || review.body.trim()).map((review) => ({ kind: "review" as const, at: review.submittedAt ?? "", review })),
     ...data.comments.map((comment) => ({ kind: "comment" as const, at: comment.createdAt ?? "", comment })),
@@ -312,7 +322,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                 <div className="flex items-start gap-3">
                   {ready ? <ShieldCheck aria-hidden className="mt-0.5 h-5 w-5 text-emerald-300" /> : <ShieldAlert aria-hidden className={`mt-0.5 h-5 w-5 ${verdict?.state === "failure" ? "text-rose-300" : "text-zinc-300"}`} />}
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-[14px] font-medium text-zinc-100">{place ? "In the merge queue" : ready ? "Ready to merge" : pull.mergeable === false ? "This branch has conflicts" : verdict?.state === "failure" ? "Merging is blocked" : "Waiting on the merge check"}</h2>
+                    <h2 className="text-[14px] font-medium text-zinc-100">{place ? "In the merge queue" : autoMerge ? "Merges when ready" : ready ? "Ready to merge" : pull.mergeable === false ? "This branch has conflicts" : verdict?.state === "failure" ? "Merging is blocked" : "Waiting on the merge check"}</h2>
                     <p className="mt-0.5 text-[12px] text-zinc-400">{data.environments.length > 0 ? `${pull.baseRef} feeds ${data.environments.join(", ")}. V19's rules for those environments decide.` : `No V19 deploy rule covers ${pull.baseRef}; only the server's own branch protection applies.`}</p>
                     {requirements.length > 0 && (
                       <ul className="mt-3 space-y-2">
@@ -320,7 +330,8 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                       </ul>
                     )}
                     {unresolved.length > 0 && <p className="mt-3 text-[12px] text-sky-200">{unresolved.length} review conversation{unresolved.length === 1 ? " is" : "s are"} still open. Resolve {unresolved.length === 1 ? "it" : "them"} once answered; V19 records who resolved each.</p>}
-                    <div className="mt-4"><MergeBox repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} baseRef={pull.baseRef} canMerge={canMerge} ready={ready} queue={place} queueOffered={queue !== null} allowedStyles={history?.allowedStyles} blockedText={pull.mergeable === false ? "Resolve the conflicts with the target branch first." : historyBlocked && verdict?.state === "success" ? `History rules: ${history!.blocking.join("; ")}.` : blockedText} /></div>
+                    <div className="mt-4"><MergeBox repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} baseRef={pull.baseRef} canMerge={canMerge} ready={ready} queue={place} queueOffered={queue !== null} autoMerge={autoMerge} allowedStyles={history?.allowedStyles} blockedText={pull.mergeable === false ? "Resolve the conflicts with the target branch first." : historyBlocked && verdict?.state === "success" ? `History rules: ${history!.blocking.join("; ")}.` : blockedText} /></div>
+                    {!autoMerge && !place && lastAutoMerge && <p className={`mt-2 text-[12px] ${lastAutoMerge.state === "failed" ? "text-amber-200" : "text-zinc-400"}`}>Merge when ready (switched on by {lastAutoMerge.queuedByName}) {autoMergeEnding(lastAutoMerge.reason)}{lastAutoMerge.finishedAt ? `, ${relativeTime(lastAutoMerge.finishedAt.toISOString())}` : ""}.</p>}
                   </div>
                 </div>
               </section>

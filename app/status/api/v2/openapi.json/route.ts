@@ -10,3 +10,6 @@ export function GET() {
     headers: { "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" },
   });
 }
+
+/** Answers the browser preflight for a cross-origin conditional read (If-None-Match). */
+export { statusPreflight as OPTIONS } from "@/lib/status/statusPreflight";

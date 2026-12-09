@@ -377,15 +377,33 @@ async function sweepStanding(row: Row, now: Date): Promise<void> {
   await prisma.approvalHandoff.updateMany({ where: { id: row.id, status: "active" }, data: { lastCheckAt: now, lastCheck: { headline: latest?.headline ?? (candidates.length ? null : "No deploy is waiting for approval here right now."), conditions: latest?.conditions ?? [], leftFor: [...leftFor].slice(-50) } as unknown as Prisma.InputJsonValue } });
 }
 
-/** The cron: every active hand-off, oldest first, bounded. Each runs on its own so one failure doesn't stop the rest. */
-export async function runApprovalHandoffs(now = new Date()): Promise<{ checked: number; failed: number }> {
-  if (process.env.V19_APPROVAL_HANDOFFS === "off") return { checked: 0, failed: 0 };
+/** Time one cron run spends on hand-offs before leaving the rest for the next run (the route may run 300 s). */
+const SWEEP_BUDGET_MS = 240_000;
+
+/**
+ * The cron: every active hand-off, least recently checked first, bounded. Each runs on its own so one
+ * failure doesn't stop the rest. A run stops starting new checks after SWEEP_BUDGET_MS so it ends before
+ * the route's time limit (and before the next run starts); the ones left are `deferred` and, being the
+ * least recently checked, go first next time.
+ */
+export async function runApprovalHandoffs(
+  now = new Date(),
+  opts: { check?: (row: Row, now: Date) => Promise<void>; clock?: () => number; budgetMs?: number } = {},
+): Promise<{ checked: number; failed: number; deferred: number; ran?: false; skipped?: string }> {
+  if (process.env.V19_APPROVAL_HANDOFFS === "off") return { checked: 0, failed: 0, deferred: 0, ran: false, skipped: "Paused: V19_APPROVAL_HANDOFFS is off, so no hand-off is checked or used" };
+  const check = opts.check ?? checkHandoff;
+  const clock = opts.clock ?? Date.now;
+  const deadline = clock() + (opts.budgetMs ?? SWEEP_BUDGET_MS);
   const rows = await prisma.approvalHandoff.findMany({ where: { status: "active" }, orderBy: [{ lastCheckAt: { sort: "asc", nulls: "first" } }], take: SWEEP_MAX_HANDOFFS });
+  let checked = 0;
   let failed = 0;
+  let deferred = 0;
   for (const row of rows) {
-    try { await checkHandoff(row, now); } catch { failed += 1; }
+    if (clock() > deadline) { deferred += 1; continue; }
+    checked += 1;
+    try { await check(row, now); } catch { failed += 1; }
   }
-  return { checked: rows.length, failed };
+  return { checked, failed, deferred };
 }
 
 /** Pending requests in this workspace that the person handed over and are still waiting, by request id (for the approvals list). */

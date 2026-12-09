@@ -185,7 +185,7 @@ export function statuspageOpenApi(siteUrl: string) {
       title: "V19 status (Statuspage v2 format)",
       version: "1.0.0",
       description:
-        "V19's public status in the Statuspage v2 JSON format, built from the same load as /status, so every endpoint agrees with the page and with each other. Any site may fetch it (CORS *). It reports what V19 measured and never better health than /status shows. V19 offers no uptime or support SLA.",
+        "V19's public status in the Statuspage v2 JSON format, built from the same load as /status, so every endpoint agrees with the page and with each other. Any site may fetch it (CORS *), and a browser may send If-None-Match from another site: the OPTIONS preflight allows that one header for GET and HEAD. It reports what V19 measured and never better health than /status shows. V19 offers no uptime or support SLA.",
     },
     servers: [{ url: siteUrl }],
     externalDocs: { description: "How to follow V19's status", url: `${siteUrl}/docs/status-notifications#feeds` },
