@@ -163,6 +163,35 @@ describe("tickBranch", () => {
     expect(db.rows[0].state).toBe("testing");
   });
 
+  it("releases a merge claimed by a run that was cut off, and merges on a later tick", async () => {
+    const claimedAt = new Date(T0.getTime() - 6 * 60_000);
+    const db = memoryDb([row(1, { state: "passed", testBranch: "v19-queue/main/pr-1", testSha: sha("c"), testedOnTree: "tree-main", testStartedAt: claimedAt, finishedAt: claimedAt })]);
+    const { client, refs, trees } = fakeClient();
+    m.merge.mockImplementation(async () => { refs.set("main", sha("d")); trees.set(sha("d"), "tree-test"); return { ok: true, mergedSha: sha("d"), environments: [], restacked: [], restackSummary: "", branchDeleted: false }; });
+    await tickBranch(ctx(db, client));
+    expect(m.merge).toHaveBeenCalledTimes(1);
+    expect(db.rows[0]).toMatchObject({ state: "merged", mergedSha: sha("d") });
+  });
+
+  it("never releases a merge claimed moments ago (another run may still be merging it)", async () => {
+    const claimedAt = new Date(T0.getTime() - 30_000);
+    const db = memoryDb([row(1, { state: "passed", testBranch: "v19-queue/main/pr-1", testSha: sha("c"), testedOnTree: "tree-main", testStartedAt: claimedAt, finishedAt: claimedAt })]);
+    const { client } = fakeClient();
+    await tickBranch(ctx(db, client));
+    expect(m.merge).not.toHaveBeenCalled();
+    expect(db.rows[0]).toMatchObject({ state: "passed", finishedAt: claimedAt });
+  });
+
+  it("a cut-off merge that did go through leaves the queue as merged elsewhere, never merged twice", async () => {
+    const claimedAt = new Date(T0.getTime() - 6 * 60_000);
+    const db = memoryDb([row(1, { state: "passed", testBranch: "v19-queue/main/pr-1", testSha: sha("c"), testedOnTree: "tree-main", testStartedAt: claimedAt, finishedAt: claimedAt })]);
+    const { client, pulls } = fakeClient();
+    pulls.set(1, { state: "merged", headSha: sha("1") });
+    await tickBranch(ctx(db, client));
+    expect(m.merge).not.toHaveBeenCalled();
+    expect(db.rows[0].state).toBe("removed");
+  });
+
   it("a failing check takes the entry out and rebuilds the one behind it on the base", async () => {
     const db = memoryDb([
       row(1, { state: "testing", testBranch: "v19-queue/main/pr-1", testSha: sha("c"), testedOnTree: "tree-main", testStartedAt: T0 }),

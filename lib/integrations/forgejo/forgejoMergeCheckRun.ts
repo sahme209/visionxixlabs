@@ -8,6 +8,9 @@ import { createForgejoMergeCheckClient, runMergeChecks, type MergeCheckOutcome }
 import type { MergeCheckRule } from "./mergeCheck";
 import { v19ApprovedEnvironmentsFor } from "./forgejoMergeApprovals";
 import { codePullPath } from "./codePaths";
+import { createForgejoCodeClient } from "./forgejoCodeClient";
+import { conversationRuleOn } from "./conversationRule";
+import { loadConversationEvidence } from "./conversationEvidenceServer";
 
 /**
  * Runs the V19 merge check for every repository the workspace registered on
@@ -32,7 +35,7 @@ export async function loadMergeRules(organizationId: string, repositoryId: strin
     where: { organizationId, repositoryId, enabled: true },
     select: {
       branchPattern: true, requireChangeTicket: true, requireTestsPassing: true, requiredCheckNames: true, requireCodeowners: true,
-      environment: { select: { name: true } },
+      environment: { select: { name: true, tags: true } },
     },
   });
   return policies.map((policy) => ({
@@ -42,6 +45,7 @@ export async function loadMergeRules(organizationId: string, repositoryId: strin
     requireTestsPassing: policy.requireTestsPassing,
     requiredCheckNames: policy.requiredCheckNames,
     requireCodeOwners: policy.requireCodeowners,
+    requireResolvedConversations: conversationRuleOn(policy.environment.tags ?? []),
   }));
 }
 
@@ -71,10 +75,12 @@ export async function runForgejoMergeChecksForOrganization(
     const rules = await loadMergeRules(organizationId, repository.id);
     try {
       const client = createForgejoMergeCheckClient(credential, { owner: repository.remoteOwner, name: repository.remoteName }, opts);
+      const codeClient = createForgejoCodeClient(credential, { owner: repository.remoteOwner, name: repository.remoteName }, opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {});
       // The status links reviewers straight to the pull request in V19 Code.
       const targetUrl = (pull: { number: number }) => new URL(codePullPath(repository.remoteOwner, repository.remoteName, pull.number), appUrl).toString();
       const outcomes = await runMergeChecks(client, rules, targetUrl, {
         v19ApprovedEnvironments: (pull) => v19ApprovedEnvironmentsFor(organizationId, repository.remoteOwner, repository.remoteName, pull).catch(() => []),
+        conversations: (pull) => loadConversationEvidence(organizationId, codeClient, repository.id, pull.number),
       });
       sawSuccess = true;
       results.push({ repository: name, ok: true, outcomes });

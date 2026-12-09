@@ -1,5 +1,6 @@
 /**
- * GET  /api/control/guard   Every production environment with its production guard state and rules, plus how the
+ * GET  /api/control/guard   Every production environment with its production guard state and rules, what the next
+ *                            change would do to deploys now (`preview`: switching on, or waiting for On-call gaps), plus how the
  *                            guard's On-call pages in the last 30 days were handled (`pages`), and who critical and
  *                            high pages would reach over the next 14 days (`coverage`, null when unreadable). Any member.
  * POST /api/control/guard   (same origin; owners and admins)
@@ -31,7 +32,7 @@ export async function GET() {
   const ctx = await member();
   if (!ctx) return fail("workspace_membership_required", 403);
   try {
-    const [environments, noise, coverage] = await Promise.all([guardOverview(ctx.organizationId), guardPageNoise(ctx.organizationId), readCoverage(ctx.organizationId)]);
+    const [environments, noise, coverage] = await Promise.all([guardOverview(ctx.organizationId, new Date(), { preview: true }), guardPageNoise(ctx.organizationId), readCoverage(ctx.organizationId)]);
     // How the guard's pages were handled: null when unreadable, so the panel says so instead of "no pages".
     return NextResponse.json({ ok: true, data: { canManage: ctx.canManage, environments, pages: noise ? { ...noise, line: pageNoiseLine(noise, 30) } : null, coverage: coverage ? { line: coverage.line, clear: coverage.clear } : null } }, { headers: noStore });
   } catch {

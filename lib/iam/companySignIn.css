@@ -1,0 +1,31 @@
+/* Company sign-in coverage (lib/iam/companySignIn.ts), drawn by components/cockpit/CompanySignInCoverage.tsx.
+   Colour is status only; sizes and radii follow docs/product/design-tokens.md. */
+.csc {
+  --csc-ink: #ededee; --csc-ink2: #a4a4a8; --csc-ink3: #6c6c72;
+  --csc-line: rgb(255 255 255 / .14); --csc-surface: #131314;
+  --csc-ok: #3ecf8e; --csc-bad: #f0616d; --csc-wait: #e3b655;
+  border: 1px solid var(--csc-line); border-radius: 12px; padding: 16px; color: var(--csc-ink); background: var(--csc-surface); margin-bottom: 24px;
+}
+html[data-theme="light"] .csc {
+  --csc-ink: #1f1d19; --csc-ink2: #5d5a52; --csc-ink3: #8b877d;
+  --csc-line: rgb(31 29 25 / .2); --csc-surface: #fffefa;
+  --csc-ok: #128a57; --csc-bad: #cf3341; --csc-wait: #a87708;
+}
+.csc-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--csc-ink3); }
+.csc-headline { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 15px; font-weight: 600; }
+.csc-headline::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: var(--csc-ok); flex: none; }
+.csc[data-tone="bad"] .csc-headline::before { background: var(--csc-bad); }
+.csc[data-tone="wait"] .csc-headline::before { background: var(--csc-wait); }
+.csc-sub { margin: 4px 0 0 18px; font-size: 12px; color: var(--csc-ink2); }
+.csc-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.csc-item { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border-left: 2px solid var(--csc-wait); border-radius: 0 8px 8px 0; background: rgb(127 127 127 / .06); }
+.csc-item[data-tone="bad"] { border-color: var(--csc-bad); }
+.csc-text { flex: 1 1 320px; min-width: 0; }
+.csc-title { margin: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.csc-detail { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--csc-ink2); }
+.csc-act { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 500; text-decoration: none; color: var(--csc-ink); border: 1px solid var(--csc-line); }
+.csc-act[data-primary="true"] { background: var(--csc-ink); color: var(--csc-surface); border-color: var(--csc-ink); }
+.csc-act:focus-visible { outline: 2px solid var(--csc-ink); outline-offset: 2px; }
+.csc-more { margin: 8px 0 0; font-size: 12px; color: var(--csc-ink2); }
+.csc-more summary { cursor: pointer; width: fit-content; }
+.csc-more summary:focus-visible { outline: 2px solid var(--csc-ink); outline-offset: 2px; border-radius: 2px; }

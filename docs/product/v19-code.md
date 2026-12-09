@@ -501,7 +501,11 @@ merges them in order. Forgejo and Gitea have no merge queue of their own.
 - **Running.** The cron `/api/cron/v19-code-queue` runs every minute (`V19_CODE_QUEUE=off` pauses it;
   nothing is taken out), and adding a pull request runs the queue at once. Each step is guarded by a
   compare-and-swap on the entry's state, and a test claimed but never set up goes back to waiting
-  after 5 minutes. Pure rules in `lib/integrations/forgejo/mergeQueue.ts`, the server side in
+  after 5 minutes. A merge claimed by a run that was cut off before writing its outcome is released
+  after 5 minutes and tried again (the base and head are checked again first; a pull request that did
+  merge shows as closed and leaves the queue, so nothing merges twice). Workspaces are visited in a
+  fresh random order each run; the ones a run has no time for are reported as `deferred`. While
+  paused, the Engine page shows the job as idle. Pure rules in `lib/integrations/forgejo/mergeQueue.ts`, the server side in
   `mergeQueueServer.ts`, table `CodeMergeQueueEntry` (migration `20261209020000_code_merge_queue`,
   one active entry per pull request). Audit `forgejo.merge_queue_added|removed|failed|merged`.
 - **Checked against a live server.** On Gitea 1.25.5 with branch protection requiring `ci/test`, four
@@ -522,3 +526,14 @@ V19 reads two rules from the server and applies them before it merges a pull req
 - **Stacked pull requests.** After a merge, pull requests built on it move to its target. In a linear repository they are rebased (`POST /pulls/{n}/update?style=rebase`, when the server allows it), otherwise merged. When the target requires signed commits V19 only uses an update the server signs: the merge commit of an update by merge is signed with the server's key, but rebased commits come out unsigned, so in a linear repository (or without a server key) V19 moves the pull request and leaves its branch for the author to rebase and sign, and says so.
 
 Branch protection V19 can't read (a token without admin rights) adds no V19 rule; the server still applies its own protection. Seen on a throwaway Gitea 1.25.5 server: signatures read and verified per commit, an unsigned commit refused by V19 and by the server, every merge refused without a server key and accepted with one (the squash commit on main verified with the server's key), merge commits refused in a linear repository, and rebase versus merge updates (rebased commits unsigned, the update's merge commit signed). Rules in `lib/integrations/forgejo/historyRules.ts` (pure), read by `loadHistory` in `forgejoCode.ts`. Tests: `lib/integrations/forgejo/__tests__/historyRules.test.ts` and the merge cases in `forgejoCode.test.ts`. Demo step `18w`. No migration.
+
+## Resolve every conversation before merging (December 9, 2026)
+
+GitHub can require every review conversation to be resolved before a pull request merges. Gitea and Forgejo have no such branch protection setting, so V19 enforces it itself.
+
+- **Where it is set.** Per environment, by owners and admins: cockpit Integrations → V19 Code → "Resolve conversations before merging" lists every environment a V19 Code repository deploys to (from its deploy rules) with Switch on / Switch off. It is stored as the environment tag `merge:conversations-resolved` and audited `forgejo.conversation_rule_on|off`. It applies to pull requests into any branch with a deploy rule for that environment.
+- **What it checks.** Every conversation on the pull request's diff lines (comments on the same line while it read the same) must be resolved, either on the server's page or in V19; the latest V19 resolve or reopen wins over the server's mark. Conversations on earlier commits count too.
+- **Where it is enforced.** In `v19/merge-check` (reason `conversations_unresolved`, pending) every 5 minutes and on "Check now", on the pull request page's merge checklist (Conversations), on the compare page's list of what the branch needs, and again when V19 merges (from the page or the merge queue), so a pull request with an open conversation is refused `merge_check_not_passing`. With `v19/merge-check` required in the server's branch protection, the server refuses it too.
+- **Never a pass by default.** When V19 can't read every conversation (a request fails, a full page of 50 reviews, more than 30 reviews with comments, a review without an id, or more than 1,000 V19 resolve records), the check fails with `conversations_unverifiable` instead of passing.
+
+Rules in `lib/integrations/forgejo/conversationRule.ts` (pure) and `mergeCheck.ts`; evidence read by `loadConversationEvidence` in `conversationEvidenceServer.ts`; setting in `conversationRuleServer.ts` and `/api/dashboard/forgejo-connection/conversation-rule`. Tests: `lib/integrations/forgejo/__tests__/conversationRule.test.ts`. Demo step `18x`. V19 Code (Forgejo/Gitea) only; never claim it for GitHub repositories, where GitHub's own setting applies. No migration.
