@@ -51,6 +51,9 @@ export const ERROR_STATUS: Record<string, number> = {
   forgejo_write_denied: 403,
   forgejo_auth_failed: 502,
   forgejo_api_failed: 502,
+  already_queued: 409,
+  not_queued: 404,
+  migration_pending: 503,
 };
 
 export type ActionContext = { ctx: CurrentContext & { organizationId: string; userId: string }; userName: string; userEmail: string | null; canApply: boolean; repository: string; number: number; body: Record<string, unknown> };
