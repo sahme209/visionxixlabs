@@ -98,6 +98,16 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
 - **Evidence**: when a run ends V19 seals it: flow version, definition digest, the approving change and its
   approver, every task attempt with exit code and times. The SHA-256 of that record is stored on the run and in
   the audit event `batch.run_finished`.
+- **Pages On-call** (December 9): a scheduled or upstream run that fails, misses its SLA, or both opens one
+  deployment incident (`btinc_…`, one per run, reporter `v19_batch`) in the last 2 hours' window, so V19 On-call
+  pages whoever is on call by its escalation policy. Severity follows the environment: production high, staging or
+  pre-production medium, anything else low; an SLA miss alone is one step lower. The title names the flow and
+  environment; the summary gives the data date, the failed tasks and the due time. It resolves itself when a later
+  run of the same flow succeeds for the same or a later data date (a successful retry counts), never on a failed
+  read, and a person's close is never reopened. Backfills never page. Runs from the On-call cron
+  (`syncBatchPages`, `lib/batch/batchPages.ts` pure, `batchPagesServer.ts`); switch `V19_BATCH_PAGES=off`. Audit
+  `batch.incident_opened|incident_resolved`. Until the On-call noise report learns the `btinc_` source, batch
+  pages count there as reported by a person.
 
 ## Where it lives
 
