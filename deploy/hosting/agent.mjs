@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.10.0";
+const VERSION = "0.11.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -438,16 +438,29 @@ function upstreamLines(r) {
 // against the same patterns V19 uses, so nothing can break out of the Caddy configuration.
 const FROM_RE = /^\/[A-Za-z0-9._~\/-]{0,200}(\*)?$/;
 const TO_RE = /^(?:\/[A-Za-z0-9._~\/%-]{0,300}|https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/%-]{0,300})?)(\*)?$/;
+const REWRITE_PATH_RE = /^\/[A-Za-z0-9._~\/%-]{0,300}(\*)?$/;
+// Outside sites: a lower-case DNS name with a real top-level domain, never a port, an address or a local name, so a
+// rewrite can't reach this server's own containers or the local network.
+const REWRITE_SITE_RE = /^https:\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})(\/[A-Za-z0-9._~\/%-]{0,300})?(\*)?$/;
+const PRIVATE_SUFFIXES = [".local", ".localhost", ".internal", ".lan", ".home.arpa", ".intranet", ".corp", ".test", ".invalid", ".example"];
+function rewriteOk(x) {
+  if (!x || typeof x.from !== "string" || typeof x.to !== "string" || !FROM_RE.test(x.from) || x.from.includes("//") || x.from.split("/").includes("..")) return false;
+  if (x.to.endsWith("*") && !x.from.endsWith("*")) return false;
+  const site = REWRITE_SITE_RE.exec(x.to);
+  if (site) return !PRIVATE_SUFFIXES.some((s) => site[1] === s.slice(1) || site[1].endsWith(s)) && !(site[2] || "").includes("//") && !(site[2] || "").split("/").includes("..");
+  return REWRITE_PATH_RE.test(x.to) && !x.to.includes("//") && !x.to.split("/").includes("..") && x.from !== x.to;
+}
 const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HEADER_VALUE_RE = /^[\x20-\x21\x23-\x5b\x5d-\x7a\x7c\x7e]{1,512}$/;
 const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 const IP_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/(?:3[0-2]|[12]?\d))?|[0-9a-f:]{2,39}(?:\/(?:12[0-8]|1[01]\d|\d?\d))?)$/;
 function cleanRouting(r) {
   const redirects = Array.isArray(r?.redirects) ? r.redirects.filter((x) => x && FROM_RE.test(x.from) && TO_RE.test(x.to) && [301, 302, 307, 308].includes(x.status) && (!x.to.endsWith("*") || x.from.endsWith("*"))).slice(0, 50) : [];
+  const rewrites = Array.isArray(r?.rewrites) ? r.rewrites.filter(rewriteOk).slice(0, 20) : [];
   const headers = Array.isArray(r?.headers) ? r.headers.filter((x) => x && FROM_RE.test(x.path) && HEADER_NAME_RE.test(x.name) && HEADER_VALUE_RE.test(x.value)).slice(0, 20) : [];
   const auth = r?.basicAuth && /^[a-z0-9]{1,32}$/.test(r.basicAuth.user) && BCRYPT_RE.test(r.basicAuth.hash) ? { user: r.basicAuth.user, hash: r.basicAuth.hash } : null;
   const ips = (list) => Array.isArray(list) ? list.filter((x) => typeof x === "string" && IP_RE.test(x)).slice(0, 100) : [];
-  return { redirects, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps) };
+  return { redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps) };
 }
 const escapeRe = (s) => s.replace(/[.+?^$()[\]{}|\\]/g, "\\$&");
 /** Matchers at site level, then one `route` so the firewall answers first and everything runs in the order written. */
@@ -466,6 +479,18 @@ function routingLines(routing) {
     } else handlers.push(`    redir ${x.from} ${x.to} ${x.status}`);
   });
   for (const h of r.headers) handlers.push(`    header ${h.path} >${h.name} "${h.value}"`);
+  // Rewrites last: a path inside the app changes the request and falls through to the app; an outside site is
+  // answered here (the visitor's preview password is never sent on).
+  r.rewrites.forEach((x, i) => {
+    const wild = x.from.endsWith("*");
+    let match = x.from;
+    if (wild) { matchers.push(`  @rw${i} path_regexp rw${i} ^${escapeRe(x.from.slice(0, -1))}(.*)$`); match = `@rw${i}`; }
+    const site = REWRITE_SITE_RE.exec(x.to);
+    const base = site ? (site[2] || "/") : x.to;
+    const target = x.to.endsWith("*") ? `${(site ? base : base.slice(0, -1)).replace(/\*$/, "")}{re.rw${i}.1}` : base;
+    if (!site) { handlers.push(`    rewrite ${match} ${target}`); return; }
+    handlers.push(`    handle ${match} {\n      rewrite * ${target}\n      reverse_proxy https://${site[1]} {\n        header_up Host {upstream_hostport}${r.basicAuth ? "\n        header_up -Authorization" : ""}\n      }\n    }`);
+  });
   return handlers.length ? [...matchers, "  route {", ...handlers, "  }"] : matchers;
 }
 let lastCaddyfile = "";
