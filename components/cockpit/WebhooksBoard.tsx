@@ -65,6 +65,14 @@ export function WebhooksBoard() {
     try { const res = await fetch("/api/control/webhooks", { cache: "no-store" }); const body = await res.json(); setData(res.ok && body.ok ? body.data : "error"); } catch { setData("error"); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // A link from Webhook health (#webhook-<id>) opens that webhook's recent deliveries once the list is in.
+  useEffect(() => {
+    if (!data || data === "error" || typeof window === "undefined") return;
+    const id = window.location.hash.startsWith("#webhook-") ? window.location.hash.slice("#webhook-".length) : "";
+    if (!id || !data.endpoints.some((e) => e.id === id)) return;
+    setOpen(id);
+    document.getElementById(`webhook-${id}`)?.scrollIntoView({ block: "start" });
+  }, [data]);
   async function create() {
     setBusy(true); setMessage(null); setCreated(null);
     try {
@@ -98,7 +106,7 @@ export function WebhooksBoard() {
       <p aria-live="polite" className="text-sm text-zinc-300">{testMessage}</p>
       {data.endpoints.length === 0 ? <p className="cockpit-empty-line">No webhooks yet.</p> : (
         <ul aria-label="Webhooks" className="divide-y divide-white/[0.07] rounded-xl border border-white/8">{data.endpoints.map((e) => (
-          <li key={e.id} className="flex flex-wrap items-start gap-3 px-4 py-3 text-sm">
+          <li key={e.id} id={`webhook-${e.id}`} className="scroll-mt-24 flex flex-wrap items-start gap-3 px-4 py-3 text-sm">
             <div className="min-w-0 flex-1"><p className="text-zinc-100">{e.name}</p><p className="break-all font-mono text-xs text-zinc-400">{e.url}</p><p className="mt-1 text-xs text-zinc-400">{e.subscribedEvents.join(", ")}{e.consecutiveFailures > 0 ? <> · <StatusDot tone="failed" label={`${e.consecutiveFailures} failed deliveries in a row`} /></> : null}</p>
               <button type="button" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)} className="mt-1 text-xs text-zinc-300 underline underline-offset-2">{open === e.id ? "Hide recent deliveries" : "Show recent deliveries"}</button>
               {open === e.id && <RecentDeliveries key={deliveriesVersion} endpointId={e.id} name={e.name} />}</div>
@@ -107,7 +115,7 @@ export function WebhooksBoard() {
           </li>))}</ul>)}
       {created && <div role="status" className="rounded-xl border border-white/10 bg-white/4 p-4 text-sm"><p className="text-amber-200">Signing secret for {created.name}. Copy it into your receiver now; it will not be shown again.</p><p className="mt-2 break-all font-mono text-xs text-zinc-100">{created.secret}</p><p className="mt-2 text-xs text-zinc-400">Verify the signature header on every delivery with this secret. See <a href="/docs/webhooks#verify" className="underline underline-offset-2">how to verify a delivery</a>.</p></div>}
       {data.canEdit ? (
-        <form className="rounded-xl border border-white/8 bg-[#111111] p-4" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+        <form id="add-webhook" className="scroll-mt-24 rounded-xl border border-white/8 bg-[#111111] p-4" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <h2 className="text-base font-medium">Add a webhook</h2>
           <SetupAssist task="webhook_endpoint" className="mt-3" onApply={(v: SetupValues) => { if (typeof v.name === "string") setName(v.name); if (typeof v.url === "string") setUrl(v.url); if (Array.isArray(v.events)) setEvents(v.events.filter((k): k is string => typeof k === "string")); }} options={{ events: WEBHOOK_EVENT_CATALOG.map((e) => ({ value: e.kind, label: e.description })) }} />
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
