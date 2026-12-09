@@ -5,6 +5,8 @@ import { CodePathRail } from "@/components/cockpit/CodePathRail";
 import { ForgejoConnectionPanel } from "@/components/cockpit/ForgejoConnectionPanel";
 import { ForgejoMergeChecks } from "@/components/cockpit/ForgejoMergeChecks";
 import { ForgejoConversationRule } from "@/components/cockpit/ForgejoConversationRule";
+import { ForgejoCommitRules } from "@/components/cockpit/ForgejoCommitRules";
+import { ForgejoDeployRule } from "@/components/cockpit/ForgejoDeployRule";
 import { ForgejoMoveRepository } from "@/components/cockpit/ForgejoMoveRepository";
 import { currentContext } from "@/lib/auth/currentContext";
 import { panelOrder, type Panel } from "@/lib/integrations/forgejo/codePath";
@@ -30,7 +32,7 @@ export default async function ForgejoIntegrationPage() {
   const panels: Record<Panel, ReactNode> = {
     connect: <ForgejoConnectionPanel />,
     move: <ForgejoMoveRepository initialMode={moveMode} />,
-    hold: <><ForgejoMergeChecks /><ForgejoConversationRule /></>,
+    hold: <><ForgejoMergeChecks /><ForgejoConversationRule /><ForgejoCommitRules /><ForgejoDeployRule /></>,
   };
 
   return (

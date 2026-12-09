@@ -100,7 +100,7 @@ export async function runGithubMergeChecksForOrganization(organizationId: string
     const token = await resolveTenantScopedToken(organizationId, { owner, repo: name }).catch(() => null);
     if (!token?.ok) { results.push({ repository: full, ok: false, error: "github_not_connected" }); continue; }
     try {
-      const rules = await loadMergeRules(organizationId, repository.id);
+      const rules = await loadMergeRules(organizationId, repository.id, "github");
       const run = (installationToken: string) => runMergeChecks(createGithubMergeCheckClient(installationToken, { owner, name }, opts), rules, (pull) => new URL(githubPullPath(owner, name, pull.number), appUrl).toString(), { v19ApprovedEnvironments: approvedIn(organizationId, owner, name) });
       let outcomes: MergeCheckOutcome[];
       try {
@@ -146,7 +146,7 @@ export async function checkGithubPullRequest(input: { organizationId: string; ow
     const client = createGithubMergeCheckClient(token.token, { owner: input.owner, name: input.name }, input.fetchImpl ? { fetchImpl: input.fetchImpl } : {});
     const pull = await client.getPullRequest(input.number);
     if (!pull) return { ok: false, error: "pull_request_not_found" };
-    const rules = await loadMergeRules(input.organizationId, repository.id);
+    const rules = await loadMergeRules(input.organizationId, repository.id, "github");
     const { verdict, statuses, contributors } = await evaluatePull(client, pull, rules, { v19ApprovedEnvironments: approvedIn(input.organizationId, input.owner, input.name) });
     let posted: GithubPullCheck["posted"] = "unchanged";
     const current = statuses.find((status) => status.context === MERGE_CHECK_CONTEXT);

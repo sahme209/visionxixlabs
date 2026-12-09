@@ -9,6 +9,7 @@ import { codeCommitPath, codeComparePath, codePullPath, codePullsPath } from "@/
 import { loadCompare, MAX_COMPARE_DIFFS } from "@/lib/integrations/forgejo/forgejoCode";
 import { describePullRisk, FLAG_LABEL, RISK_LABEL } from "@/lib/integrations/forgejo/pullRisk";
 import { codePageContext, SEGMENT } from "../../../codeAccess";
+import { MESSAGE_RULE_TEXT } from "@/lib/integrations/forgejo/commitRules";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,10 @@ export default async function CodeComparePage({ params, searchParams }: { params
   const lastCommit = commits[commits.length - 1];
   const defaultTitle = commits.length === 1 ? lastCommit.title : head.replace(/^(feature|fix|chore|feat|bugfix|hotfix)\//, "").replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
   const needs = [
-    plan.review ? "an approval on the latest commit from someone other than the author" : null,
+    plan.review ? (plan.approvals > 1 ? `${plan.approvals} approvals on the latest commit from people who didn't write it` : "an approval on the latest commit from someone other than the author") : null,
+    plan.commitMessage ? `every commit message ${MESSAGE_RULE_TEXT[plan.commitMessage]}` : null,
+    plan.authorDomains.length > 0 ? `commits authored at ${plan.authorDomains.join(", ")}` : null,
+    plan.deployFirst.length > 0 ? `a successful deploy to ${plan.deployFirst.join(", ")} first` : null,
     plan.codeOwners ? "approval from the code owners of changed files" : null,
     plan.conversations ? "every review conversation resolved" : null,
     plan.changeTicket ? "a change ticket (CHG, INC or REQ number)" : null,

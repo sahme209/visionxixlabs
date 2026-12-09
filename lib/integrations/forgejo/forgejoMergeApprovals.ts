@@ -7,6 +7,7 @@ import { approvalsOf, approverGroupFor, requiredApprovalsFor } from "@/lib/relea
 import { readGroupMembers, readMembership } from "@/lib/releaseops/approverGroupStore";
 import { approvalsStillValid, eligibleApprovers } from "@/lib/releaseops/approverGroups";
 import { loadForgejoCredential } from "./forgejoConnection";
+import { commitRulesFromTags } from "./commitRules";
 import { createForgejoMergeCheckClient, type ForgejoOpenPullRequest, type PullForApproval } from "./forgejoMergeCheckClient";
 
 /**
@@ -62,10 +63,15 @@ export async function requestForgejoMergeApproval(input: {
 
   const policies = await prisma.branchEnvironmentPolicy.findMany({
     where: { organizationId: input.organizationId, repositoryId: registered.id, enabled: true },
-    select: { branchPattern: true, environmentId: true, environment: { select: { name: true } } },
+    select: { branchPattern: true, environmentId: true, environment: { select: { name: true, tags: true } } },
   });
   const environments = new Map<string, string>();
-  for (const policy of policies) if (matchesPattern(pull.targetBranch, policy.branchPattern)) environments.set(policy.environmentId, policy.environment.name);
+  const approvalCount = new Map<string, number>();
+  for (const policy of policies) {
+    if (!matchesPattern(pull.targetBranch, policy.branchPattern)) continue;
+    environments.set(policy.environmentId, policy.environment.name);
+    approvalCount.set(policy.environmentId, commitRulesFromTags(policy.environment.tags ?? []).approvals);
+  }
   if (environments.size === 0) return { ok: false, error: "no_rule_applies" };
 
   const subject = mergeApprovalSubject(owner, name);
@@ -77,8 +83,9 @@ export async function requestForgejoMergeApproval(input: {
       select: { id: true, status: true },
     });
     if (existing) { requests.push({ id: existing.id, environment: environmentName, status: existing.status, created: false }); continue; }
-    // A merge always needs at least one other person, even where deploys to the environment need none.
-    const requiredApprovals = Math.max(1, await requiredApprovalsFor(input.organizationId, environmentId));
+    // A merge always needs at least one other person, even where deploys to the environment need none,
+    // and at least as many as the environment's merge approval count (`merge:approvals:<n>`).
+    const requiredApprovals = Math.max(1, approvalCount.get(environmentId) ?? 1, await requiredApprovalsFor(input.organizationId, environmentId));
     const created = await prisma.deployApprovalRequest.create({
       data: {
         organizationId: input.organizationId,
@@ -141,6 +148,12 @@ export async function v19ApprovedEnvironmentsForSubject(
     take: 50,
   });
   if (rows.length === 0) return [];
+  // V19 Code pull requests also need the environment's merge approval count (`merge:approvals:<n>`).
+  const mergeCounts = new Map<string, number>();
+  if (subject.startsWith("forgejo:")) {
+    const envs = await prisma.environment.findMany({ where: { organizationId, id: { in: [...new Set(rows.map((row) => row.environmentId))] } }, select: { id: true, tags: true } });
+    for (const env of envs) if (env.id) mergeCounts.set(env.id, commitRulesFromTags(env.tags ?? []).approvals);
+  }
   const writers = new Set([pull.authorEmail, ...(pull.contributorEmails ?? [])].map((email) => email.trim().toLowerCase()).filter(Boolean));
   const membership = await readMembership(organizationId);
   const approvedIds = new Set<string>();
@@ -148,7 +161,7 @@ export async function v19ApprovedEnvironmentsForSubject(
     if (approvedIds.has(row.environmentId)) continue;
     const groupId = await approverGroupFor(organizationId, row.environmentId);
     if ((row.approverGroupId ?? null) !== groupId) continue;
-    const required = Math.max(1, await requiredApprovalsFor(organizationId, row.environmentId));
+    const required = Math.max(1, mergeCounts.get(row.environmentId) ?? 1, await requiredApprovalsFor(organizationId, row.environmentId));
     const approvals = approvalsOf(row.approvals) as Array<{ userId: string; email?: string }>;
     if (approvals.length < required) continue;
     if (approvals.some((approval) => approval.userId === row.requestedBy)) continue;

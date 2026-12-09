@@ -11,6 +11,9 @@ import { codePullPath } from "./codePaths";
 import { createForgejoCodeClient } from "./forgejoCodeClient";
 import { conversationRuleOn } from "./conversationRule";
 import { loadConversationEvidence } from "./conversationEvidenceServer";
+import { loadDeploymentEvidence } from "./deployEvidenceServer";
+import { commitRulesFromTags } from "./commitRules";
+import { deployTargetsFromTags, PREVIEW_TARGET } from "./deployRule";
 
 /**
  * Runs the V19 merge check for every repository the workspace registered on
@@ -29,8 +32,15 @@ export interface MergeCheckRunSummary {
 
 const KNOWN_ERRORS = new Set(["forgejo_auth_failed", "forgejo_status_write_denied", "forgejo_api_failed"]);
 
-/** The enabled deploy rules of one registered repository, as merge-check rules. */
-export async function loadMergeRules(organizationId: string, repositoryId: string): Promise<MergeCheckRule[]> {
+/**
+ * The enabled deploy rules of one registered repository, as merge-check rules.
+ * The V19 Code-only rules (resolved conversations, approval count, commit rules,
+ * deploy before merging)
+ * apply only to repositories on the workspace's own server; GitHub repositories
+ * deploying to the same environment get the shared rules alone.
+ */
+export async function loadMergeRules(organizationId: string, repositoryId: string, host: "v19_code" | "github"): Promise<MergeCheckRule[]> {
+  const v19Code = host === "v19_code";
   const policies = await prisma.branchEnvironmentPolicy.findMany({
     where: { organizationId, repositoryId, enabled: true },
     select: {
@@ -38,15 +48,34 @@ export async function loadMergeRules(organizationId: string, repositoryId: strin
       environment: { select: { name: true, tags: true } },
     },
   });
-  return policies.map((policy) => ({
-    branchPattern: policy.branchPattern,
-    environmentName: policy.environment.name,
-    requireChangeTicket: policy.requireChangeTicket,
-    requireTestsPassing: policy.requireTestsPassing,
-    requiredCheckNames: policy.requiredCheckNames,
-    requireCodeOwners: policy.requireCodeowners,
-    requireResolvedConversations: conversationRuleOn(policy.environment.tags ?? []),
-  }));
+  const targets = v19Code ? [...new Set(policies.flatMap((policy) => deployTargetsFromTags(policy.environment.tags ?? [])))] : [];
+  const names: Record<string, string> = {};
+  if (targets.some((target) => target !== PREVIEW_TARGET)) {
+    // Names only label messages; the evidence reader resolves slugs again and fails closed on unknown ones.
+    const rows = await prisma.environment.findMany({ where: { organizationId, slug: { in: targets } }, select: { slug: true, name: true } }).catch(() => []);
+    for (const row of rows) names[row.slug] = row.name;
+  }
+  return policies.map((policy) => {
+    const tags = policy.environment.tags ?? [];
+    const commitRules = commitRulesFromTags(tags);
+    const requiredDeployments = deployTargetsFromTags(tags);
+    return {
+      branchPattern: policy.branchPattern,
+      environmentName: policy.environment.name,
+      requireChangeTicket: policy.requireChangeTicket,
+      requireTestsPassing: policy.requireTestsPassing,
+      requiredCheckNames: policy.requiredCheckNames,
+      requireCodeOwners: policy.requireCodeowners,
+      ...(v19Code ? {
+        requireResolvedConversations: conversationRuleOn(tags),
+        requiredApprovals: commitRules.approvals,
+        commitMessage: commitRules.message,
+        authorDomains: commitRules.domains,
+        requiredDeployments,
+        deployTargetNames: Object.fromEntries(requiredDeployments.filter((target) => names[target]).map((target) => [target, names[target]])),
+      } : {}),
+    };
+  });
 }
 
 export async function runForgejoMergeChecksForOrganization(
@@ -72,7 +101,7 @@ export async function runForgejoMergeChecksForOrganization(
 
   for (const repository of repositories) {
     const name = `${repository.remoteOwner}/${repository.remoteName}`;
-    const rules = await loadMergeRules(organizationId, repository.id);
+    const rules = await loadMergeRules(organizationId, repository.id, "v19_code");
     try {
       const client = createForgejoMergeCheckClient(credential, { owner: repository.remoteOwner, name: repository.remoteName }, opts);
       const codeClient = createForgejoCodeClient(credential, { owner: repository.remoteOwner, name: repository.remoteName }, opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {});
@@ -81,6 +110,7 @@ export async function runForgejoMergeChecksForOrganization(
       const outcomes = await runMergeChecks(client, rules, targetUrl, {
         v19ApprovedEnvironments: (pull) => v19ApprovedEnvironmentsFor(organizationId, repository.remoteOwner, repository.remoteName, pull).catch(() => []),
         conversations: (pull) => loadConversationEvidence(organizationId, codeClient, repository.id, pull.number),
+        deployments: (pull, targets) => loadDeploymentEvidence(organizationId, name, pull, targets),
       });
       sawSuccess = true;
       results.push({ repository: name, ok: true, outcomes });

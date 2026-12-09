@@ -1,4 +1,5 @@
 import { UNREADABLE_CONVERSATIONS, type ConversationEvidence } from "./conversationRule";
+import { UNREADABLE_DEPLOYMENTS, type DeploymentEvidence } from "./deployRule";
 import "server-only";
 
 import { z } from "zod";
@@ -14,6 +15,7 @@ import {
   type MergeCheckVerdict,
 } from "./mergeCheck";
 import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
+import type { CommitEvidence, CommitFacts } from "./commitRules";
 
 /**
  * Reads open pull requests on the workspace's Forgejo / Gitea server and
@@ -69,8 +71,20 @@ const pullCommitSchema = z.object({
   sha: z.string().max(64),
   author: personSchema,
   committer: personSchema,
-  commit: z.object({ author: signatureSchema, committer: signatureSchema }).passthrough().nullish(),
+  commit: z.object({ author: signatureSchema, committer: signatureSchema, message: z.string().max(100_000).nullish() }).passthrough().nullish(),
+  parents: z.array(z.object({ sha: z.string().max(64).nullish() }).passthrough()).max(64).nullish(),
 }).passthrough();
+
+/** A commit as the commit rules read it. Without its parents V19 can't tell a merge commit, so it is checked like any other. */
+export function commitFacts(row: { sha: string; commit?: { message?: string | null; author?: { email?: string | null } | null; committer?: { email?: string | null } | null } | null; parents?: ReadonlyArray<unknown> | null }): CommitFacts {
+  return {
+    sha: row.sha,
+    message: row.commit?.message ?? "",
+    authorEmail: row.commit?.author?.email?.trim().toLowerCase() ?? "",
+    committerEmail: row.commit?.committer?.email?.trim().toLowerCase() ?? "",
+    merge: (row.parents?.length ?? 0) > 1,
+  };
+}
 
 const changedFileSchema = z.object({ filename: z.string().min(1).max(4096) }).passthrough();
 const contentsSchema = z.object({ type: z.string().max(40), encoding: z.string().max(40).nullish(), content: z.string().max(1_500_000).nullish() }).passthrough();
@@ -94,6 +108,8 @@ export interface ForgejoOpenPullRequest {
 /** Commit authors and committers, with the email addresses on the commits (for approvals given in V19). */
 export interface PullContributors extends ContributorEvidence {
   emails: readonly string[];
+  /** Each commit's message, emails and whether it is a merge commit, for the commit rules. */
+  commits?: readonly CommitFacts[];
 }
 
 export interface MergeCheckOutcome {
@@ -219,6 +235,8 @@ export function createForgejoMergeCheckClient(
     async listCommitContributors(number: number): Promise<PullContributors> {
       const logins = new Set<string>();
       const emails = new Set<string>();
+      const commits: CommitFacts[] = [];
+      const result = (complete: boolean): PullContributors => ({ complete, logins: [...logins], emails: [...emails], commits });
       let seen = 0;
       for (let page = 1; ; page += 1) {
         let rows: Array<z.infer<typeof pullCommitSchema>>;
@@ -227,7 +245,7 @@ export function createForgejoMergeCheckClient(
         } catch (error) {
           // A bad token stops the run as everywhere else; any other read failure fails this pull request closed.
           if (error instanceof Error && error.message === "forgejo_auth_failed") throw error;
-          return { complete: false, logins: [...logins], emails: [...emails] };
+          return result(false);
         }
         for (const row of rows) {
           for (const person of [row.author, row.committer]) if (person?.login) logins.add(person.login.toLowerCase());
@@ -235,10 +253,11 @@ export function createForgejoMergeCheckClient(
             const email = signature?.email?.trim().toLowerCase();
             if (email) emails.add(email);
           }
+          commits.push(commitFacts(row));
         }
         seen += rows.length;
-        if (seen > MAX_COMMITS) return { complete: false, logins: [...logins], emails: [...emails] };
-        if (rows.length < PAGE) return { complete: true, logins: [...logins], emails: [...emails] };
+        if (seen > MAX_COMMITS) return result(false);
+        if (rows.length < PAGE) return result(true);
       }
     },
 
@@ -322,6 +341,8 @@ export interface RunMergeChecksOptions {
   v19ApprovedEnvironments?: (pull: PullForApproval) => Promise<string[]>;
   /** Review conversations on the pull request, read only when a matching rule requires them resolved. */
   conversations?: (pull: ForgejoOpenPullRequest) => Promise<ConversationEvidence>;
+  /** Where the head commit deployed, read only when a matching rule requires deploys before merging. */
+  deployments?: (pull: ForgejoOpenPullRequest, targets: readonly string[]) => Promise<DeploymentEvidence>;
 }
 
 /**
@@ -386,6 +407,11 @@ export async function evaluatePull(
   const conversations = applying.some((rule) => rule.requireResolvedConversations)
     ? options.conversations ? await options.conversations(pull).catch(() => UNREADABLE_CONVERSATIONS) : UNREADABLE_CONVERSATIONS
     : null;
+  // Without a reader, deployments count as unreadable too.
+  const deployTargets = [...new Set(applying.flatMap((rule) => rule.requiredDeployments ?? []))];
+  const deployments = deployTargets.length > 0
+    ? options.deployments ? await options.deployments(pull, deployTargets).catch(() => UNREADABLE_DEPLOYMENTS) : UNREADABLE_DEPLOYMENTS
+    : null;
   const verdict = decideMergeCheck({
     targetBranch: pull.targetBranch,
     headSha: pull.headSha,
@@ -400,8 +426,16 @@ export async function evaluatePull(
     contributors,
     v19ApprovedEnvironments,
     conversations,
+    commits: commitEvidenceFrom(contributors),
+    deployments,
   });
   return { verdict, statuses, codeOwners, contributors, conversations };
+}
+
+/** The commits the commit rules read; a reader that doesn't list commits never passes them. */
+export function commitEvidenceFrom(contributors: PullContributors | null): CommitEvidence | null {
+  if (!contributors) return null;
+  return contributors.commits ? { complete: contributors.complete, commits: contributors.commits } : { complete: false, commits: [] };
 }
 
 /**

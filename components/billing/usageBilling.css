@@ -158,3 +158,20 @@ button[aria-expanded="true"] .ub-chevron { transform: rotate(45deg); }
 .ub-quad dd { margin: 4px 0 0; font-size: 18px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .ub-quad dd + p { margin: 2px 0 0; font-size: 12px; color: var(--ub-ink3); }
 @media (max-width: 720px) { .ub-quad { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ub-quad > div:nth-child(odd) { border-inline-start: 0; } .ub-quad > div:nth-child(n+3) { border-top: 1px solid var(--ub-faint); } }
+
+/* Who started this month's AI spend (owners and admins, Usage tab). One data colour for the bars. */
+.ub-spend-list { margin-top: 16px; display: grid; gap: 10px; }
+.ub-spend-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; }
+.ub-spend-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ub-ink); }
+.ub-spend-row[data-kind="former"] .ub-spend-who, .ub-spend-row[data-kind="automated"] .ub-spend-who, .ub-spend-row[data-kind="unrecorded"] .ub-spend-who { color: var(--ub-ink2); }
+.ub-spend-amount { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ub-ink); text-align: end; }
+.ub-spend-track { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: var(--ub-track); overflow: hidden; }
+.ub-spend-fill { display: block; height: 100%; border-radius: 999px; background: var(--ub-data); }
+.ub-spend-row[data-kind="unrecorded"] .ub-spend-fill { background: var(--ub-ink3); }
+.ub-spend-meta { grid-column: 1 / -1; font-size: 12px; color: var(--ub-ink3); }
+.ub-spend-bar { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ub-spend-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ub-spend-select { min-height: 32px; padding: 0 10px; border: 1px solid var(--ub-line); border-radius: 6px; background: var(--ub-wash); color: var(--ub-ink); font: inherit; font-size: 13px; }
+.ub-spend-button { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 1px solid var(--ub-rule); border-radius: 6px; background: none; color: var(--ub-ink); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; transition: background-color .12s cubic-bezier(.2, 0, 0, 1); }
+.ub-spend-button:hover { background: var(--ub-hover); }
+.ub-spend-select:focus-visible, .ub-spend-button:focus-visible { outline: 2px solid var(--ub-data); outline-offset: 2px; }
