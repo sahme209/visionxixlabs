@@ -8,6 +8,8 @@ vi.mock("@/lib/governance/intelligence/enrolledRefusal", () => ({ workspaceUnenr
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: mocks.resolve }));
 vi.mock("@/lib/cloud/azure/enrollment/providerClient", () => ({ validateAzureEnrollment: mocks.validate, readAzureResourceGroups: mocks.read }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: mocks.audit }));
+// The repo mock has no customer-key table: run the helpers on V19's keys, as a workspace without its own key does.
+vi.mock("@/lib/security/customerKeyServer", async () => { const v = await import("@/lib/security/credentialVault"); return { encryptSecretValue: async (_org: string, plain: string, context: string) => v.encryptScopedCredential(plain, context), decryptSecretValue: async (_org: string, cipher: string, context: string) => v.decryptScopedCredential(cipher, context) }; });
 import { POST as enroll } from "../enrollment/route";
 import { GET as list } from "../accounts/route";
 import { GET as inventory } from "../accounts/[id]/inventory/route";
