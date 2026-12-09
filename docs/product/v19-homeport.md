@@ -800,3 +800,26 @@ Logs.
   `branch` on POST/DELETE `/api/v1/hosting/apps/<app>/env`; GET adds `previews`. SDK `setHostingPreviewVariable` /
   `removeHostingPreviewVariable` in TypeScript, Python, Go and Swift. No migration, no new scope, no agent update.
 
+## Shared variables: one value, many apps (December 9, upgrade round AH)
+
+- **Like Vercel's shared environment variables:** cockpit Hosting → Shared variables keeps a plain value once for the
+  workspace and links it to many apps (`HostingSharedVariable`: key, value, scope `*` / environment id / `preview`,
+  `appIds`; unique per name and scope). Owners and admins add, edit (compare-and-swap on `updatedAt`) and remove them;
+  every member can read them. At most 200 per workspace and 100 apps each.
+- **Layering, later winning:** the environment's own variables, the shared variables linked to the app (all
+  environments, then that environment), then the app's own variables (`withShared` in `hostingSharedVariables.ts`). An
+  app's own value always wins: a shared value scoped to one environment is left out where the app sets the same name
+  for all environments. Previews also get shared variables scoped `preview`. Used by every deploy
+  (`startHostedRollout`), previews (`devVariables`), the Environment matrix (new source "Shared variable") and
+  `vxl host env ls|pull`. Rollbacks still run with exactly the variables the earlier release ran with.
+- **Never secrets:** a credential-looking name or value is refused (`looks_like_secret`) unless "It isn't secret" /
+  `plain: true`. Audited `hosting.shared_variable_added|updated|removed` with name, scope and apps, never the value.
+- **Where it shows:** the app's App variables panel says which shared variables it also gets; the list says which
+  linked apps' own value wins ("Its own value wins in …").
+- **Terminal and API:** `vxl host shared ls|add|rm` (`--apps`, `--env`, `--preview`, `--plain`); GET/POST/DELETE
+  `/api/v1/hosting/shared-variables` (`hosting:read` / `hosting:variables` with an owner or admin key); SDK
+  `listHostingSharedVariables` / `setHostingSharedVariable` / `removeHostingSharedVariable` in all four languages.
+- **Migration `20261209030000_hosting_shared_variables` must be applied to production with the deploy.** Without it
+  deploys read no shared variables (none can exist without the table) and the Shared variables list can't be read or
+  saved. Any other failed read refuses the deploy rather than sending it without them. No new scope, no agent update.
+

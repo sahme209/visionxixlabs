@@ -1036,6 +1036,28 @@ export class VisionXIXLabs {
   }
 
   /**
+   * GET /api/v1/hosting/shared-variables — the workspace's shared variables: one plain value linked to many apps,
+   * where it applies, the apps (slugs) that get it and the apps whose own variable of the same name wins. Scope: hosting:read.
+   */
+  listHostingSharedVariables(): Promise<{ ok: true; data: { variables: HostingSharedVariable[] } }> {
+    return this.get("/api/v1/hosting/shared-variables");
+  }
+
+  /**
+   * POST /api/v1/hosting/shared-variables — add or replace one shared variable linked to these apps (slugs).
+   * environment: an environment slug, "*" (default) or "preview". Scope: hosting:variables, key of an owner or admin.
+   * A credential-looking value is refused (`looks_like_secret`) unless plain is true. The value is never echoed back.
+   */
+  setHostingSharedVariable(key: string, value: string, apps: string[], environment = "*", plain = false): Promise<{ ok: true; data: HostingSharedVariableChange }> {
+    return this.post("/api/v1/hosting/shared-variables", { key, value, apps, environment, ...(plain ? { plain: true } : {}) });
+  }
+
+  /** DELETE /api/v1/hosting/shared-variables — remove one shared variable. Scope: hosting:variables. */
+  removeHostingSharedVariable(key: string, environment = "*"): Promise<{ ok: true; data: { key: string; message: string } }> {
+    return this.execute("DELETE", `/api/v1/hosting/shared-variables?key=${encodeURIComponent(key)}&environment=${encodeURIComponent(environment)}`);
+  }
+
+  /**
    * GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight.
    * To read flag values in an app, use OpenFeature with V19FlagsProvider (below) or any OFREP provider. Scope: flags:read.
    */
@@ -1210,7 +1232,7 @@ export interface HostingEnvVariables {
     key: string;
     /** Environment ids that lack it while another environment has it. */
     missingIn: string[];
-    values: Record<string, { source: "environment" | "app_all" | "app_env" | "secret"; secret: boolean; value: string | null } | null>;
+    values: Record<string, { source: "environment" | "shared" | "app_all" | "app_env" | "secret"; secret: boolean; value: string | null } | null>;
   }>;
   /** App variables only previews get, on top of the first environment's plain values; per branch for pull-request previews. */
   previews: { all: Record<string, string>; branches: Array<{ branch: string; variables: Record<string, string> }> };
@@ -1237,6 +1259,21 @@ export interface HostingDomains {
 }
 
 /** setHostingVariable / removeHostingVariable: what happened, in one sentence; never the value. */
+/** One shared variable: a plain value kept once for the workspace and linked to many apps. */
+export interface HostingSharedVariable {
+  key: string;
+  value: string;
+  /** "*" (every environment), an environment id, or "preview". */
+  environment: string;
+  environmentName: string;
+  /** App slugs that get it. */
+  apps: string[];
+  /** App slugs whose own variable of the same name wins. */
+  overriddenIn: string[];
+  updatedAt: string;
+}
+export interface HostingSharedVariableChange { key: string; environment: string; environmentName: string; apps: string[]; overriddenIn: string[]; created: boolean; message: string }
+
 export interface HostingVariableChange {
   app: { id: string; name: string; slug: string };
   key: string;
