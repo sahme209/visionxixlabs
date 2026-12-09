@@ -9194,3 +9194,42 @@ model WorkspaceCustomerKey {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 }
+
+/// V19 Code merge queue: pull requests waiting to be tested together with the ones ahead and merged in order.
+model CodeMergeQueueEntry {
+  id               String    @id
+  organizationId   String
+  /// The V19 Code repository (Repository.id).
+  repositoryId     String
+  baseRef          String
+  number           Int
+  title            String
+  /// The pull request's head when added; a new push takes it out of the queue.
+  headSha          String
+  /// merge | squash | rebase
+  style            String
+  deleteBranch     Boolean   @default(false)
+  /// queued | testing | passed | merged | failed | removed
+  state            String    @default("queued")
+  testBranch       String?
+  testSha          String?
+  testedOnEntryId  String?
+  /// Fingerprint of the files it was tested on (the base, or the test branch ahead). The base must hold exactly these when it merges.
+  testedOnTree     String?
+  testStartedAt    DateTime?
+  /// failed or removed: the reason code; passed without checks: "no_checks".
+  reason           String?
+  /// Check names that failed or never finished.
+  reasonContexts   String[]  @default([])
+  queuedByUserId   String
+  queuedByName     String
+  mergedSha        String?
+  /// Merge attempts refused by the server after the test passed (it may still be computing mergeability).
+  mergeAttempts    Int       @default(0)
+  enqueuedAt       DateTime  @default(now())
+  finishedAt       DateTime?
+  updatedAt        DateTime  @updatedAt
+
+  @@index([organizationId, repositoryId, state])
+  @@index([state, updatedAt])
+}

@@ -459,3 +459,55 @@ stack itself.
 - **Checked against a live server.** On Gitea 1.25.5: a squash merge without deleting leaves the
   child's diff polluted; pointing it at `main` and updating it with `style=merge` gives a diff of the
   child's own files only; deleting a base branch while a pull request targets it is what V19 avoids.
+
+## Merge queue (December 9, 2026)
+
+On a busy branch, pull requests that each pass on their own can still break `main` together, and
+re-running every pull request's checks against the latest `main` before each merge is slow. V19 Code
+has a merge queue that tests each pull request together with `main` and everything ahead of it, and
+merges them in order. Forgejo and Gitea have no merge queue of their own.
+
+- **Adding.** On a pull request whose V19 merge check passes and that has no conflicts, *Add to merge
+  queue* sits next to the merge button (`POST /api/dashboard/forgejo-code/merge-queue`, a role that may
+  apply changes). The merge style and *Delete branch* go with it, and it is tied to the exact head
+  commit. While queued, the page shows *In the merge queue · N of M* with what is happening and
+  *Take out of the queue* (`DELETE` on the same route), plus a *Merge queue* card with the queue for
+  that target branch; the list shows *Queued N/M*.
+- **Testing (speculative).** Each entry gets its own branch `v19-queue/<base>/pr-<n>`: the pull
+  request's head with what it's tested on merged into it (the base, or the test branch of the entry
+  ahead), so entry 2 is tested together with entry 1 while entry 1 is still running. Up to 5 are
+  tested at once, one new test is started per run. The merge is done by the server's own *update
+  branch* on a short-lived helper pull request that V19 closes straight away (hidden from V19's list);
+  the API has no plain "merge these two" call. The pull request's own branch is never changed, so
+  approvals keep counting. The repository's CI must run on pushes to `v19-queue/**`.
+- **Checks.** With branch protection requiring status checks on the base, exactly those must pass on
+  the test commit (`v19/merge-check` is ignored there; it describes the pull request). Without
+  required checks, every check that reports must pass; if none reports within 10 minutes the test
+  counts as passed without checks, and the merge comment says only a clean merge was proven. A
+  required check that never reports fails the test after an hour.
+- **Merging.** Only the first entry merges, through the same path as *Merge* in V19
+  (`mergePullFromV19`: the merge check runs again and the server's branch protection applies), as the
+  person who added it. Before merging, V19 checks `main` still holds exactly the files the test was
+  built on (a fingerprint of the root folder's entries; the API reports the commit's own hash as its
+  tree's, so tree hashes can't be compared). If someone pushed to `main` or merged outside the queue,
+  it is tested again instead. After a merge the entries behind keep their tests only if `main` now
+  holds exactly the files the merged test held. A merge the server refuses is tried on the next two
+  runs (right after a merge, the server is still working out whether the next one can merge) before
+  it counts as refused; a merge check that no longer passes fails at once.
+- **Leaving.** A new push, closing, merging outside the queue, failing checks, a time-out, a conflict
+  with the ones ahead or a refused merge takes the entry out with a comment on the pull request, and
+  everything tested on top of it goes back to waiting and is rebuilt without it. A failed test branch
+  is kept until the pull request is added again so people can look at what ran.
+- **Running.** The cron `/api/cron/v19-code-queue` runs every minute (`V19_CODE_QUEUE=off` pauses it;
+  nothing is taken out), and adding a pull request runs the queue at once. Each step is guarded by a
+  compare-and-swap on the entry's state, and a test claimed but never set up goes back to waiting
+  after 5 minutes. Pure rules in `lib/integrations/forgejo/mergeQueue.ts`, the server side in
+  `mergeQueueServer.ts`, table `CodeMergeQueueEntry` (migration `20261209020000_code_merge_queue`,
+  one active entry per pull request). Audit `forgejo.merge_queue_added|removed|failed|merged`.
+- **Checked against a live server.** On Gitea 1.25.5 with branch protection requiring `ci/test`, four
+  pull requests were queued: the second was tested on the first's test branch while the first ran,
+  the first three merged in order (the third without a new test, since `main` matched what it was
+  tested on), and the fourth, which changes the same line as the third, left the queue as
+  conflicting. Two server facts it found: *update branch* on a branch that is already up to date
+  answers with an error (V19 checks first and skips it), and a merge right after another one can be
+  refused for a moment (V19 tries again).
