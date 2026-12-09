@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { workspaceLabel } from "@/lib/founder/business";
 import type { PeriodStats, ProductUsage } from "@/lib/founder/productUsage";
 
@@ -13,16 +14,17 @@ function change(now: number, before: number): string {
 }
 
 /** How much customers use V19: governed deployments and V19 Hosting, every workspace. Read-only. */
-export function ProductUsageView({ data }: { data: { usage: ProductUsage; capped: boolean } | null }) {
+export function ProductUsageView({ data, children }: { data: { usage: ProductUsage; capped: boolean } | null; children?: ReactNode }) {
   return (
     <div className="space-y-5 pb-10">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Product usage</h1>
-        <p className="mt-1 max-w-3xl text-sm text-zinc-400">How much customers actually use V19 across every workspace: governed deployments and V19 Hosting, the last 30 days against the 30 before. Read-only.</p>
+        <p className="mt-1 max-w-3xl text-sm text-zinc-400">How much customers actually use V19 across every workspace: governed deployments, V19 Hosting and which features they use, the last 30 days against the 30 before. Read-only.</p>
       </div>
       {data === null ? (
         <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">Usage records could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : <Body u={data.usage} capped={data.capped} />}
+      {children}
     </div>
   );
 }

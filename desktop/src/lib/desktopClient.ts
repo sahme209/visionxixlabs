@@ -2646,8 +2646,13 @@ export class DesktopClient {
     try { return new URL(this.config.apiBase).origin; } catch { return DEFAULT_API_BASE; }
   }
 
-  setIdentityProviderEnforcement(id: string, enforceSso: boolean): Promise<ApiResult<{ enforceSso: boolean }>> {
-    return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`, { enforceSso });
+  setIdentityProviderEnforcement(id: string, enforceSso: boolean, confirm = false): Promise<ApiResult<{ enforceSso: boolean }>> {
+    return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`, { enforceSso, confirm });
+  }
+
+  /** Who requiring company sign-in would stop now; wouldBeStopped null = sign-ins couldn't be read. */
+  identityProviderEnforcementPreview(id: string): Promise<ApiResult<{ enforceSso: boolean; wouldBeStopped: { email: string; methods: string[] }[] | null; notSeen: string[] }>> {
+    return this.get(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`);
   }
 
   createIdentityProvider(input: {

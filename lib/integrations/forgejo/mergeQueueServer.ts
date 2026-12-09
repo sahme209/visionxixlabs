@@ -75,6 +75,13 @@ const db = () => prisma as unknown as QueueDb;
 
 /** A test still without a commit this long after it was claimed is set up again. */
 const STUCK_SETUP_MS = 5 * 60_000;
+/**
+ * A merge claimed this long ago with no outcome written (the run was cut off mid-merge, or the result
+ * couldn't be saved) is released so a later tick can try again. Far longer than one run (60 s), so a
+ * merge still in progress is never released. Trying again is safe: the merge re-checks the base and the
+ * head commit first, and a pull request that did merge shows as closed and leaves the queue.
+ */
+const STUCK_MERGE_MS = 5 * 60_000;
 /** Server refusals of a passed entry's merge before it counts as refused. */
 const MAX_MERGE_ATTEMPTS = 3;
 
@@ -294,13 +301,18 @@ export async function tickBranch(ctx: {
   fetchImpl?: typeof fetch;
 }): Promise<number> {
   const { client, now, store } = ctx;
-  // A test claimed but never set up (the run stopped part-way) goes back to waiting after a few minutes.
+  // A test claimed but never set up (the run stopped part-way) goes back to waiting after a few minutes,
+  // and a merge claimed but never finished is released the same way.
   for (const row of ctx.rows) {
     if (row.state === "testing" && !row.testSha && row.testStartedAt && now.getTime() - row.testStartedAt.getTime() > STUCK_SETUP_MS) {
       await resetToQueued(store, client, row);
       row.state = "queued";
       row.testBranch = null;
       row.testStartedAt = null;
+    }
+    if (row.state === "passed" && row.finishedAt && now.getTime() - row.finishedAt.getTime() > STUCK_MERGE_MS) {
+      const freed = await store.codeMergeQueueEntry.updateMany({ where: { id: row.id, state: "passed", finishedAt: row.finishedAt }, data: { finishedAt: null } });
+      if (freed.count > 0) row.finishedAt = null;
     }
   }
   const rows = ctx.rows;

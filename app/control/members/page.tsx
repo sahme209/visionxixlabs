@@ -42,6 +42,9 @@ import { effectiveRole } from "@/lib/iam/privilegedAccess";
 import { DirectoryMatch } from "@/components/cockpit/DirectoryMatch";
 import { directoryMatch, directoryRoleFor } from "@/lib/iam/directoryMatch";
 import { readDirectoryFacts } from "@/lib/iam/directoryMatchFacts";
+import { CompanySignInCoverage } from "@/components/cockpit/CompanySignInCoverage";
+import { companySignIn } from "@/lib/iam/companySignIn";
+import { readCompanySignInProviders, readMemberSignIns } from "@/lib/iam/companySignInFacts";
 
 const CAPABILITY_LABEL: Record<DesktopCapability, string> = {
   "workspace:read": "See the workspace",
@@ -219,6 +222,16 @@ export default async function TeamPage({
     roleLabels: Object.fromEntries(Object.entries(ROLE_LABEL).map(([r, v]) => [r, v.label])),
   }) : null;
 
+  // Company sign-in coverage: who the identity provider guards, and who requiring it would stop.
+  // Providers unread = nothing shown; sign-ins unread = the card says it can't tell.
+  const signInCoverage = canManage ? await (async () => {
+    const providers = await readCompanySignInProviders(String(ctx.organizationId));
+    if (!providers || providers.length === 0) return null;
+    const accepted = members.filter((m) => m.acceptedAt);
+    const signIns = await readMemberSignIns(accepted.map((m) => m.email), new Date());
+    return companySignIn({ providers, members: accepted.map((m) => ({ id: m.id, email: m.email, role: m.role, self: m.isSelf })), signIns });
+  })() : null;
+
   // Access map: the same three layers the request checks apply (role, active elevation, custom role).
   // Each layer is read on its own; one that can't be read is said on the map, never guessed.
   const accessMap = canManage ? await (async () => {
@@ -301,6 +314,8 @@ export default async function TeamPage({
       })()}
 
       {directory && <DirectoryMatch scene={directory} />}
+
+      {signInCoverage && <CompanySignInCoverage scene={signInCoverage} />}
 
       {accessRequests.length > 0 && (
         <section id="access-requests" aria-label="Access requests" className="mb-6 rounded-md border border-sky-400/20 bg-sky-400/4 p-4">
