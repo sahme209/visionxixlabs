@@ -59,12 +59,12 @@ export const STATUSPAGE_HEADERS = {
  * feed on every request, so a 304 is never stale.
  */
 export function statuspageRoute(path: StatuspagePath) {
-  return async function GET(request?: Request) {
+  return async function GET(request: Request) {
     const endpoints = await loadStatuspageEndpoints();
     const body = JSON.stringify(endpoints[path]);
     const etag = statuspageEtag(body, endpoints[STATUSPAGE_SUMMARY_PATH].page.updated_at);
     const headers = { ...STATUSPAGE_HEADERS, etag, "access-control-expose-headers": "etag" };
-    if (etagMatches(request?.headers.get("if-none-match") ?? null, etag)) {
+    if (etagMatches(request.headers.get("if-none-match") ?? null, etag)) {
       return new NextResponse(null, { status: 304, headers });
     }
     return new NextResponse(body, { status: 200, headers: { ...headers, "content-type": "application/json" } });
