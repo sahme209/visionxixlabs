@@ -757,7 +757,10 @@ the environment's approvers other than the key's owner, even when the runbook's
 steps need none, and expires after 24 hours: an alert can ask, a person decides.
 The answer is `{ id, status: "awaiting_approval", requiredApprovals }`; approve
 it under Runbooks in the cockpit. `GET /api/v1/runbooks/runs` lists the latest
-50 runs and their state. SDKs: `requestRunbookRun()` / `request_runbook_run()` /
+50 runs and their state. Alerting tools retry webhooks: send the alert's id as an
+`Idempotency-Key` header (8–255 characters) and a retry returns the first answer
+(`X-VXL-Idempotent-Replay: true`) instead of asking approvers for a second run.
+SDKs: `requestRunbookRun()` / `request_runbook_run()` /
 `RequestRunbookRun(ctx)` / `requestRunbookRun(key:environment:reason:)`. CLI: `vxl runbook run --key db-failover
 --env production --reason "..." --source pagerduty:INC-42` and `vxl runbook list`.
 
@@ -786,6 +789,12 @@ only when it is allowed.
 - Freezes, change windows, change tickets and archived tenants apply as for
   deployments. Approvals are asked of the environment's approvers in the cockpit;
   the key's owner can't approve their own key's change.
+
+- **Retries**: send a run-stable `Idempotency-Key` header (8–255 characters, for
+  example `ci-$GITHUB_RUN_ID:flag-checkout`). A retry with the same key and body
+  returns the first answer (`X-VXL-Idempotent-Replay: true`) instead of filing a
+  second change and asking approvers twice; the same key with another body is
+  refused (422). Server errors (5xx) are not kept, so a retry after one runs again.
 
 Then report it: `POST /api/v1/changes/{id}/outcome` with `{ outcome: "applied" |
 "failed" | "rolled_back", signals? }`. "applied" re-checks every gate (a freeze

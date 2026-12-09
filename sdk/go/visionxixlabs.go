@@ -1388,6 +1388,18 @@ func (c *Client) RequestRunbookRun(ctx context.Context, req RunbookRunRequest) (
 	return &out.Data, nil
 }
 
+// RequestRunbookRunIdempotent is RequestRunbookRun with an Idempotency-Key (for example the
+// alert's id): a retried webhook returns the first answer instead of asking for a second run.
+func (c *Client) RequestRunbookRunIdempotent(ctx context.Context, req RunbookRunRequest, idempotencyKey string) (*RunbookRunStarted, error) {
+	var out struct {
+		Data RunbookRunStarted `json:"data"`
+	}
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/runbooks/runs", req, &out, map[string]string{"Idempotency-Key": idempotencyKey}); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // ListRunbookRuns lists the latest 50 runbook runs. Required scope: runbook:request.
 func (c *Client) ListRunbookRuns(ctx context.Context) ([]RunbookRun, error) {
 	var out struct {
@@ -1486,6 +1498,16 @@ func (c *Client) RemoveConfigContract(ctx context.Context, target string) error 
 func (c *Client) SubmitChange(ctx context.Context, in SubmitChangeInput) (*SubmitChangeResponse, error) {
 	var out SubmitChangeResponse
 	if err := c.do(ctx, "POST", "/api/v1/changes", in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SubmitChangeIdempotent is SubmitChange with a run-stable Idempotency-Key: a retry returns
+// the first answer instead of filing the change twice.
+func (c *Client) SubmitChangeIdempotent(ctx context.Context, in SubmitChangeInput, idempotencyKey string) (*SubmitChangeResponse, error) {
+	var out SubmitChangeResponse
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/changes", in, &out, map[string]string{"Idempotency-Key": idempotencyKey}); err != nil {
 		return nil, err
 	}
 	return &out, nil

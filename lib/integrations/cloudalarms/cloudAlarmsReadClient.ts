@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { CloudWatchClient, DescribeAlarmsCommand } from "@aws-sdk/client-cloudwatch";
+import { CloudWatchClient, DescribeAlarmsCommand, GetMetricDataCommand } from "@aws-sdk/client-cloudwatch";
 import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import { signDeployToken } from "@/lib/credentials/credentialSigner";
 import { issuerUrl, TOKEN_TTL_SECONDS } from "@/lib/credentials/deployToken";
@@ -27,8 +27,11 @@ export const validResourceGroup = (v: string) => /^[A-Za-z0-9._()-]{1,90}$/.test
 export interface CloudAlarmDeps {
   fetchImpl: typeof fetch;
   sign: (claims: object) => Promise<string | null>;
-  describeAlarms: (input: { region: string; prefix: string | null; credentials: { accessKeyId: string; secretAccessKey: string; sessionToken: string } }) => Promise<Array<{ state: string }>>;
+  describeAlarms: (input: { region: string; prefix: string | null; credentials: AwsSessionCredentials }) => Promise<Array<{ state: string }>>;
+  /** One Metrics Insights query over a window, one value per minute; each result is one series. Read-only (cloudwatch:GetMetricData). */
+  getMetricData?: (input: { region: string; query: string; from: Date; to: Date; periodSeconds: number; credentials: AwsSessionCredentials }) => Promise<Array<{ values: number[] }>>;
 }
+export interface AwsSessionCredentials { accessKeyId: string; secretAccessKey: string; sessionToken: string }
 export const defaultCloudAlarmDeps: CloudAlarmDeps = {
   fetchImpl: fetch,
   sign: signDeployToken,
@@ -36,6 +39,11 @@ export const defaultCloudAlarmDeps: CloudAlarmDeps = {
     const client = new CloudWatchClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials, maxAttempts: 1 });
     const out = await client.send(new DescribeAlarmsCommand({ ...(prefix ? { AlarmNamePrefix: prefix } : {}), AlarmTypes: ["MetricAlarm", "CompositeAlarm"], MaxRecords: 100 }), { abortSignal: AbortSignal.timeout(15_000) });
     return [...(out.MetricAlarms ?? []), ...(out.CompositeAlarms ?? [])].map((a) => ({ state: a.StateValue ?? "INSUFFICIENT_DATA" }));
+  },
+  getMetricData: async ({ region, query, from, to, periodSeconds, credentials }) => {
+    const client = new CloudWatchClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials, maxAttempts: 1 });
+    const out = await client.send(new GetMetricDataCommand({ StartTime: from, EndTime: to, MaxDatapoints: 2_000, MetricDataQueries: [{ Id: "v19", Expression: query, Period: periodSeconds, ReturnData: true }] }), { abortSignal: AbortSignal.timeout(15_000) });
+    return (out.MetricDataResults ?? []).map((r) => ({ values: (r.Values ?? []).filter((v) => Number.isFinite(v)) }));
   },
 };
 
@@ -58,16 +66,42 @@ export const summarizeCloudWatch = (alarms: ReadonlyArray<{ state: string }>): M
   ok: alarms.filter((a) => a.state === "OK").length, noData: alarms.filter((a) => a.state !== "ALARM" && a.state !== "OK").length,
 });
 
-export async function readCloudWatchAlarms(input: { organizationId: string; region: string; roleArn: string; prefix: string | null; now: Date }, deps: CloudAlarmDeps = defaultCloudAlarmDeps): Promise<MonitorCounts> {
-  if (!AWS_REGION.test(input.region)) throw new Error("cloudwatch_region_invalid");
-  if (!AWS_ROLE_ARN.test(input.roleArn)) throw new Error("cloudwatch_role_invalid");
-  if (input.prefix !== null && !validAlarmPrefix(input.prefix)) throw new Error("cloudwatch_prefix_invalid");
+/** Trade a fresh V19 token for short-lived read credentials on the customer's role (AssumeRoleWithWebIdentity). */
+async function assumeCloudWatchRole(input: { organizationId: string; region: string; roleArn: string; now: Date }, deps: CloudAlarmDeps): Promise<AwsSessionCredentials> {
   const token = await federatedToken(deps, input.organizationId, "aws_cloudwatch", "sts.amazonaws.com", input.now);
   const q = new URLSearchParams({ Action: "AssumeRoleWithWebIdentity", Version: "2011-06-15", RoleArn: input.roleArn, RoleSessionName: "v19-release-signal", WebIdentityToken: token, DurationSeconds: "900" });
   const xml = await post(deps.fetchImpl, `https://sts.${input.region}.amazonaws.com/`, q.toString(), "application/x-www-form-urlencoded", "cloudwatch");
   const pick = (tag: string) => xml.match(new RegExp(`<${tag}>([^<]+)</${tag}>`))?.[1] ?? "";
   const credentials = { accessKeyId: pick("AccessKeyId"), secretAccessKey: pick("SecretAccessKey"), sessionToken: pick("SessionToken") };
   if (!credentials.accessKeyId || !credentials.secretAccessKey || !credentials.sessionToken) throw new Error("cloudwatch_token_unreadable");
+  return credentials;
+}
+
+/**
+ * One series from a CloudWatch Metrics Insights query (SELECT …) over a window, for V19 Watch metric checks. Uses the
+ * same keyless role as the alarm reader; the role also needs cloudwatch:GetMetricData. More or fewer than one series is
+ * refused (metric_series_count:<n>) so V19 never guesses which line to compare.
+ */
+export async function readCloudWatchMetric(input: { organizationId: string; region: string; roleArn: string; query: string; from: Date; to: Date; now: Date }, deps: CloudAlarmDeps = defaultCloudAlarmDeps): Promise<number[]> {
+  if (!AWS_REGION.test(input.region)) throw new Error("cloudwatch_region_invalid");
+  if (!AWS_ROLE_ARN.test(input.roleArn)) throw new Error("cloudwatch_role_invalid");
+  if (!/^select\s/i.test(input.query) || input.query.length > 1000) throw new Error("cloudwatch_query_invalid");
+  if (!deps.getMetricData) throw new Error("cloudwatch_read_failed");
+  const credentials = await assumeCloudWatchRole(input, deps);
+  const minutes = Math.max(1, (input.to.getTime() - input.from.getTime()) / 60_000);
+  const periodSeconds = Math.max(60, Math.ceil(minutes / 250) * 60);
+  let series: Array<{ values: number[] }>;
+  try { series = await deps.getMetricData({ region: input.region, query: input.query, from: input.from, to: input.to, periodSeconds, credentials }); }
+  catch (err) { const s = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode; throw new Error(s ? `cloudwatch_api_failed:${s}` : "cloudwatch_read_failed"); }
+  if (series.length !== 1) throw new Error(`metric_series_count:${series.length}`);
+  return series[0]!.values.slice(0, 5_000);
+}
+
+export async function readCloudWatchAlarms(input: { organizationId: string; region: string; roleArn: string; prefix: string | null; now: Date }, deps: CloudAlarmDeps = defaultCloudAlarmDeps): Promise<MonitorCounts> {
+  if (!AWS_REGION.test(input.region)) throw new Error("cloudwatch_region_invalid");
+  if (!AWS_ROLE_ARN.test(input.roleArn)) throw new Error("cloudwatch_role_invalid");
+  if (input.prefix !== null && !validAlarmPrefix(input.prefix)) throw new Error("cloudwatch_prefix_invalid");
+  const credentials = await assumeCloudWatchRole(input, deps);
   try { return summarizeCloudWatch(await deps.describeAlarms({ region: input.region, prefix: input.prefix, credentials })); }
   catch (err) { const s = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode; throw new Error(s ? `cloudwatch_api_failed:${s}` : "cloudwatch_read_failed"); }
 }

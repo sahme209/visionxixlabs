@@ -7,6 +7,9 @@
  *   delete_service     { id }
  *   save_check         { serviceId, id?, name, url, method, expectStatusMin, expectStatusMax, mustContain?, timeoutMs, intervalMinutes, enabled? }
  *   delete_check       { serviceId, id }
+ *   save_metric_check  { serviceId, id?, name, provider, query, direction, warnPercent, failPercent, minChange?, enabled? }
+ *                      provider prometheus | datadog | aws_cloudwatch, through the workspace's release-signal connection
+ *   delete_metric_check { serviceId, id }
  *   save_status_page   { id?, slug, title, serviceIds, published }
  *   delete_status_page { id }
  *   run_check          { id }        runs one check now (at most every 30 s) and returns its result
@@ -21,6 +24,7 @@ import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority"
 import { deleteCheck, deleteService, deleteStatusPage, rollBackNow, runCheckNow, saveCheck, saveService, saveStatusPage, watchOverview } from "@/lib/watch/watchStore";
 import { probe } from "@/lib/watch/watchProbe";
 import { governedWatchRollback } from "@/lib/watch/watchRollback";
+import { deleteMetricCheck, saveMetricCheck } from "@/lib/watch/watchMetricsServer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -54,7 +58,7 @@ export async function POST(req: NextRequest) {
   if (!ctx.canApply) return fail("forbidden_role", 403);
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") return fail("invalid_payload", 400);
-  const done = (r: { ok: true } & Record<string, unknown> | { ok: false; error: string }) => r.ok ? NextResponse.json(r, { headers: noStore }) : fail(r.error, r.error === "not_found" || r.error.endsWith("_not_found") ? 404 : r.error === "slug_taken" || r.error === "too_many" ? 409 : r.error === "rollback_owner_required" ? 403 : 400);
+  const done = (r: { ok: true } & Record<string, unknown> | { ok: false; error: string }) => r.ok ? NextResponse.json(r, { headers: noStore }) : fail(r.error, r.error === "not_found" || r.error.endsWith("_not_found") ? 404 : r.error === "slug_taken" || r.error === "too_many" || r.error === "too_many_metrics" ? 409 : r.error === "rollback_owner_required" ? 403 : 400);
   try {
     switch (body.action) {
       case "save_service": {
@@ -64,6 +68,8 @@ export async function POST(req: NextRequest) {
       case "delete_service": return (await deleteService(ctx, str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
       case "save_check": return done(await saveCheck(ctx, str(body.serviceId), str(body.id) || null, body));
       case "delete_check": return (await deleteCheck(ctx, str(body.serviceId), str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
+      case "save_metric_check": return done(await saveMetricCheck(ctx, str(body.serviceId), str(body.id) || null, body));
+      case "delete_metric_check": return (await deleteMetricCheck(ctx, str(body.serviceId), str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
       case "save_status_page": return done(await saveStatusPage(ctx, str(body.id) || null, body));
       case "delete_status_page": return (await deleteStatusPage(ctx, str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
       case "run_check": {

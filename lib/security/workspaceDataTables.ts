@@ -58,7 +58,7 @@ export const WORKSPACE_DATA_TABLES: readonly string[] = [
   "TenantAutonomyCharter", "TenantBillingPlan", "TenantFeatureFlag", "TenantIdentityProvider",
   "TenantIntegrationAuthorizationAttempt", "TenantIntegrationConnection", "TenantUsageCounter", "UsageEvent",
   "V19ChangeTicket", "V19Flag", "V19FlagFlip", "V19FlagState", "V19StandardChange", "VariableSet",
-  "WatchCheck", "WatchSample", "WatchService", "WatchStatusPage", "WatchTrigger", "WebhookDelivery",
+  "WatchCheck", "WatchMetricCheck", "WatchMetricResult", "WatchSample", "WatchService", "WatchStatusPage", "WatchTrigger", "WebhookDelivery",
   "WebhookEndpoint", "WorkflowDeploymentTarget", "WorkflowRunRecord", "WorkspaceAIUsageBudget",
   "WorkspaceAgentIdentity", "WorkspaceConnectorPolicy", "WorkspaceCustomRole", "WorkspaceCustomerKey", "WorkspaceCustomerKeyUse", "WorkspaceEmailDomainPolicy",
   "WorkspaceIncidentWebhook", "WorkspaceMcpServer", "WorkspaceNetworkPolicy", "WorkspacePreviewPolicy",
