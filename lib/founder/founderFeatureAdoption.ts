@@ -5,7 +5,7 @@
  */
 import "server-only";
 import { prisma } from "@/lib/db";
-import { featureAdoption, workspaceFeatures, type FeatureAdoption, type FeatureId, type FeatureUse, type WorkspaceFeatures } from "./featureAdoption";
+import { featureAdoption, workspaceFeatures, workspaceFeaturesByOrg, type FeatureAdoption, type FeatureId, type FeatureUse, type WorkspaceFeatures } from "./featureAdoption";
 
 const CAP = 20_000;
 const DAY = 86_400_000;
@@ -68,6 +68,24 @@ export async function readFeatureAdoption(now = new Date()): Promise<{ adoption:
       uses[id] = rows === null ? null : rows.map((r) => ({ org: r.organizationId, at: r.at.toISOString() }));
     });
     return { adoption: featureAdoption({ uses, deployingOrgs: deploying.map((d) => d.organizationId) }, now), capped };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Every workspace's own feature use in the last 60 days, for Reach out today. A feature whose read
+ * hit the row cap is treated as not read: a cut-off list could miss recent use and make a feature
+ * look stopped. Whole failure returns null.
+ */
+export async function readFeaturesByWorkspace(now = new Date()): Promise<Map<string, WorkspaceFeatures> | null> {
+  try {
+    const readers = featureReaders(new Date(now.getTime() - 60 * DAY));
+    const ids = Object.keys(readers) as FeatureId[];
+    const results = await Promise.all(ids.map((id) => readers[id]().catch(() => null)));
+    const uses = {} as Record<FeatureId, FeatureUse[] | null>;
+    ids.forEach((id, i) => { const rows = results[i]; uses[id] = rows === null || rows.length >= CAP ? null : rows.map((r) => ({ org: r.organizationId, at: r.at.toISOString() })); });
+    return workspaceFeaturesByOrg(uses, now);
   } catch {
     return null;
   }
