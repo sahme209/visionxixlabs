@@ -6,6 +6,8 @@ import { CustodyThread } from "@/components/cockpit/CustodyThread";
 import { custodyRecordOf } from "@/lib/releaseops/custodyThread";
 import { evidencePackHref } from "@/lib/onboarding/firstReceipt";
 import { assembleReleaseEvidence, EVIDENCE_REPO, EVIDENCE_SHA } from "@/lib/releaseops/releaseEvidenceService";
+import { SERVICE_SETUP_HREF, type ReleaseServices, type ServiceState } from "@/lib/releaseops/releaseServices";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Release record" };
@@ -52,9 +54,30 @@ export default async function ReleaseRecordPage({ searchParams }: { searchParams
     {nothing
       ? <p className="max-w-2xl text-sm text-zinc-300">V19 has no deployment or approval recorded for this commit in this workspace. Check the repository and commit, or the workspace selector.</p>
       : <CustodyThread record={custodyRecordOf(pack)} />}
+    {pack.v19Services && <ReleaseAcrossV19 services={pack.v19Services} />}
     {pack.gaps.length > 0 && <section aria-labelledby="record-gaps" className="max-w-3xl">
       <h2 id="record-gaps" className="text-base font-medium">What this record does not show</h2>
       <ul className="mt-2 space-y-1.5 text-sm text-zinc-400">{pack.gaps.map((gap) => <li key={gap} className="flex gap-2"><span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-500" />{gap}</li>)}</ul>
     </section>}
+  </section>;
+}
+
+const STATE_DOT: Record<ServiceState, string> = { recorded: "bg-emerald-400", none: "bg-zinc-400", not_set_up: "bg-zinc-600", unknown: "bg-zinc-500" };
+
+/** The same release across V19's own services: one line each, and where to set up the ones this workspace doesn't use. */
+function ReleaseAcrossV19({ services }: { services: ReleaseServices }) {
+  return <section aria-labelledby="record-across" className="max-w-3xl">
+    <h2 id="record-across" className="text-base font-medium">Across V19</h2>
+    <p className="mt-1 text-sm text-zinc-400">What V19&apos;s other services recorded about this release, so you don&apos;t have to open each one.</p>
+    <ul className="mt-3 divide-y divide-white/5 rounded-lg border border-white/10">
+      {services.lines.map((l) => <li key={l.service} className="flex gap-3 px-4 py-3 text-sm">
+        <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${STATE_DOT[l.state]}`} />
+        <div className="min-w-0">
+          <p className="font-medium text-zinc-200">{l.name}</p>
+          <p className="mt-0.5 text-zinc-400">{l.line}</p>
+          {l.state === "not_set_up" && <Link href={SERVICE_SETUP_HREF[l.service]} className="mt-1 inline-block text-xs text-zinc-300 underline underline-offset-2 hover:text-white">Set up {l.name}</Link>}
+        </div>
+      </li>)}
+    </ul>
   </section>;
 }

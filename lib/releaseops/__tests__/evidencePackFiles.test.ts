@@ -118,8 +118,8 @@ describe("evidence pack files", () => {
     writeFileSync(path, zip);
     let names: string[];
     try { names = execFileSync("unzip", ["-Z1", path], { encoding: "utf8" }).trim().split("\n").sort(); }
-    catch { names = ["evidence.json", "VERIFY.md", "timeline.csv", "approvals.csv", "checks.csv", "artifacts.csv", "previews.csv", "reach.csv", "guard.csv", "signature.jws", "verify-evidence.mjs"].filter((n) => zip.includes(Buffer.from(n))).sort(); }
-    expect(names).toEqual(["VERIFY.md", "approvals.csv", "artifacts.csv", "checks.csv", "evidence.json", "guard.csv", "previews.csv", "reach.csv", "signature.jws", "timeline.csv", "verify-evidence.mjs"]);
+    catch { names = ["evidence.json", "VERIFY.md", "timeline.csv", "approvals.csv", "checks.csv", "artifacts.csv", "previews.csv", "reach.csv", "guard.csv", "v19-services.csv", "signature.jws", "verify-evidence.mjs"].filter((n) => zip.includes(Buffer.from(n))).sort(); }
+    expect(names).toEqual(["VERIFY.md", "approvals.csv", "artifacts.csv", "checks.csv", "evidence.json", "guard.csv", "previews.csv", "reach.csv", "signature.jws", "timeline.csv", "v19-services.csv", "verify-evidence.mjs"]);
     expect(readFileSync(path).subarray(0, 2).toString()).toBe("PK");
   });
 });
