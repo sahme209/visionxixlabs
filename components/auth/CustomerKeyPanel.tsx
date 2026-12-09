@@ -65,6 +65,11 @@ export function CustomerKeyPanel() {
     const res = await fetch("/api/control/customer-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
     const out = res ? await res.json().catch(() => null) : null;
     setBusy(false);
+    if (res?.ok && out?.ok && body.action === "check") {
+      setNote(out.sentence ?? "Checked.");
+      const r = await read(); if (r) setData(r.data);
+      return;
+    }
     if (res?.ok && out?.ok) {
       setNote(body.action === "save" ? `Done. ${out.moved} secrets and keys now use your key${out.failed ? `; ${out.failed} couldn't be moved and still use V19's keys` : ""}.` : out.lost ? `Removed. ${out.lost} secrets and keys only your key could open were deleted.` : `Removed. ${out.moved} secrets and keys moved back to V19's keys.`);
       setConfirmAbandon(false); setPolicies(null);
@@ -87,6 +92,7 @@ export function CustomerKeyPanel() {
           <p className="break-all">Role <span className="font-mono text-zinc-200">{data.roleArn}</span></p>
           {data.lastUsedAt && <p>Last used {new Date(data.lastUsedAt).toLocaleString()}</p>}
           {data.status === "unreachable" && data.lastError && <p className="text-zinc-200">Last error: {data.lastError}</p>}
+          <button type="button" disabled={busy} onClick={() => void act({ action: "check" })} className="mt-3 mr-2 rounded-md border border-white/20 px-3 py-1.5 text-sm text-zinc-100 disabled:opacity-40">Check my key now</button>
           {data.canEdit && (
             confirmAbandon ? (
               <button type="button" disabled={busy} onClick={() => void act({ action: "remove", abandon: true })} className="mt-3 rounded-md border border-white/20 px-3 py-1.5 text-sm text-zinc-100 disabled:opacity-40">Remove it and delete the secrets only it can open</button>
