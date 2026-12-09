@@ -19,12 +19,23 @@ export interface CockpitReviewQueue {
   changeTickets?: number;
   /** Privileged access requests waiting for a decision. */
   accessRequests?: number;
+  /**
+   * Security alerts of the last 30 days nobody has checked yet (Settings → Security → Security alerts).
+   * Read only for owners and admins, because only they can see and check alerts; left out for everyone else.
+   */
+  securityAlerts?: number;
+  /** Of those, how many are high. Only meaningful when securityAlerts is set. */
+  securityAlertsHigh?: number;
   agentActions?: number;
   gatewayRequests?: number;
   policyChanges?: number;
 }
 
-export interface CockpitReviewItem { key: keyof CockpitReviewQueue; count: number; label: string; href: string }
+export type CockpitReviewKey = Exclude<keyof CockpitReviewQueue, "securityAlertsHigh">;
+export interface CockpitReviewItem { key: CockpitReviewKey; count: number; label: string; href: string }
+
+/** Where an owner or admin checks security alerts (SectionTabs opens the Security tab for the anchor). */
+export const SECURITY_ALERTS_HREF = "/control/settings?section=security#security-alerts";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -34,6 +45,11 @@ export function reviewQueueItems(queue: CockpitReviewQueue | undefined): Cockpit
   const rows: CockpitReviewItem[] = [];
   // First: a change nobody approved is already live in production, everything else is still waiting to happen.
   if (queue.unexplainedChanges) rows.push({ key: "unexplainedChanges", count: queue.unexplainedChanges, href: "/control/changes", label: plural(queue.unexplainedChanges, "production change nobody approved", "production changes nobody approved") });
+  // A sensitive change someone already made, so it comes right after production changes nobody approved.
+  if (queue.securityAlerts) {
+    const high = queue.securityAlertsHigh ? `, ${queue.securityAlertsHigh} high` : "";
+    rows.push({ key: "securityAlerts", count: queue.securityAlerts, href: SECURITY_ALERTS_HREF, label: `${plural(queue.securityAlerts, "security alert to check", "security alerts to check")}${high}` });
+  }
   if (queue.deployApprovals) rows.push({ key: "deployApprovals", count: queue.deployApprovals, href: "/control/governance", label: plural(queue.deployApprovals, "deploy approval waiting", "deploy approvals waiting") });
   if (queue.settingsChanges) rows.push({ key: "settingsChanges", count: queue.settingsChanges, href: "/control/governance", label: plural(queue.settingsChanges, "secret or flag change to approve", "secret or flag changes to approve") });
   if (queue.accessRequests) rows.push({ key: "accessRequests", count: queue.accessRequests, href: "/control/access?tab=decide", label: plural(queue.accessRequests, "access request to decide", "access requests to decide") });
