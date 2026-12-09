@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "./hostingUi";
-import { ROLLBACK_ITEM_STATE_LABEL, restoreWhoCan, rollbackItemTitle, type RollbackConfigReportJson } from "@/lib/rollbackConfig/rollbackConfigKernel";
+import { ROLLBACK_ITEM_STATE_LABEL, migrationLines, migrationsNeedAttention, restoreWhoCan, rollbackItemTitle, type RollbackConfigReportJson } from "@/lib/rollbackConfig/rollbackConfigKernel";
 
 /**
  * Inside a cockpit rollback's confirmation: the V19 secrets and flags the rollback leaves as they are now
@@ -44,6 +44,12 @@ export function RollbackConfigNote({ executionId, onChoice }: { executionId: str
     <div className="mt-2 space-y-1.5 text-xs" aria-label="What the rollback won't undo">
       <p className={report.verdict === "config_changed" ? "text-zinc-100" : "text-zinc-400"}>{report.headline}</p>
       <p className="text-zinc-500">{report.variables === "restored" ? "Plain configuration goes back with it." : "Plain configuration stays as it is now."}</p>
+      {report.migrations && (
+        <div aria-label="Database migrations since then">
+          <p className={migrationsNeedAttention(report.migrations) ? "text-zinc-100" : "text-zinc-400"}>{report.migrations.sentence}</p>
+          {migrationLines(report.migrations).map((l) => <p key={l} className="text-zinc-500">{l}</p>)}
+        </div>
+      )}
       {report.items.length > 0 && (
         <ul className="space-y-1">
           {report.items.map((i) => {

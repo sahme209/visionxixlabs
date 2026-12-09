@@ -79,3 +79,8 @@ it("a production guard gap alerts from the background and opens On-call or Deplo
   expect(alert).toEqual({title: "Production guard is holding deploys", body: `${gap.title} · ${gap.detail}`, intent: {view: "tickets", filter: "on_call"}});
   expect(guardIntent("guard:p1:watched+someone_on_call")).toEqual({view: "deployment-requests", filter: "deploy"});
 });
+
+it("an on-call coverage gap alerts once and opens On-call", () => {
+  const item = {id: "coverage:nobody:2030-01-04T12:00:00Z:1", kind: "coverage" as const, title: "A critical or high page would reach nobody in 2 days", detail: "line"};
+  expect(alertsFor([item])).toEqual([{title: "On-call has a gap ahead", body: item.title, intent: {view: "tickets", filter: "on_call"}}]);
+});

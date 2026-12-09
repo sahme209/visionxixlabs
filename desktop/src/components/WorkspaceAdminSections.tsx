@@ -160,7 +160,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
         const k = load.data.apiKeys.find((x) => x.id === need.keyId);
         if (!k) return;
         setError(null);
-        if (need.kind === "rotate") { setConfirmRevoke(null); setRotating(k.id); } else { setRotating(null); setConfirmRevoke(k.id); }
+        if (need.kind !== "revoke") { setConfirmRevoke(null); setRotating(k.id); } else { setRotating(null); setConfirmRevoke(k.id); }
         document.getElementById(`key-${k.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       }} />}
       <section aria-labelledby="api-keys-active-title">
