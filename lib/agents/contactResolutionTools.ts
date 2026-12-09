@@ -9,6 +9,7 @@ import { executePlugin } from "@/lib/execution/pluginEngine";
 import { createStarterToken } from "@/lib/starterToken";
 import { logAudit } from "@/lib/security/auditLog";
 import { executiveSummaryEmail } from "@/lib/axiom/emailTemplates";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 /** Agent-written email text is untrusted (it can echo a lead's own words), so it is sent as text, never as markup. */
 export function plainTextEmailHtml(text: string): string {
@@ -70,7 +71,7 @@ export async function askFollowupQuestions(
       subject: "Vision XIX Labs — Quick follow-up",
       text: body,
       html: plainTextEmailHtml(body),
-    });
+    }, resendSendOptions());
     const payload = (lead.fullPayload as Record<string, unknown>) || {};
     const followUps = (payload.agentFollowUps as Array<{ questions: string[]; sentAt: string }>) || [];
     followUps.push({ questions, sentAt: new Date().toISOString() });
@@ -197,7 +198,7 @@ export async function generateReportAndSend(leadId: string, templateType: string
       subject: emailContent.subject,
       html: emailContent.html,
       text: emailContent.text,
-    });
+    }, resendSendOptions());
     if (error) return { ok: false, message: "Failed to send email" };
     await logAudit({ leadId, action: "agent_report_sent", actor: "system" });
     return { ok: true, data: { template: templateType } };
@@ -248,7 +249,7 @@ export async function sendResolutionEmail(
       subject,
       text: fullBody,
       html: plainTextEmailHtml(fullBody),
-    });
+    }, resendSendOptions());
     const p = (lead.fullPayload as Record<string, unknown>) || {};
     const sent = (p.agentEmailsSent as Array<{ subject: string; sentAt: string }>) || [];
     sent.push({ subject, sentAt: new Date().toISOString() });

@@ -14,6 +14,7 @@ import {
   applyAlertInput, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, NOTICE_QUIET_MS, renderAlert, ruleEnabled, storedSettingsOf,
   webhookUrlOk, WINDOW_SAMPLES, type AlertKind, type AlertState, type RenderedAlert, type StoredAlertSettings,
 } from "@/lib/hosting/hostingAlerts";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 const MAX_EMAILS = 20;
 const SEND_TIMEOUT_MS = 5000;
@@ -64,7 +65,7 @@ const send: Delivery = async (to, message) => {
   if (to.email) {
     const key = process.env.RESEND_API_KEY;
     if (!key?.startsWith("re_")) return false;
-    const r = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: to.email, subject: message.subject, text: message.text, html: message.html }).catch(() => null);
+    const r = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: to.email, subject: message.subject, text: message.text, html: message.html }, resendSendOptions()).catch(() => null);
     return Boolean(r && !r.error);
   }
   if (to.slackUrl) return withTimeout(to.slackUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message.slack) });

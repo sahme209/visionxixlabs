@@ -30,6 +30,7 @@ import {
   requestGrantRefusal, standingCovers, standingGrantRefusal,
   type ConditionState, type GrantRefusal, type HandoffFacts, type HandoffScope, type HandoffStatus, type HandoffView, type RiskPicture, type StandingLimits,
 } from "./handoffKernel";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 type Ctx = { organizationId: string; userId: string };
 type Row = NonNullable<Awaited<ReturnType<typeof prisma.approvalHandoff.findFirst>>>;
@@ -278,7 +279,7 @@ async function notify(userId: string, subject: string, text: string): Promise<vo
     if (!key?.startsWith("re_")) return;
     const user = await prisma.user.findFirst({ where: { id: userId, emailVerifiedAt: { not: null } }, select: { email: true } });
     if (!user?.email) return;
-    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: user.email, subject, text: `${text}\n\nYou're getting this because you handed a deploy approval to the V19 Agent. You can take hand-offs back at any time in the desktop app.` });
+    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: user.email, subject, text: `${text}\n\nYou're getting this because you handed a deploy approval to the V19 Agent. You can take hand-offs back at any time in the desktop app.` }, resendSendOptions());
   } catch { /* best-effort */ }
 }
 

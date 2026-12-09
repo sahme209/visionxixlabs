@@ -12,6 +12,7 @@ import {
   CLOSED_INCIDENT_STATUSES, PAGE_LOOKBACK_MS, escalationAt, issueAckToken, onCallTokenSecret, parseSteps, policyFor,
   renderCoverEmail, renderPageEmail, resolveTarget, verifyAckToken, type IncidentCause, type PageEventKind, type PolicyStep,
 } from "./onCallKernel";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 export function onCallPagingEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return (env.V19_ON_CALL ?? "on").trim().toLowerCase() !== "off";
@@ -27,7 +28,7 @@ type SendEmail = (to: string, email: { subject: string; text: string; html: stri
 const resendSend: SendEmail = async (to, email) => {
   const key = process.env.RESEND_API_KEY;
   if (!key?.startsWith("re_")) return false;
-  const result = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: email.subject, text: email.text, html: email.html });
+  const result = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: email.subject, text: email.text, html: email.html }, resendSendOptions());
   return !result.error;
 };
 

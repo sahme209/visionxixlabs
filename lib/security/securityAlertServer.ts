@@ -7,6 +7,7 @@ import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { readWorkspaceNames, workspaceDisplayLabel } from "@/lib/workspace/workspaceNames";
 import { createSecurityAlertService, type SentDigest } from "./securityAlertService";
 import { securityAlertDigest } from "./securityAlerts";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 function cockpitOrigin(): string {
   try { if (process.env.NEXTAUTH_URL) return new URL(process.env.NEXTAUTH_URL).origin; } catch { /* default */ }
@@ -45,7 +46,7 @@ async function notify(d: SentDigest): Promise<void> {
   const resend = new Resend(key);
   for (const u of users) {
     if (!u.email) continue;
-    try { await resend.emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: u.email, subject, text }); } catch { /* best-effort */ }
+    try { await resend.emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: u.email, subject, text }, resendSendOptions()); } catch { /* best-effort */ }
   }
 }
 

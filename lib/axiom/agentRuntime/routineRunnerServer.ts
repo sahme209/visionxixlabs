@@ -16,6 +16,7 @@ import { prepareProposalArgsForReview } from "./proposalReview";
 import { executeReadOnlyTool, isProdEnvironmentTarget, type ProdEnvironmentCheckRepo, type ToolExecutionRepo } from "./toolExecution";
 import { runDueRoutines, type RoutineLoopOutcome, type RoutineRunnerDeps } from "./routineRunner";
 import type { AgentRoutineRow } from "./routineStore";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 const ROUTINE_AGENT_PROFILE = "general";
 
@@ -102,7 +103,7 @@ const deps: RoutineRunnerDeps = {
     const user = await prisma.user.findFirst({ where: { id: routine.createdByUserId, emailVerifiedAt: { not: null } }, select: { email: true } });
     if (!user?.email) return;
     const text = `${notice.text}\n\nManage your routines: open Agent in the V19 desktop app, then Details → Routines. ${cockpitOrigin()}/docs/surfaces\n\nYou're getting this because you set up this routine.`;
-    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: user.email, subject: notice.subject, text });
+    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: user.email, subject: notice.subject, text }, resendSendOptions());
   },
 };
 
