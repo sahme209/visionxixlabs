@@ -116,14 +116,15 @@ export default function AuditLogsPage() {
    <p>Pausing and resuming never back-fills missed periods; use <strong>Deliver last period now</strong> for one. Removing a schedule keeps the packs it already delivered. GRC tools can list schedules and download packs with <code>GET /api/v1/compliance/evidence-schedules</code> and an <code>audit:read</code> key. Coverage is measured, not certified; your auditor decides.</p>
   </DocSection>
   <DocSection id="trail-health" kicker="14" title="Audit trail health">
-   <p>Owners and admins see <strong>Audit trail health</strong> at the top of <strong>Audit &amp; security</strong> whenever something needs a look, worst first. It stays hidden when history is sealed, every audit stream is delivering and retention runs as set, and it changes nothing.</p>
+   <p>Owners and admins see <strong>Audit trail health</strong> at the top of <strong>Audit &amp; security</strong> whenever something needs a look, worst first. It stays hidden when history is sealed, every audit stream is delivering, retention runs as set and scheduled evidence packs arrive, and it changes nothing.</p>
    <ul>
     <li><strong>New audit history isn&apos;t being sealed</strong> when the oldest unsealed event or record is more than 3 hours old. The hourly seal job makes history tamper-evident; nothing is lost while it waits, and the next run that succeeds seals it.</li>
     <li><strong>An old audit window no longer matches its seal</strong> when retention found history changed after sealing and kept it as evidence.</li>
     <li>An audit stream <strong>turned off by V19</strong> (for example its token was encrypted with an abandoned key), one that is <strong>failing</strong> (red once nothing has been delivered for 24 hours), or one that is <strong>behind</strong>: its last tries succeeded but its oldest waiting event is more than 2 hours old (red past 24 hours). Each says why in plain words and how many events are waiting. A stream turned off by a person isn&apos;t flagged, and a backlog V19 couldn&apos;t count is never judged.</li>
+    <li>Scheduled evidence that went wrong: a pack <strong>more than 3 hours late</strong> (the job runs every hour, so the schedule isn&apos;t being reached), a pack that <strong>wasn&apos;t built</strong>, or one <strong>kept in V19 but not written to its bucket</strong> (red when the chosen audit stream was removed or turned off, because every later pack would stop there too). Paused schedules aren&apos;t flagged, and schedules V19 couldn&apos;t read are never judged.</li>
     <li>Retention that <strong>keeps old history past your period</strong> because no stream or sealed archive holds a copy yet (naming the streams that are behind), that is <strong>paused</strong> without the audit signing key, or that removes history with <strong>no copy outside V19</strong> because &ldquo;only after streaming&rdquo; is off and no stream is on.</li>
    </ul>
-   <p>Each line links to the stream or retention settings that fix it. If any of these facts can&apos;t be read, the panel is hidden rather than shown as fine.</p>
+   <p>Each line links to the stream, retention or evidence schedule settings that fix it. If any of these facts can&apos;t be read, the panel is hidden rather than shown as fine.</p>
   </DocSection>
   <DocFooterNav />
  </>;
