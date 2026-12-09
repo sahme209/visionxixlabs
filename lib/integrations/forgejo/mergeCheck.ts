@@ -24,6 +24,7 @@ import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
 import { commitRuleFindings, MESSAGE_RULE_TEXT, type CommitEvidence, type CommitMessageRule } from "./commitRules";
 import { missingDeployTargets, targetLabel, type DeploymentEvidence } from "./deployRule";
 import { combineFileRules, fileRuleFindings, hasFileRules, type FileEvidence, type FileRuleSettings } from "./fileRules";
+import { openSecretFindings, secretPlace, type SecretEvidence } from "./secretRule";
 
 export const MERGE_CHECK_CONTEXT = "v19/merge-check" as const;
 
@@ -53,6 +54,8 @@ export interface MergeCheckRule {
   deployTargetNames?: Readonly<Record<string, string>>;
   /** Protected paths, blocked file types and a file size limit (tags `merge:path-block:`, `merge:ext-block:`, `merge:max-file-kb:`). */
   fileRules?: FileRuleSettings | null;
+  /** Fail while any commit adds a provider credential (tag `merge:secrets-block`). */
+  blockSecrets?: boolean;
 }
 
 /** What the client read for code owners. Only needed when a matching rule requires them. */
@@ -116,6 +119,8 @@ export interface MergeCheckInput {
   deployments?: DeploymentEvidence | null;
   /** The pull request's changed files, read when a matching rule has file rules. Missing or incomplete never passes. */
   files?: FileEvidence | null;
+  /** Credentials the pull request's commits add, read when a matching rule blocks secrets. Missing or incomplete never passes. */
+  secrets?: SecretEvidence | null;
 }
 
 export type MergeCheckReason =
@@ -141,7 +146,9 @@ export type MergeCheckReason =
   | "file_path_protected"
   | "file_type_blocked"
   | "file_too_large"
-  | "files_unverifiable";
+  | "files_unverifiable"
+  | "secret_in_change"
+  | "secrets_unverifiable";
 
 export interface MergeCheckVerdict {
   state: MergeCheckState;
@@ -170,6 +177,8 @@ export interface MergeCheckVerdict {
   filesBlockedType?: string[];
   /** "path (size)" of added or changed files over the size limit (at most 20). */
   filesTooLarge?: string[];
+  /** Where a credential was added and nobody allowed it: kind, file:line and commit (at most 20). Never the value. */
+  secretsFound?: string[];
 }
 
 const TICKET_PATTERN = /\b(?:CHG|INC|REQ)\d{4,}\b/;
@@ -306,6 +315,16 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     }
   }
 
+  let secretsFound: string[] | undefined;
+  if (rules.some((rule) => rule.blockSecrets)) {
+    const secrets = input.secrets;
+    if (!secrets || !secrets.complete) failures.push("secrets_unverifiable");
+    else {
+      const open = openSecretFindings(secrets);
+      if (open.length > 0) { failures.push("secret_in_change"); secretsFound = open.slice(0, 20).map(secretPlace); }
+    }
+  }
+
   const testRules = rules.filter((rule) => rule.requireTestsPassing);
   if (testRules.length > 0) {
     const required = [...new Set(testRules.flatMap((rule) => rule.requiredCheckNames))];
@@ -325,6 +344,7 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     ...(filesProtected ? { filesProtected } : {}),
     ...(filesBlockedType ? { filesBlockedType } : {}),
     ...(filesTooLarge ? { filesTooLarge } : {}),
+    ...(secretsFound ? { secretsFound } : {}),
   };
   if (reasons.length === 0) {
     return { state: "success", description: clip(`Meets V19 rules for ${scope}.`), reasons, environments, ...(approvedIn ? { approvedIn } : {}), ...(ignoredApprovals.length ? { ignoredApprovals } : {}), ...extra };
@@ -341,7 +361,9 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
             ? `adds a blocked file type (${namedFiles(filesBlockedType)})`
             : reason === "file_too_large" && filesTooLarge && fileRules.maxFileKb !== null
               ? `a file is over ${sizeLimitText(fileRules.maxFileKb)} (${namedFiles(filesTooLarge)})`
-              : REASON_TEXT[reason]).join("; ");
+              : reason === "secret_in_change" && secretsFound
+                ? `a commit adds a credential (${namedFiles(secretsFound)})`
+                : REASON_TEXT[reason]).join("; ");
   return {
     state: failures.length > 0 ? "failure" : "pending",
     description: clip(`${scope}: ${text}.`),
@@ -386,4 +408,6 @@ export const REASON_TEXT: Record<MergeCheckReason, string> = {
   file_type_blocked: "adds or changes a blocked file type",
   file_too_large: "a file is over the size limit",
   files_unverifiable: "V19 couldn't read every changed file to check the file rules",
+  secret_in_change: "a commit adds a credential; remove it from the branch's history and revoke it",
+  secrets_unverifiable: "V19 couldn't read every commit to check for credentials",
 };

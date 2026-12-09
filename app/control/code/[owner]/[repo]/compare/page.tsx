@@ -39,6 +39,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
     plan.authorDomains.length > 0 ? `commits authored at ${plan.authorDomains.join(", ")}` : null,
     plan.deployFirst.length > 0 ? `a successful deploy to ${plan.deployFirst.join(", ")} first` : null,
     plan.fileRules ? `file rules (${plan.fileRules})` : null,
+    plan.secrets ? "no commit adding a credential" : null,
     plan.codeOwners ? "approval from the code owners of changed files" : null,
     plan.conversations ? "every review conversation resolved" : null,
     plan.changeTicket ? "a change ticket (CHG, INC or REQ number)" : null,

@@ -72,6 +72,11 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
         : { label: "Files", state: "ok", detail: `Every changed file follows the file rules (${fileRulesLine(fileRules)})` });
     }
   }
+  if (applying.some((rule) => rule.blockSecrets)) {
+    items.push(has("secrets_unverifiable") ? { label: "Secrets", state: "failed", detail: REASON_TEXT.secrets_unverifiable }
+      : has("secret_in_change") ? { label: "Secrets", state: "failed", detail: `A commit adds a credential: ${(verdict.secretsFound ?? []).join("; ")}. Rewrite the branch without it and revoke it, or have an owner or admin allow it with a reason` }
+      : { label: "Secrets", state: "ok", detail: "No commit adds a credential in a format V19 looks for" });
+  }
   if (applying.some((rule) => rule.requireChangeTicket)) {
     items.push(has("change_ticket_missing") ? { label: "Change ticket", state: "failed", detail: REASON_TEXT.change_ticket_missing } : { label: "Change ticket", state: "ok", detail: "A change ticket is linked" });
   }
@@ -97,6 +102,8 @@ export interface MergePlan {
   deployFirst: string[];
   /** The file rules as one line ("2 protected paths · no .exe · files up to 5 MB"), or null when off. */
   fileRules: string | null;
+  /** Commits that add a credential block the merge. */
+  secrets: boolean;
   codeOwners: boolean;
   conversations: boolean;
   changeTicket: boolean;
@@ -117,6 +124,7 @@ export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: str
       const combined = combineFileRules(applying.map((rule) => rule.fileRules ?? { paths: [], extensions: [], maxFileKb: null }));
       return hasFileRules(combined) ? fileRulesLine(combined) : null;
     })(),
+    secrets: applying.some((rule) => Boolean(rule.blockSecrets)),
     codeOwners: applying.some((rule) => Boolean(rule.requireCodeOwners)),
     conversations: applying.some((rule) => Boolean(rule.requireResolvedConversations)),
     changeTicket: applying.some((rule) => rule.requireChangeTicket),
