@@ -5,6 +5,8 @@
  * POST /api/v1/runbooks/runs                     — ask to run an executable runbook in one environment.
  *      Body: { key, environment, reason, changeTicket?, source? }. `source` names what asked, for example
  *      "pagerduty:INC-42"; it is recorded in the audit log.
+ *      Optional header Idempotency-Key (8–255 characters, for example the alert's id): a retried
+ *      webhook returns the first answer instead of asking approvers for a second run.
  *
  * Needs `runbook:request`, and the key acts as its owner, who must still be an owner, admin or operator.
  * Every runbook gate applies (allowed environments, archived tenant, freeze, change window, change
@@ -17,6 +19,7 @@ import { z } from "zod";
 import { changeApiAuth, noStore, readJson } from "@/lib/changes/apiAuth";
 import { resolveApiKeyOwner } from "@/lib/security/apiKeyOwner";
 import { listRunbookRuns, startRunbookRun } from "@/lib/releaseops/runbookRuns";
+import { idempotentRequest } from "@/lib/security/idempotentRequest";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -49,17 +52,20 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (body instanceof NextResponse) return body;
   const parsed = bodySchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ ok: false, error: "invalid_payload", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, { status: 422, headers: noStore });
-  const owner = await resolveApiKeyOwner(auth.organizationId, auth.apiKeyId);
-  if (owner === undefined) return fail("api_key_owner_unavailable", 503);
-  if (!owner) return fail("api_key_owner_required", 403, "The key's owner is no longer a member of this workspace.");
-  try {
-    const r = await startRunbookRun({
-      organizationId: auth.organizationId, userId: owner.userId, roles: [owner.role],
-      key: parsed.data.key, environment: parsed.data.environment, reason: parsed.data.reason, changeTicket: parsed.data.changeTicket ?? null,
-      via: { apiKeyId: auth.apiKeyId, source: parsed.data.source ?? null },
-    });
-    return r.ok ? NextResponse.json({ ok: true, data: r.data }, { status: 201, headers: noStore }) : fail(r.error, r.status);
-  } catch {
-    return fail("runbook_runs_unavailable", 503);
-  }
+  const answer = (error: string, status: number, detail?: string) => ({ status, body: { ok: false, error, ...(RUN_ERRORS[error] ? { message: RUN_ERRORS[error] } : {}), ...(detail ? { detail } : {}) } });
+  return idempotentRequest(req, { organizationId: auth.organizationId, routePath: "POST /api/v1/runbooks/runs", body: parsed.data, headers: noStore }, async () => {
+    const owner = await resolveApiKeyOwner(auth.organizationId, auth.apiKeyId);
+    if (owner === undefined) return answer("api_key_owner_unavailable", 503);
+    if (!owner) return answer("api_key_owner_required", 403, "The key's owner is no longer a member of this workspace.");
+    try {
+      const r = await startRunbookRun({
+        organizationId: auth.organizationId, userId: owner.userId, roles: [owner.role],
+        key: parsed.data.key, environment: parsed.data.environment, reason: parsed.data.reason, changeTicket: parsed.data.changeTicket ?? null,
+        via: { apiKeyId: auth.apiKeyId, source: parsed.data.source ?? null },
+      });
+      return r.ok ? { status: 201, body: { ok: true, data: r.data } } : answer(r.error, r.status);
+    } catch {
+      return answer("runbook_runs_unavailable", 503);
+    }
+  });
 }
