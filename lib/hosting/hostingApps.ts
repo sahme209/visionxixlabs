@@ -22,7 +22,8 @@ import { canaryView } from "@/lib/hosting/hostingCanaryStore";
 import { explainFailure } from "@/lib/hosting/hostingFailure";
 import { parseBuildStats } from "@/lib/hosting/hostingBuildCache";
 import { variableMatrix } from "@/lib/hosting/hostingVariableMatrix";
-import { previewConfig, variablesOf } from "@/lib/hosting/hostingOps";
+import { previewConfig, pushTouchesRoot, variablesOf } from "@/lib/hosting/hostingOps";
+import { branchPreviewSkip, branchPreviewSlot, branchPreviewsOf, branchPushDecision, branchSlotsToRetire } from "@/lib/hosting/hostingBranchPreviews";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -86,7 +87,7 @@ export async function hostingOverview(organizationId: string, now = new Date()) 
         last: last ? { id: last.id, status: last.status, commitSha: last.commitSha, at: last.createdAt, why: last.status === "failed" ? (explainFailure({ reason: last.reason, logTail: last.logTail, port: last.port, healthPath: last.healthPath, buildMode: last.buildMode })?.title ?? null) : null } : null,
         canary: canary ? { rolloutId: canary.id, commitSha: canary.commitSha, percent: canaryPercent(canary.canarySteps, canary.canaryStep), steps: canary.canarySteps, step: canary.canaryStep, byHand: canary.canaryStepMinutes === null } : null };
     }).sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier));
-    const openPreviews = new Set(latest.filter((r) => r.appId === app.id && r.kind === "preview" && !r.removedAt).map((r) => r.pullRequestNumber)).size;
+    const openPreviews = new Set(latest.filter((r) => r.appId === app.id && r.kind === "preview" && r.pullRequestNumber !== null && !r.removedAt).map((r) => r.pullRequestNumber)).size;
     const mine = targets.filter((t) => t.appId === app.id);
     const owns = (x: { serverId: string; slot: string }) => mine.some((t) => t.serverId === x.serverId && t.slot === x.slot);
     const sums = traffic.filter(owns);
@@ -307,6 +308,13 @@ export async function appDetail(organizationId: string, appId: string, now = new
     const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
     return { ...rolloutView(r), url: host && !r.removedAt ? `https://${host}` : null, serverName: serverById.get(r.serverId)?.name ?? "" };
   });
+  // Branch previews: newest rollout per branch slot (previews without a pull request).
+  const branchMap = new Map<string, (typeof rollouts)[number]>();
+  for (const r of rollouts) if (r.kind === "preview" && !r.pullRequestNumber && !branchMap.has(r.slot)) branchMap.set(r.slot, r);
+  const branchPreviews = [...branchMap.values()].slice(0, 20).map((r) => {
+    const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
+    return { ...rolloutView(r), url: host && !r.removedAt ? `https://${host}` : null, serverName: serverById.get(r.serverId)?.name ?? "" };
+  });
   // Folder deployments from `vxl host deploy`: each has its own address until a newer one retires it.
   const uploads = rollouts.filter((r) => r.kind === "upload").slice(0, 20).map((r) => {
     const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
@@ -322,7 +330,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
     const host = copy ? defaultHost(slot, serverById.get(copy.serverId)?.facts.publicIp) : null;
     return copy && state ? { state, url: host ? `https://${host}` : null, openedAt: copy.createdAt, endsAt: releaseAddressEndsAt(copy.createdAt), reason: copy.reason } : null;
   };
-  const slots = new Set([...targets.map((t) => t.slot), ...previews.filter((p) => !p.removedAt).map((p) => p.slot), ...uploads.filter((u) => !u.removedAt).map((u) => u.slot), ...[...copyBySlot.values()].filter((c) => !c.removedAt).map((c) => c.slot)]);
+  const slots = new Set([...targets.map((t) => t.slot), ...previews.filter((p) => !p.removedAt).map((p) => p.slot), ...branchPreviews.filter((p) => !p.removedAt).map((p) => p.slot), ...uploads.filter((u) => !u.removedAt).map((u) => u.slot), ...[...copyBySlot.values()].filter((c) => !c.removedAt).map((c) => c.slot)]);
   const metrics = servers.map((s) => {
     const series = samples.filter((m) => m.serverId === s.id);
     return { serverId: s.id, serverName: s.name,
@@ -337,6 +345,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
     environments: environmentsView,
     releases: rollouts.filter((r) => r.kind === "release").map((r) => ({ ...rolloutView(r), address: addressOf(r.id) })),
     previews,
+    branchPreviews,
     uploads,
     metrics,
     availableSecrets: secretNames,
@@ -420,6 +429,9 @@ export async function handleHostingPreviewDelivery(eventKind: string, payload: u
     if (!server) { results.push({ appId: app.id, outcome: "no_preview_server" }); continue; }
     const existing = await prisma.hostingRollout.findFirst({ where: { appId: app.id, kind: "preview", pullRequestNumber: decision.number, commitSha: decision.commitSha, removedAt: null }, select: { id: true } });
     if (existing) { results.push({ appId: app.id, outcome: "already_building" }); continue; }
+    // The pull request's preview takes over from the branch's own preview, so the branch isn't built twice.
+    const branchSlot = branchPreviewSlot(app.slug, decision.branch);
+    await prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: null, slot: branchSlot, removedAt: null }, data: { removedAt: new Date(), status: "removed", finishedAt: new Date() } }).catch(() => undefined);
     const config: Array<[string, string]> = [...await devVariables(app, decision.branch), ["V19_PREVIEW", "1"], ["V19_PULL_REQUEST", String(decision.number)]];
     const preview = await prisma.hostingRollout.create({ data: {
       organizationId: app.organizationId, appId: app.id, serverId: server.id, repositoryFullName: app.repositoryFullName, slot, kind: "preview",
@@ -432,3 +444,72 @@ export async function handleHostingPreviewDelivery(eventKind: string, payload: u
   }
   return results;
 }
+
+/**
+ * Branch previews: a GitHub push to a branch the app chose (Settings → Previews) builds that branch on the preview
+ * server at an address that follows the branch across pushes. Skipped for branches an environment auto-deploys
+ * from and branches with an open pull request (which have that pull request's preview). Deleting the branch
+ * removes it; at most 10 stay live per app and two weeks without a push removes one. Plain variables only, never
+ * V19 secrets, like every preview.
+ */
+export async function handleHostingBranchPreviewDelivery(eventKind: string, payload: unknown): Promise<Array<{ appId: string; outcome: string }>> {
+  if (eventKind !== "push") return [];
+  const d = branchPushDecision(payload);
+  if (d.action === "ignore") return [];
+  const installs = await prisma.gitHubInstallation.findMany({ where: { githubInstallationId: d.installationId, status: "active", revokedAt: null, suspendedAt: null }, select: { organizationId: true }, take: 20 });
+  const orgs = [...new Set(installs.map((i) => i.organizationId))];
+  if (!orgs.length) return [];
+  const apps = await prisma.hostingApp.findMany({ where: { organizationId: { in: orgs }, repositoryFullName: d.repositoryFullName }, take: 20 });
+  const results: Array<{ appId: string; outcome: string }> = [];
+  for (const app of apps) {
+    const slot = branchPreviewSlot(app.slug, d.branch);
+    const live = { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: null, slot, removedAt: null };
+    if (d.action === "remove") {
+      const now = new Date();
+      const removed = await prisma.hostingRollout.updateMany({ where: live, data: { removedAt: now, status: "removed", finishedAt: now } });
+      if (removed.count) await audit({ organizationId: app.organizationId, userId: null }, "hosting.branch_preview_removed", app.id, `Branch ${d.branch} was deleted: removed its preview of ${app.name}`, { branch: d.branch });
+      results.push({ appId: app.id, outcome: removed.count ? "removed" : "no_preview" });
+      continue;
+    }
+    const patterns = branchPreviewsOf(app.routing).branches;
+    if (!patterns.length) { results.push({ appId: app.id, outcome: "not_chosen" }); continue; }
+    if (!app.previewsEnabled) { results.push({ appId: app.id, outcome: "previews_off" }); continue; }
+    if (!buildsOnServer(app.buildMode)) { results.push({ appId: app.id, outcome: "previews_need_server_builds" }); continue; }
+    const [targets, openPull, sameCommit, current] = await Promise.all([
+      prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: app.organizationId, autoDeployBranch: { not: null } }, select: { autoDeployBranch: true } }),
+      prisma.hostingRollout.findFirst({ where: { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: { not: null }, branch: d.branch, removedAt: null }, select: { id: true } }),
+      prisma.hostingRollout.findFirst({ where: { ...live, commitSha: d.commitSha }, select: { id: true } }),
+      prisma.hostingRollout.findFirst({ where: { ...live, status: { notIn: ["failed", "removed", "superseded"] } }, select: { id: true } }),
+    ]);
+    const skip = branchPreviewSkip({ patterns, branch: d.branch, autoDeployBranches: targets.map((t) => t.autoDeployBranch as string), openPullRequestPreview: Boolean(openPull), sameCommitLive: Boolean(sameCommit) });
+    if (skip) { results.push({ appId: app.id, outcome: skip }); continue; }
+    // Nothing in the app's folder changed and the branch already has a preview: keep it.
+    if (current && pushTouchesRoot(payload, app.buildMode === "auto" ? app.rootDirectory : "") === "no") { results.push({ appId: app.id, outcome: "unchanged" }); continue; }
+    const server = app.previewServerId ? await prisma.hostingServer.findFirst({ where: { id: app.previewServerId, organizationId: app.organizationId, status: "active" }, select: { id: true } }) : null;
+    if (!server) { results.push({ appId: app.id, outcome: "no_preview_server" }); continue; }
+    const config: Array<[string, string]> = [...await devVariables(app, d.branch), ["V19_PREVIEW", "1"], ["V19_BRANCH", d.branch]];
+    const preview = await prisma.hostingRollout.create({ data: {
+      organizationId: app.organizationId, appId: app.id, serverId: server.id, repositoryFullName: app.repositoryFullName, slot, kind: "preview",
+      pullRequestNumber: null, pullRequestTitle: d.title || null, branch: d.branch, commitSha: d.commitSha,
+      buildMode: "dockerfile", dockerfilePath: rolloutDockerfile(app), image: buildImageTag(slot, d.commitSha), port: app.port, healthPath: app.healthPath, domains: [], config,
+    } });
+    await retireBranchPreviews(app, slot).catch(() => undefined);
+    await audit({ organizationId: app.organizationId, userId: null }, "hosting.branch_preview_started", app.id, `Push to ${d.branch} (${d.commitSha.slice(0, 12)}): building its branch preview of ${app.name}`, { branch: d.branch, commitSha: d.commitSha });
+    await reportRolloutToGitHub(app.organizationId, preview.id);
+    results.push({ appId: app.id, outcome: "building" });
+  }
+  return results;
+}
+
+/** Keeps at most 10 live branch previews per app: the branches pushed to longest ago go first. */
+async function retireBranchPreviews(app: { id: string; organizationId: string; name: string }, keepSlot: string) {
+  const rows = await prisma.hostingRollout.findMany({ where: { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: null, removedAt: null }, orderBy: { createdAt: "desc" }, take: 200, select: { slot: true, createdAt: true } });
+  const newest = new Map<string, Date>();
+  for (const r of rows) if (!newest.has(r.slot)) newest.set(r.slot, r.createdAt);
+  const retire = branchSlotsToRetire([...newest.entries()].map(([slot, lastPushAt]) => ({ slot, lastPushAt })), keepSlot);
+  if (!retire.length) return;
+  const now = new Date();
+  await prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: null, slot: { in: retire }, removedAt: null }, data: { removedAt: now, status: "removed", finishedAt: now } });
+  await audit({ organizationId: app.organizationId, userId: null }, "hosting.branch_preview_removed", app.id, `Removed ${retire.length} branch preview${retire.length === 1 ? "" : "s"} of ${app.name}: at most 10 stay live`, { slots: retire });
+}
+
