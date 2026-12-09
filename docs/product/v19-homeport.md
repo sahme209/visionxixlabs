@@ -1059,5 +1059,13 @@ Like Render's cron job failure notifications and Vercel's cron monitoring: a fai
 - **Rule** `rules.jobFailed` (on by default, also for settings saved earlier), alert kind `job_failed`, a condition alert (firing, then resolved). Message `jobFailedSummary` (`lib/hosting/hostingAlerts.ts`, pure): job name, exit code, scheduled or by hand, never the job's output. Resolved when `failingJobs` (pure: names whose latest finished run failed) over the environment's runs of the last 14 days is empty.
 - **When** (`alertOnJobRun` in `hostingAlertsStore.ts`, called from `storeJobResults` in `hostingStore.ts` only by the report that moves a run to its end, so each run counts once). One open alert per environment; later failures while it is open add nothing. Previews never alert; the environments setting applies. Links open the Jobs tab.
 - Cockpit Settings → Alerts switch "A job fails"; Recent alerts title "Job failed". Setup assist field `jobFailed`.
-- No migration, no agent change. Missed runs (a job that never started) are not detected yet. Demo step `19z29`. Tests in `lib/hosting/__tests__/hostingAlerts.test.ts`.
+- No migration, no agent change. Missed runs are detected from round AY. Demo step `19z29`. Tests in `lib/hosting/__tests__/hostingAlerts.test.ts`.
 
+## A job does not start (December 9, upgrade round AY)
+
+Like Vercel's cron monitoring and Render's missed-run notices: a job that never ran is no longer silent.
+
+- **Rule** `rules.jobMissed` (on by default, also for settings saved earlier), alert kind `job_missed`, a condition alert (firing, then resolved). Pure `missedJobs` (`lib/hosting/hostingAlerts.ts`): for each job, the latest due minute at least `JOB_MISSED_GRACE_MS` (10 minutes) ago (`previousCronRun` in `hostingOps.ts`, 8-day look-back) is missed when no scheduled run started at or after it (one minute of clock slack). A due time at or before the app's last save (`HostingApp.updatedAt`) is never judged, so new or changed schedules only count from their next run. Message `jobMissedSummary`: job, time in UTC, how many more, and how long the server has been silent when 5+ minutes.
+- **When** `checkMissedJobs` (`hostingAlertsStore.ts`) runs from `/api/cron/hosting-checks` every 5 minutes, after the waiting-checks sweep; `V19_HOSTING_MISSED_JOBS=off` pauses it (`V19_HOSTING_WAIT_CHECKS=off` now pauses only the sweep). Only the environment that runs jobs; previews never alert; the environments setting applies. One app's failure never stops the others.
+- Jobs tab: a job's row shows "Did not start at …" (same rule, `missedAt` in the operations view). Settings → Alerts switch "A job does not start"; Recent alerts title "Job did not start". Setup assist field `jobMissed`.
+- No migration, no agent change, no `/api/v1` change. Demo step `19z30`. Tests in `lib/hosting/__tests__/hostingAlerts.test.ts` and `hostingOps.test.ts`.
