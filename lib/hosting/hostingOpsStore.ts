@@ -5,11 +5,12 @@ import "server-only";
  */
 import type { FirewallRuleHits } from "@/lib/hosting/hostingFirewallRules";
 import { randomBytes } from "node:crypto";
+import { BUILD_SKIP_TEXT, NO_BUILD_FILTERS, buildFiltersOf, buildSkip, pushFiles, pushMessage } from "@/lib/hosting/hostingBuildFilters";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { hashToken } from "@/lib/hosting/hostingKernel";
 import {
-  bucketTraffic, describeCron, jobsOf, mergeTopPaths, nextCronRun, pushDecision, pushTouchesRoot, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
+  bucketTraffic, describeCron, jobsOf, mergeTopPaths, nextCronRun, pushDecision, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
   type TopPath, type TrafficPoint,
 } from "@/lib/hosting/hostingOps";
 import { deployOutcome, governedAppDeploy } from "@/lib/hosting/appDeploy";
@@ -240,12 +241,15 @@ export async function handleHostingPushDelivery(eventKind: string, payload: unkn
   if (!orgs.length) return [];
   const targets = await prisma.hostingTarget.findMany({ where: { organizationId: { in: orgs }, repositoryFullName: d.repositoryFullName, autoDeployBranch: d.branch, appId: { not: null }, autoDeployUserId: { not: null } }, take: 20 });
   const results: Array<{ targetId: string; outcome: string }> = [];
-  const roots = new Map((await prisma.hostingApp.findMany({ where: { id: { in: targets.map((t) => t.appId as string) } }, select: { id: true, buildMode: true, rootDirectory: true } })).map((a) => [a.id, a.buildMode === "auto" ? a.rootDirectory : ""]));
+  const apps = new Map((await prisma.hostingApp.findMany({ where: { id: { in: targets.map((t) => t.appId as string) } }, select: { id: true, buildMode: true, rootDirectory: true, routing: true } })).map((a) => [a.id, { root: a.buildMode === "auto" ? a.rootDirectory : "", filters: buildFiltersOf(a.routing) }]));
+  const files = pushFiles(payload);
+  const message = pushMessage(payload);
   for (const t of targets) {
-    const root = roots.get(t.appId as string) ?? "";
-    if (pushTouchesRoot(payload, root) === "no") {
-      await audit({ organizationId: t.organizationId, userId: t.autoDeployUserId }, "hosting.auto_deploy_skipped", t.appId as string, `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) changed nothing in ${root}/, so no deploy to ${await envName(t.organizationId, t.environmentId)}`, { targetId: t.id, commitSha: d.commitSha, rootDirectory: root });
-      results.push({ targetId: t.id, outcome: "unchanged" });
+    const app = apps.get(t.appId as string) ?? { root: "", filters: NO_BUILD_FILTERS };
+    const skip = buildSkip({ files, message, filters: app.filters, rootDirectory: app.root });
+    if (skip) {
+      await audit({ organizationId: t.organizationId, userId: t.autoDeployUserId }, "hosting.auto_deploy_skipped", t.appId as string, `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) wasn't deployed to ${await envName(t.organizationId, t.environmentId)}: ${BUILD_SKIP_TEXT[skip]}`, { targetId: t.id, commitSha: d.commitSha, rootDirectory: app.root, reason: skip });
+      results.push({ targetId: t.id, outcome: skip === "skip_word" ? "skipped_by_commit" : "unchanged" });
       continue;
     }
     if (t.autoDeployWaitChecks) {
