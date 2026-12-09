@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyAlertInput, DEFAULT_SETTINGS, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, renderAlert, ruleEnabled, slackUrlOk, storedSettingsOf, webhookUrlOk,
+  applyAlertInput, DEFAULT_SETTINGS, deployLiveSummary, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, renderAlert, ruleEnabled, slackUrlOk, storedSettingsOf, webhookUrlOk,
   type AlertSample,
 } from "../hostingAlerts";
 
@@ -11,7 +11,7 @@ describe("storedSettingsOf", () => {
   it("defaults to email on, sensible rules and all environments", () => {
     const s = storedSettingsOf(null);
     expect(s.email).toBe(true);
-    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null });
+    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, deploySucceeded: false, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null });
     expect(s.environments).toBe("all");
   });
   it("turns new-error alerts on for settings saved before they existed, and keeps them off once turned off", () => {
@@ -150,5 +150,27 @@ describe("renderAlert", () => {
     expect(renderAlert({ ...base, state: "resolved" }).subject).toBe("Resolved: Acme <Web> Production is healthy again");
     expect(renderAlert({ ...base, kind: "deploy_failed", state: "notice" }).subject).toBe("Acme <Web>: Production deploy failed");
     expect(renderAlert({ ...base, state: "firing", test: true }).subject.startsWith("[Test] ")).toBe(true);
+  });
+});
+
+describe("a deploy goes live", () => {
+  it("is off by default and switches on like the other rules", () => {
+    expect(storedSettingsOf(null).rules.deploySucceeded).toBe(false);
+    expect(ruleEnabled(storedSettingsOf(null).rules, "deploy_succeeded")).toBe(false);
+    const r = applyAlertInput(storedSettingsOf(null), { rules: { deploySucceeded: true } });
+    expect(r.ok && r.settings.rules.deploySucceeded).toBe(true);
+    expect(r.ok && ruleEnabled(r.settings.rules, "deploy_succeeded")).toBe(true);
+    expect(storedSettingsOf({ rules: { deploySucceeded: true } }).rules.deploySucceeded).toBe(true);
+  });
+  it("says the commit, the branch and how it went live", () => {
+    expect(deployLiveSummary({ commitSha: "abcdef1234", branch: "main" })).toBe("Commit abcdef1 from main is live and serves all traffic. The previous version stopped.");
+    expect(deployLiveSummary({ commitSha: "abcdef1234", branch: null, gradual: true })).toBe("Commit abcdef1 finished its gradual rollout and now serves all traffic.");
+    expect(deployLiveSummary({ commitSha: "abcdef1234", branch: "main", rollback: true })).toBe("Commit abcdef1 from main is live again after a rollback. It serves all traffic.");
+  });
+  it("reads as good news everywhere", () => {
+    const m = renderAlert({ id: "a1", kind: "deploy_succeeded", state: "notice", appName: "Shop", environmentName: "Production", summary: "Commit abcdef1 is live.", url: "https://x/y", at: new Date("2026-12-09T10:00:00Z") });
+    expect(m.subject).toBe("Shop: Production deployed");
+    expect(m.slack.text.startsWith(":white_check_mark:")).toBe(true);
+    expect(m.webhook).toMatchObject({ type: "hosting.alert", kind: "deploy_succeeded", state: "notice" });
   });
 });
