@@ -1,0 +1,31 @@
+/* Workspace health (lib/security/workspaceHealth.ts), drawn by components/cockpit/WorkspaceHealth.tsx.
+   Colour is status only (a small dot); sizes and radii follow docs/product/design-tokens.md. */
+.wsh {
+  --wsh-ink: #ededee; --wsh-ink2: #a4a4a8; --wsh-ink3: #6c6c72;
+  --wsh-line: rgb(255 255 255 / .14); --wsh-surface: #131314;
+  --wsh-ok: #3ecf8e; --wsh-bad: #f0616d; --wsh-wait: #e3b655; --wsh-unknown: #8a8a90;
+  border: 1px solid var(--wsh-line); border-radius: 12px; padding: 16px; color: var(--wsh-ink); background: var(--wsh-surface); margin-top: 24px;
+}
+html[data-theme="light"] .wsh {
+  --wsh-ink: #1f1d19; --wsh-ink2: #5d5a52; --wsh-ink3: #8b877d;
+  --wsh-line: rgb(31 29 25 / .2); --wsh-surface: #fffefa;
+  --wsh-ok: #128a57; --wsh-bad: #cf3341; --wsh-wait: #a87708; --wsh-unknown: #8b877d;
+}
+.wsh-eyebrow { margin: 0; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--wsh-ink3); }
+.wsh-headline { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 15px; font-weight: 600; }
+.wsh-dot { width: 10px; height: 10px; border-radius: 9999px; flex: none; background: var(--wsh-ok); }
+[data-tone="bad"] > .wsh-dot, .wsh-dot[data-tone="bad"] { background: var(--wsh-bad); }
+[data-tone="wait"] > .wsh-dot, .wsh-dot[data-tone="wait"] { background: var(--wsh-wait); }
+[data-tone="unknown"] > .wsh-dot, .wsh-dot[data-tone="unknown"] { background: transparent; border: 1.5px solid var(--wsh-unknown); }
+.wsh-sub { margin: 4px 0 0 18px; font-size: 12px; color: var(--wsh-ink2); }
+.wsh-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 2px; }
+.wsh-row { display: grid; grid-template-columns: 10px minmax(120px, 160px) 1fr auto; align-items: center; gap: 8px 12px; padding: 8px 4px; border-top: 1px solid var(--wsh-line); font-size: 13px; }
+.wsh-row:first-child { border-top: 0; }
+.wsh-label { font-weight: 500; }
+.wsh-text { color: var(--wsh-ink2); min-width: 0; overflow-wrap: anywhere; }
+.wsh-open { font-size: 12px; font-weight: 500; color: var(--wsh-ink); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.wsh-open:focus-visible { outline: 2px solid var(--wsh-ink); outline-offset: 2px; border-radius: 4px; }
+@media (max-width: 640px) {
+  .wsh-row { grid-template-columns: 10px 1fr auto; }
+  .wsh-text { grid-column: 2 / -1; }
+}
