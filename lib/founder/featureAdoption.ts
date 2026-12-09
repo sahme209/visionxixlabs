@@ -20,6 +20,8 @@ export const FEATURES = [
   { id: "agent_routines", label: "Agent routines", what: "a routine was set up" },
   { id: "agent_sandbox", label: "Agent sandbox runs", what: "the Agent ran commands on its branch" },
   { id: "auditor_room", label: "Auditor Room", what: "an Auditor Room was opened" },
+  { id: "hosting_releases", label: "V19 Hosting releases", what: "a release went out on V19 Hosting" },
+  { id: "batch_runs", label: "V19 Batch runs", what: "a V19 Batch flow ran" },
 ] as const;
 
 export type FeatureId = (typeof FEATURES)[number]["id"];
