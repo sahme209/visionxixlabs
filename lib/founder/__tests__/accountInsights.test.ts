@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { workspaceProfile, type ProfileInput } from "../workspaceLookup";
-import { accountTimeline, nextBestAction } from "../accountInsights";
+import { accountTimeline, nextBestAction, stoppedFeature } from "../accountInsights";
+import type { WorkspaceFeatures, WorkspaceFeatureUse } from "../featureAdoption";
 
 const now = new Date("2026-12-05T12:00:00Z");
 const ago = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
@@ -65,6 +66,35 @@ describe("next best action", () => {
   });
   it("asks a healthy paying customer for a reference", () => {
     expect(action()).toMatchObject({ id: "reference", tone: "steady" });
+  });
+});
+
+describe("stopped feature", () => {
+  const use = (over: Partial<WorkspaceFeatureUse>): WorkspaceFeatureUse => ({ id: "secrets", label: "V19 Secrets", what: "secret reads", last30: 0, prev30: 5, lastAt: ago(35), ...over });
+  const feats = (used: WorkspaceFeatureUse[]): WorkspaceFeatures => ({ used, unused: [], notRead: [] });
+
+  it("asks a paying account why it stopped the feature it used most, with a draft naming it", () => {
+    const f = feats([use({ id: "flags", label: "V19 Flags", prev30: 4 }), use({}), use({ id: "runner_tests", label: "Tests on V19 Runner", last30: 9, prev30: 20 })]);
+    const a = nextBestAction(workspaceProfile(input(), now), now, f);
+    expect(a).toMatchObject({ id: "feature-stopped", tone: "urgent", title: "Paying, stopped using V19 Secrets: ask why" });
+    expect(a.detail).toBe("5 records in the 30 days before, none in the last 30 (last on Oct 31). Something may have broken or been replaced; it is not proof they are leaving.");
+    expect(a.draft).toMatchObject({ to: "owner@acme.test", subject: "V19 Secrets in V19" });
+    expect(a.draft!.body).toContain("has not used V19 Secrets in V19 for the last few weeks");
+  });
+  it("ignores small or ongoing use, free accounts and missing feature records", () => {
+    expect(stoppedFeature(feats([use({ prev30: 2 })]))).toBeNull();
+    expect(stoppedFeature(feats([use({ last30: 1 })]))).toBeNull();
+    expect(stoppedFeature(null)).toBeNull();
+    expect(stoppedFeature(undefined)).toBeNull();
+    const f = feats([use({})]);
+    expect(nextBestAction(workspaceProfile(input({ plan: null }), now), now, f).id).toBe("upgrade");
+    expect(nextBestAction(workspaceProfile(input(), now), now).id).toBe("reference");
+  });
+  it("still puts payment, cancelling, quiet and falling use first", () => {
+    const f = feats([use({})]);
+    expect(nextBestAction(workspaceProfile(input({ plan: { ...input().plan!, status: "past_due" } }), now), now, f).id).toBe("payment");
+    expect(nextBestAction(workspaceProfile(input({ lastActiveAt: ago(20), deployments30: 0 }), now), now, f).id).toBe("quiet-paying");
+    expect(nextBestAction(workspaceProfile(input({ activity: { recent: 10, prior: 50 } }), now), now, f).id).toBe("falling-use");
   });
 });
 
