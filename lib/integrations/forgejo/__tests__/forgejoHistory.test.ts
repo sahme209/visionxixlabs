@@ -129,6 +129,26 @@ describe("history loaders", () => {
     expect(loaded).toMatchObject({ ok: true, data: { ref: "main", total: 12, hasMore: false, checks: { [A]: "failure", [B]: "none" } } });
   });
 
+  it("marks each commit's signature, and still lists commits without badges when the server can't check signatures", async () => {
+    const signedRow = { sha: A, commit: { message: "One", author: { name: "Lee", date: "2026-12-04T00:00:00Z" }, committer: { email: "other@example.test" }, verification: { verified: true, reason: "lee / 4C26D004EE7C2182", signer: { name: "lee", email: "lee@example.test", username: "lee" } } } };
+    const signed = server({ ...routes, "/api/v1/repos/acme/api/commits": (u: URL) => u.searchParams.get("limit") === "1" ? json([], 200, { "x-total-count": "1" }) : json([signedRow]) });
+    vi.stubGlobal("fetch", signed.fetchImpl);
+    const loaded = await loadCommitHistory("org", "acme", "api", { ref: "main" });
+    vi.unstubAllGlobals();
+    if (!loaded.ok) throw new Error(loaded.error);
+    expect(loaded.data.signaturesRead).toBe(true);
+    // The server has no signing key (404), so a key that isn't the committer's is someone else's.
+    expect(loaded.data.commits[0]!.verified).toMatchObject({ ok: true, serverKey: false, committerEmail: "other@example.test" });
+
+    const failing = server({ ...routes, "/api/v1/repos/acme/api/commits": (u: URL) => u.searchParams.get("verification") === "true" && u.searchParams.get("limit") !== "1" ? new Response("boom", { status: 500 }) : routes["/api/v1/repos/acme/api/commits"](u) });
+    vi.stubGlobal("fetch", failing.fetchImpl);
+    const fallback = await loadCommitHistory("org", "acme", "api", { ref: "main" });
+    vi.unstubAllGlobals();
+    if (!fallback.ok) throw new Error(fallback.error);
+    expect(fallback.data.signaturesRead).toBe(false);
+    expect(fallback.data.commits.map((c) => [c.sha, c.verified])).toEqual([[A, undefined], [B, undefined]]);
+  });
+
   it("loads branches with ahead/behind and their open pull request", async () => {
     const s = server(routes);
     vi.stubGlobal("fetch", s.fetchImpl);

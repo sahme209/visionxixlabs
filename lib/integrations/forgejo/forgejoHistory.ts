@@ -6,6 +6,7 @@ import { COMMIT_SHA, forgejoErrorCode, type ForgejoApiError } from "./forgejoApi
 import { openCodeRepository } from "./forgejoCode";
 import { cleanRef, type CodeBranch, type CodeCommit, type CodeCommitDetail, type CodeRelease, type CodeRepository, type CodeStatus, type CodeTag } from "./forgejoCodeClient";
 import { branchDeleteBlock, rollupState, sortBranches, type BranchRow, type RollupState } from "./history";
+import { withServerKey } from "./historyRules";
 import { parseUnifiedDiff, type ParsedDiff } from "./unifiedDiff";
 
 /**
@@ -42,6 +43,8 @@ export interface CommitHistory {
   page: number;
   hasMore: boolean;
   total: number | null;
+  /** False when the server couldn't check signatures for this page (the list is shown without badges). */
+  signaturesRead: boolean;
 }
 
 export async function loadCommitHistory(organizationId: string, owner: string, name: string, input: { ref?: string; path?: string; page?: number }): Promise<Loaded<CommitHistory> | { ok: false; error: "ref_not_found" }> {
@@ -54,15 +57,19 @@ export async function loadCommitHistory(organizationId: string, owner: string, n
     const ref = cleanRef(input.ref ?? "") ?? meta.defaultBranch;
     const path = (input.path ?? "").replace(/^\/+|\/+$/g, "").slice(0, 1024);
     const page = Math.max(1, Math.min(1000, Math.floor(input.page ?? 1) || 1));
-    const [branches, commits, total] = await Promise.all([
+    const [branches, listed, total, serverKey] = await Promise.all([
       client.listBranches().catch(() => []),
-      client.listCommits(ref, COMMITS_PER_PAGE, path || undefined, page),
+      client.listCommits(ref, COMMITS_PER_PAGE, path || undefined, page, { signatures: true })
+        .then((rows) => ({ rows, signaturesRead: true }))
+        .catch(() => client.listCommits(ref, COMMITS_PER_PAGE, path || undefined, page).then((rows) => ({ rows, signaturesRead: false }))),
       path ? Promise.resolve(null) : client.countCommits(ref).catch(() => null),
+      client.serverSigningKey().catch(() => ({ signs: null, keyIds: null })),
     ]);
+    const commits = listed.rows.map((commit) => (commit.verified === undefined ? commit : { ...commit, verified: withServerKey(commit.verified, serverKey.keyIds) }));
     if (commits.length === 0 && page === 1 && !path && !branches.some((branch) => branch.name === ref) && !COMMIT_SHA.test(ref)) return { ok: false, error: "ref_not_found" };
     const statuses = await pool(commits, 6, (commit) => client.readStatuses(commit.sha).catch(() => [] as CodeStatus[]));
     const checks = Object.fromEntries(commits.map((commit, index) => [commit.sha, rollupState(statuses[index])]));
-    return { ok: true, data: { meta, ref, path, branches, commits, checks, page, hasMore: commits.length === COMMITS_PER_PAGE, total } };
+    return { ok: true, data: { meta, ref, path, branches, commits, checks, page, hasMore: commits.length === COMMITS_PER_PAGE, total, signaturesRead: listed.signaturesRead } };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };
   }
@@ -83,8 +90,9 @@ export async function loadCommitView(organizationId: string, owner: string, name
   const { client, registered } = opened;
   try {
     if (!COMMIT_SHA.test(sha)) return { ok: false, error: "forgejo_not_found" };
-    const [meta, commit] = await Promise.all([client.getRepository(), client.getCommit(sha)]);
-    if (!meta || !commit) return { ok: false, error: "forgejo_not_found" };
+    const [meta, found, serverKey] = await Promise.all([client.getRepository(), client.getCommit(sha), client.serverSigningKey().catch(() => ({ signs: null, keyIds: null }))]);
+    if (!meta || !found) return { ok: false, error: "forgejo_not_found" };
+    const commit = { ...found, verified: withServerKey(found.verified, serverKey.keyIds) };
     const [diffText, statuses, pull] = await Promise.all([
       client.getCommitDiff(commit.sha).catch(() => null),
       client.readStatuses(commit.sha).catch(() => [] as CodeStatus[]),

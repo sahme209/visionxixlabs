@@ -5,6 +5,8 @@ import { z } from "zod";
 import type { ForgejoCredential } from "./forgejoServer";
 import { COMMIT_SHA, createForgejoApi, forgejoErrorCode, SEGMENT, type ForgejoApiOptions } from "./forgejoApi";
 import { OPEN_PULLS_LIMIT } from "./pullStacks";
+import type { CommitVerification } from "./historyRules";
+import { armoredKeyIds } from "./openpgpKeyIds";
 import type { TagProtection } from "./releaseTagRule";
 
 /**
@@ -81,12 +83,36 @@ const commitSchema = z.object({
   parents: z.array(z.object({ sha: z.string().max(64) }).passthrough()).max(64).nullish(),
 }).passthrough();
 
+const verificationSchema = z.object({
+  verified: z.boolean().nullish(),
+  reason: z.string().max(500).nullish(),
+  signer: z.object({ name: z.string().max(255).nullish(), email: z.string().max(255).nullish(), username: z.string().max(255).nullish() }).passthrough().nullish(),
+}).passthrough();
+
+/** The server's signature check with the signer's and the committer's identities, so V19 can tell a key used by someone else. */
+function toVerification(
+  v: z.infer<typeof verificationSchema> | null | undefined,
+  committer: { email?: string | null } | null | undefined,
+  committerUser: { login?: string | null } | null | undefined,
+): CommitVerification | null {
+  if (!v) return null;
+  return {
+    ok: Boolean(v.verified),
+    reason: (v.reason ?? "").slice(0, 200),
+    signer: v.signer?.name || v.signer?.username || null,
+    signerLogin: v.signer?.username || null,
+    signerEmail: v.signer?.email || null,
+    committerLogin: committerUser?.login || null,
+    committerEmail: committer?.email || null,
+  };
+}
+
 const commitDetailSchema = commitSchema.extend({
   commit: z.object({
     message: z.string().max(65_536),
     author: z.object({ name: z.string().max(255).nullish(), email: z.string().max(255).nullish(), date: z.string().max(64).nullish() }).passthrough().nullish(),
-    committer: z.object({ name: z.string().max(255).nullish(), date: z.string().max(64).nullish() }).passthrough().nullish(),
-    verification: z.object({ verified: z.boolean().nullish(), reason: z.string().max(500).nullish(), signer: z.object({ name: z.string().max(255).nullish() }).passthrough().nullish() }).passthrough().nullish(),
+    committer: z.object({ name: z.string().max(255).nullish(), email: z.string().max(255).nullish(), date: z.string().max(64).nullish() }).passthrough().nullish(),
+    verification: verificationSchema.nullish(),
   }).passthrough(),
   committer: userSchema.nullish(),
   stats: z.object({ total: z.number().nullish(), additions: z.number().nullish(), deletions: z.number().nullish() }).passthrough().nullish(),
@@ -324,12 +350,14 @@ export interface CodeCommit {
   date: string | null;
   /** Parent commits, when the server listed them. */
   parents?: string[];
+  /** The server's signature check, when it was asked for (`listCommits(..., { signatures: true })`). */
+  verified?: CommitVerification | null;
 }
 export interface CodeCommitDetail extends CodeCommit {
   committerName: string | null;
   committedAt: string | null;
   /** Whether the server verified the commit's signature, and by whom (null when the server didn't say). */
-  verified: { ok: boolean; reason: string; signer: string | null } | null;
+  verified: CommitVerification | null;
   additions: number;
   deletions: number;
   files: Array<{ path: string; status: string }>;
@@ -701,12 +729,17 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       return { kind: "text", path: clean, size, text: new TextDecoder("utf-8").decode(bytes) };
     },
 
-    async listCommits(ref: string, limit = 15, path?: string, page = 1): Promise<CodeCommit[]> {
+    /** A branch's commits, newest first; with `signatures` each carries the server's signature check. */
+    async listCommits(ref: string, limit = 15, path?: string, page = 1, opts: { signatures?: boolean } = {}): Promise<CodeCommit[]> {
       const safeRef = cleanRef(ref);
       if (!safeRef) return [];
-      const query: Record<string, string> = { sha: safeRef, limit: String(Math.min(50, Math.max(1, limit))), page: String(Math.max(1, Math.min(1000, Math.floor(page) || 1))), stat: "false", verification: "false", files: "false" };
+      const query: Record<string, string> = { sha: safeRef, limit: String(Math.min(50, Math.max(1, limit))), page: String(Math.max(1, Math.min(1000, Math.floor(page) || 1))), stat: "false", verification: opts.signatures ? "true" : "false", files: "false" };
       const cleanPath = path ? cleanRepoPath(path) : "";
       if (cleanPath) query.path = cleanPath;
+      if (opts.signatures) {
+        const rows = await api.getJson(`${repoPath}/commits`, query, z.array(commitDetailSchema.pick({ sha: true, html_url: true, commit: true, author: true, committer: true, parents: true })).max(100), { allowMissing: true, limit: 4 * 1024 * 1024 });
+        return (rows ?? []).map((row) => ({ ...toCommit(row), verified: toVerification(row.commit.verification, row.commit.committer, row.committer) }));
+      }
       const rows = await api.getJson(`${repoPath}/commits`, query, z.array(commitSchema).max(100), { allowMissing: true });
       return (rows ?? []).map(toCommit);
     },
@@ -738,7 +771,7 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
         message: row.commit.message.slice(0, 20_000),
         committerName: row.commit.committer?.name ?? row.committer?.login ?? null,
         committedAt: row.commit.committer?.date ?? null,
-        verified: verification ? { ok: Boolean(verification.verified), reason: (verification.reason ?? "").slice(0, 200), signer: verification.signer?.name ?? null } : null,
+        verified: toVerification(verification, row.commit.committer, row.committer),
         additions: row.stats?.additions ?? 0,
         deletions: row.stats?.deletions ?? 0,
         files: (row.files ?? []).map((file) => ({ path: file.filename, status: file.status ?? "modified" })),
@@ -911,11 +944,22 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
     },
     /** Whether the server has a key to sign the commits it writes for this repository (merges, updates); null when it can't tell. */
     async serverSigns(): Promise<boolean | null> {
+      return (await this.serverSigningKey()).signs;
+    },
+    /**
+     * The server's own signing key: whether it has one (null when it can't tell) and the key IDs in it
+     * (null when unreadable), so V19 can tell the server's signatures from a person's.
+     */
+    async serverSigningKey(): Promise<{ signs: boolean | null; keyIds: string[] | null }> {
       try {
         const text = await api.getText(`${repoPath}/signing-key.gpg`, {}, 64 * 1024);
-        return text === null ? null : /BEGIN PGP PUBLIC KEY BLOCK/.test(text);
+        if (text === null) return { signs: null, keyIds: null };
+        const signs = /BEGIN PGP PUBLIC KEY BLOCK/.test(text);
+        if (!signs) return { signs: false, keyIds: [] };
+        const ids = armoredKeyIds(text);
+        return { signs, keyIds: ids.length > 0 ? ids : null };
       } catch (error) {
-        return forgejoErrorCode(error) === "forgejo_not_found" ? false : null;
+        return forgejoErrorCode(error) === "forgejo_not_found" ? { signs: false, keyIds: [] } : { signs: null, keyIds: null };
       }
     },
     /** Which merge styles the repository allows (null for a style the server didn't report), or null when unreadable. */
@@ -935,16 +979,16 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       return Boolean(rule?.require_signed_commits);
     },
     /** The pull request's commits (at most 50) with the server's signature check and parent count. */
-    async listPullCommitSignatures(number: number): Promise<Array<{ sha: string; title: string; parentCount: number | null; verified: { ok: boolean; reason: string; signer: string | null } | null }>> {
+    async listPullCommitSignatures(number: number): Promise<Array<{ sha: string; title: string; parentCount: number | null; verified: CommitVerification | null }>> {
       checkNumber(number);
-      const rows = await api.getJson(`${repoPath}/pulls/${number}/commits`, { limit: "50", page: "1", stat: "false", verification: "true", files: "false" }, z.array(commitDetailSchema.pick({ sha: true, commit: true, parents: true })).max(100));
+      const rows = await api.getJson(`${repoPath}/pulls/${number}/commits`, { limit: "50", page: "1", stat: "false", verification: "true", files: "false" }, z.array(commitDetailSchema.pick({ sha: true, commit: true, committer: true, parents: true })).max(100));
       return (rows ?? []).map((row) => {
         const v = row.commit.verification;
         return {
           sha: row.sha,
           title: row.commit.message.split("\n")[0]!.slice(0, 200),
           parentCount: row.parents ? row.parents.length : null,
-          verified: v ? { ok: Boolean(v.verified), reason: (v.reason ?? "").slice(0, 200), signer: v.signer?.name ?? null } : null,
+          verified: toVerification(v, row.commit.committer, row.committer),
         };
       });
     },
