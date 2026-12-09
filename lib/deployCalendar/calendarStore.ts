@@ -9,11 +9,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
-  checkSlot, parseCalendarPolicy, parseSlotInput, freezeSpans,
+  checkSlot, parseCalendarPolicy, parseSlotInput, freezeSpans, suggestOpenings,
   type CalendarDeploy, type CalendarEnvironment, type CalendarPolicy, type CalendarSlot, type SlotCheck,
 } from "./calendarKernel";
 import { FEED_DAYS_AHEAD, FEED_DAYS_BACK, FEED_FREEZE_DAYS_AHEAD } from "./calendarFeed";
 import { slotGateEnabled, withSlotGate } from "./slotGate";
+import { NEXT_OPENING_DAYS, retriedSlot } from "./slotApi";
 
 const DAY = 86_400_000;
 /** The calendar reads a week back (planned against what happened) and the booking horizon ahead. */
@@ -90,35 +91,57 @@ export async function readCalendar(organizationId: string, userId: string, now =
 
 /* ── Booking ──────────────────────────────────────────────────────── */
 
-export async function bookSlot(input: { organizationId: string; userId: string; body: unknown; now?: Date }): Promise<{ ok: true; slot: CalendarSlot; check: SlotCheck } | Fail> {
+/**
+ * Book a slot for `userId`. Pipelines (/api/v1/deploy-slots) also pass `via` (the API key, kept in the
+ * label and the audit), `next` (book the first clear time of that many minutes instead of the given
+ * time, found under the same lock) and `reuseByTitle` (a retry with the same title returns the slot it
+ * already booked instead of a second one).
+ */
+export async function bookSlot(input: { organizationId: string; userId: string; body: unknown; now?: Date; via?: { apiKeyId: string; apiKeyName: string | null }; next?: { minutes: number }; reuseByTitle?: boolean }): Promise<{ ok: true; slot: CalendarSlot; check: SlotCheck; reused?: boolean } | Fail> {
   const now = input.now ?? new Date();
   const parsed = parseSlotInput(input.body, now);
   if (!parsed.ok) return { ok: false, error: parsed.error, status: parsed.error === "environment_not_found" ? 404 : 400 };
-  const v = parsed.value;
-  const label = await personLabel(input.userId);
+  let v = parsed.value;
+  const person = await personLabel(input.userId);
+  const label = input.via ? `${person} (API key${input.via.apiKeyName ? ` ${input.via.apiKeyName}` : ""})`.slice(0, 160) : person;
   try {
     const result = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`deploy_calendar:${input.organizationId}:${v.environmentId}`}))`;
       const env = await tx.environment.findFirst({ where: { id: v.environmentId, organizationId: input.organizationId }, select: { id: true, name: true, tier: true, changeWindowRuleJson: true, laneMode: true } });
       if (!env) return { ok: false as const, error: "environment_not_found", status: 404 };
       const policy = parseCalendarPolicy(await tx.deployCalendarPolicy.findUnique({ where: { organizationId: input.organizationId } }));
+      const environment = { id: env.id, name: env.name, tier: String(env.tier), changeWindowRuleJson: env.changeWindowRuleJson, laneMode: env.laneMode };
+      if (input.reuseByTitle || input.next) {
+        const ahead = (await tx.deploySlot.findMany({ where: { organizationId: input.organizationId, environmentId: env.id, status: "booked", endsAt: { gt: now }, startsAt: { lt: new Date(now.getTime() + NEXT_OPENING_DAYS * DAY) } }, orderBy: { startsAt: "asc" }, take: 500, select: SLOT_SELECT })).map(toSlot);
+        const again = input.reuseByTitle ? retriedSlot(ahead, { environmentId: env.id, ownerId: input.userId, title: v.title, now }) : null;
+        if (again) {
+          const check = checkSlot({ environment, startsAt: new Date(again.startsAt), endsAt: new Date(again.endsAt), slots: ahead, policy, exceptId: again.id });
+          return { ok: true as const, slot: again, check, envName: env.name, reused: true };
+        }
+        if (input.next) {
+          const [opening] = suggestOpenings({ environment, minutes: input.next.minutes, from: now, slots: ahead, policy, limit: 1, days: NEXT_OPENING_DAYS });
+          if (!opening) return { ok: false as const, error: "slot_no_opening", status: 409 };
+          v = { ...v, startsAt: new Date(opening.startsAt), endsAt: new Date(opening.endsAt) };
+        }
+      }
       const near = await tx.deploySlot.findMany({ where: { organizationId: input.organizationId, environmentId: env.id, status: "booked", startsAt: { lt: v.endsAt }, endsAt: { gt: v.startsAt } }, take: 50, select: SLOT_SELECT });
-      const check = checkSlot({ environment: { id: env.id, name: env.name, tier: String(env.tier), changeWindowRuleJson: env.changeWindowRuleJson, laneMode: env.laneMode }, startsAt: v.startsAt, endsAt: v.endsAt, slots: near.map(toSlot), policy });
+      const check = checkSlot({ environment, startsAt: v.startsAt, endsAt: v.endsAt, slots: near.map(toSlot), policy });
       if (check.verdict === "refuse") return { ok: false as const, error: check.refusal ?? "slot_gate_closed", status: 409 };
       const row = await tx.deploySlot.create({ data: { organizationId: input.organizationId, environmentId: env.id, title: v.title, repositoryFullName: v.repositoryFullName, ref: v.ref, note: v.note, startsAt: v.startsAt, endsAt: v.endsAt, bookedByUserId: input.userId, bookedByLabel: label }, select: SLOT_SELECT });
-      return { ok: true as const, slot: toSlot(row), check, envName: env.name };
+      return { ok: true as const, slot: toSlot(row), check, envName: env.name, reused: false };
     });
     if (!result.ok) return result;
+    if (result.reused) return { ok: true, slot: result.slot, check: result.check, reused: true };
     const warn = result.check.verdict === "warn" ? ` (booked with a warning: ${result.check.overlaps.length ? "overlaps another slot" : "the window closes or a freeze starts during it"})` : "";
-    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_booked", subjectKind: "environment", subjectId: result.slot.environmentId, summary: `${label} booked a deploy slot on ${result.envName}: ${result.slot.title}, ${result.slot.startsAt} to ${result.slot.endsAt}${warn}`, actorUserId: input.userId, detailJson: { slotId: result.slot.id, verdict: result.check.verdict, overlaps: result.check.overlaps.map((s) => s.id), fit: result.check.fit.kind } }).catch(() => undefined);
-    return { ok: true, slot: result.slot, check: result.check };
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_booked", subjectKind: "environment", subjectId: result.slot.environmentId, summary: `${label} booked a deploy slot on ${result.envName}: ${result.slot.title}, ${result.slot.startsAt} to ${result.slot.endsAt}${warn}`, actorUserId: input.userId, detailJson: { slotId: result.slot.id, verdict: result.check.verdict, overlaps: result.check.overlaps.map((s) => s.id), fit: result.check.fit.kind, ...(input.via ? { source: "api_key", apiKeyId: input.via.apiKeyId } : {}), ...(input.next ? { placement: "next" } : {}) } }).catch(() => undefined);
+    return { ok: true, slot: result.slot, check: result.check, reused: false };
   } catch {
     return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
   }
 }
 
 /** The person who booked a slot, or an owner or admin, cancels it before it ends. Kept on the record. */
-export async function cancelSlot(input: { organizationId: string; userId: string; canManage: boolean; slotId: string; now?: Date }): Promise<{ ok: true } | Fail> {
+export async function cancelSlot(input: { organizationId: string; userId: string; canManage: boolean; slotId: string; now?: Date; via?: { apiKeyId: string } }): Promise<{ ok: true } | Fail> {
   const now = input.now ?? new Date();
   try {
     const row = await prisma.deploySlot.findFirst({ where: { id: input.slotId, organizationId: input.organizationId }, select: SLOT_SELECT });
@@ -129,7 +152,7 @@ export async function cancelSlot(input: { organizationId: string; userId: string
     const label = await personLabel(input.userId);
     const updated = await prisma.deploySlot.updateMany({ where: { id: row.id, organizationId: input.organizationId, status: "booked" }, data: { status: "cancelled", cancelledAt: now, cancelledByUserId: input.userId, cancelledByLabel: label } });
     if (updated.count === 0) return { ok: false, error: "slot_not_found", status: 404 };
-    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_cancelled", subjectKind: "environment", subjectId: row.environmentId, summary: own ? `${label} cancelled their deploy slot: ${row.title}` : `${label} cancelled ${row.bookedByLabel}'s deploy slot: ${row.title}`, actorUserId: input.userId, detailJson: { slotId: row.id } }).catch(() => undefined);
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_calendar.slot_cancelled", subjectKind: "environment", subjectId: row.environmentId, summary: `${own ? `${label} cancelled their deploy slot: ${row.title}` : `${label} cancelled ${row.bookedByLabel}'s deploy slot: ${row.title}`}${input.via ? " (with an API key)" : ""}`, actorUserId: input.userId, detailJson: { slotId: row.id, ...(input.via ? { source: "api_key", apiKeyId: input.via.apiKeyId } : {}) } }).catch(() => undefined);
     return { ok: true };
   } catch {
     return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
@@ -264,3 +287,26 @@ export async function slotsNearNow(organizationId: string, environmentId: string
     return null;
   }
 }
+
+/**
+ * One environment's calendar as a pipeline reads it (/api/v1/deploy-slots): the environment by slug,
+ * booked slots that haven't ended in the next `days`, and the workspace rules. "not_found" for an
+ * unknown slug; null when it can't be read.
+ */
+export async function readEnvironmentSlots(organizationId: string, slug: string, now = new Date(), days = 7): Promise<{ environment: CalendarEnvironment & { slug: string }; slots: CalendarSlot[]; policy: CalendarPolicy } | "not_found" | null> {
+  try {
+    const env = await prisma.environment.findFirst({ where: { organizationId, slug }, select: { id: true, slug: true, name: true, tier: true, changeWindowRuleJson: true, laneMode: true, tags: true } });
+    if (!env) return "not_found";
+    const [rows, policy] = await Promise.all([
+      prisma.deploySlot.findMany({ where: { organizationId, environmentId: env.id, status: "booked", endsAt: { gt: now }, startsAt: { lt: new Date(now.getTime() + Math.max(days, 1) * DAY) } }, orderBy: { startsAt: "asc" }, take: 500, select: SLOT_SELECT }),
+      readPolicy(organizationId),
+    ]);
+    return {
+      environment: { id: env.id, slug: env.slug, name: env.name, tier: String(env.tier), changeWindowRuleJson: env.changeWindowRuleJson, laneMode: env.laneMode, slotRequired: slotGateEnabled(env.tags) },
+      slots: rows.map(toSlot), policy,
+    };
+  } catch {
+    return null;
+  }
+}
+

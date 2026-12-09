@@ -314,6 +314,35 @@ class VisionXIXLabs:
             q["limit"] = limit
         return self._get(f"/api/v1/deployments?{urlencode(q)}")
 
+    def get_deploy_slots(self, environment: str, minutes: Optional[int] = None) -> Dict[str, Any]:
+        """GET /api/v1/deploy-slots — where this key's owner stands on an environment now (standing.mayDeployNow),
+        the booked slots ahead in the next 7 days and up to three clear times. Scope: deploy:slots."""
+        q: Dict[str, Any] = {"environment": environment}
+        if minutes is not None:
+            q["minutes"] = minutes
+        return self._get(f"/api/v1/deploy-slots?{urlencode(q)}")
+
+    def book_deploy_slot(
+        self, environment: str, title: str, starts_at: str = "now", minutes: Optional[int] = None,
+        ends_at: Optional[str] = None, repository: Optional[str] = None, ref: Optional[str] = None, note: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """POST /api/v1/deploy-slots — book a deploy slot as this key's owner. starts_at is "now", "next" (the first
+        clear time in 14 days) or an ISO 8601 time; minutes defaults to 30. The same title again while the slot is
+        ahead or open returns it (data.reused). Scope: deploy:slots."""
+        body: Dict[str, Any] = {"environment": environment, "title": title, "startsAt": starts_at}
+        if minutes is not None:
+            body["minutes"] = minutes
+        if ends_at is not None:
+            body["endsAt"] = ends_at
+        for key, value in (("repository", repository), ("ref", ref), ("note", note)):
+            if value is not None:
+                body[key] = value
+        return self._post("/api/v1/deploy-slots", body)
+
+    def cancel_deploy_slot(self, slot_id: str) -> Dict[str, Any]:
+        """DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Scope: deploy:slots."""
+        return self._execute("DELETE", f"/api/v1/deploy-slots/{quote(slot_id, safe='')}", None)
+
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,
         blast_radius_percent: int, **options: Any

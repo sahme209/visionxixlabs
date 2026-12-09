@@ -223,6 +223,48 @@ change is audited (`deployment.annotated`) with the tags and the note's kind, no
 `annotateDeployment()` / `getDeploymentAnnotations()` / `findDeploymentsByTag()` (Python
 `annotate_deployment`, Go `AnnotateDeployment`, Swift `annotateDeployment`).
 
+### Book a deploy slot from the pipeline: `/api/v1/deploy-slots`
+
+When an environment needs a booked slot (the deploy calendar rule, `slot-gate:on`), a deploy goes out
+only inside its deployer's own open slot, and an API-key deploy's deployer is the key's owner. So the
+pipeline books the slot itself with a key holding `deploy:slots`, as that same owner, with every check a
+person's booking gets: change window, freeze, the workspace's overlap rule, 5 minutes to 12 hours, up to
+90 days ahead.
+
+```ts
+// Hold the next clear 30 minutes, wait for it to open, deploy, and give it back if the job gives up.
+const booked = await client.bookDeploySlot({ environment: "production", title: `api@${sha}`, startsAt: "next", minutes: 30 });
+let standing = (await client.getDeploySlots("production")).data.standing;
+while (!standing.mayDeployNow) { await sleep(60_000); standing = (await client.getDeploySlots("production")).data.standing; }
+await client.createDeployment({ repository: "acme/api", environment: "production", ref: sha }, `run-${runId}`);
+// on failure: await client.cancelDeploySlot(booked.data.slot.id);
+```
+
+- `POST /api/v1/deploy-slots` `{ environment, title, startsAt?: "now" | "next" | ISO time, endsAt? | minutes? (default 30), repository?, ref?, note? }`
+  books it. `"next"` is the first time in the next 14 days with the window open, no freeze and no other slot
+  (`slot_no_opening` if none). The answer has the slot (`opensAt` is 15 minutes before it starts, when a deploy
+  in it may begin), `verdict` (`clear` or `warn`) and `warnings` in words. Booking again with the same title on
+  that environment while the slot is still ahead or open returns it with `reused: true` (200, not 201), so a
+  retried step never books twice. Refusals carry the calendar's code and a sentence: `slot_gate_closed`,
+  `slot_frozen`, `slot_overlaps`, `slot_in_past`, `slot_too_short`, `slot_too_long`, `slot_too_far_ahead`.
+- `GET /api/v1/deploy-slots?environment=production&minutes=30` says where the key's owner stands now
+  (`standing.mayDeployNow` and one sentence, the same decision the deploy makes; the other gates still
+  decide), the booked slots that haven't ended in the next 7 days, and up to three clear times.
+- `DELETE /api/v1/deploy-slots/{id}` cancels a slot the key's owner booked, before it ends. A key never
+  cancels anyone else's slot.
+
+The slot shows in the team's calendar as booked by the owner "(API key name)", and every booking and
+cancellation is audited with the key. A `POST /api/v1/deployments` refused with `deploy_slot_required` also
+carries `bookSlot`, the request that books one. SDKs: `getDeploySlots()` / `bookDeploySlot()` /
+`cancelDeploySlot()` (Python `get_deploy_slots`, `book_deploy_slot`, `cancel_deploy_slot`; Go
+`GetDeploySlots`, `BookDeploySlot`, `CancelDeploySlot`; Swift `getDeploySlots`, `bookDeploySlot`,
+`cancelDeploySlot`).
+
+From a shell step, the `vxl` CLI does the same: `vxl slot book --env production --title api@$SHA --at next
+--id-only` prints the slot id, `vxl slot wait --env production --timeout 30` exits 0 once the slot is open
+(1 on timeout), `vxl slot status --env production` exits by the same rule, and `vxl slot cancel <id>` gives
+the slot back.
+
 ## AI usage export (FinOps)
 
 Pull AI usage into your cost tools with a key holding `usage:read`. `view=records` returns 50 calls per
@@ -1239,6 +1281,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET/POST /api/v1/deployments/{id}/outputs` | `deploy:outputs` | `getDeploymentOutputs()` / `recordDeploymentOutputs()` (and Python/Go/Swift equivalents) |
 | `GET/POST /api/v1/deployments/{id}/annotations` | `deploy:annotate` | `getDeploymentAnnotations()` / `annotateDeployment()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/deployments?tag=` | `deploy:annotate` | `findDeploymentsByTag()` (and Python/Go/Swift equivalents) |
+| `GET/POST /api/v1/deploy-slots`, `DELETE /api/v1/deploy-slots/{id}` | `deploy:slots` | `getDeploySlots()` / `bookDeploySlot()` / `cancelDeploySlot()` (and Python/Go/Swift equivalents) |
 | `POST /api/v1/slo/samples`       | `slo:report`          | `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`; ≤ 720 hourly samples |
 | `GET /api/v1/environments/{slug}/slo` | `slo:report`      | `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)` |
 | `GET /api/v1/slo`                | `slo:report`          | `listErrorBudgets()` / `list_error_budgets()` / `ListErrorBudgets(ctx)`; every SLO environment, worst first |

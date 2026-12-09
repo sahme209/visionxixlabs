@@ -185,6 +185,27 @@ export interface AuditStream { name: string; kind: AuditStreamKind; url: string;
 export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
 export interface DeploymentNote { id: string; kind: "note" | "incident" | "verification" | "rollback_reason"; text: string; url: string | null; at: string; apiKeyId: string | null; userId: string | null }
 export interface DeploymentAnnotations { id: string; environmentId?: string; tags: string[]; notes: DeploymentNote[] }
+/** A deploy calendar slot as /api/v1/deploy-slots shows it. A deploy in it may start at `opensAt` (15 minutes early). */
+export interface DeploySlot {
+  id: string; environment: string; title: string; repository: string | null; ref: string | null; note: string | null;
+  startsAt: string; endsAt: string; opensAt: string; bookedBy: string; yours: boolean; openNow: boolean;
+}
+/** Book a slot: an exact time, "now" (the default) or "next" (the first clear time in 14 days); `minutes` defaults to 30. */
+export interface DeploySlotBooking {
+  environment: string; title: string; startsAt?: "now" | "next" | string; endsAt?: string; minutes?: number;
+  repository?: string; ref?: string; note?: string;
+}
+export interface DeploySlotStanding {
+  slotRequired: boolean; mayDeployNow: boolean; message: string;
+  yourOpenSlot: string | null; yourNextSlot: { id: string; opensAt: string } | null;
+}
+export interface DeploySlotsView {
+  environment: { slug: string; name: string; slotRequired: boolean };
+  standing: DeploySlotStanding;
+  slots: DeploySlot[];
+  openings: Array<{ startsAt: string; endsAt: string }>;
+  readAt: string;
+}
 export interface DeploymentAnnotationChange { addTags?: string[]; removeTags?: string[]; note?: { text: string; kind?: DeploymentNote["kind"]; url?: string } }
 export interface TaggedDeployment { id: string; environmentId: string; repositoryFullName: string; sourceRef: string | null; sourceCommitSha: string | null; status: string; conclusion: string | null; tags: string[]; createdAt: string; completedAt: string | null }
 export interface RunbookRunRequest { key: string; environment: string; reason: string; changeTicket?: string; source?: string }
@@ -611,6 +632,31 @@ export class VisionXIXLabs {
     if (opts.environment) q.set("environment", opts.environment);
     if (opts.limit !== undefined) q.set("limit", String(opts.limit));
     return this.get<{ ok: true; data: TaggedDeployment[] }>(`/api/v1/deployments?${q.toString()}`);
+  }
+
+  /**
+   * GET /api/v1/deploy-slots — where this key's owner stands on an environment now (may the slot rule
+   * let a deploy through), the booked slots that haven't ended in the next 7 days, and up to three clear
+   * times of `minutes`. Required scope: deploy:slots.
+   */
+  getDeploySlots(environment: string, opts: { minutes?: number } = {}): Promise<{ ok: true; data: DeploySlotsView }> {
+    const q = new URLSearchParams({ environment });
+    if (opts.minutes !== undefined) q.set("minutes", String(opts.minutes));
+    return this.get<{ ok: true; data: DeploySlotsView }>(`/api/v1/deploy-slots?${q.toString()}`);
+  }
+
+  /**
+   * POST /api/v1/deploy-slots — book a deploy slot as this key's owner, checked like a person's booking
+   * (change window, freeze, overlap rule). Booking again with the same title while the slot is still
+   * ahead or open returns it (`reused: true`). Required scope: deploy:slots.
+   */
+  bookDeploySlot(booking: DeploySlotBooking): Promise<{ ok: true; data: { slot: DeploySlot; verdict: "clear" | "warn"; warnings: string[]; reused: boolean } }> {
+    return this.post("/api/v1/deploy-slots", booking as unknown as Record<string, unknown>);
+  }
+
+  /** DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Required scope: deploy:slots. */
+  cancelDeploySlot(id: string): Promise<{ ok: true; data: { id: string; cancelled: true } }> {
+    return this.execute("DELETE", `/api/v1/deploy-slots/${encodeURIComponent(id)}`);
   }
 
   /**

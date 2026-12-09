@@ -233,6 +233,36 @@ public struct VisionXIXLabs {
         return try await get("/api/v1/deployments", query: query)
     }
 
+    /// GET /api/v1/deploy-slots — where this key's owner stands on an environment now (`standing.mayDeployNow`),
+    /// the booked slots in the next 7 days and up to three clear times. Scope: `deploy:slots`.
+    public func getDeploySlots(environment: String, minutes: Int? = nil) async throws -> DeploySlotsResponse {
+        var query = ["environment": environment]
+        if let minutes { query["minutes"] = String(minutes) }
+        return try await get("/api/v1/deploy-slots", query: query)
+    }
+
+    /// POST /api/v1/deploy-slots — book a deploy slot as this key's owner. `startsAt` is "now", "next" (the first
+    /// clear time in 14 days) or an ISO 8601 time; give `minutes` (default 30) or `endsAt`. The same title again
+    /// while the slot is ahead or open returns it (`reused`). Scope: `deploy:slots`.
+    public func bookDeploySlot(environment: String, title: String, startsAt: String = "now", minutes: Int? = nil, endsAt: String? = nil, repository: String? = nil, ref: String? = nil, note: String? = nil) async throws -> DeploySlotBookedResponse {
+        var body: [String: Any] = ["environment": environment, "title": title, "startsAt": startsAt]
+        if let minutes { body["minutes"] = minutes }
+        if let endsAt { body["endsAt"] = endsAt }
+        if let repository { body["repository"] = repository }
+        if let ref { body["ref"] = ref }
+        if let note { body["note"] = note }
+        return try await post("/api/v1/deploy-slots", body: body)
+    }
+
+    /// DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Scope: `deploy:slots`.
+    public func cancelDeploySlot(id: String) async throws -> DeploySlotCancelledResponse {
+        var req = URLRequest(url: baseUrl.appendingPathComponent("/api/v1/deploy-slots/\(id)"))
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
     /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
     /// Apply it only when `decision` is "allowed".
@@ -985,6 +1015,33 @@ public struct TaggedDeploymentsResponse: Decodable {
     public struct Deployment: Decodable { public let id: String; public let environmentId: String; public let repositoryFullName: String; public let sourceRef: String?; public let sourceCommitSha: String?; public let status: String; public let conclusion: String?; public let tags: [String]; public let createdAt: String; public let completedAt: String? }
     public let ok: Bool
     public let data: [Deployment]
+}
+
+public struct DeploySlot: Decodable {
+    public let id: String; public let environment: String; public let title: String; public let repository: String?; public let ref: String?; public let note: String?
+    public let startsAt: String; public let endsAt: String; public let opensAt: String; public let bookedBy: String; public let yours: Bool; public let openNow: Bool
+}
+
+public struct DeploySlotsResponse: Decodable {
+    public struct Environment: Decodable { public let slug: String; public let name: String; public let slotRequired: Bool }
+    public struct NextSlot: Decodable { public let id: String; public let opensAt: String }
+    public struct Standing: Decodable { public let slotRequired: Bool; public let mayDeployNow: Bool; public let message: String; public let yourOpenSlot: String?; public let yourNextSlot: NextSlot? }
+    public struct Opening: Decodable { public let startsAt: String; public let endsAt: String }
+    public struct Data: Decodable { public let environment: Environment; public let standing: Standing; public let slots: [DeploySlot]; public let openings: [Opening]; public let readAt: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploySlotBookedResponse: Decodable {
+    public struct Data: Decodable { public let slot: DeploySlot; public let verdict: String; public let warnings: [String]; public let reused: Bool }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploySlotCancelledResponse: Decodable {
+    public struct Data: Decodable { public let id: String; public let cancelled: Bool }
+    public let ok: Bool
+    public let data: Data
 }
 
 public struct CertificatesResponse: Decodable {
