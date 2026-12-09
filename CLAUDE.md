@@ -1,4 +1,8 @@
 
+## Security scans from SARIF — December 9, 2026
+
+A Security scan check result can carry `sarif` (SARIF 2.1.0, up to 4 MB) on `POST /api/v1/checks/results` instead of `findings`; V19 reads the findings itself (`lib/releaseops/sarifScan.ts`, pure): severity from `security-severity` (CVSS) or level, non-`fail` kinds and accepted suppressions left out, a 16-hex fingerprint that ignores the line, never snippets. The check's `maxCritical`/`maxHigh` apply whatever CI reported (`over_findings_limit`); over 5,000 findings is `error` `sarif_truncated` unless already over. Spec options (SARIF only): `newOnly` (baseline = latest passing result of the check for a different `releaseRef`; none → every finding counts, `noBaseline`) and `allowed` (≤50 lines `<fp> <YYYY-MM-DD> <reason>`, `ALLOWED_FINDING_RE` in `deploymentChecks.ts`, valid through that UTC day; allowed findings never enter the baseline). `sarif` with `findings`, or on other kinds, is refused. Cockpit Checks shows the summary and findings with fingerprints. SDKs in all four languages. Never say a release has no vulnerabilities; V19 judges the report, it doesn't run the scanner. Keep `docs/product/sarif-scan-gate.md`, `/docs/releaseops#sarif`, `sdk/README.md`, demo step `deployment-checks-sarif` and `lib/releaseops/__tests__/sarifScan.test.ts` + the route tests in sync. No migration.
+
 ## Deploys on the V19 Runner — December 9, 2026
 
 A V19 Runner can run a repository's governed deploys, with no GitHub Actions needed. The steps live in `.v19/deploy.json`, which has the same shape as `.v19/ci.json` (`parseDeployProcess`) and is read at the exact commit (`readDeployProcessAt`).
