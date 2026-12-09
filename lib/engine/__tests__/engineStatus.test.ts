@@ -70,6 +70,21 @@ describe("engine job status", () => {
     expect(engineVerdict(views)).toEqual({ tone: "failure", text: "2 jobs of 3 need you." });
     expect(engineVerdict([views[2]])).toEqual({ tone: "good", text: "The job is running on time." });
   });
+
+  it("says a job that ran but did nothing is idle, not healthy, and keeps it out of Needs attention", () => {
+    const idle = engineJobView({ path: "/api/notifications/cron-weekly-digest", schedule: "*/5 * * * *" }, [run(2, "ok", "Idle: No tenants registered for weekly digest. Set AUTONOMY_SCHEDULER_TENANTS.")], now);
+    expect(idle.state).toBe("idle");
+    expect(idle.headline).toBe("Runs on schedule but did nothing last time: No tenants registered for weekly digest. Set AUTONOMY_SCHEDULER_TENANTS.");
+    expect(idle.nextStep).toBeTruthy();
+    const terse = engineJobView(job, [run(2, "ok", "Idle: live_truth_off")], now);
+    expect(terse.headline).toBe("Runs on schedule but did nothing last time: live_truth_off.");
+    // A later run that did work makes it healthy again.
+    expect(engineJobView(job, [run(2, "ok", "3 sent"), run(7, "ok", "Idle: switched_off")], now).state).toBe("healthy");
+    const healthy = engineJobView({ path: "/api/cron/a", schedule: "*/5 * * * *" }, [run(2, "ok")], now);
+    expect(sortEngineJobs([healthy, idle]).map((v) => v.state)).toEqual(["idle", "healthy"]);
+    expect(engineVerdict([healthy, idle])).toEqual({ tone: "good", text: "All 2 jobs are running on time. 1 runs but is switched off or not set up." });
+    expect(engineAttention({ jobs: [healthy, idle], recorded: true })).toEqual([]);
+  });
 });
 
 describe("engineAttention", () => {

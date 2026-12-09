@@ -17,7 +17,7 @@ const flow = { id: "f1", name: "nightly-ledger", status: "active", version: 2, s
 const overview = (needsYou: unknown[]) => ({ canAdminister: true, canOperate: true, userId: "u1", servers: [{ id: "s1", name: "box", online: true }], environments: [], flows: [flow], pendingChanges: [], needsYou });
 
 function api(needsYou: unknown[]) {
-  const act = vi.fn(async (body: Record<string, unknown>) => (body.action === "retry" ? { ok: true as const, data: { runId: "r2", rerun: ["load"], carried: ["extract"] } } : { ok: false as const, error: "invalid_payload" }));
+  const act = vi.fn(async (body: Record<string, unknown>) => (body.action === "retry" ? { ok: true as const, data: { runId: "r2", rerun: ["load"], carried: ["extract"] } } : body.action === "missed" ? { ok: true as const, data: { runIds: ["r3", "r4", "r5"], left: 0 } } : { ok: false as const, error: "invalid_payload" }));
   const read = vi.fn(async (q: string) => {
     if (q === "") return { ok: true as const, data: overview(needsYou) };
     if (q.startsWith("flow=")) return { ok: true as const, data: { flow: { id: "f1", definitionDigest: "d" }, runs: [{ ...flow.recentRuns[0], version: 2, createdAt: iso(600_000) }], changes: [] } };
@@ -49,4 +49,15 @@ it("says all clear when nothing needs a person", async () => {
 it("leaves my own change out: someone else approves it", async () => {
   render(createElement(V19BatchPanel, { api: api([{ kind: "approval", flowId: "f1", flowName: "nightly-ledger", changeId: "c1", since: iso(60_000), mine: true }]) }));
   expect(await screen.findByText("All clear. Nothing needs you right now.")).toBeTruthy();
+});
+
+it("lists missed schedule times with Run them and Leave them", async () => {
+  const a = api([{ kind: "missed_runs", flowId: "f1", flowName: "nightly-ledger", since: "2027-01-04T02:00:00.000Z", missed: { from: "2027-01-02T02:00:00.000Z", to: "2027-01-04T02:00:00.000Z", count: 3, atLeast: false } }]);
+  render(createElement(V19BatchPanel, { api: a }));
+  const needs = await screen.findByRole("region", { name: /Needs you/ });
+  expect(needs.textContent).toMatch(/nightly-ledger missed 3 schedule times \(2027-01-02 02:00 to 2027-01-04 02:00 UTC\)/);
+  expect(screen.getByRole("button", { name: "Leave them" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Run them" }));
+  await waitFor(() => expect(a.act).toHaveBeenCalledWith({ action: "missed", flowId: "f1", decision: "run" }));
+  expect(await screen.findByText(/as backfill runs \(no SLA\)/)).toBeTruthy();
 });

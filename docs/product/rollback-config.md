@@ -39,10 +39,19 @@ Audit: `rollback_config.restore_requested` (with each item's outcome), plus the 
 - A flag's state then is the state recorded just before the first flag change that started after that moment. Changed and changed back is no change.
 - Nothing recorded at all (no reads, no configuration snapshot) is not known, never "no change".
 
-Store: `lib/rollbackConfig/rollbackConfigStore.ts`. Tests: `lib/rollbackConfig/__tests__`, `app/api/desktop/rollback-config/__tests__`.
+Store: `lib/rollbackConfig/rollbackConfigStore.ts`. Tests: `lib/rollbackConfig/__tests__`, `app/api/desktop/rollback-config/__tests__`, `app/api/control/rollback-config/__tests__`.
+
+## Everywhere people roll back (round 2, December 9, 2026)
+
+The same note, with the same wording from the kernel (`rollbackItemTitle`, `restoreWhoCan`, `ROLLBACK_ITEM_STATE_LABEL`, `restoreSummary`), sits in:
+
+- **Desktop Deployments → Runs**: Roll back to this (round 1).
+- **Desktop Home → plan**: the rollback step of a "roll back" plan shows the note above its Confirm button, which reads "Confirm: redeploy 3f2a91c and restore 2" when items are ticked; the step's done message says what was asked for (`desktop/src/components/home/HomePlanRunner.tsx`).
+- **Cockpit Hosting → app**: every rollback confirmation (on the environment card, in the deploy list and beside a release's health) shows the note under the image line; the button reads "Roll back Production and restore 2" (`components/cockpit/hosting/RollbackConfigNote.tsx` inside `RollbackConfirm`).
+
+The cockpit reads and files through `GET /api/control/rollback-config?executionId=` (any member) and `POST /api/control/rollback-config` `{ action: "restore" }` (same origin; the person must be able to deploy right now, custom role restrictions included, through `resolveCockpitDeployActor`; secrets for owners and admins, flags for owners, admins and operators). Restores are filed only after the rollback itself starts, as the same governed requests as on the desktop.
 
 ## Not built yet
 
-- The same note on the cockpit's rollback and on Home's plan rollback step.
 - Restoring a partial flag rollout in one request.
 - Secrets kept outside V19 (Vault, cloud managers): V19 can't see their versions, so they are not listed.

@@ -908,6 +908,103 @@ func (c *Client) FindDeploymentsByTag(ctx context.Context, tag, environment stri
 	return out.Data, nil
 }
 
+// DeploySlot is a deploy calendar slot as /api/v1/deploy-slots shows it. A deploy in it may start at
+// OpensAt (15 minutes before StartsAt).
+type DeploySlot struct {
+	ID          string  `json:"id"`
+	Environment string  `json:"environment"`
+	Title       string  `json:"title"`
+	Repository  *string `json:"repository"`
+	Ref         *string `json:"ref"`
+	Note        *string `json:"note"`
+	StartsAt    string  `json:"startsAt"`
+	EndsAt      string  `json:"endsAt"`
+	OpensAt     string  `json:"opensAt"`
+	BookedBy    string  `json:"bookedBy"`
+	Yours       bool    `json:"yours"`
+	OpenNow     bool    `json:"openNow"`
+}
+
+// DeploySlotBooking books a slot. StartsAt is "now" (empty means now), "next" (the first clear time in
+// 14 days) or an RFC 3339 time; give Minutes (default 30) or EndsAt.
+type DeploySlotBooking struct {
+	Environment string `json:"environment"`
+	Title       string `json:"title"`
+	StartsAt    string `json:"startsAt,omitempty"`
+	EndsAt      string `json:"endsAt,omitempty"`
+	Minutes     int    `json:"minutes,omitempty"`
+	Repository  string `json:"repository,omitempty"`
+	Ref         string `json:"ref,omitempty"`
+	Note        string `json:"note,omitempty"`
+}
+
+// DeploySlotsView is where the key's owner stands on one environment, the slots ahead and clear times.
+type DeploySlotsView struct {
+	Environment struct {
+		Slug         string `json:"slug"`
+		Name         string `json:"name"`
+		SlotRequired bool   `json:"slotRequired"`
+	} `json:"environment"`
+	Standing struct {
+		SlotRequired bool    `json:"slotRequired"`
+		MayDeployNow bool    `json:"mayDeployNow"`
+		Message      string  `json:"message"`
+		YourOpenSlot *string `json:"yourOpenSlot"`
+		YourNextSlot *struct {
+			ID      string `json:"id"`
+			OpensAt string `json:"opensAt"`
+		} `json:"yourNextSlot"`
+	} `json:"standing"`
+	Slots    []DeploySlot `json:"slots"`
+	Openings []struct {
+		StartsAt string `json:"startsAt"`
+		EndsAt   string `json:"endsAt"`
+	} `json:"openings"`
+	ReadAt string `json:"readAt"`
+}
+
+// DeploySlotBooked is the result of BookDeploySlot. Reused is true when an earlier booking with the same
+// title on that environment was returned instead of a new one.
+type DeploySlotBooked struct {
+	Slot     DeploySlot `json:"slot"`
+	Verdict  string     `json:"verdict"`
+	Warnings []string   `json:"warnings"`
+	Reused   bool       `json:"reused"`
+}
+
+// GetDeploySlots reads where this key's owner stands on an environment now, the booked slots in the
+// next 7 days and up to three clear times of minutes (0 means 30). Required scope: deploy:slots.
+func (c *Client) GetDeploySlots(ctx context.Context, environment string, minutes int) (*DeploySlotsView, error) {
+	q := url.Values{"environment": {environment}}
+	if minutes > 0 {
+		q.Set("minutes", strconv.Itoa(minutes))
+	}
+	var out struct {
+		Data DeploySlotsView `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deploy-slots?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// BookDeploySlot books a deploy slot as this key's owner, checked like a person's booking (change
+// window, freeze, overlap rule). Required scope: deploy:slots.
+func (c *Client) BookDeploySlot(ctx context.Context, in DeploySlotBooking) (*DeploySlotBooked, error) {
+	var out struct {
+		Data DeploySlotBooked `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/deploy-slots", in, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// CancelDeploySlot cancels a slot this key's owner booked, before it ends. Required scope: deploy:slots.
+func (c *Client) CancelDeploySlot(ctx context.Context, id string) error {
+	return c.do(ctx, "DELETE", "/api/v1/deploy-slots/"+url.PathEscape(id), nil, nil)
+}
+
 // AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
 // (Site, Token), elastic (URL, API key Token), syslog (URL tls://host:port, CEF, no Token), http (URL, optional bearer Token), or object storage s3, azure_blob or gcs (Config only;
 // the cloud trusts V19's OIDC issuer for the returned Subject, so no key is stored).
@@ -2009,6 +2106,14 @@ type HostingEnvVariables struct {
 		MissingIn []string                   `json:"missingIn"`
 		Values    map[string]*HostingEnvCell `json:"values"`
 	} `json:"variables"`
+	// Previews are the app variables only previews get, on top of the first environment's plain values.
+	Previews struct {
+		All      map[string]string `json:"all"`
+		Branches []struct {
+			Branch    string            `json:"branch"`
+			Variables map[string]string `json:"variables"`
+		} `json:"branches"`
+	} `json:"previews"`
 }
 
 // ListHostingEnv returns an app's variables per environment: plain values, secrets by name only. Scope: hosting:read.
@@ -2090,6 +2195,10 @@ type HostingVariableChange struct {
 		Name string `json:"name"`
 		Slug string `json:"slug"`
 	} `json:"environment"`
+	// Preview is set when the variable applies to previews (Branch nil: every preview).
+	Preview *struct {
+		Branch *string `json:"branch"`
+	} `json:"preview"`
 	Change  string `json:"change"`
 	Message string `json:"message"`
 }
@@ -2114,6 +2223,39 @@ func (c *Client) RemoveHostingVariable(ctx context.Context, app, key, environmen
 		Data HostingVariableChange `json:"data"`
 	}
 	q := url.Values{"key": {key}, "environment": {environment}}
+	if err := c.do(ctx, "DELETE", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// SetHostingPreviewVariable adds or changes one app variable only previews get: every preview when branch is "",
+// otherwise only pull-request previews from that branch. Plain values; the same credential check applies.
+// Scope: hosting:variables, on a key owned by a workspace owner or admin.
+func (c *Client) SetHostingPreviewVariable(ctx context.Context, app, key, value, branch string, plain bool) (*HostingVariableChange, error) {
+	var out struct {
+		Data HostingVariableChange `json:"data"`
+	}
+	body := map[string]any{"key": key, "value": value, "preview": true, "plain": plain}
+	if branch != "" {
+		body["branch"] = branch
+	}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// RemoveHostingPreviewVariable removes one preview variable (branch "" = the one for every preview).
+// Scope: hosting:variables.
+func (c *Client) RemoveHostingPreviewVariable(ctx context.Context, app, key, branch string) (*HostingVariableChange, error) {
+	var out struct {
+		Data HostingVariableChange `json:"data"`
+	}
+	q := url.Values{"key": {key}, "preview": {"1"}}
+	if branch != "" {
+		q.Set("branch", branch)
+	}
 	if err := c.do(ctx, "DELETE", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env?"+q.Encode(), nil, &out); err != nil {
 		return nil, err
 	}

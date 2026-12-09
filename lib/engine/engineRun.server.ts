@@ -15,6 +15,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
+import { IDLE_NOTE_PREFIX } from "./engineStatus";
 
 const WRITE_TIMEOUT_MS = 1_500;
 const NOTE_MAX = 300;
@@ -51,6 +52,9 @@ export async function outcomeOf(res: Response): Promise<{ outcome: "ok" | "faile
     if (body.ok === false) return { outcome: "failed", note: reason ?? "the job reported ok: false" };
     const data = (body.data && typeof body.data === "object" ? body.data : body) as Record<string, unknown>;
     const summary = typeof data.summary === "string" ? data.summary : null;
+    // A job that ran but did nothing says so: `ran: false` (with its summary) or `skipped: "<why>"`.
+    const skipped = typeof body.skipped === "string" ? body.skipped : typeof data.skipped === "string" ? data.skipped : null;
+    if (data.ran === false || skipped) return { outcome: "ok", note: `${IDLE_NOTE_PREFIX}${summary ?? skipped ?? "the job reported it did nothing"}` };
     return { outcome: "ok", note: summary };
   } catch {
     return { outcome: "ok", note: null };
