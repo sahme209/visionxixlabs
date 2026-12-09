@@ -20,8 +20,11 @@ import { appReleaseHealth, type ReleaseHealthView } from "@/lib/hosting/hostingR
 import { releaseChanges } from "@/lib/hosting/hostingReleaseChangesStore";
 import { explainFailure } from "@/lib/hosting/hostingFailure";
 import { appSlots } from "@/lib/hosting/hostingRequestLogStore";
+import { resolve4, resolve6 } from "node:dns/promises";
+import { lookupStrict, routeStatusOf } from "@/lib/hosting/hostingApps";
+import { domainSetup } from "@/lib/hosting/hostingDomainSetup";
 import {
-  findWords, LOG_FIRST_WINDOW_MS, nextCursor, personName, REF_RE, releaseState, RELEASES_DEFAULT,
+  countDomains, domainsSentence, httpsErrorLine, findWords, LOG_FIRST_WINDOW_MS, nextCursor, personName, REF_RE, releaseState, RELEASES_DEFAULT,
   type LogQuery, type ReleaseState,
 } from "@/lib/hosting/hostingApi";
 
@@ -48,6 +51,40 @@ async function environmentsOf(organizationId: string, appId: string) {
     const host = defaultHost(t.slot, ip);
     return { targetId: t.id, id: t.environmentId, name: env?.name ?? "Removed environment", slug: env?.slug ?? "", tier: env?.tier ?? "dev", url: host ? `https://${host}` : null, domains: t.domains };
   }).sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || a.name.localeCompare(b.name));
+}
+
+/**
+ * Each environment's addresses with where every custom domain stands (`vxl host domains`): the step, the exact DNS
+ * records to add, change or remove, the www/bare partner worth adding and HTTPS. Read-only: DNS is looked up now
+ * (2 s per lookup, "couldn't check" rather than "no record" on a timeout), HTTPS is what the server last reported.
+ */
+export async function hostingAppDomains(organizationId: string, appRef: string) {
+  const app = await resolveHostingApp(organizationId, appRef);
+  if (!app) return { ok: false as const, error: "app_not_found" as const };
+  const targets = await prisma.hostingTarget.findMany({ where: { organizationId, appId: app.id }, select: { id: true, environmentId: true, slot: true, serverId: true, domains: true } });
+  const [envs, servers] = await Promise.all([
+    targets.length ? prisma.environment.findMany({ where: { organizationId, id: { in: targets.map((t) => t.environmentId) } }, select: { id: true, name: true, slug: true, tier: true } }) : Promise.resolve([]),
+    targets.length ? prisma.hostingServer.findMany({ where: { organizationId, id: { in: [...new Set(targets.map((t) => t.serverId))] } }, select: { id: true, facts: true, routeStatus: true } }) : Promise.resolve([]),
+  ]);
+  const environments = await Promise.all(targets.map(async (t) => {
+    const env = envs.find((e) => e.id === t.environmentId);
+    const server = servers.find((s) => s.id === t.serverId);
+    const ip = cleanFacts(server?.facts).publicIp ?? null;
+    const routes = routeStatusOf(server?.routeStatus);
+    const host = defaultHost(t.slot, ip ?? undefined);
+    const custom = await Promise.all(t.domains.map(async (domain) => {
+      const [ipv4, ipv6] = await Promise.all([lookupStrict(domain, resolve4), lookupStrict(domain, resolve6)]);
+      const tls = routes.find((r) => r.domain === domain) ?? null;
+      const s = domainSetup({ domain, publicIp: ip, ipv4, ipv6, https: tls, siblings: t.domains });
+      return { domain, kind: "custom" as const, step: s.step, headline: s.headline, detail: s.detail, zone: s.zone, records: s.records, partner: s.partner,
+        https: tls ? { ok: tls.ok, validTo: tls.validTo ?? null, error: httpsErrorLine(tls.error) } : null };
+    }));
+    return { id: t.environmentId, name: env?.name ?? "Removed environment", slug: env?.slug ?? "", tier: env?.tier ?? "dev", serverAddress: ip,
+      defaultAddress: host ? `https://${host}` : null, domains: custom };
+  }));
+  environments.sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || a.name.localeCompare(b.name));
+  const count = countDomains(environments.flatMap((e) => e.domains.map((d) => d.step)));
+  return { ok: true as const, app, environments: environments.map(({ tier: _tier, ...e }) => e), count, sentence: domainsSentence(count) };
 }
 
 /** The release serving each environment now (by target id): the newest healthy one that isn't mid gradual rollout. */

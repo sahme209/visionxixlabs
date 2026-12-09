@@ -1231,6 +1231,50 @@ class HostDeployPackTests(unittest.TestCase):
         self.assertEqual(done.exception.code, vxl_cli.EXIT_OK)
         self.assertIn("Deploying main to Staging.", out.getvalue())
 
+    def test_host_domains_prints_records_and_waits_until_ready(self) -> None:
+        def page(step: str) -> Dict[str, Any]:
+            dom = {"domain": "app.acme.test", "kind": "custom", "step": step, "zone": "acme.test", "partner": None,
+                   "headline": "Add an A record at your DNS provider" if step == "add_record" else "Ready",
+                   "detail": "app.acme.test has no address yet.", "https": {"ok": True, "validTo": "2027-03-01T00:00:00Z", "error": None} if step == "ready" else None,
+                   "records": [{"type": "A", "name": "app", "value": "203.0.113.7", "action": "add", "now": []}] if step == "add_record" else []}
+            return {"ok": True, "data": {"app": {"id": "a1", "name": "Web", "slug": "web"}, "environments": [
+                {"id": "env-prod", "name": "Production", "slug": "production", "serverAddress": "203.0.113.7", "defaultAddress": "https://web.203-0-113-7.sslip.io", "domains": [dom]}],
+                "count": {"total": 1, "ready": int(step == "ready"), "needsYou": int(step == "add_record")}, "sentence": "1 of 1 custom domain ready." if step == "ready" else "0 of 1 custom domain ready."}}
+
+        steps = iter(["add_record", "ready"])
+
+        class FakeClient:
+            def list_hosting_domains(self, app: str) -> Dict[str, Any]:
+                return page(next(steps))
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_domains(parse(["host", "domains", "web"]))
+        text = out.getvalue()
+        self.assertIn("In the DNS settings for acme.test:", text)
+        self.assertIn("Add  A  app  203.0.113.7", text)
+        self.assertIn("needs you", text)
+
+        steps = iter(["add_record", "ready"])
+        out, err = StringIO(), StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), \
+                patch.object(vxl_cli.time, "sleep", lambda _s: None), patch("sys.stdout", out), patch("sys.stderr", err):
+            vxl_cli.cmd_host_domains(parse(["host", "domains", "web", "--wait", "5"]))
+        self.assertIn("Not ready yet", err.getvalue())
+        self.assertIn("HTTPS valid until 2027-03-01", out.getvalue())
+
+        class NeverReady:
+            def list_hosting_domains(self, app: str) -> Dict[str, Any]:
+                return page("add_record")
+
+        with patch.object(vxl_cli, "make_client", return_value=NeverReady()), patch("sys.stdout", StringIO()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit) as late:
+            vxl_cli.cmd_host_domains(parse(["host", "domains", "web", "--wait", "0.0001", "--poll-seconds", "0"]))
+        self.assertEqual(late.exception.code, 2)
+        with patch.object(vxl_cli, "make_client", return_value=NeverReady()), patch("sys.stdout", StringIO()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit) as bad:
+            vxl_cli.cmd_host_domains(parse(["host", "domains", "web", "--env", "nope"]))
+        self.assertEqual(bad.exception.code, 1)
+
     def test_host_env_add_and_rm(self) -> None:
         calls: list = []
 

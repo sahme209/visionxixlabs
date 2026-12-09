@@ -937,6 +937,15 @@ export class VisionXIXLabs {
   }
 
   /**
+   * GET /api/v1/hosting/apps/{app}/domains — where each environment's custom domains stand: the step, the exact DNS
+   * records to add, change or remove (with what the domain answers today), the www/bare partner worth adding and
+   * HTTPS as the server last reported it. Read-only; adding a domain stays in the cockpit. Scope: hosting:read.
+   */
+  listHostingDomains(app: string): Promise<{ ok: true; data: HostingDomains }> {
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/domains`);
+  }
+
+  /**
    * POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id) or
    * "*" for every environment. A credential-looking name or value is refused (`looks_like_secret`) unless `plain`
    * is true; credentials belong in V19 Secrets. Applies from the next deploy; the value is never echoed back.
@@ -1143,6 +1152,26 @@ export interface HostingEnvVariables {
     missingIn: string[];
     values: Record<string, { source: "environment" | "app_all" | "app_env" | "secret"; secret: boolean; value: string | null } | null>;
   }>;
+}
+
+/** listHostingDomains: environments production first; each custom domain's step and the DNS records it needs. */
+export interface HostingDomains {
+  app: { id: string; name: string; slug: string };
+  environments: Array<{
+    id: string; name: string; slug: string;
+    /** The server's public address the A records point at; null until the server reports it. */
+    serverAddress: string | null;
+    defaultAddress: string | null;
+    domains: Array<{
+      domain: string; kind: "custom";
+      step: "waiting_server" | "dns_unknown" | "add_record" | "fix_record" | "remove_ipv6" | "waiting_https" | "https_failed" | "ready";
+      headline: string; detail: string | null; zone: string; partner: string | null;
+      records: Array<{ type: "A" | "AAAA"; name: string; value: string; action: "add" | "change" | "remove"; now: string[] }>;
+      https: { ok: boolean; validTo: string | null; error: string | null } | null;
+    }>;
+  }>;
+  count: { total: number; ready: number; needsYou: number };
+  sentence: string;
 }
 
 /** setHostingVariable / removeHostingVariable: what happened, in one sentence; never the value. */

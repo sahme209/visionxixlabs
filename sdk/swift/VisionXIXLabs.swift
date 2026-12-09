@@ -642,6 +642,11 @@ public struct VisionXIXLabs {
         try await get("/api/v1/hosting/apps/\(app)/env")
     }
 
+    /// GET /api/v1/hosting/apps/{app}/domains — where each environment's custom domains stand: the step, the exact DNS records to add, change or remove, the www/bare partner worth adding and HTTPS. Read-only. Scope: `hosting:read`.
+    public func listHostingDomains(app: String) async throws -> HostingDomainsResponse {
+        try await get("/api/v1/hosting/apps/\(app)/domains")
+    }
+
     /// POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id) or "*" for every environment. A credential-looking name or value is refused unless `plain` is true (credentials belong in V19 Secrets). Applies from the next deploy. Scope: `hosting:variables`, key of an owner or admin.
     public func setHostingVariable(app: String, key: String, value: String, environment: String, plain: Bool = false) async throws -> HostingVariableChangeResponse {
         try await post("/api/v1/hosting/apps/\(app)/env", body: ["key": key, "value": value, "environment": environment, "plain": plain])
@@ -1266,6 +1271,28 @@ public struct HostingEnvResponse: Decodable {
     public struct Variable: Decodable { public let key: String; public let missingIn: [String]; public let values: [String: Cell?] }
     public struct App: Decodable { public let id: String; public let name: String; public let slug: String }
     public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let variables: [Variable] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingDomainsResponse: Decodable {
+    public struct Record: Decodable { public let type: String; public let name: String; public let value: String; public let action: String; public let now: [String] }
+    public struct Https: Decodable { public let ok: Bool; public let validTo: String?; public let error: String? }
+    public struct Domain: Decodable {
+        public let domain: String
+        public let kind: String
+        public let step: String
+        public let headline: String
+        public let detail: String?
+        public let zone: String
+        public let records: [Record]
+        public let partner: String?
+        public let https: Https?
+    }
+    public struct Environment: Decodable { public let id: String; public let name: String; public let slug: String; public let serverAddress: String?; public let defaultAddress: String?; public let domains: [Domain] }
+    public struct Count: Decodable { public let total: Int; public let ready: Int; public let needsYou: Int }
+    public struct App: Decodable { public let id: String; public let name: String; public let slug: String }
+    public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let count: Count; public let sentence: String }
     public let ok: Bool
     public let data: Payload
 }
