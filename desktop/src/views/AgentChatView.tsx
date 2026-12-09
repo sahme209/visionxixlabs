@@ -769,6 +769,14 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     if (requestedDraft.send && turns.length > 0) return;
     if (requestedDraft.context !== desktopClient.config || requestedDraft.revision !== desktopClient.getContextRevision()) return;
     if (!requestedDraft.keepMode) setOperationMode("inspect");
+    // The hand-off names its repository: select it, so the chip and the request agree. Only a repository
+    // in the verified catalog is chosen; otherwise the person's own selection stays.
+    const handedRepository = requestedDraft.repository && repositoryOptions.find(option => option.fullName.toLowerCase() === requestedDraft.repository!.toLowerCase());
+    if (handedRepository) {
+      preferredRepository.current = handedRepository.fullName;
+      manualRepositoryRef.current = false;
+      setManualRepository(false); setRepositoryFullName(handedRepository.fullName);
+    } else if (requestedDraft.repository && !repositoryOptions.length) preferredRepository.current = requestedDraft.repository;
     setComposerMode("chat");
     setInput(requestedDraft.text);
     // Home's "Ask the Agent" and plan hand-off send right away; other drafts wait for the person.
@@ -1745,7 +1753,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         <span className="agent-conversation-spacer" aria-hidden="true" />
         <details ref={chatOptions.ref} className="agent-chat-options" onKeyDown={chatOptions.onKeyDown} onBlur={chatOptions.onBlur}><summary data-help-id="agent.workspace.chat-options">Chat options</summary><div className="agent-chat-options-content">
         {conversationId && <ConversationRename onBusyChange={setRenamingBusy} key={conversationId} id={conversationId} title={conversations.find(conversation => conversation.id === conversationId)?.title ?? null} disabled={sending || loadingConversation} onRenamed={(id, title) => setConversations(current => current.map(conversation => conversation.id === id ? {...conversation, title} : conversation))} />}
-        <button data-help-id="agent.workspace.history-toggle" type="button" aria-expanded={historyOpen} aria-controls="agent-conversation-history" onClick={() => setHistoryOpen(open => !open)} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6">{historyOpen ? "Close history" : "Search chats"}</button>
+        <button data-help-id="agent.workspace.history-toggle" type="button" aria-expanded={historyOpen} aria-controls="agent-conversation-history" onClick={() => { if (chatOptions.ref.current) chatOptions.ref.current.open = false; setHistoryOpen(open => !open); }} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6">{historyOpen ? "Close history" : "Search chats"}</button>
         </div></details>
         <button data-help-id="agent.workspace.new-chat" type="button" onClick={() => void newConversation()} disabled={renamingBusy || loadingConversation || sending} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6 disabled:opacity-50">
           {loadingConversation ? "Loading…" : "New chat"}

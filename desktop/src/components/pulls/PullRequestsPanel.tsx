@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AgentMessageContent } from "../AgentMessageContent";
 import { ArrowLeft, CircleCheck, CircleDashed, CircleX, GitPullRequest, RefreshCw } from "lucide-react";
 import { desktopClient, type GithubPullDetail, type GithubPullRepository } from "../../lib/desktopClient";
 import { RUNNER_TESTS_ANCHOR, RunnerTestResult } from "./RunnerTestResult";
@@ -123,7 +124,7 @@ export function PullDetail({ repository, number, onBack, backLabel = "Pull reque
       </header>
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
         <div className="min-w-0 space-y-3">
-          {pull.body.trim() && <p className="whitespace-pre-wrap rounded-lg border border-white/10 p-3 text-sm text-zinc-300">{pull.body.slice(0, 10_000)}</p>}
+          {pull.body.trim() && <div className="rounded-lg border border-white/10 p-3 text-sm text-zinc-300"><AgentMessageContent text={pull.body.slice(0, 10_000)} /></div>}
           <RunnerTestResult repository={pull.repository} commitSha={pull.headSha} focusOnLoad={showTests} />
           <h3 className="text-sm font-medium">Files changed ({pull.files.length})</h3>
           {pull.files.map((file) => (

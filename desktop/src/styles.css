@@ -2634,7 +2634,7 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
 /* Agent "new era" (December 7, 2026): one slim header row with the workspace context as a pill
    that opens a panel, a launchpad first screen (greeting, centred composer, task cards under it),
    and a timeline for live work. */
-.agent-conversation-bar { position: relative; flex-wrap: nowrap; }
+.agent-conversation-bar { position: relative; z-index: 30; flex-wrap: nowrap; } /* keeps Chat options above the chat below it, so clicks land on the menu */
 .agent-conversation-spacer { flex: 1 1 auto; }
 .agent-context { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .agent-conversation-bar > :not(.agent-context):not(.agent-conversation-title):not(.agent-conversation-spacer) { flex-shrink: 0; }

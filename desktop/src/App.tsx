@@ -405,9 +405,9 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     }));
   }
 
-  function offerAgentDraft(text: string, send = false) {
+  function offerAgentDraft(text: string, send = false, repository?: string) {
     if (verifiedConfig !== desktopClient.config || contextRevision !== desktopClient.getContextRevision()) return;
-    navigate("agent", { context: verifiedConfig, revision: contextRevision, identityKey, text, ...(send ? { send: true } : {}) });
+    navigate("agent", { context: verifiedConfig, revision: contextRevision, identityKey, text, ...(send ? { send: true } : {}), ...(repository ? { repository } : {}) });
   }
 
   function closeAgentPlan() {
@@ -421,11 +421,11 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
 
   function reviewPlan(intent: HomePlanningIntent, draft: string, context?: HomePlanningContext) {
     const text = agentDraftText(intent, draft, context);
-    if (text && welcomeVisible) offerAgentDraft(text, true);
+    if (text && welcomeVisible) offerAgentDraft(text, true, context?.repository);
   }
 
-  function handOffPlan(text: string) {
-    if (welcomeVisible && text.trim()) offerAgentDraft(text.slice(0, 8000), true);
+  function handOffPlan(text: string, repository?: string) {
+    if (welcomeVisible && text.trim()) offerAgentDraft(text.slice(0, 8000), true, repository);
   }
 
   function selectSavedRelease(release: SavedReleaseLink, origin?: "home" | "agent" | "airflow-automation" | "tickets", section?: "evidence" | "logs" | "review") {
