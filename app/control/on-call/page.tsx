@@ -6,11 +6,11 @@ import { OnCallPanel } from "@/components/cockpit/onCall/OnCallPanel";
 export const dynamic = "force-dynamic";
 
 /** V19 On-call: schedules, overrides, escalation and pages for deployment incidents. */
-export default async function OnCallPage({ searchParams }: { searchParams: Promise<{ page?: string | string[] }> }) {
+export default async function OnCallPage({ searchParams }: { searchParams: Promise<{ page?: string | string[]; tab?: string | string[] }> }) {
   const context = await currentContext();
   if (context.isAuthenticated && !context.organizationId) redirect("/control/workspaces");
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control/on-call");
-  const { page } = await searchParams;
+  const { page, tab } = await searchParams;
   return (
     <div>
       <CockpitPageHeader
@@ -22,7 +22,7 @@ export default async function OnCallPage({ searchParams }: { searchParams: Promi
           <p>Already use PagerDuty, Opsgenie or Grafana IRM? Keep them: incidents they send still arrive under Integrations. V19 On-call works beside them or on its own, and costs nothing extra.</p>
         </>}
       />
-      <OnCallPanel initialPageId={typeof page === "string" ? page : undefined} />
+      <OnCallPanel initialPageId={typeof page === "string" ? page : undefined} initialTab={typeof tab === "string" ? tab : undefined} />
     </div>
   );
 }
