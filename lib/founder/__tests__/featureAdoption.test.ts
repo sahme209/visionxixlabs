@@ -27,7 +27,34 @@ describe("featureAdoption", () => {
     expect(s.share).toBe(0.667);
     expect(s.started).toEqual(["org_a", "org_b"]);
     expect(s.stopped).toEqual(["org_c"]);
-    expect(s.users).toEqual([{ org: "org_a", uses: 2 }, { org: "org_b", uses: 1 }]);
+    expect(s.users).toEqual([{ org: "org_a", uses: 2, paying: null }, { org: "org_b", uses: 1, paying: null }]);
+    expect(s.paying).toBeNull();
+    expect(a.payingWorkspaces).toBeNull();
+    expect(a.payingLine).toBeNull();
+  });
+
+  it("splits each feature's users into paying and free when paying customers are known", () => {
+    const uses = empty();
+    uses.secrets = [{ org: "org_a", at: daysAgo(1) }, { org: "org_b", at: daysAgo(2) }, { org: "org_c", at: daysAgo(3) }];
+    uses.flags = [{ org: "org_c", at: daysAgo(1) }];
+    uses.preview = [{ org: "org_a", at: daysAgo(40) }];
+    uses.merge_queue = null;
+    const a = featureAdoption({ uses, deployingOrgs: [], payingOrgs: ["org_a", "org_b", "org_z", "ws_sandbox_x"] }, now);
+    const s = a.features.find((f) => f.id === "secrets")!;
+    expect(s.paying).toBe(2);
+    expect(s.users.map((u) => u.paying)).toEqual([true, true, false]);
+    expect(a.features.find((f) => f.id === "flags")!.paying).toBe(0);
+    expect(a.features.find((f) => f.id === "merge_queue")!.paying).toBeNull();
+    expect(a.payingWorkspaces).toBe(3);
+    expect(a.payingLine).toBe("2 of 3 paying workspaces used at least one of these features in the last 30 days. Most used by paying customers: V19 Secrets (2 of 3). Used only by free workspaces: V19 Flags.");
+  });
+
+  it("says plainly when nobody is paying yet", () => {
+    const uses = empty();
+    uses.secrets = [{ org: "org_a", at: daysAgo(1) }];
+    const a = featureAdoption({ uses, deployingOrgs: [], payingOrgs: [] }, now);
+    expect(a.payingLine).toBe("No customer workspace is on a paid plan yet, so there is no paying split.");
+    expect(a.features.find((f) => f.id === "secrets")!.paying).toBe(0);
   });
 
   it("counts distinct workspaces per week over the last 8 weeks, oldest first", () => {

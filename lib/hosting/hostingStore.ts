@@ -10,7 +10,7 @@ import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
 import { memberAccessKey, memberAccessSecret, memberSignInOf } from "@/lib/hosting/hostingMemberAccess";
-import { alertOnEvent, alertOnFailedDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
+import { alertOnEvent, alertOnFailedDeploy, alertOnLiveDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
 import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
 import { checkUsageLimits } from "@/lib/hosting/hostingUsageLimitsStore";
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
@@ -94,7 +94,7 @@ async function finishExecution(organizationId: string, executionId: string | nul
 }
 
 const FIREWALL_HIT_RETENTION_MS = 7 * 86_400_000;
-const ROLLOUT_SELECT = { id: true, slot: true, image: true, commitSha: true, port: true, healthPath: true, domains: true, config: true, status: true, createdAt: true, executionId: true, organizationId: true, buildMode: true, dockerfilePath: true, builtImageId: true, kind: true, logsWatchedUntil: true, environmentId: true, appId: true, removedAt: true, serverId: true,
+const ROLLOUT_SELECT = { id: true, slot: true, image: true, commitSha: true, port: true, healthPath: true, domains: true, config: true, status: true, createdAt: true, executionId: true, organizationId: true, buildMode: true, dockerfilePath: true, builtImageId: true, kind: true, logsWatchedUntil: true, environmentId: true, appId: true, removedAt: true, serverId: true, branch: true,
   canaryState: true, canarySteps: true, canaryStep: true, canaryStepAt: true, canaryStepMinutes: true, canaryAutoRollback: true, canaryStats: true } as const;
 
 /**
@@ -444,6 +444,8 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     applied += 1;
     await finishExecution(server.organizationId, row.executionId, report.status, report.reason ?? null, report.builtImageId ?? row.builtImageId).catch(() => undefined);
     if (report.status === "healthy" && row.canaryState === "running") await canaryWentLive(row.id, row.slot, server.id, now).catch(() => undefined);
+    // A gradual rollout is told when it is promoted (hostingCanaryStore), not when its first step starts.
+    if (report.status === "healthy" && row.kind === "release" && row.canaryState !== "running") await alertOnLiveDeploy(server.organizationId, server.id, row.slot, row, false, now);
     if (report.status === "failed" && row.kind === "release") await alertOnFailedDeploy(server.organizationId, server.id, row.slot, row.commitSha, report.reason ?? null, now, row.id);
     if (report.status === "building" || terminal) github.push(reportRolloutToGitHub(server.organizationId, row.id, now));
     // A folder deployment's uploaded bytes are only needed until it is built.

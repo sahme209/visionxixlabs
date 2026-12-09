@@ -2,7 +2,7 @@
 import { createElement, useState } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DictationButton } from "../../../desktop/src/components/DictationButton";
+import { DictationButton, VOICE_SILENCE_STOP_MS } from "../../../desktop/src/components/DictationButton";
 
 class FakeRec {
   static last: FakeRec | null = null;
@@ -215,5 +215,46 @@ describe("DictationButton live voice typing", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Stop dictation" })); });
     expect(transcribe).toHaveBeenCalledTimes(1);
     expect(recorders[1].stop).toHaveBeenCalled();
+  });
+  it("says Mic on beside the button only while the microphone is open", () => {
+    (window as unknown as Record<string, unknown>).webkitSpeechRecognition = FakeRec;
+    render(createElement(DictationButton, { onPhrase: () => {} }));
+    expect(screen.queryByText("Mic on")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    expect(screen.getByText("Mic on")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stop dictation" }));
+    expect(screen.queryByText("Mic on")).toBeNull();
+  });
+  it("switches the microphone off after a minute with no speech, and says so", () => {
+    vi.useFakeTimers();
+    try {
+      (window as unknown as Record<string, unknown>).webkitSpeechRecognition = FakeRec;
+      render(createElement(DictationButton, { onPhrase: () => {} }));
+      fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+      const rec = FakeRec.last!;
+      act(() => { vi.advanceTimersByTime(40_000); });
+      act(() => rec.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: "still here" }], { isFinal: true })] }));
+      act(() => { vi.advanceTimersByTime(40_000); });
+      expect(rec.stop).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(VOICE_SILENCE_STOP_MS); });
+      expect(rec.stop).toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Dictate" })).toBeTruthy();
+      expect(screen.getByRole("alert").textContent).toMatch(/no speech/);
+    } finally { vi.useRealTimers(); }
+  });
+  it("switches the microphone off when the person leaves the window, but not for the first moments", () => {
+    vi.useFakeTimers();
+    try {
+      (window as unknown as Record<string, unknown>).webkitSpeechRecognition = FakeRec;
+      render(createElement(DictationButton, { onPhrase: () => {} }));
+      fireEvent.click(screen.getByRole("button", { name: "Dictate" }));
+      const rec = FakeRec.last!;
+      act(() => { window.dispatchEvent(new Event("blur")); });
+      expect(rec.stop).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(5_000); });
+      act(() => { window.dispatchEvent(new Event("blur")); });
+      expect(rec.stop).toHaveBeenCalled();
+      expect(screen.getByRole("alert").textContent).toMatch(/left the window/);
+    } finally { vi.useRealTimers(); }
   });
 });

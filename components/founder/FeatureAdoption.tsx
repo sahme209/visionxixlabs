@@ -31,8 +31,11 @@ function Body({ a, capped }: { a: FeatureAdoption; capped: boolean }) {
   return (
     <>
       <p className="mt-1 max-w-3xl text-sm text-zinc-300">{a.headline}</p>
+      {a.payingLine === null
+        ? <p role="status" className="mt-1 max-w-3xl text-sm text-zinc-400">Which of these workspaces pay could not be read, so no paying split is shown.</p>
+        : <p className="mt-1 max-w-3xl text-sm text-zinc-300">{a.payingLine}</p>}
       <p className="mt-1 text-[11px] text-zinc-500">
-        Counted from the records each feature writes when it is used, in customer workspaces only. Active workspaces: {a.activeWorkspaces}, the ones that deployed or used any of these features in the last 30 days. The small bars show workspaces per week over the last 8 weeks.
+        Counted from the records each feature writes when it is used, in customer workspaces only. Active workspaces: {a.activeWorkspaces}, the ones that deployed or used any of these features in the last 30 days. The small bars show workspaces per week over the last 8 weeks. Paying means on a paid plan now; who uses a feature is not proof of why they pay.
         {capped && " Only the first 20,000 records of a feature were read, so some counts may be low."}
       </p>
       <ul className="mt-4 space-y-3">
@@ -55,7 +58,10 @@ function Feature({ f, active }: { f: FeatureRow; active: number }) {
   return (
     <li className="text-sm">
       <div className="grid grid-cols-[10rem_1fr] items-center gap-3 sm:grid-cols-[12rem_1fr_9rem]">
-        <span className="text-zinc-100" title={`Counted when ${f.what}.`}>{f.label}</span>
+        <span>
+          <span className="block text-zinc-100" title={`Counted when ${f.what}.`}>{f.label}</span>
+          {f.paying !== null && f.last30 > 0 && <span className="block text-[11px] text-zinc-500">{f.paying === 0 ? "No paying users" : `${f.paying} paying`}</span>}
+        </span>
         <div className="flex items-center gap-3">
           <div aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
             <div className="h-full rounded-full bg-sky-300/70" style={{ width: `${f.share === null ? 0 : Math.max(f.last30 > 0 ? 2 : 0, Math.round(f.share * 100))}%` }} />
@@ -72,7 +78,7 @@ function Feature({ f, active }: { f: FeatureRow; active: number }) {
             {f.users.map((u) => (
               <li key={u.org} className="flex gap-2">
                 <a href={`/founder/workspaces/${encodeURIComponent(u.org)}`} className="text-zinc-100 hover:underline">{workspaceLabel(u.org)}</a>
-                <span className="text-zinc-500">{u.uses} use{u.uses === 1 ? "" : "s"}{f.started.includes(u.org) ? ", new this month" : ""}</span>
+                <span className="text-zinc-500">{u.uses} use{u.uses === 1 ? "" : "s"}{u.paying ? ", paying" : ""}{f.started.includes(u.org) ? ", new this month" : ""}</span>
               </li>
             ))}
             {f.stopped.slice(0, 8).map((org) => (
