@@ -3,8 +3,9 @@
  * follows the branch, like Vercel's branch URLs. Pure rules, safe in the browser; IO in hostingApps.ts (pushes),
  * hostingRoutingStore.ts (the setting) and hostingStore.ts (idle expiry).
  *
- * The setting lives in the app's routing JSON (`routing.branchPreviews = { branches: string[] }`), kept when the
- * routing rules are saved. A branch preview is a "preview" rollout without a pull request number, on the app's
+ * The setting lives in the app's routing JSON (`routing.branchPreviews = { branches: string[], domains?: [{ branch,
+ * domain }] }`), kept when the routing rules are saved. A branch can also have its own custom domain (like Vercel's
+ * "assign a domain to a Git branch"): its preview answers on that domain too, from the next push or save on. A branch preview is a "preview" rollout without a pull request number, on the app's
  * preview server, with the same rules as pull-request previews: plain variables only, never V19 secrets.
  */
 import { validBranch } from "@/lib/hosting/hostingOps";
@@ -17,8 +18,19 @@ export const BRANCH_PREVIEW_IDLE_DAYS = 14;
 
 const PATTERN_RE = /^[A-Za-z0-9._*][A-Za-z0-9._/*-]{0,99}$/;
 
-export interface BranchPreviews { branches: string[] }
-export const NO_BRANCH_PREVIEWS: BranchPreviews = { branches: [] };
+/** Branches that can have their own custom domain. */
+export const MAX_BRANCH_DOMAINS = 5;
+const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+export interface BranchDomain { branch: string; domain: string }
+export interface BranchPreviews { branches: string[]; domains: BranchDomain[] }
+export const NO_BRANCH_PREVIEWS: BranchPreviews = { branches: [], domains: [] };
+
+function branchDomainOk(x: unknown): x is BranchDomain {
+  if (!x || typeof x !== "object") return false;
+  const d = x as Record<string, unknown>;
+  return typeof d.branch === "string" && validBranch(d.branch) && typeof d.domain === "string" && DOMAIN_RE.test(d.domain);
+}
 
 /** A branch name or a pattern where `*` stands for anything (including "/"): "feature/*", "*". */
 export function branchPatternOk(p: unknown): p is string {
@@ -30,18 +42,49 @@ export function branchPreviewsOf(routing: unknown): BranchPreviews {
   const r = routing && typeof routing === "object" && !Array.isArray(routing) ? (routing as Record<string, unknown>).branchPreviews : null;
   const list = r && typeof r === "object" && !Array.isArray(r) ? (r as Record<string, unknown>).branches : null;
   if (!Array.isArray(list)) return NO_BRANCH_PREVIEWS;
-  return { branches: [...new Set(list.filter(branchPatternOk))].slice(0, MAX_BRANCH_PATTERNS) };
+  const branches = [...new Set(list.filter(branchPatternOk))].slice(0, MAX_BRANCH_PATTERNS);
+  const rawDomains = (r as Record<string, unknown>).domains;
+  const domains: BranchDomain[] = [];
+  for (const d of Array.isArray(rawDomains) ? rawDomains : []) {
+    if (domains.length >= MAX_BRANCH_DOMAINS || !branchDomainOk(d) || !branchMatches(branches, d.branch)) continue;
+    if (domains.some((x) => x.branch === d.branch || x.domain === d.domain)) continue;
+    domains.push({ branch: d.branch, domain: d.domain });
+  }
+  return { branches, domains };
 }
 
-export type BranchPreviewsError = "branch_previews_invalid" | "too_many_branch_patterns";
+export type BranchPreviewsError =
+  | "branch_previews_invalid" | "too_many_branch_patterns"
+  | "branch_domain_invalid" | "too_many_branch_domains" | "branch_domain_not_previewed" | "branch_domain_repeated";
 
-export function validateBranchPreviews(raw: unknown): { ok: true; value: BranchPreviews } | { ok: false; error: BranchPreviewsError } {
+/**
+ * `raw` is the list of branch patterns; `rawDomains` (optional) the branch → custom domain pairs. A domain needs an
+ * exact branch name (not a pattern) that the patterns cover, each branch and each domain at most once.
+ */
+export function validateBranchPreviews(raw: unknown, rawDomains: unknown = []): { ok: true; value: BranchPreviews } | { ok: false; error: BranchPreviewsError } {
   if (!Array.isArray(raw)) return { ok: false, error: "branch_previews_invalid" };
   const list = raw.map((x) => (typeof x === "string" ? x.trim() : x)).filter((x) => x !== "");
   if (!list.every(branchPatternOk)) return { ok: false, error: "branch_previews_invalid" };
   const unique = [...new Set(list as string[])];
   if (unique.length > MAX_BRANCH_PATTERNS) return { ok: false, error: "too_many_branch_patterns" };
-  return { ok: true, value: { branches: unique } };
+  if (rawDomains === undefined || rawDomains === null) rawDomains = [];
+  if (!Array.isArray(rawDomains)) return { ok: false, error: "branch_domain_invalid" };
+  if (rawDomains.length > MAX_BRANCH_DOMAINS) return { ok: false, error: "too_many_branch_domains" };
+  const domains: BranchDomain[] = [];
+  for (const x of rawDomains) {
+    const d = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+    const pair = { branch: typeof d.branch === "string" ? d.branch.trim() : d.branch, domain: typeof d.domain === "string" ? d.domain.trim().toLowerCase().replace(/\.$/, "") : d.domain };
+    if (!branchDomainOk(pair)) return { ok: false, error: "branch_domain_invalid" };
+    if (!branchMatches(unique, pair.branch)) return { ok: false, error: "branch_domain_not_previewed" };
+    if (domains.some((y) => y.branch === pair.branch || y.domain === pair.domain)) return { ok: false, error: "branch_domain_repeated" };
+    domains.push(pair);
+  }
+  return { ok: true, value: { branches: unique, domains } };
+}
+
+/** The custom domain chosen for `branch`, if any. */
+export function branchDomainOf(b: BranchPreviews, branch: string): string | null {
+  return b.domains.find((d) => d.branch === branch)?.domain ?? null;
 }
 
 export function branchMatches(patterns: readonly string[], branch: string): boolean {
@@ -70,8 +113,9 @@ export function branchPreviewSlot(appSlug: string, branch: string): string {
 
 export function describeBranchPreviews(b: BranchPreviews): string {
   if (!b.branches.length) return "Off: only pull requests get previews";
-  if (b.branches.includes("*")) return "Every branch gets a preview at its own address";
-  return `Branches matching ${b.branches.join(", ")} get a preview at their own address`;
+  const own = b.domains.length ? `; ${b.domains.map((d) => `${d.branch} on ${d.domain}`).join(", ")}` : "";
+  if (b.branches.includes("*")) return `Every branch gets a preview at its own address${own}`;
+  return `Branches matching ${b.branches.join(", ")} get a preview at their own address${own}`;
 }
 
 export type BranchPushDecision =

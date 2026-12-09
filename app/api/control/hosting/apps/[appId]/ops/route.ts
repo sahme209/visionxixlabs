@@ -16,7 +16,7 @@
  *   automation_token_create {}  -> the token for tests and monitors, shown once (owners and admins)
  *   automation_token_remove {}                                           (owners and admins)
  *   member_sign_in      { mode: "on" | "off" | "sign_out_everyone" }     sign in with V19 on protected addresses (owners and admins)
- *   branch_previews     { branches: ["feature/*", ...] | [] }           previews for every push to these branches (owners and admins)
+ *   branch_previews     { branches: ["feature/*", ...] | [], domains?: [{ branch, domain }] }  previews for every push to these branches, optional own domain per branch (owners and admins)
  *   alerts_test         {}  -> where the test message was delivered          (owners and admins)
  *   run_job             { name }                                             (members who may deploy)
  *   open_release        { releaseId } -> its own address and when it stops    (members who may deploy)
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "routing": result = await saveRouting(ctx, appId, body); break;
       case "automation_token_create": result = await createAutomationToken(ctx, appId); break;
       case "automation_token_remove": result = await removeAutomationToken(ctx, appId); break;
-      case "branch_previews": result = await setBranchPreviews(ctx, appId, body.branches); break;
+      case "branch_previews": result = await setBranchPreviews(ctx, appId, body.branches, body.domains); break;
       case "member_sign_in": {
         const mode = body.mode;
         if (mode !== "on" && mode !== "off" && mode !== "sign_out_everyone") return fail("mode_invalid", 422);
