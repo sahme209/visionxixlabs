@@ -30,12 +30,15 @@ at no extra cost, so it keeps working without a Claude membership. Claude stays 
   X `2/tweets` text only, with an OAuth 2.0 user token that renews itself (OAuth 1.0a keys from the environment still work for older apps); Instagram API with Instagram Login (container,
   then `media_publish`; JPEG cards); DEV `api/articles`. A post is saved as "sending" before it is
   sent; a timeout or 5xx is recorded as "outcome unknown" and never retried. Missed slots older than
-  6 hours are skipped, not posted late.
+  6 hours are skipped, not posted late. A run starts sends only in its first 70 seconds; posts it
+  had no time for go back to draft or approved (audit `marketing.post_deferred`) and the next run
+  sends them. A send that stops with an error is "outcome unknown" and the rest still go out. A
+  direct V19 AI rewrite starts only when the run still has 60 seconds for it.
 - **Keys:** pasted in the page, encrypted with `FIELD_ENCRYPTION_KEY` in the founder document
   `marketing-credentials`, never shown again. `MARKETING_*` environment variables take precedence.
 - **Cost:** LinkedIn, Instagram and DEV are free. X is about 1.5 cents per text post; Samir approved
   text posts with a hard cap of $2 a month (2026-12-06).
-- **Audit:** `marketing.*` AuditLog rows (drafted, published, failed, unknown, lapsed, V19 AI rewrite
+- **Audit:** `marketing.*` AuditLog rows (drafted, published, failed, unknown, lapsed, deferred, V19 AI rewrite
   used/refused, settings and channel changes). Published and failed posts show on Done automatically.
 
 ## Connecting channels (one-time, by Samir)

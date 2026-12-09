@@ -35,6 +35,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/agent-gateway": { placement: "both", title: "Agent gateway", desktop: "Deployments → Approvals (decide agent requests)", cockpitOnly: "Agent firewall findings and agent scorecards" },
   "/control/trust-tools": { placement: "cockpit", title: "Trust tools", detail: "Seal and verify the audit log, replay a draft rule against past deploys, and preview a change." },
   "/control/airflow": { placement: "both", desktop: "Batches" },
+  "/control/batch": { placement: "both", desktop: "Batches → Run on V19" },
   "/control/integrations": { placement: "both", desktop: "Settings → Integrations" },
   "/control/plugins": { placement: "both", desktop: "Apps & Skills (Connectors: Agent rules in both apps)" },
   "/control/members": { placement: "both", desktop: "Settings → Permissions (roles, remove, sign out everywhere)" },

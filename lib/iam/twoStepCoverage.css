@@ -1,0 +1,31 @@
+/* Two-step coverage (lib/iam/twoStepCoverage.ts), drawn by components/cockpit/TwoStepCoverage.tsx.
+   Colour is status only; sizes and radii follow docs/product/design-tokens.md. */
+.tsc {
+  --tsc-ink: #ededee; --tsc-ink2: #a4a4a8; --tsc-ink3: #6c6c72;
+  --tsc-line: rgb(255 255 255 / .14); --tsc-surface: #131314;
+  --tsc-ok: #3ecf8e; --tsc-bad: #f0616d; --tsc-wait: #e3b655;
+  border: 1px solid var(--tsc-line); border-radius: 12px; padding: 16px; color: var(--tsc-ink); background: var(--tsc-surface); margin-bottom: 24px;
+}
+html[data-theme="light"] .tsc {
+  --tsc-ink: #1f1d19; --tsc-ink2: #5d5a52; --tsc-ink3: #8b877d;
+  --tsc-line: rgb(31 29 25 / .2); --tsc-surface: #fffefa;
+  --tsc-ok: #128a57; --tsc-bad: #cf3341; --tsc-wait: #a87708;
+}
+.tsc-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--tsc-ink3); }
+.tsc-headline { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 15px; font-weight: 600; }
+.tsc-headline::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: var(--tsc-ok); flex: none; }
+.tsc[data-tone="bad"] .tsc-headline::before { background: var(--tsc-bad); }
+.tsc[data-tone="wait"] .tsc-headline::before { background: var(--tsc-wait); }
+.tsc-sub { margin: 4px 0 0 18px; font-size: 12px; color: var(--tsc-ink2); }
+.tsc-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.tsc-item { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border-left: 2px solid var(--tsc-wait); border-radius: 0 8px 8px 0; background: rgb(127 127 127 / .06); }
+.tsc-item[data-tone="bad"] { border-color: var(--tsc-bad); }
+.tsc-text { flex: 1 1 320px; min-width: 0; }
+.tsc-title { margin: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.tsc-detail { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--tsc-ink2); }
+.tsc-act { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 500; text-decoration: none; color: var(--tsc-ink); border: 1px solid var(--tsc-line); }
+.tsc-act[data-primary="true"] { background: var(--tsc-ink); color: var(--tsc-surface); border-color: var(--tsc-ink); }
+.tsc-act:focus-visible { outline: 2px solid var(--tsc-ink); outline-offset: 2px; }
+.tsc-more { margin: 8px 0 0; font-size: 12px; color: var(--tsc-ink2); }
+.tsc-more summary { cursor: pointer; width: fit-content; }
+.tsc-more summary:focus-visible { outline: 2px solid var(--tsc-ink); outline-offset: 2px; border-radius: 2px; }

@@ -16,6 +16,7 @@ import type {SavedReleaseLink} from "./WelcomeView";
 import {V19BatchPanel, type V19BatchApi} from "../../../components/shared/V19BatchPanel";
 import {openCockpitPage} from "../lib/cockpitLinks";
 import "./BatchesWorkspaceView.css";
+import {subscribeNavigationIntent, takeNavigationIntent} from "../lib/navigationIntent";
 
 const rollbackLabels = {yes: "Available in release plan", no: "Unavailable", not_applicable: "Not applicable"} as const;
 const approvalLabels = {ready_for_human_approval: "Ready for human review", needs_attention: "Needs attention"} as const;
@@ -154,6 +155,12 @@ export function BatchesWorkspaceView({onInspect, ...dependencyProps}: Dependency
   useLayoutEffect(() => {
     if (dependencyProps.requestedRelease) setView("release");
   }, [dependencyProps.requestedRelease]);
+  // "Needs you" → a batch flow change waiting for your approval opens Run on V19.
+  useEffect(() => {
+    const apply = () => { if (takeNavigationIntent("airflow-automation", "v19_batch")) setView("v19"); };
+    apply();
+    return subscribeNavigationIntent(apply);
+  }, []);
   const showDependencies = view === "release";
   return <div className="studio-batches-workspace" data-dependencies={showDependencies}>
     {(view === "v19" || view === "schedulers") && <header className="studio-batches-heading studio-batches-title"><h1>Batches</h1></header>}

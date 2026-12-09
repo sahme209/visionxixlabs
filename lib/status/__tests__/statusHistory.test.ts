@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUpdate, dailyBars, incidentFeed, incidentUpdateSchema, newIncidentSchema, uptimeSummary, type Sample } from "../statusHistory";
+import { canUpdate, dailyBars, feedLastModified, incidentFeed, incidentUpdateSchema, newIncidentSchema, uptimeSummary, type Sample } from "../statusHistory";
 
 const now = new Date("2026-11-29T05:30:00Z");
 const at = (iso: string, overall: Sample["overall"] = "operational"): Sample => ({ takenAt: new Date(iso), overall });
@@ -124,5 +124,23 @@ describe("per-component history and durations", () => {
     const full = dailyBars([{ takenAt: new Date(Date.UTC(2026, 8, 5)), overall: "operational" }, { takenAt: at(0), overall: "operational" }], [], now, 90);
     expect(uptimeWindowsText(full, now)).toMatch(/^7 days .+ · 30 days .+ · 90 days .+ checked and operational$/);
     expect(uptimeWindowsText(dailyBars([], [], now, 90), now)).toBe("7 days no data · 30 days no data · 90 days no data checked and operational");
+  });
+});
+
+describe("feed updated time", () => {
+  const inc = (id: string, started: string, updated: string, updates: string[] = []) => ({ id, title: id, impact: "minor", status: "resolved", startedAt: new Date(started), updatedAt: new Date(updated), updates: updates.map((u) => ({ status: "resolved", body: "x", createdAt: new Date(u) })) });
+
+  it("is the newest change across every incident, not the newest-started incident's", () => {
+    const list = [inc("new", "2026-12-07T09:00:00Z", "2026-12-07T09:00:00Z"), inc("old", "2026-12-01T08:00:00Z", "2026-12-08T12:00:00Z")];
+    expect(feedLastModified(list)?.toISOString()).toBe("2026-12-08T12:00:00.000Z");
+    expect(incidentFeed("https://visionxixlabs.com", list, now)).toContain("<updated>2026-12-08T12:00:00.000Z</updated>\n  <entry>");
+  });
+  it("counts an update newer than its incident's record", () => {
+    const list = [inc("a", "2026-12-07T09:00:00Z", "2026-12-07T09:00:00Z", ["2026-12-07T10:30:00Z"])];
+    expect(feedLastModified(list)?.toISOString()).toBe("2026-12-07T10:30:00.000Z");
+    expect(incidentFeed("https://visionxixlabs.com", list, now)).toContain("<updated>2026-12-07T10:30:00.000Z</updated>\n    <content");
+  });
+  it("has no modification time for an empty feed", () => {
+    expect(feedLastModified([])).toBeUndefined();
   });
 });

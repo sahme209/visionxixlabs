@@ -190,7 +190,7 @@ Paging only prevents incidents while people still trust it, so On-call now has a
 the cockpit) over every source:
 
 - `pageNoiseReport` (`lib/onCall/pageNoise.ts`, pure) groups the last 30 days of pages by where the incident came
-  from, read from its id: `grdinc_` production guard, `depinc_` failed deployments, anything else reported by a person.
+  from, read from its id: `grdinc_` production guard, `depinc_` failed deployments, `btinc_` V19 Batch (failed or late runs), anything else reported by a person.
 - Per source: pages, answered, closed unanswered (resolved before anyone acknowledged), open, escalated, and the
   median minutes to answer. A source is marked mostly unanswered once at least 4 of its pages were decided and half or
   more closed unanswered: the signal cleared by itself, so the alert is too tight or nobody is really on call.
@@ -209,6 +209,7 @@ each source at most two suggestions, each with a cockpit link, built only from i
   the severities the production escalation policy pages for; if they are failing Watch checks that recovered, look at
   the check (a longer timeout or a steadier address); otherwise look under Watch for signals that come and go.
 - Failed deployments, mostly unanswered: someone likely fixed or re-ran them first, so they may not need to page.
+- V19 Batch, mostly unanswered: a later run usually succeeded first; look at flows that fail once and then pass under Batch flows.
 - Reported, mostly unanswered: check someone is really on call at those hours (Schedules).
 - Any source with 4+ pages where half or more went past the first step: check the first step and its wait; otherwise a
   median answer of 30+ minutes (3+ answered): shorten the first wait or add a second person.

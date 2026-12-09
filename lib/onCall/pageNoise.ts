@@ -7,19 +7,21 @@
  * It reports what happened; it never changes a policy or mutes anything.
  */
 
-export const NOISE_SOURCES = ["production_guard", "failed_deployment", "reported"] as const;
+export const NOISE_SOURCES = ["production_guard", "failed_deployment", "v19_batch", "reported"] as const;
 export type NoiseSource = (typeof NOISE_SOURCES)[number];
 
 export const NOISE_SOURCE_LABELS: Record<NoiseSource, string> = {
   production_guard: "Production guard",
   failed_deployment: "Failed deployments",
+  v19_batch: "V19 Batch",
   reported: "Reported by a person",
 };
 
-/** Where an incident came from, read from its id (guard and failed-deploy incidents have fixed prefixes). */
+/** Where an incident came from, read from its id (guard, failed-deploy and V19 Batch incidents have fixed prefixes). */
 export function incidentSource(incidentId: string): NoiseSource {
   if (incidentId.startsWith("grdinc_")) return "production_guard";
   if (incidentId.startsWith("depinc_")) return "failed_deployment";
+  if (incidentId.startsWith("btinc_")) return "v19_batch";
   return "reported";
 }
 
@@ -82,7 +84,7 @@ function noiseLine(total: NoiseCounts, sources: readonly NoiseSourceRow[], days:
   if (!total.pages) return `Nobody was paged in the last ${days} days.`;
   const head = `${total.pages} ${total.pages === 1 ? "page" : "pages"} in the last ${days} days, ${total.answered} answered`;
   const tail = total.closedUnanswered ? `, ${total.closedUnanswered} closed on ${total.closedUnanswered === 1 ? "its" : "their"} own before anyone answered` : "";
-  const noisy = sources.filter((s) => s.noisy).map((s) => s.label.toLowerCase());
+  const noisy = sources.filter((s) => s.noisy).map((s) => (s.label.startsWith("V19") ? s.label : s.label.toLowerCase()));
   const verdict = noisy.length
     ? ` Most pages from ${noisy.join(" and ")} were not answered: check who is on call, or whether those alerts are worth waking someone for.`
     : "";
@@ -91,6 +93,7 @@ function noiseLine(total: NoiseCounts, sources: readonly NoiseSourceRow[], days:
 
 const ON_CALL = "/control/on-call";
 const WATCH = "/control/watch";
+const BATCH = "/control/batch";
 /** Pages before the escalation and answer-time signals are trusted. */
 const MIN_FOR_ADVICE = 4;
 /** A median answer slower than this many minutes is worth a look. */
@@ -118,6 +121,8 @@ export function noiseAdvice(source: NoiseSource, c: NoiseCounts, noisy: boolean,
       }
     } else if (source === "failed_deployment") {
       advice.push({ text: "Failed deployments closed before anyone answered, so someone likely fixed or re-ran them first. If the person deploying always handles their own failures, these may not need to page whoever is on call.", href: `${ON_CALL}?tab=escalation` });
+    } else if (source === "v19_batch") {
+      advice.push({ text: "Failed or late batch runs recovered before anyone answered, usually because a later run succeeded. If a flow often fails once and then passes, look at it under Batch flows before it keeps paging.", href: BATCH });
     } else {
       advice.push({ text: "Incidents people reported closed before the person on call answered. Check that someone is actually on call at those hours under Schedules.", href: `${ON_CALL}?tab=schedules` });
     }
