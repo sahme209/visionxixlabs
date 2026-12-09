@@ -4,6 +4,7 @@
  * paths, runtime events), Scaling (copies and per-copy limits), Jobs (scheduled and on-demand commands with run
  * history), Automation (Git auto-deploy and deploy hooks) and app-level variables. Reads /ops; writes go through it.
  */
+import { MAX_RATE_LIMITS, RATE_LIMIT_WINDOWS, WINDOW_LABEL, describeRateLimit, rateLimitHitsLine, type RateLimitAction, type RateLimitRule, type RateLimitWindow } from "@/lib/hosting/hostingRateLimits";
 import { EMPTY_MANAGED_SETS, FIREWALL_METHODS, MANAGED_SETS, MANAGED_SET_IDS, describeFirewallRule, firewallHitsLine, newFirewallRuleId, type FirewallAction, type FirewallRule, type FirewallRuleHits, type ManagedRuleSets, type ManagedSetMode } from "@/lib/hosting/hostingFirewallRules";
 import { Fragment, useState, type ReactNode } from "react";
 import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
@@ -41,7 +42,7 @@ export interface LogDrainView { url: string | null; streams: Array<"build" | "de
 export interface RoutingView {
   redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>;
   domainRedirects?: Array<{ from: string; to: string; status: number }>; domains?: string[]; headers: Array<{ path: string; name: string; value: string }>;
-  protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[]; rules?: FirewallRule[]; managed?: ManagedRuleSets };
+  protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[]; rules?: FirewallRule[]; managed?: ManagedRuleSets; rateLimits?: RateLimitRule[] };
   firewallHits?: FirewallRuleHits[] | null;
   maintenance?: { environmentIds: string[]; message: string; allowIps: string[] };
   automation?: { createdAt: string } | null;
@@ -695,6 +696,8 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
 type RedirectRow = { from: string; to: string; status: string };
 type HeaderRow = { path: string; name: string; value: string };
 type FirewallRow = { id: string; name: string; action: FirewallAction; path: string; methods: string[]; userAgent: string; headerName: string; headerContains: string };
+type LimitRow = { id: string; name: string; action: RateLimitAction; path: string; methods: string[]; limit: string; windowSeconds: RateLimitWindow };
+const limitRowOf = (l: RateLimitRule): LimitRow => ({ id: l.id, name: l.name, action: l.action, path: l.path, methods: [...l.methods], limit: String(l.limit), windowSeconds: l.windowSeconds });
 const firewallRowOf = (r: FirewallRule): FirewallRow => ({ id: r.id, name: r.name, action: r.action, path: r.path ?? "", methods: [...r.methods], userAgent: r.userAgent ?? "", headerName: r.header?.name ?? "", headerContains: r.header?.contains ?? "" });
 type RewriteRow = { from: string; to: string };
 type DomainRedirectRow = { from: string; to: string; status: string };
@@ -704,10 +707,10 @@ const ipList = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filte
 
 export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing;
-  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; fwRules: FirewallRow[]; managed: ManagedRuleSets; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string } | null>(null);
+  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; fwRules: FirewallRow[]; limits: LimitRow[]; managed: ManagedRuleSets; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string } | null>(null);
   const [token, setToken] = useState<string | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), fwRules: (saved.firewall.rules ?? []).map(firewallRowOf), managed: { ...(saved.firewall.managed ?? EMPTY_MANAGED_SETS) }, maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n") };
+  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), fwRules: (saved.firewall.rules ?? []).map(firewallRowOf), limits: (saved.firewall.rateLimits ?? []).map(limitRowOf), managed: { ...(saved.firewall.managed ?? EMPTY_MANAGED_SETS) }, maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n") };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const payload = (extra: Record<string, unknown> = {}) => ({
@@ -720,6 +723,7 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
       blockIps: ipList(f.blockIps), allowIps: ipList(f.allowIps),
       rules: f.fwRules.map((r) => ({ id: r.id, name: r.name.trim(), action: r.action, path: r.path.trim() || null, methods: r.methods, userAgent: r.userAgent.trim() || null, header: r.headerName.trim() || r.headerContains.trim() ? { name: r.headerName.trim(), contains: r.headerContains.trim() } : null })),
       managed: f.managed,
+      rateLimits: f.limits.map((l) => ({ id: l.id, name: l.name.trim(), action: l.action, path: l.path.trim(), methods: l.methods, limit: Number(l.limit.replace(/[,_\s]/g, "")), windowSeconds: l.windowSeconds })),
     },
     maintenance: { environmentIds: f.maintenanceIds.filter((id) => ops.environments.some((e) => e.environmentId === id)), message: f.maintenanceMessage.trim(), allowIps: ipList(f.maintenanceIps) },
     ...(f.password ? { password: f.password } : {}), ...extra,
@@ -732,6 +736,7 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
   const wwwPair = domains.map((d) => (d.startsWith("www.") && domains.includes(d.slice(4)) ? { from: d, to: d.slice(4) } : null)).find((p) => p && !f.domainRedirects.some((r) => r.from === p.from)) ?? null;
   const editRewrite = (i: number, patch: Partial<RewriteRow>) => set({ rewrites: f.rewrites.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const editFw = (i: number, patch: Partial<FirewallRow>) => set({ fwRules: f.fwRules.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const editLimit = (i: number, patch: Partial<LimitRow>) => set({ limits: f.limits.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const hitsOf = (id: string) => saved.firewallHits?.find((h) => h.ruleId === id);
   const editHeader = (i: number, patch: Partial<HeaderRow>) => set({ headers: f.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) });
   const applyAgent = (v: SetupValues) => {
@@ -848,7 +853,43 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
               );
             })}
           </div>
-          {ops.canEdit && f.fwRules.length < 20 && <button type="button" className="hosting-btn hosting-btn-quiet mt-2 text-xs" disabled={busy} onClick={() => set({ fwRules: [...f.fwRules, { id: newFirewallRuleId(f.fwRules.map((r) => r.id)), name: "", action: "log", path: "", methods: [], userAgent: "", headerName: "", headerContains: "" }] })}>Add a rule</button>}
+          {ops.canEdit && f.fwRules.length < 20 && <button type="button" className="hosting-btn hosting-btn-quiet mt-2 text-xs" disabled={busy} onClick={() => set({ fwRules: [...f.fwRules, { id: newFirewallRuleId([...f.fwRules, ...f.limits].map((r) => r.id)), name: "", action: "log", path: "", methods: [], userAgent: "", headerName: "", headerContains: "" }] })}>Add a rule</button>}
+          <p className="mt-3 text-xs font-medium text-zinc-300">Rate limits</p>
+          <p className="mt-1 text-xs text-zinc-400">Cap how many requests one visitor address may send to a path in a window, like 10 sign-in attempts a minute. <strong className="font-medium text-zinc-300">Refuse</strong> answers the rest with 429 and Retry-After. <strong className="font-medium text-zinc-300">Count only</strong> lets them through and counts them, so you can pick a limit before it refuses anyone. The server counts each environment separately and starts again after a restart. While its agent restarts (a few seconds), these paths answer 502. Up to {MAX_RATE_LIMITS} limits. Needs agent 0.18.0 or later on the server.</p>
+          {saved.firewallHits === null && (saved.firewall.rateLimits ?? []).length > 0 && <p className="mt-1 text-xs text-zinc-500">Counts can&apos;t be read right now.</p>}
+          <div className="mt-2 space-y-2">
+            {f.limits.map((l, i) => {
+              const savedLimit = (saved.firewall.rateLimits ?? []).find((x) => x.id === l.id);
+              return (
+                <div key={l.id} className="rounded-lg border border-white/10 p-3">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                    <input className="hosting-input mt-0" disabled={dis} maxLength={60} value={l.name} placeholder="Name, like Sign-in attempts" aria-label={`Rate limit ${i + 1} name`} onChange={(e) => editLimit(i, { name: e.target.value })} />
+                    <select className="hosting-input mt-0" disabled={dis} value={l.action} aria-label={`Rate limit ${i + 1} action`} onChange={(e) => editLimit(i, { action: e.target.value as RateLimitAction })}>
+                      <option value="deny">Refuse</option><option value="log">Count only</option>
+                    </select>
+                    {ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => set({ limits: f.limits.filter((_, j) => j !== i) })}>Remove</button>}
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                    <label className="text-xs text-zinc-400">Path (ends in * for everything under it)<input className="hosting-input hosting-mono" disabled={dis} value={l.path} placeholder="/api/login" onChange={(e) => editLimit(i, { path: e.target.value })} /></label>
+                    <label className="text-xs text-zinc-400">Requests<input className="hosting-input hosting-mono" disabled={dis} inputMode="numeric" value={l.limit} placeholder="10" onChange={(e) => editLimit(i, { limit: e.target.value })} /></label>
+                    <label className="text-xs text-zinc-400">per<select className="hosting-input" disabled={dis} value={l.windowSeconds} onChange={(e) => editLimit(i, { windowSeconds: Number(e.target.value) as RateLimitWindow })}>
+                      {RATE_LIMIT_WINDOWS.map((w) => <option key={w} value={w}>{WINDOW_LABEL[w]}</option>)}
+                    </select></label>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-3" role="group" aria-label={`Rate limit ${i + 1} methods`}>
+                    <span className="text-xs text-zinc-400">Methods (none ticked = any)</span>
+                    {FIREWALL_METHODS.map((m) => (
+                      <label key={m} className="flex items-center gap-1 text-xs text-zinc-300 hosting-mono">
+                        <input type="checkbox" disabled={dis} checked={l.methods.includes(m)} onChange={(e) => editLimit(i, { methods: e.target.checked ? [...l.methods, m] : l.methods.filter((x) => x !== m) })} />{m}
+                      </label>
+                    ))}
+                  </div>
+                  {savedLimit && <p className="mt-2 text-xs text-zinc-500">{describeRateLimit(savedLimit)}. {saved.firewallHits ? rateLimitHitsLine(savedLimit.action, hitsOf(l.id), new Date()) : null}</p>}
+                </div>
+              );
+            })}
+          </div>
+          {ops.canEdit && f.limits.length < MAX_RATE_LIMITS && <button type="button" className="hosting-btn hosting-btn-quiet mt-2 text-xs" disabled={busy} onClick={() => set({ limits: [...f.limits, { id: newFirewallRuleId([...f.fwRules, ...f.limits].map((r) => r.id)), name: "", action: "log", path: "", methods: [], limit: "60", windowSeconds: 60 }] })}>Add a rate limit</button>}
         </div>
         <div>
           <p className="hosting-eyebrow">Maintenance mode</p>
