@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { CUSTOMER_KEY_INPUT_TEXT, customerKeySentence, type CustomerKeyInputError } from "@/lib/security/customerKey";
-import { policiesFor, readCustomerKey, removeCustomerKey, saveCustomerKey } from "@/lib/security/customerKeyServer";
+import { policiesFor, readCustomerKey, readCustomerKeyUses, removeCustomerKey, saveCustomerKey } from "@/lib/security/customerKeyServer";
+import { KEY_USE_EXPLAINER, keyUseSummary } from "@/lib/security/customerKeyUse";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,7 +22,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const view = await readCustomerKey(org);
     const roleArn = request.nextUrl.searchParams.get("roleArn");
     const policies = roleArn && roleArn.length <= 2048 ? policiesFor(org, roleArn) : null;
-    return NextResponse.json({ ok: true, data: { ...view, sentence: customerKeySentence(view), canEdit: role === "owner", policies } }, { headers: noStore });
+    // Key use log (round 27): unreadable is null so the panel says so, never an empty list.
+    const now = new Date();
+    const uses = await readCustomerKeyUses(org, now).catch(() => null);
+    const keyUse = uses ? { uses, summary: keyUseSummary(uses, now).sentence, explainer: KEY_USE_EXPLAINER } : null;
+    return NextResponse.json({ ok: true, data: { ...view, sentence: customerKeySentence(view), canEdit: role === "owner", policies, keyUse } }, { headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "customer_key_unavailable" }, { status: 503, headers: noStore });
   }

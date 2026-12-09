@@ -43,7 +43,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const executionId = request.nextUrl.searchParams.get("executionId") ?? "";
   if (!ID_RE.test(executionId)) return fail("invalid_execution", 400);
   try {
-    const r = await readRollbackConfig(ctx.organizationId, executionId);
+    const r = await readRollbackConfig(ctx.organizationId, executionId, { migrations: true });
     if (!r.ok) return fail(r.error, 404);
     const rights = await restoreRights(ctx);
     return NextResponse.json({ ok: true, data: { report: r.report, canRestoreSecrets: rights.secrets, canRestoreFlags: rights.flags } }, { headers: noStore });

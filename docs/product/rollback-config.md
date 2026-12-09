@@ -51,7 +51,18 @@ The same note, with the same wording from the kernel (`rollbackItemTitle`, `rest
 
 The cockpit reads and files through `GET /api/control/rollback-config?executionId=` (any member) and `POST /api/control/rollback-config` `{ action: "restore" }` (same origin; the person must be able to deploy right now, custom role restrictions included, through `resolveCockpitDeployActor`; secrets for owners and admins, flags for owners, admins and operators). Restores are filed only after the rollback itself starts, as the same governed requests as on the desktop.
 
+## Database migrations that stay applied (round 3, December 9, 2026)
+
+A rollback redeploys the older code against today's database. Every migration that ran after the target stays applied, so the older code may meet a dropped or renamed column, rewritten data, or a new rule its writes break. The same note now says so, in both the desktop app and the cockpit:
+
+- V19 takes the target's commit and the last successful V19 deploy of the same repository to that environment, asks GitHub for the changes between them, and runs the Undo check (`lib/undoCheck/undoKernel.ts`) on the migration files: SQL is read, never run.
+- One sentence first (for example "Roll back to 3f2a91c will not undo this: drops column email from users."), then up to three findings ("Removes users.email (db/migrations/0042_drop.sql:1)") and any migration it couldn't read ("Not checked: db/migrate/20261201_add.rb"). The sentence stands out only when the older code may break, data stays changed, or older writes may fail.
+- No migration file in the changes: it says so and that it read the file list, not the database. Never "safe".
+- Not known when the target has no commit, V19 has no record of what runs there now, the repository isn't on GitHub, or GitHub doesn't answer. A partial compare or a live commit that isn't built on the target adds "this may miss migrations".
+- Rules: `rollbackMigrations`, `migrationLines`, `migrationsNeedAttention` in the kernel; the GitHub read reuses `compareCommits` from `lib/promotionDiff/promotionDiffRead.ts`. Only the two GET routes read it (`readRollbackConfig(…, { migrations: true })`); restoring doesn't call GitHub.
+
 ## Not built yet
 
 - Restoring a partial flag rollout in one request.
+- Migrations applied outside V19 deploys, or on a database shared by other services: V19 reads the repository's migration files only.
 - Secrets kept outside V19 (Vault, cloud managers): V19 can't see their versions, so they are not listed.

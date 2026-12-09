@@ -2,14 +2,22 @@ import { InvestorUpdateDraft } from "@/components/founder/InvestorUpdateDraft";
 import { readBusinessOverview } from "@/lib/founder/founderBusiness";
 import { readFounderOperations } from "@/lib/founder/founderOperations";
 import { investorUpdate } from "@/lib/founder/investorUpdate";
+import { readCustomers } from "@/lib/founder/founderWorkspace";
+import { readMonthlyMoney } from "@/lib/founder/founderMoney";
+import { revenueAtRisk } from "@/lib/founder/revenueAtRisk";
+import { roomToGrow } from "@/lib/founder/roomToGrow";
 
 export const dynamic = "force-dynamic";
 
 /** Founder investor update draft. The layout has already checked that the viewer is the founder. */
 export default async function FounderInvestorsPage() {
   const now = new Date();
-  const [overview, ops] = await Promise.all([readBusinessOverview(now), readFounderOperations(now).catch(() => null)]);
-  const draft = investorUpdate(overview, ops, now);
+  const [overview, ops, customers, money] = await Promise.all([readBusinessOverview(now), readFounderOperations(now).catch(() => null), readCustomers(now).catch(() => null), readMonthlyMoney(now).catch(() => null)]);
+  const draft = investorUpdate(overview, ops, now, {
+    atRisk: customers && revenueAtRisk(customers, now),
+    grow: customers && roomToGrow(customers, now),
+    yearOverYearKept: money?.movement?.yearOverYearKept ?? null,
+  });
   return (
     <div className="space-y-5 pb-10">
       <div><h1 className="text-2xl font-semibold tracking-tight">Investor update</h1><p className="mt-1 text-sm text-zinc-400">A monthly update drafted from this month&apos;s recorded numbers. Edit it, copy it and send it from your own email. Nothing is sent from here.</p></div>

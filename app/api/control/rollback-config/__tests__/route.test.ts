@@ -23,7 +23,7 @@ it("reads the report for any member and says what this person may restore", asyn
   m.read.mockResolvedValue({ ok: true, report: { verdict: "code_only", items: [] }, environmentId: "env1", environmentSlug: "prod", commitSha: "abc" });
   const res = await GET(get());
   expect(await res.json()).toEqual({ ok: true, data: { report: { verdict: "code_only", items: [] }, canRestoreSecrets: false, canRestoreFlags: true } });
-  expect(m.read).toHaveBeenCalledWith("org1", "ex1");
+  expect(m.read).toHaveBeenCalledWith("org1", "ex1", { migrations: true });
 });
 
 it("offers nothing to restore to someone who can't deploy now", async () => {

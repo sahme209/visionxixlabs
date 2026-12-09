@@ -6,13 +6,14 @@ const m = vi.hoisted(() => ({
     releaseSecret: { findMany: vi.fn() }, secretVersion: { findMany: vi.fn() }, v19Flag: { findMany: vi.fn() },
     v19FlagState: { findMany: vi.fn() }, v19FlagFlip: { findMany: vi.fn() },
   },
-  secret: vi.fn(), flip: vi.fn(), audit: vi.fn(),
+  secret: vi.fn(), flip: vi.fn(), audit: vi.fn(), compare: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: m.prisma }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("@/lib/secrets/secretsStore", () => ({ requestSecretChange: m.secret }));
 vi.mock("@/lib/flags/v19/flagStore", () => ({ requestFlip: m.flip }));
+vi.mock("@/lib/promotionDiff/promotionDiffRead", () => ({ compareCommits: m.compare }));
 
 import { readRollbackConfig, requestRestores } from "../rollbackConfigStore";
 
@@ -59,4 +60,41 @@ it("files governed restore requests and audits them", async () => {
 it("says nothing to restore when nothing picked is restorable", async () => {
   expect(await requestRestores({ organizationId: "org1", userId: "u1", canManageSecrets: true, canChangeFlags: true }, "ex1", ["nope"])).toEqual({ ok: false, error: "nothing_to_restore" });
   expect(m.secret).not.toHaveBeenCalled();
+});
+
+const NOW = "9".repeat(40);
+const target = { id: "ex1", environmentId: "env1", repositoryFullName: "acme/web", sourceCommitSha: SHA, deployMode: "workflow", configSnapshot: null, completedAt: LIVE, createdAt: LIVE };
+
+it("reads the migrations since the target only when asked, from the last V19 deploy here", async () => {
+  m.prisma.deploymentExecution.findFirst.mockResolvedValueOnce(target).mockResolvedValueOnce({ sourceCommitSha: NOW });
+  m.compare.mockResolvedValue({ ok: true, aheadBy: 2, behindBy: 0, commits: [], truncated: false, files: [{ path: "db/migrations/0042_drop.sql", status: "added", patch: "@@ -0,0 +1 @@\n+ALTER TABLE users DROP COLUMN email;" }] });
+  const r = await readRollbackConfig("org1", "ex1", { migrations: true });
+  if (!r.ok) throw new Error("expected ok");
+  expect(m.prisma.deploymentExecution.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ organizationId: "org1", environmentId: "env1", status: "completed", conclusion: "success" }) }));
+  expect(m.compare).toHaveBeenCalledWith("org1", "acme/web", SHA, NOW);
+  expect(r.report.migrations).toMatchObject({ state: "read", base: SHA, head: NOW });
+  expect(r.report.migrations?.state === "read" && r.report.migrations.undo?.verdict).toBe("old_code_breaks");
+
+  vi.clearAllMocks();
+  m.prisma.deploymentExecution.findFirst.mockResolvedValue(target);
+  const plain = await readRollbackConfig("org1", "ex1");
+  if (!plain.ok) throw new Error("expected ok");
+  expect(plain.report.migrations).toBeUndefined();
+  expect(m.compare).not.toHaveBeenCalled();
+});
+
+it("says not known when GitHub can't compare, and never asks GitHub for a non-GitHub repository", async () => {
+  m.prisma.deploymentExecution.findFirst.mockResolvedValueOnce(target).mockResolvedValueOnce({ sourceCommitSha: NOW });
+  m.compare.mockResolvedValue({ ok: false, note: "GitHub isn't connected for this repository." });
+  const r = await readRollbackConfig("org1", "ex1", { migrations: true });
+  if (!r.ok) throw new Error("expected ok");
+  expect(r.report.migrations).toMatchObject({ state: "not_known" });
+  expect(r.report.migrations?.sentence).toContain("GitHub isn't connected");
+
+  m.compare.mockClear();
+  m.prisma.deploymentExecution.findFirst.mockResolvedValueOnce({ ...target, repositoryFullName: "forgejo:acme/web" });
+  const other = await readRollbackConfig("org1", "ex1", { migrations: true });
+  if (!other.ok) throw new Error("expected ok");
+  expect(other.report.migrations?.state).toBe("not_known");
+  expect(m.compare).not.toHaveBeenCalled();
 });

@@ -24,7 +24,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const executionId = request.nextUrl.searchParams.get("executionId") ?? "";
   if (!ID_RE.test(executionId)) return fail("invalid_execution", 400);
   try {
-    const r = await readRollbackConfig(String(p.organizationId), executionId);
+    const r = await readRollbackConfig(String(p.organizationId), executionId, { migrations: true });
     if (!r.ok) return fail(r.error, 404);
     const canDeploy = p.capabilities.includes("deploy:execute");
     return NextResponse.json({ ok: true, data: { report: r.report, canRestoreSecrets: canDeploy && isWorkspaceAdminRole(p.role), canRestoreFlags: canDeploy && canChangeFlags([p.role]) } }, { headers: noStore });

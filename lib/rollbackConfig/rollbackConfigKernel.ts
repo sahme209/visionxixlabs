@@ -11,6 +11,8 @@
  * when the target ran, what is in place now, and whether V19 can ask to put it back as a governed change.
  * It never claims a rollback is "safe": anything it can't tell is named as not known.
  */
+import { checkUndo, UNDO_KIND_LABEL, type UndoInputFile, type UndoReport } from "../undoCheck/undoKernel";
+
 /** What a flag serves in one environment; the same shape as ServedState in lib/flags/v19/flagKernel.ts (not imported: that file needs node:crypto, and the desktop app reads this one). */
 export interface ServedState { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number }
 
@@ -87,6 +89,8 @@ export interface RollbackConfigReport {
   /** Secrets with no change and flags with no change since, counted so the picture says what it looked at. */
   unchangedSecrets: number;
   unchangedFlags: number;
+  /** Database migrations that ran after the target (round 3). Only on reads that asked for it; absent means not looked at. */
+  migrations?: RollbackMigrations;
 }
 
 export const ROLLBACK_CONFIG_VERDICT_LABEL: Record<RollbackConfigVerdict, string> = {
@@ -227,3 +231,51 @@ export function restoreWhoCan(i: RollbackConfigItem): string {
 }
 
 export const ROLLBACK_ITEM_STATE_LABEL: Record<RollbackConfigItem["state"], string> = { changed: "Changed since", deleted: "Deleted since", not_known: "Not known" };
+
+// ---------- database migrations since the target (round 3) ----------
+
+/** GitHub's compare from the rollback target to what runs now, as the IO boundary read it. */
+export type MigrationCompare =
+  | { ok: true; behindBy: number; files: UndoInputFile[]; truncated: boolean }
+  | { ok: false; note: string };
+
+export type RollbackMigrations =
+  | { state: "read"; base: string; head: string; undo: UndoReport | null; sentence: string }
+  | { state: "not_known"; base: string | null; head: string | null; sentence: string };
+
+/**
+ * A rollback redeploys the older code against today's database: migrations that ran after the target stay applied.
+ * This reads the migration files changed between the target commit and what runs now (Undo check rules: SQL read,
+ * never run) and says what the older code will meet. Never "safe": an unread compare is not known, and a partial
+ * or diverged compare says it may be missing migrations.
+ */
+export function rollbackMigrations(input: { target: string | null; now: string | null; compare: MigrationCompare | null }): RollbackMigrations {
+  const { target, now } = input;
+  if (!target) return { state: "not_known", base: null, head: now, sentence: "The deployment you're rolling back to has no recorded commit, so V19 can't read which database migrations ran since." };
+  if (!now) return { state: "not_known", base: target, head: null, sentence: `V19 has no record of what runs here now, so it can't read which database migrations ran since ${sha7(target)}.` };
+  if (target === now) return { state: "read", base: target, head: now, undo: null, sentence: `${sha7(target)} is what V19 last deployed here, so no migration ran after it through V19.` };
+  if (!input.compare || !input.compare.ok) return { state: "not_known", base: target, head: now, sentence: `V19 couldn't read the changes from ${sha7(target)} to ${sha7(now)}, so it's not known whether migrations ran since.${input.compare && !input.compare.ok ? ` ${input.compare.note}` : ""}` };
+  const undo = checkUndo({ files: input.compare.files, base: target });
+  const gaps: string[] = [];
+  if (input.compare.truncated) gaps.push("GitHub listed only part of the changes, so this may miss migrations.");
+  if (input.compare.behindBy > 0) gaps.push(`${sha7(now)} isn't built on ${sha7(target)}, so this may miss migrations.`);
+  const sentence = undo
+    ? undo.sentence
+    : `No database migration file changed between ${sha7(target)} and ${sha7(now)}. V19 read the file list; it didn't check the database itself.`;
+  return { state: "read", base: target, head: now, undo, sentence: [sentence, ...gaps].join(" ") };
+}
+
+/** Whether the migrations part should stand out: the older code may meet something it can't handle. */
+export function migrationsNeedAttention(m: RollbackMigrations): boolean {
+  return m.state === "read" && !!m.undo && (m.undo.verdict === "old_code_breaks" || m.undo.verdict === "data_stays_changed" || m.undo.verdict === "old_writes_may_fail");
+}
+
+/** Up to `max` short lines naming what V19 found (most serious first), then files it couldn't read. Desktop and cockpit show the same. */
+export function migrationLines(m: RollbackMigrations, max = 3): string[] {
+  if (m.state !== "read" || !m.undo) return [];
+  const lines = m.undo.findings.slice(0, max).map((f) => `${UNDO_KIND_LABEL[f.kind]}${f.object ? ` ${f.object}` : ""} (${f.file}:${f.line})`);
+  const more = m.undo.findings.length - lines.length;
+  if (more > 0) lines.push(`${more} more ${more === 1 ? "change" : "changes"} like these.`);
+  for (const f of m.undo.files.filter((x) => x.state === "not_checked").slice(0, max)) lines.push(`Not checked: ${f.path}`);
+  return lines;
+}
