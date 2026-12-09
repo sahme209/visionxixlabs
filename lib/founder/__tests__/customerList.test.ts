@@ -27,7 +27,7 @@ describe("customerList", () => {
   it("puts paying workspaces needing attention first by default and counts every filter", () => {
     const l = customerList(rows, "all", "attention", 200, NOW);
     expect(l.rows.map((r) => r.organizationId)).toEqual(["org_a", "org_b", "org_d", "org_c"]);
-    expect(l.counts).toEqual({ all: 4, paying: 2, at_risk: 1, watch: 1, new: 1, trial: 1, gone_quiet: 1, usage_falling: 0, never_active: 1 });
+    expect(l.counts).toEqual({ all: 4, paying: 2, at_risk: 1, watch: 1, new: 1, trial: 1, gone_quiet: 1, usage_falling: 0, usage_rising: 0, free_active: 0, never_active: 1 });
   });
 
   it("filters and sorts by money, activity and age", () => {

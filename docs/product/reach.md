@@ -132,6 +132,38 @@ never runs a workflow, does not read the actions' own code and cannot see the re
 setting or which cloud roles trust the repository; the most it says is "nothing unusual found". Kernel
 `lib/workflowReview/workflowReviewKernel.ts`, fetch `workflowReviewRead.ts`, tests `lib/workflowReview/__tests__`.
 
+## Dockerfile change review (December 9)
+
+The base image is most of what ships, and a Dockerfile can quietly change it, pull a script from the internet or
+start running the app as root. When the diff touches a `Dockerfile`, `Containerfile`, `Dockerfile.<name>` or
+`<name>.Dockerfile`, the code lane shows what the change brings into the image. The guessed "Infrastructure" area
+stays, because it also covers Terraform, Helm and other files. V19 fetches each Dockerfile at the live commit and
+at the commit under review (GitHub contents, at most 8 files of 256 KB), follows stages (`FROM build`) and build
+argument defaults (`FROM node:${NODE_VERSION}`), and reports only what the change introduces: a tag bump on an
+image that was never pinned is not news, an image that loses its digest is.
+
+| Rule | Default | What it means |
+|---|---|---|
+| `secret-in-image` | stop | `ENV` or `ARG` gives a secret-like name (`*_TOKEN`, `*PASSWORD*`, `API_KEY` …) a written-in value, which stays in the image and its history. Only the name is reported, never the value. |
+| `curl-pipe-shell` | look | A `RUN` downloads a script and pipes it straight into a shell. |
+| `tls-off` | look | Download checks are turned off (`--no-check-certificate`, `curl -k`, `--allow-unauthenticated`, `--trusted-host`, `strict-ssl false` …). |
+| `runs-as-root` | look | The final stage now ends as root, or no longer sets a `USER` (a new Dockerfile without `USER` counts too). |
+| `base-latest` | look | A base image has no fixed version (`latest` or no tag). |
+| `base-unpinned` | look | A base image is named by tag, not digest, where it was pinned before or is new. |
+| `base-registry` | look | The same image name now comes from a different registry. |
+| `base-older` | look | A base image goes back to an older version. |
+| `add-remote` | look | `ADD https://…` without `--checksum`. |
+| `base-major` | look (low) | A base image moves to a new major version. |
+| `new-port` | look (low) | A new `EXPOSE` port (22 is named as SSH). |
+
+Environment tags tune it: `df-block:<rule>`, `df-warn:<rule>` and `df-off:<rule>`. The close-up lists each finding
+with its stage and what to do, the base images that moved (from → to) and who each Dockerfile runs as. The verdict
+is recorded with the decision and in `reach.csv` (column `dockerfiles`, for example `look: base-unpinned,
+runs-as-root`). It never builds the image and does not look inside the base images (their packages, default user
+or known flaws); a base image named by a build argument with no default is said to be not checked. The most it
+says is "nothing unusual found". Kernel `lib/imageReview/imageReviewKernel.ts`, fetch `imageReviewRead.ts`, tests
+`lib/imageReview/__tests__`.
+
 ## Undo check: will Roll back actually work?
 
 Added 7 December 2026 (thread "Build what deploy teams wish existed", memo

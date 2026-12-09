@@ -777,6 +777,24 @@ class VisionXIXLabs:
             query["branch"] = branch
         return self._execute("DELETE", f"/api/v1/hosting/apps/{quote(app, safe='')}/env?{urlencode(query)}", None)
 
+    def list_hosting_shared_variables(self) -> Dict[str, Any]:
+        """GET /api/v1/hosting/shared-variables — the workspace's shared variables, the apps each is linked to and
+        the apps whose own variable of the same name wins. Scope: hosting:read."""
+        return self._get("/api/v1/hosting/shared-variables")
+
+    def set_hosting_shared_variable(self, key: str, value: str, apps: List[str], environment: str = "*", plain: bool = False) -> Dict[str, Any]:
+        """POST /api/v1/hosting/shared-variables — add or replace one shared variable linked to these apps (slugs).
+        environment: an environment slug, "*" for every environment, or "preview". Scope: hosting:variables, key of
+        an owner or admin. The value is never echoed back."""
+        body: Dict[str, Any] = {"key": key, "value": value, "apps": apps, "environment": environment}
+        if plain:
+            body["plain"] = True
+        return self._execute("POST", "/api/v1/hosting/shared-variables", body)
+
+    def remove_hosting_shared_variable(self, key: str, environment: str = "*") -> Dict[str, Any]:
+        """DELETE /api/v1/hosting/shared-variables — remove one shared variable. Scope: hosting:variables."""
+        return self._execute("DELETE", f"/api/v1/hosting/shared-variables?{urlencode({'key': key, 'environment': environment})}", None)
+
     # ------------------------------- internals
 
     def list_flags(self) -> Dict[str, Any]:
