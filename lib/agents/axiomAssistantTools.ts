@@ -23,6 +23,7 @@ import "@/lib/plugins/aws";
 import "@/lib/plugins/azure/index";
 import "@/lib/plugins/gcp/index";
 import "@/lib/plugins/github";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 export type ToolContext = {
   leadId: string;
@@ -324,7 +325,7 @@ export async function generateAndSendReport(ctx: ToolContext): Promise<ToolResul
       subject: emailContent.subject,
       html: emailContent.html,
       text: emailContent.text,
-    });
+    }, resendSendOptions());
 
     if (error) return { ok: false, error: "Failed to send email" };
 

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { verifyStarterToken } from "@/lib/starterToken";
 import { executiveSummaryEmail } from "@/lib/axiom/emailTemplates";
 import { Resend } from "resend";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 /**
  * Phase 8: POST /api/cloud-operator/send-report?token=XXX
@@ -74,7 +75,7 @@ export async function POST(req: NextRequest) {
     subject: emailContent.subject,
     html: emailContent.html,
     text: emailContent.text,
-  });
+  }, resendSendOptions());
 
   if (error) {
     return NextResponse.json({ error: "Failed to send email" }, { status: 500 });

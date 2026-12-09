@@ -15,6 +15,7 @@ import {
   attentionItems, BATCH_MAX_CATCH_UP_RUNS, downstreamToStart, dueScheduleTimes, mergeMissed, type MissedWindow, flowTriggerCycle, initialTaskStates, runDataDate, nextScheduledRun, parseDefinition, propagate, retryTaskStates, runEvidence, runStatusOf, slaDueAt, summarizeChange,
   type AttemptRecord, type BatchDefinition, type RunStatus, type TaskState, type TaskStatus,
 } from "./batchKernel";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 export interface BatchActor {
   organizationId: string;
@@ -645,7 +646,7 @@ async function alert(organizationId: string, subject: string, text: string): Pro
     const users = await prisma.user.findMany({ where: { id: { in: members.map((m) => m.userId) } }, select: { email: true }, take: 20 });
     const to = users.map((u) => u.email).filter(Boolean);
     if (!to.length) return;
-    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: `V19 Batch: ${subject}`, text: `${text}\n\nSent by V19 Batch.` });
+    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: `V19 Batch: ${subject}`, text: `${text}\n\nSent by V19 Batch.` }, resendSendOptions());
   } catch { /* best-effort */ }
 }
 

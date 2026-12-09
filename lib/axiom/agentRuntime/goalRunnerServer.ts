@@ -24,6 +24,7 @@ import { prepareProposalArgsForReview } from "./proposalReview";
 import { executeReadOnlyTool, isProdEnvironmentTarget, type ProdEnvironmentCheckRepo, type ToolExecutionRepo } from "./toolExecution";
 import { goalLegModel, goalLegUsage, goalMayRunWrite, goalPlan, type AgentGoalRow, type GoalLegUsage, type GoalPlanStep } from "./goals";
 import { runDueGoals, type GoalLoopOutcome, type GoalRunnerDeps } from "./goalRunner";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 const GOAL_AGENT_PROFILE = "coding";
 const ROLES: readonly string[] = ["owner", "admin", "operator", "security_reviewer", "finance_viewer", "read_only"];
@@ -172,7 +173,7 @@ const deps: GoalRunnerDeps = {
     if (!key?.startsWith("re_")) return;
     const user = await prisma.user.findFirst({ where: { id: goal.createdByUserId, emailVerifiedAt: { not: null } }, select: { email: true } });
     if (!user?.email) return;
-    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: user.email, subject: notice.subject, text: `${notice.text}\n\nYou're getting this because you asked the V19 Agent to work on this goal in the background.` });
+    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: user.email, subject: notice.subject, text: `${notice.text}\n\nYou're getting this because you asked the V19 Agent to work on this goal in the background.` }, resendSendOptions());
   },
 };
 

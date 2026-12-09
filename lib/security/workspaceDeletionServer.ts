@@ -17,6 +17,7 @@ import {
   addCounts, afterPass, buildReceipt, deletionRefusal, deletionView, planStillBills, receiptDigest, receiptEmail, scheduledEmail, scheduledFor, signReceiptDigest,
   type DeletionRefusal, type DeletionView, type PassResult,
 } from "./workspaceDeletion";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
@@ -40,7 +41,7 @@ async function send(to: string[], mail: { subject: string; text: string }, attac
       await resend.emails.send({
         from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: address, subject: mail.subject, text: mail.text,
         ...(attachment ? { attachments: [{ filename: attachment.filename, content: Buffer.from(attachment.content).toString("base64") }] } : {}),
-      });
+      }, resendSendOptions());
     } catch { /* best-effort */ }
   }
 }
