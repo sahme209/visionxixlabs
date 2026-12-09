@@ -90,6 +90,8 @@ export const HOSTING_ERRORS: Record<string, string> = {
   invalid_drain_streams: "Choose at least one kind of log to send.",
   no_log_drain: "Set a log drain address first.",
   firewall_invalid: "Firewall entries must be IPv4 or IPv6 addresses or ranges (like 10.0.0.0/8), up to 100 per list.",
+  firewall_rule_invalid: "Each firewall rule needs a name and at least one condition: a path starting with / (ending in * for everything under it), methods, or up to 80 letters, digits and simple punctuation a User-Agent or header must contain (no quotes or *; Authorization, Cookie and Host can't be matched).",
+  too_many_firewall_rules: "An app can have up to 20 firewall rules.",
   build_command_invalid: "Install, build and start commands must be one line of at most 500 characters.",
   image_repository_invalid: "Image must be a repository without tag or digest, e.g. ghcr.io/acme/web.",
   port_invalid: "Port must be between 1 and 65535.",

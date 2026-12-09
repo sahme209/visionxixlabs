@@ -948,3 +948,30 @@ Logs.
   and a spoofed `X-Forwarded-Host` ignored. Not yet run on a customer server. Older agents ignore the setting, so
   servers need agent 0.15.0.
 - **No migration, no `/api/v1` change.**
+
+## Firewall rules: refuse or count requests by path, method, User-Agent or header (December 9, upgrade round AN)
+
+- **What it does:** Settings → Routing and protection → Firewall → Rules. Beside the IP lists, an owner or admin adds
+  up to 20 rules per app. Each has a name, an action and any of: a path (exact, or ending in `*` for everything under
+  it), methods (none ticked means any), text the User-Agent contains, and one other header containing some text.
+  Every condition filled in must hold. **Refuse** answers 403 before the password, sign-in, redirects and the app.
+  **Count only** lets the request through and counts it, so a rule can be watched before it blocks anyone; a new rule
+  starts as Count only.
+- **Counts:** each rule shows one line, "Refused 1,320 requests in the last 24 hours, last 4 min ago", from
+  `HostingFirewallHit` (per app, slot, rule and minute; counts only, never an address, path or header; kept 7 days).
+  Unreadable counts are said, never shown as nothing.
+- **Rules of the rules** (`lib/hosting/hostingFirewallRules.ts`, pure; checked again by the agent): ids `r` + up to
+  10 lower-case letters or digits, unique; names up to 60 plain characters; text up to 80 letters, digits and simple
+  punctuation, never `*`, quotes, braces or backslashes; Authorization, Cookie, Proxy-Authorization and Host are never
+  matched (rules must not depend on a secret), and User-Agent has its own field. Paths ignore case; User-Agent and
+  header text is case-sensitive (Caddy's header matcher). Saved with the routing rules (`firewall.rules`), same
+  compare-and-swap and audit (`hosting.routing_changed`, "N firewall rules").
+- **On the server:** agent 0.16.0 writes one Caddy named matcher per rule (`path`, `method`, `header … "*text*"`),
+  then `log_append @rule v19_rule <id>` and, for Refuse, `respond @rule "Forbidden" 403`, right after the IP lists.
+  The agent reads `v19_rule` back from the access log and reports `firewallHits` per slot each minute. Checked on real
+  Caddy 2 in Docker: a path rule refused `/wp-admin/x` (and `/WP-ADMIN/x`), a Count only rule let a `curl` POST through
+  and tagged it, a rule needing path, method and header refused only the request with all three, and invalid rules
+  (a quote in the text, a Cookie header, a bad id, no condition) never reached the configuration. Not yet run on a
+  customer server. Older agents ignore rules.
+- **No `/api/v1` change.** Migration `20261209060000_hosting_firewall_rules` (table `HostingFirewallHit`) must be
+  applied to production with the deploy; without it the rules still work and counts read as "can't be read".

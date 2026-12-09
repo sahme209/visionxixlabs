@@ -92,3 +92,22 @@ describe("v19ApprovedEnvironmentsFor", () => {
     expect(await v19ApprovedEnvironmentsFor("o", "acme", "api", { ...pull, contributorEmails: ["lee@acme.test"] })).toEqual(["Production"]);
   });
 });
+
+describe("merge approval count (merge:approvals:<n>)", () => {
+  it("asks for at least the environment's merge approval count", async () => {
+    m.policies.mockResolvedValueOnce([{ branchPattern: "main", environmentId: "env-prod", environment: { name: "Production", tags: ["merge:approvals:3"] } }]);
+    await requestForgejoMergeApproval({ organizationId: "o", userId: "dev", repository: "acme/api", number: 7, fetchImpl: fetchWith(pullJson()) });
+    expect(m.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ requiredApprovals: 3 }) }));
+  });
+
+  it("counts a V19 approval only once it has that many approvers", async () => {
+    const pull = { headSha: HEAD, authorEmail: "dana@acme.test" };
+    const row = (approvals: unknown[]) => ({ environmentId: "env-prod", requestedBy: "dev", approverGroupId: null, approvals });
+    m.requests.mockResolvedValueOnce([row([{ userId: "a1" }])]);
+    m.envs.mockResolvedValueOnce([{ id: "env-prod", tags: ["merge:approvals:2"] }]);
+    expect(await v19ApprovedEnvironmentsFor("o", "acme", "api", pull)).toEqual([]);
+    m.requests.mockResolvedValueOnce([row([{ userId: "a1" }, { userId: "a2" }])]);
+    m.envs.mockResolvedValueOnce([{ id: "env-prod", tags: ["merge:approvals:2"] }]);
+    expect(await v19ApprovedEnvironmentsFor("o", "acme", "api", pull)).toEqual(["Production"]);
+  });
+});

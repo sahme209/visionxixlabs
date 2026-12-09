@@ -3,6 +3,7 @@
  * protection for previews (and optionally every environment except production). Pure; the agent re-checks every
  * value against the same patterns before writing its Caddy configuration.
  */
+import { firewallRulesOf, validateFirewallRules, type FirewallRule, type FirewallRulesError } from "@/lib/hosting/hostingFirewallRules";
 import type { AgentMemberAccess } from "@/lib/hosting/hostingMemberAccess";
 
 export const MAX_REDIRECTS = 50;
@@ -54,8 +55,8 @@ export interface Rewrite { from: string; to: string }
 export interface DomainRedirect { from: string; to: string; status: RedirectStatus }
 /** "previews": pull-request previews only. "non_production": previews and every environment that isn't production. */
 export type ProtectionScope = "previews" | "non_production";
-/** blockIps: always refused. allowIps: when any are listed, only those may reach the app. */
-export interface Firewall { blockIps: string[]; allowIps: string[] }
+/** blockIps: always refused. allowIps: when any are listed, only those may reach the app. rules: custom matches (path, method, User-Agent, header) that refuse or only count. */
+export interface Firewall { blockIps: string[]; allowIps: string[]; rules: FirewallRule[] }
 /**
  * Maintenance mode: the environments listed answer every visitor with a 503 maintenance page (Retry-After set, never
  * cached) instead of the app, except visitors from `allowIps` (the team, to check the work). The app keeps running.
@@ -64,9 +65,9 @@ export interface Maintenance { environmentIds: string[]; message: string; allowI
 export interface RoutingRules { redirects: Redirect[]; rewrites: Rewrite[]; domainRedirects: DomainRedirect[]; headers: HeaderRule[]; protect: ProtectionScope; firewall: Firewall; maintenance: Maintenance }
 
 export const EMPTY_MAINTENANCE: Maintenance = { environmentIds: [], message: DEFAULT_MAINTENANCE_MESSAGE, allowIps: [] };
-export const EMPTY_ROUTING: RoutingRules = { redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] }, maintenance: EMPTY_MAINTENANCE };
+export const EMPTY_ROUTING: RoutingRules = { redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [], rules: [] }, maintenance: EMPTY_MAINTENANCE };
 
-export type RoutingError = "redirect_invalid" | "too_many_redirects" | "rewrite_invalid" | "too_many_rewrites" | "domain_redirect_invalid" | "too_many_domain_redirects" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short" | "firewall_invalid" | "maintenance_invalid";
+export type RoutingError = "redirect_invalid" | "too_many_redirects" | "rewrite_invalid" | "too_many_rewrites" | "domain_redirect_invalid" | "too_many_domain_redirects" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short" | "firewall_invalid" | "maintenance_invalid" | FirewallRulesError;
 
 export function maintenanceMessageOk(message: string): boolean {
   return MAINTENANCE_MESSAGE_RE.test(message) && message.trim() === message;
@@ -180,7 +181,7 @@ export function routingOf(raw: unknown): RoutingRules {
   const headers = Array.isArray(o.headers) ? o.headers.map(cleanHeader).filter((h): h is HeaderRule => h !== null && headerOk(h)).slice(0, MAX_HEADERS) : [];
   const fw = o.firewall && typeof o.firewall === "object" ? (o.firewall as Record<string, unknown>) : {};
   const keep = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && ipRuleOk(x)).slice(0, MAX_IP_RULES) : []);
-  return { redirects, rewrites, domainRedirects, headers, protect: o.protect === "non_production" ? "non_production" : "previews", firewall: { blockIps: keep(fw.blockIps), allowIps: keep(fw.allowIps) }, maintenance: maintenanceOf(o.maintenance) };
+  return { redirects, rewrites, domainRedirects, headers, protect: o.protect === "non_production" ? "non_production" : "previews", firewall: { blockIps: keep(fw.blockIps), allowIps: keep(fw.allowIps), rules: firewallRulesOf(fw.rules) }, maintenance: maintenanceOf(o.maintenance) };
 }
 
 function cleanRedirect(v: unknown): Redirect | null {
@@ -226,6 +227,8 @@ export function validateRouting(raw: Record<string, unknown>): { ok: true; rules
   const blockIps = fwRaw ? cleanIps(fwRaw.blockIps) : null;
   const allowIps = fwRaw ? cleanIps(fwRaw.allowIps) : null;
   if (!blockIps || !allowIps) return { ok: false, error: "firewall_invalid" };
+  const fwRules = validateFirewallRules(fwRaw?.rules);
+  if (!fwRules.ok) return { ok: false, error: fwRules.error };
   const maintenance = validateMaintenance(raw.maintenance);
   if (!maintenance) return { ok: false, error: "maintenance_invalid" };
   let password: string | null | undefined;
@@ -233,7 +236,7 @@ export function validateRouting(raw: Record<string, unknown>): { ok: true; rules
   else if (raw.password === null || raw.password === "") password = null;
   else if (typeof raw.password === "string" && raw.password.length >= MIN_PASSWORD_CHARS && raw.password.length <= 128) password = raw.password;
   else return { ok: false, error: "password_too_short" };
-  return { ok: true, rules: { redirects: cleanR as Redirect[], rewrites: cleanW as Rewrite[], domainRedirects: cleanD as DomainRedirect[], headers: cleanH as HeaderRule[], protect, firewall: { blockIps, allowIps }, maintenance }, password };
+  return { ok: true, rules: { redirects: cleanR as Redirect[], rewrites: cleanW as Rewrite[], domainRedirects: cleanD as DomainRedirect[], headers: cleanH as HeaderRule[], protect, firewall: { blockIps, allowIps, rules: fwRules.rules }, maintenance }, password };
 }
 
 /** Whether a slot sits behind the password: previews, folder deployments and release copies always (when one is set), other environments by scope. */
@@ -289,6 +292,8 @@ export function describeRouting(rules: RoutingRules, passwordSet: boolean): stri
   parts.push(`${rules.headers.length} header rule${rules.headers.length === 1 ? "" : "s"}`);
   const ipRules = rules.firewall.blockIps.length + rules.firewall.allowIps.length;
   if (ipRules) parts.push(`${ipRules} IP rule${ipRules === 1 ? "" : "s"}`);
+  const fwRules = rules.firewall.rules.length;
+  if (fwRules) parts.push(`${fwRules} firewall rule${fwRules === 1 ? "" : "s"}`);
   const down = rules.maintenance.environmentIds.length;
   if (down) parts.push(`maintenance mode on in ${down} environment${down === 1 ? "" : "s"}`);
   parts.push(passwordSet ? `password on ${rules.protect === "previews" ? "previews" : "previews and non-production environments"}` : "no password");

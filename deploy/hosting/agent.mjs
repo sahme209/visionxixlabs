@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.15.0";
+const VERSION = "0.16.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -462,6 +462,27 @@ const HEADER_VALUE_RE = /^[\x20-\x21\x23-\x5b\x5d-\x7a\x7c\x7e]{1,512}$/;
 const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 const IP_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/(?:3[0-2]|[12]?\d))?|[0-9a-f:]{2,39}(?:\/(?:12[0-8]|1[01]\d|\d?\d))?)$/;
 const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+// Firewall rules (path, methods, User-Agent, one other header; refuse or only count), checked like V19 does.
+const FW_ID_RE = /^r[0-9a-z]{1,10}$/;
+const FW_CONTAINS_RE = /^[A-Za-z0-9 ._\/:;()+,=@-]{1,80}$/;
+const FW_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+const FW_FORBIDDEN_HEADERS = ["authorization", "cookie", "proxy-authorization", "host", "user-agent"];
+function cleanFirewallRules(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (out.length >= 20) break;
+    if (!x || !FW_ID_RE.test(x.id) || out.some((o) => o.id === x.id) || (x.action !== "deny" && x.action !== "log")) continue;
+    const pathOk = x.path == null || (typeof x.path === "string" && FROM_RE.test(x.path) && !x.path.includes("//") && !x.path.split("/").includes(".."));
+    const methods = Array.isArray(x.methods) ? x.methods : [];
+    const methodsOk = methods.length <= FW_METHODS.length && methods.every((m) => FW_METHODS.includes(m));
+    const uaOk = x.userAgent == null || (typeof x.userAgent === "string" && FW_CONTAINS_RE.test(x.userAgent));
+    const h = x.header;
+    const headerOk = h == null || (typeof h.name === "string" && HEADER_NAME_RE.test(h.name) && !FW_FORBIDDEN_HEADERS.includes(h.name.toLowerCase()) && typeof h.contains === "string" && FW_CONTAINS_RE.test(h.contains));
+    if (!pathOk || !methodsOk || !uaOk || !headerOk || (x.path == null && !methods.length && x.userAgent == null && h == null)) continue;
+    out.push({ id: x.id, action: x.action, path: x.path ?? null, methods: [...new Set(methods)], userAgent: x.userAgent ?? null, header: h ? { name: h.name, contains: h.contains } : null });
+  }
+  return out;
+}
 function cleanRouting(r) {
   const domainRedirects = Array.isArray(r?.domainRedirects) ? r.domainRedirects.filter((x) => x && DOMAIN_RE.test(x.from) && DOMAIN_RE.test(x.to) && x.from !== x.to && [301, 302, 307, 308].includes(x.status)).slice(0, 10) : [];
   const redirects = Array.isArray(r?.redirects) ? r.redirects.filter((x) => x && FROM_RE.test(x.from) && TO_RE.test(x.to) && [301, 302, 307, 308].includes(x.status) && (!x.to.endsWith("*") || x.from.endsWith("*"))).slice(0, 50) : [];
@@ -479,7 +500,7 @@ function cleanRouting(r) {
     ? (typeof ma.appId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(ma.appId) && Number.isInteger(ma.version) && ma.version > 0 && typeof ma.key === "string" && /^[A-Za-z0-9_-]{43}$/.test(ma.key)
       ? { appId: ma.appId, version: ma.version, key: ma.key } : { locked: true })
     : null;
-  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), maintenance, memberAccess };
+  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), firewallRules: cleanFirewallRules(r?.firewall?.rules), maintenance, memberAccess };
 }
 /** The maintenance page: one line of the owner's words, no scripts, nothing fetched. */
 function maintenancePage(message) {
@@ -493,6 +514,18 @@ function routingLines(routing, slot = "") {
   const handlers = [];
   if (r.blockIps.length) { matchers.push(`  @v19blocked remote_ip ${r.blockIps.join(" ")}`); handlers.push('    respond @v19blocked "Forbidden" 403'); }
   if (r.allowIps.length) { matchers.push(`  @v19notallowed not remote_ip ${r.allowIps.join(" ")}`); handlers.push('    respond @v19notallowed "Forbidden" 403'); }
+  // Firewall rules: every condition of a rule must hold. Each match is tagged in the access log (v19_rule) so V19 can
+  // count it; "deny" then answers 403, "log" lets the request through.
+  r.firewallRules.forEach((x, i) => {
+    const conds = [];
+    if (x.path) conds.push(`path ${x.path}`);
+    if (x.methods.length) conds.push(`method ${x.methods.join(" ")}`);
+    if (x.userAgent) conds.push(`header User-Agent "*${x.userAgent}*"`);
+    if (x.header) conds.push(`header ${x.header.name} "*${x.header.contains}*"`);
+    matchers.push(`  @v19fw${i} {\n${conds.map((c) => `    ${c}`).join("\n")}\n  }`);
+    handlers.push(`    log_append @v19fw${i} v19_rule ${x.id}`);
+    if (x.action === "deny") handlers.push(`    respond @v19fw${i} "Forbidden" 403`);
+  });
   // Maintenance mode answers before redirects and the password, so nothing of the app is reached; the team's own
   // addresses still get through to check the work. Retry-After tells crawlers to come back; nothing is cached.
   if (r.maintenance) {
@@ -876,7 +909,7 @@ function readAccess(slot) {
       const h = j.request?.headers || {};
       const first = (k) => (Array.isArray(h[k]) ? String(h[k][0] ?? "") : "");
       out.push({ at: Number.isFinite(Number(j.ts)) ? Math.round(Number(j.ts) * 1000) : Date.now(), status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri),
-        ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || ""), upstream: String(j.upstream || "").split(":")[0] });
+        ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || ""), upstream: String(j.upstream || "").split(":")[0], rule: typeof j.v19_rule === "string" && FW_ID_RE.test(j.v19_rule) ? j.v19_rule : null });
     } catch { /* partial line */ }
   }
   return out;
@@ -1034,7 +1067,9 @@ async function traffic() {
       const cp = await probe(slot, { containers: r.canary.containers, port: r.canary.port, healthPath: r.canary.healthPath });
       versions = [{ rolloutId: r.rolloutId, role: "stable", ...stat(r.containers), probeOk: p.ok }, { rolloutId: r.canary.rolloutId, role: "canary", ...stat(r.canary.containers), probeOk: cp.ok }];
     }
-    out.push({ slot, ...(versions ? { versions } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, requestLog: requestLog(lines), runtimeLog: r.containers.length ? await runtimeLog(slot, r).catch(() => undefined) : undefined, probeOk: p.ok, probeMs: p.ms });
+    const firewallHits = {};
+    for (const l of lines) if (l.rule) firewallHits[l.rule] = (firewallHits[l.rule] ?? 0) + 1;
+    out.push({ slot, ...(versions ? { versions } : {}), ...(Object.keys(firewallHits).length ? { firewallHits } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, requestLog: requestLog(lines), runtimeLog: r.containers.length ? await runtimeLog(slot, r).catch(() => undefined) : undefined, probeOk: p.ok, probeMs: p.ms });
   }
   return out;
 }

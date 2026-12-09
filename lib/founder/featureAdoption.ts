@@ -154,3 +154,18 @@ export function workspaceFeatures(uses: Record<FeatureId, FeatureUse[] | null>, 
   used.sort((a, b) => b.last30 - a.last30 || b.prev30 - a.prev30 || b.lastAt.localeCompare(a.lastAt));
   return { used, unused, notRead };
 }
+
+/**
+ * Each workspace's own feature use, from records read across every workspace at once (one read per
+ * feature, not per workspace). A feature that could not be read stays "Not read" for everyone.
+ */
+export function workspaceFeaturesByOrg(uses: Record<FeatureId, FeatureUse[] | null>, now: Date): Map<string, WorkspaceFeatures> {
+  const byOrg = new Map<string, Record<FeatureId, FeatureUse[] | null>>();
+  for (const f of FEATURES) for (const r of uses[f.id] ?? []) {
+    if (!byOrg.has(r.org)) byOrg.set(r.org, Object.fromEntries(FEATURES.map((x) => [x.id, uses[x.id] === null ? null : []])) as Record<FeatureId, FeatureUse[] | null>);
+    byOrg.get(r.org)![f.id]!.push(r);
+  }
+  const out = new Map<string, WorkspaceFeatures>();
+  for (const [org, own] of byOrg) out.set(org, workspaceFeatures(own, now));
+  return out;
+}

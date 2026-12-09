@@ -4,6 +4,7 @@
  * paths, runtime events), Scaling (copies and per-copy limits), Jobs (scheduled and on-demand commands with run
  * history), Automation (Git auto-deploy and deploy hooks) and app-level variables. Reads /ops; writes go through it.
  */
+import { FIREWALL_METHODS, describeFirewallRule, firewallHitsLine, newFirewallRuleId, type FirewallAction, type FirewallRule, type FirewallRuleHits } from "@/lib/hosting/hostingFirewallRules";
 import { Fragment, useState, type ReactNode } from "react";
 import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
@@ -40,7 +41,8 @@ export interface LogDrainView { url: string | null; streams: Array<"build" | "de
 export interface RoutingView {
   redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>;
   domainRedirects?: Array<{ from: string; to: string; status: number }>; domains?: string[]; headers: Array<{ path: string; name: string; value: string }>;
-  protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[] };
+  protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[]; rules?: FirewallRule[] };
+  firewallHits?: FirewallRuleHits[] | null;
   maintenance?: { environmentIds: string[]; message: string; allowIps: string[] };
   automation?: { createdAt: string } | null;
   memberSignIn?: { changedAt: string; available: boolean } | null;
@@ -692,6 +694,8 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
 
 type RedirectRow = { from: string; to: string; status: string };
 type HeaderRow = { path: string; name: string; value: string };
+type FirewallRow = { id: string; name: string; action: FirewallAction; path: string; methods: string[]; userAgent: string; headerName: string; headerContains: string };
+const firewallRowOf = (r: FirewallRule): FirewallRow => ({ id: r.id, name: r.name, action: r.action, path: r.path ?? "", methods: [...r.methods], userAgent: r.userAgent ?? "", headerName: r.header?.name ?? "", headerContains: r.header?.contains ?? "" });
 type RewriteRow = { from: string; to: string };
 type DomainRedirectRow = { from: string; to: string; status: string };
 
@@ -700,10 +704,10 @@ const ipList = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filte
 
 export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing;
-  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string } | null>(null);
+  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; fwRules: FirewallRow[]; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string } | null>(null);
   const [token, setToken] = useState<string | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n") };
+  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), fwRules: (saved.firewall.rules ?? []).map(firewallRowOf), maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n") };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const payload = (extra: Record<string, unknown> = {}) => ({
@@ -712,7 +716,10 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
     rewrites: f.rewrites.filter((r) => r.from.trim() || r.to.trim()).map((r) => ({ from: r.from.trim(), to: r.to.trim() })),
     domainRedirects: f.domainRedirects.filter((r) => r.from || r.to).map((r) => ({ from: r.from, to: r.to, status: Number(r.status) })),
     headers: f.headers.filter((h) => h.name.trim() || h.value.trim()).map((h) => ({ path: h.path.trim() || "/*", name: h.name.trim(), value: h.value.trim() })),
-    firewall: { blockIps: ipList(f.blockIps), allowIps: ipList(f.allowIps) },
+    firewall: {
+      blockIps: ipList(f.blockIps), allowIps: ipList(f.allowIps),
+      rules: f.fwRules.map((r) => ({ id: r.id, name: r.name.trim(), action: r.action, path: r.path.trim() || null, methods: r.methods, userAgent: r.userAgent.trim() || null, header: r.headerName.trim() || r.headerContains.trim() ? { name: r.headerName.trim(), contains: r.headerContains.trim() } : null })),
+    },
     maintenance: { environmentIds: f.maintenanceIds.filter((id) => ops.environments.some((e) => e.environmentId === id)), message: f.maintenanceMessage.trim(), allowIps: ipList(f.maintenanceIps) },
     ...(f.password ? { password: f.password } : {}), ...extra,
   });
@@ -723,6 +730,8 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
   // The usual one: www.example.com → example.com, offered in one press when both are the app's domains.
   const wwwPair = domains.map((d) => (d.startsWith("www.") && domains.includes(d.slice(4)) ? { from: d, to: d.slice(4) } : null)).find((p) => p && !f.domainRedirects.some((r) => r.from === p.from)) ?? null;
   const editRewrite = (i: number, patch: Partial<RewriteRow>) => set({ rewrites: f.rewrites.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const editFw = (i: number, patch: Partial<FirewallRow>) => set({ fwRules: f.fwRules.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const hitsOf = (id: string) => saved.firewallHits?.find((h) => h.ruleId === id);
   const editHeader = (i: number, patch: Partial<HeaderRow>) => set({ headers: f.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) });
   const applyAgent = (v: SetupValues) => {
     const lines = (text: string, add: unknown) => [...new Set([...text.split("\n").map((x) => x.trim()).filter(Boolean), ...(Array.isArray(add) ? add.filter((x): x is string => typeof x === "string") : [])])].join("\n");
@@ -783,6 +792,41 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
             <label className="text-xs text-zinc-400">Block<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.blockIps} placeholder="203.0.113.7" onChange={(e) => set({ blockIps: e.target.value })} /></label>
             <label className="text-xs text-zinc-400">Only allow<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.allowIps} placeholder="Everyone (empty)" onChange={(e) => set({ allowIps: e.target.value })} /></label>
           </div>
+          <p className="mt-3 text-xs font-medium text-zinc-300">Rules</p>
+          <p className="mt-1 text-xs text-zinc-400">Match requests by path, method, User-Agent or another header; every condition you fill in must hold. <strong className="font-medium text-zinc-300">Refuse</strong> answers 403 before the password and the app. <strong className="font-medium text-zinc-300">Count only</strong> lets requests through and counts them, so you can see what a rule would catch before it blocks anyone. Paths ignore case; User-Agent and header text is case-sensitive. Up to 20 rules. Needs agent 0.16.0 or later on the server.</p>
+          {saved.firewallHits === null && (saved.firewall.rules ?? []).length > 0 && <p className="mt-1 text-xs text-zinc-500">Counts can&apos;t be read right now.</p>}
+          <div className="mt-2 space-y-2">
+            {f.fwRules.map((r, i) => {
+              const savedRule = (saved.firewall.rules ?? []).find((x) => x.id === r.id);
+              return (
+                <div key={r.id} className="rounded-lg border border-white/10 p-3">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                    <input className="hosting-input mt-0" disabled={dis} maxLength={60} value={r.name} placeholder="Name, like Block scanners" aria-label={`Rule ${i + 1} name`} onChange={(e) => editFw(i, { name: e.target.value })} />
+                    <select className="hosting-input mt-0" disabled={dis} value={r.action} aria-label={`Rule ${i + 1} action`} onChange={(e) => editFw(i, { action: e.target.value as FirewallAction })}>
+                      <option value="deny">Refuse</option><option value="log">Count only</option>
+                    </select>
+                    {ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => set({ fwRules: f.fwRules.filter((_, j) => j !== i) })}>Remove</button>}
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <label className="text-xs text-zinc-400">Path (ends in * for everything under it)<input className="hosting-input hosting-mono" disabled={dis} value={r.path} placeholder="/wp-admin*" onChange={(e) => editFw(i, { path: e.target.value })} /></label>
+                    <label className="text-xs text-zinc-400">User-Agent contains<input className="hosting-input hosting-mono" disabled={dis} maxLength={80} value={r.userAgent} placeholder="sqlmap" onChange={(e) => editFw(i, { userAgent: e.target.value })} /></label>
+                    <label className="text-xs text-zinc-400">Header<input className="hosting-input hosting-mono" disabled={dis} maxLength={64} value={r.headerName} placeholder="X-Forwarded-Proto" onChange={(e) => editFw(i, { headerName: e.target.value })} /></label>
+                    <label className="text-xs text-zinc-400">contains<input className="hosting-input hosting-mono" disabled={dis} maxLength={80} value={r.headerContains} placeholder="http" onChange={(e) => editFw(i, { headerContains: e.target.value })} /></label>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-3" role="group" aria-label={`Rule ${i + 1} methods`}>
+                    <span className="text-xs text-zinc-400">Methods (none ticked = any)</span>
+                    {FIREWALL_METHODS.map((m) => (
+                      <label key={m} className="flex items-center gap-1 text-xs text-zinc-300 hosting-mono">
+                        <input type="checkbox" disabled={dis} checked={r.methods.includes(m)} onChange={(e) => editFw(i, { methods: e.target.checked ? [...r.methods, m] : r.methods.filter((x) => x !== m) })} />{m}
+                      </label>
+                    ))}
+                  </div>
+                  {savedRule && <p className="mt-2 text-xs text-zinc-500">{describeFirewallRule(savedRule)}. {saved.firewallHits ? firewallHitsLine(savedRule.action, hitsOf(r.id), new Date()) : null}</p>}
+                </div>
+              );
+            })}
+          </div>
+          {ops.canEdit && f.fwRules.length < 20 && <button type="button" className="hosting-btn hosting-btn-quiet mt-2 text-xs" disabled={busy} onClick={() => set({ fwRules: [...f.fwRules, { id: newFirewallRuleId(f.fwRules.map((r) => r.id)), name: "", action: "log", path: "", methods: [], userAgent: "", headerName: "", headerContains: "" }] })}>Add a rule</button>}
         </div>
         <div>
           <p className="hosting-eyebrow">Maintenance mode</p>
