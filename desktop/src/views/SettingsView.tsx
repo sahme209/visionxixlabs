@@ -59,7 +59,7 @@ import {
   ArrowUpRight,
   X,
 } from "lucide-react";
-import { normalizeTags, splitTagText } from "../../../lib/releaseops/environmentTags";
+import { normalizeTags, plainTags, splitTagText } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { ApiKeysSection, DeploymentChecksSection, TenantsSection } from "../components/WorkspaceAdminSections";
 import { inviteExpiryLabel, inviteSentLabel } from "../../../lib/members/pendingInvites";
@@ -1766,10 +1766,13 @@ export function EnvironmentApprovalsEditor({ environment, onSaved }: { environme
     </div>);
 }
 
-/** Edit key:value tags (tenant:acme, region:eu, ring:1). Saved with a compare-and-set on the tags shown. */
+/**
+ * Edit key:value tags (tenant:acme, region:eu, ring:1). Saved with a compare-and-set on the tags shown.
+ * V19 Code merge rule tags (`merge:…`) aren't shown: they're set in cockpit Integrations → V19 Code and kept as they are.
+ */
 export function EnvironmentTagsEditor({ environment, onSaved }: { environment: EnvironmentListItem; onSaved: () => void }) {
   const authority = useContext(WorkspaceAuthority);
-  const [text, setText] = useState((environment.tags ?? []).join(" "));
+  const [text, setText] = useState(plainTags(environment.tags ?? []).join(" "));
   const [state, setState] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; message: string }>({ kind: "idle" });
   const proposed = splitTagText(text);
   const normalized = normalizeTags(proposed);
