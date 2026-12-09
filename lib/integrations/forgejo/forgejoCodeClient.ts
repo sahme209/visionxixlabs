@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { ForgejoCredential } from "./forgejoServer";
 import { COMMIT_SHA, createForgejoApi, forgejoErrorCode, SEGMENT, type ForgejoApiOptions } from "./forgejoApi";
 import { OPEN_PULLS_LIMIT } from "./pullStacks";
+import type { TagProtection } from "./releaseTagRule";
 
 /**
  * Reads and acts on one repository of the workspace's V19 Code server
@@ -92,6 +93,12 @@ const commitDetailSchema = commitSchema.extend({
   files: z.array(z.object({ filename: z.string().max(4096), status: z.string().max(40).nullish() }).passthrough()).max(5000).nullish(),
 }).passthrough();
 
+const tagProtectionSchema = z.object({
+  id: z.number().int().positive(),
+  name_pattern: z.string().min(1).max(255),
+  whitelist_usernames: z.array(z.string().max(255)).max(200).nullish(),
+  whitelist_teams: z.array(z.string().max(255)).max(200).nullish(),
+}).passthrough();
 const tagSchema = z.object({
   name: z.string().min(1).max(255),
   message: z.string().max(65_536).nullish(),
@@ -777,6 +784,31 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       const safe = cleanRef(name);
       if (!safe || !COMMIT_SHA.test(sha)) throw new Error("forgejo_not_found");
       await api.write("POST", `${repoPath}/tags`, { tag_name: safe, target: sha, message: message.slice(0, 10_000) });
+    },
+
+    /** The server's tag protection rules; null when the server has no tag protection (404). */
+    async listTagProtections(): Promise<TagProtection[] | null> {
+      const rows = await api.getJson(`${repoPath}/tag_protections`, {}, z.array(tagProtectionSchema).max(200), { allowMissing: true });
+      if (!rows) return null;
+      return rows.map((row) => ({ id: row.id, pattern: row.name_pattern, users: [...(row.whitelist_usernames ?? [])], teams: [...(row.whitelist_teams ?? [])] }));
+    },
+
+    /** Protects tags matching `pattern` so only `users` may create or delete them. */
+    async createTagProtection(pattern: string, users: string[]): Promise<void> {
+      if (!pattern || pattern.length > 255 || users.length === 0) throw new Error("forgejo_not_found");
+      await api.write("POST", `${repoPath}/tag_protections`, { name_pattern: pattern, whitelist_usernames: users.slice(0, 20) });
+    },
+
+    /** Removes one tag protection rule. */
+    async deleteTagProtection(id: number): Promise<void> {
+      checkNumber(id);
+      await api.write("DELETE", `${repoPath}/tag_protections/${id}`);
+    },
+
+    /** The login of the account V19's token belongs to. */
+    async selfLogin(): Promise<string | null> {
+      const row = await api.getJson(`/api/v1/user`, {}, userSchema, { allowMissing: true });
+      return row?.login ?? null;
     },
 
     /** Creates a release on a tag. A new tag is made at `target` when the tag doesn't exist yet. Returns the release id. */

@@ -62,6 +62,8 @@ const CREATE_ERROR: Record<string, string> = {
   branch_exists: "A branch with that name already exists.",
   tag_exists: "A tag with that name already exists.",
   release_exists: "That tag already has a release.",
+  release_tag_unmerged: "That name is a release tag, and release tags only go on code that's already on the default branch. Merge first, then tag.",
+  release_tags_unverifiable: "That name may be a release tag, and V19 couldn't check that the commit is on the default branch. Try again shortly.",
   ref_not_found: "V19 couldn't find that branch, tag or commit.",
   release_not_found: "That release is gone. Reload the page.",
   forbidden_role: "Your role can't change this repository. Ask an owner or admin.",

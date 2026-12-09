@@ -16,7 +16,7 @@ async function scheduledGET(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
   if (!expected || !cronBearerMatches(req.headers.get("authorization"), expected)) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   const run = await runOpsWatchdog();
-  return NextResponse.json({ ok: run.repairs.every((r) => r.ok), ...run });
+  return NextResponse.json({ ok: run.repairs.every((r) => r.ok) && !run.unread?.length, ...run });
 }
 
 export const GET = withEngineRun("/api/cron/ops-watchdog", scheduledGET);
