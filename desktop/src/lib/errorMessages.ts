@@ -155,6 +155,8 @@ const MESSAGES: Record<string, string> = {
   deploy_approval_required: "This deployment needs approval first. Request approval below.",
   deployment_target_not_configured: "This environment has no deploy workflow or service target yet. Choose one in Settings → Environments. Nothing was dispatched.",
   deployments_unavailable: "Deployment history couldn't be read. Try again shortly. Nothing was dispatched.",
+  deploy_slot_required: "This environment takes deploys only inside your own booked slot. Book one in Deployments → Calendar. Nothing was dispatched.",
+  deploy_slots_unavailable: "The deploy calendar couldn't be read to check your slot. Try again shortly. Nothing was dispatched.",
   error_budget_exhausted: "This environment has used its error budget. Deploy a fix, or have an owner or admin record a reason to deploy anyway. Nothing was dispatched.",
   invalid_payload: "Some deploy details are missing. Choose a repository, an environment and a branch or tag.",
   invalid_repository_full_name: "Enter the repository as owner/name, for example acme/web.",

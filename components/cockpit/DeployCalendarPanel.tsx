@@ -78,6 +78,18 @@ export function DeployCalendarPanel() {
     <div className="mt-4">
       {message && <p role="status" className="mb-3 text-sm text-zinc-300">{message}</p>}
       {!data.canManage && <p className="text-xs text-zinc-400">Owners and admins change these rules. You can book and cancel your own slots in the desktop app, Deployments → Calendar.</p>}
+      <fieldset className="mt-4" disabled={!data.canManage || busy}>
+        <legend className="text-sm font-medium text-zinc-100">Deploys need a booked slot</legend>
+        <p className="mt-1 text-xs text-zinc-400">Ticked, an environment takes a deploy only from someone whose own slot on it is open (from 15 minutes before it starts until it ends), and people deploying in their slot go first in a one-at-a-time line, after rollbacks. Rollbacks and the audited emergency bypass are never held. Unticked, a slot is a plan and never refuses a deploy. Turning it off raises a security alert.</p>
+        <div className="mt-2 grid gap-2">
+          {data.environments.map((e) => (
+            <label key={e.id} className="flex items-start gap-2 text-sm text-zinc-300">
+              <input type="checkbox" className="mt-1" checked={Boolean(e.slotRequired)} onChange={(ev) => void act("/api/control/deploy-calendar/slot-rule", { environmentId: e.id, required: ev.target.checked }, ev.target.checked ? `${e.name} now takes deploys only in a booked slot. It's in the audit log.` : `${e.name} no longer needs a booked slot. It's in the audit log.`)} />
+              {e.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {radio("overlap", "Two slots on the same environment at once", ["warn", "refuse"])}
       {radio("feeds", "Subscribing in Google Calendar, Outlook or Apple Calendar", ["on", "off"])}
       {radio("feedDetail", "What a subscribed calendar shows", ["full", "busy"])}

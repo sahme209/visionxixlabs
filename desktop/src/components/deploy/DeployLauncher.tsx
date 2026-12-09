@@ -10,7 +10,7 @@ import { Notice } from "../Notice";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { balancedColumns } from "../../../../lib/cockpit/balancedColumns";
 import { PageTabPanel, PageTabs } from "../PageTabs";
-import { DEPLOY_CHANGE_EVENT, DEPLOY_ENVIRONMENT_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, takePendingDeployChange, takePendingDeployEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
+import { DEPLOY_CHANGE_EVENT, DEPLOY_ENVIRONMENT_EVENT, DEPLOY_SECTION_EVENT, matchEnvironment, openCalendarToBook, takePendingDeployChange, takePendingDeployEnvironment, type DeployChangeTarget, type DeploySection } from "../../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../../lib/rememberedTab";
 import { desktopClient, type DeploymentExecution, type GuardEnvironmentView, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { plainError } from "../../lib/errorMessages";
@@ -19,7 +19,7 @@ import { activeFreezeLabel, authorityFor, DeployGroup, type EnvironmentListItem 
 import { EnvironmentDeployPanel, EnvironmentDeployStatus } from "./EnvironmentDeployPanel";
 import { slotLineFor } from "../../../../lib/deployCalendar/calendarNow";
 import { guardStanding } from "../../../../lib/guard/guardStanding";
-import type { CalendarSlot } from "../../../../lib/deployCalendar/calendarKernel";
+import type { CalendarEnvironment, CalendarSlot } from "../../../../lib/deployCalendar/calendarKernel";
 import { FanOutPanel } from "./FanOutPanel";
 import { DeployApprovalsPanel } from "./DeployApprovalsPanel";
 import { SecretsPanel } from "./SecretsPanel";
@@ -60,8 +60,9 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
     window.addEventListener(DEPLOY_ENVIRONMENT_EVENT, open);
     return () => window.removeEventListener(DEPLOY_ENVIRONMENT_EVENT, open);
   }, [setSection]);
-  // Who holds each environment's slot on the deploy calendar. Shown, never enforced: a slot is a plan.
-  const [calendar, setCalendar] = useState<{ slots: CalendarSlot[]; meId: string } | null>(null);
+  // Who holds each environment's slot on the deploy calendar. Only an environment that needs a booked
+  // slot (slot-gate:on) refuses a deploy without one; the server decides, this line says it first.
+  const [calendar, setCalendar] = useState<{ slots: CalendarSlot[]; meId: string; environments?: CalendarEnvironment[] } | null>(null);
   // The production guard on each production environment (set in the cockpit). Unreadable: no line, the deploy check still says it.
   const [guard, setGuard] = useState<GuardEnvironmentView[] | null>(null);
   const changeEnvironment = changeTarget && environments ? matchEnvironment(environments.filter((e) => !e.archivedTenant), changeTarget.environment) : undefined;
@@ -71,7 +72,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
       if (r.ok) { setEnvironments(r.data.environments); setError(null); setSelectedId((current) => current || r.data.environments.find((e) => !(e as EnvironmentListItem).archivedTenant)?.id || ""); }
       else setError(plainError(r.error, "Environments couldn't be loaded. Try again shortly."));
     }, () => setError("Environments couldn't be loaded. Try again shortly."));
-    void Promise.resolve().then(() => desktopClient.deployCalendar()).then((r) => { if (r.ok) setCalendar({ slots: r.data.slots, meId: r.data.meId }); }, () => undefined);
+    void Promise.resolve().then(() => desktopClient.deployCalendar()).then((r) => { if (r.ok) setCalendar({ slots: r.data.slots, meId: r.data.meId, environments: r.data.environments }); }, () => undefined);
     void Promise.resolve().then(() => desktopClient.getGuard()).then((r) => setGuard(r.ok ? r.data.environments : null), () => setGuard(null));
     void Promise.resolve().then(() => desktopClient.listDeploymentExecutions()).then((r) => { if (r.ok) setExecutions(r.data.executions); }, () => undefined);
   }, []);
@@ -89,12 +90,14 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
   const shown: DeploySection = section === "rings" && live.length === 0 ? "deploy" : section;
   const selected = live.find((e) => e.id === selectedId) ?? null;
   const canDeploy = authorityFor(identity).canDeploy;
-  const slotLine = selected && calendar ? slotLineFor({ environmentId: selected.id, slots: calendar.slots, meId: calendar.meId, now }) : null;
+  const slotRequired = (environmentId: string) => Boolean(calendar?.environments?.find((c) => c.id === environmentId)?.slotRequired);
+  const slotLine = selected && calendar ? slotLineFor({ environmentId: selected.id, slots: calendar.slots, meId: calendar.meId, now, required: slotRequired(selected.id) }) : null;
   const guardFor = (environmentId: string) => { const row = guard?.find((g) => g.environmentId === environmentId); return row ? guardStanding(row) : null; };
   const guardLine = selected ? guardFor(selected.id) : null;
   const slotTag = (environmentId: string) => {
-    const line = calendar ? slotLineFor({ environmentId, slots: calendar.slots, meId: calendar.meId, now }) : null;
-    return line?.tone === "running" ? "Your slot" : line?.tone === "attention" ? "Booked" : null;
+    const required = slotRequired(environmentId);
+    const line = calendar ? slotLineFor({ environmentId, slots: calendar.slots, meId: calendar.meId, now, required }) : null;
+    return line?.tone === "running" ? "Your slot" : required ? "Slot needed" : line?.tone === "attention" ? "Booked" : null;
   };
   const blockedReason = canDeploy ? undefined : viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can.";
   return (
@@ -141,7 +144,7 @@ export function DeployLauncher({ identity, now: fixedNow, active = true, onOpenE
         {selected && (
           <DeployGroup label={`Deploy to ${selected.name}`}>
             {guardLine && <p data-testid="deploy-guard-line" data-tone={guardLine.tone === "holding" ? "attention" : guardLine.tone === "clear" ? "guarded" : undefined} className="deploy-slot-line mx-4 mt-3">{guardLine.text}</p>}
-            {slotLine && <p data-testid="deploy-slot-line" data-tone={slotLine.tone} className="deploy-slot-line mx-4 mt-3">{slotLine.text}</p>}
+            {slotLine && <p data-testid="deploy-slot-line" data-tone={slotLine.tone} className="deploy-slot-line mx-4 mt-3">{slotLine.text}{slotLine.action === "book" && <button type="button" className="btn-primary btn-sm deploy-slot-book" onClick={() => openCalendarToBook(selected.id)}>Book a slot</button>}</p>}
             <div className="px-4 pt-3"><EnvironmentDeployStatus environmentId={selected.id} executions={executions} onChanged={changed} canDeploy={canDeploy} /></div>
             <EnvironmentDeployPanel key={selected.id} environment={selected} environments={live} identity={identity} executions={executions} onDeployed={changed} linkReleaseRequestId={changeTarget?.requestId && changeEnvironment?.id === selected.id ? changeTarget.requestId : undefined} prefillChangeTicket={changeTarget?.changeTicket && changeEnvironment?.id === selected.id ? changeTarget.changeTicket : undefined} />
           </DeployGroup>

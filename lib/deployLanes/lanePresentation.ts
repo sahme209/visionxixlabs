@@ -33,9 +33,9 @@ export function laneModeWord(env: Pick<BoardEnvironment, "mode" | "maxHoldMinute
   return env.mode === "one_at_a_time" ? `One at a time · longest hold ${durationWords(env.maxHoldMinutes)}` : "Several at once";
 }
 
-export function entrySource(e: Pick<LaneBoardEntry, "source" | "runId" | "isRollback"> & { provider?: string | null }): string {
+export function entrySource(e: Pick<LaneBoardEntry, "source" | "runId" | "isRollback" | "inSlot"> & { provider?: string | null }): string {
   const base = e.source === "github_run" ? `GitHub run${e.runId ? ` ${e.runId}` : ""}` : e.source === "external_gate" ? `${externalProviderLabel(e.provider)} run` : "V19 deploy";
-  return e.isRollback ? `${base} · rollback` : base;
+  return e.isRollback ? `${base} · rollback` : e.inSlot ? `${base} · in their booked slot` : base;
 }
 
 export function entryWait(e: Pick<LaneBoardEntry, "position" | "minutes">): string {

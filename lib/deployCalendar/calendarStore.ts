@@ -13,6 +13,7 @@ import {
   type CalendarDeploy, type CalendarEnvironment, type CalendarPolicy, type CalendarSlot, type SlotCheck,
 } from "./calendarKernel";
 import { FEED_DAYS_AHEAD, FEED_DAYS_BACK, FEED_FREEZE_DAYS_AHEAD } from "./calendarFeed";
+import { slotGateEnabled, withSlotGate } from "./slotGate";
 
 const DAY = 86_400_000;
 /** The calendar reads a week back (planned against what happened) and the booking horizon ahead. */
@@ -37,8 +38,8 @@ export function toSlot(r: SlotRow): CalendarSlot {
 }
 
 async function environments(organizationId: string): Promise<CalendarEnvironment[]> {
-  const rows = await prisma.environment.findMany({ where: { organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], take: 50, select: { id: true, name: true, tier: true, changeWindowRuleJson: true, laneMode: true } });
-  return rows.map((e) => ({ id: e.id, name: e.name, tier: String(e.tier), changeWindowRuleJson: e.changeWindowRuleJson, laneMode: e.laneMode }));
+  const rows = await prisma.environment.findMany({ where: { organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], take: 50, select: { id: true, name: true, tier: true, changeWindowRuleJson: true, laneMode: true, tags: true } });
+  return rows.map((e) => ({ id: e.id, name: e.name, tier: String(e.tier), changeWindowRuleJson: e.changeWindowRuleJson, laneMode: e.laneMode, slotRequired: slotGateEnabled(e.tags) }));
 }
 
 export async function readPolicy(organizationId: string): Promise<CalendarPolicy> {
@@ -150,6 +151,29 @@ export async function savePolicy(input: { organizationId: string; userId: string
   }
 }
 
+/**
+ * Owners and admins switch "needs a booked slot" on or off for one environment (the `slot-gate:on` tag,
+ * so it shows wherever tags do and needs no new column). Audited; switching it off is a security alert,
+ * like other rules that loosen what reaches an environment.
+ */
+export async function setSlotRule(input: { organizationId: string; userId: string; canManage: boolean; environmentId: string; required: boolean }): Promise<{ ok: true; changed: boolean } | Fail> {
+  if (!input.canManage) return { ok: false, error: "calendar_manage_required", status: 403 };
+  try {
+    const env = await prisma.environment.findFirst({ where: { id: input.environmentId, organizationId: input.organizationId }, select: { id: true, name: true, tags: true } });
+    if (!env) return { ok: false, error: "environment_not_found", status: 404 };
+    if (slotGateEnabled(env.tags) === input.required) return { ok: true, changed: false };
+    await prisma.environment.update({ where: { id: env.id }, data: { tags: withSlotGate(env.tags, input.required) } });
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+      organizationId: input.organizationId, kind: input.required ? "deploy_calendar.slot_rule_on" : "deploy_calendar.slot_rule_off", subjectKind: "environment", subjectId: env.id,
+      summary: input.required ? `${env.name} now takes deploys only inside the deployer's own booked slot` : `${env.name} no longer needs a booked slot to deploy`,
+      actorUserId: input.userId, detailJson: { environmentId: env.id, required: input.required },
+    }).catch(() => undefined);
+    return { ok: true, changed: true };
+  } catch {
+    return { ok: false, error: "deploy_calendar_unavailable", status: 503 };
+  }
+}
+
 /* ── Subscription links ───────────────────────────────────────────── */
 
 export const FEED_TOKEN_PREFIX = "v19cal_";
@@ -222,4 +246,21 @@ export async function feedForToken(token: string, now = new Date()): Promise<{ w
     await prisma.deployCalendarFeed.update({ where: { id: feed.id }, data: { lastReadAt: now } }).catch(() => undefined);
   }
   return { workspaceName: org?.name ?? "Workspace", detail: policy.feedDetail, environments: envs, slots: slotRows.map(toSlot), freezes };
+}
+
+/**
+ * Booked slots on one environment that could matter for a deploy now: open now, or starting within the
+ * day (so a refusal can say "yours hasn't opened yet"). Read by the slot rule and the lane order.
+ * Returns null when they can't be read, so callers fail closed (gate) or fall back (lane order).
+ */
+export async function slotsNearNow(organizationId: string, environmentId: string, now = new Date()): Promise<CalendarSlot[] | null> {
+  try {
+    const rows = await prisma.deploySlot.findMany({
+      where: { organizationId, environmentId, status: "booked", endsAt: { gt: now }, startsAt: { lt: new Date(now.getTime() + DAY) } },
+      orderBy: { startsAt: "asc" }, take: 200, select: SLOT_SELECT,
+    });
+    return rows.map(toSlot);
+  } catch {
+    return null;
+  }
 }
