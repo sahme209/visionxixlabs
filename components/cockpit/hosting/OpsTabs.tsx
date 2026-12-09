@@ -43,6 +43,7 @@ export interface RoutingView {
   protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[] };
   maintenance?: { environmentIds: string[]; message: string; allowIps: string[] };
   automation?: { createdAt: string } | null;
+  memberSignIn?: { changedAt: string; available: boolean } | null;
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
@@ -742,18 +743,29 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
           <p className="mt-1 text-xs text-zinc-400">{saved.passwordSet ? <>On for {saved.protect === "previews" ? "pull-request previews" : "previews and every environment except production"}. Visitors sign in with user <span className="hosting-mono">v19</span> and the password. V19 stores only a hash.</> : "Off. Set a password to keep previews (and optionally non-production environments) private. Health checks and V19's own probes are not affected."}</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <input type="password" autoComplete="new-password" className="hosting-input mt-0" disabled={dis} placeholder={saved.passwordSet ? "New password (leave empty to keep)" : "Password (8 characters or more)"} value={f.password} onChange={(e) => set({ password: e.target.value })} aria-label="Protection password" />
-            <select className="hosting-input mt-0" disabled={dis} value={f.protect} onChange={(e) => set({ protect: e.target.value as RoutingView["protect"] })} aria-label="What the password protects">
+            <select className="hosting-input mt-0" disabled={dis} value={f.protect} onChange={(e) => set({ protect: e.target.value as RoutingView["protect"] })} aria-label="What is protected">
               <option value="previews">Pull-request previews</option><option value="non_production">Previews and non-production environments</option>
             </select>
             {saved.passwordSet && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act(payload({ password: null }), "Password protection removed.").then((r) => { if (r.ok) setForm(null); })}>Remove password</button>}
           </div>
         </div>
         <div>
+          <p className="hosting-eyebrow">Sign in with V19</p>
+          <p className="mt-1 text-xs text-zinc-400">Instead of sharing a password, visitors of the same protected addresses sign in with their own V19 account, and only people in this workspace get in. Every workspace rule still applies (session length, sign-outs, company sign-in, IP allow list), and each visit is in Activity. The password and the automation token keep working beside it. A sign-in lasts 12 hours on that address; signing everyone out ends them all within a minute. Needs agent 0.15.0 or later on the server.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            {saved.memberSignIn ? <><StatusPill label="On" tone="ok" /><span className="text-xs text-zinc-400">since {new Date(saved.memberSignIn.changedAt).toLocaleDateString()}, for {f.protect === "previews" ? "pull-request previews" : "previews and every environment except production"}</span></> : <span className="text-xs text-zinc-500">Off.</span>}
+            {saved.memberSignIn && !saved.memberSignIn.available && <StatusPill label="Not available right now: nobody gets in" tone="bad" />}
+            {ops.canEdit && !saved.memberSignIn && <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={() => void act({ action: "member_sign_in", mode: "on" }, "Sign in with V19 is on. Servers apply it within a minute.")}>Turn on</button>}
+            {ops.canEdit && saved.memberSignIn && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act({ action: "member_sign_in", mode: "sign_out_everyone" }, "Everyone is signed out within a minute.")}>Sign everyone out</button>}
+            {ops.canEdit && saved.memberSignIn && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act({ action: "member_sign_in", mode: "off" }, saved.passwordSet ? "Sign in with V19 is off; the password still protects these addresses." : "Sign in with V19 is off; these addresses are open again within a minute.")}>Turn off</button>}
+          </div>
+        </div>
+        <div>
           <p className="hosting-eyebrow">Automation access</p>
-          <p className="mt-1 text-xs text-zinc-400">A token for end-to-end tests, uptime monitors and link checkers, so they get past the password without anyone sharing it. They sign in with user <span className="hosting-mono">automation</span> and the token wherever the password applies, like <span className="hosting-mono">curl -u automation:$TOKEN</span> or Playwright&apos;s <span className="hosting-mono">httpCredentials</span>. V19 stores only a hash; replacing or removing it stops the old token within a minute. Needs agent 0.14.0 or later on the server.</p>
+          <p className="mt-1 text-xs text-zinc-400">A token for end-to-end tests, uptime monitors and link checkers, so they get past the password or sign in with V19 without anyone sharing a password. They sign in with user <span className="hosting-mono">automation</span> and the token wherever protection applies, like <span className="hosting-mono">curl -u automation:$TOKEN</span> or Playwright&apos;s <span className="hosting-mono">httpCredentials</span>. V19 stores only a hash; replacing or removing it stops the old token within a minute. Needs agent 0.14.0 or later on the server.</p>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             {saved.automation ? <><StatusPill label="Token active" tone="ok" /><span className="text-xs text-zinc-400">made {new Date(saved.automation.createdAt).toLocaleDateString()}</span></> : <span className="text-xs text-zinc-500">No token.</span>}
-            {saved.automation && !saved.passwordSet && <span className="text-xs text-zinc-500">Nothing is password protected right now, so it isn&apos;t needed yet.</span>}
+            {saved.automation && !saved.passwordSet && !saved.memberSignIn && <span className="text-xs text-zinc-500">Nothing is protected right now, so it isn&apos;t needed yet.</span>}
             {ops.canEdit && <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={async () => { const r = await act({ action: "automation_token_create" }, saved.automation ? "New automation token made; the old one stops working within a minute." : "Automation token made."); if (r.ok && typeof r.data?.secret === "string") setToken(r.data.secret); }}>{saved.automation ? "Replace token" : "Make a token"}</button>}
             {saved.automation && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={async () => { const r = await act({ action: "automation_token_remove" }, "Automation token removed."); if (r.ok) setToken(null); }}>Remove token</button>}
           </div>

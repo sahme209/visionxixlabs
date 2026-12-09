@@ -3,6 +3,7 @@
  * protection for previews (and optionally every environment except production). Pure; the agent re-checks every
  * value against the same patterns before writing its Caddy configuration.
  */
+import type { AgentMemberAccess } from "@/lib/hosting/hostingMemberAccess";
 
 export const MAX_REDIRECTS = 50;
 export const MAX_HEADERS = 20;
@@ -258,18 +259,26 @@ export function automationAccessOf(raw: unknown): AutomationAccess | null {
 }
 
 /** What the agent receives for one slot. `basicAuth.automation`: the second sign-in, only where the password applies. */
-export interface AgentRouting { domainRedirects: DomainRedirect[]; redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string; automation: { user: string; hash: string } | null } | null; firewall: Firewall; maintenance: { message: string; allowIps: string[] } | null }
+export interface AgentRouting { domainRedirects: DomainRedirect[]; redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string; automation: { user: string; hash: string } | null } | null; firewall: Firewall; maintenance: { message: string; allowIps: string[] } | null; memberAccess: AgentMemberAccess | null }
 
 /** Whether a slot serves the maintenance page: an environment's own release, never a preview or a release copy. */
 export function inMaintenance(rules: RoutingRules, kind: string, environmentId: string | null): boolean {
   return kind === "release" && Boolean(environmentId) && rules.maintenance.environmentIds.includes(environmentId as string);
 }
 
-/** `domains`: the custom domains this slot serves; only redirects away from those go to its server. */
-export function agentRouting(rules: RoutingRules, passwordHash: string | null, kind: string, tier: string | null, domains: readonly string[] = [], environmentId: string | null = null, automationHash: string | null = null): AgentRouting {
-  const guarded = Boolean(passwordHash) && protectedSlot(rules.protect, kind, tier);
+/**
+ * `domains`: the custom domains this slot serves; only redirects away from those go to its server.
+ * `member`: sign in with V19, when the app has it on. A protected slot then lets in people of the app's workspace,
+ * and the password (and the automation token) still work beside it, so either way in is enough.
+ */
+export function agentRouting(rules: RoutingRules, passwordHash: string | null, kind: string, tier: string | null, domains: readonly string[] = [], environmentId: string | null = null, automationHash: string | null = null, member: AgentMemberAccess | null = null): AgentRouting {
+  const inScope = protectedSlot(rules.protect, kind, tier);
+  const automation = automationHash && BCRYPT_RE.test(automationHash) ? { user: AUTOMATION_USER, hash: automationHash } : null;
+  const memberAccess = inScope && member ? member : null;
+  // With the password: the people's account plus the token. With only sign-in with V19: the token alone, for tests.
+  const basicAuth = inScope && passwordHash ? { user: PROTECTION_USER, hash: passwordHash, automation } : memberAccess && automation ? { ...automation, automation: null } : null;
   const maintenance = inMaintenance(rules, kind, environmentId) ? { message: rules.maintenance.message, allowIps: rules.maintenance.allowIps } : null;
-  return { domainRedirects: rules.domainRedirects.filter((r) => domains.includes(r.from)), redirects: rules.redirects, rewrites: rules.rewrites, headers: rules.headers, firewall: rules.firewall, basicAuth: guarded && passwordHash ? { user: PROTECTION_USER, hash: passwordHash, automation: automationHash && BCRYPT_RE.test(automationHash) ? { user: AUTOMATION_USER, hash: automationHash } : null } : null, maintenance };
+  return { domainRedirects: rules.domainRedirects.filter((r) => domains.includes(r.from)), redirects: rules.redirects, rewrites: rules.rewrites, headers: rules.headers, firewall: rules.firewall, basicAuth, maintenance, memberAccess };
 }
 
 /** Short description of a change, for the audit log. */
