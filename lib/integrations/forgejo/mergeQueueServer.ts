@@ -17,7 +17,8 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { forgejoErrorCode, type ForgejoApiError } from "./forgejoApi";
 import { MERGE_STYLES, type ForgejoCodeClient, type MergeStyle } from "./forgejoCodeClient";
-import { mergePullFromV19, openCodeRepository, pullVerdict } from "./forgejoCode";
+import { loadHistory, mergePullFromV19, openCodeRepository, pullVerdict } from "./forgejoCode";
+import { historyRefusal, type HistoryRefusal } from "./historyRules";
 import {
   ACTIVE_STATES,
   checksOutcome,
@@ -106,6 +107,7 @@ export type EnqueueError =
   | "head_changed"
   | "has_conflicts"
   | "merge_check_not_passing"
+  | HistoryRefusal
   | "already_queued"
   | "invalid_payload"
   | "migration_pending";
@@ -141,6 +143,8 @@ export async function enqueuePull(input: {
     if (pull.mergeable === false) return { ok: false, error: "has_conflicts" };
     const verdict = await pullVerdict(input.organizationId, opened, pull, input.fetchImpl);
     if (verdict.state !== "success") return { ok: false, error: "merge_check_not_passing", reasons: verdict.reasons };
+    const refusal = historyRefusal((await loadHistory(client, pull)).verdict, input.style);
+    if (refusal) return { ok: false, error: refusal.error, reasons: refusal.reasons };
 
     const existing = await store.codeMergeQueueEntry.findFirst({ where: { organizationId: input.organizationId, repositoryId: registered.id, number: pull.number, state: { in: [...ACTIVE_STATES] } } });
     if (existing) return { ok: false, error: "already_queued" };
@@ -458,7 +462,8 @@ async function mergeEntry(ctx: Parameters<typeof tickBranch>[0], row: Row) {
       return;
     }
     const attempts = (row.mergeAttempts ?? 0) + 1;
-    if (result.error !== "merge_check_not_passing" && attempts < MAX_MERGE_ATTEMPTS) {
+    const needsPerson = result.error === "merge_check_not_passing" || result.error === "unsigned_commits" || result.error === "merge_style_not_allowed" || result.error === "server_cannot_sign";
+    if (!needsPerson && attempts < MAX_MERGE_ATTEMPTS) {
       await store.codeMergeQueueEntry.updateMany({ where: { id: row.id }, data: { finishedAt: null, mergeAttempts: attempts } });
       return;
     }
