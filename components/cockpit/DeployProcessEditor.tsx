@@ -76,7 +76,7 @@ function ProcessList({ onOpen }: { onOpen: (slug: string) => void }) {
         <ul className="mt-6 space-y-3">{data.processes.map((p) => (
           <li key={p.slug}>
             <button type="button" onClick={() => onOpen(p.slug)} className="block w-full rounded-xl border border-white/8 p-4 text-left hover:border-white/20">
-              <p className="text-sm text-zinc-100">{p.name}{p.waitingForApproval && <span className="ml-2 rounded-full border border-white/15 px-2 py-0.5 text-[11px] text-zinc-300">change waiting for approval</span>}</p>
+              <p className="text-sm text-zinc-100">{p.name}{p.waitingForApproval && <span className="ml-2 rounded-full border border-white/15 px-2 py-0.5 text-xs text-zinc-300">change waiting for approval</span>}</p>
               <p className="mt-1 font-mono text-[12px] text-zinc-500">{p.slug}{p.repositoryFullName ? ` · ${p.repositoryFullName}` : ""} · {p.version ? `version ${p.version}` : "not saved yet"} · {p.steps} step{p.steps === 1 ? "" : "s"}{p.manualSteps ? ` · ${p.manualSteps} manual` : ""}</p>
             </button>
           </li>
@@ -193,7 +193,7 @@ function ProcessView({ slug, onBack }: { slug: string; onBack: () => void }) {
               return (
                 <li key={s.id} className={parallel ? "ml-6 border-l border-white/10 pl-3" : ""}>
                   <button type="button" onClick={() => setSelected(s.id)} aria-current={selected === s.id} className={`block w-full rounded-xl border p-3 text-left ${selected === s.id ? "border-white/40" : "border-white/8 hover:border-white/20"}`}>
-                    <p className="text-sm text-zinc-100"><span className="mr-2 font-mono text-xs text-zinc-500">{i + 1}</span>{s.name}{s.required && <span className="ml-2 text-[11px] text-zinc-400">required</span>}{parallel && <span className="ml-2 text-[11px] text-zinc-400">in parallel</span>}</p>
+                    <p className="text-sm text-zinc-100"><span className="mr-2 font-mono text-xs text-zinc-500">{i + 1}</span>{s.name}{s.required && <span className="ml-2 text-xs text-zinc-400">required</span>}{parallel && <span className="ml-2 text-xs text-zinc-400">in parallel</span>}</p>
                     <p className="mt-1 text-xs text-zinc-500">{KIND_LABEL[s.kind]}{s.template ? ` · ${s.template.id} v${s.template.version}` : ""} · {scopeSentence(s.scope)}{s.runWhen !== "success" ? ` · ${conditionSentence(s)}` : ""}{s.roles.length ? ` · on ${s.roles.join(", ")}${s.windowSize ? `, ${s.windowSize} at a time` : ""}` : ""}{s.outputs.length ? ` · sets ${s.outputs.join(", ")}` : ""}</p>
                     {mine.map((x) => <p key={x.code + x.message} className={`mt-1 text-xs ${x.level === "error" ? "text-red-300" : "text-zinc-300"}`}>{x.level === "error" ? "Problem: " : "Note: "}{x.message}</p>)}
                   </button>
@@ -341,7 +341,7 @@ function StepForm({ step, index, readOnly, templates, onChange, onRename, onMove
           ))}
           {paramErrors.length > 0 && <ul role="alert" className="mt-2 list-disc pl-5 text-red-300">{paramErrors.map((e) => <li key={e}>{e}</li>)}</ul>}
           {template && <button type="button" onClick={() => applyTemplate(template)} className="cockpit-btn cockpit-btn-sm mt-2">{template.version > step.template.version ? `Use version ${template.version} with these values` : "Apply these values"}</button>}
-          {step.script && <details className="mt-2"><summary className="cursor-pointer text-zinc-400">Script it runs</summary><pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-zinc-400">{step.script.body}</pre></details>}
+          {step.script && <details className="mt-2"><summary className="cursor-pointer text-zinc-400">Script it runs</summary><pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap font-mono text-xs text-zinc-400">{step.script.body}</pre></details>}
         </div>
       )}
       {step.kind === "manual_intervention" && step.manual && (
