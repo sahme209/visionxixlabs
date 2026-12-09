@@ -1,3 +1,4 @@
+
 ## Change approvals email the approvers — December 9, 2026
 
 A governed change that needs approval (`submitChange` in `lib/changes/changeIntake.ts`: V19 Secrets, V19 Flags, settings and `/api/v1/changes`) now calls `emailApprovalRequest` like a deploy approval, best-effort, to subscribers who can approve. `renderApprovalRequestEmail` words a `change:<kind>:<key>` request by `changeApprovalWhat` ("Approval needed: a secret change in Production", "nothing is deployed"), never the internal name. Names and reasons only, never values. Keep `/docs/governance-approvals` and the tests (`releaseEmailNotifications.test.ts`, `changeIntake.test.ts`) in sync. No migration.
