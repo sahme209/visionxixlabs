@@ -11,6 +11,9 @@ import { AuditRetentionPanel } from "@/components/cockpit/AuditRetentionPanel";
 import { SealedArchivePanel } from "@/components/cockpit/SealedArchivePanel";
 import { AuditorEvidenceSections } from "@/components/cockpit/AuditorEvidenceSections";
 import { V19AccessPanel } from "@/components/cockpit/V19AccessPanel";
+import { AuditTrailHealth } from "@/components/cockpit/AuditTrailHealth";
+import { auditTrailHealth } from "@/lib/audit/auditTrailHealth";
+import { readAuditTrailHealthFacts } from "@/lib/audit/auditTrailHealthFacts";
 import { V19_ACCESS_ACTIONS, V19_ACCESS_WINDOW_DAYS, v19AccessRows } from "@/lib/security/v19Access";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +38,7 @@ export default async function AuditSecurityPage() {
   const organizationId = String(context.organizationId);
   const now = new Date();
   const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const [records, activeSessions, blockedLastDay, failuresLastDay, v19Access] = await Promise.all([
+  const [records, activeSessions, blockedLastDay, failuresLastDay, v19Access, trailFacts] = await Promise.all([
     prisma.secureAuditRecord.findMany({
       where: { organizationId },
       orderBy: { occurredAt: "desc" },
@@ -51,7 +54,9 @@ export default async function AuditSecurityPage() {
       take: 50,
       select: { createdAt: true, detail: true, entityRef: true },
     }).then(v19AccessRows).catch(() => null),
+    canManage ? readAuditTrailHealthFacts(organizationId, now) : Promise.resolve(null),
   ]);
+  const trailScene = trailFacts ? auditTrailHealth(trailFacts, now) : null;
 
   return (
     <div className="w-full min-w-0">
@@ -70,6 +75,8 @@ export default async function AuditSecurityPage() {
           <div><dt>Desktop sessions signed in</dt><dd>{activeSessions}</dd>{canManage && <a href="#organization-sessions-heading" aria-label="Go to active desktop sessions">→</a>}</div>
         </dl>
       </section>
+
+      {trailScene && <AuditTrailHealth scene={trailScene} />}
 
       <SectionTabs label="Audit and security sections" keepMounted items={[
         { id: "activity", label: "Activity", content: <>
@@ -94,9 +101,9 @@ export default async function AuditSecurityPage() {
         </> },
         { id: "evidence", label: "Evidence for auditors", content: <AuditorEvidenceSections canReviewAccess={canManage} /> },
         { id: "retention", label: "Streams & retention", content: <>
-      {(context.roles.includes("owner") || context.roles.includes("admin")) && <AuditStreamsPanel />}
+      {(context.roles.includes("owner") || context.roles.includes("admin")) && <div id="audit-trail-streams" className="scroll-mt-24"><AuditStreamsPanel /></div>}
 
-      <AuditRetentionPanel isOwner={context.roles.includes("owner")} canPlaceHold={context.roles.includes("owner") || context.roles.includes("admin")} />
+      <div id="audit-trail-retention" className="scroll-mt-24"><AuditRetentionPanel isOwner={context.roles.includes("owner")} canPlaceHold={context.roles.includes("owner") || context.roles.includes("admin")} /></div>
 
       <SealedArchivePanel />
 
