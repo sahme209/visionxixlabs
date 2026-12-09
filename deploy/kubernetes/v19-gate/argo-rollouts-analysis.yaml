@@ -1,0 +1,63 @@
+# V19 gate for Argo Rollouts: an AnalysisTemplate whose one metric is the V19 gate Job. Use it in
+# spec.strategy.blueGreen.prePromotionAnalysis or as a canary analysis step. The analysis passes when V19
+# approves and fails when V19 refuses (Argo Rollouts then aborts and keeps the stable version).
+# Needs the Secret "v19-gate" with key "key" (a V19 API key with governance:request) in the same namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: v19-gate
+spec:
+  args:
+    - name: cluster
+    - name: environment
+    - name: name
+    - name: namespace
+    - name: commit
+    - name: repository
+  metrics:
+    - name: v19-approval
+      provider:
+        job:
+          spec:
+            backoffLimit: 0
+            activeDeadlineSeconds: 86400
+            template:
+              spec:
+                restartPolicy: Never
+                automountServiceAccountToken: false
+                securityContext: { runAsNonRoot: true, runAsUser: 100, seccompProfile: { type: RuntimeDefault } }
+                containers:
+                  - name: v19-gate
+                    image: curlimages/curl:8.11.1
+                    securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+                    env:
+                      - { name: V19_URL, value: "https://visionxixlabs.com" }
+                      - { name: V19_KEY, valueFrom: { secretKeyRef: { name: v19-gate, key: key } } }
+                    command: ["/bin/sh", "-c"]
+                    args:
+                      - |
+                        body='{"source":"argo-rollouts","cluster":"{{args.cluster}}","namespace":"{{args.namespace}}","name":"{{args.name}}","commit":"{{args.commit}}","repository":"{{args.repository}}","environment":"{{args.environment}}"}'
+                        while true; do
+                          answer=$(curl -sS --max-time 30 -X POST "$V19_URL/api/v1/gates/kubernetes" -H "Authorization: Bearer $V19_KEY" -H "Content-Type: application/json" -d "$body") || { sleep 15; continue; }
+                          echo "$answer" | sed -n 's/.*"message":"\([^"]*\)".*/V19: \1/p'
+                          case "$answer" in
+                            *'"decision":"approved"'*) exit 0 ;;
+                            *'"decision":"refused"'*) exit 1 ;;
+                            *'"decision":"waiting"'*) sleep 15 ;;
+                            *) echo "$answer"; exit 1 ;;
+                          esac
+                        done
+---
+# In the Rollout (blue-green example):
+# spec:
+#   strategy:
+#     blueGreen:
+#       prePromotionAnalysis:
+#         templates: [{ templateName: v19-gate }]
+#         args:
+#           - { name: cluster, value: prod-eu-1 }
+#           - { name: environment, value: production }
+#           - { name: name, value: web }
+#           - { name: namespace, valueFrom: { fieldRef: { fieldPath: metadata.namespace } } }
+#           - { name: commit, value: "<the commit this image was built from>" }
+#           - { name: repository, value: acme/web }

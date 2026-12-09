@@ -823,3 +823,25 @@ Logs.
   deploys read no shared variables (none can exist without the table) and the Shared variables list can't be read or
   saved. Any other failed read refuses the deploy rather than sending it without them. No new scope, no agent update.
 
+
+## Rewrites: serve another path or site under your address (December 9, upgrade round AI)
+
+- **Like Vercel's rewrites:** Settings → Routing and protection → Rewrites (up to 20 per app,
+  `RoutingRules.rewrites`, `rewriteOk` in `lib/hosting/hostingRouting.ts`). From an exact path or a path ending in
+  `*`, serve another path of the same app (`/about` → `/about-us`) or a page of an outside site
+  (`/docs/*` → `https://docs.example.com/*`). The visitor's address bar never changes; the query string is kept.
+- **Outside sites are safe to reach:** https only, a lower-case DNS name with a real top-level domain (upper case is
+  lowered on save), no port, no IP address, no credentials and no local names (`.local`, `.internal`, `.localhost`,
+  `.lan`, `.home.arpa`, `.intranet`, `.corp`, `.test`, `.invalid`, `.example`), so a rewrite can never reach the
+  server's own containers, the local network or a raw address. The agent checks every rule again before writing Caddy
+  configuration. When the slot is behind the preview password, the visitor's `Authorization` header is not sent on.
+- **Order:** firewall, password, redirects, response headers (they apply to rewritten answers too), then rewrites.
+  An in-app rewrite changes the request and continues to the app; an outside site is answered by the server. Like the
+  rest of routing it applies within a minute, without a redeploy.
+- **Agent 0.11.0** writes the rewrites (`routingLines` in `deploy/hosting/agent.mjs`); older agents ignore them, so
+  servers must update. Checked on real Caddy 2 in Docker: in-app rewrites with `*` and query strings, an outside https
+  site with its own Host header, redirects and headers alongside, and the preview password not forwarded. Not yet run
+  on a customer server.
+- `v19.json` still refuses a `rewrites` key and points to this panel (a branch never changes routing). Setup assist
+  ("Let the Agent set this up") can propose rewrite rows. Audit `hosting.routing_changed` now counts rewrites. No
+  migration, no new scope.

@@ -34,7 +34,7 @@ type KindRule = { category: ActivityCategory; title: string; tab: ActivityTab | 
 const RULES: Record<string, KindRule> = {
   "hosting.app_created": { category: "settings", title: "Created the app", tab: "settings" },
   "hosting.app_updated": { category: "settings", title: "Changed build or app settings", tab: "settings" },
-  "hosting.routing_changed": { category: "settings", title: "Changed redirects, headers or access", tab: "settings" },
+  "hosting.routing_changed": { category: "settings", title: "Changed redirects, rewrites, headers or access", tab: "settings" },
   "hosting.build_cache_cleared": { category: "settings", title: "Cleared the build cache", tab: "settings" },
   "hosting.target_set": { category: "settings", title: "Set where an environment runs", tab: "settings" },
   "hosting.target_removed": { category: "settings", title: "Removed an environment", tab: "settings" },
