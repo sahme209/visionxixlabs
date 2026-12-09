@@ -2,7 +2,7 @@
  * The side-menu card's shape and the dismissal helpers, with no imports, so the desktop app can use
  * them too. The rules that choose a card are in ./sideOffer.ts (server only).
  */
-export type SideOfferKind = "credit_runway" | "server_gap" | "archive_gap" | "new_feature";
+export type SideOfferKind = "credit_runway" | "server_gap" | "tests_waiting" | "archive_gap" | "new_feature";
 
 export interface SideOfferLink { label: string; href: string }
 
