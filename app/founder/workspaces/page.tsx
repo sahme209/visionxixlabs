@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { findWorkspaces, readCustomers } from "@/lib/founder/founderWorkspace";
-import { customerList, parseFilter, parseSort } from "@/lib/founder/customerList";
+import { customerList, parseFilter, parseSort, withStoppedFeatures } from "@/lib/founder/customerList";
+import { readFeaturesByWorkspace } from "@/lib/founder/founderFeatureAdoption";
 import { CustomerListView } from "@/components/founder/CustomerList";
 import { RevenueAtRiskView } from "@/components/founder/RevenueAtRisk";
 import { revenueAtRisk } from "@/lib/founder/revenueAtRisk";
@@ -20,7 +21,8 @@ export default async function FounderWorkspacesPage({ searchParams }: { searchPa
   const raw = sp.q ?? "";
   const query = parseLookupQuery(raw);
   const matches = query ? await findWorkspaces(query) : null;
-  const [customers, health] = raw ? [null, null] : await Promise.all([readCustomers(), readHealthHistory()]);
+  const [rows, health, features] = raw ? [null, null, null] : await Promise.all([readCustomers(), readHealthHistory(), readFeaturesByWorkspace().catch(() => null)]);
+  const customers = rows && features ? withStoppedFeatures(rows, features) : rows;
   const now = new Date();
   return (
     <div className="max-w-5xl space-y-4 pb-10">
@@ -48,7 +50,7 @@ export default async function FounderWorkspacesPage({ searchParams }: { searchPa
           </li>
         ))}</ul>
       ))}
-      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <><div className="grid gap-4 lg:grid-cols-2"><RevenueAtRiskView data={customers && revenueAtRisk(customers, now)} /><RoomToGrowView data={customers && roomToGrow(customers, now)} /></div><HealthHistoryView data={health} /><CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort), 200, now)} /></>}
+      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <><div className="grid gap-4 lg:grid-cols-2"><RevenueAtRiskView data={customers && revenueAtRisk(customers, now)} /><RoomToGrowView data={customers && roomToGrow(customers, now)} /></div><HealthHistoryView data={health} /><CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort), 200, now, features !== null)} /></>}
     </div>
   );
 }
