@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { investorUpdate, weekOneRetention } from "../investorUpdate";
+import { investorUpdate, productUseLines, weekOneRetention } from "../investorUpdate";
+import { FEATURES, featureAdoption, type FeatureId, type FeatureUse } from "../featureAdoption";
 import type { BusinessOverview } from "../founderBusiness";
 import type { FounderOperations } from "../founderOperations";
 
@@ -69,5 +70,50 @@ describe("investorUpdate", () => {
   it("weights week-1 retention by cohort size and skips cohorts without a week 1", () => {
     expect(weekOneRetention([{ size: 2, retained: [100, 50] }, { size: 2, retained: [100, 100] }, { size: 9, retained: [100, null] }])).toBe(75);
     expect(weekOneRetention([])).toBeNull();
+  });
+});
+
+describe("product use in the investor update", () => {
+  const day = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
+  const orgs = (n: number, p = "w") => Array.from({ length: n }, (_, k) => `org_${p}${k}xxxxxx`);
+  const adoptionOf = (patch: (u: Record<FeatureId, FeatureUse[] | null>) => void) => {
+    const u = Object.fromEntries(FEATURES.map((f) => [f.id, []])) as unknown as Record<FeatureId, FeatureUse[] | null>;
+    patch(u);
+    return featureAdoption({ uses: u, deployingOrgs: orgs(10) }, now);
+  };
+
+  it("names active workspaces and the three most used features with the month before", () => {
+    const a = adoptionOf((u) => {
+      u.secrets = [...orgs(4).map((org) => ({ org, at: day(2) })), ...orgs(2).map((org) => ({ org, at: day(40) }))];
+      u.flags = orgs(3).map((org) => ({ org, at: day(2) }));
+      u.batch_runs = [...orgs(2).map((org) => ({ org, at: day(2) })), ...orgs(2).map((org) => ({ org, at: day(40) }))];
+      u.preview = orgs(1).map((org) => ({ org, at: day(2) }));
+    });
+    expect(productUseLines(a)).toEqual([
+      "- 10 customer workspaces deployed or used a V19 feature in the last 30 days",
+      "- V19 Secrets: used by 4 of them (40%), 2 the month before",
+      "- V19 Flags: used by 3 of them (30%), 0 the month before",
+      "- V19 Batch runs: used by 2 of them (20%), same as the month before",
+    ]);
+    const u = investorUpdate(overview, ops, now, { adoption: { adoption: a, capped: false } });
+    expect(u.body).toContain("## Product use\n- 10 customer workspaces");
+    expect(u.missing).toEqual([]);
+  });
+
+  it("leaves the section out and says why when feature use is unread, partly unread or cut off", () => {
+    const a = adoptionOf((u) => { u.secrets = orgs(2).map((org) => ({ org, at: day(2) })); u.flags = null; });
+    const partly = investorUpdate(overview, ops, now, { adoption: { adoption: a, capped: false } });
+    expect(partly.missing).toEqual(["use of 1 feature"]);
+    expect(partly.body).toContain("V19 Secrets: used by 2 of them");
+    const capped = investorUpdate(overview, ops, now, { adoption: { adoption: a, capped: true } });
+    expect(capped.body).not.toContain("## Product use");
+    expect(capped.missing).toEqual(["feature use (more records than could be counted in full)"]);
+    const none = investorUpdate(overview, ops, now, { adoption: null });
+    expect(none.missing).toEqual(["feature use"]);
+    expect(investorUpdate(overview, ops, now).body).not.toContain("## Product use");
+  });
+
+  it("writes nothing when no workspace was active", () => {
+    expect(productUseLines(featureAdoption({ uses: Object.fromEntries(FEATURES.map((f) => [f.id, []])) as unknown as Record<FeatureId, FeatureUse[] | null>, deployingOrgs: [] }, now))).toEqual([]);
   });
 });
