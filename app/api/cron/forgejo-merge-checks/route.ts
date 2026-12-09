@@ -8,6 +8,7 @@
  * the others.
  */
 
+import { sweepRunnerDeploys } from "@/lib/runnerDeploy/runnerDeployStore";
 import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
 import { prisma } from "@/lib/db";
@@ -48,6 +49,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   // picked up): it is quick, and a slow merge-check pass must never push it past the tick.
   const ci = await sweepCiJobs().catch(() => ({ timedOut: 0, expired: 0 }));
   await sweepSandboxRuns().catch(() => undefined);
+  await sweepRunnerDeploys().catch(() => undefined);
 
   const connections = await prisma.tenantIntegrationConnection.findMany({
     where: { provider: "forgejo", status: "active", revokedAt: null },

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { CI_MAX_ATTEMPTS, CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
+import { runnerDeployReasonLabel } from "@/lib/runnerDeploy/runnerDeployKernel";
 import { flakyRepoLine, type FlakyReport } from "@/lib/ci/flakyReport";
 import { jobsNeedingLook, readAtLabel } from "@/lib/ci/jobAttention";
 
@@ -10,7 +11,8 @@ type Server = { id: string; name: string; health: string; facts: { architecture?
 type AgentRun = { id: string; repository: string; branch: string; commitSha: string; status: string; reason: string | null; createdAt: string; finishedAt: string | null; durationMs: number | null; commands: string[] };
 type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null; attempt?: number; flaky?: { label: string; failedStep: string | null } | null };
 /** flakyReport: null when the server couldn't read it (said so), undefined from an older server (left out). */
-type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[]; flakyReport?: FlakyReport | null };
+type Deploy = { id: string; executionId: string; repository: string; commitSha: string; status: string; reason: string | null; failedStep: string | null; rollbackOf: string | null; skippedVariables: string[]; createdAt: string; finishedAt: string | null; durationMs: number | null; steps: Array<{ name: string; status: string }> };
+type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[]; deploys?: Deploy[] | null; flakyReport?: FlakyReport | null };
 
 const STATUS: Record<string, { label: string; className: string; tone: "ok" | "bad" | "live" | "neutral" }> = {
   queued: { label: "Queued", className: "text-zinc-300", tone: "neutral" },
@@ -136,6 +138,17 @@ export function RunnersPanel() {
     await load();
   }
 
+  async function cancelDeploy(jobId: string) {
+    setBusy(jobId); setDone(undefined); setMessage(undefined);
+    const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel_deploy", jobId }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
+    const ok = res?.ok && body?.ok;
+    setMessage(ok ? undefined : body?.error === "job_finished" ? "That deploy has already finished." : body?.error === "forbidden_role" ? "Your role can't stop deploys." : "The deploy couldn't be stopped. Try again.");
+    setDone(ok ? "Stop requested. A waiting deploy stops at once; a running one stops at its next step report, and steps already run are not undone." : undefined);
+    await load();
+    setBusy(undefined);
+  }
+
   if (failed && !data) return <div role="alert" className="cockpit-notice mt-6"><p>Runners couldn&apos;t be read right now.</p><button type="button" onClick={() => void load()} className="cockpit-btn cockpit-btn-sm">Try again</button></div>;
   if (!data) return <p role="status" className="cockpit-loading mt-6" aria-live="polite">Loading runners…</p>;
 
@@ -231,6 +244,32 @@ export function RunnersPanel() {
         </ul>
         {data.jobs.length > 0 && <p className="cockpit-job-key" aria-hidden="true"><span data-part="wait" /> waiting for a runner <span data-part="run" /> running <span data-part="github" /> the same commit on GitHub</p>}
       </section>
+      {(data.deploys === null || (data.deploys?.length ?? 0) > 0) && (
+        <section aria-label="Deploys" className="cockpit-card cockpit-card-flush">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
+            <h2 className="text-sm text-zinc-200">Deploys</h2>
+            <p className="text-xs text-zinc-400">Governed deploys the runners carried out from <span className="font-mono">.v19/deploy.json</span>, after every gate passed.</p>
+          </div>
+          {data.deploys === null && <p className="cockpit-empty-line px-4 py-3">Deploys couldn&apos;t be read right now.</p>}
+          <ul>
+            {(data.deploys ?? []).map((deploy) => {
+              const status = STATUS[deploy.status] ?? STATUS.queued!;
+              const reason = deploy.status !== "succeeded" ? runnerDeployReasonLabel(deploy.reason) : null;
+              return (
+                <li key={deploy.id} className="cockpit-job-row">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-zinc-100"><span className="font-mono">{deploy.repository}</span> <span className="font-mono text-xs text-zinc-400">{deploy.commitSha.slice(0, 7)}</span>{deploy.rollbackOf ? <span className="text-xs text-zinc-400"> · rollback</span> : null}</p>
+                    <p className="text-xs text-zinc-400"><span className="cockpit-state-dot" data-tone={status.tone === "ok" ? "green" : status.tone === "bad" ? "red" : status.tone === "live" ? "blue" : undefined} aria-hidden="true" /><span className="text-zinc-200">{status.label}</span>{deploy.durationMs ? ` in ${formatDuration(deploy.durationMs)}` : ""}{reason ? `, ${reason}` : ""}{deploy.failedStep ? ` at “${deploy.failedStep}”` : ""}</p>
+                    {deploy.steps.length > 0 && <p className="text-xs text-zinc-500">{deploy.steps.map((step) => `${step.name} (${step.status})`).join(" → ")}</p>}
+                    {deploy.skippedVariables.length > 0 && <p className="text-xs text-zinc-500">Variables left out, not valid environment names: {deploy.skippedVariables.join(", ")}</p>}
+                  </div>
+                  {data.canCancel && (deploy.status === "queued" || deploy.status === "running") && <button type="button" onClick={() => void cancelDeploy(deploy.id)} disabled={busy === deploy.id} aria-busy={busy === deploy.id} className="cockpit-btn cockpit-btn-sm">{busy === deploy.id ? "Stopping…" : "Stop"}</button>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {((data.agentRuns?.length ?? 0) > 0 || data.servers.some((s) => s.agentRunsEnabled)) && (
         <section aria-label="Agent runs" className="cockpit-card cockpit-card-flush">
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">

@@ -1,4 +1,38 @@
 
+## Deploys on the V19 Runner — December 9, 2026
+
+A V19 Runner can run a repository's governed deploys, with no GitHub Actions needed. The steps live in `.v19/deploy.json`, which has the same shape as `.v19/ci.json` (`parseDeployProcess`) and is read at the exact commit (`readDeployProcessAt`).
+
+Setup:
+- Owners and admins set a per-environment target in desktop Settings → Environments → "Deploy with a V19 Runner" (`RunnerTargetsEditor`, `/api/desktop/environments/runner-targets`, `RunnerDeployTarget`, audit `environment.runner_target_set|runner_target_removed`).
+- It is refused (`other_target_wins`) when an image, workflow or V19 Hosting target exists for the same repository and environment. Target order in `runGovernedDeploy` is image → workflow → hosted → runner → default.
+
+How a deploy runs:
+- Every gate runs first. Then the reservation moves to queued with `deployMode "runner"` in the same transaction that creates the `RunnerDeployJob` (`dpl_` ids, `startRunnerDeploy`), with evidence `runner_deploy`.
+- Env is the file's env, then the environment's resolved variables, then `V19_DEPLOY|ENVIRONMENT|COMMIT|EXECUTION|REPOSITORY` last (`deployPipeline`). Invalid or reserved names are skipped and listed.
+- The runner claims through the same `/api/hosting/agent/ci/*` endpoints. Deploys come before test jobs and go only to the target's server, so the agent needs no change.
+- On claim, it receives only the V19 Secrets the file names, read for that environment against the execution id (`secretsForWorkload` kind `deployment`).
+- `##v19[set-output name=X]value` lines are parsed server-side (`outputsFromLog`) and merged into `DeploymentExecution.outputs` with compare-and-swap. Credential-shaped values are left out and audited (`deployment.outputs_recorded`, source `runner`).
+
+How it ends:
+- `finishRunnerDeploy` closes the execution once. It writes `release.deploy_completed` naming the first failed step, sends the outcome webhooks, and opens an incident on failed or timed_out.
+- The 5-minute sweep (in `/api/cron/forgejo-merge-checks`) ends a silent runner (3 min) or a deploy over its limit as timed_out, never as success. A deploy queued for 30 minutes is cancelled with `no_runner_available`.
+- Stop is audited `runner_deploy.cancel_requested`. Steps already run are not undone, and V19 says so.
+
+Rollback and promotion:
+- A rollback re-runs the earlier deploy's recorded pipeline (never today's file) with `V19_DEPLOY=rollback`. With nothing recorded it is refused (`rollback_target_not_pinned`).
+- Promotion still refuses runner deploys until releases exist.
+
+Where it shows: cockpit Runners → Deploys (steps, Stop, log) and the desktop preflight ("Runs on the V19 Runner …").
+
+Code: pure rules in `lib/runnerDeploy/runnerDeployKernel.ts`, I/O in `runnerDeployStore.ts`.
+
+Deploy steps run in the same container as test jobs, but with the named secrets. Only seen running in automated tests; never claim a real server deploy until one is observed.
+
+Keep in sync: `docs/product/runner-deploys.md`, `/docs/runners#deploys`, demo step `18r4`, `lib/runnerDeploy/__tests__` and `app/api/desktop/environments/runner-targets/__tests__`.
+
+Migration `20261209100000_runner_deploys` must be applied to production with the deploy. Without it, other deploys and test jobs keep working, because a missing table (P2021) means no runner target and no runner deploy, but runner targets can't be saved.
+
 ## V19 Watch metric checks — your own metrics compared with the release before, into rollback — December 9, 2026
 
 Each Watch service takes up to 5 metric checks (cockpit Watch → service → Add metric check, `components/cockpit/watch/MetricChecks.tsx`, `POST /api/control/watch` `save_metric_check|delete_metric_check`, audit `watch.metric_check_*`): a query V19 runs, read-only, through the workspace's existing release-signal connection: Prometheus/Grafana `query_range`, Datadog `/api/v1/query` (app key needs `timeseries_query`), CloudWatch `GetMetricData` with a Metrics Insights `SELECT` through the keyless role (needs `cloudwatch:GetMetricData`). A query must return exactly one series. Pure rules `lib/watch/metricVerification.ts` (`compareWindows`: since the change, last hour at most, at least 5 minutes old, vs the same length before it, at least 30 minutes; `compareMetric`: means, 3+ points per window, worse direction only, `minChange` floor, degraded at `warnPercent`, failing at `failPercent`; a 0 baseline fails only past a set `minChange`); unreadable or too few points is `unknown` with the reason, never a pass, never a rollback. The Watch cron runs them (`runMetricChecks` in `lib/watch/watchMetricsServer.ts`, 45 s budget, `V19_WATCH_METRICS=off`) only while a V19 Hosting canary of the service's app runs (`WatchMetricResult.canaryRolloutId`) or the live release is inside the service's window (`executionId`). `releaseHealth` takes the newest line per check (failing → Failing, so Watch notifies or rolls back as before; degraded → Degraded; unknown listed); `tendCanaries` → `canaryDecision` `metricProblem` rolls a canary back with automatic rollback on, else holds it. First failure audited `watch.metric_failing`. Never claim it judges only the canary unless the query selects the new version. Keep `docs/product/v19-watch.md` (Metric checks), `/docs/watch#metric-checks`, `/docs/hosting`, demo step `11w3`, `lib/watch/__tests__/metricVerification.test.ts`, `watchMetricsServer.test.ts` and `lib/integrations/__tests__/metricSeriesReaders.test.ts` in sync. Migration `20261209100000_watch_metric_checks` must be applied to production with the deploy (without it metric checks can't be saved, and the Watch verdict and canaries carry on without them).

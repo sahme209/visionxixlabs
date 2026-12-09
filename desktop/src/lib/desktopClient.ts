@@ -1911,6 +1911,18 @@ export class DesktopClient {
     return this.post("/api/desktop/environments/workflow-targets", input);
   }
 
+  listRunnerTargets(environmentId: string): Promise<ApiResult<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string }>; servers: Array<{ id: string; name: string; ready: boolean }>; processPath: string }>> {
+    return this.get(`/api/desktop/environments/runner-targets?environmentId=${encodeURIComponent(environmentId)}`);
+  }
+
+  saveRunnerTarget(input: { environmentId: string; repositoryFullName: string; serverId: string }): Promise<ApiResult<{ id: string }>> {
+    return this.post("/api/desktop/environments/runner-targets", input);
+  }
+
+  removeRunnerTarget(environmentId: string, repositoryFullName: string): Promise<ApiResult<unknown>> {
+    return this.delete(`/api/desktop/environments/runner-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
+  }
+
   removeWorkflowTarget(environmentId: string, repositoryFullName: string): Promise<ApiResult<unknown>> {
     return this.delete(`/api/desktop/environments/workflow-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
   }
