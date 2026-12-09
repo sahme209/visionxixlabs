@@ -8397,6 +8397,14 @@ model BatchFlow {
   serverId        String?
   environmentId   String?
   nextRunAt       DateTime?
+  /// When the flow was last paused (resuming records the schedule times it skipped meanwhile as missed).
+  pausedAt        DateTime?
+  /// Schedule times nobody has decided about yet (missed during an outage or a pause): oldest, newest, how many.
+  missedFrom      DateTime?
+  missedTo        DateTime?
+  missedCount     Int       @default(0)
+  /// The count is a lower bound (V19 only looks back 31 days).
+  missedAtLeast   Boolean   @default(false)
   createdByUserId String
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
