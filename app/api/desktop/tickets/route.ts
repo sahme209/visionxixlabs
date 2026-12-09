@@ -366,6 +366,28 @@ async function readIncidentReleaseContexts(organizationId: string, releaseIds: s
       environment: release.targetEnvironmentId ? envLabels.get(release.targetEnvironmentId) || null : null,
     });
   }
+  // A failed environment deploy opens its incident against the deploy run itself when no release
+  // was recorded for that commit (lib/releaseops/failedDeploymentIncident.ts). Read where that run
+  // went so the ticket names its environment and repository instead of showing nothing.
+  const runIds = ids.filter(id => !contexts.has(id));
+  if (runIds.length) {
+    const runs = await prisma.deploymentExecution.findMany({
+      where: {organizationId, id: {in: runIds}},
+      select: {id: true, organizationId: true, environmentId: true, repositoryFullName: true},
+    }).catch(() => []);
+    const ownRuns = runs.filter(row => row.organizationId === organizationId && runIds.includes(row.id));
+    const runEnvironments = [...new Set(ownRuns.map(row => row.environmentId))];
+    const runEnvRows = runEnvironments.length ? await prisma.environment.findMany({
+      where: {organizationId, id: {in: runEnvironments}}, select: {id: true, organizationId: true, name: true},
+    }).catch(() => []) : [];
+    const runEnvLabels = labels(runEnvRows, runEnvironments);
+    for (const run of ownRuns) {
+      contexts.set(run.id, {
+        application: run.repositoryFullName.trim().slice(0, 120) || null,
+        environment: runEnvLabels.get(run.environmentId) || null,
+      });
+    }
+  }
   return contexts;
 }
 
