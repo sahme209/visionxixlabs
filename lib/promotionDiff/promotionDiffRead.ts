@@ -17,7 +17,7 @@ const SHA = /^[0-9a-f]{40}$/;
 
 export type PromotionDiffResult = { ok: true; diff: PromotionDiff } | { ok: false; error: "environment_not_found" | "same_environment" | "invalid_repository" };
 
-async function compareCommits(organizationId: string, repository: string, base: string, head: string): Promise<PromotionCompare> {
+export async function compareCommits(organizationId: string, repository: string, base: string, head: string): Promise<PromotionCompare> {
   const ref = parseRepositoryFullName(repository.replace(/^github:/, ""));
   if (!ref) return { ok: false, note: "Not a GitHub repository V19 can compare." };
   const token = await resolveTenantScopedToken(organizationId, ref).catch(() => ({ ok: false as const }));
