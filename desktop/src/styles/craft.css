@@ -1229,5 +1229,5 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
 .studio-tickets .studio-ticket-row-facts > span:first-child { flex: 0 1 auto; color: var(--craft-ink-2); }
 .studio-tickets .studio-ticket-row-facts > span:nth-child(2) { flex: 0 1 auto; }
 .studio-tickets .studio-ticket-row-facts > span + span::before { content: "·"; margin-right: 6px; color: var(--craft-ink-3); }
-.studio-tickets .studio-ticket-row-facts > .studio-ticket-reference { flex: none; margin-left: auto; font-size: 11px; }
+.studio-tickets .studio-ticket-row-facts > .studio-ticket-reference { flex: none; margin-left: auto; font-size: 12px; }
 .studio-tickets .studio-ticket-row-facts > .studio-ticket-reference::before { content: none; }
