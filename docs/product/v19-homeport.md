@@ -975,3 +975,10 @@ Logs.
   customer server. Older agents ignore rules.
 - **No `/api/v1` change.** Migration `20261209060000_hosting_firewall_rules` (table `HostingFirewallHit`) must be
   applied to production with the deploy; without it the rules still work and counts read as "can't be read".
+
+
+## Protection sets: attack probes and scanner bots (December 9, upgrade round AO)
+
+Firewall → Protection sets adds two ready-made lists V19 keeps, like Vercel's managed rulesets. **Attack probes** matches the addresses bots try on every site (`/.env`, `/.env.*`, `/.git`, `/.aws/*`, `/wp-admin/*`, `/xmlrpc.php`, `/phpmyadmin*`, `/actuator/*` and more, 23 in all; paths ignore case). **Scanner bots** matches User-Agents of well-known vulnerability scanners (sqlmap, Nikto, Nmap, Nuclei, WPScan, gobuster, Acunetix and more, 19 spellings; case-sensitive). Each set is Off, Count only or Refuse and is checked after the IP lists and before custom rules, the password and the app. Matches are counted like rules (ids `rmprobes`, `rmscanners`, which custom rules can never take) and each set shows how many requests it caught in the last 24 hours.
+
+The lists are fixed and identical in V19 (`MANAGED_PROBE_PATHS`, `MANAGED_SCANNER_AGENTS` in `lib/hosting/hostingFirewallRules.ts`) and in the agent; a test keeps them equal, and only the mode travels from V19. The agent (0.17.0) writes one path matcher for probes and a block of one `header User-Agent` line per scanner name, because Caddy ORs lines for the same header but does not treat several values on one line that way (checked on real Caddy 2 in Docker: `/.env`, `/.ENV`, `/.env.local`, `/.git/config`, `/wp-admin/x` refused and tagged; `/.github/x`, `/.well-known/acme` and ordinary browsers untouched; sqlmap, Nmap and ffuf tagged). The routing audit records each set's mode. Leave Attack probes off or counting for apps that really serve these paths, such as WordPress. No migration.
