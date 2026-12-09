@@ -80,6 +80,8 @@ export interface PackReachRecord {
   kubernetes?: string | null;
   /** Dependency change review the approver saw: verdict, the rules that found something and the version moves, e.g. "look: major-bump (2 new, 5 upgraded)". Absent when no lockfile changed. */
   dependencies?: string | null;
+  /** Workflow change review the approver saw: verdict and the rules that found something, e.g. "look: id-token, unpinned-action". Absent when no workflow file changed. */
+  workflows?: string | null;
 }
 /**
  * What the production guard decided when this commit was deployed to a guarded production environment: let through
@@ -250,7 +252,7 @@ export function reachRecordSummary(r: PackReachRecord): string {
   const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
   const parts = [r.apps.length ? plural(r.apps.length, "app") : null, r.customers.length ? plural(r.customers.length, "customer label") : null, r.secrets.length ? plural(r.secrets.length, "secret") : null, r.flags.length ? plural(r.flags.length, "live flag") : null].filter(Boolean);
   const seen = r.seen === "same" ? "the picture they saw" : r.seen === "changed" ? "it had changed since they looked" : "they had not opened it";
-  return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"}${r.kubernetes ? `; Kubernetes review ${r.kubernetes}` : ""}${r.dependencies ? `; dependency review ${r.dependencies}` : ""} (${seen})`;
+  return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"}${r.kubernetes ? `; Kubernetes review ${r.kubernetes}` : ""}${r.dependencies ? `; dependency review ${r.dependencies}` : ""}${r.workflows ? `; workflow review ${r.workflows}` : ""} (${seen})`;
 }
 
 function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = [], guard: readonly PackGuardRecord[] = [], services: ReleaseServices | null = null): PackTimelineEntry[] {

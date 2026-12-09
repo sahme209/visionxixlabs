@@ -2,6 +2,8 @@ import Link from "next/link";
 import { findWorkspaces, readCustomers } from "@/lib/founder/founderWorkspace";
 import { customerList, parseFilter, parseSort } from "@/lib/founder/customerList";
 import { CustomerListView } from "@/components/founder/CustomerList";
+import { RevenueAtRiskView } from "@/components/founder/RevenueAtRisk";
+import { revenueAtRisk } from "@/lib/founder/revenueAtRisk";
 import { parseLookupQuery } from "@/lib/founder/workspaceLookup";
 import { workspaceLabel } from "@/lib/founder/business";
 import { BTN_PRIMARY, BTN_SECONDARY } from "@/components/founder/buttons";
@@ -15,6 +17,7 @@ export default async function FounderWorkspacesPage({ searchParams }: { searchPa
   const query = parseLookupQuery(raw);
   const matches = query ? await findWorkspaces(query) : null;
   const customers = raw ? null : await readCustomers();
+  const now = new Date();
   return (
     <div className="max-w-5xl space-y-4 pb-10">
       <div>
@@ -41,7 +44,7 @@ export default async function FounderWorkspacesPage({ searchParams }: { searchPa
           </li>
         ))}</ul>
       ))}
-      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort))} />}
+      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <><RevenueAtRiskView data={customers && revenueAtRisk(customers, now)} /><CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort), 200, now)} /></>}
     </div>
   );
 }

@@ -7,6 +7,7 @@ const client = vi.hoisted(() => ({
   config: { apiBase: "https://fixture.test" },
   createReleaseResolutionDraft: vi.fn(), preflightAwsDeploy: vi.fn(), requestDeployApproval: vi.fn(), triggerAwsDeploy: vi.fn(),
   listDeploymentExecutions: vi.fn(), rollbackDeployment: vi.fn(), observeDeploymentExecution: vi.fn(),
+  rollbackConfig: vi.fn(), rollbackConfigRestore: vi.fn(),
 }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: client }));
 import { environmentCandidates, environmentFromText, environmentMentioned, goalFromText, handoffText, needsChangeRequest, planSteps, repositoryFromText, runStatusText, sourceFromText, type PlanTarget } from "../../../desktop/src/lib/homePlan";
@@ -99,7 +100,10 @@ describe("plan steps", () => {
 });
 
 describe("running a plan", () => {
-  beforeEach(() => { Object.values(client).forEach((value) => { if (typeof value === "function") value.mockReset(); }); });
+  beforeEach(() => {
+    Object.values(client).forEach((value) => { if (typeof value === "function") value.mockReset(); });
+    client.rollbackConfig.mockResolvedValue({ ok: true, data: { canRestoreSecrets: true, canRestoreFlags: true, report: { verdict: "code_only", headline: "No V19 secret or flag changed since then", variables: "current", items: [], unchangedSecrets: 0, unchangedFlags: 0 } } });
+  });
   afterEach(cleanup);
   const target: PlanTarget = { goal: "ship", text: "Ship the checkout fix to production", repository: "acme/web", environment: production, sourceRef: "main", sourceKind: "branch" };
   const step = (name: RegExp) => screen.getByRole("listitem", { name });
@@ -174,6 +178,28 @@ describe("running a plan", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm: redeploy a1b2c3d" }));
     await screen.findByText(/V19 can't follow this run from here/);
     expect(client.rollbackDeployment).toHaveBeenCalledWith({ executionId: "good", idempotencyKey: expect.any(String) });
+  });
+
+  it("lists what the rollback won't undo and files the ticked restores after it starts", async () => {
+    const run = (over: Record<string, unknown>) => ({ id: "d", environmentId: "e1", repositoryFullName: "acme/web", sourceRef: "v1.2.0", sourceKind: "tag", sourceCommitSha: sha, status: "completed", conclusion: "success", createdAt: "2026-12-01T10:00:00Z", ...over });
+    client.listDeploymentExecutions.mockResolvedValue({ ok: true, data: { executions: [run({ id: "now", sourceRef: "v1.3.0", sourceCommitSha: "f".repeat(40), createdAt: "2026-12-04T10:00:00Z" }), run({ id: "good" })] } });
+    client.rollbackDeployment.mockResolvedValue({ ok: true, data: { dispatched: true, rollback: true, rolledBackTo: sha, execution: null, trackingAvailable: false } });
+    const served = (enabled: boolean) => ({ enabled, onVariant: "on", offVariant: "off", rolloutPercent: 100 });
+    client.rollbackConfig.mockResolvedValue({ ok: true, data: { canRestoreSecrets: false, canRestoreFlags: true, report: {
+      verdict: "config_changed", headline: "1 flag changed since then", variables: "current", unchangedSecrets: 0, unchangedFlags: 0,
+      items: [{ kind: "flag", id: "flag:checkout", key: "checkout", name: "Checkout", state: "changed", then: served(false), now: served(true), restorable: true, why: "Turned on since then." }],
+    } } });
+    client.rollbackConfigRestore.mockResolvedValue({ ok: true, data: { outcomes: [{ id: "flag:checkout", ok: true, status: "awaiting_approval" }] } });
+    render(createElement(HomePlanRunner, { target: { ...target, goal: "rollback", environment: environments[0], text: "Roll back web in dev" }, onOpenDeployments: vi.fn(), onHandOff: vi.fn(), onClose: vi.fn() }));
+    fireEvent.click(screen.getByRole("button", { name: "Find version" }));
+    await screen.findByText(/Last good version: a1b2c3d/);
+    fireEvent.click(screen.getByRole("button", { name: "Roll back to a1b2c3d" }));
+    await screen.findByText(/1 flag changed since then/);
+    expect(client.rollbackConfig).toHaveBeenCalledWith("good");
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm: redeploy a1b2c3d and restore 1" }));
+    await waitFor(() => expect(client.rollbackConfigRestore).toHaveBeenCalledWith("good", ["flag:checkout"]));
+    expect(client.rollbackDeployment).toHaveBeenCalledTimes(1);
+    await screen.findByText(/Asked to restore 1 of 1/);
   });
 
   it("refuses honestly when there is nothing to roll back to", async () => {
