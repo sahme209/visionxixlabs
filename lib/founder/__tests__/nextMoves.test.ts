@@ -32,6 +32,12 @@ describe("nextMoves", () => {
     expect(m.v19.map((x) => x.id)).toEqual(["billing-notices"]);
     expect(m.you.find((x) => x.id === "idle-paying")?.href).toBe("/founder/outreach");
   });
+  it("sends the founder to paying workspaces whose use clearly fell, and stays quiet when none or unread", () => {
+    const m = nextMoves(base({ usageFalling: 2 }));
+    expect(m.you.find((x) => x.id === "usage-falling")).toMatchObject({ title: "2 paying workspaces using V19 half as much or less", href: "/founder/workspaces?filter=usage_falling&sort=paid", area: "retention" });
+    expect(nextMoves(base({ usageFalling: 0 })).you.some((x) => x.id === "usage-falling")).toBe(false);
+    expect(nextMoves(base({ usageFalling: null })).you.some((x) => x.id === "usage-falling")).toBe(false);
+  });
   it("flags falling revenue, AI sold below cost, open incidents, repeated questions, bad pages and slowing sign-ups", () => {
     const old = Array.from({ length: 10 }, (_, i) => ws(`o${i}`, { createdAt: ago(35 + i) }));
     const m = nextMoves(base({

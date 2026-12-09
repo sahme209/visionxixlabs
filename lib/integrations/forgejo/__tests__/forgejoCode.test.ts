@@ -26,15 +26,24 @@ import { commentFromV19, loadPullReview, mergePullFromV19 } from "../forgejoCode
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const pullJson = (over: Record<string, unknown> = {}) => ({ number: 3, title: "Add login", body: "", state: "open", merged: false, mergeable: true, html_url: "https://code.example.com/acme/api/pulls/3", user: { login: "dana", email: "dana@acme.test" }, head: { ref: "feature", sha: HEAD }, base: { ref: "main" }, labels: [], ...over });
 
-function server(opts: { reviews?: unknown[]; pull?: Record<string, unknown>; mergeStatus?: number } = {}) {
-  const writes: Array<{ path: string; body: Record<string, unknown> }> = [];
+function server(opts: { reviews?: unknown[]; pull?: Record<string, unknown>; mergeStatus?: number; openPulls?: unknown[]; updateStatus?: Record<number, number> } = {}) {
+  const writes: Array<{ path: string; body: Record<string, unknown>; method?: string; search?: string }> = [];
   const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
-    const path = new URL(String(url)).pathname;
+    const parsed = new URL(String(url));
+    const path = parsed.pathname;
+    if (init?.method === "PATCH" || init?.method === "DELETE" || path.endsWith("/update")) {
+      writes.push({ path, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : {}, ...(parsed.search ? { search: parsed.search } : {}) });
+      const n = Number(path.match(/pulls\/(\d+)\/update$/)?.[1]);
+      return new Response(null, { status: opts.updateStatus?.[n] ?? (init?.method === "DELETE" ? 204 : 200) });
+    }
     if (init?.method === "POST") {
       writes.push({ path, body: JSON.parse(String(init.body)) });
       if (path.endsWith("/merge")) return new Response(null, { status: opts.mergeStatus ?? 200 });
       return json({ id: 42 }, 201);
     }
+    if (path === "/api/v1/repos/acme/api/pulls" && opts.openPulls) return json(parsed.searchParams.get("page") === "1" ? opts.openPulls : []);
+    const other = path.match(/^\/api\/v1\/repos\/acme\/api\/pulls\/(\d+)$/);
+    if (other && other[1] !== "3" && opts.openPulls) return json((opts.openPulls as Array<{ number: number }>).find((p) => p.number === Number(other[1])) ?? {});
     if (path === "/api/v1/user") return json({ login: "v19-bot" });
     if (path === "/api/v1/repos/acme/api") return json({ name: "api", full_name: "acme/api", html_url: "https://code.example.com/acme/api", default_branch: "main" });
     if (path === "/api/v1/repos/acme/api/pulls/3") return json(pullJson(opts.pull));
@@ -59,10 +68,38 @@ describe("mergePullFromV19", () => {
   it("merges the exact head when the merge check passes, then comments and audits", async () => {
     const s = server({ reviews: approved });
     const r = await mergePullFromV19({ ...base, fetchImpl: s.fetchImpl });
-    expect(r).toEqual({ ok: true, mergedSha: HEAD, environments: ["Production"] });
+    expect(r).toEqual({ ok: true, mergedSha: HEAD, environments: ["Production"], restacked: [], restackSummary: "", branchDeleted: false });
     expect(s.writes[0]).toEqual({ path: "/api/v1/repos/acme/api/pulls/3/merge", body: { Do: "squash", head_commit_id: HEAD, MergeTitleField: "Add login (#3)", delete_branch_after_merge: false } });
     expect(String(s.writes[1].body.body)).toContain("Merged in V19 by **Sam**");
     expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "forgejo.pull_merged", actorUserId: "u1" }));
+  });
+
+  it("restacks the pull requests built on the merged one, then deletes its branch", async () => {
+    const child = (n: number, head: string, baseRef: string) => pullJson({ number: n, title: `Step ${n}`, html_url: `https://code.example.com/acme/api/pulls/${n}`, head: { ref: head, sha: "d".repeat(40) }, base: { ref: baseRef } });
+    const s = server({ reviews: approved, openPulls: [pullJson(), child(4, "step-2", "feature"), child(5, "step-3", "step-2"), child(6, "other", "feature")], updateStatus: { 6: 409 } });
+    const r = await mergePullFromV19({ ...base, deleteBranch: true, fetchImpl: s.fetchImpl });
+    if (!r.ok) throw new Error(r.error);
+    // Merged without deleting, so the server doesn't close #4 and #6 when their target branch goes.
+    expect(s.writes[0].body.delete_branch_after_merge).toBe(false);
+    expect(s.writes.filter((w) => w.method === "PATCH")).toEqual([
+      { path: "/api/v1/repos/acme/api/pulls/4", method: "PATCH", body: { base: "main" } },
+      { path: "/api/v1/repos/acme/api/pulls/6", method: "PATCH", body: { base: "main" } },
+    ]);
+    expect(s.writes.filter((w) => w.path.endsWith("/update")).map((w) => [w.path, w.search])).toEqual([["/api/v1/repos/acme/api/pulls/4/update", "?style=merge"], ["/api/v1/repos/acme/api/pulls/6/update", "?style=merge"]]);
+    expect(r.restacked).toEqual([{ number: 4, ok: true, updatedSha: "d".repeat(40) }, { number: 6, ok: false, error: "has_conflicts" }]);
+    expect(r.branchDeleted).toBe(true);
+    expect(s.writes.find((w) => w.method === "DELETE")?.path).toBe("/api/v1/repos/acme/api/branches/feature");
+    expect(r.restackSummary).toBe("#4 was stacked on #3 and now targets main, brought up to date. #6 now targets main but conflicts with it: update that branch by hand.");
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "forgejo.pull_restacked", outcome: "error" }));
+  });
+
+  it("keeps the branch when it can't see the open pull requests", async () => {
+    const s = server({ reviews: approved });
+    const r = await mergePullFromV19({ ...base, deleteBranch: true, fetchImpl: s.fetchImpl });
+    if (!r.ok) throw new Error(r.error);
+    expect(s.writes[0].body.delete_branch_after_merge).toBe(false);
+    expect(r.branchDeleted).toBe(false);
+    expect(r.restackSummary).toContain("The branch feature was kept because V19 couldn't see every open pull request");
   });
 
   it("refuses without an approval, and never counts V19's own account", async () => {

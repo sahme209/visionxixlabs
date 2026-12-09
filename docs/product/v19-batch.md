@@ -76,6 +76,17 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
   it retried (`retryOfRunId`), and the audit event `batch.run_retried` lists which tasks re-ran and which were
   carried over. Migration `20261207190000_batch_retry_from_failure` adds `BatchRun.retryOfRunId` and
   `retryForDate`.
+- **Runs after other flows**: a flow can list up to 5 flows it runs after (`after`, by name, part of the approved
+  definition like everything else). When every one of them has a succeeded run for the same data date, V19 starts
+  this flow for that date (trigger `upstream`, `V19_LOGICAL_DATE` = that date), on its current approved version.
+  One run per date: the (flow, trigger, date) key makes a second start impossible. A retry counts for the date it
+  retried. A paused flow is not started and is not caught up later. Links are checked when a change is proposed and
+  again under a workspace lock when it is approved: every named flow must exist, a flow can't run after itself,
+  links can't form a loop (`flow_trigger_cycle`), and a flow others run after can't be renamed. The run's sealed
+  record names the upstream run that completed the set (`triggeredByRunId`), and each start is audited as
+  `batch.run_triggered`. Hand-started runs use their start time as the date, so flows with several upstreams line
+  up on scheduled and backfilled days. Migration `20261208233000_batch_flow_triggers` adds
+  `BatchRun.triggeredByRunId`.
 - **Needs you**: the top of the panel lists what needs a person, urgent first, each with its action right there:
   a flow whose latest run failed (Retry failed tasks, See what failed), a run past its SLA (Open run), an active
   scheduled flow whose server stopped checking in, and a change waiting for your approval (your own requests are
@@ -100,6 +111,6 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
 
 ## What it is not (yet)
 
-Honest limits of the first version: one server per flow (no fan-out across machines), no secrets in task
-environments, no sensors/event triggers, no cross-flow dependencies, no per-task images, no catch-up of missed
-schedule times. These are the natural next rounds.
+Honest limits today: one server per flow (no fan-out across machines), no sensors on outside events (files, tables,
+webhooks), cross-flow links only on success for the same data date, no per-task images, no catch-up of missed
+schedule times or of runs a paused flow skipped. These are the natural next rounds.

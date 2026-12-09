@@ -23,7 +23,11 @@ export const FIT_STEP_MS = 5 * 60_000;
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 
-export interface CalendarEnvironment { id: string; name: string; tier?: string; changeWindowRuleJson: unknown; laneMode?: string }
+export interface CalendarEnvironment {
+  id: string; name: string; tier?: string; changeWindowRuleJson: unknown; laneMode?: string;
+  /** "Needs a booked slot" (slot-gate:on): deploys here go out only inside the deployer's own open slot. */
+  slotRequired?: boolean;
+}
 export interface CalendarSlot {
   id: string; environmentId: string; title: string;
   repositoryFullName?: string | null; ref?: string | null; note?: string | null;
@@ -205,6 +209,9 @@ export const CALENDAR_ERRORS: Record<string, string> = {
   feed_not_found: "That subscription link no longer exists.",
   calendar_policy_invalid: "Choose one option for each rule.",
   deploy_calendar_unavailable: "The deploy calendar couldn't be read just now. Try again in a moment.",
+  slot_rule_invalid: "Choose an environment and whether it needs a booked slot.",
+  deploy_slot_required: "This environment takes deploys only inside your own booked slot. Book one in Deployments → Calendar.",
+  deploy_slots_unavailable: "V19 couldn't read the deploy calendar to check your slot, so the deploy didn't go. Try again in a moment.",
 };
 
 /* ── Planned against what happened ────────────────────────────────── */

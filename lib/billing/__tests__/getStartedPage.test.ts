@@ -75,7 +75,7 @@ describe("Get started page per-level cost ranges", () => {
   it("shows an estimated range for each AI level, labelled as an estimate", async () => {
     await renderPage();
     const table = screen.getByRole("table", { name: /Estimated cost per action by AI level/ });
-    for (const [level, range] of [["Inspect", "$0.01 – $0.31"], ["Engineer", "$0.01 – $0.61"], ["DeepOps", "$0.01 – $0.91"]]) {
+    for (const [level, range] of [["Inspect", "$0.01 – $0.61"], ["Engineer", "$0.01 – $0.61"], ["DeepOps", "$0.01 – $0.91"]]) {
       const row = within(table).getByRole("row", { name: new RegExp(level) });
       expect(row.textContent).toContain(range);
     }

@@ -6,6 +6,7 @@ import { readSoloWorkspaceFacts, soloSelfApprovalDecision, type SoloWorkspaceRep
 import { approverWroteChange, separationRulesFor } from "@/lib/releaseops/independentApprovalGate";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { mergeApprovalWouldNotCount } from "@/lib/releaseops/approvalQueue";
+import { roomForHandoffApproval } from "@/lib/approvalHandoff/handoffKernel";
 
 /**
  * Separation of duties at approval time: where a deploy rule for this GitHub repository and environment
@@ -37,9 +38,13 @@ export type DecideDeployApprovalResult =
  * and admins.
  * Shared by the web cockpit and the desktop app; serialized per request and audited.
  */
-export async function decideDeployApproval(input: { organizationId: string; userId: string; roles: string[]; id: string; decision: "approve" | "reject"; note?: unknown; /** When the deciding person's current sign-in was issued; needed only to decide one's own request. */ signedInAt?: Date | null }): Promise<DecideDeployApprovalResult> {
+export async function decideDeployApproval(input: { organizationId: string; userId: string; roles: string[]; id: string; decision: "approve" | "reject"; note?: unknown; /** When the deciding person's current sign-in was issued; needed only to decide one's own request. */ signedInAt?: Date | null;
+  /** The V19 Agent approving for `userId` under their approval hand-off (lib/approvalHandoff). Approve only; never their own request. */
+  byAgent?: { handoffId: string; conditions: string[] } }): Promise<DecideDeployApprovalResult> {
   const { organizationId, userId, id } = input;
   const body = { decision: input.decision, note: input.note };
+  const byAgent = input.byAgent ?? null;
+  if (byAgent && input.decision !== "approve") return { ok: false, httpStatus: 400, error: "agent_only_approves" };
   try {
     if (input.decision === "approve") {
       const refusal = await independenceRefusal(organizationId, id, userId);
@@ -51,7 +56,7 @@ export async function decideDeployApproval(input: { organizationId: string; user
       if (wouldNotCount) return { ok: false, httpStatus: 403, error: wouldNotCount.error, message: wouldNotCount.message };
     }
     type Row = NonNullable<Awaited<ReturnType<typeof prisma.deployApprovalRequest.findFirst>>>;
-    type Outcome = { kind: "error"; status: number; error: string } | { kind: "ok"; row: Row; result: string; approvals: number; self: boolean };
+    type Outcome = { kind: "error"; status: number; error: string } | { kind: "ok"; row: Row; result: string; approvals: number; self: boolean; signer?: string | null };
     const outcome: Outcome = await prisma.$transaction(async (tx): Promise<Outcome> => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:deploy_approval:${id}`}, 0))`;
       const row = await tx.deployApprovalRequest.findFirst({ where: { id, organizationId } });
@@ -80,6 +85,12 @@ export async function decideDeployApproval(input: { organizationId: string; user
       // One's own request: only the owner of a one-person workspace, never for an emergency bypass.
       const now = new Date();
       let soloSelfApproval = false;
+      if (byAgent) {
+        // Handed-over approvals: deploys only, never one's own, and a rule of two or more keeps one live decision.
+        if (row.kind !== "deploy") return { kind: "error", status: 403, error: "deploys_only" };
+        if (row.requestedBy === userId) return { kind: "error", status: 403, error: "self_approval_forbidden" };
+        if (!roomForHandoffApproval({ required: row.requiredApprovals, approvals: approvalsOf(row.approvals) as Array<{ byAgent?: boolean }> })) return { kind: "error", status: 409, error: "needs_a_live_decision" };
+      }
       if (row.requestedBy === userId && row.kind !== "bypass") {
         const facts = await readSoloWorkspaceFacts(tx as unknown as SoloWorkspaceRepo, organizationId, userId, now);
         const solo = soloSelfApprovalDecision(facts, { userId, signedInAt: input.signedInAt ?? null, now });
@@ -90,17 +101,17 @@ export async function decideDeployApproval(input: { organizationId: string; user
       const next = decide({ status: row.status, requestedBy: row.requestedBy, required: row.requiredApprovals, approvals: approvalsOf(row.approvals), expiresAt: row.expiresAt }, { userId, decision: body.decision, now, soloSelfApproval });
       if (!next.ok) return { kind: "error", status: next.error === "self_approval_forbidden" ? 403 : 409, error: next.error };
       // Each approver's reason and identity are kept with their approval, so none overwrites another.
-      const approvals = body.decision === "approve" ? next.approvals.map((a) => (a.userId === userId ? { ...a, note, ...(signer?.email ? { email: signer.email } : {}), ...(signer?.name ? { name: signer.name } : {}) } : a)) : next.approvals;
+      const approvals = body.decision === "approve" ? next.approvals.map((a) => (a.userId === userId ? { ...a, note, ...(signer?.email ? { email: signer.email } : {}), ...(signer?.name ? { name: signer.name } : {}), ...(byAgent ? { byAgent: true, handoffId: byAgent.handoffId, conditions: byAgent.conditions.slice(0, 8) } : {}) } : a)) : next.approvals;
       await tx.deployApprovalRequest.update({ where: { id }, data: { status: next.status, approvals: approvals as unknown as object, ...(note && body.decision === "reject" ? { decidedNote: note } : {}) } });
-      return { kind: "ok", row, result: next.status, approvals: next.approvals.length, self: soloSelfApproval };
+      return { kind: "ok", row, result: next.status, approvals: next.approvals.length, self: soloSelfApproval, signer: signer?.email ?? signer?.name ?? null };
     });
     if (outcome.kind === "error") return { ok: false, httpStatus: outcome.status, error: outcome.error };
     const bypass = outcome.row.kind === "bypass";
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId,
-      kind: bypass ? (body.decision === "approve" ? "release.production_bypass_agreed" : "release.production_bypass_refused") : outcome.self && body.decision === "approve" ? "deploy_approval.self_approved" : body.decision === "approve" ? "deploy_approval.approved" : "deploy_approval.rejected",
+      kind: bypass ? (body.decision === "approve" ? "release.production_bypass_agreed" : "release.production_bypass_refused") : byAgent ? "deploy_approval.approved_by_agent" : outcome.self && body.decision === "approve" ? "deploy_approval.self_approved" : body.decision === "approve" ? "deploy_approval.approved" : "deploy_approval.rejected",
       subjectKind: "environment", subjectId: outcome.row.environmentId,
-      summary: bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${outcome.self ? (body.decision === "approve" ? "Self-approved (only member of a one-person workspace, fresh sign-in)" : "Withdrew own request for") : body.decision === "approve" ? "Approved" : "Rejected"} ${outcome.row.kind === "merge" ? "merging" : "deploying"} ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`,
-      actorUserId: userId, detailJson: { requestId: outcome.row.id, kind: outcome.row.kind, selfApproved: outcome.self, note: typeof body.note === "string" ? body.note.trim().slice(0, 2000) : null } }).catch(() => undefined);
+      summary: byAgent ? `The V19 Agent approved deploying ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} on behalf of ${outcome.signer ?? userId}, under their hand-off (${outcome.approvals}/${outcome.row.requiredApprovals})` : bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${outcome.self ? (body.decision === "approve" ? "Self-approved (only member of a one-person workspace, fresh sign-in)" : "Withdrew own request for") : body.decision === "approve" ? "Approved" : "Rejected"} ${outcome.row.kind === "merge" ? "merging" : "deploying"} ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`,
+      actorUserId: userId, detailJson: { requestId: outcome.row.id, kind: outcome.row.kind, selfApproved: outcome.self, ...(byAgent ? { byAgent: true, onBehalfOf: userId, handoffId: byAgent.handoffId, conditions: byAgent.conditions.slice(0, 8) } : {}), note: typeof body.note === "string" ? body.note.trim().slice(0, 2000) : null } }).catch(() => undefined);
     // A merge approval on a GitHub pull request: update its v19/merge-check status now, not at the next 5-minute run.
     if (outcome.row.kind === "merge" && outcome.row.repositoryFullName.startsWith("github:")) {
       await import("@/lib/connectors/github/githubMergeCheckRun").then((m) => m.recheckGithubCommit(organizationId, outcome.row.repositoryFullName, outcome.row.commitSha)).catch(() => undefined);

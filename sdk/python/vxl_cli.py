@@ -996,6 +996,76 @@ def cmd_host_env_rm(args: argparse.Namespace) -> None:
     print(color(str(data.get("message") or "Removed."), ANSI_GREEN))
 
 
+_DOMAIN_WAITING = ("waiting_server", "dns_unknown", "add_record", "fix_record", "remove_ipv6", "waiting_https", "https_failed")
+_RECORD_VERB = {"add": "Add", "change": "Change to", "remove": "Remove"}
+
+
+def domains_text(data: Dict[str, Any], env_ref: Optional[str] = None) -> str:
+    """What `vxl host domains` prints: one block per environment, each custom domain's step and the exact records."""
+    out: List[str] = []
+    for e in data.get("environments") or []:
+        if env_ref and env_ref.lower() not in (str(e.get("slug", "")).lower(), str(e.get("id", "")).lower(), str(e.get("name", "")).lower()):
+            continue
+        out.append(color(str(e.get("name") or e.get("slug")), ANSI_BOLD) + (color(f"  {e.get('defaultAddress')}", ANSI_DIM) if e.get("defaultAddress") else ""))
+        domains = e.get("domains") or []
+        if not domains:
+            out.append(color("  No custom domains here.", ANSI_DIM))
+        for d in domains:
+            step = str(d.get("step"))
+            mark = color("ready", ANSI_GREEN) if step == "ready" else color("needs you", ANSI_AMBER) if step in ("add_record", "fix_record", "remove_ipv6", "https_failed") else color("waiting", ANSI_DIM)
+            out.append(f"  {d.get('domain')}  {mark}  {d.get('headline')}")
+            if d.get("detail") and step != "ready":
+                out.append(color(f"    {d.get('detail')}", ANSI_DIM))
+            records = d.get("records") or []
+            if records:
+                out.append(f"    In the DNS settings for {d.get('zone')}:")
+                for r in records:
+                    now = f" (now {', '.join(r.get('now') or [])})" if r.get("action") == "change" and r.get("now") else ""
+                    out.append(f"      {_RECORD_VERB.get(str(r.get('action')), str(r.get('action')))}  {r.get('type')}  {r.get('name')}  {r.get('value')}{now}")
+            if step == "ready" and (d.get("https") or {}).get("validTo"):
+                out.append(color(f"    HTTPS valid until {str(d['https']['validTo'])[:10]}, renews on its own.", ANSI_DIM))
+            if d.get("partner"):
+                out.append(color(f"    Tip: add {d.get('partner')} too, so both addresses work.", ANSI_DIM))
+    sentence = data.get("sentence")
+    if sentence:
+        out += ["", str(sentence)]
+    return "\n".join(out)
+
+
+def _domains_settled(data: Dict[str, Any], env_ref: Optional[str]) -> bool:
+    for e in data.get("environments") or []:
+        if env_ref and env_ref.lower() not in (str(e.get("slug", "")).lower(), str(e.get("id", "")).lower(), str(e.get("name", "")).lower()):
+            continue
+        if any(str(d.get("step")) in _DOMAIN_WAITING for d in e.get("domains") or []):
+            return False
+    return True
+
+
+def cmd_host_domains(args: argparse.Namespace) -> None:
+    """Show where each custom domain stands and the exact DNS records it needs (GET /api/v1/hosting/apps/{app}/domains).
+    --wait checks again every --poll-seconds until every domain is ready or the minutes run out. Scope: hosting:read."""
+    client = make_client(args.api_key, args.base_url)
+    deadline = time.monotonic() + max(0.0, float(args.wait or 0)) * 60
+    while True:
+        data = handle_api_call(lambda: client.list_hosting_domains(args.app)).get("data") or {}
+        envs = data.get("environments") or []
+        if args.env and not _pick_env(envs, args.env):
+            sys.stderr.write(f"No environment {args.env!r} for this app. It has: {', '.join(str(e.get('slug')) for e in envs) or 'none'}.\n")
+            sys.exit(1)
+        settled = _domains_settled(data, args.env)
+        if not args.wait or settled or time.monotonic() >= deadline:
+            break
+        sys.stderr.write(color(f"Not ready yet. Checking again in {int(args.poll_seconds)} s (Ctrl+C to stop).\n", ANSI_DIM))
+        time.sleep(args.poll_seconds)
+    if args.json:
+        emit_json(data)
+    else:
+        print(domains_text(data, args.env))
+    if args.wait and not settled:
+        sys.stderr.write("Still not ready when the wait ran out.\n")
+        sys.exit(2)
+
+
 def cmd_host_logs(args: argparse.Namespace) -> None:
     """Print an app's runtime output or logged requests, and keep printing new lines with --follow
     (GET /api/v1/hosting/apps/{app}/logs). Scope: hosting:read. Ctrl+C stops following and exits 0."""
@@ -1985,6 +2055,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_logs.add_argument("--lines", type=int, default=100, help="How many lines to start with (1-200, default 100).")
     p_host_logs.add_argument("--follow", "-f", action="store_true", help="Keep printing new lines until Ctrl+C.")
     p_host_logs.add_argument("--poll-seconds", type=float, default=5, help=argparse.SUPPRESS)
+    p_host_domains = p_host_sub.add_parser("domains", help="Where each custom domain stands and the exact DNS records to add, change or remove (needs hosting:read).")
+    p_host_domains.add_argument("app", help="The hosted app's slug (or id).")
+    p_host_domains.add_argument("--env", default=None, help="Only this environment (slug, name or id).")
+    p_host_domains.add_argument("--wait", type=float, default=0, metavar="MINUTES", help="Keep checking until every domain is ready (exit 2 if the minutes run out).")
+    p_host_domains.add_argument("--poll-seconds", type=float, default=15, help=argparse.SUPPRESS)
     p_host_env = p_host_sub.add_parser("env", help="Read an app's variables per environment or pull them into a local .env file (hosting:read); add or remove one (hosting:variables).")
     p_host_env_sub = p_host_env.add_subparsers(dest="host_env_cmd", required=True)
     p_host_env_ls = p_host_env_sub.add_parser("ls", help="List each environment's variables: plain values and where they come from; secrets by name only.")
@@ -2115,6 +2190,8 @@ def dispatch(args: argparse.Namespace) -> None:
             return cmd_host_inspect(args)
         if args.host_cmd == "logs":
             return cmd_host_logs(args)
+        if args.host_cmd == "domains":
+            return cmd_host_domains(args)
         if args.host_cmd == "env":
             return {"pull": cmd_host_env_pull, "add": cmd_host_env_add, "rm": cmd_host_env_rm}.get(args.host_env_cmd, cmd_host_env_ls)(args)
     if args.cmd == "deploy-token":

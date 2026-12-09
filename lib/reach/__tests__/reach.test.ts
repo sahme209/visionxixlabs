@@ -6,6 +6,7 @@ import { renderReach, type RhH } from "../reachRender";
 import { reachFixture } from "./reachFixtures";
 import { checkUndo } from "../../undoCheck/undoKernel";
 import { reviewKubernetes } from "../../kubeReview/kubeReviewKernel";
+import { reviewDependencies } from "../../depReview/depReviewKernel";
 
 describe("Reach kernel", () => {
   it("fans out one row per lane and says what it reaches", () => {
@@ -103,6 +104,23 @@ describe("Reach kernel", () => {
     const html = renderToStaticMarkup(renderReach(createElement as unknown as RhH, scene, { selectedId: "code:kube", onSelect: () => undefined, closeUp: close }));
     expect(html).toContain("Deletes stored data (policy: stop)");
     expect(html).toContain("never read secret values");
+  });
+
+  it("shows the dependency change review in the code lane in place of the inferred Dependencies area", () => {
+    const base = reachFixture();
+    const lock = (v: string, extra = {}) => JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { next: "*" } }, "node_modules/next": { version: v, resolved: `https://registry.npmjs.org/next/-/next-${v}.tgz`, integrity: `sha512-${v}` }, ...extra } });
+    const deps = reviewDependencies({ files: [{ path: "package-lock.json", before: lock("15.2.0"), after: lock("15.2.0", { "node_modules/evil": { version: "1.0.0", resolved: "git+https://github.com/x/evil.git#abc" } }) }] })!;
+    const areas = [...base.code.areas.filter((a) => a.area !== "dependencies"), { area: "dependencies", files: 1 }] as typeof base.code.areas;
+    const scene = buildReach({ data: reachFixture({ code: { ...base.code, areas, deps } }), width: 900 });
+    const code = scene.nodes.filter((n) => n.lane === "code");
+    expect(code.find((n) => n.id === "code:deps")).toMatchObject({ label: "Dependencies: worth a look", source: "read", tone: "wait" });
+    expect(code.some((n) => n.id === "code:dependencies")).toBe(false);
+    expect(scene.sub).toContain("Worth a look: installs from a Git repository: evil 1.0.0");
+    const close = rhCloseUp(scene, "code:deps", new Date(base.readAt), "UTC")!;
+    const html = renderToStaticMarkup(renderReach(createElement as unknown as RhH, scene, { selectedId: "code:deps", onSelect: () => undefined, closeUp: close }));
+    expect(html).toContain("Dependency change review");
+    expect(html).toContain("evil 1.0.0 (new)");
+    expect(html).toContain("did not check for known vulnerabilities");
   });
 
   it("puts the Undo check first in the code lane and says what Roll back won't undo", () => {

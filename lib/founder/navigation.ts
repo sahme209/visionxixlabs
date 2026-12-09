@@ -29,6 +29,7 @@ export const FOUNDER_PAGES: readonly FounderPage[] = [
   { href: "/founder/channels", label: "Where customers come from", group: "Customers", hint: "Sign-up channels followed to money", keywords: "channels acquisition marketing utm source", key: "c" },
   { href: "/founder/usage", label: "Product usage", group: "Customers", hint: "Deployments and V19 Hosting across every workspace", keywords: "usage deployments hosting servers rollouts adoption engagement", key: "u" },
   { href: "/founder/support", label: "Support", group: "Customers", hint: "V19 Support conversations and what waits on you", keywords: "support tickets help email chat", key: "s" },
+  { href: "/founder/support/quality", label: "V19 AI drafts", group: "Customers", hint: "How close V19 AI's support drafts are to what you sent, and training pairs", keywords: "v19 ai drafts quality edit diff training fine-tune pairs model support replies", key: "q" },
   { href: "/founder/feedback", label: "Customer feedback", group: "Customers", hint: "What customers said with the feedback button, and where they got stuck", keywords: "feedback nps sentiment frustrated complaints happy messages voice of customer", key: "v" },
   { href: "/founder/money", label: "Money by month", group: "Money", hint: "What came in, refunds and paying workspaces", keywords: "revenue money payments refunds csv", key: "m" },
   { href: "/founder/cohorts", label: "Cohort retention", group: "Money", hint: "Money and customers kept, by the month they first paid", keywords: "cohort retention churn nrr kept triangle", key: "r" },

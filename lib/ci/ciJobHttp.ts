@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/axiom/agent/rbacEngine";
 import type { OrgRole } from "@/lib/axiom/enums";
 import { cancelCiJob, rerunCiJob } from "./ciJobs";
+import { flakyVerdict, parseAttempts } from "./ciKernel";
 
 /**
  * One V19 Runner test job, read the same way by the cockpit (/api/control/runners/{id}) and the desktop app
@@ -16,7 +17,7 @@ const fail = (error: string, status: number): HttpOut => ({ status, body: { ok: 
 const JOB_SELECT = {
   id: true, owner: true, name: true, commitSha: true, ref: true, prNumber: true, event: true, status: true, pipeline: true, steps: true, logTail: true,
   createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, exitCode: true, reason: true, statusPosted: true, githubDurationMs: true,
-  githubWorkflow: true, cancelRequested: true,
+  githubWorkflow: true, cancelRequested: true, attempt: true, attempts: true,
 } as const;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -29,9 +30,9 @@ function pipelineStepNames(pipeline: unknown): string[] {
   return Array.isArray(steps) ? steps.flatMap((step) => typeof (step as { name?: unknown })?.name === "string" ? [(step as { name: string }).name] : []) : [];
 }
 
-function shape(job: Record<string, unknown> & { pipeline: unknown }) {
-  const { pipeline, ...rest } = job;
-  return { ...rest, pipelineSteps: pipelineStepNames(pipeline) };
+function shape(job: Record<string, unknown> & { pipeline: unknown; status: string; attempt: number; attempts: unknown }) {
+  const { pipeline, attempts, ...rest } = job;
+  return { ...rest, pipelineSteps: pipelineStepNames(pipeline), attempts: parseAttempts(attempts), flaky: flakyVerdict(job) };
 }
 
 /** One job by id. */

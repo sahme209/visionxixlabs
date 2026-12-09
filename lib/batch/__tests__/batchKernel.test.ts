@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   afterFailedAttempt, backfillTimes, definitionDigest, initialTaskStates, nextScheduledRun, parseDefinition, propagate,
-  attentionItems, retryTaskStates, runEvidence, runStatusOf, slaDueAt, summarizeChange, topologicalLevels, type BatchDefinition,
+  attentionItems, downstreamToStart, flowTriggerCycle, retryTaskStates, runDataDate, runEvidence, runStatusOf, slaDueAt, summarizeChange, topologicalLevels, type BatchDefinition,
 } from "../batchKernel";
 
 const base = {
@@ -73,6 +73,41 @@ describe("DAG rules", () => {
     expect(runStatusOf([{ name: "a", status: "succeeded" }, { name: "b", status: "queued" }])).toBe("running");
     expect(runStatusOf([{ name: "a", status: "succeeded" }])).toBe("succeeded");
     expect(runStatusOf([{ name: "a", status: "succeeded" }, { name: "b", status: "cancelled" }])).toBe("cancelled");
+  });
+});
+
+describe("flows that run after other flows", () => {
+  it("parses after, sorted and deduplicated, and keeps older digests when empty", () => {
+    expect(def({ after: ["ledger", " fx-rates", "ledger"] }).after).toEqual(["fx-rates", "ledger"]);
+    expect(def()).not.toHaveProperty("after");
+    expect(definitionDigest(def({ after: [] }))).toBe(definitionDigest(def()));
+  });
+  it("refuses bad names, too many and itself", () => {
+    expect(parseDefinition({ ...base, after: ["Bad Name"] })).toMatchObject({ ok: false, error: "after_invalid" });
+    expect(parseDefinition({ ...base, after: ["a", "b", "c", "d", "e", "f"] })).toMatchObject({ ok: false, error: "after_invalid" });
+    expect(parseDefinition({ ...base, after: ["nightly-ledger"] })).toMatchObject({ ok: false, error: "after_self" });
+  });
+  it("summarizes a change to the links", () => {
+    expect(summarizeChange(def(), def({ after: ["fx-rates"] }))).toEqual([{ kind: "after", detail: "Runs after nothing → fx-rates" }]);
+  });
+  it("finds loops across flows", () => {
+    expect(flowTriggerCycle({ a: [], b: ["a"], c: ["a", "b"] })).toBeNull();
+    expect(flowTriggerCycle({ a: ["c"], b: ["a"], c: ["b"] })).toEqual(["a", "c", "b", "a"]);
+  });
+  it("starts a downstream flow only once every upstream succeeded for the date", () => {
+    const flows = [
+      { id: "d1", name: "report", status: "active", after: ["ledger", "fx-rates"] },
+      { id: "d2", name: "archive", status: "active", after: ["ledger"] },
+      { id: "d3", name: "paused-one", status: "paused", after: ["ledger"] },
+    ];
+    expect(downstreamToStart("ledger", flows, new Set(["ledger"]))).toEqual(["d2"]);
+    expect(downstreamToStart("ledger", flows, new Set(["ledger", "fx-rates"]))).toEqual(["d1", "d2"]);
+    expect(downstreamToStart("fx-rates", flows, new Set(["fx-rates"]))).toEqual([]);
+  });
+  it("uses a retry's original date as its data date", () => {
+    const d = new Date("2026-12-08T02:00:00Z");
+    expect(runDataDate({ logicalDate: new Date(), retryForDate: d })).toBe(d);
+    expect(runDataDate({ logicalDate: d, retryForDate: null })).toBe(d);
   });
 });
 

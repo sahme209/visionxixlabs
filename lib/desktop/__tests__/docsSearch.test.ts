@@ -30,8 +30,14 @@ it("shows matching sections instead of 'No matching guides' for freeze and rollb
     fireEvent.change(search, { target: { value: word } });
     const index = within(screen.getByRole("navigation", { name: "Documentation guides" }));
     expect(index.queryByText("No matching guides.")).toBeNull();
-    expect(index.getAllByRole("link").length).toBeGreaterThan(0);
+    expect(index.getAllByRole("button").some(button => button.classList.contains("studio-docs-guide"))).toBe(true);
   }
+  // A result opens the guide's own text inside the app rather than a browser.
+  fireEvent.change(search, { target: { value: "rollback" } });
+  const index = within(screen.getByRole("navigation", { name: "Documentation guides" }));
+  fireEvent.click(index.getByRole("button", { name: "AWS ECS rollback" }));
+  const reading = screen.getByRole("article", { name: "AWS ECS rollback" });
+  expect(within(reading).getByRole("heading", { name: "Limits" })).toBeTruthy();
   fireEvent.change(search, { target: { value: "zzzqqq" } });
   expect(screen.getByText("No matching guides.")).toBeTruthy();
 });

@@ -30,6 +30,8 @@ export interface WorkspaceAgentIdentityPolicy {
    * for the setting is not ready; the admin turns it on.
    */
   backgroundGoals: boolean;
+  /** Approvers may hand deploy approvals to the Agent (Governance → Agent hand-offs). Offers the chat tool offer_approval_handoff. */
+  approvalHandoffs?: boolean;
   /**
    * The approved gateway model background goal steps run on, usually a cheaper one. Null (the
    * default, and whenever storage for the setting is not ready) means the same model as the Agent.
@@ -56,6 +58,16 @@ export async function readBackgroundGoals(organizationId: string): Promise<boole
   try {
     const row = await prisma.workspaceAgentIdentity.findUnique({ where: { organizationId }, select: { backgroundGoals: true } });
     return row?.backgroundGoals === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Read separately, like the goals switch, so the Agent keeps working before the hand-offs migration runs. */
+export async function readApprovalHandoffs(organizationId: string): Promise<boolean> {
+  try {
+    const row = await prisma.workspaceAgentIdentity.findUnique({ where: { organizationId }, select: { approvalHandoffs: true } });
+    return row?.approvalHandoffs === true;
   } catch {
     return false;
   }
@@ -126,6 +138,7 @@ export async function readWorkspaceAgentIdentity(organizationId: string): Promis
     devBranchWrites: await readDevBranchWrites(organizationId),
     appControl: await readAppControl(organizationId),
     backgroundGoals: await readBackgroundGoals(organizationId),
+    approvalHandoffs: await readApprovalHandoffs(organizationId),
     backgroundModel: await readBackgroundModel(organizationId),
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,
@@ -184,6 +197,7 @@ export async function saveWorkspaceAgentIdentity(input: {
     devBranchWrites: await readDevBranchWrites(input.organizationId),
     appControl: await readAppControl(input.organizationId),
     backgroundGoals: await readBackgroundGoals(input.organizationId),
+    approvalHandoffs: await readApprovalHandoffs(input.organizationId),
     backgroundModel: await readBackgroundModel(input.organizationId),
     updatedAt: row.updatedAt.toISOString(),
     updatedBy: row.updatedBy,

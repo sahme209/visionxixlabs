@@ -5,7 +5,7 @@
  * read only those workspaces' full profiles and ask each one for its next best action.
  */
 import type { CustomerRow } from "./customerList";
-import { daysQuiet, isGoneQuiet, QUIET_DAYS } from "./customerList";
+import { daysQuiet, fallingUse, isGoneQuiet, QUIET_DAYS } from "./customerList";
 import type { WorkspaceProfile } from "./workspaceLookup";
 import { nextBestAction, type NextAction } from "./accountInsights";
 import { recentContact, type ContactedEntry, type OutreachLog } from "./outreachLog";
@@ -21,6 +21,7 @@ export function outreachWeight(r: CustomerRow, now: Date): number {
   if (r.planStatus === "past_due") w = 100;
   else if (r.band === "at_risk") w = 80;
   else if (isGoneQuiet(r, now)) w = 75;
+  else if (fallingUse(r, now)) w = 70;
   else if (r.planStatus === "trialing") w = 60;
   else if (r.band === "watch") w = 40;
   else if (!r.paying && r.deployments30 === 0 && r.lastActiveAt === null && ageDays <= 30) w = 30;

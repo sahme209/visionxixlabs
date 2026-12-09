@@ -24,6 +24,7 @@ import { isBoundedAwsObservation } from "./cloudObservationPolicy";
 import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT, SELF_GATED_SHIPPING_TOOLS } from "./devSandbox";
 import { ROUTINE_TOOLS, ROUTINE_WRITE_TOOLS } from "./routines";
 import { GOAL_START_TOOL, GOAL_TOOLS, GOAL_WRITE_TOOLS } from "./goals";
+import { HANDOFF_OFFER_TOOL } from "@/lib/approvalHandoff/handoffOffer";
 import { SANDBOX_RUN_TOOL } from "@/lib/agentSandbox/sandboxKernel";
 import { MEMORY_TOOLS } from "./agentMemory";
 import { expandAgentFileEdits } from "./fileEditExpansion";
@@ -86,7 +87,7 @@ export interface AgentUsageReceipt {
 }
 
 /**
- * Said on the last allowed step, so a short budget (Inspect allows 2) ends with an answer built from what was
+ * Said on the last allowed step, so a short budget (Inspect allows 4) ends with an answer built from what was
  * found instead of one more tool call and "needed too many steps".
  */
 export const LAST_STEP_INSTRUCTION = " This is the last step: reply now with a final answer from what you have found, say plainly what you could not check yet, and do not call a tool.";
@@ -96,7 +97,7 @@ export function resolveAgentEffortProfile(mode: AgentOperationMode | undefined):
   // Plan mode reads as much as a good plan needs (still read only), then stops for sign-off.
   if (mode === "plan") return { label: "Plan", maxDecisionIterations: 8 };
   if (mode === "inspect" || mode === "ask") {
-    return { label: "Inspect", maxDecisionIterations: 2 };
+    return { label: "Inspect", maxDecisionIterations: 4 };
   }
   if (mode === "build") return { label: "Build", maxDecisionIterations: MAX_AGENT_DECISION_STEPS };
   if (mode === "deepops") return { label: "DeepOps", maxDecisionIterations: 6 };
@@ -365,10 +366,10 @@ export async function runDecisionLoop(input: {
   // Goal tools need no tool tick either, but they are offered only where the admin switched background
   // goals on, so a workspace that does not use them pays nothing for their descriptions in each request.
   const unattended = Boolean(input.routineRun || input.goalRun);
-  const baselineTools = [...WEB_RESEARCH_TOOL_NAMES, ...(unattended ? [] : [...ROUTINE_TOOLS, ...MEMORY_TOOLS]), ...(unattended || input.helperRun ? [] : [HELPER_AGENT_TOOL, ...(identity.backgroundGoals ? GOAL_TOOLS : [])])];
+  const baselineTools = [...WEB_RESEARCH_TOOL_NAMES, ...(unattended ? [] : [...ROUTINE_TOOLS, ...MEMORY_TOOLS]), ...(unattended || input.helperRun ? [] : [HELPER_AGENT_TOOL, ...(identity.backgroundGoals ? GOAL_TOOLS : []), ...(identity.approvalHandoffs ? [HANDOFF_OFFER_TOOL] : [])])];
   const scopedToolNames = inspectionTools
     ? profileTools.filter(name => inspectionTools.includes(name) && findTool(name)?.riskLevel === "low" && !ROUTINE_WRITE_TOOLS.has(name) && !GOAL_WRITE_TOOLS.has(name) && name !== SANDBOX_RUN_TOOL)
-    : [...profileTools.filter(name => (!unattended || (!ROUTINE_TOOLS.has(name) && !MEMORY_TOOLS.has(name) && name !== HELPER_AGENT_TOOL)) && (!input.routineRun || name !== SANDBOX_RUN_TOOL) && (!input.helperRun || name !== HELPER_AGENT_TOOL) && ((identity.backgroundGoals && !unattended && !input.helperRun) || !GOAL_TOOLS.has(name))), ...baselineTools.filter(name => !profileTools.includes(name))];
+    : [...profileTools.filter(name => (!unattended || (!ROUTINE_TOOLS.has(name) && !MEMORY_TOOLS.has(name) && name !== HELPER_AGENT_TOOL)) && (!input.routineRun || name !== SANDBOX_RUN_TOOL) && (!input.helperRun || name !== HELPER_AGENT_TOOL) && ((identity.backgroundGoals && !unattended && !input.helperRun) || !GOAL_TOOLS.has(name)) && ((identity.approvalHandoffs && !unattended && !input.helperRun) || name !== HANDOFF_OFFER_TOOL)), ...baselineTools.filter(name => !profileTools.includes(name))];
   const allowedTools = new Set(scopedToolNames);
   // App control needs the admin switch, a screen from the desktop, and a mode that may act.
   const appControlMode: Exclude<AppControlMode, "off"> | null =
@@ -438,7 +439,7 @@ export async function runDecisionLoop(input: {
       const current = await readWorkspaceAgentIdentity(input.organizationId);
       input.streaming?.abortSignal.throwIfAborted();
       if (!current?.enabled) return { kind: "error", error: "workspace_agent_disabled" };
-      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !ROUTINE_TOOLS.has(name) && !GOAL_TOOLS.has(name) && name !== HELPER_AGENT_TOOL && !MEMORY_TOOLS.has(name) && !current.allowedTools.includes(name));
+      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !ROUTINE_TOOLS.has(name) && !GOAL_TOOLS.has(name) && name !== HELPER_AGENT_TOOL && !MEMORY_TOOLS.has(name) && !(name === HANDOFF_OFFER_TOOL && current.approvalHandoffs) && !current.allowedTools.includes(name));
       if (revoked) {
         return { kind: "error", error: "agent_tool_not_allowed", detail: `Tool is no longer approved for this agent identity: ${revoked}` };
       }
@@ -762,6 +763,12 @@ export async function runDecisionLoop(input: {
 
   if (completedDevWrites.length > 0) {
     return withUsage({ kind: "final", message: `I used this request's step budget. Here is what already happened on your v19/ branch:\n\n${completedDevWrites.map(line => `- ${line}`).join("\n")}\n\nSend "continue" and I'll pick up from here.`, continuable: true });
+  }
+  // Read-only work that ran out of steps still found something: say so and let the person continue,
+  // instead of failing the whole request after the checks already ran.
+  const checksDone = transcript.slice(input.transcript.length).filter(turn => turn.role === "tool_result" && / result: /.test(turn.content)).length;
+  if (checksDone > 0 && !unattended && !input.helperRun) {
+    return withUsage({ kind: "final", message: `I ran out of steps for this request after ${checksDone} ${checksDone === 1 ? "check" : "checks"}, before I could write the answer. Send "continue" and I'll finish from here, or ask a narrower question.`, continuable: true });
   }
   return withUsage({ kind: "error", error: "max_iterations_exceeded" });
 }
