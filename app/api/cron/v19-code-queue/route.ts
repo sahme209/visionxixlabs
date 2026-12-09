@@ -1,6 +1,6 @@
 /**
  * GET/POST /api/cron/v19-code-queue (every minute). Runs the V19 Code merge queue of every workspace
- * with pull requests waiting: removes ones that were closed or pushed to, reads the checks on each
+ * with pull requests waiting (merge queue entries and pull requests set to merge when ready): removes ones that were closed or pushed to, reads the checks on each
  * combined test, starts the next tests and merges the first one once its test passed
  * (lib/integrations/forgejo/mergeQueueServer.ts). Bearer CRON_SECRET; 503 when the secret is unset.
  * V19_CODE_QUEUE=off pauses it (nothing is taken out of the queue). One workspace failing never stops
@@ -29,7 +29,7 @@ async function handle(req: NextRequest) {
   let workspaces: Array<{ organizationId: string }>;
   try {
     workspaces = await (prisma as unknown as { codeMergeQueueEntry: { findMany(args: unknown): Promise<Array<{ organizationId: string }>> } }).codeMergeQueueEntry.findMany({
-      where: { state: { in: [...ACTIVE_STATES] } }, distinct: ["organizationId"], select: { organizationId: true }, take: 200,
+      where: { state: { in: [...ACTIVE_STATES, "waiting"] } }, distinct: ["organizationId"], select: { organizationId: true }, take: 200,
     });
   } catch {
     return NextResponse.json({ ok: false, reason: "queue_unavailable" }, { status: 503 });
