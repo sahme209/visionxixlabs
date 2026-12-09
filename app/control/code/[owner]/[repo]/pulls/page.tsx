@@ -106,7 +106,9 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
                       {pull.labels.slice(0, 4).map((label) => <span key={label.name} className="rounded-full border px-2 py-px text-[12px]" style={label.color && /^[0-9a-f]{6}$/i.test(label.color.replace("#", "")) ? { borderColor: `#${label.color.replace("#", "")}66`, color: `#${label.color.replace("#", "")}` } : undefined}>{label.name}</span>)}
                       {(() => {
                         const place = queue ? queuePlace(queue.active, pull.number) : null;
-                        return place ? <span title={place.line}><Pill tone="sky">Queued {place.position}/{place.total}</Pill></span> : null;
+                        if (place) return <span title={place.line}><Pill tone="sky">Queued {place.position}/{place.total}</Pill></span>;
+                        const waiting = queue?.waiting.find((entry) => entry.number === pull.number);
+                        return waiting ? <span title={`Set to merge when ready by ${waiting.queuedByName}`}><Pill tone="emerald">Merges when ready</Pill></span> : null;
                       })()}
                       <MergeCheckPill statuses={statuses} />
                     </div>

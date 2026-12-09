@@ -8,7 +8,7 @@ import { gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
-import { agentRouting, routingOf } from "@/lib/hosting/hostingRouting";
+import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
 import { alertOnEvent, alertOnFailedDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
 import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
 import { checkUsageLimits } from "@/lib/hosting/hostingUsageLimitsStore";
@@ -196,12 +196,12 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     routedAppIds.length ? prisma.hostingApp.findMany({ where: { id: { in: routedAppIds }, organizationId: server.organizationId }, select: { id: true, routing: true, previewPasswordHash: true, buildCacheGeneration: true } }) : Promise.resolve([]),
     envIds.length ? prisma.environment.findMany({ where: { id: { in: envIds }, organizationId: server.organizationId }, select: { id: true, tier: true } }) : Promise.resolve([]),
   ]);
-  const routingByApp = new Map(routedApps.map((a) => [a.id, { rules: routingOf(a.routing), hash: a.previewPasswordHash }]));
+  const routingByApp = new Map(routedApps.map((a) => [a.id, { rules: routingOf(a.routing), hash: a.previewPasswordHash, automation: automationAccessOf(a.routing)?.hash ?? null }]));
   const cacheGenerationByApp = new Map(routedApps.map((a) => [a.id, a.buildCacheGeneration]));
   const tierById = new Map(envTiers.map((e) => [e.id, e.tier]));
   const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }, domains: string[]) => {
     const app = row.appId ? routingByApp.get(row.appId) : undefined;
-    return app ? agentRouting(app.rules, app.hash, row.kind, row.environmentId ? (tierById.get(row.environmentId) ?? null) : null, domains, row.environmentId) : { redirects: [], headers: [], basicAuth: null };
+    return app ? agentRouting(app.rules, app.hash, row.kind, row.environmentId ? (tierById.get(row.environmentId) ?? null) : null, domains, row.environmentId, app.automation) : { redirects: [], headers: [], basicAuth: null };
   };
   const [databaseEnv, dbState] = await Promise.all([databaseEnvLoader(server), desiredDatabases(server, now).catch(() => ({ databases: [], removeDatabases: [] }))]);
   let fast = false;

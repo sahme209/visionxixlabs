@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Copy, Plus, FilePen, ListOrdered } from "lucide-react";
+import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Copy, Plus, FilePen, ListOrdered, Clock } from "lucide-react";
 import { hasChangeTicket } from "@/lib/integrations/forgejo/mergeCheck";
 import { MAX_RANGE_LINES, suggestionTemplate } from "@/lib/integrations/forgejo/suggestions";
 
@@ -63,9 +63,12 @@ const QUEUE_ERROR: Record<string, string> = {
   already_queued: "It's already in the merge queue.",
   not_queued: "It isn't in the merge queue any more. Reload to see where it went.",
   migration_pending: "The merge queue isn't switched on for this workspace yet.",
+  auto_merge_on: "Merge when ready is already on for this pull request.",
+  too_many_waiting: "50 pull requests in this workspace are already set to merge when ready. Switch one off first.",
+  not_waiting: "Merge when ready isn't on any more. Reload to see what happened.",
 };
 
-export function MergeBox({ repository, number, headSha, headRef, baseRef, canMerge, ready, blockedText, defaultStyle = "merge", queue = null, queueOffered = false, allowedStyles = ["merge", "squash", "rebase"] }: {
+export function MergeBox({ repository, number, headSha, headRef, baseRef, canMerge, ready, blockedText, defaultStyle = "merge", queue = null, queueOffered = false, autoMerge = null, allowedStyles = ["merge", "squash", "rebase"] }: {
   repository: string; number: number; headSha: string; headRef: string; baseRef?: string; canMerge: boolean; ready: boolean; blockedText: string; defaultStyle?: "merge" | "squash" | "rebase";
   /** The merge styles the repository allows for this pull request (linear history leaves out merge commits). */
   allowedStyles?: ReadonlyArray<"merge" | "squash" | "rebase">;
@@ -73,11 +76,14 @@ export function MergeBox({ repository, number, headSha, headRef, baseRef, canMer
   queue?: { line: string; position: number; total: number } | null;
   /** Offer "Add to merge queue" (the queue can be read for this repository). */
   queueOffered?: boolean;
+  /** Set to merge when ready: who switched it on, what it waits on, and the days left. */
+  autoMerge?: { byName: string; line: string; viaQueue: boolean; style: string; daysLeft: number } | null;
 }) {
   const router = useRouter();
   const [style, setStyle] = useState<"merge" | "squash" | "rebase">(allowedStyles.includes(defaultStyle) ? defaultStyle : allowedStyles[0] ?? defaultStyle);
   const [deleteBranch, setDeleteBranch] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [viaQueue, setViaQueue] = useState(false);
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string } | { kind: "done"; restack: string }>({ kind: "idle" });
   const label = style === "squash" ? "Squash and merge" : style === "rebase" ? "Rebase and merge" : "Merge pull request";
   const target = baseRef ?? "the target branch";
@@ -88,6 +94,15 @@ export function MergeBox({ repository, number, headSha, headRef, baseRef, canMer
     const body = response ? await response.json().catch(() => null) : null;
     if (response?.ok && body?.ok) { setState({ kind: "idle" }); router.refresh(); return; }
     setState({ kind: "error", text: QUEUE_ERROR[body?.error] ?? "The merge queue didn't answer. Try again shortly." });
+  }
+
+  async function changeAutoMerge(method: "POST" | "DELETE") {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/auto-merge", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(method === "POST" ? { repository, number, style, headSha, deleteBranch, viaQueue: queueOffered && viaQueue } : { repository, number }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) { setState({ kind: "idle" }); router.refresh(); return; }
+    const reasons = Array.isArray(body?.reasons) && body.reasons.length ? ` ${body.reasons.join("; ")}.` : "";
+    setState({ kind: "error", text: (QUEUE_ERROR[body?.error] ?? "Merge when ready didn't answer. Try again shortly.") + reasons });
   }
 
   async function merge() {
@@ -118,6 +133,20 @@ export function MergeBox({ repository, number, headSha, headRef, baseRef, canMer
       {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
     </div>
   );
+  if (autoMerge) return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-400/30 bg-emerald-400/[0.06] p-3">
+        <Clock aria-hidden className="h-4 w-4 shrink-0 text-emerald-200" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-medium text-emerald-100">Merge when ready · on</p>
+          <p className="text-[12px] text-zinc-300">{autoMerge.line}</p>
+          <p className="text-[12px] text-zinc-500">Switched on by {autoMerge.byName} for <code className="font-mono">{headSha.slice(0, 7)}</code> ({autoMerge.viaQueue ? "through the merge queue" : autoMerge.style}). A new push switches it off; otherwise it stays on {autoMerge.daysLeft} more day{autoMerge.daysLeft === 1 ? "" : "s"}.</p>
+        </div>
+        {canMerge && <button type="button" disabled={state.kind === "busy"} onClick={() => void changeAutoMerge("DELETE")} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Switching off…" : "Switch off"}</button>}
+      </div>
+      {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
+    </div>
+  );
   if (!canMerge) return <p className="text-xs text-zinc-400">Your role can view and review but not merge. Owners, admins and operators can merge.</p>;
   return (
     <div className="space-y-3">
@@ -139,6 +168,12 @@ export function MergeBox({ repository, number, headSha, headRef, baseRef, canMer
               <ListOrdered aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Adding…" : "Add to merge queue"}
             </button>
           )}
+          {!ready && (
+            <button type="button" disabled={state.kind === "busy"} title={`V19 merges commit ${headSha.slice(0, 7)} as you once the merge check passes on it`} onClick={() => void changeAutoMerge("POST")} className="cockpit-btn gap-2 disabled:cursor-not-allowed disabled:opacity-50">
+              <Clock aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Switching on…" : "Merge when ready"}
+            </button>
+          )}
+          {!ready && queueOffered && <label className="inline-flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" checked={viaQueue} onChange={(event) => setViaQueue(event.target.checked)} />through the merge queue</label>}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/[0.06] p-2.5">

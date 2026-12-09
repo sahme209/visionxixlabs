@@ -42,6 +42,7 @@ export interface RoutingView {
   domainRedirects?: Array<{ from: string; to: string; status: number }>; domains?: string[]; headers: Array<{ path: string; name: string; value: string }>;
   protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[] };
   maintenance?: { environmentIds: string[]; message: string; allowIps: string[] };
+  automation?: { createdAt: string } | null;
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
@@ -699,6 +700,7 @@ const ipList = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filte
 export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing;
   const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string } | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   if (!ops || !saved) return null;
   const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n") };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
@@ -745,6 +747,22 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
             </select>
             {saved.passwordSet && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act(payload({ password: null }), "Password protection removed.").then((r) => { if (r.ok) setForm(null); })}>Remove password</button>}
           </div>
+        </div>
+        <div>
+          <p className="hosting-eyebrow">Automation access</p>
+          <p className="mt-1 text-xs text-zinc-400">A token for end-to-end tests, uptime monitors and link checkers, so they get past the password without anyone sharing it. They sign in with user <span className="hosting-mono">automation</span> and the token wherever the password applies, like <span className="hosting-mono">curl -u automation:$TOKEN</span> or Playwright&apos;s <span className="hosting-mono">httpCredentials</span>. V19 stores only a hash; replacing or removing it stops the old token within a minute. Needs agent 0.14.0 or later on the server.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            {saved.automation ? <><StatusPill label="Token active" tone="ok" /><span className="text-xs text-zinc-400">made {new Date(saved.automation.createdAt).toLocaleDateString()}</span></> : <span className="text-xs text-zinc-500">No token.</span>}
+            {saved.automation && !saved.passwordSet && <span className="text-xs text-zinc-500">Nothing is password protected right now, so it isn&apos;t needed yet.</span>}
+            {ops.canEdit && <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={async () => { const r = await act({ action: "automation_token_create" }, saved.automation ? "New automation token made; the old one stops working within a minute." : "Automation token made."); if (r.ok && typeof r.data?.secret === "string") setToken(r.data.secret); }}>{saved.automation ? "Replace token" : "Make a token"}</button>}
+            {saved.automation && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={async () => { const r = await act({ action: "automation_token_remove" }, "Automation token removed."); if (r.ok) setToken(null); }}>Remove token</button>}
+          </div>
+          {token && (
+            <div className="mt-2 rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-zinc-200">
+              <p>Automation token. Copy it now into your test or monitor settings; V19 can&apos;t show it again.</p>
+              <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={token} aria-label="Automation token" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(token)}>Copy</button></div>
+            </div>
+          )}
         </div>
         <div>
           <p className="hosting-eyebrow">Firewall</p>
