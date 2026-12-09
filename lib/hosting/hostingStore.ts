@@ -10,7 +10,7 @@ import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
 import { memberAccessKey, memberAccessSecret, memberSignInOf } from "@/lib/hosting/hostingMemberAccess";
-import { alertOnEvent, alertOnFailedDeploy, alertOnLiveDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
+import { alertOnEvent, alertOnFailedDeploy, alertOnJobRun, alertOnLiveDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
 import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
 import { checkUsageLimits } from "@/lib/hosting/hostingUsageLimitsStore";
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
@@ -395,14 +395,18 @@ async function storeJobResults(server: HostingServerRow, results: JobResult[], n
     const owner = owners.get(r.slot);
     if (!owner?.appId) continue;
     const data = { status: r.status, exitCode: r.exitCode, ...(r.logTail !== null ? { logTail: redactLogTail(r.logTail) } : {}), startedAt: r.startedAt ?? now, ...(r.status !== "running" ? { finishedAt: r.finishedAt ?? now } : {}) };
+    // Alert only on the report that moves a run to its end, so each run is told once.
+    let finished = false;
     if (r.runId) {
-      await prisma.hostingJobRun.updateMany({ where: { id: r.runId, serverId: server.id, organizationId: server.organizationId, status: { in: ["requested", "running"] } }, data });
-      continue;
+      const moved = await prisma.hostingJobRun.updateMany({ where: { id: r.runId, serverId: server.id, organizationId: server.organizationId, status: { in: ["requested", "running"] } }, data });
+      finished = moved.count === 1;
+    } else {
+      // A scheduled run: the agent reports it once when it starts (no id yet) and once when it ends, by name and start time.
+      const existing = r.startedAt ? await prisma.hostingJobRun.findFirst({ where: { serverId: server.id, slot: r.slot, name: r.name, trigger: "schedule", startedAt: r.startedAt }, select: { id: true } }) : null;
+      if (existing) finished = (await prisma.hostingJobRun.updateMany({ where: { id: existing.id, status: "running" }, data })).count === 1;
+      else { await prisma.hostingJobRun.create({ data: { organizationId: server.organizationId, serverId: server.id, appId: owner.appId, slot: r.slot, name: r.name, trigger: "schedule", ...data } }); finished = true; }
     }
-    // A scheduled run: the agent reports it once when it starts (no id yet) and once when it ends, by name and start time.
-    const existing = r.startedAt ? await prisma.hostingJobRun.findFirst({ where: { serverId: server.id, slot: r.slot, name: r.name, trigger: "schedule", startedAt: r.startedAt }, select: { id: true } }) : null;
-    if (existing) await prisma.hostingJobRun.updateMany({ where: { id: existing.id, status: "running" }, data });
-    else await prisma.hostingJobRun.create({ data: { organizationId: server.organizationId, serverId: server.id, appId: owner.appId, slot: r.slot, name: r.name, trigger: "schedule", ...data } });
+    if (finished && (r.status === "failed" || r.status === "succeeded")) await alertOnJobRun(server.organizationId, server.id, r.slot, { name: r.name, status: r.status, exitCode: r.exitCode, trigger: r.runId ? "manual" : "schedule" }, now);
   }
 }
 

@@ -7,6 +7,8 @@
  *   rerun   { jobId }                                roles that may apply changes: test a finished job's commit again
  *   set_agent_runs { serverId, enabled }            owners and admins: let the V19 Agent run commands on this server
  *   cancel_agent_run { runId }                      roles that may apply changes
+ *   cancel_deploy { jobId }                         roles that may apply changes: stop a governed deploy on a V19 Runner
+ *   deploy_log { jobId }                            any member: the end of one runner deploy's log (masked)
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
@@ -22,6 +24,8 @@ import { cancelCiJob, rerunCiJob } from "@/lib/ci/ciJobs";
 import { readFlakyReport } from "@/lib/ci/flakyReportServer";
 import { cancelSandboxRun, listSandboxRuns } from "@/lib/agentSandbox/sandboxStore";
 import { isSandboxRunId } from "@/lib/agentSandbox/sandboxKernel";
+import { cancelRunnerDeploy, listRunnerDeploys, readRunnerDeployLog } from "@/lib/runnerDeploy/runnerDeployStore";
+import { isRunnerDeployJobId } from "@/lib/runnerDeploy/runnerDeployKernel";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,10 +47,12 @@ export async function GET() {
   const ctx = await member();
   if (!ctx) return fail("workspace_membership_required", 403);
   try {
-    const [servers, jobs, agentRuns] = await Promise.all([
+    const [servers, jobs, agentRuns, deploys] = await Promise.all([
       prisma.hostingServer.findMany({ where: { organizationId: ctx.organizationId, status: { in: ["active", "pending"] } }, orderBy: { createdAt: "asc" }, take: 40, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, ciEnabled: true, ciCpus: true, ciMemoryMb: true, ciScope: true, agentRunsEnabled: true } }),
       prisma.ciJob.findMany({ where: { organizationId: ctx.organizationId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, owner: true, name: true, commitSha: true, ref: true, prNumber: true, event: true, status: true, serverId: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, reason: true, statusPosted: true, githubDurationMs: true, githubWorkflow: true, attempt: true, attempts: true } }),
       listSandboxRuns(ctx.organizationId).catch(() => []),
+      // Best-effort: unreadable is null and the page says so, never an empty list.
+      listRunnerDeploys(ctx.organizationId).catch(() => null),
     ]);
     // Best-effort: an unreadable report is null and the page says so, never an empty report.
     const flaky = await readFlakyReport(ctx.organizationId).catch(() => null);
@@ -60,6 +66,7 @@ export async function GET() {
         // Earlier attempts stay on the job page; the list only needs the attempt number and whether it was flaky.
         jobs: jobs.map(({ attempts, ...job }) => ({ ...job, flaky: flakyVerdict({ ...job, attempts }) })),
         flakyReport: flaky,
+        deploys,
         agentRuns: agentRuns.map((run) => ({ id: run.id, repository: run.repository, branch: run.branch, commitSha: run.commitSha, status: run.status, reason: run.reason, createdAt: run.createdAt, finishedAt: run.finishedAt, durationMs: run.durationMs, commands: run.commands })),
       },
     }, { headers: noStore });
@@ -95,6 +102,19 @@ export async function POST(req: NextRequest) {
       if (updated.count !== 1) return fail(body.enabled ? "test_jobs_required" : "server_not_found", body.enabled ? 409 : 404);
       await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind: "agent_sandbox.server_configured", subjectKind: "hosting_server", subjectId: serverId, summary: `${body.enabled ? "Allowed" : "Stopped allowing"} the V19 Agent to run commands on a server`, actorUserId: ctx.userId }).catch(() => undefined);
       return NextResponse.json({ ok: true }, { headers: noStore });
+    }
+    if (body?.action === "cancel_deploy") {
+      if (!ctx.canApply) return fail("forbidden_role", 403);
+      if (!isRunnerDeployJobId(body.jobId)) return fail("invalid_payload", 400);
+      const result = await cancelRunnerDeploy(ctx.organizationId, body.jobId, ctx.userId);
+      if (!result.ok) return fail(result.error, result.error === "job_not_found" ? 404 : 409);
+      return NextResponse.json({ ok: true }, { headers: noStore });
+    }
+    if (body?.action === "deploy_log") {
+      if (!isRunnerDeployJobId(body.jobId)) return fail("invalid_payload", 400);
+      const log = await readRunnerDeployLog(ctx.organizationId, body.jobId);
+      if (log === null) return fail("job_not_found", 404);
+      return NextResponse.json({ ok: true, data: { log: log.slice(-60_000) } }, { headers: noStore });
     }
     if (body?.action === "cancel_agent_run") {
       if (!ctx.canApply) return fail("forbidden_role", 403);

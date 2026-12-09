@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyAlertInput, DEFAULT_SETTINGS, deployLiveSummary, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, renderAlert, ruleEnabled, slackUrlOk, storedSettingsOf, webhookUrlOk,
+  applyAlertInput, failingJobs, jobFailedSummary, DEFAULT_SETTINGS, deployLiveSummary, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, renderAlert, ruleEnabled, slackUrlOk, storedSettingsOf, webhookUrlOk,
   type AlertSample,
 } from "../hostingAlerts";
 
@@ -11,7 +11,7 @@ describe("storedSettingsOf", () => {
   it("defaults to email on, sensible rules and all environments", () => {
     const s = storedSettingsOf(null);
     expect(s.email).toBe(true);
-    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, deploySucceeded: false, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null });
+    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, deploySucceeded: false, jobFailed: true, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null });
     expect(s.environments).toBe("all");
   });
   it("turns new-error alerts on for settings saved before they existed, and keeps them off once turned off", () => {
@@ -172,5 +172,44 @@ describe("a deploy goes live", () => {
     expect(m.subject).toBe("Shop: Production deployed");
     expect(m.slack.text.startsWith(":white_check_mark:")).toBe(true);
     expect(m.webhook).toMatchObject({ type: "hosting.alert", kind: "deploy_succeeded", state: "notice" });
+  });
+});
+
+describe("a job fails", () => {
+  const at = (m: number) => new Date(Date.UTC(2026, 11, 9, 10, m));
+  it("is on by default and can be switched off", () => {
+    expect(storedSettingsOf(null).rules.jobFailed).toBe(true);
+    expect(ruleEnabled({ ...storedSettingsOf(null).rules, jobFailed: false }, "job_failed")).toBe(false);
+    expect(ruleEnabled(storedSettingsOf(null).rules, "job_failed")).toBe(true);
+  });
+  it("lists jobs whose latest finished run failed", () => {
+    expect(failingJobs([
+      { name: "report", status: "failed", finishedAt: at(1) },
+      { name: "report", status: "succeeded", finishedAt: at(5) },
+      { name: "cleanup", status: "succeeded", finishedAt: at(1) },
+      { name: "cleanup", status: "failed", finishedAt: at(6) },
+      { name: "sync", status: "failed", finishedAt: at(2) },
+    ])).toEqual(["cleanup", "sync"]);
+  });
+  it("ignores runs still going or without an end", () => {
+    expect(failingJobs([
+      { name: "report", status: "failed", finishedAt: at(1) },
+      { name: "report", status: "running", finishedAt: null },
+      { name: "x", status: "requested", finishedAt: at(3) },
+    ])).toEqual(["report"]);
+    expect(failingJobs([])).toEqual([]);
+  });
+  it("names the job, exit code and how it ran, never its output", () => {
+    expect(jobFailedSummary({ name: "nightly-report", exitCode: 1, trigger: "schedule" })).toBe("Job nightly-report failed (exit 1, scheduled run). Its log is on the Jobs tab.");
+    expect(jobFailedSummary({ name: "seed", exitCode: null, trigger: "manual" })).toBe("Job seed failed (no exit code, run by hand). Its log is on the Jobs tab.");
+  });
+  it("renders with the job failed title", () => {
+    const m = renderAlert({ id: "a1", kind: "job_failed", state: "firing", appName: "web", environmentName: "Production", summary: "Job x failed (exit 2, scheduled run).", url: "https://v19.test/x", at: at(0) });
+    expect(m.subject).toContain("job failed");
+    expect(m.webhook.kind).toBe("job_failed");
+  });
+  it("saves the switch", () => {
+    const r = applyAlertInput(storedSettingsOf(null), { rules: { jobFailed: false } });
+    expect(r.ok && r.settings.rules.jobFailed).toBe(false);
   });
 });

@@ -54,4 +54,16 @@ describe("automation log", () => {
     const s = automationSummary([{ action: "status_incident_auto_open_held", createdAt: ago(1), metadata: { componentIds: ["website", "billing_plane"], reason: "maintenance_unreadable" } }], now);
     expect(s.entries.map((e) => e.text)).toEqual(["Held back 2 status page incidents for an hour because the maintenance windows couldn't be read."]);
   });
+  it("describes status webhook runs and marks unread or partial ones as failed", () => {
+    const s = automationSummary([
+      { action: "status_webhooks_queued", createdAt: ago(1), metadata: { kind: "status.incident_updated", workspaces: 3, queued: 3, failed: 0, skipped: 0 } },
+      { action: "status_webhooks_queued", createdAt: ago(2), metadata: { kind: "status.maintenance_updated", workspaces: 1000, queued: 999, failed: 1, skipped: 4 } },
+      { action: "status_webhooks_unread", createdAt: ago(3), metadata: { kind: "status.incident_updated", workspaces: 0 } },
+    ], now);
+    expect(s.entries.map((e) => [e.text, e.failed])).toEqual([
+      ["Queued a status incident webhook for 3 workspaces.", false],
+      ["Queued a status maintenance webhook for 1000 workspaces; 1 could not be queued; 4 workspaces over the limit were not.", true],
+      ["Couldn't read every webhook endpoint for a status incident notice, so some workspaces may not have got it.", true],
+    ]);
+  });
 });
