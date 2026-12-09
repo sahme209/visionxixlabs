@@ -10,7 +10,7 @@ import type { StatusComponent, StatusVerdict } from "./publicStatusBuilder";
 import { notifyStatusSubscribers } from "./subscriptions.server";
 import { activeMaintenance } from "./maintenance.server";
 import { componentsInMaintenance } from "./maintenance";
-import { INCIDENT_AUTOPILOT_ACTOR, planIncidentActions, type IncidentAction } from "./incidentAutopilot";
+import { INCIDENT_AUTOPILOT_ACTOR, opensHeldForUnreadMaintenance, planIncidentActions, type IncidentAction } from "./incidentAutopilot";
 
 export async function runIncidentAutopilot(input: { current: readonly StatusComponent[]; previousComponents: unknown }): Promise<IncidentAction[]> {
   if (process.env.STATUS_INCIDENT_AUTOPILOT === "off") return [];
@@ -21,14 +21,22 @@ export async function runIncidentAutopilot(input: { current: readonly StatusComp
     }
   }
   const open = await prisma.statusIncident.findMany({ where: { resolvedAt: null }, select: { id: true, title: true, impact: true, status: true, components: true, createdByUserId: true } });
-  let maintenance = new Set<string>();
-  try { maintenance = componentsInMaintenance(await activeMaintenance(), new Date()); } catch { /* no window known: plan as usual */ }
-  const actions = planIncidentActions({
+  // A failed maintenance read is unknown, not "no planned work": opening an incident (and
+  // emailing subscribers) for a component that is in a maintenance window would be wrong.
+  let maintenance: Set<string> | null;
+  try { maintenance = componentsInMaintenance(await activeMaintenance(), new Date()); } catch { maintenance = null; }
+  const plan = {
     current: input.current,
     previous,
-    maintenance,
     open: open.map((i) => ({ ...i, components: Array.isArray(i.components) ? (i.components as unknown[]).filter((x): x is string => typeof x === "string") : [] })),
-  });
+  };
+  const actions = planIncidentActions({ ...plan, maintenance });
+  if (maintenance === null) {
+    const held = opensHeldForUnreadMaintenance(plan);
+    if (held.length > 0) {
+      try { await logAudit({ action: "status_incident_auto_open_held", actor: "system", metadata: { componentIds: held, reason: "maintenance_unreadable" } }); } catch { /* best-effort */ }
+    }
+  }
   const actor = INCIDENT_AUTOPILOT_ACTOR;
   for (const a of actions) {
     try {

@@ -30,6 +30,7 @@ export const AUTOMATION_ACTIONS: Record<string, Describer> = {
   status_incident_auto_opened: { area: "status", describe: (m) => `Opened a status page incident${str(m.componentId) ? ` for ${words(m.componentId)}` : ""}${str(m.impact) ? ` (${words(m.impact)} impact)` : ""}.` },
   status_incident_auto_updated: { area: "status", describe: (m) => `Updated a status page incident${str(m.status) ? ` to ${words(m.status)}` : ""}.` },
   status_incident_auto_resolved: { area: "status", describe: () => "Resolved a status page incident once checks recovered." },
+  status_incident_auto_open_held: { area: "status", describe: (m) => { const n = Array.isArray(m.componentIds) ? m.componentIds.length : 0; return `Held back ${n > 0 ? plural(n, "status page incident") : "a status page incident"} for an hour because the maintenance windows couldn't be read.`; } },
   support_turn: { area: "support", describe: (m) => `Answered a customer${str(m.channel) ? ` by ${words(m.channel)}` : ""}${m.delivered === false ? "; the reply could not be delivered" : ""}.`, failed: (m) => m.delivered === false },
   support_escalated: { area: "support", describe: (m) => `Passed a request to you${str(m.reason) ? `: ${words(m.reason)}` : ""}.` },
   support_refund_offered: { area: "support", describe: (m) => `Offered a refund${num(m.amountCents) !== null ? ` of ${usd(num(m.amountCents) as number)}` : ""} within the refund policy.` },

@@ -11,7 +11,10 @@
  * "unknown" readings never open or close anything: we only say what we measured.
  * Incidents a person published are never touched, and no automatic incident is opened for a
  * component a person's open incident already covers, or for a component inside a scheduled
- * maintenance window that is in progress (planned work is announced separately).
+ * maintenance window that is in progress (planned work is announced separately). When the
+ * maintenance windows can't be read (`maintenance: null`), no new incident is opened, because
+ * the component may be in planned work; updates and resolves still run, and the next hourly
+ * sample opens it if the problem is still there and no window covers it.
  */
 import type { StatusComponent, StatusVerdict } from "./publicStatusBuilder";
 
@@ -39,8 +42,8 @@ export function planIncidentActions(input: {
   /** Verdicts from the previous sample, by component id. */
   previous: ReadonlyMap<string, StatusVerdict>;
   open: readonly OpenIncident[];
-  /** Components inside a maintenance window in progress now. */
-  maintenance?: ReadonlySet<string>;
+  /** Components inside a maintenance window in progress now; null when the windows couldn't be read. */
+  maintenance?: ReadonlySet<string> | null;
 }): IncidentAction[] {
   const actions: IncidentAction[] = [];
   const counted = input.current.filter((c) => !c.informational);
@@ -69,6 +72,7 @@ export function planIncidentActions(input: {
   }
 
   for (const c of counted) {
+    if (input.maintenance === null) break;
     if (!BAD.has(c.verdict) || covered.has(c.id) || input.maintenance?.has(c.id)) continue;
     const prev = input.previous.get(c.id);
     if (!prev || !BAD.has(prev)) continue;
@@ -82,6 +86,15 @@ export function planIncidentActions(input: {
     });
   }
   return actions;
+}
+
+/**
+ * Components whose incident would have opened this hour but was held back because the
+ * maintenance windows couldn't be read. Pure; used only to record the hold in the audit log.
+ */
+export function opensHeldForUnreadMaintenance(input: Omit<Parameters<typeof planIncidentActions>[0], "maintenance">): string[] {
+  return planIncidentActions({ ...input, maintenance: new Set() })
+    .flatMap((a) => (a.kind === "open" ? [a.componentId] : []));
 }
 
 /** Samples are hourly; a previous sample counts as the reading just before this one only inside this window. */
