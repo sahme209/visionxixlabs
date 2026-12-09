@@ -1,3 +1,7 @@
+## V19 Batch has its own cockpit page — December 9, 2026
+
+V19 Batch moved out from under Connect → Batches: cockpit `/control/batch` (`app/control/batch/page.tsx`, menu group Build and run after Hosting, icon CalendarClock) renders `V19BatchCockpit`; `/control/airflow?tab=v19` redirects there and the Batches page keeps Airflow and Other schedulers. The bell, command menu and Secrets attention link to `/control/batch`. Desktop still has it under Batches → Run on V19. Keep `/docs/v19-batch#where` and `docs/product/v19-batch.md` in sync. No migration.
+
 ## One ecosystem round 2 — one decision queue — December 9, 2026
 
 Secret, flag and settings changes (deploy approvals whose `repositoryFullName` starts with `change:`) are their own `ApprovalKind` `"change"` (`approvalKind(kind, repositoryFullName)` in `lib/releaseops/approvalQueueKernel.ts`): grouped as "Secret, flag and settings changes", titled "V19 secret change" etc., and the approve sentence and confirmation never say deploy. The cockpit bell (`readReviewQueue`, `reviewQueueItems`, ⌘K `REVIEW_TARGET`) also counts settings changes apart from deploys, pending privileged access requests, V19 change tickets awaiting approval plus proposed standard changes, and pending V19 Batch flow changes; an unreadable queue is left out, never 0. Any new service that asks a person to decide adds its queue there. Keep `/docs/governance-approvals#review`, demo step `18q3` and `lib/cockpit/__tests__/reviewQueueEveryService.test.ts` in sync. No migration.
