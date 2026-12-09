@@ -65,6 +65,7 @@ const RULES: Record<string, KindRule> = {
   "hosting.auto_deploy_held": { category: "deploys", title: "A push was held by its checks", tab: "deployments" },
   "hosting.auto_deploy_waiting": { category: "deploys", title: "A push is waiting for its checks", tab: "deployments" },
   "hosting.auto_deploy_skipped": { category: "deploys", title: "A push was skipped", tab: "deployments" },
+  "hosting.build_filters_changed": { category: "git", title: "Changed which pushes build", tab: "settings" },
   "hosting.deploy_hook_used": { category: "deploys", title: "A deploy hook started a deploy", tab: "deployments" },
   "hosting.deploy_hook_refused": { category: "deploys", title: "A deploy hook was refused", tab: "deployments" },
   "hosting.upload_deployed": { category: "deploys", title: "Deployed a folder from the CLI", tab: "previews" },

@@ -11,6 +11,18 @@ function change(f: FeatureRow): { text: string; tone: string } {
   return { text: `${up ? "Up" : "Down"} from ${f.prev30}`, tone: up ? "text-emerald-300" : "text-rose-300" };
 }
 
+/** Eight tiny bars: workspaces per week, oldest first, scaled to the feature's own busiest week. */
+function WeeklyBars({ weekly }: { weekly: number[] }) {
+  const max = Math.max(1, ...weekly);
+  return (
+    <span role="img" aria-label={`Workspaces per week, last ${weekly.length} weeks, oldest first: ${weekly.join(", ")}`} className="hidden h-4 w-16 shrink-0 items-end gap-[2px] sm:flex">
+      {weekly.map((n, i) => (
+        <span key={i} title={`${n} workspace${n === 1 ? "" : "s"}`} className={`flex-1 rounded-sm ${n === 0 ? "bg-white/[0.08]" : "bg-sky-300/70"}`} style={{ height: `${n === 0 ? 2 : Math.max(3, Math.round((n / max) * 16))}px` }} />
+      ))}
+    </span>
+  );
+}
+
 /** Which V19 features customer workspaces actually use, last 30 days against the 30 before. Read-only. */
 export function FeatureAdoptionView({ data }: { data: { adoption: FeatureAdoption; capped: boolean } | null }) {
   return (
@@ -31,7 +43,7 @@ function Body({ a, capped }: { a: FeatureAdoption; capped: boolean }) {
     <>
       <p className="mt-1 max-w-3xl text-sm text-zinc-300">{a.headline}</p>
       <p className="mt-1 text-[11px] text-zinc-500">
-        Counted from the records each feature writes when it is used, in customer workspaces only. Active workspaces: {a.activeWorkspaces}, the ones that deployed or used any of these features in the last 30 days.
+        Counted from the records each feature writes when it is used, in customer workspaces only. Active workspaces: {a.activeWorkspaces}, the ones that deployed or used any of these features in the last 30 days. The small bars show workspaces per week over the last 8 weeks.
         {capped && " Only the first 20,000 records of a feature were read, so some counts may be low."}
       </p>
       <ul className="mt-4 space-y-3">
@@ -59,6 +71,7 @@ function Feature({ f, active }: { f: FeatureRow; active: number }) {
           <div aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
             <div className="h-full rounded-full bg-sky-300/70" style={{ width: `${f.share === null ? 0 : Math.max(f.last30 > 0 ? 2 : 0, Math.round(f.share * 100))}%` }} />
           </div>
+          <WeeklyBars weekly={f.weekly} />
           <span className="w-36 shrink-0 text-right tabular-nums text-zinc-200">{f.last30} of {active}{f.share !== null && f.last30 > 0 ? ` (${pct(f.share)})` : ""}</span>
         </div>
         <span className={`hidden text-right text-xs sm:block ${c.tone}`}>{c.text}</span>

@@ -11,6 +11,7 @@ import { DEFAULT_URL_STYLE, describeUrlStyle, type TrailingSlash, type UrlStyle 
 import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
+import { NO_BUILD_FILTERS, describeBuildFilters, validateBuildFilters, type BuildFilters } from "@/lib/hosting/hostingBuildFilters";
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
 import type { SetupRow, SetupValues } from "@/lib/setupAssist/setupAssist";
@@ -51,6 +52,7 @@ export interface RoutingView {
   urls?: UrlStyle;
   branchPreviews?: string[];
   branchDomains?: Array<{ branch: string; domain: string }>;
+  buildFilters?: BuildFilters;
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
@@ -473,7 +475,40 @@ export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsA
           );
         })}
       </ul>
+      <BuildFiltersForm saved={ops.routing?.buildFilters ?? NO_BUILD_FILTERS} canEdit={ops.canEdit} act={act} busy={busy} />
     </Panel>
+  );
+}
+
+const filterLines = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean);
+function BuildFiltersForm({ saved, canEdit, act, busy }: { saved: BuildFilters; canEdit: boolean; act: OpsAction; busy: boolean }) {
+  const [form, setForm] = useState<{ include: string; ignore: string } | null>(null);
+  const check = form ? validateBuildFilters({ include: filterLines(form.include), ignore: filterLines(form.ignore) }) : null;
+  return (
+    <div className="hosting-raised mt-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="hosting-eyebrow">Which pushes build</p>
+        {canEdit && !form && <button type="button" className="hosting-btn" onClick={() => setForm({ include: saved.include.join("\n"), ignore: saved.ignore.join("\n") })}>Edit</button>}
+      </div>
+      <p className="mt-1.5 text-sm text-zinc-300">This app {describeBuildFilters(saved)}.</p>
+      <p className="mt-1 text-xs text-zinc-400">Applies to Git auto-deploy and branch previews. A commit message with <span className="hosting-mono">[skip deploy]</span> or <span className="hosting-mono">[v19 skip]</span> never builds. When GitHub doesn&apos;t list every changed file (a forced or very large push, a new branch) V19 builds anyway. Pull request previews, deploy hooks and deploys you start always build.</p>
+      {form && (
+        <form className="mt-3 grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (check?.ok) void act({ action: "build_filters", include: check.value.include, ignore: check.value.ignore }, "Saved. The next push follows these paths.").then((r) => { if (r.ok) setForm(null); }); }}>
+          <label className="text-xs text-zinc-400">Watched paths, one per line (empty: the root directory decides)
+            <textarea id="build-filter-include" className="hosting-input hosting-mono h-28" disabled={busy} value={form.include} placeholder={"apps/web/**\npackages/ui"} onChange={(e) => setForm({ ...form, include: e.target.value })} />
+          </label>
+          <label className="text-xs text-zinc-400">Ignored paths, one per line
+            <textarea id="build-filter-ignore" className="hosting-input hosting-mono h-28" disabled={busy} value={form.ignore} placeholder={"docs/**\n**/*.md"} onChange={(e) => setForm({ ...form, ignore: e.target.value })} />
+          </label>
+          <p className="text-xs text-zinc-400 md:col-span-2"><span className="hosting-mono">*</span> is anything inside one folder, <span className="hosting-mono">**</span> any number of folders; a plain folder name covers everything in it. Up to 20 of each.</p>
+          {check && !check.ok && <p className="text-xs text-amber-200 md:col-span-2" role="alert">{errorText(check.error)}</p>}
+          <div className="flex gap-2 md:col-span-2">
+            <button type="submit" className="hosting-btn" disabled={busy || !check?.ok}>Save</button>
+            <button type="button" className="hosting-btn hosting-btn-quiet" disabled={busy} onClick={() => setForm(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 

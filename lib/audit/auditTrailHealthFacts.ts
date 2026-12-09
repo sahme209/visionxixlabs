@@ -27,10 +27,12 @@ async function waitingFor(organizationId: string, cursorAt: Date, until: Date): 
  */
 export async function readAuditTrailHealthFacts(organizationId: string, now = new Date()): Promise<AthFacts | null> {
   try {
-    const [streams, retention, seal] = await Promise.all([
+    const [streams, retention, seal, evidence] = await Promise.all([
       prisma.auditStream.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: 20, select: { name: true, kind: true, enabled: true, consecutiveFailures: true, lastError: true, lastDeliveredAt: true, createdAt: true, cursorAt: true } }),
       prisma.auditRetentionPolicy.findUnique({ where: { organizationId }, select: { retentionDays: true, requireStreamed: true, lastRunAt: true, lastRunStoppedBy: true } }),
       prisma.auditSeal.findFirst({ where: { organizationId }, orderBy: { sequence: "desc" }, select: { toCreatedAt: true } }),
+      // Evidence schedules are judged only when read; a failed read leaves them unknown (null), never fine.
+      prisma.evidenceSchedule.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: 20, select: { name: true, enabled: true, nextRunAt: true, lastStatus: true, lastError: true, destinationStream: true } }).catch(() => null),
     ]);
     const sealedThrough = seal?.toCreatedAt ?? null;
     const after = sealedThrough ? { gt: sealedThrough } : undefined;
@@ -43,7 +45,7 @@ export async function readAuditTrailHealthFacts(organizationId: string, now = ne
       if (!s.enabled) return { ...s, waiting: null, oldestWaitingAt: null };
       try { return { ...s, ...(await waitingFor(organizationId, cursorAt, until)) }; } catch { return { ...s, waiting: null, oldestWaitingAt: null }; }
     }));
-    return { streams: withBacklog, retention, sealedThrough, oldestUnsealedAt: earliest(firstEvent?.createdAt ?? null, firstRecord?.createdAt ?? null) };
+    return { streams: withBacklog, retention, sealedThrough, oldestUnsealedAt: earliest(firstEvent?.createdAt ?? null, firstRecord?.createdAt ?? null), evidence };
   } catch {
     return null;
   }
