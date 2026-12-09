@@ -50,6 +50,8 @@ export interface FeatureRow {
   stopped: string[];
   /** Workspaces that used it in the last 30 days, most uses first (at most 8). */
   users: Array<{ org: string; uses: number }>;
+  /** Distinct workspaces per 7-day week over the last 8 weeks, oldest first; empty when not read. */
+  weekly: number[];
 }
 
 export interface FeatureAdoption {
@@ -63,6 +65,8 @@ export interface FeatureAdoption {
 
 const DAY = 86_400_000;
 const USERS_MAX = 8;
+/** Weeks in the per-feature trend; the readers fetch 60 days, so 8 full weeks fit. */
+export const WEEKS = 8;
 
 export function featureAdoption(input: AdoptionInput, now: Date): FeatureAdoption {
   const t = now.getTime();
@@ -72,17 +76,20 @@ export function featureAdoption(input: AdoptionInput, now: Date): FeatureAdoptio
   for (const f of FEATURES) {
     const rows = input.uses[f.id];
     if (rows === null) {
-      features.push({ id: f.id, label: f.label, what: f.what, read: false, last30: 0, prev30: 0, share: null, started: [], stopped: [], users: [] });
+      features.push({ id: f.id, label: f.label, what: f.what, read: false, last30: 0, prev30: 0, share: null, started: [], stopped: [], users: [], weekly: [] });
       continue;
     }
     const recent = new Map<string, number>();
     const before = new Set<string>();
+    const weeks = Array.from({ length: WEEKS }, () => new Set<string>());
     for (const r of rows) {
       if (!isRealWorkspace(r.org)) continue;
       const at = Date.parse(r.at);
       if (!Number.isFinite(at) || at > t) continue;
       if (at > t - 30 * DAY) recent.set(r.org, (recent.get(r.org) ?? 0) + 1);
       else if (at > t - 60 * DAY) before.add(r.org);
+      const week = Math.floor((t - at) / (7 * DAY));
+      if (week < WEEKS) weeks[WEEKS - 1 - week].add(r.org);
     }
     for (const org of recent.keys()) active.add(org);
     features.push({
@@ -93,6 +100,7 @@ export function featureAdoption(input: AdoptionInput, now: Date): FeatureAdoptio
       started: [...recent.keys()].filter((o) => !before.has(o)).sort(),
       stopped: [...before].filter((o) => !recent.has(o)).sort(),
       users: [...recent.entries()].map(([org, uses]) => ({ org, uses })).sort((a, b) => b.uses - a.uses || a.org.localeCompare(b.org)).slice(0, USERS_MAX),
+      weekly: weeks.map((w) => w.size),
     });
   }
 

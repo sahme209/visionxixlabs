@@ -22,7 +22,8 @@ import { canaryView } from "@/lib/hosting/hostingCanaryStore";
 import { explainFailure } from "@/lib/hosting/hostingFailure";
 import { parseBuildStats } from "@/lib/hosting/hostingBuildCache";
 import { variableMatrix } from "@/lib/hosting/hostingVariableMatrix";
-import { previewConfig, pushTouchesRoot, variablesOf } from "@/lib/hosting/hostingOps";
+import { previewConfig, variablesOf } from "@/lib/hosting/hostingOps";
+import { buildFiltersOf, buildSkip, pushFiles, pushMessage } from "@/lib/hosting/hostingBuildFilters";
 import { branchDomainOf, branchPreviewSkip, branchPreviewSlot, branchPreviewsOf, branchPushDecision, branchSlotsToRetire } from "@/lib/hosting/hostingBranchPreviews";
 
 type Ctx = { organizationId: string; userId: string };
@@ -495,8 +496,11 @@ export async function handleHostingBranchPreviewDelivery(eventKind: string, payl
     ]);
     const skip = branchPreviewSkip({ patterns, branch: d.branch, autoDeployBranches: targets.map((t) => t.autoDeployBranch as string), openPullRequestPreview: Boolean(openPull), sameCommitLive: Boolean(sameCommit) });
     if (skip) { results.push({ appId: app.id, outcome: skip }); continue; }
-    // Nothing in the app's folder changed and the branch already has a preview: keep it.
-    if (current && pushTouchesRoot(payload, app.buildMode === "auto" ? app.rootDirectory : "") === "no") { results.push({ appId: app.id, outcome: "unchanged" }); continue; }
+    // A [skip deploy] commit never builds; a push the build filters (or the app's folder) say changed nothing
+    // that matters keeps the branch's preview as it is, once it has one.
+    const filtered = buildSkip({ files: pushFiles(payload), message: pushMessage(payload), filters: buildFiltersOf(app.routing), rootDirectory: app.buildMode === "auto" ? app.rootDirectory : "" });
+    if (filtered === "skip_word") { results.push({ appId: app.id, outcome: "skipped_by_commit" }); continue; }
+    if (current && filtered) { results.push({ appId: app.id, outcome: "unchanged" }); continue; }
     const server = app.previewServerId ? await prisma.hostingServer.findFirst({ where: { id: app.previewServerId, organizationId: app.organizationId, status: "active" }, select: { id: true } }) : null;
     if (!server) { results.push({ appId: app.id, outcome: "no_preview_server" }); continue; }
     const config: Array<[string, string]> = [...await devVariables(app, d.branch), ["V19_PREVIEW", "1"], ["V19_BRANCH", d.branch]];

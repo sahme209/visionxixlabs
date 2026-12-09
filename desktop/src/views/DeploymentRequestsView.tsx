@@ -1616,7 +1616,7 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
       </div>
     </dl>
     {gridItems.length > 0 && <div className="delivery-pulse-card delivery-pulse-runs">
-      <RunGrid label="Last 30 recorded deployment runs, oldest first" title={onOpenRun ? "Recent runs · select one to open it" : "Recent runs"} items={gridItems}/>
+      <RunGrid label={onOpenRun ? "Last 30 recorded deployment runs, oldest first. Select one to open it." : "Last 30 recorded deployment runs, oldest first"} title="Recent runs" items={gridItems}/>
     </div>}
   </div>;
 }

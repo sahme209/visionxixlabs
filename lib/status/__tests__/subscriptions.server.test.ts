@@ -79,6 +79,14 @@ describe("status subscriptions (server)", () => {
     expect(rows).toHaveLength(0);
   });
 
+  it("still answers check_email when the email went out but saving the resend window failed", async () => {
+    const { prisma } = await import("@/lib/db");
+    vi.mocked(prisma.lead.create).mockRejectedValueOnce(new Error("db down"));
+    expect(await s.requestSubscription("dana@acme.test")).toBe("check_email");
+    expect(sent).toHaveLength(1);
+    expect(await s.confirmSubscription(tokenFrom(sent[0].text, "confirm"))).toBe("done");
+  });
+
   it("counts failed sends, honours STATUS_EMAILS=off and the time budget", async () => {
     await s.requestSubscription("dana@acme.test");
     await s.confirmSubscription(tokenFrom(sent[0].text, "confirm"));
