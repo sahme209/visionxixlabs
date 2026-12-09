@@ -72,6 +72,39 @@ describe("MergeBox", () => {
   });
 });
 
+describe("MergeBox merge queue", () => {
+  it("offers Add to merge queue next to merging, and sends the chosen style and the exact head", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true, data: { position: 2 } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    render(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "f", baseRef: "main", canMerge: true, ready: true, blockedText: "", queueOffered: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Squash" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to merge queue" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect(fetcher.mock.calls[0][0]).toBe("/api/dashboard/forgejo-code/merge-queue");
+    expect((fetcher.mock.calls[0][1] as RequestInit).method).toBe("POST");
+    expect(JSON.parse(String((fetcher.mock.calls[0][1] as RequestInit).body))).toEqual({ repository: "acme/api", number: 3, style: "squash", headSha: HEAD, deleteBranch: false });
+  });
+
+  it("is not offered when the queue can't be read, and disabled while the merge check isn't passing", () => {
+    const { rerender } = render(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "f", canMerge: true, ready: true, blockedText: "" }));
+    expect(screen.queryByRole("button", { name: "Add to merge queue" })).toBeNull();
+    rerender(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "f", canMerge: true, ready: false, blockedText: "Waiting on approval.", queueOffered: true }));
+    expect((screen.getByRole("button", { name: "Add to merge queue" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows where a queued pull request stands instead of the merge button, with a way out", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    render(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "f", baseRef: "main", canMerge: true, ready: true, blockedText: "", queueOffered: true, queue: { position: 2, total: 3, line: "Being tested together with the 1 ahead of it." } }));
+    expect(screen.getByText("In the merge queue · 2 of 3")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Merge pull request" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Take out of the queue" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect((fetcher.mock.calls[0][1] as RequestInit).method).toBe("DELETE");
+    expect(JSON.parse(String((fetcher.mock.calls[0][1] as RequestInit).body))).toEqual({ repository: "acme/api", number: 3 });
+  });
+});
+
 describe("format helpers", () => {
   it("says how long ago and names languages", () => {
     const now = new Date("2026-12-03T12:00:00Z");
