@@ -181,6 +181,12 @@ export function jobsOf(raw: unknown): JobDef[] { const r = validateJobs(raw); re
 const RESERVED = /^(PORT|V19_[A-Z0-9_]*)$/;
 export type VariablesError = "variable_key_invalid" | "variable_key_reserved" | "variable_value_invalid" | "too_many_variables" | "scope_invalid" | "too_many_branches";
 export type AppVariables = Record<string, Record<string, string>>;
+/** Why a name can't be a variable, or null when it can. */
+export function variableKeyProblem(key: string): "variable_key_invalid" | "variable_key_reserved" | null {
+  if (!ENV_KEY_RE.test(key)) return "variable_key_invalid";
+  if (RESERVED.test(key)) return "variable_key_reserved";
+  return null;
+}
 
 /** Scope of app variables every preview gets (pull requests, folder deploys, release addresses). */
 export const PREVIEW_SCOPE = "preview";

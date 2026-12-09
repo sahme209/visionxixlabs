@@ -4,6 +4,8 @@ import { customerList, parseFilter, parseSort } from "@/lib/founder/customerList
 import { CustomerListView } from "@/components/founder/CustomerList";
 import { RevenueAtRiskView } from "@/components/founder/RevenueAtRisk";
 import { revenueAtRisk } from "@/lib/founder/revenueAtRisk";
+import { RoomToGrowView } from "@/components/founder/RoomToGrow";
+import { roomToGrow } from "@/lib/founder/roomToGrow";
 import { parseLookupQuery } from "@/lib/founder/workspaceLookup";
 import { workspaceLabel } from "@/lib/founder/business";
 import { BTN_PRIMARY, BTN_SECONDARY } from "@/components/founder/buttons";
@@ -44,7 +46,7 @@ export default async function FounderWorkspacesPage({ searchParams }: { searchPa
           </li>
         ))}</ul>
       ))}
-      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <><RevenueAtRiskView data={customers && revenueAtRisk(customers, now)} /><CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort), 200, now)} /></>}
+      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <><div className="grid gap-4 lg:grid-cols-2"><RevenueAtRiskView data={customers && revenueAtRisk(customers, now)} /><RoomToGrowView data={customers && roomToGrow(customers, now)} /></div><CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort), 200, now)} /></>}
     </div>
   );
 }

@@ -468,7 +468,7 @@ export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsA
 
 // ---------- App variables (Environment tab) ----------
 type Row = { scope: string; key: string; value: string };
-export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops | null; act: OpsAction; busy: boolean; environments: Array<{ environmentId: string; environmentName: string }> }) {
+export function AppVariablesPanel({ ops, act, busy, environments, shared = [] }: { ops: Ops | null; act: OpsAction; busy: boolean; environments: Array<{ environmentId: string; environmentName: string }>; shared?: Array<{ key: string; scope: string }> }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [pasting, setPasting] = useState(false);
   if (!ops) return null;
@@ -495,6 +495,11 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
       actions={ops.canEdit && rows === null && !pasting ? <div className="flex gap-2"><button type="button" className="hosting-btn" onClick={() => setPasting(true)}>Paste .env</button><button type="button" className="hosting-btn" onClick={() => setRows(saved.length ? saved : [{ scope: "*", key: "", value: "" }])}>Edit</button></div> : null}>
       {pasting && rows === null && <EnvPaste variables={ops.variables} environments={environments} busy={busy} act={act} onDone={() => setPasting(false)} />}
       {ops.canEdit && !pasting && <SetupAssist task="hosting_variables" className="mb-3" onApply={applyAgent} options={{ "variables.scope": [{ value: "*", label: "All environments" }, ...environments.map((e) => ({ value: e.environmentId, label: e.environmentName })), { value: PREVIEW_SCOPE, label: "All previews" }] }} />}
+      {shared.length > 0 && rows === null && (
+        <p className="mb-3 text-xs text-zinc-400">
+          Also gets {shared.length} shared {shared.length === 1 ? "variable" : "variables"} from <a className="hosting-link" href="/control/hosting#shared-variables">Hosting → Shared variables</a>: {shared.map((s) => `${s.key} (${scopeName(s.scope).toLowerCase()})`).join(", ")}. A variable set here with the same name wins.
+        </p>
+      )}
       {rows === null ? (saved.length === 0 ? <p className="text-sm text-zinc-500">None yet.</p> : (
         <table className="hosting-table"><thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Applies to</th></tr></thead>
           <tbody>{saved.map((r) => <tr key={`${r.scope}:${r.key}`}><td className="hosting-mono">{r.key}</td><td className="hosting-mono max-w-[24rem] truncate">{r.value}</td><td className="text-zinc-400">{scopeName(r.scope)}</td></tr>)}</tbody></table>
