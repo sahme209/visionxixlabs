@@ -6,6 +6,7 @@ import { z } from "zod";
 import { DesktopDialog } from "../components/DesktopDialog";
 import { CloneRepositoryPanel } from "../components/CloneRepositoryPanel";
 import { PullRequestsPanel } from "../components/pulls/PullRequestsPanel";
+import { InV19Panel } from "../components/InV19Panel";
 import { desktopClient } from "../lib/desktopClient";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
@@ -462,6 +463,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             : <span>Time unavailable</span>}
         </p>}
       </section>
+      <InV19Panel repositoryId={inspected.id}/>
       <button type="button" className="btn-secondary mt-4" onClick={() => setInspectedId(undefined)}>Close repository details</button>
     </DesktopDialog>}
     </>}

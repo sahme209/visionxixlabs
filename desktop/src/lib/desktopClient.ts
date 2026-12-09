@@ -1,6 +1,7 @@
 import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTickets/v19/ticketPresentation";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { CiAttempt } from "../../../lib/ci/ciKernel";
+import type { InV19Strip } from "../../../lib/services/inV19";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
@@ -2395,6 +2396,11 @@ export class DesktopClient {
   /** V19 Watch services whose live release is failing or degraded (healthy ones are left out). Set up in the cockpit. */
   getWatchAttention(): Promise<ApiResult<{ services: WatchAttention[] }>> {
     return this.get("/api/desktop/watch");
+  }
+
+  /** Which V19 services one repository uses, with the free first step for each it doesn't (read-only). */
+  getInV19(repositoryId: string): Promise<ApiResult<{ strip: InV19Strip }>> {
+    return this.get(`/api/desktop/in-v19?repositoryId=${encodeURIComponent(repositoryId)}`);
   }
 
   /** Production environments with their production guard state and environment-wide rules (guard set up in the cockpit). */
