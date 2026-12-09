@@ -80,4 +80,16 @@ describe("automation log", () => {
       ["Couldn't read an incident to email its subscribers, so nobody was emailed about that update.", true],
     ]);
   });
+  it("describes failed maintenance runs and notices as failed", () => {
+    const s = automationSummary([
+      { action: "status_maintenance_unread", createdAt: ago(1), metadata: {} },
+      { action: "status_maintenance_notice_failed", createdAt: ago(2), metadata: { maintenanceId: "m", notice: "started" } },
+      { action: "status_maintenance_notice_failed", createdAt: ago(3), metadata: { maintenanceId: "m", notice: "reminder" } },
+    ], now);
+    expect(s.entries.map((e) => [e.text, e.failed])).toEqual([
+      ["Couldn't read the maintenance windows, so none were started, completed or reminded this run; the next run in 5 minutes tries again.", true],
+      ["A maintenance window started, but its notice couldn't be sent, so subscribers and webhooks may not have been told. V19 won't send it again by itself, because some may already have it.", true],
+      ["A maintenance window starts within the hour, but its notice couldn't be sent, so subscribers and webhooks may not have been told. V19 won't send it again by itself, because some may already have it.", true],
+    ]);
+  });
 });
