@@ -28,6 +28,7 @@ import { openSecretFindings, secretPlace, type SecretEvidence } from "./secretRu
 import { decideDependencies, type DependencyEvidence } from "./dependencyRule";
 import { decideFreshness, type FreshnessEvidence } from "./upToDateRule";
 import { enforcedRule, rulesOfReasons, trialReasons, type TrialRule } from "./ruleTrials";
+import { exceptedFor, exceptedReasons } from "./mergeExceptions";
 
 export const MERGE_CHECK_CONTEXT = "v19/merge-check" as const;
 
@@ -68,6 +69,8 @@ export interface MergeCheckRule {
   requireUpToDate?: boolean;
   /** V19 Code rules of this environment on trial (tags `merge:trial:<rule>`): worked out and shown, never blocking. */
   trialRules?: readonly TrialRule[];
+  /** People may ask for an exception from this environment's shape rules on one pull request (tag `merge:exceptions`). */
+  allowExceptions?: boolean;
 }
 
 /** What the client read for code owners. Only needed when a matching rule requires them. */
@@ -123,6 +126,8 @@ export interface MergeCheckInput {
    * commit, by someone other than the requester and the pull request's author.
    */
   v19ApprovedEnvironments?: readonly string[];
+  /** Approved exceptions for this head commit: environment name → rules excepted there (lib/integrations/forgejo/mergeExceptions.ts). */
+  exceptions?: Readonly<Record<string, readonly TrialRule[]>>;
   /** Review conversations, read when a matching rule requires them resolved. Missing or incomplete never passes. */
   conversations?: { complete: boolean; unresolved: number } | null;
   /** The pull request's commits, read when a matching rule checks messages or authors. Missing or incomplete never passes. */
@@ -210,6 +215,8 @@ export interface MergeCheckVerdict {
    * The detail lists above then also describe those findings.
    */
   trial?: { reasons: MergeCheckReason[]; rules: TrialRule[] };
+  /** What approved exceptions for this head commit let through: the findings and the rules they belong to. */
+  excepted?: { reasons: MergeCheckReason[]; rules: TrialRule[] };
 }
 
 const TICKET_PATTERN = /\b(?:CHG|INC|REQ)\d{4,}\b/;
@@ -252,12 +259,21 @@ function testsVerdict(statuses: readonly MergeCheckStatus[], required: readonly 
  * reported in `trial`.
  */
 export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
-  if (!input.rules.some((rule) => (rule.trialRules ?? []).length > 0)) return decideRules(input);
+  const anyTrial = input.rules.some((rule) => (rule.trialRules ?? []).length > 0);
+  const anyException = input.rules.some((rule) => exceptedFor(rule, input.exceptions).length > 0);
+  if (!anyTrial && !anyException) return decideRules(input);
   const full = decideRules(input);
-  const enforced = decideRules({ ...input, rules: input.rules.map(enforcedRule) });
-  const reasons = trialReasons(full.reasons, enforced.reasons);
-  // The enforced verdict decides; the full one only lends the details of what the trial rules found.
-  return { ...full, ...enforced, trial: { reasons, rules: rulesOfReasons(reasons) } };
+  const afterTrial = anyTrial ? decideRules({ ...input, rules: input.rules.map((rule) => enforcedRule(rule)) }) : full;
+  const enforced = anyException ? decideRules({ ...input, rules: input.rules.map((rule) => enforcedRule(rule, exceptedFor(rule, input.exceptions))) }) : afterTrial;
+  const trial = trialReasons(full.reasons, afterTrial.reasons);
+  const excepted = exceptedReasons(afterTrial.reasons, enforced.reasons);
+  // The enforced verdict decides; the full one only lends the details of what trial and excepted rules found.
+  return {
+    ...full,
+    ...enforced,
+    ...(anyTrial ? { trial: { reasons: trial, rules: rulesOfReasons(trial) } } : {}),
+    ...(anyException ? { excepted: { reasons: excepted, rules: rulesOfReasons(excepted) } } : {}),
+  };
 }
 
 function decideRules(input: MergeCheckInput): MergeCheckVerdict {

@@ -99,9 +99,12 @@ export function configuredTrialRules(tags: readonly string[] | null | undefined)
   return TRIAL_RULES.filter((rule) => on[rule]);
 }
 
-/** The rule as it is enforced: every rule on trial switched off. */
-export function enforcedRule(rule: MergeCheckRule): MergeCheckRule {
-  const trial = new Set(rule.trialRules ?? []);
+/**
+ * The rule as it is enforced: every rule on trial switched off, and also `alsoOff`
+ * (rules a person was granted an exception from for one pull request's head commit).
+ */
+export function enforcedRule(rule: MergeCheckRule, alsoOff: readonly TrialRule[] = []): MergeCheckRule {
+  const trial = new Set([...(rule.trialRules ?? []), ...alsoOff]);
   if (trial.size === 0) return rule;
   return {
     ...rule,
@@ -123,7 +126,8 @@ export function trialOnlyRules(rules: readonly MergeCheckRule[]): TrialRule[] {
   return TRIAL_RULES.filter((name) => trial.has(name) && !rules.some((rule) => configuredOn(enforcedRule(rule), name)));
 }
 
-function configuredOn(rule: MergeCheckRule, name: TrialRule): boolean {
+/** Whether this rule, as written, sets up `name` (whether or not it is on trial). */
+export function configuredOn(rule: MergeCheckRule, name: TrialRule): boolean {
   switch (name) {
     case "approvals": return (rule.requiredApprovals ?? 1) > 1;
     case "conversations": return Boolean(rule.requireResolvedConversations);

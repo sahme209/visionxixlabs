@@ -8,7 +8,7 @@ import { REASON_TEXT, type MergeCheckReason, type MergeCheckRule, type MergeChec
 import { enforcedRule, REASON_TRIAL_RULE, trialOnlyRules, type TrialRule } from "./ruleTrials";
 
 /** `trial`: the line comes from a rule on trial, so whatever it says doesn't block the merge. */
-export type Requirement = { label: string; state: "ok" | "waiting" | "failed"; detail: string; trial?: boolean };
+export type Requirement = { label: string; state: "ok" | "waiting" | "failed"; detail: string; trial?: boolean; /** An approved exception for this head commit lets this finding through. */ excepted?: boolean };
 
 /** Checklist lines that belong to a rule that can be on trial. Review is always enforced, so only its approval count can be. */
 const LINE_RULE: Record<string, TrialRule> = {
@@ -40,6 +40,17 @@ function markTrials(items: Requirement[], applying: readonly MergeCheckRule[], v
   });
 }
 
+/** Marks the lines an approved exception lets through: the finding is the excepted rule's, and nothing else of that rule still holds. */
+function markExceptions(items: Requirement[], verdict: MergeCheckVerdict): Requirement[] {
+  const rules = new Set(verdict.excepted?.rules ?? []);
+  if (rules.size === 0) return items;
+  return items.map((item) => {
+    const rule = LINE_RULE[item.label];
+    if (!rule || !rules.has(rule) || item.state === "ok" || item.trial) return item;
+    return verdict.reasons.some((reason) => REASON_TRIAL_RULE[reason] === rule) ? item : { ...item, excepted: true };
+  });
+}
+
 const REVIEW_REASONS: readonly MergeCheckReason[] = ["contributors_unverifiable", "changes_requested", "approval_from_contributor", "approval_missing"];
 
 /** The checklist under "Merge check": one line per rule that applies, with what is still missing. */
@@ -48,7 +59,7 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
   if (!verdict || data.environments.length === 0) return [];
   const applying = data.rules.filter((rule) => data.environments.includes(rule.environmentName));
   // Findings of rules on trial are listed too, marked as trial below.
-  const found = [...verdict.reasons, ...(verdict.trial?.reasons ?? [])];
+  const found = [...verdict.reasons, ...(verdict.trial?.reasons ?? []), ...(verdict.excepted?.reasons ?? [])];
   const has = (reason: MergeCheckReason) => found.includes(reason);
   const items: Requirement[] = [];
   items.push(has("contributors_unverifiable")
@@ -136,7 +147,7 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
       : has("tests_missing") ? { label: "Tests", state: "waiting", detail: REASON_TEXT.tests_missing }
       : { label: "Tests", state: "ok", detail: "Required checks passed on the latest commit" });
   }
-  return markTrials(items, applying, verdict);
+  return markExceptions(markTrials(items, applying, verdict), verdict);
 }
 
 
@@ -170,7 +181,7 @@ export interface MergePlan {
 export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: string): MergePlan {
   const matching = rules.filter((rule) => matchesPattern(targetBranch, rule.branchPattern));
   // The plan says what will block the merge, so rules on trial are left out of it and named apart.
-  const applying = matching.map(enforcedRule);
+  const applying = matching.map((rule) => enforcedRule(rule));
   return {
     environments: [...new Set(applying.map((rule) => rule.environmentName))].sort(),
     review: applying.length > 0,
