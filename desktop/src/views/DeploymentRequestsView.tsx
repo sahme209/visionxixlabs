@@ -43,7 +43,7 @@ import { V19ChangeTickets } from "../components/V19ChangeTickets";
 import { CHANGE_REQUEST_TABS_PREFIX } from "../lib/changeRequestTabs";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
-import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
+import { peekNavigationIntent, subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
 import { isRunningRun, recentFailedRuns, type NeedsYouCounts } from "../lib/needsYouCounts";
 import { NeedsYouPanel } from "../components/deploy/NeedsYouPanel";
 import { CALENDAR_BOOK_EVENT, openDeployForChange, openDeployForEnvironment, openDeploySection } from "../lib/deploymentEvents";
@@ -512,6 +512,9 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
   // Sidebar counts and the command menu can open a specific part of this page.
   useEffect(() => {
     const apply = () => {
+      // Change requests is the app's other face of this screen; the app takes that hint itself.
+      const peek = peekNavigationIntent();
+      if (peek?.view === "deployment-requests" && peek.filter === "change_requests") return;
       const intent = takeNavigationIntent("deployment-requests");
       if (!intent) return;
       if (intent.filter === "run") { openRun(intent.runId); return; }

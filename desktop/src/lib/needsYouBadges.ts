@@ -18,6 +18,15 @@ export function needsYouBadges(view: CustomerView, counts?: NeedsYouCounts): Nee
     label: plural(counts.guard, "production environment the production guard holds until something is set up", "production environments the production guard holds until something is set up"), intent: { view, filter: "deploy" } });
   if (view === "deployment-requests" && counts.approvals) badges.push({ key: "approvals", count: counts.approvals, tone: "amber",
     label: plural(counts.approvals, "approval waiting on you", "approvals waiting on you"), intent: { view, filter: "approvals_waiting" } });
+  // Decisions other V19 services wait on, each where it is decided.
+  const decisions = (queue: string) => counts.items.filter(item => item.kind === "decision" && item.queue === queue).length;
+  const tickets = decisions("change_ticket"), batch = decisions("batch"), access = decisions("access");
+  if (view === "deployment-requests" && tickets) badges.push({ key: "change_tickets", count: tickets, tone: "amber",
+    label: plural(tickets, "change ticket waiting for your approval", "change tickets waiting for your approval"), intent: { view, filter: "change_requests" } });
+  if (view === "airflow-automation" && batch) badges.push({ key: "batch", count: batch, tone: "amber",
+    label: plural(batch, "batch flow change waiting for your approval", "batch flow changes waiting for your approval"), intent: { view, filter: "v19_batch" } });
+  if (view === "settings" && access) badges.push({ key: "access", count: access, tone: "amber",
+    label: plural(access, "privileged access request waiting on you", "privileged access requests waiting on you"), intent: { view, filter: "access" } });
   if (view === "tickets" && counts.pages) badges.push({ key: "pages", count: counts.pages, tone: "red",
     label: plural(counts.pages, "on-call page waiting on you", "on-call pages waiting on you"), intent: { view, filter: "on_call" } });
   if (view === "tickets" && counts.tickets) badges.push({ key: "tickets", count: counts.tickets, tone: "amber",

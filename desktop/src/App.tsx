@@ -3,7 +3,7 @@ import { useNeedsYouCounts } from "./lib/needsYouCounts";
 import { Gravity } from "./components/Gravity";
 import { useNeedsYouAlerts } from "./lib/needsYouAlerts";
 import { useAgentDraftLinks } from "./lib/useAgentDraftLinks";
-import { setNavigationIntent, type NavigationIntent } from "./lib/navigationIntent";
+import { peekNavigationIntent, setNavigationIntent, takeNavigationIntent, type NavigationIntent } from "./lib/navigationIntent";
 import { agentDraftText, type AgentDraftRequest, type HomePlanningContext, type HomePlanningIntent } from "./lib/agentDraftRequest";
 import type { LocalEditRequest } from "./lib/localEditReview";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -353,7 +353,14 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     if (view === "docs") setDocsVisited(true);
     settingsUsageOpener.current = usageOpener ? { button: usageOpener, context: verifiedConfig, revision: contextRevision, identityKey } : null;
     if (usageOpener) setSettingsUsageRequest(value => value + 1);
-    setSettingsDestination(usageOpener ? "plan" : undefined);
+    // "Needs you" can open a Settings section (Privileged access) or Change requests; those hints are App state, not the view's.
+    const hint = peekNavigationIntent();
+    const settingsHint = view === "settings" && hint?.view === "settings" ? takeNavigationIntent("settings") : null;
+    setSettingsDestination(usageOpener ? "plan" : settingsHint?.filter);
+    if (view === "deployment-requests" && hint?.view === "deployment-requests" && hint.filter === "change_requests") {
+      takeNavigationIntent("deployment-requests", "change_requests");
+      setReleaseMode("changes");
+    }
     setActiveView(view);
   }, [activeView, welcomeVisible, verifiedConfig, contextRevision, identityKey, releaseIntakeOpen]);
   const navigate = useCallback((view: CustomerView, planner?: AgentDraftRequest, planRelease?: SavedReleaseLink, usageOpener?: HTMLButtonElement) => {

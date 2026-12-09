@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound, Cpu, HeartPulse, ToggleRight, Siren, LockKeyhole } from "lucide-react";
+import { Home, ShieldCheck, Bot, Plug, CreditCard, Users, Settings, ScrollText, BookOpen, LayoutGrid, Workflow, LineChart, SlidersHorizontal, ListChecks, Boxes, Webhook, Import, Activity, Building2, GitCompareArrows, Ticket, Server, Code2, KeyRound, Cpu, HeartPulse, ToggleRight, Siren, LockKeyhole, CalendarClock } from "lucide-react";
 
 /**
  * Single source of truth for the V19 cockpit navigation. The sidebar, the
@@ -34,6 +34,7 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
     { href: "/control/code", label: "Code", icon: Code2, keywords: "repositories pull requests github review approve merge diff checks merge-check forgejo v19 code git" },
     { href: "/control/runners", label: "Runners", icon: Cpu, keywords: "ci tests runner actions build own server v19/tests speed" },
     { href: "/control/hosting", label: "Hosting", icon: Server, keywords: "servers self host oracle docker domains tls" },
+    { href: "/control/batch", label: "Batch flows", icon: CalendarClock, keywords: "v19 batch flows jobs schedule cron etl backfill sla retry run on v19" },
     { href: "/control/watch", label: "Watch", icon: HeartPulse, keywords: "v19 watch release health uptime http checks status page rollback monitoring latency errors" },
     { href: "/control/ai-agents", label: "AI & Agents", icon: Bot, goKey: "a", keywords: "models agents ai" },
     { href: "/control/agent-gateway", label: "Agent gateway", icon: Bot, keywords: "agent requests approvals mcp" },
@@ -46,7 +47,7 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
   { label: "Connect", items: [
     { href: "/control/integrations", label: "Integrations", icon: Plug, goKey: "n", keywords: "connections providers github aws" },
     { href: "/control/plugins", label: "Apps & Skills", icon: LayoutGrid, goKey: "p", keywords: "plugins mcp skills" },
-    { href: "/control/airflow", label: "Batches", icon: Workflow, keywords: "airflow dags batches" },
+    { href: "/control/airflow", label: "Batches", icon: Workflow, keywords: "airflow dags batches control-m databricks prefect dagster argo schedulers" },
     { href: "/control/import", label: "Import", icon: Import, keywords: "harness octopus migrate" },
     { href: "/control/api-keys", label: "API keys", icon: Settings, keywords: "tokens credentials" },
     { href: "/control/webhooks", label: "Webhooks", icon: Webhook, keywords: "events notifications" },

@@ -7,7 +7,7 @@ describe("the bell lists what every V19 service is waiting on", () => {
     expect(items.map((i) => i.label)).toEqual([
       "2 deploy approvals waiting", "1 secret or flag change to approve", "3 access requests to decide", "1 change ticket to approve", "2 batch flow changes to approve",
     ]);
-    expect(items.find((i) => i.key === "batchChanges")!.href).toBe("/control/airflow?tab=v19");
+    expect(items.find((i) => i.key === "batchChanges")!.href).toBe("/control/batch");
     expect(reviewCountsByHref(items)["/control/governance"]).toBe(3);
   });
   it("leaves out a queue that could not be read rather than showing 0", () => {

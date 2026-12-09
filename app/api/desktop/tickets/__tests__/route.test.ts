@@ -1,8 +1,8 @@
 import {NextRequest} from "next/server";
 import {beforeEach, expect, it, vi} from "vitest";
 
-const ports = vi.hoisted(() => ({resolve: vi.fn(), changes: vi.fn(), incidents: vi.fn(), findTicket: vi.fn(), releases: vi.fn(), incident: vi.fn(), release: vi.fn(), evidence:vi.fn(), audit:vi.fn(), triage:vi.fn(), apps:vi.fn(), environments:vi.fn(), execution:vi.fn()}));
-vi.mock("@/lib/db", () => ({prisma: {application:{findMany:ports.apps},environment:{findMany:ports.environments},incidentTriage:{findFirst:ports.triage},auditEvent:{findMany:ports.audit},releaseEvidencePack:{findFirst:ports.evidence},changeTicket: {findMany: ports.changes, findFirst: ports.findTicket}, release: {findMany: ports.releases, findFirst: ports.release}, deploymentIncident: {findMany: ports.incidents, findFirst: ports.incident}, deploymentExecution: {findFirst: ports.execution}}}));
+const ports = vi.hoisted(() => ({resolve: vi.fn(), changes: vi.fn(), incidents: vi.fn(), findTicket: vi.fn(), releases: vi.fn(), incident: vi.fn(), release: vi.fn(), evidence:vi.fn(), audit:vi.fn(), triage:vi.fn(), apps:vi.fn(), environments:vi.fn(), execution:vi.fn(), executions:vi.fn()}));
+vi.mock("@/lib/db", () => ({prisma: {application:{findMany:ports.apps},environment:{findMany:ports.environments},incidentTriage:{findFirst:ports.triage},auditEvent:{findMany:ports.audit},releaseEvidencePack:{findFirst:ports.evidence},changeTicket: {findMany: ports.changes, findFirst: ports.findTicket}, release: {findMany: ports.releases, findFirst: ports.release}, deploymentIncident: {findMany: ports.incidents, findFirst: ports.incident}, deploymentExecution: {findFirst: ports.execution, findMany: ports.executions}}}));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({resolveRequestDesktopSession: ports.resolve}));
 import {GET} from "../route";
 
@@ -18,6 +18,7 @@ beforeEach(() => {
   ports.changes.mockResolvedValue([change]);
   ports.incidents.mockResolvedValue([incident]);
   ports.releases.mockResolvedValue([]);
+  ports.executions.mockResolvedValue([]);
   ports.apps.mockResolvedValue([]);
   ports.environments.mockResolvedValue([]);
 });
@@ -354,6 +355,32 @@ it("reads one scoped catalog batch for incidents sharing the exact saved release
     {id: incident.id, releaseContext: {application: "Inventory service", environment: "Staging"}},
     {id: "another-incident", releaseContext: {application: "Inventory service", environment: "Staging"}},
   ]);
+});
+
+it("names the environment and repository of a failed deploy run when its incident links the run, not a release", async () => {
+  ports.executions.mockResolvedValue([
+    {id: incident.releaseId, organizationId: actor.organizationId, environmentId: "environment-1", repositoryFullName: "acme/inventory"},
+  ]);
+  ports.environments.mockResolvedValue([catalogEnvironment]);
+  const response = await GET(request());
+  expect(response.status).toBe(200);
+  expect(ports.executions).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({where: {
+    organizationId: actor.organizationId, id: {in: [incident.releaseId]},
+  }}));
+  const {data} = await response.json();
+  expect(data.records[1].releaseContext).toEqual({application: "acme/inventory", environment: "Staging"});
+});
+
+it("never names a deploy run or environment from another workspace", async () => {
+  ports.executions.mockResolvedValue([
+    {id: incident.releaseId, organizationId: "foreign", environmentId: "environment-1", repositoryFullName: "foreign/private"},
+  ]);
+  const response = await GET(request());
+  expect(response.status).toBe(200);
+  const {data} = await response.json();
+  expect(data.records[1].releaseContext).toBeNull();
+  expect(JSON.stringify(data)).not.toContain("foreign/private");
+  expect(ports.environments).not.toHaveBeenCalled();
 });
 
 it("withholds a catalog record from another workspace while retaining independently scoped context", async () => {

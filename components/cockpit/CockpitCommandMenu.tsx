@@ -38,7 +38,7 @@ const REVIEW_TARGET: Record<CockpitReviewItem["key"], string> = {
   settingsChanges: "/control/governance#deploy-approvals-heading",
   accessRequests: "/control/access?tab=decide",
   changeTickets: "/control/tickets",
-  batchChanges: "/control/airflow?tab=v19",
+  batchChanges: "/control/batch",
   agentActions: "/control/governance#pending-approvals-heading",
   gatewayRequests: "/control/agent-gateway",
   policyChanges: "/control/governance#policy-as-code-heading",

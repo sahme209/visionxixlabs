@@ -1,6 +1,6 @@
 /**
  * V19 Batch — "Run on V19" (docs/product/v19-batch.md), shared by the desktop app (Batches → Run on V19) and the
- * web cockpit (Batches → Run on V19). The host passes how to read and act; every rule is checked on the server.
+ * web cockpit (Batch page, /control/batch). The host passes how to read and act; every rule is checked on the server.
  * A flow only runs the version someone else approved; this panel proposes changes, never applies them.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

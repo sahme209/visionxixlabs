@@ -266,6 +266,18 @@ describe("deploying one environment", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "Check readiness" }) as HTMLButtonElement).disabled).toBe(false));
   });
 
+  it("checks readiness on its own once the form names a repository and ref, so Dispatch is ready without an extra press", async () => {
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [{ id: "1", displayName: "acme/web", provider: "github" }] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    m.preflight.mockResolvedValue({ ok: true, data: { sourceCommitSha: C, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [] } });
+    render(createElement(EnvironmentDeployPanel, { environment: environments[0], environments, identity, executions: [], onDeployed: vi.fn() }));
+    await waitFor(() => expect(m.preflight).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Dispatch workflow" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(m.preflight).toHaveBeenCalledTimes(1); // once per form state, never a loop
+  });
+
   it("offers Promote from an earlier deployment and points approvers to Deployments → Approvals (AP01d)", async () => {
     m.repos.mockResolvedValue({ ok: true, data: { repositories: [{ id: "1", displayName: "acme/web", provider: "github" }] } });
     m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
