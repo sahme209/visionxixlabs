@@ -43,6 +43,12 @@ export function lastRunLabel(run:SavedBotTaskLastRunDto|null,currentVersion:numb
  return `Last run: ${runFamilyLabel[run.family]} · ${run.status.replaceAll("_"," ")} · ${version} · ${new Date(run.recordedAt).toLocaleDateString(undefined,{day:"numeric",month:"short"})}`;
 }
 
+/** The inspector slides in, so focus alone can land before layout settles: bring the asked-for section to the top of the panel on the next frame. */
+function revealInInspector(element:Element|null|undefined){
+ if(!element)return;
+ requestAnimationFrame(()=>element.scrollIntoView?.({block:"start",behavior:"auto"}));
+}
+
 export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,recoveryIdentity,observationIdentity,ownerKey,draft,onDraftChange,active=true,canManageActions=false}:Props){
  const ai=useBotAiTask(ownerKey);
  const [inputSelection,setInputSelection]=useState<ComputerInputSelectionRef|null>(null);
@@ -92,7 +98,8 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
    if(focusDraftContext.current){
     focusDraftContext.current=false;
     const context=inspector.current?.querySelector<HTMLTextAreaElement>('[data-help-id="bot.composer.context"]');
-    if(context&&!context.disabled){context.focus();return}
+    if(context&&!context.disabled){context.focus();revealInInspector(context);return}
+    if(context){revealInInspector(context);return}
    }
    const historyTarget=requestedHistory.current;
    requestedHistory.current=null;
@@ -102,7 +109,8 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
     if(record){
      record.open=true;
      record.querySelector<HTMLElement>("summary")?.focus();
-    }else historyHeading.current?.focus();
+     revealInInspector(record);
+    }else{historyHeading.current?.focus();revealInInspector(historyHeading.current)}
     return;
    }
    inspector.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus();
@@ -163,6 +171,9 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
   }catch{/* unknown stays unknown */}finally{if(lastRunRead.current===controller)lastRunRead.current=null}
  }
  useEffect(()=>()=>lastRunRead.current?.abort(),[]);
+ // A send that just settled is a recorded run: refresh that task's "Last run" line instead of leaving "No recorded runs".
+ const settledRunKey=ai.run&&["completed","needs_input","failed","canceled"].includes(ai.run.status)?`${ai.run.id}:${ai.run.status}`:"";
+ useEffect(()=>{if(settledRunKey&&selected)void loadLastRuns([selected.id])},[settledRunKey,selected?.id]);// eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{if(active&&listState==="idle"&&!busy)void loadList()},[active,listState,busy]);
  function replaceEditor(task:SavedBotTaskDto|null){
   setSelectedEvidence(null);setInspectorTab("Details");setSelected(task);setCandidate(false);setEditorGeneration(value=>value+1);setHistory(undefined);setHistoryError(undefined);setConflict(false);setPending(undefined);setConfirmOpen(undefined);requestKey.current=crypto.randomUUID();

@@ -1,0 +1,31 @@
+# V19 gate for Flagger: confirm webhooks in the Canary's analysis. Flagger asks again every interval and
+# moves on only when V19 answers 200 (approved); 423 means waiting, 403 refused.
+# Flagger sends only this metadata, so it carries the cluster, environment, commit and repository. If your
+# Flagger cannot send an Authorization header, put a V19 key with only governance:request in v19_api_key:
+# anyone who can read the Canary can read it, so keep it out of shared repositories (template it from a Secret).
+apiVersion: flagger.app/v1beta1
+kind: Canary
+metadata:
+  name: web
+spec:
+  analysis:
+    webhooks:
+      - name: v19-gate
+        type: confirm-rollout
+        url: https://visionxixlabs.com/api/v1/gates/flagger
+        metadata:
+          cluster: prod-eu-1
+          environment: production
+          commit: "<the commit this image was built from>"
+          repository: acme/web
+          v19_api_key: "<from a Secret>"
+      - name: v19-gate-promotion
+        type: confirm-promotion
+        url: https://visionxixlabs.com/api/v1/gates/flagger
+        metadata:
+          cluster: prod-eu-1
+          environment: production
+          commit: "<the commit this image was built from>"
+          repository: acme/web
+          step: promotion
+          v19_api_key: "<from a Secret>"

@@ -101,6 +101,18 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged, 
     </div>);
 }
 
+/**
+ * The repository the Deploy form starts on: the one last deployed to this
+ * environment, else the one last deployed anywhere, else the first registered.
+ * Starting on an alphabetically-first repository made people deploy the wrong one.
+ */
+export function defaultDeployRepository(registered: string[], executions: Array<{ environmentId: string; repositoryFullName: string; createdAt?: string | null }>, environmentId: string): string {
+  const known = new Map(registered.map((name) => [name.toLowerCase(), name]));
+  const newestFirst = [...executions].sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+  const pick = (list: typeof executions) => list.map((item) => known.get(item.repositoryFullName.toLowerCase())).find(Boolean);
+  return pick(newestFirst.filter((item) => item.environmentId === environmentId)) ?? pick(newestFirst) ?? registered[0] ?? "";
+}
+
 export function EnvironmentDeployPanel({ environment, environments, identity, executions, onDeployed, linkReleaseRequestId, prefillChangeTicket }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity; executions: DeploymentExecution[]; onDeployed: () => void; /** A change request to link, from Deploy in window. Applied once it is among the open requests. */ linkReleaseRequestId?: string; /** A V19 change ticket to deploy under, from Tickets → Change requests. */ prefillChangeTicket?: string }) {
   const deployAuthority = authorityFor(identity);
   const environmentId = environment.id;
@@ -117,6 +129,10 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   useEffect(() => { deployFormMemory.set(environmentId, { repo: deployRepo, sourceRef, sourceKind, promotedFrom: promotedFromExecutionId }); }, [environmentId, deployRepo, sourceRef, sourceKind, promotedFromExecutionId]);
   const successfulExecutions = executions.filter((item) => item.environmentId !== environmentId && item.status === "completed" && item.conclusion === "success" && Boolean(item.sourceCommitSha));
   const environmentExecutions = executions.filter((item) => item.environmentId === environmentId);
+  const environmentExecutionsRef = useRef(executions);
+  environmentExecutionsRef.current = executions;
+  /** True once the person picked a repository (or one was remembered), so a later history load never overrides it. */
+  const repoChosenRef = useRef(Boolean(remembered?.repo));
   const [emergencyBypass, setEmergencyBypass] = useState(false);
   const [bypassReason, setBypassReason] = useState("");
   const [stabilityRequired, setStabilityRequired] = useState(false);
@@ -171,10 +187,16 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       const github = repositories.data.repositories.filter((repository) => repository.provider === "github");
       setDeployRepositories(github);
       setRepositoriesLoaded(true);
-      setDeployRepo((current) => current || github[0]?.displayName || "");
+      setDeployRepo((current) => current || defaultDeployRepository(github.map((repository) => repository.displayName), environmentExecutionsRef.current, environmentId));
     }, () => undefined);
     return () => { live = false; };
   }, [repositoriesVersion]);
+  // Deploy history can arrive after the repository list: move the untouched default to the repository last deployed here.
+  useEffect(() => {
+    if (repoChosenRef.current || deployRepositories.length === 0) return;
+    const better = defaultDeployRepository(deployRepositories.map((repository) => repository.displayName), executions, environmentId);
+    if (better) setDeployRepo(better);
+  }, [executions, deployRepositories, environmentId]);
 
   const bypassReasonShort = emergencyBypass && bypassReason.trim().length < BYPASS_REASON_MIN_LENGTH;
   const parsedPr = () => (pullRequestNumber.trim() ? Number(pullRequestNumber) : undefined);
@@ -296,11 +318,11 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
     <div className="space-y-3 px-4 py-3" aria-label={`Deploy to ${environment.name}`}>
       {!deployAuthority.canDeploy && <p id={`deploy-blocked-${environment.id}`} role="note" className="rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">{viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can."}</p>}
       <details className="text-[12px] text-zinc-500"><summary className="cursor-pointer">V19 checks readiness as you fill this in: every gate is checked before anything runs.</summary><p className="mt-1">It then starts this environment's deploy for the repository: your own workflow if one is set for it, an image target if one is set, otherwise the bundled AWS ECS workflow. The readiness check shows which one will run. Targets, policies and approvals are set in Settings → Environments.</p></details>
-      {repositoriesLoaded && deployRepositories.length === 0 && <RegisterRepositoryInline onRegistered={(name) => { setDeployRepo(name); setRepositoriesVersion((n) => n + 1); }} />}
+      {repositoriesLoaded && deployRepositories.length === 0 && <RegisterRepositoryInline onRegistered={(name) => { repoChosenRef.current = true; setDeployRepo(name); setRepositoriesVersion((n) => n + 1); }} />}
       <div className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[1.4fr_1fr_0.65fr_0.65fr]">
         <label className="block">
           <span className="mb-1 block text-[12px] text-zinc-500">Repository</span>
-          <select data-help-id="deployments.deploy.repository" value={deployRepo} onChange={(event) => { setDeployRepo(event.target.value); setReadiness(null); }} className={field}>
+          <select data-help-id="deployments.deploy.repository" value={deployRepo} onChange={(event) => { repoChosenRef.current = true; setDeployRepo(event.target.value); setReadiness(null); }} className={field}>
             {deployRepositories.length === 0 && <option value="">No repository registered yet</option>}
             {deployRepositories.map((repository) => <option key={repository.id} value={repository.displayName}>{repository.displayName}</option>)}
           </select>
