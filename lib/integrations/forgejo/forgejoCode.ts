@@ -254,13 +254,7 @@ export async function mergePullFromV19(input: {
     if (pull.headSha !== input.headSha) return { ok: false, error: "head_changed" };
     if (pull.mergeable === false) return { ok: false, error: "has_conflicts" };
 
-    const rules = await loadMergeRules(input.organizationId, registered.id);
-    const checkClient = createForgejoMergeCheckClient(credential, { owner: registered.owner, name: registered.name }, input.fetchImpl ? { fetchImpl: input.fetchImpl } : {});
-    const botLogin = await client.tokenLogin();
-    const { verdict } = await evaluatePull(checkClient, toCheckPull(pull), rules, {
-      botLogin,
-      v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(input.organizationId, registered.owner, registered.name, target).catch(() => []),
-    });
+    const verdict = await pullVerdict(input.organizationId, { client, credential, registered }, pull, input.fetchImpl);
     if (verdict.state !== "success") return { ok: false, error: "merge_check_not_passing", reasons: verdict.reasons };
 
     // Pull requests stacked on this one: merge without deleting the branch, move them, then delete it,
@@ -312,6 +306,24 @@ export async function mergePullFromV19(input: {
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };
   }
+}
+
+/** V19's merge check for one pull request right now, the same one merging from V19 runs. */
+export async function pullVerdict(
+  organizationId: string,
+  opened: { client: ForgejoCodeClient; credential: ForgejoCredential; registered: { id: string; owner: string; name: string } },
+  pull: CodePull,
+  fetchImpl?: typeof fetch,
+): Promise<MergeCheckVerdict> {
+  const { client, credential, registered } = opened;
+  const rules = await loadMergeRules(organizationId, registered.id);
+  const checkClient = createForgejoMergeCheckClient(credential, { owner: registered.owner, name: registered.name }, fetchImpl ? { fetchImpl } : {});
+  const botLogin = await client.tokenLogin();
+  const { verdict } = await evaluatePull(checkClient, toCheckPull(pull), rules, {
+    botLogin,
+    v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
+  });
+  return verdict;
 }
 
 export function toStackPull(pull: CodePull): StackPull {
