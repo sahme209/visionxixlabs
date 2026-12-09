@@ -47,7 +47,7 @@ describe("V19 AI answers the question asked (no model reachable)", () => {
     for (const page of DESKTOP_HELPER_PAGES) {
       for (const q of helperStarters(page)) {
         const out = await ask(q, page.id);
-        expect(out.reply.answer, `${page.id}: ${q}`).not.toMatch(/couldn't find/);
+        expect(out.reply.answer, `${page.id}: ${q}`).not.toMatch(/I'm not sure about that one/);
         expect(out.reply.answer.length).toBeLessThan(longestBody);
       }
     }
@@ -60,7 +60,7 @@ describe("V19 AI answers the question asked (no model reachable)", () => {
 
   it("says plainly when the docs don't cover it, instead of answering something else", async () => {
     const out = await ask("what's the weather in Paris");
-    expect(out.reply.answer).toMatch(/couldn't find a clear answer/);
+    expect(out.reply.answer).toMatch(/I'm not sure about that one, and I'd rather not guess/);
   });
 
   it("keeps the fixed answer for a pasted secret and never sends it to a model", async () => {

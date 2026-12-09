@@ -11,13 +11,17 @@ import {
   type HelperReply, type HelperTurn,
 } from "../../../lib/v19Helper/helperKernel";
 import { DESKTOP_HELPER_PAGES } from "../../../lib/v19Helper/desktopHelperPages";
+import {
+  CHECK_IN, CHECK_IN_NO, CHECK_IN_YES, HELPER_THINKING, HELPER_UNREACHABLE, afterHandingToAgent, afterOpening, helperWelcome, notSortedReply, sortedReply, wantsCheckIn,
+} from "../../../lib/v19Helper/helperVoice";
 import { visibleHeadings } from "../../../lib/v19Helper/onScreen";
 import "./V19Helper.css";
 
 export { DESKTOP_HELPER_PAGES };
 
 type Source = "device" | "v19_ai" | "docs";
-type Entry = { role: "you"; text: string } | { role: "helper"; reply: HelperReply; source: Source; sources?: { title: string; href: string }[] };
+/** followUp: something the panel itself said after acting (opened a page, handed to the Agent) or after a check-in; it gets no "Did that sort it?". */
+type Entry = { role: "you"; text: string } | { role: "helper"; reply: HelperReply; source: Source; sources?: { title: string; href: string }[]; followUp?: true };
 type DocsExcerpt = { title: string; href: string; text: string };
 type ServerAnswer = { reply: HelperReply; source: "v19_ai" | "docs"; sources: { title: string; href: string }[] };
 type Install = { state: "idle" } | { state: "downloading" } | { state: "failed"; message: string };
@@ -62,9 +66,9 @@ export function V19Helper({ open, onClose, currentView, onOpenPage, onAskAgent, 
 
   async function askServer(question: string, history: HelperTurn[]): Promise<Entry | string> {
     const r = await pairedDesktopPost<ServerAnswer>("/api/desktop/v19-helper", { question, view: page.id, history, onScreen: visibleHeadings() });
-    if (!r.ok) return r.error && !r.error.includes("_") ? r.error : "V19 AI couldn't answer right now.";
+    if (!r.ok) return r.error && !r.error.includes("_") ? r.error : HELPER_UNREACHABLE;
     const parsed = parseHelperReply(JSON.stringify({ answer: r.data.reply.answer, open: r.data.reply.open?.id ?? null, agentTask: r.data.reply.agentTask ?? null }), DESKTOP_HELPER_PAGES);
-    if (!parsed.ok) return "V19 AI answered in an unexpected format. Try asking another way.";
+    if (!parsed.ok) return "Sorry, I got muddled answering that. Could you ask it another way?";
     return { role: "helper", reply: parsed.reply, source: r.data.source, sources: r.data.sources.slice(0, 3) };
   }
 
@@ -85,7 +89,7 @@ export function V19Helper({ open, onClose, currentView, onOpenPage, onAskAgent, 
       return result.message;
     }
     const parsed = parseHelperReply(result.content, DESKTOP_HELPER_PAGES);
-    return parsed.ok ? { role: "helper", reply: parsed.reply, source: "device", sources: docs.map(d => ({ title: d.title, href: d.href })) } : "V19 AI answered in an unexpected format. Try asking another way.";
+    return parsed.ok ? { role: "helper", reply: parsed.reply, source: "device", sources: docs.map(d => ({ title: d.title, href: d.href })) } : "Sorry, I got muddled answering that. Could you ask it another way?";
   }
 
   async function ask(asked?: string) {
@@ -105,6 +109,29 @@ export function V19Helper({ open, onClose, currentView, onOpenPage, onAskAgent, 
     } finally {
       setBusy(false);
     }
+  }
+
+  /** The panel says what it just did, so the person knows it's done and what comes next. */
+  function say(answer: string, extra: Partial<HelperReply> = {}) {
+    setEntries(list => [...list, { role: "helper", reply: { answer, ...extra }, source: "device", followUp: true }]);
+  }
+
+  function openPage(id: string) {
+    onOpenPage(id);
+    say(afterOpening(helperPageFor(id, DESKTOP_HELPER_PAGES)));
+  }
+
+  function handToAgent(task: string) {
+    onAskAgent(task);
+    say(afterHandingToAgent("desktop", "box"));
+  }
+
+  /** "Did that sort it?" — yes closes the loop, not yet asks what happened and offers the Agent. */
+  function checkIn(sorted: boolean) {
+    const lastQuestion = [...entries].reverse().find((e): e is { role: "you"; text: string } => e.role === "you")?.text ?? "";
+    setEntries(list => [...list, { role: "you", text: sorted ? CHECK_IN_YES : CHECK_IN_NO },
+      { role: "helper", reply: sorted ? { answer: sortedReply() } : notSortedReply(lastQuestion, "desktop"), source: "device", followUp: true }]);
+    if (!sorted) input.current?.focus();
   }
 
   async function setUpOnDevice() {
@@ -134,24 +161,29 @@ export function V19Helper({ open, onClose, currentView, onOpenPage, onAskAgent, 
       <p className="v19-helper-context">On this page: <strong>{page.label}</strong> · {where}</p>
       <div className="v19-helper-log" aria-live="polite">
         {entries.length === 0 && <>
-          <p className="text-[13px] text-zinc-400">Ask how something on {page.label} works, where to find a setting, or what to do next. To get something done, I draft it for the Agent, which asks for approval where your workspace requires it.</p>
+          <p className="text-[13px] text-zinc-300">{helperWelcome(page, "desktop")}</p>
           <div className="v19-helper-starters">{helperStarters(page).map(q => <button key={q} type="button" disabled={busy} onClick={() => void ask(q)}>{q}</button>)}</div>
         </>}
         {entries.map((entry, index) => entry.role === "you"
           ? <p key={index} className="v19-helper-you">{entry.text}</p>
           : <div key={index} className="v19-helper-answer">
-            {entry.source === "docs" && <p className="v19-helper-source">From the docs</p>}
+            {entry.source === "docs" && !entry.followUp && <p className="v19-helper-source">From the docs</p>}
             <p>{entry.reply.answer}</p>
             {entry.sources && entry.sources.length > 0 && <ul className="mt-1 text-[12px]">{entry.sources.map(s => <li key={s.href}>
               <button type="button" className="text-left text-zinc-300 underline hover:text-white" onClick={() => void openCockpitPage(s.href)}>{s.title}</button>
             </li>)}</ul>}
             {(entry.reply.open || entry.reply.agentTask) && <div className="mt-2 flex flex-wrap gap-2">
-              {entry.reply.open && entry.reply.open.id !== page.id && <button type="button" className="btn-secondary" onClick={() => onOpenPage(entry.reply.open!.id)}>Open {entry.reply.open.label}</button>}
-              {entry.reply.agentTask && <button type="button" className="btn-primary" onClick={() => onAskAgent(entry.reply.agentTask!)}>Hand to the Agent</button>}
+              {entry.reply.open && entry.reply.open.id !== page.id && <button type="button" className="btn-secondary" onClick={() => openPage(entry.reply.open!.id)}>Open {entry.reply.open.label}</button>}
+              {entry.reply.agentTask && <button type="button" className="btn-primary" onClick={() => handToAgent(entry.reply.agentTask!)}>Hand to the Agent</button>}
             </div>}
             {entry.reply.agentTask && <p className="mt-1 text-[12px] text-zinc-500">The Agent gets: “{entry.reply.agentTask}”. You review it before it runs.</p>}
+            {index === entries.length - 1 && !entry.followUp && !busy && wantsCheckIn(entries[index - 1]?.role === "you" ? (entries[index - 1] as { text: string }).text : "", entry.reply) && <div className="v19-helper-checkin" role="group" aria-label={CHECK_IN}>
+              <span>{CHECK_IN}</span>
+              <button type="button" onClick={() => checkIn(true)}>{CHECK_IN_YES}</button>
+              <button type="button" onClick={() => checkIn(false)}>{CHECK_IN_NO}</button>
+            </div>}
           </div>)}
-        {busy && <p className="text-[12px] text-zinc-500">Thinking…</p>}
+        {busy && <p className="text-[12px] text-zinc-500">{HELPER_THINKING}</p>}
         {error && <p role="alert" className="text-[12px] text-red-300">{error}</p>}
         {status && !onDevice && status.state !== "unavailable" && <div className="v19-helper-setup">
           {install.state === "downloading"

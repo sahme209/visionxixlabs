@@ -12,6 +12,7 @@ import { buildHelperPrompt, helperPageFor, helperQuestionError, parseHelperReply
 import { COCKPIT_HELPER_PAGES, cockpitHelperPage } from "./cockpitHelperPages";
 import { DESKTOP_HELPER_PAGES } from "./desktopHelperPages";
 import { composeDocsAnswer, docsExcerpts, type DocsExcerpt } from "./docsAnswer";
+import { agentTaskFor, handOffReply, notSureReply, smallTalkReply, warmAnswer } from "./helperVoice";
 
 export type ServerHelperAnswer =
   | { ok: true; source: "v19_ai" | "docs"; reply: HelperReply; sources?: { title: string; href: string }[] }
@@ -64,6 +65,9 @@ async function answerHelperOnServer(input: { surface: HelperSurface; page: Helpe
   const invalid = helperQuestionError(input.question);
   if (invalid) return { ok: false, error: invalid, status: 400 };
   const { page, pages, surface } = input;
+  // Hello and thank you get a person's reply, with no lookup and no model.
+  const small = smallTalkReply(input.question, page, surface);
+  if (small) return { ok: true, source: "docs", reply: { answer: small } };
   // The few docs sentences that are about this question: facts for the model, or the answer itself.
   const guarded = guard(input.question);
   // A pasted secret never goes to any model.
@@ -90,14 +94,17 @@ async function answerHelperOnServer(input: { surface: HelperSurface; page: Helpe
       }
     } catch { /* fall through to the docs answer */ }
   }
-  if (guarded) return guardedAnswer(input.question);
+  if (guarded) {
+    const reply = handOffReply(input.question, guarded.kind === "action_request" ? "action" : "records", surface);
+    return { ok: true, source: "docs", reply, sources: sourcesOfGuard(input.question) };
+  }
   const composed = composeDocsAnswer(input.question, page, excerpts, surface);
   const open = composed?.open ? pages.find(p => p.id === composed.open) : undefined;
+  const agentTask = agentTaskFor(input.question);
+  const reply: HelperReply = { ...(open ? { open } : {}), ...(agentTask ? { agentTask } : {}), answer: "" };
+  reply.answer = composed ? warmAnswer(input.question, composed.answer, reply, page, surface) : notSureReply(input.question, surface);
   return {
-    ok: true, source: "docs",
-    reply: { ...(open ? { open } : {}), answer: composed?.answer ?? (surface === "desktop"
-      ? "I couldn't find a clear answer to that in the docs. Try asking another way, open Documentation, or set up V19 AI on this device for fuller answers."
-      : "I couldn't find a clear answer to that in the docs. Try asking another way, open Help, or ask V19 AI in the desktop app, which runs V19's own model on your computer.") },
+    ok: true, source: "docs", reply,
     sources: composed ? sourcesOf(composed.fromIntent ? excerpts.slice(0, 1) : excerpts) : [{ title: "Documentation", href: "/docs" }],
   };
 }
@@ -106,6 +113,10 @@ async function answerHelperOnServer(input: { surface: HelperSurface; page: Helpe
 function guardedAnswer(question: string): ServerHelperAnswer {
   const a = answerQuestion(helperDocsIndex(), question);
   return { ok: true, source: "docs", reply: { answer: a.answer }, sources: a.sources.slice(0, 3).map(s => ({ title: s.title, href: s.href })) };
+}
+
+function sourcesOfGuard(question: string): { title: string; href: string }[] {
+  return answerQuestion(helperDocsIndex(), question).sources.slice(0, 1).map(s => ({ title: s.title, href: s.href }));
 }
 
 function helperDocsIndex(): AnswerIndex {
