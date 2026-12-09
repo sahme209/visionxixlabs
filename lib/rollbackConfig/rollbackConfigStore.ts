@@ -7,7 +7,8 @@ import { v19SecretRefs } from "@/lib/releaseops/releaseSecrets";
 import { requestSecretChange } from "@/lib/secrets/secretsStore";
 import { requestFlip } from "@/lib/flags/v19/flagStore";
 import { servedStateOf, type ServedState } from "@/lib/flags/v19/flagKernel";
-import { pickRestorable, restoreReason, rollbackConfig, type FlagNow, type RollbackConfigReport } from "./rollbackConfigKernel";
+import { compareCommits } from "@/lib/promotionDiff/promotionDiffRead";
+import { pickRestorable, restoreReason, rollbackConfig, rollbackMigrations, type FlagNow, type MigrationCompare, type RollbackConfigReport, type RollbackMigrations } from "./rollbackConfigKernel";
 
 /**
  * What a rollback won't undo (IO boundary). Reads the rollback target, the V19 secret versions it received and
@@ -22,10 +23,35 @@ export type ReadResult = { ok: true; report: RollbackConfigReport; environmentId
 
 const OFF: ServedState = { enabled: false, onVariant: "", offVariant: "", rolloutPercent: 0 };
 
-export async function readRollbackConfig(organizationId: string, executionId: string): Promise<ReadResult> {
+const SHA = /^[0-9a-f]{40}$/i;
+
+/** The migrations a rollback leaves applied: GitHub's compare from the target to the last V19 deploy here. Fails to "not known". */
+async function readMigrations(organizationId: string, environmentId: string, repository: string | null, target: string | null): Promise<RollbackMigrations> {
+  const base = target && SHA.test(target) ? target.toLowerCase() : null;
+  if (!repository || !/^(github:)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
+    return { state: "not_known", base, head: null, sentence: "Not a GitHub repository V19 can compare, so it's not known whether database migrations ran since." };
+  }
+  let now: string | null = null;
+  try {
+    const row = await prisma.deploymentExecution.findFirst({
+      where: { organizationId, environmentId, repositoryFullName: { in: [repository.replace(/^github:/, ""), `github:${repository.replace(/^github:/, "")}`] }, status: "completed", conclusion: "success", sourceCommitSha: { not: null } },
+      orderBy: { createdAt: "desc" }, select: { sourceCommitSha: true },
+    });
+    now = row?.sourceCommitSha && SHA.test(row.sourceCommitSha) ? row.sourceCommitSha.toLowerCase() : null;
+  } catch { now = null; }
+  let compare: MigrationCompare | null = null;
+  if (base && now && base !== now) {
+    const c = await compareCommits(organizationId, repository, base, now).catch(() => ({ ok: false as const, note: "GitHub did not answer the compare request." }));
+    compare = c.ok ? { ok: true, behindBy: c.behindBy, files: c.files, truncated: c.truncated } : c;
+  }
+  return rollbackMigrations({ target: base, now, compare });
+}
+
+/** `migrations: true` also reads GitHub for the database migrations since the target (the note does; restoring doesn't need it). */
+export async function readRollbackConfig(organizationId: string, executionId: string, opts: { migrations?: boolean } = {}): Promise<ReadResult> {
   const execution = await prisma.deploymentExecution.findFirst({
     where: { id: executionId, organizationId },
-    select: { id: true, environmentId: true, sourceCommitSha: true, deployMode: true, configSnapshot: true, completedAt: true, createdAt: true },
+    select: { id: true, environmentId: true, repositoryFullName: true, sourceCommitSha: true, deployMode: true, configSnapshot: true, completedAt: true, createdAt: true },
   });
   if (!execution) return { ok: false, error: "execution_not_found" };
   const environment = await prisma.environment.findFirst({ where: { id: execution.environmentId, organizationId }, select: { id: true, slug: true, tags: true } });
@@ -60,6 +86,7 @@ export async function readRollbackConfig(organizationId: string, executionId: st
     secretsKept: kept.map((k) => ({ name: k.name, environmentId: k.environmentId, version: k.version, restorable: k.ciphertext !== null })),
     flags: flagInputs,
   });
+  if (opts.migrations) report.migrations = await readMigrations(organizationId, environment.id, execution.repositoryFullName, execution.sourceCommitSha);
   return { ok: true, report, environmentId: environment.id, environmentSlug: environment.slug, commitSha: execution.sourceCommitSha };
 }
 

@@ -347,6 +347,7 @@ export interface WatchAttention {
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 /** V19 On-call, as GET /api/desktop/on-call returns it (same shape as the cockpit's On-call page). */
 export type { SecretsOverview, SecretView } from "../../../lib/secrets/secretsViews";
+import type { CoverageView } from "../../../lib/onCall/coverageAttention";
 
 export interface OnCallPageRead {
   id: string; status: "triggered" | "acknowledged" | "resolved" | string; stepIndex: number; triggeredAt: string; nextEscalationAt: string | null;
@@ -379,6 +380,8 @@ export interface OnCallData {
     next: Array<{ userId: string; from: string; until: string }>; overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string; canRelease?: boolean }> }>;
   policies: Array<{ id: string; name: string; severities: string[]; repeatTimes: number; steps: Array<{ afterMinutes: number; target: { kind: "schedule" | "user"; id: string } }> }>;
   pages: OnCallPageRead[]; myPages: OnCallPageRead[];
+  /** Forecast of the next 14 days for critical and high pages (lib/onCall/coverage.ts); null when it couldn't be read. */
+  coverage?: CoverageView | null;
 }
 
 export interface ProductionChangesData {

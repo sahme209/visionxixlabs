@@ -29,6 +29,7 @@ export function needsYouIntent(item: Pick<NeedsYouItem, "id" | "kind" | "queue">
   if (item.kind === "page") return { view: "tickets", filter: "on_call" };
   if (item.kind === "watch") return { view: "deployment-requests", filter: "runs" };
   if (item.kind === "guard") return guardIntent(item.id);
+  if (item.kind === "coverage") return { view: "tickets", filter: "on_call" };
   return { view: "changes", filter: "review" };
 }
 
@@ -45,7 +46,7 @@ export function Gravity({ counts, onOpen }: { counts: NeedsYouCounts; onOpen: (i
     ...(counts.tickets === undefined ? ["ticket"] : []), ...(counts.changes === undefined ? ["change"] : []),
   ], [counts.approvals, counts.failedRuns, counts.tickets, counts.changes]);
   if (!known || counts.items.length === 0) return null;
-  const scene = buildGravity({ sectors: SECTORS, unread, now, items: counts.items.map(item => ({ id: item.id, sector: item.kind === "page" ? "ticket" : item.kind === "watch" || item.kind === "guard" ? "failed_run" : item.kind === "decision" ? "approval" : item.kind, title: item.title, detail: item.detail, since: item.since, by: item.by, expiresAt: item.expiresAt, facts: item.facts })) });
+  const scene = buildGravity({ sectors: SECTORS, unread, now, items: counts.items.map(item => ({ id: item.id, sector: item.kind === "page" || item.kind === "coverage" ? "ticket" : item.kind === "watch" || item.kind === "guard" ? "failed_run" : item.kind === "decision" ? "approval" : item.kind, title: item.title, detail: item.detail, since: item.since, by: item.by, expiresAt: item.expiresAt, facts: item.facts })) });
   const closeUp = picked ? gvCloseUp(scene, picked, new Date()) : null;
   return renderGravity(createElement as unknown as GvH, scene, {
     centreLabel: "need you", selectedId: closeUp ? picked : null, onSelect: setPicked, closeUp,

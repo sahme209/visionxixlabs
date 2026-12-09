@@ -62,3 +62,17 @@ it("undoes the claim when the replacement can't be minted", async () => {
   expect(m.update).not.toHaveBeenCalled();
   expect(m.dispatch).not.toHaveBeenCalled();
 });
+it("narrows the replacement to the asked permissions and records what it dropped", async () => {
+  m.findFirst.mockResolvedValueOnce({ id: "k1", name: "ci-deploy", prefix: "vxlk_live_old1", env: "live", scopes: ["deploy:*", "audit:read"], allowedCidrs: [], createdAt: new Date(Date.now() - 20 * DAY), expiresAt: new Date(Date.now() + 10 * DAY), revokedAt: null, rotatedAt: null });
+  expect(await rotateApiKey({ ...input(24), scopes: ["deploy:request"] })).toMatchObject({ ok: true });
+  expect(m.mint).toHaveBeenCalledWith(expect.objectContaining({ scopes: ["deploy:request"] }));
+  expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ summary: expect.stringContaining("no longer has deploy:*, audit:read") }));
+  expect(m.dispatch).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ removedScopes: ["deploy:*", "audit:read"] }) }));
+});
+it("never widens a key on rotation", async () => {
+  for (const scopes of [["governance:request"], ["*"], ["deploy:*"], [], "deploy:request", ["deploy:request", "nonsense"]]) {
+    expect(await rotateApiKey({ ...input(24), scopes })).toMatchObject({ ok: false, error: "scopes_not_narrower", status: 400 });
+  }
+  expect(m.updateMany).not.toHaveBeenCalled();
+  expect(m.mint).not.toHaveBeenCalled();
+});
