@@ -25,7 +25,7 @@ step by step, to the second.
 
 | Picture | Marks that open | Steps |
 | --- | --- | --- |
-| Borrowed time | each loan | asked, approved, given back or taken back, review |
+| Borrowed time | each loan | asked, approved, given back or taken back, review; button: your next step (give back, cancel, review, decide, end) |
 | Open water | each deploy, refusal, booked change and each open, closed or frozen stretch | deploy started and finished; refusal with reason; everything inside a window, in order (the last 12 when there are more); Book a slot here on an open window that has not ended (desktop calendar) |
 | Reservoir | each day | first AI call, busiest hour, last AI call (UTC) |
 | Runway | each test run | asked, taken by a runner, finished; each step with its reported time; Run tests again on a failed, timed-out or stopped run (roles that may apply changes) |
