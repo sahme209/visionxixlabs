@@ -29,4 +29,15 @@ describe("claimOrganizationSeat", () => {
     expect(tx.orgMembership.update).toHaveBeenCalled();
     expect(tx.orgMembership.create).not.toHaveBeenCalled();
   });
+
+  it("clears a custom role when the directory makes someone an admin, and keeps it for narrower roles", async () => {
+    const admin = repository({ used: 2, existing: true });
+    await claimOrganizationSeat(admin.repo, { organizationId: "org-1", userId: "user-1", role: "admin" });
+    expect(admin.tx.orgMembership.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ role: "admin", customRoleId: null }) }));
+    const operator = repository({ used: 2, existing: true });
+    await claimOrganizationSeat(operator.repo, { organizationId: "org-1", userId: "user-1", role: "operator" });
+    const data = (operator.tx.orgMembership.update.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data;
+    expect(data.role).toBe("operator");
+    expect("customRoleId" in data).toBe(false);
+  });
 });

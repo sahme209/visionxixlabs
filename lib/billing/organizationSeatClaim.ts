@@ -5,6 +5,10 @@ import { readPublicEntitlementSnapshot } from "./publicBillingEntitlements";
 import { lockPublicOrganization, type PublicSql } from "./publicBillingStore";
 import { billingTierToPublicPlan } from "./deploymentQuota";
 import { PUBLIC_PLAN_CATALOG } from "./publicPlanCatalog";
+import { customRoleApplies } from "@/lib/desktop/customRoleCapabilities";
+
+/** Owners and admins keep their full role: a role set there (SCIM group mapping, re-admission) clears any custom role. */
+const keepCustomRole = (role: string) => (customRoleApplies(role) ? {} : { customRoleId: null });
 
 export interface OrganizationSeatClaimRepo {
   $transaction<T>(fn: (tx: OrganizationSeatClaimTx) => Promise<T>, options: { isolationLevel: "Serializable" }): Promise<T>;
@@ -63,7 +67,7 @@ async function claimSeat(
           const accepted=existing?.acceptedAt instanceof Date;
           if(!Number.isSafeInteger(used)||used<0||!validMembership(existing))return {ok:false as const,error:"seat_entitlement_unavailable" as const};
           if(!accepted&&used>=plan.seatQuantity)return {ok:false as const,error:"seat_limit_exhausted" as const,used,limit:plan.seatQuantity};
-          if(existing && !(accepted && purpose === "invitation"))await tx.orgMembership.update({where:{id:existing.id},data:{role:input.role,acceptedAt:accepted?existing.acceptedAt!:now}});
+          if(existing && !(accepted && purpose === "invitation"))await tx.orgMembership.update({where:{id:existing.id},data:{role:input.role,...keepCustomRole(input.role),acceptedAt:accepted?existing.acceptedAt!:now}});
           else if(!existing) await tx.orgMembership.create({data:{userId:input.userId,organizationId:input.organizationId,role:input.role,...(input.invitedBy?{invitedBy:input.invitedBy}:{}),acceptedAt:now}});
           return {ok:true as const,created:!existing,alreadyMember:accepted,role:accepted&&purpose==="invitation"?existing!.role:input.role,used:used+(accepted?0:1),limit:plan.seatQuantity};
         }
@@ -74,7 +78,7 @@ async function claimSeat(
       if (!validMembership(existing)) return {ok:false as const,error:"seat_entitlement_unavailable" as const};
       const accepted = existing?.acceptedAt instanceof Date;
       if (accepted) {
-        if (purpose === "mapped_role") await tx.orgMembership.update({ where: { id: existing.id }, data: { role: input.role, acceptedAt: new Date() } });
+        if (purpose === "mapped_role") await tx.orgMembership.update({ where: { id: existing.id }, data: { role: input.role, ...keepCustomRole(input.role), acceptedAt: new Date() } });
         const used = await tx.orgMembership.count({ where: { organizationId: input.organizationId, acceptedAt: { not: null } } });
         // Existing members do not consume another seat. The caller only needs
         // the authoritative limit when a new seat is claimed.
@@ -86,7 +90,7 @@ async function claimSeat(
       const used = await tx.orgMembership.count({ where: { organizationId: input.organizationId, acceptedAt: { not: null } } });
       if (!Number.isSafeInteger(used) || used < 0) return {ok:false as const,error:"seat_entitlement_unavailable" as const};
       const limit = null;
-      if (existing) await tx.orgMembership.update({where:{id:existing.id},data:{role:input.role,acceptedAt:new Date()}});
+      if (existing) await tx.orgMembership.update({where:{id:existing.id},data:{role:input.role,...keepCustomRole(input.role),acceptedAt:new Date()}});
       else await tx.orgMembership.create({
         data: { userId: input.userId, organizationId: input.organizationId, role: input.role, ...(input.invitedBy ? { invitedBy: input.invitedBy } : {}), acceptedAt: new Date() },
       });
