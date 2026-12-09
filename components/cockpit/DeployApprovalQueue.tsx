@@ -91,7 +91,7 @@ export function DeployApprovalQueue({ items, extras }: { items: QueueItem[]; /**
     if (action === "dismiss") return "Dismissed.";
     if (action === "reject") return "Rejected. The requester sees your reason.";
     if (data?.status !== "approved") return `You approved (${data?.approvals ?? 1} of ${data?.requiredApprovals ?? item.required}). Waiting for the other approvers.`;
-    return item.kind === "merge" ? "Approved, it can merge now. The merge check on the pull request updates within seconds." : item.kind === "bypass" ? "Agreed. The requester can make this one emergency deployment within the hour." : "Approved. The requester can deploy this commit once in the next 24 hours.";
+    return item.kind === "merge" ? "Approved, it can merge now. The merge check on the pull request updates within seconds." : item.kind === "bypass" ? "Agreed. The requester can make this one emergency deployment within the hour." : item.kind === "change" ? "Approved. V19 makes the change once every approval is in and the environment's rules allow it." : "Approved. The requester can deploy this commit once in the next 24 hours.";
   }
 
   function start(id: string, action: Action) {
