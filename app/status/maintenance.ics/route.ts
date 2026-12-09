@@ -24,3 +24,6 @@ export async function GET(request: Request) {
     "access-control-allow-origin": "*",
   }, { prefix: "ics" });
 }
+
+/** Answers the browser preflight for a cross-origin conditional read (If-None-Match). */
+export { statusPreflight as OPTIONS } from "@/lib/status/statusPreflight";
