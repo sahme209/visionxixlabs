@@ -1,10 +1,11 @@
 import "server-only";
 /**
  * V19 Batch pages On-call: run from the On-call cron just before it pages, so a failed or late batch run opens its
- * incident and is paged in the same minute. Kill switch `V19_BATCH_PAGES=off`. Each workspace is isolated; a 20 s
+ * incident and is paged in the same minute. Kill switch `V19_BATCH_PAGES=off`. Each workspace is isolated and visited in random order; a 20 s
  * budget defers the rest to the next minute. Nothing here changes a batch run.
  */
 import { prisma } from "@/lib/db";
+import { shuffleInPlace } from "@/lib/cron/fairOrder";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { BATCH_INCIDENT_PREFIX, BATCH_PAGE_WINDOW_MS, BATCH_REPORTER, planBatchPages, type BatchPageRun } from "./batchPages";
 
@@ -32,7 +33,8 @@ export async function syncBatchPages(now: Date = new Date()): Promise<BatchPages
     prisma.batchRun.findMany({ where: { trigger: { not: "backfill" }, OR: [{ status: "failed", finishedAt: { gte: since } }, { slaAlertedAt: { gte: since } }] }, orderBy: { createdAt: "asc" }, take: 200, select: runSelect }),
     prisma.deploymentIncident.findMany({ where: { status: { in: ["open", "mitigated"] }, id: { startsWith: BATCH_INCIDENT_PREFIX } }, select: { id: true, organizationId: true, releaseId: true }, take: 500 }),
   ]);
-  const orgs = [...new Set([...recent.map((r) => r.organizationId), ...openIncidents.map((i) => i.organizationId)])];
+  // Shuffled, so a workspace late in the list isn't the one deferred every minute.
+  const orgs = shuffleInPlace([...new Set([...recent.map((r) => r.organizationId), ...openIncidents.map((i) => i.organizationId)])]);
   for (const organizationId of orgs) {
     if (Date.now() - started > BUDGET_MS) { result.deferred++; continue; }
     try {
@@ -79,8 +81,9 @@ export async function syncBatchPages(now: Date = new Date()): Promise<BatchPages
         await audit(organizationId, "batch.incident_resolved", id, "A later run of the batch flow succeeded, so V19 resolved its incident and the page closes.");
       }
       result.workspaces++;
-    } catch {
+    } catch (e) {
       result.failed++;
+      console.error(`[v19-batch-pages] workspace ${organizationId} skipped this minute:`, e);
     }
   }
   return result;

@@ -48,6 +48,8 @@ interface Rollout {
   failure?: FailureExplanation | null;
   /** The commit's title and author from GitHub; null when GitHub couldn't be asked. */
   commit?: { title: string; author: string | null } | null;
+  /** Branch previews: the branch's own custom domain and its DNS setup. */
+  ownDomain?: { domain: string; setup: DomainSetup } | null;
 }
 interface Domain { domain: string; kind: "default" | "custom"; redirectsTo?: string | null; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null; setup: DomainSetup | null }
 interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; maintenance?: boolean; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; canary?: Rollout | null; gradualRollout?: GradualRollout; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
@@ -540,7 +542,7 @@ function Previews({ data, selected, onSelect, ops, act, busy }: { data: Detail; 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div className="space-y-6">
         <section><h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">Pull requests</h3>{prs}</section>
-        <BranchPreviewsPanel signInOn={Boolean(ops?.routing?.memberSignIn)} rows={branches} patterns={ops ? (ops.routing?.branchPreviews ?? []) : null} previewsEnabled={data.app.previewsEnabled} canEdit={Boolean(ops?.canEdit)} busy={busy} act={act} selected={shownBranch} onSelect={onSelect} />
+        <BranchPreviewsPanel signInOn={Boolean(ops?.routing?.memberSignIn)} rows={branches} patterns={ops ? (ops.routing?.branchPreviews ?? []) : null} domains={ops ? (ops.routing?.branchDomains ?? []) : null} setupCard={(domain, setup) => <DomainSetupCard domain={domain} setup={setup} onAddPartner={null} busy={busy} />} previewsEnabled={data.app.previewsEnabled} canEdit={Boolean(ops?.canEdit)} busy={busy} act={act} selected={shownBranch} onSelect={onSelect} />
         {uploadPanel}
       </div>
       <div className="min-w-0">{uploadLog ?? (shown && <LogViewer key={shown} rolloutId={shown} title="Preview build and output" linkTab="previews" />)}</div>

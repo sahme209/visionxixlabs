@@ -6123,6 +6123,8 @@ model DeploymentIncident {
   assignment      DeploymentIncidentAssignment?
 
   @@index([organizationId, status])
+  /// Cross-workspace open-incident reads (V19 Batch pages each minute).
+  @@index([status])
   @@index([organizationId, releaseId])
   @@index([organizationId, severity])
 }
@@ -8507,6 +8509,9 @@ model BatchRun {
   @@index([flowId, status])
   // The batch sweep reads unfinished runs past their SLA.
   @@index([status, slaDueAt])
+  /// The every-minute On-call batch page sweep reads failed runs and SLA alerts across workspaces.
+  @@index([status, finishedAt])
+  @@index([slaAlertedAt])
 }
 
 /// One task of one run. Retries reuse the row; every attempt is kept in `attempts`.

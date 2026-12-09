@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   branchMatches, branchPatternOk, branchPreviewSkip, branchPreviewSlot, branchPreviewsOf, branchPushDecision,
-  branchSlotsToRetire, describeBranchPreviews, idleBranchSlots, validateBranchPreviews,
+  branchDomainOf, branchSlotsToRetire, describeBranchPreviews, idleBranchSlots, validateBranchPreviews,
 } from "@/lib/hosting/hostingBranchPreviews";
 import { SLOT_RE } from "@/lib/hosting/hostingKernel";
 
@@ -14,15 +14,15 @@ describe("branch patterns", () => {
     for (const bad of ["", "-x", "a..b", "a//b", "feature/", "x.lock", "has space", "a".repeat(101), 3]) expect(branchPatternOk(bad)).toBe(false);
   });
   it("validates a list: trims, drops blanks and duplicates, caps at 10", () => {
-    expect(validateBranchPreviews([" feature/* ", "", "feature/*", "staging"])).toEqual({ ok: true, value: { branches: ["feature/*", "staging"] } });
+    expect(validateBranchPreviews([" feature/* ", "", "feature/*", "staging"])).toEqual({ ok: true, value: { branches: ["feature/*", "staging"], domains: [] } });
     expect(validateBranchPreviews("feature/*")).toEqual({ ok: false, error: "branch_previews_invalid" });
     expect(validateBranchPreviews(["ok", "a..b"])).toEqual({ ok: false, error: "branch_previews_invalid" });
     expect(validateBranchPreviews(Array.from({ length: 11 }, (_, i) => `b${i}`))).toEqual({ ok: false, error: "too_many_branch_patterns" });
   });
   it("reads the saved setting from routing JSON, ignoring junk", () => {
-    expect(branchPreviewsOf(null)).toEqual({ branches: [] });
-    expect(branchPreviewsOf({ branchPreviews: { branches: ["feature/*", "a..b", 7, "feature/*"] } })).toEqual({ branches: ["feature/*"] });
-    expect(branchPreviewsOf({ branchPreviews: "x" })).toEqual({ branches: [] });
+    expect(branchPreviewsOf(null)).toEqual({ branches: [], domains: [] });
+    expect(branchPreviewsOf({ branchPreviews: { branches: ["feature/*", "a..b", 7, "feature/*"] } })).toEqual({ branches: ["feature/*"], domains: [] });
+    expect(branchPreviewsOf({ branchPreviews: "x" })).toEqual({ branches: [], domains: [] });
   });
   it("matches exact names and * across slashes, nothing else", () => {
     expect(branchMatches(["feature/*"], "feature/login")).toBe(true);
@@ -34,9 +34,9 @@ describe("branch patterns", () => {
     expect(branchMatches([], "main")).toBe(false);
   });
   it("describes the setting in plain words", () => {
-    expect(describeBranchPreviews({ branches: [] })).toMatch(/^Off/);
-    expect(describeBranchPreviews({ branches: ["feature/*", "*"] })).toBe("Every branch gets a preview at its own address");
-    expect(describeBranchPreviews({ branches: ["feature/*"] })).toContain("feature/*");
+    expect(describeBranchPreviews({ branches: [], domains: [] })).toMatch(/^Off/);
+    expect(describeBranchPreviews({ branches: ["feature/*", "*"], domains: [] })).toBe("Every branch gets a preview at its own address");
+    expect(describeBranchPreviews({ branches: ["feature/*"], domains: [] })).toContain("feature/*");
   });
 });
 
@@ -100,5 +100,30 @@ describe("limits", () => {
       { slot: "busy", createdAt: new Date(now.getTime() - day) },
     ];
     expect(idleBranchSlots(rows, now)).toEqual(["old"]);
+  });
+});
+
+describe("branch domains", () => {
+  it("takes exact branches the patterns cover, one domain each, lowercased", () => {
+    const r = validateBranchPreviews(["staging", "feature/*"], [{ branch: "staging", domain: " Staging.Example.com. " }, { branch: "feature/login", domain: "login.example.com" }]);
+    expect(r).toEqual({ ok: true, value: { branches: ["staging", "feature/*"], domains: [{ branch: "staging", domain: "staging.example.com" }, { branch: "feature/login", domain: "login.example.com" }] } });
+    if (r.ok) { expect(branchDomainOf(r.value, "staging")).toBe("staging.example.com"); expect(branchDomainOf(r.value, "main")).toBeNull(); }
+  });
+  it("refuses bad pairs with a reason", () => {
+    expect(validateBranchPreviews(["staging"], [{ branch: "staging", domain: "not a domain" }])).toEqual({ ok: false, error: "branch_domain_invalid" });
+    expect(validateBranchPreviews(["staging"], [{ branch: "feature/*", domain: "x.example.com" }])).toEqual({ ok: false, error: "branch_domain_invalid" });
+    expect(validateBranchPreviews(["staging"], [{ branch: "main", domain: "x.example.com" }])).toEqual({ ok: false, error: "branch_domain_not_previewed" });
+    expect(validateBranchPreviews(["*"], [{ branch: "a", domain: "x.example.com" }, { branch: "b", domain: "x.example.com" }])).toEqual({ ok: false, error: "branch_domain_repeated" });
+    expect(validateBranchPreviews(["*"], [{ branch: "a", domain: "x.example.com" }, { branch: "a", domain: "y.example.com" }])).toEqual({ ok: false, error: "branch_domain_repeated" });
+    expect(validateBranchPreviews(["*"], Array.from({ length: 6 }, (_, i) => ({ branch: `b${i}`, domain: `b${i}.example.com` })))).toEqual({ ok: false, error: "too_many_branch_domains" });
+    expect(validateBranchPreviews(["*"], "x")).toEqual({ ok: false, error: "branch_domain_invalid" });
+    expect(validateBranchPreviews([], [{ branch: "a", domain: "x.example.com" }])).toEqual({ ok: false, error: "branch_domain_not_previewed" });
+  });
+  it("reads saved domains back, dropping junk and branches no longer covered", () => {
+    expect(branchPreviewsOf({ branchPreviews: { branches: ["staging"], domains: [{ branch: "staging", domain: "s.example.com" }, { branch: "main", domain: "m.example.com" }, { branch: "staging", domain: "t.example.com" }, "x"] } }))
+      .toEqual({ branches: ["staging"], domains: [{ branch: "staging", domain: "s.example.com" }] });
+  });
+  it("names the domains in the description", () => {
+    expect(describeBranchPreviews({ branches: ["staging"], domains: [{ branch: "staging", domain: "s.example.com" }] })).toContain("staging on s.example.com");
   });
 });

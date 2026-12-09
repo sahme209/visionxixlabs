@@ -23,7 +23,7 @@ import { explainFailure } from "@/lib/hosting/hostingFailure";
 import { parseBuildStats } from "@/lib/hosting/hostingBuildCache";
 import { variableMatrix } from "@/lib/hosting/hostingVariableMatrix";
 import { previewConfig, pushTouchesRoot, variablesOf } from "@/lib/hosting/hostingOps";
-import { branchPreviewSkip, branchPreviewSlot, branchPreviewsOf, branchPushDecision, branchSlotsToRetire } from "@/lib/hosting/hostingBranchPreviews";
+import { branchDomainOf, branchPreviewSkip, branchPreviewSlot, branchPreviewsOf, branchPushDecision, branchSlotsToRetire } from "@/lib/hosting/hostingBranchPreviews";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -311,10 +311,21 @@ export async function appDetail(organizationId: string, appId: string, now = new
   // Branch previews: newest rollout per branch slot (previews without a pull request).
   const branchMap = new Map<string, (typeof rollouts)[number]>();
   for (const r of rollouts) if (r.kind === "preview" && !r.pullRequestNumber && !branchMap.has(r.slot)) branchMap.set(r.slot, r);
-  const branchPreviews = [...branchMap.values()].slice(0, 20).map((r) => {
-    const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
-    return { ...rolloutView(r), url: host && !r.removedAt ? `https://${host}` : null, serverName: serverById.get(r.serverId)?.name ?? "" };
-  });
+  // A branch with its own domain: what DNS says and whether the server serves it over HTTPS yet.
+  const chosenBranches = branchPreviewsOf(app.routing);
+  const branchPreviews = await Promise.all([...branchMap.values()].slice(0, 20).map(async (r) => {
+    const server = serverById.get(r.serverId);
+    const host = defaultHost(r.slot, server?.facts.publicIp);
+    const domain = !r.removedAt && r.branch ? branchDomainOf(chosenBranches, r.branch) : null;
+    let ownDomain: { domain: string; setup: ReturnType<typeof domainSetup> } | null = null;
+    if (domain) {
+      const [ipv4, ipv6] = await Promise.all([lookupStrict(domain, resolve4), lookupStrict(domain, resolve6)]);
+      const tls = routeStatusOf(server?.routeStatus).find((x) => x.domain === domain) ?? null;
+      ownDomain = { domain, setup: domainSetup({ domain, publicIp: server?.facts.publicIp, ipv4, ipv6, https: tls, siblings: [domain] }) };
+    }
+    const url = r.removedAt ? null : ownDomain?.setup.step === "ready" ? `https://${ownDomain.domain}` : host ? `https://${host}` : null;
+    return { ...rolloutView(r), url, ownDomain, serverName: server?.name ?? "" };
+  }));
   // Folder deployments from `vxl host deploy`: each has its own address until a newer one retires it.
   const uploads = rollouts.filter((r) => r.kind === "upload").slice(0, 20).map((r) => {
     const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
@@ -471,7 +482,8 @@ export async function handleHostingBranchPreviewDelivery(eventKind: string, payl
       results.push({ appId: app.id, outcome: removed.count ? "removed" : "no_preview" });
       continue;
     }
-    const patterns = branchPreviewsOf(app.routing).branches;
+    const chosen = branchPreviewsOf(app.routing);
+    const patterns = chosen.branches;
     if (!patterns.length) { results.push({ appId: app.id, outcome: "not_chosen" }); continue; }
     if (!app.previewsEnabled) { results.push({ appId: app.id, outcome: "previews_off" }); continue; }
     if (!buildsOnServer(app.buildMode)) { results.push({ appId: app.id, outcome: "previews_need_server_builds" }); continue; }
@@ -491,7 +503,7 @@ export async function handleHostingBranchPreviewDelivery(eventKind: string, payl
     const preview = await prisma.hostingRollout.create({ data: {
       organizationId: app.organizationId, appId: app.id, serverId: server.id, repositoryFullName: app.repositoryFullName, slot, kind: "preview",
       pullRequestNumber: null, pullRequestTitle: d.title || null, branch: d.branch, commitSha: d.commitSha,
-      buildMode: "dockerfile", dockerfilePath: rolloutDockerfile(app), image: buildImageTag(slot, d.commitSha), port: app.port, healthPath: app.healthPath, domains: [], config,
+      buildMode: "dockerfile", dockerfilePath: rolloutDockerfile(app), image: buildImageTag(slot, d.commitSha), port: app.port, healthPath: app.healthPath, domains: branchDomainOf(chosen, d.branch) ? [branchDomainOf(chosen, d.branch) as string] : [], config,
     } });
     await retireBranchPreviews(app, slot).catch(() => undefined);
     await audit({ organizationId: app.organizationId, userId: null }, "hosting.branch_preview_started", app.id, `Push to ${d.branch} (${d.commitSha.slice(0, 12)}): building its branch preview of ${app.name}`, { branch: d.branch, commitSha: d.commitSha });

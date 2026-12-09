@@ -6,6 +6,7 @@ import { StatusPreferences } from "@/components/status/StatusPreferences";
 import { StatusSubscriptionAction } from "@/components/status/StatusSubscriptionAction";
 import { STATUS_COMPONENTS } from "@/lib/status/statusComponents";
 import { readPreferences } from "@/lib/status/subscriptions.server";
+import { PREFERENCES_UNREAD } from "@/lib/status/subscriptionMessages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Status emails", robots: { index: false } };
@@ -41,7 +42,7 @@ export default async function StatusSubscriptionPage({ searchParams }: { searchP
     const prefs = await readPreferences(manage).catch(() => ({ ok: false as const, error: "unavailable" as const }));
     return (
       <Shell eyebrow="V19 status emails" title="Status email settings">
-        {!prefs.ok ? missing : !prefs.subscribed ? (
+        {!prefs.ok ? (prefs.error === "unavailable" ? <p role="status" className="mt-4 text-sm text-zinc-300">{PREFERENCES_UNREAD}</p> : missing) : !prefs.subscribed ? (
           <p className="mt-4 text-sm text-zinc-300">This address isn&apos;t subscribed. Subscribe again from the <Link href="/status" className="underline underline-offset-4">status page</Link>.</p>
         ) : (
           <>
