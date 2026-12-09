@@ -199,9 +199,9 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   const routingByApp = new Map(routedApps.map((a) => [a.id, { rules: routingOf(a.routing), hash: a.previewPasswordHash }]));
   const cacheGenerationByApp = new Map(routedApps.map((a) => [a.id, a.buildCacheGeneration]));
   const tierById = new Map(envTiers.map((e) => [e.id, e.tier]));
-  const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }) => {
+  const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }, domains: string[]) => {
     const app = row.appId ? routingByApp.get(row.appId) : undefined;
-    return app ? agentRouting(app.rules, app.hash, row.kind, row.environmentId ? (tierById.get(row.environmentId) ?? null) : null) : { redirects: [], headers: [], basicAuth: null };
+    return app ? agentRouting(app.rules, app.hash, row.kind, row.environmentId ? (tierById.get(row.environmentId) ?? null) : null, domains) : { redirects: [], headers: [], basicAuth: null };
   };
   const [databaseEnv, dbState] = await Promise.all([databaseEnvLoader(server), desiredDatabases(server, now).catch(() => ({ databases: [], removeDatabases: [] }))]);
   let fast = false;
@@ -220,7 +220,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
       config: configPairs(r.config),
       secrets: [...await secretsFor(server.organizationId, { id: r.id, slot: r.slot, appId: row.appId, environmentId: row.environmentId }).catch(() => []), ...databaseEnv(row)],
       watchLogs: watched,
-      routing: routingFor(row),
+      routing: routingFor(row, r.domains),
       ...scaleFor(r.slot, row.kind),
     };
   };

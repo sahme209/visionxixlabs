@@ -26,11 +26,17 @@ export async function saveRouting(ctx: Ctx, appId: string, raw: Record<string, u
   if (!checked.ok) return checked;
   const passwordHash = checked.password === undefined ? app.previewPasswordHash : checked.password === null ? null : await hash(checked.password, 10);
   const rules = checked.rules;
-  await prisma.hostingApp.update({ where: { id: app.id }, data: { routing: { redirects: rules.redirects.map((r) => ({ ...r })), rewrites: rules.rewrites.map((r) => ({ ...r })), headers: rules.headers.map((h) => ({ ...h })), protect: rules.protect, firewall: { blockIps: [...rules.firewall.blockIps], allowIps: [...rules.firewall.allowIps] } }, previewPasswordHash: passwordHash } });
+  if (rules.domainRedirects.length) {
+    // Both ends must be this app's own custom domains, so a redirect never captures someone else's address.
+    const targets = await prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: ctx.organizationId }, select: { domains: true } });
+    const own = new Set(targets.flatMap((t) => t.domains));
+    if (rules.domainRedirects.some((r) => !own.has(r.from) || !own.has(r.to))) return { ok: false, error: "domain_redirect_not_app_domain" };
+  }
+  await prisma.hostingApp.update({ where: { id: app.id }, data: { routing: { redirects: rules.redirects.map((r) => ({ ...r })), rewrites: rules.rewrites.map((r) => ({ ...r })), domainRedirects: rules.domainRedirects.map((r) => ({ ...r })), headers: rules.headers.map((h) => ({ ...h })), protect: rules.protect, firewall: { blockIps: [...rules.firewall.blockIps], allowIps: [...rules.firewall.allowIps] } }, previewPasswordHash: passwordHash } });
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId: ctx.organizationId, kind: "hosting.routing_changed", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
     summary: `Routing for ${app.name}: ${describeRouting(rules, Boolean(passwordHash))}`,
-    detailJson: { redirects: rules.redirects.length, rewrites: rules.rewrites.length, headers: rules.headers.length, protect: rules.protect, blockedIps: rules.firewall.blockIps.length, allowedIps: rules.firewall.allowIps.length, passwordSet: Boolean(passwordHash), passwordChanged: checked.password !== undefined },
+    detailJson: { redirects: rules.redirects.length, rewrites: rules.rewrites.length, domainRedirects: rules.domainRedirects.length, headers: rules.headers.length, protect: rules.protect, blockedIps: rules.firewall.blockIps.length, allowedIps: rules.firewall.allowIps.length, passwordSet: Boolean(passwordHash), passwordChanged: checked.password !== undefined },
   }).catch(() => undefined);
   return { ok: true };
 }

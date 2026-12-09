@@ -68,3 +68,11 @@ export function keyUseSummary(uses: readonly KeyUse[], now: Date): KeyUseSummary
 /** Why the count is small: one unwrap covers every read for 5 minutes on that server. */
 export const KEY_USE_EXPLAINER =
   "V19 asks your key to unwrap the workspace's data key, then keeps the unwrapped key in memory for at most 5 minutes on that server, so one call covers many reads. Each row shows the KMS request ID: find the same call in your AWS CloudTrail by its requestID. CloudTrail is the complete record; this list is what V19 saw.";
+
+/** The answer to "Check my key now" (round 28), in one sentence. Never says more than this one call proves. */
+export function keyCheckSentence(check: { reachable: boolean; roundTrip: boolean; awsRequestId: string | null; error: string | null }): string {
+  const proof = check.awsRequestId ? ` KMS request ID ${check.awsRequestId}: find it in your CloudTrail as the requestID of a Decrypt call.` : " KMS was not reached, so there is no request ID.";
+  if (check.reachable && check.roundTrip) return `Your key works: V19 reached it just now and used the unwrapped data key to seal and open a test value.${proof}`;
+  if (check.reachable) return `V19 reached your key, but the test value did not open (${check.error ?? "failed"}). Your secrets may not be readable; try again or contact support.${proof}`;
+  return `V19 could not use your key just now (${check.error ?? "failed"}). Secrets encrypted with it can't be read until access is back.${proof}`;
+}

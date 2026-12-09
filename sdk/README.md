@@ -1139,13 +1139,14 @@ vxl host domains web --wait 10           # check again every 15 s until every do
 
 | Method / path | Response |
 |---|---|
-| `GET /api/v1/hosting/apps/{app}/domains` | `{ ok, data: { app, environments: [{ id, name, slug, serverAddress, defaultAddress, domains: [{ domain, kind, step, headline, detail, zone, records: [{ type, name, value, action, now }], partner, https: null \| { ok, validTo, error } }] }], count: { total, ready, needsYou }, sentence } }` |
+| `GET /api/v1/hosting/apps/{app}/domains` | `{ ok, data: { app, environments: [{ id, name, slug, serverAddress, defaultAddress, domains: [{ domain, kind, step, headline, detail, zone, records: [{ type, name, value, action, now }], partner, redirectsTo, https: null \| { ok, validTo, error } }] }], count: { total, ready, needsYou }, sentence } }` |
 
 `step` is `waiting_server`, `dns_unknown` (the lookup didn't answer in time; never reported as "no record"),
 `add_record`, `fix_record`, `remove_ipv6`, `waiting_https`, `https_failed` or `ready`. `records` are exactly what to type
 at the DNS provider (`name` is `@` for the bare domain; `action` add, change or remove, with what the domain answers
 `now`). DNS is looked up when you ask; HTTPS is what the server last reported. Scope `hosting:read`; read-only. Adding or
-removing a domain stays in the cockpit, because it changes production routing. SDKs: `listHostingDomains(app)`
+removing a domain stays in the cockpit, because it changes production routing. `redirectsTo` names the app's other domain
+when this one sends every visit there (a domain redirect, set in the cockpit), else `null`. SDKs: `listHostingDomains(app)`
 (TypeScript, Swift), `list_hosting_domains` (Python), `ListHostingDomains` (Go).
 
 ### Promote and redeploy from the terminal: `vxl host promote` / `vxl host redeploy`

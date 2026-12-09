@@ -2,6 +2,7 @@ import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTic
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { CiAttempt } from "../../../lib/ci/ciKernel";
 import type { DecisionItem } from "../../../lib/needsYou/otherDecisions";
+import type { InV19Strip } from "../../../lib/services/inV19";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
@@ -2401,6 +2402,11 @@ export class DesktopClient {
   /** Decisions other V19 services wait on for you (access, change tickets, batch flow changes). A list is null when unreadable. */
   getOtherDecisions(): Promise<ApiResult<{ access: DecisionItem[] | null; changeTickets: DecisionItem[] | null; batch: DecisionItem[] | null }>> {
     return this.get("/api/desktop/decisions");
+  }
+
+  /** Which V19 services one repository uses, with the free first step for each it doesn't (read-only). */
+  getInV19(repositoryId: string): Promise<ApiResult<{ strip: InV19Strip }>> {
+    return this.get(`/api/desktop/in-v19?repositoryId=${encodeURIComponent(repositoryId)}`);
   }
 
   /** Production environments with their production guard state and environment-wide rules (guard set up in the cockpit). */

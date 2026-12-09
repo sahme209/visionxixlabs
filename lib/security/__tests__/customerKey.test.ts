@@ -27,7 +27,7 @@ import {
   CUSTOMER_KEY_INPUT_TEXT, customerKeyPolicies, customerKeySentence, dataKeyId, decryptWithDataKey, encryptWithDataKey,
   envelopeKeyId, isCustomerKeyEnvelope, signV4, validateCustomerKeyInput,
 } from "../customerKey";
-import { decryptSecretValue, encryptSecretValue, forgetCachedDataKeys, readCustomerKey, readCustomerKeyUses, removeCustomerKey, saveCustomerKey, type CustomerKeyDeps } from "../customerKeyServer";
+import { decryptSecretValue, encryptSecretValue, forgetCachedDataKeys, checkCustomerKey, readCustomerKey, readCustomerKeyUses, removeCustomerKey, saveCustomerKey, type CustomerKeyDeps } from "../customerKeyServer";
 import { encryptScopedCredential, decryptScopedCredential } from "../credentialVault";
 import { secretContext } from "@/lib/releaseops/releaseSecrets";
 import { readFileSync } from "node:fs";
@@ -145,6 +145,23 @@ describe("customer key server", () => {
     expect(uses.length).toBe(h.tables.workspaceCustomerKeyUse.length);
     expect(uses.every((u) => typeof u.at === "string")).toBe(true);
     expect(await readCustomerKeyUses("ws_2", clock)).toEqual([]);
+  });
+
+  it("checks the key on demand, bypassing the cache, with the KMS request ID as proof (round 28)", async () => {
+    expect(await checkCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toEqual({ ok: false, error: "nothing_configured" });
+    await save();
+    expect(await checkCustomerKey({ organizationId: "ws_1", role: "member", userId: "u2" }, deps)).toEqual({ ok: false, error: "owner_or_admin_required" });
+    await decryptSecretValue("ws_1", h.tables.releaseSecret[0].ciphertext, ctx, deps); // warms the cache
+    const before = h.tables.workspaceCustomerKeyUse.length;
+    const r = await checkCustomerKey({ organizationId: "ws_1", role: "admin", userId: "u2" }, deps);
+    expect(r).toMatchObject({ ok: true, check: { reachable: true, roundTrip: true, awsRequestId: "dddddddd-0000-0000-0000-000000000002", error: null } });
+    expect(h.tables.workspaceCustomerKeyUse).toHaveLength(before + 1);
+    expect(h.audits.at(-1)).toMatchObject({ kind: "customer_key.checked", actorUserId: "u2" });
+    const secretBefore = h.tables.releaseSecret[0].ciphertext;
+    kmsUp = false;
+    const down = await checkCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps);
+    expect(down).toMatchObject({ ok: true, check: { reachable: false, roundTrip: false, awsRequestId: "11111111-2222-3333-4444-555555555555", error: "kms_decrypt_http_400_DisabledException" } });
+    expect(h.tables.releaseSecret[0].ciphertext).toBe(secretBefore);
   });
 
   it("is off until switched on, and only for owners", async () => {

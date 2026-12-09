@@ -1144,6 +1144,8 @@ def domains_text(data: Dict[str, Any], env_ref: Optional[str] = None) -> str:
             step = str(d.get("step"))
             mark = color("ready", ANSI_GREEN) if step == "ready" else color("needs you", ANSI_AMBER) if step in ("add_record", "fix_record", "remove_ipv6", "https_failed") else color("waiting", ANSI_DIM)
             out.append(f"  {d.get('domain')}  {mark}  {d.get('headline')}")
+            if d.get("redirectsTo"):
+                out.append(color(f"    Sends every visit on to https://{d.get('redirectsTo')} (domain redirect).", ANSI_DIM))
             if d.get("detail") and step != "ready":
                 out.append(color(f"    {d.get('detail')}", ANSI_DIM))
             records = d.get("records") or []
