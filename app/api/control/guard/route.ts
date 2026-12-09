@@ -3,7 +3,9 @@
  *                            guard's On-call pages in the last 30 days were handled (`pages`), and who critical and
  *                            high pages would reach over the next 14 days (`coverage`, null when unreadable). Any member.
  * POST /api/control/guard   (same origin; owners and admins)
- *   { environmentId, on: true, soakMinutes? }   switch the guard on (soak 10 to 1440 minutes, default 30)
+ *   { environmentId, on: true, soakMinutes?, coverageHold? }   switch the guard on (soak 10 to 1440 minutes, default 30);
+ *                            coverageHold true also holds deploys while a critical or high page would reach nobody in
+ *                            the next 24 hours (off by default; turning it off is audited guard.coverage_hold_off, a security alert)
  *   { environmentId, on: false }                switch it off (audited guard.switched_off, a security alert)
  */
 import { NextResponse, type NextRequest } from "next/server";
@@ -45,7 +47,7 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body.environmentId !== "string" || typeof body.on !== "boolean") return fail("invalid_payload", 400);
   try {
-    const r = await setGuard(ctx, body.environmentId, { on: body.on, soakMinutes: body.soakMinutes });
+    const r = await setGuard(ctx, body.environmentId, { on: body.on, soakMinutes: body.soakMinutes, coverageHold: body.coverageHold });
     return r.ok ? NextResponse.json({ ok: true }, { headers: noStore }) : fail(r.error, r.error === "not_found" ? 404 : 400);
   } catch {
     return fail("guard_unavailable", 503);

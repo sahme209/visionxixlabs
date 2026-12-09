@@ -11,7 +11,9 @@ const SCOPES = API_KEY_SCOPE_LABELS;
 
 /** A release agent ships through the same gates as a person, as its owner, with no pairing click. */
 const RELEASE_AGENT = { name: "release-agent", scopes: ["deploy:request", "deploy:annotate", "deploy:slots"], days: 90 };
-type Key = { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs?: string[]; scopeUse?: KeyScopeUse | null };
+type Key = { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs?: string[]; scopeUse?: KeyScopeUse | null; sources?: KeySourcesView | null };
+/** Where the key was called from (30 days), computed on the server (lib/security/keySources.ts). */
+type KeySourcesView = { days: number; line: string | null; suggestion: string[] | null; restricted: boolean };
 const date = (s: string | null | undefined) => (s ? new Date(s) : null);
 
 /** Create and revoke this workspace's API keys. The secret is shown exactly once. */
@@ -20,6 +22,7 @@ export function ApiKeysManager() {
   const [name, setName] = useState(""); const [scopes, setScopes] = useState<string[]>(["governance:read", "governance:request"]); const [days, setDays] = useState(30); const [allowedIps, setAllowedIps] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [secret, setSecret] = useState<string | null>(null);
   const [rotating, setRotating] = useState<string | null>(null); const [overlap, setOverlap] = useState<number>(24); const [narrow, setNarrow] = useState(false);
+  const [locking, setLocking] = useState<{ id: string; cidrs: string[]; blocked?: string[] | null } | null>(null); const [lockError, setLockError] = useState<string | null>(null);
   const [rotated, setRotated] = useState<{ name: string; plaintext: string; oldEndsAt: string } | null>(null); const [rotateError, setRotateError] = useState<string | null>(null);
   const load = useCallback(async () => {
     const r = await fetch("/api/control/api-keys").then((x) => x.json()).catch(() => null);
@@ -38,6 +41,16 @@ export function ApiKeysManager() {
     await fetch(`/api/control/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
     await load(); setBusy(false);
   }
+  /** Sets the addresses a key may be used from (empty = any). The server refuses a list that shuts out a recent caller unless confirmed. */
+  async function setAllowList(k: Key, cidrs: string[], confirm: boolean) {
+    setBusy(true); setLockError(null);
+    const r = await fetch(`/api/control/api-keys/${encodeURIComponent(k.id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ allowedIps: cidrs, ...(confirm ? { confirm: true } : {}) }) }).then((x) => x.json()).catch(() => null);
+    setBusy(false);
+    if (r?.ok) { setLocking(null); await load(); return; }
+    if (r?.error === "would_block_recent_caller") { setLocking({ id: k.id, cidrs, blocked: r.blocked ?? null }); return; }
+    setLockError(r?.error === "changed_meanwhile" ? "Someone changed this key's addresses meanwhile. Look again and retry." : r?.error === "allowed_ips_invalid" ? "One of those addresses isn't valid." : "That didn't save. Try again.");
+  }
+
   async function rotate(k: Key) {
     setBusy(true); setRotateError(null); setRotated(null);
     const r = await fetch(`/api/control/api-keys/${encodeURIComponent(k.id)}/rotate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ overlapHours: overlap, ...(narrow && k.scopeUse?.suggestion ? { scopes: k.scopeUse.suggestion } : {}) }) }).then((x) => x.json()).catch(() => null);
@@ -79,12 +92,19 @@ export function ApiKeysManager() {
             const advice = state === "active" ? keyHealthText(keyHealth({ createdAt: new Date(k.createdAt), expiresAt: date(k.expiresAt), revokedAt: null, rotatedAt: date(k.rotatedAt), lastUsedAt: date(k.lastUsedAt) }, new Date(now))) : null;
             return <li key={k.id} id={`key-${k.id}`} className="py-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div><p className="text-zinc-100">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span></p><p className="text-xs text-zinc-500">{k.scopes.join(", ")} · by {k.createdBy} · {state === "active" && k.expiresAt ? `expires ${k.expiresAt.slice(0, 10)}` : state}{k.lastUsedAt ? ` · last used ${k.lastUsedAt.slice(0, 10)}` : ""}{k.allowedCidrs?.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>{advice && <p data-key-advice className="mt-1 text-xs font-medium text-zinc-200">{advice}</p>}{state === "active" && k.scopeUse && scopeUseLine(k.scopeUse) && <p data-key-scope-use className="mt-1 text-xs text-zinc-400">{scopeUseLine(k.scopeUse)}{k.scopeUse.suggestion && !k.rotatedAt && <> <button type="button" disabled={busy} onClick={() => { setRotating(k.id); setNarrow(true); setRotateError(null); }} className="font-medium text-zinc-100 underline underline-offset-2">Rotate with only these</button></>}</p>}</div>
+                <div><p className="text-zinc-100">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span></p><p className="text-xs text-zinc-500">{k.scopes.join(", ")} · by {k.createdBy} · {state === "active" && k.expiresAt ? `expires ${k.expiresAt.slice(0, 10)}` : state}{k.lastUsedAt ? ` · last used ${k.lastUsedAt.slice(0, 10)}` : ""}{k.allowedCidrs?.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>{advice && <p data-key-advice className="mt-1 text-xs font-medium text-zinc-200">{advice}</p>}{state === "active" && k.scopeUse && scopeUseLine(k.scopeUse) && <p data-key-scope-use className="mt-1 text-xs text-zinc-400">{scopeUseLine(k.scopeUse)}{k.scopeUse.suggestion && !k.rotatedAt && <> <button type="button" disabled={busy} onClick={() => { setRotating(k.id); setNarrow(true); setRotateError(null); }} className="font-medium text-zinc-100 underline underline-offset-2">Rotate with only these</button></>}</p>}{state === "active" && k.sources?.line && <p data-key-sources className="mt-1 text-xs text-zinc-400">{k.sources.line}{k.sources.suggestion && <> <button type="button" disabled={busy} onClick={() => { setLocking({ id: k.id, cidrs: k.sources!.suggestion! }); setLockError(null); }} className="font-medium text-zinc-100 underline underline-offset-2">Only allow these addresses</button></>}</p>}{state === "active" && k.allowedCidrs?.length ? <p className="mt-1 text-xs"><button type="button" disabled={busy} onClick={() => { if (window.confirm(`Let "${k.name}" be used from any address again? Anyone holding the key could use it from anywhere.`)) void setAllowList(k, [], false); }} className="text-zinc-400 underline underline-offset-2">Allow from any address</button></p> : null}</div>
                 {state === "active" && <div className="flex gap-2">
                   {!k.rotatedAt && <button type="button" disabled={busy} onClick={() => { setRotating(rotating === k.id ? null : k.id); setNarrow(false); setRotateError(null); }} aria-expanded={rotating === k.id} className="cockpit-btn cockpit-btn-sm">Rotate</button>}
                   <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Revoke the key "${k.name}"? Anything using it (CI, scripts, agents) stops working immediately. This can't be undone.`)) void revoke(k.id); }} className="cockpit-btn cockpit-btn-sm">Revoke</button>
                 </div>}
               </div>
+              {locking?.id === k.id && <div data-key-lock className="mt-3 rounded-md border border-white/10 p-3">
+                {locking.blocked === undefined
+                  ? <p className="text-xs text-zinc-300">Allow <strong>{k.name}</strong> only from <span className="font-mono">{locking.cidrs.join(", ")}</span>? A call from any other address is refused. A job that runs from somewhere else, or less often than every {k.sources?.days ?? 30} days, would stop working; you can allow any address again here.</p>
+                  : <p role="alert" className="text-xs text-zinc-200">{locking.blocked === null ? "V19 can't read where this key was called from right now, so it can't check that nobody recent is shut out." : <>That would shut out <span className="font-mono">{locking.blocked.join(", ")}</span>, which used this key in the last 7 days.</>} Save anyway only if you're sure.</p>}
+                <div className="mt-3 flex gap-2"><button type="button" disabled={busy} onClick={() => void setAllowList(k, locking.cidrs, locking.blocked !== undefined)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm">{locking.blocked === undefined ? "Only allow these" : "Save anyway"}</button><button type="button" disabled={busy} onClick={() => setLocking(null)} className="cockpit-btn cockpit-btn-sm">Cancel</button></div>
+                {lockError && <p role="alert" className="mt-2 text-sm text-rose-300">{lockError}</p>}
+              </div>}
               {rotating === k.id && <div className="mt-3 rounded-md border border-white/10 p-3">
                 <p className="text-xs text-zinc-400">{ROTATE_HELP}</p>
                 <label htmlFor={`overlap-${k.id}`} className="mt-3 block text-xs text-zinc-400">When the old key stops</label>
@@ -95,6 +115,7 @@ export function ApiKeysManager() {
               </div>}
             </li>;
           })}</ul>}
+        {lockError && !locking && <p role="alert" className="mt-2 text-sm text-rose-300">{lockError}</p>}
         {rotated && <div role="status" className="mt-4 rounded-md border border-white/10 bg-white/4 p-3"><p className="text-xs text-zinc-200"><strong>{rotated.name}</strong> was rotated. Copy the new key now; it will not be shown again. The old key {new Date(rotated.oldEndsAt).getTime() <= Date.now() + 60_000 ? "has stopped working" : `works until ${new Date(rotated.oldEndsAt).toLocaleString()}`}.</p><code className="mt-2 block break-all font-mono text-xs text-zinc-100">{rotated.plaintext}</code><button type="button" onClick={() => setRotated(null)} className="cockpit-btn cockpit-btn-sm mt-2">I&apos;ve stored it</button></div>}
       </section>
     </div>
