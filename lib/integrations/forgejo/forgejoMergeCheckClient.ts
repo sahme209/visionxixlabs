@@ -1,4 +1,5 @@
 import { UNREADABLE_CONVERSATIONS, type ConversationEvidence } from "./conversationRule";
+import { UNREADABLE_DEPLOYMENTS, type DeploymentEvidence } from "./deployRule";
 import "server-only";
 
 import { z } from "zod";
@@ -340,6 +341,8 @@ export interface RunMergeChecksOptions {
   v19ApprovedEnvironments?: (pull: PullForApproval) => Promise<string[]>;
   /** Review conversations on the pull request, read only when a matching rule requires them resolved. */
   conversations?: (pull: ForgejoOpenPullRequest) => Promise<ConversationEvidence>;
+  /** Where the head commit deployed, read only when a matching rule requires deploys before merging. */
+  deployments?: (pull: ForgejoOpenPullRequest, targets: readonly string[]) => Promise<DeploymentEvidence>;
 }
 
 /**
@@ -404,6 +407,11 @@ export async function evaluatePull(
   const conversations = applying.some((rule) => rule.requireResolvedConversations)
     ? options.conversations ? await options.conversations(pull).catch(() => UNREADABLE_CONVERSATIONS) : UNREADABLE_CONVERSATIONS
     : null;
+  // Without a reader, deployments count as unreadable too.
+  const deployTargets = [...new Set(applying.flatMap((rule) => rule.requiredDeployments ?? []))];
+  const deployments = deployTargets.length > 0
+    ? options.deployments ? await options.deployments(pull, deployTargets).catch(() => UNREADABLE_DEPLOYMENTS) : UNREADABLE_DEPLOYMENTS
+    : null;
   const verdict = decideMergeCheck({
     targetBranch: pull.targetBranch,
     headSha: pull.headSha,
@@ -419,6 +427,7 @@ export async function evaluatePull(
     v19ApprovedEnvironments,
     conversations,
     commits: commitEvidenceFrom(contributors),
+    deployments,
   });
   return { verdict, statuses, codeOwners, contributors, conversations };
 }

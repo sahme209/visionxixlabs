@@ -2,6 +2,7 @@
 
 import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
 import { MESSAGE_RULE_TEXT, type CommitMessageRule } from "./commitRules";
+import { targetLabel } from "./deployRule";
 import { REASON_TEXT, type MergeCheckReason, type MergeCheckRule, type MergeCheckVerdict } from "./mergeCheck";
 
 export type Requirement = { label: string; state: "ok" | "waiting" | "failed"; detail: string };
@@ -48,6 +49,14 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
         : { label: "Commit authors", state: "ok", detail: `Every author and committer uses ${domains.join(", ")}` });
     }
   }
+  const deployTargets = [...new Set(applying.flatMap((rule) => rule.requiredDeployments ?? []))];
+  if (deployTargets.length > 0) {
+    const names = Object.assign({}, ...applying.map((rule) => rule.deployTargetNames ?? {})) as Record<string, string>;
+    const label = (targets: readonly string[]) => targets.map((target) => targetLabel(target, names)).join(", ");
+    items.push(has("deployments_unverifiable") ? { label: "Deploys", state: "failed", detail: "V19 couldn't read where the latest commit deployed, so this doesn't pass" }
+      : has("deployment_missing") ? { label: "Deploys", state: "waiting", detail: `The latest commit must deploy successfully to ${label(verdict.deploymentsMissing ?? deployTargets)} first` }
+      : { label: "Deploys", state: "ok", detail: `The latest commit deployed successfully to ${label(deployTargets)}` });
+  }
   if (applying.some((rule) => rule.requireChangeTicket)) {
     items.push(has("change_ticket_missing") ? { label: "Change ticket", state: "failed", detail: REASON_TEXT.change_ticket_missing } : { label: "Change ticket", state: "ok", detail: "A change ticket is linked" });
   }
@@ -69,6 +78,8 @@ export interface MergePlan {
   approvals: number;
   commitMessage: CommitMessageRule | null;
   authorDomains: string[];
+  /** Where the head commit must have deployed first, as display labels. */
+  deployFirst: string[];
   codeOwners: boolean;
   conversations: boolean;
   changeTicket: boolean;
@@ -84,6 +95,7 @@ export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: str
     approvals: Math.max(1, ...applying.map((rule) => rule.requiredApprovals ?? 1)),
     commitMessage: applying.map((rule) => rule.commitMessage ?? null).find((rule): rule is CommitMessageRule => rule !== null) ?? null,
     authorDomains: [...new Set(applying.flatMap((rule) => rule.authorDomains ?? []))].sort(),
+    deployFirst: [...new Set(applying.flatMap((rule) => (rule.requiredDeployments ?? []).map((target) => targetLabel(target, rule.deployTargetNames))))],
     codeOwners: applying.some((rule) => Boolean(rule.requireCodeOwners)),
     conversations: applying.some((rule) => Boolean(rule.requireResolvedConversations)),
     changeTicket: applying.some((rule) => rule.requireChangeTicket),

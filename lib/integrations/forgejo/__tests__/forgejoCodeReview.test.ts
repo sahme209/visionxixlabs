@@ -146,7 +146,7 @@ describe("loadCompare", () => {
     expect(r.data.compare?.commits.map((c) => c.title)).toEqual(["Add retry", "Add key"]);
     expect(r.data.files.map((file) => file.path)).toEqual(["src/billing/retry.ts", "src/config.ts"]);
     expect(r.data.risk.level).toBe("critical");
-    expect(r.data.plan).toEqual({ environments: ["Production"], review: true, approvals: 1, commitMessage: null, authorDomains: [], codeOwners: false, conversations: false, changeTicket: true, tests: true, checkNames: ["ci/build"] });
+    expect(r.data.plan).toEqual({ environments: ["Production"], review: true, approvals: 1, commitMessage: null, authorDomains: [], deployFirst: [], codeOwners: false, conversations: false, changeTicket: true, tests: true, checkNames: ["ci/build"] });
   });
 
   it("points at an already open pull request for the same branches", async () => {
@@ -178,6 +178,6 @@ describe("createPullFromV19", () => {
 
 describe("mergePlanFor", () => {
   it("is empty for a branch no rule covers", () => {
-    expect(mergePlanFor([{ branchPattern: "main", environmentName: "Prod", requireChangeTicket: true, requireTestsPassing: false, requiredCheckNames: [] }], "develop")).toEqual({ environments: [], review: false, approvals: 1, commitMessage: null, authorDomains: [], codeOwners: false, conversations: false, changeTicket: false, tests: false, checkNames: [] });
+    expect(mergePlanFor([{ branchPattern: "main", environmentName: "Prod", requireChangeTicket: true, requireTestsPassing: false, requiredCheckNames: [] }], "develop")).toEqual({ environments: [], review: false, approvals: 1, commitMessage: null, authorDomains: [], deployFirst: [], codeOwners: false, conversations: false, changeTicket: false, tests: false, checkNames: [] });
   });
 });

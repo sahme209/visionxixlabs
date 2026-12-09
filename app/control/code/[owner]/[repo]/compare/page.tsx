@@ -37,6 +37,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
     plan.review ? (plan.approvals > 1 ? `${plan.approvals} approvals on the latest commit from people who didn't write it` : "an approval on the latest commit from someone other than the author") : null,
     plan.commitMessage ? `every commit message ${MESSAGE_RULE_TEXT[plan.commitMessage]}` : null,
     plan.authorDomains.length > 0 ? `commits authored at ${plan.authorDomains.join(", ")}` : null,
+    plan.deployFirst.length > 0 ? `a successful deploy to ${plan.deployFirst.join(", ")} first` : null,
     plan.codeOwners ? "approval from the code owners of changed files" : null,
     plan.conversations ? "every review conversation resolved" : null,
     plan.changeTicket ? "a change ticket (CHG, INC or REQ number)" : null,
