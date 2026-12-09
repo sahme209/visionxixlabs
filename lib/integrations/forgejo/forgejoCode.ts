@@ -138,7 +138,7 @@ export async function loadPullReview(
       client.listComments(number),
       client.readStatuses(pull.headSha),
       client.tokenLogin(),
-      loadMergeRules(organizationId, registered.id),
+      loadMergeRules(organizationId, registered.id, "v19_code"),
       pull.state === "open" ? client.listOpenPulls().catch(() => []) : Promise.resolve([] as CodePull[]),
     ]);
     const history = pull.state === "open" ? (await loadHistory(client, pull)).verdict : null;
@@ -357,7 +357,7 @@ export async function pullVerdict(
   fetchImpl?: typeof fetch,
 ): Promise<MergeCheckVerdict> {
   const { client, credential, registered } = opened;
-  const rules = await loadMergeRules(organizationId, registered.id);
+  const rules = await loadMergeRules(organizationId, registered.id, "v19_code");
   const checkClient = createForgejoMergeCheckClient(credential, { owner: registered.owner, name: registered.name }, fetchImpl ? { fetchImpl } : {});
   const botLogin = await client.tokenLogin();
   const { verdict } = await evaluatePull(checkClient, toCheckPull(pull), rules, {
@@ -547,7 +547,7 @@ export async function loadCompare(
     const [meta, branches, rules, openPulls, tagRows] = await Promise.all([
       client.getRepository().catch(() => null),
       client.listBranches(),
-      loadMergeRules(organizationId, registered.id),
+      loadMergeRules(organizationId, registered.id, "v19_code"),
       client.listPulls("open").catch(() => [] as CodePull[]),
       client.listTags(1).catch(() => [] as CodeTag[]),
     ]);
