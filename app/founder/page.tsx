@@ -36,6 +36,7 @@ export default async function FounderHome() {
     feedback: feedback ? feedbackReview(feedback.rows, now, "all", 0) : null,
     dependencies: dependencyBoard(DEPENDENCIES, now),
     usageFalling: outreach?.usageFalling ?? null,
+    usageRising: outreach?.usageRising ?? null,
   });
   return <BusinessOverview data={data} autopilot={autopilot} lead={<><WaitingOnYou tiles={waitingOnYou(support, outreach?.queue ?? null, now)} /><NextMovesPanel moves={moves} trends={trends} /></>} />;
 }
