@@ -91,3 +91,31 @@ describe("ops watchdog kernel", () => {
     }
   });
 });
+
+describe("ops watchdog kernel: facts it could not read", () => {
+  it("skips a check whose facts were not read instead of repairing it as if it never ran", () => {
+    // Placeholders for unread facts look like "never ran"; without the unread list this
+    // would take a status sample and re-send customer notices on every read failure.
+    const plan = planOpsRepairs(healthy({ lastStatusSampleAt: null, lastCustomerNoticesRunAt: null, unread: ["status_sampling", "customer_notices"] }));
+    expect(plan).toEqual([]);
+  });
+
+  it("still repairs the checks it could read", () => {
+    const plan = planOpsRepairs(healthy({
+      lastStatusSampleAt: null,
+      oldestDueSupportJobAt: minsAgo(45),
+      runningSupportJobs: [{ id: "j", attempts: 1, updatedAt: minsAgo(30) }],
+      unread: ["status_sampling", "support_jobs_failed"],
+      failedSupportJobs: [{ id: "f", leadId: "l", updatedAt: minsAgo(10), escalated: false }],
+    }));
+    expect(plan).toEqual([
+      { check: "support_jobs_stuck", action: "requeue", jobIds: ["j"] },
+      { check: "support_backlog", action: "run_support_queue", waitedMinutes: 45 },
+    ]);
+  });
+
+  it("does not requeue stuck jobs or run the queue for them when those reads failed", () => {
+    const plan = planOpsRepairs(healthy({ unread: ["support_jobs_stuck", "support_backlog"], runningSupportJobs: [{ id: "j", attempts: 1, updatedAt: minsAgo(30) }], oldestDueSupportJobAt: minsAgo(45) }));
+    expect(plan).toEqual([]);
+  });
+});

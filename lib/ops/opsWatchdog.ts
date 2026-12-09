@@ -51,6 +51,11 @@ export interface OpsFacts {
   failedSupportJobs: Array<{ id: string; leadId: string; updatedAt: Date; escalated: boolean }>;
   lastStatusSampleAt: Date | null;
   lastCustomerNoticesRunAt: Date | null;
+  /**
+   * Checks whose facts could not be read this run. Their facts are placeholders, so the
+   * check is skipped (never treated as "never ran", which would repair what may be fine).
+   */
+  unread?: ReadonlyArray<OpsCheck>;
 }
 
 export type OpsRepair =
@@ -67,29 +72,30 @@ export function planOpsRepairs(f: OpsFacts): OpsRepair[] {
   const L = OPS_WATCHDOG_LIMITS;
   const now = f.now.getTime();
   const repairs: OpsRepair[] = [];
+  const known = (c: OpsCheck) => !f.unread?.includes(c);
 
-  const stuck = f.runningSupportJobs.filter((j) => now - j.updatedAt.getTime() >= L.stuckRunningMinutes * MIN);
+  const stuck = (known("support_jobs_stuck") ? f.runningSupportJobs : []).filter((j) => now - j.updatedAt.getTime() >= L.stuckRunningMinutes * MIN);
   const requeue = stuck.filter((j) => j.attempts < L.supportMaxAttempts).map((j) => j.id);
   const exhausted = stuck.filter((j) => j.attempts >= L.supportMaxAttempts).map((j) => j.id);
   if (requeue.length) repairs.push({ check: "support_jobs_stuck", action: "requeue", jobIds: requeue });
   if (exhausted.length) repairs.push({ check: "support_jobs_stuck", action: "mark_failed", jobIds: exhausted });
 
   // Requeued jobs are due now, so they also need the queue to run.
-  const waited = f.oldestDueSupportJobAt ? Math.floor((now - f.oldestDueSupportJobAt.getTime()) / MIN) : 0;
+  const waited = known("support_backlog") && f.oldestDueSupportJobAt ? Math.floor((now - f.oldestDueSupportJobAt.getTime()) / MIN) : 0;
   if (requeue.length || waited >= L.supportBacklogMinutes) {
     repairs.push({ check: "support_backlog", action: "run_support_queue", waitedMinutes: Math.max(waited, 0) });
   }
 
-  const toEscalate = f.failedSupportJobs
+  const toEscalate = (known("support_jobs_failed") ? f.failedSupportJobs : [])
     .filter((j) => !j.escalated && now - j.updatedAt.getTime() <= L.failedLookbackDays * 1440 * MIN)
     .map((j) => ({ id: j.id, leadId: j.leadId }));
   if (toEscalate.length) repairs.push({ check: "support_jobs_failed", action: "escalate", jobs: toEscalate });
 
-  if (!f.lastStatusSampleAt || now - f.lastStatusSampleAt.getTime() >= L.statusSampleStaleMinutes * MIN) {
+  if (known("status_sampling") && (!f.lastStatusSampleAt || now - f.lastStatusSampleAt.getTime() >= L.statusSampleStaleMinutes * MIN)) {
     repairs.push({ check: "status_sampling", action: "take_status_sample", lastAt: f.lastStatusSampleAt });
   }
 
-  if (!f.lastCustomerNoticesRunAt || now - f.lastCustomerNoticesRunAt.getTime() >= L.customerNoticesStaleHours * 60 * MIN) {
+  if (known("customer_notices") && (!f.lastCustomerNoticesRunAt || now - f.lastCustomerNoticesRunAt.getTime() >= L.customerNoticesStaleHours * 60 * MIN)) {
     repairs.push({ check: "customer_notices", action: "run_customer_notices", lastAt: f.lastCustomerNoticesRunAt });
   }
 
