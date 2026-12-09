@@ -5,20 +5,20 @@
  */
 import "server-only";
 import { prisma } from "@/lib/db";
-import { featureAdoption, type FeatureAdoption, type FeatureId, type FeatureUse } from "./featureAdoption";
+import { featureAdoption, workspaceFeatures, type FeatureAdoption, type FeatureId, type FeatureUse, type WorkspaceFeatures } from "./featureAdoption";
 
 const CAP = 20_000;
 const DAY = 86_400_000;
 
 type Row = { organizationId: string; at: Date };
 
-export async function readFeatureAdoption(now = new Date()): Promise<{ adoption: FeatureAdoption; capped: boolean } | null> {
-  const since = new Date(now.getTime() - 60 * DAY);
-  const created = { createdAt: { gt: since } };
+/** One reader per feature: its records since `since`, for one workspace when `org` is given. */
+function featureReaders(since: Date, org?: string): Record<FeatureId, () => Promise<Row[]>> {
+  const only = org ? { organizationId: org } : {};
+  const created = { createdAt: { gt: since }, ...only };
   const pick = { organizationId: true, createdAt: true } as const;
   const asRows = (rows: Array<{ organizationId: string; createdAt: Date }>): Row[] => rows.map((r) => ({ organizationId: r.organizationId, at: r.createdAt }));
-
-  const readers: Record<FeatureId, () => Promise<Row[]>> = {
+  return {
     secrets: async () => asRows(await prisma.secretUse.findMany({ where: created, select: pick, take: CAP })),
     flags: async () => asRows(await prisma.v19FlagFlip.findMany({ where: created, select: pick, take: CAP })),
     change_tickets: async () => asRows(await prisma.v19ChangeTicket.findMany({ where: created, select: pick, take: CAP })),
@@ -26,12 +26,33 @@ export async function readFeatureAdoption(now = new Date()): Promise<{ adoption:
     preview: async () => asRows(await prisma.previewVisit.findMany({ where: created, select: pick, take: CAP })),
     handoffs: async () => asRows(await prisma.approvalHandoff.findMany({ where: created, select: pick, take: CAP })),
     runner_tests: async () => asRows(await prisma.ciJob.findMany({ where: created, select: pick, take: CAP })),
-    merge_queue: async () => (await prisma.codeMergeQueueEntry.findMany({ where: { enqueuedAt: { gt: since } }, select: { organizationId: true, enqueuedAt: true }, take: CAP })).map((r) => ({ organizationId: r.organizationId, at: r.enqueuedAt })),
+    merge_queue: async () => (await prisma.codeMergeQueueEntry.findMany({ where: { enqueuedAt: { gt: since }, ...only }, select: { organizationId: true, enqueuedAt: true }, take: CAP })).map((r) => ({ organizationId: r.organizationId, at: r.enqueuedAt })),
     agent_goals: async () => asRows(await prisma.agentGoal.findMany({ where: created, select: pick, take: CAP })),
     agent_routines: async () => asRows(await prisma.agentRoutine.findMany({ where: created, select: pick, take: CAP })),
     agent_sandbox: async () => asRows(await prisma.agentSandboxRun.findMany({ where: created, select: pick, take: CAP })),
     auditor_room: async () => asRows(await prisma.auditorRoom.findMany({ where: created, select: pick, take: CAP })),
   };
+}
+
+/**
+ * Which features one workspace used in the last 60 days, for its back-office page. Each feature is
+ * read on its own (unreadable = "Not read"). The page that calls this records the V19 access.
+ */
+export async function readWorkspaceFeatures(org: string, now = new Date()): Promise<WorkspaceFeatures | null> {
+  try {
+    const readers = featureReaders(new Date(now.getTime() - 60 * DAY), org);
+    const ids = Object.keys(readers) as FeatureId[];
+    const results = await Promise.all(ids.map((id) => readers[id]().catch(() => null)));
+    const uses = {} as Record<FeatureId, FeatureUse[] | null>;
+    ids.forEach((id, i) => { const rows = results[i]; uses[id] = rows === null ? null : rows.map((r) => ({ org: r.organizationId, at: r.at.toISOString() })); });
+    return workspaceFeatures(uses, now);
+  } catch {
+    return null;
+  }
+}
+
+export async function readFeatureAdoption(now = new Date()): Promise<{ adoption: FeatureAdoption; capped: boolean } | null> {
+  const readers = featureReaders(new Date(now.getTime() - 60 * DAY));
 
   try {
     const ids = Object.keys(readers) as FeatureId[];

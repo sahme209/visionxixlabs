@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEATURES, featureAdoption, type FeatureId, type FeatureUse } from "../featureAdoption";
+import { FEATURES, featureAdoption, workspaceFeatures, type FeatureId, type FeatureUse } from "../featureAdoption";
 
 const now = new Date("2026-12-09T12:00:00Z");
 const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
@@ -74,3 +74,19 @@ describe("featureAdoption", () => {
     expect(featureAdoption({ uses: empty(), deployingOrgs: ["org_a"] }, now).headline).toContain("none used any of these features");
   });
 });
+
+describe("workspaceFeatures", () => {
+  it("counts this workspace's records per window, most used first, and keeps unused apart from unread", () => {
+    const uses = empty();
+    uses.flags = [{ org: "o", at: daysAgo(3) }];
+    uses.secrets = [{ org: "o", at: daysAgo(1) }, { org: "o", at: daysAgo(5) }, { org: "o", at: daysAgo(31) }, { org: "o", at: daysAgo(61) }, { org: "o", at: "2027-01-01T00:00:00Z" }];
+    uses.preview = null;
+    const w = workspaceFeatures(uses, now);
+    expect(w.used.map((u) => [u.id, u.last30, u.prev30])).toEqual([["secrets", 2, 1], ["flags", 1, 0]]);
+    expect(w.used[0].lastAt).toBe(daysAgo(1));
+    expect(w.notRead).toEqual(["Preview window"]);
+    expect(w.unused).not.toContain("Preview window");
+    expect(w.unused).toHaveLength(FEATURES.length - 3);
+  });
+});
+
