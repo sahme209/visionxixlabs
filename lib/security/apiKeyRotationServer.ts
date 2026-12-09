@@ -13,20 +13,21 @@ import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefus
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import type { ApiKeyEnv } from "./apiKeyCrypto";
+import { narrowerScopes } from "./keyScopeUse";
 
-export type RotateError = "not_found" | "overlap_invalid" | "key_revoked" | "key_expired" | "key_already_rotated" | "too_many_keys" | "governance_enrolled_credential_increase" | "api_keys_unavailable";
+export type RotateError = "not_found" | "overlap_invalid" | "scopes_not_narrower" | "key_revoked" | "key_expired" | "key_already_rotated" | "too_many_keys" | "governance_enrolled_credential_increase" | "api_keys_unavailable";
 
 export type RotateResult =
   | { ok: true; apiKey: { id: string; prefix: string; env: string; scopes: readonly string[]; expiresAt: Date | null; plaintext: string; allowedCidrs: string[] }; oldKeyEndsAt: Date }
   | { ok: false; error: RotateError; status: number };
 
 const STATUS: Record<RotateError, number> = {
-  not_found: 404, overlap_invalid: 400, key_revoked: 409, key_expired: 409, key_already_rotated: 409, too_many_keys: 409,
+  not_found: 404, overlap_invalid: 400, scopes_not_narrower: 400, key_revoked: 409, key_expired: 409, key_already_rotated: 409, too_many_keys: 409,
   governance_enrolled_credential_increase: 409, api_keys_unavailable: 503,
 };
 const fail = (error: RotateError): RotateResult => ({ ok: false, error, status: STATUS[error] });
 
-export async function rotateApiKey(input: { organizationId: string; apiKeyId: string; overlapHours: unknown; actorUserId: string; actorEmail: string; surface: "cockpit" | "desktop" }): Promise<RotateResult> {
+export async function rotateApiKey(input: { organizationId: string; apiKeyId: string; overlapHours: unknown; /** Optional: keep only these permissions (each must be one the old key allows). */ scopes?: unknown; actorUserId: string; actorEmail: string; surface: "cockpit" | "desktop" }): Promise<RotateResult> {
   const now = new Date();
   const key = await prisma.apiKey.findFirst({
     where: { id: input.apiKeyId, organizationId: input.organizationId },
@@ -35,6 +36,12 @@ export async function rotateApiKey(input: { organizationId: string; apiKeyId: st
   if (!key) return fail("not_found");
   const plan = planRotation(key, input.overlapHours, now);
   if (!plan.ok) return fail(plan.error);
+  const oldScopes = Array.isArray(key.scopes) ? key.scopes.map(String) : [];
+  // A rotation may narrow what the key can do, never widen it.
+  const narrowed = input.scopes === undefined || input.scopes === null ? null : narrowerScopes(oldScopes, input.scopes);
+  if (narrowed && !narrowed.ok) return fail("scopes_not_narrower");
+  const newScopes: readonly unknown[] = narrowed?.ok ? narrowed.scopes : oldScopes;
+  const removed = narrowed?.ok ? oldScopes.filter((s) => !narrowed.scopes.includes(s as never)) : [];
   // With an overlap, both keys work for a while: that is one more live credential.
   if (!plan.revokeOldNow) {
     const active = await prisma.apiKey.count({ where: { organizationId: input.organizationId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } });
@@ -47,7 +54,7 @@ export async function rotateApiKey(input: { organizationId: string; apiKeyId: st
   let minted: Awaited<ReturnType<typeof mintApiKeyRecord>>;
   try {
     minted = await mintApiKeyRecord({
-      organizationId: input.organizationId, name: key.name, scopes: Array.isArray(key.scopes) ? key.scopes : [], env: key.env as ApiKeyEnv,
+      organizationId: input.organizationId, name: key.name, scopes: newScopes, env: key.env as ApiKeyEnv,
       createdBy: input.actorEmail, expiresAt: plan.newExpiresAt, allowedCidrs: key.allowedCidrs, correlationId: `${input.surface}_apikey_rotate_${key.id}`,
     });
   } catch {
@@ -72,12 +79,12 @@ export async function rotateApiKey(input: { organizationId: string; apiKeyId: st
   const overlapText = plan.revokeOldNow ? "the old key stopped working at once" : `the old key works until ${plan.oldExpiresAt.toISOString()}`;
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId: input.organizationId, kind: "api_key.rotated", subjectKind: "api_key", subjectId: key.id,
-    summary: `Rotated API key "${key.name}" (${key.prefix}…) to ${minted.prefix}…; ${overlapText}`, actorUserId: input.actorUserId,
+    summary: `Rotated API key "${key.name}" (${key.prefix}…) to ${minted.prefix}…; ${overlapText}${removed.length ? `; the new key no longer has ${removed.join(", ")}` : ""}`, actorUserId: input.actorUserId,
   }).catch(() => false);
   try {
     await dispatchWebhookEvent({
       organizationId: input.organizationId, eventKind: "api_key.rotated",
-      data: { apiKeyId: key.id, name: key.name, prefix: key.prefix, newApiKeyId: minted.apiKeyId, newPrefix: minted.prefix, oldKeyEndsAt: plan.oldExpiresAt.toISOString(), newKeyExpiresAt: plan.newExpiresAt.toISOString(), rotatedBy: input.actorEmail },
+      data: { apiKeyId: key.id, name: key.name, prefix: key.prefix, newApiKeyId: minted.apiKeyId, newPrefix: minted.prefix, oldKeyEndsAt: plan.oldExpiresAt.toISOString(), newKeyExpiresAt: plan.newExpiresAt.toISOString(), rotatedBy: input.actorEmail, newScopes: minted.scopes, removedScopes: removed },
     });
   } catch { /* best-effort */ }
   return {

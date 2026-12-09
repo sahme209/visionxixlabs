@@ -39,6 +39,7 @@ const ROTATE_ERRORS: Record<string, string> = {
   owner_or_admin_required: "Only workspace owners and admins can rotate API keys.",
   not_found: "That key no longer exists in this workspace.",
   overlap_invalid: "Choose how long the old key keeps working.",
+  scopes_not_narrower: "A rotation can only keep permissions the old key already has. Nothing changed.",
   key_revoked: "That key was already revoked, so there's nothing to rotate. Create a new key instead.",
   key_expired: "That key has already expired. Create a new key instead.",
   key_already_rotated: "That key was already rotated. Use its replacement.",
