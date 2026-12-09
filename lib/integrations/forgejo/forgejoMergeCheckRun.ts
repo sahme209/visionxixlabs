@@ -20,6 +20,8 @@ import { dependencyPolicyTags, dependencyRuleFromTags } from "./dependencyRule";
 import { loadDependencyEvidence } from "./dependencyEvidenceServer";
 import { upToDateRuleOn } from "./upToDateRule";
 import { loadFreshnessEvidence } from "./upToDateEvidenceServer";
+import { trialRulesFromTags } from "./ruleTrials";
+import { recordTrialHolds } from "./ruleTrialServer";
 import { deployTargetsFromTags, PREVIEW_TARGET } from "./deployRule";
 import { syncTagProtection } from "./releaseTagRuleServer";
 
@@ -44,7 +46,7 @@ const KNOWN_ERRORS = new Set(["forgejo_auth_failed", "forgejo_status_write_denie
  * The enabled deploy rules of one registered repository, as merge-check rules.
  * The V19 Code-only rules (resolved conversations, approval count, commit rules,
  * deploy before merging, file rules, secret protection, dependency review,
- * up to date before merging)
+ * up to date before merging, and rules on trial)
  * apply only to repositories on the workspace's own server; GitHub repositories
  * deploying to the same environment get the shared rules alone.
  */
@@ -86,6 +88,7 @@ export async function loadMergeRules(organizationId: string, repositoryId: strin
         blockSecrets: secretRuleFromTags(tags),
         dependencyPolicy: dependencyRuleFromTags(tags) ? dependencyPolicyTags(tags) : null,
         requireUpToDate: upToDateRuleOn(tags),
+        trialRules: trialRulesFromTags(tags),
       } : {}),
     };
   });
@@ -130,6 +133,8 @@ export async function runForgejoMergeChecksForOrganization(
       });
       sawSuccess = true;
       results.push({ repository: name, ok: true, outcomes });
+      // Rules on trial: remember each head they would have held, for the trial insights.
+      await recordTrialHolds(organizationId, repository.id, name, outcomes);
       for (const outcome of outcomes.filter((item) => item.result === "posted")) {
         await appendAuditEvent(prisma as unknown as AuditEventRepo, {
           organizationId,
@@ -139,7 +144,7 @@ export async function runForgejoMergeChecksForOrganization(
           outcome: outcome.verdict.state === "success" ? "ok" : "blocked",
           summary: `V19 merge check on ${name}#${outcome.number}: ${outcome.verdict.state} (${outcome.verdict.description})`,
           actorUserId: opts.actorUserId ?? null,
-          detailJson: { number: outcome.number, headSha: outcome.headSha, state: outcome.verdict.state, reasons: outcome.verdict.reasons, environments: outcome.verdict.environments, approvedIn: outcome.verdict.approvedIn ?? null, filesWaitingForOwners: outcome.verdict.filesWaitingForOwners ?? [], ignoredApprovals: outcome.verdict.ignoredApprovals ?? [] },
+          detailJson: { number: outcome.number, headSha: outcome.headSha, state: outcome.verdict.state, reasons: outcome.verdict.reasons, environments: outcome.verdict.environments, approvedIn: outcome.verdict.approvedIn ?? null, filesWaitingForOwners: outcome.verdict.filesWaitingForOwners ?? [], ignoredApprovals: outcome.verdict.ignoredApprovals ?? [], trialReasons: outcome.verdict.trial?.reasons ?? [], trialRules: outcome.verdict.trial?.rules ?? [] },
         });
       }
     } catch (error) {
