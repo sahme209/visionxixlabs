@@ -1,15 +1,15 @@
 /**
- * Reads what lib/billing/spendByPerson.ts sums: this month's AI usage events grouped by who
+ * Reads what lib/billing/spendByPerson.ts sums: one month's AI usage events grouped by who
  * started them and whether their cost has settled, plus the workspace's current members.
  * Never throws; null = something couldn't be read, so the panel says so instead of guessing.
  */
 import { prisma } from "@/lib/db";
 import { spendByPerson, type SpendByPerson, type SpendRow } from "@/lib/billing/spendByPerson";
 
-export async function readSpendByPerson(orgId: string, since: Date): Promise<SpendByPerson | null> {
+export async function readSpendByPerson(orgId: string, since: Date, until?: Date, when?: string): Promise<SpendByPerson | null> {
   try {
     const [groups, memberships] = await Promise.all([
-      prisma.usageEvent.groupBy({ by: ["triggeredBy", "billingStatus"], where: { organizationId: orgId, eventKind: "ai_invocation", createdAt: { gte: since } }, _sum: { billedCents: true }, _count: { _all: true } }),
+      prisma.usageEvent.groupBy({ by: ["triggeredBy", "billingStatus"], where: { organizationId: orgId, eventKind: "ai_invocation", createdAt: until ? { gte: since, lt: until } : { gte: since } }, _sum: { billedCents: true }, _count: { _all: true } }),
       prisma.orgMembership.findMany({ where: { organizationId: orgId, acceptedAt: { not: null } }, select: { userId: true }, take: 5000 }),
     ]);
     if (memberships.length >= 5000) return null;
@@ -23,7 +23,7 @@ export async function readSpendByPerson(orgId: string, since: Date): Promise<Spe
       else if (g.billingStatus === "pending") row.pendingCalls += g._count?._all ?? 0;
       rows.set(key, row);
     }
-    return spendByPerson({ rows: [...rows.values()], members: users.flatMap((u) => (u.email ? [{ userId: u.id, email: u.email }] : [])) });
+    return spendByPerson({ when, rows: [...rows.values()], members: users.flatMap((u) => (u.email ? [{ userId: u.id, email: u.email }] : [])) });
   } catch {
     return null;
   }
