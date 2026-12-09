@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
+import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, Layers, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
 import { AiSummaryPanel, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
@@ -19,6 +19,7 @@ import { fallbackSummary } from "@/lib/integrations/forgejo/forgejoPullSummary";
 import { diffFileDigest, viewedStorageKey } from "@/lib/integrations/forgejo/reviewMarks";
 import { isOnCurrentLine, unresolvedThreads } from "@/lib/integrations/forgejo/lineThreads";
 import type { ParsedDiff } from "@/lib/integrations/forgejo/unifiedDiff";
+import type { PullStack } from "@/lib/integrations/forgejo/pullStacks";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,32 @@ function Card({ title, icon, children, tone }: { title: string; icon: ReactNode;
       <h2 className="flex items-center gap-2 text-[13px] font-medium text-zinc-100">{icon}{title}</h2>
       <div className="mt-3">{children}</div>
     </section>
+  );
+}
+
+/** The chain of pull requests this one is part of, bottom first, with what merging does to it. */
+function StackCard({ stack, current, owner, repo }: { stack: PullStack; current: number; owner: string; repo: string }) {
+  const here = stack.entries.find((entry) => entry.number === current);
+  const below = here?.parent ?? null;
+  return (
+    <Card title={`Stack of ${stack.entries.length}`} icon={<Layers aria-hidden className="h-4 w-4 text-sky-300" />}>
+      <p className="text-[12px] text-zinc-400">
+        {below === null
+          ? `This is the bottom of the stack and lands on ${stack.landsOn}. Merging it in V19 moves the pull request above onto ${stack.landsOn} and brings it up to date.`
+          : `This builds on #${below} and merges into its branch, not ${stack.landsOn}. Merge #${below} first; V19 then moves this one onto ${stack.landsOn} and brings it up to date.`}
+      </p>
+      <ol className="mt-3 space-y-1.5">
+        {stack.entries.map((entry) => (
+          <li key={entry.number} style={{ paddingLeft: `${Math.min(entry.depth, 6) * 12}px` }} className="text-[12px]">
+            <Link href={codePullPath(owner, repo, entry.number)} aria-current={entry.number === current ? "page" : undefined} className={`flex min-w-0 gap-1.5 rounded px-1 py-0.5 ${entry.number === current ? "bg-white/[0.06] text-zinc-100" : "text-zinc-300 hover:text-sky-200 hover:underline"}`}>
+              <span className="shrink-0 font-mono text-zinc-500">#{entry.number}</span>
+              <span className="truncate" title={entry.title}>{entry.title}</span>
+              {entry.draft && <span className="shrink-0 text-zinc-500">draft</span>}
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </Card>
   );
 }
 
@@ -237,6 +264,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
           </div>
 
           <aside className="space-y-4">
+            {data.stack && <StackCard stack={data.stack} current={pull.number} owner={owner} repo={repo} />}
             <Card title={RISK_LABEL[risk.level]} icon={<ShieldAlert aria-hidden className={`h-4 w-4 ${risk.level === "critical" ? "text-rose-300" : risk.level === "high" ? "text-amber-300" : risk.level === "medium" ? "text-amber-200" : "text-emerald-300"}`} />} tone={risk.level === "critical" ? "border-rose-400/30 bg-rose-400/[0.05]" : undefined}>
               <p className="text-[12px] text-zinc-400">{describePullRisk(risk)}</p>
               {risk.findings.length > 0 && (

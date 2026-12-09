@@ -223,6 +223,48 @@ change is audited (`deployment.annotated`) with the tags and the note's kind, no
 `annotateDeployment()` / `getDeploymentAnnotations()` / `findDeploymentsByTag()` (Python
 `annotate_deployment`, Go `AnnotateDeployment`, Swift `annotateDeployment`).
 
+### Book a deploy slot from the pipeline: `/api/v1/deploy-slots`
+
+When an environment needs a booked slot (the deploy calendar rule, `slot-gate:on`), a deploy goes out
+only inside its deployer's own open slot, and an API-key deploy's deployer is the key's owner. So the
+pipeline books the slot itself with a key holding `deploy:slots`, as that same owner, with every check a
+person's booking gets: change window, freeze, the workspace's overlap rule, 5 minutes to 12 hours, up to
+90 days ahead.
+
+```ts
+// Hold the next clear 30 minutes, wait for it to open, deploy, and give it back if the job gives up.
+const booked = await client.bookDeploySlot({ environment: "production", title: `api@${sha}`, startsAt: "next", minutes: 30 });
+let standing = (await client.getDeploySlots("production")).data.standing;
+while (!standing.mayDeployNow) { await sleep(60_000); standing = (await client.getDeploySlots("production")).data.standing; }
+await client.createDeployment({ repository: "acme/api", environment: "production", ref: sha }, `run-${runId}`);
+// on failure: await client.cancelDeploySlot(booked.data.slot.id);
+```
+
+- `POST /api/v1/deploy-slots` `{ environment, title, startsAt?: "now" | "next" | ISO time, endsAt? | minutes? (default 30), repository?, ref?, note? }`
+  books it. `"next"` is the first time in the next 14 days with the window open, no freeze and no other slot
+  (`slot_no_opening` if none). The answer has the slot (`opensAt` is 15 minutes before it starts, when a deploy
+  in it may begin), `verdict` (`clear` or `warn`) and `warnings` in words. Booking again with the same title on
+  that environment while the slot is still ahead or open returns it with `reused: true` (200, not 201), so a
+  retried step never books twice. Refusals carry the calendar's code and a sentence: `slot_gate_closed`,
+  `slot_frozen`, `slot_overlaps`, `slot_in_past`, `slot_too_short`, `slot_too_long`, `slot_too_far_ahead`.
+- `GET /api/v1/deploy-slots?environment=production&minutes=30` says where the key's owner stands now
+  (`standing.mayDeployNow` and one sentence, the same decision the deploy makes; the other gates still
+  decide), the booked slots that haven't ended in the next 7 days, and up to three clear times.
+- `DELETE /api/v1/deploy-slots/{id}` cancels a slot the key's owner booked, before it ends. A key never
+  cancels anyone else's slot.
+
+The slot shows in the team's calendar as booked by the owner "(API key name)", and every booking and
+cancellation is audited with the key. A `POST /api/v1/deployments` refused with `deploy_slot_required` also
+carries `bookSlot`, the request that books one. SDKs: `getDeploySlots()` / `bookDeploySlot()` /
+`cancelDeploySlot()` (Python `get_deploy_slots`, `book_deploy_slot`, `cancel_deploy_slot`; Go
+`GetDeploySlots`, `BookDeploySlot`, `CancelDeploySlot`; Swift `getDeploySlots`, `bookDeploySlot`,
+`cancelDeploySlot`).
+
+From a shell step, the `vxl` CLI does the same: `vxl slot book --env production --title api@$SHA --at next
+--id-only` prints the slot id, `vxl slot wait --env production --timeout 30` exits 0 once the slot is open
+(1 on timeout), `vxl slot status --env production` exits by the same rule, and `vxl slot cancel <id>` gives
+the slot back.
+
 ## AI usage export (FinOps)
 
 Pull AI usage into your cost tools with a key holding `usage:read`. `view=records` returns 50 calls per
@@ -1018,6 +1060,54 @@ where it was set. If someone saves the app's variables at the same moment the an
 it again. SDKs: `setHostingVariable` / `removeHostingVariable` (TypeScript, Swift), `set_hosting_variable` /
 `remove_hosting_variable` (Python), `SetHostingVariable` / `RemoveHostingVariable` (Go).
 
+
+#### Variables only previews get, per branch too
+
+Like Vercel's Preview environment variables. Every preview (pull request, `vxl host deploy` folder upload, release
+address) starts from the first environment's plain values plus the app's own variables; on top of that come the
+app's variables for **all previews**, then, for pull-request previews only, the ones for **that branch**. Previews
+never get V19 secrets, and preview variables never reach an environment deploy.
+
+```bash
+vxl host env add web API_URL https://staging-api.example.com --preview   # every preview
+vxl host env add web FEATURE_CHECKOUT_V2 on --branch feature/checkout    # only previews of that branch
+vxl host env rm web FEATURE_CHECKOUT_V2 --branch feature/checkout
+vxl host env ls web                                                      # ends with a Previews block
+vxl host env pull web --branch feature/checkout --file -                 # what that branch's preview starts with
+```
+
+| Method / path | Body / query | Response |
+|---|---|---|
+| `POST /api/v1/hosting/apps/{app}/env` | `{ key, value, preview: true, branch?, plain? }` | `{ ok, data: { app, key, environment: null, preview: { branch }, change, message } }` |
+| `DELETE /api/v1/hosting/apps/{app}/env` | `?key=KEY&preview=1[&branch=B]` | same |
+| `GET /api/v1/hosting/apps/{app}/env` | | adds `previews: { all: {KEY: value}, branches: [{ branch, variables }] }` |
+
+Same scope (`hosting:variables`, key of an owner or admin), the same credential check and the same audit (names only).
+A branch Git would not accept is refused with `branch_invalid`; `branch` without `preview` with `preview_required`; at
+most 20 branches can have their own preview variables (`too_many_branches`). In the cockpit, App variables → "Applies
+to" offers **All previews** and **Previews of a branch…**.
+
+SDKs: `setHostingPreviewVariable` / `removeHostingPreviewVariable` (TypeScript, Swift), `set_hosting_preview_variable` /
+`remove_hosting_preview_variable` (Python), `SetHostingPreviewVariable` / `RemoveHostingPreviewVariable` (Go).
+### Custom domains from the terminal: `vxl host domains`
+
+```bash
+vxl host domains web                     # each environment's custom domains, where they stand and the exact DNS records
+vxl host domains web --env production    # one environment
+vxl host domains web --wait 10           # check again every 15 s until every domain is ready (exit 2 if time runs out)
+```
+
+| Method / path | Response |
+|---|---|
+| `GET /api/v1/hosting/apps/{app}/domains` | `{ ok, data: { app, environments: [{ id, name, slug, serverAddress, defaultAddress, domains: [{ domain, kind, step, headline, detail, zone, records: [{ type, name, value, action, now }], partner, https: null \| { ok, validTo, error } }] }], count: { total, ready, needsYou }, sentence } }` |
+
+`step` is `waiting_server`, `dns_unknown` (the lookup didn't answer in time; never reported as "no record"),
+`add_record`, `fix_record`, `remove_ipv6`, `waiting_https`, `https_failed` or `ready`. `records` are exactly what to type
+at the DNS provider (`name` is `@` for the bare domain; `action` add, change or remove, with what the domain answers
+`now`). DNS is looked up when you ask; HTTPS is what the server last reported. Scope `hosting:read`; read-only. Adding or
+removing a domain stays in the cockpit, because it changes production routing. SDKs: `listHostingDomains(app)`
+(TypeScript, Swift), `list_hosting_domains` (Python), `ListHostingDomains` (Go).
+
 ### Promote and redeploy from the terminal: `vxl host promote` / `vxl host redeploy`
 
 With a key that has the `deploy:request` scope. Both start an ordinary governed deploy as the key's owner, so every gate
@@ -1220,6 +1310,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET/POST /api/v1/deployments/{id}/outputs` | `deploy:outputs` | `getDeploymentOutputs()` / `recordDeploymentOutputs()` (and Python/Go/Swift equivalents) |
 | `GET/POST /api/v1/deployments/{id}/annotations` | `deploy:annotate` | `getDeploymentAnnotations()` / `annotateDeployment()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/deployments?tag=` | `deploy:annotate` | `findDeploymentsByTag()` (and Python/Go/Swift equivalents) |
+| `GET/POST /api/v1/deploy-slots`, `DELETE /api/v1/deploy-slots/{id}` | `deploy:slots` | `getDeploySlots()` / `bookDeploySlot()` / `cancelDeploySlot()` (and Python/Go/Swift equivalents) |
 | `POST /api/v1/slo/samples`       | `slo:report`          | `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`; ≤ 720 hourly samples |
 | `GET /api/v1/environments/{slug}/slo` | `slo:report`      | `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)` |
 | `GET /api/v1/slo`                | `slo:report`          | `listErrorBudgets()` / `list_error_budgets()` / `ListErrorBudgets(ctx)`; every SLO environment, worst first |

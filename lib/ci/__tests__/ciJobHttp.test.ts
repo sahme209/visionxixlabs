@@ -1,8 +1,8 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ findFirst: vi.fn(), cancel: vi.fn(), rerun: vi.fn() }));
+const m = vi.hoisted(() => ({ findFirst: vi.fn(), findMany: vi.fn(), groupBy: vi.fn(), cancel: vi.fn(), rerun: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: { ciJob: { findFirst: m.findFirst } } }));
+vi.mock("@/lib/db", () => ({ prisma: { ciJob: { findFirst: m.findFirst, findMany: m.findMany, groupBy: m.groupBy } } }));
 vi.mock("../ciJobs", () => ({ cancelCiJob: m.cancel, rerunCiJob: m.rerun }));
 
 import { cancelTestJob, readCommitTestJob, readTestJob } from "../ciJobHttp";
@@ -69,4 +69,35 @@ it("lets only roles that may apply changes run tests again", async () => {
   expect((await rerunTestJob("org", "job1", { userId: "u", role: "operator" })).body).toEqual({ ok: true, data: {} });
   m.rerun.mockResolvedValue({ ok: false, error: "no_runner" });
   expect((await rerunTestJob("org", "job1", { userId: "u", role: "owner" })).body).toEqual({ ok: false, error: "no_runner" });
+});
+
+describe("step history", () => {
+  const failedRow = { ...row, attempt: 1, attempts: null, steps: [{ name: "Install", status: "succeeded", durationMs: 1000 }, { name: "Test", status: "failed", durationMs: 2000 }] };
+  const flakyPass = (commit: string) => ({ owner: "acme", name: "web", commitSha: commit, status: "succeeded", attempt: 2, finishedAt: new Date("2026-12-07T10:00:00Z"), attempts: [{ attempt: 1, status: "failed", reason: null, exitCode: 1, durationMs: 10, finishedAt: null, failedStep: "Test", logTail: null, rerunBy: "u" }] });
+
+  it("says when the failed step has flaked in this repository, reading only that repository's last 30 days", async () => {
+    m.findFirst.mockResolvedValue(failedRow);
+    m.groupBy.mockResolvedValue([{ owner: "acme", name: "web", _count: { _all: 12 } }]);
+    m.findMany.mockResolvedValue([flakyPass("b".repeat(40)), flakyPass("c".repeat(40))]);
+    const data = (await readTestJob("org", "job1")).body.data as Record<string, unknown>;
+    expect(data.stepHistory).toEqual({ step: "Test", flakes: 2, windowDays: 30, line: expect.stringContaining("“Test” has flaked twice in this repository") });
+    const where = m.findMany.mock.calls[0]![0].where;
+    expect(where).toMatchObject({ organizationId: "org", status: "succeeded", attempt: { gt: 1 }, owner: { equals: "acme" }, name: { equals: "web" } });
+    expect(where.finishedAt.gte).toBeInstanceOf(Date);
+  });
+
+  it("leaves the history out when it can't be read, without failing the job read", async () => {
+    m.findFirst.mockResolvedValue(failedRow);
+    m.groupBy.mockRejectedValue(new Error("db"));
+    m.findMany.mockResolvedValue([]);
+    const out = await readTestJob("org", "job1");
+    expect(out.status).toBe(200);
+    expect((out.body.data as Record<string, unknown>).stepHistory).toBeNull();
+  });
+
+  it("doesn't read history for a plain pass", async () => {
+    m.findFirst.mockResolvedValue({ ...failedRow, status: "succeeded", steps: [] });
+    expect(((await readTestJob("org", "job1")).body.data as Record<string, unknown>).stepHistory).toBeNull();
+    expect(m.findMany).not.toHaveBeenCalled();
+  });
 });

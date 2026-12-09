@@ -2,7 +2,7 @@ import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, ROTATE_HE
 import { KeyLifelines } from "./KeyLifelines";
 import { Notice } from "./Notice";
 import { keyHealth } from "../../../lib/security/apiKeyRotation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
 import { API_KEY_SCOPE_LABELS } from "../../../lib/security/apiKeyScopeLabels";
 import { cockpitOrigin } from "../lib/cockpitOrigin";
@@ -51,7 +51,7 @@ type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
 /** The permissions grouped by what the key is for, so a person scans four short lists instead of one long one. */
 const GROUPED_SCOPES: ReadonlyArray<{ title: string; scopes: readonly ScopeId[] }> = [
   { title: "AI agents and approvals", scopes: ["governance:request", "governance:read", "runbook:request", "policy:propose"] },
-  { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "hosting:read", "hosting:variables", "badge:manage"] },
+  { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "deploy:slots", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "hosting:read", "hosting:variables", "badge:manage"] },
   { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "flags:flip", "flags:read", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
   { title: "Audit, identity, cost and webhooks", scopes: ["audit:read", "audit:streams", "scim:provision", "usage:read", "webhook:read"] },
 ];
@@ -100,6 +100,15 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
   const [overlap, setOverlap] = useState(24);
   const [rotated, setRotated] = useState<{ name: string; plaintext: string; oldEndsAt: string } | null>(null);
   const reload = useCallback(() => setAttempt((a) => a + 1), []);
+  const secretRef = useRef<HTMLDivElement | null>(null);
+  const copyRef = useRef<HTMLButtonElement | null>(null);
+  const shownSecret = created?.plaintext ?? rotated?.plaintext ?? null;
+  // A new secret is shown once: bring it to where the person is looking and put the keyboard on Copy.
+  useEffect(() => {
+    if (!shownSecret) return;
+    secretRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    copyRef.current?.focus({ preventScroll: true });
+  }, [shownSecret]);
 
   if (!canManage) return <p className="text-sm text-zinc-400">Only workspace owners and admins can manage API keys.</p>;
 
@@ -147,20 +156,6 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
     <div data-settings-api-keys className="space-y-4">
       <p className="text-xs leading-5 text-zinc-400">Keys let CI pipelines and AI agents ask V19 before acting.</p>
       <details className="craft-how"><summary>How it works</summary><p>A key gets only the permissions you tick and always expires. Whoever creates a key can&apos;t approve requests made with it while the workspace has another owner or admin.</p></details>
-      {created && (
-        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
-          <p><strong>{created.name}</strong> was created. Copy the secret now: V19 never shows it again.</p>
-          <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[12px]">{created.plaintext}</code>
-          <div className="mt-2 flex gap-2"><button type="button" className={button} onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setCreated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
-        </div>
-      )}
-      {rotated && (
-        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
-          <p><strong>{rotated.name}</strong> was rotated. Copy the new secret now: V19 never shows it again. The old key {Date.parse(rotated.oldEndsAt) <= Date.now() + 60_000 ? "has stopped working" : `works until ${new Date(rotated.oldEndsAt).toLocaleString()}`}.</p>
-          <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[12px]">{rotated.plaintext}</code>
-          <div className="mt-2 flex gap-2"><button type="button" className={button} onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setRotated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
-        </div>
-      )}
       {load.state === "ready" && load.data.apiKeys.length > 0 && <KeyLifelines keys={load.data.apiKeys} onNeed={(need) => {
         const k = load.data.apiKeys.find((x) => x.id === need.keyId);
         if (!k) return;
@@ -173,6 +168,58 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
           <h3 id="api-keys-active-title" className="text-sm text-zinc-200">Active keys{load.state === "ready" ? <span className="ml-2 text-xs text-zinc-500">{active.length} of 20</span> : null}</h3>
           {!creating && <button type="button" data-help-id="settings.api-keys.new" className={button} onClick={() => { setCreating(true); setError(null); }}>New key</button>}
         </div>
+        {created && (
+          <div ref={secretRef} data-api-key-secret className="mt-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
+            <p><strong>{created.name}</strong> was created. Copy the secret now: V19 never shows it again.</p>
+            <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[12px]">{created.plaintext}</code>
+            <div className="mt-2 flex gap-2"><button ref={copyRef} type="button" className="btn-primary btn-sm" onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setCreated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
+          </div>
+        )}
+        {rotated && (
+          <div ref={secretRef} data-api-key-secret className="mt-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
+            <p><strong>{rotated.name}</strong> was rotated. Copy the new secret now: V19 never shows it again. The old key {Date.parse(rotated.oldEndsAt) <= Date.now() + 60_000 ? "has stopped working" : `works until ${new Date(rotated.oldEndsAt).toLocaleString()}`}.</p>
+            <code className="mt-2 block break-all rounded bg-black/40 p-2 font-mono text-[12px]">{rotated.plaintext}</code>
+            <div className="mt-2 flex gap-2"><button ref={copyRef} type="button" className="btn-primary btn-sm" onClick={() => void copy()}>{copied ? "Copied" : "Copy secret"}</button><button type="button" className={button} onClick={() => { setRotated(null); setCopied(false); }}>I&apos;ve stored it</button></div>
+          </div>
+        )}
+        {creating && (
+          <section aria-labelledby="api-keys-new-title" className={`${panel} mt-3 p-4`}>
+            <h3 id="api-keys-new-title" className="text-sm text-zinc-200">New key</h3>
+            <label className="mt-3 block text-xs text-zinc-400">Name<input data-help-id="settings.api-keys.name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="github-actions-deploy" className={field} autoFocus /></label>
+            <fieldset className="mt-4"><legend className="text-xs text-zinc-400">Permissions <span className="text-zinc-500">({scopes.length} ticked)</span></legend>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500">Start from
+                {SCOPE_PRESETS.map((preset) => <button key={preset.label} type="button" className="rounded-full border border-white/10 px-2.5 py-1 text-zinc-300 hover:bg-white/6" onClick={() => setScopes([...preset.scopes])}>{preset.label}</button>)}
+              </div>
+              <div className="mt-3 grid gap-4 lg:grid-cols-2">
+                {SCOPE_GROUPS.map((group) => (
+                  <div key={group.title}>
+                    <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">{group.title}</p>
+                    <div className="mt-1.5 grid gap-1">
+                      {group.scopes.map((id) => (
+                        <label key={id} className="flex items-start gap-2 text-xs text-zinc-300">
+                          <input type="checkbox" checked={scopes.includes(id)} onChange={(e) => setScopes((cur) => e.target.checked ? [...cur, id] : cur.filter((x) => x !== id))} className="mt-0.5" />
+                          <span><span className="font-mono text-zinc-500">{id}</span> {SCOPE_LABEL.get(id)}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </fieldset>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <label className="block text-xs text-zinc-400">Expires after (days, 1 to 90)<input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value))} className={field} /></label>
+              <label className="block text-xs text-zinc-400">Mode<select value={env} onChange={(e) => setEnv(e.target.value === "test" ? "test" : "live")} className={field}><option value="live">Live</option><option value="test">Test</option></select></label>
+            </div>
+            <label className="mt-3 block text-xs text-zinc-400">{ALLOWED_IPS_LABEL}<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={1200} placeholder={ALLOWED_IPS_PLACEHOLDER} aria-describedby="api-key-ips-help" spellCheck={false} className={`${field} font-mono`} /></label>
+            <p id="api-key-ips-help" className="mt-1 text-xs text-zinc-500">{ALLOWED_IPS_HELP}</p>
+            {error && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-zinc-200"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-red)]" />{error}</p>}
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button type="button" disabled={busy || !name.trim() || scopes.length === 0 || !daysValid} onClick={() => void create()} className="btn-primary btn-sm">{busy ? "Creating…" : "Create key"}</button>
+              <button type="button" disabled={busy} onClick={() => { setCreating(false); setError(null); }} className={button}>Cancel</button>
+              {!name.trim() ? <span className="text-xs text-zinc-500">Give the key a name.</span> : scopes.length === 0 ? <span className="text-xs text-zinc-500">Tick at least one permission.</span> : !daysValid ? <span className="text-xs text-zinc-500">Keys last between 1 and 90 days.</span> : null}
+            </div>
+          </section>
+        )}
         <div className="mt-3">
           {load.state === "loading" && <SkeletonRows rows={3} label="Loading keys…" />}
           {load.state === "error" && <Problem what="This workspace's keys" onRetry={reload} />}
@@ -182,11 +229,12 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
                 const expiry = expiryText(k.expiresAt, now);
                 const advice = keyHealthText(keyHealth({ createdAt: new Date(k.createdAt), expiresAt: k.expiresAt ? new Date(k.expiresAt) : null, revokedAt: null, rotatedAt: k.rotatedAt ? new Date(k.rotatedAt) : null, lastUsedAt: k.lastUsedAt ? new Date(k.lastUsedAt) : null }, new Date(now)));
                 return (
-                  <div key={k.id} id={`key-${k.id}`} className="flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
+                  <div key={k.id} id={`key-${k.id}`} data-fresh={(created?.name === k.name && !k.lastUsedAt) || undefined} className="api-key-row flex flex-wrap items-center gap-4 border-b border-white/4.5 px-4 py-3 last:border-b-0">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-zinc-200">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span>{k.env === "test" && <span className="ml-2 rounded border border-white/10 px-1.5 text-[12px] text-zinc-400">test</span>}</p>
                       <p className="mt-1 text-xs text-zinc-500"><span title={k.scopes.map((id) => `${id}: ${SCOPE_LABEL.get(id) ?? id}`).join("\n")}>{k.scopes.length === 1 ? k.scopes[0] : `${k.scopes.length} permissions`}</span> · created by {k.createdBy} · {k.lastUsedAt ? `last used ${when(k.lastUsedAt)}` : "never used"} · <span className={expiry.tone}>{expiry.text}</span>{k.allowedCidrs.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>
                       {advice && <p data-key-advice className="mt-1 text-xs font-medium text-zinc-200">{advice}</p>}
+                      {error && !creating && (rotating === k.id || confirmRevoke === k.id) && <p role="alert" className="mt-2 flex items-center gap-2 text-xs text-zinc-200"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-red)]" />{error}</p>}
                       {rotating === k.id && (
                         <div className="mt-3 space-y-2">
                           <p className="text-xs text-zinc-400">{ROTATE_HELP}</p>
@@ -205,46 +253,8 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
             </div>
           )}
         </div>
-        {error && !creating && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-zinc-200"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-red)]" />{error}</p>}
+        {error && !creating && !rotating && !confirmRevoke && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-zinc-200"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-red)]" />{error}</p>}
       </section>
-      {creating && (
-        <section aria-labelledby="api-keys-new-title" className={`${panel} p-4`}>
-          <h3 id="api-keys-new-title" className="text-sm text-zinc-200">New key</h3>
-          <label className="mt-3 block text-xs text-zinc-400">Name<input data-help-id="settings.api-keys.name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="github-actions-deploy" className={field} autoFocus /></label>
-          <fieldset className="mt-4"><legend className="text-xs text-zinc-400">Permissions <span className="text-zinc-500">({scopes.length} ticked)</span></legend>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500">Start from
-              {SCOPE_PRESETS.map((preset) => <button key={preset.label} type="button" className="rounded-full border border-white/10 px-2.5 py-1 text-zinc-300 hover:bg-white/6" onClick={() => setScopes([...preset.scopes])}>{preset.label}</button>)}
-            </div>
-            <div className="mt-3 grid gap-4 lg:grid-cols-2">
-              {SCOPE_GROUPS.map((group) => (
-                <div key={group.title}>
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">{group.title}</p>
-                  <div className="mt-1.5 grid gap-1">
-                    {group.scopes.map((id) => (
-                      <label key={id} className="flex items-start gap-2 text-xs text-zinc-300">
-                        <input type="checkbox" checked={scopes.includes(id)} onChange={(e) => setScopes((cur) => e.target.checked ? [...cur, id] : cur.filter((x) => x !== id))} className="mt-0.5" />
-                        <span><span className="font-mono text-zinc-500">{id}</span> {SCOPE_LABEL.get(id)}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </fieldset>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="block text-xs text-zinc-400">Expires after (days, 1 to 90)<input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value))} className={field} /></label>
-            <label className="block text-xs text-zinc-400">Mode<select value={env} onChange={(e) => setEnv(e.target.value === "test" ? "test" : "live")} className={field}><option value="live">Live</option><option value="test">Test</option></select></label>
-          </div>
-          <label className="mt-3 block text-xs text-zinc-400">{ALLOWED_IPS_LABEL}<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={1200} placeholder={ALLOWED_IPS_PLACEHOLDER} aria-describedby="api-key-ips-help" spellCheck={false} className={`${field} font-mono`} /></label>
-          <p id="api-key-ips-help" className="mt-1 text-xs text-zinc-500">{ALLOWED_IPS_HELP}</p>
-          {error && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-zinc-200"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-red)]" />{error}</p>}
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <button type="button" disabled={busy || !name.trim() || scopes.length === 0 || !daysValid} onClick={() => void create()} className={button}>{busy ? "Creating…" : "Create key"}</button>
-            <button type="button" disabled={busy} onClick={() => { setCreating(false); setError(null); }} className={button}>Cancel</button>
-            {!name.trim() ? <span className="text-xs text-zinc-500">Give the key a name.</span> : scopes.length === 0 ? <span className="text-xs text-zinc-500">Tick at least one permission.</span> : !daysValid ? <span className="text-xs text-zinc-500">Keys last between 1 and 90 days.</span> : null}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

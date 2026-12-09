@@ -121,6 +121,8 @@ describe("what each change touched when its approval was decided (Reach)", () =>
 
   it("say what the Kubernetes change review found when the approver decided", () => {
     expect(reachRecordSummary(record({ kubernetes: "stop: data-delete, cluster-admin" }))).toContain("; Kubernetes review stop: data-delete, cluster-admin (the picture they saw)");
+    expect(reachRecordSummary(record({ dependencies: "look: major-bump (1 new, 2 upgraded)" }))).toContain("; dependency review look: major-bump (1 new, 2 upgraded) (the picture they saw)");
+    expect(reachRecordSummary(record({ workflows: "look: id-token" }))).toContain("; workflow review look: id-token (the picture they saw)");
     expect(reachRecordSummary(record())).not.toContain("Kubernetes");
   });
 

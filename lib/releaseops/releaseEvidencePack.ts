@@ -44,7 +44,7 @@ export interface PackApproval {
   id: string; environment: string; requestedBy: string; requestedByEmail?: string | null; reason: string; requiredApprovals: number;
   /** Who could approve: the approver group's name, or "Owners and admins". */
   approvers?: string;
-  approvals: Array<{ userId: string; at: string; note?: string; email?: string | null }>; status: string; decidedNote: string | null;
+  approvals: Array<{ userId: string; at: string; note?: string; email?: string | null; /** Recorded by the V19 Agent on this person's behalf under their approval hand-off: still their one approval. */ byAgent?: boolean; handoffId?: string; conditions?: string[] }>; status: string; decidedNote: string | null;
   createdAt: string; usedAt: string | null; usedByExecutionId: string | null;
 }
 /** A picture kept with a preview visit. `file` is its name inside the zip; `sha256` is of that file's bytes. */
@@ -77,6 +77,10 @@ export interface PackReachRecord {
   lastTimes: number; lastTimesWentWrong: number;
   /** Kubernetes change review the approver saw: verdict and the rules that found something, e.g. "stop: data-delete, cluster-admin". Absent when no manifest changed. */
   kubernetes?: string | null;
+  /** Dependency change review the approver saw: verdict, the rules that found something and the version moves, e.g. "look: major-bump (2 new, 5 upgraded)". Absent when no lockfile changed. */
+  dependencies?: string | null;
+  /** Workflow change review the approver saw: verdict and the rules that found something, e.g. "look: id-token, unpinned-action". Absent when no workflow file changed. */
+  workflows?: string | null;
 }
 /**
  * What the production guard decided when this commit was deployed to a guarded production environment: let through
@@ -236,7 +240,7 @@ export function reachRecordSummary(r: PackReachRecord): string {
   const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
   const parts = [r.apps.length ? plural(r.apps.length, "app") : null, r.customers.length ? plural(r.customers.length, "customer label") : null, r.secrets.length ? plural(r.secrets.length, "secret") : null, r.flags.length ? plural(r.flags.length, "live flag") : null].filter(Boolean);
   const seen = r.seen === "same" ? "the picture they saw" : r.seen === "changed" ? "it had changed since they looked" : "they had not opened it";
-  return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"}${r.kubernetes ? `; Kubernetes review ${r.kubernetes}` : ""} (${seen})`;
+  return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"}${r.kubernetes ? `; Kubernetes review ${r.kubernetes}` : ""}${r.dependencies ? `; dependency review ${r.dependencies}` : ""}${r.workflows ? `; workflow review ${r.workflows}` : ""} (${seen})`;
 }
 
 function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = [], guard: readonly PackGuardRecord[] = []): PackTimelineEntry[] {
@@ -246,7 +250,7 @@ function buildTimeline(deployments: readonly PackDeployment[], checks: readonly 
   for (const v of previews) t.push({ at: v.startedAt, kind: "preview.visited", summary: previewVisitSummary(v), ref: v.id });
   for (const a of approvals) {
     t.push({ at: a.createdAt, kind: "approval.requested", summary: `Deploy approval requested for ${a.environment} by ${a.requestedByEmail ?? a.requestedBy} (${a.requiredApprovals} needed)`, ref: a.id });
-    for (const x of a.approvals) t.push({ at: x.at, kind: "approval.granted", summary: `Approved by ${x.email ?? x.userId} for ${a.environment}`, ref: a.id });
+    for (const x of a.approvals) t.push({ at: x.at, kind: "approval.granted", summary: x.byAgent ? `Approved by the V19 Agent on behalf of ${x.email ?? x.userId} for ${a.environment}, under their hand-off` : `Approved by ${x.email ?? x.userId} for ${a.environment}`, ref: a.id });
     if (a.usedAt) t.push({ at: a.usedAt, kind: "approval.used", summary: `Approval used by deployment ${a.usedByExecutionId ?? "(unknown)"}`, ref: a.id });
   }
   for (const k of tickets) t.push({ at: k.recordedAt, kind: "change_ticket.recorded", summary: `${k.provider} ${k.ticketKey} recorded as ${k.state}${k.approvedBy ? `, approved by ${k.approvedBy}` : ""}`, ref: k.ticketKey });

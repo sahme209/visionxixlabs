@@ -29,6 +29,8 @@ Usage:
     vxl host deploy ./my-app --app web         # deploy a folder; prints its own HTTPS address
     vxl host canary --app web                  # gradual rollouts: share of traffic, errors and p95 per version
     vxl host canary promote --app web --env production
+    vxl slot book --env production --title api@3f2a91c --at next --id-only
+    vxl slot wait --env production --timeout 30   # exit 0 once this key's owner's slot is open
 
 Every subcommand accepts `--json` to emit machine-readable output for
 piping into jq / scripts. Exit codes are stable:
@@ -915,10 +917,11 @@ def cmd_host_env_ls(args: argparse.Namespace) -> None:
             sys.exit(1)
         envs = [one]
     variables = data.get("variables") or []
+    previews = data.get("previews") or {"all": {}, "branches": []}
     if args.json:
-        emit_json({"environments": envs, "variables": variables})
+        emit_json({"environments": envs, "variables": variables, "previews": previews})
         return
-    if not variables:
+    if not variables and not _has_preview_variables(previews):
         print("No variables yet. Add them in V19 → Hosting → the app → Environment.")
         return
     for e in envs:
@@ -934,6 +937,45 @@ def cmd_host_env_ls(args: argparse.Namespace) -> None:
             if len(shown) > 60 and not cell.get("secret"):
                 shown = shown[:57] + "..."
             print(f"  {str(v.get('key')).ljust(width)}  {shown}  " + color(_ENV_SOURCE.get(str(cell.get('source')), str(cell.get('source'))), ANSI_DIM))
+    if not args.env and _has_preview_variables(previews):
+        print(previews_text(previews, envs[0] if envs else None))
+
+
+def _has_preview_variables(previews: Dict[str, Any]) -> bool:
+    return bool(previews.get("all")) or any(b.get("variables") for b in previews.get("branches") or [])
+
+
+def previews_text(previews: Dict[str, Any], first_env: Optional[Dict[str, Any]]) -> str:
+    """The Previews block of `vxl host env ls`: what previews add on top of the first environment's plain values."""
+    base = f"{first_env.get('name') or first_env.get('slug')}'s plain values" if first_env else "the first environment's plain values"
+    out = [color("Previews", ANSI_BOLD) + color(f"  start from {base}, never secrets", ANSI_DIM)]
+    groups = [("all previews", previews.get("all") or {})] + [(f"previews of {b.get('branch')}", b.get("variables") or {}) for b in previews.get("branches") or []]
+    keys = [k for _, vars_ in groups for k in vars_]
+    width = max([len(str(k)) for k in keys] + [3])
+    for label, vars_ in groups:
+        for k, v in sorted(vars_.items()):
+            shown = str(v) if len(str(v)) <= 60 else str(v)[:57] + "..."
+            out.append(f"  {str(k).ljust(width)}  {shown}  " + color(label, ANSI_DIM))
+    return "\n".join(out)
+
+
+def preview_env_file_text(app: Dict[str, Any], first_env: Optional[Dict[str, Any]], variables: List[Dict[str, Any]], previews: Dict[str, Any], branch: Optional[str]) -> str:
+    """The .env a preview of `branch` (or any preview) starts with: the first environment's plain values, then the app's
+    variables for all previews, then for that branch. Previews never get secrets, so none are named."""
+    merged: Dict[str, str] = {}
+    for v in variables:
+        cell = (v.get("values") or {}).get(first_env.get("id")) if first_env else None
+        if cell and not cell.get("secret"):
+            merged[str(v.get("key"))] = str(cell.get("value") or "")
+    merged.update({str(k): str(v) for k, v in (previews.get("all") or {}).items()})
+    if branch:
+        for b in previews.get("branches") or []:
+            if b.get("branch") == branch:
+                merged.update({str(k): str(v) for k, v in (b.get("variables") or {}).items()})
+    what = f"preview of {branch}" if branch else "preview"
+    lines = [f"# {app.get('name') or app.get('slug')} · {what} — written by vxl host env pull", "# Plain variables only. Previews never get V19 secrets.", ""]
+    lines += [f"{k}={_env_quote(v)}" for k, v in merged.items()]
+    return "\n".join(lines) + "\n"
 
 
 def cmd_host_env_pull(args: argparse.Namespace) -> None:
@@ -941,11 +983,22 @@ def cmd_host_env_pull(args: argparse.Namespace) -> None:
     client = make_client(args.api_key, args.base_url)
     data = handle_api_call(lambda: client.list_hosting_env(args.app)).get("data") or {}
     envs = data.get("environments") or []
-    env = _pick_env(envs, args.env)
-    if not env:
-        sys.stderr.write((f"No environment {args.env!r} for this app. It has: {', '.join(str(e.get('slug')) for e in envs) or 'none'}." if args.env else "This app has no environments yet.") + "\n")
-        sys.exit(1)
-    text = env_file_text(data.get("app") or {"slug": args.app}, env, data.get("variables") or [])
+    if getattr(args, "branch", None) and not getattr(args, "preview", False):
+        args.preview = True
+    if getattr(args, "preview", False):
+        if args.env:
+            sys.stderr.write("Pick one: --env for an environment, or --preview for what a preview starts with.\n")
+            sys.exit(1)
+        env = envs[0] if envs else None
+        text = preview_env_file_text(data.get("app") or {"slug": args.app}, env, data.get("variables") or [], data.get("previews") or {}, args.branch)
+        label = f"a preview of {args.branch}" if args.branch else "a preview"
+    else:
+        env = _pick_env(envs, args.env)
+        if not env:
+            sys.stderr.write((f"No environment {args.env!r} for this app. It has: {', '.join(str(e.get('slug')) for e in envs) or 'none'}." if args.env else "This app has no environments yet.") + "\n")
+            sys.exit(1)
+        text = env_file_text(data.get("app") or {"slug": args.app}, env, data.get("variables") or [])
+        label = str(env.get("name"))
     if args.file == "-":
         sys.stdout.write(text)
         return
@@ -955,14 +1008,16 @@ def cmd_host_env_pull(args: argparse.Namespace) -> None:
     with open(args.file, "w", encoding="utf-8") as fh:
         fh.write(text)
     count = sum(1 for line in text.splitlines() if line and not line.startswith("#"))
-    print(f"Wrote {count} variable{'s' if count != 1 else ''} from {env.get('name')} to {args.file}.")
+    print(f"Wrote {count} variable{'s' if count != 1 else ''} from {label} to {args.file}.")
 
 
 def _env_scope(args: argparse.Namespace) -> str:
-    if bool(args.env) == bool(args.all):
-        sys.stderr.write("Say where: --env <environment> for one environment, or --all for every environment.\n")
+    """Where the change goes: an environment slug, "*", or "preview" (then args.branch narrows it to one branch)."""
+    preview = bool(getattr(args, "preview", False) or getattr(args, "branch", None))
+    if [bool(args.env), bool(args.all), preview].count(True) != 1:
+        sys.stderr.write("Say where: --env <environment> for one environment, --all for every environment, or --preview [--branch B] for previews.\n")
         sys.exit(1)
-    return "*" if args.all else args.env
+    return "preview" if preview else "*" if args.all else args.env
 
 
 def cmd_host_env_add(args: argparse.Namespace) -> None:
@@ -978,7 +1033,10 @@ def cmd_host_env_add(args: argparse.Namespace) -> None:
         else:
             value = sys.stdin.read().rstrip("\r\n")
     client = make_client(args.api_key, args.base_url)
-    data = handle_api_call(lambda: client.set_hosting_variable(args.app, args.key, value, scope, args.plain)).get("data") or {}
+    if scope == "preview":
+        data = handle_api_call(lambda: client.set_hosting_preview_variable(args.app, args.key, value, getattr(args, "branch", None), args.plain)).get("data") or {}
+    else:
+        data = handle_api_call(lambda: client.set_hosting_variable(args.app, args.key, value, scope, args.plain)).get("data") or {}
     if args.json:
         emit_json(data)
         return
@@ -989,11 +1047,84 @@ def cmd_host_env_rm(args: argparse.Namespace) -> None:
     """Remove one app variable (DELETE /api/v1/hosting/apps/{app}/env). Scope: hosting:variables."""
     scope = _env_scope(args)
     client = make_client(args.api_key, args.base_url)
-    data = handle_api_call(lambda: client.remove_hosting_variable(args.app, args.key, scope)).get("data") or {}
+    if scope == "preview":
+        data = handle_api_call(lambda: client.remove_hosting_preview_variable(args.app, args.key, getattr(args, "branch", None))).get("data") or {}
+    else:
+        data = handle_api_call(lambda: client.remove_hosting_variable(args.app, args.key, scope)).get("data") or {}
     if args.json:
         emit_json(data)
         return
     print(color(str(data.get("message") or "Removed."), ANSI_GREEN))
+
+
+_DOMAIN_WAITING = ("waiting_server", "dns_unknown", "add_record", "fix_record", "remove_ipv6", "waiting_https", "https_failed")
+_RECORD_VERB = {"add": "Add", "change": "Change to", "remove": "Remove"}
+
+
+def domains_text(data: Dict[str, Any], env_ref: Optional[str] = None) -> str:
+    """What `vxl host domains` prints: one block per environment, each custom domain's step and the exact records."""
+    out: List[str] = []
+    for e in data.get("environments") or []:
+        if env_ref and env_ref.lower() not in (str(e.get("slug", "")).lower(), str(e.get("id", "")).lower(), str(e.get("name", "")).lower()):
+            continue
+        out.append(color(str(e.get("name") or e.get("slug")), ANSI_BOLD) + (color(f"  {e.get('defaultAddress')}", ANSI_DIM) if e.get("defaultAddress") else ""))
+        domains = e.get("domains") or []
+        if not domains:
+            out.append(color("  No custom domains here.", ANSI_DIM))
+        for d in domains:
+            step = str(d.get("step"))
+            mark = color("ready", ANSI_GREEN) if step == "ready" else color("needs you", ANSI_AMBER) if step in ("add_record", "fix_record", "remove_ipv6", "https_failed") else color("waiting", ANSI_DIM)
+            out.append(f"  {d.get('domain')}  {mark}  {d.get('headline')}")
+            if d.get("detail") and step != "ready":
+                out.append(color(f"    {d.get('detail')}", ANSI_DIM))
+            records = d.get("records") or []
+            if records:
+                out.append(f"    In the DNS settings for {d.get('zone')}:")
+                for r in records:
+                    now = f" (now {', '.join(r.get('now') or [])})" if r.get("action") == "change" and r.get("now") else ""
+                    out.append(f"      {_RECORD_VERB.get(str(r.get('action')), str(r.get('action')))}  {r.get('type')}  {r.get('name')}  {r.get('value')}{now}")
+            if step == "ready" and (d.get("https") or {}).get("validTo"):
+                out.append(color(f"    HTTPS valid until {str(d['https']['validTo'])[:10]}, renews on its own.", ANSI_DIM))
+            if d.get("partner"):
+                out.append(color(f"    Tip: add {d.get('partner')} too, so both addresses work.", ANSI_DIM))
+    sentence = data.get("sentence")
+    if sentence:
+        out += ["", str(sentence)]
+    return "\n".join(out)
+
+
+def _domains_settled(data: Dict[str, Any], env_ref: Optional[str]) -> bool:
+    for e in data.get("environments") or []:
+        if env_ref and env_ref.lower() not in (str(e.get("slug", "")).lower(), str(e.get("id", "")).lower(), str(e.get("name", "")).lower()):
+            continue
+        if any(str(d.get("step")) in _DOMAIN_WAITING for d in e.get("domains") or []):
+            return False
+    return True
+
+
+def cmd_host_domains(args: argparse.Namespace) -> None:
+    """Show where each custom domain stands and the exact DNS records it needs (GET /api/v1/hosting/apps/{app}/domains).
+    --wait checks again every --poll-seconds until every domain is ready or the minutes run out. Scope: hosting:read."""
+    client = make_client(args.api_key, args.base_url)
+    deadline = time.monotonic() + max(0.0, float(args.wait or 0)) * 60
+    while True:
+        data = handle_api_call(lambda: client.list_hosting_domains(args.app)).get("data") or {}
+        envs = data.get("environments") or []
+        if args.env and not _pick_env(envs, args.env):
+            sys.stderr.write(f"No environment {args.env!r} for this app. It has: {', '.join(str(e.get('slug')) for e in envs) or 'none'}.\n")
+            sys.exit(1)
+        settled = _domains_settled(data, args.env)
+        if not args.wait or settled or time.monotonic() >= deadline:
+            break
+        sys.stderr.write(color(f"Not ready yet. Checking again in {int(args.poll_seconds)} s (Ctrl+C to stop).\n", ANSI_DIM))
+        time.sleep(args.poll_seconds)
+    if args.json:
+        emit_json(data)
+    else:
+        print(domains_text(data, args.env))
+    if args.wait and not settled:
+        sys.stderr.write("Still not ready when the wait ran out.\n")
+        sys.exit(2)
 
 
 def cmd_host_logs(args: argparse.Namespace) -> None:
@@ -1053,6 +1184,86 @@ def cmd_runbook_list(args: argparse.Namespace) -> None:
         return
     for r in runs:
         print(f"{r.get('id')}  {r.get('runbookKey')} → {r.get('environment')}  {r.get('status')}  {r.get('approvals')}/{r.get('requiredApprovals')} approvals" + (f"  {r.get('conclusion')}" if r.get("conclusion") else ""))
+
+
+def _print_slot(slot: Dict[str, Any]) -> None:
+    print(f"  {slot.get('id')}  {slot.get('title')}  {slot.get('startsAt')} → {slot.get('endsAt')}  (opens {slot.get('opensAt')})")
+
+
+def cmd_slot_book(args: argparse.Namespace) -> None:
+    """Book a deploy slot as the key's owner (POST /api/v1/deploy-slots). Scope: deploy:slots.
+
+    --at is "now" (default), "next" (the first clear time in 14 days) or an ISO 8601 time. Retrying with the
+    same --title returns the slot already booked. Prints the slot id alone with --id-only, so a later step
+    can cancel it. A refused booking exits 3 with the calendar's code.
+    """
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.book_deploy_slot(args.env, args.title, starts_at=args.at, minutes=args.minutes, repository=args.repository, ref=args.ref, note=args.note))
+    booked = data.get("data") or {}
+    slot = booked.get("slot") or {}
+    if args.json:
+        emit_json(data)
+        return
+    if args.id_only:
+        print(slot.get("id", ""))
+        return
+    print(color(("Already booked" if booked.get("reused") else "Booked") + f" {args.env}", ANSI_BOLD))
+    _print_slot(slot)
+    for w in booked.get("warnings") or []:
+        print(f"  ! {w}")
+
+
+def cmd_slot_status(args: argparse.Namespace) -> None:
+    """Where the key's owner stands on an environment, its slots ahead and clear times (GET /api/v1/deploy-slots).
+
+    Exits 0 when the slot rule would let a deploy through now, 1 when it would not. Scope: deploy:slots.
+    """
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.get_deploy_slots(args.env, minutes=args.minutes))
+    view = data.get("data") or {}
+    standing = view.get("standing") or {}
+    if args.json:
+        emit_json(view)
+    else:
+        print(standing.get("message", ""))
+        for slot in view.get("slots") or []:
+            print(f"  {'yours ' if slot.get('yours') else ''}{slot.get('title')}  {slot.get('startsAt')} → {slot.get('endsAt')}  {slot.get('bookedBy')}")
+        openings = view.get("openings") or []
+        if openings:
+            print("Clear times: " + ", ".join(o.get("startsAt", "") for o in openings))
+    sys.exit(EXIT_OK if standing.get("mayDeployNow") else EXIT_COMMAND_FAILED)
+
+
+def cmd_slot_wait(args: argparse.Namespace) -> None:
+    """Wait until the slot rule would let this key's owner deploy (their slot is open), checking every
+    --every seconds for at most --timeout minutes. Exits 0 when it may deploy, 1 on timeout. Scope: deploy:slots.
+    """
+    client = make_client(args.api_key, args.base_url)
+    deadline = time.monotonic() + args.timeout * 60
+    last = ""
+    while True:
+        standing = (handle_api_call(lambda: client.get_deploy_slots(args.env)).get("data") or {}).get("standing") or {}
+        if standing.get("mayDeployNow"):
+            print(standing.get("message", ""))
+            sys.exit(EXIT_OK)
+        message = standing.get("message", "")
+        if message != last:
+            print(message, file=sys.stderr)
+            last = message
+        if time.monotonic() + args.every > deadline:
+            print(f"Stopped waiting after {args.timeout} minutes.", file=sys.stderr)
+            sys.exit(EXIT_COMMAND_FAILED)
+        time.sleep(args.every)
+
+
+def cmd_slot_cancel(args: argparse.Namespace) -> None:
+    """Cancel a slot the key's owner booked, before it ends (DELETE /api/v1/deploy-slots/{id}). Scope: deploy:slots."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.cancel_deploy_slot(args.id))
+    if args.json:
+        emit_json(data)
+        return
+    print(f"Cancelled {args.id}.")
 
 
 def cmd_deploy_token(args: argparse.Namespace) -> None:
@@ -1985,6 +2196,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_logs.add_argument("--lines", type=int, default=100, help="How many lines to start with (1-200, default 100).")
     p_host_logs.add_argument("--follow", "-f", action="store_true", help="Keep printing new lines until Ctrl+C.")
     p_host_logs.add_argument("--poll-seconds", type=float, default=5, help=argparse.SUPPRESS)
+    p_host_domains = p_host_sub.add_parser("domains", help="Where each custom domain stands and the exact DNS records to add, change or remove (needs hosting:read).")
+    p_host_domains.add_argument("app", help="The hosted app's slug (or id).")
+    p_host_domains.add_argument("--env", default=None, help="Only this environment (slug, name or id).")
+    p_host_domains.add_argument("--wait", type=float, default=0, metavar="MINUTES", help="Keep checking until every domain is ready (exit 2 if the minutes run out).")
+    p_host_domains.add_argument("--poll-seconds", type=float, default=15, help=argparse.SUPPRESS)
     p_host_env = p_host_sub.add_parser("env", help="Read an app's variables per environment or pull them into a local .env file (hosting:read); add or remove one (hosting:variables).")
     p_host_env_sub = p_host_env.add_subparsers(dest="host_env_cmd", required=True)
     p_host_env_ls = p_host_env_sub.add_parser("ls", help="List each environment's variables: plain values and where they come from; secrets by name only.")
@@ -1995,18 +2211,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_env_pull.add_argument("--env", default=None, help="Which environment (default: the first, development before production).")
     p_host_env_pull.add_argument("--file", default=".env.local", help="Where to write (default .env.local; - prints instead).")
     p_host_env_pull.add_argument("--yes", action="store_true", help="Replace the file if it already exists.")
+    p_host_env_pull.add_argument("--preview", action="store_true", help="What a preview starts with instead: the first environment's plain values plus the app's preview variables.")
+    p_host_env_pull.add_argument("--branch", default=None, help="With --preview: what a pull-request preview from this branch starts with.")
     p_host_env_add = p_host_env_sub.add_parser("add", help="Add or change one app variable (needs hosting:variables, key of an owner or admin). Applies from the next deploy.")
     p_host_env_add.add_argument("app", help="The hosted app's slug (or id).")
     p_host_env_add.add_argument("key", help="The variable's name, like FEATURE_X.")
     p_host_env_add.add_argument("value", nargs="?", default=None, help="Its value. Leave it out to type it or pipe it in, so it stays out of shell history.")
     p_host_env_add.add_argument("--env", default=None, help="One environment (slug, name or id).")
     p_host_env_add.add_argument("--all", action="store_true", help="Every environment of the app.")
+    p_host_env_add.add_argument("--preview", action="store_true", help="Every preview (pull requests, folder deploys, release addresses) instead of an environment.")
+    p_host_env_add.add_argument("--branch", default=None, help="Only pull-request previews from this branch (implies --preview).")
     p_host_env_add.add_argument("--plain", action="store_true", help="Save it even though it looks like a credential (credentials belong in V19 Secrets).")
     p_host_env_rm = p_host_env_sub.add_parser("rm", help="Remove one app variable (needs hosting:variables, key of an owner or admin).")
     p_host_env_rm.add_argument("app", help="The hosted app's slug (or id).")
     p_host_env_rm.add_argument("key", help="The variable's name.")
     p_host_env_rm.add_argument("--env", default=None, help="One environment (slug, name or id).")
     p_host_env_rm.add_argument("--all", action="store_true", help="The value set for every environment.")
+    p_host_env_rm.add_argument("--preview", action="store_true", help="The value set for every preview.")
+    p_host_env_rm.add_argument("--branch", default=None, help="The value set for previews of this branch (implies --preview).")
 
     p_audit = sub.add_parser("audit", help="Audit log commands (needs audit:read).")
     p_audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)
@@ -2030,6 +2252,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_freeze.add_argument("--hours", type=int, default=4, help="1 to 24 hours from now (default 4).")
     p_freeze.add_argument("--reason", required=True, help="Shown to everyone who tries to deploy, e.g. 'Incident 42'.")
     p_freeze.add_argument("--idempotency-key", default=None, help="Retries with the same key within 24 hours do not freeze again.")
+
+    p_slot = sub.add_parser("slot", help="Book and wait for a deploy calendar slot as this key's owner (needs deploy:slots).")
+    p_slot_sub = p_slot.add_subparsers(dest="slot_cmd", required=True)
+    p_slot_book = p_slot_sub.add_parser("book", help="Book a slot. Exits 3 when the calendar refuses (window closed, frozen, overlap).")
+    p_slot_book.add_argument("--env", required=True, help="Environment slug, e.g. production.")
+    p_slot_book.add_argument("--title", required=True, help="What is deploying, e.g. api@3f2a91c. The same title again returns the slot already booked.")
+    p_slot_book.add_argument("--at", default="now", help='"now" (default), "next" for the first clear time, or an ISO 8601 time.')
+    p_slot_book.add_argument("--minutes", type=int, default=None, help="Length, 5 to 720 (default 30).")
+    p_slot_book.add_argument("--repository", default=None, help="owner/name, shown on the calendar.")
+    p_slot_book.add_argument("--ref", default=None, help="Branch or tag, shown on the calendar.")
+    p_slot_book.add_argument("--note", default=None, help="A note for the team.")
+    p_slot_book.add_argument("--id-only", action="store_true", help="Print only the slot id.")
+    p_slot_status = p_slot_sub.add_parser("status", help="Where this key's owner stands now. Exits 0 when the slot rule lets a deploy through.")
+    p_slot_status.add_argument("--env", required=True, help="Environment slug.")
+    p_slot_status.add_argument("--minutes", type=int, default=None, help="Length of the clear times to list (default 30).")
+    p_slot_wait = p_slot_sub.add_parser("wait", help="Wait for this key's owner's slot to open. Exits 1 on timeout.")
+    p_slot_wait.add_argument("--env", required=True, help="Environment slug.")
+    p_slot_wait.add_argument("--timeout", type=int, default=30, help="Minutes to wait at most (default 30).")
+    p_slot_wait.add_argument("--every", type=int, default=30, help="Seconds between checks (default 30).")
+    p_slot_cancel = p_slot_sub.add_parser("cancel", help="Cancel a slot this key's owner booked.")
+    p_slot_cancel.add_argument("id", help="The slot id from vxl slot book.")
 
     p_runbook = sub.add_parser("runbook", help="Ask to run a runbook, e.g. from an alert (needs runbook:request). A person always approves.")
     p_runbook_sub = p_runbook.add_subparsers(dest="runbook_cmd", required=True)
@@ -2115,10 +2358,14 @@ def dispatch(args: argparse.Namespace) -> None:
             return cmd_host_inspect(args)
         if args.host_cmd == "logs":
             return cmd_host_logs(args)
+        if args.host_cmd == "domains":
+            return cmd_host_domains(args)
         if args.host_cmd == "env":
             return {"pull": cmd_host_env_pull, "add": cmd_host_env_add, "rm": cmd_host_env_rm}.get(args.host_env_cmd, cmd_host_env_ls)(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
+    if args.cmd == "slot":
+        return {"book": cmd_slot_book, "status": cmd_slot_status, "wait": cmd_slot_wait, "cancel": cmd_slot_cancel}[args.slot_cmd](args)
     if args.cmd == "runbook":
         if args.runbook_cmd == "run":
             return cmd_runbook_run(args)

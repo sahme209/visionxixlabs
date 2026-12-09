@@ -92,4 +92,14 @@ describe("the deploy screen's line", () => {
     expect(slotLineFor({ environmentId: "env_prod", slots: later, meId: "u2", now: NOW, timeZone: "UTC" })?.text).toBe("Dana Park's slot for card-portal v3.2 starts at 11:30, in 1 h 30 min.");
     expect(slotLineFor({ environmentId: "env_stg", slots: later, meId: "u2", now: NOW, timeZone: "UTC" })).toBeNull();
   });
+  it("with a booked slot required, says the deploy needs your own slot and offers to book one", () => {
+    const other = slotLineFor({ environmentId: "env_prod", slots, meId: "u2", now: NOW, timeZone: "UTC", required: true });
+    expect(other).toEqual({ tone: "failed", action: "book", text: "This environment takes deploys only in your own booked slot, and Dana Park has it until 10:30. Book your own time to deploy." });
+    expect(slotLineFor({ environmentId: "env_stg", slots: [], meId: "u2", now: NOW, timeZone: "UTC", required: true })).toMatchObject({ tone: "failed", action: "book" });
+  });
+  it("with a booked slot required, tells you when yours opens and lets your open slot through", () => {
+    const later = [slot({ startsAt: "2026-12-09T13:00:00Z", endsAt: "2026-12-09T14:00:00Z" })];
+    expect(slotLineFor({ environmentId: "env_prod", slots: later, meId: "u1", now: NOW, timeZone: "UTC", required: true })).toEqual({ tone: "attention", text: "This environment takes deploys only in your own booked slot. Yours for card-portal v3.2 opens at 12:45, 15 minutes before it starts." });
+    expect(slotLineFor({ environmentId: "env_prod", slots, meId: "u1", now: NOW, timeZone: "UTC", required: true })).toMatchObject({ tone: "running" });
+  });
 });

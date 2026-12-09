@@ -87,6 +87,8 @@ export async function listReachForEvidence(organizationId: string, approvalIds: 
       codeAreas: data?.code?.state === "read" ? data.code.areas.map((a) => a.area).sort() : [],
       lastTimes: history.length, lastTimesWentWrong: history.filter((h) => ["incident", "rolled_back", "failed", "health_failed"].includes(h.outcome)).length,
       kubernetes: kubeLine(data),
+      dependencies: depsLine(data),
+      workflows: workflowsLine(data),
     };
   });
 }
@@ -97,6 +99,24 @@ function kubeLine(data: Partial<ReachData> | null): string | null {
   if (!kube || typeof kube.verdict !== "string") return null;
   const rules = [...new Set((Array.isArray(kube.findings) ? kube.findings : []).map((f) => f.rule))];
   return `${kube.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}`;
+}
+
+/** "look: major-bump, install-script (3 new, 12 upgraded)" from a recorded snapshot's dependency change review, or null. */
+function depsLine(data: Partial<ReachData> | null): string | null {
+  const deps = data?.code?.state === "read" ? data.code.deps : undefined;
+  if (!deps || typeof deps.verdict !== "string") return null;
+  const rules = [...new Set((Array.isArray(deps.findings) ? deps.findings : []).map((f) => f.rule))];
+  const c = deps.counts;
+  const moved = c ? [c.added ? `${c.added} new` : null, c.upgraded ? `${c.upgraded} upgraded` : null, c.downgraded ? `${c.downgraded} downgraded` : null, c.removed ? `${c.removed} removed` : null].filter(Boolean).join(", ") : "";
+  return `${deps.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}${moved ? ` (${moved})` : ""}`;
+}
+
+/** "look: id-token, unpinned-action" from a recorded snapshot's workflow change review, or null. */
+function workflowsLine(data: Partial<ReachData> | null): string | null {
+  const wf = data?.code?.state === "read" ? data.code.workflows : undefined;
+  if (!wf || typeof wf.verdict !== "string") return null;
+  const rules = [...new Set((Array.isArray(wf.findings) ? wf.findings : []).map((f) => f.rule))];
+  return `${wf.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}`;
 }
 
 /** Records the reach once the decision's response has been sent, so the decision never waits on GitHub. */

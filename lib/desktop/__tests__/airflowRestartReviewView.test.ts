@@ -333,7 +333,7 @@ it.each(["http", "network"])("invalidates the DAG catalog after a failed %s refr
   await screen.findByText(/Couldn’t check the DAG catalog/);
   expect(screen.queryByRole("option",{name:"Batch DAG"})).toBeNull();
   expect((screen.getByRole("button",{name:"Run now"})as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.queryByText("private-provider-diagnostic")).toBeNull();
+  expect(screen.queryByText(/private-provider-diagnostic/)).toBeNull();
 });
 it("distinguishes an unavailable approval read from an empty approval queue and does not retain approval buttons",async()=>{
   render(createElement(AirflowAutomationView)); await screen.findByText("Connect Airflow first");
@@ -455,4 +455,12 @@ it("shows 'Use an https:// Airflow URL' under the field for a non-HTTPS address"
   expect((screen.getByRole("button", { name: "Validate & connect" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(field, { target: { value: "https://airflow.example.com" } });
   expect(screen.queryByText("Use an https:// Airflow URL.")).toBeNull();
+});
+
+// Mac re-test 0.1.43: the DAG catalog failed with no reason, so the person couldn't tell what to fix.
+it("says why the DAG catalog couldn't be read when Airflow gives a known reason", async () => {
+  mock.connection.mockResolvedValue({ok:true,data:{connected:true,status:"connected"}});
+  mock.dags.mockResolvedValue({ok:false,error:"airflow_auth_failed"});
+  render(createElement(AirflowAutomationView));
+  await screen.findByText(/Couldn’t check the DAG catalog\. Airflow refused V19's sign-in/);
 });

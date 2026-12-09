@@ -4,6 +4,9 @@ import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/axiom/agent/rbacEngine";
 import type { OrgRole } from "@/lib/axiom/enums";
 import { cancelCiJob, rerunCiJob } from "./ciJobs";
+import { failedStepName, flakyVerdict, parseAttempts } from "./ciKernel";
+import { FLAKY_WINDOW_DAYS, stepFlakes, stepHistoryLine } from "./flakyReport";
+import { readFlakyReport } from "./flakyReportServer";
 
 /**
  * One V19 Runner test job, read the same way by the cockpit (/api/control/runners/{id}) and the desktop app
@@ -16,7 +19,7 @@ const fail = (error: string, status: number): HttpOut => ({ status, body: { ok: 
 const JOB_SELECT = {
   id: true, owner: true, name: true, commitSha: true, ref: true, prNumber: true, event: true, status: true, pipeline: true, steps: true, logTail: true,
   createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, exitCode: true, reason: true, statusPosted: true, githubDurationMs: true,
-  githubWorkflow: true, cancelRequested: true,
+  githubWorkflow: true, cancelRequested: true, attempt: true, attempts: true,
 } as const;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -29,9 +32,30 @@ function pipelineStepNames(pipeline: unknown): string[] {
   return Array.isArray(steps) ? steps.flatMap((step) => typeof (step as { name?: unknown })?.name === "string" ? [(step as { name: string }).name] : []) : [];
 }
 
-function shape(job: Record<string, unknown> & { pipeline: unknown }) {
-  const { pipeline, ...rest } = job;
-  return { ...rest, pipelineSteps: pipelineStepNames(pipeline) };
+type JobRow = Record<string, unknown> & { owner: string; name: string; pipeline: unknown; status: string; steps: unknown; attempt: number; attempts: unknown };
+
+/**
+ * The history line for the step that failed (or flaked) in this job: has it flaked in this repository in the last
+ * 30 days? Only read for a failure or a flaky pass. Best-effort: when the history can't be read the job still shows,
+ * with `stepHistory: null` (never a made-up "never flaked").
+ */
+async function stepHistory(organizationId: string, job: JobRow, flaky: ReturnType<typeof flakyVerdict>) {
+  const failed = job.status === "failed" || job.status === "timed_out";
+  const step = failed ? failedStepName(job.steps) : flaky?.failedStep ?? null;
+  if (!step || (!failed && !flaky)) return null;
+  try {
+    const report = await readFlakyReport(organizationId, { owner: job.owner, name: job.name });
+    const flakes = stepFlakes(report, `${job.owner}/${job.name}`, step);
+    return { step, flakes, windowDays: FLAKY_WINDOW_DAYS, line: stepHistoryLine({ status: job.status, flaky: Boolean(flaky), step, flakes }) };
+  } catch {
+    return null;
+  }
+}
+
+async function shape(organizationId: string, job: JobRow) {
+  const { pipeline, attempts, ...rest } = job;
+  const flaky = flakyVerdict(job);
+  return { ...rest, pipelineSteps: pipelineStepNames(pipeline), attempts: parseAttempts(attempts), flaky, stepHistory: await stepHistory(organizationId, job, flaky) };
 }
 
 /** One job by id. */
@@ -40,7 +64,7 @@ export async function readTestJob(organizationId: string, id: string): Promise<H
   try {
     const job = await prisma.ciJob.findFirst({ where: { id, organizationId }, select: JOB_SELECT });
     if (!job) return fail("job_not_found", 404);
-    return { status: 200, body: { ok: true, data: shape(job) } };
+    return { status: 200, body: { ok: true, data: await shape(organizationId, job) } };
   } catch {
     return fail("ci_unavailable", 503);
   }
@@ -70,7 +94,7 @@ export async function readCommitTestJob(organizationId: string, repository: stri
       orderBy: { createdAt: "desc" },
       select: JOB_SELECT,
     });
-    return { status: 200, body: { ok: true, data: job ? shape(job) : null } };
+    return { status: 200, body: { ok: true, data: job ? await shape(organizationId, job) : null } };
   } catch {
     return fail("ci_unavailable", 503);
   }

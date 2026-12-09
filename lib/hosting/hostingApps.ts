@@ -20,7 +20,7 @@ import { canaryView } from "@/lib/hosting/hostingCanaryStore";
 import { explainFailure } from "@/lib/hosting/hostingFailure";
 import { parseBuildStats } from "@/lib/hosting/hostingBuildCache";
 import { variableMatrix } from "@/lib/hosting/hostingVariableMatrix";
-import { variablesOf } from "@/lib/hosting/hostingOps";
+import { previewConfig, variablesOf } from "@/lib/hosting/hostingOps";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -31,14 +31,14 @@ async function audit(ctx: { organizationId: string; userId: string | null }, kin
 }
 
 /** A domain's answers: [] when it has no such record, null when the lookup didn't finish (timeout, resolver failure). */
-async function lookupStrict(domain: string, resolve: (d: string) => Promise<string[]>): Promise<string[] | null> {
+export async function lookupStrict(domain: string, resolve: (d: string) => Promise<string[]>): Promise<string[] | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try { return await Promise.race([resolve(domain), new Promise<string[]>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 2000); })]); }
   catch (e) { const code = (e as { code?: string }).code; return code === "ENOTFOUND" || code === "ENODATA" ? [] : null; }
   finally { if (timer) clearTimeout(timer); }
 }
 
-function routeStatusOf(raw: unknown): RouteStatus[] {
+export function routeStatusOf(raw: unknown): RouteStatus[] {
   return Array.isArray(raw) ? (raw as RouteStatus[]).filter((r) => r && typeof r.domain === "string") : [];
 }
 
@@ -365,15 +365,19 @@ export async function watchRolloutLogs(organizationId: string, rolloutId: string
 }
 
 /**
- * Plain variables a preview or folder deployment runs with: those of the app's earliest environment (dev before
- * staging before production). Never secrets.
+ * Plain variables a preview, folder deployment or release address runs with: those of the app's earliest environment
+ * (dev before staging before production), then the app's own variables for all environments, for that environment,
+ * for all previews and (pull requests only) for the preview's branch. Never secrets.
  */
-export async function devVariables(app: { id: string; organizationId: string }): Promise<Array<[string, string]>> {
+export async function devVariables(app: { id: string; organizationId: string }, branch: string | null = null): Promise<Array<[string, string]>> {
   const envIds = (await prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: app.organizationId }, select: { environmentId: true } })).map((t) => t.environmentId);
   const tiers = envIds.length ? await prisma.environment.findMany({ where: { organizationId: app.organizationId, id: { in: envIds } }, select: { id: true, tier: true } }) : [];
   const devEnv = [...tiers].sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier))[0];
-  const variables = devEnv ? await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId: app.organizationId, environmentId: devEnv.id }).catch(() => []) : [];
-  return variables.map((v) => [v.key, v.value] as [string, string]);
+  const [variables, row] = await Promise.all([
+    devEnv ? resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId: app.organizationId, environmentId: devEnv.id }).catch(() => []) : Promise.resolve([]),
+    prisma.hostingApp.findFirst({ where: { id: app.id, organizationId: app.organizationId }, select: { variables: true } }),
+  ]);
+  return previewConfig(variables.map((v) => [v.key, v.value] as [string, string]), variablesOf(row?.variables), devEnv?.id ?? null, branch);
 }
 
 /**
@@ -407,7 +411,7 @@ export async function handleHostingPreviewDelivery(eventKind: string, payload: u
     if (!server) { results.push({ appId: app.id, outcome: "no_preview_server" }); continue; }
     const existing = await prisma.hostingRollout.findFirst({ where: { appId: app.id, kind: "preview", pullRequestNumber: decision.number, commitSha: decision.commitSha, removedAt: null }, select: { id: true } });
     if (existing) { results.push({ appId: app.id, outcome: "already_building" }); continue; }
-    const config: Array<[string, string]> = [...await devVariables(app), ["V19_PREVIEW", "1"], ["V19_PULL_REQUEST", String(decision.number)]];
+    const config: Array<[string, string]> = [...await devVariables(app, decision.branch), ["V19_PREVIEW", "1"], ["V19_PULL_REQUEST", String(decision.number)]];
     const preview = await prisma.hostingRollout.create({ data: {
       organizationId: app.organizationId, appId: app.id, serverId: server.id, repositoryFullName: app.repositoryFullName, slot, kind: "preview",
       pullRequestNumber: decision.number, pullRequestTitle: decision.title, branch: decision.branch, commitSha: decision.commitSha,

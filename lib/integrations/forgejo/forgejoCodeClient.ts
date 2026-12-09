@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import type { ForgejoCredential } from "./forgejoServer";
 import { COMMIT_SHA, createForgejoApi, SEGMENT, type ForgejoApiOptions } from "./forgejoApi";
+import { OPEN_PULLS_LIMIT } from "./pullStacks";
 
 /**
  * Reads and acts on one repository of the workspace's V19 Code server
@@ -798,6 +799,27 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       return (rows ?? []).filter((row) => sameServer(row.html_url)).map(toPull);
     },
 
+    /** Every open pull request, up to 100 (four pages), for finding stacks. */
+    async listOpenPulls(): Promise<CodePull[]> {
+      const all: CodePull[] = [];
+      for (let page = 1; page <= OPEN_PULLS_LIMIT / PULLS_PER_PAGE; page += 1) {
+        const rows = await this.listPulls("open", page);
+        all.push(...rows);
+        if (rows.length < PULLS_PER_PAGE) break;
+      }
+      return all;
+    },
+    /** Points a pull request at another target branch. */
+    async setPullBase(number: number, base: string): Promise<void> {
+      checkNumber(number);
+      if (!base || base.length > 255) throw new Error("forgejo_conflict");
+      await api.write("PATCH", `${repoPath}/pulls/${number}`, { base });
+    },
+    /** Brings a pull request's branch up to date with its target by merging the target into it (never a force-push). */
+    async updatePullBranch(number: number): Promise<void> {
+      checkNumber(number);
+      await api.write("POST", `${repoPath}/pulls/${number}/update`, undefined, 60_000, { style: "merge" });
+    },
     async getPull(number: number): Promise<CodePull | null> {
       checkNumber(number);
       const row = await api.getJson(`${repoPath}/pulls/${number}`, {}, pullSchema, { allowMissing: true });

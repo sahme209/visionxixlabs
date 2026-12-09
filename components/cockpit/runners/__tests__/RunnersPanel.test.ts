@@ -70,3 +70,41 @@ it("keeps the last results and says when a refresh failed", async () => {
   expect(screen.getByText(/Couldn.t refresh\. These results are from/)).toBeTruthy();
   expect(screen.getByRole("region", { name: "Test jobs" }).textContent).toMatch(/acme\/app #7/);
 });
+
+it("marks flaky passes, counts them, and stops offering Run again after five attempts", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => reply(data([
+    { ...job("f", "succeeded", "2026-12-07T12:00:00Z"), attempt: 2, flaky: { label: "Flaky: passed on attempt 2 after attempt 1 failed on the same commit", failedStep: "Test" } },
+    { ...job("l", "failed", "2026-12-07T11:00:00Z", null, "main"), attempt: 5 },
+  ]))));
+  render(createElement(RunnersPanel));
+  await flush();
+  const jobs = screen.getByRole("region", { name: "Test jobs" });
+  expect(jobs.textContent).toMatch(/1 flaky/);
+  expect(jobs.textContent).toMatch(/Flaky: passed on attempt 2 after attempt 1 failed on the same commit, first in “Test”/);
+  const look = screen.getByRole("region", { name: "Tests that need a look" });
+  expect(within(look).getByRole("link", { name: /Read why acme\/app main failed/ })).toBeTruthy();
+  expect(within(look).queryByRole("button", { name: "Run again" })).toBeNull();
+});
+
+it("lists the repositories and steps that flaked in the last 30 days, and says when it couldn't read them", async () => {
+  const report = { windowDays: 30, flakyPasses: 3, finishedCommits: 40, capped: false, repos: [
+    { repository: "acme/app", flakyPasses: 3, finishedCommits: 30, steps: [{ step: "Test", flakyPasses: 2, lastAt: "2026-12-07T10:00:00Z", lastCommit: "abc1234" }, { step: null, flakyPasses: 1, lastAt: null, lastCommit: "def5678" }] },
+    { repository: "acme/quiet", flakyPasses: 0, finishedCommits: 10, steps: [] },
+  ] };
+  const fetch = vi.fn(async () => reply({ ok: true, data: { ...data([]).data, flakyReport: report } }));
+  vi.stubGlobal("fetch", fetch);
+  render(createElement(RunnersPanel));
+  await flush();
+  const region = screen.getByRole("region", { name: "Flaky tests" });
+  expect(region.textContent).toMatch(/3 of 40 tested commits passed only after a failed attempt, last 30 days/);
+  expect(within(region).queryByText("acme/quiet")).toBeNull();
+  const steps = within(region).getByRole("list", { name: "Flaky steps in acme/app" });
+  expect(steps.textContent).toMatch(/Test 2.*abc1234/);
+  expect(steps.textContent).toMatch(/Unnamed step 1/);
+  cleanup();
+  vi.stubGlobal("fetch", vi.fn(async () => reply({ ok: true, data: { ...data([]).data, flakyReport: null } })));
+  render(createElement(RunnersPanel));
+  await flush();
+  expect(screen.queryByRole("region", { name: "Flaky tests" })).toBeNull();
+  expect(screen.getByText(/Couldn't read flaky tests for the last 30 days/)).toBeTruthy();
+});

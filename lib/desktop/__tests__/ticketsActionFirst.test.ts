@@ -62,18 +62,18 @@ it("assigns every recorded status to one tab", () => {
   ]);
 });
 
-it("shows Open first with counts, orders what needs me first and keeps recorded order inside each stage", async () => {
+it("shows Open first with counts, orders what needs me first and, inside each stage, the most urgent first", async () => {
   show();
   await screen.findByRole("navigation", {name: "Select a ticket"});
   fireEvent.click(screen.getByRole("button", {name: /^All tickets/}));
   expect(tab("Open").getAttribute("aria-selected")).toBe("true");
   expect([tab("Open"), tab("Waiting"), tab("Done")].map(node => node.textContent)).toEqual(["Open5", "Waiting3", "Done2"]);
-  expect(rowTitles()).toEqual(["critical-open", "mine-open", "unowned-open", "low-theirs", "change-progress"]);
+  expect(rowTitles()).toEqual(["critical-open", "unowned-open", "mine-open", "change-progress", "low-theirs"]);
   // The first (most urgent) row is the one selected and tabbable.
   expect(screen.getByRole("heading", {name: "critical-open"})).toBeTruthy();
 
   fireEvent.click(tab("Waiting"));
-  expect(rowTitles()).toEqual(["change-pending", "mitigated", "change-approved"]);
+  expect(rowTitles()).toEqual(["mitigated", "change-pending", "change-approved"]);
   fireEvent.click(tab("Done"));
   expect(rowTitles()).toEqual(["resolved", "change-done"]);
 });

@@ -76,6 +76,9 @@ export interface WorkspaceHealth { organizationId: string; score: number; band: 
 
 export const HEALTH_LABEL: Record<HealthBand, string> = { healthy: "Healthy", watch: "Watch", at_risk: "At risk", new: "New" };
 
+/** The health reason a plan set to cancel at the end of its period carries. */
+export const CANCEL_REASON = "Set to cancel";
+
 /**
  * Customer health per workspace (pure). Starts at 100 and takes points off for each warning sign,
  * so every point lost has a reason the page shows. Workspaces under 14 days old are "new" rather
@@ -87,7 +90,7 @@ export function workspaceHealth(w: WorkspaceSignals, now: Date): WorkspaceHealth
   const days = (iso: string | null) => (iso ? (now.getTime() - Date.parse(iso)) / 86_400_000 : Infinity);
   const paying = w.tier !== null && w.tier !== "free" && (w.planStatus === "active" || w.planStatus === "past_due");
   if (w.planStatus === "past_due") take(30, "Card payment failed");
-  if (w.cancelAtPeriodEnd) take(40, "Set to cancel");
+  if (w.cancelAtPeriodEnd) take(40, CANCEL_REASON);
   const idle = days(w.lastActiveAt);
   if (idle > 30) take(35, w.lastActiveAt ? "No activity for over 30 days" : "Never active");
   // Quiet for two weeks is a warning sign, not healthy: it lands an otherwise clean account in "Watch".

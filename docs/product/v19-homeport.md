@@ -742,3 +742,61 @@ Logs.
   approval request `lib/releaseops/apiKeyDeployApproval.ts` (also used by `POST /api/v1/deployments`). SDK
   `promoteHostingRelease` / `redeployHostingApp` in TypeScript, Python, Go and Swift. No migration, no new scope, no
   agent update.
+
+## Build settings in the repository: v19.json (December 8, upgrade round AE)
+
+- **Like `vercel.json` for builds:** an optional `v19.json` in the app's root directory sets `installCommand`,
+  `buildCommand` and `startCommand` for that commit. The file wins over the app's Settings, so the commands travel
+  with the code, get reviewed in the pull request, and a preview of a branch builds the way that branch says.
+  `null` means "the detected command", even when Settings names one. `$schema` is accepted and ignored.
+- **Never silently wrong:** anything else in the file is refused by name and the build stops at once with one sentence
+  ("v19.json has a setting V19 doesn't know: "buildComand". It can set installCommand, buildCommand and
+  startCommand."). The failure card explains it as "v19.json in the repository isn't valid". Bad JSON, an empty or
+  multi-line command and commands over 500 characters are refused the same way.
+- **What stays in Settings:** redirects, headers, variables, secrets, jobs and the root directory. Those apply to
+  every environment and have approvals and audit, so a file on a branch never changes production's routing or
+  variables. The file says where each lives when someone tries to set one there.
+- **The build log says it:** the detected line reads e.g. "Next.js 15 · npm · Node 22 · build command from v19.json".
+  Commands from the file move the build off a Dockerfile in the folder, exactly like commands in Settings; only
+  Automatic builds read the file.
+- Kernel `lib/hosting/hostingRepoConfig.ts` (`parseRepoConfig`, `applyRepoConfig`, `fromFileLabel`), read in
+  `detectBuild` (`lib/hosting/zeroConfig.ts`); failure cause `repo_config_invalid` in `hostingFailure.ts`; a line in
+  Settings → Build. No migration, no agent update.
+
+## Custom domains from the terminal (December 8, upgrade round AF)
+
+- **Like `vercel domains inspect`:** `vxl host domains <app> [--env <environment>]` prints each environment's default
+  address and every custom domain with where it stands and the exact records to type at the DNS provider ("Add  A
+  app  203.0.113.7", "Change to  A  @  203.0.113.7 (now 198.51.100.9)", "Remove  AAAA ..."), the zone they go in, the
+  www or bare partner worth adding, and when HTTPS is valid until. One closing sentence: "1 of 3 custom domains ready.
+  1 needs a DNS change at your provider."
+- **Wait for it:** `--wait <minutes>` checks again every 15 seconds until every domain is ready, then prints the result;
+  exit code 2 if the time runs out, so scripts can wait for a domain before running smoke tests.
+- **Same words as the cockpit:** the answer comes from the same `domainSetup` the Domains card uses, with DNS looked up
+  when asked (2 s per lookup; a lookup that doesn't answer is "couldn't check", never "no record") and HTTPS as the
+  server last reported it.
+- **Read-only:** scope `hosting:read`. Adding or removing a domain stays in the cockpit, because it changes production
+  routing.
+- Store `hostingAppDomains` in `lib/hosting/hostingApiStore.ts` (wording `countDomains`, `domainsSentence`,
+  `httpsErrorLine` in `hostingApi.ts`), `GET /api/v1/hosting/apps/<app>/domains`, SDK `listHostingDomains` in
+  TypeScript, Python, Go and Swift. No migration, no new scope, no agent update.
+
+## Variables only previews get, per branch too (December 9, upgrade round AG)
+
+- **Like Vercel's Preview environment variables:** App variables now have two more places they can apply: **All
+  previews** and **Previews of a branch** (cockpit Hosting → the app → Environment → App variables → "Applies to", Paste
+  .env and "Let the Agent set this up" too). Stored in `HostingApp.variables` under `preview` and `preview:<branch>`.
+- **What a preview runs with, later layers winning:** the first environment's own plain values (dev before staging
+  before production), the app's variables for all environments, the app's for that environment, the app's for all
+  previews, then, for a pull-request preview, the app's for its branch (`previewConfig` in `hostingOps.ts`, used by
+  `devVariables` in `hostingApps.ts`). Folder uploads and release addresses get every layer but the branch one. Before
+  this round previews got only the first environment's own values, without the app's variables; they now get them.
+- **Never secrets, never production:** previews still get no V19 secrets, and `mergeConfig` (environment deploys) never
+  reads the preview layers, so a preview value can't reach staging or production.
+- **Limits:** branch names must be ones Git accepts; at most 20 branches with their own variables
+  (`too_many_branches`); the usual 100 per place, reserved names and credential check.
+- **Terminal:** `vxl host env add|rm <app> KEY [value] --preview [--branch B]`, `vxl host env ls` ends with a Previews
+  block, `vxl host env pull <app> --preview [--branch B]` writes what that preview starts with. API: `preview: true` and
+  `branch` on POST/DELETE `/api/v1/hosting/apps/<app>/env`; GET adds `previews`. SDK `setHostingPreviewVariable` /
+  `removeHostingPreviewVariable` in TypeScript, Python, Go and Swift. No migration, no new scope, no agent update.
+

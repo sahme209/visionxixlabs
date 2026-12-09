@@ -10,6 +10,8 @@ describe("botSendStatus", () => {
   it("never says ready while Send is disabled", () => {
     expect(botSendStatus({ ...ready, hasModel: false })).toBe("Choose an available model above to send");
     expect(botSendStatus({ ...ready, uncertain: true })).toBe("Waiting on the last send · its status is below");
+    // Mac re-test 0.1.43: an old unconfirmed send held Send back and the way out was hard to find.
+    expect(botSendStatus({ ...ready, uncertain: true, unconfirmed: true })).toBe("An earlier send's result is unconfirmed · press Keep record below to send again");
     expect(botSendStatus({ ...ready, blocked: true })).toBe("This task has an unconfirmed earlier send");
     expect(botSendStatus({ ...ready, conflict: true })).toBe("Changed elsewhere · reopen the runbook to send");
     expect(botSendStatus({ ...ready, enabled: false })).toBe("Draft · AI sending is not set up");

@@ -127,12 +127,12 @@ export function toCsv(columns: readonly string[], rows: ReadonlyArray<Record<str
 export function packCsvFiles(pack: ReleaseEvidencePack): Record<string, string> {
   return {
     "timeline.csv": toCsv(["at", "kind", "summary", "ref"], pack.timeline as unknown as Array<Record<string, unknown>>),
-    "approvals.csv": toCsv(["id", "environment", "status", "requestedByEmail", "requiredApprovals", "approvedBy", "createdAt", "usedAt", "usedByExecutionId"], pack.approvals.map((a) => ({ ...a, approvedBy: a.approvals.map((x) => `${x.email ?? x.userId} at ${x.at}`).join("; ") }))),
+    "approvals.csv": toCsv(["id", "environment", "status", "requestedByEmail", "requiredApprovals", "approvedBy", "createdAt", "usedAt", "usedByExecutionId"], pack.approvals.map((a) => ({ ...a, approvedBy: a.approvals.map((x) => `${x.byAgent ? "V19 Agent on behalf of " : ""}${x.email ?? x.userId} at ${x.at}`).join("; ") }))),
     "checks.csv": toCsv(["reportedAt", "checkKey", "checkVersion", "stage", "environment", "status", "statusReason", "artifactDigest", "runUrl"], pack.checkResults as unknown as Array<Record<string, unknown>>),
     "artifacts.csv": toCsv(["at", "digest", "environment", "recordedBy", "ref"], pack.artifacts as unknown as Array<Record<string, unknown>>),
     "previews.csv": toCsv(["startedAt", "by", "actor", "host", "seconds", "buildMatch", "buildChanged", "liveCommitSha", "approvalId", "pages", "refused", "answeredStatus", "pictures"], pack.previewVisits.map((v) => ({ ...v, pages: [...new Set(v.pages.map((p) => p.path))].join("; "), refused: v.refused.length, pictures: v.pictures.map((p) => `${p.file} sha256:${p.sha256}`).join("; ") }))),
     "guard.csv": toCsv(["at", "environment", "outcome", "by", "soakMinutes", "reason", "refusal", "rules"], (pack.productionGuard ?? []).map((g) => ({ ...g, rules: g.rules.map((r) => `${r.rule}: ${r.status}`).join("; ") }))),
-    "reach.csv": toCsv(["recordedAt", "approvalId", "by", "decision", "seen", "environment", "apps", "customers", "secrets", "flags", "codeAreas", "kubernetes", "lastTimes", "lastTimesWentWrong", "digest"], (pack.reach ?? []).map((r) => ({ ...r, kubernetes: r.kubernetes ?? "", apps: r.apps.join("; "), customers: r.customers.join("; "), secrets: r.secrets.join("; "), flags: r.flags.join("; "), codeAreas: r.codeAreas.join("; ") }))),
+    "reach.csv": toCsv(["recordedAt", "approvalId", "by", "decision", "seen", "environment", "apps", "customers", "secrets", "flags", "codeAreas", "kubernetes", "dependencies", "workflows", "lastTimes", "lastTimesWentWrong", "digest"], (pack.reach ?? []).map((r) => ({ ...r, kubernetes: r.kubernetes ?? "", dependencies: r.dependencies ?? "", workflows: r.workflows ?? "", apps: r.apps.join("; "), customers: r.customers.join("; "), secrets: r.secrets.join("; "), flags: r.flags.join("; "), codeAreas: r.codeAreas.join("; ") }))),
   };
 }
 

@@ -39,6 +39,8 @@ import { checkReleaseRequestLink } from "@/lib/releaseops/releaseRequestLinkServ
 import { blockedReleaseFor, blockedReleaseRefusal } from "@/lib/releaseops/blockedReleases";
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
+import { decideSlotGate, slotGateEnabled } from "@/lib/deployCalendar/slotGate";
+import { slotsNearNow } from "@/lib/deployCalendar/calendarStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -221,6 +223,15 @@ export async function POST(request: NextRequest): Promise<Response> {
   const block = await blockedReleaseFor(organizationId, repositoryFullName, decision.sourceCommitSha);
   if (block === undefined) blockers.push({ error: "blocked_releases_unavailable" });
   else if (block) blockers.push({ error: "release_blocked", message: blockedReleaseRefusal(decision.sourceCommitSha, block).message });
+  // Same "needs a booked slot" rule the deploy applies (slot-gate:on), skipped by the emergency bypass.
+  if (!emergencyBypass && slotGateEnabled(environment.tags)) {
+    const slots = await slotsNearNow(organizationId, environmentId, new Date());
+    if (!slots) blockers.push({ error: "deploy_slots_unavailable" });
+    else {
+      const slotGate = decideSlotGate({ enabled: true, environmentId, environmentName: environment.name, slots, userId: String(session.userId), now: new Date() });
+      if (!slotGate.ok) blockers.push({ error: slotGate.error, message: slotGate.message });
+    }
+  }
   if (!emergencyBypass) {
     const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date() });
     if (!gates.ok) {

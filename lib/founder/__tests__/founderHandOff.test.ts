@@ -45,4 +45,27 @@ describe("hand-off replies (server)", () => {
     expect(m.update).not.toHaveBeenCalled();
     expect(m.save).not.toHaveBeenCalled();
   });
+  it("keeps the accepted draft, then measures the founder's edit and keeps the pair on send", async () => {
+    m.polish.mockResolvedValueOnce("Thanks for writing. A person on our team is looking at your refund.");
+    await draftHandOffReply("lead_1");
+    const kept = m.update.mock.calls[0][0].data.fullPayload.support.handOffDraft;
+    expect(kept).toMatchObject({ body: "Thanks for writing. A person on our team is looking at your refund." });
+    expect(kept.system).toContain("You are V19 Support");
+    const base = row();
+    m.lead.mockResolvedValue({ ...base, fullPayload: { ...base.fullPayload, support: { ...base.fullPayload.support, handOffDraft: kept } } });
+    m.update.mockClear();
+    await sendHandOffReply({ ...input, body: "Thanks for writing. Someone on our team is looking at your refund today.", edited: true });
+    const saved = m.update.mock.calls[0][0].data.fullPayload.support;
+    expect(saved.handOffDraft).toBeUndefined();
+    expect(saved.handOffPairs).toHaveLength(1);
+    expect(saved.handOffPairs[0]).toMatchObject({ draft: kept.body, sent: "Thanks for writing. Someone on our team is looking at your refund today." });
+    const audit = m.audit.mock.calls.find((c) => c[0].action === "support_handoff_reply_sent")![0];
+    expect(audit.metadata.edit).toMatchObject({ removed: 3, added: 3, bucket: "heavy" });
+  });
+  it("records no edit when the draft was not kept", async () => {
+    await sendHandOffReply(input);
+    const audit = m.audit.mock.calls.find((c) => c[0].action === "support_handoff_reply_sent")![0];
+    expect(audit.metadata.edit).toBeNull();
+    expect(m.update.mock.calls[0][0].data.fullPayload.support.handOffPairs).toEqual([]);
+  });
 });

@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
+import { CI_MAX_ATTEMPTS, CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
+import { flakyRepoLine, type FlakyReport } from "@/lib/ci/flakyReport";
 import { jobsNeedingLook, readAtLabel } from "@/lib/ci/jobAttention";
 
 type Server = { id: string; name: string; health: string; facts: { architecture?: string; memoryMb?: number }; ciEnabled: boolean; ciCpus: number; ciMemoryMb: number; ciScope?: "all" | "newest_main"; agentRunsEnabled?: boolean };
 type AgentRun = { id: string; repository: string; branch: string; commitSha: string; status: string; reason: string | null; createdAt: string; finishedAt: string | null; durationMs: number | null; commands: string[] };
-type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null };
-type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[] };
+type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null; attempt?: number; flaky?: { label: string; failedStep: string | null } | null };
+/** flakyReport: null when the server couldn't read it (said so), undefined from an older server (left out). */
+type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[]; flakyReport?: FlakyReport | null };
 
 const STATUS: Record<string, { label: string; className: string; tone: "ok" | "bad" | "live" | "neutral" }> = {
   queued: { label: "Queued", className: "text-zinc-300", tone: "neutral" },
@@ -28,6 +30,7 @@ const ERRORS: Record<string, string> = {
   job_superseded: "A newer commit replaced this one. Its tests are the ones that count.",
   pipeline_invalid: "The commit's .v19/ci.json is invalid. Fix it in a new commit; running again won't help.",
   test_jobs_required: "Switch the server on for test jobs first. Agent runs use the same locked-down container.",
+  attempt_limit: `This commit has been tested ${CI_MAX_ATTEMPTS} times. Fix the test or push a new commit; another try won't tell you more.`,
   no_runner: "No server takes this job: none has test jobs switched on, or they only test the newest commit on main.",
 };
 
@@ -146,7 +149,7 @@ export function RunnersPanel() {
   const spans = data.jobs.filter((j) => j.finishedAt).map((j) => { const t = waitAndRun(j.createdAt, j.claimedAt, j.finishedAt); return Math.max((t.waitMs ?? 0) + (t.runMs ?? 0), j.githubDurationMs ?? 0); });
   const scale = Math.max(...spans, 1);
   const attention = jobsNeedingLook(data.jobs);
-  const counts = { ok: data.jobs.filter((j) => j.status === "succeeded").length, bad: data.jobs.filter((j) => j.status === "failed" || j.status === "timed_out").length, live: data.jobs.filter((j) => j.status === "running" || j.status === "queued").length };
+  const counts = { ok: data.jobs.filter((j) => j.status === "succeeded").length, bad: data.jobs.filter((j) => j.status === "failed" || j.status === "timed_out").length, live: data.jobs.filter((j) => j.status === "running" || j.status === "queued").length, flaky: data.jobs.filter((j) => j.flaky).length };
 
   return (
     <div className="mt-6 space-y-6">
@@ -168,13 +171,15 @@ export function RunnersPanel() {
                     <p className="text-xs text-rose-300">{job.status === "timed_out" ? "Tests timed out" : "Tests failed"}{reason ? `, ${reason}` : ""}</p>
                   </div>
                   <Link href={`/control/runners/${job.id}`} className="cockpit-btn cockpit-btn-sm cockpit-btn-primary" aria-label={`Read why ${job.owner}/${job.name} ${where} failed`}>Read why</Link>
-                  {data.canCancel && rerunButton(job.id)}
+                  {data.canCancel && (job.attempt ?? 1) < CI_MAX_ATTEMPTS && rerunButton(job.id)}
                 </li>
               );
             })}
           </ul>
         </section>
       )}
+      {data.flakyReport === null && <p className="text-xs text-zinc-400">Couldn&apos;t read flaky tests for the last 30 days. Try again in a minute.</p>}
+      {data.flakyReport && data.flakyReport.flakyPasses > 0 && <FlakyTests report={data.flakyReport} />}
       {overall && (
         <section aria-label="Speed against GitHub" className="cockpit-brief cockpit-race">
           <div className="cockpit-gates-head">
@@ -195,7 +200,7 @@ export function RunnersPanel() {
       <section aria-label="Test jobs" className="cockpit-card cockpit-card-flush">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
           <h2 className="text-sm text-zinc-200">Test jobs</h2>
-          <p className="text-xs text-zinc-400">{data.jobs.length > 0 && <><b className="font-medium text-zinc-100">{counts.ok}</b> passed · <b className="font-medium text-zinc-100">{counts.bad}</b> failed{counts.live ? <> · <b className="font-medium text-zinc-100">{counts.live}</b> in progress</> : null} · </>}{readAt && !failed ? readAtLabel(readAt, Date.now()) : null}</p>
+          <p className="text-xs text-zinc-400">{data.jobs.length > 0 && <><b className="font-medium text-zinc-100">{counts.ok}</b> passed · <b className="font-medium text-zinc-100">{counts.bad}</b> failed{counts.live ? <> · <b className="font-medium text-zinc-100">{counts.live}</b> in progress</> : null}{counts.flaky ? <> · <b className="font-medium text-zinc-100">{counts.flaky}</b> flaky</> : null} · </>}{readAt && !failed ? readAtLabel(readAt, Date.now()) : null}</p>
         </div>
         {data.jobs.length > 0 && <ol aria-label="Recent test jobs, oldest to newest" className="cockpit-audit-strip px-4 pt-3">{[...data.jobs].reverse().map((j) => <li key={j.id} data-tone={(STATUS[j.status] ?? STATUS.queued!).tone} title={`${(STATUS[j.status] ?? STATUS.queued!).label} · ${j.owner}/${j.name} ${j.commitSha.slice(0, 7)}`} />)}</ol>}
         {data.jobs.length === 0 && <p className="cockpit-empty-line px-4 py-3">No test jobs yet. Add <span className="font-mono">.v19/ci.json</span> to a repository and push a commit.</p>}
@@ -210,7 +215,8 @@ export function RunnersPanel() {
               <li key={job.id} className="cockpit-job-row">
                 <Link href={`/control/runners/${job.id}`} className="min-w-0 flex-1 hover:text-white">
                   <p className="text-sm text-zinc-100"><span className="font-mono">{job.owner}/{job.name}</span> {job.prNumber ? `#${job.prNumber}` : job.ref} <span className="font-mono text-xs text-zinc-400">{job.commitSha.slice(0, 7)}</span></p>
-                  <p className="text-xs text-zinc-400"><span className="cockpit-state-dot" data-tone={status.tone === "ok" ? "green" : status.tone === "bad" ? "red" : status.tone === "live" ? "blue" : undefined} aria-hidden="true" /><span className="text-zinc-200">{status.label}</span>{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? `, ${reason}` : ""}{speed ? ` · ${speed.label}` : ""}{job.statusPosted === "not_posted" ? " · not shown on GitHub yet" : ""}</p>
+                  <p className="text-xs text-zinc-400"><span className="cockpit-state-dot" data-tone={status.tone === "ok" ? "green" : status.tone === "bad" ? "red" : status.tone === "live" ? "blue" : undefined} aria-hidden="true" /><span className="text-zinc-200">{status.label}</span>{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? `, ${reason}` : ""}{speed ? ` · ${speed.label}` : ""}{(job.attempt ?? 1) > 1 ? ` · attempt ${job.attempt}` : ""}{job.statusPosted === "not_posted" ? " · not shown on GitHub yet" : ""}</p>
+                  {job.flaky && <p className="text-xs text-zinc-200"><span className="cockpit-state-dot" data-tone="red" aria-hidden="true" />{job.flaky.label}{job.flaky.failedStep ? `, first in “${job.flaky.failedStep}”` : ""}</p>}
                   {split && <p className="text-xs text-zinc-500">{split}</p>}
                 </Link>
                 <span className="cockpit-job-time" data-tone={status.tone} aria-hidden="true" data-tip={split ?? undefined}>
@@ -218,7 +224,7 @@ export function RunnersPanel() {
                   {job.githubDurationMs ? <span className="cockpit-job-time-bar" data-lane="github"><i style={{ width: `${(job.githubDurationMs / scale) * 100}%` }} /></span> : null}
                 </span>
                 {data.canCancel && (job.status === "queued" || job.status === "running") && <button type="button" onClick={() => void cancel(job.id)} disabled={busy === job.id} aria-busy={busy === job.id} className="cockpit-btn cockpit-btn-sm">{busy === job.id ? "Cancelling…" : "Cancel"}</button>}
-                {data.canCancel && (job.status === "failed" || job.status === "timed_out" || (job.status === "cancelled" && job.reason !== CI_SUPERSEDED_REASON)) && rerunButton(job.id)}
+                {data.canCancel && (job.attempt ?? 1) < CI_MAX_ATTEMPTS && (job.status === "failed" || job.status === "timed_out" || (job.status === "cancelled" && job.reason !== CI_SUPERSEDED_REASON)) && rerunButton(job.id)}
               </li>
             );
           })}
@@ -252,5 +258,38 @@ export function RunnersPanel() {
       {message && <div role="alert" className="cockpit-notice" data-tone="red"><p>{message}</p></div>}
       <p role="status" aria-live="polite" className="text-xs text-zinc-400 empty:hidden">{done}</p>
     </div>
+  );
+}
+
+/** Which repositories and steps passed only on a later attempt of the same commit in the last 30 days. */
+function FlakyTests({ report }: { report: FlakyReport }) {
+  const repos = report.repos.filter((r) => r.flakyPasses > 0);
+  return (
+    <section aria-label="Flaky tests" className="cockpit-card cockpit-card-flush">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
+        <h2 className="text-sm text-zinc-200"><span className="cockpit-state-dot" data-tone="red" aria-hidden="true" />Flaky tests</h2>
+        <p className="text-xs text-zinc-400">
+          <b className="font-medium text-zinc-100">{report.flakyPasses}</b> of {report.finishedCommits} tested commits passed only after a failed attempt, last {report.windowDays} days.{report.capped ? " Only the newest are counted." : ""} The merge check counts those passes; fix the step so it stops failing.
+        </p>
+      </div>
+      <ul>
+        {repos.map((repo) => (
+          <li key={repo.repository} className="cockpit-job-row">
+            <div className="min-w-0 flex-1">
+              <p className="font-mono text-sm text-zinc-100">{repo.repository}</p>
+              <p className="text-xs text-zinc-400">{flakyRepoLine(repo, report.windowDays)}</p>
+              <ul aria-label={`Flaky steps in ${repo.repository}`} className="mt-1 flex flex-wrap gap-2">
+                {repo.steps.slice(0, 4).map((step) => (
+                  <li key={step.step ?? ""} className="rounded-md border border-white/8 px-2 py-0.5 text-xs text-zinc-300">
+                    {step.step ?? "Unnamed step"} <b className="font-medium text-zinc-100">{step.flakyPasses}</b>
+                    <span className="text-zinc-500"> · last <span className="font-mono">{step.lastCommit}</span></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

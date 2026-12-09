@@ -54,8 +54,17 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
 
 ## Runs
 
-- **Scheduled**: each cron time becomes one run, once (unique per flow and logical time). Missed times while V19
-  was unreachable are not caught up; the next time runs.
+- **Scheduled**: each cron time becomes one run, once (unique per flow and logical time).
+- **Missed schedule times**: when V19 could not start runs for a while (an outage), every schedule time since the
+  last one it started is due at once. The flow's approved `catchUp` rule decides: `latest` (the default) runs only the
+  newest; `all` runs up to 24 of the newest, oldest first, still one at a time unless `maxActiveRuns` allows more.
+  Only the newest keeps its SLA (an older one is late by definition). The rest are never dropped silently: they are
+  kept as one missed window on the flow (oldest, newest, how many), audited as `batch.schedule_missed`, and shown in
+  Needs you. Times skipped while a flow was **paused** never run by themselves (pausing was a choice); resuming adds
+  them to the same window. In Needs you an owner or admin chooses **Run them** (backfill runs, no SLA, held by a
+  freeze, at most 100 newest at a time with the rest left listed; audit `batch.missed_runs_started`) or **Leave them**
+  (audit `batch.missed_runs_left`). V19 looks back at most 31 days; for a longer gap the count says "at least" and is
+  never guessed.
 - **Run now**: owners, admins and operators.
 - **Backfill**: owners and admins pick a UTC range; every schedule time in it (at most 100) becomes a run, oldest
   first, limited by `maxActiveRuns`.
@@ -76,6 +85,17 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
   it retried (`retryOfRunId`), and the audit event `batch.run_retried` lists which tasks re-ran and which were
   carried over. Migration `20261207190000_batch_retry_from_failure` adds `BatchRun.retryOfRunId` and
   `retryForDate`.
+- **Runs after other flows**: a flow can list up to 5 flows it runs after (`after`, by name, part of the approved
+  definition like everything else). When every one of them has a succeeded run for the same data date, V19 starts
+  this flow for that date (trigger `upstream`, `V19_LOGICAL_DATE` = that date), on its current approved version.
+  One run per date: the (flow, trigger, date) key makes a second start impossible. A retry counts for the date it
+  retried. A paused flow is not started and is not caught up later. Links are checked when a change is proposed and
+  again under a workspace lock when it is approved: every named flow must exist, a flow can't run after itself,
+  links can't form a loop (`flow_trigger_cycle`), and a flow others run after can't be renamed. The run's sealed
+  record names the upstream run that completed the set (`triggeredByRunId`), and each start is audited as
+  `batch.run_triggered`. Hand-started runs use their start time as the date, so flows with several upstreams line
+  up on scheduled and backfilled days. Migration `20261208233000_batch_flow_triggers` adds
+  `BatchRun.triggeredByRunId`.
 - **Needs you**: the top of the panel lists what needs a person, urgent first, each with its action right there:
   a flow whose latest run failed (Retry failed tasks, See what failed), a run past its SLA (Open run), an active
   scheduled flow whose server stopped checking in, and a change waiting for your approval (your own requests are
@@ -100,6 +120,6 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
 
 ## What it is not (yet)
 
-Honest limits of the first version: one server per flow (no fan-out across machines), no secrets in task
-environments, no sensors/event triggers, no cross-flow dependencies, no per-task images, no catch-up of missed
-schedule times. These are the natural next rounds.
+Honest limits today: one server per flow (no fan-out across machines), no sensors on outside events (files, tables,
+webhooks), cross-flow links only on success for the same data date, no per-task images, missed schedule times only looked back
+31 days. These are the natural next rounds.
