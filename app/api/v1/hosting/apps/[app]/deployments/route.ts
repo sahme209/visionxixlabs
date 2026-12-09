@@ -7,15 +7,20 @@
  * its own HTTPS address, with the earliest environment's plain variables and never secrets. The newest 5 folder
  * deployments per app keep running. Production still goes through Git and the deploy gates.
  *
+ * Optional header Idempotency-Key (8–200 characters): a retry with the same key and the same folder returns the
+ * first answer instead of building it twice; the same key with another folder or app is refused 422.
+ *
  * Auth: Bearer API key with an explicit `deploy:request` (or `deploy:*`) scope, owned by a member who can deploy.
  * Returns 202 { ok, data: { id, url, status, ... } }; follow it with GET /api/v1/hosting/deployments/{id}.
  */
+import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { changeApiAuth, noStore } from "@/lib/changes/apiAuth";
 import { hasExplicitDeployScope, resolveApiKeyDeployActor } from "@/lib/desktop/apiKeyDeployAuthority";
 import { MAX_UPLOAD_BYTES } from "@/lib/hosting/hostingUploads";
 import { cleanUploadMessage } from "@/lib/hosting/hostingUploads";
 import { createUploadDeployment } from "@/lib/hosting/hostingUploadsStore";
+import { idempotentRequest } from "@/lib/security/idempotentRequest";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -54,7 +59,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ app
   const { app } = await params;
   const body = await readLimited(req, MAX_UPLOAD_BYTES).catch(() => Buffer.alloc(0));
   if (body === "too_large") return NextResponse.json({ ok: false, error: "upload_too_large", message: MESSAGE.upload_too_large }, { status: 413, headers: noStore });
-  const result = await createUploadDeployment({ organizationId: auth.organizationId, appRef: app, gz: body, userId: actor.actor.userId, apiKeyId: auth.apiKeyId, message: cleanUploadMessage(req.headers.get("x-v19-message")) });
-  if (!result.ok) return NextResponse.json({ ok: false, error: result.error, ...(MESSAGE[result.error] ? { message: MESSAGE[result.error] } : {}) }, { status: STATUS[result.error] ?? 400, headers: noStore });
-  return NextResponse.json({ ok: true, data: result.deployment }, { status: 202, headers: noStore });
+  const message = cleanUploadMessage(req.headers.get("x-v19-message"));
+  // The folder itself is hashed, so a retried upload of the same bytes matches and another folder doesn't.
+  const archiveSha256 = createHash("sha256").update(body).digest("hex");
+  return idempotentRequest(req, { organizationId: auth.organizationId, routePath: "POST /api/v1/hosting/apps/{app}/deployments", body: { app, archiveSha256, message }, headers: noStore }, async () => {
+    const result = await createUploadDeployment({ organizationId: auth.organizationId, appRef: app, gz: body, userId: actor.actor.userId, apiKeyId: auth.apiKeyId, message });
+    if (!result.ok) return { status: STATUS[result.error] ?? 400, body: { ok: false, error: result.error, ...(MESSAGE[result.error] ? { message: MESSAGE[result.error] } : {}) } };
+    return { status: 202, body: { ok: true, data: result.deployment } };
+  });
 }

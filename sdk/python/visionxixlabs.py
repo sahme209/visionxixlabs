@@ -651,14 +651,17 @@ class VisionXIXLabs:
 
     # ------------------------------- V19 Hosting
 
-    def deploy_hosting_folder(self, app: str, archive: bytes, message: Optional[str] = None) -> Dict[str, Any]:
+    def deploy_hosting_folder(self, app: str, archive: bytes, message: Optional[str] = None, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
         """POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at
         most 50 MB) to the app's preview server. Returns {"data": {"id", "url", "status", ...}}. Production still
-        goes through Git and the deploy gates. Scope: deploy:request."""
+        goes through Git and the deploy gates. Scope: deploy:request. Pass idempotency_key (8–200 characters, e.g.
+        the CI run id) so a retried upload of the same folder returns the first deployment instead of a second build."""
         from urllib.parse import quote
         headers = {"Content-Type": "application/gzip"}
         if message:
             headers["X-V19-Message"] = message[:120]
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
         return self._execute("POST", f"/api/v1/hosting/apps/{quote(app, safe='')}/deployments", None, headers, raw_body=archive)
 
     def get_hosting_deployment(self, deployment_id: str, after: Optional[str] = None) -> Dict[str, Any]:
