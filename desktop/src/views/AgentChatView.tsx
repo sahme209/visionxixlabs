@@ -1,3 +1,4 @@
+import { presenceGreeting, presenceLede, presenceStepsHead, presenceTitle, presenceWorkingLine } from "../lib/agentPresence";
 import {ReadableTime} from "../components/ReadableTime";
 import type { AgentDraftRequest } from "../lib/agentDraftRequest";
 import { restartWorkflowSourceFromArgs } from "../../../lib/tauri/agentRestartWorkflowSource";
@@ -1801,13 +1802,9 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           {turns.length === 0 && (
             <div className="agent-empty-state text-center">
               <div className="agent-core-host"><AgentCore mode={hearing.hearing ? "hearing" : input.trim() ? "listening" : "idle"} /></div>
-              <p className="agent-empty-eyebrow">{greeting()}</p>
-              <h2 className="agent-empty-title">{operationMode === "build" ? "What should we build?" : "What can I help with?"}</h2>
-              <p className="agent-empty-lede">
-                {operationMode === "build"
-                  ? "Ask anything, attach files, or describe what to build. In Build mode the Agent works on its own v19/ branch and shows each file as it writes it; merging, staging and production wait for an approval."
-                  : "Type below, or start from one of these. Changes always come back to you as a proposal to approve first."}
-              </p>
+              <p className="agent-empty-eyebrow">{presenceGreeting(new Date(), identity?.displayName)}</p>
+              <h2 className="agent-empty-title">{presenceTitle(operationMode)}</h2>
+              <p className="agent-empty-lede">{presenceLede(operationMode)}</p>
             </div>
           )}
           {chatTimeline.map((entry) => entry.kind === "write"
@@ -1824,17 +1821,17 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             </div>
           </section>}
           {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="agent-steps rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
-            <p className="agent-steps-head mb-2 flex items-center gap-3 text-zinc-300">{operationMode !== "build" && <AgentCore compact mode="working" />}Working · {formatElapsed(elapsed)}</p>
+            <p className="agent-steps-head mb-2 flex items-center gap-3 text-zinc-300">{operationMode !== "build" && <AgentCore compact mode="working" />}{presenceStepsHead(elapsed)} · {formatElapsed(elapsed)}</p>
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
               {activity.state === "running" ? <Loader2 size={12} className="agent-step-spin" aria-hidden="true" /> : activity.state === "completed" ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
-              <span>{AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}</span>
+              <span>{AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Done" : "Couldn't read it"}</span>
               {stepSeenAt.current.has(activity.step) && <span className="agent-step-time" aria-hidden="true">+{formatElapsed(stepSeenAt.current.get(activity.step) ?? 0)}</span>}
             </li>)}</ol>
             <p className="mt-2 text-[10px] text-zinc-500">{operationMode === "build" ? "Progress only. Work on v19/ branches runs right away; merging, staging and production wait for an approval." : "Progress only. Changes still require a reviewed proposal and approval."}</p>
           </section>}
           {sending && operationMode === "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
             <div className="flex items-center justify-between gap-4">
-              <p role="status" className="flex items-center gap-3 text-xs text-zinc-400"><AgentCore compact mode={buildActions.length > 0 || streamingDraft ? "working" : "listening"} />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
+              <p role="status" className="flex items-center gap-3 text-xs text-zinc-400"><AgentCore compact mode={buildActions.length > 0 || streamingDraft ? "working" : "listening"} />{presenceWorkingLine({ building: buildActions.length > 0, answering: Boolean(streamingDraft), elapsedSeconds: elapsed })}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
               <button data-help-id="agent.workspace.stop-response" type="button" onClick={stopResponse} aria-label="Stop response" className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
             </div>
             {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
@@ -1842,7 +1839,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           {sending && operationMode !== "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
             <div className="flex items-center justify-between gap-4">
               {/* While steps are listed above, their card already shows the timer, so this line only keeps Stop (and a spoken status). */}
-              <p role="status" className={toolActivity.length > 0 && !streamingDraft ? "sr-only" : "flex items-center gap-3 text-xs text-zinc-400"}>{toolActivity.length === 0 && <AgentCore compact mode={streamingDraft ? "working" : "listening"} />}{streamingDraft ? "V19 is answering" : toolActivity.length > 0 ? "V19 is looking into it" : "V19 is thinking"}{toolActivity.length === 0 && <span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span>}</p>
+              <p role="status" className={toolActivity.length > 0 && !streamingDraft ? "sr-only" : "flex items-center gap-3 text-xs text-zinc-400"}>{toolActivity.length === 0 && <AgentCore compact mode={streamingDraft ? "working" : "listening"} />}{presenceWorkingLine({ answering: Boolean(streamingDraft), looking: toolActivity.length > 0, elapsedSeconds: elapsed })}{toolActivity.length === 0 && <span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span>}</p>
               <button data-help-id="agent.workspace.stop-response" type="button" onClick={() => messageAbort.current?.abort()} aria-label="Stop response" className="ml-auto rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
             </div>
             {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
@@ -2165,12 +2162,6 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     {showBuildWorkspace && <AgentBuildWorkspace actions={buildActions} live={sending} focus={buildFocus} onHide={() => setBuildWorkspaceHidden(true)} />}
     {!showBuildWorkspace && canShowBuildWorkspace && <button data-help-id="agent.build.show" type="button" onClick={() => setBuildWorkspaceHidden(false)} className="agent-build-show">Show build workspace</button>}
   </div>;
-}
-
-/** A short time-of-day greeting for the empty Agent view. */
-function greeting(now = new Date()): string {
-  const hour = now.getHours();
-  return hour < 5 ? "Working late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 }
 
 /** 0:07, 1:42, 12:05 — the compact timer Claude Code and Codex show while they work. */

@@ -31,6 +31,12 @@ export function productUseLines(a: FeatureAdoption): string[] {
     const was = f.prev30 === f.last30 ? "same as the month before" : `${num(f.prev30)} the month before`;
     lines.push(`- ${f.label}: used by ${num(f.last30)} of them (${pct}%), ${was}`);
   }
+  // What paying customers rely on most; left out when nobody pays yet or paying customers could not be read.
+  const paying = a.payingWorkspaces;
+  if (paying !== null && paying > 0) {
+    const top = a.features.filter((f) => f.read && (f.paying ?? 0) > 0).sort((x, y) => (y.paying ?? 0) - (x.paying ?? 0) || y.last30 - x.last30 || x.label.localeCompare(y.label))[0];
+    if (top) lines.push(`- Paying customers use ${top.label} most: ${num(top.paying ?? 0)} of ${num(paying)} paying workspace${paying === 1 ? "" : "s"}`);
+  }
   return lines;
 }
 

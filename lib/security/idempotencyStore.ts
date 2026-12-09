@@ -73,6 +73,7 @@ function toStored(row: {
   responseStatus: number | null;
   responseBody: unknown;
   expiresAt: Date | null;
+  updatedAt: Date | null;
 }): StoredIdempotencyRecord {
   const status: StoredIdempotencyRecord["status"] =
     row.status === "completed" ? "completed" :
@@ -84,6 +85,7 @@ function toStored(row: {
     responseStatus: row.responseStatus,
     responseBody: row.responseBody,
     expiresAt: row.expiresAt,
+    updatedAt: row.updatedAt,
   };
 }
 
@@ -137,6 +139,7 @@ export async function claimIdempotencySlot(input: ClaimInput): Promise<ClaimResu
       responseStatus: true,
       responseBody: true,
       expiresAt: true,
+      updatedAt: true,
     },
   });
 
@@ -154,9 +157,12 @@ export async function claimIdempotencySlot(input: ClaimInput): Promise<ClaimResu
   // On "expired", the kernel says "treat as fresh" — overwrite the
   // expired row in place so the caller can proceed with the new request.
   if (decision.kind === "expired") {
+    // Compare-and-swap on updatedAt so two retries racing for the same
+    // expired or abandoned row can't both proceed.
+    let taken = 0;
     try {
-      await prisma.idempotencyRecord.update({
-        where: { id: existing.id },
+      const res = await prisma.idempotencyRecord.updateMany({
+        where: { id: existing.id, updatedAt: existing.updatedAt },
         data: {
           requestBodyHash: input.requestBodyHash,
           status: "in_flight",
@@ -165,10 +171,17 @@ export async function claimIdempotencySlot(input: ClaimInput): Promise<ClaimResu
           expiresAt,
         },
       });
-    } catch { /* best-effort */ }
+      taken = res.count;
+    } catch { /* fall through: treated as still in flight */ }
+    if (taken === 1) {
+      return {
+        decision: { kind: "no_record", message: "Expired record overwritten." },
+        recordId: existing.id,
+      };
+    }
     return {
-      decision: { kind: "no_record", message: "Expired record overwritten." },
-      recordId: existing.id,
+      decision: { kind: "in_flight", httpStatus: 409, message: "Earlier request with this idempotency key is still processing." },
+      recordId: null,
     };
   }
 
@@ -214,4 +227,17 @@ export async function completeIdempotencySlot(input: CompleteInput): Promise<voi
       },
     });
   } catch { /* best-effort */ }
+}
+
+/**
+ * Give the key back when a request failed in a way worth retrying (a 5xx
+ * or a throw): otherwise the retry would get a cached server error, or
+ * 409 until the row went stale. Best-effort.
+ */
+export async function releaseIdempotencySlot(recordId: string): Promise<void> {
+  try {
+    await prisma.idempotencyRecord.deleteMany({ where: { id: recordId, status: "in_flight" } });
+  } catch {
+    // Best-effort: the row goes stale after STALE_IN_FLIGHT_MS anyway.
+  }
 }
