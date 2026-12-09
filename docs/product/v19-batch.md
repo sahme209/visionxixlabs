@@ -102,7 +102,7 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
 ## Where it lives
 
 - Desktop: Batches → **Run on V19** (daily use: runs, approvals, run now, backfill, changes).
-- Cockpit: **Batches** page (`/control/airflow`) → Run on V19 tab, for setup from a browser.
+- Cockpit: its own **Batch flows** page (`/control/batch`, menu group Build and run beside Hosting, Runners and Watch; December 9). The old `/control/airflow?tab=v19` link redirects there; Airflow and other schedulers stay on **Batches** (`/control/airflow`).
 - Connections to other schedulers stay in Apps & Skills.
 - Code: kernel `lib/batch/batchKernel.ts` (pure), store `lib/batch/batchStore.ts`, shared HTTP
   `lib/batch/batchHttp.ts`, routes `/api/control/batch`, `/api/desktop/v19-batch`, agent routes
