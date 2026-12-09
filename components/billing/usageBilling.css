@@ -158,3 +158,14 @@ button[aria-expanded="true"] .ub-chevron { transform: rotate(45deg); }
 .ub-quad dd { margin: 4px 0 0; font-size: 18px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .ub-quad dd + p { margin: 2px 0 0; font-size: 12px; color: var(--ub-ink3); }
 @media (max-width: 720px) { .ub-quad { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ub-quad > div:nth-child(odd) { border-inline-start: 0; } .ub-quad > div:nth-child(n+3) { border-top: 1px solid var(--ub-faint); } }
+
+/* Who started this month's AI spend (owners and admins, Usage tab). One data colour for the bars. */
+.ub-spend-list { margin-top: 16px; display: grid; gap: 10px; }
+.ub-spend-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; }
+.ub-spend-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ub-ink); }
+.ub-spend-row[data-kind="former"] .ub-spend-who, .ub-spend-row[data-kind="automated"] .ub-spend-who, .ub-spend-row[data-kind="unrecorded"] .ub-spend-who { color: var(--ub-ink2); }
+.ub-spend-amount { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ub-ink); text-align: end; }
+.ub-spend-track { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: var(--ub-track); overflow: hidden; }
+.ub-spend-fill { display: block; height: 100%; border-radius: 999px; background: var(--ub-data); }
+.ub-spend-row[data-kind="unrecorded"] .ub-spend-fill { background: var(--ub-ink3); }
+.ub-spend-meta { grid-column: 1 / -1; font-size: 12px; color: var(--ub-ink3); }
