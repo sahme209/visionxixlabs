@@ -42,6 +42,8 @@ export const ERROR_STATUS: Record<string, number> = {
   invalid_ref: 422,
   ref_not_found: 404,
   tag_exists: 409,
+  release_tag_unmerged: 409,
+  release_tags_unverifiable: 503,
   release_exists: 409,
   release_not_found: 404,
   file_exists: 409,

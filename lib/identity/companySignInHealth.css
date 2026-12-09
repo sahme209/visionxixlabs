@@ -1,0 +1,28 @@
+/* Company sign-in health (lib/identity/companySignInHealth.ts), drawn by components/cockpit/CompanySignInHealth.tsx.
+   Colour is status only; sizes and radii follow docs/product/design-tokens.md. */
+.csh {
+  --csh-ink: #ededee; --csh-ink2: #a4a4a8; --csh-ink3: #6c6c72;
+  --csh-line: rgb(255 255 255 / .14); --csh-surface: #131314;
+  --csh-ok: #3ecf8e; --csh-bad: #f0616d; --csh-wait: #e3b655;
+  border: 1px solid var(--csh-line); border-radius: 12px; padding: 16px; color: var(--csh-ink); background: var(--csh-surface); margin-bottom: 24px;
+}
+html[data-theme="light"] .csh {
+  --csh-ink: #1f1d19; --csh-ink2: #5d5a52; --csh-ink3: #8b877d;
+  --csh-line: rgb(31 29 25 / .2); --csh-surface: #fffefa;
+  --csh-ok: #128a57; --csh-bad: #cf3341; --csh-wait: #a87708;
+}
+.csh-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--csh-ink3); }
+.csh-headline { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 15px; font-weight: 600; }
+.csh-headline::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: var(--csh-ok); flex: none; }
+.csh[data-tone="bad"] .csh-headline::before { background: var(--csh-bad); }
+.csh[data-tone="wait"] .csh-headline::before { background: var(--csh-wait); }
+.csh-sub { margin: 4px 0 0 18px; font-size: 12px; color: var(--csh-ink2); }
+.csh-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.csh-item { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border-left: 2px solid var(--csh-wait); border-radius: 0 8px 8px 0; background: rgb(127 127 127 / .06); }
+.csh-item[data-tone="bad"] { border-color: var(--csh-bad); }
+.csh-text { flex: 1 1 320px; min-width: 0; }
+.csh-title { margin: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.csh-detail { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--csh-ink2); }
+.csh-act { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 500; text-decoration: none; color: var(--csh-ink); border: 1px solid var(--csh-line); }
+.csh-act[data-primary="true"] { background: var(--csh-ink); color: var(--csh-surface); border-color: var(--csh-ink); }
+.csh-act:focus-visible { outline: 2px solid var(--csh-ink); outline-offset: 2px; }

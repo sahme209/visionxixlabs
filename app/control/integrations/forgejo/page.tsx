@@ -10,6 +10,7 @@ import { ForgejoDeployRule } from "@/components/cockpit/ForgejoDeployRule";
 import { ForgejoFileRules } from "@/components/cockpit/ForgejoFileRules";
 import { ForgejoSecretRule } from "@/components/cockpit/ForgejoSecretRule";
 import { ForgejoDependencyRule } from "@/components/cockpit/ForgejoDependencyRule";
+import { ForgejoReleaseTagRule } from "@/components/cockpit/ForgejoReleaseTagRule";
 import { ForgejoMoveRepository } from "@/components/cockpit/ForgejoMoveRepository";
 import { currentContext } from "@/lib/auth/currentContext";
 import { panelOrder, type Panel } from "@/lib/integrations/forgejo/codePath";
@@ -35,7 +36,7 @@ export default async function ForgejoIntegrationPage() {
   const panels: Record<Panel, ReactNode> = {
     connect: <ForgejoConnectionPanel />,
     move: <ForgejoMoveRepository initialMode={moveMode} />,
-    hold: <><ForgejoMergeChecks /><ForgejoConversationRule /><ForgejoCommitRules /><ForgejoDeployRule /><ForgejoFileRules /><ForgejoSecretRule /><ForgejoDependencyRule /></>,
+    hold: <><ForgejoMergeChecks /><ForgejoConversationRule /><ForgejoCommitRules /><ForgejoDeployRule /><ForgejoFileRules /><ForgejoSecretRule /><ForgejoDependencyRule /><ForgejoReleaseTagRule /></>,
   };
 
   return (

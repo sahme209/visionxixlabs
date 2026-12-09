@@ -50,6 +50,7 @@ export interface RoutingView {
   memberSignIn?: { changedAt: string; available: boolean } | null;
   urls?: UrlStyle;
   branchPreviews?: string[];
+  branchDomains?: Array<{ branch: string; domain: string }>;
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
