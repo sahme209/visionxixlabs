@@ -7,6 +7,7 @@ import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefus
 import { isPrivilegeIncrease } from "@/lib/governance/intelligence/enrolledRefusalPolicy";
 import { INVITE_LIFETIME_DAYS, pendingInvites } from "@/lib/members/pendingInvites";
 import { latestActivity, memberActivity } from "@/lib/iam/memberActivity";
+import { customRoleApplies } from "@/lib/desktop/customRoleCapabilities";
 
 export const dynamic = "force-dynamic";
 
@@ -109,7 +110,8 @@ export async function PATCH(request: NextRequest): Promise<Response> {
 
   const updated = await prisma.orgMembership.update({
     where: { userId_organizationId: { userId, organizationId: principal.organizationId } },
-    data: { role: role as OrgRole },
+    // Owners and admins keep their full role: a move there clears any custom role.
+    data: { role: role as OrgRole, ...(customRoleApplies(role) ? {} : { customRoleId: null }) },
     select: { userId: true, role: true, updatedAt: true },
   });
   try {

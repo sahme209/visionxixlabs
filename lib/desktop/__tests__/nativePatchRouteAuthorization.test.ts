@@ -77,3 +77,9 @@ it("automation PATCH refuses invalid enabled and missing/cross-tenant automation
   m.automationFind.mockResolvedValue(null); expect((await routes[1].invoke()).status).toBe(404);
   expect(m.automationUpdate).not.toHaveBeenCalled();
 });
+it("a desktop promotion to admin clears any custom role (owners and admins keep their full role)", async () => {
+  m.membership.mockImplementation(async ({ where }) => ({ acceptedAt: new Date(), role: where.userId_organizationId.userId === "actor" ? "owner" : "operator" }));
+  m.memberUpdate.mockResolvedValue({ userId: "target", role: "admin", updatedAt: new Date() });
+  expect((await members(request("workspace-members", { userId: "target", role: "admin" }))).status).toBe(200);
+  expect(m.memberUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: { role: "admin", customRoleId: null } }));
+});

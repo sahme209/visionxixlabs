@@ -9,10 +9,11 @@ const capabilities = [
 ];
 const roleCapabilities = {
   viewer: ["workspace:read"],
+  read_only: ["workspace:read"],
   operator: ["workspace:read", "deploy:execute"],
   admin: ["workspace:read", "deploy:execute", "deploy:production_bypass", "members:manage"],
 };
-const roleLabels = { viewer: "Viewer", operator: "Operator", admin: "Admin" };
+const roleLabels = { viewer: "Viewer", read_only: "Read-only", operator: "Operator", admin: "Admin" };
 const base = (over: Partial<RoleChangeInput> & { to: string }): RoleChangeInput => ({
   member: { id: "m1", label: "a@x.test", role: "operator", customRole: null, elevation: null },
   capabilities, roleCapabilities, roleLabels, otherBypassHolders: 1, ...over,
@@ -50,10 +51,17 @@ describe("previewRoleChange", () => {
   });
 
   it("keeps custom role removals out of the gains and names them", () => {
+    const r = previewRoleChange(base({ to: "operator", member: { id: "m1", label: "a", role: "read_only", customRole: { name: "No deploy", removed: ["deploy:execute"] }, elevation: null } }));
+    expect(r.gains).toEqual([]);
+    expect(r.keptOff.map((c) => c.id)).toEqual(["deploy:execute"]);
+    expect(r.notes).toEqual([{ tone: "info", text: "Their custom role No deploy still removes deploy." }]);
+  });
+
+  it("says a move to admin ends the custom role, and counts what it gives back", () => {
     const r = previewRoleChange(base({ to: "admin", member: { id: "m1", label: "a", role: "operator", customRole: { name: "No bypass", removed: ["deploy:production_bypass"] }, elevation: null } }));
-    expect(r.gains.map((c) => c.id)).toEqual(["members:manage"]);
-    expect(r.keptOff.map((c) => c.id)).toEqual(["deploy:production_bypass"]);
-    expect(r.notes).toEqual([{ tone: "info", text: "Their custom role No bypass still removes emergency production bypass." }]);
+    expect(r.gains.map((c) => c.id)).toEqual(["deploy:production_bypass", "members:manage"]);
+    expect(r.keptOff).toEqual([]);
+    expect(r.notes[0]).toEqual({ tone: "info", text: "Their custom role No bypass ends: owners and admins keep their full role." });
   });
 
   it("says when a custom role already covers the whole difference", () => {
