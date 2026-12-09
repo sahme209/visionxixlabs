@@ -22,7 +22,7 @@ describe("status feed CORS preflight", () => {
     }));
     expect(res.status).toBe(204);
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
-    expect(res.headers.get("access-control-allow-headers")).toBe("if-none-match");
+    expect(res.headers.get("access-control-allow-headers")).toBe("if-none-match, if-modified-since");
     const methods = res.headers.get("access-control-allow-methods")!.split(",").map((m) => m.trim());
     expect(methods).toEqual(["GET", "HEAD", "OPTIONS"]);
     expect(res.headers.get("access-control-allow-credentials")).toBeNull();
@@ -35,7 +35,7 @@ describe("status feed CORS preflight", () => {
       headers: { origin: "https://evil.example", "access-control-request-method": "DELETE", "access-control-request-headers": "authorization, x-custom" },
     }));
     expect(res.headers.get("access-control-allow-methods")).not.toMatch(/POST|PUT|PATCH|DELETE/);
-    expect(res.headers.get("access-control-allow-headers")).toBe("if-none-match");
+    expect(res.headers.get("access-control-allow-headers")).toBe("if-none-match, if-modified-since");
     expect(Object.keys(STATUS_PREFLIGHT_HEADERS)).not.toContain("access-control-allow-credentials");
   });
 
