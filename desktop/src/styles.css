@@ -2506,6 +2506,12 @@ html[data-theme="light"] .delivery-pulse-meter { background: rgb(0 0 0 / .07); }
 .agent-composer-figure { margin:0 4px 0 6px; }
 .agent-composer-bar-end { display:flex; align-items:center; gap:4px; margin-left:auto; }
 .agent-composer-bar .agent-send-button { margin:0; min-width:0; min-height:0; }
+/* Every control in the message box bar sits on one centre line: 32px buttons, 16px icons, no stray margins. */
+.agent-composer-bar > span, .agent-composer-bar-end > span { align-self:center; }
+.agent-composer-bar [data-help-id="agent.workspace.attach"], .agent-composer-bar [data-help-id="agent.workspace.dictate"] { margin:0; height:32px; width:32px; }
+.agent-composer-bar [data-help-id="agent.workspace.attach"] svg, .agent-composer-bar [data-help-id="agent.workspace.dictate"] svg { height:16px; width:16px; stroke-width:1.8; }
+.agent-composer-bar .agent-mic-live { margin:0 8px 0 0; }
+.agent-composer-figure { flex:none; }
 .agent-send-button-round { height:32px; width:32px; padding:0; border-radius:999px; background:rgb(var(--neutral-zinc-100)); color:rgb(10 9 8); }
 .agent-send-button-round:disabled { background:rgb(var(--neutral-white) / 0.14); color:rgb(var(--neutral-zinc-500)); opacity:1; }
 .agent-send-button-text { height:32px; padding:0 12px; border-radius:999px; background:rgb(var(--neutral-zinc-100)); color:rgb(10 9 8); font-size:12px; font-weight:600; }
