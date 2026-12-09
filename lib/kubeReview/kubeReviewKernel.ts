@@ -248,8 +248,8 @@ export function reviewKubernetes(input: { files: readonly KubeInputFile[]; tags?
   const what = objects.length ? `Changes ${plural(objects.length, "Kubernetes object")} (${[counts.added && `${counts.added} added`, counts.changed && `${counts.changed} changed`, counts.removed && `${counts.removed} removed`].filter(Boolean).join(", ")})` : "Changes no Kubernetes object V19 could read";
   const top = (list: KubeFinding[]) => list.slice(0, 2).map((f) => lower(f.why.replace(/\.$/, ""))).join("; ");
   let verdict: KubeVerdict; let sentence: string;
-  if (counts.block) { verdict = "stop"; sentence = `${what}. The policy says stop: ${top(findings.filter((f) => f.action === "block"))}${counts.block > 2 ? `, and ${plural(counts.block - 2, "more")}` : ""}.`; }
-  else if (counts.warn) { verdict = "look"; sentence = `${what}. Worth a look: ${top(findings)}${counts.warn > 2 ? `, and ${plural(counts.warn - 2, "more")}` : ""}.`; }
+  if (counts.block) { verdict = "stop"; sentence = `${what}. The policy says stop: ${top(findings.filter((f) => f.action === "block"))}${counts.block > 2 ? `, and ${counts.block - 2} more` : ""}.`; }
+  else if (counts.warn) { verdict = "look"; sentence = `${what}. Worth a look: ${top(findings)}${counts.warn > 2 ? `, and ${counts.warn - 2} more` : ""}.`; }
   else if (objects.length) { verdict = "routine"; sentence = `${what}. None of the review rules found anything new. V19 read the manifests; it did not apply them.`; }
   else { verdict = "not_checked"; sentence = `V19 could not read the Kubernetes files in this change; check ${unread === 1 ? "it" : "them"} by hand.`; }
   if (unread && verdict !== "not_checked") sentence += ` ${plural(unread, "file")} could not be read; check by hand.`;
