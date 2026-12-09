@@ -9,6 +9,7 @@ describe("on-call alert noise", () => {
   it("reads the source from the incident id", () => {
     expect(incidentSource("grdinc_abc")).toBe("production_guard");
     expect(incidentSource("depinc_abc")).toBe("failed_deployment");
+    expect(incidentSource("btinc_abc")).toBe("v19_batch");
     expect(incidentSource("inc_abc")).toBe("reported");
     expect(incidentSource("clxyz")).toBe("reported");
   });
@@ -66,5 +67,14 @@ describe("on-call alert noise", () => {
     expect(noiseAdvice("reported", c({ medianMinutesToAnswer: 45 }), false, [])[0]!.text).toContain("median of 45 minutes");
     expect(noiseAdvice("reported", c({}), false, [])).toEqual([]);
     expect(noiseAdvice("reported", c({ pages: 3, answered: 3, escalated: 3 }), false, [])).toEqual([]);
+  });
+
+  it("labels V19 Batch pages and points noisy ones at Batch flows", () => {
+    const runs = [1, 2, 3, 4].map((i) => page(`btinc_${i}`, { title: `Batch flow nightly failed ${i}` }));
+    const r = pageNoiseReport(runs, 30);
+    const row = r.sources.find((s) => s.source === "v19_batch");
+    expect(row).toMatchObject({ label: "V19 Batch", pages: 4, noisy: true });
+    expect(row!.advice[0]!.href).toBe("/control/batch");
+    expect(r.line).toContain("from V19 Batch were not answered");
   });
 });
