@@ -48,4 +48,21 @@ describe("revenueAtRisk", () => {
     expect(riskSign(row("x", { paying: false, planStatus: "past_due" }), NOW)).toBeNull();
     expect(riskSign(row("x", {}), NOW)).toBeNull();
   });
+  it("counts a paying account that stopped a feature last, and says when feature use was not read", () => {
+    const stopped = { label: "V19 Secrets", prev30: 6, lastAt: "2026-10-20T00:00:00.000Z" };
+    const rows = [
+      row("org_stopped", { stoppedFeature: stopped, paid12mCents: 30_000 }),
+      row("org_falling_and_stopped", { activity: { recent: 5, prior: 40 }, stoppedFeature: stopped, paid12mCents: 10_000 }),
+      row("org_quiet_stopped", { lastActiveAt: "2026-11-01T00:00:00.000Z", stoppedFeature: stopped, paid12mCents: 5_000 }),
+    ];
+    expect(riskSign(rows[0]!, NOW)).toBe("feature_stopped");
+    const r = revenueAtRisk(rows, NOW, 5, true);
+    expect(r.groups).toEqual([
+      { sign: "gone_quiet", workspaces: 1, paid12mCents: 5_000 },
+      { sign: "usage_falling", workspaces: 1, paid12mCents: 10_000 },
+      { sign: "feature_stopped", workspaces: 1, paid12mCents: 30_000 },
+    ]);
+    expect(r.featuresRead).toBe(true);
+    expect(revenueAtRisk([row("org_ok", {})], NOW).featuresRead).toBe(false);
+  });
 });
