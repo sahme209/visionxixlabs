@@ -2,8 +2,8 @@
  * V19 Hosting operations: pure decisions for scaling, Git auto-deploy, deploy hooks, scheduled jobs, app
  * variables, traffic and uptime, and runtime events. No I/O, no Node-only imports (safe in the browser).
  */
-import { firewallHitsOf } from "@/lib/hosting/hostingFirewallRules";
-import { REPOSITORY_RE } from "@/lib/releaseops/serviceTargets";
+import { firewallHitsOf } from "./hostingFirewallRules";
+import { REPOSITORY_RE } from "../releaseops/serviceTargets";
 
 export const MAX_INSTANCES = 10;
 export const MAX_JOBS = 10;

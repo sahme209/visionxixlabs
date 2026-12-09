@@ -242,10 +242,14 @@ export async function cancelRunnerDeploy(organizationId: string, jobId: string, 
 /** Recent runner deploys for the cockpit Runners page and the desktop Runs view. */
 export async function listRunnerDeploys(organizationId: string, take = 20) {
   const rows = await prisma.runnerDeployJob.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take, select: { id: true, executionId: true, owner: true, name: true, commitSha: true, environmentId: true, serverId: true, status: true, reason: true, failedStep: true, rollbackOf: true, skippedVariables: true, createdAt: true, finishedAt: true, durationMs: true, pipeline: true, steps: true, triggeredByUserId: true } });
+  // Names only for reading: a missing or unreadable name leaves the sentence without "to <environment>".
+  const envIds = [...new Set(rows.map((row) => row.environmentId))];
+  const envs = envIds.length ? await prisma.environment.findMany({ where: { id: { in: envIds }, organizationId }, select: { id: true, name: true } }).catch(() => []) : [];
+  const envName = new Map(envs.map((e) => [e.id, e.name]));
   return rows.map((row) => {
     const parsed = parsePipeline(JSON.stringify(row.pipeline));
     return {
-      id: runnerDeployJobId(row.id), executionId: row.executionId, repository: `${row.owner}/${row.name}`, commitSha: row.commitSha, environmentId: row.environmentId, serverId: row.serverId,
+      id: runnerDeployJobId(row.id), executionId: row.executionId, repository: `${row.owner}/${row.name}`, commitSha: row.commitSha, environmentId: row.environmentId, environmentName: envName.get(row.environmentId) ?? null, serverId: row.serverId,
       status: row.status, reason: row.reason, failedStep: row.failedStep, rollbackOf: row.rollbackOf, skippedVariables: row.skippedVariables,
       createdAt: row.createdAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null, durationMs: row.durationMs,
       steps: parsed.ok ? parsed.pipeline.steps.map((s, i) => ({ name: s.name, status: (Array.isArray(row.steps) ? (row.steps[i] as { status?: string } | undefined)?.status : undefined) ?? "waiting" })) : [],

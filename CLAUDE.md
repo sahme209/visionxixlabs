@@ -1,4 +1,8 @@
 
+## Security scans from SARIF — December 9, 2026
+
+A Security scan check result can carry `sarif` (SARIF 2.1.0, up to 4 MB) on `POST /api/v1/checks/results` instead of `findings`; V19 reads the findings itself (`lib/releaseops/sarifScan.ts`, pure): severity from `security-severity` (CVSS) or level, non-`fail` kinds and accepted suppressions left out, a 16-hex fingerprint that ignores the line, never snippets. The check's `maxCritical`/`maxHigh` apply whatever CI reported (`over_findings_limit`); over 5,000 findings is `error` `sarif_truncated` unless already over. Spec options (SARIF only): `newOnly` (baseline = latest passing result of the check for a different `releaseRef`; none → every finding counts, `noBaseline`) and `allowed` (≤50 lines `<fp> <YYYY-MM-DD> <reason>`, `ALLOWED_FINDING_RE` in `deploymentChecks.ts`, valid through that UTC day; allowed findings never enter the baseline). `sarif` with `findings`, or on other kinds, is refused. Cockpit Checks follows the new-era flow rules (`lib/releaseops/sarifPresentation.ts` pure, `SarifFindings` in `ChecksBoard.tsx`): one sentence on whether it blocks and why, up to ten findings with the counting ones first, and "Copy allow line" (fingerprint + a last day 30 days out) for owners and admins, with copy feedback. SDKs in all four languages. Never say a release has no vulnerabilities; V19 judges the report, it doesn't run the scanner. Keep `docs/product/sarif-scan-gate.md`, `/docs/releaseops#sarif`, `sdk/README.md`, demo step `deployment-checks-sarif` and `lib/releaseops/__tests__/sarifScan.test.ts`, `sarifPresentation.test.ts`, `components/cockpit/__tests__/SarifFindings.test.ts` + the route tests in sync. No migration.
+
 ## Deploys on the V19 Runner — December 9, 2026
 
 A V19 Runner can run a repository's governed deploys, with no GitHub Actions needed. The steps live in `.v19/deploy.json`, which has the same shape as `.v19/ci.json` (`parseDeployProcess`) and is read at the exact commit (`readDeployProcessAt`).
@@ -23,7 +27,7 @@ Rollback and promotion:
 - A rollback re-runs the earlier deploy's recorded pipeline (never today's file) with `V19_DEPLOY=rollback`. With nothing recorded it is refused (`rollback_target_not_pinned`).
 - Promotion still refuses runner deploys until releases exist.
 
-Where it shows: cockpit Runners → Deploys (steps, Stop, log) and the desktop preflight ("Runs on the V19 Runner …").
+Where it shows: cockpit Runners → Deploys (steps, Stop, log) and the desktop preflight ("Runs on the V19 Runner …"). Deploys follow the new-era flow rules (`lib/runnerDeploy/deployPresentation.ts`, `RunnerDeploys.tsx`): live deploys and failures from the last day first, one plain sentence per deploy, one next action on the row (Watch the log, See why "<step>" failed, Check the server), steps as chips, the log opening at the failed step, refreshing every 3 seconds while live and saying so when a refresh fails.
 
 Code: pure rules in `lib/runnerDeploy/runnerDeployKernel.ts`, I/O in `runnerDeployStore.ts`.
 
