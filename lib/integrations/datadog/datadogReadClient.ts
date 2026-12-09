@@ -1,5 +1,5 @@
 import "server-only";
-import { boundedText, getJson, isRecord } from "../readOnlyHttp";
+import { boundedText, getJson, isRecord, READ_ONLY_MAX_BYTES } from "../readOnlyHttp";
 
 /**
  * Datadog read-only client: monitor states for monitors carrying a tag (for example service:checkout),
@@ -26,6 +26,22 @@ export class DatadogReadClient {
     return parseQuerySeries(await getJson(`https://api.${this.site}/api/v1/query?${q}`, { "dd-api-key": this.apiKey, "dd-application-key": this.appKey }, "datadog"));
   }
 
+  /**
+   * Matching log lines a minute over a window (POST /api/v2/logs/analytics/aggregate, a read: it counts, never writes).
+   * The application key needs logs_read_data. Minutes with no matching logs are simply absent (see parseLogCounts).
+   */
+  async countLogs(query: string, from: Date, to: Date, fetchImpl: typeof fetch = fetch): Promise<Array<{ at: Date; count: number }>> {
+    if (!query || query.length > 1000) throw new Error("datadog_query_invalid");
+    const body = JSON.stringify({ compute: [{ aggregation: "count", type: "timeseries", interval: "1m" }], filter: { query, from: from.toISOString(), to: to.toISOString(), indexes: ["*"] } });
+    const res = await fetchImpl(`https://api.${this.site}/api/v2/logs/analytics/aggregate`, { method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20_000), headers: { accept: "application/json", "content-type": "application/json", "dd-api-key": this.apiKey, "dd-application-key": this.appKey }, body });
+    if (!res.ok) throw new Error(`datadog_api_failed:${res.status}`);
+    const text = await res.text();
+    if (text.length > READ_ONLY_MAX_BYTES) throw new Error("datadog_response_too_large");
+    let parsed: unknown;
+    try { parsed = JSON.parse(text); } catch { throw new Error("datadog_response_invalid"); }
+    return parseLogCounts(parsed);
+  }
+
   async monitorsTagged(tag: string): Promise<DatadogMonitor[]> {
     if (!TAG.test(tag)) throw new Error("datadog_tag_invalid");
     const q = new URLSearchParams({ monitor_tags: tag, page_size: "100", page: "0" });
@@ -49,6 +65,26 @@ export function parseQuerySeries(body: unknown): number[] {
   const series = body.series[0];
   if (!isRecord(series) || !Array.isArray(series.pointlist)) throw new Error("datadog_response_invalid");
   return series.pointlist.slice(0, 5_000).flatMap((p) => (Array.isArray(p) && typeof p[1] === "number" && Number.isFinite(p[1]) ? [p[1]] : []));
+}
+
+/**
+ * The per-minute counts of a logs aggregate with no group-by: one bucket whose c0 is a list of { time, value }.
+ * A search Datadog didn't finish (meta.status other than "done") is refused, never read as zero.
+ */
+export function parseLogCounts(body: unknown): Array<{ at: Date; count: number }> {
+  if (!isRecord(body) || !isRecord(body.data) || !Array.isArray(body.data.buckets)) throw new Error("datadog_response_invalid");
+  if (isRecord(body.meta) && body.meta.status !== undefined && body.meta.status !== "done") throw new Error("datadog_logs_incomplete");
+  if (body.data.buckets.length > 1) throw new Error(`metric_series_count:${Math.min(body.data.buckets.length, 9999)}`);
+  const bucket = body.data.buckets[0];
+  if (bucket === undefined) return [];
+  if (!isRecord(bucket) || !isRecord(bucket.computes)) throw new Error("datadog_response_invalid");
+  const points = bucket.computes.c0;
+  if (!Array.isArray(points)) throw new Error("datadog_response_invalid");
+  return points.slice(0, 5_000).flatMap((p) => {
+    if (!isRecord(p) || typeof p.time !== "string" || typeof p.value !== "number" || !Number.isFinite(p.value)) return [];
+    const at = Date.parse(p.time);
+    return Number.isNaN(at) ? [] : [{ at: new Date(at), count: p.value }];
+  });
 }
 
 /** Plain summary for a release check: alerting monitors first. */
