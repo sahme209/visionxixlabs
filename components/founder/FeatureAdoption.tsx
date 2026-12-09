@@ -1,5 +1,6 @@
 import { workspaceLabel } from "@/lib/founder/business";
 import type { FeatureAdoption, FeatureRow } from "@/lib/founder/featureAdoption";
+import { BTN_SECONDARY } from "./buttons";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -14,7 +15,10 @@ function change(f: FeatureRow): { text: string; tone: string } {
 export function FeatureAdoptionView({ data }: { data: { adoption: FeatureAdoption; capped: boolean } | null }) {
   return (
     <section aria-labelledby="adoption-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
-      <h2 id="adoption-heading" className="text-base font-medium text-zinc-50">Feature adoption</h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 id="adoption-heading" className="text-base font-medium text-zinc-50">Feature adoption</h2>
+        {data && <a href="/api/founder/features-csv" className={`ml-auto ${BTN_SECONDARY}`}>Download CSV</a>}
+      </div>
       {data === null ? (
         <p role="status" className="mt-2 text-sm text-zinc-300">Feature records could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
       ) : <Body a={data.adoption} capped={data.capped} />}
