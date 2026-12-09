@@ -19,6 +19,7 @@ import { loadSecretEvidence } from "./secretEvidenceServer";
 import { dependencyPolicyTags, dependencyRuleFromTags } from "./dependencyRule";
 import { loadDependencyEvidence } from "./dependencyEvidenceServer";
 import { deployTargetsFromTags, PREVIEW_TARGET } from "./deployRule";
+import { syncTagProtection } from "./releaseTagRuleServer";
 
 /**
  * Runs the V19 merge check for every repository the workspace registered on
@@ -149,5 +150,7 @@ export async function runForgejoMergeChecksForOrganization(
 
   if (sawAuthFailure) await recordForgejoCheck(organizationId, "auth_failed");
   else if (sawSuccess) await recordForgejoCheck(organizationId, "ok");
+  // Release tags only through V19: put back any tag protection the server lost (never removes one here).
+  if (!sawAuthFailure) await syncTagProtection(organizationId, opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}).catch(() => null);
   return { connected: true, repositories: results };
 }
