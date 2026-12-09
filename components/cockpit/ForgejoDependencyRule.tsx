@@ -80,7 +80,7 @@ export function ForgejoDependencyRule() {
                         value={row.actions[rule]}
                         disabled={busy === row.environmentId}
                         onChange={(event) => void save(row, { rule, action: event.target.value as DepAction })}
-                        className="rounded-md border border-white/10 bg-transparent px-1 py-0.5 text-[11px] text-zinc-200"
+                        className="rounded-md border border-white/10 bg-transparent px-1 py-0.5 text-xs text-zinc-200"
                       >
                         {(["block", "warn", "off"] as const).map((action) => <option key={action} value={action}>{ACTION_TEXT[action]}</option>)}
                       </select>

@@ -100,29 +100,29 @@ function DependenciesCard({ evidence, required }: { evidence: DependencyEvidence
   return (
     <Card title="Dependencies" icon={<Package aria-hidden className={`h-4 w-4 ${failing ? "text-rose-300" : findings.length > 0 ? "text-amber-200" : "text-zinc-300"}`} />} tone={failing ? "border-rose-400/30 bg-rose-400/[0.04]" : undefined}>
       <p className="text-[12px] text-zinc-400">{dependencySummary(evidence)}</p>
-      {!required && <p className="mt-1 text-[11px] text-zinc-500">Shown for information with the default policy; no rule needs it before merging.</p>}
+      {!required && <p className="mt-1 text-xs text-zinc-500">Shown for information with the default policy; no rule needs it before merging.</p>}
       {findings.length > 0 && (
         <ul className="mt-2 space-y-2">
           {findings.slice(0, 8).map((finding) => (
             <li key={`${finding.rule}-${finding.name}-${finding.to}`} className={`text-[12px] ${finding.action === "block" ? "text-rose-200" : "text-amber-100"}`}>
               <span className="font-medium">{finding.action === "block" ? "Blocks: " : "Worth a look: "}</span>{finding.why}
-              <div className="text-[11px] text-zinc-500">{finding.fix}</div>
+              <div className="text-xs text-zinc-500">{finding.fix}</div>
             </li>
           ))}
-          {findings.length > 8 && <li className="text-[11px] text-zinc-500">and {findings.length - 8} more</li>}
+          {findings.length > 8 && <li className="text-xs text-zinc-500">and {findings.length - 8} more</li>}
         </ul>
       )}
       {report && report.changes.length > 0 && (
         <ul className="mt-2 space-y-0.5">
           {report.changes.slice(0, 8).map((change) => (
-            <li key={`${change.file}-${change.name}`} className="text-[11px] text-zinc-400">
+            <li key={`${change.file}-${change.name}`} className="text-xs text-zinc-400">
               <span className="font-mono text-zinc-300">{change.name}</span> {CHANGE_WORD[change.change]}{change.from && change.to ? ` ${change.from} → ${change.to}` : change.to ? ` ${change.to}` : change.from ? ` ${change.from}` : ""}{change.direct ? " (direct)" : ""}
             </li>
           ))}
-          {report.changes.length > 8 && <li className="text-[11px] text-zinc-500">and {report.changes.length - 8} more package changes</li>}
+          {report.changes.length > 8 && <li className="text-xs text-zinc-500">and {report.changes.length - 8} more package changes</li>}
         </ul>
       )}
-      <p className="mt-2 text-[11px] text-zinc-500">V19 reads npm, Cargo, Go and pip lockfiles. It does not check for known vulnerabilities.</p>
+      <p className="mt-2 text-xs text-zinc-500">V19 reads npm, Cargo, Go and pip lockfiles. It does not check for known vulnerabilities.</p>
     </Card>
   );
 }
