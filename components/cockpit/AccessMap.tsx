@@ -3,16 +3,20 @@
 import "@/lib/iam/accessMap.css";
 import { useMemo, useState } from "react";
 import { buildAccessMap, POWER_CAPABILITIES, type AccessMapInput, type AmNeed } from "@/lib/iam/accessMap";
+import { useLine } from "@/lib/iam/unusedAccess";
 
 type Pick = { kind: "cell"; memberId: string; capabilityId: string } | { kind: "column"; capabilityId: string } | null;
 
 const RESULT_WORD = { role: "Can", elevated: "Can, for now", removed: "Can't (removed)", none: "Can't" } as const;
-const NEED_ACTION: Record<AmNeed["kind"], { label: string; href: string } | null> = {
-  break_glass: { label: "Review break-glass", href: "/control/access?tab=history" },
-  elevated_power: { label: "See time-limited access", href: "/control/access?tab=history" },
-  wide_bypass: { label: "Review admins", href: "/control/members" },
-  custom_role_no_effect: { label: "Edit custom roles", href: "#custom-roles-heading" },
-};
+function needAction(n: AmNeed): { label: string; href: string } | null {
+  switch (n.kind) {
+    case "break_glass": return { label: "Review break-glass", href: "/control/access?tab=history" };
+    case "elevated_power": return { label: "See time-limited access", href: "/control/access?tab=history" };
+    case "wide_bypass": return { label: "Review admins", href: "/control/members" };
+    case "unused_access": return { label: "Preview the change", href: `#member-${n.memberId}` };
+    case "custom_role_no_effect": return { label: "Edit custom roles", href: "#custom-roles-heading" };
+  }
+}
 
 function when(iso: string): string {
   return iso.slice(11, 16) + " UTC";
@@ -20,6 +24,7 @@ function when(iso: string): string {
 
 /** Members → Roles: everyone's effective access as one map, each dot one press from its reason. */
 export function AccessMap(props: Omit<AccessMapInput, "now"> & { now: string }) {
+  const now = Date.parse(props.now);
   const scene = useMemo(() => buildAccessMap({ ...props, now: Date.parse(props.now) }), [props]);
   const [pick, setPick] = useState<Pick>(() => scene.needs[0] ? { kind: "cell", memberId: scene.needs[0].memberId, capabilityId: scene.needs[0].capabilityId } : null);
   const power = new Set<string>(POWER_CAPABILITIES);
@@ -42,6 +47,7 @@ export function AccessMap(props: Omit<AccessMapInput, "now"> & { now: string }) 
           <span className="am-key"><span className="am-dot" data-state="role" data-power="true" />From their role</span>
           <span className="am-key"><span className="am-dot" data-state="elevated" />Time-limited</span>
           <span className="am-key"><span className="am-dot" data-state="removed" />Removed by custom role</span>
+          {props.use && <span className="am-key"><span className="am-dot" data-state="role" data-unused="true" />No recorded use in 90 days</span>}
         </div>
       </div>
       <div className="am-body">
@@ -73,8 +79,8 @@ export function AccessMap(props: Omit<AccessMapInput, "now"> & { now: string }) 
                     return (
                       <td key={c.capabilityId}>
                         <button type="button" className="am-cell" data-selected={selected} onClick={() => setPick({ kind: "cell", memberId: r.member.id, capabilityId: c.capabilityId })}
-                          aria-label={`${r.member.label}, ${capLabel(c.capabilityId)}: ${RESULT_WORD[c.state]}`} aria-pressed={selected}>
-                          <span className="am-dot" data-state={c.state} data-power={power.has(c.capabilityId)} data-bad={c.state === "elevated" && !!r.member.elevation?.breakGlass} />
+                          aria-label={`${r.member.label}, ${capLabel(c.capabilityId)}: ${RESULT_WORD[c.state]}${c.unused ? ", no recorded use in 90 days" : ""}`} aria-pressed={selected}>
+                          <span className="am-dot" data-state={c.state} data-power={power.has(c.capabilityId)} data-bad={c.state === "elevated" && !!r.member.elevation?.breakGlass} data-unused={c.unused ? "true" : undefined} />
                         </button>
                       </td>
                     );
@@ -90,7 +96,7 @@ export function AccessMap(props: Omit<AccessMapInput, "now"> & { now: string }) 
             {scene.needs.length === 0 ? <p className="am-hint">Nothing unusual. Choose any dot to see why someone can or can&apos;t do something.</p> : (
               <ol className="am-needs">
                 {scene.needs.map((n, i) => {
-                  const act = NEED_ACTION[n.kind];
+                  const act = needAction(n);
                   return (
                     <li key={`${n.kind}-${n.memberId}`} className="am-need" data-tone={n.tone}>
                       <span className="am-need-mark" aria-hidden="true" />
@@ -118,6 +124,7 @@ export function AccessMap(props: Omit<AccessMapInput, "now"> & { now: string }) 
                   ))}
                 </ol>
                 <p className="am-result">{RESULT_WORD[cell.state]}</p>
+                {cell.can && (() => { const line = useLine(cellRow.use, cell.capabilityId, now); return line ? <p className="am-after" data-unused={cell.unused ? "true" : undefined}>{line}</p> : null; })()}
                 {cell.after && <p className="am-after">From {when(cell.after.at)}, when the elevation ends: {cell.after.can ? "can" : "can't"}.</p>}
               </>
             ) : pick?.kind === "column" && colIdx >= 0 ? (

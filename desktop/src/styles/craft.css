@@ -1207,3 +1207,30 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
   to { background: transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .api-key-row[data-fresh] { animation: none; } }
+
+/* ── Tickets list for the person on call (round 102) ──
+   The list never scrolls sideways: rows, chips and references fit the column or ellipsize, so
+   nothing is clipped on the left and the selected card is the same width as the rest. Each row
+   reads severity + age, then what broke (two lines at most), then where · who owns it · short ref. */
+.studio-tickets .studio-tickets-workbench nav { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.studio-tickets .studio-tickets-workbench nav button {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 96px;
+  grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; overflow-wrap: normal;
+}
+.studio-tickets .studio-ticket-list-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.studio-tickets .studio-ticket-list-meta .studio-ticket-chip { min-width: 72px; justify-content: flex-start; }
+.studio-tickets .studio-ticket-age { flex: none; color: var(--craft-ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.studio-tickets .studio-ticket-row-title {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  min-width: 0; color: var(--craft-ink); font-size: 13px; line-height: 18px; font-weight: 500;
+}
+.studio-tickets .studio-ticket-row-facts {
+  display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap;
+  color: var(--craft-ink-3); font-size: 12px; line-height: 16px;
+}
+.studio-tickets .studio-ticket-row-facts > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.studio-tickets .studio-ticket-row-facts > span:first-child { flex: 0 1 auto; color: var(--craft-ink-2); }
+.studio-tickets .studio-ticket-row-facts > span:nth-child(2) { flex: 0 1 auto; }
+.studio-tickets .studio-ticket-row-facts > span + span::before { content: "·"; margin-right: 6px; color: var(--craft-ink-3); }
+.studio-tickets .studio-ticket-row-facts > .studio-ticket-reference { flex: none; margin-left: auto; font-size: 12px; }
+.studio-tickets .studio-ticket-row-facts > .studio-ticket-reference::before { content: none; }
