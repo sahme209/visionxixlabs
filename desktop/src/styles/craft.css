@@ -1268,3 +1268,8 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
 /* Round 103: the Apps & Skills connector preview shows 12 cards; 4 or 3 columns fill every row instead of leaving a lone last card. */
 @media (min-width: 1201px) { #studio-workspace-content .connector-grid:has(> li:nth-child(12):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 801px) and (max-width: 1200px) { #studio-workspace-content .connector-grid:has(> li:nth-child(12):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Round 104: when the ticket list column is narrow, the short reference takes its own line so environment and owner read in full instead of "Deskt… · Un…". */
+@media (max-width: 1100px) {
+  .studio-tickets .studio-ticket-row-facts { flex-wrap: wrap; row-gap: 2px; overflow: hidden; }
+  .studio-tickets .studio-ticket-row-facts > .studio-ticket-reference { flex-basis: 100%; margin-left: 0; }
+}

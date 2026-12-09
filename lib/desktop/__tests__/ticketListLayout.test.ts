@@ -77,6 +77,8 @@ it("never shows Unavailable or an empty triage target in the selected ticket", a
   expect(details.queryByText("Unavailable")).toBeNull();
   expect(details.queryByText("No triage target recorded")).toBeNull();
   expect(details.queryByText("cmxcjk0p8000e08l2powl86f3")).toBeNull();
+  // Where the linked release can be opened, the header names it by its link, not by a shortened id.
+  expect(details.queryByText("cmxcjk0p…")).toBeNull();
   expect(details.getByText("Production")).toBeTruthy();
 });
 
@@ -97,6 +99,8 @@ it("keeps the list from scrolling sideways and every chip inside its row (CSS gu
   expect(rule(".studio-tickets .studio-ticket-list-meta")).toMatch(/min-width:\s*0/);
   expect(rule(".studio-tickets .studio-ticket-row-title")).toMatch(/-webkit-line-clamp:\s*2/);
   expect(rule(".studio-tickets .studio-ticket-row-facts")).toMatch(/overflow:\s*hidden/);
+  // On a narrow list the reference drops to its own line instead of squeezing environment and owner.
+  expect(css).toMatch(/@media \(max-width: 1100px\) \{\s*\.studio-tickets \.studio-ticket-row-facts \{ flex-wrap: wrap;/);
 });
 
 it("orders for on-call and shortens references and ids", () => {
