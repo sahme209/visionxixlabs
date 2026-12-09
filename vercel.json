@@ -242,6 +242,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/deploy-processes",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/external-gates",
       "schedule": "* * * * *"
     },
