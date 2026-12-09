@@ -38,7 +38,7 @@ export interface Ops {
 }
 export interface LogDrainView { url: string | null; streams: Array<"build" | "deploy" | "app">; lastOk: boolean | null; lastError: string | null; lastAt: string | null }
 export interface RoutingView {
-  redirects: Array<{ from: string; to: string; status: number }>; headers: Array<{ path: string; name: string; value: string }>;
+  redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>; headers: Array<{ path: string; name: string; value: string }>;
   protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[] };
 }
 export interface AlertSettingsView {
@@ -688,31 +688,35 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
 
 type RedirectRow = { from: string; to: string; status: string };
 type HeaderRow = { path: string; name: string; value: string };
+type RewriteRow = { from: string; to: string };
 
 /** Redirects, response headers and password protection. Servers apply them within a minute, without a redeploy. */
 const ipList = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 
 export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing;
-  const [form, setForm] = useState<{ redirects: RedirectRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string } | null>(null);
+  const [form, setForm] = useState<{ redirects: RedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string } | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n") };
+  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n") };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const payload = (extra: Record<string, unknown> = {}) => ({
     action: "routing", protect: f.protect,
     redirects: f.redirects.filter((r) => r.from.trim() || r.to.trim()).map((r) => ({ from: r.from.trim(), to: r.to.trim(), status: Number(r.status) })),
+    rewrites: f.rewrites.filter((r) => r.from.trim() || r.to.trim()).map((r) => ({ from: r.from.trim(), to: r.to.trim() })),
     headers: f.headers.filter((h) => h.name.trim() || h.value.trim()).map((h) => ({ path: h.path.trim() || "/*", name: h.name.trim(), value: h.value.trim() })),
     firewall: { blockIps: ipList(f.blockIps), allowIps: ipList(f.allowIps) },
     ...(f.password ? { password: f.password } : {}), ...extra,
   });
   const save = async () => { const r = await act(payload(), "Routing saved. Servers apply it within a minute."); if (r.ok) setForm(null); };
   const editRedirect = (i: number, patch: Partial<RedirectRow>) => set({ redirects: f.redirects.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const editRewrite = (i: number, patch: Partial<RewriteRow>) => set({ rewrites: f.rewrites.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const editHeader = (i: number, patch: Partial<HeaderRow>) => set({ headers: f.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) });
   const applyAgent = (v: SetupValues) => {
     const lines = (text: string, add: unknown) => [...new Set([...text.split("\n").map((x) => x.trim()).filter(Boolean), ...(Array.isArray(add) ? add.filter((x): x is string => typeof x === "string") : [])])].join("\n");
     set({
       redirects: [...f.redirects, ...rowsOf(v.redirects).map((r) => ({ from: str(r.from), to: str(r.to), status: str(r.status, "308") }))].slice(0, 50),
+      rewrites: [...f.rewrites, ...rowsOf(v.rewrites).map((r) => ({ from: str(r.from), to: str(r.to) }))].slice(0, 20),
       headers: [...f.headers, ...rowsOf(v.headers).map((h) => ({ path: str(h.path, "/*"), name: str(h.name), value: str(h.value) }))].slice(0, 20),
       blockIps: lines(f.blockIps, v.blockIps), allowIps: lines(f.allowIps, v.allowIps),
       ...(v.protect === "previews" || v.protect === "non_production" ? { protect: v.protect } : {}),
@@ -757,6 +761,20 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
             ))}
           </ul>
           {ops.canEdit && f.redirects.length < 50 && <button type="button" className="hosting-btn mt-2 text-xs" disabled={dis} onClick={() => set({ redirects: [...f.redirects, { from: "", to: "", status: "308" }] })}>Add redirect</button>}
+        </div>
+        <div>
+          <p className="hosting-eyebrow">Rewrites</p>
+          <p className="mt-1 text-xs text-zinc-400">Serve another path of this app, or a page of another public site, while the address bar keeps showing yours, like <span className="hosting-mono">/docs/*</span> → <span className="hosting-mono">https://docs.example.com/*</span>. Outside sites must be https and named (no IP address, port or local name). Redirects run first. Needs agent 0.11.0 or later on the server.</p>
+          <ul className="mt-2 space-y-2">
+            {f.rewrites.map((r, i) => (
+              <li key={i} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                <input className="hosting-input hosting-mono mt-0" disabled={dis} value={r.from} placeholder="/docs/*" onChange={(e) => editRewrite(i, { from: e.target.value })} aria-label={`Rewrite ${i + 1} from`} />
+                <input className="hosting-input hosting-mono mt-0" disabled={dis} value={r.to} placeholder="https://docs.example.com/*" onChange={(e) => editRewrite(i, { to: e.target.value })} aria-label={`Rewrite ${i + 1} serves`} />
+                <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={dis} onClick={() => set({ rewrites: f.rewrites.filter((_, j) => j !== i) })}>Remove</button>
+              </li>
+            ))}
+          </ul>
+          {ops.canEdit && f.rewrites.length < 20 && <button type="button" className="hosting-btn mt-2 text-xs" disabled={dis} onClick={() => set({ rewrites: [...f.rewrites, { from: "", to: "" }] })}>Add rewrite</button>}
         </div>
         <div>
           <p className="hosting-eyebrow">Response headers</p>

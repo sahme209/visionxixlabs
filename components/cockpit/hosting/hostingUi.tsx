@@ -71,6 +71,8 @@ export const HOSTING_ERRORS: Record<string, string> = {
   root_directory_invalid: "Root directory must be a folder inside the repository, e.g. apps/web (leave it empty for the repository root).",
   redirect_invalid: "Redirects go from a path (/old or /blog/*) to a path or https:// address; a * in the destination needs one in the source.",
   too_many_redirects: "Up to 50 redirects per app.",
+  rewrite_invalid: "Rewrites go from a path (/docs or /docs/*) to another path of the app or a public https:// site by name (no IP, port or local name); a * in the destination needs one in the source.",
+  too_many_rewrites: "Up to 20 rewrites per app.",
   header_invalid: "Headers need a path (/* for everything), a name like X-Frame-Options and a value without quotes or braces. Host, Set-Cookie and similar can't be set.",
   too_many_headers: "Up to 20 header rules per app.",
   protection_invalid: "Choose what the password protects.",

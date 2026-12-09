@@ -1,5 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { agentRouting, describeRouting, headerOk, ipRuleOk, protectedSlot, redirectOk, routingOf, validateRouting } from "../hostingRouting";
+import { agentRouting, describeRouting, headerOk, ipRuleOk, protectedSlot, redirectOk, rewriteOk, rewriteSite, routingOf, validateRouting } from "../hostingRouting";
+
+describe("rewrites", () => {
+  it("serves another path of the app or a named public https site", () => {
+    expect(rewriteOk({ from: "/about", to: "/about-us" })).toBe(true);
+    expect(rewriteOk({ from: "/a/*", to: "/b/*" })).toBe(true);
+    expect(rewriteOk({ from: "/docs/*", to: "https://docs.example.com/*" })).toBe(true);
+    expect(rewriteOk({ from: "/blog/*", to: "https://acme.ghost.io/blog/*" })).toBe(true);
+    expect(rewriteOk({ from: "/status", to: "https://status.acme.com" })).toBe(true);
+    expect(rewriteSite("https://docs.example.com/*")).toBe("docs.example.com");
+    expect(rewriteSite("/docs")).toBeNull();
+  });
+  it("never reaches an address, a port, a local name or the server's own containers", () => {
+    for (const to of ["https://10.0.0.1/", "https://127.0.0.1", "https://[::1]/", "https://app:3000/", "https://web-slot", "https://db.internal/", "https://printer.local/",
+      "https://localhost/", "https://a.localhost/", "https://site.com:8443/", "https://user@site.com/", "http://site.com/", "https://site.com/x y", "https://site.com/{env.X}", "https://site.com/../x", "https://x.home.arpa/"]) {
+      expect(rewriteOk({ from: "/x", to }), to).toBe(false);
+    }
+  });
+  it("refuses loops and broken patterns", () => {
+    for (const bad of [{ from: "/same", to: "/same" }, { from: "/x", to: "/y/*" }, { from: "x", to: "/y" }, { from: "/../x", to: "/y" }, { from: "/x", to: "//evil.com" }, { from: "/x", to: '/y" }' }]) {
+      expect(rewriteOk(bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+  it("names the problem and keeps valid rules", () => {
+    expect(validateRouting({ rewrites: [{ from: "/x", to: "https://10.0.0.1" }] })).toEqual({ ok: false, error: "rewrite_invalid" });
+    expect(validateRouting({ rewrites: Array.from({ length: 21 }, (_, i) => ({ from: `/a${i}`, to: "/b" })) })).toEqual({ ok: false, error: "too_many_rewrites" });
+    const r = validateRouting({ rewrites: [{ from: " /docs/* ", to: "https://Docs.Example.com/*" }] });
+    expect(r.ok && r.rules.rewrites).toEqual([{ from: "/docs/*", to: "https://docs.example.com/*" }]);
+    expect(routingOf({ rewrites: [{ from: "/a", to: "/b" }, { from: "/x", to: "https://127.0.0.1" }] }).rewrites).toEqual([{ from: "/a", to: "/b" }]);
+    expect(describeRouting({ ...routingOf({ rewrites: [{ from: "/a", to: "/b" }] }) }, false)).toContain("1 rewrite");
+  });
+  it("sends rewrites to the server", () => {
+    expect(agentRouting(routingOf({ rewrites: [{ from: "/a", to: "/b" }] }), null, "release", "prod").rewrites).toEqual([{ from: "/a", to: "/b" }]);
+  });
+});
 
 describe("redirects", () => {
   it("accepts paths, prefixes and https destinations", () => {
@@ -37,7 +71,7 @@ describe("validateRouting", () => {
   });
   it("defaults the status to 308 and the header path to everything", () => {
     const r = validateRouting({ redirects: [{ from: "/a", to: "/b" }], headers: [{ name: "X-Frame-Options", value: "DENY" }] });
-    expect(r.ok && r.rules).toEqual({ redirects: [{ from: "/a", to: "/b", status: 308 }], headers: [{ path: "/*", name: "X-Frame-Options", value: "DENY" }], protect: "previews", firewall: { blockIps: [], allowIps: [] } });
+    expect(r.ok && r.rules).toEqual({ redirects: [{ from: "/a", to: "/b", status: 308 }], rewrites: [], headers: [{ path: "/*", name: "X-Frame-Options", value: "DENY" }], protect: "previews", firewall: { blockIps: [], allowIps: [] } });
   });
   it("names the problem", () => {
     expect(validateRouting({ redirects: [{ from: "/a", to: "/b c" }] })).toEqual({ ok: false, error: "redirect_invalid" });
@@ -46,8 +80,8 @@ describe("validateRouting", () => {
     expect(validateRouting({ redirects: Array.from({ length: 51 }, (_, i) => ({ from: `/a${i}`, to: "/b" })) })).toEqual({ ok: false, error: "too_many_redirects" });
   });
   it("drops invalid saved rules instead of sending them to a server", () => {
-    expect(routingOf({ redirects: [{ from: "/a", to: "/b", status: 301 }, { from: "bad", to: "/x" }], headers: [{ name: "Host", value: "x" }], protect: "x" })).toEqual({ redirects: [{ from: "/a", to: "/b", status: 301 }], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] } });
-    expect(routingOf(null)).toEqual({ redirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] } });
+    expect(routingOf({ redirects: [{ from: "/a", to: "/b", status: 301 }, { from: "bad", to: "/x" }], headers: [{ name: "Host", value: "x" }], protect: "x" })).toEqual({ redirects: [{ from: "/a", to: "/b", status: 301 }], rewrites: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] } });
+    expect(routingOf(null)).toEqual({ redirects: [], rewrites: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] } });
   });
 });
 
