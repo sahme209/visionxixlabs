@@ -18,6 +18,23 @@ describe("WeekReviewView", () => {
     expect(within(screen.getByRole("region", { name: "Customers" })).getByText("New this week")).toBeTruthy();
   });
 
+  it("shows feature use by workspaces, names unread features and adds clear moves to In short", () => {
+    const review = weekReview(zero, zero, new Date("2026-12-03T12:00:00Z"));
+    const features = { rows: [{ id: "secrets" as const, label: "V19 Secrets", read: true, thisWeek: 3, lastWeek: 1 }, { id: "flags" as const, label: "V19 Flags", read: false, thisWeek: 0, lastWeek: 0 }], quiet: ["Merge queue"], highlights: ["V19 Secrets was used by 3 workspaces, up from 1."] };
+    render(createElement(WeekReviewView, { review, features }));
+    const section = screen.getByRole("region", { name: "Features used" });
+    expect(within(section).getByText("+2")).toBeTruthy();
+    expect(within(section).getByText("Not read")).toBeTruthy();
+    expect(within(section).getByText(/Merge queue/)).toBeTruthy();
+    expect(within(section).getByRole("link", { name: "30-day adoption" }).getAttribute("href")).toBe("/founder/usage");
+    expect(screen.getByText("V19 Secrets was used by 3 workspaces, up from 1.")).toBeTruthy();
+  });
+
+  it("says when feature use could not be read", () => {
+    render(createElement(WeekReviewView, { review: weekReview(zero, zero, new Date("2026-12-03T12:00:00Z")), features: null }));
+    expect(within(screen.getByRole("region", { name: "Features used" })).getByRole("status").textContent).toContain("could not be read");
+  });
+
   it("says when the week could not be read", () => {
     render(createElement(WeekReviewView, { review: null }));
     expect(screen.getByRole("status").textContent).toContain("could not be read");
