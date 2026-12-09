@@ -38,6 +38,7 @@ export default async function FounderHome() {
     dependencies: dependencyBoard(DEPENDENCIES, now),
     usageFalling: outreach?.usageFalling ?? null,
     usageRising: outreach?.usageRising ?? null,
+    featureStopped: outreach?.featureStopped ?? null,
     adoption: adoption?.adoption ?? null,
   });
   return <BusinessOverview data={data} autopilot={autopilot} lead={<><WaitingOnYou tiles={waitingOnYou(support, outreach?.queue ?? null, now)} /><NextMovesPanel moves={moves} trends={trends} /></>} />;
