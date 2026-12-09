@@ -1,5 +1,6 @@
 import { UNREADABLE_CONVERSATIONS, type ConversationEvidence } from "./conversationRule";
 import { UNREADABLE_DEPLOYMENTS, type DeploymentEvidence } from "./deployRule";
+import { combineFileRules, hasFileRules, UNREADABLE_FILES, type ChangedFileFacts, type FileEvidence } from "./fileRules";
 import "server-only";
 
 import { z } from "zod";
@@ -33,6 +34,9 @@ const MAX_TEAMS = 20;
 /** Commits read for separation of duties; a longer pull request fails closed. */
 const MAX_COMMITS = 250;
 const PAGE = 50;
+/** Tree reads (one folder page each) when the file size rule needs sizes; beyond it the check says it couldn't verify. */
+const MAX_TREE_READS = 60;
+const TREE_PAGE = 1000;
 const READ_LIMIT = 1024 * 1024;
 const segment = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/;
 const sha = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -86,7 +90,15 @@ export function commitFacts(row: { sha: string; commit?: { message?: string | nu
   };
 }
 
-const changedFileSchema = z.object({ filename: z.string().min(1).max(4096) }).passthrough();
+const changedFileSchema = z.object({
+  filename: z.string().min(1).max(4096),
+  status: z.string().max(40).nullish(),
+  previous_filename: z.string().max(4096).nullish(),
+}).passthrough();
+const treeSchema = z.object({
+  tree: z.array(z.object({ path: z.string().max(4096), type: z.string().max(40), size: z.number().int().nonnegative().nullish(), sha: z.string().max(64) }).passthrough()).max(TREE_PAGE * 2).nullish(),
+  truncated: z.boolean().nullish(),
+}).passthrough();
 const contentsSchema = z.object({ type: z.string().max(40), encoding: z.string().max(40).nullish(), content: z.string().max(1_500_000).nullish() }).passthrough();
 const teamSearchSchema = z.object({ data: z.array(z.object({ id: z.number().int().positive(), name: z.string().max(255) }).passthrough()).max(PAGE).nullish() }).passthrough();
 const memberSchema = z.object({ login: z.string().min(1).max(255) }).passthrough();
@@ -228,6 +240,68 @@ export function createForgejoMergeCheckClient(
     },
 
     /**
+     * Changed files with their status, earlier path and (when `sizes`) their size at
+     * the head commit, for the file rules. Sizes come from the head commit's folder
+     * trees, one folder at a time (the raw file endpoint has no HEAD). More files or
+     * folders than V19 reads, a missing file or a failed read comes back incomplete.
+     */
+    async listChangedFileFacts(number: number, headSha: string, sizes: boolean): Promise<FileEvidence> {
+      if (!sha.test(headSha)) return UNREADABLE_FILES;
+      const files: ChangedFileFacts[] = [];
+      try {
+        for (let page = 1; ; page += 1) {
+          const rows = await read(`/pulls/${number}/files`, { limit: String(PAGE), page: String(page) }, z.array(changedFileSchema).max(PAGE * 2));
+          for (const row of rows) {
+            if (files.some((file) => file.path === row.filename)) continue;
+            files.push({ path: row.filename, previousPath: row.previous_filename || null, status: (row.status ?? "modified").toLowerCase(), size: null });
+          }
+          if (files.length > MAX_CHANGED_FILES) return UNREADABLE_FILES;
+          if (rows.length < PAGE) break;
+        }
+        if (!sizes) return { complete: true, files };
+        const trees = new Map<string, Map<string, { type: string; size: number | null; sha: string }>>();
+        let reads = 0;
+        const entriesOf = async (treeSha: string) => {
+          const cached = trees.get(treeSha);
+          if (cached) return cached;
+          const entries = new Map<string, { type: string; size: number | null; sha: string }>();
+          for (let page = 1; page <= 5; page += 1) {
+            if (++reads > MAX_TREE_READS) return null;
+            const tree = await read(`/git/trees/${treeSha}`, { per_page: String(TREE_PAGE), page: String(page) }, treeSchema);
+            for (const entry of tree.tree ?? []) entries.set(entry.path, { type: entry.type, size: entry.size ?? null, sha: entry.sha });
+            if (!tree.truncated) { trees.set(treeSha, entries); return entries; }
+          }
+          return null;
+        };
+        for (const file of files) {
+          if (file.status === "deleted" || file.status === "removed") continue;
+          const parts = file.path.replace(/^\/+/, "").split("/");
+          let treeSha = headSha;
+          let found: { type: string; size: number | null; sha: string } | undefined;
+          for (let index = 0; index < parts.length; index += 1) {
+            if (!sha.test(treeSha)) return { complete: false, files };
+            const entries = await entriesOf(treeSha);
+            if (!entries) return { complete: false, files };
+            found = entries.get(parts[index]!);
+            if (!found) return { complete: false, files };
+            if (index < parts.length - 1) {
+              if (found.type !== "tree") return { complete: false, files };
+              treeSha = found.sha;
+            }
+          }
+          // A submodule has no size of its own; it is a pointer, not a file in this repository.
+          if (found?.type === "commit") { file.size = 0; continue; }
+          if (!found || found.type !== "blob" || found.size === null) return { complete: false, files };
+          file.size = found.size;
+        }
+        return { complete: true, files };
+      } catch (error) {
+        if (error instanceof Error && error.message === "forgejo_auth_failed") throw error;
+        return { complete: false, files };
+      }
+    },
+
+    /**
      * Who wrote or committed the pull request's commits: server logins (when the
      * commit email belongs to a server account) and the commit email addresses.
      * More than MAX_COMMITS commits, or a read that fails, comes back incomplete.
@@ -331,7 +405,7 @@ export function createForgejoMergeCheckClient(
 export type ForgejoMergeCheckClient = ReturnType<typeof createForgejoMergeCheckClient>;
 
 type MergeCheckClientPart = Pick<ForgejoMergeCheckClient, "listOpenPullRequests" | "listReviews" | "readStatuses" | "postStatus">
-  & Partial<Pick<ForgejoMergeCheckClient, "listChangedFiles" | "readCodeOwners" | "teamMembers" | "tokenLogin" | "listCommitContributors">>;
+  & Partial<Pick<ForgejoMergeCheckClient, "listChangedFiles" | "readCodeOwners" | "teamMembers" | "tokenLogin" | "listCommitContributors" | "listChangedFileFacts">>;
 
 /** The pull request plus the email addresses on its commits, for checking approvals given in V19. */
 export type PullForApproval = ForgejoOpenPullRequest & { contributorEmails?: readonly string[] };
@@ -392,7 +466,7 @@ export async function evaluatePull(
   pull: ForgejoOpenPullRequest,
   rules: readonly MergeCheckRule[],
   options: RunMergeChecksOptions & { botLogin?: string | null; teamCache?: Map<string, string[] | null> } = {},
-): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null; contributors: PullContributors | null; conversations: ConversationEvidence | null }> {
+): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null; contributors: PullContributors | null; conversations: ConversationEvidence | null; files: FileEvidence | null }> {
   const [allReviews, statuses] = await Promise.all([client.listReviews(pull.number), client.readStatuses(pull.headSha)]);
   const botLogin = options.botLogin ?? null;
   const reviews = botLogin ? allReviews.filter((review) => review.reviewerLogin.toLowerCase() !== botLogin) : allReviews;
@@ -412,6 +486,11 @@ export async function evaluatePull(
   const deployments = deployTargets.length > 0
     ? options.deployments ? await options.deployments(pull, deployTargets).catch(() => UNREADABLE_DEPLOYMENTS) : UNREADABLE_DEPLOYMENTS
     : null;
+  // File rules read the changed files (and their sizes only when a size limit applies); no reader never passes.
+  const fileRules = combineFileRules(applying.map((rule) => rule.fileRules ?? { paths: [], extensions: [], maxFileKb: null }));
+  const files = hasFileRules(fileRules)
+    ? client.listChangedFileFacts ? await client.listChangedFileFacts(pull.number, pull.headSha, fileRules.maxFileKb !== null) : UNREADABLE_FILES
+    : null;
   const verdict = decideMergeCheck({
     targetBranch: pull.targetBranch,
     headSha: pull.headSha,
@@ -428,8 +507,9 @@ export async function evaluatePull(
     conversations,
     commits: commitEvidenceFrom(contributors),
     deployments,
+    files,
   });
-  return { verdict, statuses, codeOwners, contributors, conversations };
+  return { verdict, statuses, codeOwners, contributors, conversations, files };
 }
 
 /** The commits the commit rules read; a reader that doesn't list commits never passes them. */

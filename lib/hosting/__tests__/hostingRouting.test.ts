@@ -101,7 +101,7 @@ describe("validateRouting", () => {
   });
   it("defaults the status to 308 and the header path to everything", () => {
     const r = validateRouting({ redirects: [{ from: "/a", to: "/b" }], headers: [{ name: "X-Frame-Options", value: "DENY" }] });
-    expect(r.ok && r.rules).toEqual({ redirects: [{ from: "/a", to: "/b", status: 308 }], rewrites: [], domainRedirects: [], headers: [{ path: "/*", name: "X-Frame-Options", value: "DENY" }], protect: "previews", firewall: { blockIps: [], allowIps: [], rules: [] }, maintenance: EMPTY_MAINTENANCE });
+    expect(r.ok && r.rules).toEqual({ redirects: [{ from: "/a", to: "/b", status: 308 }], rewrites: [], domainRedirects: [], headers: [{ path: "/*", name: "X-Frame-Options", value: "DENY" }], protect: "previews", firewall: { blockIps: [], allowIps: [], rules: [], managed: { probes: "off", scanners: "off" }, rateLimits: [] }, maintenance: EMPTY_MAINTENANCE });
   });
   it("names the problem", () => {
     expect(validateRouting({ redirects: [{ from: "/a", to: "/b c" }] })).toEqual({ ok: false, error: "redirect_invalid" });
@@ -110,8 +110,8 @@ describe("validateRouting", () => {
     expect(validateRouting({ redirects: Array.from({ length: 51 }, (_, i) => ({ from: `/a${i}`, to: "/b" })) })).toEqual({ ok: false, error: "too_many_redirects" });
   });
   it("drops invalid saved rules instead of sending them to a server", () => {
-    expect(routingOf({ redirects: [{ from: "/a", to: "/b", status: 301 }, { from: "bad", to: "/x" }], headers: [{ name: "Host", value: "x" }], protect: "x" })).toEqual({ redirects: [{ from: "/a", to: "/b", status: 301 }], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [], rules: [] }, maintenance: EMPTY_MAINTENANCE });
-    expect(routingOf(null)).toEqual({ redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [], rules: [] }, maintenance: EMPTY_MAINTENANCE });
+    expect(routingOf({ redirects: [{ from: "/a", to: "/b", status: 301 }, { from: "bad", to: "/x" }], headers: [{ name: "Host", value: "x" }], protect: "x" })).toEqual({ redirects: [{ from: "/a", to: "/b", status: 301 }], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [], rules: [], managed: { probes: "off", scanners: "off" }, rateLimits: [] }, maintenance: EMPTY_MAINTENANCE });
+    expect(routingOf(null)).toEqual({ redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [], rules: [], managed: { probes: "off", scanners: "off" }, rateLimits: [] }, maintenance: EMPTY_MAINTENANCE });
   });
 });
 
@@ -141,11 +141,11 @@ describe("firewall", () => {
   });
   it("validates, de-duplicates and sends the rules to every slot", () => {
     const r = validateRouting({ firewall: { blockIps: ["203.0.113.7", " 203.0.113.7 "], allowIps: ["10.0.0.0/8"] } });
-    expect(r.ok && r.rules.firewall).toEqual({ blockIps: ["203.0.113.7"], allowIps: ["10.0.0.0/8"], rules: [] });
+    expect(r.ok && r.rules.firewall).toEqual({ blockIps: ["203.0.113.7"], allowIps: ["10.0.0.0/8"], rules: [], managed: { probes: "off", scanners: "off" }, rateLimits: [] });
     expect(validateRouting({ firewall: { blockIps: ["nope"] } })).toEqual({ ok: false, error: "firewall_invalid" });
     expect(validateRouting({ firewall: { blockIps: Array.from({ length: 101 }, (_, i) => `10.0.0.${i % 250}`) } })).toEqual({ ok: false, error: "firewall_invalid" });
     const rules = routingOf({ firewall: { blockIps: ["1.2.3.4", "bad"] } });
-    expect(agentRouting(rules, null, "release", "prod").firewall).toEqual({ blockIps: ["1.2.3.4"], allowIps: [], rules: [] });
+    expect(agentRouting(rules, null, "release", "prod").firewall).toEqual({ blockIps: ["1.2.3.4"], allowIps: [], rules: [], managed: { probes: "off", scanners: "off" }, rateLimits: [] });
     expect(describeRouting(rules, false)).toBe("0 redirects, 0 header rules, 1 IP rule, no password");
   });
 });

@@ -13,6 +13,7 @@ import { conversationRuleOn } from "./conversationRule";
 import { loadConversationEvidence } from "./conversationEvidenceServer";
 import { loadDeploymentEvidence } from "./deployEvidenceServer";
 import { commitRulesFromTags } from "./commitRules";
+import { fileRulesFromTags } from "./fileRules";
 import { deployTargetsFromTags, PREVIEW_TARGET } from "./deployRule";
 
 /**
@@ -73,6 +74,7 @@ export async function loadMergeRules(organizationId: string, repositoryId: strin
         authorDomains: commitRules.domains,
         requiredDeployments,
         deployTargetNames: Object.fromEntries(requiredDeployments.filter((target) => names[target]).map((target) => [target, names[target]])),
+        fileRules: fileRulesFromTags(tags),
       } : {}),
     };
   });

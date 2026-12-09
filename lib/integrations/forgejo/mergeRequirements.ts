@@ -3,6 +3,7 @@
 import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
 import { MESSAGE_RULE_TEXT, type CommitMessageRule } from "./commitRules";
 import { targetLabel } from "./deployRule";
+import { combineFileRules, fileRulesLine, hasFileRules } from "./fileRules";
 import { REASON_TEXT, type MergeCheckReason, type MergeCheckRule, type MergeCheckVerdict } from "./mergeCheck";
 
 export type Requirement = { label: string; state: "ok" | "waiting" | "failed"; detail: string };
@@ -57,6 +58,20 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
       : has("deployment_missing") ? { label: "Deploys", state: "waiting", detail: `The latest commit must deploy successfully to ${label(verdict.deploymentsMissing ?? deployTargets)} first` }
       : { label: "Deploys", state: "ok", detail: `The latest commit deployed successfully to ${label(deployTargets)}` });
   }
+  const fileRules = combineFileRules(applying.map((rule) => rule.fileRules ?? { paths: [], extensions: [], maxFileKb: null }));
+  if (hasFileRules(fileRules)) {
+    if (has("files_unverifiable")) items.push({ label: "Files", state: "failed", detail: REASON_TEXT.files_unverifiable });
+    else {
+      const broken = [
+        ...(verdict.filesProtected?.length ? [`protected path: ${verdict.filesProtected.join(", ")}`] : []),
+        ...(verdict.filesBlockedType?.length ? [`blocked type: ${verdict.filesBlockedType.join(", ")}`] : []),
+        ...(verdict.filesTooLarge?.length ? [`too large: ${verdict.filesTooLarge.join(", ")}`] : []),
+      ];
+      items.push(broken.length > 0
+        ? { label: "Files", state: "failed", detail: `Breaks the file rules (${fileRulesLine(fileRules)}). ${broken.join("; ")}` }
+        : { label: "Files", state: "ok", detail: `Every changed file follows the file rules (${fileRulesLine(fileRules)})` });
+    }
+  }
   if (applying.some((rule) => rule.requireChangeTicket)) {
     items.push(has("change_ticket_missing") ? { label: "Change ticket", state: "failed", detail: REASON_TEXT.change_ticket_missing } : { label: "Change ticket", state: "ok", detail: "A change ticket is linked" });
   }
@@ -80,6 +95,8 @@ export interface MergePlan {
   authorDomains: string[];
   /** Where the head commit must have deployed first, as display labels. */
   deployFirst: string[];
+  /** The file rules as one line ("2 protected paths · no .exe · files up to 5 MB"), or null when off. */
+  fileRules: string | null;
   codeOwners: boolean;
   conversations: boolean;
   changeTicket: boolean;
@@ -96,6 +113,10 @@ export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: str
     commitMessage: applying.map((rule) => rule.commitMessage ?? null).find((rule): rule is CommitMessageRule => rule !== null) ?? null,
     authorDomains: [...new Set(applying.flatMap((rule) => rule.authorDomains ?? []))].sort(),
     deployFirst: [...new Set(applying.flatMap((rule) => (rule.requiredDeployments ?? []).map((target) => targetLabel(target, rule.deployTargetNames))))],
+    fileRules: (() => {
+      const combined = combineFileRules(applying.map((rule) => rule.fileRules ?? { paths: [], extensions: [], maxFileKb: null }));
+      return hasFileRules(combined) ? fileRulesLine(combined) : null;
+    })(),
     codeOwners: applying.some((rule) => Boolean(rule.requireCodeOwners)),
     conversations: applying.some((rule) => Boolean(rule.requireResolvedConversations)),
     changeTicket: applying.some((rule) => rule.requireChangeTicket),

@@ -5,18 +5,20 @@ import { withUnenrolledConfigurationMutation } from "@/lib/desktop/configuration
  *
  * Same authority as creating an environment (policy:manage, governed configuration mutation).
  * Compare-and-set on the tags the caller read, so concurrent edits are refused, not overwritten.
+ * V19 Code merge rule tags (`merge:…`) have their own panels: they are left out of both lists
+ * here and kept exactly as stored.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { normalizeTags, tagLoosenings } from "@/lib/releaseops/environmentTags";
+import { normalizeTags, plainTags, ruleTags, tagLoosenings } from "@/lib/releaseops/environmentTags";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const bodySchema = z.object({ tags: z.array(z.string().max(100)).max(40), expectedTags: z.array(z.string().max(100)).max(40) }).strict();
+const bodySchema = z.object({ tags: z.array(z.string().max(120)).max(80), expectedTags: z.array(z.string().max(120)).max(80) }).strict();
 type Tx = { environment: { findFirst(a: unknown): Promise<{ id: string; name: string; tags: string[] } | null>; updateMany(a: unknown): Promise<{ count: number }> } };
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
@@ -25,9 +27,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
-  const next = normalizeTags(parsed.data.tags);
+  const next = normalizeTags(plainTags(parsed.data.tags));
   if (!next.ok) return NextResponse.json({ ok: false, error: "tags_invalid", invalid: next.invalid, message: `${next.reasons.join(" ")} Not valid: ${next.invalid.join(", ")}.` }, { status: 422 });
-  const expected = normalizeTags(parsed.data.expectedTags);
+  const expected = normalizeTags(plainTags(parsed.data.expectedTags));
   if (!expected.ok) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400 });
   const organizationId = String(session.organizationId);
   let outcome: "updated" | "not_found" | "changed" | "owner_required";
@@ -42,11 +44,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       const env = await tx.environment.findFirst({ where: { id, organizationId }, select: { id: true, name: true, tags: true } });
       if (!env) return "not_found" as const;
       name = env.name;
-      if ([...env.tags].sort().join(",") !== expected.tags.join(",")) return "changed" as const;
+      if (plainTags(env.tags).sort().join(",") !== expected.tags.join(",")) return "changed" as const;
       // Earlier ring, no ring, bigger batch or a removed tenant tag weakens a control: owners only.
-      loosened = tagLoosenings(env.tags, next.tags);
+      loosened = tagLoosenings(plainTags(env.tags), next.tags);
       if (loosened.length && session.role !== "owner") return "owner_required" as const;
-      const r = await tx.environment.updateMany({ where: { id, organizationId, tags: { equals: env.tags } }, data: { tags: next.tags } });
+      const r = await tx.environment.updateMany({ where: { id, organizationId, tags: { equals: env.tags } }, data: { tags: [...next.tags, ...ruleTags(env.tags)] } });
       return r.count === 1 ? "updated" as const : "changed" as const;
     });
   } catch {

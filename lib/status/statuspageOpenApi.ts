@@ -16,6 +16,7 @@ import {
   STATUSPAGE_PATHS,
   STATUSPAGE_STATUS_PATH,
   STATUSPAGE_SUMMARY_PATH,
+  statuspageUnavailable,
   STATUSPAGE_UNRESOLVED_PATH,
   STATUSPAGE_UPCOMING_PATH,
   type StatuspagePath,
@@ -173,6 +174,9 @@ export function statuspageOpenApi(siteUrl: string) {
             content: { "application/json": { schema: ref(doc.schema) } },
           },
           "304": { $ref: "#/components/responses/NotModified" },
+          ...(statuspageUnavailable(path, { incidents: true, maintenances: true })
+            ? { "503": { $ref: "#/components/responses/ListUnavailable" } }
+            : {}),
         },
       },
     };
@@ -211,6 +215,26 @@ export function statuspageOpenApi(siteUrl: string) {
         NotModified: {
           description: "Nothing but the time of the check changed since the tag sent in If-None-Match. No body. The tag is worked out from the feed built for this request, so a 304 is never an old answer.",
           headers: { ETag: { $ref: "#/components/headers/ETag" } },
+        },
+        ListUnavailable: {
+          description: "The incident or maintenance list behind this endpoint could not be read, so V19 answers with RFC 9457 problem details rather than a list that may be missing an entry. Never cached, never a 304. summary.json still answers, with the overall status lowered to minor (\"Status unknown: … could not be read\").",
+          headers: { "Retry-After": { description: "Seconds to wait before trying again (60).", schema: str } },
+          content: {
+            "application/problem+json": {
+              schema: {
+                type: "object",
+                additionalProperties: false,
+                required: ["type", "title", "status", "detail", "instance"],
+                properties: {
+                  type: { type: "string", format: "uri" },
+                  title: str,
+                  status: { type: "integer", enum: [503] },
+                  detail: str,
+                  instance: str,
+                },
+              },
+            },
+          },
         },
       },
     },
