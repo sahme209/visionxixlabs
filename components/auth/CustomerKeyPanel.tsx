@@ -15,7 +15,11 @@ interface Loaded {
   issuerHost: string;
   sentence: string;
   canEdit: boolean;
+  /** Key use log (round 27); null when it couldn't be read. */
+  keyUse: { uses: KeyUseRow[]; summary: string; explainer: string } | null;
 }
+interface KeyUseRow { operation: "generate" | "decrypt"; outcome: "ok" | "failed"; error: string | null; awsRequestId: string | null; at: string }
+const OPERATION: Record<KeyUseRow["operation"], string> = { generate: "Made the data key", decrypt: "Unwrapped the data key" };
 interface Policies { trustPolicy: string; keyPolicyStatement: string }
 
 const ERRORS: Record<string, string> = {
@@ -116,6 +120,34 @@ export function CustomerKeyPanel() {
         <p className="mt-3 text-xs text-zinc-400">A workspace owner can set this up.</p>
       )}
       {note && <p aria-live="polite" className="mt-2 text-xs text-zinc-300">{note}</p>}
+      {(data.configured || (data.keyUse?.uses.length ?? 0) > 0 || data.keyUse === null) && (
+        <details className="mt-4 text-xs text-zinc-400" id="customer-key-use">
+          <summary className="cursor-pointer text-sm text-zinc-200">How V19 used your key</summary>
+          {data.keyUse === null ? (
+            <p className="mt-2">The key use log couldn&apos;t be read right now. Your AWS CloudTrail still has every call.</p>
+          ) : (
+            <>
+              <p className="mt-2 text-zinc-200">{data.keyUse.summary}</p>
+              <p className="mt-1 max-w-2xl leading-5">{data.keyUse.explainer}</p>
+              {data.keyUse.uses.length > 0 && (
+                <table className="mt-3 w-full max-w-3xl text-left">
+                  <thead><tr className="text-zinc-500"><th className="py-1 pr-3 font-normal">When</th><th className="py-1 pr-3 font-normal">What</th><th className="py-1 pr-3 font-normal">Result</th><th className="py-1 font-normal">KMS request ID</th></tr></thead>
+                  <tbody>
+                    {data.keyUse.uses.map((u, i) => (
+                      <tr key={`${u.at}-${i}`} className="border-t border-white/5">
+                        <td className="py-1 pr-3 whitespace-nowrap">{new Date(u.at).toLocaleString()}</td>
+                        <td className="py-1 pr-3">{OPERATION[u.operation]}</td>
+                        <td className="py-1 pr-3 text-zinc-200">{u.outcome === "ok" ? "Worked" : `Failed${u.error ? ` (${u.error})` : ""}`}</td>
+                        <td className="py-1 font-mono break-all">{u.awsRequestId ?? "None (KMS not reached)"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
+        </details>
+      )}
     </section>
   );
 }

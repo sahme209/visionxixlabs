@@ -20,6 +20,8 @@ export function needsYouBadges(view: CustomerView, counts?: NeedsYouCounts): Nee
     label: plural(counts.approvals, "approval waiting on you", "approvals waiting on you"), intent: { view, filter: "approvals_waiting" } });
   if (view === "tickets" && counts.pages) badges.push({ key: "pages", count: counts.pages, tone: "red",
     label: plural(counts.pages, "on-call page waiting on you", "on-call pages waiting on you"), intent: { view, filter: "on_call" } });
+  if (view === "tickets" && counts.coverage) badges.push({ key: "coverage", count: counts.coverage, tone: "amber",
+    label: "on-call gap ahead: a critical or high page would reach nobody", intent: { view, filter: "on_call" } });
   if (view === "tickets" && counts.tickets) badges.push({ key: "tickets", count: counts.tickets, tone: "amber",
     label: plural(counts.tickets, "open ticket assigned to you", "open tickets assigned to you"), intent: { view, filter: "assigned_to_me" } });
   if (view === "changes" && counts.changes) badges.push({ key: "changes", count: counts.changes, tone: "red",
