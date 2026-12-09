@@ -10,6 +10,8 @@ import { forgejoErrorCode, type ForgejoApiError } from "./forgejoApi";
 import { createForgejoCodeClient, type CodeBranch, type CodeComment, type CodeCommit, type CodeCompare, type CodeLineComment, type CodePull, type CodeRepository, type CodePullFile, type CodeReview, type CodeStatus, type ForgejoCodeClient, type MergeStyle, type CodeTag } from "./forgejoCodeClient";
 import { allowSecretFinding, loadSecretEvidence } from "./secretEvidenceServer";
 import type { SecretEvidence } from "./secretRule";
+import { loadDependencyEvidence } from "./dependencyEvidenceServer";
+import type { DependencyEvidence } from "./dependencyRule";
 import { collectCodeOwners, createForgejoMergeCheckClient, evaluatePull, type ForgejoOpenPullRequest } from "./forgejoMergeCheckClient";
 import { loadMergeRules } from "./forgejoMergeCheckRun";
 import { MERGE_APPROVAL_KIND, mergeApprovalSubject, v19ApprovedEnvironmentsFor } from "./forgejoMergeApprovals";
@@ -118,6 +120,11 @@ export interface PullReviewData {
   history: HistoryVerdict | null;
   /** Credentials the commits add, read when a V19 rule blocks secrets on the target branch. Never the values. */
   secrets: SecretEvidence | null;
+  /**
+   * What the pull request changes in its lockfiles, for an open pull request. With the dependency rule on,
+   * reviewed with the environments' policy; otherwise with the default policy, shown for information.
+   */
+  dependencies: { evidence: DependencyEvidence; required: boolean } | null;
 }
 
 /** Everything the pull request page shows. Never throws for server errors: returns the error code. */
@@ -159,6 +166,7 @@ export async function loadPullReview(
     let contributors: { complete: boolean; logins: string[] } | null = null;
     let conversations: ConversationEvidence | null = null;
     let secrets: SecretEvidence | null = null;
+    let dependencies: PullReviewData["dependencies"] = null;
     if (pull.state === "open") {
       const evaluated = await evaluatePull(checkClient, checkPull, rules, {
         botLogin,
@@ -166,9 +174,13 @@ export async function loadPullReview(
         conversations: () => loadConversationEvidence(organizationId, client, registered.id, pull.number),
         deployments: (target, targets) => loadDeploymentEvidence(organizationId, `${registered.owner}/${registered.name}`, target, targets),
         secrets: () => loadSecretEvidence(organizationId, client, registered.id, pull.number),
+        dependencies: (target, policy) => loadDependencyEvidence(client, target.number, target.headSha, policy),
       });
       conversations = evaluated.conversations;
       secrets = evaluated.secrets;
+      dependencies = evaluated.dependencies
+        ? { evidence: evaluated.dependencies, required: true }
+        : { evidence: await loadDependencyEvidence(client, pull.number, pull.headSha, []), required: false };
       verdict = evaluated.verdict;
       codeOwners = evaluated.codeOwners;
       contributors = evaluated.contributors ? { complete: evaluated.contributors.complete, logins: [...evaluated.contributors.logins] } : null;
@@ -209,6 +221,7 @@ export async function loadPullReview(
         stack,
         history,
         secrets,
+        dependencies,
       },
     };
   } catch (error) {
@@ -376,6 +389,7 @@ export async function pullVerdict(
     conversations: (target) => loadConversationEvidence(organizationId, client, registered.id, target.number),
     deployments: (target, targets) => loadDeploymentEvidence(organizationId, `${registered.owner}/${registered.name}`, target, targets),
     secrets: (target) => loadSecretEvidence(organizationId, client, registered.id, target.number),
+    dependencies: (target, policy) => loadDependencyEvidence(client, target.number, target.headSha, policy),
   });
   return verdict;
 }

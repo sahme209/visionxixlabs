@@ -137,6 +137,7 @@ const pullSchema = z.object({
   labels: z.array(labelSchema).max(100).nullish(),
   head: z.object({ ref: z.string().max(255), sha: z.string().regex(COMMIT_SHA), repo: z.object({ full_name: z.string().max(512) }).passthrough().nullish() }).passthrough(),
   base: z.object({ ref: z.string().max(255) }).passthrough(),
+  merge_base: z.string().max(64).nullish(),
 }).passthrough();
 
 const changedFileSchema = z.object({
@@ -364,6 +365,8 @@ export interface CodePull {
   /** owner/name of the repository the head branch lives in, when the server says. */
   headRepo: string | null;
   baseRef: string;
+  /** The commit the head branch forked from the base (what a merge compares against), when the server says. */
+  mergeBase?: string | null;
 }
 export interface CodePullFile { path: string; previousPath: string | null; status: "added" | "deleted" | "modified" | "renamed"; additions: number; deletions: number }
 export interface CodeReview { id: number; login: string; state: string; body: string; commitId: string | null; submittedAt: string | null; stale: boolean }
@@ -518,6 +521,7 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       headSha: row.head.sha,
       headRepo: row.head.repo?.full_name ?? null,
       baseRef: row.base.ref,
+      mergeBase: row.merge_base && COMMIT_SHA.test(row.merge_base) ? row.merge_base : null,
     };
   }
 
@@ -930,6 +934,24 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
         if (!rows || rows.length < 50) break;
       }
       return files;
+    },
+
+    /**
+     * A file's text at a commit, up to `limit` bytes, for reading lockfiles. `missing` when the file isn't
+     * there, `too_large` past the limit; any other failure throws.
+     */
+    async readRawFile(ref: string, path: string, limit: number): Promise<{ text: string } | "missing" | "too_large"> {
+      const clean = cleanRepoPath(path);
+      const safeRef = cleanRef(ref);
+      if (!clean || !safeRef) throw new Error("forgejo_api_failed");
+      try {
+        const bytes = await api.getBytes(`${repoPath}/raw/${encodePath(clean)}`, { ref: safeRef }, limit);
+        if (!bytes) return "too_large";
+        return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+      } catch (error) {
+        if (error instanceof Error && error.message === "forgejo_not_found") return "missing";
+        throw error;
+      }
     },
 
     /** The pull request's unified diff, or null when it's larger than V19 shows. */

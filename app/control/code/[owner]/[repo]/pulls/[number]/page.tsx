@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, FileSignature, GitCommitHorizontal, GitMerge, GitPullRequest, Layers, ListOrdered, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
+import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, FileSignature, GitCommitHorizontal, GitMerge, GitPullRequest, Layers, ListOrdered, GitPullRequestClosed, MessageSquare, Package, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
 import { AiSummaryPanel, AllowSecretButton, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
@@ -25,6 +25,7 @@ import { readQueue, type QueueView } from "@/lib/integrations/forgejo/mergeQueue
 import { autoMergeEnding, daysLeft, VIA_QUEUE, waitingLine } from "@/lib/integrations/forgejo/autoMerge";
 import type { HistoryVerdict, SignatureState } from "@/lib/integrations/forgejo/historyRules";
 import { openSecretFindings, secretPlace, type SecretEvidence } from "@/lib/integrations/forgejo/secretRule";
+import { decideDependencies, dependencySummary, type DependencyEvidence } from "@/lib/integrations/forgejo/dependencyRule";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
 
 export const dynamic = "force-dynamic";
@@ -84,6 +85,44 @@ function SecretsCard({ secrets, repository, number, canManage, owner, repo }: { 
           {allowed.map((finding) => <li key={finding.fingerprint} className="text-[12px] text-zinc-400">Allowed by {finding.allowed?.by ?? "an admin"} {relativeTime(finding.allowed?.at ?? null)}: {secretPlace(finding)}. &ldquo;{finding.allowed?.reason}&rdquo;</li>)}
         </ul>
       )}
+    </Card>
+  );
+}
+
+const CHANGE_WORD = { added: "added", removed: "removed", upgraded: "upgraded", downgraded: "downgraded", changed: "changed" } as const;
+
+/** What the pull request changes in its lockfiles: blocked findings, ones worth a look, and the package changes. */
+function DependenciesCard({ evidence, required }: { evidence: DependencyEvidence; required: boolean }) {
+  const decision = decideDependencies(evidence);
+  const report = evidence.report;
+  const failing = required && (decision.unverifiable || decision.blocked.length > 0);
+  const findings = report?.findings ?? [];
+  return (
+    <Card title="Dependencies" icon={<Package aria-hidden className={`h-4 w-4 ${failing ? "text-rose-300" : findings.length > 0 ? "text-amber-200" : "text-zinc-300"}`} />} tone={failing ? "border-rose-400/30 bg-rose-400/[0.04]" : undefined}>
+      <p className="text-[12px] text-zinc-400">{dependencySummary(evidence)}</p>
+      {!required && <p className="mt-1 text-xs text-zinc-500">Shown for information with the default policy; no rule needs it before merging.</p>}
+      {findings.length > 0 && (
+        <ul className="mt-2 space-y-2">
+          {findings.slice(0, 8).map((finding) => (
+            <li key={`${finding.rule}-${finding.name}-${finding.to}`} className={`text-[12px] ${finding.action === "block" ? "text-rose-200" : "text-amber-100"}`}>
+              <span className="font-medium">{finding.action === "block" ? "Blocks: " : "Worth a look: "}</span>{finding.why}
+              <div className="text-xs text-zinc-500">{finding.fix}</div>
+            </li>
+          ))}
+          {findings.length > 8 && <li className="text-xs text-zinc-500">and {findings.length - 8} more</li>}
+        </ul>
+      )}
+      {report && report.changes.length > 0 && (
+        <ul className="mt-2 space-y-0.5">
+          {report.changes.slice(0, 8).map((change) => (
+            <li key={`${change.file}-${change.name}`} className="text-xs text-zinc-400">
+              <span className="font-mono text-zinc-300">{change.name}</span> {CHANGE_WORD[change.change]}{change.from && change.to ? ` ${change.from} → ${change.to}` : change.to ? ` ${change.to}` : change.from ? ` ${change.from}` : ""}{change.direct ? " (direct)" : ""}
+            </li>
+          ))}
+          {report.changes.length > 8 && <li className="text-xs text-zinc-500">and {report.changes.length - 8} more package changes</li>}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-zinc-500">V19 reads npm, Cargo, Go and pip lockfiles. It does not check for known vulnerabilities.</p>
     </Card>
   );
 }
@@ -376,6 +415,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
             {queue && pull.state === "open" && <QueueCard queue={queue} current={pull.number} baseRef={pull.baseRef} owner={owner} repo={repo} />}
             {history && <HistoryCard history={history} owner={owner} repo={repo} />}
             {data.secrets && pull.state === "open" && <SecretsCard secrets={data.secrets} repository={repository} number={pull.number} canManage={canManage} owner={owner} repo={repo} />}
+            {data.dependencies && pull.state === "open" && (data.dependencies.required || data.dependencies.evidence.report || !data.dependencies.evidence.complete) && <DependenciesCard evidence={data.dependencies.evidence} required={data.dependencies.required} />}
             {data.stack && <StackCard stack={data.stack} current={pull.number} owner={owner} repo={repo} />}
             <Card title={RISK_LABEL[risk.level]} icon={<ShieldAlert aria-hidden className={`h-4 w-4 ${risk.level === "critical" ? "text-rose-300" : risk.level === "high" ? "text-amber-300" : risk.level === "medium" ? "text-amber-200" : "text-emerald-300"}`} />} tone={risk.level === "critical" ? "border-rose-400/30 bg-rose-400/[0.05]" : undefined}>
               <p className="text-[12px] text-zinc-400">{describePullRisk(risk)}</p>

@@ -25,6 +25,7 @@ import { commitRuleFindings, MESSAGE_RULE_TEXT, type CommitEvidence, type Commit
 import { missingDeployTargets, targetLabel, type DeploymentEvidence } from "./deployRule";
 import { combineFileRules, fileRuleFindings, hasFileRules, type FileEvidence, type FileRuleSettings } from "./fileRules";
 import { openSecretFindings, secretPlace, type SecretEvidence } from "./secretRule";
+import { decideDependencies, type DependencyEvidence } from "./dependencyRule";
 
 export const MERGE_CHECK_CONTEXT = "v19/merge-check" as const;
 
@@ -56,6 +57,11 @@ export interface MergeCheckRule {
   fileRules?: FileRuleSettings | null;
   /** Fail while any commit adds a provider credential (tag `merge:secrets-block`). */
   blockSecrets?: boolean;
+  /**
+   * Dependency review before merging (tag `merge:deps-review`): the environment's `dep-*` policy tags,
+   * or null/left out when the rule is off. Findings the policy blocks fail the check.
+   */
+  dependencyPolicy?: readonly string[] | null;
 }
 
 /** What the client read for code owners. Only needed when a matching rule requires them. */
@@ -121,6 +127,8 @@ export interface MergeCheckInput {
   files?: FileEvidence | null;
   /** Credentials the pull request's commits add, read when a matching rule blocks secrets. Missing or incomplete never passes. */
   secrets?: SecretEvidence | null;
+  /** The lockfile review of the pull request, read when a matching rule reviews dependencies. Missing or incomplete never passes. */
+  dependencies?: DependencyEvidence | null;
 }
 
 export type MergeCheckReason =
@@ -148,7 +156,9 @@ export type MergeCheckReason =
   | "file_too_large"
   | "files_unverifiable"
   | "secret_in_change"
-  | "secrets_unverifiable";
+  | "secrets_unverifiable"
+  | "dependency_blocked"
+  | "dependencies_unverifiable";
 
 export interface MergeCheckVerdict {
   state: MergeCheckState;
@@ -179,6 +189,10 @@ export interface MergeCheckVerdict {
   filesTooLarge?: string[];
   /** Where a credential was added and nobody allowed it: kind, file:line and commit (at most 20). Never the value. */
   secretsFound?: string[];
+  /** Lockfile findings the environment's policy blocks: rule, package, version and file (at most 20). */
+  dependenciesBlocked?: string[];
+  /** Lockfiles V19 couldn't check, with why (at most 10). */
+  dependenciesNotChecked?: string[];
 }
 
 const TICKET_PATTERN = /\b(?:CHG|INC|REQ)\d{4,}\b/;
@@ -325,6 +339,14 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     }
   }
 
+  let dependenciesBlocked: string[] | undefined;
+  let dependenciesNotChecked: string[] | undefined;
+  if (rules.some((rule) => Array.isArray(rule.dependencyPolicy))) {
+    const decision = decideDependencies(input.dependencies);
+    if (decision.unverifiable) { failures.push("dependencies_unverifiable"); if (decision.notChecked.length) dependenciesNotChecked = decision.notChecked; }
+    if (decision.blocked.length > 0) { failures.push("dependency_blocked"); dependenciesBlocked = decision.blocked; }
+  }
+
   const testRules = rules.filter((rule) => rule.requireTestsPassing);
   if (testRules.length > 0) {
     const required = [...new Set(testRules.flatMap((rule) => rule.requiredCheckNames))];
@@ -345,6 +367,8 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     ...(filesBlockedType ? { filesBlockedType } : {}),
     ...(filesTooLarge ? { filesTooLarge } : {}),
     ...(secretsFound ? { secretsFound } : {}),
+    ...(dependenciesBlocked ? { dependenciesBlocked } : {}),
+    ...(dependenciesNotChecked ? { dependenciesNotChecked } : {}),
   };
   if (reasons.length === 0) {
     return { state: "success", description: clip(`Meets V19 rules for ${scope}.`), reasons, environments, ...(approvedIn ? { approvedIn } : {}), ...(ignoredApprovals.length ? { ignoredApprovals } : {}), ...extra };
@@ -363,7 +387,9 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
               ? `a file is over ${sizeLimitText(fileRules.maxFileKb)} (${namedFiles(filesTooLarge)})`
               : reason === "secret_in_change" && secretsFound
                 ? `a commit adds a credential (${namedFiles(secretsFound)})`
-                : REASON_TEXT[reason]).join("; ");
+                : reason === "dependency_blocked" && dependenciesBlocked
+                  ? `the dependency policy blocks ${namedFiles(dependenciesBlocked)}`
+                  : REASON_TEXT[reason]).join("; ");
   return {
     state: failures.length > 0 ? "failure" : "pending",
     description: clip(`${scope}: ${text}.`),
@@ -410,4 +436,6 @@ export const REASON_TEXT: Record<MergeCheckReason, string> = {
   files_unverifiable: "V19 couldn't read every changed file to check the file rules",
   secret_in_change: "a commit adds a credential; remove it from the branch's history and revoke it",
   secrets_unverifiable: "V19 couldn't read every commit to check for credentials",
+  dependency_blocked: "the environment's dependency policy blocks a lockfile change",
+  dependencies_unverifiable: "V19 couldn't check every lockfile the pull request changes",
 };
