@@ -4166,6 +4166,21 @@ model HostingSlotSample {
   @@index([at])
 }
 
+/// How many requests one V19 Hosting firewall rule matched on one slot in one minute (refused or only counted).
+/// No address, path or header is kept. Kept 7 days.
+model HostingFirewallHit {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  appId          String
+  slot           String
+  ruleId         String
+  at             DateTime @default(now())
+  count          Int
+
+  @@index([organizationId, appId, at])
+  @@index([at])
+}
+
 /// One request from a slot's request log: every server error and slow request (capped per minute) and a sample of
 /// the rest. Path has ids replaced and no query; no IP address or header is kept. Kept 3 days.
 model HostingRequestSample {

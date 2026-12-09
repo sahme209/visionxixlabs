@@ -2,6 +2,7 @@
  * V19 Hosting operations: pure decisions for scaling, Git auto-deploy, deploy hooks, scheduled jobs, app
  * variables, traffic and uptime, and runtime events. No I/O, no Node-only imports (safe in the browser).
  */
+import { firewallHitsOf } from "@/lib/hosting/hostingFirewallRules";
 import { REPOSITORY_RE } from "@/lib/releaseops/serviceTargets";
 
 export const MAX_INSTANCES = 10;
@@ -284,7 +285,7 @@ export interface RuntimeLogLine { at: number; level: RuntimeLogLevel; text: stri
 export interface SlotRuntimeLog { rolloutId: string; lines: RuntimeLogLine[]; dropped: number }
 export const RUNTIME_LOG_RETENTION_MS = 3 * 86_400_000;
 const RUNTIME_LEVELS: readonly RuntimeLogLevel[] = ["error", "warn", "info"];
-export interface SlotTraffic { requestLog?: RequestLogLine[]; runtimeLog?: SlotRuntimeLog; slot: string; requests: number; status2xx: number; status3xx: number; status4xx: number; status5xx: number; p50Ms: number | null; p95Ms: number | null; p99Ms: number | null; bytesOut: number; topPaths: TopPath[]; probeOk: boolean | null; probeMs: number | null; versions?: VersionTraffic[] }
+export interface SlotTraffic { requestLog?: RequestLogLine[]; runtimeLog?: SlotRuntimeLog; slot: string; requests: number; status2xx: number; status3xx: number; status4xx: number; status5xx: number; p50Ms: number | null; p95Ms: number | null; p99Ms: number | null; bytesOut: number; topPaths: TopPath[]; probeOk: boolean | null; probeMs: number | null; versions?: VersionTraffic[]; firewallHits?: Record<string, number> }
 const int = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null);
 
 export function parseTraffic(raw: unknown): SlotTraffic[] {
@@ -313,13 +314,14 @@ export function parseTraffic(raw: unknown): SlotTraffic[] {
       return [{ at, method, path, status, ms: int(y.ms, 3_600_000), bytes: int(y.bytes, 2_000_000_000) ?? 0, kind }];
     });
     const runtimeLog = parseRuntimeLog(x.runtimeLog);
+    const firewallHits = firewallHitsOf(x.firewallHits);
     const versions = (Array.isArray(x.versions) ? x.versions : []).slice(0, 2).flatMap((v): VersionTraffic[] => {
       const y = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
       if (typeof y.rolloutId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(y.rolloutId) || (y.role !== "stable" && y.role !== "canary")) return [];
       const requests = int(y.requests, 10_000_000) ?? 0;
       return [{ rolloutId: y.rolloutId, role: y.role, requests, errors: Math.min(int(y.errors, 10_000_000) ?? 0, requests), p95Ms: int(y.p95Ms, 3_600_000), probeOk: typeof y.probeOk === "boolean" ? y.probeOk : null }];
     });
-    return [{ slot: x.slot, requests: n("requests"), status2xx: n("status2xx"), status3xx: n("status3xx"), status4xx: n("status4xx"), status5xx: n("status5xx"), p50Ms: ms("p50Ms"), p95Ms: ms("p95Ms"), p99Ms: ms("p99Ms"), bytesOut: typeof x.bytesOut === "number" && Number.isFinite(x.bytesOut) && x.bytesOut >= 0 ? Math.min(x.bytesOut, 1e13) : 0, topPaths, probeOk: typeof x.probeOk === "boolean" ? x.probeOk : null, probeMs, ...(versions.length === 2 ? { versions } : {}), ...(requestLog.length ? { requestLog } : {}), ...(runtimeLog ? { runtimeLog } : {}) }];
+    return [{ slot: x.slot, requests: n("requests"), status2xx: n("status2xx"), status3xx: n("status3xx"), status4xx: n("status4xx"), status5xx: n("status5xx"), p50Ms: ms("p50Ms"), p95Ms: ms("p95Ms"), p99Ms: ms("p99Ms"), bytesOut: typeof x.bytesOut === "number" && Number.isFinite(x.bytesOut) && x.bytesOut >= 0 ? Math.min(x.bytesOut, 1e13) : 0, topPaths, probeOk: typeof x.probeOk === "boolean" ? x.probeOk : null, probeMs, ...(versions.length === 2 ? { versions } : {}), ...(requestLog.length ? { requestLog } : {}), ...(runtimeLog ? { runtimeLog } : {}), ...(Object.keys(firewallHits).length ? { firewallHits } : {}) }];
   });
 }
 

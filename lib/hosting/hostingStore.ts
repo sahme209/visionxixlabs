@@ -92,6 +92,7 @@ async function finishExecution(organizationId: string, executionId: string | nul
   if (status === "failed") await recordFailedDeploymentIncident(prisma as unknown as FailedDeploymentIncidentRepo, { execution, conclusion: "failure", rollback: "not_started", workflowUrl: null }).catch(() => undefined);
 }
 
+const FIREWALL_HIT_RETENTION_MS = 7 * 86_400_000;
 const ROLLOUT_SELECT = { id: true, slot: true, image: true, commitSha: true, port: true, healthPath: true, domains: true, config: true, status: true, createdAt: true, executionId: true, organizationId: true, buildMode: true, dockerfilePath: true, builtImageId: true, kind: true, logsWatchedUntil: true, environmentId: true, appId: true, removedAt: true, serverId: true,
   canaryState: true, canarySteps: true, canaryStep: true, canaryStepAt: true, canaryStepMinutes: true, canaryAutoRollback: true, canaryStats: true } as const;
 
@@ -295,9 +296,20 @@ async function storeTraffic(server: HostingServerRow, traffic: SlotTraffic[], no
   }));
   if (data.length) await prisma.hostingSlotSample.createMany({ data });
   if (now.getMinutes() % 10 === 0) await prisma.hostingSlotSample.deleteMany({ where: { serverId: server.id, at: { lt: new Date(now.getTime() - TRAFFIC_RETENTION_MS) } } });
+  await storeFirewallHits(server, traffic.filter((t) => owners.has(t.slot)), (slot) => owners.get(slot)?.appId ?? null, now).catch(() => undefined);
   await storeRequestLog(server, traffic.filter((t) => owners.has(t.slot)), now).catch(() => undefined);
   await storeRuntimeLog(server, traffic.filter((t) => owners.has(t.slot)), (slot) => owners.get(slot)?.appId ?? null, now).catch(() => undefined);
   await addUsageDays(server.organizationId, data.map((d) => ({ slot: d.slot, appId: owners.get(d.slot)?.appId ?? null, requests: d.requests, bytesOut: d.bytesOut, status4xx: d.status4xx, status5xx: d.status5xx })), now).catch(() => undefined);
+}
+
+/** Firewall rule hits this minute, per app, slot and rule. Kept 7 days; counts only, never who or what was asked. */
+async function storeFirewallHits(server: HostingServerRow, traffic: SlotTraffic[], appOf: (slot: string) => string | null, now: Date): Promise<void> {
+  const data = traffic.flatMap((t) => {
+    const appId = appOf(t.slot);
+    return appId && t.firewallHits ? Object.entries(t.firewallHits).map(([ruleId, count]) => ({ organizationId: server.organizationId, appId, slot: t.slot, ruleId, at: now, count })) : [];
+  });
+  if (data.length) await prisma.hostingFirewallHit.createMany({ data });
+  if (now.getMinutes() % 10 === 7) await prisma.hostingFirewallHit.deleteMany({ where: { organizationId: server.organizationId, at: { lt: new Date(now.getTime() - FIREWALL_HIT_RETENTION_MS) } } });
 }
 
 /** The minute's request log lines. A time far from V19's own clock (a server clock gone wrong) is replaced by now. */
