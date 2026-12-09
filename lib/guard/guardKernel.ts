@@ -198,6 +198,36 @@ export function evaluateGuard(f: GuardFacts): GuardReport {
   return { rules, verdict };
 }
 
+/** The rules a change would add to what deploys face now: all four when switching on, only On-call for the hold. */
+function previewRules(report: GuardReport, change: GuardPreviewChange): RuleState[] {
+  return change === "coverage_hold" ? report.rules.filter((r) => r.rule === "someone_on_call") : report.rules;
+}
+
+/** What the change would do to deploys now: held, waiting for V19 to check, or free to go. */
+export function guardPreviewVerdict(report: GuardReport, change: GuardPreviewChange): GuardReport["verdict"] {
+  const rules = previewRules(report, change);
+  return rules.some((r) => r.status === "broken") ? "blocked" : rules.some((r) => r.status === "unknown") ? "unknown" : "clear";
+}
+
+/** A change an admin is about to make, previewed against the environment as it is now. */
+export type GuardPreviewChange = "switch_on" | "coverage_hold";
+
+/**
+ * One plain sentence on what a change would do to deploys right now, from the environment-wide report as if the change
+ * were already made. A forecast of the current facts, never a promise: each deploy is still checked when it starts.
+ * Only rules that would break or be unknown are named, so the admin sees what to fix before switching on.
+ */
+export function guardPreviewLine(report: GuardReport, change: GuardPreviewChange): string {
+  const rules = previewRules(report, change);
+  const broken = rules.filter((r) => r.status === "broken");
+  const unknown = rules.filter((r) => r.status === "unknown");
+  const lead = change === "switch_on" ? "If you switch the guard on now" : "If deploys wait for On-call gaps now";
+  if (broken.length) return `${lead}, deploys here would be held. ${broken.map((r) => `${GUARD_RULE_TEXT[r.rule].title}: ${r.why}`).join(" ")}`;
+  if (unknown.length) return `${lead}, deploys here would wait until V19 can check: ${unknown.map((r) => GUARD_RULE_TEXT[r.rule].title.toLowerCase()).join(" and ")}.`;
+  if (change === "coverage_hold") return `${lead}, deploys here could still go out: a critical or high page would reach someone for the next ${COVERAGE_HOLD_HOURS} hours.`;
+  return `${lead}, deploys here could go out. Each deploy is still checked when it starts, including that its commit ran below production first.`;
+}
+
 // ---------- the deploy decision ----------
 
 export type GuardRefusal = "guard_unavailable" | "guard_rules_broken" | "guard_fix_reason_required";

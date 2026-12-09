@@ -41,6 +41,7 @@ export interface RoutingView {
   redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>;
   domainRedirects?: Array<{ from: string; to: string; status: number }>; domains?: string[]; headers: Array<{ path: string; name: string; value: string }>;
   protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[] };
+  maintenance?: { environmentIds: string[]; message: string; allowIps: string[] };
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
@@ -697,9 +698,9 @@ const ipList = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filte
 
 export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing;
-  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string } | null>(null);
+  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string } | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n") };
+  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n") };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const payload = (extra: Record<string, unknown> = {}) => ({
@@ -709,6 +710,7 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
     domainRedirects: f.domainRedirects.filter((r) => r.from || r.to).map((r) => ({ from: r.from, to: r.to, status: Number(r.status) })),
     headers: f.headers.filter((h) => h.name.trim() || h.value.trim()).map((h) => ({ path: h.path.trim() || "/*", name: h.name.trim(), value: h.value.trim() })),
     firewall: { blockIps: ipList(f.blockIps), allowIps: ipList(f.allowIps) },
+    maintenance: { environmentIds: f.maintenanceIds.filter((id) => ops.environments.some((e) => e.environmentId === id)), message: f.maintenanceMessage.trim(), allowIps: ipList(f.maintenanceIps) },
     ...(f.password ? { password: f.password } : {}), ...extra,
   });
   const save = async () => { const r = await act(payload(), "Routing saved. Servers apply it within a minute."); if (r.ok) setForm(null); };
@@ -751,6 +753,27 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
             <label className="text-xs text-zinc-400">Block<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.blockIps} placeholder="203.0.113.7" onChange={(e) => set({ blockIps: e.target.value })} /></label>
             <label className="text-xs text-zinc-400">Only allow<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.allowIps} placeholder="Everyone (empty)" onChange={(e) => set({ allowIps: e.target.value })} /></label>
           </div>
+        </div>
+        <div>
+          <p className="hosting-eyebrow">Maintenance mode</p>
+          <p className="mt-1 text-xs text-zinc-400">While it is on, visitors to the ticked environments get a plain maintenance page (status 503 with Retry-After, never cached) instead of the app. The app keeps running, V19&apos;s health checks still reach it, and the maintenance page is not counted as errors or traffic. Addresses under “Still let in” see the app as usual, so you can check your work. Previews are never affected. Needs agent 0.13.0 or later on the server.</p>
+          {!ops.environments.length ? <p className="mt-2 text-xs text-zinc-500">This app doesn&apos;t run in any environment yet.</p> : (
+            <>
+              <div className="mt-2 flex flex-wrap gap-3">
+                {ops.environments.map((e) => (
+                  <label key={e.environmentId} className="flex items-center gap-2 text-xs text-zinc-300">
+                    <input type="checkbox" disabled={dis} checked={f.maintenanceIds.includes(e.environmentId)} onChange={(ev) => set({ maintenanceIds: ev.target.checked ? [...f.maintenanceIds, e.environmentId] : f.maintenanceIds.filter((id) => id !== e.environmentId) })} />
+                    {e.environmentName}{e.tier === "prod" && <span className="text-zinc-500">(production)</span>}
+                  </label>
+                ))}
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <label className="text-xs text-zinc-400">Message on the page<input className="hosting-input" disabled={dis} maxLength={200} value={f.maintenanceMessage} placeholder="We're making some improvements. Please check back in a few minutes." onChange={(e) => set({ maintenanceMessage: e.target.value })} /></label>
+                <label className="text-xs text-zinc-400">Still let in (one address or range per line)<textarea className="hosting-input hosting-mono h-16" disabled={dis} value={f.maintenanceIps} placeholder="203.0.113.7" onChange={(e) => set({ maintenanceIps: e.target.value })} /></label>
+              </div>
+              <p className="mt-1 text-xs text-zinc-500">One sentence, up to 200 characters, without quotes, braces, backslashes or &lt; &gt; &amp;.</p>
+            </>
+          )}
         </div>
         <div>
           <p className="hosting-eyebrow">Domain redirects</p>

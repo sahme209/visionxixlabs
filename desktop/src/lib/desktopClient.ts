@@ -1,6 +1,7 @@
 import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTickets/v19/ticketPresentation";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { CiAttempt } from "../../../lib/ci/ciKernel";
+import type { InV19Strip } from "../../../lib/services/inV19";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
@@ -2397,6 +2398,11 @@ export class DesktopClient {
     return this.get("/api/desktop/watch");
   }
 
+  /** Which V19 services one repository uses, with the free first step for each it doesn't (read-only). */
+  getInV19(repositoryId: string): Promise<ApiResult<{ strip: InV19Strip }>> {
+    return this.get(`/api/desktop/in-v19?repositoryId=${encodeURIComponent(repositoryId)}`);
+  }
+
   /** Production environments with their production guard state and environment-wide rules (guard set up in the cockpit). */
   getGuard(): Promise<ApiResult<{ environments: GuardEnvironmentView[] }>> {
     return this.get("/api/desktop/guard");
@@ -2634,8 +2640,13 @@ export class DesktopClient {
     try { return new URL(this.config.apiBase).origin; } catch { return DEFAULT_API_BASE; }
   }
 
-  setIdentityProviderEnforcement(id: string, enforceSso: boolean): Promise<ApiResult<{ enforceSso: boolean }>> {
-    return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`, { enforceSso });
+  setIdentityProviderEnforcement(id: string, enforceSso: boolean, confirm = false): Promise<ApiResult<{ enforceSso: boolean }>> {
+    return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`, { enforceSso, confirm });
+  }
+
+  /** Who requiring company sign-in would stop now; wouldBeStopped null = sign-ins couldn't be read. */
+  identityProviderEnforcementPreview(id: string): Promise<ApiResult<{ enforceSso: boolean; wouldBeStopped: { email: string; methods: string[] }[] | null; notSeen: string[] }>> {
+    return this.get(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`);
   }
 
   createIdentityProvider(input: {

@@ -1,3 +1,4 @@
+import { UNREADABLE_CONVERSATIONS, type ConversationEvidence } from "./conversationRule";
 import "server-only";
 
 import { z } from "zod";
@@ -319,6 +320,8 @@ export type PullForApproval = ForgejoOpenPullRequest & { contributorEmails?: rea
 export interface RunMergeChecksOptions {
   /** Environments whose merge approval was given inside V19 for this pull request's head commit. */
   v19ApprovedEnvironments?: (pull: PullForApproval) => Promise<string[]>;
+  /** Review conversations on the pull request, read only when a matching rule requires them resolved. */
+  conversations?: (pull: ForgejoOpenPullRequest) => Promise<ConversationEvidence>;
 }
 
 /**
@@ -368,7 +371,7 @@ export async function evaluatePull(
   pull: ForgejoOpenPullRequest,
   rules: readonly MergeCheckRule[],
   options: RunMergeChecksOptions & { botLogin?: string | null; teamCache?: Map<string, string[] | null> } = {},
-): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null; contributors: PullContributors | null }> {
+): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null; contributors: PullContributors | null; conversations: ConversationEvidence | null }> {
   const [allReviews, statuses] = await Promise.all([client.listReviews(pull.number), client.readStatuses(pull.headSha)]);
   const botLogin = options.botLogin ?? null;
   const reviews = botLogin ? allReviews.filter((review) => review.reviewerLogin.toLowerCase() !== botLogin) : allReviews;
@@ -379,6 +382,10 @@ export async function evaluatePull(
   const v19ApprovedEnvironments = applying.length > 0 && options.v19ApprovedEnvironments
     ? await options.v19ApprovedEnvironments({ ...pull, contributorEmails: contributors?.emails ?? [] })
     : [];
+  // Without a reader, conversations count as unreadable: the rule never passes by default.
+  const conversations = applying.some((rule) => rule.requireResolvedConversations)
+    ? options.conversations ? await options.conversations(pull).catch(() => UNREADABLE_CONVERSATIONS) : UNREADABLE_CONVERSATIONS
+    : null;
   const verdict = decideMergeCheck({
     targetBranch: pull.targetBranch,
     headSha: pull.headSha,
@@ -392,8 +399,9 @@ export async function evaluatePull(
     codeOwners,
     contributors,
     v19ApprovedEnvironments,
+    conversations,
   });
-  return { verdict, statuses, codeOwners, contributors };
+  return { verdict, statuses, codeOwners, contributors, conversations };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentRouting, describeRouting, domainRedirectOk, headerOk, ipRuleOk, protectedSlot, redirectOk, rewriteOk, rewriteSite, routingOf, validateRouting } from "../hostingRouting";
+import { DEFAULT_MAINTENANCE_MESSAGE, EMPTY_MAINTENANCE, agentRouting, describeRouting, inMaintenance, maintenanceMessageOk, domainRedirectOk, headerOk, ipRuleOk, protectedSlot, redirectOk, rewriteOk, rewriteSite, routingOf, validateRouting } from "../hostingRouting";
 
 describe("rewrites", () => {
   it("serves another path of the app or a named public https site", () => {
@@ -101,7 +101,7 @@ describe("validateRouting", () => {
   });
   it("defaults the status to 308 and the header path to everything", () => {
     const r = validateRouting({ redirects: [{ from: "/a", to: "/b" }], headers: [{ name: "X-Frame-Options", value: "DENY" }] });
-    expect(r.ok && r.rules).toEqual({ redirects: [{ from: "/a", to: "/b", status: 308 }], rewrites: [], domainRedirects: [], headers: [{ path: "/*", name: "X-Frame-Options", value: "DENY" }], protect: "previews", firewall: { blockIps: [], allowIps: [] } });
+    expect(r.ok && r.rules).toEqual({ redirects: [{ from: "/a", to: "/b", status: 308 }], rewrites: [], domainRedirects: [], headers: [{ path: "/*", name: "X-Frame-Options", value: "DENY" }], protect: "previews", firewall: { blockIps: [], allowIps: [] }, maintenance: EMPTY_MAINTENANCE });
   });
   it("names the problem", () => {
     expect(validateRouting({ redirects: [{ from: "/a", to: "/b c" }] })).toEqual({ ok: false, error: "redirect_invalid" });
@@ -110,8 +110,8 @@ describe("validateRouting", () => {
     expect(validateRouting({ redirects: Array.from({ length: 51 }, (_, i) => ({ from: `/a${i}`, to: "/b" })) })).toEqual({ ok: false, error: "too_many_redirects" });
   });
   it("drops invalid saved rules instead of sending them to a server", () => {
-    expect(routingOf({ redirects: [{ from: "/a", to: "/b", status: 301 }, { from: "bad", to: "/x" }], headers: [{ name: "Host", value: "x" }], protect: "x" })).toEqual({ redirects: [{ from: "/a", to: "/b", status: 301 }], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] } });
-    expect(routingOf(null)).toEqual({ redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] } });
+    expect(routingOf({ redirects: [{ from: "/a", to: "/b", status: 301 }, { from: "bad", to: "/x" }], headers: [{ name: "Host", value: "x" }], protect: "x" })).toEqual({ redirects: [{ from: "/a", to: "/b", status: 301 }], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] }, maintenance: EMPTY_MAINTENANCE });
+    expect(routingOf(null)).toEqual({ redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] }, maintenance: EMPTY_MAINTENANCE });
   });
 });
 
@@ -147,5 +147,48 @@ describe("firewall", () => {
     const rules = routingOf({ firewall: { blockIps: ["1.2.3.4", "bad"] } });
     expect(agentRouting(rules, null, "release", "prod").firewall).toEqual({ blockIps: ["1.2.3.4"], allowIps: [] });
     expect(describeRouting(rules, false)).toBe("0 redirects, 0 header rules, 1 IP rule, no password");
+  });
+});
+
+describe("maintenance mode", () => {
+  const on = (m: Record<string, unknown>) => validateRouting({ maintenance: m });
+  it("is off unless asked, with the default message", () => {
+    const r = validateRouting({});
+    expect(r.ok && r.rules.maintenance).toEqual({ environmentIds: [], message: DEFAULT_MAINTENANCE_MESSAGE, allowIps: [] });
+    expect(routingOf({}).maintenance.environmentIds).toEqual([]);
+  });
+  it("keeps the environments, one plain sentence and the addresses still let in", () => {
+    const r = on({ environmentIds: ["env_prod", "env_prod"], message: "  Back at 10:00 UTC (we're upgrading).  ", allowIps: ["203.0.113.7", "10.0.0.0/8"] });
+    expect(r.ok && r.rules.maintenance).toEqual({ environmentIds: ["env_prod"], message: "Back at 10:00 UTC (we're upgrading).", allowIps: ["203.0.113.7", "10.0.0.0/8"] });
+    expect(on({ environmentIds: ["env_prod"], message: "" }).ok && on({ environmentIds: ["env_prod"], message: "" })).toMatchObject({ rules: { maintenance: { message: DEFAULT_MAINTENANCE_MESSAGE } } });
+  });
+  it("refuses anything that could break out of the page or the server's configuration", () => {
+    for (const message of ['Say "hi"', "a {b}", "back\\slash", "<script>", "a & b", "`x`", "x".repeat(201), "line\nbreak"]) {
+      expect(maintenanceMessageOk(message)).toBe(false);
+      expect(on({ environmentIds: ["e1"], message })).toEqual({ ok: false, error: "maintenance_invalid" });
+    }
+    expect(on({ environmentIds: ["bad id!"] })).toEqual({ ok: false, error: "maintenance_invalid" });
+    expect(on({ environmentIds: "e1" })).toEqual({ ok: false, error: "maintenance_invalid" });
+    expect(on({ environmentIds: ["e1"], allowIps: ["not-an-ip"] })).toEqual({ ok: false, error: "maintenance_invalid" });
+    expect(on({ environmentIds: ["e1"], allowIps: Array.from({ length: 21 }, (_, i) => `10.0.0.${i}`) })).toEqual({ ok: false, error: "maintenance_invalid" });
+    expect(validateRouting({ maintenance: [] })).toEqual({ ok: false, error: "maintenance_invalid" });
+  });
+  it("drops bad saved values instead of sending them to a server", () => {
+    expect(routingOf({ maintenance: { environmentIds: ["e1", "bad id!"], message: "<b>", allowIps: ["x", "203.0.113.7"] } }).maintenance).toEqual({ environmentIds: ["e1"], message: DEFAULT_MAINTENANCE_MESSAGE, allowIps: ["203.0.113.7"] });
+  });
+  it("applies only to the environment's own release, never previews or release copies", () => {
+    const rules = routingOf({ maintenance: { environmentIds: ["e1"], message: "Back soon.", allowIps: ["203.0.113.7"] } });
+    expect(inMaintenance(rules, "release", "e1")).toBe(true);
+    expect(inMaintenance(rules, "release", "e2")).toBe(false);
+    expect(inMaintenance(rules, "preview", "e1")).toBe(false);
+    expect(inMaintenance(rules, "snapshot", "e1")).toBe(false);
+    expect(inMaintenance(rules, "release", null)).toBe(false);
+    expect(agentRouting(rules, null, "release", "prod", [], "e1").maintenance).toEqual({ message: "Back soon.", allowIps: ["203.0.113.7"] });
+    expect(agentRouting(rules, null, "release", "prod", [], "e2").maintenance).toBeNull();
+    expect(agentRouting(rules, null, "release", "prod").maintenance).toBeNull();
+  });
+  it("is named in the audit summary", () => {
+    expect(describeRouting(routingOf({ maintenance: { environmentIds: ["e1"] } }), false)).toContain("maintenance mode on in 1 environment");
+    expect(describeRouting(routingOf({}), false)).not.toContain("maintenance");
   });
 });

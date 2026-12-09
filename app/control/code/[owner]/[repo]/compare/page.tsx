@@ -35,6 +35,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
   const needs = [
     plan.review ? "an approval on the latest commit from someone other than the author" : null,
     plan.codeOwners ? "approval from the code owners of changed files" : null,
+    plan.conversations ? "every review conversation resolved" : null,
     plan.changeTicket ? "a change ticket (CHG, INC or REQ number)" : null,
     plan.tests ? (plan.checkNames.length > 0 ? `passing checks: ${plan.checkNames.join(", ")}` : "passing checks on the latest commit") : null,
   ].filter((item): item is string => item !== null);
