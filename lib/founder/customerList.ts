@@ -4,11 +4,13 @@
  */
 import { rankHealth, type HealthBand, type WorkspaceHealth } from "./operations";
 import { usageChange, type UsageChange, type WindowCounts } from "./usageDrop";
+import { stoppedFeature } from "./accountInsights";
+import type { WorkspaceFeatures } from "./featureAdoption";
 
-export type CustomerFilter = "all" | "paying" | "at_risk" | "watch" | "new" | "trial" | "gone_quiet" | "usage_falling" | "usage_rising" | "free_active" | "never_active";
+export type CustomerFilter = "all" | "paying" | "at_risk" | "watch" | "new" | "trial" | "gone_quiet" | "usage_falling" | "usage_rising" | "free_active" | "feature_stopped" | "never_active";
 export type CustomerSort = "attention" | "paid" | "active" | "newest";
 export const FILTER_TEXT: Record<CustomerFilter, string> = {
-  all: "All", paying: "Paying", at_risk: "At risk", watch: "Watch", new: "New", trial: "On trial", gone_quiet: "Paying, gone quiet", usage_falling: "Paying, use falling", usage_rising: "Paying, use rising", free_active: "Free, in steady use", never_active: "Never active",
+  all: "All", paying: "Paying", at_risk: "At risk", watch: "Watch", new: "New", trial: "On trial", gone_quiet: "Paying, gone quiet", usage_falling: "Paying, use falling", usage_rising: "Paying, use rising", free_active: "Free, in steady use", feature_stopped: "Paying, stopped a feature", never_active: "Never active",
 };
 export const SORT_TEXT: Record<CustomerSort, string> = { attention: "Needs attention first", paid: "Paid most", active: "Recently active", newest: "Newest" };
 
@@ -16,8 +18,19 @@ export interface CustomerRow extends WorkspaceHealth {
   createdAt: string; planStatus: string | null; paid12mCents: number;
   /** Counted activity, last 28 days and the 28 before; absent when it was not read. */
   activity?: WindowCounts;
+  /** The feature this workspace used most in the 30 days before and not at all in the last 30; absent when none or not read. */
+  stoppedFeature?: { label: string; prev30: number; lastAt: string };
 }
-export interface CustomerList { rows: CustomerRow[]; total: number; shown: number; counts: Record<CustomerFilter, number>; filter: CustomerFilter; sort: CustomerSort; asOf: string }
+/** `featuresRead` is false when feature use could not be read: the "stopped a feature" count is then unknown, never zero. */
+export interface CustomerList { rows: CustomerRow[]; total: number; shown: number; counts: Record<CustomerFilter, number>; filter: CustomerFilter; sort: CustomerSort; asOf: string; featuresRead: boolean }
+
+/** Each row with the feature it stopped using, from every workspace's own feature use. */
+export function withStoppedFeatures(rows: CustomerRow[], byOrg: Map<string, WorkspaceFeatures>): CustomerRow[] {
+  return rows.map((r) => {
+    const f = stoppedFeature(byOrg.get(r.organizationId));
+    return f ? { ...r, stoppedFeature: { label: f.label, prev30: f.prev30, lastAt: f.lastAt } } : r;
+  });
+}
 
 const isFilter = (v: unknown): v is CustomerFilter => typeof v === "string" && Object.hasOwn(FILTER_TEXT, v);
 const isSort = (v: unknown): v is CustomerSort => typeof v === "string" && Object.hasOwn(SORT_TEXT, v);
@@ -48,6 +61,10 @@ export function risingUse(r: CustomerRow, now: Date): UsageChange | null {
   const c = usageChange(r.activity);
   return c.rising ? c : null;
 }
+/** Paying, still active, and stopped a feature it used regularly. A workspace gone quiet stopped everything, so it is left to that filter. */
+export function stoppedAFeature(r: CustomerRow, now: Date): boolean {
+  return r.paying && !!r.stoppedFeature && !isGoneQuiet(r, now);
+}
 /** Events in the last 28 days a free workspace needs to count as in steady use. */
 export const FREE_ACTIVE_MIN = 20;
 /** Days within which a free workspace must have been active to count as in steady use. */
@@ -67,10 +84,11 @@ function matches(r: CustomerRow, f: CustomerFilter, now: Date): boolean {
   if (f === "usage_falling") return fallingUse(r, now) !== null;
   if (f === "usage_rising") return risingUse(r, now) !== null;
   if (f === "free_active") return inSteadyFreeUse(r, now);
+  if (f === "feature_stopped") return stoppedAFeature(r, now);
   return BANDS.includes(f as HealthBand) && r.band === f;
 }
 
-export function customerList(all: CustomerRow[], filter: CustomerFilter, sort: CustomerSort, limit = 200, now: Date = new Date()): CustomerList {
+export function customerList(all: CustomerRow[], filter: CustomerFilter, sort: CustomerSort, limit = 200, now: Date = new Date(), featuresRead = false): CustomerList {
   const counts = Object.fromEntries((Object.keys(FILTER_TEXT) as CustomerFilter[]).map((f) => [f, all.filter((r) => matches(r, f, now)).length])) as Record<CustomerFilter, number>;
   const picked = all.filter((r) => matches(r, filter, now));
   const byId = (a: CustomerRow, b: CustomerRow) => a.organizationId.localeCompare(b.organizationId);
@@ -80,7 +98,7 @@ export function customerList(all: CustomerRow[], filter: CustomerFilter, sort: C
     sort === "active" ? [...picked].sort((a, b) => (b.lastActiveAt ?? "").localeCompare(a.lastActiveAt ?? "") || byId(a, b)) :
     [...picked].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || byId(a, b));
   const rows = sorted.slice(0, limit);
-  return { rows, total: all.length, shown: rows.length, counts, filter, sort, asOf: now.toISOString() };
+  return { rows, total: all.length, shown: rows.length, counts, filter, sort, asOf: now.toISOString(), featuresRead };
 }
 
 const cell = (v: string | number | null) => {
@@ -92,10 +110,10 @@ const csvHealth: Record<HealthBand, string> = { healthy: "Healthy", watch: "Watc
 
 /** The same list as the page (same filter, sort and limit), one line per workspace, money in US dollars. */
 export function customerListCsv(list: CustomerList): string {
-  const head = ["Workspace id", "Health", "Score", "Why", "Plan", "Plan status", "Paying", "Members", "Paid, 12 months (USD)", "Deployments, 30 days", "AI calls, 30 days", "Activity, last 28 days", "Activity, 28 days before", "Last active", "Joined"];
+  const head = ["Workspace id", "Health", "Score", "Why", "Plan", "Plan status", "Paying", "Members", "Paid, 12 months (USD)", "Deployments, 30 days", "AI calls, 30 days", "Activity, last 28 days", "Activity, 28 days before", "Stopped feature", "Last active", "Joined"];
   const lines = list.rows.map((r) => [
     r.organizationId, csvHealth[r.band], r.band === "new" ? null : r.score, r.reasons.join("; "), r.tier ?? "free", r.planStatus, r.paying ? "yes" : "no",
-    r.members, (r.paid12mCents / 100).toFixed(2), r.deployments30, r.aiCalls30, r.activity?.recent ?? null, r.activity?.prior ?? null, r.lastActiveAt?.slice(0, 10) ?? "never", r.createdAt.slice(0, 10),
+    r.members, (r.paid12mCents / 100).toFixed(2), r.deployments30, r.aiCalls30, r.activity?.recent ?? null, r.activity?.prior ?? null, r.stoppedFeature?.label ?? null, r.lastActiveAt?.slice(0, 10) ?? "never", r.createdAt.slice(0, 10),
   ].map(cell).join(","));
   return [head.map(cell).join(","), ...lines].join("\r\n") + "\r\n";
 }

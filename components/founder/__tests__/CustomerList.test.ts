@@ -46,4 +46,16 @@ describe("CustomerListView", () => {
     render(createElement(CustomerListView, { list: customerList([r], "trial", "attention") }));
     expect(screen.getByText("No workspace matches this filter.")).toBeTruthy();
   });
+  it("marks a payer that stopped a feature, and says unknown rather than none when feature use was not read", () => {
+    const now = new Date("2026-12-05T00:00:00.000Z");
+    const stopped: CustomerRow = { ...r, planStatus: "active", lastActiveAt: "2026-12-04T00:00:00.000Z", stoppedFeature: { label: "V19 Flags", prev30: 4, lastAt: "2026-10-30T00:00:00.000Z" } };
+    render(createElement(CustomerListView, { list: customerList([stopped], "feature_stopped", "attention", 200, now, true) }));
+    expect(within(screen.getByRole("table")).getByText("stopped V19 Flags").getAttribute("title")).toBe("4 uses in the 30 days before, none in the last 30");
+    expect(screen.getByText(/not proof they are leaving/)).toBeTruthy();
+    cleanup();
+    render(createElement(CustomerListView, { list: customerList([r], "feature_stopped", "attention", 200, now, false) }));
+    expect(screen.getByRole("status").textContent).toContain("Feature use could not be read right now");
+    expect(within(screen.getByRole("navigation", { name: "Filter" })).getByRole("link", { name: /^Paying, stopped a feature \?/ })).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
 });
