@@ -4,7 +4,8 @@ import { CircleCheck, CircleDot, CircleX, GitMerge, GitPullRequest, GitPullReque
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
 import { relativeTime } from "@/components/cockpit/code/codeFormat";
 import { codeComparePath, codePullPath, codePullsPath } from "@/lib/integrations/forgejo/codePaths";
-import { openCodeRepository } from "@/lib/integrations/forgejo/forgejoCode";
+import { openCodeRepository, toStackPull } from "@/lib/integrations/forgejo/forgejoCode";
+import { buildStacks, stackOf } from "@/lib/integrations/forgejo/pullStacks";
 import { forgejoErrorCode } from "@/lib/integrations/forgejo/forgejoApi";
 import { PULLS_PER_PAGE, type CodeStatus } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import { MERGE_CHECK_CONTEXT } from "@/lib/integrations/forgejo/mergeCheck";
@@ -49,7 +50,9 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
   if (!opened || !opened.ok) return <CodeUnavailable title={`${owner}/${repo}`} message={FORGEJO_ERROR_TEXT[opened?.error ?? "forgejo_api_failed"]} action={{ href: "/control/code", label: "Back to Code" }} />;
   const { client } = opened;
   try {
-    const [meta, pulls] = await Promise.all([client.getRepository(), client.listPulls(state, page)]);
+    const [meta, pulls, openPulls] = await Promise.all([client.getRepository(), client.listPulls(state, page), state === "open" ? client.listOpenPulls().catch(() => []) : Promise.resolve([])]);
+    // Stacks need every open pull request, not just this page; best-effort, no badge when unreadable.
+    const stacks = buildStacks(openPulls.map(toStackPull), `${owner}/${repo}`);
     const shown = q ? pulls.filter((pull) => pull.title.toLowerCase().includes(q) || pull.authorLogin.toLowerCase().includes(q) || pull.headRef.toLowerCase().includes(q) || `#${pull.number}` === q) : pulls;
     const unordered = await Promise.all(shown.map(async (pull) => ({ pull, statuses: pull.state === "open" ? await client.readStatuses(pull.headSha).catch(() => null) : null })));
     // Action first within this page: the viewer's own pull requests with failing checks, then other open ones, finished last.
@@ -88,6 +91,13 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
                     <div className="flex flex-wrap items-center gap-2">
                       <Link href={codePullPath(owner, repo, pull.number)} className="text-[14px] font-medium text-zinc-100 hover:text-sky-200">{pull.title}</Link>
                       {pull.draft && <Pill>Draft</Pill>}
+                      {(() => {
+                        const stack = pull.state === "open" ? stackOf(stacks, pull.number) : null;
+                        const at = stack ? stack.entries.findIndex((entry) => entry.number === pull.number) : -1;
+                        const entry = stack?.entries[at];
+                        if (!stack || !entry) return null;
+                        return <span title={entry.parent === null ? `Bottom of a stack of ${stack.entries.length}; lands on ${stack.landsOn}` : `Builds on #${entry.parent}; merge that first`}><Pill tone="sky">Stack {at + 1}/{stack.entries.length}</Pill></span>;
+                      })()}
                       {pull.labels.slice(0, 4).map((label) => <span key={label.name} className="rounded-full border px-2 py-px text-[12px]" style={label.color && /^[0-9a-f]{6}$/i.test(label.color.replace("#", "")) ? { borderColor: `#${label.color.replace("#", "")}66`, color: `#${label.color.replace("#", "")}` } : undefined}>{label.name}</span>)}
                       <MergeCheckPill statuses={statuses} />
                     </div>

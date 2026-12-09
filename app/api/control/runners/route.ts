@@ -17,7 +17,7 @@ import type { OrgRole } from "@/lib/axiom/enums";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { cleanFacts, serverHealth } from "@/lib/hosting/hostingKernel";
-import { CI_SCOPES, ciScopeOf, validRunnerLimits, type CiScope } from "@/lib/ci/ciKernel";
+import { CI_SCOPES, ciScopeOf, flakyVerdict, validRunnerLimits, type CiScope } from "@/lib/ci/ciKernel";
 import { cancelCiJob, rerunCiJob } from "@/lib/ci/ciJobs";
 import { cancelSandboxRun, listSandboxRuns } from "@/lib/agentSandbox/sandboxStore";
 import { isSandboxRunId } from "@/lib/agentSandbox/sandboxKernel";
@@ -44,7 +44,7 @@ export async function GET() {
   try {
     const [servers, jobs, agentRuns] = await Promise.all([
       prisma.hostingServer.findMany({ where: { organizationId: ctx.organizationId, status: { in: ["active", "pending"] } }, orderBy: { createdAt: "asc" }, take: 40, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, ciEnabled: true, ciCpus: true, ciMemoryMb: true, ciScope: true, agentRunsEnabled: true } }),
-      prisma.ciJob.findMany({ where: { organizationId: ctx.organizationId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, owner: true, name: true, commitSha: true, ref: true, prNumber: true, event: true, status: true, serverId: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, reason: true, statusPosted: true, githubDurationMs: true, githubWorkflow: true } }),
+      prisma.ciJob.findMany({ where: { organizationId: ctx.organizationId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, owner: true, name: true, commitSha: true, ref: true, prNumber: true, event: true, status: true, serverId: true, createdAt: true, claimedAt: true, finishedAt: true, durationMs: true, reason: true, statusPosted: true, githubDurationMs: true, githubWorkflow: true, attempt: true, attempts: true } }),
       listSandboxRuns(ctx.organizationId).catch(() => []),
     ]);
     const now = new Date();
@@ -54,7 +54,8 @@ export async function GET() {
         canManage: ctx.isAdmin,
         canCancel: ctx.canApply,
         servers: servers.map((s) => ({ id: s.id, name: s.name, health: serverHealth(s.status, s.lastSeenAt, now), facts: cleanFacts(s.facts), ciEnabled: s.ciEnabled, ciCpus: s.ciCpus, ciMemoryMb: s.ciMemoryMb, ciScope: ciScopeOf(s.ciScope), agentRunsEnabled: s.agentRunsEnabled })),
-        jobs,
+        // Earlier attempts stay on the job page; the list only needs the attempt number and whether it was flaky.
+        jobs: jobs.map(({ attempts, ...job }) => ({ ...job, flaky: flakyVerdict({ ...job, attempts }) })),
         agentRuns: agentRuns.map((run) => ({ id: run.id, repository: run.repository, branch: run.branch, commitSha: run.commitSha, status: run.status, reason: run.reason, createdAt: run.createdAt, finishedAt: run.finishedAt, durationMs: run.durationMs, commands: run.commands })),
       },
     }, { headers: noStore });
