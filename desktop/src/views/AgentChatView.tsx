@@ -1660,8 +1660,9 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           >
             {conversations.length === 0 && <option value="">No conversations yet</option>}
             {conversations.map((conversation) => (
-              <option key={conversation.id} value={conversation.id}>
-                {conversation.title || "New conversation"}
+              <option key={conversation.id} value={conversation.id} title={conversation.title || undefined}>
+                {/* WebKit's select ignores text-overflow, so a long title is cut mid-word; shorten it with an ellipsis. */}
+                {shortConversationTitle(conversation.title)}
               </option>
             ))}
           </select>
@@ -2527,3 +2528,11 @@ export function deploymentWindowText(w: DeploymentWindowNow): string {
   return "";
 }
 
+/** A conversation title short enough for the picker, ending in "…" when cut (WebKit selects can't show an ellipsis themselves). */
+export function shortConversationTitle(title: string | null | undefined, max = 42): string {
+  const text = (title ?? "").trim() || "New conversation";
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}

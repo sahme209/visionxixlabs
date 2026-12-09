@@ -3,7 +3,7 @@ import { desktopClient, type VerifiedDesktopIdentity, type WatchAttention } from
 import { readTicketDirectory } from "./ticketDirectoryClient";
 import { needsReview } from "../../../lib/changes/changesShared";
 import { guardSetupGaps, type GuardSetupGap } from "../../../lib/guard/guardStanding";
-import { changeApprovalWhat } from "../../../lib/releaseops/approvalQueueKernel";
+import { approvalKind, changeApprovalWhat, parseMergeReason, repositoryName } from "../../../lib/releaseops/approvalQueueKernel";
 import { allDecisions, decisionCount, type DecisionItem, type DecisionQueue } from "../../../lib/needsYou/otherDecisions";
 import { coverageAttention, type CoverageAttention } from "../../../lib/onCall/coverageAttention";
 
@@ -96,8 +96,8 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     const pending = deploy.data.requests.filter(request => request.status === "pending");
     const gatewayPending = gateway?.ok ? gateway.data.requests : [];
     result.approvals = pending.length + gatewayPending.length;
-    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: approvalTitle(request.repositoryFullName), since: request.createdAt, detail: request.requestedBy ? `asked by ${request.requestedBy}` : undefined, by: request.requestedBy, expiresAt: request.expiresAt,
-      facts: [...(request.commitSha ? [{ label: "Commit", value: request.commitSha.slice(0, 12), mono: true }] : []), ...(typeof request.requiredApprovals === "number" ? [{ label: "Approvals", value: `${request.approvals ?? 0} of ${request.requiredApprovals}` }] : [])] }));
+    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: approvalTitle(request.repositoryFullName, request.kind, request.reason, request.pull), since: request.createdAt, detail: askedBy(request) ? `asked by ${askedBy(request)}` : undefined, by: askedBy(request), expiresAt: request.expiresAt,
+      facts: [...(request.pull?.title ? [{ label: "Pull request", value: request.pull.title.slice(0, 120) }] : []), ...(request.commitSha ? [{ label: "Commit", value: request.commitSha.slice(0, 12), mono: true }] : []), ...(typeof request.requiredApprovals === "number" ? [{ label: "Approvals", value: `${request.approvals ?? 0} of ${request.requiredApprovals}` }] : [])] }));
     gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}`, since: request.createdAt, detail: request.environment, by: request.agentName, expiresAt: request.expiresAt,
       facts: [{ label: "Environment", value: request.environment }, ...(request.target ? [{ label: "Target", value: request.target.slice(0, 120) }] : []), ...(request.riskLevel ? [{ label: "Risk", value: request.riskLevel.replaceAll("_", " ") }] : [])] }));
   }
@@ -147,9 +147,30 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
   return result;
 }
 
-/** Secret, flag and settings changes ride on deploy approvals under a "change:" name; say what they are, never "a deploy of change:…". */
-export function approvalTitle(repositoryFullName: string): string {
-  return repositoryFullName.startsWith("change:") ? `Approve a ${changeApprovalWhat(repositoryFullName)} change` : `Approve a deploy of ${repositoryFullName}`;
+/**
+ * What the approval is, in words. Secret, flag and settings changes ride on deploy approvals under a
+ * "change:" name; merge approvals name the pull request; never "a deploy of change:…" or "github:owner/name".
+ */
+export function approvalTitle(repositoryFullName: string, kind?: string, reason?: string, pull?: { number: number; targetBranch: string }): string {
+  const what = approvalKind(kind, repositoryFullName);
+  if (what === "change") return `Approve a ${changeApprovalWhat(repositoryFullName)} change`;
+  const repository = repositoryName(repositoryFullName);
+  if (what === "merge") {
+    const merge = pull ?? parseMergeReason(reason);
+    return merge ? `Approve merging ${repository}#${merge.number} into ${merge.targetBranch}` : `Approve a merge in ${repository}`;
+  }
+  if (what === "bypass") return `Agree to an emergency deploy of ${repository}`;
+  return `Approve a deploy of ${repository}`;
+}
+
+/**
+ * Who asked, in words: the server's name for them ("sahme209 on GitHub", a member's name), else a GitHub
+ * login from a "github:" id. Never a raw V19 user id; unknown is left out.
+ */
+export function askedBy(request: { requester?: string; requestedBy?: string }): string | undefined {
+  if (request.requester?.trim()) return request.requester.trim();
+  if (request.requestedBy?.startsWith("github:")) return `${request.requestedBy.slice(7)} on GitHub`;
+  return undefined;
 }
 
 /** A decision another V19 service waits on, as a "needs you" item. */

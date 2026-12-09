@@ -221,3 +221,4 @@ html[data-theme="light"] .studio-repository-workflow-outcome[data-outcome="faile
 /* The whole row opens the repository's details (its Inspect button stays the keyboard path). */
 .studio-repository-row { cursor: pointer; }
 .studio-repository-row:hover td { background: color-mix(in srgb, currentColor 4%, transparent); }
+.studio-repository-none { color: rgb(var(--neutral-zinc-500)); }

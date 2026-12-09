@@ -291,6 +291,9 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
     && !integrations.collaboration.some(item => item.status === "unavailable")
     ? observedProviderStates.filter(state => state === "validation_overdue").length
     : null;
+  // While the first reads are in flight a card says "Checking…", never "unavailable": nothing has failed yet.
+  const stillChecking = (label: string) => label === "Enabled skills" ? skills === null && !catalogIssue
+    : (integrations === null && !integrationIssue) || (label === "Connected catalogue apps" && observedProviderStates.some(state => state === "checking"));
   // Active access summary: only recorded facts (viewer role and verified provider states); no inferred provider roles.
   const activeAccess = connectionCount === null ? null : PROVIDERS.flatMap(provider => {
     const state = providerState(provider.id);
@@ -387,7 +390,7 @@ function PluginsSkillsSession({ initialFilter="all",onReturnToBot,onOpenSettings
           ] as const).map(([label, value, tone, action, open, foot]) => <div key={label} className="delivery-pulse-card" data-tone={value ? tone : "muted"}>
             <dt>{label}</dt><dd className="delivery-pulse-value">{value ?? <><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></>}</dd>
             {label === "Enabled skills" && skills && skills.length > 0 && enabledSkillCount !== null && <div className="delivery-pulse-visual" aria-hidden="true"><span className="delivery-pulse-meter"><span style={{width: `${(enabledSkillCount / skills.length) * 100}%`}}/></span></div>}
-            <p className="delivery-pulse-foot">{value === null || value === undefined ? "Status unavailable, retry to verify" : foot}</p>
+            <p className="delivery-pulse-foot">{value === null || value === undefined ? (stillChecking(label) ? "Checking…" : "Couldn't read this. Refresh capabilities to try again.") : foot}</p>
             {value !== null && value !== undefined && <button type="button" className="delivery-pulse-open" aria-label={action} onClick={open}><span aria-hidden="true">→</span></button>}
           </div>)}
         </dl>}

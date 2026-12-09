@@ -9,6 +9,11 @@ function auditOutcomeTone(outcome: string): {tone: StatusTone; shape: StatusShap
   if (outcome === "skipped") return {tone: "neutral", shape: "dot"};
   return null;
 }
+/** The audit outcome in words: "Done", "Refused", never a raw "ok". */
+export function auditOutcomeWords(outcome: string): string {
+  const words: Record<string, string> = { ok: "Done", rejected: "Refused", error: "Failed", skipped: "Skipped", unknown: "Outcome not recorded" };
+  return words[outcome] ?? (outcome ? outcome.charAt(0).toUpperCase() + outcome.slice(1).replaceAll("_", " ") : "Outcome not recorded");
+}
 import { ArrowRight, Box, ChevronRight, FileText, GitBranch, History, Layers, ListChecks, Play, ShieldCheck, Sparkles, SquareStack, Users } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
@@ -138,7 +143,7 @@ function HomeReleaseAudit({config, active}: {config: typeof desktopClient.config
         : fullTimestamp;
       return <li key={event.id}>
         {(() => { const t = auditOutcomeTone(event.outcome); return t ? <StatusIconChip tone={t.tone} shape={t.shape} size={12}/> : <History aria-hidden size={15}/>; })()}
-        <div><p>{humanizeDeploymentActivity(event.summary)}</p><small>{event.outcome === "unknown" ? "Outcome unavailable" : `Outcome: ${event.outcome}`}</small></div>
+        <div><p>{humanizeDeploymentActivity(event.summary)}</p><small>{auditOutcomeWords(event.outcome)}</small></div>
         <ReadableTime dateTime={event.createdAtIso} fullText={fullTimestamp} displayText={timestamp}/>
       </li>;
     })}</ul> : <p className="studio-home-audit-caption" role="status">{
@@ -484,8 +489,8 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
             </button>
           </li>;
         })}</ul>
-      </div> : releases === undefined ? <div className="mt-3"><SkeletonRows rows={3} label="Loading recent releases…"/></div> : <p role="status" className="mt-3 text-sm text-zinc-400">{
-        releases === null ? "Recent releases are unavailable." : activityFilter !== "all" ? "No loaded releases in this state." : "No saved releases in this workspace."
+      </div> : releases === undefined ? <div className="mt-3"><SkeletonRows rows={3} label="Loading recent releases…"/></div> : <p role="status" className="studio-home-empty-note">{
+        releases === null ? "Recent releases are unavailable." : activityFilter !== "all" ? "No loaded releases in this state." : "No saved releases yet. Deploy runs are listed in Deployments → Runs."
       }</p>}
     </section>
     {canLoadContext && <HomeReleaseAudit active={active} config={releaseConfig}/>}

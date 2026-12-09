@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({ deploy: vi.fn(), decisions: vi.fn() }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: {
@@ -8,7 +8,7 @@ vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: {
 vi.mock("../../../desktop/src/lib/ticketDirectoryClient", () => ({ readTicketDirectory: vi.fn().mockRejectedValue(new Error("off")) }));
 vi.mock("../../../desktop/src/lib/notifications", () => ({ notifyResult: vi.fn() }));
 
-import { approvalTitle, readNeedsYou } from "../../../desktop/src/lib/needsYouCounts";
+import { approvalTitle, askedBy, readNeedsYou } from "../../../desktop/src/lib/needsYouCounts";
 import { needsYouBadges } from "../../../desktop/src/lib/needsYouBadges";
 import { alertIntent, alertsFor } from "../../../desktop/src/lib/needsYouAlerts";
 import type { VerifiedDesktopIdentity } from "../../../desktop/src/lib/desktopClient";
@@ -51,4 +51,19 @@ it("leaves the count unknown when the decisions could not be read", async () => 
   const counts = await readNeedsYou(identity, new AbortController().signal);
   expect(counts.decisions).toBeUndefined();
   expect(counts.items.some(i => i.kind === "decision")).toBe(false);
+});
+
+describe("approval titles say what is being approved", () => {
+  it("names the pull request for merge approvals, never a deploy of github:owner/name", () => {
+    expect(approvalTitle("github:sahme209/visionxixlabs", "merge", "Merge sahme209/visionxixlabs#1655 into main: Fix tickets")).toBe("Approve merging sahme209/visionxixlabs#1655 into main");
+    expect(approvalTitle("github:acme/app", "merge", "", { number: 7, targetBranch: "release" })).toBe("Approve merging acme/app#7 into release");
+    expect(approvalTitle("github:acme/app", "merge", "something else")).toBe("Approve a merge in acme/app");
+    expect(approvalTitle("github:acme/app", "deploy")).toBe("Approve a deploy of acme/app");
+    expect(approvalTitle("acme/app", "bypass")).toBe("Agree to an emergency deploy of acme/app");
+  });
+  it("says who asked in words and never shows a raw id", () => {
+    expect(askedBy({ requester: "Dana", requestedBy: "clx123" })).toBe("Dana");
+    expect(askedBy({ requestedBy: "github:sahme209" })).toBe("sahme209 on GitHub");
+    expect(askedBy({ requestedBy: "clx123" })).toBeUndefined();
+  });
 });

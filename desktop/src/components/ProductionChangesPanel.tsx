@@ -116,7 +116,9 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
 
       <PageTabPanel tabsPrefix="production-changes" id="review" current={section}>
         {toReview.length === 0
-          ? <p role="status" className="text-xs text-zinc-400">Nothing to review. Every change seen in your audit logs is explained by a V19 deploy or governed change, or has been reviewed.</p>
+          ? <p role="status" className="text-xs text-zinc-400">{data.counts.watchedEnvironments === 0 && data.observed.length === 0
+            ? "Nothing to review yet, because no cloud audit log is being read. Changes appear here once a change watch is set up."
+            : "Nothing to review. Every change seen in your audit logs is explained by a V19 deploy or governed change, or has been reviewed."}</p>
           : <ul className="space-y-2" aria-label="Unexplained changes to review">{toReview.map(o => <li key={o.id} className="rounded-lg border border-white/10 p-3 text-xs">
             <ObservedLine change={o} />
             {data.canAcknowledge
