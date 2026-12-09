@@ -55,6 +55,7 @@ import { AgentRoutinesSection } from "../components/AgentRoutines";
 import { AgentGoalNudge, AgentGoalsSection } from "../components/AgentGoals";
 import { AgentMemorySection } from "../components/AgentMemory";
 import { AgentCreditStop } from "../components/AgentCreditStop";
+import { agentComposerPlaceholder, matchRepositories } from "../lib/agentComposerHints";
 import { isCreditStop } from "../../../lib/billing/agentCreditStop";
 import type { AppControlView, AppRunReport } from "../../../lib/axiom/agentRuntime/appControl";
 
@@ -1153,8 +1154,21 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     void send();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [operationMode, input]);
+  const repositoryMatch = useMemo(() => matchRepositories(repositoryOptions, repositorySearch, repositoryFullName), [repositoryOptions, repositorySearch, repositoryFullName]);
+  function chooseRepository(fullName: string) {
+    const repository = repositoryOptions.find((item) => item.fullName === fullName);
+    manualRepositoryRef.current = false;
+    setManualRepository(false);
+    setManualBranch(false);
+    setManualFilePath(false);
+    setFilePath("");
+    setRepositoryFullName(fullName);
+    setBranch(repository?.defaultBranch ?? "main");
+  }
   function buildThisPlan() {
     if (sending) return;
+    // The button sits on the plan, often scrolled up; the work that follows should be in view.
+    followsLatest.current = true; setNewActivity(false);
     buildPlanPending.current = true;
     setPlanSignOff(null);
     setInput(BUILD_PLAN_INSTRUCTION);
@@ -1660,7 +1674,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
             <div className="min-w-0 text-[10px] uppercase tracking-[0.12em] text-zinc-400">
               Repository
-              <input data-help-id="agent.workspace.repository-search" type="search" aria-label="Search connected repositories" value={repositorySearch} onChange={event => setRepositorySearch(event.target.value)} placeholder="Find a connected repository" className="mt-1 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25" />
+              <input data-help-id="agent.workspace.repository-search" type="search" aria-label="Search connected repositories" value={repositorySearch} onChange={event => setRepositorySearch(event.target.value)} onKeyDown={event => { if (event.key !== "Enter" || event.nativeEvent.isComposing) return; event.preventDefault(); const first = repositoryMatch.matches[0]; if (first && first.fullName !== repositoryFullName) chooseRepository(first.fullName); }} placeholder="Find a connected repository" className="mt-1 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25" />
               <select data-help-id="agent.workspace.repository"
                 aria-label="Active GitHub repository"
                 value={manualRepository ? "__manual__" : repositoryFullName}
@@ -1672,24 +1686,17 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
                     setManualBranch(true);
                     return;
                   }
-                  const repository = repositoryOptions.find((item) => item.fullName === event.target.value);
-                  manualRepositoryRef.current = false;
-                  setManualRepository(false);
-                  setManualBranch(false);
-                  setManualFilePath(false);
-                  setFilePath("");
-                  setRepositoryFullName(event.target.value);
-                  setBranch(repository?.defaultBranch ?? "main");
+                  chooseRepository(event.target.value);
                 }}
                 disabled={repositoriesLoading}
                 className="mt-1 w-full truncate rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden focus:border-white/25 disabled:opacity-50"
               >
                 {repositoryOptions.length === 0 && <option value="">{repositoriesLoading ? "Loading connected repositories…" : repositoryError ? "Repositories unavailable" : "No connected repositories"}</option>}
-                {repositoryOptions.filter(repository => repository.fullName === repositoryFullName || repository.fullName.toLowerCase().includes(repositorySearch.trim().toLowerCase())).map((repository) => <option key={repository.id} value={repository.fullName}>{repository.fullName} · {repository.visibility}</option>)}
+                {repositoryMatch.shown.map((repository) => <option key={repository.id} value={repository.fullName}>{repository.fullName} · {repository.visibility}</option>)}
                 <option value="__manual__">Enter another repository…</option>
               </select>
               {repositoriesTruncated && <span className="mt-1 block normal-case tracking-normal">Repository catalog is truncated. Search filters the loaded connected repositories only.</span>}
-              {repositorySearch && !repositoriesLoading && !repositoryOptions.some(repository => repository.fullName.toLowerCase().includes(repositorySearch.trim().toLowerCase())) && <span className="mt-1 block normal-case tracking-normal">No matching connected repositories. Your selection is retained.</span>}
+              {repositoryMatch.hint && !repositoriesLoading && repositoryOptions.length > 0 && <span role="status" className="mt-1 block normal-case tracking-normal">{repositoryMatch.hint}</span>}
               {manualRepository && <span className="mt-1 block normal-case tracking-normal">Entered manually; catalog membership unverified. The service still authorizes access.</span>}
               {manualRepository && <input data-help-id="agent.workspace.repository-manual" autoFocus aria-label="Repository owner and name" value={repositoryFullName} onChange={(event) => setRepositoryFullName(event.target.value)} placeholder="owner/repository" className="mt-2 w-full rounded-lg border border-white/10 bg-axiom-bg-elev px-3 py-2 text-xs normal-case tracking-normal text-zinc-200 outline-hidden placeholder:text-zinc-400 focus:border-white/25" />}
             </div>
@@ -1995,7 +2002,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
               }
               if (event.key === "Enter" && !event.shiftKey && !event.altKey && (!submitWithCommandEnter || event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); submitDraft(); }
             }}
-            placeholder={pendingProposal ? "Approve or reject the proposed action above to continue…" : operationMode === "build" ? "Ask anything, or describe what to build…" : operationMode === "inspect" ? "Ask, research or plan in this workspace…" : operationMode === "engineer" && composerMode === "code" ? "Describe the change you want in this file…" : operationMode === "engineer" ? "Build, research or plan with your Agent…" : "Describe the operational outcome you want proposed…"}
+            placeholder={agentComposerPlaceholder({ pendingProposal: Boolean(pendingProposal), mode: operationMode, codeComposer: composerMode === "code" })}
             disabled={loadingConversation || !conversationId || Boolean(pendingProposal)}
             rows={2}
             className="agent-prompt-input block min-h-[56px] w-full resize-none border-0 bg-transparent px-3 pt-3 pb-1 text-sm leading-6 text-zinc-100 placeholder:text-zinc-500 outline-hidden disabled:opacity-50"

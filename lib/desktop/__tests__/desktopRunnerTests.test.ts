@@ -115,3 +115,10 @@ it("stops offering Run tests again after five attempts on one commit", async () 
   expect(await screen.findByText(/Tested 5 times on this commit/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Run tests again" })).toBeNull();
 });
+
+it("says when the failing step is a known flaky one in this repository", async () => {
+  const line = "“Lint” has flaked 3 times in this repository in the last 30 days (failed, then passed on the same commit). Another try may pass, but it won't fix the test.";
+  m.read.mockResolvedValue({ ok: true, data: job({ stepHistory: { step: "Lint", flakes: 3, windowDays: 30, line } }) });
+  show();
+  expect(await screen.findByText(line)).toBeTruthy();
+});
