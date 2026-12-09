@@ -11,7 +11,7 @@ import { cleanFacts } from "@/lib/hosting/hostingKernel";
 import { defaultHost, secretEnvKey } from "@/lib/hosting/hostingPlatform";
 import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { variableMatrix, type VariableSource } from "@/lib/hosting/hostingVariableMatrix";
-import { variablesOf } from "@/lib/hosting/hostingOps";
+import { branchScope, PREVIEW_SCOPE, validBranch, variablesOf } from "@/lib/hosting/hostingOps";
 import { planVariableEdit, variableEditSentence, type VariableChange } from "@/lib/hosting/hostingVariableEdit";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { commitInfoFor } from "@/lib/hosting/hostingCommitInfoStore";
@@ -24,7 +24,7 @@ import { resolve4, resolve6 } from "node:dns/promises";
 import { lookupStrict, routeStatusOf } from "@/lib/hosting/hostingApps";
 import { domainSetup } from "@/lib/hosting/hostingDomainSetup";
 import {
-  countDomains, domainsSentence, httpsErrorLine, findWords, LOG_FIRST_WINDOW_MS, nextCursor, personName, REF_RE, releaseState, RELEASES_DEFAULT,
+  countDomains, domainsSentence, httpsErrorLine, findWords, previewVariablesOf, LOG_FIRST_WINDOW_MS, nextCursor, personName, REF_RE, releaseState, RELEASES_DEFAULT,
   type LogQuery, type ReleaseState,
 } from "@/lib/hosting/hostingApi";
 
@@ -290,7 +290,7 @@ export interface EnvVariableRow { key: string; values: Record<string, EnvVariabl
  * writes): plain values with where they come from, V19 secrets by name only, never their values.
  */
 export async function hostingEnvVariables(organizationId: string, appRef: string): Promise<
-  | { ok: true; app: AppRow; environments: Array<{ id: string; name: string; slug: string; tier: string }>; variables: EnvVariableRow[] }
+  | { ok: true; app: AppRow; environments: Array<{ id: string; name: string; slug: string; tier: string }>; variables: EnvVariableRow[]; previews: ReturnType<typeof previewVariablesOf> }
   | { ok: false; error: "app_not_found" }
 > {
   const found = await resolveHostingApp(organizationId, appRef);
@@ -322,8 +322,9 @@ export async function hostingEnvVariables(organizationId: string, appRef: string
       return [e.id, { source: c.source, secret, value: secret ? null : c.value }];
     })),
   }));
-  return { ok: true, app: found, environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, tier: e.tier })), variables };
+  return { ok: true, app: found, environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, tier: e.tier })), variables, previews: previewVariablesOf(variablesOf(app.variables)) };
 }
+
 
 /**
  * Add, change or remove one app variable from the terminal (`vxl host env add|rm`). The key's owner was checked by
@@ -334,9 +335,9 @@ export async function changeHostingVariable(
   organizationId: string,
   actor: { userId: string; apiKeyId: string },
   appRef: string,
-  input: { action: "set"; key: string; value: string; environment: string; plain: boolean } | { action: "remove"; key: string; environment: string },
+  input: ({ action: "set"; key: string; value: string; environment: string; plain: boolean } | { action: "remove"; key: string; environment: string }) & { preview?: { branch: string | null } },
 ): Promise<
-  | { ok: true; app: AppRow; key: string; environment: { id: string; name: string; slug: string } | null; change: VariableChange; message: string }
+  | { ok: true; app: AppRow; key: string; environment: { id: string; name: string; slug: string } | null; preview: { branch: string | null } | null; change: VariableChange; message: string }
   | { ok: false; error: string; key?: string }
 > {
   const found = await resolveHostingApp(organizationId, appRef);
@@ -345,13 +346,15 @@ export async function changeHostingVariable(
   const envIds = [...new Set(targets.map((t) => t.environmentId))];
   const envs = envIds.length ? await prisma.environment.findMany({ where: { organizationId, id: { in: envIds } }, select: { id: true, name: true, slug: true } }) : [];
   let environment: { id: string; name: string; slug: string } | null = null;
-  if (input.environment !== "*") {
+  const preview = input.preview ?? null;
+  if (preview && preview.branch !== null && !validBranch(preview.branch)) return { ok: false, error: "branch_invalid" };
+  if (!preview && input.environment !== "*") {
     const ref = input.environment.toLowerCase();
     environment = envs.find((e) => e.slug.toLowerCase() === ref || e.id === input.environment || e.name.toLowerCase() === ref) ?? null;
     if (!environment) return { ok: false, error: "environment_not_found" };
   }
-  const scope = environment ? environment.id : "*";
-  const where = environment ? environment.name : "every environment";
+  const scope = preview ? (preview.branch ? branchScope(preview.branch) : PREVIEW_SCOPE) : environment ? environment.id : "*";
+  const where = preview ? (preview.branch ? `previews of ${preview.branch}` : "every preview") : environment ? environment.name : "every environment";
   for (let attempt = 0; attempt < 2; attempt++) {
     const app = await prisma.hostingApp.findFirst({ where: { id: found.id, organizationId }, select: { variables: true, updatedAt: true } });
     if (!app) return { ok: false, error: "app_not_found" };
@@ -369,7 +372,7 @@ export async function changeHostingVariable(
         detailJson: { names: [`${scope}:${key}`], change: plan.change, via: "api_key", apiKeyId: actor.apiKeyId },
       }).catch(() => undefined);
     }
-    return { ok: true, app: found, key, environment, change: plan.change, message: variableEditSentence(plan.change, key, where) };
+    return { ok: true, app: found, key, environment, preview, change: plan.change, message: variableEditSentence(plan.change, key, where) };
   }
   return { ok: false, error: "changed_meanwhile" };
 }

@@ -427,6 +427,70 @@ class TestRunbookCommand(unittest.TestCase):
             vxl_cli.build_parser().parse_args(["runbook"])
 
 
+class _FakeSlotClient:
+    def __init__(self, standings: Optional[List[Dict[str, Any]]] = None) -> None:
+        self.calls: List[Any] = []
+        self.standings = standings or []
+
+    def book_deploy_slot(self, environment: str, title: str, **options: Any) -> Dict[str, Any]:
+        self.calls.append(("book", environment, title, options))
+        return {"ok": True, "data": {"slot": {"id": "slot1", "title": title, "startsAt": "2026-12-09T10:30:00Z", "endsAt": "2026-12-09T11:00:00Z", "opensAt": "2026-12-09T10:15:00Z"}, "verdict": "warn", "warnings": ["It overlaps Sam's slot on this environment."], "reused": False}}
+
+    def get_deploy_slots(self, environment: str, minutes: Optional[int] = None) -> Dict[str, Any]:
+        self.calls.append(("get", environment, minutes))
+        standing = self.standings.pop(0) if self.standings else {"mayDeployNow": True, "message": "open"}
+        return {"ok": True, "data": {"standing": standing, "slots": [], "openings": [{"startsAt": "2026-12-09T12:00:00Z"}]}}
+
+    def cancel_deploy_slot(self, slot_id: str) -> Dict[str, Any]:
+        self.calls.append(("cancel", slot_id))
+        return {"ok": True, "data": {"id": slot_id, "cancelled": True}}
+
+
+class TestSlotCommand(unittest.TestCase):
+    def run_cli(self, argv: List[str], client: _FakeSlotClient) -> str:
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=client), patch("sys.stdout", out), patch("sys.stderr", StringIO()):
+            try:
+                vxl_cli.dispatch(vxl_cli.build_parser().parse_args(argv))
+            except SystemExit as e:
+                self.last_exit = e.code
+        return out.getvalue()
+
+    def test_books_the_next_clear_time_and_prints_warnings(self) -> None:
+        client = _FakeSlotClient()
+        out = self.run_cli(["slot", "book", "--env", "production", "--title", "api@3f2a91c", "--at", "next", "--minutes", "20"], client)
+        self.assertEqual(client.calls[0], ("book", "production", "api@3f2a91c", {"starts_at": "next", "minutes": 20, "repository": None, "ref": None, "note": None}))
+        self.assertIn("Booked production", out)
+        self.assertIn("It overlaps Sam's slot", out)
+
+    def test_prints_only_the_id_for_a_later_step(self) -> None:
+        self.assertEqual(self.run_cli(["slot", "book", "--env", "production", "--title", "x", "--id-only"], _FakeSlotClient()).strip(), "slot1")
+
+    def test_status_exits_by_the_slot_rule(self) -> None:
+        self.last_exit = None
+        self.run_cli(["slot", "status", "--env", "production"], _FakeSlotClient([{"mayDeployNow": False, "message": "no slot"}]))
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_COMMAND_FAILED)
+        self.run_cli(["slot", "status", "--env", "production"], _FakeSlotClient([{"mayDeployNow": True, "message": "open"}]))
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_OK)
+
+    def test_waits_until_the_slot_opens_and_gives_up_at_the_timeout(self) -> None:
+        client = _FakeSlotClient([{"mayDeployNow": False, "message": "opens at 10:15"}, {"mayDeployNow": True, "message": "Your slot is open"}])
+        with patch.object(vxl_cli.time, "sleep") as sleep:
+            out = self.run_cli(["slot", "wait", "--env", "production", "--every", "5"], client)
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_OK)
+        self.assertIn("Your slot is open", out)
+        sleep.assert_called_once_with(5)
+        never = _FakeSlotClient([{"mayDeployNow": False, "message": "no"}] * 3)
+        with patch.object(vxl_cli.time, "sleep"), patch.object(vxl_cli.time, "monotonic", side_effect=[0, 0, 100]):
+            self.run_cli(["slot", "wait", "--env", "production", "--timeout", "1", "--every", "30"], never)
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_COMMAND_FAILED)
+
+    def test_cancels_by_id(self) -> None:
+        client = _FakeSlotClient()
+        self.assertIn("Cancelled slot1", self.run_cli(["slot", "cancel", "slot1"], client))
+        self.assertEqual(client.calls, [("cancel", "slot1")])
+
+
 class _FakeDeployClient:
     def __init__(self, statuses: List[Dict[str, Any]]) -> None:
         self.statuses = statuses
@@ -1274,6 +1338,50 @@ class HostDeployPackTests(unittest.TestCase):
         with patch.object(vxl_cli, "make_client", return_value=NeverReady()), patch("sys.stdout", StringIO()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit) as bad:
             vxl_cli.cmd_host_domains(parse(["host", "domains", "web", "--env", "nope"]))
         self.assertEqual(bad.exception.code, 1)
+
+    def test_host_env_preview_variables(self) -> None:
+        calls: list = []
+        data = {"ok": True, "data": dict(self._ENV_DATA["data"], previews={"all": {"API_URL": "https://preview-api.acme.test"}, "branches": [{"branch": "feature/checkout", "variables": {"FEATURE_CHECKOUT_V2": "on"}}]})}
+
+        class FakeClient:
+            def list_hosting_env(self, app: str) -> Dict[str, Any]:
+                return data
+
+            def set_hosting_preview_variable(self, app: str, key: str, value: str, branch: Any = None, plain: bool = False) -> Dict[str, Any]:
+                calls.append(("set", app, key, value, branch, plain))
+                return {"ok": True, "data": {"change": "added", "preview": {"branch": branch}, "message": f"Added {key} in previews of {branch}. It applies from the next deploy."}}
+
+            def remove_hosting_preview_variable(self, app: str, key: str, branch: Any = None) -> Dict[str, Any]:
+                calls.append(("rm", app, key, branch))
+                return {"ok": True, "data": {"change": "removed", "message": f"Removed {key} in every preview. It applies from the next deploy."}}
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "FEATURE_CHECKOUT_V2", "on", "--branch", "feature/checkout"]))
+            vxl_cli.cmd_host_env_rm(parse(["host", "env", "rm", "web", "API_URL", "--preview"]))
+            vxl_cli.cmd_host_env_ls(parse(["host", "env", "ls", "web"]))
+        self.assertEqual(calls, [("set", "web", "FEATURE_CHECKOUT_V2", "on", "feature/checkout", False), ("rm", "web", "API_URL", None)])
+        text = out.getvalue()
+        self.assertIn("Added FEATURE_CHECKOUT_V2 in previews of feature/checkout", text)
+        self.assertIn("Previews", text)
+        self.assertIn("https://preview-api.acme.test", text)
+        self.assertIn("previews of feature/checkout", text)
+
+        # A preview of the branch starts from the first environment's plain values, then all previews, then the branch.
+        d = data["data"]
+        preview = vxl_cli.preview_env_file_text(d["app"], d["environments"][0], d["variables"], d["previews"], "feature/checkout")
+        self.assertIn("API_URL=https://preview-api.acme.test\n", preview)
+        self.assertIn("FEATURE_CHECKOUT_V2=on\n", preview)
+        self.assertIn('GREETING="say \\"hi\\"\\nthere"\n', preview)
+        self.assertNotIn("V19_SECRET_STRIPE", preview)
+        other = vxl_cli.preview_env_file_text(d["app"], d["environments"][0], d["variables"], d["previews"], "main")
+        self.assertNotIn("FEATURE_CHECKOUT_V2", other)
+
+        # --env and --preview together are refused.
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+            vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "A", "1", "--env", "dev", "--preview"]))
+        self.assertEqual(len(calls), 2)
 
     def test_host_env_add_and_rm(self) -> None:
         calls: list = []

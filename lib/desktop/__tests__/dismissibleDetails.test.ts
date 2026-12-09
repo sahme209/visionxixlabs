@@ -35,3 +35,13 @@ it.each([{isComposing:true},{keyCode:229}])('preserves menu draft and focus on c
  const event=new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true,...signal});fireEvent(input,event);
  expect(event.defaultPrevented).toBe(false);expect(details.open).toBe(true);expect(document.activeElement).toBe(input);expect(input).toHaveProperty('value','未確定');expect(submit).not.toHaveBeenCalled();
 });
+it('keeps the menu open when a mouse press inside it moves focus to the page body (macOS WebKit)',()=>{
+ const view=render(h(Menu)),details=view.container.querySelector('details')!;details.open=true;const summary=view.container.querySelector('summary')!;summary.focus();
+ fireEvent.pointerDown(screen.getByLabelText('Retained menu draft'));fireEvent.blur(summary,{relatedTarget:document.body});
+ expect(details.open).toBe(true);
+});
+it('keeps the menu open when focus leaves to the page body',()=>{
+ const view=render(h(Menu)),details=view.container.querySelector('details')!;details.open=true;const summary=view.container.querySelector('summary')!;summary.focus();
+ fireEvent.blur(summary,{relatedTarget:document.body});
+ expect(details.open).toBe(true);
+});
