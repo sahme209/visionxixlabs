@@ -264,7 +264,7 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
     {data && shown.length === 0 && <p className="connector-empty"><Search size={14} aria-hidden /> No connector matches{q ? ` “${query.trim()}”` : ""}. {canManage ? "Add any hosted MCP server by its address." : "Ask an admin to add the service by its address."}</p>}
     {data && shown.length > 0 && <ul className="connector-grid" aria-label="Connectors">{shown.map((c) => <li key={c.id} className="connector-card" data-selected={selected?.kind === "catalog" && selected.id === c.id}>
       <button type="button" className="connector-card-main" onClick={() => select({ kind: "catalog", id: c.id })} aria-label={`${c.name}, ${stateText(c).label}, ${STATUS_LABEL[c.status]}`}>
-        <span className="connector-card-title"><span className="connector-mark" aria-hidden>{c.name.slice(0, 1)}</span><span><strong>{c.name}</strong><small>{c.publisher}</small></span><span className="connector-badge" data-status={c.status}>{STATUS_LABEL[c.status]}</span></span>
+        <span className="connector-card-title"><span className="connector-mark" aria-hidden>{c.name.slice(0, 1)}</span><span><strong title={c.name}>{c.name}</strong><span className="connector-card-byline"><small>{c.publisher}</small><span className="connector-badge" data-status={c.status}>{STATUS_LABEL[c.status]}</span></span></span></span>
         <span className="connector-card-summary">{c.summary}</span>
       </button>
       <div className="connector-card-foot">

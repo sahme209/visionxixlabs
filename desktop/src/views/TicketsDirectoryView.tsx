@@ -386,7 +386,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   const releaseLinks = record ? record.kind === "change" ?
     <><span>{record.relatedReleases}</span>{changeReleaseLinks}</> :
     <>
-      <span className="studio-ticket-reference" title={record.releaseId}>{shortRecordId(record.releaseId)}</span>
+      {(!canReadLinkedReleases || tab === "Linked items") && <span className="studio-ticket-reference" title={record.releaseId}>{shortRecordId(record.releaseId)}</span>}
       {canReadLinkedReleases &&
         <IncidentReleaseLink key={JSON.stringify([record.id, record.releaseId, revision, tab])}
           incident={record} identity={identity} revision={revision} active={active && canRead} include={tab === "Evidence" ? (canReadSources ? "sources" : "evidence") : tab === "Linked items" ? "recovery" : undefined}

@@ -70,6 +70,7 @@ describe("WorkspaceProfileView", () => {
     expect(card.textContent).toContain("Not used in 60 days: Change tickets");
     expect(card.textContent).toContain("Not read: Auditor Room.");
     expect(within(card).getByRole("link", { name: "Feature adoption" }).getAttribute("href")).toBe("/founder/usage#adoption-heading");
+    expect(within(card).getByRole("img", { name: "Uses per week, last 8 weeks, oldest first: 0, 0, 1, 0, 0, 0, 0, 2" })).toBeTruthy();
   });
   it("says when feature records could not be read, and leaves the card out when not asked", () => {
     render(createElement(WorkspaceProfileView, { p: profile, features: null }));

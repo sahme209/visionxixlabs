@@ -1234,3 +1234,42 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
 .studio-tickets .studio-ticket-row-facts > span + span::before { content: "·"; margin-right: 6px; color: var(--craft-ink-3); }
 .studio-tickets .studio-ticket-row-facts > .studio-ticket-reference { flex: none; margin-left: auto; font-size: 12px; }
 .studio-tickets .studio-ticket-row-facts > .studio-ticket-reference::before { content: none; }
+
+/* Round 103 (Mac 0.1.43 visual pass) ──
+   Home "Go to": the tiles take the spare height (round 37), so their content sits centred as one unit
+   (icon badge left, name and where it leads right) instead of an icon at the top and words at the
+   bottom with a hole between. Deployments: the Recent runs card title fits one line. Apps & Skills:
+   the access line uses the full width, and connector cards keep one-line names and two summary
+   lines so every card is the same height. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button {
+    display: grid; grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center;
+    column-gap: 12px; row-gap: 2px; justify-content: stretch;
+  }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button svg {
+    grid-column: 1; grid-row: 1 / span 2; align-self: center; box-sizing: border-box; width: 36px; height: 36px; margin: 0; padding: 9px;
+    border: 1px solid var(--craft-line); border-radius: 12px; background: color-mix(in srgb, var(--craft-ink) 4%, transparent);
+  }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button[data-hint]::after { grid-column: 2; }
+}
+#studio-workspace-content .delivery-pulse-runs .run-grid-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#studio-workspace-content p.studio-catalog-access { max-width: none; }
+.connector-card-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connector-card-byline { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; }
+.connector-card-byline small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connector-card-byline .connector-badge { flex: none; white-space: nowrap; }
+.connector-card-summary { min-height: 3em; }
+/* Round 103: when the window is too narrow for the side column, Recent runs becomes one low strip (title, squares, counts) instead of a tall half-empty card. */
+@media (min-width: 1001px) and (max-width: 1180px) {
+  #studio-workspace-content .delivery-pulse-runs .run-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 24px; }
+  #studio-workspace-content .delivery-pulse-runs .run-grid-title { margin: 0; }
+  #studio-workspace-content .delivery-pulse-runs .run-grid figcaption { margin: 0; justify-content: flex-end; }
+}
+/* Round 103: the Apps & Skills connector preview shows 12 cards; 4 or 3 columns fill every row instead of leaving a lone last card. */
+@media (min-width: 1201px) { #studio-workspace-content .connector-grid:has(> li:nth-child(12):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 801px) and (max-width: 1200px) { #studio-workspace-content .connector-grid:has(> li:nth-child(12):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Round 104: when the ticket list column is narrow, the short reference takes its own line so environment and owner read in full instead of "Deskt… · Un…". */
+@media (max-width: 1100px) {
+  .studio-tickets .studio-ticket-row-facts { flex-wrap: wrap; row-gap: 2px; overflow: hidden; }
+  .studio-tickets .studio-ticket-row-facts > .studio-ticket-reference { flex-basis: 100%; margin-left: 0; }
+}

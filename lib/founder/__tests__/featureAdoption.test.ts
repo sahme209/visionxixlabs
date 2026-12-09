@@ -104,6 +104,7 @@ describe("workspaceFeatures", () => {
     const w = workspaceFeatures(uses, now);
     expect(w.used.map((u) => [u.id, u.last30, u.prev30])).toEqual([["secrets", 2, 1], ["flags", 1, 0]]);
     expect(w.used[0].lastAt).toBe(daysAgo(1));
+    expect(w.used[0].weekly).toEqual([0, 0, 0, 1, 0, 0, 0, 2]);
     expect(w.notRead).toEqual(["Preview window"]);
     expect(w.unused).not.toContain("Preview window");
     expect(w.unused).toHaveLength(FEATURES.length - 3);
