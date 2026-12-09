@@ -48,9 +48,21 @@ export async function readSideOffers(organizationId: string, opts: { canManage: 
     prisma.liveTruthSource.count({ where: { organizationId } }),
   ]).then(([services, withAddress]) => ({ enabled: process.env.V19_LIVE_TRUTH !== "off", services, withAddress })).catch(() => null) : null;
 
+  const tests = paid ? (async () => {
+    const [queued, dropped, ciServers, servers] = await Promise.all([
+      prisma.ciJob.findMany({ where: { organizationId, status: "queued", createdAt: { lte: new Date(now.getTime() - 10 * 60_000) } }, distinct: ["owner", "name"], take: 20, select: { owner: true, name: true } }),
+      prisma.ciJob.findMany({ where: { organizationId, status: "cancelled", reason: "no_runner_available", finishedAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } }, distinct: ["owner", "name"], take: 20, select: { owner: true, name: true } }),
+      prisma.hostingServer.count({ where: { organizationId, status: { in: ["active", "pending"] }, ciEnabled: true } }),
+      prisma.hostingServer.count({ where: { organizationId, status: { in: ["active", "pending"] } } }),
+    ]);
+    const waitingRepos = [...new Set([...queued, ...dropped].map((j) => `${j.owner}/${j.name}`))];
+    const managedOffered = checkoutOpen && managedServersLive(process.env, now) && managedAwsConfig() !== null;
+    return { waitingRepos, ciServers, servers, managedOffered };
+  })().catch(() => null) : null;
+
   const facts: SideOfferFacts = {
     now, canManage: opts.canManage,
-    credit: await credit, servers: await servers, archive: await archive, liveTruth: await liveTruth,
+    credit: await credit, servers: await servers, archive: await archive, liveTruth: await liveTruth, tests: await tests,
   };
   return sideOffers(facts);
 }

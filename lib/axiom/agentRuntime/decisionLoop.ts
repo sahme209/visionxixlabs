@@ -733,9 +733,11 @@ export async function runDecisionLoop(input: {
         if (extraAuthority) return withUsage(extraAuthority);
       }
       const batch = [{ toolName: tool.name, args }, ...extraReads];
-      const activities = batch.map(read => startActivity(read.toolName));
+      // The reads run together, but the stream reports one running tool at a time in step order:
+      // released desktop apps end the stream on overlapping activity.
+      const first = startActivity(tool.name);
       const results = await Promise.all(batch.map(read => runReadOnlyTool(read.toolName, read.args)));
-      results.forEach((result, index) => finishActivity(activities[index], result.ok));
+      results.forEach((result, index) => finishActivity(index === 0 ? first : startActivity(batch[index].toolName), result.ok));
       transcript.push({ role: "assistant", content: decision.message });
       batch.forEach((read, index) => {
         const result = results[index];

@@ -6,11 +6,12 @@
  */
 import "server-only";
 import { V19_AI_MODEL_ID } from "@/lib/ai/v19ai/v19AiModelSlot";
-import { answerQuestion, buildIndex, type AnswerIndex } from "@/lib/support/answerKernel";
+import { answerQuestion, buildIndex, guard, type AnswerIndex } from "@/lib/support/answerKernel";
 import { knowledgeEntries } from "@/lib/support/knowledgeBase";
 import { buildHelperPrompt, helperPageFor, helperQuestionError, parseHelperReply, readOnScreen, type HelperPage, type HelperReply, type HelperSurface, type HelperTurn } from "./helperKernel";
 import { COCKPIT_HELPER_PAGES, cockpitHelperPage } from "./cockpitHelperPages";
 import { DESKTOP_HELPER_PAGES } from "./desktopHelperPages";
+import { composeDocsAnswer, docsExcerpts, type DocsExcerpt } from "./docsAnswer";
 
 export type ServerHelperAnswer =
   | { ok: true; source: "v19_ai" | "docs"; reply: HelperReply; sources?: { title: string; href: string }[] }
@@ -42,12 +43,12 @@ export function readHelperBody(body: unknown): { question: string; path: string;
 }
 
 /** The desktop app's request: the view id instead of a path. */
-export function readDesktopHelperBody(body: unknown): { question: string; view: string; history: HelperTurn[]; onScreen: string[] } | null {
+export function readDesktopHelperBody(body: unknown): { question: string; view: string; history: HelperTurn[]; onScreen: string[]; docsOnly: boolean } | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const view = (body as Record<string, unknown>).view;
   if (typeof view !== "string" || !/^[a-z0-9-]{1,60}$/.test(view)) return null;
   const rest = readHelperBody({ ...(body as Record<string, unknown>), path: "/" });
-  return rest ? { question: rest.question, view, history: rest.history, onScreen: rest.onScreen } : null;
+  return rest ? { question: rest.question, view, history: rest.history, onScreen: rest.onScreen, docsOnly: (body as Record<string, unknown>).mode === "docs" } : null;
 }
 
 export function answerCockpitHelper(input: { question: string; path: string; history: HelperTurn[]; onScreen?: string[] }, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): Promise<ServerHelperAnswer> {
@@ -63,9 +64,14 @@ async function answerHelperOnServer(input: { surface: HelperSurface; page: Helpe
   const invalid = helperQuestionError(input.question);
   if (invalid) return { ok: false, error: invalid, status: 400 };
   const { page, pages, surface } = input;
+  // The few docs sentences that are about this question: facts for the model, or the answer itself.
+  const guarded = guard(input.question);
+  // A pasted secret never goes to any model.
+  if (guarded?.kind === "secret_pasted") return guardedAnswer(input.question);
+  const excerpts = guarded ? [] : docsExcerpts(helperDocsIndex(), input.question, { page, surface });
   const base = (env.V19_AI_URL ?? env.V19_SUPPORT_AI_URL)?.trim().replace(/\/$/, "");
   if (base && /^https?:\/\//.test(base)) {
-    const prompt = buildHelperPrompt({ surface, page, pages, question: input.question, history: input.history, onScreen: input.onScreen });
+    const prompt = buildHelperPrompt({ surface, page, pages, question: input.question, history: input.history, onScreen: input.onScreen, docs: excerpts });
     const key = env.V19_AI_KEY ?? env.V19_SUPPORT_AI_KEY;
     try {
       const res = await fetchImpl(`${base}/v1/chat/completions`, {
@@ -79,18 +85,40 @@ async function answerHelperOnServer(input: { surface: HelperSurface; page: Helpe
         const content = data.choices?.[0]?.message?.content;
         if (typeof content === "string") {
           const parsed = parseHelperReply(content, pages);
-          if (parsed.ok) return { ok: true, source: "v19_ai", reply: parsed.reply };
+          if (parsed.ok) return { ok: true, source: "v19_ai", reply: parsed.reply, sources: sourcesOf(excerpts) };
         }
       }
     } catch { /* fall through to the docs answer */ }
   }
-  docsIndex ??= buildIndex(knowledgeEntries());
-  const a = answerQuestion(docsIndex, input.question);
+  if (guarded) return guardedAnswer(input.question);
+  const composed = composeDocsAnswer(input.question, page, excerpts, surface);
+  const open = composed?.open ? pages.find(p => p.id === composed.open) : undefined;
   return {
     ok: true, source: "docs",
-    reply: { answer: a.status === "answered" ? a.answer : surface === "desktop"
-      ? "I couldn't find that in the docs. Try Documentation, or set up V19 AI on this device for fuller answers."
-      : "I couldn't find that in the docs. Try Help, or ask the V19 AI helper in the desktop app, which runs V19's own model on your computer." },
-    sources: a.sources.slice(0, 3).map(s => ({ title: s.title, href: s.href })),
+    reply: { ...(open ? { open } : {}), answer: composed?.answer ?? (surface === "desktop"
+      ? "I couldn't find a clear answer to that in the docs. Try asking another way, open Documentation, or set up V19 AI on this device for fuller answers."
+      : "I couldn't find a clear answer to that in the docs. Try asking another way, open Help, or ask V19 AI in the desktop app, which runs V19's own model on your computer.") },
+    sources: composed ? sourcesOf(composed.fromIntent ? excerpts.slice(0, 1) : excerpts) : [{ title: "Documentation", href: "/docs" }],
   };
+}
+
+/** The support assistant's fixed answer for questions it must not answer from the docs (secrets, one workspace's records, actions). */
+function guardedAnswer(question: string): ServerHelperAnswer {
+  const a = answerQuestion(helperDocsIndex(), question);
+  return { ok: true, source: "docs", reply: { answer: a.answer }, sources: a.sources.slice(0, 3).map(s => ({ title: s.title, href: s.href })) };
+}
+
+function helperDocsIndex(): AnswerIndex {
+  docsIndex ??= buildIndex(knowledgeEntries());
+  return docsIndex;
+}
+
+function sourcesOf(excerpts: readonly DocsExcerpt[]): { title: string; href: string }[] {
+  return excerpts.slice(0, 3).map(e => ({ title: e.title, href: e.href }));
+}
+
+/** Docs sentences for a question, so V19 AI on the device can answer from them in its own words. */
+export function helperDocsForQuestion(question: string, page: HelperPage): DocsExcerpt[] {
+  if (helperQuestionError(question) || guard(question)) return [];
+  return docsExcerpts(helperDocsIndex(), question, { page, surface: "desktop" });
 }
