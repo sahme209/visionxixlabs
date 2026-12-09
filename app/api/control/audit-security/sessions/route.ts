@@ -42,7 +42,17 @@ export async function GET() {
     },
   });
 
-  return NextResponse.json({ ok: true, data: { sessions } });
+  // Who each session belongs to, in words, and whether they are still a member. Best-effort: an unreadable
+  // name or membership stays null (unknown) and is never shown as "left".
+  const userIds = [...new Set(sessions.map((s) => s.userId))];
+  const [users, memberships] = await Promise.all([
+    Promise.resolve().then(() => prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } })).catch(() => null),
+    Promise.resolve().then(() => prisma.orgMembership.findMany({ where: { organizationId: context.organizationId, userId: { in: userIds }, acceptedAt: { not: null } }, select: { userId: true } })).catch(() => null),
+  ]);
+  const nameOf = new Map((users ?? []).map((u) => [u.id, u.name?.trim() || u.email]));
+  const members = memberships ? new Set(memberships.map((m) => m.userId)) : null;
+
+  return NextResponse.json({ ok: true, data: { sessions: sessions.map((s) => ({ ...s, person: nameOf.get(s.userId) ?? null, member: members ? members.has(s.userId) : null })) } });
 }
 
 export async function DELETE(request: NextRequest) {
