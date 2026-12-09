@@ -88,6 +88,38 @@ describe("batch sweep isolation", () => {
     expect(db.markRun).toHaveBeenCalledTimes(2);
   });
 
+  it("reads due flows oldest first", async () => {
+    await tickSchedules(now);
+    expect(db.flows).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { nextRunAt: "asc" } }));
+  });
+
+  it("stops starting work once the 90 s budget is spent and counts the rest as deferred", async () => {
+    // The clock passes the deadline after the first flow; nothing after it is touched, so it all stays due.
+    let t = 0;
+    const clock = () => t;
+    db.flows.mockResolvedValueOnce([flow("f1"), flow("f2")]);
+    db.moveFlow.mockImplementationOnce(async () => { t = 91_000; return { count: 1 }; });
+    const task = (id: string) => ({ id, runId: `r_${id}`, flowId: "f", taskName: "a", attempt: 1, startedAt: null, attempts: [], logTail: null, status: "running" });
+    db.staleTasks.mockResolvedValueOnce([task("t1"), task("t2")]);
+    const run = (id: string) => ({ id, organizationId: "o", flowId: "f", logicalDate: due, slaDueAt: due, status: "running" });
+    db.lateRuns.mockResolvedValueOnce([run("r1"), run("r2"), run("r3")]);
+    const r = await sweepBatch(now, clock);
+    expect(r).toEqual({ scheduled: 1, lost: 0, late: 0, deferred: 1 + 2 + 3 });
+    expect(db.moveFlow).toHaveBeenCalledTimes(1);
+    expect(db.findRun).not.toHaveBeenCalled();
+    expect(db.markRun).not.toHaveBeenCalled();
+  });
+
+  it("announces missed SLAs a few at a time, not one after another", async () => {
+    let inFlight = 0; let most = 0;
+    db.markRun.mockImplementation(async () => { inFlight++; most = Math.max(most, inFlight); await new Promise((r) => setTimeout(r, 5)); inFlight--; return { count: 0 }; });
+    const run = (id: string) => ({ id, organizationId: "o", flowId: "f", logicalDate: due, slaDueAt: due, status: "running" });
+    db.lateRuns.mockResolvedValueOnce(Array.from({ length: 12 }, (_, i) => run(`r${i}`)));
+    expect(await sweepBatch(now)).toEqual({ scheduled: 0, lost: 0, late: 12 });
+    expect(most).toBe(5);
+    db.markRun.mockReset(); db.markRun.mockResolvedValue({ count: 0 });
+  });
+
   it("still recovers lost runners when scheduling fails", async () => {
     db.flows.mockRejectedValueOnce(new Error("db"));
     db.staleTasks.mockResolvedValueOnce([]);

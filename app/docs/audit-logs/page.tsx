@@ -126,6 +126,15 @@ export default function AuditLogsPage() {
    </ul>
    <p>Each line links to the stream, retention or evidence schedule settings that fix it. If any of these facts can&apos;t be read, the panel is hidden rather than shown as fine.</p>
   </DocSection>
+  <DocSection id="desktop-session-health" kicker="15" title="Desktop session health">
+   <p>On the <strong>Desktop sessions</strong> tab, owners and admins see <strong>Desktop session health</strong> above the list whenever a signed-in desktop needs a look. Each session in the list now names its person instead of an internal ID.</p>
+   <ul>
+    <li><strong>Not a member any more but still signed in</strong> (red): someone who left the workspace, or never accepted, still has desktop sessions here. <strong>Sign them out</strong> signs out each of those devices.</li>
+    <li><strong>Unused for 30 days or more</strong>: a device nobody has opened in a month is often lost or retired. Signing it out costs nothing, because the person can pair it again.</li>
+    <li><strong>Signed in on more than 3 devices</strong>: often right for someone who moves between machines; sign out any device that isn&apos;t theirs any more from the list.</li>
+   </ul>
+   <p>Signing out uses the same audited route as each session&apos;s Revoke button (<code>desktop.revoke</code>), one session at a time. When V19 can&apos;t read names or memberships, nobody is called a former member.</p>
+  </DocSection>
   <DocFooterNav />
  </>;
 }

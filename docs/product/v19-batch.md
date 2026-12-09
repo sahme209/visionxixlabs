@@ -127,7 +127,9 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
 - Code: kernel `lib/batch/batchKernel.ts` (pure), store `lib/batch/batchStore.ts`, shared HTTP
   `lib/batch/batchHttp.ts`, routes `/api/control/batch`, `/api/desktop/v19-batch`, agent routes
   `/api/hosting/agent/batch/*`, cron `/api/cron/v19-batch` (every 5 minutes: SLA, lost servers, schedules when no
-  server is polling), agent `deploy/hosting/agent.mjs` (batch loop).
+  server is polling; oldest due flow first, missed-SLA emails 5 at a time, and after 90 seconds it stops starting
+  new work and reports the rest as `deferred`, which stays due for the next run), agent `deploy/hosting/agent.mjs`
+  (batch loop).
 
 ## What it is not (yet)
 
