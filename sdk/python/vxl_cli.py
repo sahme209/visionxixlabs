@@ -917,10 +917,11 @@ def cmd_host_env_ls(args: argparse.Namespace) -> None:
             sys.exit(1)
         envs = [one]
     variables = data.get("variables") or []
+    previews = data.get("previews") or {"all": {}, "branches": []}
     if args.json:
-        emit_json({"environments": envs, "variables": variables})
+        emit_json({"environments": envs, "variables": variables, "previews": previews})
         return
-    if not variables:
+    if not variables and not _has_preview_variables(previews):
         print("No variables yet. Add them in V19 → Hosting → the app → Environment.")
         return
     for e in envs:
@@ -936,6 +937,45 @@ def cmd_host_env_ls(args: argparse.Namespace) -> None:
             if len(shown) > 60 and not cell.get("secret"):
                 shown = shown[:57] + "..."
             print(f"  {str(v.get('key')).ljust(width)}  {shown}  " + color(_ENV_SOURCE.get(str(cell.get('source')), str(cell.get('source'))), ANSI_DIM))
+    if not args.env and _has_preview_variables(previews):
+        print(previews_text(previews, envs[0] if envs else None))
+
+
+def _has_preview_variables(previews: Dict[str, Any]) -> bool:
+    return bool(previews.get("all")) or any(b.get("variables") for b in previews.get("branches") or [])
+
+
+def previews_text(previews: Dict[str, Any], first_env: Optional[Dict[str, Any]]) -> str:
+    """The Previews block of `vxl host env ls`: what previews add on top of the first environment's plain values."""
+    base = f"{first_env.get('name') or first_env.get('slug')}'s plain values" if first_env else "the first environment's plain values"
+    out = [color("Previews", ANSI_BOLD) + color(f"  start from {base}, never secrets", ANSI_DIM)]
+    groups = [("all previews", previews.get("all") or {})] + [(f"previews of {b.get('branch')}", b.get("variables") or {}) for b in previews.get("branches") or []]
+    keys = [k for _, vars_ in groups for k in vars_]
+    width = max([len(str(k)) for k in keys] + [3])
+    for label, vars_ in groups:
+        for k, v in sorted(vars_.items()):
+            shown = str(v) if len(str(v)) <= 60 else str(v)[:57] + "..."
+            out.append(f"  {str(k).ljust(width)}  {shown}  " + color(label, ANSI_DIM))
+    return "\n".join(out)
+
+
+def preview_env_file_text(app: Dict[str, Any], first_env: Optional[Dict[str, Any]], variables: List[Dict[str, Any]], previews: Dict[str, Any], branch: Optional[str]) -> str:
+    """The .env a preview of `branch` (or any preview) starts with: the first environment's plain values, then the app's
+    variables for all previews, then for that branch. Previews never get secrets, so none are named."""
+    merged: Dict[str, str] = {}
+    for v in variables:
+        cell = (v.get("values") or {}).get(first_env.get("id")) if first_env else None
+        if cell and not cell.get("secret"):
+            merged[str(v.get("key"))] = str(cell.get("value") or "")
+    merged.update({str(k): str(v) for k, v in (previews.get("all") or {}).items()})
+    if branch:
+        for b in previews.get("branches") or []:
+            if b.get("branch") == branch:
+                merged.update({str(k): str(v) for k, v in (b.get("variables") or {}).items()})
+    what = f"preview of {branch}" if branch else "preview"
+    lines = [f"# {app.get('name') or app.get('slug')} · {what} — written by vxl host env pull", "# Plain variables only. Previews never get V19 secrets.", ""]
+    lines += [f"{k}={_env_quote(v)}" for k, v in merged.items()]
+    return "\n".join(lines) + "\n"
 
 
 def cmd_host_env_pull(args: argparse.Namespace) -> None:
@@ -943,11 +983,22 @@ def cmd_host_env_pull(args: argparse.Namespace) -> None:
     client = make_client(args.api_key, args.base_url)
     data = handle_api_call(lambda: client.list_hosting_env(args.app)).get("data") or {}
     envs = data.get("environments") or []
-    env = _pick_env(envs, args.env)
-    if not env:
-        sys.stderr.write((f"No environment {args.env!r} for this app. It has: {', '.join(str(e.get('slug')) for e in envs) or 'none'}." if args.env else "This app has no environments yet.") + "\n")
-        sys.exit(1)
-    text = env_file_text(data.get("app") or {"slug": args.app}, env, data.get("variables") or [])
+    if getattr(args, "branch", None) and not getattr(args, "preview", False):
+        args.preview = True
+    if getattr(args, "preview", False):
+        if args.env:
+            sys.stderr.write("Pick one: --env for an environment, or --preview for what a preview starts with.\n")
+            sys.exit(1)
+        env = envs[0] if envs else None
+        text = preview_env_file_text(data.get("app") or {"slug": args.app}, env, data.get("variables") or [], data.get("previews") or {}, args.branch)
+        label = f"a preview of {args.branch}" if args.branch else "a preview"
+    else:
+        env = _pick_env(envs, args.env)
+        if not env:
+            sys.stderr.write((f"No environment {args.env!r} for this app. It has: {', '.join(str(e.get('slug')) for e in envs) or 'none'}." if args.env else "This app has no environments yet.") + "\n")
+            sys.exit(1)
+        text = env_file_text(data.get("app") or {"slug": args.app}, env, data.get("variables") or [])
+        label = str(env.get("name"))
     if args.file == "-":
         sys.stdout.write(text)
         return
@@ -957,14 +1008,16 @@ def cmd_host_env_pull(args: argparse.Namespace) -> None:
     with open(args.file, "w", encoding="utf-8") as fh:
         fh.write(text)
     count = sum(1 for line in text.splitlines() if line and not line.startswith("#"))
-    print(f"Wrote {count} variable{'s' if count != 1 else ''} from {env.get('name')} to {args.file}.")
+    print(f"Wrote {count} variable{'s' if count != 1 else ''} from {label} to {args.file}.")
 
 
 def _env_scope(args: argparse.Namespace) -> str:
-    if bool(args.env) == bool(args.all):
-        sys.stderr.write("Say where: --env <environment> for one environment, or --all for every environment.\n")
+    """Where the change goes: an environment slug, "*", or "preview" (then args.branch narrows it to one branch)."""
+    preview = bool(getattr(args, "preview", False) or getattr(args, "branch", None))
+    if [bool(args.env), bool(args.all), preview].count(True) != 1:
+        sys.stderr.write("Say where: --env <environment> for one environment, --all for every environment, or --preview [--branch B] for previews.\n")
         sys.exit(1)
-    return "*" if args.all else args.env
+    return "preview" if preview else "*" if args.all else args.env
 
 
 def cmd_host_env_add(args: argparse.Namespace) -> None:
@@ -980,7 +1033,10 @@ def cmd_host_env_add(args: argparse.Namespace) -> None:
         else:
             value = sys.stdin.read().rstrip("\r\n")
     client = make_client(args.api_key, args.base_url)
-    data = handle_api_call(lambda: client.set_hosting_variable(args.app, args.key, value, scope, args.plain)).get("data") or {}
+    if scope == "preview":
+        data = handle_api_call(lambda: client.set_hosting_preview_variable(args.app, args.key, value, getattr(args, "branch", None), args.plain)).get("data") or {}
+    else:
+        data = handle_api_call(lambda: client.set_hosting_variable(args.app, args.key, value, scope, args.plain)).get("data") or {}
     if args.json:
         emit_json(data)
         return
@@ -991,7 +1047,10 @@ def cmd_host_env_rm(args: argparse.Namespace) -> None:
     """Remove one app variable (DELETE /api/v1/hosting/apps/{app}/env). Scope: hosting:variables."""
     scope = _env_scope(args)
     client = make_client(args.api_key, args.base_url)
-    data = handle_api_call(lambda: client.remove_hosting_variable(args.app, args.key, scope)).get("data") or {}
+    if scope == "preview":
+        data = handle_api_call(lambda: client.remove_hosting_preview_variable(args.app, args.key, getattr(args, "branch", None))).get("data") or {}
+    else:
+        data = handle_api_call(lambda: client.remove_hosting_variable(args.app, args.key, scope)).get("data") or {}
     if args.json:
         emit_json(data)
         return
@@ -2152,18 +2211,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_env_pull.add_argument("--env", default=None, help="Which environment (default: the first, development before production).")
     p_host_env_pull.add_argument("--file", default=".env.local", help="Where to write (default .env.local; - prints instead).")
     p_host_env_pull.add_argument("--yes", action="store_true", help="Replace the file if it already exists.")
+    p_host_env_pull.add_argument("--preview", action="store_true", help="What a preview starts with instead: the first environment's plain values plus the app's preview variables.")
+    p_host_env_pull.add_argument("--branch", default=None, help="With --preview: what a pull-request preview from this branch starts with.")
     p_host_env_add = p_host_env_sub.add_parser("add", help="Add or change one app variable (needs hosting:variables, key of an owner or admin). Applies from the next deploy.")
     p_host_env_add.add_argument("app", help="The hosted app's slug (or id).")
     p_host_env_add.add_argument("key", help="The variable's name, like FEATURE_X.")
     p_host_env_add.add_argument("value", nargs="?", default=None, help="Its value. Leave it out to type it or pipe it in, so it stays out of shell history.")
     p_host_env_add.add_argument("--env", default=None, help="One environment (slug, name or id).")
     p_host_env_add.add_argument("--all", action="store_true", help="Every environment of the app.")
+    p_host_env_add.add_argument("--preview", action="store_true", help="Every preview (pull requests, folder deploys, release addresses) instead of an environment.")
+    p_host_env_add.add_argument("--branch", default=None, help="Only pull-request previews from this branch (implies --preview).")
     p_host_env_add.add_argument("--plain", action="store_true", help="Save it even though it looks like a credential (credentials belong in V19 Secrets).")
     p_host_env_rm = p_host_env_sub.add_parser("rm", help="Remove one app variable (needs hosting:variables, key of an owner or admin).")
     p_host_env_rm.add_argument("app", help="The hosted app's slug (or id).")
     p_host_env_rm.add_argument("key", help="The variable's name.")
     p_host_env_rm.add_argument("--env", default=None, help="One environment (slug, name or id).")
     p_host_env_rm.add_argument("--all", action="store_true", help="The value set for every environment.")
+    p_host_env_rm.add_argument("--preview", action="store_true", help="The value set for every preview.")
+    p_host_env_rm.add_argument("--branch", default=None, help="The value set for previews of this branch (implies --preview).")
 
     p_audit = sub.add_parser("audit", help="Audit log commands (needs audit:read).")
     p_audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)

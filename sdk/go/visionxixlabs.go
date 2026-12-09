@@ -2106,6 +2106,14 @@ type HostingEnvVariables struct {
 		MissingIn []string                   `json:"missingIn"`
 		Values    map[string]*HostingEnvCell `json:"values"`
 	} `json:"variables"`
+	// Previews are the app variables only previews get, on top of the first environment's plain values.
+	Previews struct {
+		All      map[string]string `json:"all"`
+		Branches []struct {
+			Branch    string            `json:"branch"`
+			Variables map[string]string `json:"variables"`
+		} `json:"branches"`
+	} `json:"previews"`
 }
 
 // ListHostingEnv returns an app's variables per environment: plain values, secrets by name only. Scope: hosting:read.
@@ -2187,6 +2195,10 @@ type HostingVariableChange struct {
 		Name string `json:"name"`
 		Slug string `json:"slug"`
 	} `json:"environment"`
+	// Preview is set when the variable applies to previews (Branch nil: every preview).
+	Preview *struct {
+		Branch *string `json:"branch"`
+	} `json:"preview"`
 	Change  string `json:"change"`
 	Message string `json:"message"`
 }
@@ -2211,6 +2223,39 @@ func (c *Client) RemoveHostingVariable(ctx context.Context, app, key, environmen
 		Data HostingVariableChange `json:"data"`
 	}
 	q := url.Values{"key": {key}, "environment": {environment}}
+	if err := c.do(ctx, "DELETE", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// SetHostingPreviewVariable adds or changes one app variable only previews get: every preview when branch is "",
+// otherwise only pull-request previews from that branch. Plain values; the same credential check applies.
+// Scope: hosting:variables, on a key owned by a workspace owner or admin.
+func (c *Client) SetHostingPreviewVariable(ctx context.Context, app, key, value, branch string, plain bool) (*HostingVariableChange, error) {
+	var out struct {
+		Data HostingVariableChange `json:"data"`
+	}
+	body := map[string]any{"key": key, "value": value, "preview": true, "plain": plain}
+	if branch != "" {
+		body["branch"] = branch
+	}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// RemoveHostingPreviewVariable removes one preview variable (branch "" = the one for every preview).
+// Scope: hosting:variables.
+func (c *Client) RemoveHostingPreviewVariable(ctx context.Context, app, key, branch string) (*HostingVariableChange, error) {
+	var out struct {
+		Data HostingVariableChange `json:"data"`
+	}
+	q := url.Values{"key": {key}, "preview": {"1"}}
+	if branch != "" {
+		q.Set("branch", branch)
+	}
 	if err := c.do(ctx, "DELETE", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env?"+q.Encode(), nil, &out); err != nil {
 		return nil, err
 	}

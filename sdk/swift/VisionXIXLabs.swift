@@ -710,6 +710,27 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// POST /api/v1/hosting/apps/{app}/env — add or change one app variable only previews get: every preview (`branch` nil) or only pull-request previews from `branch`. Plain values; the same credential check applies. Scope: `hosting:variables`, key of an owner or admin.
+    public func setHostingPreviewVariable(app: String, key: String, value: String, branch: String? = nil, plain: Bool = false) async throws -> HostingVariableChangeResponse {
+        var body: [String: Any] = ["key": key, "value": value, "preview": true, "plain": plain]
+        if let branch { body["branch"] = branch }
+        return try await post("/api/v1/hosting/apps/\(app)/env", body: body)
+    }
+
+    /// DELETE /api/v1/hosting/apps/{app}/env — remove one preview variable (`branch` nil: the one for every preview). Scope: `hosting:variables`.
+    public func removeHostingPreviewVariable(app: String, key: String, branch: String? = nil) async throws -> HostingVariableChangeResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/hosting/apps/\(app)/env"), resolvingAgainstBaseURL: false)
+        var items = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "preview", value: "1")]
+        if let branch { items.append(URLQueryItem(name: "branch", value: branch)) }
+        components?.queryItems = items
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight. To read flag values in an app, use the OpenFeature OFREP provider. Scope: `flags:read`.
     public func listFlags() async throws -> V19FlagsResponse {
         try await get("/api/v1/flags")
@@ -1327,7 +1348,10 @@ public struct HostingEnvResponse: Decodable {
     public struct Environment: Decodable { public let id: String; public let name: String; public let slug: String; public let tier: String }
     public struct Variable: Decodable { public let key: String; public let missingIn: [String]; public let values: [String: Cell?] }
     public struct App: Decodable { public let id: String; public let name: String; public let slug: String }
-    public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let variables: [Variable] }
+    public struct PreviewBranch: Decodable { public let branch: String; public let variables: [String: String] }
+    /// App variables only previews get, on top of the first environment's plain values.
+    public struct Previews: Decodable { public let all: [String: String]; public let branches: [PreviewBranch] }
+    public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let variables: [Variable]; public let previews: Previews? }
     public let ok: Bool
     public let data: Payload
 }
@@ -1356,7 +1380,8 @@ public struct HostingDomainsResponse: Decodable {
 
 public struct HostingVariableChangeResponse: Decodable {
     public struct Place: Decodable { public let id: String; public let name: String; public let slug: String }
-    public struct Payload: Decodable { public let app: Place; public let key: String; public let environment: Place?; public let change: String; public let message: String }
+    public struct Preview: Decodable { public let branch: String? }
+    public struct Payload: Decodable { public let app: Place; public let key: String; public let environment: Place?; public let preview: Preview?; public let change: String; public let message: String }
     public let ok: Bool
     public let data: Payload
 }

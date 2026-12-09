@@ -1060,6 +1060,35 @@ where it was set. If someone saves the app's variables at the same moment the an
 it again. SDKs: `setHostingVariable` / `removeHostingVariable` (TypeScript, Swift), `set_hosting_variable` /
 `remove_hosting_variable` (Python), `SetHostingVariable` / `RemoveHostingVariable` (Go).
 
+
+#### Variables only previews get, per branch too
+
+Like Vercel's Preview environment variables. Every preview (pull request, `vxl host deploy` folder upload, release
+address) starts from the first environment's plain values plus the app's own variables; on top of that come the
+app's variables for **all previews**, then, for pull-request previews only, the ones for **that branch**. Previews
+never get V19 secrets, and preview variables never reach an environment deploy.
+
+```bash
+vxl host env add web API_URL https://staging-api.example.com --preview   # every preview
+vxl host env add web FEATURE_CHECKOUT_V2 on --branch feature/checkout    # only previews of that branch
+vxl host env rm web FEATURE_CHECKOUT_V2 --branch feature/checkout
+vxl host env ls web                                                      # ends with a Previews block
+vxl host env pull web --branch feature/checkout --file -                 # what that branch's preview starts with
+```
+
+| Method / path | Body / query | Response |
+|---|---|---|
+| `POST /api/v1/hosting/apps/{app}/env` | `{ key, value, preview: true, branch?, plain? }` | `{ ok, data: { app, key, environment: null, preview: { branch }, change, message } }` |
+| `DELETE /api/v1/hosting/apps/{app}/env` | `?key=KEY&preview=1[&branch=B]` | same |
+| `GET /api/v1/hosting/apps/{app}/env` | | adds `previews: { all: {KEY: value}, branches: [{ branch, variables }] }` |
+
+Same scope (`hosting:variables`, key of an owner or admin), the same credential check and the same audit (names only).
+A branch Git would not accept is refused with `branch_invalid`; `branch` without `preview` with `preview_required`; at
+most 20 branches can have their own preview variables (`too_many_branches`). In the cockpit, App variables → "Applies
+to" offers **All previews** and **Previews of a branch…**.
+
+SDKs: `setHostingPreviewVariable` / `removeHostingPreviewVariable` (TypeScript, Swift), `set_hosting_preview_variable` /
+`remove_hosting_preview_variable` (Python), `SetHostingPreviewVariable` / `RemoveHostingPreviewVariable` (Go).
 ### Custom domains from the terminal: `vxl host domains`
 
 ```bash

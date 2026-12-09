@@ -1022,6 +1022,20 @@ export class VisionXIXLabs {
   }
 
   /**
+   * POST /api/v1/hosting/apps/{app}/env — add or change one app variable only previews get: every preview (no
+   * branch) or only pull-request previews from `branch`. Plain values; a credential-looking one is refused unless
+   * plain is true. Applies from the next preview build. Scope: hosting:variables, key of an owner or admin.
+   */
+  setHostingPreviewVariable(app: string, input: { key: string; value: string; branch?: string; plain?: boolean }): Promise<{ ok: true; data: HostingVariableChange }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/env`, { key: input.key, value: input.value, preview: true, ...(input.branch ? { branch: input.branch } : {}), plain: input.plain === true });
+  }
+
+  /** DELETE /api/v1/hosting/apps/{app}/env — remove one preview variable (no branch: the one for every preview). Scope: hosting:variables. */
+  removeHostingPreviewVariable(app: string, key: string, branch?: string): Promise<{ ok: true; data: HostingVariableChange }> {
+    return this.execute("DELETE", `/api/v1/hosting/apps/${encodeURIComponent(app)}/env?key=${encodeURIComponent(key)}&preview=1${branch ? `&branch=${encodeURIComponent(branch)}` : ""}`);
+  }
+
+  /**
    * GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight.
    * To read flag values in an app, use OpenFeature with V19FlagsProvider (below) or any OFREP provider. Scope: flags:read.
    */
@@ -1198,6 +1212,8 @@ export interface HostingEnvVariables {
     missingIn: string[];
     values: Record<string, { source: "environment" | "app_all" | "app_env" | "secret"; secret: boolean; value: string | null } | null>;
   }>;
+  /** App variables only previews get, on top of the first environment's plain values; per branch for pull-request previews. */
+  previews: { all: Record<string, string>; branches: Array<{ branch: string; variables: Record<string, string> }> };
 }
 
 /** listHostingDomains: environments production first; each custom domain's step and the DNS records it needs. */
@@ -1226,6 +1242,8 @@ export interface HostingVariableChange {
   key: string;
   /** null when it was set for every environment. */
   environment: { id: string; name: string; slug: string } | null;
+  /** Set when it applies to previews: branch null = every preview. */
+  preview: { branch: string | null } | null;
   change: "added" | "updated" | "unchanged" | "removed";
   message: string;
 }

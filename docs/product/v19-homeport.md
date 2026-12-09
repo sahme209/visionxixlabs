@@ -780,3 +780,23 @@ Logs.
 - Store `hostingAppDomains` in `lib/hosting/hostingApiStore.ts` (wording `countDomains`, `domainsSentence`,
   `httpsErrorLine` in `hostingApi.ts`), `GET /api/v1/hosting/apps/<app>/domains`, SDK `listHostingDomains` in
   TypeScript, Python, Go and Swift. No migration, no new scope, no agent update.
+
+## Variables only previews get, per branch too (December 9, upgrade round AG)
+
+- **Like Vercel's Preview environment variables:** App variables now have two more places they can apply: **All
+  previews** and **Previews of a branch** (cockpit Hosting → the app → Environment → App variables → "Applies to", Paste
+  .env and "Let the Agent set this up" too). Stored in `HostingApp.variables` under `preview` and `preview:<branch>`.
+- **What a preview runs with, later layers winning:** the first environment's own plain values (dev before staging
+  before production), the app's variables for all environments, the app's for that environment, the app's for all
+  previews, then, for a pull-request preview, the app's for its branch (`previewConfig` in `hostingOps.ts`, used by
+  `devVariables` in `hostingApps.ts`). Folder uploads and release addresses get every layer but the branch one. Before
+  this round previews got only the first environment's own values, without the app's variables; they now get them.
+- **Never secrets, never production:** previews still get no V19 secrets, and `mergeConfig` (environment deploys) never
+  reads the preview layers, so a preview value can't reach staging or production.
+- **Limits:** branch names must be ones Git accepts; at most 20 branches with their own variables
+  (`too_many_branches`); the usual 100 per place, reserved names and credential check.
+- **Terminal:** `vxl host env add|rm <app> KEY [value] --preview [--branch B]`, `vxl host env ls` ends with a Previews
+  block, `vxl host env pull <app> --preview [--branch B]` writes what that preview starts with. API: `preview: true` and
+  `branch` on POST/DELETE `/api/v1/hosting/apps/<app>/env`; GET adds `previews`. SDK `setHostingPreviewVariable` /
+  `removeHostingPreviewVariable` in TypeScript, Python, Go and Swift. No migration, no new scope, no agent update.
+
