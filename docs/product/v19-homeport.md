@@ -1032,3 +1032,12 @@ Like Render's build filters and Vercel's ignored build step: owners and admins c
 - **Where it applies.** Git auto-deploy (`handleHostingPushDelivery`, audit `hosting.auto_deploy_skipped` with the reason, outcome `skipped_by_commit` or `unchanged`) and branch previews (a skip word always skips; other filters only when a preview is already running). Pull request previews always build (the pull_request event has no file list); deploy hooks, deploys a person starts and promotions are never filtered.
 - **Saving.** Settings → Git and deploy hooks → Which pushes build (`BuildFiltersForm` in `OpsTabs.tsx`), ops action `build_filters` → `setBuildFilters` (compare-and-swap on `updatedAt`, `routing_changed`), audit `hosting.build_filters_changed` with before/after; other routing saves keep the setting.
 - No migration, no agent change. Demo step `19z26`. Tests `lib/hosting/__tests__/hostingBuildFilters.test.ts`.
+
+## A deploy goes live (December 9, upgrade round AV)
+
+Like Vercel's and Render's deploy notifications: teams can have every release announced in the same places as alerts.
+
+- **Rule** `rules.deploySucceeded` (off by default, also for settings saved earlier), alert kind `deploy_succeeded`, a notice. Message from `deployLiveSummary` (`lib/hosting/hostingAlerts.ts`, pure): commit and branch, "is live again after a rollback" when the rollout's execution has `rollbackOfExecutionId`, "finished its gradual rollout" when promoted. Never a person's name or email, never a value. Subject "<app>: <env> deployed"; Slack uses a green tick; webhook `kind: "deploy_succeeded"`.
+- **When** (`alertOnLiveDeploy` in `hostingAlertsStore.ts`): a release rollout moves to healthy without a gradual rollout running (`applyAgentReport`, once per rollout because only one report can make the status move); a gradual rollout when it is promoted, automatically or by hand (`move` in `hostingCanaryStore.ts`), or when it had no live version beside it (`promoteOrphan`). Not kept quiet by earlier notices: each release is its own event. Previews, folder deploys and release addresses never send it; the environments setting applies.
+- Cockpit Settings → Alerts switch "A deploy goes live"; Recent alerts shows them green as Live. Setup assist field `deploySucceeded`.
+- No migration, no agent change. Demo step `19z27`. Tests in `lib/hosting/__tests__/hostingAlerts.test.ts`.
