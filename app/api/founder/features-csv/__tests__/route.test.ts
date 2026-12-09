@@ -13,7 +13,7 @@ function adoption() {
   const u = Object.fromEntries(FEATURES.map((f) => [f.id, []])) as unknown as Record<FeatureId, FeatureUse[] | null>;
   u.secrets = [{ org: "org_a", at: ago(2) }, { org: "org_b", at: ago(40) }];
   u.flags = null;
-  return featureAdoption({ uses: u, deployingOrgs: ["org_a", "org_b"] }, now);
+  return featureAdoption({ uses: u, deployingOrgs: ["org_a", "org_b"], payingOrgs: ["org_a"] }, now);
 }
 beforeEach(() => { vi.clearAllMocks(); m.founder.mockResolvedValue({ email: "f@x.test" }); m.adoption.mockResolvedValue({ adoption: adoption(), capped: false }); });
 
@@ -29,9 +29,9 @@ describe("/api/founder/features-csv", () => {
     expect(res.headers.get("content-disposition")).toMatch(/v19-feature-adoption-\d{4}-\d{2}-\d{2}\.csv/);
     const lines = (await res.text()).trimEnd().split("\r\n");
     expect(lines).toHaveLength(FEATURES.length + 1);
-    expect(lines[0]).toBe("Feature,Counted from,Read,Workspaces last 30 days,Workspaces 30 days before,Active workspaces,Share of active workspaces (%),Started,Stopped,Note");
-    expect(lines.find((l) => l.startsWith("V19 Secrets,"))).toBe('V19 Secrets,"a deployment read a secret",yes,1,1,2,50,1,1,');
-    expect(lines.find((l) => l.startsWith("V19 Flags,"))).toBe('V19 Flags,"a flag was switched",no,,,2,,,,Could not be read');
+    expect(lines[0]).toBe("Feature,Counted from,Read,Workspaces last 30 days,Paying workspaces last 30 days,Workspaces 30 days before,Active workspaces,Share of active workspaces (%),Started,Stopped,Note");
+    expect(lines.find((l) => l.startsWith("V19 Secrets,"))).toBe('V19 Secrets,"a deployment read a secret",yes,1,1,1,2,50,1,1,');
+    expect(lines.find((l) => l.startsWith("V19 Flags,"))).toBe('V19 Flags,"a flag was switched",no,,,,2,,,,Could not be read');
   });
   it("notes capped counts and answers 503 when nothing could be read", async () => {
     m.adoption.mockResolvedValue({ adoption: adoption(), capped: true });
