@@ -746,7 +746,8 @@ class VisionXIXLabs:
 
     def list_hosting_domains(self, app: str) -> Dict[str, Any]:
         """GET /api/v1/hosting/apps/{app}/domains — where each environment's custom domains stand: the step, the exact
-        DNS records to add, change or remove, the www/bare partner worth adding and HTTPS. Read-only. Scope: hosting:read."""
+        DNS records to add, change or remove, the www/bare partner worth adding, where a domain redirects (redirectsTo) and
+        HTTPS. Read-only. Scope: hosting:read."""
         return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/domains")
 
     def set_hosting_variable(self, app: str, key: str, value: str, environment: str, plain: bool = False) -> Dict[str, Any]:
