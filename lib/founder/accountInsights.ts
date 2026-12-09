@@ -59,6 +59,20 @@ export function topFeatures(features: WorkspaceFeatures | null | undefined, max 
   return features.used.filter((f) => f.last30 > 0).sort((a, b) => b.last30 - a.last30 || a.label.localeCompare(b.label)).slice(0, max);
 }
 
+/** Records a feature needs in the last 30 days, and at least twice the 30 before, to count as the one that grew. */
+export const GROWN_FEATURE_MIN = 6;
+
+/** The feature whose use grew most in the last 30 days against the 30 before (at least doubled, at least GROWN_FEATURE_MIN records), if any. */
+export function grownFeature(features: WorkspaceFeatures | null | undefined): WorkspaceFeatureUse | null {
+  if (!features) return null;
+  let best: WorkspaceFeatureUse | null = null;
+  for (const f of features.used) {
+    if (f.last30 < GROWN_FEATURE_MIN || f.last30 < 2 * f.prev30) continue;
+    if (!best || f.last30 - f.prev30 > best.last30 - best.prev30 || (f.last30 - f.prev30 === best.last30 - best.prev30 && f.label < best.label)) best = f;
+  }
+  return best;
+}
+
 const listLabels = (labels: string[]) => (labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`);
 
 /**
@@ -126,10 +140,14 @@ export function nextBestAction(p: WorkspaceProfile, now: Date, features?: Worksp
       "If it would help, I can show what the paid plan adds for a team your size. Reply and I will send a short walkthrough.",
     ]) };
   }
-  if (p.activity?.rising) return { id: "growing-use", tone: "opportunity", title: "Use is growing: ask what they are building", detail: `${usageRiseText(p.activity)}. A team growing into V19 is the right moment to offer help with more environments or approvers, and to ask for a reference.`, ...mail(p, "Your team's growing use of V19", [
-    "I noticed your team has been using V19 a lot more over the last few weeks. Thank you.",
-    "What are you rolling out? If more environments, approvers or a setup review would help, reply and I will set it up with you.",
-  ]) };
+  if (p.activity?.rising) {
+    const grew = grownFeature(features);
+    const grewText = grew ? ` ${grew.label} grew most: ${n(grew.last30, "record")} in the last 30 days, ${grew.prev30} in the 30 before.` : "";
+    return { id: "growing-use", tone: "opportunity", title: "Use is growing: ask what they are building", detail: `${usageRiseText(p.activity)}.${grewText} A team growing into V19 is the right moment to offer help with more environments or approvers, and to ask for a reference.`, ...mail(p, "Your team's growing use of V19", [
+      `I noticed your team has been using V19 a lot more over the last few weeks${grew ? `, ${grew.label} most of all` : ""}. Thank you.`,
+      "What are you rolling out? If more environments, approvers or a setup review would help, reply and I will set it up with you.",
+    ]) };
+  }
   return { id: "reference", tone: "steady", title: "Healthy paying customer: ask for a reference", detail: "They pay and use V19 every month. A quote, a logo or a short case study helps win the next regulated buyer.", ...mail(p, "Would you share how your team uses V19?", [
     "Thank you for using V19 every month.",
     "Would you be open to a short quote about how your team uses it? I would draft it for you to approve, and nothing is published without your yes.",
