@@ -76,6 +76,7 @@ const ALWAYS: Record<string, SecurityAlertRule> = {
   "approval_handoff.switched_on": { id: "approval_handoffs_on", title: "Approvers may now hand deploy approvals to the Agent", severity: "medium" },
   "approval_handoff.fresh_tap_removed": { id: "fresh_tap_removed", title: "An environment no longer requires a live decision for every approval", severity: "medium" },
   "governance.agent_identity_removed": { id: "agent_identity_removed", title: "An AI coding agent identity was removed", severity: "medium" },
+  "api_key.allow_list_removed": { id: "api_key_allow_list_removed", title: "An API key can now be used from any address", severity: "medium" },
   "workforce.api_key_created": { id: "api_key_created", title: "A new API key was made", severity: "medium" },
 };
 
