@@ -11,7 +11,7 @@ import { prisma } from "@/lib/db";
 import { openHostingDestination, sealHostingDestination } from "@/lib/hosting/hostingDestinationSecret";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
-  applyAlertInput, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, NOTICE_QUIET_MS, renderAlert, ruleEnabled, storedSettingsOf,
+  applyAlertInput, deployLiveSummary, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, NOTICE_QUIET_MS, renderAlert, ruleEnabled, storedSettingsOf,
   webhookUrlOk, WINDOW_SAMPLES, type AlertKind, type AlertState, type RenderedAlert, type StoredAlertSettings,
 } from "@/lib/hosting/hostingAlerts";
 import { resendSendOptions } from "@/lib/email/resendSend";
@@ -190,6 +190,22 @@ export async function alertOnFailedDeploy(organizationId: string, serverId: stri
     const scope = await scopeFor(organizationId, serverId, slot);
     if (!scope) return;
     await notice(scope, "deploy_failed", `Commit ${commitSha.slice(0, 7)} did not go live${reason ? `: ${reason}` : "."} The previous version keeps serving.`, now, rolloutId);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * A release went live and serves all traffic (rule deploySucceeded, off by default). Each release is its own
+ * event, so it is never kept quiet by an earlier one. Callers call it once per rollout (after the status move that
+ * only one report can make); a gradual rollout tells this once, when it is promoted.
+ */
+export async function alertOnLiveDeploy(organizationId: string, serverId: string, slot: string, rollout: { id: string; commitSha: string; branch: string | null; executionId: string | null }, gradual: boolean, now = new Date()): Promise<void> {
+  try {
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope || !ruleEnabled(scope.settings.rules, "deploy_succeeded")) return;
+    const execution = rollout.executionId ? await prisma.deploymentExecution.findFirst({ where: { id: rollout.executionId, organizationId }, select: { rollbackOfExecutionId: true } }).catch(() => null) : null;
+    const summary = deployLiveSummary({ commitSha: rollout.commitSha, branch: rollout.branch, gradual, rollback: Boolean(execution?.rollbackOfExecutionId) });
+    const alert = await prisma.hostingAlert.create({ data: { organizationId, appId: scope.appId, targetId: scope.targetId, slot, kind: "deploy_succeeded", state: "notice", summary, startedAt: now, resolvedAt: now } });
+    await announce(scope, { id: alert.id, kind: "deploy_succeeded", startedAt: alert.startedAt }, "notice", summary, rollout.id);
   } catch { /* best-effort */ }
 }
 

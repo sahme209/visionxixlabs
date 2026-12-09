@@ -1,16 +1,31 @@
-/*! V19 Speed Insights. Measures Core Web Vitals (LCP, INP, CLS, FCP, TTFB) in this visitor's browser and sends the
- * numbers once, when the page is hidden. No cookies, no storage, no ids: only the page path, desktop or mobile, and
- * the numbers. Add: <script defer src="https://visionxixlabs.com/v19/speed.js" data-app="APP_ID"></script> */
+/*! V19 Speed Insights and custom events. Measures Core Web Vitals (LCP, INP, CLS, FCP, TTFB) in this visitor's
+ * browser and sends the numbers once, when the page is hidden. Also gives the page window.v19.track(name, props) to
+ * count what visitors do (at most 50 events per page load). No cookies, no storage, no ids: only the page path,
+ * desktop or mobile, the numbers and the event's own name and properties.
+ * Add: <script defer src="https://visionxixlabs.com/v19/speed.js" data-app="APP_ID"></script> */
 (function () {
   var s = document.currentScript;
-  if (!s || !window.PerformanceObserver || !navigator.sendBeacon || !window.URL) return;
+  if (!s || !navigator.sendBeacon || !window.URL) return;
   var app = s.getAttribute("data-app");
   if (!app) return;
-  var endpoint;
-  try { endpoint = new URL("/api/hosting/vitals", s.src).href; } catch (e) { return; }
-  var m = {}, sent = false, lcpDone = false;
-  // Read once at load: some browsers report a different user agent while the page is being unloaded.
+  var endpoint, events;
+  try { endpoint = new URL("/api/hosting/vitals", s.src).href; events = new URL("/api/hosting/events", s.src).href; } catch (e) { return; }
   var mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || "");
+  var tracked = 0;
+  function track(name, props) {
+    if (typeof name !== "string" || tracked >= 50) return;
+    tracked++;
+    try {
+      navigator.sendBeacon(events, new Blob([JSON.stringify({ a: app, p: location.pathname, d: mobile ? "m" : "d", e: name, x: props && typeof props === "object" ? props : {} })], { type: "text/plain" }));
+    } catch (e) { /* nothing to do */ }
+  }
+  // Calls made before this script loaded (window.v19.q, from the optional stub) are sent now.
+  var queued = window.v19 && window.v19.q;
+  window.v19 = window.v19 || {};
+  window.v19.track = track;
+  if (queued && queued.length) for (var qi = 0; qi < queued.length; qi++) track(queued[qi][0], queued[qi][1]);
+  if (!window.PerformanceObserver) return;
+  var m = {}, sent = false, lcpDone = false;
   var nav = performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
   var act = nav && nav.activationStart > 0 ? nav.activationStart : 0;
   function watch(type, cb, extra) {

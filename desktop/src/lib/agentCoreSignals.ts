@@ -21,7 +21,7 @@ export type AgentCoreMode = "idle" | "listening" | "hearing" | "working";
 
 export const AGENT_CORE_LABEL: Record<AgentCoreMode, string> = {
   idle: "Ready",
-  listening: "Listening",
-  hearing: "Hearing you",
+  listening: "Ready",
+  hearing: "Mic on",
   working: "Working",
 };

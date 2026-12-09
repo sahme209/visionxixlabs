@@ -1032,3 +1032,22 @@ Like Render's build filters and Vercel's ignored build step: owners and admins c
 - **Where it applies.** Git auto-deploy (`handleHostingPushDelivery`, audit `hosting.auto_deploy_skipped` with the reason, outcome `skipped_by_commit` or `unchanged`) and branch previews (a skip word always skips; other filters only when a preview is already running). Pull request previews always build (the pull_request event has no file list); deploy hooks, deploys a person starts and promotions are never filtered.
 - **Saving.** Settings → Git and deploy hooks → Which pushes build (`BuildFiltersForm` in `OpsTabs.tsx`), ops action `build_filters` → `setBuildFilters` (compare-and-swap on `updatedAt`, `routing_changed`), audit `hosting.build_filters_changed` with before/after; other routing saves keep the setting.
 - No migration, no agent change. Demo step `19z26`. Tests `lib/hosting/__tests__/hostingBuildFilters.test.ts`.
+
+## A deploy goes live (December 9, upgrade round AV)
+
+Like Vercel's and Render's deploy notifications: teams can have every release announced in the same places as alerts.
+
+- **Rule** `rules.deploySucceeded` (off by default, also for settings saved earlier), alert kind `deploy_succeeded`, a notice. Message from `deployLiveSummary` (`lib/hosting/hostingAlerts.ts`, pure): commit and branch, "is live again after a rollback" when the rollout's execution has `rollbackOfExecutionId`, "finished its gradual rollout" when promoted. Never a person's name or email, never a value. Subject "<app>: <env> deployed"; Slack uses a green tick; webhook `kind: "deploy_succeeded"`.
+- **When** (`alertOnLiveDeploy` in `hostingAlertsStore.ts`): a release rollout moves to healthy without a gradual rollout running (`applyAgentReport`, once per rollout because only one report can make the status move); a gradual rollout when it is promoted, automatically or by hand (`move` in `hostingCanaryStore.ts`), or when it had no live version beside it (`promoteOrphan`). Not kept quiet by earlier notices: each release is its own event. Previews, folder deploys and release addresses never send it; the environments setting applies.
+- Cockpit Settings → Alerts switch "A deploy goes live"; Recent alerts shows them green as Live. Setup assist field `deploySucceeded`.
+- No migration, no agent change. Demo step `19z27`. Tests in `lib/hosting/__tests__/hostingAlerts.test.ts`.
+
+## Custom events in Analytics (December 9, upgrade round AW)
+
+Like Vercel Web Analytics custom events: an app's own pages count what visitors do with `window.v19?.track(name, props)`.
+
+- **Script.** `public/v19/speed.js` (the Speed Insights tag) now defines `window.v19.track` even where PerformanceObserver is missing, sends each call with `navigator.sendBeacon` to `POST /api/hosting/events` (text/plain, always 204, no body), at most 50 per page load, and sends calls queued earlier in `window.v19.q`.
+- **Rules** (`lib/hosting/hostingEvents.ts`, pure). `parseEventBeacon`: name 1–64 letters, numbers, spaces, `_ . : / -` (any language); up to 8 properties, key a letter then letters, digits or `_` (40), value a trimmed string (100), finite number or boolean. `propProblem` drops values that look like an email, a long run of digits (phone, card) or a credential (`looksSecret`), and keys named like one. Path grouped like Speed Insights. `summarizeEvents`: per name count, change against the period before, top 5 pages, per property top 5 values plus "other", at most 20 names, a one-sentence headline.
+- **Intake** (`lib/hosting/hostingEventsStore.ts`). Same host check as Speed Insights (`appHosts`, now exported from `hostingVitalsStore.ts`): only the app's own default address and custom domains, never previews. 600 events a minute per app per instance; `HostingEventSample` pruned after 30 days. `V19_HOSTING_EVENTS=off` stops the intake.
+- **Cockpit.** Analytics tab → Custom events (`EventsSection` in `DataTabs.tsx`, `GET /api/control/hosting/apps/<appId>/events?range=&environmentId=`, any member): the list with Details per event (pages, property values), and how to send one.
+- **Migration `20261209100000_hosting_custom_events` must be applied to production with the deploy** (without it the intake drops events and the panel says Hosting is unavailable). No agent change, no `/api/v1` change. Demo step `19z28`. Tests `lib/hosting/__tests__/hostingEvents.test.ts`.

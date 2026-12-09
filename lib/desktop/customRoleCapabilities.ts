@@ -14,6 +14,13 @@ export const CAPABILITY_CATALOG = [
   { id: "connections:manage", label: "Manage connections", help: "Connect and disconnect integrations." },
 ] as const;
 export type CatalogCapability = (typeof CAPABILITY_CATALOG)[number]["id"];
+
+/** Built-in roles a custom role can narrow. Owners and admins keep their full role, so a move to
+ *  owner or admin clears the custom role (team role change, desktop role change, access reviews). */
+export const CUSTOM_ROLE_ROLES = ["operator", "security_reviewer", "finance_viewer", "read_only"] as const;
+export function customRoleApplies(role: string): boolean {
+  return (CUSTOM_ROLE_ROLES as readonly string[]).includes(role);
+}
 const KNOWN: ReadonlySet<string> = new Set(CAPABILITY_CATALOG.map((c) => c.id));
 
 /** The base role's capabilities minus the removed ones, in catalog order. */

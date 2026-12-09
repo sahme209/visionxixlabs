@@ -180,6 +180,15 @@ describe("POST /api/team/role — role change and revocation", () => {
     }));
   });
 
+  it("a promotion to admin clears any custom role, since owners and admins keep their full role", async () => {
+    mockMembershipLookups("owner", { id: "mem-2", role: "operator", organizationId: "org-1", userId: "user-2" });
+    mocks.updateMembership.mockResolvedValue({});
+    const { POST } = await import("../route");
+    const res = await POST(formRequest({ membershipId: "mem-2", action: "change_role", role: "admin" }));
+    expect(locationOf(res).searchParams.get("notice")).toBe("role_updated");
+    expect(mocks.updateMembership).toHaveBeenCalledWith({ where: { id: "mem-2" }, data: { role: "admin", customRoleId: null } });
+  });
+
   it.each(["owner", "admin"])("denies pending %s membership before any target mutation", async (role) => {
     mocks.requireContext.mockResolvedValue({ userId: "user-1", organizationId: "org-1", email: "pending@example.test", roles: [] });
     mocks.findMembership.mockImplementation((args: { where: Record<string, unknown> }) => Promise.resolve(

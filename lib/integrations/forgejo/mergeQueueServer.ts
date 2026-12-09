@@ -149,7 +149,8 @@ export async function enqueuePull(input: {
     if (pull.state !== "open") return { ok: false, error: "pull_request_closed" };
     if (pull.headSha !== input.headSha) return { ok: false, error: "head_changed" };
     if (pull.mergeable === false) return { ok: false, error: "has_conflicts" };
-    const verdict = await pullVerdict(input.organizationId, opened, pull, input.fetchImpl);
+    // The queue itself tests it on top of the latest target, so "up to date before merging" doesn't hold it back here.
+    const verdict = await pullVerdict(input.organizationId, opened, pull, input.fetchImpl, { joiningQueue: true });
     if (verdict.state !== "success") return { ok: false, error: "merge_check_not_passing", reasons: verdict.reasons };
     const refusal = historyRefusal((await loadHistory(client, pull)).verdict, input.style);
     if (refusal) return { ok: false, error: refusal.error, reasons: refusal.reasons };

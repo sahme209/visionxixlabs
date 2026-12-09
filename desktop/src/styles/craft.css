@@ -1273,3 +1273,8 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
   .studio-tickets .studio-ticket-row-facts { flex-wrap: wrap; row-gap: 2px; overflow: hidden; }
   .studio-tickets .studio-ticket-row-facts > .studio-ticket-reference { flex-basis: 100%; margin-left: 0; }
 }
+/* Round 105: one control height and one icon size per toolbar row. Search fields sat 2–4px taller than the
+   selects and buttons beside them with a larger magnifier, so the row's tops and icons didn't line up. */
+#studio-workspace-content :is(.studio-tickets-controls > .studio-ticket-search, .studio-repository-toolbar > label) { box-sizing: border-box; height: 32px; min-height: 32px; padding-block: 0; }
+#studio-workspace-content :is(.studio-tickets-controls > .studio-ticket-search, .studio-repository-toolbar > label) > svg { width: 14px; height: 14px; flex: none; }
+#studio-workspace-content :is(.studio-repository-select select, .studio-repository-toolbar .studio-repository-columns > summary) { box-sizing: border-box; height: 32px; min-height: 32px; }

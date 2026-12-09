@@ -21,6 +21,11 @@ export interface ConversationRuleRow {
 
 /** Environments that V19 Code repositories deploy to, with the rule's state. */
 export async function listConversationRules(organizationId: string): Promise<ConversationRuleRow[]> {
+  return listV19CodeEnvironmentSwitches(organizationId, conversationRuleOn);
+}
+
+/** Environments that V19 Code repositories deploy to, with whether `isOn` holds for each one's tags. */
+export async function listV19CodeEnvironmentSwitches(organizationId: string, isOn: (tags: readonly string[]) => boolean): Promise<ConversationRuleRow[]> {
   const repositories = await prisma.repository.findMany({ where: { organizationId, provider: "forgejo" }, select: { id: true, remoteOwner: true, remoteName: true }, take: 100 });
   if (repositories.length === 0) return [];
   const policies = await prisma.branchEnvironmentPolicy.findMany({
@@ -32,7 +37,7 @@ export async function listConversationRules(organizationId: string): Promise<Con
   for (const policy of policies) {
     const repository = repositories.find((entry) => entry.id === policy.repositoryId);
     if (!repository) continue;
-    const row = rows.get(policy.environment.id) ?? { environmentId: policy.environment.id, environment: policy.environment.name, on: conversationRuleOn(policy.environment.tags ?? []), branches: [] };
+    const row = rows.get(policy.environment.id) ?? { environmentId: policy.environment.id, environment: policy.environment.name, on: isOn(policy.environment.tags ?? []), branches: [] };
     row.branches.push(`${repository.remoteOwner}/${repository.remoteName}: ${policy.branchPattern}`);
     rows.set(policy.environment.id, row);
   }

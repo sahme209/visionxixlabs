@@ -282,7 +282,7 @@ it('starts with general engineering guidance rather than requiring a repository'
  m.client.listGithubRepositories.mockResolvedValue({ok:false,error:'GitHub unavailable'});
  render(createElement(AgentChatView));
  await screen.findByRole('heading', { name: 'What should we build?' });
- expect(screen.getByText(/Ask anything, attach files, or describe what to build. In Build mode the Agent works on its own v19\/ branch/)).toBeTruthy();
+ expect(screen.getByText(/I'm V19's AI agent\. Tell me what to build or attach files, and I'll stay on it: I work on my own v19\/ branch/)).toBeTruthy();
  expect(screen.getByText('Open Workspace context above and pick a repository to review it or check deploy readiness.')).toBeTruthy();
  const prompt=screen.getByRole('textbox',{name:'Agent request'});
  fireEvent.change(prompt,{target:{value:'Plan a local utility'}});

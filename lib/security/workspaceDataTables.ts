@@ -38,7 +38,7 @@ export const WORKSPACE_DATA_TABLES: readonly string[] = [
   "GcpGuidedAuthorization", "GitHubInstallation", "GovernedChange", "HelpQueryRecord", "HostingAlert",
   "HostingAnalyticsSample", "HostingApp", "HostingDatabase", "HostingErrorGroup", "HostingEvent", "HostingJobRun",
   "HostingFirewallHit", "HostingLogChunk", "HostingMetricSample", "HostingRequestSample", "HostingRollout", "HostingRuntimeLog", "HostingServer", "HostingSharedVariable", "HostingSlotSample",
-  "HostingTarget", "HostingUpload", "HostingUsageDay", "HostingVitalSample", "IdempotencyRecord", "ImageFeed", "InboundObservation",
+  "HostingEventSample", "HostingTarget", "HostingUpload", "HostingUsageDay", "HostingVitalSample", "IdempotencyRecord", "ImageFeed", "InboundObservation",
   "InboundWebhookDelivery", "IncidentRecord", "IncidentTriage", "LiveTruthReading", "LiveTruthSource",
   "ManagedServer", "ManualFix", "MethodProposal", "NetworkPolicyObservation", "ObservedChange",
   "OnCallEscalationPolicy", "OnCallOverride", "OnCallPage", "OnCallPageEvent", "OnCallSchedule",

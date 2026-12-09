@@ -58,18 +58,32 @@ export async function readFeatureAdoption(now = new Date()): Promise<{ adoption:
 
   try {
     const ids = Object.keys(readers) as FeatureId[];
-    const [deploying, ...results] = await Promise.all([
+    const [deploying, paying, ...results] = await Promise.all([
       prisma.deploymentExecution.findMany({ where: { createdAt: { gt: new Date(now.getTime() - 30 * DAY) } }, select: { organizationId: true }, distinct: ["organizationId"], take: CAP }),
+      readPayingOrgs(),
       ...ids.map((id) => readers[id]().catch(() => null)),
     ]);
     const uses = {} as Record<FeatureId, FeatureUse[] | null>;
     let capped = false;
     ids.forEach((id, i) => {
-      const rows = results[i] as Row[] | null;
+      const rows = results[i];
       if (rows && rows.length >= CAP) capped = true;
       uses[id] = rows === null ? null : rows.map((r) => ({ org: r.organizationId, at: r.at.toISOString() }));
     });
-    return { adoption: featureAdoption({ uses, deployingOrgs: deploying.map((d) => d.organizationId) }, now), capped };
+    return { adoption: featureAdoption({ uses, deployingOrgs: deploying.map((d) => d.organizationId), payingOrgs: paying }, now), capped };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Workspaces paying now, by the same rule as customer health (a paid tier, active or past due).
+ * Null when it cannot be read, so the paying split shows as unknown, never as zero.
+ */
+async function readPayingOrgs(): Promise<string[] | null> {
+  try {
+    const plans = await prisma.tenantBillingPlan.findMany({ where: { status: { in: ["active", "past_due"] }, tier: { not: "free" } }, select: { organizationId: true }, take: 50_000 });
+    return plans.map((p) => p.organizationId);
   } catch {
     return null;
   }

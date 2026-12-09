@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { bytesLabel } from "@/lib/hosting/hostingDatabases";
 import { api, errorText, RolloutPill, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
 import { fmtCount, Kpi, Panel } from "./OpsTabs";
+import { trackExample, type EventSummary } from "@/lib/hosting/hostingEvents";
 import { formatVital, MIN_SAMPLES, speedSnippet, VITALS, type MetricSummary, type PathSummary, type Rating, type VitalName } from "@/lib/hosting/hostingVitals";
 
 // ---------- Speed Insights ----------
@@ -177,8 +178,95 @@ export function AnalyticsTab({ appId }: { appId: string }) {
           </div>
         </>
       )}
+      <EventsSection appId={appId} range={range} envId={data.environmentId} />
       <p className="text-xs text-zinc-500">How it works: the server counts GET requests for HTML pages that answered successfully, from real browsers. Visitors are counted with a hash of IP address and browser plus a key that changes every day and never leaves the server, so V19 can&apos;t recognise anyone across days. Countries aren&apos;t shown yet.</p>
     </div>
+  );
+}
+
+interface Events { environmentId: string; origin: string; capped: boolean; total: number; names: number; events: EventSummary[]; headline: string }
+
+/** Custom events the app's own pages send with v19.track(): counts per name, then pages and property values. */
+function EventsSection({ appId, range, envId }: { appId: string; range: ARange; envId: string }) {
+  const [data, setData] = useState<Events | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const load = useCallback(async () => {
+    const r = await api<Events>(`/api/control/hosting/apps/${appId}/events?range=${range}&environmentId=${encodeURIComponent(envId)}`);
+    if (r.ok) { setData(r.data); setError(null); } else setError(errorText(r.error));
+  }, [appId, range, envId]);
+  useEffect(() => {
+    let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
+    const loop = async () => { await load(); if (!stop) timer = setTimeout(loop, 60_000); };
+    timer = setTimeout(loop, 0);
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [load]);
+  if (error && !data) return <Panel title="Custom events"><p className="text-sm text-amber-200">{error}</p></Panel>;
+  if (!data) return <div className="hosting-card h-24 animate-pulse" aria-busy="true" aria-label="Loading custom events" />;
+  const snippet = speedSnippet(data.origin, appId);
+  const example = trackExample();
+  const copy = (text: string) => { void navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); };
+  const how = (
+    <div className="space-y-2 text-xs text-zinc-400">
+      <p>1. Add the Speed Insights tag to the app&apos;s pages once (the same tag as the Speed tab):</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="hosting-mono hosting-raised min-w-0 flex-1 overflow-x-auto whitespace-nowrap px-3 py-2 text-xs text-zinc-200">{snippet}</code>
+        <button type="button" className="hosting-btn text-xs" onClick={() => copy(snippet)}>{copied ? "Copied" : "Copy"}</button>
+      </div>
+      <p>2. Count something wherever it happens in the page, for example after a sign-up:</p>
+      <code className="hosting-mono hosting-raised block overflow-x-auto whitespace-nowrap px-3 py-2 text-xs text-zinc-200">{example}</code>
+      <p>A name is up to 64 letters, numbers, spaces or _ . : / -. Up to 8 properties, each a short text (100 characters), a number or true/false. Values that look like an email address, a phone or card number, or a credential are dropped before anything is stored, as are keys named like a password or token. Only this app&apos;s own addresses count, never previews or other sites, and at most 50 events per page load.</p>
+    </div>
+  );
+  return (
+    <Panel title="Custom events" note={`${RANGE_TEXT[range]}. What the app's pages counted with v19.track(): sign-ups, checkouts, button presses.`}>
+      <p className="text-sm text-zinc-200" aria-live="polite">{data.headline}{data.capped ? " Based on the newest 50,000 events." : ""}</p>
+      {data.events.length > 0 && (
+        <table className="hosting-table mt-3" aria-label="Custom events">
+          <thead><tr><th scope="col">Event</th><th scope="col" className="num">Count</th><th scope="col" className="num">Change</th><th scope="col"><span className="sr-only">Details</span></th></tr></thead>
+          <tbody>
+            {data.events.map((e) => (
+              <EventRowView key={e.name} e={e} open={open === e.name} onToggle={() => setOpen(open === e.name ? null : e.name)} />
+            ))}
+          </tbody>
+        </table>
+      )}
+      {data.names > data.events.length && <p className="mt-2 text-xs text-zinc-500">Showing the {data.events.length} most counted of {data.names} event names.</p>}
+      {data.total === 0 ? <div className="mt-3">{how}</div> : (
+        <details className="mt-3"><summary className="cursor-pointer text-xs text-zinc-300">How to count an event</summary><div className="mt-2">{how}</div></details>
+      )}
+    </Panel>
+  );
+}
+
+function EventRowView({ e, open, onToggle }: { e: EventSummary; open: boolean; onToggle: () => void }) {
+  return (
+    <>
+      <tr>
+        <td className="max-w-0 truncate font-medium text-zinc-100" title={e.name}>{e.name}</td>
+        <td className="num">{fmtCount(e.count)}</td>
+        <td className="num text-zinc-400">{e.change === null ? "New" : `${e.change > 0 ? "+" : ""}${e.change}%`}</td>
+        <td className="text-right"><button type="button" className="hosting-btn text-xs" aria-expanded={open} onClick={onToggle}>{open ? "Hide" : "Details"}</button></td>
+      </tr>
+      {open && (
+        <tr>
+          <td colSpan={4}>
+            <div className="grid gap-4 py-2 lg:grid-cols-2">
+              <div><p className="mb-1 text-xs text-zinc-400">Pages</p><Ranked rows={e.pages} mono /></div>
+              <div className="space-y-3">
+                {e.properties.length === 0 ? <p className="text-xs text-zinc-500">No properties sent with this event.</p> : e.properties.map((p) => (
+                  <div key={p.key}>
+                    <p className="mb-1 text-xs text-zinc-400"><span className="hosting-mono">{p.key}</span>{p.other > 0 ? ` · ${fmtCount(p.other)} other` : ""}</p>
+                    <Ranked rows={p.values} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 

@@ -20,6 +20,7 @@ import { id as ids } from "@/lib/domain/ids";
 import type { CorrelationId } from "@/lib/domain/ids";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { isPrivilegeIncrease } from "@/lib/governance/intelligence/enrolledRefusalPolicy";
+import { customRoleApplies } from "@/lib/desktop/customRoleCapabilities";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -154,11 +155,12 @@ export async function POST(req: Request) {
   }
   try {
     if (intent) {
-      const changed = await prisma.orgMembership.updateMany({ where: { id: membershipId, organizationId: org, userId: target.userId, role: target.role, NOT: [{ userId: String(ctx.userId) }, { role: "owner" }] }, data: { role } });
+      const changed = await prisma.orgMembership.updateMany({ where: { id: membershipId, organizationId: org, userId: target.userId, role: target.role, NOT: [{ userId: String(ctx.userId) }, { role: "owner" }] }, data: { role, ...(customRoleApplies(role) ? {} : { customRoleId: null }) } });
       if (changed.count !== 1) return NextResponse.json({ ok: false, error: "navigation_target_changed" }, { status: 409 });
     } else await prisma.orgMembership.update({
       where: { id: membershipId },
-      data: { role },
+      // Owners and admins keep their full role: a move there clears any custom role.
+      data: { role, ...(customRoleApplies(role) ? {} : { customRoleId: null }) },
     });
   } catch {
     return teamResponse("/dashboard/team?error=update_failed");

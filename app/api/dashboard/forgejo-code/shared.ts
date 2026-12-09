@@ -57,6 +57,8 @@ export const ERROR_STATUS: Record<string, number> = {
   forgejo_auth_failed: 502,
   forgejo_api_failed: 502,
   already_queued: 409,
+  already_up_to_date: 409,
+  needs_signed_update: 409,
   not_queued: 404,
   migration_pending: 503,
 };
