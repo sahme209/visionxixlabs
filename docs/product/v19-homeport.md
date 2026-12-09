@@ -1051,3 +1051,13 @@ Like Vercel Web Analytics custom events: an app's own pages count what visitors 
 - **Intake** (`lib/hosting/hostingEventsStore.ts`). Same host check as Speed Insights (`appHosts`, now exported from `hostingVitalsStore.ts`): only the app's own default address and custom domains, never previews. 600 events a minute per app per instance; `HostingEventSample` pruned after 30 days. `V19_HOSTING_EVENTS=off` stops the intake.
 - **Cockpit.** Analytics tab → Custom events (`EventsSection` in `DataTabs.tsx`, `GET /api/control/hosting/apps/<appId>/events?range=&environmentId=`, any member): the list with Details per event (pages, property values), and how to send one.
 - **Migration `20261209100000_hosting_custom_events` must be applied to production with the deploy** (without it the intake drops events and the panel says Hosting is unavailable). No agent change, no `/api/v1` change. Demo step `19z28`. Tests `lib/hosting/__tests__/hostingEvents.test.ts`.
+
+## A job fails (December 9, upgrade round AX)
+
+Like Render's cron job failure notifications and Vercel's cron monitoring: a failing job no longer goes unnoticed.
+
+- **Rule** `rules.jobFailed` (on by default, also for settings saved earlier), alert kind `job_failed`, a condition alert (firing, then resolved). Message `jobFailedSummary` (`lib/hosting/hostingAlerts.ts`, pure): job name, exit code, scheduled or by hand, never the job's output. Resolved when `failingJobs` (pure: names whose latest finished run failed) over the environment's runs of the last 14 days is empty.
+- **When** (`alertOnJobRun` in `hostingAlertsStore.ts`, called from `storeJobResults` in `hostingStore.ts` only by the report that moves a run to its end, so each run counts once). One open alert per environment; later failures while it is open add nothing. Previews never alert; the environments setting applies. Links open the Jobs tab.
+- Cockpit Settings → Alerts switch "A job fails"; Recent alerts title "Job failed". Setup assist field `jobFailed`.
+- No migration, no agent change. Missed runs (a job that never started) are not detected yet. Demo step `19z29`. Tests in `lib/hosting/__tests__/hostingAlerts.test.ts`.
+

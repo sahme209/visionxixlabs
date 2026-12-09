@@ -12,12 +12,13 @@
  *   canary_rolled_back  V19 rolled a gradual rollout back on its own because the new version was worse (a notice)
  *   new_error       an error the app printed that it never printed before, or one marked resolved came back (a notice)
  *   release_worse   30 minutes after going live, a release prints clearly more errors or 5xx than the one before (a notice)
+ *   job_failed        a scheduled or manual job run failed; resolved once the latest run of every job succeeded
  *   deploy_succeeded  a release went live in the environment (a notice; off by default; after a gradual rollout, when it serves all traffic)
  *   usage_limit     the app's requests or data sent this month reached 50%, 75% or 100% of the limit set (a notice, once per step per month)
  */
 
-export type AlertKind = "down" | "error_rate" | "slow" | "crashed" | "out_of_memory" | "deploy_failed" | "canary_rolled_back" | "new_error" | "release_worse" | "usage_limit" | "deploy_succeeded";
-export const ALERT_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow", "crashed", "out_of_memory", "deploy_failed", "canary_rolled_back", "new_error", "release_worse", "usage_limit", "deploy_succeeded"];
+export type AlertKind = "down" | "error_rate" | "slow" | "crashed" | "out_of_memory" | "deploy_failed" | "canary_rolled_back" | "new_error" | "release_worse" | "usage_limit" | "deploy_succeeded" | "job_failed";
+export const ALERT_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow", "crashed", "out_of_memory", "deploy_failed", "canary_rolled_back", "new_error", "release_worse", "usage_limit", "deploy_succeeded", "job_failed"];
 export const CONDITION_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow"];
 export type AlertState = "firing" | "resolved" | "notice";
 export type AlertEnvironments = "all" | "not_dev" | "production";
@@ -32,6 +33,7 @@ export interface AlertRules {
   releaseWorse: boolean;
   /** A release went live (all traffic). Off by default: good news, for teams that want every deploy in a channel. */
   deploySucceeded: boolean;
+  jobFailed: boolean;
   /** Percent of requests that are 5xx over 5 minutes; null turns the rule off. */
   errorRatePct: number | null;
   /** Milliseconds; null turns the rule off. */
@@ -52,7 +54,7 @@ export interface StoredAlertSettings {
   rules: AlertRules;
 }
 
-export const DEFAULT_RULES: AlertRules = { down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, deploySucceeded: false, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null };
+export const DEFAULT_RULES: AlertRules = { down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, deploySucceeded: false, jobFailed: true, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null };
 export const DEFAULT_SETTINGS: StoredAlertSettings = { email: true, slackUrl: null, webhookUrl: null, webhookSecret: null, environments: "all", rules: DEFAULT_RULES };
 
 /** Requests needed in the 5-minute window before error-rate and latency rules judge anything. */
@@ -86,6 +88,7 @@ export function storedSettingsOf(raw: unknown): StoredAlertSettings {
       newErrors: bool(rules.newErrors, DEFAULT_RULES.newErrors),
       releaseWorse: bool(rules.releaseWorse, DEFAULT_RULES.releaseWorse),
       deploySucceeded: bool(rules.deploySucceeded, DEFAULT_RULES.deploySucceeded),
+      jobFailed: bool(rules.jobFailed, DEFAULT_RULES.jobFailed),
       errorRatePct: num(rules.errorRatePct, DEFAULT_RULES.errorRatePct),
       p95Ms: num(rules.p95Ms, DEFAULT_RULES.p95Ms),
       monthlyRequests: num(rules.monthlyRequests, DEFAULT_RULES.monthlyRequests),
@@ -167,7 +170,7 @@ export function applyAlertInput(current: StoredAlertSettings, raw: Record<string
   if (raw.rotateWebhookSecret === true && next.webhookUrl) newWebhookSecret = true;
   const rules = raw.rules && typeof raw.rules === "object" ? (raw.rules as Record<string, unknown>) : null;
   if (rules) {
-    for (const k of ["down", "crashes", "deployFailed", "newErrors", "releaseWorse", "deploySucceeded"] as const) if (rules[k] !== undefined) next.rules[k] = Boolean(rules[k]);
+    for (const k of ["down", "crashes", "deployFailed", "newErrors", "releaseWorse", "deploySucceeded", "jobFailed"] as const) if (rules[k] !== undefined) next.rules[k] = Boolean(rules[k]);
     if (rules.errorRatePct !== undefined) {
       const v = rules.errorRatePct;
       if (v === null || v === "") next.rules.errorRatePct = null;
@@ -204,6 +207,27 @@ export function environmentWatched(setting: AlertEnvironments, tier: string): bo
   return tier !== "dev";
 }
 
+// ---------- jobs ----------
+
+export interface JobRunFact { name: string; status: string; finishedAt: Date | null }
+
+/** Names of jobs whose latest finished run failed, sorted. Runs still going don't count either way. */
+export function failingJobs(runs: JobRunFact[]): string[] {
+  const latest = new Map<string, JobRunFact>();
+  for (const r of runs) {
+    if (!r.finishedAt || (r.status !== "failed" && r.status !== "succeeded")) continue;
+    const seen = latest.get(r.name);
+    if (!seen || seen.finishedAt!.getTime() < r.finishedAt.getTime()) latest.set(r.name, r);
+  }
+  return [...latest.values()].filter((r) => r.status === "failed").map((r) => r.name).sort();
+}
+
+/** "Job nightly-report failed (exit 1, scheduled run)." Never the job's output: it can hold anything. */
+export function jobFailedSummary(input: { name: string; exitCode: number | null; trigger: string }): string {
+  const how = input.trigger === "manual" ? "run by hand" : "scheduled run";
+  return `Job ${input.name} failed (${input.exitCode === null ? "no exit code" : `exit ${input.exitCode}`}, ${how}). Its log is on the Jobs tab.`;
+}
+
 export function ruleEnabled(rules: AlertRules, kind: AlertKind): boolean {
   switch (kind) {
     case "down": return rules.down;
@@ -214,6 +238,7 @@ export function ruleEnabled(rules: AlertRules, kind: AlertKind): boolean {
     case "new_error": return rules.newErrors;
     case "release_worse": return rules.releaseWorse;
     case "deploy_succeeded": return rules.deploySucceeded;
+    case "job_failed": return rules.jobFailed;
     case "usage_limit": return rules.monthlyRequests !== null || rules.monthlyGb !== null;
   }
 }
@@ -262,7 +287,7 @@ function fmt(n: number): string { return n >= 10 ? n.toFixed(0) : n.toFixed(1).r
 // ---------- messages ----------
 
 export const KIND_TITLE: Record<AlertKind, string> = {
-  down: "is down", error_rate: "has a high error rate", slow: "is responding slowly", crashed: "crashed", out_of_memory: "ran out of memory", deploy_failed: "deploy failed", canary_rolled_back: "rollout was rolled back", new_error: "has a new error", release_worse: "release looks worse than the one before", usage_limit: "is nearing or past its monthly limit", deploy_succeeded: "deployed",
+  down: "is down", error_rate: "has a high error rate", slow: "is responding slowly", crashed: "crashed", out_of_memory: "ran out of memory", deploy_failed: "deploy failed", canary_rolled_back: "rollout was rolled back", new_error: "has a new error", release_worse: "release looks worse than the one before", usage_limit: "is nearing or past its monthly limit", deploy_succeeded: "deployed", job_failed: "job failed",
 };
 
 export interface RenderedAlert { subject: string; text: string; html: string; slack: { text: string }; webhook: Record<string, unknown> }
