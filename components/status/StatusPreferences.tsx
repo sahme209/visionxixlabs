@@ -1,14 +1,17 @@
 "use client";
 import { useState } from "react";
+import { subscriptionError, subscriptionErrorText, type SubscriptionAction, type SubscriptionError } from "@/lib/status/subscriptionMessages";
 
 /** Settings from the link in any status email: choose components, or unsubscribe. Opening the page changes nothing. */
 export function StatusPreferences({ token, components, initial }: { token: string; components: { id: string; label: string }[]; initial: string[] | null }) {
   const [picked, setPicked] = useState<string[]>(initial ?? components.map((c) => c.id));
   const [state, setState] = useState<"idle" | "busy" | "saved" | "left" | "error">("idle");
+  const [failure, setFailure] = useState<{ action: SubscriptionAction; error: SubscriptionError }>({ action: "preferences", error: "unavailable" });
   async function post(body: Record<string, unknown>, ok: "saved" | "left") {
     setState("busy");
     const r = await fetch("/api/status/subscription", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, ...body }) }).then((x) => x.json()).catch(() => null);
-    setState(r?.ok ? ok : "error");
+    if (r?.ok) setState(ok);
+    else { setFailure({ action: ok === "left" ? "unsubscribe" : "preferences", error: subscriptionError(r) }); setState("error"); }
   }
   if (state === "left") return <p role="status" className="mt-6 text-sm text-zinc-200">Done. You won&apos;t get any more V19 status emails.</p>;
   const toggle = (id: string, on: boolean) => { setState("idle"); setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id))); };
@@ -29,7 +32,7 @@ export function StatusPreferences({ token, components, initial }: { token: strin
         <button type="button" disabled={state === "busy"} onClick={() => void post({ action: "unsubscribe" }, "left")} className="rounded-full border border-white/15 px-5 py-2.5 text-sm text-zinc-200 transition hover:border-white/30 hover:text-white disabled:opacity-50">Unsubscribe from everything</button>
       </div>
       {state === "saved" && <p role="status" className="text-sm text-zinc-200">Saved.</p>}
-      {state === "error" && <p role="alert" className="text-sm text-rose-300">That didn&apos;t work. The link may be from an address that has since unsubscribed; subscribe again from the status page.</p>}
+      {state === "error" && <p role="alert" className="text-sm text-zinc-200">{subscriptionErrorText(failure.action, failure.error)}</p>}
     </div>
   );
 }
