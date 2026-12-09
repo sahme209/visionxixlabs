@@ -68,6 +68,19 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   const [reachRecords, setReachRecords] = useState<ReachRecordView[]>([]);
   // A pull request opened from its approval row ("Review"): files, checks and the merge check, in V19.
   const [review, setReview] = useState<QueueReview | null>(null);
+  /** Review keeps the person where they were: the pull request opens at the top of Approvals (not the top of the page), and Back returns to the row they reviewed. */
+  const openReview = useCallback((next: QueueReview) => {
+    setReview(next);
+    requestAnimationFrame(() => document.getElementById("deploy-approvals")?.scrollIntoView?.({ block: "start" }));
+  }, []);
+  const returnToReviewed = useCallback((back: QueueReview) => {
+    requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>(`[data-approval-review="${`${back.repository}#${back.number}`.replace(/["\\]/g, "\\$&")}"]`);
+      const target = row ?? document.getElementById("deploy-approvals");
+      target?.scrollIntoView?.({ block: row ? "center" : "start" });
+      row?.focus({ preventScroll: true });
+    });
+  }, []);
   // The preview window's registered addresses and the visits recorded on these approvals.
   const [preview, setPreview] = useState<PreviewData | null>(null);
   // Approvals you handed to the Agent (lib/approvalHandoff), and whether hand-offs are switched on here.
@@ -110,11 +123,11 @@ export function DeployApprovalsPanel({ environments, refreshKey = 0 }: { environ
   const checkable = preview ? orderChangesToCheck(toCheck).filter((q) => q.visits.length > 0 || (preview.enabled && subjectCandidates(preview.targets, { kind: "agent_request", id: q.id, environmentId: q.environmentId }).length > 0)) : [];
   // Approved requests you can deploy now come first, then ones still waiting, then decided or lapsed ones.
   const recentMine = orderActionFirst(mine.filter((q) => q.status === "pending" || Date.now() - Date.parse(q.createdAt) < 7 * 86_400_000), deployApprovalStage).slice(0, 10);
-  if (review) return <div id="deploy-approvals" aria-label="Approvals"><PullDetail repository={review.repository} number={review.number} backLabel="Approvals" onBack={() => { setReview(null); load(); }} /></div>;
+  if (review) return <div id="deploy-approvals" aria-label="Approvals"><PullDetail repository={review.repository} number={review.number} backLabel="Approvals" onBack={() => { const back = review; setReview(null); load(); returnToReviewed(back); }} /></div>;
   return (
     <div id="deploy-approvals" aria-label="Approvals">
       <DeployGroup label="Waiting for your decision">
-        <ApprovalQueue requests={toDecide} listState={toDecideState} envName={envName} preview={preview} onPreviewRecorded={loadPreview} onChanged={load} onReview={setReview} handoffs={handoffs} />
+        <ApprovalQueue requests={toDecide} listState={toDecideState} envName={envName} preview={preview} onPreviewRecorded={loadPreview} onChanged={load} onReview={openReview} handoffs={handoffs} />
       </DeployGroup>
       {handoffs && (handoffs.on || handoffs.mine.length > 0 || handoffs.isAdmin) && <DeployGroup label="Handed to the Agent">
         <ApprovalHandoffs data={handoffs} environments={environments.map((e) => ({ id: e.id, name: e.name }))} onChanged={load} />

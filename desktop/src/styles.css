@@ -2750,3 +2750,8 @@ html[data-theme="light"] .home-plan-run:hover:not(:disabled) { background: #000;
   .agent-hero-figure .agent-figure { transition: none; }
   .agent-hero-figure-leaning .agent-figure { transform: none; }
 }
+
+/* Where a jump landed (header Deploy → the Deploy form): a calm outline that fades, never a glow. */
+@keyframes arrival-mark-fade { from { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.55); } to { box-shadow: 0 0 0 2px rgb(255 255 255 / 0); } }
+.arrival-mark { border-radius: 12px; animation: arrival-mark-fade 1.6s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .arrival-mark { animation: none; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.4); } }
