@@ -345,14 +345,15 @@ class VisionXIXLabs:
 
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,
-        blast_radius_percent: int, **options: Any
+        blast_radius_percent: int, idempotency_key: Optional[str] = None, **options: Any
     ) -> Dict[str, Any]:
         """POST /api/v1/changes — submit a non-code change for the same gates as a deployment.
 
         Required scope: change:submit. ``kind`` is config, feature_flag, policy, database, iam, network,
         infrastructure or other. Optional keyword options: destructive, rollbackPlan, executorIdentity,
         changeTicket, declaredRisk, agentId, emergency, emergencyReason, content (the exact content; required
-        when the target has a config contract). Apply only when decision is "allowed".
+        when the target has a config contract). Apply only when decision is "allowed". Pass a run-stable
+        ``idempotency_key`` so a retry returns the first answer instead of filing the change twice.
         """
         allowed = {"destructive", "rollbackPlan", "executorIdentity", "changeTicket", "declaredRisk", "agentId", "emergency", "emergencyReason", "content"}
         unknown = set(options) - allowed
@@ -360,6 +361,8 @@ class VisionXIXLabs:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
         body: Dict[str, Any] = {"environment": environment, "kind": kind, "target": target, "summary": summary,
                                 "contentHash": content_hash, "blastRadiusPercent": blast_radius_percent, **options}
+        if idempotency_key:
+            return self._post("/api/v1/changes", body, {"Idempotency-Key": idempotency_key})
         return self._post("/api/v1/changes", body)
 
     def list_config_contracts(self) -> Dict[str, Any]:
