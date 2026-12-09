@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, Layers, ListOrdered, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
+import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, FileSignature, GitCommitHorizontal, GitMerge, GitPullRequest, Layers, ListOrdered, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
 import { AiSummaryPanel, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
@@ -22,6 +22,7 @@ import type { ParsedDiff } from "@/lib/integrations/forgejo/unifiedDiff";
 import type { PullStack } from "@/lib/integrations/forgejo/pullStacks";
 import { FAIL_TEXT, inQueueOrder, queueLine, queuePlace, REMOVE_TEXT, type FailReason, type RemoveReason } from "@/lib/integrations/forgejo/mergeQueue";
 import { readQueue, type QueueView } from "@/lib/integrations/forgejo/mergeQueueServer";
+import type { HistoryVerdict, SignatureState } from "@/lib/integrations/forgejo/historyRules";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
 
 export const dynamic = "force-dynamic";
@@ -63,6 +64,30 @@ function queueOutcome(entry: QueueView["recent"][number]): string {
 }
 
 /** The merge queue of this pull request's target branch: what's ahead, what's being tested, how this one last left it. */
+const SIGNATURE_TEXT: Record<SignatureState, string> = { verified: "Verified", unverified: "Not verified", unsigned: "Not signed", not_known: "Not known" };
+
+function HistoryCard({ history, owner, repo }: { history: HistoryVerdict; owner: string; repo: string }) {
+  const blocked = history.blocking.length > 0;
+  return (
+    <Card title="Signatures and history" icon={<FileSignature aria-hidden className={`h-4 w-4 ${blocked ? "text-rose-300" : history.signatures.length > 0 && history.verifiedCount === history.signatures.length ? "text-emerald-300" : "text-zinc-300"}`} />} tone={blocked ? "border-rose-400/30 bg-rose-400/[0.04]" : undefined}>
+      <p className="text-[12px] text-zinc-400">{history.line}</p>
+      {blocked && <ul className="mt-2 space-y-1">{history.blocking.map((b) => <li key={b} className="text-[12px] text-rose-200">{b}.</li>)}</ul>}
+      {history.signatures.length > 0 && (
+        <ul className="mt-3 space-y-1.5">
+          {history.signatures.slice(0, 8).map((s) => (
+            <li key={s.sha} className="flex items-center gap-2 text-[12px]">
+              <Link href={codeCommitPath(owner, repo, s.sha)} className="font-mono text-sky-200 hover:underline">{s.sha.slice(0, 7)}</Link>
+              <span className="min-w-0 flex-1 truncate text-zinc-300" title={s.title}>{s.title}</span>
+              <Pill tone={s.state === "verified" ? "emerald" : s.state === "not_known" ? undefined : "amber"}>{SIGNATURE_TEXT[s.state]}{s.state === "verified" && s.signer ? ` · ${s.signer}` : ""}</Pill>
+            </li>
+          ))}
+          {history.signatures.length > 8 && <li className="text-[12px] text-zinc-500">and {history.signatures.length - 8} more.</li>}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 function QueueCard({ queue, current, baseRef, owner, repo }: { queue: QueueView; current: number; baseRef: string; owner: string; repo: string }) {
   const line = inQueueOrder(queue.active.filter((entry) => entry.baseRef === baseRef));
   const last = queue.recent.find((entry) => entry.number === current);
@@ -144,7 +169,9 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   const digests = new Map((data.diff?.files ?? []).map((file) => [file.path, diffFileDigest(file)]));
   const threadContext: ThreadContext = { repository, number: pull.number, headSha: pull.headSha, headRef: pull.headRef, open: pull.state === "open" };
   const unresolved = unresolvedThreads(data.threads);
-  const ready = pull.state === "open" && verdict?.state === "success" && pull.mergeable !== false;
+  const history = data.history;
+  const historyBlocked = Boolean(history && history.blocking.length > 0);
+  const ready = pull.state === "open" && verdict?.state === "success" && pull.mergeable !== false && !historyBlocked;
   const queue = await readQueue(organizationId, data.repository.id);
   const place = queue ? queuePlace(queue.active, pull.number) : null;
   const timeline = [
@@ -293,7 +320,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                       </ul>
                     )}
                     {unresolved.length > 0 && <p className="mt-3 text-[12px] text-sky-200">{unresolved.length} review conversation{unresolved.length === 1 ? " is" : "s are"} still open. Resolve {unresolved.length === 1 ? "it" : "them"} once answered; V19 records who resolved each.</p>}
-                    <div className="mt-4"><MergeBox repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} baseRef={pull.baseRef} canMerge={canMerge} ready={ready} queue={place} queueOffered={queue !== null} blockedText={pull.mergeable === false ? "Resolve the conflicts with the target branch first." : blockedText} /></div>
+                    <div className="mt-4"><MergeBox repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} baseRef={pull.baseRef} canMerge={canMerge} ready={ready} queue={place} queueOffered={queue !== null} allowedStyles={history?.allowedStyles} blockedText={pull.mergeable === false ? "Resolve the conflicts with the target branch first." : historyBlocked && verdict?.state === "success" ? `History rules: ${history!.blocking.join("; ")}.` : blockedText} /></div>
                   </div>
                 </div>
               </section>
@@ -304,6 +331,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
 
           <aside className="space-y-4">
             {queue && pull.state === "open" && <QueueCard queue={queue} current={pull.number} baseRef={pull.baseRef} owner={owner} repo={repo} />}
+            {history && <HistoryCard history={history} owner={owner} repo={repo} />}
             {data.stack && <StackCard stack={data.stack} current={pull.number} owner={owner} repo={repo} />}
             <Card title={RISK_LABEL[risk.level]} icon={<ShieldAlert aria-hidden className={`h-4 w-4 ${risk.level === "critical" ? "text-rose-300" : risk.level === "high" ? "text-amber-300" : risk.level === "medium" ? "text-amber-200" : "text-emerald-300"}`} />} tone={risk.level === "critical" ? "border-rose-400/30 bg-rose-400/[0.05]" : undefined}>
               <p className="text-[12px] text-zinc-400">{describePullRisk(risk)}</p>

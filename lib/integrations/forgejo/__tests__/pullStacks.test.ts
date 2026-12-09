@@ -58,4 +58,8 @@ describe("restackSentence", () => {
       { number: 5, ok: false, error: "has_conflicts" }, { number: 6, ok: false, error: "retarget_failed" },
     ])).toBe("#2 and #4 were stacked on #1 and now target main, brought up to date. #5 now targets main but conflicts with it: update that branch by hand. V19 couldn't move #6 onto main; it still targets the merged branch, which was kept.");
   });
+
+  it("says when a branch was moved but left for its author to sign", () => {
+    expect(restackSentence(1, "main", [{ number: 3, ok: false, error: "needs_signed_update" }])).toBe("#3 now targets main, which requires signed commits the server wouldn't sign here, so V19 left its branch as it was: rebase and push signed commits.");
+  });
 });

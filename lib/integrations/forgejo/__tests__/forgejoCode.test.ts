@@ -26,7 +26,7 @@ import { commentFromV19, loadPullReview, mergePullFromV19 } from "../forgejoCode
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const pullJson = (over: Record<string, unknown> = {}) => ({ number: 3, title: "Add login", body: "", state: "open", merged: false, mergeable: true, html_url: "https://code.example.com/acme/api/pulls/3", user: { login: "dana", email: "dana@acme.test" }, head: { ref: "feature", sha: HEAD }, base: { ref: "main" }, labels: [], ...over });
 
-function server(opts: { reviews?: unknown[]; pull?: Record<string, unknown>; mergeStatus?: number; openPulls?: unknown[]; updateStatus?: Record<number, number> } = {}) {
+function server(opts: { reviews?: unknown[]; pull?: Record<string, unknown>; mergeStatus?: number; openPulls?: unknown[]; updateStatus?: Record<number, number>; protections?: unknown[]; repo?: Record<string, unknown>; verification?: Record<string, unknown>; signingKey?: boolean } = {}) {
   const writes: Array<{ path: string; body: Record<string, unknown>; method?: string; search?: string }> = [];
   const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
     const parsed = new URL(String(url));
@@ -45,11 +45,13 @@ function server(opts: { reviews?: unknown[]; pull?: Record<string, unknown>; mer
     const other = path.match(/^\/api\/v1\/repos\/acme\/api\/pulls\/(\d+)$/);
     if (other && other[1] !== "3" && opts.openPulls) return json((opts.openPulls as Array<{ number: number }>).find((p) => p.number === Number(other[1])) ?? {});
     if (path === "/api/v1/user") return json({ login: "v19-bot" });
-    if (path === "/api/v1/repos/acme/api") return json({ name: "api", full_name: "acme/api", html_url: "https://code.example.com/acme/api", default_branch: "main" });
+    if (path === "/api/v1/repos/acme/api") return json({ name: "api", full_name: "acme/api", html_url: "https://code.example.com/acme/api", default_branch: "main", ...opts.repo });
+    if (path === "/api/v1/repos/acme/api/branch_protections" && opts.protections) return json(opts.protections);
+    if (path === "/api/v1/repos/acme/api/signing-key.gpg" && opts.signingKey) return new Response("-----BEGIN PGP PUBLIC KEY BLOCK-----\nx\n-----END PGP PUBLIC KEY BLOCK-----\n", { status: 200 });
     if (path === "/api/v1/repos/acme/api/pulls/3") return json(pullJson(opts.pull));
     if (path === "/api/v1/repos/acme/api/pulls/3/reviews") return json(opts.reviews ?? []);
     if (path === "/api/v1/repos/acme/api/pulls/3/files") return json([{ filename: "lib/auth/login.ts", status: "modified", additions: 2, deletions: 1 }]);
-    if (path === "/api/v1/repos/acme/api/pulls/3/commits") return json([{ sha: HEAD, commit: { message: "Add login", author: { name: "Dana", date: "2026-12-01T00:00:00Z" } } }]);
+    if (path === "/api/v1/repos/acme/api/pulls/3/commits") return json([{ sha: HEAD, parents: [{ sha: "a".repeat(40) }], commit: { message: "Add login", author: { name: "Dana", date: "2026-12-01T00:00:00Z" }, ...(opts.verification ? { verification: opts.verification } : {}) } }]);
     if (path === "/api/v1/repos/acme/api/pulls/3.diff") return new Response("diff --git a/lib/auth/login.ts b/lib/auth/login.ts\n--- a/lib/auth/login.ts\n+++ b/lib/auth/login.ts\n@@ -1 +1,2 @@\n-old\n+new\n+const k = \"AKIAABCDEFGHIJKLMNOP\";\n", { status: 200 });
     if (path === "/api/v1/repos/acme/api/issues/3/comments") return json([{ id: 1, user: { login: "v19-bot" }, body: "**Lee** (via V19):\n\nLooks good", created_at: "2026-12-01T01:00:00Z" }]);
     if (path === `/api/v1/repos/acme/api/commits/${HEAD}/status`) return json({ statuses: [] });
@@ -72,6 +74,34 @@ describe("mergePullFromV19", () => {
     expect(s.writes[0]).toEqual({ path: "/api/v1/repos/acme/api/pulls/3/merge", body: { Do: "squash", head_commit_id: HEAD, MergeTitleField: "Add login (#3)", delete_branch_after_merge: false } });
     expect(String(s.writes[1].body.body)).toContain("Merged in V19 by **Sam**");
     expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "forgejo.pull_merged", actorUserId: "u1" }));
+  });
+
+  it("refuses before merging when the branch requires signed commits and one isn't verified", async () => {
+    const s = server({ reviews: approved, protections: [{ rule_name: "main", require_signed_commits: true }], signingKey: true, verification: { verified: false, reason: "gpg.error.not_signed_commit" } });
+    const r = await mergePullFromV19({ ...base, fetchImpl: s.fetchImpl });
+    expect(r).toMatchObject({ ok: false, error: "unsigned_commits" });
+    expect(!r.ok && r.reasons?.[0]).toContain("not signed");
+    expect(s.writes.some((w) => w.path.endsWith("/merge"))).toBe(false);
+  });
+
+  it("refuses up front when the branch requires signatures and the server has no signing key", async () => {
+    const s = server({ reviews: approved, protections: [{ rule_name: "main", require_signed_commits: true }], verification: { verified: true, reason: "dana / ABC", signer: { name: "dana" } } });
+    const r = await mergePullFromV19({ ...base, fetchImpl: s.fetchImpl });
+    expect(r).toMatchObject({ ok: false, error: "server_cannot_sign" });
+    expect(s.writes.some((w) => w.path.endsWith("/merge"))).toBe(false);
+  });
+
+  it("merges a verified pull request into a branch that requires signatures when the server signs", async () => {
+    const s = server({ reviews: approved, protections: [{ rule_name: "main", require_signed_commits: true }], signingKey: true, verification: { verified: true, reason: "dana / ABC", signer: { name: "dana" } } });
+    const r = await mergePullFromV19({ ...base, fetchImpl: s.fetchImpl });
+    expect(r.ok).toBe(true);
+  });
+
+  it("refuses a merge commit into a repository that keeps linear history", async () => {
+    const s = server({ reviews: approved, repo: { allow_merge_commits: false, allow_rebase: true, allow_squash_merge: true } });
+    const r = await mergePullFromV19({ ...base, style: "merge", fetchImpl: s.fetchImpl });
+    expect(r).toMatchObject({ ok: false, error: "merge_style_not_allowed" });
+    expect((await mergePullFromV19({ ...base, style: "squash", fetchImpl: s.fetchImpl })).ok).toBe(true);
   });
 
   it("restacks the pull requests built on the merged one, then deletes its branch", async () => {
