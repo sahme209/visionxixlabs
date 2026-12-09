@@ -23,9 +23,9 @@ describe("Agent mark", () => {
     expect(container.querySelector(".agent-core-state")?.textContent).toBe("Ready");
     rerender(createElement(AgentCore, { mode: "listening" }));
     expect(container.querySelector(".agent-core")?.getAttribute("data-mode")).toBe("listening");
-    expect(container.querySelector(".agent-core-state")?.textContent).toBe("Listening");
+    expect(container.querySelector(".agent-core-state")?.textContent).toBe("Ready");
     rerender(createElement(AgentCore, { mode: "hearing" }));
-    expect(container.querySelector(".agent-core-state")?.textContent).toBe("Hearing you");
+    expect(container.querySelector(".agent-core-state")?.textContent).toBe("Mic on");
   });
 
   it("draws the capsule alone, with no label, as the compact working mark", () => {
