@@ -42,6 +42,27 @@ describe("runMetricChecks", () => {
     expect(audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "watch.metric_failing", outcome: "error" }));
   });
 
+  it("keeps what each comparison compared: check, provider, query, direction and both windows", async () => {
+    await runMetricChecks({ query: vi.fn(async () => [1, 1, 1]) }, now);
+    expect(db.watchMetricResult.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      checkName: "Error rate", provider: "prometheus", query: check.query, direction: "lower_is_better",
+      currentFrom: new Date("2026-12-09T10:30:00Z"), currentTo: now, baselineFrom: new Date("2026-12-09T10:00:00Z"), baselineTo: new Date("2026-12-09T10:30:00Z"),
+    }) });
+  });
+
+  it("log checks keep the window they counted (the newest two minutes left out)", async () => {
+    db.watchMetricCheck.findMany.mockResolvedValue([{ ...check, provider: "datadog_logs", query: "service:checkout status:error" }]);
+    await runMetricChecks({ query: vi.fn(async () => [1, 1, 1]) }, now);
+    expect(db.watchMetricResult.create).toHaveBeenCalledWith({ data: expect.objectContaining({ currentTo: new Date("2026-12-09T10:58:00Z"), baselineTo: new Date("2026-12-09T10:30:00Z") }) });
+  });
+
+  it("still saves the result before the migration that keeps what was compared", async () => {
+    db.watchMetricResult.create.mockRejectedValueOnce(Object.assign(new Error("column does not exist"), { code: "P2022" })).mockResolvedValueOnce({});
+    expect((await runMetricChecks({ query: vi.fn(async () => [1, 1, 1]) }, now)).ran).toBe(1);
+    expect(db.watchMetricResult.create).toHaveBeenCalledTimes(2);
+    expect(db.watchMetricResult.create.mock.calls[1]![0].data).not.toHaveProperty("query");
+  });
+
   it("does nothing outside the soak window", async () => {
     db.deploymentExecution.findFirst.mockResolvedValue({ id: "exec1", completedAt: new Date("2026-12-09T09:00:00Z") });
     const query = vi.fn();
