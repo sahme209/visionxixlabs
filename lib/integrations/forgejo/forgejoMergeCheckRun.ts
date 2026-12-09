@@ -16,6 +16,8 @@ import { commitRulesFromTags } from "./commitRules";
 import { fileRulesFromTags } from "./fileRules";
 import { secretRuleFromTags } from "./secretRule";
 import { loadSecretEvidence } from "./secretEvidenceServer";
+import { dependencyPolicyTags, dependencyRuleFromTags } from "./dependencyRule";
+import { loadDependencyEvidence } from "./dependencyEvidenceServer";
 import { deployTargetsFromTags, PREVIEW_TARGET } from "./deployRule";
 
 /**
@@ -38,7 +40,7 @@ const KNOWN_ERRORS = new Set(["forgejo_auth_failed", "forgejo_status_write_denie
 /**
  * The enabled deploy rules of one registered repository, as merge-check rules.
  * The V19 Code-only rules (resolved conversations, approval count, commit rules,
- * deploy before merging, file rules, secret protection)
+ * deploy before merging, file rules, secret protection, dependency review)
  * apply only to repositories on the workspace's own server; GitHub repositories
  * deploying to the same environment get the shared rules alone.
  */
@@ -78,6 +80,7 @@ export async function loadMergeRules(organizationId: string, repositoryId: strin
         deployTargetNames: Object.fromEntries(requiredDeployments.filter((target) => names[target]).map((target) => [target, names[target]])),
         fileRules: fileRulesFromTags(tags),
         blockSecrets: secretRuleFromTags(tags),
+        dependencyPolicy: dependencyRuleFromTags(tags) ? dependencyPolicyTags(tags) : null,
       } : {}),
     };
   });
@@ -117,6 +120,7 @@ export async function runForgejoMergeChecksForOrganization(
         conversations: (pull) => loadConversationEvidence(organizationId, codeClient, repository.id, pull.number),
         deployments: (pull, targets) => loadDeploymentEvidence(organizationId, name, pull, targets),
         secrets: (pull) => loadSecretEvidence(organizationId, codeClient, repository.id, pull.number),
+        dependencies: (pull, policy) => loadDependencyEvidence(codeClient, pull.number, pull.headSha, policy),
       });
       sawSuccess = true;
       results.push({ repository: name, ok: true, outcomes });

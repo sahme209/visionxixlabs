@@ -77,6 +77,15 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
       : has("secret_in_change") ? { label: "Secrets", state: "failed", detail: `A commit adds a credential: ${(verdict.secretsFound ?? []).join("; ")}. Rewrite the branch without it and revoke it, or have an owner or admin allow it with a reason` }
       : { label: "Secrets", state: "ok", detail: "No commit adds a credential in a format V19 looks for" });
   }
+  if (applying.some((rule) => Array.isArray(rule.dependencyPolicy))) {
+    const blocked = verdict.dependenciesBlocked ?? [];
+    const notChecked = verdict.dependenciesNotChecked ?? [];
+    items.push(has("dependency_blocked")
+      ? { label: "Dependencies", state: "failed", detail: `The dependency policy blocks: ${blocked.join("; ")}${has("dependencies_unverifiable") ? `. Also not checked: ${notChecked.join("; ") || "a lockfile V19 couldn't read"}` : ""}` }
+      : has("dependencies_unverifiable")
+        ? { label: "Dependencies", state: "failed", detail: notChecked.length ? `V19 couldn't check ${notChecked.join("; ")}, so this doesn't pass` : REASON_TEXT.dependencies_unverifiable }
+        : { label: "Dependencies", state: "ok", detail: "No lockfile change the dependency policy blocks (V19 does not check for known vulnerabilities)" });
+  }
   if (applying.some((rule) => rule.requireChangeTicket)) {
     items.push(has("change_ticket_missing") ? { label: "Change ticket", state: "failed", detail: REASON_TEXT.change_ticket_missing } : { label: "Change ticket", state: "ok", detail: "A change ticket is linked" });
   }
@@ -104,6 +113,8 @@ export interface MergePlan {
   fileRules: string | null;
   /** Commits that add a credential block the merge. */
   secrets: boolean;
+  /** Lockfile changes are reviewed and the dependency policy can block the merge. */
+  dependencies: boolean;
   codeOwners: boolean;
   conversations: boolean;
   changeTicket: boolean;
@@ -125,6 +136,7 @@ export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: str
       return hasFileRules(combined) ? fileRulesLine(combined) : null;
     })(),
     secrets: applying.some((rule) => Boolean(rule.blockSecrets)),
+    dependencies: applying.some((rule) => Array.isArray(rule.dependencyPolicy)),
     codeOwners: applying.some((rule) => Boolean(rule.requireCodeOwners)),
     conversations: applying.some((rule) => Boolean(rule.requireResolvedConversations)),
     changeTicket: applying.some((rule) => rule.requireChangeTicket),
