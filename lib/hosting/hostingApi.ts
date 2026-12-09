@@ -1,3 +1,5 @@
+import { PREVIEW_SCOPE, scopeBranch } from "@/lib/hosting/hostingOps";
+
 /**
  * V19 Hosting from the terminal (pure): the query rules for the read-only public API that `vxl host apps`, `ls`,
  * `inspect` and `logs` call. Pure; safe in the browser. IO: hostingApiStore.ts.
@@ -121,4 +123,20 @@ export function domainsSentence(c: DomainCount): string {
 export function httpsErrorLine(error: string | null | undefined): string | null {
   const one = String(error ?? "").replace(/\s+/g, " ").trim();
   return one ? (one.length > 200 ? `${one.slice(0, 197)}...` : one) : null;
+}
+
+/**
+ * App variables only previews get: the ones for all previews and, per branch, the ones only pull-request previews
+ * from that branch get. Plain values (app variables are never secrets). A preview starts from the first
+ * environment's values, so these are what it adds on top.
+ */
+export interface PreviewVariables { all: Record<string, string>; branches: Array<{ branch: string; variables: Record<string, string> }> }
+export function previewVariablesOf(app: Record<string, Record<string, string>>): PreviewVariables {
+  const branches: PreviewVariables["branches"] = [];
+  for (const [scope, variables] of Object.entries(app)) {
+    const branch = scopeBranch(scope);
+    if (branch && Object.keys(variables).length) branches.push({ branch, variables });
+  }
+  branches.sort((a, b) => a.branch.localeCompare(b.branch));
+  return { all: app[PREVIEW_SCOPE] ?? {}, branches };
 }

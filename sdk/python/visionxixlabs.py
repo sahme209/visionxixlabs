@@ -731,6 +731,23 @@ class VisionXIXLabs:
         Scope: hosting:variables, key of an owner or admin."""
         return self._execute("DELETE", f"/api/v1/hosting/apps/{quote(app, safe='')}/env?{urlencode({'key': key, 'environment': environment})}", None)
 
+    def set_hosting_preview_variable(self, app: str, key: str, value: str, branch: Optional[str] = None, plain: bool = False) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/env — add or change one app variable only previews get: every preview
+        (branch None) or only pull-request previews from that branch. Plain values; the same credential check applies.
+        Scope: hosting:variables, key of an owner or admin."""
+        body: Dict[str, Any] = {"key": key, "value": value, "preview": True, "plain": bool(plain)}
+        if branch:
+            body["branch"] = branch
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/env", body)
+
+    def remove_hosting_preview_variable(self, app: str, key: str, branch: Optional[str] = None) -> Dict[str, Any]:
+        """DELETE /api/v1/hosting/apps/{app}/env — remove one preview variable (branch None: the one for every preview).
+        Scope: hosting:variables, key of an owner or admin."""
+        query: Dict[str, str] = {"key": key, "preview": "1"}
+        if branch:
+            query["branch"] = branch
+        return self._execute("DELETE", f"/api/v1/hosting/apps/{quote(app, safe='')}/env?{urlencode(query)}", None)
+
     # ------------------------------- internals
 
     def list_flags(self) -> Dict[str, Any]:

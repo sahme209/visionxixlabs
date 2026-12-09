@@ -1275,6 +1275,50 @@ class HostDeployPackTests(unittest.TestCase):
             vxl_cli.cmd_host_domains(parse(["host", "domains", "web", "--env", "nope"]))
         self.assertEqual(bad.exception.code, 1)
 
+    def test_host_env_preview_variables(self) -> None:
+        calls: list = []
+        data = {"ok": True, "data": dict(self._ENV_DATA["data"], previews={"all": {"API_URL": "https://preview-api.acme.test"}, "branches": [{"branch": "feature/checkout", "variables": {"FEATURE_CHECKOUT_V2": "on"}}]})}
+
+        class FakeClient:
+            def list_hosting_env(self, app: str) -> Dict[str, Any]:
+                return data
+
+            def set_hosting_preview_variable(self, app: str, key: str, value: str, branch: Any = None, plain: bool = False) -> Dict[str, Any]:
+                calls.append(("set", app, key, value, branch, plain))
+                return {"ok": True, "data": {"change": "added", "preview": {"branch": branch}, "message": f"Added {key} in previews of {branch}. It applies from the next deploy."}}
+
+            def remove_hosting_preview_variable(self, app: str, key: str, branch: Any = None) -> Dict[str, Any]:
+                calls.append(("rm", app, key, branch))
+                return {"ok": True, "data": {"change": "removed", "message": f"Removed {key} in every preview. It applies from the next deploy."}}
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "FEATURE_CHECKOUT_V2", "on", "--branch", "feature/checkout"]))
+            vxl_cli.cmd_host_env_rm(parse(["host", "env", "rm", "web", "API_URL", "--preview"]))
+            vxl_cli.cmd_host_env_ls(parse(["host", "env", "ls", "web"]))
+        self.assertEqual(calls, [("set", "web", "FEATURE_CHECKOUT_V2", "on", "feature/checkout", False), ("rm", "web", "API_URL", None)])
+        text = out.getvalue()
+        self.assertIn("Added FEATURE_CHECKOUT_V2 in previews of feature/checkout", text)
+        self.assertIn("Previews", text)
+        self.assertIn("https://preview-api.acme.test", text)
+        self.assertIn("previews of feature/checkout", text)
+
+        # A preview of the branch starts from the first environment's plain values, then all previews, then the branch.
+        d = data["data"]
+        preview = vxl_cli.preview_env_file_text(d["app"], d["environments"][0], d["variables"], d["previews"], "feature/checkout")
+        self.assertIn("API_URL=https://preview-api.acme.test\n", preview)
+        self.assertIn("FEATURE_CHECKOUT_V2=on\n", preview)
+        self.assertIn('GREETING="say \\"hi\\"\\nthere"\n', preview)
+        self.assertNotIn("V19_SECRET_STRIPE", preview)
+        other = vxl_cli.preview_env_file_text(d["app"], d["environments"][0], d["variables"], d["previews"], "main")
+        self.assertNotIn("FEATURE_CHECKOUT_V2", other)
+
+        # --env and --preview together are refused.
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+            vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "A", "1", "--env", "dev", "--preview"]))
+        self.assertEqual(len(calls), 2)
+
     def test_host_env_add_and_rm(self) -> None:
         calls: list = []
 
