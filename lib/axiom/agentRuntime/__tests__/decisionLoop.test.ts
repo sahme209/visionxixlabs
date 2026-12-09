@@ -80,6 +80,13 @@ describe("runDecisionLoop", () => {
       expect(secondPrompt).toContain('read_github_file result: {"read":"b.ts"}');
       expect(secondPrompt).toContain('list_github_files result: {"read":"src"}');
       expect(activity.filter(event => (event as { state: string }).state === "completed")).toHaveLength(3);
+      // Released desktop apps accept one running tool at a time, in step order; anything else ends the stream.
+      let open: string | undefined, step = 0;
+      for (const event of activity as { step: number; toolName: string; state: string }[]) {
+        if (event.state === "running") { expect(open).toBeUndefined(); expect(event.step).toBe(step + 1); step = event.step; open = event.toolName; }
+        else { expect(event.step).toBe(step); expect(event.toolName).toBe(open); open = undefined; }
+      }
+      expect(open).toBeUndefined();
     });
 
     it("keeps at most three extra reads and drops ones that are not plain repository reads or not allowed", async () => {

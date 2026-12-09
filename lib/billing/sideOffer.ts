@@ -31,6 +31,12 @@ export interface SideOfferFacts {
   /** The sealed archive's own "full offer" sentence (archiveGap), or null when there is no gap. */
   archive: { gap: string | null; cutoff: string | null } | null;
   liveTruth: { enabled: boolean; services: number; withAddress: number } | null;
+  /**
+   * V19 Runner tests with nowhere to run: repositories with a test job queued for 10+ minutes or dropped for
+   * no runner in the last 7 days, while no server has test jobs on. `servers` counts active servers (any of
+   * them can take test jobs); `managedOffered` is whether V19-run servers can be bought right now.
+   */
+  tests?: { waitingRepos: readonly string[]; ciServers: number; servers: number; managedOffered: boolean } | null;
 }
 
 /** "New" lasts this long after a feature ships; after it, the feature is just part of V19. */
@@ -104,7 +110,28 @@ function liveTruthOffer(f: SideOfferFacts): SideOffer | null {
   };
 }
 
+function testsWaitingOffer(f: SideOfferFacts): SideOffer | null {
+  const t = f.tests;
+  if (!f.canManage || !t || t.waitingRepos.length === 0 || t.ciServers > 0) return null;
+  const repos = [...t.waitingRepos].sort();
+  const names = repos.length > 2 ? `${repos.slice(0, 2).join(", ")} and ${repos.length - 2} more` : repos.join(" and ");
+  const body = `Tests on ${names} have no V19 runner, so they wait and are dropped after 6 hours.`;
+  const id = `tests_waiting:${repos.join(",")}`;
+  if (t.servers > 0) {
+    return { id, kind: "tests_waiting", title: "Tests on V19 Runner", badge: null, body: `${body} Turn on test jobs on one of your servers; it's free.`,
+      action: { label: "Turn on test jobs", href: "/control/runners" }, free: null };
+  }
+  if (t.managedOffered) {
+    const from = Math.min(...MANAGED_SERVER_SIZES.map((size) => size.priceCents));
+    return { id, kind: "tests_waiting", title: "Tests on V19 Runner", badge: null, body: `${body} Add a server and turn on test jobs.`,
+      action: { label: `Let V19 run a server, from ${moneyText(from)} for 30 days`, href: "/control/hosting#v19-servers" },
+      free: { label: "Or add your own server, free", href: "/control/hosting" } };
+  }
+  return { id, kind: "tests_waiting", title: "Tests on V19 Runner", badge: null, body: `${body} Add any server you rent and turn on test jobs; it's free.`,
+    action: { label: "Add a server", href: "/control/hosting" }, free: null };
+}
+
 /** Every card that fits right now, most urgent first. Show only the first one not dismissed. */
 export function sideOffers(f: SideOfferFacts): SideOffer[] {
-  return [creditOffer(f), serverOffer(f), archiveOfferCard(f), liveTruthOffer(f)].filter((o): o is SideOffer => o !== null);
+  return [creditOffer(f), serverOffer(f), testsWaitingOffer(f), archiveOfferCard(f), liveTruthOffer(f)].filter((o): o is SideOffer => o !== null);
 }

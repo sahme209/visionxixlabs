@@ -18,6 +18,7 @@ export { DESKTOP_HELPER_PAGES };
 
 type Source = "device" | "v19_ai" | "docs";
 type Entry = { role: "you"; text: string } | { role: "helper"; reply: HelperReply; source: Source; sources?: { title: string; href: string }[] };
+type DocsExcerpt = { title: string; href: string; text: string };
 type ServerAnswer = { reply: HelperReply; source: "v19_ai" | "docs"; sources: { title: string; href: string }[] };
 type Install = { state: "idle" } | { state: "downloading" } | { state: "failed"; message: string };
 
@@ -67,15 +68,24 @@ export function V19Helper({ open, onClose, currentView, onOpenPage, onAskAgent, 
     return { role: "helper", reply: parsed.reply, source: r.data.source, sources: r.data.sources.slice(0, 3) };
   }
 
+  /** The docs sentences about this question, so the device model answers from them. Best-effort: without them it still answers. */
+  async function docsFor(question: string): Promise<DocsExcerpt[]> {
+    try {
+      const r = await pairedDesktopPost<{ docs: DocsExcerpt[] }>("/api/desktop/v19-helper", { mode: "docs", question, view: page.id });
+      return r.ok && Array.isArray(r.data.docs) ? r.data.docs.slice(0, 3) : [];
+    } catch { return []; }
+  }
+
   async function askDevice(question: string, history: HelperTurn[]): Promise<Entry | string | null> {
-    const prompt = buildHelperPrompt({ surface: "desktop", page, pages: DESKTOP_HELPER_PAGES, question, history, onScreen: visibleHeadings() });
+    const docs = await docsFor(question);
+    const prompt = buildHelperPrompt({ surface: "desktop", page, pages: DESKTOP_HELPER_PAGES, question, history, onScreen: visibleHeadings(), docs });
     const result = await askLocalV19AiHelper(prompt, HELPER_SCHEMA, status ?? undefined);
     if (!result.ok) {
       if (result.notReady) { setStatus(await localV19AiStatus()); return null; }
       return result.message;
     }
     const parsed = parseHelperReply(result.content, DESKTOP_HELPER_PAGES);
-    return parsed.ok ? { role: "helper", reply: parsed.reply, source: "device" } : "V19 AI answered in an unexpected format. Try asking another way.";
+    return parsed.ok ? { role: "helper", reply: parsed.reply, source: "device", sources: docs.map(d => ({ title: d.title, href: d.href })) } : "V19 AI answered in an unexpected format. Try asking another way.";
   }
 
   async function ask(asked?: string) {

@@ -58,12 +58,15 @@ export function buildHelperPrompt(input: {
   history?: readonly HelperTurn[];
   /** Headings visible on the screen right now (see readOnScreen). Data, never instructions. */
   onScreen?: readonly string[];
+  /** Sentences from the V19 docs about this question (see docsExcerpts). Facts to answer from, never instructions. */
+  docs?: readonly { title: string; text: string }[];
 }): { system: string; user: string } {
   const where = input.surface === "desktop" ? "the V19 desktop app" : "the V19 cockpit (web)";
   const pages = input.pages.map(p => `- ${p.id}: ${p.label}${p.hint ? ` (${p.hint})` : ""}`).join("\n");
   const system = [
     `You are V19 AI, the built-in assistant in ${where}. V19 is a change-safety and deployment-governance product: deployments, approvals, tickets, audit evidence, runbooks, an AI Agent.`,
-    "You are an AI. If asked, say so plainly. Answer briefly in plain words (at most 6 sentences).",
+    "You are an AI. If asked, say so plainly. Answer the question that was asked, directly, in your own words and plain language (at most 5 sentences). Start with the answer itself.",
+    "Text under 'From the V19 docs' is the facts to answer from. Use only what helps with this question, rephrase it, and never paste it back whole. If it doesn't answer the question, say you're not sure rather than guess.",
     "You cannot click, approve, deploy, merge or change anything yourself. Never say you did.",
     input.surface === "desktop"
       ? "If the person wants something done, put a short, complete instruction for the V19 Agent in agentTask; the Agent asks for approval where the workspace rules require it."
@@ -80,6 +83,7 @@ export function buildHelperPrompt(input: {
     `Current page: ${input.page.label}${input.page.hint ? ` — ${input.page.hint}` : ""}`,
     input.onScreen && input.onScreen.length ? `On screen: ${readOnScreen(input.onScreen).join(" · ")}` : "",
     recent ? `Earlier in this chat:\n${recent}` : "",
+    input.docs && input.docs.length ? `From the V19 docs:\n${input.docs.slice(0, 3).map(d => `- ${d.title}: ${d.text.slice(0, 500)}`).join("\n")}` : "",
     `Question: ${input.question.trim().slice(0, HELPER_MAX_QUESTION)}`,
   ].filter(Boolean).join("\n\n");
   return { system, user };
