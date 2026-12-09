@@ -49,7 +49,7 @@ export const WORKSPACE_DATA_TABLES: readonly string[] = [
   "PreviewScreenshot", "PreviewVisit", "PrivilegedAccessGrant", "PrivilegedAccessPolicy",
   "ProactiveAgiSuggestion", "PullRequestRecord", "PushDeployTrigger", "Release", "ReleaseEmailDelivery",
   "ReleaseEmailSubscription", "ReleaseEvidencePack", "ReleaseNotesDraft", "ReleaseReadinessSnapshot",
-  "ReleaseSecret", "ReleaseTagRecord", "RemediationProposal", "Repository", "RunbookRun", "ScimGroup",
+  "ReleaseSecret", "ReleaseTagRecord", "RemediationProposal", "Repository", "RunbookRun", "RunnerDeployJob", "RunnerDeployTarget", "ScimGroup",
   "ScimProvisionedIdentity", "SealedArchiveObject", "SecretChangeRequest", "SecretUse", "SecretVersion",
   "SecureAuditRecord", "SecurityAlert", "SecurityAlertSetting", "ServiceDeploymentTarget",
   "SlackNotificationConfig", "SlackNotificationLog", "SloBudgetReset", "SloSample", "SsoLoginAttempt",
