@@ -171,3 +171,17 @@ export function workspaceFeaturesByOrg(uses: Record<FeatureId, FeatureUse[] | nu
   for (const [org, own] of byOrg) out.set(org, workspaceFeatures(own, now));
   return out;
 }
+
+/**
+ * Feature adoption as CSV, one line per feature in the order shown. A feature that could not be read
+ * has empty counts and says so, never zero. When the read hit the row cap the note says counts may be low.
+ */
+export function featureAdoptionCsv(a: FeatureAdoption, capped: boolean): string {
+  const head = ["Feature", "Counted from", "Read", "Workspaces last 30 days", "Workspaces 30 days before", "Active workspaces", "Share of active workspaces (%)", "Started", "Stopped", "Note"];
+  const lines = a.features.map((f) => {
+    const what = `"${f.what.replace(/"/g, '""')}"`;
+    if (!f.read) return [f.label, what, "no", "", "", a.activeWorkspaces, "", "", "", "Could not be read"].join(",");
+    return [f.label, what, "yes", f.last30, f.prev30, a.activeWorkspaces, f.share === null ? "" : Math.round(f.share * 100), f.started.length, f.stopped.length, capped ? "Some counts may be low: only the first 20,000 records of a feature were read" : ""].join(",");
+  });
+  return [head.join(","), ...lines].join("\r\n") + "\r\n";
+}
