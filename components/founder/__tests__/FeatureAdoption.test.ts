@@ -30,5 +30,7 @@ describe("FeatureAdoptionView", () => {
     expect(region.textContent).toContain("Not read. These records could not be read, so nothing here means zero.");
     expect(region.querySelector('a[href="/founder/workspaces/org_abcdef123456"]')).not.toBeNull();
     expect(region.textContent).toContain("stopped: used it in the 30 days before, not since");
+    expect(screen.getByRole("img", { name: "Workspaces per week, last 8 weeks, oldest first: 0, 0, 0, 0, 0, 0, 0, 1" })).toBeTruthy();
+    expect(screen.getAllByRole("img").length).toBe(FEATURES.length - 1);
   });
 });
