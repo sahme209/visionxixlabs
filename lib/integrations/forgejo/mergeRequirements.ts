@@ -1,6 +1,7 @@
 /** The merge-check checklist shown on a V19 Code pull request. Pure. */
 
 import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
+import { MESSAGE_RULE_TEXT, type CommitMessageRule } from "./commitRules";
 import { REASON_TEXT, type MergeCheckReason, type MergeCheckRule, type MergeCheckVerdict } from "./mergeCheck";
 
 export type Requirement = { label: string; state: "ok" | "waiting" | "failed"; detail: string };
@@ -16,11 +17,13 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
     ? { label: "Review", state: "failed", detail: REASON_TEXT.contributors_unverifiable }
     : has("changes_requested")
     ? { label: "Review", state: "failed", detail: REASON_TEXT.changes_requested }
+    : has("approvals_short")
+      ? { label: "Review", state: "waiting", detail: `Has ${verdict.approvals?.counted ?? 0} of ${verdict.approvals?.required ?? 2} approvals on the latest commit from people who didn't write or commit any of it` }
     : has("approval_from_contributor")
       ? { label: "Review", state: "waiting", detail: `${(verdict.ignoredApprovals ?? []).join(", ") || "The approver"} wrote or committed part of this change, so that approval doesn't count. Needs someone else, on the server or in V19` }
     : has("approval_missing")
       ? { label: "Review", state: "waiting", detail: "Needs an approval on the latest commit from someone who didn't write or commit any of it, on the server or in V19" }
-      : { label: "Review", state: "ok", detail: verdict.approvedIn === "v19" ? "Approved in V19 for every environment" : "Approved on the latest commit" });
+      : { label: "Review", state: "ok", detail: verdict.approvedIn === "v19" ? "Approved in V19 for every environment" : verdict.approvals ? `${verdict.approvals.counted} approvals on the latest commit (${verdict.approvals.required} needed)` : "Approved on the latest commit" });
   if (applying.some((rule) => rule.requireCodeOwners)) {
     items.push(has("code_owners_unverifiable") ? { label: "Code owners", state: "failed", detail: REASON_TEXT.code_owners_unverifiable }
       : has("code_owners_file_missing") ? { label: "Code owners", state: "failed", detail: REASON_TEXT.code_owners_file_missing }
@@ -31,6 +34,19 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
     items.push(has("conversations_unverifiable") ? { label: "Conversations", state: "failed", detail: "V19 couldn't read every review conversation, so this doesn't pass" }
       : has("conversations_unresolved") ? { label: "Conversations", state: "waiting", detail: "Resolve every review conversation on the diff, on the server or in V19" }
       : { label: "Conversations", state: "ok", detail: "Every review conversation is resolved" });
+  }
+  const messageRule = applying.map((rule) => rule.commitMessage ?? null).find((rule): rule is CommitMessageRule => rule !== null);
+  const domains = [...new Set(applying.flatMap((rule) => rule.authorDomains ?? []))].sort();
+  if (messageRule || domains.length > 0) {
+    if (has("commits_unverifiable")) items.push({ label: "Commits", state: "failed", detail: "V19 couldn't read every commit, so the commit rules don't pass" });
+    else {
+      if (messageRule) items.push(has("commit_message_rule")
+        ? { label: "Commit messages", state: "failed", detail: `Every commit message ${MESSAGE_RULE_TEXT[messageRule]}. Not yet: ${(verdict.commitsBreakingMessageRule ?? []).join(", ")}` }
+        : { label: "Commit messages", state: "ok", detail: `Every commit message ${MESSAGE_RULE_TEXT[messageRule]}` });
+      if (domains.length > 0) items.push(has("commit_author_domain")
+        ? { label: "Commit authors", state: "failed", detail: `Authors and committers must use ${domains.join(", ")}. Not yet: ${(verdict.commitsOutsideDomains ?? []).join(", ")}` }
+        : { label: "Commit authors", state: "ok", detail: `Every author and committer uses ${domains.join(", ")}` });
+    }
   }
   if (applying.some((rule) => rule.requireChangeTicket)) {
     items.push(has("change_ticket_missing") ? { label: "Change ticket", state: "failed", detail: REASON_TEXT.change_ticket_missing } : { label: "Change ticket", state: "ok", detail: "A change ticket is linked" });
@@ -49,6 +65,10 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
 export interface MergePlan {
   environments: string[];
   review: boolean;
+  /** Approvals needed from people who didn't write the change. */
+  approvals: number;
+  commitMessage: CommitMessageRule | null;
+  authorDomains: string[];
   codeOwners: boolean;
   conversations: boolean;
   changeTicket: boolean;
@@ -61,6 +81,9 @@ export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: str
   return {
     environments: [...new Set(applying.map((rule) => rule.environmentName))].sort(),
     review: applying.length > 0,
+    approvals: Math.max(1, ...applying.map((rule) => rule.requiredApprovals ?? 1)),
+    commitMessage: applying.map((rule) => rule.commitMessage ?? null).find((rule): rule is CommitMessageRule => rule !== null) ?? null,
+    authorDomains: [...new Set(applying.flatMap((rule) => rule.authorDomains ?? []))].sort(),
     codeOwners: applying.some((rule) => Boolean(rule.requireCodeOwners)),
     conversations: applying.some((rule) => Boolean(rule.requireResolvedConversations)),
     changeTicket: applying.some((rule) => rule.requireChangeTicket),
