@@ -100,7 +100,7 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
   const recentDestinations = recentKeys.map(key => destinations.find(command => (command.key ?? command.view) === key)!);
   const otherDestinations = destinations.filter(command => !recentKeys.includes(command.key ?? command.view));
   // What is waiting on this person comes first, and opens the exact filtered list behind it.
-  const waiting = (["deployment-requests", "tickets", "changes"] as const).flatMap(view => needsYouBadges(view, needsYou))
+  const waiting = (["deployment-requests", "tickets", "changes", "airflow-automation", "settings"] as const).flatMap(view => needsYouBadges(view, needsYou))
     .filter(badge => !needle || `${badge.label} needs you review waiting`.toLowerCase().includes(needle));
   type Result = {key: string; group: ResultGroup; label: string; description: string; settings?: SettingsSection; cockpitPath?: string; release?: ReleaseHit; run?: RunHit; view?: CustomerView; intent?: NavigationIntent; shortcut?: string; ariaShortcut?: string; tone?: "amber" | "red"; remember?: boolean};
   const destinationResult = (command: typeof COMMANDS[number], group: ResultGroup): Result => {
