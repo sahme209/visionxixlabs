@@ -11,6 +11,7 @@ CI/CD systems. Status on 2026-12-06:
 | GitLab | Protected environment approval by the V19 approver user | Shipped |
 | Harness | Harness Approval step approved by the V19 service account | Shipped |
 | Octopus Deploy | Manual intervention submitted by the V19 service account | Shipped |
+| Kubernetes (Argo CD, Argo Rollouts, Flagger) | The cluster asks `/api/v1/gates/kubernetes` or `/api/v1/gates/flagger`; see `kubernetes-gates.md` | Shipped (tests only) |
 
 ## Azure DevOps
 

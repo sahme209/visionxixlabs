@@ -27,7 +27,7 @@ export type RepoConfig = Partial<Record<CommandKey, string | null>>;
 /** Keys people bring from other platforms, with where that setting lives in V19. */
 const ELSEWHERE: Record<string, string> = {
   redirects: "Set redirects in the app's Settings → Redirects and headers",
-  rewrites: "Set redirects in the app's Settings → Redirects and headers",
+  rewrites: "Set rewrites in the app's Settings → Routing and protection",
   headers: "Set response headers in the app's Settings → Redirects and headers",
   env: "Set variables in the app's Environment tab; credentials go in V19 Secrets",
   build: "Set variables in the app's Environment tab; credentials go in V19 Secrets",

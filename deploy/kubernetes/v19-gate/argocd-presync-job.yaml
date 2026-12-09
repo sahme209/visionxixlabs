@@ -1,0 +1,48 @@
+# V19 gate for Argo CD: a PreSync hook Job. The sync waits while V19 decides, goes on when V19 approves
+# (exit 0) and fails when V19 refuses (exit 1). Edit the values marked EDIT. Needs the Secret
+# "v19-gate" with key "key" (a V19 API key with governance:request) in the same namespace.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: v19-gate-
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 100, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: v19-gate
+          image: curlimages/curl:8.11.1
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 100m, memory: 32Mi } }
+          env:
+            - { name: V19_URL, value: "https://visionxixlabs.com" }
+            - { name: V19_KEY, valueFrom: { secretKeyRef: { name: v19-gate, key: key } } }
+            - { name: SOURCE, value: "argocd" }
+            - { name: CLUSTER, value: "prod-eu-1" }            # EDIT: your name for this cluster
+            - { name: ENVIRONMENT, value: "production" }        # EDIT: the V19 environment
+            - { name: NAME, value: "web" }                      # EDIT: the Argo CD Application
+            - { name: REPOSITORY, value: "acme/web" }           # EDIT: owner/name on GitHub
+            - { name: COMMIT, value: "" }                       # EDIT (required): the commit being synced; with Helm, template it (for example from .Values.image.tag), with Kustomize, set it in CI
+            - { name: NAMESPACE, valueFrom: { fieldRef: { fieldPath: metadata.namespace } } }
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -u
+              body="{\"source\":\"$SOURCE\",\"cluster\":\"$CLUSTER\",\"namespace\":\"$NAMESPACE\",\"name\":\"$NAME\",\"commit\":\"$COMMIT\",\"repository\":\"$REPOSITORY\",\"environment\":\"$ENVIRONMENT\"}"
+              while true; do
+                answer=$(curl -sS --max-time 30 -X POST "$V19_URL/api/v1/gates/kubernetes" -H "Authorization: Bearer $V19_KEY" -H "Content-Type: application/json" -d "$body") || { echo "V19 did not answer; asking again in 15 s"; sleep 15; continue; }
+                echo "$answer" | sed -n 's/.*"message":"\([^"]*\)".*/V19: \1/p'
+                case "$answer" in
+                  *'"decision":"approved"'*) exit 0 ;;
+                  *'"decision":"refused"'*) exit 1 ;;
+                  *'"decision":"waiting"'*) sleep 15 ;;
+                  *) echo "$answer"; exit 1 ;;
+                esac
+              done

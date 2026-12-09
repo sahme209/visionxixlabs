@@ -233,13 +233,17 @@ export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
     budget: { inputTokens: 3500, outputTokens: 1800 },
     title: "Routing and protection",
     surface: "cockpit",
-    purpose: "Add redirects (exact paths, or a path ending in * to match everything under it; a * at the end of the destination keeps the rest of the path; destinations are paths or https:// addresses; 308/301 permanent, 307/302 temporary), response headers (path, name, value; /* is every path; common security headers are fine), firewall addresses or ranges to block or to allow only, and what password protection covers. New redirects, headers and addresses are added to the existing ones. The password is a secret: never fill it.",
+    purpose: "Add redirects (exact paths, or a path ending in * to match everything under it; a * at the end of the destination keeps the rest of the path; destinations are paths or https:// addresses; 308/301 permanent, 307/302 temporary), rewrites (serve another path of the app or a public https:// site under the same address; the address bar does not change; a * at the end keeps the rest of the path), response headers (path, name, value; /* is every path; common security headers are fine), firewall addresses or ranges to block or to allow only, and what password protection covers. New redirects, rewrites, headers and addresses are added to the existing ones. The password is a secret: never fill it.",
     example: "Send /blog/* to /news/* permanently and add HSTS on every page",
     fields: [
       { name: "redirects", label: "Redirects", kind: "rows", maxItems: 50, columns: [
         { name: "from", label: "From", kind: "text", required: true, pattern: ROUTE_PATH },
         { name: "to", label: "To", kind: "text", required: true, maxLength: 500, pattern: /^(\/|https:\/\/)[^\s]{0,499}$/ },
         { name: "status", label: "Status", kind: "select", options: ["308", "301", "307", "302"] },
+      ] },
+      { name: "rewrites", label: "Rewrites", kind: "rows", maxItems: 20, columns: [
+        { name: "from", label: "From", kind: "text", required: true, pattern: ROUTE_PATH },
+        { name: "to", label: "Serve", kind: "text", required: true, maxLength: 500, pattern: /^(\/|https:\/\/)[^\s]{0,499}$/ },
       ] },
       { name: "headers", label: "Response headers", kind: "rows", maxItems: 20, columns: [
         { name: "path", label: "Path", kind: "text", pattern: ROUTE_PATH },

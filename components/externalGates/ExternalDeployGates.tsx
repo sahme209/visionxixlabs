@@ -1,20 +1,20 @@
 /**
  * Cockpit section: deployments in other CI/CD systems that wait on a V19
  * decision (Azure DevOps checks, GitLab protected environments, Harness Approval steps,
- * Octopus manual interventions), with setup.
+ * Octopus manual interventions, and Kubernetes rollouts asking from the cluster), with setup.
  */
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import type { StatusTone } from "@/lib/cockpit/statusTone";
 import { ApproverConnect } from "./ApproverConnect";
 
-const PROVIDER: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab", harness: "Harness", octopus: "Octopus Deploy" };
+const PROVIDER: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab", harness: "Harness", octopus: "Octopus Deploy", kubernetes: "Kubernetes" };
 const where = (g: ExternalGateRow) => PROVIDER[g.provider] ?? g.provider;
 
 export interface ExternalGateRow { id: string; provider: string; label: string; state: string; result: string | null; gatewayRequestId: string; lastError: string | null; createdAt: Date; reportedAt: Date | null }
 
 const STATE: Record<string, { tone: StatusTone; text: (g: ExternalGateRow) => string }> = {
   waiting: { tone: "attention", text: (g) => g.lastError ? `Waiting · last report failed (${g.lastError}), retrying` : "Waiting on a decision below" },
-  reported: { tone: "success", text: (g) => (g.provider === "azure_devops" ? (g.result === "succeeded" ? "Check passed in Azure DevOps" : "Check failed in Azure DevOps") : `${g.result === "succeeded" ? "Approved" : "Rejected"} in ${where(g)}`) },
+  reported: { tone: "success", text: (g) => g.lastError === "kubernetes_review_stop" ? "Refused by the Kubernetes change review" : g.provider === "kubernetes" ? (g.result === "succeeded" ? "Approved; the cluster went ahead on its next question" : "Not approved; the cluster stops on its next question") : (g.provider === "azure_devops" ? (g.result === "succeeded" ? "Check passed in Azure DevOps" : "Check failed in Azure DevOps") : `${g.result === "succeeded" ? "Approved" : "Rejected"} in ${where(g)}`) },
   gave_up: { tone: "failed", text: (g) => g.lastError?.endsWith("_in_gitlab") ? `Ended in GitLab before a decision (${g.lastError.replace(/^deployment_|_in_gitlab$/g, "")})` : `Stopped reporting to ${where(g)} (${g.lastError ?? "unknown"})` },
 };
 
@@ -65,6 +65,15 @@ export function ExternalDeployGates({ gates, endpoint, gitlabEndpoint, connectio
           <li>Before it, add a Run a Script step that posts to <code className="break-all font-mono text-xs text-zinc-300">{appUrl}/api/v1/gates/octopus</code> with a V19 key (governance:request) from a sensitive variable and the body <code className="break-all font-mono text-xs text-zinc-300">{'{"taskId":"#{Octopus.Task.Id}","spaceId":"#{Octopus.Space.Id}","project":"#{Octopus.Project.Name}","release":"#{Octopus.Release.Number}","environment":"#{Octopus.Environment.Name}"}'}</code>.</li>
         </ol>
         {connections === null ? null : <ApproverConnect provider="octopus" connections={of("octopus")} />}
+      </details>
+      <details className="mt-2 text-sm text-zinc-300">
+        <summary className="cursor-pointer text-zinc-200">Set up Kubernetes: Argo CD, Argo Rollouts or Flagger (about 10 minutes)</summary>
+        <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-zinc-400">
+          <li>Create a V19 key with governance:request and store it in the cluster: <code className="break-all font-mono text-xs text-zinc-300">kubectl create secret generic v19-gate --from-literal=key=&lt;key&gt;</code> in the app&apos;s namespace.</li>
+          <li>Argo CD: add the V19 gate Job to the app&apos;s manifests as a PreSync hook. Argo Rollouts: use the same Job as a <code className="font-mono text-xs text-zinc-300">job</code> metric in prePromotionAnalysis. The Job posts to <code className="break-all font-mono text-xs text-zinc-300">{appUrl}/api/v1/gates/kubernetes</code> and waits; it exits 0 when V19 approves and 1 when it refuses. Copy the Job from <a className="underline" href="/docs/agent-gateway#kubernetes">the guide</a>.</li>
+          <li>Flagger: add a confirm-rollout webhook to <code className="break-all font-mono text-xs text-zinc-300">{appUrl}/api/v1/gates/flagger</code> with cluster, environment, commit and repository in its metadata. The canary moves on only once V19 approves.</li>
+          <li>With a repository and commit, V19 reads what the change does to the cluster first; a stop finding refuses the rollout before anyone is asked.</li>
+        </ol>
       </details>
       {gates === null ? <p role="status" className="mt-3 text-sm text-zinc-400">Waiting deployments could not be read right now.</p>
         : gates.length === 0 ? <p className="mt-3 text-sm text-zinc-400">No deployment from another CI/CD tool has asked V19 yet.</p>

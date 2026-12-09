@@ -295,6 +295,15 @@ function friendlyLoadError(code: string): string {
   return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
+/** Briefly outline the place a jump landed on, so the person sees where the header button took them. */
+export function markArrival(element: HTMLElement | null | undefined) {
+  if (!element) return;
+  element.classList.remove("arrival-mark");
+  void element.offsetWidth;
+  element.classList.add("arrival-mark");
+  window.setTimeout(() => element.classList.remove("arrival-mark"), 1800);
+}
+
 export function DeploymentRequestsView({ mode: requestedMode, changesNav, onModeChange, active = true, needsYou, ownerEmail, onConnectGithub, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea, planBlockedReason, deployBlockedReason }: {
   /** Opens the GitHub connection (Settings → Integrations). */
   onConnectGithub?: () => void;
@@ -943,7 +952,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
             {!showForm && !deployArea && <Plus size={15} aria-hidden="true" />}
             {showForm ? "Cancel plan" : "Plan a release"}
           </button>}
-          {deployArea && mode === "operate" && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { setPageTab("deploy"); requestAnimationFrame(() => { const region = deployRegion.current; region?.scrollIntoView?.({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }); }} disabled={showForm || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm ? "Finish or cancel the release plan first" : "Open the Deploy tab"} className="btn-primary">
+          {deployArea && mode === "operate" && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { setPageTab("deploy"); requestAnimationFrame(() => { const region = deployRegion.current; region?.scrollIntoView?.({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); markArrival(region); }); }} disabled={showForm || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm ? "Finish or cancel the release plan first" : "Open the Deploy tab"} className="btn-primary">
             Deploy
           </button>}
           {(planBlockedReason || deployBlockedReason) && <p role="note" className="basis-full text-right text-xs text-zinc-400">{planBlockedReason && <span id="release-plan-blocked">{planBlockedReason}</span>}{planBlockedReason && deployBlockedReason && " "}{deployBlockedReason && <span id="release-deploy-blocked">{deployBlockedReason}</span>}</p>}
