@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flagStateAt, oneStepRestorable, pickRestorable, restoreReason, rollbackConfig, sameServed, type RollbackConfigInput, type RollbackConfigItem, restoreSummary, rollbackItemTitle, restoreWhoCan, ROLLBACK_ITEM_STATE_LABEL } from "../rollbackConfigKernel";
+import { flagStateAt, oneStepRestorable, pickRestorable, restoreReason, rollbackConfig, sameServed, type RollbackConfigInput, type RollbackConfigItem, restoreSummary, rollbackItemTitle, restoreWhoCan, ROLLBACK_ITEM_STATE_LABEL, rollbackMigrations, migrationLines, migrationsNeedAttention } from "../rollbackConfigKernel";
 
 const LIVE = new Date("2026-12-01T10:00:00Z");
 const at = (h: number) => new Date(LIVE.getTime() + h * 3_600_000);
@@ -132,5 +132,48 @@ describe("shared wording for desktop and cockpit", () => {
     expect(rollbackItemTitle(flag)).toBe("Flag x");
     expect(restoreWhoCan(flag)).toBe("An owner, admin or operator can change it back.");
     expect(ROLLBACK_ITEM_STATE_LABEL.not_known).toBe("Not known");
+  });
+});
+
+describe("database migrations since the target", () => {
+  const T = "a".repeat(40); const N = "b".repeat(40);
+  const file = (path: string, sql: string) => ({ path, status: "added", patch: `@@ -0,0 +1 @@\n+${sql}` });
+
+  it("names a dropped column as something the rollback won't undo", () => {
+    const r = rollbackMigrations({ target: T, now: N, compare: { ok: true, behindBy: 0, truncated: false, files: [file("db/migrations/1_drop.sql", "ALTER TABLE users DROP COLUMN email;")] } });
+    expect(r.state).toBe("read");
+    expect(migrationsNeedAttention(r)).toBe(true);
+    expect(r.sentence).toMatch(/^Roll back to aaaaaaa will not undo this/);
+    expect(migrationLines(r)[0]).toBe("Removes users.email (db/migrations/1_drop.sql:1)");
+  });
+
+  it("says only what it read when no migration changed, and never 'safe'", () => {
+    const r = rollbackMigrations({ target: T, now: N, compare: { ok: true, behindBy: 0, truncated: true, files: [{ path: "src/app.ts", status: "modified", patch: "+x" }] } });
+    expect(r).toMatchObject({ state: "read", undo: null });
+    expect(r.sentence).toContain("No database migration file changed between aaaaaaa and bbbbbbb");
+    expect(r.sentence).toContain("may miss migrations");
+    expect(r.sentence.toLowerCase()).not.toContain("safe");
+    expect(migrationsNeedAttention(r)).toBe(false);
+  });
+
+  it("flags a diverged history and lists files it could not read", () => {
+    const r = rollbackMigrations({ target: T, now: N, compare: { ok: true, behindBy: 3, truncated: false, files: [{ path: "db/migrate/20261201_add.rb", status: "added", patch: "+add_column" }] } });
+    expect(r.sentence).toContain("bbbbbbb isn't built on aaaaaaa");
+    expect(migrationLines(r)).toContain("Not checked: db/migrate/20261201_add.rb");
+  });
+
+  it("is not known without a target commit, a live commit or a readable compare", () => {
+    expect(rollbackMigrations({ target: null, now: N, compare: null }).state).toBe("not_known");
+    expect(rollbackMigrations({ target: T, now: null, compare: null }).state).toBe("not_known");
+    const r = rollbackMigrations({ target: T, now: N, compare: { ok: false, note: "GitHub did not answer in time." } });
+    expect(r).toMatchObject({ state: "not_known" });
+    expect(r.sentence).toContain("GitHub did not answer in time.");
+    expect(migrationLines(r)).toEqual([]);
+  });
+
+  it("says the target is what runs now when the commits match", () => {
+    const r = rollbackMigrations({ target: T, now: T, compare: null });
+    expect(r).toMatchObject({ state: "read", undo: null });
+    expect(r.sentence).toContain("last deployed here");
   });
 });

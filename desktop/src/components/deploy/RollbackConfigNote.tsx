@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { desktopClient } from "../../lib/desktopClient";
-import { ROLLBACK_ITEM_STATE_LABEL as STATE_TEXT, restoreSummary, restoreWhoCan, rollbackItemTitle as itemTitle, type RollbackConfigReportJson } from "../../../../lib/rollbackConfig/rollbackConfigKernel";
+import { ROLLBACK_ITEM_STATE_LABEL as STATE_TEXT, migrationLines, migrationsNeedAttention, restoreSummary, restoreWhoCan, rollbackItemTitle as itemTitle, type RollbackConfigReportJson } from "../../../../lib/rollbackConfig/rollbackConfigKernel";
 
 /**
  * Shown while a rollback waits for its confirm: the V19 secrets and flags that the rollback leaves as they are
@@ -46,6 +46,12 @@ export function RollbackConfigNote({ executionId, onChoice }: { executionId: str
       <p className="text-zinc-500">
         {report.variables === "restored" ? "Plain configuration goes back with it." : "Plain configuration stays as it is now."}
       </p>
+      {report.migrations && (
+        <div aria-label="Database migrations since then">
+          <p className={migrationsNeedAttention(report.migrations) ? "text-zinc-100" : "text-zinc-400"}>{report.migrations.sentence}</p>
+          {migrationLines(report.migrations).map((l) => <p key={l} className="text-zinc-500">{l}</p>)}
+        </div>
+      )}
       {report.items.length > 0 && (
         <ul className="space-y-1">
           {report.items.map((i) => {
