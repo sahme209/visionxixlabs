@@ -54,8 +54,17 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
 
 ## Runs
 
-- **Scheduled**: each cron time becomes one run, once (unique per flow and logical time). Missed times while V19
-  was unreachable are not caught up; the next time runs.
+- **Scheduled**: each cron time becomes one run, once (unique per flow and logical time).
+- **Missed schedule times**: when V19 could not start runs for a while (an outage), every schedule time since the
+  last one it started is due at once. The flow's approved `catchUp` rule decides: `latest` (the default) runs only the
+  newest; `all` runs up to 24 of the newest, oldest first, still one at a time unless `maxActiveRuns` allows more.
+  Only the newest keeps its SLA (an older one is late by definition). The rest are never dropped silently: they are
+  kept as one missed window on the flow (oldest, newest, how many), audited as `batch.schedule_missed`, and shown in
+  Needs you. Times skipped while a flow was **paused** never run by themselves (pausing was a choice); resuming adds
+  them to the same window. In Needs you an owner or admin chooses **Run them** (backfill runs, no SLA, held by a
+  freeze, at most 100 newest at a time with the rest left listed; audit `batch.missed_runs_started`) or **Leave them**
+  (audit `batch.missed_runs_left`). V19 looks back at most 31 days; for a longer gap the count says "at least" and is
+  never guessed.
 - **Run now**: owners, admins and operators.
 - **Backfill**: owners and admins pick a UTC range; every schedule time in it (at most 100) becomes a run, oldest
   first, limited by `maxActiveRuns`.
@@ -112,5 +121,5 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
 ## What it is not (yet)
 
 Honest limits today: one server per flow (no fan-out across machines), no sensors on outside events (files, tables,
-webhooks), cross-flow links only on success for the same data date, no per-task images, no catch-up of missed
-schedule times or of runs a paused flow skipped. These are the natural next rounds.
+webhooks), cross-flow links only on success for the same data date, no per-task images, missed schedule times only looked back
+31 days. These are the natural next rounds.

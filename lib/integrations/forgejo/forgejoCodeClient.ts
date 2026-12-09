@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ForgejoCredential } from "./forgejoServer";
 import { COMMIT_SHA, createForgejoApi, SEGMENT, type ForgejoApiOptions } from "./forgejoApi";
@@ -256,6 +257,10 @@ const treeSchema = z.object({
   truncated: z.boolean().optional().nullable(),
   total_count: z.number().int().nonnegative().optional().nullable(),
 });
+const rootTreeSchema = z.object({
+  tree: z.array(z.object({ path: z.string().max(4096), type: z.string().max(20), mode: z.string().max(10), sha: z.string().regex(/^[0-9a-f]{40,64}$/) })).max(1000),
+  total_count: z.number().int().nonnegative().optional().nullable(),
+});
 const combinedSchema = z.object({
   state: z.string().max(40).nullish(),
   statuses: z.array(z.object({
@@ -469,6 +474,14 @@ export function cleanRef(ref: string): string | null {
 
 function encodePath(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");
+}
+
+/** Whether a branch protection rule name (a branch or a glob with * and **) covers a branch. */
+export function protectionRuleMatches(rule: string, branch: string): boolean {
+  if (!rule) return false;
+  if (!rule.includes("*")) return rule === branch;
+  const pattern = rule.split("**").map((part) => part.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")).join(".*");
+  return new RegExp(`^${pattern}$`).test(branch);
 }
 
 export function createForgejoCodeClient(credential: ForgejoCredential, repository: { owner: string; name: string }, opts: ForgejoApiOptions = {}) {
@@ -814,6 +827,39 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       checkNumber(number);
       if (!base || base.length > 255) throw new Error("forgejo_conflict");
       await api.write("PATCH", `${repoPath}/pulls/${number}`, { base });
+    },
+    /** Closes a pull request without merging it. */
+    async closePull(number: number): Promise<void> {
+      checkNumber(number);
+      await api.write("PATCH", `${repoPath}/pulls/${number}`, { state: "closed" });
+    },
+    /**
+     * The status checks branch protection requires on a branch, or null when the server doesn't say
+     * (no protection, no status rule, or the token can't read protection). Rule names may be globs.
+     */
+    async requiredStatusContexts(branch: string): Promise<string[] | null> {
+      const rows = await api.getJson(`${repoPath}/branch_protections`, {}, z.array(z.object({ rule_name: z.string().max(255).optional(), branch_name: z.string().max(255).optional(), enable_status_check: z.boolean().optional(), status_check_contexts: z.array(z.string().max(255)).max(100).nullish() }).passthrough()).max(100), { allowMissing: true }).catch(() => null);
+      const rule = (rows ?? []).find((row) => protectionRuleMatches(row.rule_name || row.branch_name || "", branch));
+      if (!rule || !rule.enable_status_check) return null;
+      return [...new Set(rule.status_check_contexts ?? [])];
+    },
+    /**
+     * A fingerprint of the files a commit holds: two commits with the same fingerprint hold exactly
+     * the same files. Built from the root folder's entries (each with its git hash, which covers
+     * everything below it), because the server's API reports the commit's own hash as its tree's.
+     * Null when it can't be read in full.
+     */
+    async filesFingerprint(sha: string): Promise<string | null> {
+      if (!COMMIT_SHA.test(sha)) return null;
+      const lines: string[] = [];
+      for (let page = 1; page <= 10; page += 1) {
+        const row = await api.getJson(`${repoPath}/git/trees/${sha}`, { per_page: "1000", page: String(page) }, rootTreeSchema, { allowMissing: true, limit: 2 * 1024 * 1024 });
+        if (!row) return null;
+        for (const entry of row.tree) lines.push(`${entry.mode} ${entry.type} ${entry.sha} ${entry.path}`);
+        const total = row.total_count ?? lines.length;
+        if (lines.length >= total || row.tree.length === 0) return lines.length >= total ? createHash("sha256").update(lines.sort().join("\n")).digest("hex") : null;
+      }
+      return null;
     },
     /** Brings a pull request's branch up to date with its target by merging the target into it (never a force-push). */
     async updatePullBranch(number: number): Promise<void> {

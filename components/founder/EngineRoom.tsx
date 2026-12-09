@@ -13,6 +13,7 @@ const STATE_TEXT: Record<EngineJobState, string> = {
   slowing: "Slowing down",
   not_wired: "Never scheduled",
   never_ran: "Waiting for a run",
+  idle: "Idle",
   running: "Running",
   healthy: "Healthy",
 };
@@ -24,6 +25,7 @@ const STATE_DOT: Record<EngineJobState, string> = {
   slowing: "bg-amber-300",
   not_wired: "bg-amber-300",
   never_ran: "bg-zinc-600",
+  idle: "bg-zinc-400",
   running: "bg-sky-400",
   healthy: "bg-emerald-400",
 };

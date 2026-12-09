@@ -6,7 +6,7 @@ import "server-only";
 import { BATCH_ERROR_TEXT } from "./batchKernel";
 import {
   backfillBatchFlow, batchFlowDetail, batchOverview, batchRunDetail, cancelBatchRun, decideBatchChange, proposeBatchChange,
-  retryBatchRun, runBatchFlowNow, setBatchFlowPaused, type BatchActor,
+  decideMissedRuns, retryBatchRun, runBatchFlowNow, setBatchFlowPaused, type BatchActor,
 } from "./batchStore";
 
 export interface BatchHttpOut { status: number; body: Record<string, unknown> }
@@ -37,6 +37,7 @@ export async function writeBatch(actor: BatchActor, body: Record<string, unknown
       case "pause": case "resume": { const flowId = id("flowId"); return flowId ? out(await setBatchFlowPaused(actor, flowId, body.action === "pause")) : bad("flow_not_found", 404); }
       case "run": { const flowId = id("flowId"); return flowId ? out(await runBatchFlowNow(actor, flowId)) : bad("flow_not_found", 404); }
       case "backfill": { const flowId = id("flowId"); return flowId ? out(await backfillBatchFlow(actor, flowId, { from: body.from, to: body.to, reason: body.reason })) : bad("flow_not_found", 404); }
+      case "missed": { const flowId = id("flowId"); return flowId ? out(await decideMissedRuns(actor, flowId, body.decision)) : bad("flow_not_found", 404); }
       case "cancel": { const runId = id("runId"); return runId ? out(await cancelBatchRun(actor, runId)) : bad("run_not_found", 404); }
       case "retry": { const runId = id("runId"); return runId ? out(await retryBatchRun(actor, runId)) : bad("run_not_found", 404); }
       default: return bad("invalid_payload", 400);

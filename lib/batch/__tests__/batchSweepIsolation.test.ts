@@ -42,7 +42,7 @@ describe("batch sweep isolation", () => {
     db.transaction.mockRejectedValueOnce(new Error("connection reset"));
     expect(await tickSchedules(now)).toBe(0);
     expect(db.moveFlow).toHaveBeenCalledTimes(2);
-    expect(db.moveFlow.mock.calls[1]![0]).toEqual({ where: { id: "f1", nextRunAt: expect.any(Date) }, data: { nextRunAt: due } });
+    expect(db.moveFlow.mock.calls[1]![0]).toEqual({ where: { id: "f1", nextRunAt: expect.any(Date) }, data: { nextRunAt: due, missedFrom: null, missedTo: null, missedCount: 0, missedAtLeast: false } });
   });
 
   it("does not give the time back when the run already exists", async () => {
@@ -50,6 +50,29 @@ describe("batch sweep isolation", () => {
     db.transaction.mockRejectedValueOnce(Object.assign(new Error("unique"), { code: "P2002" }));
     expect(await tickSchedules(now)).toBe(0);
     expect(db.moveFlow).toHaveBeenCalledTimes(1);
+  });
+
+  it("after an outage runs only the newest missed time by default and keeps the rest as missed", async () => {
+    const hourly = { ...definition, schedule: "0 * * * *" };
+    const created: Array<{ logicalDate: Date; slaDueAt: Date | null }> = [];
+    db.transaction.mockImplementation(async (fn: unknown) => (fn as (tx: unknown) => Promise<unknown>)({ batchRun: { create: async ({ data }: { data: { logicalDate: Date; slaDueAt: Date | null } }) => { created.push(data); return { id: `r${created.length}` }; } }, batchTaskRun: { createMany: async () => ({ count: 1 }) } }));
+    db.flows.mockResolvedValueOnce([{ ...flow("f1"), definition: hourly, nextRunAt: new Date("2027-01-01T22:00:00Z"), missedCount: 0 }]);
+    expect(await tickSchedules(now)).toBe(1);
+    expect(created.map((c) => c.logicalDate.toISOString())).toEqual(["2027-01-02T03:00:00.000Z"]);
+    expect(db.moveFlow.mock.calls[0]![0]).toMatchObject({ data: { nextRunAt: new Date("2027-01-02T04:00:00Z"), missedCount: 5, missedFrom: new Date("2027-01-01T22:00:00Z"), missedTo: new Date("2027-01-02T02:00:00Z") } });
+    db.transaction.mockReset(); db.transaction.mockResolvedValue("run_1");
+  });
+
+  it("catches up each missed time oldest first when the flow asks for it, with the SLA only on the newest", async () => {
+    const hourly = { ...definition, schedule: "0 * * * *", catchUp: "all" };
+    const created: Array<{ logicalDate: Date; slaDueAt: Date | null }> = [];
+    db.transaction.mockImplementation(async (fn: unknown) => (fn as (tx: unknown) => Promise<unknown>)({ batchRun: { create: async ({ data }: { data: { logicalDate: Date; slaDueAt: Date | null } }) => { created.push(data); return { id: `r${created.length}` }; } }, batchTaskRun: { createMany: async () => ({ count: 1 }) } }));
+    db.flows.mockResolvedValueOnce([{ ...flow("f1"), definition: hourly, nextRunAt: new Date("2027-01-02T00:00:00Z"), missedCount: 0 }]);
+    expect(await tickSchedules(now)).toBe(4);
+    expect(created.map((c) => c.logicalDate.getUTCHours())).toEqual([0, 1, 2, 3]);
+    expect(created.map((c) => c.slaDueAt !== null)).toEqual([false, false, false, true]);
+    expect(db.moveFlow.mock.calls[0]![0]).toMatchObject({ data: { missedCount: 0 } });
+    db.transaction.mockReset(); db.transaction.mockResolvedValue("run_1");
   });
 
   it("one failing lost-runner recovery or SLA alert doesn't stop the rest of the sweep", async () => {
