@@ -39,6 +39,7 @@ export function RevenueAtRiskView({ data }: { data: RevenueAtRisk | null }) {
           ))}</ol>
         </div>
       ) : null}
+      {!data.featuresRead && data.payingCents > 0 ? <p role="status" className="text-xs text-zinc-400">Feature use could not be read right now, so accounts that stopped a feature are not counted here.</p> : null}
       {data.groups.length > 0 ? <p className="text-xs text-zinc-500">What these accounts paid in the last 12 months, each counted once under its strongest sign. It is not a forecast: many accounts with a sign stay. <Link href="/founder/outreach" className="underline underline-offset-4 hover:text-zinc-300">Reach out today</Link> has a drafted note for the most urgent.</p> : null}
     </section>
   );
