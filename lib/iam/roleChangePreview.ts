@@ -9,6 +9,7 @@
  */
 
 import { BYPASS_COMFORT, type AmCapability, type AmMember } from "./accessMap";
+import { customRoleApplies } from "@/lib/desktop/customRoleCapabilities";
 
 const BYPASS = "deploy:production_bypass";
 
@@ -44,8 +45,11 @@ export function previewRoleChange(input: RoleChangeInput): RoleChangePreview {
   const { member, to } = input;
   const label = (r: string) => input.roleLabels[r] ?? r;
   const removed = new Set(member.customRole?.removed ?? []);
+  // A move to owner or admin clears the custom role (they keep their full role).
+  const clearsCustom = !!member.customRole && !customRoleApplies(to);
+  const removedIn = (r: string) => (r === to && clearsCustom ? new Set<string>() : removed);
   const roleHas = (r: string, id: string) => (input.roleCapabilities[r] ?? []).includes(id);
-  const settled = (r: string, id: string) => roleHas(r, id) && !removed.has(id);
+  const settled = (r: string, id: string) => roleHas(r, id) && !removedIn(r).has(id);
 
   if (to === member.role) {
     return { changed: false, gains: [], losses: [], keptOff: [], sentence: `Still ${label(to)}. Nothing changes.`, notes: [] };
@@ -53,7 +57,7 @@ export function previewRoleChange(input: RoleChangeInput): RoleChangePreview {
 
   const gains = input.capabilities.filter((c) => settled(to, c.id) && !settled(member.role, c.id));
   const losses = input.capabilities.filter((c) => !settled(to, c.id) && settled(member.role, c.id));
-  const keptOff = input.capabilities.filter((c) => roleHas(to, c.id) && !roleHas(member.role, c.id) && removed.has(c.id));
+  const keptOff = input.capabilities.filter((c) => roleHas(to, c.id) && !roleHas(member.role, c.id) && removedIn(to).has(c.id));
 
   let sentence: string;
   if (gains.length && losses.length) sentence = `As ${label(to)} they gain ${list(gains)}, and lose ${list(losses)}.`;
@@ -62,6 +66,9 @@ export function previewRoleChange(input: RoleChangeInput): RoleChangePreview {
   else sentence = `As ${label(to)} nothing they can do changes.`;
 
   const notes: RoleChangeNote[] = [];
+  if (clearsCustom) {
+    notes.push({ tone: "info", text: `Their custom role ${member.customRole!.name} ends: owners and admins keep their full role.` });
+  }
   if (keptOff.length && member.customRole) {
     notes.push({ tone: "info", text: `Their custom role ${member.customRole.name} still removes ${list(keptOff)}.` });
   }
