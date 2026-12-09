@@ -36,4 +36,15 @@ describe("PUT /api/desktop/environments/{id}/tags", () => {
     expect((await call({ tags: [], expectedTags: [] })).status).toBe(401);
     expect(m.audit).not.toHaveBeenCalled();
   });
+  it("leaves V19 Code merge rule tags out of the edit and keeps them as stored", async () => {
+    m.findFirst.mockResolvedValueOnce({ id: "env_1", name: "Acme EU", tags: ["ring:0", "merge:approvals:2", "merge:path-block:infra/Prod/"] });
+    // An older desktop sends the rule tags back too; a newer one leaves them out. Both work.
+    const r = await call({ tags: ["ring:1", "merge:approvals:2"], expectedTags: ["ring:0", "merge:approvals:2", "merge:path-block:infra/Prod/"] });
+    expect(r.status).toBe(200);
+    expect(m.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { tags: ["ring:1", "merge:approvals:2", "merge:path-block:infra/Prod/"] } }));
+    // A person can't remove a rule tag from here: it is kept.
+    m.findFirst.mockResolvedValueOnce({ id: "env_1", name: "Acme EU", tags: ["ring:0", "merge:deployed:staging"] });
+    expect((await call({ tags: ["ring:0"], expectedTags: ["ring:0"] })).status).toBe(200);
+    expect(m.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ data: { tags: ["ring:0", "merge:deployed:staging"] } }));
+  });
 });

@@ -3,6 +3,8 @@ import { readBusinessOverview } from "@/lib/founder/founderBusiness";
 import { readFounderOperations } from "@/lib/founder/founderOperations";
 import { investorUpdate } from "@/lib/founder/investorUpdate";
 import { readCustomers } from "@/lib/founder/founderWorkspace";
+import { readFeaturesByWorkspace } from "@/lib/founder/founderFeatureAdoption";
+import { withStoppedFeatures } from "@/lib/founder/customerList";
 import { readMonthlyMoney } from "@/lib/founder/founderMoney";
 import { revenueAtRisk } from "@/lib/founder/revenueAtRisk";
 import { roomToGrow } from "@/lib/founder/roomToGrow";
@@ -12,9 +14,10 @@ export const dynamic = "force-dynamic";
 /** Founder investor update draft. The layout has already checked that the viewer is the founder. */
 export default async function FounderInvestorsPage() {
   const now = new Date();
-  const [overview, ops, customers, money] = await Promise.all([readBusinessOverview(now), readFounderOperations(now).catch(() => null), readCustomers(now).catch(() => null), readMonthlyMoney(now).catch(() => null)]);
+  const [overview, ops, rows, money, features] = await Promise.all([readBusinessOverview(now), readFounderOperations(now).catch(() => null), readCustomers(now).catch(() => null), readMonthlyMoney(now).catch(() => null), readFeaturesByWorkspace(now).catch(() => null)]);
+  const customers = rows && features ? withStoppedFeatures(rows, features) : rows;
   const draft = investorUpdate(overview, ops, now, {
-    atRisk: customers && revenueAtRisk(customers, now),
+    atRisk: customers && revenueAtRisk(customers, now, 5, features !== null),
     grow: customers && roomToGrow(customers, now),
     yearOverYearKept: money?.movement?.yearOverYearKept ?? null,
   });

@@ -65,4 +65,14 @@ describe("environments as code", () => {
     expect(environmentsDigest([...rows].reverse())).toBe(a);
     expect(environmentsDigest([{ ...rows[0], updatedAt: new Date("2026-11-28T00:00:00Z") }, rows[1]])).not.toBe(a);
   });
+  it("leaves V19 Code merge rule tags out of the file, and ignores them in a file", () => {
+    const withRules: StoredEnvironmentRow[] = [{ ...rows[0]!, tags: ["ring:2", "merge:approvals:2", "merge:path-block:infra/prod/"] }, rows[1]!];
+    const text = exportEnvironmentsDocument(withRules);
+    expect(text).not.toContain("merge:");
+    expect(planEnvironments(withRules, parse(text)).ops).toEqual([]);
+    const doc = parse(JSON.stringify({ kind: "v19.environments", version: 1, environments: [
+      { slug: "prod", name: "Production", tier: "prod", displayOrder: 2, tags: ["ring:2", "merge:approvals:3"], changeWindow: rule },
+    ] }));
+    expect(doc.environments[0]!.tags).toEqual(["ring:2"]);
+  });
 });

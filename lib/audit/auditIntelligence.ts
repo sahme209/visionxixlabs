@@ -76,6 +76,7 @@ const RISK_FOR_ACTION: Partial<Record<AuditAction, StoryRiskLevel>> = {
   "autonomy.change":                    "high",
   "members.invite":                     "medium",
   "members.remove":                     "medium",
+  "members.left_behind_tidied":         "medium",
   "execution_plan.execute":             "high",
   "rollback.execute":                   "high",
   "desktop.handoff.issue":              "medium",

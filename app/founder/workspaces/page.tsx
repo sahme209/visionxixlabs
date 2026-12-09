@@ -50,7 +50,7 @@ export default async function FounderWorkspacesPage({ searchParams }: { searchPa
           </li>
         ))}</ul>
       ))}
-      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <><div className="grid gap-4 lg:grid-cols-2"><RevenueAtRiskView data={customers && revenueAtRisk(customers, now)} /><RoomToGrowView data={customers && roomToGrow(customers, now)} /></div><HealthHistoryView data={health} /><CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort), 200, now, features !== null)} /></>}
+      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <><div className="grid gap-4 lg:grid-cols-2"><RevenueAtRiskView data={customers && revenueAtRisk(customers, now, 5, features !== null)} /><RoomToGrowView data={customers && roomToGrow(customers, now)} /></div><HealthHistoryView data={health} /><CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort), 200, now, features !== null)} /></>}
     </div>
   );
 }

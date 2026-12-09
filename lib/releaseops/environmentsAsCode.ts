@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { ALL_ENVIRONMENT_TIERS } from "./environmentCreateResponder";
 import { canonicalJson, changeWindowLoosenings, parseChangeWindowRule, type ChangeWindowRule } from "./environmentChangeWindow";
-import { normalizeTags, tagLoosenings } from "./environmentTags";
+import { normalizeTags, plainTags, tagLoosenings } from "./environmentTags";
 
 export const ENVIRONMENTS_DOCUMENT_KIND = "v19.environments";
 export const ENVIRONMENTS_DOCUMENT_VERSION = 1;
@@ -27,7 +27,7 @@ export interface EnvironmentsPlan { ops: EnvironmentsPlanOp[]; unchanged: number
 
 const entryOf = (r: StoredEnvironmentRow): EnvironmentFileEntry => {
   const rule = parseChangeWindowRule(r.changeWindowRuleJson);
-  return { slug: r.slug, name: r.name, tier: r.tier, displayOrder: r.displayOrder, tags: [...r.tags].sort(), changeWindow: rule.kind === "rule" ? rule.rule : null };
+  return { slug: r.slug, name: r.name, tier: r.tier, displayOrder: r.displayOrder, tags: plainTags(r.tags).sort(), changeWindow: rule.kind === "rule" ? rule.rule : null };
 };
 
 export function exportEnvironmentsDocument(rows: readonly StoredEnvironmentRow[]): string {
@@ -60,7 +60,8 @@ export function parseEnvironmentsDocument(text: string): { ok: true; document: E
     if (typeof displayOrder !== "number" || !Number.isInteger(displayOrder) || displayOrder < 0 || displayOrder > 10_000) { errors.push(`${at}.displayOrder: a whole number from 0 to 10000`); return; }
     const rawTags = x.tags ?? [];
     if (!Array.isArray(rawTags) || rawTags.some((t) => typeof t !== "string")) { errors.push(`${at}.tags: a list of key:value labels`); return; }
-    const tags = normalizeTags(rawTags as string[]);
+    // Merge rule tags (`merge:…`) are set in cockpit Integrations → V19 Code, never from this file.
+    const tags = normalizeTags(plainTags(rawTags as string[]));
     if (!tags.ok) { errors.push(`${at}.tags: not allowed: ${tags.invalid.join(", ")}`); return; }
     const rule = parseChangeWindowRule(x.changeWindow ?? null);
     if (rule.kind === "unreadable") { errors.push(`${at}.changeWindow: ${rule.error}`); return; }

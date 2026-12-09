@@ -52,3 +52,14 @@ describe("version rule tags", () => {
     expect(normalizeTags(["version-rule:^2", "version-rule:^3"])).toMatchObject({ ok: false });
   });
 });
+
+import { isRuleTag, plainTags, ruleTags } from "../environmentTags";
+describe("V19 Code merge rule tags", () => {
+  it("are told apart from the tags a person edits", () => {
+    const tags = ["ring:1", "merge:approvals:2", "merge:conversations-resolved", "tenant:acme", "merge:path-block:infra/Prod/"];
+    expect(plainTags(tags)).toEqual(["ring:1", "tenant:acme"]);
+    expect(ruleTags(tags)).toEqual(["merge:approvals:2", "merge:conversations-resolved", "merge:path-block:infra/Prod/"]);
+    expect(isRuleTag("mergeable:yes")).toBe(false);
+  });
+});
+

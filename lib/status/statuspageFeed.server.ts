@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { etagMatches, statuspageEtag } from "./statuspageEtag";
 import { prisma } from "@/lib/db";
+import { statusReadProblem } from "@/lib/status/statusReadProblem";
 import { SITE_URL } from "@/lib/seo";
 import { buildPublicStatus } from "./publicStatusBuilder";
 import { STATUSPAGE_SERVICE_DESC_LINK } from "./statuspageOpenApi";
@@ -72,23 +73,11 @@ const UNAVAILABLE_DETAIL = {
  * never a 304: there is no answer to compare a tag against.
  */
 export function unavailableProblem(path: StatuspagePath, missing: "incidents" | "maintenances") {
-  const body = {
-    type: `${SITE_URL}/docs/status-notifications#feeds`,
-    title: missing === "incidents" ? "Incidents could not be read" : "Maintenance could not be read",
-    status: 503,
-    detail: UNAVAILABLE_DETAIL[missing],
+  return statusReadProblem({
     instance: path,
-  };
-  return new NextResponse(JSON.stringify(body), {
-    status: 503,
-    headers: {
-      "content-type": "application/problem+json",
-      "cache-control": "no-store",
-      "retry-after": "60",
-      "access-control-allow-origin": "*",
-      "access-control-expose-headers": "link, retry-after",
-      link: STATUSPAGE_SERVICE_DESC_LINK,
-    },
+    title: missing === "incidents" ? "Incidents could not be read" : "Maintenance could not be read",
+    detail: UNAVAILABLE_DETAIL[missing],
+    headers: { "access-control-expose-headers": "link, retry-after", link: STATUSPAGE_SERVICE_DESC_LINK },
   });
 }
 

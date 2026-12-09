@@ -32,4 +32,13 @@ describe("RevenueAtRiskView", () => {
     expect(render(createElement(RevenueAtRiskView, { data: null })).container.innerHTML).toBe("");
     void container;
   });
+  it("links stopped-feature accounts to their list, and says when feature use was not read", () => {
+    const stopped = { label: "V19 Flags", prev30: 4, lastAt: "2026-10-20T00:00:00.000Z" };
+    render(createElement(RevenueAtRiskView, { data: revenueAtRisk([row("org_s", { stoppedFeature: stopped })], NOW, 5, true) }));
+    expect(screen.getByRole("link", { name: "Paying, stopped a feature" }).getAttribute("href")).toBe("/founder/workspaces?filter=feature_stopped&sort=paid");
+    expect(screen.queryByRole("status")).toBeNull();
+    cleanup();
+    render(createElement(RevenueAtRiskView, { data: revenueAtRisk([row("org_ok", {})], NOW, 5, false) }));
+    expect(screen.getByRole("status").textContent).toContain("Feature use could not be read right now");
+  });
 });

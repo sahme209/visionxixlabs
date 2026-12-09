@@ -71,7 +71,7 @@ export function investorUpdate(o: BusinessOverview, ops: FounderOperations | nul
   const risk = accounts.atRisk;
   if (risk) {
     const n = risk.groups.reduce((t, g) => t + g.workspaces, 0);
-    if (n > 0) watch.push(`${num(n)} paying workspace${n === 1 ? " shows" : "s show"} a sign of leaving (failed payment, set to cancel, gone quiet or use falling). Together they paid ${usd(risk.atRiskCents)} in the last 12 months${risk.sharePct === null ? "" : `, ${risk.sharePct}% of paying revenue`}; we are reaching out to each`);
+    if (n > 0) watch.push(`${num(n)} paying workspace${n === 1 ? " shows" : "s show"} a sign of leaving (failed payment, set to cancel, gone quiet, use falling or a feature stopped). Together they paid ${usd(risk.atRiskCents)} in the last 12 months${risk.sharePct === null ? "" : `, ${risk.sharePct}% of paying revenue`}; we are reaching out to each`);
   } else {
     if (ops?.customers?.payingAtRisk) watch.push(`${num(ops.customers.payingAtRisk)} paying workspace${ops.customers.payingAtRisk === 1 ? "" : "s"} at risk; we are reaching out`);
     if (ops?.money?.cancellingPlans) watch.push(`${num(ops.money.cancellingPlans)} workspace${ops.money.cancellingPlans === 1 ? "" : "s"} set to cancel`);
