@@ -11,7 +11,7 @@ import { prisma } from "@/lib/db";
 import { openHostingDestination, sealHostingDestination } from "@/lib/hosting/hostingDestinationSecret";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
-  applyAlertInput, deployLiveSummary, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, NOTICE_QUIET_MS, renderAlert, ruleEnabled, storedSettingsOf,
+  applyAlertInput, deployLiveSummary, failingJobs, jobFailedSummary, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, NOTICE_QUIET_MS, renderAlert, ruleEnabled, storedSettingsOf,
   webhookUrlOk, WINDOW_SAMPLES, type AlertKind, type AlertState, type RenderedAlert, type StoredAlertSettings,
 } from "@/lib/hosting/hostingAlerts";
 import { resendSendOptions } from "@/lib/email/resendSend";
@@ -122,7 +122,7 @@ async function scopeFor(organizationId: string, serverId: string, slot: string):
   return { organizationId, appId: app.id, appName: app.name, targetId: target.id, slot, environmentName: env?.name ?? "An environment", settings };
 }
 
-const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : kind === "usage_limit" ? "tab=usage" : "tab=observability"}`;
+const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : kind === "usage_limit" ? "tab=usage" : kind === "job_failed" ? "tab=jobs" : "tab=observability"}`;
 
 async function announce(scope: Scope, alert: { id: string; kind: AlertKind; startedAt: Date }, state: AlertState, summary: string, rolloutId?: string) {
   const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId, alert.kind), at: new Date() });
@@ -206,6 +206,25 @@ export async function alertOnLiveDeploy(organizationId: string, serverId: string
     const summary = deployLiveSummary({ commitSha: rollout.commitSha, branch: rollout.branch, gradual, rollback: Boolean(execution?.rollbackOfExecutionId) });
     const alert = await prisma.hostingAlert.create({ data: { organizationId, appId: scope.appId, targetId: scope.targetId, slot, kind: "deploy_succeeded", state: "notice", summary, startedAt: now, resolvedAt: now } });
     await announce(scope, { id: alert.id, kind: "deploy_succeeded", startedAt: alert.startedAt }, "notice", summary, rollout.id);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * A job run in an environment finished (rule jobFailed, on by default). A failure fires one alert per environment
+ * (later failures while it is open add nothing); it resolves once the latest finished run of every job there
+ * succeeded. Runs of the last 14 days count; a job removed since then stops counting after that.
+ */
+export async function alertOnJobRun(organizationId: string, serverId: string, slot: string, run: { name: string; status: string; exitCode: number | null; trigger: string }, now = new Date()): Promise<void> {
+  try {
+    if (run.status !== "failed" && run.status !== "succeeded") return;
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope || !ruleEnabled(scope.settings.rules, "job_failed")) return;
+    if (run.status === "failed") { await fire(scope, "job_failed", jobFailedSummary(run), now); return; }
+    const runs = await prisma.hostingJobRun.findMany({
+      where: { organizationId, appId: scope.appId, slot, finishedAt: { gt: new Date(now.getTime() - 14 * 86_400_000) }, status: { in: ["failed", "succeeded"] } },
+      orderBy: { finishedAt: "desc" }, take: 500, select: { name: true, status: true, finishedAt: true },
+    });
+    if (!failingJobs(runs).length) await resolve(scope, "job_failed", `Job ${run.name} succeeded and every job's latest run succeeds again.`, now);
   } catch { /* best-effort */ }
 }
 
