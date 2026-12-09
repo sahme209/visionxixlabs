@@ -865,7 +865,7 @@ def _log_line(kind: str, line: Dict[str, Any]) -> str:
     return f"{color(at, ANSI_DIM)}  {env}{copy}  {tag}  {line.get('text')}"
 
 
-_ENV_SOURCE = {"environment": "environment", "app_all": "app, all environments", "app_env": "app, this environment", "secret": "V19 secret"}
+_ENV_SOURCE = {"environment": "environment", "shared": "shared variable", "app_all": "app, all environments", "app_env": "app, this environment", "secret": "V19 secret"}
 _PLAIN_VALUE_RE = re.compile(r"^[A-Za-z0-9_./:@,+=-]*$")
 
 
@@ -1051,6 +1051,75 @@ def cmd_host_env_rm(args: argparse.Namespace) -> None:
         data = handle_api_call(lambda: client.remove_hosting_preview_variable(args.app, args.key, getattr(args, "branch", None))).get("data") or {}
     else:
         data = handle_api_call(lambda: client.remove_hosting_variable(args.app, args.key, scope)).get("data") or {}
+    if args.json:
+        emit_json(data)
+        return
+    print(color(str(data.get("message") or "Removed."), ANSI_GREEN))
+
+
+def shared_variables_text(data: Dict[str, Any]) -> str:
+    """What `vxl host shared ls` prints: each shared variable, where it applies and the apps that get it."""
+    rows = data.get("variables") or []
+    if not rows:
+        return color("No shared variables yet. Add one with vxl host shared add KEY --apps a,b.", ANSI_DIM)
+    out: List[str] = []
+    for v in rows:
+        out.append(f"{color(str(v.get('key')), ANSI_BOLD)}={v.get('value')}  " + color(f"({v.get('environmentName')})", ANSI_DIM))
+        apps = ", ".join(str(a) for a in (v.get("apps") or [])) or "no apps"
+        out.append(f"  apps: {apps}")
+        if v.get("overriddenIn"):
+            out.append(color("  its own value wins in: " + ", ".join(str(a) for a in v["overriddenIn"]), ANSI_DIM))
+    return "\n".join(out)
+
+
+def cmd_host_shared_ls(args: argparse.Namespace) -> None:
+    """List shared variables (GET /api/v1/hosting/shared-variables). Scope: hosting:read."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.list_hosting_shared_variables()).get("data") or {}
+    if args.json:
+        emit_json(data)
+        return
+    print(shared_variables_text(data))
+
+
+def _shared_environment(args: argparse.Namespace) -> str:
+    if getattr(args, "preview", False):
+        return "preview"
+    return args.env or "*"
+
+
+def cmd_host_shared_add(args: argparse.Namespace) -> None:
+    """Add or replace one shared variable (POST /api/v1/hosting/shared-variables). Scope: hosting:variables.
+    With no value on the command line it is read from standard input, so it stays out of shell history."""
+    if args.env and args.preview:
+        sys.stderr.write("Choose --env or --preview, not both.\n")
+        sys.exit(2)
+    apps = [a.strip() for a in str(args.apps or "").split(",") if a.strip()]
+    if not apps:
+        sys.stderr.write("Name the apps that get it: --apps web,api\n")
+        sys.exit(2)
+    value = args.value
+    if value is None:
+        if sys.stdin.isatty():
+            sys.stderr.write(f"Value for {args.key} (then Enter): ")
+            sys.stderr.flush()
+            value = sys.stdin.readline().rstrip("\r\n")
+        else:
+            value = sys.stdin.read().rstrip("\r\n")
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.set_hosting_shared_variable(args.key, value, apps, _shared_environment(args), args.plain)).get("data") or {}
+    if args.json:
+        emit_json(data)
+        return
+    print(color(str(data.get("message") or "Saved."), ANSI_GREEN))
+    if data.get("overriddenIn"):
+        print(color("Its own value wins in: " + ", ".join(str(a) for a in data["overriddenIn"]), ANSI_DIM))
+
+
+def cmd_host_shared_rm(args: argparse.Namespace) -> None:
+    """Remove one shared variable (DELETE /api/v1/hosting/shared-variables). Scope: hosting:variables."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.remove_hosting_shared_variable(args.key, _shared_environment(args))).get("data") or {}
     if args.json:
         emit_json(data)
         return
@@ -2229,6 +2298,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_env_rm.add_argument("--all", action="store_true", help="The value set for every environment.")
     p_host_env_rm.add_argument("--preview", action="store_true", help="The value set for every preview.")
     p_host_env_rm.add_argument("--branch", default=None, help="The value set for previews of this branch (implies --preview).")
+    p_host_shared = p_host_sub.add_parser("shared", help="Shared variables: one value linked to many apps (ls needs hosting:read; add/rm need hosting:variables).")
+    p_host_shared_sub = p_host_shared.add_subparsers(dest="host_shared_cmd", required=True)
+    p_host_shared_sub.add_parser("ls", help="List shared variables, where each applies and the apps that get it.")
+    p_host_shared_add = p_host_shared_sub.add_parser("add", help="Add or replace one shared variable (key of an owner or admin). Reaches each app on its next deploy.")
+    p_host_shared_add.add_argument("key", help="The variable's name, like ANALYTICS_ID.")
+    p_host_shared_add.add_argument("value", nargs="?", default=None, help="Its value. Leave it out to type it or pipe it in.")
+    p_host_shared_add.add_argument("--apps", required=True, help="Comma-separated app slugs that get it.")
+    p_host_shared_add.add_argument("--env", default=None, help="Only this environment (slug, name or id); default every environment.")
+    p_host_shared_add.add_argument("--preview", action="store_true", help="Every preview instead of an environment.")
+    p_host_shared_add.add_argument("--plain", action="store_true", help="Save it even though it looks like a credential (credentials belong in V19 Secrets).")
+    p_host_shared_rm = p_host_shared_sub.add_parser("rm", help="Remove one shared variable (key of an owner or admin).")
+    p_host_shared_rm.add_argument("key", help="The variable's name.")
+    p_host_shared_rm.add_argument("--env", default=None, help="The one set for this environment; default the one for every environment.")
+    p_host_shared_rm.add_argument("--preview", action="store_true", help="The one set for every preview.")
 
     p_audit = sub.add_parser("audit", help="Audit log commands (needs audit:read).")
     p_audit_sub = p_audit.add_subparsers(dest="audit_cmd", required=True)
@@ -2362,6 +2445,8 @@ def dispatch(args: argparse.Namespace) -> None:
             return cmd_host_domains(args)
         if args.host_cmd == "env":
             return {"pull": cmd_host_env_pull, "add": cmd_host_env_add, "rm": cmd_host_env_rm}.get(args.host_env_cmd, cmd_host_env_ls)(args)
+        if args.host_cmd == "shared":
+            return {"add": cmd_host_shared_add, "rm": cmd_host_shared_rm}.get(args.host_shared_cmd, cmd_host_shared_ls)(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
     if args.cmd == "slot":

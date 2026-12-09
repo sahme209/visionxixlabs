@@ -126,17 +126,19 @@ export function restackPlan(merged: { headRef: string; baseRef: string; headRepo
 /** Outcome of restacking one pull request, as shown to the person and kept in the audit log. */
 export type RestackOutcome =
   | { number: number; ok: true; updatedSha: string | null }
-  | { number: number; ok: false; error: "retarget_failed" | "has_conflicts" | "update_failed" };
+  | { number: number; ok: false; error: "retarget_failed" | "has_conflicts" | "update_failed" | "needs_signed_update" };
 
 /** One sentence for the merge result, in plain words. */
 export function restackSentence(merged: number, to: string, outcomes: RestackOutcome[]): string {
   if (outcomes.length === 0) return "";
   const moved = outcomes.filter((o) => o.ok).map((o) => `#${o.number}`);
   const conflicts = outcomes.filter((o) => !o.ok && o.error === "has_conflicts").map((o) => `#${o.number}`);
-  const failed = outcomes.filter((o) => !o.ok && o.error !== "has_conflicts").map((o) => `#${o.number}`);
+  const unsigned = outcomes.filter((o) => !o.ok && o.error === "needs_signed_update").map((o) => `#${o.number}`);
+  const failed = outcomes.filter((o) => !o.ok && o.error !== "has_conflicts" && o.error !== "needs_signed_update").map((o) => `#${o.number}`);
   const parts: string[] = [];
   if (moved.length) parts.push(`${list(moved)} ${moved.length === 1 ? "was" : "were"} stacked on #${merged} and now ${moved.length === 1 ? "targets" : "target"} ${to}, brought up to date`);
   if (conflicts.length) parts.push(`${list(conflicts)} now ${conflicts.length === 1 ? "targets" : "target"} ${to} but ${conflicts.length === 1 ? "conflicts" : "conflict"} with it: update ${conflicts.length === 1 ? "that branch" : "those branches"} by hand`);
+  if (unsigned.length) parts.push(`${list(unsigned)} now ${unsigned.length === 1 ? "targets" : "target"} ${to}, which requires signed commits the server wouldn't sign here, so V19 left ${unsigned.length === 1 ? "its branch as it was" : "their branches as they were"}: rebase and push signed commits`);
   if (failed.length) parts.push(`V19 couldn't move ${list(failed)} onto ${to}; ${failed.length === 1 ? "it still targets" : "they still target"} the merged branch, which was kept`);
   return `${parts.join(". ")}.`;
 }

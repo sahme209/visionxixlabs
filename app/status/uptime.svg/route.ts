@@ -1,5 +1,6 @@
 import { componentDailyBars } from "@/lib/status/statusHistory";
 import { loadStatusHistory } from "@/lib/status/statusHistory.server";
+import { conditionalResponse } from "@/lib/status/conditionalGet";
 import { uptimeBadgeDays, uptimeBadgeFor, uptimeBadgeSvg } from "@/lib/status/statusBadge";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,5 @@ export async function GET(request: Request): Promise<Response> {
   const bars = !history ? null : component ? componentDailyBars(history.samples, history.incidents, component, now) : history.bars;
   const badge = uptimeBadgeFor(bars, component, days, now);
   if (!badge) return text("Unknown status component. See /status for the list.", 404);
-  return new Response(uptimeBadgeSvg(badge), {
-    headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300, s-maxage=300" },
-  });
+  return conditionalResponse(request, uptimeBadgeSvg(badge), { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300, s-maxage=300" }, { prefix: "uptime" });
 }

@@ -25,7 +25,9 @@ type Page = {
 };
 type NoiseCounts = { pages: number; answered: number; closedUnanswered: number; open: number; escalated: number; medianMinutesToAnswer: number | null };
 type Noise = { days: number; total: NoiseCounts; sources: Array<NoiseCounts & { source: string; label: string; noisy: boolean; advice?: Array<{ text: string; href: string }> }>; repeats: Array<{ title: string; source: string; pages: number; answered: number }>; line: string };
-type Data = { canManage: boolean; me: string; pagingEnabled: boolean; now: string; members: Member[]; schedules: Schedule[]; policies: Policy[]; pages: Page[]; myPages: Page[]; noise?: Noise | null };
+type CoverageGap = { kind: "no_policy" | "nobody" | "late"; from: string; until: string; lateMinutes: number | null; formerMemberIds: string[] };
+type Coverage = { days: number; clear: boolean; line: string; bySeverity: Array<{ severities: string[]; policyName: string | null; nobodyHours: number; lateHours: number; gaps: CoverageGap[] }> };
+type Data = { canManage: boolean; me: string; pagingEnabled: boolean; now: string; members: Member[]; schedules: Schedule[]; policies: Policy[]; pages: Page[]; myPages: Page[]; noise?: Noise | null; coverage?: Coverage | null };
 
 const errorText = (code?: string) => ON_CALL_ERRORS[code ?? ""] ?? "That didn't save. Try again.";
 
@@ -336,11 +338,43 @@ function OverrideForm({ data, schedule, onDone }: { data: Data; schedule: Schedu
   );
 }
 
+const GAP_WORDS: Record<CoverageGap["kind"], string> = { no_policy: "No escalation policy pages for these.", nobody: "a page would reach nobody", late: "the first step reaches nobody" };
+
+/** Who critical and high pages would reach over the next days, as the schedules stand now (a forecast, not a promise). */
+function CoverageBlock({ coverage, timeZone }: { coverage: Coverage | null | undefined; timeZone: string }) {
+  if (coverage === undefined) return null;
+  if (!coverage) return <p className="cockpit-unread">Who would be paged over the next days could not be worked out right now.</p>;
+  const rows = coverage.bySeverity.filter((s) => s.gaps.length);
+  return (
+    <section aria-labelledby="oncall-coverage" className="rounded-lg border border-white/10 px-4 py-3">
+      <h3 id="oncall-coverage" className="text-xs font-medium uppercase tracking-wide text-zinc-400">Next {coverage.days} days</h3>
+      <p className="mt-1 text-xs leading-5 text-zinc-300">{coverage.line}</p>
+      {rows.map((r) => (
+        <div key={r.severities.join("-")} className="mt-2">
+          <p className="text-xs text-zinc-400">{r.severities.map((x) => severityLabel(x)).join(" and ")}{r.policyName ? ` · ${r.policyName}` : ""}</p>
+          <ul className="mt-1 space-y-1 text-xs text-zinc-400">
+            {r.gaps.slice(0, 6).map((g) => (
+              <li key={`${g.kind}-${g.from}`}>
+                <span aria-hidden="true" className={`mr-2 inline-block h-1.5 w-1.5 rounded-full ${g.kind === "late" ? "bg-zinc-400" : "bg-rose-400"}`} />
+                {g.kind === "no_policy" ? GAP_WORDS.no_policy : `${formatOnCallWindow(g.from, timeZone)} to ${formatOnCallWindow(g.until, timeZone)}: ${g.kind === "late" ? `${GAP_WORDS.late}, the step ${describeStepDelay(g.lateMinutes ?? 0).toLowerCase()} reaches someone` : GAP_WORDS.nobody}`}
+                {g.formerMemberIds.length > 0 && " (the shift belongs to someone no longer in the workspace)"}
+              </li>
+            ))}
+          </ul>
+          {r.gaps.length > 6 && <p className="mt-1 text-xs text-zinc-500">And {r.gaps.length - 6} more.</p>}
+        </div>
+      ))}
+      {!coverage.clear && <p className="mt-2 text-xs text-zinc-500">Fix it with a schedule change, an override or a second step in Escalation. V19 changes nothing on its own.</p>}
+    </section>
+  );
+}
+
 function SchedulesSection({ data, name, onDone }: Named & { data: Data }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-4">
+      <CoverageBlock coverage={data.coverage} timeZone={data.schedules[0]?.timeZone ?? "UTC"} />
       {data.schedules.map((s) => (
         <section key={s.id} aria-label={s.name} className="rounded-lg border border-white/10 px-4 py-3">
           <div className="flex flex-wrap items-start justify-between gap-2">

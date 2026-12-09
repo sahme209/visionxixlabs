@@ -731,6 +731,28 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// GET /api/v1/hosting/shared-variables — the workspace's shared variables: one plain value linked to many apps. Scope: `hosting:read`.
+    public func listHostingSharedVariables() async throws -> HostingSharedVariablesResponse {
+        try await get("/api/v1/hosting/shared-variables")
+    }
+
+    /// POST /api/v1/hosting/shared-variables — add or replace one shared variable linked to these app slugs. `environment`: a slug, "*" or "preview". Scope: `hosting:variables`, key of an owner or admin.
+    public func setHostingSharedVariable(key: String, value: String, apps: [String], environment: String = "*", plain: Bool = false) async throws -> HostingSharedVariableChangeResponse {
+        try await post("/api/v1/hosting/shared-variables", body: ["key": key, "value": value, "apps": apps, "environment": environment, "plain": plain])
+    }
+
+    /// DELETE /api/v1/hosting/shared-variables — remove one shared variable. Scope: `hosting:variables`.
+    public func removeHostingSharedVariable(key: String, environment: String = "*") async throws -> HostingSharedVariableRemovedResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/hosting/shared-variables"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "environment", value: environment)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight. To read flag values in an app, use the OpenFeature OFREP provider. Scope: `flags:read`.
     public func listFlags() async throws -> V19FlagsResponse {
         try await get("/api/v1/flags")
@@ -1374,6 +1396,25 @@ public struct HostingDomainsResponse: Decodable {
     public struct Count: Decodable { public let total: Int; public let ready: Int; public let needsYou: Int }
     public struct App: Decodable { public let id: String; public let name: String; public let slug: String }
     public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let count: Count; public let sentence: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingSharedVariablesResponse: Decodable {
+    public struct Variable: Decodable { public let key: String; public let value: String; public let environment: String; public let environmentName: String; public let apps: [String]; public let overriddenIn: [String]; public let updatedAt: String }
+    public struct Payload: Decodable { public let variables: [Variable] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingSharedVariableChangeResponse: Decodable {
+    public struct Payload: Decodable { public let key: String; public let environment: String; public let environmentName: String; public let apps: [String]; public let overriddenIn: [String]; public let created: Bool; public let message: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingSharedVariableRemovedResponse: Decodable {
+    public struct Payload: Decodable { public let key: String; public let message: String }
     public let ok: Bool
     public let data: Payload
 }

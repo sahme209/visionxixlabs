@@ -1,14 +1,14 @@
 /**
  * What each environment of a V19 Hosting app gets, variable by variable: where each value comes from, what is set in
  * some environments but missing in others, and what the next deploy changes compared with the version running now.
- * Pure. The order mirrors a deploy: the environment's variables, then the app's for all environments, then the app's
- * for that one (`mergeConfig`), and V19 secrets last (the agent writes them after the plain values).
+ * Pure. The order mirrors a deploy: the environment's variables, then the workspace's shared variables linked to the
+ * app, then the app's for all environments, then the app's for that one (`mergeConfig`), and V19 secrets last (the agent writes them after the plain values).
  *
  * Secrets are named, never valued. A running version's plain values are known (each rollout keeps the variables it
  * ran with); its secrets are not, so a secret never shows as changed.
  */
 
-export type VariableSource = "environment" | "app_all" | "app_env" | "secret";
+export type VariableSource = "environment" | "shared" | "app_all" | "app_env" | "secret";
 
 export interface MatrixEnvInput {
   environmentId: string;
@@ -24,6 +24,8 @@ export interface MatrixInput {
   environments: MatrixEnvInput[];
   /** App variables: "*" for all environments, otherwise keyed by environment id. */
   appVariables: Record<string, Record<string, string>>;
+  /** Shared variables linked to this app ("*" or keyed by environment id); an app's own value of the same name wins. */
+  sharedVariables?: Record<string, Record<string, string>>;
   /** The app's V19 secrets as the environment variable they become, and which environments have a value ("" = all). */
   secrets: Array<{ key: string; environmentIds: string[] }>;
 }
@@ -60,10 +62,12 @@ const TIER_ORDER = ["prod", "preprod", "stage", "uat", "qa", "test", "dev"];
 const rank = (tier: string) => { const i = TIER_ORDER.indexOf(tier); return i < 0 ? TIER_ORDER.length : i; };
 
 /** The plain variables a deploy to this environment would hand the app, with where each came from. */
-function plainFor(env: MatrixEnvInput, app: MatrixInput["appVariables"]): Map<string, { value: string; source: VariableSource; overrides: VariableSource | null }> {
+function plainFor(env: MatrixEnvInput, app: MatrixInput["appVariables"], shared: MatrixInput["appVariables"]): Map<string, { value: string; source: VariableSource; overrides: VariableSource | null }> {
   const out = new Map<string, { value: string; source: VariableSource; overrides: VariableSource | null }>();
   const put = (key: string, value: string, source: VariableSource) => { const prev = out.get(key); out.set(key, { value, source, overrides: prev?.source ?? null }); };
   for (const v of env.variables) put(v.key, v.value, "environment");
+  for (const [k, v] of Object.entries(shared["*"] ?? {})) put(k, v, "shared");
+  for (const [k, v] of Object.entries(shared[env.environmentId] ?? {})) put(k, v, "shared");
   for (const [k, v] of Object.entries(app["*"] ?? {})) put(k, v, "app_all");
   for (const [k, v] of Object.entries(app[env.environmentId] ?? {})) put(k, v, "app_env");
   return out;
@@ -74,7 +78,7 @@ export function variableMatrix(input: MatrixInput): VariableMatrix {
   const keys = new Set<string>();
   const perEnv = new Map<string, Map<string, MatrixCell>>();
   for (const env of envs) {
-    const plain = plainFor(env, input.appVariables);
+    const plain = plainFor(env, input.appVariables, input.sharedVariables ?? {});
     const cells = new Map<string, MatrixCell>();
     const running = env.running ? new Map(env.running) : null;
     for (const [key, p] of plain) {

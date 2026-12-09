@@ -39,6 +39,9 @@ import { explainCell } from "@/lib/iam/accessMap";
 import { memberUse } from "@/lib/iam/unusedAccess";
 import { readLastUse } from "@/lib/iam/unusedAccessFacts";
 import { effectiveRole } from "@/lib/iam/privilegedAccess";
+import { DirectoryMatch } from "@/components/cockpit/DirectoryMatch";
+import { directoryMatch, directoryRoleFor } from "@/lib/iam/directoryMatch";
+import { readDirectoryFacts } from "@/lib/iam/directoryMatchFacts";
 
 const CAPABILITY_LABEL: Record<DesktopCapability, string> = {
   "workspace:read": "See the workspace",
@@ -208,6 +211,14 @@ export default async function TeamPage({
   // Ask Axiom access requests (last 30 days). Requests are notifications; admins change roles below.
   const accessRequests = canManage ? await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "access.requested", createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, summary: true, detailJson: true, createdAt: true, correlationId: true } })).catch(() => []) : [];
 
+  // Directory match: the member list against the directory that provisions it over SCIM. null = couldn't read.
+  const directoryFacts = canManage ? await readDirectoryFacts(String(ctx.organizationId)) : null;
+  const directory = directoryFacts ? directoryMatch({
+    members: members.filter((m) => m.acceptedAt).map((m) => ({ id: m.id, email: m.email, role: m.role, self: m.isSelf })),
+    identities: directoryFacts.identities, groups: directoryFacts.groups,
+    roleLabels: Object.fromEntries(Object.entries(ROLE_LABEL).map(([r, v]) => [r, v.label])),
+  }) : null;
+
   // Access map: the same three layers the request checks apply (role, active elevation, custom role).
   // Each layer is read on its own; one that can't be read is said on the map, never guessed.
   const accessMap = canManage ? await (async () => {
@@ -256,8 +267,19 @@ export default async function TeamPage({
     };
   };
 
-  // A narrower role that keeps everything the person used in 90 days; only shown when their custom role is known.
+  // The directory's role comes first (a mapped group says what the company wants); otherwise a narrower
+  // role that keeps everything the person used in 90 days, only when their custom role is known.
   const roleSuggestionFor = (id: string) => {
+    const differs = directory?.findings.find((f) => f.kind === "role_differs" && f.memberId === id);
+    if (differs?.directoryRole && (ASSIGNABLE_ROLES as readonly string[]).includes(differs.directoryRole)) {
+      const label = ROLE_LABEL[differs.directoryRole as InviteRole].label;
+      const identity = directoryFacts?.identities.find((i) => i.active && i.email.trim().toLowerCase() === members.find((m) => m.id === id)?.email.trim().toLowerCase());
+      const group = identity && directoryFacts ? directoryRoleFor(identity.id, directoryFacts.groups)?.group : null;
+      return { role: differs.directoryRole, label, sentence: `Your directory gives ${label}${group ? ` through the group ${group}` : ""}.` };
+    }
+    return unusedSuggestionFor(id);
+  };
+  const unusedSuggestionFor = (id: string) => {
     const am = accessMap?.members.find((x) => x.id === id);
     if (!accessMap || !am || !accessMap.customRolesKnown) return null;
     return memberUse({
@@ -277,6 +299,8 @@ export default async function TeamPage({
           invites={invites.map((i) => ({ email: i.email, role: i.role, sentAt: i.sentAt.toISOString(), expiresAt: i.expiresAt.toISOString() }))}
           accessRequests={accessRequests.length} />;
       })()}
+
+      {directory && <DirectoryMatch scene={directory} />}
 
       {accessRequests.length > 0 && (
         <section id="access-requests" aria-label="Access requests" className="mb-6 rounded-md border border-sky-400/20 bg-sky-400/4 p-4">

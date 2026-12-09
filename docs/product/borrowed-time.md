@@ -34,6 +34,19 @@ counted and stay in History.
 
 Click a loan to open its close-up: asked, approved, ended and reviewed to the second, with who approved (when that person is among the loans you can see), the ticket and the record id. See [close-up](close-up.md).
 
+The close-up also carries the one next step you can take on that loan (`btNextStep`), most urgent first:
+
+- **Your own open loan:** Give it back now (ends it at once).
+- **Your own request:** Cancel the request.
+- **Owners and admins, someone else's break-glass loan nobody reviewed:** Review it. This opens the review
+  box for that loan (cockpit: the Requests tab) with the cursor in it; the review still needs a note.
+- **Owners and admins, someone else's request:** Decide it. This opens that request's note box, next to
+  Approve and Deny.
+- **Owners and admins, someone else's open loan:** End it now.
+
+Nothing else gets a button. The server checks every rule again when the step is taken (you can never
+review or approve your own loan), and the result shows under the picture's panel as before.
+
 ## Code
 
 `lib/iam/borrowedTime.ts` (pure layout), `borrowedTimeRender.ts` (takes the caller's `createElement`),
