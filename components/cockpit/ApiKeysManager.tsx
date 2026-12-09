@@ -5,12 +5,13 @@ import { useCallback, useEffect, useState } from "react";
 import { API_KEY_SCOPE_LABELS } from "@/lib/security/apiKeyScopeLabels";
 import { KeyLifelines } from "@/components/cockpit/KeyLifelines";
 import type { KlNeed } from "@/lib/security/keyLifelines";
+import { scopeUseLine, type KeyScopeUse } from "@/lib/security/keyScopeUse";
 
 const SCOPES = API_KEY_SCOPE_LABELS;
 
 /** A release agent ships through the same gates as a person, as its owner, with no pairing click. */
 const RELEASE_AGENT = { name: "release-agent", scopes: ["deploy:request", "deploy:annotate", "deploy:slots"], days: 90 };
-type Key = { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs?: string[] };
+type Key = { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs?: string[]; scopeUse?: KeyScopeUse | null };
 const date = (s: string | null | undefined) => (s ? new Date(s) : null);
 
 /** Create and revoke this workspace's API keys. The secret is shown exactly once. */
@@ -18,7 +19,7 @@ export function ApiKeysManager() {
   const [keys, setKeys] = useState<Key[] | null>(null);
   const [name, setName] = useState(""); const [scopes, setScopes] = useState<string[]>(["governance:read", "governance:request"]); const [days, setDays] = useState(30); const [allowedIps, setAllowedIps] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [secret, setSecret] = useState<string | null>(null);
-  const [rotating, setRotating] = useState<string | null>(null); const [overlap, setOverlap] = useState<number>(24);
+  const [rotating, setRotating] = useState<string | null>(null); const [overlap, setOverlap] = useState<number>(24); const [narrow, setNarrow] = useState(false);
   const [rotated, setRotated] = useState<{ name: string; plaintext: string; oldEndsAt: string } | null>(null); const [rotateError, setRotateError] = useState<string | null>(null);
   const load = useCallback(async () => {
     const r = await fetch("/api/control/api-keys").then((x) => x.json()).catch(() => null);
@@ -39,8 +40,8 @@ export function ApiKeysManager() {
   }
   async function rotate(k: Key) {
     setBusy(true); setRotateError(null); setRotated(null);
-    const r = await fetch(`/api/control/api-keys/${encodeURIComponent(k.id)}/rotate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ overlapHours: overlap }) }).then((x) => x.json()).catch(() => null);
-    if (r?.ok) { setRotated({ name: k.name, plaintext: r.apiKey.plaintext, oldEndsAt: r.oldKeyEndsAt }); setRotating(null); await load(); } else setRotateError(rotateErrorText(r?.error));
+    const r = await fetch(`/api/control/api-keys/${encodeURIComponent(k.id)}/rotate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ overlapHours: overlap, ...(narrow && k.scopeUse?.suggestion ? { scopes: k.scopeUse.suggestion } : {}) }) }).then((x) => x.json()).catch(() => null);
+    if (r?.ok) { setRotated({ name: k.name, plaintext: r.apiKey.plaintext, oldEndsAt: r.oldKeyEndsAt }); setRotating(null); setNarrow(false); await load(); } else setRotateError(rotateErrorText(r?.error));
     setBusy(false);
   }
   const now = Date.now();
@@ -66,10 +67,10 @@ export function ApiKeysManager() {
       </section>
       <section aria-label="Workspace API keys" className="rounded-xl border border-white/8 p-4">
         <h2 className="text-sm font-medium text-zinc-100">Keys</h2>
-        {keys && keys.length > 0 && <div className="mt-3"><KeyLifelines keys={keys} onNeed={(need: KlNeed) => {
+        {keys && keys.length > 0 && <div className="mt-3"><KeyLifelines keys={keys.map((k) => ({ ...k, narrow: k.scopeUse?.suggestion ? { needed: k.scopeUse.suggestion, unused: k.scopeUse.unused, days: k.scopeUse.days } : null }))} onNeed={(need: KlNeed) => {
           const k = keys.find((x) => x.id === need.keyId);
           if (!k) return;
-          if (need.kind === "rotate") { setRotating(k.id); setRotateError(null); document.getElementById(`key-${k.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }
+          if (need.kind === "rotate" || need.kind === "narrow") { setRotating(k.id); setNarrow(need.kind === "narrow"); setRotateError(null); document.getElementById(`key-${k.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }
           else if (window.confirm(`Revoke the key "${k.name}"? Anything using it (CI, scripts, agents) stops working immediately. This can't be undone.`)) void revoke(k.id);
         }} /></div>}
         {keys === null ? <p role="status" className="cockpit-loading mt-3">Loading…</p> : keys.length === 0 ? <p className="cockpit-empty-line mt-3">No keys yet.</p> :
@@ -78,9 +79,9 @@ export function ApiKeysManager() {
             const advice = state === "active" ? keyHealthText(keyHealth({ createdAt: new Date(k.createdAt), expiresAt: date(k.expiresAt), revokedAt: null, rotatedAt: date(k.rotatedAt), lastUsedAt: date(k.lastUsedAt) }, new Date(now))) : null;
             return <li key={k.id} id={`key-${k.id}`} className="py-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div><p className="text-zinc-100">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span></p><p className="text-xs text-zinc-500">{k.scopes.join(", ")} · by {k.createdBy} · {state === "active" && k.expiresAt ? `expires ${k.expiresAt.slice(0, 10)}` : state}{k.lastUsedAt ? ` · last used ${k.lastUsedAt.slice(0, 10)}` : ""}{k.allowedCidrs?.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>{advice && <p data-key-advice className="mt-1 text-xs font-medium text-zinc-200">{advice}</p>}</div>
+                <div><p className="text-zinc-100">{k.name} <span className="font-mono text-xs text-zinc-500">{k.prefix}…</span></p><p className="text-xs text-zinc-500">{k.scopes.join(", ")} · by {k.createdBy} · {state === "active" && k.expiresAt ? `expires ${k.expiresAt.slice(0, 10)}` : state}{k.lastUsedAt ? ` · last used ${k.lastUsedAt.slice(0, 10)}` : ""}{k.allowedCidrs?.length ? ` · only from ${k.allowedCidrs.join(", ")}` : ""}</p>{advice && <p data-key-advice className="mt-1 text-xs font-medium text-zinc-200">{advice}</p>}{state === "active" && k.scopeUse && scopeUseLine(k.scopeUse) && <p data-key-scope-use className="mt-1 text-xs text-zinc-400">{scopeUseLine(k.scopeUse)}{k.scopeUse.suggestion && !k.rotatedAt && <> <button type="button" disabled={busy} onClick={() => { setRotating(k.id); setNarrow(true); setRotateError(null); }} className="font-medium text-zinc-100 underline underline-offset-2">Rotate with only these</button></>}</p>}</div>
                 {state === "active" && <div className="flex gap-2">
-                  {!k.rotatedAt && <button type="button" disabled={busy} onClick={() => { setRotating(rotating === k.id ? null : k.id); setRotateError(null); }} aria-expanded={rotating === k.id} className="cockpit-btn cockpit-btn-sm">Rotate</button>}
+                  {!k.rotatedAt && <button type="button" disabled={busy} onClick={() => { setRotating(rotating === k.id ? null : k.id); setNarrow(false); setRotateError(null); }} aria-expanded={rotating === k.id} className="cockpit-btn cockpit-btn-sm">Rotate</button>}
                   <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Revoke the key "${k.name}"? Anything using it (CI, scripts, agents) stops working immediately. This can't be undone.`)) void revoke(k.id); }} className="cockpit-btn cockpit-btn-sm">Revoke</button>
                 </div>}
               </div>
@@ -88,7 +89,8 @@ export function ApiKeysManager() {
                 <p className="text-xs text-zinc-400">{ROTATE_HELP}</p>
                 <label htmlFor={`overlap-${k.id}`} className="mt-3 block text-xs text-zinc-400">When the old key stops</label>
                 <select id={`overlap-${k.id}`} value={overlap} onChange={(e) => setOverlap(Number(e.target.value))} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm">{ROTATION_OVERLAP_CHOICES.map((c) => <option key={c.hours} value={c.hours}>{c.label}</option>)}</select>
-                <div className="mt-3 flex gap-2"><button type="button" disabled={busy} onClick={() => void rotate(k)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm">Rotate now</button><button type="button" disabled={busy} onClick={() => setRotating(null)} className="cockpit-btn cockpit-btn-sm">Cancel</button></div>
+                {k.scopeUse?.suggestion && <label className="mt-3 flex items-start gap-2 text-xs text-zinc-300"><input type="checkbox" checked={narrow} onChange={(e) => setNarrow(e.target.checked)} className="mt-0.5" /><span>Give the new key only what its calls needed in the last {k.scopeUse.days} days: <span className="font-mono">{k.scopeUse.suggestion.join(", ")}</span>. A job that runs less often than that would lose access; keep an overlap so you can switch back.</span></label>}
+                <div className="mt-3 flex gap-2"><button type="button" disabled={busy} onClick={() => void rotate(k)} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm">Rotate now</button><button type="button" disabled={busy} onClick={() => { setRotating(null); setNarrow(false); }} className="cockpit-btn cockpit-btn-sm">Cancel</button></div>
                 {rotateError && <p role="alert" className="mt-2 text-sm text-rose-300">{rotateError}</p>}
               </div>}
             </li>;

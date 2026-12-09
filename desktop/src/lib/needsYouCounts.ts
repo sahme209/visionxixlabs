@@ -3,6 +3,7 @@ import { desktopClient, type VerifiedDesktopIdentity, type WatchAttention } from
 import { readTicketDirectory } from "./ticketDirectoryClient";
 import { needsReview } from "../../../lib/changes/changesShared";
 import { guardSetupGaps, type GuardSetupGap } from "../../../lib/guard/guardStanding";
+import { coverageAttention, type CoverageAttention } from "../../../lib/onCall/coverageAttention";
 
 /** How long a failed run keeps counting as "needs you" in the sidebar. */
 export const FAILED_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -10,7 +11,7 @@ const REFRESH_MS = 60_000;
 
 /** Something that needs this person, with a stable id so alerts fire once per item. */
 export interface NeedsYouItem {
-  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page" | "watch" | "guard"; title: string;
+  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page" | "watch" | "guard" | "coverage"; title: string;
   /** When it started waiting, and one short line of context, for the Gravity picture on Home. */
   since?: string; detail?: string;
   /** Recorded with it, for its close-up: who asked, when it expires by itself, and a few facts. */
@@ -33,6 +34,8 @@ export interface NeedsYouCounts {
   watch?: number;
   /** Guarded production environments the production guard holds because a Watch service or on-call rotation is missing. Owners and admins only. */
   guard?: number;
+  /** 1 when, as the schedules stand, a critical or high page would reach nobody in the next 14 days. Owners and admins only. */
+  coverage?: number;
   /** The services behind `watch`, for the Deployments "Needs you" rows and their Roll back button. */
   watchServices?: WatchAttention[];
   /** Every counted item, for alerts. Only items from reads that succeeded. */
@@ -112,6 +115,11 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
   }
   if (onCall?.ok) {
     result.pages = onCall.data.myPages.length;
+    if (canFixGuard && onCall.data.coverage !== undefined && onCall.data.coverage !== null) {
+      const gap = coverageAttention(onCall.data.coverage, now);
+      result.coverage = gap ? 1 : 0;
+      if (gap) items.push(coverageItem(gap));
+    }
     onCall.data.myPages.forEach(page => items.push({ id: `page:${page.id}`, kind: "page", title: page.incident?.title ?? "A deployment incident", since: page.triggeredAt, detail: page.cause?.label ?? `${page.incident?.severity ?? "unknown"} severity` }));
   }
   if (watch?.ok) {
@@ -143,6 +151,12 @@ export function guardItem(gap: GuardSetupGap): NeedsYouItem {
     id: gap.id, kind: "guard", title: `Production guard is holding every deploy to ${gap.environment}`, detail: gap.why,
     facts: [{ label: "Environment", value: gap.environment }, ...(gap.fix ? [{ label: "To fix", value: gap.fix }] : [])],
   };
+}
+
+/** On-call coverage gap: the id carries the first unreached stretch and how many there are, so it alerts again only when that changes. */
+export function coverageItem(gap: CoverageAttention): NeedsYouItem {
+  return { id: gap.id, kind: "coverage", title: gap.title, detail: gap.detail, since: undefined,
+    facts: [{ label: "Starts", value: gap.firstFrom.slice(0, 16).replace("T", " ") + " UTC" }, { label: "Stretches", value: String(gap.stretches) }] };
 }
 
 /** True once any list behind the bell was read, so "nothing needs you" is said only when it is known. */
