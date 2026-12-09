@@ -44,3 +44,14 @@
 .v19-helper-new:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
 :root[data-theme="light"] .v19-helper-starters button { border-color: rgba(0, 0, 0, 0.14); color: #27272a; }
 :root[data-theme="light"] .v19-helper-starters button:hover, :root[data-theme="light"] .v19-helper-new:hover { background: rgba(0, 0, 0, 0.05); color: #000; }
+
+/* "Did that sort it?" under the latest answer: the helper checks the problem is actually sorted. */
+.v19-helper-checkin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: #a1a1aa; }
+.v19-helper-checkin button {
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px; padding: 2px 8px; font-size: 12px; color: #e4e4e7; background: transparent; cursor: pointer;
+}
+.v19-helper-checkin button:hover { background: rgba(255, 255, 255, 0.06); }
+.v19-helper-checkin button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+:root[data-theme="light"] .v19-helper-checkin { color: #52525b; }
+:root[data-theme="light"] .v19-helper-checkin button { border-color: rgba(0, 0, 0, 0.14); color: #27272a; }
+:root[data-theme="light"] .v19-helper-checkin button:hover { background: rgba(0, 0, 0, 0.05); color: #000; }
