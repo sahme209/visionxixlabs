@@ -8,14 +8,15 @@ import { useState } from "react";
 import { BRANCH_PREVIEW_IDLE_DAYS, MAX_BRANCH_PATTERNS, MAX_BRANCH_PREVIEWS, describeBranchPreviews, validateBranchPreviews } from "@/lib/hosting/hostingBranchPreviews";
 import { RolloutPill, shortSha, timeAgo } from "./hostingUi";
 import type { OpsAction } from "./OpsTabs";
+import { ShareLink } from "./ShareLink";
 
 export interface BranchPreviewRow {
   id: string; slot: string; status: string; commitSha: string; branch: string | null; pullRequestTitle: string | null;
   createdAt: string; removedAt: string | null; url?: string | null;
 }
 
-export function BranchPreviewsPanel({ rows, patterns, previewsEnabled, canEdit, busy, act, selected, onSelect }: {
-  rows: BranchPreviewRow[]; patterns: string[] | null; previewsEnabled: boolean; canEdit: boolean; busy: boolean; act: OpsAction;
+export function BranchPreviewsPanel({ signInOn, rows, patterns, previewsEnabled, canEdit, busy, act, selected, onSelect }: {
+  signInOn: boolean; rows: BranchPreviewRow[]; patterns: string[] | null; previewsEnabled: boolean; canEdit: boolean; busy: boolean; act: OpsAction;
   selected: string | null; onSelect: (id: string) => void;
 }) {
   const saved = patterns ?? [];
@@ -42,6 +43,7 @@ export function BranchPreviewsPanel({ rows, patterns, previewsEnabled, canEdit, 
                 <span className="mt-1 block truncate text-xs text-zinc-400">{p.pullRequestTitle ? `${p.pullRequestTitle} · ` : ""}<span className="hosting-mono">{shortSha(p.commitSha)}</span> · {timeAgo(p.createdAt)}</span>
               </button>
               {p.url && p.status === "healthy" && <a href={p.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-200 hover:text-white">{p.url.replace("https://", "")} ↗</a>}
+              {p.url && p.status === "healthy" && <ShareLink rolloutId={p.id} act={act} signInOn={signInOn} />}
               {p.removedAt && <p className="mt-1 text-xs text-zinc-500">Removed {timeAgo(p.removedAt)}.</p>}
             </li>
           ))}

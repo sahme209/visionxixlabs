@@ -13,6 +13,7 @@ import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, SpeedTab, UploadsPanel, UsageTab, type UploadRow } from "./DataTabs";
 import { ActivityTab } from "./ActivityTab";
 import { BranchPreviewsPanel } from "./BranchPreviews";
+import { ShareLink } from "./ShareLink";
 import { RequestLogView } from "./RequestLogView";
 import { RuntimeLogView, type RuntimeIssueFilter } from "./RuntimeLogView";
 import { ReleaseHealthCard, ReleaseHealthPill, useReleaseHealth } from "./ReleaseHealth";
@@ -529,6 +530,7 @@ function Previews({ data, selected, onSelect, ops, act, busy }: { data: Detail; 
             <span className="hosting-mono mt-1 block text-xs text-zinc-400">{p.branch} · {shortSha(p.commitSha)} · {timeAgo(p.createdAt)}</span>
           </button>
           {p.url && p.status === "healthy" && <a href={p.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-200 hover:text-white">{p.url.replace("https://", "")} ↗</a>}
+          {p.url && p.status === "healthy" && <ShareLink rolloutId={p.id} act={act} signInOn={Boolean(ops?.routing?.memberSignIn)} />}
           {p.removedAt && <p className="mt-1 text-xs text-zinc-500">Pull request closed; preview removed {timeAgo(p.removedAt)}.</p>}
         </li>
       ))}
@@ -538,7 +540,7 @@ function Previews({ data, selected, onSelect, ops, act, busy }: { data: Detail; 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div className="space-y-6">
         <section><h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">Pull requests</h3>{prs}</section>
-        <BranchPreviewsPanel rows={branches} patterns={ops ? (ops.routing?.branchPreviews ?? []) : null} previewsEnabled={data.app.previewsEnabled} canEdit={Boolean(ops?.canEdit)} busy={busy} act={act} selected={shownBranch} onSelect={onSelect} />
+        <BranchPreviewsPanel signInOn={Boolean(ops?.routing?.memberSignIn)} rows={branches} patterns={ops ? (ops.routing?.branchPreviews ?? []) : null} previewsEnabled={data.app.previewsEnabled} canEdit={Boolean(ops?.canEdit)} busy={busy} act={act} selected={shownBranch} onSelect={onSelect} />
         {uploadPanel}
       </div>
       <div className="min-w-0">{uploadLog ?? (shown && <LogViewer key={shown} rolloutId={shown} title="Preview build and output" linkTab="previews" />)}</div>

@@ -20,6 +20,8 @@
  *   alerts_test         {}  -> where the test message was delivered          (owners and admins)
  *   run_job             { name }                                             (members who may deploy)
  *   open_release        { releaseId } -> its own address and when it stops    (members who may deploy)
+ *   share_link          { rolloutId, hours: 1 | 24 | 168, path? } -> a link that opens one protected address without
+ *                         an account until it ends (needs sign in with V19 on) (members who may deploy)
  *   clear_build_cache   {}  the next build of each environment runs every step (owners and admins)
  */
 import { NextResponse, type NextRequest } from "next/server";
@@ -30,6 +32,7 @@ import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority"
 import { saveAlertSettings, sendTestAlert } from "@/lib/hosting/hostingAlertsStore";
 import { createAutomationToken, removeAutomationToken, saveRouting, setBranchPreviews, setMemberSignIn } from "@/lib/hosting/hostingRoutingStore";
 import { openReleaseAddress } from "@/lib/hosting/hostingReleaseAddressStore";
+import { createShareLink } from "@/lib/hosting/hostingShareLinkStore";
 import { clearBuildCache } from "@/lib/hosting/hostingBuildCacheStore";
 import { saveLogDrain, testLogDrain } from "@/lib/hosting/hostingLogDrainStore";
 import { appOperations, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setAutoDeployWaitChecks, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
@@ -61,7 +64,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 type Result = { ok: true; url?: string | null; endsAt?: string; reused?: boolean; runId?: string; webhookSecret?: string; delivered?: string[]; secret?: string; drainDelivered?: boolean; drainError?: string | null } | { ok: false; error: string; key?: string; index?: number };
-const STATUS: Record<string, number> = { member_sign_in_off: 409, member_sign_in_unavailable: 503, no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409, auto_deploy_off: 409, routing_changed: 409, no_automation_token: 409 };
+const STATUS: Record<string, number> = { member_sign_in_off: 409, member_sign_in_unavailable: 503, no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409, auto_deploy_off: 409, routing_changed: 409, no_automation_token: 409, share_address_not_found: 404, share_not_protected: 409, share_hours_invalid: 400 };
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ appId: string }> }) {
   if (!isSameOriginRequest(request)) return fail("cross_origin_refused", 403);
@@ -72,7 +75,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   let body: Record<string, unknown>;
   try { body = JSON.parse(text) as Record<string, unknown>; } catch { return fail("invalid_payload", 400); }
   const { appId } = await params;
-  if (body.action !== "run_job" && body.action !== "open_release" && !ctx.isAdmin) return fail("workspace_admin_required", 403);
+  if (body.action !== "run_job" && body.action !== "open_release" && body.action !== "share_link" && !ctx.isAdmin) return fail("workspace_admin_required", 403);
   try {
     let result: Result;
     switch (body.action) {
@@ -110,6 +113,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         const actor = await resolveCockpitDeployActor(ctx.organizationId, ctx.userId);
         if (!actor.ok) return fail(actor.error, actor.status);
         result = await openReleaseAddress(ctx, appId, body.releaseId);
+        break;
+      }
+      case "share_link": {
+        const actor = await resolveCockpitDeployActor(ctx.organizationId, ctx.userId);
+        if (!actor.ok) return fail(actor.error, actor.status);
+        const r = await createShareLink(ctx, appId, body);
+        result = r.ok ? { ok: true, url: r.url, endsAt: r.endsAt } : r;
         break;
       }
       default: return fail("invalid_action", 400);

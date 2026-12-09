@@ -59,7 +59,7 @@ export function memberAccessKey(secret: string, appId: string, version: number):
 /** What the agent receives for a slot: the key, or `key: null` when V19 can't sign (then the server lets nobody in). */
 export interface AgentMemberAccess { appId: string; version: number; key: string | null }
 
-export interface AccessToken { t: "h" | "c"; a: string; s: string; h: string; v: number; e: number }
+export interface AccessToken { t: "h" | "c" | "s"; a: string; s: string; h: string; v: number; e: number }
 
 const mac = (key: string, body: string) => createHmac("sha256", key).update(body).digest("base64url");
 
@@ -69,7 +69,7 @@ export function signAccess(key: string, payload: AccessToken): string {
 }
 
 /** Opens a token only when the signature, kind, app, slot, address, version and time all match. */
-export function openAccess(key: string, token: unknown, want: { t: "h" | "c"; a: string; s: string; h: string; v: number }, nowSeconds: number): boolean {
+export function openAccess(key: string, token: unknown, want: { t: "h" | "c" | "s"; a: string; s: string; h: string; v: number }, nowSeconds: number): boolean {
   if (typeof token !== "string" || token.length > 1_000) return false;
   const [body, sig, extra] = token.split(".");
   if (!body || !sig || extra !== undefined) return false;
