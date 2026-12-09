@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CONFIRM_RESEND_MS, confirmEmail, decideSubscribe, incidentEmail, isActive, normalizeEmail, readComponentChoice, readSubscriber, unsubscribeHeaders, wantsNotice,
+  fairBatch, CONFIRM_RESEND_MS, confirmEmail, decideSubscribe, incidentEmail, isActive, normalizeEmail, readComponentChoice, readSubscriber, unsubscribeHeaders, wantsNotice,
 } from "../subscriptions";
 import { issueStatusToken, verifyStatusToken } from "@/lib/supportAgent/tokens";
 
@@ -92,5 +92,24 @@ describe("component choice", () => {
     expect(wantsNotice(billing, [])).toBe(true);
     expect(wantsNotice(billing, ["unknown_component"])).toBe(true);
     expect(wantsNotice({ components: null }, ["ai_provider"])).toBe(true);
+  });
+});
+
+describe("fairBatch", () => {
+  const emails = Array.from({ length: 10 }, (_, i) => `p${i}@acme.test`);
+  it("sends to everyone when under the limit", () => {
+    expect(fairBatch(emails, 10, "k")).toEqual({ batch: emails, over: 0 });
+  });
+  it("counts who is left out and picks the same window for the same notice", () => {
+    const a = fairBatch(emails, 4, "inc_1:opened");
+    expect(a.batch).toHaveLength(4);
+    expect(a.over).toBe(6);
+    expect(fairBatch(emails, 4, "inc_1:opened")).toEqual(a);
+    expect(new Set(a.batch).size).toBe(4);
+  });
+  it("does not leave out the same people for every notice", () => {
+    const left = new Set<string>();
+    for (let i = 0; i < 20; i++) for (const e of fairBatch(emails, 4, `inc_${i}:opened`).batch) left.add(e);
+    expect(left.size).toBe(10);
   });
 });

@@ -66,4 +66,18 @@ describe("automation log", () => {
       ["Couldn't read every webhook endpoint for a status incident notice, so some workspaces may not have got it.", true],
     ]);
   });
+  it("describes status subscriber emails and marks left-out or unread ones as failed", () => {
+    const s = automationSummary([
+      { action: "status_subscribers_notified", createdAt: ago(1), metadata: { incidentId: "i", kind: "opened", sent: 12, failed: 0, skipped: 0 } },
+      { action: "status_subscribers_notified", createdAt: ago(2), metadata: { maintenanceId: "m", kind: "maintenance_reminder", sent: 2000, failed: 1, skipped: 40 } },
+      { action: "status_subscribers_unread", createdAt: ago(3), metadata: { incidentId: "i", kind: "updated", unreadPart: "subscribers", sent: 7 } },
+      { action: "status_subscribers_unread", createdAt: ago(4), metadata: { incidentId: "i", kind: "updated", unreadPart: "incident", sent: 0 } },
+    ], now);
+    expect(s.entries.map((e) => [e.text, e.failed])).toEqual([
+      ["Emailed 12 status subscribers about an incident.", false],
+      ["Emailed 2000 status subscribers about a maintenance window; 1 could not be sent; 40 subscribers left out (over the limit or out of time).", true],
+      ["Couldn't read every status subscriber, so some may not have been emailed; 7 subscribers read before the failure were emailed.", true],
+      ["Couldn't read an incident to email its subscribers, so nobody was emailed about that update.", true],
+    ]);
+  });
 });

@@ -10,8 +10,30 @@ import { STATUS_COMPONENT_IDS } from "./statusComponents";
 export const STATUS_SUBSCRIBER_SOURCE = "status_subscriber";
 /** At most one confirm email per address in this window, so the form can't be used to flood an inbox. */
 export const CONFIRM_RESEND_MS = 10 * 60 * 1000;
-/** Most subscribers one incident email goes to in one run (the rest wait for the next update). */
+/**
+ * Most subscribers one notice goes to in one run. Anyone over it does not get this notice; it is
+ * counted as skipped and recorded, and `fairBatch` starts each notice at a different subscriber
+ * so the same people are never the ones left out every time.
+ */
 export const NOTIFY_BATCH_MAX = 2_000;
+/** Subscriber rows read per database page when sending a notice. */
+export const SUBSCRIBER_PAGE = 1_000;
+
+/**
+ * Which subscribers one notice goes to when there are more than `max`: a window of `max`
+ * addresses starting at a place worked out from the notice (FNV-1a of `key`), wrapping round.
+ * The same notice always picks the same window; different notices pick different ones. Pure.
+ */
+export function fairBatch(emails: readonly string[], max: number, key: string): { batch: string[]; over: number } {
+  const n = emails.length;
+  if (n <= max) return { batch: [...emails], over: 0 };
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  const start = h % n;
+  const batch: string[] = [];
+  for (let i = 0; i < max; i++) batch.push(emails[(start + i) % n]);
+  return { batch, over: n - max };
+}
 /** Time one run may spend sending, so it finishes inside the cron or request time limit. */
 export const NOTIFY_TIME_BUDGET_MS = 45_000;
 
