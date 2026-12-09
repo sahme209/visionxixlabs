@@ -3,6 +3,7 @@ import "server-only";
  * V19 Hosting apps for the cockpit: list, create and configure apps, read one app's deployments, previews,
  * logs, domains and metrics, and turn GitHub pull requests into previews. Composes hostingPlatform.ts with Prisma.
  */
+import { effectiveAppVariables, sharedLayerForApp } from "@/lib/hosting/hostingSharedVariablesStore";
 import { commitInfoFor } from "./hostingCommitInfoStore";
 import type { CommitInfo } from "./hostingCommitInfo";
 import { resolve4, resolve6 } from "node:dns/promises";
@@ -326,6 +327,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
       apps: [...slots].map((slot) => ({ slot, points: series.map((m) => { const a = (Array.isArray(m.apps) ? m.apps as Array<{ slot: string; cpuPercent: number; memoryMb: number }> : []).find((x) => x.slot === slot); return { at: m.at, cpuPercent: a?.cpuPercent ?? null, memoryMb: a?.memoryMb ?? null }; }) })).filter((a) => a.points.some((p) => p.cpuPercent !== null)) };
   });
   const secretNames = [...new Set(secrets.map((s) => s.name))].sort();
+  const shared = await sharedLayerForApp(organizationId, app.id);
   return {
     app: { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, dockerfilePath: app.dockerfilePath, imageRepository: app.imageRepository, rootDirectory: app.rootDirectory, installCommand: app.installCommand, buildCommand: app.buildCommand, startCommand: app.startCommand, port: app.port, healthPath: app.healthPath, previewsEnabled: app.previewsEnabled, previewServerId: app.previewServerId, secretNames: app.secretNames, createdAt: app.createdAt },
     environments: environmentsView,
@@ -335,6 +337,8 @@ export async function appDetail(organizationId: string, appId: string, now = new
     metrics,
     availableSecrets: secretNames,
     allEnvironments: environments,
+    // Shared variables linked to this app (Hosting → Shared variables), by name and scope; values show in the matrix.
+    sharedVariables: Object.entries(shared).flatMap(([scope, values]) => Object.keys(values).map((key) => ({ key, scope }))).sort((a, b) => a.key.localeCompare(b.key)),
     // What each environment gets, variable by variable (names of secrets only, never their values).
     variableMatrix: variableMatrix({
       environments: environmentsView.map((e) => {
@@ -343,6 +347,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
           running: running && Array.isArray(running.config) ? configPairs(running.config).filter(([k]) => !/^(PORT|V19_[A-Z0-9_]*)$/.test(k)) : null };
       }),
       appVariables: variablesOf(app.variables),
+      sharedVariables: shared,
       secrets: app.secretNames.map((n) => ({ key: secretEnvKey(n), environmentIds: secrets.filter((s) => s.name === n).map((s) => s.environmentId) })),
     }),
   };
@@ -377,7 +382,7 @@ export async function devVariables(app: { id: string; organizationId: string }, 
     devEnv ? resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId: app.organizationId, environmentId: devEnv.id }).catch(() => []) : Promise.resolve([]),
     prisma.hostingApp.findFirst({ where: { id: app.id, organizationId: app.organizationId }, select: { variables: true } }),
   ]);
-  return previewConfig(variables.map((v) => [v.key, v.value] as [string, string]), variablesOf(row?.variables), devEnv?.id ?? null, branch);
+  return previewConfig(variables.map((v) => [v.key, v.value] as [string, string]), await effectiveAppVariables(app.organizationId, app.id, row?.variables), devEnv?.id ?? null, branch);
 }
 
 /**

@@ -4239,6 +4239,25 @@ model HostingErrorGroup {
   @@index([lastSeenAt])
 }
 
+/// A plain variable kept once for the workspace and linked to many V19 Hosting apps (Hosting → Shared variables).
+/// An app's own variable of the same name and scope wins. Never a secret.
+model HostingSharedVariable {
+  id             String   @id @default(cuid())
+  organizationId String
+  key            String
+  value          String
+  /// "*" (every environment), an environment id, or "preview" (every preview).
+  scope          String   @default("*")
+  /// The apps that get it.
+  appIds         String[] @default([])
+  createdByUserId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, key, scope])
+  @@index([organizationId])
+}
+
 model HostingUsageDay {
   id             String   @id @default(cuid())
   organizationId String

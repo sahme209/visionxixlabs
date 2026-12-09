@@ -2262,6 +2262,71 @@ func (c *Client) RemoveHostingPreviewVariable(ctx context.Context, app, key, bra
 	return &out.Data, nil
 }
 
+// HostingSharedVariable is one shared variable: a plain value kept once for the workspace and linked to many apps.
+// Environment is "*" (every environment), an environment id, or "preview". Apps and OverriddenIn are app slugs.
+type HostingSharedVariable struct {
+	Key             string   `json:"key"`
+	Value           string   `json:"value"`
+	Environment     string   `json:"environment"`
+	EnvironmentName string   `json:"environmentName"`
+	Apps            []string `json:"apps"`
+	OverriddenIn    []string `json:"overriddenIn"`
+	UpdatedAt       string   `json:"updatedAt"`
+}
+
+// HostingSharedVariableChange is what SetHostingSharedVariable returns (never the value).
+type HostingSharedVariableChange struct {
+	Key             string   `json:"key"`
+	Environment     string   `json:"environment"`
+	EnvironmentName string   `json:"environmentName"`
+	Apps            []string `json:"apps"`
+	OverriddenIn    []string `json:"overriddenIn"`
+	Created         bool     `json:"created"`
+	Message         string   `json:"message"`
+}
+
+// ListHostingSharedVariables calls GET /api/v1/hosting/shared-variables. Scope: hosting:read.
+func (c *Client) ListHostingSharedVariables(ctx context.Context) ([]HostingSharedVariable, error) {
+	var out struct {
+		Data struct {
+			Variables []HostingSharedVariable `json:"variables"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/shared-variables", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Variables, nil
+}
+
+// SetHostingSharedVariable calls POST /api/v1/hosting/shared-variables: add or replace one shared variable linked to
+// these app slugs. environment is an environment slug, "*" or "preview". Scope: hosting:variables, key of an owner or
+// admin. A credential-looking value is refused (looks_like_secret) unless plain is true.
+func (c *Client) SetHostingSharedVariable(ctx context.Context, key, value string, apps []string, environment string, plain bool) (*HostingSharedVariableChange, error) {
+	if environment == "" {
+		environment = "*"
+	}
+	body := map[string]any{"key": key, "value": value, "apps": apps, "environment": environment}
+	if plain {
+		body["plain"] = true
+	}
+	var out struct {
+		Data HostingSharedVariableChange `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/shared-variables", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// RemoveHostingSharedVariable calls DELETE /api/v1/hosting/shared-variables. Scope: hosting:variables.
+func (c *Client) RemoveHostingSharedVariable(ctx context.Context, key, environment string) error {
+	if environment == "" {
+		environment = "*"
+	}
+	q := url.Values{"key": {key}, "environment": {environment}}
+	return c.do(ctx, "DELETE", "/api/v1/hosting/shared-variables?"+q.Encode(), nil, nil)
+}
+
 // HostingReleaseStart is the governed deploy PromoteHostingRelease and RedeployHostingApp started. Follow ReleaseID
 // with GetHostingRelease.
 type HostingReleaseStart struct {
