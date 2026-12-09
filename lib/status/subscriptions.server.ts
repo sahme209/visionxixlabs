@@ -54,7 +54,9 @@ export async function requestSubscription(rawEmail: unknown, now = new Date()): 
   const msg = confirmEmail(url);
   const sent = await sendSupportEmail({ to: email, subject: msg.subject, text: msg.text });
   if (!sent) return "unavailable";
-  await saveState(row?.id ?? null, email, { confirmSentAt: now.toISOString() });
+  // The email is out and its link works on its own, so a failed save of the resend window must
+  // not turn into "couldn't send"; at worst a quick retry sends one more confirm email.
+  try { await saveState(row?.id ?? null, email, { confirmSentAt: now.toISOString() }); } catch { /* best-effort */ }
   return "check_email";
 }
 
