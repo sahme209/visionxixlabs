@@ -47,6 +47,9 @@ export function BranchPicker({ branches, current, hrefFor }: { branches: Array<{
 const MERGE_ERROR: Record<string, string> = {
   head_changed: "Someone pushed after this page loaded. Reload to review the new commits.",
   merge_check_not_passing: "V19's merge check isn't passing for this commit yet.",
+  merge_style_not_allowed: "The repository doesn't allow that merge style for this pull request. Choose one it allows.",
+  unsigned_commits: "The target branch requires signed commits, and not every commit here is verified as signed.",
+  server_cannot_sign: "The target branch requires signed commits, but the server has no signing key, so it refuses every merge into it. An admin of the server needs to set one up.",
   has_conflicts: "This branch has conflicts with the target branch. Resolve them first.",
   pull_request_closed: "This pull request is already closed.",
   forgejo_conflict: "The server refused the merge (its branch protection or a new push). Reload and check.",
@@ -62,15 +65,17 @@ const QUEUE_ERROR: Record<string, string> = {
   migration_pending: "The merge queue isn't switched on for this workspace yet.",
 };
 
-export function MergeBox({ repository, number, headSha, headRef, baseRef, canMerge, ready, blockedText, defaultStyle = "merge", queue = null, queueOffered = false }: {
+export function MergeBox({ repository, number, headSha, headRef, baseRef, canMerge, ready, blockedText, defaultStyle = "merge", queue = null, queueOffered = false, allowedStyles = ["merge", "squash", "rebase"] }: {
   repository: string; number: number; headSha: string; headRef: string; baseRef?: string; canMerge: boolean; ready: boolean; blockedText: string; defaultStyle?: "merge" | "squash" | "rebase";
+  /** The merge styles the repository allows for this pull request (linear history leaves out merge commits). */
+  allowedStyles?: ReadonlyArray<"merge" | "squash" | "rebase">;
   /** Where it stands in the merge queue, when queued. */
   queue?: { line: string; position: number; total: number } | null;
   /** Offer "Add to merge queue" (the queue can be read for this repository). */
   queueOffered?: boolean;
 }) {
   const router = useRouter();
-  const [style, setStyle] = useState(defaultStyle);
+  const [style, setStyle] = useState<"merge" | "squash" | "rebase">(allowedStyles.includes(defaultStyle) ? defaultStyle : allowedStyles[0] ?? defaultStyle);
   const [deleteBranch, setDeleteBranch] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string } | { kind: "done"; restack: string }>({ kind: "idle" });
@@ -118,7 +123,7 @@ export function MergeBox({ repository, number, headSha, headRef, baseRef, canMer
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex overflow-hidden rounded-lg border border-white/12" role="group" aria-label="How to merge">
-          {(["merge", "squash", "rebase"] as const).map((option) => (
+          {allowedStyles.map((option) => (
             <button key={option} type="button" aria-pressed={style === option} onClick={() => { setStyle(option); setConfirming(false); }} className={`px-2.5 py-1 text-xs ${style === option ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-white"}`}>{option === "merge" ? "Merge commit" : option === "squash" ? "Squash" : "Rebase"}</button>
           ))}
         </div>
