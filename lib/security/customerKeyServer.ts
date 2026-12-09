@@ -132,12 +132,14 @@ async function recordKeyUse(org: string, keyArn: string, operation: KeyUseOperat
 }
 
 /** Runs one KMS operation (with its role sign-in) and records the outcome, success or failure. */
-async function usingKey<T>(org: string, k: CustomerKeyInput, operation: KeyUseOperation, deps: CustomerKeyDeps, run: () => Promise<{ value: T; requestId: string | null }>): Promise<T> {
+async function usingKey<T>(org: string, k: CustomerKeyInput, operation: KeyUseOperation, deps: CustomerKeyDeps, run: () => Promise<{ value: T; requestId: string | null }>, seen?: (requestId: string | null) => void): Promise<T> {
   try {
     const { value, requestId } = await run();
+    seen?.(requestId);
     await recordKeyUse(org, k.keyArn, operation, "ok", null, requestId, deps.now());
     return value;
   } catch (e) {
+    seen?.(e instanceof KeyError ? e.requestId : null);
     await recordKeyUse(org, k.keyArn, operation, "failed", e instanceof KeyError ? e.message : "kms_failed", e instanceof KeyError ? e.requestId : null, deps.now());
     throw e;
   }
@@ -154,14 +156,14 @@ async function generateDataKey(org: string, k: CustomerKeyInput, deps: CustomerK
   });
 }
 
-async function unwrapDataKey(org: string, k: CustomerKeyInput, wrapped: string, deps: CustomerKeyDeps): Promise<Uint8Array> {
+async function unwrapDataKey(org: string, k: CustomerKeyInput, wrapped: string, deps: CustomerKeyDeps, seen?: (requestId: string | null) => void): Promise<Uint8Array> {
   return usingKey(org, k, "decrypt", deps, async () => {
     const creds = await assumeRole(org, k, deps);
     const { out, requestId } = await kms("Decrypt", { CiphertextBlob: wrapped, KeyId: k.keyArn, EncryptionContext: kmsEncryptionContext(org) }, k, creds, deps);
     const plain = typeof out.Plaintext === "string" ? Buffer.from(out.Plaintext, "base64") : null;
     if (!plain || plain.length !== 32) throw new KeyError("kms_decrypt_unreadable", requestId);
     return { value: new Uint8Array(plain), requestId };
-  });
+  }, seen);
 }
 
 // ---- Data key cache (in memory only, 5 minutes) ----
@@ -174,14 +176,14 @@ async function audit(org: string, kind: string, summary: string, actorUserId: st
 }
 
 /** The workspace's data key, unwrapped by the customer's KMS. Records reachability; alerts at most once a day. */
-async function dataKeyFor(row: KeyRow, deps: CustomerKeyDeps): Promise<Uint8Array> {
+async function dataKeyFor(row: KeyRow, deps: CustomerKeyDeps, seen?: (requestId: string | null) => void): Promise<Uint8Array> {
   const cacheKey = `${row.organizationId}:${row.dataKeyId}`;
   const hit = cache.get(cacheKey);
   const now = deps.now();
-  if (hit && hit.until > now.getTime()) return hit.key;
+  if (hit && hit.until > now.getTime() && !seen) return hit.key;
   const wasUnreachable = row.status === "unreachable";
   try {
-    const key = await unwrapDataKey(row.organizationId, row, row.wrappedDataKey, deps);
+    const key = await unwrapDataKey(row.organizationId, row, row.wrappedDataKey, deps, seen);
     cache.set(cacheKey, { key, until: now.getTime() + DATA_KEY_CACHE_MS });
     await db.workspaceCustomerKey.updateMany({ where: { organizationId: row.organizationId }, data: { status: "active", lastUsedAt: now } }).catch(() => undefined);
     if (wasUnreachable) await audit(row.organizationId, "customer_key.reachable_again", "V19 can reach the workspace's own encryption key again", null, { keyArn: row.keyArn });
@@ -385,6 +387,35 @@ export async function removeCustomerKey(input: { organizationId: string; role: s
   forgetCachedDataKeys();
   await audit(org, "customer_key.removed", key ? `Workspace's own encryption key removed; ${moved} values moved back to V19's keys` : `Workspace's own encryption key removed while unreachable; ${lost} values that only it could open were deleted`, input.userId, { keyArn: row.keyArn, moved, lost, abandoned: !key });
   return { ok: true, moved, lost };
+}
+
+export type CheckError = "owner_or_admin_required" | "nothing_configured";
+export interface KeyCheck { reachable: boolean; roundTrip: boolean; awsRequestId: string | null; error: string | null; at: string }
+
+/**
+ * "Check my key now" (round 28): asks the customer's KMS to unwrap the data key afresh (never from the 5-minute
+ * cache), then seals and opens a throwaway value with it. Proof is the KMS request ID, which matches the
+ * customer's CloudTrail event. Changes nothing stored; recorded in the key use log and the audit log.
+ */
+export async function checkCustomerKey(input: { organizationId: string; role: string; userId: string }, deps: CustomerKeyDeps = defaultDeps): Promise<{ ok: true; check: KeyCheck } | { ok: false; error: CheckError }> {
+  if (input.role !== "owner" && input.role !== "admin") return { ok: false, error: "owner_or_admin_required" };
+  const org = input.organizationId;
+  const row = await keyRow(org);
+  if (!row) return { ok: false, error: "nothing_configured" };
+  let awsRequestId: string | null = null;
+  let check: KeyCheck;
+  try {
+    const key = await dataKeyFor(row, deps, (id) => { awsRequestId = cleanRequestId(id); });
+    const probe = `v19-key-check:${deps.now().toISOString()}`;
+    const context = `customer_key_check:${org}`;
+    let roundTrip = false;
+    try { roundTrip = decryptWithDataKey(key, encryptWithDataKey(key, row.dataKeyId, probe, context), context) === probe; } catch { roundTrip = false; }
+    check = { reachable: true, roundTrip, awsRequestId, error: roundTrip ? null : "round_trip_failed", at: deps.now().toISOString() };
+  } catch (e) {
+    check = { reachable: false, roundTrip: false, awsRequestId, error: cleanKeyUseError(e instanceof Error ? e.message.replace(/^customer_key_unreachable:/, "") : "kms_failed"), at: deps.now().toISOString() };
+  }
+  await audit(org, "customer_key.checked", check.reachable && check.roundTrip ? "Workspace's own encryption key checked: V19 reached it and it opened a test value" : `Workspace's own encryption key checked: it did not work (${check.error ?? "failed"})`, input.userId, { keyArn: row.keyArn, ...check });
+  return { ok: true, check };
 }
 
 export async function readCustomerKey(org: string): Promise<CustomerKeyView & { available: boolean; subject: string; issuerHost: string }> {
