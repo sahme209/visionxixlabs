@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { FEATURES, featureAdoption, type FeatureId, type FeatureUse } from "../featureAdoption";
+
+const now = new Date("2026-12-09T12:00:00Z");
+const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
+const empty = (): Record<FeatureId, FeatureUse[] | null> => Object.fromEntries(FEATURES.map((f) => [f.id, []])) as unknown as Record<FeatureId, FeatureUse[] | null>;
+
+describe("featureAdoption", () => {
+  it("counts distinct workspaces per window and the share of active workspaces", () => {
+    const uses = empty();
+    uses.secrets = [
+      { org: "org_a", at: daysAgo(2) }, { org: "org_a", at: daysAgo(3) },
+      { org: "org_b", at: daysAgo(10) },
+      { org: "org_c", at: daysAgo(40) },
+    ];
+    const a = featureAdoption({ uses, deployingOrgs: ["org_a", "org_d", "org_d"] }, now);
+    const s = a.features.find((f) => f.id === "secrets")!;
+    expect(a.activeWorkspaces).toBe(3); // a, b, d
+    expect(s.last30).toBe(2);
+    expect(s.prev30).toBe(1);
+    expect(s.share).toBe(0.667);
+    expect(s.started).toEqual(["org_a", "org_b"]);
+    expect(s.stopped).toEqual(["org_c"]);
+    expect(s.users).toEqual([{ org: "org_a", uses: 2 }, { org: "org_b", uses: 1 }]);
+  });
+
+  it("leaves out sandbox and internal workspaces, future and older-than-60-day rows", () => {
+    const uses = empty();
+    uses.flags = [
+      { org: "ws_sandbox_public_demo", at: daysAgo(1) },
+      { org: "ws_internal_eval", at: daysAgo(1) },
+      { org: "org_a", at: daysAgo(-1) },
+      { org: "org_a", at: daysAgo(70) },
+      { org: "org_a", at: "not a date" },
+    ];
+    const a = featureAdoption({ uses, deployingOrgs: ["ws_sandbox_public_demo"] }, now);
+    const f = a.features.find((x) => x.id === "flags")!;
+    expect(f.last30).toBe(0);
+    expect(f.prev30).toBe(0);
+    expect(a.activeWorkspaces).toBe(0);
+  });
+
+  it("marks unreadable features as not read, never zero, and lists them last", () => {
+    const uses = empty();
+    uses.merge_queue = null;
+    uses.runner_tests = [{ org: "org_a", at: daysAgo(1) }];
+    const a = featureAdoption({ uses, deployingOrgs: [] }, now);
+    const mq = a.features.find((f) => f.id === "merge_queue")!;
+    expect(mq.read).toBe(false);
+    expect(mq.share).toBeNull();
+    expect(a.features[0].id).toBe("runner_tests");
+    expect(a.features[a.features.length - 1].id).toBe("merge_queue");
+    expect(a.unused).not.toContain("Merge queue");
+    expect(a.unused).toContain("V19 Secrets");
+  });
+
+  it("sorts by reach and writes a headline naming top, growing and falling features", () => {
+    const uses = empty();
+    uses.secrets = ["a", "b", "c"].map((o) => ({ org: `org_${o}`, at: daysAgo(1) }));
+    uses.flags = [{ org: "org_a", at: daysAgo(1) }, { org: "org_b", at: daysAgo(1) }];
+    uses.deploy_calendar = [{ org: "org_a", at: daysAgo(35) }, { org: "org_b", at: daysAgo(35) }];
+    const a = featureAdoption({ uses, deployingOrgs: [] }, now);
+    expect(a.features.slice(0, 3).map((f) => f.id)).toEqual(["secrets", "flags", "deploy_calendar"]);
+    expect(a.headline).toContain("V19 Secrets reaches the most workspaces: 3 of 3 active.");
+    expect(a.headline).toContain("V19 Flags grew the most, from 0 to 2.");
+    expect(a.headline).toContain("Deploy calendar fell from 2 to 0.");
+    expect(a.headline).toContain("not used by anyone in 60 days.");
+  });
+
+  it("says plainly when nothing is active or nothing could be read", () => {
+    expect(featureAdoption({ uses: empty(), deployingOrgs: [] }, now).headline).toContain("No customer workspace");
+    const none = Object.fromEntries(FEATURES.map((f) => [f.id, null])) as unknown as Record<FeatureId, FeatureUse[] | null>;
+    expect(featureAdoption({ uses: none, deployingOrgs: ["org_a"] }, now).headline).toBe("No feature records could be read.");
+    expect(featureAdoption({ uses: empty(), deployingOrgs: ["org_a"] }, now).headline).toContain("none used any of these features");
+  });
+});
