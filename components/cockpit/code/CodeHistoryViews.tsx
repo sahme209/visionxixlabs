@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { CheckCircle2, CircleDashed, Download, FileCode2, GitBranch, GitPullRequest, Package, Rocket, ShieldCheck, Tag, XCircle } from "lucide-react";
+import { BadgeCheck, CheckCircle2, CircleDashed, Download, FileCode2, GitBranch, GitPullRequest, Package, Rocket, ShieldAlert, ShieldCheck, ShieldQuestion, Tag, XCircle } from "lucide-react";
 import type { CodeCommit, CodeRelease, CodeTag } from "@/lib/integrations/forgejo/forgejoCodeClient";
+import { signatureBadge, type CommitVerification } from "@/lib/integrations/forgejo/historyRules";
 import { branchDeleteBlock, dayHeading, groupByDay, type BranchRow, type RollupState } from "@/lib/integrations/forgejo/history";
 import type { ContributorRow } from "@/lib/integrations/forgejo/repoActivity";
 import { codeCommitPath, codeCommitsPath, codeComparePath, codePullPath, codeTreePath, hostingDeployPath } from "@/lib/integrations/forgejo/codePaths";
@@ -21,6 +22,28 @@ export function CheckIcon({ state }: { state: RollupState }) {
   return null;
 }
 
+const BADGE_TONE = {
+  verified: "border-emerald-400/30 text-emerald-200",
+  other_signer: "border-rose-400/40 text-rose-200",
+  unverified: "border-white/15 text-zinc-300",
+} as const;
+
+/** GitHub-style signature badge: Verified, Signed by someone else, or Unverified; nothing for an unsigned commit. */
+export function SignatureBadge({ verified, showDetail = false }: { verified: CommitVerification | null | undefined; showDetail?: boolean }) {
+  const badge = signatureBadge(verified ?? null);
+  if (!badge || badge.state === "unsigned" || badge.state === "not_known") return null;
+  const tone = BADGE_TONE[badge.state];
+  const Icon = badge.state === "verified" ? BadgeCheck : badge.state === "other_signer" ? ShieldAlert : ShieldQuestion;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-px text-xs ${tone}`} title={badge.detail} aria-label={`${badge.label}. ${badge.detail}`}>
+        <Icon aria-hidden className="h-3.5 w-3.5" />{badge.label}
+      </span>
+      {showDetail && <span className="text-xs text-zinc-400">{badge.detail}</span>}
+    </span>
+  );
+}
+
 export function CommitList({ owner, name, commits, checks, now }: { owner: string; name: string; commits: CodeCommit[]; checks: Record<string, RollupState>; now: Date }) {
   return (
     <div className="space-y-4">
@@ -34,6 +57,7 @@ export function CommitList({ owner, name, commits, checks, now }: { owner: strin
                   <Link href={codeCommitPath(owner, name, commit.sha)} className="text-[14px] text-zinc-100 hover:underline">{commit.title}</Link>
                   <p className="mt-0.5 text-[12px] text-zinc-500"><span className="text-zinc-300">{commit.authorName}</span> committed {relativeTime(commit.date, now)}</p>
                 </div>
+                <SignatureBadge verified={commit.verified} />
                 <CheckIcon state={checks[commit.sha] ?? "none"} />
                 <span className="inline-flex items-center overflow-hidden rounded-md border border-white/10 text-[12px]">
                   <Link href={codeCommitPath(owner, name, commit.sha)} className="px-2 py-0.5 font-mono text-zinc-300 hover:bg-white/5">{shortSha(commit.sha)}</Link>

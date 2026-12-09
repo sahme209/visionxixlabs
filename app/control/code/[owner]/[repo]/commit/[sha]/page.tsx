@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
-import { BadgeCheck, CheckCircle2, CircleDashed, FileCode2, GitCommitHorizontal, GitPullRequest, ShieldQuestion, XCircle } from "lucide-react";
+import { CheckCircle2, CircleDashed, FileCode2, GitCommitHorizontal, GitPullRequest, XCircle } from "lucide-react";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT } from "@/components/cockpit/code/CodeChrome";
 import { CopyText } from "@/components/cockpit/code/CodeClientBits";
+import { SignatureBadge } from "@/components/cockpit/code/CodeHistoryViews";
 import { DIFF_LAYOUT_COOKIE, DiffLayoutToggle } from "@/components/cockpit/code/CodeReviewProgress";
 import { DiffFileCard, fileAnchor } from "@/components/cockpit/code/CodeViews";
 import { relativeTime, shortSha } from "@/components/cockpit/code/codeFormat";
@@ -41,9 +42,7 @@ export default async function CodeCommitPage({ params, searchParams }: { params:
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/10 bg-white/[0.02] px-4 py-2.5 text-[12px] text-zinc-400">
           <span><span className="font-medium text-zinc-200">{commit.authorName}</span> authored {relativeTime(commit.date, now)}{commit.committerName && commit.committerName !== commit.authorName ? <> · <span className="text-zinc-200">{commit.committerName}</span> committed {relativeTime(commit.committedAt, now)}</> : null}</span>
-          {commit.verified && (commit.verified.ok
-            ? <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 px-2 py-px text-emerald-200" title={commit.verified.reason}><BadgeCheck aria-hidden className="h-3.5 w-3.5" />Verified{commit.verified.signer ? ` · ${commit.verified.signer}` : ""}</span>
-            : <span className="inline-flex items-center gap-1 rounded-full border border-white/12 px-2 py-px text-zinc-400" title={commit.verified.reason || "Not signed"}><ShieldQuestion aria-hidden className="h-3.5 w-3.5" />Unverified</span>)}
+          <SignatureBadge verified={commit.verified} showDetail />
           <span className="ml-auto flex flex-wrap items-center gap-3">
             {(commit.parents ?? []).length > 0 && <span>{(commit.parents ?? []).length === 1 ? "1 parent" : `${(commit.parents ?? []).length} parents`} {(commit.parents ?? []).map((parent) => <Link key={parent} href={codeCommitPath(owner, repo, parent)} className="ml-1 font-mono text-zinc-300 hover:text-white hover:underline">{shortSha(parent)}</Link>)}</span>}
             <span className="inline-flex items-center gap-1">commit <code className="font-mono text-zinc-300">{commit.sha}</code><CopyText text={commit.sha} label="Copy the full SHA" compact /></span>

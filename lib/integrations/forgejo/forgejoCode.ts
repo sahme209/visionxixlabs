@@ -21,7 +21,7 @@ import { assessPullRisk, type PullRiskResult } from "./pullRisk";
 import { mergePlanFor, type MergePlan } from "./mergeRequirements";
 import type { DiffFile } from "./unifiedDiff";
 import { buildStacks, OPEN_PULLS_LIMIT, restackPlan, restackSentence, type RestackOutcome, type PullStack, type RestackStep, type StackPull } from "./pullStacks";
-import { historyRefusal, historyVerdict, restackStyle, type HistoryRefusal, type HistoryVerdict, type MergeStyleSettings } from "./historyRules";
+import { historyRefusal, historyVerdict, restackStyle, withServerKey, type HistoryRefusal, type HistoryVerdict, type MergeStyleSettings } from "./historyRules";
 import type { ConversationEvidence } from "./conversationRule";
 import { groupLineThreads, type LineThread, type ThreadMark } from "./lineThreads";
 import { loadConversationEvidence, readThreadMarks, THREAD_REOPENED_KIND, THREAD_RESOLVED_KIND } from "./conversationEvidenceServer";
@@ -356,14 +356,15 @@ export async function mergePullFromV19(input: {
  * count as a pass for signatures the branch requires.
  */
 export async function loadHistory(client: ForgejoCodeClient, pull: CodePull): Promise<{ verdict: HistoryVerdict; styles: MergeStyleSettings | null; serverSigns: boolean | null }> {
-  const [signedRequired, styles, commits, serverSigns] = await Promise.all([
+  const [signedRequired, styles, commits, serverKey] = await Promise.all([
     client.signedCommitsRequired(pull.baseRef).catch(() => null),
     client.mergeStyleSettings().catch(() => null),
     client.listPullCommitSignatures(pull.number).catch(() => null),
-    client.serverSigns().catch(() => null),
+    client.serverSigningKey().catch(() => ({ signs: null, keyIds: null })),
   ]);
+  const serverSigns = serverKey.signs;
   const rules = { signedRequired, serverSigns, styles: styles ?? { merge: null, rebase: null, squash: null } };
-  const verdict = historyVerdict(commits ?? [], rules);
+  const verdict = historyVerdict((commits ?? []).map((commit) => ({ ...commit, verified: withServerKey(commit.verified, serverKey.keyIds) })), rules);
   if (!commits && signedRequired === true) {
     const problem = "V19 couldn't read this pull request's commits, so their signatures are not known";
     verdict.signatureProblems.push(problem);

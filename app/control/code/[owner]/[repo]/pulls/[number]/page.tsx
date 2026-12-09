@@ -136,7 +136,7 @@ function queueOutcome(entry: QueueView["recent"][number]): string {
 }
 
 /** The merge queue of this pull request's target branch: what's ahead, what's being tested, how this one last left it. */
-const SIGNATURE_TEXT: Record<SignatureState, string> = { verified: "Verified", unverified: "Not verified", unsigned: "Not signed", not_known: "Not known" };
+const SIGNATURE_TEXT: Record<SignatureState, string> = { verified: "Verified", other_signer: "Signed by someone else", unverified: "Not verified", unsigned: "Not signed", not_known: "Not known" };
 
 function HistoryCard({ history, owner, repo }: { history: HistoryVerdict; owner: string; repo: string }) {
   const blocked = history.blocking.length > 0;
@@ -150,7 +150,7 @@ function HistoryCard({ history, owner, repo }: { history: HistoryVerdict; owner:
             <li key={s.sha} className="flex items-center gap-2 text-[12px]">
               <Link href={codeCommitPath(owner, repo, s.sha)} className="font-mono text-sky-200 hover:underline">{s.sha.slice(0, 7)}</Link>
               <span className="min-w-0 flex-1 truncate text-zinc-300" title={s.title}>{s.title}</span>
-              <Pill tone={s.state === "verified" ? "emerald" : s.state === "not_known" ? undefined : "amber"}>{SIGNATURE_TEXT[s.state]}{s.state === "verified" && s.signer ? ` · ${s.signer}` : ""}</Pill>
+              <Pill tone={s.state === "verified" ? "emerald" : s.state === "other_signer" ? "rose" : s.state === "not_known" ? undefined : "amber"}>{SIGNATURE_TEXT[s.state]}{s.state === "verified" && s.signer ? ` · ${s.signer}` : ""}</Pill>
             </li>
           ))}
           {history.signatures.length > 8 && <li className="text-[12px] text-zinc-500">and {history.signatures.length - 8} more.</li>}

@@ -26,7 +26,31 @@ export interface HistoryCommit {
   /** Number of parents; more than one is a merge commit. Null when the server didn't list them. */
   parentCount: number | null;
   /** The server's signature check: null when it didn't say. */
-  verified: { ok: boolean; reason: string; signer: string | null } | null;
+  verified: CommitVerification | null;
+}
+
+/**
+ * The server's signature check on one commit, with who signed it and who the commit names as
+ * its committer. Gitea and Forgejo call a commit verified when the key belongs to any account,
+ * even when the commit names someone else as committer; GitHub calls that unverified, and so does V19.
+ */
+export interface CommitVerification {
+  ok: boolean;
+  reason: string;
+  /** The signer's display name. */
+  signer: string | null;
+  /** The signer's account (empty for the server's own key). */
+  signerLogin?: string | null;
+  signerEmail?: string | null;
+  /** The account the committer email belongs to, when the server matched one. */
+  committerLogin?: string | null;
+  committerEmail?: string | null;
+  /**
+   * The signature is the server's own key (merges, edits and updates the server wrote itself).
+   * Null or missing when V19 couldn't read the server's key, so a signer who isn't the committer
+   * can't be told apart from the server.
+   */
+  serverKey?: boolean | null;
 }
 
 export interface HistoryRules {
@@ -41,7 +65,8 @@ export interface HistoryRules {
   serverSigns?: boolean | null;
 }
 
-export type SignatureState = "verified" | "unverified" | "unsigned" | "not_known";
+/** `other_signer`: a valid signature, but by someone other than the commit's committer. */
+export type SignatureState = "verified" | "other_signer" | "unverified" | "unsigned" | "not_known";
 
 export interface CommitSignature {
   sha: string;
@@ -78,11 +103,64 @@ const ORDER: readonly MergeStyle[] = ["merge", "squash", "rebase"];
 
 const UNSIGNED_REASONS = /no ?signature|not signed|unsigned|gpg\.error\.not_signed_commit/i;
 
-export function signatureState(commit: HistoryCommit): SignatureState {
+const same = (a: string | null | undefined, b: string | null | undefined) => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
+
+/**
+ * Whether the signer is the commit's committer: the same account, or the same email. Unknown
+ * (true) when V19 has nothing to compare, so a server that reports no identities isn't marked down.
+ */
+export function signerIsCommitter(v: CommitVerification): boolean {
+  if (same(v.signerLogin, v.committerLogin)) return true;
+  if (same(v.signerEmail, v.committerEmail)) return true;
+  const comparable = (v.signerLogin && v.committerLogin) || (v.signerEmail && v.committerEmail);
+  return !comparable;
+}
+
+/** Marks which signatures are the server's own key, from the key IDs of its signing key (null when unreadable). */
+export function withServerKey(v: CommitVerification | null, serverKeyIds: readonly string[] | null): CommitVerification | null {
+  if (!v) return null;
+  if (serverKeyIds === null) return { ...v, serverKey: null };
+  const id = /([0-9A-Fa-f]{16})\s*$/.exec(v.reason.trim())?.[1]?.toUpperCase() ?? null;
+  return { ...v, serverKey: id !== null && serverKeyIds.includes(id) };
+}
+
+export function signatureState(commit: { verified: CommitVerification | null }): SignatureState {
   const v = commit.verified;
   if (!v) return "not_known";
-  if (v.ok) return "verified";
+  if (v.ok) {
+    if (v.serverKey === true || signerIsCommitter(v)) return "verified";
+    // A valid key, not the committer's: someone else's, unless it may be the server's own key that V19 couldn't read.
+    return v.serverKey === false ? "other_signer" : "not_known";
+  }
   return UNSIGNED_REASONS.test(v.reason) || v.reason.trim() === "" ? "unsigned" : "unverified";
+}
+
+const REASON_TEXT: Array<[RegExp, string]> = [
+  [/not_signed_commit/, "The commit isn't signed."],
+  [/no_gpg_keys_found|failed_retrieval_gpg_keys|no_committer_account/, "Signed with a key that no account on this server has added."],
+  [/probable_bad_signature|probable_bad_default_signature/, "The signature doesn't match the commit; it may have been changed after signing."],
+  [/extract_sign|generate_hash|not_enough_info/, "The server couldn't read the signature."],
+];
+
+/** The badge and its plain explanation for one commit's signature; null for an unsigned commit (nothing shown, like GitHub). */
+export function signatureBadge(verified: CommitVerification | null): { state: SignatureState; label: string; detail: string } | null {
+  const state = signatureState({ verified });
+  if (state === "unsigned" || !verified) return null;
+  if (state === "not_known") {
+    if (!verified.ok) return null;
+    return { state, label: "Signed", detail: `Signed by ${verified.signer || verified.signerLogin || "a key the server knows"}; V19 couldn't read the server's own key, so it can't say whether that's the committer or the server.` };
+  }
+  if (state === "verified") {
+    if (verified.serverKey === true) return { state, label: "Verified", detail: "Signed by the server's own key: the server wrote this commit itself (a merge or a change made on the server)." };
+    return { state, label: "Verified", detail: `Signed by ${verified.signer || verified.signerLogin || "a key the server knows"}, the commit's committer, and the server checked the signature.` };
+  }
+  if (state === "other_signer") {
+    const by = verified.signerLogin || verified.signer || verified.signerEmail || "another account";
+    const named = verified.committerLogin || verified.committerEmail || "someone else";
+    return { state, label: "Signed by someone else", detail: `The signature is valid, but it's ${by}'s key while the commit names ${named} as its committer.` };
+  }
+  const text = REASON_TEXT.find(([re]) => re.test(verified.reason))?.[1] ?? "The server couldn't verify the signature.";
+  return { state, label: "Unverified", detail: text };
 }
 
 /** A repository keeps linear history when the server allows no merge commits. */
@@ -119,7 +197,7 @@ export function historyVerdict(commits: HistoryCommit[], rules: HistoryRules, op
   if (rules.signedRequired === true) {
     const bad = signatures.filter((s) => s.state !== "verified");
     if (bad.length > 0) {
-      const named = bad.slice(0, 3).map((s) => `${short(s.sha)} (${s.state === "not_known" ? "signature not known" : s.state === "unsigned" ? "not signed" : "signature not verified"})`).join(", ");
+      const named = bad.slice(0, 3).map((s) => `${short(s.sha)} (${s.state === "not_known" ? "signature not known" : s.state === "unsigned" ? "not signed" : s.state === "other_signer" ? "signed by someone other than its committer" : "signature not verified"})`).join(", ");
       signatureProblems.push(`${bad.length} commit${bad.length === 1 ? "" : "s"} not verified as signed: ${named}${bad.length > 3 ? ", …" : ""}`);
     }
     if (partial) signatureProblems.push("V19 could only check the first 50 commits; signatures on the rest are not known");
