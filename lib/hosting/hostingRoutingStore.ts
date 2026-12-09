@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { AUTOMATION_USER, automationAccessOf, describeRouting, routingOf, validateRouting, type RoutingRules } from "@/lib/hosting/hostingRouting";
 import { memberAccessSecret, memberSignInOf, memberSignInVersionOf } from "@/lib/hosting/hostingMemberAccess";
+import { branchMatches, branchPreviewsOf, describeBranchPreviews, validateBranchPreviews } from "@/lib/hosting/hostingBranchPreviews";
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 type Ctx = { organizationId: string; userId: string };
@@ -18,20 +19,21 @@ type Ctx = { organizationId: string; userId: string };
  * `automation`: when the automation token was made (never the token or its hash).
  * `memberSignIn`: sign in with V19 is on (since when), and whether V19 can sign hand-offs right now.
  */
-export interface RoutingView extends RoutingRules { passwordSet: boolean; automation: { createdAt: string } | null; memberSignIn: { changedAt: string; available: boolean } | null }
+export interface RoutingView extends RoutingRules { passwordSet: boolean; automation: { createdAt: string } | null; memberSignIn: { changedAt: string; available: boolean } | null; branchPreviews: string[] }
 
 export function routingView(app: { routing: unknown; previewPasswordHash: string | null }): RoutingView {
   const automation = automationAccessOf(app.routing);
   const member = memberSignInOf(app.routing);
-  return { ...routingOf(app.routing), passwordSet: Boolean(app.previewPasswordHash), automation: automation ? { createdAt: automation.createdAt } : null, memberSignIn: member ? { changedAt: member.changedAt, available: Boolean(memberAccessSecret()) } : null };
+  return { ...routingOf(app.routing), passwordSet: Boolean(app.previewPasswordHash), automation: automation ? { createdAt: automation.createdAt } : null, memberSignIn: member ? { changedAt: member.changedAt, available: Boolean(memberAccessSecret()) } : null, branchPreviews: branchPreviewsOf(app.routing).branches };
 }
 
-/** The automation token and the sign-in with V19 setting keep living in the routing JSON when the rules are saved. */
+/** The automation token, the sign-in with V19 setting and branch previews keep living in the routing JSON when the rules are saved. */
 function keepAutomation(routing: unknown): Record<string, unknown> {
   const a = automationAccessOf(routing);
   const base = routing && typeof routing === "object" && !Array.isArray(routing) ? (routing as Record<string, unknown>) : {};
   const member = base.memberSignIn && typeof base.memberSignIn === "object" ? { memberSignIn: base.memberSignIn } : {};
-  return { ...(a ? { automation: { hash: a.hash, createdAt: a.createdAt, createdBy: a.createdBy } } : {}), ...member };
+  const branches = branchPreviewsOf(routing).branches;
+  return { ...(a ? { automation: { hash: a.hash, createdAt: a.createdAt, createdBy: a.createdBy } } : {}), ...member, ...(branches.length ? { branchPreviews: { branches } } : {}) };
 }
 
 export type MemberSignInAction = "on" | "off" | "sign_out_everyone";
@@ -142,6 +144,39 @@ export async function saveRouting(ctx: Ctx, appId: string, raw: Record<string, u
     organizationId: ctx.organizationId, kind: "hosting.routing_changed", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
     summary: `Routing for ${app.name}: ${describeRouting(rules, Boolean(passwordHash))}`,
     detailJson: { redirects: rules.redirects.length, rewrites: rules.rewrites.length, domainRedirects: rules.domainRedirects.length, headers: rules.headers.length, protect: rules.protect, blockedIps: rules.firewall.blockIps.length, allowedIps: rules.firewall.allowIps.length, firewallRules: rules.firewall.rules.length, attackProbes: rules.firewall.managed.probes, scannerBots: rules.firewall.managed.scanners, rateLimits: rules.firewall.rateLimits.length, trailingSlash: rules.urls.trailingSlash, cleanUrls: rules.urls.cleanUrls, passwordSet: Boolean(passwordHash), passwordChanged: checked.password !== undefined, maintenanceEnvironments: maintenance.environmentIds.length },
+  }).catch(() => undefined);
+  return { ok: true };
+}
+
+/**
+ * Which branches get a preview on every push (branch names or patterns with *). Stored beside the routing rules;
+ * an empty list switches branch previews off (pull-request previews are not affected). Previews that are already
+ * running stay until a newer push, deletion of the branch or two weeks without a push.
+ */
+export async function setBranchPreviews(ctx: Ctx, appId: string, raw: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
+  const checked = validateBranchPreviews(raw);
+  if (!checked.ok) return checked;
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, routing: true, updatedAt: true } });
+  if (!app) return { ok: false, error: "app_not_found" };
+  const before = branchPreviewsOf(app.routing).branches;
+  const base = app.routing && typeof app.routing === "object" && !Array.isArray(app.routing) ? (app.routing as Record<string, unknown>) : {};
+  const { branchPreviews: _old, ...rest } = base;
+  void _old;
+  const routing = checked.value.branches.length ? { ...rest, branchPreviews: { branches: checked.value.branches } } : rest;
+  const done = await prisma.hostingApp.updateMany({ where: { id: app.id, organizationId: ctx.organizationId, updatedAt: app.updatedAt }, data: { routing: routing as object } });
+  if (done.count !== 1) return { ok: false, error: "routing_changed" };
+  // Branches that no longer match lose their preview now, not two weeks later.
+  const live = await prisma.hostingRollout.findMany({ where: { appId: app.id, organizationId: ctx.organizationId, kind: "preview", pullRequestNumber: null, removedAt: null }, select: { slot: true, branch: true }, take: 200 }).catch(() => []);
+  const drop = [...new Set(live.filter((r) => !r.branch || !branchMatches(checked.value.branches, r.branch)).map((r) => r.slot))];
+  if (drop.length) {
+    const now = new Date();
+    await prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId, kind: "preview", pullRequestNumber: null, slot: { in: drop }, removedAt: null }, data: { removedAt: now, status: "removed", finishedAt: now } }).catch(() => undefined);
+  }
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: ctx.organizationId, kind: "hosting.branch_previews_changed", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
+    summary: `Branch previews for ${app.name}: ${describeBranchPreviews(checked.value)}`,
+    detailJson: { before, after: checked.value.branches, removedPreviews: drop.length },
   }).catch(() => undefined);
   return { ok: true };
 }

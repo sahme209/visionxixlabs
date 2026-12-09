@@ -73,6 +73,8 @@ export const HOSTING_ERRORS: Record<string, string> = {
   too_many_redirects: "Up to 50 redirects per app.",
   rewrite_invalid: "Rewrites go from a path (/docs or /docs/*) to another path of the app or a public https:// site by name (no IP, port or local name); a * in the destination needs one in the source.",
   too_many_rewrites: "Up to 20 rewrites per app.",
+  branch_previews_invalid: "Use branch names or patterns like feature/*; * stands for anything.",
+  too_many_branch_patterns: "Keep it to 10 branch patterns.",
   domain_redirect_invalid: "Each domain redirect needs two different domains, and a domain can redirect only once and can't be another redirect's destination (no chains).",
   too_many_domain_redirects: "Up to 10 domain redirects per app.",
   domain_redirect_not_app_domain: "Both domains of a domain redirect must be custom domains of this app. Add the domain in the Domains tab first.",

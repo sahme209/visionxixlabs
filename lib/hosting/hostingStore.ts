@@ -31,6 +31,7 @@ import { storeAnalytics } from "@/lib/hosting/hostingAnalyticsStore";
 import { canaryWentLive, promoteOrphan, recordCanaryTraffic, retireCanary, tendCanaries, type CanaryRow } from "@/lib/hosting/hostingCanaryStore";
 import { canaryPercent } from "@/lib/hosting/hostingCanary";
 import { RELEASE_ADDRESS_HOURS } from "@/lib/hosting/hostingReleaseAddress";
+import { BRANCH_PREVIEW_IDLE_DAYS, idleBranchSlots } from "@/lib/hosting/hostingBranchPreviews";
 import type { AnalyticsSample } from "@/lib/hosting/hostingAnalytics";
 import type { DatabaseReport } from "@/lib/hosting/hostingDatabases";
 import { fingerprint as errorFingerprint, groupErrorLines } from "@/lib/hosting/hostingErrorGroups";
@@ -152,6 +153,8 @@ export async function failStalledRollouts(now = new Date()): Promise<{ failed: n
 export async function readDesiredState(server: HostingServerRow, now = new Date()) {
   // A release's own address stops after its running time (opening it again brings it back at the same address).
   await prisma.hostingRollout.updateMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: "snapshot", removedAt: null, createdAt: { lte: new Date(now.getTime() - RELEASE_ADDRESS_HOURS * 3_600_000) } }, data: { removedAt: now, status: "removed", finishedAt: now } }).catch(() => undefined);
+  // A branch preview nobody pushed to for two weeks stops.
+  await expireIdleBranchPreviews(server, now).catch(() => undefined);
   const [targets, previewRows] = await Promise.all([
     prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId }, select: { slot: true, appId: true, instances: true, cpuLimit: true, memoryLimitMb: true, runJobs: true } }),
     prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: { in: ["preview", "upload", "snapshot"] }, createdAt: { gt: new Date(now.getTime() - 30 * 86_400_000) } }, select: { slot: true, removedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 500 }),
@@ -560,4 +563,12 @@ export async function sourceArchiveFor(server: HostingServerRow, rolloutId: stri
   } catch {
     return { ok: false, error: "source_too_large", status: 413 };
   }
+}
+
+/** Branch previews (previews without a pull request) whose newest push is older than two weeks are removed. */
+async function expireIdleBranchPreviews(server: { id: string; organizationId: string }, now: Date) {
+  const rows = await prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: "preview", pullRequestNumber: null, removedAt: null }, orderBy: { createdAt: "desc" }, take: 200, select: { slot: true, createdAt: true } });
+  const idle = idleBranchSlots(rows, now, BRANCH_PREVIEW_IDLE_DAYS);
+  if (!idle.length) return;
+  await prisma.hostingRollout.updateMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: "preview", pullRequestNumber: null, slot: { in: idle }, removedAt: null }, data: { removedAt: now, status: "removed", finishedAt: now } });
 }
