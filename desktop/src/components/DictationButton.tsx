@@ -6,6 +6,10 @@ const MAX_RECORDING_MS = 120_000;
 /** Live voice typing can run longer, because it is sent in short segments as the person pauses. */
 const MAX_LIVE_RECORDING_MS = 10 * 60_000;
 const LEVEL_TICK_MS = 100;
+/** Voice input switches itself off after this long with no speech, so an open microphone never keeps filling the box. */
+export const VOICE_SILENCE_STOP_MS = 60_000;
+const SILENCE_NOTICE = "Voice input switched off after a minute with no speech.";
+const AWAY_NOTICE = "Voice input switched off because you left the window.";
 
 export type TranscribeClip = (audioBase64: string, mediaType: string, context?: string) => Promise<{ ok: true; data: { text: string } } | { ok: false; error: string }>;
 
@@ -59,6 +63,8 @@ export function DictationButton({ onPhrase, draft, onDraft, stopKey, disabled = 
   const [mode, setMode] = useState<Mode>("idle");
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  /** When speech was last heard (or the microphone opened), for the silence switch-off. */
+  const lastHeard = useRef(0);
   const activity = useRef(onActivity);
   activity.current = onActivity;
   useEffect(() => { activity.current?.({ hearing: mode === "listening" || mode === "recording", level: mode === "recording" ? level : 0 }); }, [mode, level]);
@@ -108,6 +114,21 @@ export function DictationButton({ onPhrase, draft, onDraft, stopKey, disabled = 
     if (rec.current) { const r = rec.current; rec.current = null; anchor.current = null; r.abort(); setMode("idle"); }
     if (!(draft ?? "").trim()) { generation.current++; stopRecording.current?.(); }
   }, [draft, live]);
+
+  // An open microphone is never left behind: leaving the window, or a minute with no speech, switches it off.
+  const micOpen = mode === "listening" || mode === "recording";
+  useEffect(() => {
+    if (!micOpen) return;
+    const openedAt = Date.now();
+    lastHeard.current = openedAt;
+    // The system's own microphone prompt takes focus for a moment right after the first press; that is not leaving.
+    const away = () => { if (Date.now() - openedAt < 4000) return; stopAll(); setError(AWAY_NOTICE); };
+    const hidden = () => { if (document.visibilityState === "hidden") away(); };
+    const timer = setInterval(() => { if (Date.now() - lastHeard.current >= VOICE_SILENCE_STOP_MS) { stopAll(); setError(SILENCE_NOTICE); } }, 1000);
+    window.addEventListener("blur", away);
+    document.addEventListener("visibilitychange", hidden);
+    return () => { clearInterval(timer); window.removeEventListener("blur", away); document.removeEventListener("visibilitychange", hidden); };
+  }, [micOpen]);
 
   function stopAll() {
     rec.current?.stop();
@@ -237,7 +258,7 @@ export function DictationButton({ onPhrase, draft, onDraft, stopKey, disabled = 
         meter.getByteTimeDomainData(samples);
         const value = audioLevel(samples);
         setLevel(value);
-        if (value >= SEGMENT_LIMITS.speechLevel) { segment.speechMs += LEVEL_TICK_MS; segment.quietMs = 0; }
+        if (value >= SEGMENT_LIMITS.speechLevel) { segment.speechMs += LEVEL_TICK_MS; segment.quietMs = 0; lastHeard.current = Date.now(); }
         else segment.quietMs += LEVEL_TICK_MS;
         if (shouldCutSegment({ elapsedMs: Date.now() - segment.startedAt, speechMs: segment.speechMs, quietMs: segment.quietMs })) {
           const old = segment.recorder;
@@ -274,6 +295,7 @@ export function DictationButton({ onPhrase, draft, onDraft, stopKey, disabled = 
     if (live) { anchor.current = draftRef.current; lastEmitted.current = draftRef.current; }
     r.onresult = (event) => {
       if (rec.current !== r) return;
+      lastHeard.current = Date.now();
       if (!live) { for (const p of finalPhrases(event)) callbacks.current.onPhrase?.(p); return; }
       const { finals, interim } = liveResults(event);
       let base = anchor.current ?? draftRef.current;
@@ -307,7 +329,8 @@ export function DictationButton({ onPhrase, draft, onDraft, stopKey, disabled = 
   const label = mode === "transcribing" ? "Turning speech into text" : active ? "Stop dictation" : "Dictate";
   const ring = mode === "recording" ? Math.min(6, Math.round(level * 60)) : 0;
   return (
-    <span className="relative inline-flex self-end">
+    <span className="relative inline-flex items-center self-end">
+      {active && <span className="agent-mic-live mb-2 mr-2 inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-red-200"><span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-red-400" />Mic on</span>}
       <button data-help-id="agent.workspace.dictate" type="button" onClick={toggle} disabled={disabled || mode === "transcribing"} aria-pressed={active} aria-label={label}
         title={active ? "Stop dictation (Esc)" : mode === "transcribing" ? "Turning speech into text…" : live ? "Dictate: words appear as you speak, for you to review" : "Dictate (text appears for you to review)"}
         style={ring ? { boxShadow: `0 0 0 ${ring}px rgba(248, 113, 113, 0.18)` } : undefined}

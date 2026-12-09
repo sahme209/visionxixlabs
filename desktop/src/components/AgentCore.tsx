@@ -13,8 +13,8 @@ function Capsule() {
 }
 
 /**
- * The Agent's mark: the capsule with one word for what it is doing (Ready, Listening, Hearing you,
- * Working). The light around it is the aura (AgentAura.tsx), which rises from behind the message
+ * The Agent's mark: the capsule with one word for what it is doing (Ready, Mic on, Working;
+ * a typed draft stays Ready, so the word never suggests an open microphone). The light around it is the aura (AgentAura.tsx), which rises from behind the message
  * box; the mark itself only leans toward the box while the person types or speaks. It shows state
  * only. `compact` draws the capsule alone at 40px for the working rows inside a chat, over a small
  * light that breathes while the Agent works.
