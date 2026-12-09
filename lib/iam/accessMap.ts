@@ -11,6 +11,8 @@
  * will be afterwards. A layer that couldn't be read is said, never guessed.
  */
 
+import { memberUse, type LastUsed, type MemberUse } from "./unusedAccess";
+
 export interface AmCapability { id: string; label: string }
 
 export interface AmMember {
@@ -34,6 +36,8 @@ export interface AccessMapInput {
   customRolesKnown: boolean;
   elevationsKnown: boolean;
   now: number;
+  /** Recorded use over the last 90 days (lib/iam/unusedAccess.ts). Absent: the map doesn't speak about use. */
+  use?: { lastUsed: LastUsed | null; joinedAt: Record<string, string | null>; assignableRoles: readonly string[] };
 }
 
 export type CellState = "role" | "elevated" | "removed" | "none";
@@ -49,9 +53,11 @@ export interface AmCell {
   steps: TraceStep[];
   /** When an elevation ends: whether the person can still do it afterwards. */
   after: { at: string; can: boolean } | null;
+  /** The person holds it through their role and there is no recorded use in 90 days. */
+  unused?: boolean;
 }
 
-export type AmNeedKind = "elevated_power" | "break_glass" | "wide_bypass" | "custom_role_no_effect";
+export type AmNeedKind = "elevated_power" | "break_glass" | "wide_bypass" | "unused_access" | "custom_role_no_effect";
 
 export interface AmNeed {
   kind: AmNeedKind;
@@ -65,7 +71,7 @@ export interface AmNeed {
 
 export interface AccessMapScene {
   capabilities: (AmCapability & { holders: number })[];
-  rows: { member: AmMember; roleLabel: string; count: number; cells: AmCell[] }[];
+  rows: { member: AmMember; roleLabel: string; count: number; cells: AmCell[]; use: MemberUse | null }[];
   needs: AmNeed[];
   headline: string;
   sub: string;
@@ -122,8 +128,16 @@ export function explainCell(m: AmMember, cap: AmCapability, input: Pick<AccessMa
 export function buildAccessMap(input: AccessMapInput): AccessMapScene {
   const label = (r: string) => input.roleLabels[r] ?? r;
   const rows = input.members.map((member) => {
-    const cells = input.capabilities.map((c) => explainCell(member, c, input));
-    return { member, roleLabel: member.elevation ? `${label(member.role)} → ${label(member.elevation.role)}` : label(member.role), count: cells.filter((c) => c.can).length, cells };
+    const use = input.use && input.customRolesKnown ? memberUse({
+      member: { ...member, joinedAt: input.use.joinedAt[member.id] ?? null },
+      capabilities: input.capabilities, roleCapabilities: input.roleCapabilities, roleLabels: input.roleLabels,
+      assignableRoles: input.use.assignableRoles, lastUsed: input.use.lastUsed, now: input.now,
+    }) : null;
+    const cells = input.capabilities.map((c) => {
+      const cell = explainCell(member, c, input);
+      return use?.unused.includes(c.id) && cell.can ? { ...cell, unused: true } : cell;
+    });
+    return { member, roleLabel: member.elevation ? `${label(member.role)} → ${label(member.elevation.role)}` : label(member.role), count: cells.filter((c) => c.can).length, cells, use };
   }).sort((a, b) => b.count - a.count || a.member.label.localeCompare(b.member.label));
 
   const capabilities = input.capabilities.map((c, i) => ({ ...c, holders: rows.filter((r) => r.cells[i].can).length }));
@@ -154,6 +168,17 @@ export function buildAccessMap(input: AccessMapInput): AccessMapScene {
     });
   }
   for (const r of rows) {
+    const sug = r.use?.suggestion;
+    if (!sug) continue;
+    const first = (POWER_CAPABILITIES as readonly string[]).find((c) => sug.removes.includes(c)) ?? sug.removes[0];
+    needs.push({
+      kind: "unused_access", tone: "wait",
+      title: `${r.member.label} could be ${sug.label}`,
+      detail: sug.sentence,
+      memberId: r.member.id, capabilityId: first,
+    });
+  }
+  for (const r of rows) {
     const cr = r.member.customRole;
     if (!cr) continue;
     if (r.cells.some((c) => c.steps.some((s) => s.layer === "custom_role" && s.effect === "removes"))) continue;
@@ -166,18 +191,21 @@ export function buildAccessMap(input: AccessMapInput): AccessMapScene {
       memberId: r.member.id, capabilityId: firstRemoved,
     });
   }
-  const order: Record<AmNeedKind, number> = { break_glass: 0, wide_bypass: 1, elevated_power: 2, custom_role_no_effect: 3 };
+  const order: Record<AmNeedKind, number> = { break_glass: 0, wide_bypass: 1, elevated_power: 2, unused_access: 3, custom_role_no_effect: 4 };
   needs.sort((a, b) => order[a.kind] - order[b.kind]);
 
   const people = rows.length;
   const bypass = bypassIdx >= 0 ? capabilities[bypassIdx].holders : 0;
   const elevated = rows.filter((r) => r.member.elevation).length;
   const headline = `${people} ${people === 1 ? "person" : "people"}, ${input.capabilities.length} capabilities`;
-  const sub = [
+  const sub: string[] = [
     bypass ? `${bypass} can bypass production gates` : "Nobody can bypass production gates",
-    elevated ? `${elevated} ${elevated === 1 ? "is" : "are"} on time-limited access right now` : null,
-  ].filter(Boolean).join(" · ");
+    ...(elevated ? [`${elevated} ${elevated === 1 ? "is" : "are"} on time-limited access right now`] : []),
+  ];
+  const narrow = rows.filter((r) => r.use?.suggestion).length;
+  if (narrow) sub.push(`${narrow} could do with a narrower role`);
   const unread = [!input.customRolesKnown ? "custom roles" : null, !input.elevationsKnown ? "time-limited access" : null].filter(Boolean);
   const caveat = unread.length ? `${unread.join(" and ")} couldn't be read just now, so the map shows built-in roles${input.customRolesKnown ? " and custom roles" : ""}${input.elevationsKnown ? " and elevations" : ""} only.`.replace(/^./, (c) => c.toUpperCase()) : null;
-  return { capabilities, rows, needs, headline, sub, caveat };
+  const useCaveat = input.use && input.use.lastUsed === null ? "Recent use couldn't be read just now, so nobody is called unused." : null;
+  return { capabilities, rows, needs, headline, sub: sub.join(" · "), caveat: [caveat, useCaveat].filter(Boolean).join(" ") || null };
 }

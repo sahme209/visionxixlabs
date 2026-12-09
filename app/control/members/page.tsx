@@ -36,6 +36,8 @@ import { Keyholders } from "@/components/cockpit/Keyholders";
 import { AccessMap } from "@/components/cockpit/AccessMap";
 import { RoleChangeForm } from "@/components/cockpit/RoleChangeForm";
 import { explainCell } from "@/lib/iam/accessMap";
+import { memberUse } from "@/lib/iam/unusedAccess";
+import { readLastUse } from "@/lib/iam/unusedAccessFacts";
 import { effectiveRole } from "@/lib/iam/privilegedAccess";
 
 const CAPABILITY_LABEL: Record<DesktopCapability, string> = {
@@ -211,9 +213,12 @@ export default async function TeamPage({
   const accessMap = canManage ? await (async () => {
     const orgId = String(ctx.organizationId);
     const now = new Date();
-    const [customRoles, grants] = await Promise.all([
+    const accepted = members.filter((m) => m.acceptedAt);
+    const [customRoles, grants, lastUsed] = await Promise.all([
       Promise.resolve().then(() => prisma.workspaceCustomRole.findMany({ where: { organizationId: orgId }, select: { id: true, name: true, removedCapabilities: true } })).catch(() => null),
       Promise.resolve().then(() => prisma.privilegedAccessGrant.findMany({ where: { organizationId: orgId, status: "active", expiresAt: { gt: now } }, select: { userId: true, role: true, status: true, requestedAt: true, expiresAt: true, breakGlass: true } })).catch(() => null),
+      // Recorded use of each changing capability over 90 days; null = couldn't read, so nobody is called unused.
+      readLastUse(orgId, new Map(accepted.map((m) => [m.userId, m.id])), now).catch(() => null),
     ]);
     const roleById = new Map((customRoles ?? []).map((r) => [r.id, r]));
     const roles = Object.keys(ROLE_LABEL) as InviteRole[];
@@ -234,6 +239,7 @@ export default async function TeamPage({
       customRolesKnown: customRoles !== null,
       elevationsKnown: grants !== null,
       now: now.toISOString(),
+      use: { lastUsed, joinedAt: Object.fromEntries(accepted.map((m) => [m.id, m.acceptedAt?.toISOString() ?? null])), assignableRoles: [...ASSIGNABLE_ROLES] },
     };
   })() : null;
   // Role change preview: who can bypass production gates now, so the preview can count the change in.
@@ -248,6 +254,16 @@ export default async function TeamPage({
       member: am, capabilities: accessMap.capabilities, roleCapabilities: accessMap.roleCapabilities, roleLabels: accessMap.roleLabels,
       otherBypassHolders: bypassHolderIds ? [...bypassHolderIds].filter((x) => x !== id).length : null,
     };
+  };
+
+  // A narrower role that keeps everything the person used in 90 days; only shown when their custom role is known.
+  const roleSuggestionFor = (id: string) => {
+    const am = accessMap?.members.find((x) => x.id === id);
+    if (!accessMap || !am || !accessMap.customRolesKnown) return null;
+    return memberUse({
+      member: { ...am, joinedAt: accessMap.use.joinedAt[id] ?? null }, capabilities: accessMap.capabilities, roleCapabilities: accessMap.roleCapabilities,
+      roleLabels: accessMap.roleLabels, assignableRoles: accessMap.use.assignableRoles, lastUsed: accessMap.use.lastUsed, now: Date.parse(accessMap.now),
+    }).suggestion;
   };
 
   return (
@@ -380,7 +396,7 @@ export default async function TeamPage({
             </li>
           ) : (
             members.map((m) => (
-              <li key={m.id} className="px-4 py-3">
+              <li key={m.id} id={`member-${m.id}`} className="scroll-mt-20 px-4 py-3">
                 <div className="flex items-center gap-3 flex-wrap">
                   <div className="w-8 h-8 border border-white/10 bg-white/4 flex items-center justify-center shrink-0 rounded-full text-xs font-medium text-zinc-300">
                     {m.email.slice(0, 2).toUpperCase()}
@@ -428,6 +444,7 @@ export default async function TeamPage({
                         options={ASSIGNABLE_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r].label }))}
                         hidden={navigation ? [["returnIntent", "members_handoff"], ...BROWSER_NAVIGATION_FIELDS.map((key): [string, string] => [key, String(navigation[key])])] : []}
                         preview={rolePreviewFor(m.id)}
+                        suggestion={roleSuggestionFor(m.id)}
                       />
                       {/* Two steps: opening the disclosure is not a removal; only the confirm button submits. */}
                       <details className="relative w-full sm:w-auto">
