@@ -19,6 +19,13 @@ export class DatadogReadClient {
     if (!/^[0-9a-f]{32}$/i.test(apiKey) || !/^[0-9a-f]{40}$/i.test(appKey)) throw new Error("datadog_keys_invalid");
   }
 
+  /** One series of a metric query over a window (see parseQuerySeries). */
+  async querySeries(query: string, from: Date, to: Date): Promise<number[]> {
+    if (!query || query.length > 1000) throw new Error("datadog_query_invalid");
+    const q = new URLSearchParams({ from: String(Math.floor(from.getTime() / 1000)), to: String(Math.floor(to.getTime() / 1000)), query });
+    return parseQuerySeries(await getJson(`https://api.${this.site}/api/v1/query?${q}`, { "dd-api-key": this.apiKey, "dd-application-key": this.appKey }, "datadog"));
+  }
+
   async monitorsTagged(tag: string): Promise<DatadogMonitor[]> {
     if (!TAG.test(tag)) throw new Error("datadog_tag_invalid");
     const q = new URLSearchParams({ monitor_tags: tag, page_size: "100", page: "0" });
@@ -30,6 +37,18 @@ export class DatadogReadClient {
       return [{ id: m.id, name, state: STATES.has(m.overall_state as string) ? (m.overall_state as DatadogState) : "Unknown", priority: typeof m.priority === "number" && m.priority >= 1 && m.priority <= 5 ? m.priority : null, tags: Array.isArray(m.tags) ? m.tags.filter((t): t is string => typeof t === "string" && TAG.test(t)).slice(0, 30) : [] }];
     });
   }
+}
+
+/**
+ * One series from a metric query (GET /api/v1/query, read-only), for V19 Watch metric checks. The application key needs
+ * the timeseries_query scope. More or fewer than one series is refused (metric_series_count:<n>); null points are dropped.
+ */
+export function parseQuerySeries(body: unknown): number[] {
+  if (!isRecord(body) || body.status !== "ok" || !Array.isArray(body.series)) throw new Error("datadog_response_invalid");
+  if (body.series.length !== 1) throw new Error(`metric_series_count:${Math.min(body.series.length, 9999)}`);
+  const series = body.series[0];
+  if (!isRecord(series) || !Array.isArray(series.pointlist)) throw new Error("datadog_response_invalid");
+  return series.pointlist.slice(0, 5_000).flatMap((p) => (Array.isArray(p) && typeof p[1] === "number" && Number.isFinite(p[1]) ? [p[1]] : []));
 }
 
 /** Plain summary for a release check: alerting monitors first. */

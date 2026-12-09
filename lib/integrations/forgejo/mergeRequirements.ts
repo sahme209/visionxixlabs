@@ -86,6 +86,11 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
         ? { label: "Dependencies", state: "failed", detail: notChecked.length ? `V19 couldn't check ${notChecked.join("; ")}, so this doesn't pass` : REASON_TEXT.dependencies_unverifiable }
         : { label: "Dependencies", state: "ok", detail: "No lockfile change the dependency policy blocks (V19 does not check for known vulnerabilities)" });
   }
+  if (applying.some((rule) => rule.requireUpToDate)) {
+    items.push(has("freshness_unverifiable") ? { label: "Up to date", state: "failed", detail: "V19 couldn't compare this branch with its target, so this doesn't pass" }
+      : has("branch_behind") ? { label: "Up to date", state: "waiting", detail: `${verdict.behindBy ?? "Some"} commit${verdict.behindBy === 1 ? "" : "s"} behind the target branch. Update the branch, or add it to the merge queue, which tests it on the latest target` }
+      : { label: "Up to date", state: "ok", detail: "Has every commit on the target branch, or the merge queue tests it on top of it" });
+  }
   if (applying.some((rule) => rule.requireChangeTicket)) {
     items.push(has("change_ticket_missing") ? { label: "Change ticket", state: "failed", detail: REASON_TEXT.change_ticket_missing } : { label: "Change ticket", state: "ok", detail: "A change ticket is linked" });
   }
@@ -117,6 +122,8 @@ export interface MergePlan {
   dependencies: boolean;
   codeOwners: boolean;
   conversations: boolean;
+  /** The branch must hold the target's latest commit before merging (the merge queue counts). */
+  upToDate: boolean;
   changeTicket: boolean;
   tests: boolean;
   checkNames: string[];
@@ -139,6 +146,7 @@ export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: str
     dependencies: applying.some((rule) => Array.isArray(rule.dependencyPolicy)),
     codeOwners: applying.some((rule) => Boolean(rule.requireCodeOwners)),
     conversations: applying.some((rule) => Boolean(rule.requireResolvedConversations)),
+    upToDate: applying.some((rule) => Boolean(rule.requireUpToDate)),
     changeTicket: applying.some((rule) => rule.requireChangeTicket),
     tests: applying.some((rule) => rule.requireTestsPassing),
     checkNames: [...new Set(applying.filter((rule) => rule.requireTestsPassing).flatMap((rule) => rule.requiredCheckNames))].sort(),

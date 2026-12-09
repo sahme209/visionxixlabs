@@ -1491,6 +1491,16 @@ func (c *Client) SubmitChange(ctx context.Context, in SubmitChangeInput) (*Submi
 	return &out, nil
 }
 
+// SubmitChangeIdempotent is SubmitChange with a run-stable Idempotency-Key: a retry returns
+// the first answer instead of filing the change twice.
+func (c *Client) SubmitChangeIdempotent(ctx context.Context, in SubmitChangeInput, idempotencyKey string) (*SubmitChangeResponse, error) {
+	var out SubmitChangeResponse
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/changes", in, &out, map[string]string{"Idempotency-Key": idempotencyKey}); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ChangeHealthSignals compares health now with before the change; a regression halts it.
 type ChangeHealthSignals struct {
 	P95LatencyNowMs    float64 `json:"p95LatencyNowMs"`

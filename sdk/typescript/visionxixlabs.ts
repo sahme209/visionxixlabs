@@ -663,9 +663,11 @@ export class VisionXIXLabs {
    * POST /api/v1/changes — submit a config, flag, policy, database, IAM, network or infrastructure
    * change for the same gates as a deployment, plus risk scoring and a staged blast radius.
    * Apply it only when `decision` is "allowed". Required scope: change:submit.
+   * Pass a run-stable `idempotencyKey` (8–255 characters) so a retry returns the first answer
+   * instead of filing the change twice.
    */
-  submitChange(input: SubmitChangeInput): Promise<SubmitChangeResponse> {
-    return this.post<SubmitChangeResponse>("/api/v1/changes", input as unknown as Record<string, unknown>);
+  submitChange(input: SubmitChangeInput, idempotencyKey?: string): Promise<SubmitChangeResponse> {
+    return this.post<SubmitChangeResponse>("/api/v1/changes", input as unknown as Record<string, unknown>, idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /** GET /api/v1/config-contracts — what each change target's content must look like. Scope: change:submit. */

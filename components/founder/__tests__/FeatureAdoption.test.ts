@@ -33,4 +33,23 @@ describe("FeatureAdoptionView", () => {
     expect(screen.getByRole("img", { name: "Workspaces per week, last 8 weeks, oldest first: 0, 0, 0, 0, 0, 0, 0, 1" })).toBeTruthy();
     expect(screen.getAllByRole("img").length).toBe(FEATURES.length - 1);
   });
+
+  it("shows the paying split, and says so when paying customers could not be read", () => {
+    const uses = Object.fromEntries(FEATURES.map((f) => [f.id, []])) as unknown as Record<FeatureId, FeatureUse[] | null>;
+    uses.secrets = [{ org: "org_abcdef123456", at: daysAgo(1) }];
+    uses.flags = [{ org: "org_free00000001", at: daysAgo(1) }];
+    const known = featureAdoption({ uses, deployingOrgs: [], payingOrgs: ["org_abcdef123456"] }, now);
+    render(createElement(FeatureAdoptionView, { data: { adoption: known, capped: false } }));
+    const region = screen.getByRole("region", { name: "Feature adoption" });
+    expect(region.textContent).toContain("1 of 1 paying workspace used at least one of these features in the last 30 days.");
+    expect(region.textContent).toContain("Used only by free workspaces: V19 Flags.");
+    expect(region.textContent).toContain("1 paying");
+    expect(region.textContent).toContain("No paying users");
+    expect(region.textContent).toContain("1 use, paying");
+    cleanup();
+    const unknown = featureAdoption({ uses, deployingOrgs: [], payingOrgs: null }, now);
+    render(createElement(FeatureAdoptionView, { data: { adoption: unknown, capped: false } }));
+    expect(screen.getByRole("status").textContent).toContain("Which of these workspaces pay could not be read");
+    expect(screen.getByRole("region", { name: "Feature adoption" }).textContent).not.toContain("No paying users");
+  });
 });

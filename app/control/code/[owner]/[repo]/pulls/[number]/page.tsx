@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, FileSignature, GitCommitHorizontal, GitMerge, GitPullRequest, Layers, ListOrdered, GitPullRequestClosed, MessageSquare, Package, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
-import { AiSummaryPanel, AllowSecretButton, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
+import { AiSummaryPanel, AllowSecretButton, AskApprovalButton, CommentForm, MergeBox, UpdateBranchButton } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { batchableSuggestions, commentAuthor, DiffFileCard, fileAnchor, ThreadView, type ThreadContext } from "@/components/cockpit/code/CodeViews";
@@ -26,6 +26,7 @@ import { autoMergeEnding, daysLeft, VIA_QUEUE, waitingLine } from "@/lib/integra
 import type { HistoryVerdict, SignatureState } from "@/lib/integrations/forgejo/historyRules";
 import { openSecretFindings, secretPlace, type SecretEvidence } from "@/lib/integrations/forgejo/secretRule";
 import { decideDependencies, dependencySummary, type DependencyEvidence } from "@/lib/integrations/forgejo/dependencyRule";
+import { freshnessLine, NEEDS_SIGNED_UPDATE_TEXT } from "@/lib/integrations/forgejo/upToDateRule";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
 
 export const dynamic = "force-dynamic";
@@ -244,6 +245,10 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   const history = data.history;
   const historyBlocked = Boolean(history && history.blocking.length > 0);
   const ready = pull.state === "open" && verdict?.state === "success" && pull.mergeable !== false && !historyBlocked;
+  // Waiting only because the branch is behind: the merge queue tests it on the latest target, so it may join.
+  const queueReady = ready || (pull.state === "open" && verdict?.state === "pending" && verdict.reasons.length > 0 && verdict.reasons.every((reason) => reason === "branch_behind") && pull.mergeable !== false && !historyBlocked);
+  const freshness = data.freshness;
+  const behind = freshness && freshness.evidence.complete && !freshness.evidence.viaQueue ? freshness.evidence.behind : 0;
   const queue = await readQueue(organizationId, data.repository.id);
   const place = queue ? queuePlace(queue.active, pull.number) : null;
   const waitingEntry = pull.state === "open" ? queue?.waiting.find((entry) => entry.number === pull.number) ?? null : null;
@@ -400,8 +405,16 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                         {requirements.map((item) => <li key={item.label} className="flex gap-2 text-[13px]"><StateIcon state={item.state} /><span><span className="font-medium text-zinc-200">{item.label}</span> <span className="text-zinc-400">{item.detail}</span></span></li>)}
                       </ul>
                     )}
+                    {freshness && !place && (freshness.required || behind > 0 || !freshness.evidence.complete) && (
+                      <div className="mt-3 flex flex-wrap items-center gap-3 text-[12px]">
+                        <span className={behind > 0 && freshness.required ? "text-amber-200" : "text-zinc-400"}>{freshnessLine(freshness.evidence, pull.baseRef)}{freshness.required ? "; the rule for this branch needs it up to date before merging (the merge queue counts)." : "."}</span>
+                        {behind > 0 && canMerge && pull.mergeable !== false && (freshness.updateStyle === "none"
+                          ? <span className="text-zinc-500">{NEEDS_SIGNED_UPDATE_TEXT}.</span>
+                          : <UpdateBranchButton repository={repository} number={pull.number} headSha={pull.headSha} baseRef={pull.baseRef} behind={behind} style={freshness.updateStyle} />)}
+                      </div>
+                    )}
                     {unresolved.length > 0 && <p className="mt-3 text-[12px] text-sky-200">{unresolved.length} review conversation{unresolved.length === 1 ? " is" : "s are"} still open. Resolve {unresolved.length === 1 ? "it" : "them"} once answered; V19 records who resolved each.</p>}
-                    <div className="mt-4"><MergeBox repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} baseRef={pull.baseRef} canMerge={canMerge} ready={ready} queue={place} queueOffered={queue !== null} autoMerge={autoMerge} allowedStyles={history?.allowedStyles} blockedText={pull.mergeable === false ? "Resolve the conflicts with the target branch first." : historyBlocked && verdict?.state === "success" ? `History rules: ${history!.blocking.join("; ")}.` : blockedText} /></div>
+                    <div className="mt-4"><MergeBox repository={repository} number={pull.number} headSha={pull.headSha} headRef={pull.headRef} baseRef={pull.baseRef} canMerge={canMerge} ready={ready} queueReady={queueReady} queue={place} queueOffered={queue !== null} autoMerge={autoMerge} allowedStyles={history?.allowedStyles} blockedText={pull.mergeable === false ? "Resolve the conflicts with the target branch first." : historyBlocked && verdict?.state === "success" ? `History rules: ${history!.blocking.join("; ")}.` : blockedText} /></div>
                     {!autoMerge && !place && lastAutoMerge && <p className={`mt-2 text-[12px] ${lastAutoMerge.state === "failed" ? "text-amber-200" : "text-zinc-400"}`}>Merge when ready (switched on by {lastAutoMerge.queuedByName}) {autoMergeEnding(lastAutoMerge.reason)}{lastAutoMerge.finishedAt ? `, ${relativeTime(lastAutoMerge.finishedAt.toISOString())}` : ""}.</p>}
                   </div>
                 </div>

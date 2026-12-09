@@ -38,19 +38,32 @@ export default function WatchDocsPage() {
    <p>Checks run from V19&apos;s servers in one US region, so a regional network problem can look like an outage. There are no browser checks or certificate-expiry alerts in Watch yet.</p>
   </DocSection>
 
-  <DocSection id="verdict" kicker="04" title="How the verdict is decided">
+  <DocSection id="metric-checks" kicker="04" title="Metric checks: compare your own metrics with the release before">
+   <p>Each service takes up to 5 metric checks. A metric check is a query V19 runs against your own monitoring, through the connection you already made in <strong>Integrations → Release signals</strong>: a PromQL query for <strong>Prometheus or Grafana</strong> (Grafana Cloud, Mimir, Thanos and VictoriaMetrics answer the same API), a metric query for <strong>Datadog</strong> (the application key needs the <code>timeseries_query</code> scope), or a Metrics Insights query starting with <code>SELECT</code> for <strong>Amazon CloudWatch</strong> (the same keyless role, also allowed <code>cloudwatch:GetMetricData</code>). V19 only reads; it never changes a dashboard, monitor or alarm.</p>
+   <p>The query must return exactly one series (use <code>sum()</code> or <code>avg()</code>); a query returning several is reported, never guessed. You say which way is better (lower for errors and latency, higher for success rate), when it counts as <strong>worse</strong> (20% by default) and when it <strong>fails</strong> (50% by default), and the smallest change that matters in the metric&apos;s own unit.</p>
+   <p>Metric checks run every five minutes, only while it matters: while a V19 Hosting gradual rollout of the service is running, and in the service&apos;s window after a release goes live (the soak). Each run compares the metric since the change (the last hour at most, and only once the change is five minutes old) with the same length just before it (at least 30 minutes), averaging each window and needing at least three points in each.</p>
+   <ul className="list-disc space-y-1 pl-5">
+    <li>A <strong>failing</strong> metric makes the release failing, so Watch acts as you chose: tells you, or starts the governed rollback to the release before.</li>
+    <li>During a gradual rollout, a failing metric rolls the canary back when automatic rollback is on; without it, the canary is held where it is and never moved on.</li>
+    <li>A metric that is <strong>worse</strong> makes the release degraded. A metric V19 couldn&apos;t read, or with too few points, is shown with the reason and is never counted as fine, nor as a reason to roll back.</li>
+    <li>When the metric was 0 before, there is no percentage: it only fails once it changes by more than the smallest change you set, so set one for error counts.</li>
+   </ul>
+   <p>The metric covers the whole service unless your query selects the new version (for example by a version label), so a canary on 10% of traffic moves a whole-service metric less. A first failing comparison is audited as <code>watch.metric_failing</code>. Switch the metric pass off for everyone with <code>V19_WATCH_METRICS=off</code>.</p>
+  </DocSection>
+
+  <DocSection id="verdict" kicker="05" title="How the verdict is decided">
    <p>Watch compares the release that is live now with the one before it:</p>
    <ul className="list-disc space-y-1 pl-5">
-    <li><strong>Failing</strong>: a check failed its last two runs, half or more of the runs since the release failed, or real traffic has at least 5% server errors (at least 5) and twice the previous release&apos;s rate.</li>
+    <li><strong>Failing</strong>: a check failed its last two runs, half or more of the runs since the release failed, real traffic has at least 5% server errors (at least 5) and twice the previous release&apos;s rate, or a <a href="#metric-checks">metric check</a> got worse by its failing percentage.</li>
     <li><strong>Degraded</strong>: any failed run, a higher server error rate, or responses at least 1.5 times plus 100 ms slower than the release before.</li>
-    <li><strong>Not enough data yet</strong>: fewer than two check runs and fewer than 30 requests. This is never treated as healthy.</li>
+    <li><strong>Not enough data yet</strong>: fewer than two check runs, fewer than 30 requests and no metric check compared yet. This is never treated as healthy.</li>
     <li><strong>Healthy</strong>: none of the above.</li>
    </ul>
    <p>Under each service, the last five releases sit side by side as tiles, newest first, with the live one marked <strong>Live</strong>. Each tile shows its own verdict from its check runs, how many runs failed, the response time (p95) and when it went live, so a release that broke something stands out next to the one before it. For Hosting traffic, the p95 is worked out from per-minute values, so it is an approximation.</p>
   </DocSection>
 
 
-  <DocSection id="act" kicker="05" title="Act from the board">
+  <DocSection id="act" kicker="06" title="Act from the board">
    <p>Each service shows at most one next step, right under its verdict:</p>
    <ul className="list-disc space-y-1 pl-5">
     <li><strong>Roll back to …</strong> when the live release is failing or degraded and there is an earlier release. Confirm with <strong>Yes, roll back</strong>. It runs the same governed rollback as the Rollback buttons elsewhere, acting as you: your deploy rights are checked, and approvals, change tickets and freezes still apply. The answer shows right away (started, waiting for an approval, or refused by a gate and why) and appears under <strong>What Watch did</strong>, marked &quot;by hand&quot;. Once a rollback for a release has started, Watch says so instead of offering a second one, and its own automatic rollback never starts another.</li>
@@ -58,15 +71,15 @@ export default function WatchDocsPage() {
    </ul>
    <p>Every check shows its last day of runs as a small strip: taller marks are slower answers, a full red mark is a failed run, and hovering a mark shows the time, the result and the HTTP status. <strong>Run now</strong> runs the check straight away and shows the result on the same line. It is recorded like a scheduled run, at most once every 30 seconds per check, and never rolls back by itself: the scheduled run judges the release within five minutes.</p>
   </DocSection>
-  <DocSection id="status-pages" kicker="06" title="Public status pages">
+  <DocSection id="status-pages" kicker="07" title="Public status pages">
    <p>Choose <strong>New status page</strong> to publish a page for your customers at <code>/watch/your-name</code>, with a badge at <code>/watch/your-name/badge.svg</code>. It uses the same engine as V19&apos;s own status page: 90 days of daily bars, measured uptime, and &quot;not checked&quot; for hours without a check. It shows service names and status only; addresses, repositories and reasons stay private. Uptime is measured, never promised. An unpublished page can&apos;t be opened.</p>
   </DocSection>
 
-  <DocSection id="api" kicker="07" title="Read the verdict from a pipeline">
+  <DocSection id="api" kicker="08" title="Read the verdict from a pipeline">
    <p><code>GET /api/v1/watch/signal</code> returns one verdict per service, filtered by <code>service</code>, <code>environment</code> or <code>repository</code>. It needs an <Link href="/docs/api-keys" className="underline underline-offset-2">API key</Link> with the <code>release_gate:read</code> scope. The SDKs have it as <code>getWatchSignal</code> (TypeScript and Swift), <code>get_watch_signal</code> (Python) and <code>GetWatchSignal</code> (Go).</p>
    <p>Check results are kept for 90 days. Changes to services, checks and status pages, checks run by hand and rollbacks started from Watch are recorded in the audit log.</p>
   </DocSection>
-  <DocSection id="production-guard" kicker="08" title="Production guard: stop bad releases before they go out">
+  <DocSection id="production-guard" kicker="09" title="Production guard: stop bad releases before they go out">
    <p>Monitoring tells you about a problem once customers feel it. The <strong>production guard</strong> turns the habits that keep teams out of incidents into rules V19 enforces. An owner or admin switches it on for a production environment at the top of the Watch page, with a soak time (10 to 1,440 minutes, 30 by default). From then on, every deploy to that environment needs all four:</p>
    <ul className="list-disc space-y-1 pl-5">
     <li><strong>Every release is watched.</strong> The repository has a Watch service here with a check switched on, set to tell you or roll back when a release fails.</li>

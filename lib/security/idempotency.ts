@@ -84,7 +84,17 @@ export interface StoredIdempotencyRecord {
   responseStatus: number | null;
   responseBody: unknown;
   expiresAt: Date | null;
+  /** When the row last changed. An in-flight row untouched this long belongs to a request that died. */
+  updatedAt?: Date | null;
 }
+
+/**
+ * An "in_flight" row older than this belongs to a request that was killed
+ * (function timeout, crash) before it could record its answer. Without a
+ * limit the key answered 409 for the whole 24 h TTL. Longer than any
+ * route's maxDuration, so a live request is never taken over.
+ */
+export const STALE_IN_FLIGHT_MS = 10 * 60 * 1000;
 
 export interface CompareIdempotencyInput {
   stored: StoredIdempotencyRecord | null;
@@ -111,6 +121,14 @@ export function compareIdempotencyRecord(input: CompareIdempotencyInput): Idempo
       httpStatus: 422,
       message: "Idempotency key was previously used with a different request body.",
     };
+  }
+
+  if (
+    stored.status === "in_flight" &&
+    stored.updatedAt &&
+    now.getTime() - stored.updatedAt.getTime() > STALE_IN_FLIGHT_MS
+  ) {
+    return { kind: "expired", message: "Earlier request with this key never finished; treating as fresh." };
   }
 
   if (stored.status === "in_flight") {
