@@ -25,14 +25,25 @@ async function readMembers(orgId: string): Promise<TsMember[] | null> {
   }
 }
 
+/** undefined = the policy couldn't be read (a missing row is null: nothing required). */
+async function readRequireMfa(orgId: string): Promise<{ requireMfa: boolean } | null | undefined> {
+  try {
+    return await prisma.workspaceSessionPolicy.findUnique({ where: { organizationId: orgId }, select: { requireMfa: true } });
+  } catch {
+    return undefined;
+  }
+}
+
+/** Never throws: the Settings page renders without this panel when anything can't be read. */
 export async function readTwoStepCoverage(orgId: string, now: Date): Promise<TwoStepScene | null> {
-  const [members, policy] = await Promise.all([
-    readMembers(orgId),
-    prisma.workspaceSessionPolicy.findUnique({ where: { organizationId: orgId }, select: { requireMfa: true } }).catch(() => undefined),
-  ]);
-  if (members === null || policy === undefined) return null;
-  const signIns = await readMemberSignIns(members.map((m) => m.email), now);
-  return twoStepCoverage({ required: policy?.requireMfa === true, members, signIns });
+  try {
+    const [members, policy] = await Promise.all([readMembers(orgId), readRequireMfa(orgId)]);
+    if (members === null || policy === undefined) return null;
+    const signIns = await readMemberSignIns(members.map((m) => m.email), now);
+    return twoStepCoverage({ required: policy?.requireMfa === true, members, signIns });
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -40,9 +51,13 @@ export async function readTwoStepCoverage(orgId: string, now: Date): Promise<Two
  * days). null = members or sign-ins couldn't be read, so nobody can say.
  */
 export async function readTwoStepPreview(orgId: string, now: Date): Promise<{ email: string; signIns: number }[] | null> {
-  const members = await readMembers(orgId);
-  if (members === null) return null;
-  const signIns = await readMemberSignIns(members.map((m) => m.email), now);
-  const scene = twoStepCoverage({ required: false, members, signIns });
-  return scene.wouldBeStopped === null ? null : scene.wouldBeStopped.map((w) => ({ email: w.email, signIns: w.signIns }));
+  try {
+    const members = await readMembers(orgId);
+    if (members === null) return null;
+    const signIns = await readMemberSignIns(members.map((m) => m.email), now);
+    const scene = twoStepCoverage({ required: false, members, signIns });
+    return scene.wouldBeStopped === null ? null : scene.wouldBeStopped.map((w) => ({ email: w.email, signIns: w.signIns }));
+  } catch {
+    return null;
+  }
 }
