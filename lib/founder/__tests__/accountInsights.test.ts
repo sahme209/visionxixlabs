@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { workspaceProfile, type ProfileInput } from "../workspaceLookup";
-import { accountTimeline, nextBestAction, stoppedFeature } from "../accountInsights";
+import { accountTimeline, nextBestAction, stoppedFeature, topFeatures } from "../accountInsights";
 import type { WorkspaceFeatures, WorkspaceFeatureUse } from "../featureAdoption";
 
 const now = new Date("2026-12-05T12:00:00Z");
@@ -89,6 +89,23 @@ describe("stopped feature", () => {
     const f = feats([use({})]);
     expect(nextBestAction(workspaceProfile(input({ plan: null }), now), now, f).id).toBe("upgrade");
     expect(nextBestAction(workspaceProfile(input(), now), now).id).toBe("reference");
+  });
+  it("names the features a free prospect uses most, only from its own records", () => {
+    const f = feats([use({ id: "flags", label: "V19 Flags", last30: 4, prev30: 0 }), use({ last30: 12 }), use({ id: "preview", label: "Preview window", last30: 1 }), use({ id: "batch_runs", label: "V19 Batch", last30: 0, prev30: 9 })]);
+    expect(topFeatures(f).map((x) => x.label)).toEqual(["V19 Secrets", "V19 Flags"]);
+    const a = nextBestAction(workspaceProfile(input({ plan: null }), now), now, f);
+    expect(a.id).toBe("upgrade");
+    expect(a.detail).toBe("Active on the free plan with 6 deployments this month and 2 members. Uses V19 Secrets and V19 Flags most.");
+    expect(a.draft!.body).toContain("Your team ran 6 deployments with V19 this month, and used V19 Secrets and V19 Flags. Thank you for using it.");
+    const one = nextBestAction(workspaceProfile(input({ plan: null }), now), now, feats([use({ last30: 3 })]));
+    expect(one.detail).toMatch(/Uses V19 Secrets most\.$/);
+  });
+  it("keeps the plain upgrade note when features were not read or none were used", () => {
+    expect(topFeatures(null)).toEqual([]);
+    const plain = nextBestAction(workspaceProfile(input({ plan: null }), now), now);
+    expect(plain.detail).toBe("Active on the free plan with 6 deployments this month and 2 members.");
+    expect(plain.draft!.body).toContain("Your team ran 6 deployments with V19 this month. Thank you for using it.");
+    expect(nextBestAction(workspaceProfile(input({ plan: null }), now), now, feats([use({})])).detail).toBe(plain.detail);
   });
   it("still puts payment, cancelling, quiet and falling use first", () => {
     const f = feats([use({})]);

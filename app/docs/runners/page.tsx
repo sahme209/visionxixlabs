@@ -79,6 +79,19 @@ export default function RunnersDocsPage() {
    </ul>
    <p>Runners lists every Agent run with its commands and result, and roles that can apply changes can cancel one. Requests, results, cancels and the server switch are in the audit log.</p>
   </DocSection>
+  <DocSection id="deploys" kicker="06" title="Deploy with a V19 Runner">
+   <p>A V19 Runner can also run a repository&apos;s deploy, so the deploy doesn&apos;t need GitHub Actions. Put the steps in <code>.v19/deploy.json</code>, in the same shape as <code>.v19/ci.json</code> (an image, steps, and V19 Secrets by name). In the desktop app an owner or admin opens Settings → Environments, chooses an environment and, under <strong>Deploy with a V19 Runner</strong>, picks the repository and a server that runs test jobs.</p>
+   <ul className="list-disc space-y-1 pl-5 text-zinc-300">
+    <li>It is an ordinary governed deploy: approvals, freezes, change windows, deploy slots and the production guard all apply before anything is queued. The file is read at the exact commit being deployed; without it the deploy is refused.</li>
+    <li>The steps get the environment&apos;s variables as plain values, plus <code>V19_DEPLOY</code>, <code>V19_ENVIRONMENT</code>, <code>V19_COMMIT</code>, <code>V19_EXECUTION</code> and <code>V19_REPOSITORY</code>. They get only the V19 Secrets the file names, read for that environment when the runner starts and recorded against the deployment.</li>
+    <li>A step can hand a value to later stages by printing <code>##v19[set-output name=IMAGE_TAG]v42</code>. It appears on the deployment&apos;s outputs; a value that looks like a credential is left out and the audit log says so.</li>
+    <li>A rollback runs again the steps and values that the earlier deployment ran with (with <code>V19_DEPLOY=rollback</code>), not today&apos;s file.</li>
+    <li>Deploys go before test jobs on the same server. Runners → Deploys shows each step live, and Stop ends a deploy at the next report; steps that already ran are not undone.</li>
+    <li>A failed or timed-out deploy fails the deployment, names the step and opens an incident. A runner that stops reporting for 3 minutes ends the deploy as timed out, never as a success, and a deploy no runner takes within 30 minutes is cancelled before anything runs.</li>
+    <li>An image, workflow or V19 Hosting target for the same repository and environment wins, so V19 won&apos;t let you add a runner target beside one.</li>
+   </ul>
+   <Callout variant="info" title="Limits today">Deploy steps run in the same locked-down container as test jobs, but unlike test jobs they receive the secrets you name, so use a server you trust with that environment. Linux only for now. Seen running in automated tests so far.</Callout>
+  </DocSection>
   <DocFooterNav />
  </>;
 }

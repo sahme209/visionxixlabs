@@ -402,10 +402,11 @@ public struct VisionXIXLabs {
     }
 
     /// POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as the key's owner. Every runbook gate applies and the run always waits for at least one approval from someone other than the key's owner. `source` (for example "pagerduty:INC-42") is audited. Scope: `runbook:request`.
-    public func requestRunbookRun(key: String, environment: String, reason: String, changeTicket: String? = nil, source: String? = nil) async throws -> RunbookRunStartedResponse {
+    public func requestRunbookRun(key: String, environment: String, reason: String, changeTicket: String? = nil, source: String? = nil, idempotencyKey: String? = nil) async throws -> RunbookRunStartedResponse {
         var body: [String: Any] = ["key": key, "environment": environment, "reason": reason]
         if let changeTicket { body["changeTicket"] = changeTicket }
         if let source { body["source"] = source }
+        if let idempotencyKey { return try await post("/api/v1/runbooks/runs", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey]) }
         return try await post("/api/v1/runbooks/runs", body: body)
     }
 

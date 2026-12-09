@@ -221,6 +221,7 @@ export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
       { name: "newErrors", label: "A new kind of error appears", kind: "boolean" },
       { name: "releaseWorse", label: "A release looks worse than the one before", kind: "boolean" },
       { name: "deploySucceeded", label: "A deploy goes live", kind: "boolean" },
+      { name: "jobFailed", label: "A job fails", kind: "boolean" },
       { name: "monthlyRequests", label: "Monthly request limit (heads-up only)", kind: "number", min: 1000, max: 1000000000000 },
       { name: "monthlyGb", label: "Monthly data sent limit, GB (heads-up only)", kind: "number", decimal: true, min: 0.1, max: 1000000 },
       { name: "environments", label: "Environments", kind: "select", options: ["all", "not_dev", "production"] },

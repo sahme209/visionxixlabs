@@ -3962,6 +3962,62 @@ model AgentSandboxRun {
   @@index([status, leaseExpiresAt])
 }
 
+/// An environment's V19 Runner deploy target for one repository (lib/runnerDeploy): a governed deploy there runs
+/// `.v19/deploy.json` at the approved commit on this server's runner. Set in desktop Environments → Deploy targets.
+model RunnerDeployTarget {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  /// owner/name, lowercase.
+  repositoryFullName String
+  serverId           String
+  createdByUserId    String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([environmentId, repositoryFullName])
+  @@index([organizationId])
+}
+
+/// One governed deploy run by a V19 Runner (lib/runnerDeploy). Created only after every gate passed, in the same
+/// transaction that queues its DeploymentExecution. `pipeline` is the exact process the runner received.
+model RunnerDeployJob {
+  id                String    @id @default(cuid())
+  organizationId    String
+  executionId       String    @unique
+  targetId          String
+  serverId          String
+  environmentId     String
+  owner             String
+  name              String
+  commitSha         String
+  /// queued | running | succeeded | failed | cancelled | timed_out
+  status            String    @default("queued")
+  /// A CiPipeline (lib/ci/ciKernel.ts): `.v19/deploy.json` at the commit plus the environment's variables.
+  pipeline          Json
+  /// Variable names left out because they are not valid environment names.
+  skippedVariables  String[]  @default([])
+  /// Set when this deploy is a rollback: the execution whose commit it redeploys.
+  rollbackOf        String?
+  claimedAt         DateTime?
+  leaseExpiresAt    DateTime?
+  finishedAt        DateTime?
+  durationMs        Int?
+  exitCode          Int?
+  steps             Json?
+  logTail           String?
+  reason            String?
+  failedStep        String?
+  cancelRequested   Boolean   @default(false)
+  triggeredByUserId String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@index([serverId, status, createdAt])
+  @@index([status, leaseExpiresAt])
+}
+
 /// A hosting server V19 runs on its own AWS account for a customer who paid for it (lib/hosting/managedServers.ts).
 /// The machine starts only after payment and stops when the paid time ends; nothing runs unpaid.
 model ManagedServer {

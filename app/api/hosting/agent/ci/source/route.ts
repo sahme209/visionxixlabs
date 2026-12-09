@@ -8,6 +8,8 @@ import { authenticateAgent } from "@/lib/hosting/hostingStore";
 import { ciSourceLink } from "@/lib/ci/ciJobs";
 import { sandboxSourceLink } from "@/lib/agentSandbox/sandboxStore";
 import { isSandboxRunId } from "@/lib/agentSandbox/sandboxKernel";
+import { runnerDeploySourceLink } from "@/lib/runnerDeploy/runnerDeployStore";
+import { isRunnerDeployJobId } from "@/lib/runnerDeploy/runnerDeployKernel";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,7 +21,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   const jobId = request.nextUrl.searchParams.get("job") ?? "";
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) return NextResponse.json({ ok: false, error: "invalid_request" }, { status: 400, headers: noStore });
   try {
-    const result = await (isSandboxRunId(jobId) ? sandboxSourceLink(server, jobId) : ciSourceLink(server, jobId));
+    const result = await (isRunnerDeployJobId(jobId) ? runnerDeploySourceLink(server, jobId) : isSandboxRunId(jobId) ? sandboxSourceLink(server, jobId) : ciSourceLink(server, jobId));
     if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: result.status, headers: noStore });
     return NextResponse.json({ ok: true, data: { url: result.url } }, { headers: noStore });
   } catch {

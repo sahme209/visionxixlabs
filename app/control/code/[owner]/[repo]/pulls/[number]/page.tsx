@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, FileSignature, GitCommitHorizontal, GitMerge, GitPullRequest, Layers, ListOrdered, GitPullRequestClosed, MessageSquare, Package, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
+import { CheckCircle2, CircleDashed, Download, FlaskConical, ExternalLink, FileDiff, FileSignature, GitCommitHorizontal, GitMerge, GitPullRequest, Layers, ListOrdered, GitPullRequestClosed, MessageSquare, Package, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
 import { AiSummaryPanel, AllowSecretButton, AskApprovalButton, CommentForm, MergeBox, UpdateBranchButton } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
@@ -402,7 +402,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                     <p className="mt-0.5 text-[12px] text-zinc-400">{data.environments.length > 0 ? `${pull.baseRef} feeds ${data.environments.join(", ")}. V19's rules for those environments decide.` : `No V19 deploy rule covers ${pull.baseRef}; only the server's own branch protection applies.`}</p>
                     {requirements.length > 0 && (
                       <ul className="mt-3 space-y-2">
-                        {requirements.map((item) => <li key={item.label} className="flex gap-2 text-[13px]"><StateIcon state={item.state} /><span><span className="font-medium text-zinc-200">{item.label}</span> <span className="text-zinc-400">{item.detail}</span></span></li>)}
+                        {requirements.map((item) => <li key={item.label} className="flex gap-2 text-[13px]">{item.trial ? <FlaskConical aria-label="On trial, not blocking" className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" /> : <StateIcon state={item.state} />}<span><span className="font-medium text-zinc-200">{item.label}</span>{item.trial && <> <Pill tone="sky">Trial{item.state === "ok" ? "" : item.state === "failed" ? ", would fail" : ", would wait"}</Pill></>} <span className="text-zinc-400">{item.detail}</span></span></li>)}
                       </ul>
                     )}
                     {freshness && !place && (freshness.required || behind > 0 || !freshness.evidence.complete) && (

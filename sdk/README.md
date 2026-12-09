@@ -757,7 +757,10 @@ the environment's approvers other than the key's owner, even when the runbook's
 steps need none, and expires after 24 hours: an alert can ask, a person decides.
 The answer is `{ id, status: "awaiting_approval", requiredApprovals }`; approve
 it under Runbooks in the cockpit. `GET /api/v1/runbooks/runs` lists the latest
-50 runs and their state. SDKs: `requestRunbookRun()` / `request_runbook_run()` /
+50 runs and their state. Alerting tools retry webhooks: send the alert's id as an
+`Idempotency-Key` header (8–255 characters) and a retry returns the first answer
+(`X-VXL-Idempotent-Replay: true`) instead of asking approvers for a second run.
+SDKs: `requestRunbookRun()` / `request_runbook_run()` /
 `RequestRunbookRun(ctx)` / `requestRunbookRun(key:environment:reason:)`. CLI: `vxl runbook run --key db-failover
 --env production --reason "..." --source pagerduty:INC-42` and `vxl runbook list`.
 

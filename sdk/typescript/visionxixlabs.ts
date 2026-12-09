@@ -765,10 +765,11 @@ export class VisionXIXLabs {
    * POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as the
    * key's owner. Every runbook gate applies, and the run always waits for at least one approval from
    * someone other than the key's owner. `source` (for example "pagerduty:INC-42") is audited.
-   * Scope: runbook:request.
+   * Scope: runbook:request. Pass the alert's id as `idempotencyKey` (8–255 characters) so a retried
+   * webhook returns the first answer instead of asking for a second run.
    */
-  requestRunbookRun(request: RunbookRunRequest): Promise<{ ok: true; data: { id: string; status: string; requiredApprovals: number } }> {
-    return this.execute("POST", "/api/v1/runbooks/runs", JSON.stringify(request));
+  requestRunbookRun(request: RunbookRunRequest, idempotencyKey?: string): Promise<{ ok: true; data: { id: string; status: string; requiredApprovals: number } }> {
+    return this.execute("POST", "/api/v1/runbooks/runs", JSON.stringify(request), idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /** GET /api/v1/runbooks/runs — the latest 50 runbook runs and their state. Scope: runbook:request. */

@@ -8,6 +8,7 @@ import { readGroupMembers, readMembership } from "@/lib/releaseops/approverGroup
 import { approvalsStillValid, eligibleApprovers } from "@/lib/releaseops/approverGroups";
 import { loadForgejoCredential } from "./forgejoConnection";
 import { commitRulesFromTags } from "./commitRules";
+import { trialRulesFromTags } from "./ruleTrials";
 import { createForgejoMergeCheckClient, type ForgejoOpenPullRequest, type PullForApproval } from "./forgejoMergeCheckClient";
 
 /**
@@ -70,7 +71,9 @@ export async function requestForgejoMergeApproval(input: {
   for (const policy of policies) {
     if (!matchesPattern(pull.targetBranch, policy.branchPattern)) continue;
     environments.set(policy.environmentId, policy.environment.name);
-    approvalCount.set(policy.environmentId, commitRulesFromTags(policy.environment.tags ?? []).approvals);
+    const tags = policy.environment.tags ?? [];
+    // An approval count on trial isn't enforced, so the request asks for the usual number.
+    approvalCount.set(policy.environmentId, trialRulesFromTags(tags).includes("approvals") ? 1 : commitRulesFromTags(tags).approvals);
   }
   if (environments.size === 0) return { ok: false, error: "no_rule_applies" };
 
@@ -152,7 +155,8 @@ export async function v19ApprovedEnvironmentsForSubject(
   const mergeCounts = new Map<string, number>();
   if (subject.startsWith("forgejo:")) {
     const envs = await prisma.environment.findMany({ where: { organizationId, id: { in: [...new Set(rows.map((row) => row.environmentId))] } }, select: { id: true, tags: true } });
-    for (const env of envs) if (env.id) mergeCounts.set(env.id, commitRulesFromTags(env.tags ?? []).approvals);
+    // A count on trial isn't enforced, so it doesn't hold back an approval given in V19.
+    for (const env of envs) if (env.id) mergeCounts.set(env.id, trialRulesFromTags(env.tags ?? []).includes("approvals") ? 1 : commitRulesFromTags(env.tags ?? []).approvals);
   }
   const writers = new Set([pull.authorEmail, ...(pull.contributorEmails ?? [])].map((email) => email.trim().toLowerCase()).filter(Boolean));
   const membership = await readMembership(organizationId);
