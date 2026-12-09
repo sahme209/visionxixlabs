@@ -2515,6 +2515,16 @@ export class DesktopClient {
     return this.post("/api/desktop/live-truth", { action: "check", serviceId });
   }
 
+  /** What rolling back to this deployment won't undo: V19 secrets rotated and V19 flags changed since it went live. */
+  rollbackConfig(executionId: string): Promise<ApiResult<{ report: import("../../../lib/rollbackConfig/rollbackConfigKernel").RollbackConfigReportJson; canRestoreSecrets: boolean; canRestoreFlags: boolean }>> {
+    return this.get(`/api/desktop/rollback-config?executionId=${encodeURIComponent(executionId)}`);
+  }
+
+  /** Ask (as governed requests, with their usual approvals) to put the picked secrets and flags back as they were. */
+  rollbackConfigRestore(executionId: string, items: string[]): Promise<ApiResult<{ outcomes: Array<{ id: string; ok: boolean; status: string; error?: string; detail?: string }> }>> {
+    return this.post("/api/desktop/rollback-config", { action: "restore", executionId, items });
+  }
+
   /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */
   deployLanes(): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneBoardData>> {
     return this.get("/api/desktop/deploy-lanes");
