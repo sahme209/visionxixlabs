@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { desktopClient } from "../../lib/desktopClient";
-import { describeServed, type RollbackConfigItem, type RollbackConfigReportJson } from "../../../../lib/rollbackConfig/rollbackConfigKernel";
+import { ROLLBACK_ITEM_STATE_LABEL as STATE_TEXT, restoreSummary, restoreWhoCan, rollbackItemTitle as itemTitle, type RollbackConfigReportJson } from "../../../../lib/rollbackConfig/rollbackConfigKernel";
 
 /**
  * Shown while a rollback waits for its confirm: the V19 secrets and flags that the rollback leaves as they are
@@ -8,13 +8,6 @@ import { describeServed, type RollbackConfigItem, type RollbackConfigReportJson 
  * requests after the rollback starts, so approvals, freezes and change windows still apply.
  */
 export interface RollbackConfigChoice { items: string[] }
-
-const STATE_TEXT: Record<RollbackConfigItem["state"], string> = { changed: "Changed since", deleted: "Deleted since", not_known: "Not known" };
-
-function itemTitle(i: RollbackConfigItem): string {
-  if (i.kind === "secret") return i.state === "changed" ? `Secret ${i.name}: version ${i.thenVersion} then, ${i.nowVersion} now` : `Secret ${i.name}`;
-  return i.then ? `Flag ${i.key}: ${describeServed(i.then)} then, ${describeServed(i.now)} now` : `Flag ${i.key}`;
-}
 
 export function RollbackConfigNote({ executionId, onChoice }: { executionId: string; onChoice: (c: RollbackConfigChoice) => void }) {
   const [report, setReport] = useState<RollbackConfigReportJson | null>(null);
@@ -64,7 +57,7 @@ export function RollbackConfigNote({ executionId, onChoice }: { executionId: str
                 ) : <span className="w-[13px]" aria-hidden />}
                 <label htmlFor={allowed ? `rbc-${i.id}` : undefined} className="min-w-0">
                   <span className="block text-zinc-200">{itemTitle(i)} <span className="text-zinc-500">· {STATE_TEXT[i.state]}</span></span>
-                  <span className="block text-zinc-500">{i.why}{i.restorable && !allowed ? (i.kind === "secret" ? " An owner or admin can restore it." : " An owner, admin or operator can change it back.") : ""}</span>
+                  <span className="block text-zinc-500">{i.why}{i.restorable && !allowed ? ` ${restoreWhoCan(i)}` : ""}</span>
                 </label>
               </li>
             );
@@ -76,13 +69,4 @@ export function RollbackConfigNote({ executionId, onChoice }: { executionId: str
   );
 }
 
-/** One line summing up the restore requests V19 filed. */
-export function restoreSummary(outcomes: ReadonlyArray<{ ok: boolean; status: string; error?: string }>): string {
-  const ok = outcomes.filter((o) => o.ok);
-  const waiting = ok.filter((o) => o.status === "awaiting_approval").length;
-  const refused = outcomes.length - ok.length;
-  const parts = [`Asked to restore ${ok.length} of ${outcomes.length}`];
-  if (waiting) parts.push(`${waiting} waiting for approval`);
-  if (refused) parts.push(`${refused} refused (${outcomes.filter((o) => !o.ok).map((o) => o.error ?? "refused").join(", ")})`);
-  return `${parts.join("; ")}.`;
-}
+export { restoreSummary };

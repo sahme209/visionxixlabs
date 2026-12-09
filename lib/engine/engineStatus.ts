@@ -20,10 +20,11 @@ export type EngineJobState =
   | "slowing"     // still succeeding, but the last run took several times its usual time
   | "not_wired"   // the schedule can't reach the job at all
   | "never_ran"   // no run recorded yet (new job, or recording just started)
+  | "idle"        // runs on time but its last run said it did nothing: switched off or not set up
   | "running"
   | "healthy";
 
-export const STATE_ORDER: readonly EngineJobState[] = ["failing", "timed_out", "late", "slowing", "not_wired", "never_ran", "running", "healthy"];
+export const STATE_ORDER: readonly EngineJobState[] = ["failing", "timed_out", "late", "slowing", "not_wired", "never_ran", "idle", "running", "healthy"];
 export const URGENT: ReadonlySet<EngineJobState> = new Set(["failing", "timed_out", "late", "slowing", "not_wired"]);
 
 export interface EngineJobView {
@@ -45,6 +46,16 @@ export interface EngineJobView {
   failuresInARow: number;
   /** For stuck jobs, what the ops watchdog is doing about it by itself (see engineRecovery.ts). */
   recovery?: string | null;
+}
+
+/**
+ * A run that worked but did nothing (the job reported `ran: false` or `skipped: "<why>"`) is stored as ok with
+ * this prefix on its note, so the Engine page can tell "healthy" from "switched off or not set up".
+ */
+export const IDLE_NOTE_PREFIX = "Idle: ";
+
+export function isIdleNote(note: string | null): boolean {
+  return typeof note === "string" && note.startsWith(IDLE_NOTE_PREFIX);
 }
 
 /** A run still "running" after this long will never finish: routes stop at 300 s. */
@@ -144,6 +155,14 @@ export function engineJobView(job: { path: string; schedule: string; notWired?: 
       );
     }
   }
+  if (last.outcome === "ok" && isIdleNote(last.note)) {
+    const why = (last.note as string).slice(IDLE_NOTE_PREFIX.length).trim();
+    return view(
+      "idle",
+      `Runs on schedule but did nothing last time${why ? `: ${why}` : "."}${why && !/[.!?]$/.test(why) ? "." : ""}`,
+      "If this job should be working, switch it on or finish its setup; otherwise take it off the schedule.",
+    );
+  }
   if (last.outcome === "running") return view("running", `Running now, started ${ago(now.getTime() - last.startedAt.getTime())}.`, null);
   return view("healthy", `Ran ${ago(now.getTime() - last.startedAt.getTime())}${last.durationMs !== null ? ` in ${last.durationMs < 1000 ? `${last.durationMs} ms` : `${(last.durationMs / 1000).toFixed(1)} s`}` : ""}.`, null);
 }
@@ -159,7 +178,11 @@ export function engineVerdict(jobs: EngineJobView[]): { tone: "good" | "attentio
   const failing = urgent.filter((j) => j.state === "failing" || j.state === "timed_out").length;
   if (urgent.length === 0) {
     const waiting = jobs.filter((j) => j.state === "never_ran").length;
-    return { tone: "good", text: waiting ? `Every job that has run is healthy. ${waiting} ${waiting === 1 ? "has" : "have"} not run since recording started.` : (jobs.length === 1 ? "The job is running on time." : `All ${jobs.length} jobs are running on time.`) };
+    const idle = jobs.filter((j) => j.state === "idle").length;
+    const idleText = idle ? ` ${idle} ${idle === 1 ? "runs but is" : "run but are"} switched off or not set up.` : "";
+    if (waiting) return { tone: "good", text: `Every job that has run is on time.${idleText} ${waiting} ${waiting === 1 ? "has" : "have"} not run since recording started.` };
+    if (idle) return { tone: "good", text: `All ${jobs.length} jobs are running on time.${idleText}` };
+    return { tone: "good", text: jobs.length === 1 ? "The job is running on time." : `All ${jobs.length} jobs are running on time.` };
   }
   return { tone: failing ? "failure" : "attention", text: `${urgent.length} ${urgent.length === 1 ? "job" : "jobs"} of ${jobs.length} ${urgent.length === 1 ? "needs" : "need"} you.` };
 }

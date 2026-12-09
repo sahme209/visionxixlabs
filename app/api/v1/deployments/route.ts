@@ -110,6 +110,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // An approval is needed for this exact commit: ask for it in the owner's name, so the pipeline can
   // wait and retry with the same Idempotency-Key once people approve in the cockpit.
   const refusal = await response.clone().json().catch(() => null) as { error?: string; commitSha?: string; requiredApprovals?: number } | null;
+  // The environment needs the owner's own booked slot: say how a pipeline books one by API.
+  if (refusal?.error === "deploy_slot_required") {
+    return NextResponse.json({ ...refusal, ok: false, bookSlot: { method: "POST", path: "/api/v1/deploy-slots", body: { environment: b.environment, title: `${b.repository}@${b.ref ?? "main"}`.slice(0, 120), startsAt: "now" }, scope: "deploy:slots" } }, { status: 409, headers: noStore });
+  }
   if (refusal?.error !== "deploy_approval_required" || !refusal.commitSha || !refusal.requiredApprovals) return response;
   const approvalRequestId = await requestApiKeyDeployApproval({ organizationId: auth.organizationId, environmentId: environment.id, repositoryFullName: b.repository, commitSha: refusal.commitSha, requiredApprovals: refusal.requiredApprovals, userId: actor.actor.userId, apiKeyId: auth.apiKeyId, ref: b.ref ?? "main" });
   return NextResponse.json({ ...refusal, ok: false, approvalRequestId }, { status: 409, headers: noStore });

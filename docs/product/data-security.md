@@ -152,7 +152,7 @@ After round 22 every workspace credential V19 uses to reach a customer's tools m
 - Company sign-in (tenant SSO) OIDC client secrets (`TenantIdentityProvider.encryptedClientSecret`): signing in must never depend on the customer's KMS key being reachable, or an unreachable or abandoned key would lock the whole company out, including the owners who would fix it.
 - Multi-factor secrets: they belong to a person, not a workspace.
 - Short-lived values consumed once: PKCE verifiers and sign-in attempts in progress, and each waiting deploy gate's callback.
-- Terraform saved-plan artifacts: not moved yet; they are read synchronously inside long validation chains, so moving them is a larger change tracked as later work. (Google Cloud moved in round 23, AWS in round 24, Azure in round 25.)
+- Terraform saved-plan artifacts (`TerraformSavedPlanArtifact`, `encryptedBinary`/`encryptedShow`/`encryptedProof`): decided December 9 (round 26) to stay. A database trigger (`axiom_saved_plan_guard_v1`) refuses every update and delete, so a stored plan could never be moved to the customer key or removed when a key is abandoned; each plan expires with its review window; and the storage is an optional proposal (`docs/proposals/terraform-saved-plan-storage-v1.sql`) not installed in production. The AWS role settings used to produce customer plans already move with the key (round 24). If the storage is ever installed, seal new plans with `encryptSecretValue` at write time and let old ones expire, rather than loosening the trigger. (Google Cloud moved in round 23, AWS in round 24, Azure in round 25; that completes connected cloud accounts.)
 
 ## Round 23 — connected Google Cloud projects under your own key (December 8, 2026)
 

@@ -19,6 +19,7 @@ export const API_KEY_SCOPE_LABELS = [
   { id: "deploy:request", label: "Request governed deployments from CI or scripts (every gate still applies)" },
   { id: "deploy:outputs", label: "Report deployment outputs and read the previous stage's" },
   { id: "deploy:annotate", label: "Tag deployments and add notes" },
+  { id: "deploy:slots", label: "Book, read and cancel deploy calendar slots (as the key's owner)" },
   { id: "slo:report", label: "Report SLO request counts from monitoring" },
   { id: "slo:manage", label: "Reset an environment's error budget with a reason (owners and admins)" },
   { id: "cert:read", label: "Read certificates and their expiry" },
