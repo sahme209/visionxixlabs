@@ -22,6 +22,7 @@ import {
 } from "./changeTypes";
 import { REVIEW_HOURS } from "./ticketKernel";
 import { resendSendOptions } from "@/lib/email/resendSend";
+import { shuffleInPlace } from "@/lib/cron/fairOrder";
 
 export interface TicketCaller { organizationId: string; userId: string; isAdmin: boolean }
 export interface TicketHttpOut { status: number; body: Record<string, unknown> }
@@ -433,19 +434,39 @@ export async function suggestSlots(c: TicketCaller, q: { environmentId?: string 
 /* ---------- Hourly sweep: record closures ---------- */
 
 /** Closes tickets whose outcome is known, so evidence and the gate see a stable record. */
-export async function sweepTickets(now: Date, send: SendEmail = resendSend): Promise<{ closed: number; reminded: number }> {
-  const open = await prisma.v19ChangeTicket.findMany({
-    where: { closedAt: null, state: { in: ["awaiting_approval", "approved"] }, windowStart: { lt: now } },
-    orderBy: { windowStart: "asc" }, take: 300,
-  });
+/** Time the hourly sweep may spend closing tickets before it leaves the rest for the next hour. */
+export const SWEEP_BUDGET_MS = 45_000;
+/** Open tickets read per pass, half the oldest and half the newest by window start. */
+const SWEEP_READ = 150;
+
+export async function sweepTickets(
+  now: Date,
+  send: SendEmail = resendSend,
+  opts: { clock?: () => number; budgetMs?: number } = {},
+): Promise<{ closed: number; reminded: number; deferredWorkspaces: number }> {
+  const clock = opts.clock ?? Date.now;
+  const deadline = clock() + (opts.budgetMs ?? SWEEP_BUDGET_MS);
+  const where = { closedAt: null, state: { in: ["awaiting_approval", "approved"] }, windowStart: { lt: now } };
+  // Oldest and newest: tickets whose deploy never finishes stay open and oldest forever, so reading
+  // only the oldest would let a pile of them keep newer tickets from ever closing.
+  const [oldest, newest] = await Promise.all([
+    prisma.v19ChangeTicket.findMany({ where, orderBy: { windowStart: "asc" }, take: SWEEP_READ }),
+    prisma.v19ChangeTicket.findMany({ where, orderBy: { windowStart: "desc" }, take: SWEEP_READ }),
+  ]);
+  const open = [...new Map([...oldest, ...newest].map((t) => [t.id, t])).values()];
   const byOrg = new Map<string, typeof open>();
   for (const t of open) byOrg.set(t.organizationId, [...(byOrg.get(t.organizationId) ?? []), t]);
   let closed = 0;
+  let deferredWorkspaces = 0;
+  // Shuffled so a sweep that runs out of time leaves out different workspaces each hour.
   // One workspace whose deploy facts can't be read waits for the next hour; the others still close.
-  for (const [organizationId, tickets] of byOrg) {
-    try {
-      const facts = await deployFacts(organizationId, tickets);
-      for (const t of tickets) {
+  for (const [organizationId, tickets] of shuffleInPlace([...byOrg])) {
+    if (clock() >= deadline) { deferredWorkspaces += 1; continue; }
+    let facts: Map<number, TicketDeployFact[]>;
+    try { facts = await deployFacts(organizationId, tickets); } catch { continue; /* next hour */ }
+    for (const t of tickets) {
+      // One ticket that fails to close never stops the others in its workspace.
+      try {
         const p = ticketProgress(t, facts.get(t.number) ?? [], now, null);
         if (p.phase !== "closed") continue;
         const closure: Closure = p.closure;
@@ -453,10 +474,12 @@ export async function sweepTickets(now: Date, send: SendEmail = resendSend): Pro
         if (r.count !== 1) continue;
         closed += 1;
         await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "change_ticket.closed", subjectKind: "change_ticket", subjectId: t.id, summary: `Closed ${ticketKey(t.number)} "${t.title}": ${closure.outcome.replaceAll("_", " ")}. ${closure.summary}`, actorUserId: "system" }).catch(() => undefined);
+      } catch (err) {
+        console.error("[v19-change-tickets] could not close ticket", t.id, err instanceof Error ? err.message : "error");
       }
-    } catch { /* next hour */ }
+    }
   }
-  return { closed, reminded: await remindOverdueReviews(now, send) };
+  return { closed, reminded: await remindOverdueReviews(now, send), deferredWorkspaces };
 }
 
 /* ---------- Overdue emergency reviews: one reminder each ---------- */
@@ -507,20 +530,25 @@ async function remindOverdueReviews(now: Date, send: SendEmail): Promise<number>
       const facts = await deployFacts(organizationId, list).catch(() => null);
       if (!facts) continue;
       for (const t of list) {
-        const deployed = deployedAt(ticketProgress(t, facts.get(t.number) ?? [], now, parseClosure(t.closure)));
-        if (!deployed || !reviewOverdue({ changeType: t.changeType, review: null, deployedAt: deployed }, now)) continue;
-        const reviewers = (await possibleReviewers(organizationId, t.environmentId)).filter((id) => id !== t.requestedBy);
-        const users = await prisma.user.findMany({ where: { id: { in: [t.requestedBy, ...reviewers] }, emailVerifiedAt: { not: null } }, select: { id: true, email: true } });
-        const key = ticketKey(t.number);
-        const url = `${appOrigin()}/control/tickets`;
-        // Record first, send second: if the record can't be written, nothing is sent, so a broken
-        // audit write can never turn into an email every hour.
-        const recorded = await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "change_ticket.review_reminded", subjectKind: "change_ticket", subjectId: t.id, summary: `Review of emergency ${key} "${t.title}" is overdue; emailing ${users.length} ${users.length === 1 ? "person" : "people"} (the requester and who can write it).`, actorUserId: "system" }).catch(() => false);
-        if (!recorded) continue;
-        for (const u of users) {
-          await send(u.email, overdueReviewEmail({ key, title: t.title, reason: t.emergencyReason, dueAt: reviewDueAt(deployed), forRequester: u.id === t.requestedBy, url })).catch(() => false);
+        // One ticket whose reviewers or emails can't be read never stops the others.
+        try {
+          const deployed = deployedAt(ticketProgress(t, facts.get(t.number) ?? [], now, parseClosure(t.closure)));
+          if (!deployed || !reviewOverdue({ changeType: t.changeType, review: null, deployedAt: deployed }, now)) continue;
+          const reviewers = (await possibleReviewers(organizationId, t.environmentId)).filter((id) => id !== t.requestedBy);
+          const users = await prisma.user.findMany({ where: { id: { in: [t.requestedBy, ...reviewers] }, emailVerifiedAt: { not: null } }, select: { id: true, email: true } });
+          const key = ticketKey(t.number);
+          const url = `${appOrigin()}/control/tickets`;
+          // Record first, send second: if the record can't be written, nothing is sent, so a broken
+          // audit write can never turn into an email every hour.
+          const recorded = await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "change_ticket.review_reminded", subjectKind: "change_ticket", subjectId: t.id, summary: `Review of emergency ${key} "${t.title}" is overdue; emailing ${users.length} ${users.length === 1 ? "person" : "people"} (the requester and who can write it).`, actorUserId: "system" }).catch(() => false);
+          if (!recorded) continue;
+          for (const u of users) {
+            await send(u.email, overdueReviewEmail({ key, title: t.title, reason: t.emergencyReason, dueAt: reviewDueAt(deployed), forRequester: u.id === t.requestedBy, url })).catch(() => false);
+          }
+          reminded += 1;
+        } catch (err) {
+          console.error("[v19-change-tickets] could not remind about ticket", t.id, err instanceof Error ? err.message : "error");
         }
-        reminded += 1;
       }
     }
   } catch {

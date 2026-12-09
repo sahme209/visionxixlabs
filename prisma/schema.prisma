@@ -9013,6 +9013,10 @@ model V19ChangeTicket {
   @@unique([organizationId, number])
   @@index([organizationId, state, windowStart])
   @@index([organizationId, environmentId, windowStart])
+  /// The hourly sweep reads open tickets across workspaces (lib/changeTickets/v19/ticketHttp.ts).
+  @@index([state, windowStart])
+  /// Overdue emergency review reminders read across workspaces.
+  @@index([changeType, windowStart])
 }
 
 /// A standard (pre-approved) change for V19 change tickets: a routine change an owner or admin proposed

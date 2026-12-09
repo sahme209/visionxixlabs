@@ -66,7 +66,8 @@ export function uptimeBadgeDays(value: string | null): number | null {
 /**
  * Uptime badge: the share of hours checked and operational over the window, the same number /status
  * shows. Grey, not green, because it is a measurement rather than a promise; "no data" when nothing
- * was checked, never a number. Null for an unknown component id, like the status badge.
+ * was checked, never a number. Null bars mean the history could not be read: that says "unknown",
+ * never "no data", because checks did run. Null for an unknown component id, like the status badge.
  */
 export function uptimeBadgeFor(bars: readonly DayBar[] | null, component: string | null, days: number, now: Date): { label: string; text: string } | null {
   let label = "V19 uptime";
@@ -78,6 +79,7 @@ export function uptimeBadgeFor(bars: readonly DayBar[] | null, component: string
   const p = w?.operationalPercent ?? null;
   // While checks cover less than the window, say so instead of labelling a shorter period as N days.
   const period = w?.partial && w.since ? `since ${formatUtcDay(w.since)}` : `${days} d`;
+  if (!bars) return { label, text: `unknown (${days} d)` };
   return { label, text: `${p === null ? "no data" : `${p}%`} (${period})` };
 }
 
