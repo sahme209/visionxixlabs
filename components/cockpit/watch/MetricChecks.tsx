@@ -53,7 +53,7 @@ function MetricForm({ serviceId, check, onDone }: { serviceId: string; check: Me
       </label>
       <label className="text-xs text-zinc-400 sm:col-span-2">Query
         <textarea value={f.query} onChange={(e) => set("query", e.target.value)} rows={2} className={`${input} font-mono`} spellCheck={false} placeholder={METRIC_QUERY_HINT[f.provider]} />
-        <span className="mt-1 block text-[11px] text-zinc-500">It must return exactly one series. V19 uses your connection in <Link href="/control/integrations" className="underline">Integrations → Release signals</Link> and only reads.</span>
+        <span className="mt-1 block text-xs text-zinc-500">It must return exactly one series. V19 uses your connection in <Link href="/control/integrations" className="underline">Integrations → Release signals</Link> and only reads.</span>
       </label>
       <label className="text-xs text-zinc-400">Which way is better
         <select value={f.direction} onChange={(e) => set("direction", e.target.value as MetricDirection)} className={input}>
