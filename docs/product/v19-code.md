@@ -430,3 +430,32 @@ were refused.
 - **Checked against a live server.** Tag create and duplicate refusal, release draft and publish,
   a release on a brand-new tag, delete, generated notes, branch from a tag and per-commit line
   counts were run against Gitea 1.25.5 before merge.
+
+## Stacked pull requests (December 8, 2026)
+
+GitHub has no built-in way to land a stack of pull requests (each built on the one below it): after
+the bottom one is squash-merged, the next one still lists the bottom one's commits in its diff, and
+deleting the merged branch can close the pull requests that targeted it. V19 Code handles the
+stack itself.
+
+- **Seeing the stack.** A stack is a chain of open pull requests where each one targets the branch
+  of the one below it, in the same repository (`lib/integrations/forgejo/pullStacks.ts`, pure).
+  A branch two open pull requests come from is ambiguous, so nothing stacks on it; fork branches and
+  loops never count; V19 reads at most 100 open pull requests. The pull request list shows
+  *Stack 2/3* on each member, and the pull request page has a *Stack* card: the chain bottom first,
+  the one you're on marked, and what merging does. One that builds on another says it merges into
+  that branch, not into the branch the stack lands on.
+- **Landing it.** When a pull request is merged from V19, every open pull request that targets its
+  branch is pointed at the merged one's target and brought up to date by merging that target into
+  its branch (the server's *update branch*, never a force-push), so its diff shows only its own
+  change again. V19 merges without deleting the branch, moves the pull requests above, and only then
+  deletes it when asked, so none is closed because its target went away. A pull request that
+  conflicts after moving is reported and gets a comment asking for the branch to be updated by hand;
+  one V19 couldn't move keeps its target and the branch is kept. If V19 can't read every open pull
+  request, it keeps the branch and says why. Each moved pull request gets a comment that approvals
+  on its earlier commit no longer count (the merge check already works per commit). The merge result
+  says all of this in one sentence, and the step is recorded as `forgejo.pull_restacked` with each
+  outcome.
+- **Checked against a live server.** On Gitea 1.25.5: a squash merge without deleting leaves the
+  child's diff polluted; pointing it at `main` and updating it with `style=merge` gives a diff of the
+  child's own files only; deleting a base branch while a pull request targets it is what V19 avoids.
