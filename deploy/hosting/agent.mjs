@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.16.0";
+const VERSION = "0.17.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -467,6 +467,10 @@ const FW_ID_RE = /^r[0-9a-z]{1,10}$/;
 const FW_CONTAINS_RE = /^[A-Za-z0-9 ._\/:;()+,=@-]{1,80}$/;
 const FW_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 const FW_FORBIDDEN_HEADERS = ["authorization", "cookie", "proxy-authorization", "host", "user-agent"];
+// Protection sets: fixed lists, the same as V19's (a test keeps them equal). Only the mode comes from V19.
+const MANAGED_PROBE_PATHS = ["/.env", "/.env.*", "/.git", "/.git/*", "/.svn/*", "/.hg/*", "/.aws/*", "/.ssh/*", "/.DS_Store", "/.htaccess", "/.htpasswd", "/wp-login.php", "/wp-admin/*", "/wp-config.php*", "/xmlrpc.php", "/phpmyadmin*", "/pma/*", "/cgi-bin/*", "/vendor/phpunit/*", "/server-status", "/actuator/*", "/boaform/*", "/HNAP1*"];
+const MANAGED_SCANNER_AGENTS = ["sqlmap", "Nikto", "nikto", "Nmap", "nmap", "masscan", "zgrab", "Nuclei", "nuclei", "WPScan", "wpscan", "DirBuster", "gobuster", "Fuzz Faster U Fool", "Acunetix", "Netsparker", "Nessus", "OpenVAS", "ZmEu"];
+const managedMode = (v) => (v === "log" || v === "deny" ? v : "off");
 function cleanFirewallRules(list) {
   const out = [];
   for (const x of Array.isArray(list) ? list : []) {
@@ -500,7 +504,7 @@ function cleanRouting(r) {
     ? (typeof ma.appId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(ma.appId) && Number.isInteger(ma.version) && ma.version > 0 && typeof ma.key === "string" && /^[A-Za-z0-9_-]{43}$/.test(ma.key)
       ? { appId: ma.appId, version: ma.version, key: ma.key } : { locked: true })
     : null;
-  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), firewallRules: cleanFirewallRules(r?.firewall?.rules), maintenance, memberAccess };
+  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), firewallRules: cleanFirewallRules(r?.firewall?.rules), managed: { probes: managedMode(r?.firewall?.managed?.probes), scanners: managedMode(r?.firewall?.managed?.scanners) }, maintenance, memberAccess };
 }
 /** The maintenance page: one line of the owner's words, no scripts, nothing fetched. */
 function maintenancePage(message) {
@@ -514,6 +518,18 @@ function routingLines(routing, slot = "") {
   const handlers = [];
   if (r.blockIps.length) { matchers.push(`  @v19blocked remote_ip ${r.blockIps.join(" ")}`); handlers.push('    respond @v19blocked "Forbidden" 403'); }
   if (r.allowIps.length) { matchers.push(`  @v19notallowed not remote_ip ${r.allowIps.join(" ")}`); handlers.push('    respond @v19notallowed "Forbidden" 403'); }
+  // Protection sets go first: one named matcher each, any listed path or any listed scanner name, counted like a rule.
+  if (r.managed.probes !== "off") {
+    matchers.push(`  @v19mprobes path ${MANAGED_PROBE_PATHS.join(" ")}`);
+    handlers.push("    log_append @v19mprobes v19_rule rmprobes");
+    if (r.managed.probes === "deny") handlers.push('    respond @v19mprobes "Forbidden" 403');
+  }
+  if (r.managed.scanners !== "off") {
+    // One line per name: lines for the same header are OR'd (several values on one line are not).
+    matchers.push(`  @v19mscanners {\n${MANAGED_SCANNER_AGENTS.map((a) => `    header User-Agent "*${a}*"`).join("\n")}\n  }`);
+    handlers.push("    log_append @v19mscanners v19_rule rmscanners");
+    if (r.managed.scanners === "deny") handlers.push('    respond @v19mscanners "Forbidden" 403');
+  }
   // Firewall rules: every condition of a rule must hold. Each match is tagged in the access log (v19_rule) so V19 can
   // count it; "deny" then answers 403, "log" lets the request through.
   r.firewallRules.forEach((x, i) => {

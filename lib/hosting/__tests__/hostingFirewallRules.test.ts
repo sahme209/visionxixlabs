@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanFirewallRule, describeFirewallRule, firewallHitsLine, firewallHitsOf, firewallRulesOf, newFirewallRuleId, validateFirewallRules } from "../hostingFirewallRules";
+import { MANAGED_PROBE_PATHS, MANAGED_SCANNER_AGENTS, MANAGED_SET_IDS, cleanFirewallRule, describeFirewallRule, firewallHitsLine, firewallHitsOf, firewallRulesOf, managedRuleSetsOf, newFirewallRuleId, validateFirewallRules, validateManagedRuleSets } from "../hostingFirewallRules";
 import { agentRouting, describeRouting, routingOf, validateRouting } from "../hostingRouting";
 import { parseTraffic } from "../hostingOps";
 
@@ -63,6 +63,26 @@ describe("firewall rules", () => {
   });
 });
 
+describe("protection sets", () => {
+  it("are off unless a known mode is saved, and refuse anything else the cockpit sends", () => {
+    expect(managedRuleSetsOf(undefined)).toEqual({ probes: "off", scanners: "off" });
+    expect(managedRuleSetsOf({ probes: "deny", scanners: "block", extra: "deny" })).toEqual({ probes: "deny", scanners: "off" });
+    expect(validateManagedRuleSets({ probes: "log" })).toEqual({ ok: true, sets: { probes: "log", scanners: "off" } });
+    for (const bad of [[], "deny", { probes: "block" }, { other: "deny" }]) expect(validateManagedRuleSets(bad)).toEqual({ ok: false, error: "firewall_managed_invalid" });
+  });
+  it("travel with the routing rules, show in the audit summary and keep their ids from custom rules", () => {
+    const r = validateRouting({ firewall: { managed: { probes: "deny", scanners: "log" } } });
+    expect(r.ok && r.rules.firewall.managed).toEqual({ probes: "deny", scanners: "log" });
+    expect(validateRouting({ firewall: { managed: { probes: "on" } } })).toEqual({ ok: false, error: "firewall_managed_invalid" });
+    const saved = routingOf({ firewall: { managed: { probes: "deny" } } });
+    expect(agentRouting(saved, null, "release", "prod").firewall.managed.probes).toBe("deny");
+    expect(describeRouting(saved, false)).toContain("1 protection set on");
+    expect(cleanFirewallRule({ ...rule, id: MANAGED_SET_IDS.probes })).toBeNull();
+    expect(firewallHitsOf({ rmprobes: 4, rmscanners: 2 })).toEqual({ rmprobes: 4, rmscanners: 2 });
+    expect(firewallHitsLine("off", undefined, new Date())).toBe("Off.");
+  });
+});
+
 describe("agent firewall rules in the Caddy configuration", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync("deploy/hosting/agent.mjs", "utf8");
@@ -88,6 +108,16 @@ describe("agent firewall rules in the Caddy configuration", async () => {
       { id: "r4", action: "allow", path: "/x" },
     ] } }, "web-prod").join("\n");
     expect(out).not.toContain("v19fw");
+  });
+  it("writes each protection set as one matcher before custom rules, counted, refused only on Refuse", () => {
+    const out = routingLines({ firewall: { managed: { probes: "deny", scanners: "log" }, rules: [{ id: "r1", action: "deny", path: "/x", methods: [] }] } }, "web-prod").join("\n");
+    expect(out).toContain(`@v19mprobes path ${MANAGED_PROBE_PATHS.join(" ")}`);
+    expect(out).toContain(`@v19mscanners {\n${MANAGED_SCANNER_AGENTS.map((a) => `    header User-Agent "*${a}*"`).join("\n")}\n  }`);
+    expect(out).toContain('log_append @v19mprobes v19_rule rmprobes\n    respond @v19mprobes "Forbidden" 403');
+    expect(out).toContain("log_append @v19mscanners v19_rule rmscanners");
+    expect(out).not.toContain("respond @v19mscanners");
+    expect(out.indexOf("@v19mprobes")).toBeLessThan(out.indexOf("@v19fw0"));
+    expect(routingLines({ firewall: { managed: { probes: "on", scanners: 'deny" respond 200' } } }, "web-prod").join("\n")).not.toContain("v19m");
   });
   it("keeps the same text pattern as V19", async () => {
     const { FIREWALL_CONTAINS_RE } = await import("../hostingFirewallRules");

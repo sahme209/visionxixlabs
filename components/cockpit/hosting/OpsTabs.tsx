@@ -4,7 +4,7 @@
  * paths, runtime events), Scaling (copies and per-copy limits), Jobs (scheduled and on-demand commands with run
  * history), Automation (Git auto-deploy and deploy hooks) and app-level variables. Reads /ops; writes go through it.
  */
-import { FIREWALL_METHODS, describeFirewallRule, firewallHitsLine, newFirewallRuleId, type FirewallAction, type FirewallRule, type FirewallRuleHits } from "@/lib/hosting/hostingFirewallRules";
+import { EMPTY_MANAGED_SETS, FIREWALL_METHODS, MANAGED_SETS, MANAGED_SET_IDS, describeFirewallRule, firewallHitsLine, newFirewallRuleId, type FirewallAction, type FirewallRule, type FirewallRuleHits, type ManagedRuleSets, type ManagedSetMode } from "@/lib/hosting/hostingFirewallRules";
 import { Fragment, useState, type ReactNode } from "react";
 import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
@@ -41,7 +41,7 @@ export interface LogDrainView { url: string | null; streams: Array<"build" | "de
 export interface RoutingView {
   redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>;
   domainRedirects?: Array<{ from: string; to: string; status: number }>; domains?: string[]; headers: Array<{ path: string; name: string; value: string }>;
-  protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[]; rules?: FirewallRule[] };
+  protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[]; rules?: FirewallRule[]; managed?: ManagedRuleSets };
   firewallHits?: FirewallRuleHits[] | null;
   maintenance?: { environmentIds: string[]; message: string; allowIps: string[] };
   automation?: { createdAt: string } | null;
@@ -704,10 +704,10 @@ const ipList = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filte
 
 export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing;
-  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; fwRules: FirewallRow[]; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string } | null>(null);
+  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; fwRules: FirewallRow[]; managed: ManagedRuleSets; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string } | null>(null);
   const [token, setToken] = useState<string | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), fwRules: (saved.firewall.rules ?? []).map(firewallRowOf), maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n") };
+  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), fwRules: (saved.firewall.rules ?? []).map(firewallRowOf), managed: { ...(saved.firewall.managed ?? EMPTY_MANAGED_SETS) }, maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n") };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const payload = (extra: Record<string, unknown> = {}) => ({
@@ -719,6 +719,7 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
     firewall: {
       blockIps: ipList(f.blockIps), allowIps: ipList(f.allowIps),
       rules: f.fwRules.map((r) => ({ id: r.id, name: r.name.trim(), action: r.action, path: r.path.trim() || null, methods: r.methods, userAgent: r.userAgent.trim() || null, header: r.headerName.trim() || r.headerContains.trim() ? { name: r.headerName.trim(), contains: r.headerContains.trim() } : null })),
+      managed: f.managed,
     },
     maintenance: { environmentIds: f.maintenanceIds.filter((id) => ops.environments.some((e) => e.environmentId === id)), message: f.maintenanceMessage.trim(), allowIps: ipList(f.maintenanceIps) },
     ...(f.password ? { password: f.password } : {}), ...extra,
@@ -791,6 +792,27 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <label className="text-xs text-zinc-400">Block<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.blockIps} placeholder="203.0.113.7" onChange={(e) => set({ blockIps: e.target.value })} /></label>
             <label className="text-xs text-zinc-400">Only allow<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.allowIps} placeholder="Everyone (empty)" onChange={(e) => set({ allowIps: e.target.value })} /></label>
+          </div>
+          <p className="mt-3 text-xs font-medium text-zinc-300">Protection sets</p>
+          <p className="mt-1 text-xs text-zinc-400">Ready-made lists V19 keeps for you, checked before your own rules. Start on <strong className="font-medium text-zinc-300">Count only</strong> to see what a set would catch, then switch it to <strong className="font-medium text-zinc-300">Refuse</strong>. Needs agent 0.17.0 or later on the server.</p>
+          {saved.firewallHits === null && Object.values(saved.firewall.managed ?? EMPTY_MANAGED_SETS).some((m) => m !== "off") && <p className="mt-1 text-xs text-zinc-500">Counts can&apos;t be read right now.</p>}
+          <div className="mt-2 space-y-2">
+            {MANAGED_SETS.map((m) => {
+              const savedMode = (saved.firewall.managed ?? EMPTY_MANAGED_SETS)[m.key];
+              return (
+                <div key={m.key} className="rounded-lg border border-white/10 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm text-zinc-200">{m.name}</p>
+                    <select className="hosting-input mt-0 w-auto" disabled={dis} value={f.managed[m.key]} aria-label={`${m.name} mode`} onChange={(e) => set({ managed: { ...f.managed, [m.key]: e.target.value as ManagedSetMode } })}>
+                      <option value="off">Off</option><option value="log">Count only</option><option value="deny">Refuse</option>
+                    </select>
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-400">{m.explain} {m.caution}</p>
+                  {savedMode !== "off" && saved.firewallHits && <p className="mt-1 text-xs text-zinc-500">{firewallHitsLine(savedMode, hitsOf(MANAGED_SET_IDS[m.key]), new Date())}</p>}
+                  <details className="mt-1 text-xs text-zinc-500"><summary className="cursor-pointer">What it matches ({m.entries.length})</summary><p className="hosting-mono mt-1 break-words">{m.entries.join("  ")}</p></details>
+                </div>
+              );
+            })}
           </div>
           <p className="mt-3 text-xs font-medium text-zinc-300">Rules</p>
           <p className="mt-1 text-xs text-zinc-400">Match requests by path, method, User-Agent or another header; every condition you fill in must hold. <strong className="font-medium text-zinc-300">Refuse</strong> answers 403 before the password and the app. <strong className="font-medium text-zinc-300">Count only</strong> lets requests through and counts them, so you can see what a rule would catch before it blocks anyone. Paths ignore case; User-Agent and header text is case-sensitive. Up to 20 rules. Needs agent 0.16.0 or later on the server.</p>
