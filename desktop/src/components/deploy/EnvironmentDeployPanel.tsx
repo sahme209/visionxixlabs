@@ -275,6 +275,19 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
     }
   }
 
+  // New era flow: readiness is checked as soon as the form names something to deploy, so the
+  // primary Dispatch is ready where the person looks. A check is a read (preflight) and runs once
+  // per form state; any edit clears the result and the next pause checks again.
+  const autoCheckKey = JSON.stringify({ deployFormKey, bypassReason, releaseRequestId });
+  const autoCheckedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!deployAuthority.canDeploy || !deployRepo.includes("/") || !sourceRef.trim() || bypassReasonShort) return;
+    if (readiness || checkingReadiness || deploying || autoCheckedRef.current === autoCheckKey) return;
+    const timer = window.setTimeout(() => { autoCheckedRef.current = autoCheckKey; void checkReadiness(); }, 700);
+    return () => window.clearTimeout(timer);
+    // checkReadiness reads the current form; the key above changes with every field it sends.
+  }, [autoCheckKey, readiness, checkingReadiness, deploying, deployAuthority.canDeploy, bypassReasonShort]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const rollbackTarget = deployRepo ? findRollbackTarget(environmentExecutions, environmentId, deployRepo) : null;
   const prepareRollback = (ref: string, kind: "branch" | "tag") => { setSourceRef(ref); setSourceKind(kind); setPullRequestNumber(""); setPromotedFromExecutionId(""); setReadiness(null); setRollbackPrepared(true); };
   const latestHere = environmentExecutions.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -282,7 +295,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   return (
     <div className="space-y-3 px-4 py-3" aria-label={`Deploy to ${environment.name}`}>
       {!deployAuthority.canDeploy && <p id={`deploy-blocked-${environment.id}`} role="note" className="rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">{viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can."}</p>}
-      <details className="text-[12px] text-zinc-500"><summary className="cursor-pointer">Check readiness first: V19 checks every gate before anything runs.</summary><p className="mt-1">It then starts this environment's deploy for the repository: your own workflow if one is set for it, an image target if one is set, otherwise the bundled AWS ECS workflow. Check readiness shows which one will run. Targets, policies and approvals are set in Settings → Environments.</p></details>
+      <details className="text-[12px] text-zinc-500"><summary className="cursor-pointer">V19 checks readiness as you fill this in: every gate is checked before anything runs.</summary><p className="mt-1">It then starts this environment's deploy for the repository: your own workflow if one is set for it, an image target if one is set, otherwise the bundled AWS ECS workflow. The readiness check shows which one will run. Targets, policies and approvals are set in Settings → Environments.</p></details>
       {repositoriesLoaded && deployRepositories.length === 0 && <RegisterRepositoryInline onRegistered={(name) => { setDeployRepo(name); setRepositoriesVersion((n) => n + 1); }} />}
       <div className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[1.4fr_1fr_0.65fr_0.65fr]">
         <label className="block">
@@ -349,7 +362,7 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {stabilityRequired && <textarea aria-label="Reason to deploy during the stability warning" value={stabilityReason} onChange={(event) => setStabilityReason(event.target.value)} placeholder="Why this production deployment should go out now (at least 10 characters). It is recorded in the audit log." className="min-h-16 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
       <div className="flex flex-wrap gap-2">
         <button data-help-id="deployments.deploy.readiness" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void checkReadiness()} disabled={!deployAuthority.canDeploy || checkingReadiness || deploying || !deployRepo || !sourceRef.trim() || bypassReasonShort} className="btn-secondary">
-          {checkingReadiness ? "Checking…" : "Check readiness"}
+          {checkingReadiness ? "Checking…" : readiness || readinessError ? "Check again" : "Check readiness"}
         </button>
         <button data-help-id="deployments.deploy.dispatch" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void triggerDeploy()} disabled={!deployAuthority.canDeploy || deploying || !deployRepo.includes("/") || !sourceRef.trim() || !readiness || bypassReasonShort} title={readiness ? "Dispatch the policy-checked workflow" : "Check readiness before dispatch"} className="btn-primary">
           <Rocket aria-hidden="true" className="h-3.5 w-3.5" />{deploying ? "Dispatching…" : "Dispatch workflow"}

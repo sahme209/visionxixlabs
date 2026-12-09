@@ -54,9 +54,36 @@ A month grid of free-text events solves none of these, because it doesn't know t
 
 Harness and Octopus Deploy both have deployment freezes (Octopus also recurring ones), and GitHub has none. As far as their public docs show, none of them lets a team book deploy slots checked against those freezes, or reconciles planned slots with the deploys that went out. ServiceNow's change schedule shows planned changes but is not the system that enforces the window.
 
+## Round 3: deploys can need a booked slot
+
+- An owner or admin ticks **Deploys need a booked slot** for an environment in cockpit Governance → Deploy calendar. It is stored as the environment tag `slot-gate:on` (no migration); audit `deploy_calendar.slot_rule_on|slot_rule_off`, and turning it off raises the security alert `slot_rule_off`.
+- On such an environment a V19 deploy (`runGovernedDeploy`, after the change-window gate) needs the deployer's own booked slot to be open: from 15 minutes before its start to its end (`decideSlotGate` in `lib/deployCalendar/slotGate.ts`). Otherwise it is refused `deploy_slot_required` (409, through `gateRefusal`, so `release.gate_refused` and the `deployment.blocked` webhook), with a sentence saying whether your slot hasn't opened yet, who holds the time now, or that you have none. Unreadable slots refuse `deploy_slots_unavailable` (503), never let it through. Rollbacks and the audited emergency bypass are never held. The desktop preflight shows the same blocker.
+- A deploy let through records `deploySlotId` on `release.deploy_triggered`.
+- Desktop Deploy shows "Slot needed" on the environment and a red line with **Book a slot**, which opens Calendar with the booking form on that environment.
+- With one deploy at a time on, a claim whose person is in their open slot (`inSlot`, worked out on each read, never stored) goes ahead of claims without one; rollbacks still go first. The board says "in their booked slot".
+
+## Round 4: pipelines hold their own slots
+
+A pipeline deploys with an API key as the key's owner, so on an environment that needs a booked slot it
+needs that owner's slot. `/api/v1/deploy-slots` (scope `deploy:slots`) lets it book one as that same
+owner, with every check a person's booking gets (`lib/deployCalendar/slotApi.ts` pure, routes in
+`app/api/v1/deploy-slots/`):
+
+- **Book**: `POST` with `startsAt` "now" (the default), an exact time, or "next": the first time in the
+  next 14 days with the window open, no freeze and no other slot, found under the same per-environment
+  lock as the booking. Booking again with the same title on that environment while the slot is ahead or
+  open returns it (`reused`), so a retried step never books twice.
+- **Wait**: `GET` says where the owner stands now (`standing.mayDeployNow`, the deploy's own decision)
+  with the slots ahead and three clear times; `vxl slot wait` polls it.
+- **Cancel**: `DELETE /api/v1/deploy-slots/{id}`, only the owner's own slots.
+- A deploy refused with `deploy_slot_required` from `/api/v1/deployments` carries `bookSlot`, the request
+  that books one.
+
+The slot reads "Dana (API key github-actions)" on the calendar, and bookings and cancellations are audited
+with the key. SDKs in TypeScript, Python, Go and Swift; the release-agent key preset includes the scope.
+No migration.
+
 ## Not yet
 
-- Requiring a booked slot before a deploy to an environment (a gate option).
-- A slot giving its holder the first turn in the deploy lane.
-- Booking from the API, SDKs and the Agent.
+- Booking from the Agent.
 - Matching deploys that run only in GitHub Actions or an outside tool: planned and what happened reads V19 deploy runs today.

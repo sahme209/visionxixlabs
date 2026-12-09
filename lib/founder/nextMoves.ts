@@ -47,6 +47,8 @@ export interface MovesInput {
   feedback?: FeedbackReview | null;
   /** Outside dependencies (vendors V19 runs on); optional for older callers. */
   dependencies?: DependencyBoard | null;
+  /** Paying, still-active workspaces whose use clearly fell (last 4 weeks vs the 4 before); optional for older callers. */
+  usageFalling?: number | null;
 }
 export interface Moves { you: Move[]; v19: Move[] }
 
@@ -114,6 +116,7 @@ export function nextMoves(i: MovesInput): Moves {
     const idle = i.atRisk.length - billing;
     if (idle > 0) you.push({ id: "idle-paying", who: "you", priority: 1, area: "retention", title: `${plural(idle, "paying workspace")} with no activity in 14 days`, detail: "They pay but stopped using V19, the strongest early sign of a cancellation. Reach out before the next invoice.", href: "/founder/outreach", hrefLabel: "Open the drafted notes" });
   }
+  if (i.usageFalling && i.usageFalling > 0) you.push({ id: "usage-falling", who: "you", priority: 2, area: "retention", title: `${plural(i.usageFalling, "paying workspace")} using V19 half as much or less`, detail: "Use in the last 4 weeks fell to half or less of the 4 before, too large a drop to be chance. That often comes before going quiet; ask what changed while they still log in.", href: "/founder/workspaces?filter=usage_falling&sort=paid", hrefLabel: "See them" });
   if (i.aiMarginPct !== null && i.aiMarginPct < 0) you.push({ id: "ai-margin", who: "you", priority: 1, area: "revenue", title: `AI is sold below cost (${i.aiMarginPct}% margin)`, detail: "Each AI call loses money at current prices. Review the model mix or the credit price before usage grows.", href: "/founder/ai", hrefLabel: "AI margins" });
   if (i.openIncidents > 0) v19.push({ id: "incidents", who: "v19", priority: 1, area: "reliability", title: `Handling ${plural(i.openIncidents, "open status incident")}`, detail: "The hourly status check opened it and will post updates and resolve it once checks pass again.", href: "/status", hrefLabel: "Status page" });
   const gap = i.topUnanswered.find((t) => t.count >= 3);

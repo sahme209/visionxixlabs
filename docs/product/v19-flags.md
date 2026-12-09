@@ -88,3 +88,5 @@ Both Flags screens (cockpit and desktop) read the same pure rule, `lib/flags/v19
 - An unhealthy signal that reverts the flag and halts the change.
 - Turning off allowed during a freeze while turning on is refused.
 - A scheduled change that starts on time.
+
+See also [What a rollback won't undo](rollback-config.md): the desktop rollback confirm lists secrets and flags changed since the target release and can ask to put them back.

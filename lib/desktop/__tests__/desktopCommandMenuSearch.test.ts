@@ -118,3 +118,15 @@ it('offers actions that open the exact screen where the work starts', () => {
   expect(navigate).toHaveBeenCalledWith('deployment-requests');
   expect(takeNavigationIntent('deployment-requests')).toEqual({view: 'deployment-requests', filter: 'deploy'});
 });
+
+// Mac re-test 0.1.43: typing "rollback" offered change requests first and nothing that rolls back.
+it('puts the action named by the search first: rollback opens the rollback on Deploy', () => {
+  const navigate = vi.fn();
+  render(createElement(WorkspaceCommands, {open: true, onOpenChange: vi.fn(), onNavigate: navigate}));
+  fireEvent.change(screen.getByRole('combobox'), {target: {value: 'rollback'}});
+  const options = within(screen.getByRole('listbox')).getAllByRole('option');
+  expect(options[0].getAttribute('aria-label')).toBe('Roll back a deployment');
+  fireEvent.keyDown(screen.getByRole('combobox'), {key: 'Enter'});
+  expect(navigate).toHaveBeenCalledWith('deployment-requests');
+  expect(takeNavigationIntent('deployment-requests')).toEqual({view: 'deployment-requests', filter: 'deploy'});
+});

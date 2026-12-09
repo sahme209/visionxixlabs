@@ -43,6 +43,8 @@ import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalClaim } from "@/lib/releaseops/deployApprovals";
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
+import { decideSlotGate, slotGateEnabled } from "@/lib/deployCalendar/slotGate";
+import { slotsNearNow } from "@/lib/deployCalendar/calendarStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { PREVIEW_CLOSED_TAG } from "@/lib/releaseops/previewEnvironments";
 import { decideVersionRule } from "@/lib/releaseops/versionRule";
@@ -179,6 +181,16 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   if (!emergencyBypass) {
     const windowGate = changeWindowGate(environment.changeWindowRuleJson, new Date());
     if (!windowGate.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, windowGate, 409, String(session.userId));
+  }
+  // Deploy calendar (slot-gate:on): this environment takes deploys only inside the deployer's own booked
+  // slot. Off by default; the emergency bypass skips it like change windows; unreadable slots fail closed.
+  let deploySlotId: string | null = null;
+  if (!emergencyBypass && slotGateEnabled(environment.tags)) {
+    const slots = await slotsNearNow(organizationId, environmentId, new Date());
+    if (!slots) return NextResponse.json({ ok: false, error: "deploy_slots_unavailable" }, { status: 503 });
+    const slotGate = decideSlotGate({ enabled: true, environmentId, environmentName: environment.name, slots, userId: String(session.userId), now: new Date() });
+    if (!slotGate.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, { ...slotGate }, 409, String(session.userId));
+    deploySlotId = slotGate.slotId;
   }
   // Stability early warning: while recent changes fail far more often than usual, a production
   // deployment needs a stated reason. Advisory slowdown: if it cannot be read, nothing is blocked.
@@ -582,8 +594,9 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     try {
       await appendAuditEvent(prisma as unknown as AuditEventRepo, {
         organizationId, kind: "release.deploy_triggered", subjectKind: "environment", subjectId: environmentId,
-        summary: `Sent ${repositoryFullName}@${sourceRef} (${artifactDigest ?? `commit ${policy.sourceCommitSha.slice(0, 12)}, built on the server`}) to hosting slot ${hostedTarget.slot} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}`,
+        summary: `Sent ${repositoryFullName}@${sourceRef} (${artifactDigest ?? `commit ${policy.sourceCommitSha.slice(0, 12)}, built on the server`}) to hosting slot ${hostedTarget.slot} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}${deploySlotId ? ". In the deployer's booked slot" : ""}`,
         actorUserId: String(session.userId),
+        ...(deploySlotId ? { detailJson: { deploySlotId } } : {}),
       });
     } catch { /* best-effort */ }
     if (emergencyBypass) {
@@ -676,9 +689,9 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       kind: "release.deploy_triggered",
       subjectKind: "environment",
       subjectId: environmentId,
-      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from ${viaLabel(session)} for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}${deployRisk ? `. Risk ${deployRisk.level}${deployRisk.reasons.length ? ` (${deployRisk.reasons.join("; ")})` : ""}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}`,
+      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from ${viaLabel(session)} for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}${deployRisk ? `. Risk ${deployRisk.level}${deployRisk.reasons.length ? ` (${deployRisk.reasons.join("; ")})` : ""}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}${deploySlotId ? ". In the deployer's booked slot" : ""}`,
       actorUserId: String(session.userId),
-      ...(deployRisk || releaseRequestId ? { detailJson: { ...(deployRisk ? { risk: { level: deployRisk.level, score: deployRisk.score, reasons: deployRisk.reasons } } : {}), ...(releaseRequestId ? { releaseRequestId } : {}) } } : {}),
+      ...(deployRisk || releaseRequestId || deploySlotId ? { detailJson: { ...(deployRisk ? { risk: { level: deployRisk.level, score: deployRisk.score, reasons: deployRisk.reasons } } : {}), ...(releaseRequestId ? { releaseRequestId } : {}), ...(deploySlotId ? { deploySlotId } : {}) } } : {}),
     });
   } catch { /* best-effort */ }
 

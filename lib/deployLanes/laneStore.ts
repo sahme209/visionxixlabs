@@ -17,6 +17,8 @@ import {
   parseProtectionRuleRequest, parseWorkflowRunCompleted, type LaneClaim, type LaneConflictKind,
   type LaneEndReason, type LaneEventKind, type LaneSettings, type LaneSource, type TimelineEntry, type LaneEventRow, type DeployLaneBoard,
 } from "./laneKernel";
+import { EARLY_GRACE_MS } from "@/lib/deployCalendar/calendarKernel";
+import { slotOpenAt } from "@/lib/deployCalendar/slotGate";
 
 type Tx = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
 
@@ -28,6 +30,33 @@ async function lockLane(tx: Tx, organizationId: string, environmentId: string): 
 
 function toClaim(r: { id: string; source: string; state: string; repositoryFullName: string; ref: string | null; runId: string | null; executionId: string | null; actorUserId: string | null; actorLabel: string; isRollback: boolean; requestedAt: Date; turnAt: Date | null; startedAt: Date | null; provider?: string | null; externalGateId?: string | null }): LaneClaim {
   return { ...r, source: r.source as LaneSource, state: r.state as LaneClaim["state"] };
+}
+
+/**
+ * People whose own booked deploy slot on this environment is open now (calendar round 3: they go ahead
+ * in line after rollbacks). Read inside the lane's transaction; when the calendar can't be read nobody
+ * gets priority, so the line falls back to request order rather than failing the deploy.
+ */
+async function slotHolders(db: Pick<Tx, "deploySlot">, organizationId: string, environmentId: string | null, now: Date): Promise<Map<string, Set<string>>> {
+  const holders = new Map<string, Set<string>>();
+  try {
+    const rows = await db.deploySlot.findMany({
+      where: { organizationId, ...(environmentId ? { environmentId } : {}), status: "booked", endsAt: { gt: now }, startsAt: { lte: new Date(now.getTime() + EARLY_GRACE_MS) } },
+      select: { id: true, environmentId: true, title: true, startsAt: true, endsAt: true, status: true, bookedByLabel: true, bookedByUserId: true }, take: 500,
+    });
+    for (const r of rows) {
+      const slot = { id: r.id, environmentId: r.environmentId, title: r.title, startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(), status: "booked" as const, bookedBy: r.bookedByLabel, bookedByUserId: r.bookedByUserId };
+      if (!slot.bookedByUserId || !slotOpenAt(slot, r.environmentId, now)) continue;
+      const set = holders.get(r.environmentId) ?? new Set<string>();
+      set.add(slot.bookedByUserId);
+      holders.set(r.environmentId, set);
+    }
+  } catch { /* best-effort: no priority */ }
+  return holders;
+}
+
+function markInSlot(claim: LaneClaim, holders: Set<string> | undefined): LaneClaim {
+  return holders && claim.actorUserId && holders.has(claim.actorUserId) ? { ...claim, inSlot: true } : claim;
 }
 
 /** A person as people read them: name, else email, else "A workspace member". */
@@ -73,7 +102,8 @@ async function stepLocked(tx: Tx, organizationId: string, environmentId: string,
   if (!settings) return { ...post, environmentName: "" };
   const rows = await tx.deployLaneClaim.findMany({ where: { organizationId, environmentId, state: { in: OPEN } }, orderBy: { requestedAt: "asc" }, take: 200 });
   const byId = new Map(rows.map((r) => [r.id, r]));
-  for (const action of laneStep(rows.map(toClaim), settings, now)) {
+  const holders = (await slotHolders(tx, organizationId, environmentId, now)).get(environmentId);
+  for (const action of laneStep(rows.map((r) => markInSlot(toClaim(r), holders)), settings, now)) {
     const row = byId.get(action.claimId);
     if (!row) continue;
     const base = { organizationId, environmentId, claimId: row.id, actorLabel: row.actorLabel, repositoryFullName: row.repositoryFullName, ref: row.ref, runId: row.runId };
@@ -169,7 +199,9 @@ export async function enterLaneForV19Deploy(input: { organizationId: string; env
       const settings = await environmentSettings(tx, input.organizationId, input.environmentId);
       if (!settings || settings.mode === "off") return { ok: true as const, claimId: null };
       const rows = await tx.deployLaneClaim.findMany({ where: { organizationId: input.organizationId, environmentId: input.environmentId, state: { in: OPEN } }, take: 200 });
-      const admission = admitV19Deploy(rows.map(toClaim), settings, { userId: input.userId, repositoryFullName: input.repositoryFullName, isRollback });
+      const holders = (await slotHolders(tx, input.organizationId, input.environmentId, now)).get(input.environmentId);
+      const inSlot = Boolean(holders?.has(input.userId));
+      const admission = admitV19Deploy(rows.map((r) => markInSlot(toClaim(r), holders)), settings, { userId: input.userId, repositoryFullName: input.repositoryFullName, isRollback, inSlot });
       const base = { organizationId: input.organizationId, environmentId: input.environmentId, actorLabel: label, repositoryFullName: input.repositoryFullName, ref: input.ref };
       if (admission.kind === "go") {
         const claim = admission.reuseClaimId
@@ -180,9 +212,9 @@ export async function enterLaneForV19Deploy(input: { organizationId: string; env
       }
       if (!admission.joinClaimId) {
         const claim = await tx.deployLaneClaim.create({ data: { ...base, source: "v19_deploy", state: "waiting", commitSha: input.commitSha, actorUserId: input.userId, isRollback } });
-        await logEvent(tx, { ...base, claimId: claim.id, kind: "queued", detail: `Joined the line ${admission.position === 1 ? "as next" : `at place ${admission.position}`}${isRollback ? " (rollback, ahead of ordinary deploys)" : ""}` });
+        await logEvent(tx, { ...base, claimId: claim.id, kind: "queued", detail: `Joined the line ${admission.position === 1 ? "as next" : `at place ${admission.position}`}${isRollback ? " (rollback, ahead of ordinary deploys)" : inSlot ? " (in their booked slot, ahead of deploys without one)" : ""}` });
       }
-      return { ok: false as const, status: 409 as const, body: { ok: false as const, error: "environment_busy" as const, message: busyMessage(settings.name, admission, now), lane: { holder: admission.holder?.actorLabel ?? null, position: admission.position, ahead: admission.ahead } } };
+      return { ok: false as const, status: 409 as const, body: { ok: false as const, error: "environment_busy" as const, message: busyMessage(settings.name, admission, now, inSlot && !isRollback), lane: { holder: admission.holder?.actorLabel ?? null, position: admission.position, ahead: admission.ahead } } };
     });
     const post = stepped as (PostCommit & { environmentName: string }) | null;
     if (post) await runPostCommit(post, input.organizationId, input.environmentId, now).catch(() => undefined);
@@ -449,6 +481,7 @@ export async function readDeployLaneBoard(organizationId: string, viewerUserId: 
   const policyIds = envs.flatMap((e) => (e.approvalPolicyId ? [e.approvalPolicyId] : []));
   const policies = policyIds.length ? await prisma.axiomApprovalPolicy.findMany({ where: { organizationId, id: { in: policyIds } }, select: { id: true, enabled: true, requiredApprovals: true } }).catch(() => []) : [];
   const labels = await labelsFor(executions.map((x) => x.triggeredByUserId));
+  const holders = await slotHolders(prisma, organizationId, null, now);
   const envName = new Map(envs.map((e) => [e.id, e.name]));
   return {
     generatedAt: now.toISOString(),
@@ -457,7 +490,7 @@ export async function readDeployLaneBoard(organizationId: string, viewerUserId: 
       const view = boardEnvironment({
         environmentId: e.id, name: e.name, slug: e.slug, tier: String(e.tier),
         settings: { mode: isLaneMode(e.laneMode) ? e.laneMode : "off", maxHoldMinutes: e.laneMaxHoldMinutes, needsApproval: Boolean(e.approverGroupId || (p?.enabled && p.requiredApprovals > 0)) },
-        claims: claims.filter((c) => c.environmentId === e.id).map(toClaim),
+        claims: claims.filter((c) => c.environmentId === e.id).map((c) => markInSlot(toClaim(c), holders.get(e.id))),
         running: executions.filter((x) => x.environmentId === e.id).map((x) => ({ executionId: x.id, repositoryFullName: x.repositoryFullName, ref: x.sourceRef, actorLabel: labels.get(x.triggeredByUserId) ?? "A workspace member", actorUserId: x.triggeredByUserId, startedAt: x.createdAt })),
         viewerUserId, now,
       });

@@ -509,6 +509,8 @@ export interface RunnerTestJob {
   attempts?: CiAttempt[];
   /** Set when this attempt passed after an earlier one failed on the same commit. */
   flaky?: { label: string; failedStep: string | null } | null;
+  /** For a failure or flaky pass: how often its step flaked in this repository in the last 30 days. null when unreadable; older servers omit it. */
+  stepHistory?: { step: string; flakes: number; windowDays: number; line: string | null } | null;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
@@ -2513,6 +2515,16 @@ export class DesktopClient {
   /** Read one service's version address now (at most once a minute). */
   liveTruthCheck(serviceId: string): Promise<ApiResult<{ truth: import("../../../lib/watch/liveTruth").LiveTruthRowJson["truth"] }>> {
     return this.post("/api/desktop/live-truth", { action: "check", serviceId });
+  }
+
+  /** What rolling back to this deployment won't undo: V19 secrets rotated and V19 flags changed since it went live. */
+  rollbackConfig(executionId: string): Promise<ApiResult<{ report: import("../../../lib/rollbackConfig/rollbackConfigKernel").RollbackConfigReportJson; canRestoreSecrets: boolean; canRestoreFlags: boolean }>> {
+    return this.get(`/api/desktop/rollback-config?executionId=${encodeURIComponent(executionId)}`);
+  }
+
+  /** Ask (as governed requests, with their usual approvals) to put the picked secrets and flags back as they were. */
+  rollbackConfigRestore(executionId: string, items: string[]): Promise<ApiResult<{ outcomes: Array<{ id: string; ok: boolean; status: string; error?: string; detail?: string }> }>> {
+    return this.post("/api/desktop/rollback-config", { action: "restore", executionId, items });
   }
 
   /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */

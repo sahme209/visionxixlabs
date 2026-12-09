@@ -29,6 +29,8 @@ Usage:
     vxl host deploy ./my-app --app web         # deploy a folder; prints its own HTTPS address
     vxl host canary --app web                  # gradual rollouts: share of traffic, errors and p95 per version
     vxl host canary promote --app web --env production
+    vxl slot book --env production --title api@3f2a91c --at next --id-only
+    vxl slot wait --env production --timeout 30   # exit 0 once this key's owner's slot is open
 
 Every subcommand accepts `--json` to emit machine-readable output for
 piping into jq / scripts. Exit codes are stable:
@@ -1184,6 +1186,86 @@ def cmd_runbook_list(args: argparse.Namespace) -> None:
         print(f"{r.get('id')}  {r.get('runbookKey')} → {r.get('environment')}  {r.get('status')}  {r.get('approvals')}/{r.get('requiredApprovals')} approvals" + (f"  {r.get('conclusion')}" if r.get("conclusion") else ""))
 
 
+def _print_slot(slot: Dict[str, Any]) -> None:
+    print(f"  {slot.get('id')}  {slot.get('title')}  {slot.get('startsAt')} → {slot.get('endsAt')}  (opens {slot.get('opensAt')})")
+
+
+def cmd_slot_book(args: argparse.Namespace) -> None:
+    """Book a deploy slot as the key's owner (POST /api/v1/deploy-slots). Scope: deploy:slots.
+
+    --at is "now" (default), "next" (the first clear time in 14 days) or an ISO 8601 time. Retrying with the
+    same --title returns the slot already booked. Prints the slot id alone with --id-only, so a later step
+    can cancel it. A refused booking exits 3 with the calendar's code.
+    """
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.book_deploy_slot(args.env, args.title, starts_at=args.at, minutes=args.minutes, repository=args.repository, ref=args.ref, note=args.note))
+    booked = data.get("data") or {}
+    slot = booked.get("slot") or {}
+    if args.json:
+        emit_json(data)
+        return
+    if args.id_only:
+        print(slot.get("id", ""))
+        return
+    print(color(("Already booked" if booked.get("reused") else "Booked") + f" {args.env}", ANSI_BOLD))
+    _print_slot(slot)
+    for w in booked.get("warnings") or []:
+        print(f"  ! {w}")
+
+
+def cmd_slot_status(args: argparse.Namespace) -> None:
+    """Where the key's owner stands on an environment, its slots ahead and clear times (GET /api/v1/deploy-slots).
+
+    Exits 0 when the slot rule would let a deploy through now, 1 when it would not. Scope: deploy:slots.
+    """
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.get_deploy_slots(args.env, minutes=args.minutes))
+    view = data.get("data") or {}
+    standing = view.get("standing") or {}
+    if args.json:
+        emit_json(view)
+    else:
+        print(standing.get("message", ""))
+        for slot in view.get("slots") or []:
+            print(f"  {'yours ' if slot.get('yours') else ''}{slot.get('title')}  {slot.get('startsAt')} → {slot.get('endsAt')}  {slot.get('bookedBy')}")
+        openings = view.get("openings") or []
+        if openings:
+            print("Clear times: " + ", ".join(o.get("startsAt", "") for o in openings))
+    sys.exit(EXIT_OK if standing.get("mayDeployNow") else EXIT_COMMAND_FAILED)
+
+
+def cmd_slot_wait(args: argparse.Namespace) -> None:
+    """Wait until the slot rule would let this key's owner deploy (their slot is open), checking every
+    --every seconds for at most --timeout minutes. Exits 0 when it may deploy, 1 on timeout. Scope: deploy:slots.
+    """
+    client = make_client(args.api_key, args.base_url)
+    deadline = time.monotonic() + args.timeout * 60
+    last = ""
+    while True:
+        standing = (handle_api_call(lambda: client.get_deploy_slots(args.env)).get("data") or {}).get("standing") or {}
+        if standing.get("mayDeployNow"):
+            print(standing.get("message", ""))
+            sys.exit(EXIT_OK)
+        message = standing.get("message", "")
+        if message != last:
+            print(message, file=sys.stderr)
+            last = message
+        if time.monotonic() + args.every > deadline:
+            print(f"Stopped waiting after {args.timeout} minutes.", file=sys.stderr)
+            sys.exit(EXIT_COMMAND_FAILED)
+        time.sleep(args.every)
+
+
+def cmd_slot_cancel(args: argparse.Namespace) -> None:
+    """Cancel a slot the key's owner booked, before it ends (DELETE /api/v1/deploy-slots/{id}). Scope: deploy:slots."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.cancel_deploy_slot(args.id))
+    if args.json:
+        emit_json(data)
+        return
+    print(f"Cancelled {args.id}.")
+
+
 def cmd_deploy_token(args: argparse.Namespace) -> None:
     """Print a 10-minute OIDC token for cloud credential exchange (POST /api/v1/deploy-credentials/token).
 
@@ -2171,6 +2253,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_freeze.add_argument("--reason", required=True, help="Shown to everyone who tries to deploy, e.g. 'Incident 42'.")
     p_freeze.add_argument("--idempotency-key", default=None, help="Retries with the same key within 24 hours do not freeze again.")
 
+    p_slot = sub.add_parser("slot", help="Book and wait for a deploy calendar slot as this key's owner (needs deploy:slots).")
+    p_slot_sub = p_slot.add_subparsers(dest="slot_cmd", required=True)
+    p_slot_book = p_slot_sub.add_parser("book", help="Book a slot. Exits 3 when the calendar refuses (window closed, frozen, overlap).")
+    p_slot_book.add_argument("--env", required=True, help="Environment slug, e.g. production.")
+    p_slot_book.add_argument("--title", required=True, help="What is deploying, e.g. api@3f2a91c. The same title again returns the slot already booked.")
+    p_slot_book.add_argument("--at", default="now", help='"now" (default), "next" for the first clear time, or an ISO 8601 time.')
+    p_slot_book.add_argument("--minutes", type=int, default=None, help="Length, 5 to 720 (default 30).")
+    p_slot_book.add_argument("--repository", default=None, help="owner/name, shown on the calendar.")
+    p_slot_book.add_argument("--ref", default=None, help="Branch or tag, shown on the calendar.")
+    p_slot_book.add_argument("--note", default=None, help="A note for the team.")
+    p_slot_book.add_argument("--id-only", action="store_true", help="Print only the slot id.")
+    p_slot_status = p_slot_sub.add_parser("status", help="Where this key's owner stands now. Exits 0 when the slot rule lets a deploy through.")
+    p_slot_status.add_argument("--env", required=True, help="Environment slug.")
+    p_slot_status.add_argument("--minutes", type=int, default=None, help="Length of the clear times to list (default 30).")
+    p_slot_wait = p_slot_sub.add_parser("wait", help="Wait for this key's owner's slot to open. Exits 1 on timeout.")
+    p_slot_wait.add_argument("--env", required=True, help="Environment slug.")
+    p_slot_wait.add_argument("--timeout", type=int, default=30, help="Minutes to wait at most (default 30).")
+    p_slot_wait.add_argument("--every", type=int, default=30, help="Seconds between checks (default 30).")
+    p_slot_cancel = p_slot_sub.add_parser("cancel", help="Cancel a slot this key's owner booked.")
+    p_slot_cancel.add_argument("id", help="The slot id from vxl slot book.")
+
     p_runbook = sub.add_parser("runbook", help="Ask to run a runbook, e.g. from an alert (needs runbook:request). A person always approves.")
     p_runbook_sub = p_runbook.add_subparsers(dest="runbook_cmd", required=True)
     p_runbook_run = p_runbook_sub.add_parser("run", help="Ask to run a runbook in one environment. Exits 3 when a gate refuses.")
@@ -2261,6 +2364,8 @@ def dispatch(args: argparse.Namespace) -> None:
             return {"pull": cmd_host_env_pull, "add": cmd_host_env_add, "rm": cmd_host_env_rm}.get(args.host_env_cmd, cmd_host_env_ls)(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
+    if args.cmd == "slot":
+        return {"book": cmd_slot_book, "status": cmd_slot_status, "wait": cmd_slot_wait, "cancel": cmd_slot_cancel}[args.slot_cmd](args)
     if args.cmd == "runbook":
         if args.runbook_cmd == "run":
             return cmd_runbook_run(args)

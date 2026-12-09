@@ -908,6 +908,103 @@ func (c *Client) FindDeploymentsByTag(ctx context.Context, tag, environment stri
 	return out.Data, nil
 }
 
+// DeploySlot is a deploy calendar slot as /api/v1/deploy-slots shows it. A deploy in it may start at
+// OpensAt (15 minutes before StartsAt).
+type DeploySlot struct {
+	ID          string  `json:"id"`
+	Environment string  `json:"environment"`
+	Title       string  `json:"title"`
+	Repository  *string `json:"repository"`
+	Ref         *string `json:"ref"`
+	Note        *string `json:"note"`
+	StartsAt    string  `json:"startsAt"`
+	EndsAt      string  `json:"endsAt"`
+	OpensAt     string  `json:"opensAt"`
+	BookedBy    string  `json:"bookedBy"`
+	Yours       bool    `json:"yours"`
+	OpenNow     bool    `json:"openNow"`
+}
+
+// DeploySlotBooking books a slot. StartsAt is "now" (empty means now), "next" (the first clear time in
+// 14 days) or an RFC 3339 time; give Minutes (default 30) or EndsAt.
+type DeploySlotBooking struct {
+	Environment string `json:"environment"`
+	Title       string `json:"title"`
+	StartsAt    string `json:"startsAt,omitempty"`
+	EndsAt      string `json:"endsAt,omitempty"`
+	Minutes     int    `json:"minutes,omitempty"`
+	Repository  string `json:"repository,omitempty"`
+	Ref         string `json:"ref,omitempty"`
+	Note        string `json:"note,omitempty"`
+}
+
+// DeploySlotsView is where the key's owner stands on one environment, the slots ahead and clear times.
+type DeploySlotsView struct {
+	Environment struct {
+		Slug         string `json:"slug"`
+		Name         string `json:"name"`
+		SlotRequired bool   `json:"slotRequired"`
+	} `json:"environment"`
+	Standing struct {
+		SlotRequired bool    `json:"slotRequired"`
+		MayDeployNow bool    `json:"mayDeployNow"`
+		Message      string  `json:"message"`
+		YourOpenSlot *string `json:"yourOpenSlot"`
+		YourNextSlot *struct {
+			ID      string `json:"id"`
+			OpensAt string `json:"opensAt"`
+		} `json:"yourNextSlot"`
+	} `json:"standing"`
+	Slots    []DeploySlot `json:"slots"`
+	Openings []struct {
+		StartsAt string `json:"startsAt"`
+		EndsAt   string `json:"endsAt"`
+	} `json:"openings"`
+	ReadAt string `json:"readAt"`
+}
+
+// DeploySlotBooked is the result of BookDeploySlot. Reused is true when an earlier booking with the same
+// title on that environment was returned instead of a new one.
+type DeploySlotBooked struct {
+	Slot     DeploySlot `json:"slot"`
+	Verdict  string     `json:"verdict"`
+	Warnings []string   `json:"warnings"`
+	Reused   bool       `json:"reused"`
+}
+
+// GetDeploySlots reads where this key's owner stands on an environment now, the booked slots in the
+// next 7 days and up to three clear times of minutes (0 means 30). Required scope: deploy:slots.
+func (c *Client) GetDeploySlots(ctx context.Context, environment string, minutes int) (*DeploySlotsView, error) {
+	q := url.Values{"environment": {environment}}
+	if minutes > 0 {
+		q.Set("minutes", strconv.Itoa(minutes))
+	}
+	var out struct {
+		Data DeploySlotsView `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deploy-slots?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// BookDeploySlot books a deploy slot as this key's owner, checked like a person's booking (change
+// window, freeze, overlap rule). Required scope: deploy:slots.
+func (c *Client) BookDeploySlot(ctx context.Context, in DeploySlotBooking) (*DeploySlotBooked, error) {
+	var out struct {
+		Data DeploySlotBooked `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/deploy-slots", in, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// CancelDeploySlot cancels a slot this key's owner booked, before it ends. Required scope: deploy:slots.
+func (c *Client) CancelDeploySlot(ctx context.Context, id string) error {
+	return c.do(ctx, "DELETE", "/api/v1/deploy-slots/"+url.PathEscape(id), nil, nil)
+}
+
 // AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
 // (Site, Token), elastic (URL, API key Token), syslog (URL tls://host:port, CEF, no Token), http (URL, optional bearer Token), or object storage s3, azure_blob or gcs (Config only;
 // the cloud trusts V19's OIDC issuer for the returned Subject, so no key is stored).

@@ -68,3 +68,15 @@ export function takePendingDeployEnvironment(): string | null {
   pendingEnvironment = null;
   return id;
 }
+
+/** Deploy → Calendar: open the booking form on this environment (an environment that needs a booked slot). */
+export const CALENDAR_BOOK_EVENT = "v19:calendar-book";
+// Like openDeployForEnvironment: the calendar may mount only after this fires (Deployments switches tabs first).
+let pendingBooking: string | null = null;
+export function openCalendarToBook(environmentId: string) {
+  pendingBooking = environmentId;
+  try { window.dispatchEvent(new CustomEvent<string>(CALENDAR_BOOK_EVENT, { detail: environmentId })); } catch { /* best-effort */ }
+}
+export function takePendingCalendarBooking(): string | null {
+  const id = pendingBooking; pendingBooking = null; return id;
+}

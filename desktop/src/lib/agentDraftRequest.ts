@@ -16,6 +16,8 @@ export interface AgentDraftRequest {
   send?: boolean;
   /** Keep the Agent's current mode (a task dispatched from the Agents dashboard runs in Build, not Ask). */
   keepMode?: boolean;
+  /** The repository the hand-off is about (Home's plan target), so the Agent's repository chip matches it. */
+  repository?: string;
 }
 
 const instructions: Record<HomePlanningIntent, string> = {

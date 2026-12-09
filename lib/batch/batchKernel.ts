@@ -5,7 +5,7 @@
  * an approved change request; each run records which approved version it ran and is sealed with a digest.
  */
 import { createHash } from "node:crypto";
-import { nextCronRun, parseCron } from "@/lib/hosting/hostingOps";
+import { cronMatches, nextCronRun, parseCron } from "@/lib/hosting/hostingOps";
 
 export const BATCH_MAX_TASKS = 30;
 export const BATCH_MAX_ENV = 20;
@@ -55,15 +55,30 @@ export interface BatchDefinition {
    * resolved for the flow's environment when a task starts. Omitted when empty, so older definitions keep their digest.
    */
   secrets?: string[];
+  /**
+   * Flows (by name) this flow runs after: once every one of them has a succeeded run for the same data date, V19
+   * starts this flow for that date (trigger "upstream"). Omitted when empty, so older definitions keep their digest.
+   */
+  after?: string[];
+  /**
+   * What happens to schedule times missed while V19 could not start runs (an outage): "latest" (the default, omitted)
+   * runs only the newest missed time and records the rest as missed; "all" runs up to BATCH_MAX_CATCH_UP_RUNS of the
+   * newest missed times, oldest first. Times missed while the flow was paused are never run by themselves.
+   */
+  catchUp?: "all";
   tasks: BatchTask[];
 }
+
+export const BATCH_MAX_UPSTREAM_FLOWS = 5;
+/** At most this many missed schedule times run by themselves when a flow catches up ("all"). */
+export const BATCH_MAX_CATCH_UP_RUNS = 24;
 
 export type BatchDefinitionError =
   | "definition_not_object" | "name_invalid" | "server_required" | "environment_invalid" | "schedule_invalid"
   | "image_invalid" | "sla_invalid" | "max_active_runs_invalid" | "env_invalid" | "env_credential_named"
   | "tasks_required" | "too_many_tasks" | "task_name_invalid" | "task_name_duplicate" | "task_command_invalid"
   | "task_retries_invalid" | "task_retry_delay_invalid" | "task_timeout_invalid" | "dependency_unknown"
-  | "dependency_self" | "dependency_cycle" | "secrets_invalid";
+  | "dependency_self" | "dependency_cycle" | "secrets_invalid" | "after_invalid" | "after_self" | "catch_up_invalid";
 
 function int(value: unknown, fallback: number, lo: number, hi: number): number | null {
   if (value === undefined || value === null) return fallback;
@@ -118,6 +133,16 @@ export function parseDefinition(raw: unknown): Parsed {
       if (!secrets.includes(secretName)) secrets.push(secretName);
     }
   }
+  const after: string[] = [];
+  if (input.after !== undefined && input.after !== null) {
+    if (!Array.isArray(input.after) || input.after.length > BATCH_MAX_UPSTREAM_FLOWS) return { ok: false, error: "after_invalid" };
+    for (const raw of input.after) {
+      const upstream = typeof raw === "string" ? raw.trim() : "";
+      if (!NAME_RE.test(upstream)) return { ok: false, error: "after_invalid", detail: String(raw).slice(0, 64) };
+      if (upstream === name) return { ok: false, error: "after_self" };
+      if (!after.includes(upstream)) after.push(upstream);
+    }
+  }
   if (!Array.isArray(input.tasks) || input.tasks.length === 0) return { ok: false, error: "tasks_required" };
   if (input.tasks.length > BATCH_MAX_TASKS) return { ok: false, error: "too_many_tasks" };
   const tasks: BatchTask[] = [];
@@ -145,7 +170,12 @@ export function parseDefinition(raw: unknown): Parsed {
   }
   for (const task of tasks) for (const dep of task.dependsOn) if (!names.has(dep)) return { ok: false, error: "dependency_unknown", detail: `${task.name} → ${dep}` };
   if (!topologicalLevels(tasks)) return { ok: false, error: "dependency_cycle" };
-  return { ok: true, definition: { name, serverId: input.serverId, environmentId, schedule, image, slaMinutes, maxActiveRuns, env, ...(secrets.length ? { secrets: secrets.sort() } : {}), tasks } };
+  let catchUp: "all" | undefined;
+  if (input.catchUp !== undefined && input.catchUp !== null && input.catchUp !== "" && input.catchUp !== "latest") {
+    if (input.catchUp !== "all") return { ok: false, error: "catch_up_invalid" };
+    catchUp = "all";
+  }
+  return { ok: true, definition: { name, serverId: input.serverId, environmentId, schedule, image, slaMinutes, maxActiveRuns, env, ...(secrets.length ? { secrets: secrets.sort() } : {}), ...(after.length ? { after: after.sort() } : {}), ...(catchUp ? { catchUp } : {}), tasks } };
 }
 
 /** Tasks grouped into levels (each level only depends on earlier ones), or null when there is a cycle. */
@@ -174,11 +204,11 @@ export function canonicalJson(value: unknown): string {
 export function sha256(text: string): string { return createHash("sha256").update(text).digest("hex"); }
 export function definitionDigest(definition: BatchDefinition): string { return sha256(canonicalJson(definition)); }
 
-export interface ChangeLine { kind: "created" | "task_added" | "task_removed" | "task_changed" | "schedule" | "image" | "server" | "environment" | "sla" | "env" | "secrets" | "max_active_runs"; detail: string }
+export interface ChangeLine { kind: "created" | "task_added" | "task_removed" | "task_changed" | "schedule" | "image" | "server" | "environment" | "sla" | "env" | "secrets" | "max_active_runs" | "after" | "catch_up"; detail: string }
 
 /** What a change does against the current approved definition, for the reviewer. */
 export function summarizeChange(before: BatchDefinition | null, after: BatchDefinition): ChangeLine[] {
-  if (!before) return [{ kind: "created", detail: `New flow with ${after.tasks.length} task${after.tasks.length === 1 ? "" : "s"}${after.schedule ? `, schedule ${after.schedule} UTC` : ", started by hand"}` }];
+  if (!before) return [{ kind: "created", detail: `New flow with ${after.tasks.length} task${after.tasks.length === 1 ? "" : "s"}${after.schedule ? `, schedule ${after.schedule} UTC` : after.after?.length ? "" : ", started by hand"}${after.after?.length ? `, runs after ${after.after.join(", ")}` : ""}` }];
   const lines: ChangeLine[] = [];
   const old = new Map(before.tasks.map((t) => [t.name, t]));
   const now = new Map(after.tasks.map((t) => [t.name, t]));
@@ -202,7 +232,49 @@ export function summarizeChange(before: BatchDefinition | null, after: BatchDefi
   const beforeSecrets = before.secrets ?? [], afterSecrets = after.secrets ?? [];
   const secretChanges = [...afterSecrets.filter((n) => !beforeSecrets.includes(n)).map((n) => `+${n}`), ...beforeSecrets.filter((n) => !afterSecrets.includes(n)).map((n) => `-${n}`)];
   if (secretChanges.length) lines.push({ kind: "secrets", detail: `V19 Secrets ${secretChanges.join(", ")}` });
+  const beforeAfter = before.after ?? [], afterAfter = after.after ?? [];
+  if (canonicalJson(beforeAfter) !== canonicalJson(afterAfter)) lines.push({ kind: "after", detail: `Runs after ${beforeAfter.join(", ") || "nothing"} → ${afterAfter.join(", ") || "nothing"}` });
+  if ((before.catchUp ?? "latest") !== (after.catchUp ?? "latest")) lines.push({ kind: "catch_up", detail: `Missed schedule times: ${catchUpWords(before.catchUp)} → ${catchUpWords(after.catchUp)}` });
   return lines;
+}
+
+// ---------- flows that run after other flows ----------
+
+/**
+ * A loop in "runs after" across a workspace's flows (each name → the flows it runs after), as the path of names, or
+ * null. A loop would start runs forever, so a change that makes one is refused.
+ */
+export function flowTriggerCycle(graph: Record<string, readonly string[]>): string[] | null {
+  const state = new Map<string, "visiting" | "done">();
+  const path: string[] = [];
+  const visit = (n: string): string[] | null => {
+    if (state.get(n) === "done") return null;
+    if (state.get(n) === "visiting") return [...path.slice(path.indexOf(n)), n];
+    state.set(n, "visiting"); path.push(n);
+    for (const up of graph[n] ?? []) { const c = visit(up); if (c) return c; }
+    path.pop(); state.set(n, "done");
+    return null;
+  };
+  for (const n of Object.keys(graph).sort()) { const c = visit(n); if (c) return c; }
+  return null;
+}
+
+/** The data date a run is for: a retry works on the date of the run it retried. */
+export function runDataDate(run: { logicalDate: Date; retryForDate?: Date | null }): Date {
+  return run.retryForDate ?? run.logicalDate;
+}
+
+/**
+ * Which flows should start because an upstream run succeeded: active flows that list `upstreamName` in `after` and
+ * whose every other upstream already succeeded for the same data date. The run itself is deduplicated by the
+ * (flow, trigger, logical date) key, so asking twice never starts two runs.
+ */
+export function downstreamToStart(
+  upstreamName: string,
+  flows: ReadonlyArray<{ id: string; name: string; status: string; after: readonly string[] }>,
+  succeededForDate: ReadonlySet<string>,
+): string[] {
+  return flows.filter((f) => f.status === "active" && f.after.includes(upstreamName) && f.after.every((u) => u === upstreamName || succeededForDate.has(u))).map((f) => f.id);
 }
 
 // ---------- scheduling ----------
@@ -226,6 +298,53 @@ export function backfillTimes(schedule: string, from: Date, to: Date, limit = BA
     out.push(next);
     cursor = next;
   }
+}
+
+/** How far back one look for due schedule times goes (31 days of minutes); older times are only counted as "at least". */
+export const BATCH_MISSED_SCAN_MINUTES = 31 * 24 * 60;
+
+export function catchUpWords(catchUp: BatchDefinition["catchUp"]): string {
+  return catchUp === "all" ? `run each (up to ${BATCH_MAX_CATCH_UP_RUNS})` : "run only the latest";
+}
+
+export interface MissedWindow { from: Date; to: Date; count: number; atLeast: boolean }
+export interface DueTimes { run: Date[]; missed: MissedWindow | null }
+
+/**
+ * The schedule times in [from, now] (minute precision, UTC): the newest `keep` of them to run, oldest first, and the
+ * rest as one missed window. Looks back at most BATCH_MISSED_SCAN_MINUTES; anything older is counted as "at least",
+ * never guessed. `keep` 1 = run only the latest, BATCH_MAX_CATCH_UP_RUNS = catch up, 0 = run none (after a pause).
+ */
+export function dueScheduleTimes(schedule: string, from: Date, now: Date, keep: number): DueTimes {
+  const spec = parseCron(schedule);
+  const first = Math.ceil(from.getTime() / 60_000) * 60_000;
+  const last = Math.floor(now.getTime() / 60_000) * 60_000;
+  if (!spec || first > last) return { run: [], missed: null };
+  const start = Math.max(first, last - (BATCH_MISSED_SCAN_MINUTES - 1) * 60_000);
+  const scanCut = start > first;
+  let count = 0, oldest: number | null = null;
+  const tail: number[] = []; // newest keep+1 times
+  const at = new Date(start);
+  for (let t = start; t <= last; t += 60_000) {
+    at.setTime(t);
+    if (!cronMatches(spec, at)) continue;
+    count++;
+    if (oldest === null) oldest = t;
+    tail.push(t);
+    if (tail.length > keep + 1) tail.shift();
+  }
+  const run = tail.slice(Math.max(0, tail.length - keep)).map((t) => new Date(t));
+  const missedCount = count - run.length;
+  // Only times actually seen count; a look-back cut only adds "at least" (and widens the window), never a guess.
+  if (missedCount <= 0) return { run, missed: null };
+  return { run, missed: { from: new Date(scanCut ? first : (oldest as number)), to: new Date(tail[tail.length - run.length - 1]), count: missedCount, atLeast: scanCut } };
+}
+
+/** Merge a newly missed window into the one a flow already holds (oldest from, newest to, counts added). */
+export function mergeMissed(held: MissedWindow | null, add: MissedWindow | null): MissedWindow | null {
+  if (!add) return held;
+  if (!held || held.count <= 0) return add;
+  return { from: held.from < add.from ? held.from : add.from, to: held.to > add.to ? held.to : add.to, count: held.count + add.count, atLeast: held.atLeast || add.atLeast };
 }
 
 export function slaDueAt(definition: Pick<BatchDefinition, "slaMinutes">, logicalDate: Date): Date | null {
@@ -303,8 +422,12 @@ export function appendTail(previous: string | null, text: string, limit = BATCH_
 
 // ---------- what needs a person now ----------
 
-export type AttentionKind = "failed" | "late" | "approval" | "server_offline";
-export interface AttentionItem { kind: AttentionKind; flowId: string; flowName: string; runId?: string; changeId?: string; since: string; mine?: boolean }
+export type AttentionKind = "failed" | "late" | "approval" | "server_offline" | "missed_runs";
+export interface AttentionItem {
+  kind: AttentionKind; flowId: string; flowName: string; runId?: string; changeId?: string; since: string; mine?: boolean;
+  /** missed_runs: the schedule times nobody has decided about yet. */
+  missed?: { from: string; to: string; count: number; atLeast: boolean };
+}
 
 /**
  * The "Needs you" list, urgent first: a flow whose LATEST run failed (and wasn't retried yet), a run still going past
@@ -312,7 +435,7 @@ export interface AttentionItem { kind: AttentionKind; flowId: string; flowName: 
  * A failure is dropped as soon as a newer run of that flow exists, so nothing stale is shown.
  */
 export function attentionItems(input: {
-  flows: Array<{ id: string; name: string; status: string; serverId: string | null; schedule: string | null }>;
+  flows: Array<{ id: string; name: string; status: string; serverId: string | null; schedule: string | null; missed?: MissedWindow | null }>;
   runs: Array<{ id: string; flowId: string; status: string; slaMissed: boolean; createdAt: Date; finishedAt: Date | null; retryOfRunId: string | null }>;
   changes: Array<{ id: string; flowId: string; flowName: string; createdAt: Date; mine: boolean }>;
   serversOnline: Record<string, boolean>;
@@ -325,9 +448,10 @@ export function attentionItems(input: {
     if (latest && latest.status === "failed" && !retried.has(latest.id)) out.push({ kind: "failed", flowId: f.id, flowName: f.name, runId: latest.id, since: (latest.finishedAt ?? latest.createdAt).toISOString() });
     for (const r of runs) if ((r.status === "running" || r.status === "queued") && r.slaMissed) out.push({ kind: "late", flowId: f.id, flowName: f.name, runId: r.id, since: r.createdAt.toISOString() });
     if (f.status === "active" && f.schedule && (!f.serverId || input.serversOnline[f.serverId] === false)) out.push({ kind: "server_offline", flowId: f.id, flowName: f.name, since: "" });
+    if (f.status !== "draft" && f.missed && f.missed.count > 0) out.push({ kind: "missed_runs", flowId: f.id, flowName: f.name, since: f.missed.to.toISOString(), missed: { from: f.missed.from.toISOString(), to: f.missed.to.toISOString(), count: f.missed.count, atLeast: f.missed.atLeast } });
   }
   for (const c of input.changes) out.push({ kind: "approval", flowId: c.flowId, flowName: c.flowName, changeId: c.id, since: c.createdAt.toISOString(), mine: c.mine });
-  const rank: Record<AttentionKind, number> = { failed: 0, late: 1, server_offline: 2, approval: 3 };
+  const rank: Record<AttentionKind, number> = { failed: 0, late: 1, server_offline: 2, missed_runs: 3, approval: 4 };
   return out.sort((a, b) => rank[a.kind] - rank[b.kind] || a.since.localeCompare(b.since));
 }
 
@@ -343,6 +467,8 @@ export interface RunEvidenceInput {
   tasks: Array<{ name: string; status: string; attempts: AttemptRecord[] }>;
   /** Set only on a retry-from-failure run: the finished run it re-ran (so older records keep their digest). */
   retryOfRunId?: string;
+  /** Set only on a run started because upstream flows succeeded: the upstream run that completed the set. */
+  triggeredByRunId?: string;
 }
 
 /** The sealed record of a finished run and its SHA-256. */

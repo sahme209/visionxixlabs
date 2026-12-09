@@ -54,3 +54,15 @@ it("keeps an ordinary draft (not sent at once) in the open chat", async () => {
   expect(m.client.createAgentConversation).not.toHaveBeenCalled();
   expect(m.client.sendAgentMessage).not.toHaveBeenCalled();
 });
+
+// Mac re-test on 0.1.43: the hand-off named acme/web but the repository chip still showed the first repository.
+it("selects the hand-off's repository so the chip matches the request", async () => {
+  const repo = (fullName: string) => ({ id: fullName.length, fullName, name: fullName.split("/")[1], owner: "acme", private: true, defaultBranch: "main", updatedAt: "2026-12-08T00:00:00Z" });
+  m.client.listGithubRepositories.mockResolvedValue({ ok: true, data: { repositories: [repo("acme/api"), repo("acme/web")] } });
+  const { rerender, container } = render(createElement(AgentChatView, {}));
+  // The chip's select lives in the collapsed context panel, so it is found by its help id.
+  const chip = () => container.querySelector<HTMLSelectElement>('select[data-help-id="agent.workspace.repository"]')?.value;
+  await waitFor(() => expect(chip()).toBe("acme/api"));
+  rerender(createElement(AgentChatView, { requestedDraft: { ...handoff(false), repository: "ACME/web" } }));
+  await waitFor(() => expect(chip()).toBe("acme/web"));
+});

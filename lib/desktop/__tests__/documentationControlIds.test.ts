@@ -28,6 +28,7 @@ const guides = [
   ['Troubleshooting', 'documentation.web.troubleshooting', 'https://visionxixlabs.com/docs/troubleshooting'],
   ['Surfaces', 'documentation.web.surfaces', 'https://visionxixlabs.com/docs/surfaces'],
 ] as const;
+const guideControl = (label: string) => { const nav = within(screen.getByRole('navigation', { name: 'Documentation guides' })); return nav.queryByRole('button', { name: label }) ?? nav.getByRole('link', { name: label }); };
 it('binds all journey and guide controls uniquely to their documented roles and purposes', () => {
   const { container } = render(createElement(DocsView, { onNavigate: vi.fn() }));
   const ids: string[] = [];
@@ -36,9 +37,11 @@ it('binds all journey and guide controls uniquely to their documented roles and 
     expect(control.getAttribute('data-help-id')).toBe(id); ids.push(id);
   }
   for (const [label, id, href] of guides) {
-    const control = screen.getByRole('link', { name: label });
+    const control = guideControl(label);
     expect(control.getAttribute('data-help-id')).toBe(id);
-    expect(control.getAttribute('href')).toBe(href); ids.push(id);
+    // A guide the app carries opens in place; only one it has no copy of links out.
+    if (control.tagName === 'A') expect(control.getAttribute('href')).toBe(href);
+    ids.push(id);
   }
   const mapId = screen.getByRole('button', {name: 'Workflow map'}).getAttribute('data-help-id');
   expect(mapId).toBe('documentation.workflow.open');
@@ -57,11 +60,19 @@ it('keeps identified journey navigation separate from outbound guide handoff', (
   }
   expect(navigate).toHaveBeenCalledTimes(5);
   expect(boundary.open).not.toHaveBeenCalled();
+  let outbound = 0;
   for (const [label, , href] of guides) {
-    fireEvent.click(screen.getByRole('link', { name: label }));
-    expect(boundary.open).toHaveBeenLastCalledWith(href);
+    const control = guideControl(label);
+    fireEvent.click(control);
+    if (control.tagName === 'A') { outbound++; expect(boundary.open).toHaveBeenLastCalledWith(href); continue; }
+    // Read in place: the guide's own text shows in the app, with the website one press further.
+    const reading = screen.getByRole('article', { name: label });
+    expect(document.activeElement).toBe(within(reading).getByRole('heading', { name: label }));
+    expect(within(reading).getByRole('link', { name: /Open this guide/ }).getAttribute('href')).toBe(href);
+    fireEvent.click(within(reading).getByRole('button', { name: 'Back to the deployment guide' }));
   }
-  expect(boundary.open).toHaveBeenCalledTimes(guides.length);
+  expect(outbound).toBeLessThan(guides.length);
+  expect(boundary.open).toHaveBeenCalledTimes(outbound);
   expect(navigate).toHaveBeenCalledTimes(5);
 });
 
@@ -73,10 +84,10 @@ it('searches the guide list and focuses an in-page destination without opening a
   fireEvent.change(search, {target: {value: 'deployments'}});
   const index = within(screen.getByRole('navigation', {name: 'Documentation guides'}));
   expect(index.getByRole('button', {name: 'Release governance'}).getAttribute('aria-current')).toBe('page');
-  expect(index.getByRole('link', {name: 'Deployment readiness'})).toBeTruthy();
-  expect(index.queryByRole('link', {name: 'Batch schedulers'})).toBeNull();
+  expect(index.getByRole('button', {name: 'Deployment readiness'})).toBeTruthy();
+  expect(index.queryByRole('button', {name: 'Batch schedulers'})).toBeNull();
   fireEvent.change(search, {target: {value: 'troubleshooting'}});
-  expect(screen.getByRole('link', {name: "Troubleshooting"})).toBeTruthy();
+  expect(screen.getByRole('button', {name: "Troubleshooting"})).toBeTruthy();
   expect(screen.queryByRole('link', {name: "Product documentation"})).toBeNull();
   const outline=screen.getByRole('navigation',{name:'On this page'});
   fireEvent.click(within(outline).getByRole('button',{name:'Release lifecycle'}));

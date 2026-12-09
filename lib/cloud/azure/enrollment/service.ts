@@ -2,7 +2,8 @@ import { publicPricingForStoredRow } from "@/lib/billing/publicBillingEntitlemen
 import type { PublicSql } from "@/lib/billing/publicBillingStore";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { encryptScopedCredential, decryptScopedCredential } from "@/lib/security/credentialVault";
+import { encryptScopedCredential } from "@/lib/security/credentialVault";
+import { encryptSecretValue, decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { hasDesktopCapability, type DesktopWorkspaceRole } from "@/lib/desktop/desktopAuthorization";
 import { checkEntitlement } from "@/lib/billing/checkEntitlement";
 import { planForStripeTier } from "@/lib/billing/planRegistry";
@@ -91,14 +92,15 @@ export interface AzureEnrollmentDependencies {
         subscriptionId: string;
     }>;
     read: (input: AzureCredentialInput) => Promise<AzureInventoryPage>;
-    seal: typeof encryptScopedCredential;
-    open: typeof decryptScopedCredential;
+    /** Seals the stored credential; the workspace's own key when it has one. */
+    seal: (plain: string, context: string, organizationId: string) => string | Promise<string>;
+    open: (cipher: string, context: string, organizationId: string) => string | Promise<string>;
     audit: (input: AzurePrincipal & {
         accountId: string;
         action: "validated" | "disconnected";
     }) => Promise<void>;
 }
-const defaults: AzureEnrollmentDependencies = { now: () => new Date(), randomId: randomUUID, configured: () => { encryptScopedCredential("configuration-check", "azure-enrollment-preflight"); }, validate: async (input) => (await import("./providerClient")).validateAzureEnrollment(input), read: async (input) => (await import("./providerClient")).readAzureResourceGroups(input), seal: encryptScopedCredential, open: decryptScopedCredential, audit: async () => { } };
+const defaults: AzureEnrollmentDependencies = { now: () => new Date(), randomId: randomUUID, configured: () => { encryptScopedCredential("configuration-check", "azure-enrollment-preflight"); }, validate: async (input) => (await import("./providerClient")).validateAzureEnrollment(input), read: async (input) => (await import("./providerClient")).readAzureResourceGroups(input), seal: (plain, context, organizationId) => encryptSecretValue(organizationId, plain, context), open: (cipher, context, organizationId) => decryptSecretValue(organizationId, cipher, context), audit: async () => { } };
 export async function requireAzureAuthority(repo: AzureEnrollmentRepo, principal: AzurePrincipal, now: () => Date, manage = false) {
     const device = await repo.desktopSessionRecord.findUnique({ where: { id: principal.sessionId } });
     const membership = await repo.orgMembership.findUnique({ where: { userId_organizationId: { userId: principal.userId, organizationId: principal.organizationId } } });
@@ -159,6 +161,12 @@ export function createAzureEnrollmentService(repo: AzureEnrollmentRepo, supplied
         const identity = await deps.validate(explicit);
         if (identity.tenantId !== parsed.tenantId || identity.subscriptionId !== parsed.subscriptionId)
             throw new AzureEnrollmentError("azure_identity_unverified");
+        // Sealed before the transaction: the workspace's own key may need a network call. The id and version are fixed
+        // by the rows read above, which the transaction re-checks.
+        const sealedId = account?.id ?? deps.randomId(), sealedVersion = (credential?.version ?? 0) + 1;
+        if (sealedVersion > 2147483646)
+            throw new AzureEnrollmentError("enrollment_unavailable");
+        const sealed = await deps.seal(JSON.stringify(explicit), azureCredentialContext({ organizationId: principal.organizationId, accountId: sealedId, version: sealedVersion }), principal.organizationId);
         const summary = await repo.$transaction(async (tx) => {
             await requireAzureAuthority(tx, principal, deps.now, true);
             const current = await tx.cloudAccount.findUnique({ where: accountKey(principal.organizationId, parsed.subscriptionId) });
@@ -166,10 +174,7 @@ export function createAzureEnrollmentService(repo: AzureEnrollmentRepo, supplied
             if (!sameAccount(current, account) || !sameCredential(currentCredential, credential))
                 throw new AzureEnrollmentError("enrollment_conflict");
             await capacity(tx, principal.organizationId, !!account);
-            const now = deps.now(), id = account?.id ?? deps.randomId(), version = (credential?.version ?? 0) + 1;
-            if (version > 2147483646)
-                throw new AzureEnrollmentError("enrollment_unavailable");
-            const encryptedConfiguration = deps.seal(JSON.stringify(explicit), azureCredentialContext({ organizationId: principal.organizationId, accountId: id, version }));
+            const now = deps.now(), id = sealedId, version = sealedVersion, encryptedConfiguration = sealed;
             let saved = account;
             if (!saved)
                 saved = await tx.cloudAccount.create({ data: { id, organizationId: principal.organizationId, provider: "azure", externalAccountId: parsed.subscriptionId, credentialRef: `cloud-v2:${id}`, regions: [], autopilotMode: "observe_only", enabled: false } });

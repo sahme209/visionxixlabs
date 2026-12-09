@@ -43,6 +43,10 @@ describe("reach out today: candidates", () => {
   it("counts a paying account that was never active as gone quiet", () => {
     expect(outreachWeight(row({ lastActiveAt: null }), now)).toBeGreaterThanOrEqual(75);
   });
+  it("ranks a payer whose use clearly fell just below a quiet payer", () => {
+    expect(outreachWeight(row({ paid12mCents: 0, activity: { recent: 5, prior: 40 } }), now)).toBe(70);
+    expect(outreachWeight(row({ activity: { recent: 30, prior: 40 } }), now)).toBe(0);
+  });
   it("includes a brand-new free workspace that has not started, but not an old one", () => {
     const fresh = row({ paying: false, tier: "free", planStatus: null, lastActiveAt: null, deployments30: 0, createdAt: ago(5), paid12mCents: 0 });
     expect(outreachWeight(fresh, now)).toBe(30);
