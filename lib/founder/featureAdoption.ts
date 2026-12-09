@@ -120,3 +120,37 @@ function headline(features: FeatureRow[], active: number, unused: string[]): str
   if (unused.length > 0) parts.push(`${unused.length} not used by anyone in 60 days.`);
   return parts.join(" ");
 }
+
+/** One feature as used by a single workspace: record counts, not workspaces. */
+export interface WorkspaceFeatureUse { id: FeatureId; label: string; what: string; last30: number; prev30: number; lastAt: string }
+export interface WorkspaceFeatures {
+  /** Used in the last 60 days, most used in the last 30 first. */
+  used: WorkspaceFeatureUse[];
+  /** Read and not used in 60 days, in list order. */
+  unused: string[];
+  /** Records that could not be read: say so, never "not used". */
+  notRead: string[];
+}
+
+/** Which features one workspace used, from that workspace's own feature records (last 60 days). */
+export function workspaceFeatures(uses: Record<FeatureId, FeatureUse[] | null>, now: Date): WorkspaceFeatures {
+  const t = now.getTime();
+  const used: WorkspaceFeatureUse[] = [];
+  const unused: string[] = [];
+  const notRead: string[] = [];
+  for (const f of FEATURES) {
+    const rows = uses[f.id];
+    if (rows === null) { notRead.push(f.label); continue; }
+    let last30 = 0, prev30 = 0, lastAt = 0;
+    for (const r of rows) {
+      const at = Date.parse(r.at);
+      if (!Number.isFinite(at) || at > t || at <= t - 60 * DAY) continue;
+      if (at > t - 30 * DAY) last30++; else prev30++;
+      if (at > lastAt) lastAt = at;
+    }
+    if (last30 + prev30 === 0) unused.push(f.label);
+    else used.push({ id: f.id, label: f.label, what: f.what, last30, prev30, lastAt: new Date(lastAt).toISOString() });
+  }
+  used.sort((a, b) => b.last30 - a.last30 || b.prev30 - a.prev30 || b.lastAt.localeCompare(a.lastAt));
+  return { used, unused, notRead };
+}

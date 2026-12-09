@@ -4,6 +4,7 @@ import { workspaceLabel } from "@/lib/founder/business";
 import type { WorkspaceProfile } from "@/lib/founder/workspaceLookup";
 import { accountTimeline, nextBestAction, type NextAction, type TimelineEvent } from "@/lib/founder/accountInsights";
 import { ACTION_TONE, ActionButton, DraftEmail } from "./DraftEmail";
+import type { WorkspaceFeatures } from "@/lib/founder/featureAdoption";
 
 const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-white/[0.04] text-zinc-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -22,7 +23,8 @@ function Card({ id, title, children }: { id: string; title: string; children: Re
 }
 
 /** Everything the founder needs about one workspace, in one place. */
-export function WorkspaceProfileView({ p, now = new Date() }: { p: WorkspaceProfile; now?: Date }) {
+/** `features` undefined leaves the card out; null says the records could not be read. */
+export function WorkspaceProfileView({ p, features, now = new Date() }: { p: WorkspaceProfile; features?: WorkspaceFeatures | null; now?: Date }) {
   const h = p.health;
   const action = nextBestAction(p, now);
   const timeline = accountTimeline(p);
@@ -115,6 +117,8 @@ export function WorkspaceProfileView({ p, now = new Date() }: { p: WorkspaceProf
           <p className="mt-3 text-[11px] text-zinc-500">Conversations from this workspace&apos;s members in the last 90 days, matched by email address.</p>
         </Card>
 
+        {features !== undefined && <FeaturesCard f={features} />}
+
         <Card id="automatic-heading" title="Done automatically for this workspace">
           {p.automatic.length === 0 ? <p className="mt-3 text-sm text-zinc-400">Nothing recorded in the last 30 days.</p> : (
             <ul className="mt-3 space-y-1.5 text-xs">{p.automatic.map((a, i) => (
@@ -130,6 +134,32 @@ export function WorkspaceProfileView({ p, now = new Date() }: { p: WorkspaceProf
   );
 }
 
+
+/** Which V19 features this workspace used in the last 60 days, from its own feature records. */
+function FeaturesCard({ f }: { f: WorkspaceFeatures | null }) {
+  return (
+    <Card id="features-heading" title="Features in use">
+      {f === null ? <p className="mt-3 text-sm text-zinc-400">These records could not be read right now, so nothing here means unused.</p> : (
+        <>
+          {f.used.length === 0 ? <p className="mt-3 text-sm text-zinc-400">None of the tracked features used in the last 60 days.</p> : (
+            <ul className="mt-3 space-y-1.5 text-xs">{f.used.map((u) => {
+              const change = u.last30 === 0 ? { text: "stopped this month", cls: "text-rose-200" } : u.prev30 === 0 ? { text: "new this month", cls: "text-emerald-200" } : u.last30 > u.prev30 ? { text: `up from ${u.prev30}`, cls: "text-emerald-200" } : u.last30 < u.prev30 ? { text: `down from ${u.prev30}`, cls: "text-rose-200" } : { text: "same as before", cls: "text-zinc-400" };
+              return (
+                <li key={u.id} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
+                  <span className="min-w-0 text-zinc-100">{u.label} <span className="text-zinc-500">{u.last30} in 30 days</span></span>
+                  <span className="shrink-0"><span className={change.cls}>{change.text}</span><span className="text-zinc-500"> · last {date(u.lastAt)}</span></span>
+                </li>
+              );
+            })}</ul>
+          )}
+          {f.unused.length > 0 && <p className="mt-3 text-xs text-zinc-400">Not used in 60 days: {f.unused.join(", ")}.</p>}
+          {f.notRead.length > 0 && <p className="mt-1 text-xs text-zinc-400">Not read: {f.notRead.join(", ")}.</p>}
+        </>
+      )}
+      <p className="mt-3 text-[11px] text-zinc-500">Counts are records each feature writes when used (a secret read, a flag switched, a slot booked). Across all workspaces: <Link href="/founder/usage#adoption-heading" className={link}>Feature adoption</Link>.</p>
+    </Card>
+  );
+}
 
 /** The one thing most worth doing on this account, with the place to do it. */
 function NextActionCard({ a }: { a: NextAction }) {
