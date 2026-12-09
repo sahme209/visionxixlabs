@@ -787,6 +787,12 @@ only when it is allowed.
   deployments. Approvals are asked of the environment's approvers in the cockpit;
   the key's owner can't approve their own key's change.
 
+- **Retries**: send a run-stable `Idempotency-Key` header (8–255 characters, for
+  example `ci-$GITHUB_RUN_ID:flag-checkout`). A retry with the same key and body
+  returns the first answer (`X-VXL-Idempotent-Replay: true`) instead of filing a
+  second change and asking approvers twice; the same key with another body is
+  refused (422). Server errors (5xx) are not kept, so a retry after one runs again.
+
 Then report it: `POST /api/v1/changes/{id}/outcome` with `{ outcome: "applied" |
 "failed" | "rolled_back", signals? }`. "applied" re-checks every gate (a freeze
 that started after approval still wins). With health `signals` (p95 latency,
