@@ -10,6 +10,7 @@ import type { CorrelationId, OrganizationId, UserId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { MAX_ENVIRONMENTS_IN_FILE, environmentsDigest, exportEnvironmentsDocument, parseEnvironmentsDocument, planEnvironments, type StoredEnvironmentRow } from "@/lib/releaseops/environmentsAsCode";
+import { ruleTags } from "@/lib/releaseops/environmentTags";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -80,7 +81,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           if (op.op === "create") {
             await tx.environment.create({ data: { organizationId, slug: e.slug, name: e.name, tier: e.tier as never, displayOrder: e.displayOrder, tags: e.tags, changeWindowRuleJson: rule } });
           } else {
-            const r = await tx.environment.updateMany({ where: { id: op.id, organizationId, updatedAt: new Date(op.expectedUpdatedAt) }, data: { name: e.name, displayOrder: e.displayOrder, tags: e.tags, changeWindowRuleJson: rule } });
+            // V19 Code merge rule tags live in their own panels: a file never removes them.
+            const kept = ruleTags(rows.find((r) => r.id === op.id)?.tags ?? []);
+            const r = await tx.environment.updateMany({ where: { id: op.id, organizationId, updatedAt: new Date(op.expectedUpdatedAt) }, data: { name: e.name, displayOrder: e.displayOrder, tags: [...e.tags, ...kept], changeWindowRuleJson: rule } });
             if (r.count !== 1) throw new Error("environments_changed");
           }
         }

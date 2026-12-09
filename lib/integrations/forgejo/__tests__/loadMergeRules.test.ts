@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 const m = vi.hoisted(() => ({
   policies: vi.fn(async (): Promise<unknown[]> => [{
     branchPattern: "main", requireChangeTicket: false, requireTestsPassing: false, requiredCheckNames: [], requireCodeowners: false,
-    environment: { name: "Production", tags: ["merge:conversations-resolved", "merge:approvals:2", "merge:deployed:staging", "merge:deployed:preview"] },
+    environment: { name: "Production", tags: ["merge:conversations-resolved", "merge:approvals:2", "merge:deployed:staging", "merge:deployed:preview", "merge:path-block:infra/prod/", "merge:max-file-kb:512"] },
   }]),
   envs: vi.fn(async (): Promise<unknown[]> => [{ slug: "staging", name: "Staging" }]),
 }));
@@ -24,6 +24,7 @@ describe("loadMergeRules", () => {
     expect(rule.requiredDeployments).toEqual(["staging", "preview"]);
     expect(rule.deployTargetNames).toEqual({ staging: "Staging" });
     expect(rule.requiredApprovals).toBe(2);
+    expect(rule.fileRules).toEqual({ paths: ["infra/prod/"], extensions: [], maxFileKb: 512 });
   });
 
   it("never gives GitHub repositories the V19 Code-only rules", async () => {
@@ -31,6 +32,7 @@ describe("loadMergeRules", () => {
     const [rule] = await loadMergeRules("o", "repo1", "github");
     expect(rule.requiredDeployments).toBeUndefined();
     expect(rule.requireResolvedConversations).toBeUndefined();
+    expect(rule.fileRules).toBeUndefined();
     expect(m.envs).not.toHaveBeenCalled();
   });
 });

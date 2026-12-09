@@ -23,6 +23,7 @@
 import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
 import { commitRuleFindings, MESSAGE_RULE_TEXT, type CommitEvidence, type CommitMessageRule } from "./commitRules";
 import { missingDeployTargets, targetLabel, type DeploymentEvidence } from "./deployRule";
+import { combineFileRules, fileRuleFindings, hasFileRules, type FileEvidence, type FileRuleSettings } from "./fileRules";
 
 export const MERGE_CHECK_CONTEXT = "v19/merge-check" as const;
 
@@ -50,6 +51,8 @@ export interface MergeCheckRule {
   requiredDeployments?: readonly string[];
   /** Display names of those environment slugs, for messages. */
   deployTargetNames?: Readonly<Record<string, string>>;
+  /** Protected paths, blocked file types and a file size limit (tags `merge:path-block:`, `merge:ext-block:`, `merge:max-file-kb:`). */
+  fileRules?: FileRuleSettings | null;
 }
 
 /** What the client read for code owners. Only needed when a matching rule requires them. */
@@ -111,6 +114,8 @@ export interface MergeCheckInput {
   commits?: CommitEvidence | null;
   /** Where the head commit succeeded, read when a matching rule requires deploys first. Missing or incomplete never passes. */
   deployments?: DeploymentEvidence | null;
+  /** The pull request's changed files, read when a matching rule has file rules. Missing or incomplete never passes. */
+  files?: FileEvidence | null;
 }
 
 export type MergeCheckReason =
@@ -132,7 +137,11 @@ export type MergeCheckReason =
   | "commit_author_domain"
   | "commits_unverifiable"
   | "deployment_missing"
-  | "deployments_unverifiable";
+  | "deployments_unverifiable"
+  | "file_path_protected"
+  | "file_type_blocked"
+  | "file_too_large"
+  | "files_unverifiable";
 
 export interface MergeCheckVerdict {
   state: MergeCheckState;
@@ -155,6 +164,12 @@ export interface MergeCheckVerdict {
   commitsOutsideDomains?: string[];
   /** Targets (environment slugs or `preview`) the head commit still has to deploy to. */
   deploymentsMissing?: string[];
+  /** Changed files under a protected path (at most 20). */
+  filesProtected?: string[];
+  /** Added or changed files of a blocked type (at most 20). */
+  filesBlockedType?: string[];
+  /** "path (size)" of added or changed files over the size limit (at most 20). */
+  filesTooLarge?: string[];
 }
 
 const TICKET_PATTERN = /\b(?:CHG|INC|REQ)\d{4,}\b/;
@@ -275,6 +290,22 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     else if (missing.length > 0) { waiting.push("deployment_missing"); deploymentsMissing = missing; }
   }
 
+  const fileRules = combineFileRules(rules.map((rule) => rule.fileRules ?? { paths: [], extensions: [], maxFileKb: null }));
+  let filesProtected: string[] | undefined;
+  let filesBlockedType: string[] | undefined;
+  let filesTooLarge: string[] | undefined;
+  if (hasFileRules(fileRules)) {
+    const files = input.files;
+    if (!files || !files.complete) failures.push("files_unverifiable");
+    else {
+      const findings = fileRuleFindings(files.files, fileRules);
+      if (findings.protectedPaths.length > 0) { failures.push("file_path_protected"); filesProtected = findings.protectedPaths; }
+      if (findings.blockedTypes.length > 0) { failures.push("file_type_blocked"); filesBlockedType = findings.blockedTypes; }
+      if (findings.tooLarge.length > 0) { failures.push("file_too_large"); filesTooLarge = findings.tooLarge; }
+      if (findings.sizeMissing) failures.push("files_unverifiable");
+    }
+  }
+
   const testRules = rules.filter((rule) => rule.requireTestsPassing);
   if (testRules.length > 0) {
     const required = [...new Set(testRules.flatMap((rule) => rule.requiredCheckNames))];
@@ -291,6 +322,9 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     ...(commitsBreakingMessageRule ? { commitsBreakingMessageRule } : {}),
     ...(commitsOutsideDomains ? { commitsOutsideDomains } : {}),
     ...(deploymentsMissing ? { deploymentsMissing } : {}),
+    ...(filesProtected ? { filesProtected } : {}),
+    ...(filesBlockedType ? { filesBlockedType } : {}),
+    ...(filesTooLarge ? { filesTooLarge } : {}),
   };
   if (reasons.length === 0) {
     return { state: "success", description: clip(`Meets V19 rules for ${scope}.`), reasons, environments, ...(approvedIn ? { approvedIn } : {}), ...(ignoredApprovals.length ? { ignoredApprovals } : {}), ...extra };
@@ -301,7 +335,13 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
       ? `${commitsBreakingMessageRule?.length ?? 0} commit(s) break the rule that every commit message ${MESSAGE_RULE_TEXT[messageRule]}`
       : reason === "deployment_missing" && deploymentsMissing
         ? `the latest commit hasn't deployed to ${deploymentsMissing.map((target) => targetLabel(target, deployNames)).join(", ")} yet`
-        : REASON_TEXT[reason]).join("; ");
+        : reason === "file_path_protected" && filesProtected
+          ? `changes a protected path (${namedFiles(filesProtected)})`
+          : reason === "file_type_blocked" && filesBlockedType
+            ? `adds a blocked file type (${namedFiles(filesBlockedType)})`
+            : reason === "file_too_large" && filesTooLarge && fileRules.maxFileKb !== null
+              ? `a file is over ${sizeLimitText(fileRules.maxFileKb)} (${namedFiles(filesTooLarge)})`
+              : REASON_TEXT[reason]).join("; ");
   return {
     state: failures.length > 0 ? "failure" : "pending",
     description: clip(`${scope}: ${text}.`),
@@ -312,6 +352,14 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     ...(ignoredApprovals.length ? { ignoredApprovals } : {}),
     ...extra,
   };
+}
+
+function namedFiles(files: readonly string[]): string {
+  return files.length === 1 ? files[0]! : `${files[0]} and ${files.length - 1} more`;
+}
+
+function sizeLimitText(kb: number): string {
+  return kb >= 1024 && kb % 1024 === 0 ? `${kb / 1024} MB` : `${kb} KB`;
 }
 
 export const REASON_TEXT: Record<MergeCheckReason, string> = {
@@ -334,4 +382,8 @@ export const REASON_TEXT: Record<MergeCheckReason, string> = {
   commits_unverifiable: "V19 couldn't read every commit to check the commit rules",
   deployment_missing: "the latest commit hasn't deployed where the rule says yet",
   deployments_unverifiable: "V19 couldn't read where the latest commit deployed",
+  file_path_protected: "changes a protected path",
+  file_type_blocked: "adds or changes a blocked file type",
+  file_too_large: "a file is over the size limit",
+  files_unverifiable: "V19 couldn't read every changed file to check the file rules",
 };
