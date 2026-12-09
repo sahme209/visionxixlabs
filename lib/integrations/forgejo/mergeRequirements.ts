@@ -27,6 +27,11 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
       : has("code_owner_approval_missing") ? { label: "Code owners", state: "waiting", detail: `${verdict.filesWaitingForOwners?.length ?? 0} file(s) still need their owner's approval` }
       : { label: "Code owners", state: "ok", detail: "Every owned file is approved by an owner" });
   }
+  if (applying.some((rule) => rule.requireResolvedConversations)) {
+    items.push(has("conversations_unverifiable") ? { label: "Conversations", state: "failed", detail: "V19 couldn't read every review conversation, so this doesn't pass" }
+      : has("conversations_unresolved") ? { label: "Conversations", state: "waiting", detail: "Resolve every review conversation on the diff, on the server or in V19" }
+      : { label: "Conversations", state: "ok", detail: "Every review conversation is resolved" });
+  }
   if (applying.some((rule) => rule.requireChangeTicket)) {
     items.push(has("change_ticket_missing") ? { label: "Change ticket", state: "failed", detail: REASON_TEXT.change_ticket_missing } : { label: "Change ticket", state: "ok", detail: "A change ticket is linked" });
   }
@@ -45,6 +50,7 @@ export interface MergePlan {
   environments: string[];
   review: boolean;
   codeOwners: boolean;
+  conversations: boolean;
   changeTicket: boolean;
   tests: boolean;
   checkNames: string[];
@@ -56,6 +62,7 @@ export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: str
     environments: [...new Set(applying.map((rule) => rule.environmentName))].sort(),
     review: applying.length > 0,
     codeOwners: applying.some((rule) => Boolean(rule.requireCodeOwners)),
+    conversations: applying.some((rule) => Boolean(rule.requireResolvedConversations)),
     changeTicket: applying.some((rule) => rule.requireChangeTicket),
     tests: applying.some((rule) => rule.requireTestsPassing),
     checkNames: [...new Set(applying.filter((rule) => rule.requireTestsPassing).flatMap((rule) => rule.requiredCheckNames))].sort(),
