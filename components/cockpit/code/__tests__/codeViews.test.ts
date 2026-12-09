@@ -55,6 +55,14 @@ describe("MergeBox", () => {
     expect(await screen.findByRole("status")).toBeTruthy();
   });
 
+  it("offers only the merge styles the repository allows, and starts on an allowed one", () => {
+    render(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "feature", canMerge: true, ready: true, blockedText: "", allowedStyles: ["squash"] }));
+    expect(screen.queryByRole("button", { name: "Merge commit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rebase" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Squash" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Squash and merge" })).toBeTruthy();
+  });
+
   it("is disabled with the reason while the merge check isn't passing, and hidden for read-only roles", () => {
     const { rerender } = render(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "f", canMerge: true, ready: false, blockedText: "Merge check: Production: tests are still running." }));
     expect((screen.getByRole("button", { name: "Merge pull request" }) as HTMLButtonElement).disabled).toBe(true);
