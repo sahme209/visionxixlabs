@@ -1,8 +1,9 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ForgejoCredential } from "./forgejoServer";
-import { COMMIT_SHA, createForgejoApi, SEGMENT, type ForgejoApiOptions } from "./forgejoApi";
+import { COMMIT_SHA, createForgejoApi, forgejoErrorCode, SEGMENT, type ForgejoApiOptions } from "./forgejoApi";
 import { OPEN_PULLS_LIMIT } from "./pullStacks";
 
 /**
@@ -41,6 +42,10 @@ const repoSchema = z.object({
   updated_at: z.string().max(64).nullish(),
   html_url: z.string().max(2048),
   clone_url: z.string().max(2048).nullish(),
+  allow_merge_commits: z.boolean().nullish(),
+  allow_rebase: z.boolean().nullish(),
+  allow_squash_merge: z.boolean().nullish(),
+  allow_rebase_update: z.boolean().nullish(),
 }).passthrough();
 
 const branchSchema = z.object({
@@ -256,6 +261,10 @@ const treeSchema = z.object({
   truncated: z.boolean().optional().nullable(),
   total_count: z.number().int().nonnegative().optional().nullable(),
 });
+const rootTreeSchema = z.object({
+  tree: z.array(z.object({ path: z.string().max(4096), type: z.string().max(20), mode: z.string().max(10), sha: z.string().regex(/^[0-9a-f]{40,64}$/) })).max(1000),
+  total_count: z.number().int().nonnegative().optional().nullable(),
+});
 const combinedSchema = z.object({
   state: z.string().max(40).nullish(),
   statuses: z.array(z.object({
@@ -469,6 +478,14 @@ export function cleanRef(ref: string): string | null {
 
 function encodePath(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");
+}
+
+/** Whether a branch protection rule name (a branch or a glob with * and **) covers a branch. */
+export function protectionRuleMatches(rule: string, branch: string): boolean {
+  if (!rule) return false;
+  if (!rule.includes("*")) return rule === branch;
+  const pattern = rule.split("**").map((part) => part.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")).join(".*");
+  return new RegExp(`^${pattern}$`).test(branch);
 }
 
 export function createForgejoCodeClient(credential: ForgejoCredential, repository: { owner: string; name: string }, opts: ForgejoApiOptions = {}) {
@@ -815,10 +832,85 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       if (!base || base.length > 255) throw new Error("forgejo_conflict");
       await api.write("PATCH", `${repoPath}/pulls/${number}`, { base });
     },
-    /** Brings a pull request's branch up to date with its target by merging the target into it (never a force-push). */
-    async updatePullBranch(number: number): Promise<void> {
+    /** Closes a pull request without merging it. */
+    async closePull(number: number): Promise<void> {
       checkNumber(number);
-      await api.write("POST", `${repoPath}/pulls/${number}/update`, undefined, 60_000, { style: "merge" });
+      await api.write("PATCH", `${repoPath}/pulls/${number}`, { state: "closed" });
+    },
+    /**
+     * The status checks branch protection requires on a branch, or null when the server doesn't say
+     * (no protection, no status rule, or the token can't read protection). Rule names may be globs.
+     */
+    async requiredStatusContexts(branch: string): Promise<string[] | null> {
+      const rows = await api.getJson(`${repoPath}/branch_protections`, {}, z.array(z.object({ rule_name: z.string().max(255).optional(), branch_name: z.string().max(255).optional(), enable_status_check: z.boolean().optional(), status_check_contexts: z.array(z.string().max(255)).max(100).nullish() }).passthrough()).max(100), { allowMissing: true }).catch(() => null);
+      const rule = (rows ?? []).find((row) => protectionRuleMatches(row.rule_name || row.branch_name || "", branch));
+      if (!rule || !rule.enable_status_check) return null;
+      return [...new Set(rule.status_check_contexts ?? [])];
+    },
+    /**
+     * A fingerprint of the files a commit holds: two commits with the same fingerprint hold exactly
+     * the same files. Built from the root folder's entries (each with its git hash, which covers
+     * everything below it), because the server's API reports the commit's own hash as its tree's.
+     * Null when it can't be read in full.
+     */
+    async filesFingerprint(sha: string): Promise<string | null> {
+      if (!COMMIT_SHA.test(sha)) return null;
+      const lines: string[] = [];
+      for (let page = 1; page <= 10; page += 1) {
+        const row = await api.getJson(`${repoPath}/git/trees/${sha}`, { per_page: "1000", page: String(page) }, rootTreeSchema, { allowMissing: true, limit: 2 * 1024 * 1024 });
+        if (!row) return null;
+        for (const entry of row.tree) lines.push(`${entry.mode} ${entry.type} ${entry.sha} ${entry.path}`);
+        const total = row.total_count ?? lines.length;
+        if (lines.length >= total || row.tree.length === 0) return lines.length >= total ? createHash("sha256").update(lines.sort().join("\n")).digest("hex") : null;
+      }
+      return null;
+    },
+    /**
+     * Brings a pull request's branch up to date with its target: by merging the target into it, or
+     * (for repositories that keep linear history) by rebasing it, which rewrites the branch.
+     */
+    async updatePullBranch(number: number, style: "merge" | "rebase" = "merge"): Promise<void> {
+      checkNumber(number);
+      await api.write("POST", `${repoPath}/pulls/${number}/update`, undefined, 60_000, { style });
+    },
+    /** Whether the server has a key to sign the commits it writes for this repository (merges, updates); null when it can't tell. */
+    async serverSigns(): Promise<boolean | null> {
+      try {
+        const text = await api.getText(`${repoPath}/signing-key.gpg`, {}, 64 * 1024);
+        return text === null ? null : /BEGIN PGP PUBLIC KEY BLOCK/.test(text);
+      } catch (error) {
+        return forgejoErrorCode(error) === "forgejo_not_found" ? false : null;
+      }
+    },
+    /** Which merge styles the repository allows (null for a style the server didn't report), or null when unreadable. */
+    async mergeStyleSettings(): Promise<{ merge: boolean | null; rebase: boolean | null; squash: boolean | null; rebaseUpdate: boolean | null } | null> {
+      const row = await api.getJson(repoPath, {}, repoSchema, { allowMissing: true }).catch(() => null);
+      if (!row || !sameServer(row.html_url)) return null;
+      return { merge: row.allow_merge_commits ?? null, rebase: row.allow_rebase ?? null, squash: row.allow_squash_merge ?? null, rebaseUpdate: row.allow_rebase_update ?? null };
+    },
+    /**
+     * Whether branch protection on the branch requires signed commits: false when no rule covers it,
+     * null when protection couldn't be read.
+     */
+    async signedCommitsRequired(branch: string): Promise<boolean | null> {
+      const rows = await api.getJson(`${repoPath}/branch_protections`, {}, z.array(z.object({ rule_name: z.string().max(255).optional(), branch_name: z.string().max(255).optional(), require_signed_commits: z.boolean().nullish() }).passthrough()).max(100), { allowMissing: true }).catch(() => undefined);
+      if (rows === undefined || rows === null) return null;
+      const rule = rows.find((row) => protectionRuleMatches(row.rule_name || row.branch_name || "", branch));
+      return Boolean(rule?.require_signed_commits);
+    },
+    /** The pull request's commits (at most 50) with the server's signature check and parent count. */
+    async listPullCommitSignatures(number: number): Promise<Array<{ sha: string; title: string; parentCount: number | null; verified: { ok: boolean; reason: string; signer: string | null } | null }>> {
+      checkNumber(number);
+      const rows = await api.getJson(`${repoPath}/pulls/${number}/commits`, { limit: "50", page: "1", stat: "false", verification: "true", files: "false" }, z.array(commitDetailSchema.pick({ sha: true, commit: true, parents: true })).max(100));
+      return (rows ?? []).map((row) => {
+        const v = row.commit.verification;
+        return {
+          sha: row.sha,
+          title: row.commit.message.split("\n")[0]!.slice(0, 200),
+          parentCount: row.parents ? row.parents.length : null,
+          verified: v ? { ok: Boolean(v.verified), reason: (v.reason ?? "").slice(0, 200), signer: v.signer?.name ?? null } : null,
+        };
+      });
     },
     async getPull(number: number): Promise<CodePull | null> {
       checkNumber(number);

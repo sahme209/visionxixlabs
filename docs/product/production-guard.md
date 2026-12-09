@@ -215,6 +215,34 @@ each source at most two suggestions, each with a cockpit link, built only from i
 - Shown under "Worth a look" in On-call → Noise; `/control/on-call?tab=escalation|schedules|noise` opens that section.
 - Suggestions only: V19 never changes a policy or mutes an alert from them. No migration.
 
+
+## Round 10: who would be paged over the next two weeks
+
+The guard's "someone is on call" rule only checks that a rotation has a person in it. That passes while a shift
+belongs to someone who left the workspace, before a rotation starts, or when no policy pages for high incidents.
+`coverageReport` (`lib/onCall/coverage.ts`, pure) walks the escalation policy for critical and high incidents over the
+next 14 days at every point the answer can change (shift handoffs and cover starts and ends, each step checked at the
+moment it would fire) and returns the stretches where a page would reach nobody (`nobody`, or `no_policy`) or only a
+later step reaches someone (`late`, with the wait), and the former members whose shifts cause them.
+
+- On-call → Schedules shows "Next 14 days" with the line and up to six stretches per policy; cockpit Production guard
+  shows the same line with "See the gaps" (`/control/on-call?tab=schedules`), from `readCoverage` in `/api/control/guard`.
+- A forecast of the setup as it stands now, never a promise that someone answers. Unreadable is `null` and said.
+- It never changes a schedule or the guard's rule. Making the guard rule use it would hold deploys and is left for a
+  separate decision. No migration.
+
+## Round 11: the gap ahead where people work
+
+The forecast now reaches the desktop app. Tickets → On-call shows "Next 14 days" (the line, up to six stretches in the
+first schedule's time zone, rose for nobody, grey for late) from the `coverage` that `/api/desktop/on-call` already
+returns. For owners and admins, Needs you adds one item (kind `coverage`) when a critical or high page would reach
+nobody (`nobody` or `no_policy`) in the next 14 days: "A critical or high page would reach nobody in 2 days", with an
+amber Tickets badge, a background alert "On-call has a gap ahead" and a click that opens On-call. Rules in
+`lib/onCall/coverageAttention.ts` (pure, no imports, so the desktop can use it): `late` stretches show on the page but
+never interrupt anyone; stretches already over are dropped; the id carries the first stretch and their number, so the
+bell alerts again only when the gap changes; unreadable coverage makes no item and the page says it couldn't be worked
+out, never that everything is covered. Still a forecast; it changes nothing. No migration.
+
 ## Next rounds
 
 - Rotation gaps: hours in the last 30 days when a guarded production environment had nobody on call.

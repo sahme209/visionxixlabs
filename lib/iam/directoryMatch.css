@@ -1,0 +1,31 @@
+/* Directory match (lib/iam/directoryMatch.ts), drawn by components/cockpit/DirectoryMatch.tsx.
+   Colour is status only; sizes and radii follow docs/product/design-tokens.md. */
+.dm {
+  --dm-ink: #ededee; --dm-ink2: #a4a4a8; --dm-ink3: #6c6c72;
+  --dm-line: rgb(255 255 255 / .14); --dm-surface: #131314;
+  --dm-ok: #3ecf8e; --dm-bad: #f0616d; --dm-wait: #e3b655;
+  border: 1px solid var(--dm-line); border-radius: 12px; padding: 16px; color: var(--dm-ink); background: var(--dm-surface); margin-bottom: 24px;
+}
+html[data-theme="light"] .dm {
+  --dm-ink: #1f1d19; --dm-ink2: #5d5a52; --dm-ink3: #8b877d;
+  --dm-line: rgb(31 29 25 / .2); --dm-surface: #fffefa;
+  --dm-ok: #128a57; --dm-bad: #cf3341; --dm-wait: #a87708;
+}
+.dm-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dm-ink3); }
+.dm-headline { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 15px; font-weight: 600; }
+.dm-headline::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: var(--dm-ok); flex: none; }
+.dm[data-tone="bad"] .dm-headline::before { background: var(--dm-bad); }
+.dm[data-tone="wait"] .dm-headline::before { background: var(--dm-wait); }
+.dm-sub { margin: 4px 0 0 18px; font-size: 12px; color: var(--dm-ink2); }
+.dm-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.dm-item { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border-left: 2px solid var(--dm-wait); border-radius: 0 8px 8px 0; background: rgb(127 127 127 / .06); }
+.dm-item[data-tone="bad"] { border-color: var(--dm-bad); }
+.dm-text { flex: 1 1 320px; min-width: 0; }
+.dm-title { margin: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.dm-detail { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--dm-ink2); }
+.dm-act { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 500; text-decoration: none; color: var(--dm-ink); border: 1px solid var(--dm-line); }
+.dm-act[data-primary="true"] { background: var(--dm-ink); color: var(--dm-surface); border-color: var(--dm-ink); }
+.dm-act:focus-visible { outline: 2px solid var(--dm-ink); outline-offset: 2px; }
+.dm-more { margin: 8px 0 0; font-size: 12px; color: var(--dm-ink2); }
+.dm-more summary { cursor: pointer; width: fit-content; }
+.dm-more summary:focus-visible { outline: 2px solid var(--dm-ink); outline-offset: 2px; border-radius: 2px; }

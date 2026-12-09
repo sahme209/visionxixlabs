@@ -18,6 +18,7 @@ vi.mock("@/lib/db", () => ({
     hostingRequestSample: { findMany: (a: unknown) => db.requests(a), findFirst: (a: unknown) => db.requestsNewest(a) },
     hostingLogChunk: { findMany: (a: unknown) => db.chunks(a) },
     releaseSecret: { findMany: (a: unknown) => db.secrets(a) },
+    hostingSharedVariable: { findMany: async () => [] },
   },
 }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: async (_r: unknown, e: unknown) => { db.audit(e); return true; } }));

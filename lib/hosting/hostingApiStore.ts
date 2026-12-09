@@ -6,6 +6,8 @@ import "server-only";
  * explanations) so the terminal and the cockpit always say the same thing. One write lives here too: a single app
  * variable added, changed or removed by `vxl host env add|rm` with a `hosting:variables` key (changeHostingVariable).
  */
+import { sharedLayerForApp } from "@/lib/hosting/hostingSharedVariablesStore";
+import { withShared } from "@/lib/hosting/hostingSharedVariables";
 import { prisma } from "@/lib/db";
 import { cleanFacts } from "@/lib/hosting/hostingKernel";
 import { defaultHost, secretEnvKey } from "@/lib/hosting/hostingPlatform";
@@ -306,10 +308,12 @@ export async function hostingEnvVariables(organizationId: string, appRef: string
   ]);
   const environments = [...envs].sort((a, b) => tierRank(b.tier) - tierRank(a.tier));
   const listById = new Map(lists.map((l) => [l.id, l.list]));
+  const shared = await sharedLayerForApp(organizationId, found.id);
   const matrix = variableMatrix({
     environments: environments.map((e) => ({ environmentId: e.id, environmentName: e.name, tier: e.tier, running: null,
       variables: (listById.get(e.id) ?? []).map((v) => ({ key: v.key, value: v.value })) })),
     appVariables: variablesOf(app.variables),
+    sharedVariables: shared,
     secrets: app.secretNames.map((n) => ({ key: secretEnvKey(n), environmentIds: secrets.filter((x) => x.name === n).map((x) => x.environmentId ?? "") })),
   });
   const variables = matrix.rows.map((row) => ({
@@ -322,7 +326,7 @@ export async function hostingEnvVariables(organizationId: string, appRef: string
       return [e.id, { source: c.source, secret, value: secret ? null : c.value }];
     })),
   }));
-  return { ok: true, app: found, environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, tier: e.tier })), variables, previews: previewVariablesOf(variablesOf(app.variables)) };
+  return { ok: true, app: found, environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, tier: e.tier })), variables, previews: previewVariablesOf(withShared(shared, variablesOf(app.variables))) };
 }
 
 

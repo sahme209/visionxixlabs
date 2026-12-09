@@ -3,6 +3,7 @@ import "server-only";
  * V19 Hosting IO boundary: composes lib/hosting/hostingKernel.ts and hostingPlatform.ts with Prisma.
  * Agent calls are authenticated with the server's own credential (only its hash is stored).
  */
+import { effectiveAppVariables } from "@/lib/hosting/hostingSharedVariablesStore";
 import { gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { prisma } from "@/lib/db";
@@ -451,7 +452,7 @@ export async function startHostedRollout(input: {
     else if (input.target.appId) {
       // App variables (Hosting → Environment) apply on top of the environment's variables.
       const app = await prisma.hostingApp.findFirst({ where: { id: input.target.appId, organizationId: input.organizationId }, select: { variables: true } });
-      const vars = variablesOf(app?.variables);
+      const vars = app ? await effectiveAppVariables(input.organizationId, input.target.appId, app.variables) : {};
       if (Object.keys(vars).length) config = mergeConfig(config ?? [], vars, input.target.environmentId);
     }
   } catch { return false; }

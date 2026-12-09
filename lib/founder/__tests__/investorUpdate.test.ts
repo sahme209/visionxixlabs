@@ -34,6 +34,27 @@ describe("investorUpdate", () => {
     expect(u.body).toContain("2 paying workspaces at risk");
     expect(u.body).toContain("1 workspace set to cancel");
   });
+  it("uses account signals when they could be read, instead of the coarser health lines", () => {
+    const u = investorUpdate(overview, ops, now, {
+      atRisk: { payingCents: 100_000, atRiskCents: 35_000, sharePct: 35, groups: [{ sign: "cancelling", workspaces: 1, paid12mCents: 20_000 }, { sign: "usage_falling", workspaces: 2, paid12mCents: 15_000 }], largest: [], headline: "" },
+      grow: { rising: { workspaces: 1, paid12mCents: 9_000, top: [] }, free: { workspaces: 4, top: [] }, headline: "" },
+      yearOverYearKept: 1.12,
+    });
+    expect(u.body).toContain("- Customers paying a year ago now pay 112% of what they did then");
+    expect(u.body).toContain("- 3 paying workspaces show a sign of leaving (failed payment, set to cancel, gone quiet or use falling). Together they paid $350 in the last 12 months, 35% of paying revenue; we are reaching out to each");
+    expect(u.body).not.toContain("2 paying workspaces at risk");
+    expect(u.body).not.toContain("1 workspace set to cancel");
+    expect(u.body).toContain("## Growing\n- 1 paying workspace at least doubled its use over the last 4 weeks\n- 4 free workspaces are in steady weekly use without paying yet");
+  });
+  it("says nothing unusual when accounts show no sign and leaves Growing out when there is no growth", () => {
+    const u = investorUpdate(overview, ops, now, {
+      atRisk: { payingCents: 100_000, atRiskCents: 0, sharePct: 0, groups: [], largest: [], headline: "" },
+      grow: { rising: { workspaces: 0, paid12mCents: 0, top: [] }, free: { workspaces: 0, top: [] }, headline: "" },
+    });
+    expect(u.body).not.toContain("## Growing");
+    expect(u.body).not.toContain("sign of leaving");
+    expect(u.body).not.toContain("a year ago");
+  });
   it("labels uptime from when checks began instead of calling a shorter period 30 days", () => {
     expect(investorUpdate(overview, ops, now).body).toContain("- Uptime, 30 days: 99.9%");
     const since = investorUpdate({ ...overview, enterprise: { ...overview.enterprise!, uptime30Since: "2026-11-30" } }, ops, now);

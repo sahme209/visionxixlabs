@@ -1,6 +1,6 @@
 /**
  * POST /api/control/api-keys/{id}/rotate — a workspace owner/admin replaces one of this workspace's keys.
- * Body { overlapHours: 0 | 24 | 168 }. The replacement keeps the name, permissions, environment and IP
+ * Body { overlapHours: 0 | 24 | 168, scopes? } (scopes may only narrow). The replacement keeps the name, permissions (unless narrowed), environment and IP
  * ranges and lasts as long as the original was given; its secret is returned once.
  */
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
@@ -19,9 +19,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const organizationId = String(c.organizationId);
   if (!await authorizedForOrganization(String(c.sessionUserId), organizationId, true)) return NextResponse.json({ ok: false, error: "owner_or_admin_required" }, { status: 403 });
   const { id } = await ctx.params;
-  const body = await req.json().catch(() => null) as { overlapHours?: unknown } | null;
+  const body = await req.json().catch(() => null) as { overlapHours?: unknown; scopes?: unknown } | null;
   try {
-    const r = await rotateApiKey({ organizationId, apiKeyId: id, overlapHours: body?.overlapHours, actorUserId: String(c.sessionUserId), actorEmail: c.email, surface: "cockpit" });
+    const r = await rotateApiKey({ organizationId, apiKeyId: id, overlapHours: body?.overlapHours, scopes: body?.scopes, actorUserId: String(c.sessionUserId), actorEmail: c.email, surface: "cockpit" });
     if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.status, headers: noStore });
     return NextResponse.json({ ok: true, apiKey: r.apiKey, oldKeyEndsAt: r.oldKeyEndsAt }, { status: 201, headers: noStore });
   } catch {

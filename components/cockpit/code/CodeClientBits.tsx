@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Copy, Plus, FilePen } from "lucide-react";
+import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Copy, Plus, FilePen, ListOrdered } from "lucide-react";
 import { hasChangeTicket } from "@/lib/integrations/forgejo/mergeCheck";
 import { MAX_RANGE_LINES, suggestionTemplate } from "@/lib/integrations/forgejo/suggestions";
 
@@ -47,6 +47,9 @@ export function BranchPicker({ branches, current, hrefFor }: { branches: Array<{
 const MERGE_ERROR: Record<string, string> = {
   head_changed: "Someone pushed after this page loaded. Reload to review the new commits.",
   merge_check_not_passing: "V19's merge check isn't passing for this commit yet.",
+  merge_style_not_allowed: "The repository doesn't allow that merge style for this pull request. Choose one it allows.",
+  unsigned_commits: "The target branch requires signed commits, and not every commit here is verified as signed.",
+  server_cannot_sign: "The target branch requires signed commits, but the server has no signing key, so it refuses every merge into it. An admin of the server needs to set one up.",
   has_conflicts: "This branch has conflicts with the target branch. Resolve them first.",
   pull_request_closed: "This pull request is already closed.",
   forgejo_conflict: "The server refused the merge (its branch protection or a new push). Reload and check.",
@@ -55,15 +58,37 @@ const MERGE_ERROR: Record<string, string> = {
   forgejo_auth_failed: "The server rejected V19's token.",
 };
 
-export function MergeBox({ repository, number, headSha, headRef, canMerge, ready, blockedText, defaultStyle = "merge" }: {
-  repository: string; number: number; headSha: string; headRef: string; canMerge: boolean; ready: boolean; blockedText: string; defaultStyle?: "merge" | "squash" | "rebase";
+const QUEUE_ERROR: Record<string, string> = {
+  ...MERGE_ERROR,
+  already_queued: "It's already in the merge queue.",
+  not_queued: "It isn't in the merge queue any more. Reload to see where it went.",
+  migration_pending: "The merge queue isn't switched on for this workspace yet.",
+};
+
+export function MergeBox({ repository, number, headSha, headRef, baseRef, canMerge, ready, blockedText, defaultStyle = "merge", queue = null, queueOffered = false, allowedStyles = ["merge", "squash", "rebase"] }: {
+  repository: string; number: number; headSha: string; headRef: string; baseRef?: string; canMerge: boolean; ready: boolean; blockedText: string; defaultStyle?: "merge" | "squash" | "rebase";
+  /** The merge styles the repository allows for this pull request (linear history leaves out merge commits). */
+  allowedStyles?: ReadonlyArray<"merge" | "squash" | "rebase">;
+  /** Where it stands in the merge queue, when queued. */
+  queue?: { line: string; position: number; total: number } | null;
+  /** Offer "Add to merge queue" (the queue can be read for this repository). */
+  queueOffered?: boolean;
 }) {
   const router = useRouter();
-  const [style, setStyle] = useState(defaultStyle);
+  const [style, setStyle] = useState<"merge" | "squash" | "rebase">(allowedStyles.includes(defaultStyle) ? defaultStyle : allowedStyles[0] ?? defaultStyle);
   const [deleteBranch, setDeleteBranch] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string } | { kind: "done"; restack: string }>({ kind: "idle" });
   const label = style === "squash" ? "Squash and merge" : style === "rebase" ? "Rebase and merge" : "Merge pull request";
+  const target = baseRef ?? "the target branch";
+
+  async function changeQueue(method: "POST" | "DELETE") {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/merge-queue", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(method === "POST" ? { repository, number, style, headSha, deleteBranch } : { repository, number }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) { setState({ kind: "idle" }); router.refresh(); return; }
+    setState({ kind: "error", text: QUEUE_ERROR[body?.error] ?? "The merge queue didn't answer. Try again shortly." });
+  }
 
   async function merge() {
     setState({ kind: "busy" });
@@ -80,21 +105,41 @@ export function MergeBox({ repository, number, headSha, headRef, canMerge, ready
       {state.restack ? <p className="text-zinc-300">{state.restack}</p> : null}
     </div>
   );
+  if (queue) return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-sky-400/30 bg-sky-400/[0.06] p-3">
+        <ListOrdered aria-hidden className="h-4 w-4 shrink-0 text-sky-200" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-medium text-sky-100">In the merge queue · {queue.position} of {queue.total}</p>
+          <p className="text-[12px] text-zinc-300">{queue.line} V19 merges it as the person who added it, once it passes with {target} and everything ahead.</p>
+        </div>
+        {canMerge && <button type="button" disabled={state.kind === "busy"} onClick={() => void changeQueue("DELETE")} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Taking out…" : "Take out of the queue"}</button>}
+      </div>
+      {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
+    </div>
+  );
   if (!canMerge) return <p className="text-xs text-zinc-400">Your role can view and review but not merge. Owners, admins and operators can merge.</p>;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex overflow-hidden rounded-lg border border-white/12" role="group" aria-label="How to merge">
-          {(["merge", "squash", "rebase"] as const).map((option) => (
+          {allowedStyles.map((option) => (
             <button key={option} type="button" aria-pressed={style === option} onClick={() => { setStyle(option); setConfirming(false); }} className={`px-2.5 py-1 text-xs ${style === option ? "bg-white/10 text-zinc-100" : "text-zinc-400 hover:text-white"}`}>{option === "merge" ? "Merge commit" : option === "squash" ? "Squash" : "Rebase"}</button>
           ))}
         </div>
         <label className="inline-flex items-center gap-1.5 text-xs text-zinc-400"><input type="checkbox" checked={deleteBranch} onChange={(event) => setDeleteBranch(event.target.checked)} />Delete <code className="font-mono text-zinc-300">{headRef}</code> after merging</label>
       </div>
       {!confirming ? (
-        <button type="button" disabled={!ready || state.kind === "busy"} title={!ready ? blockedText : undefined} onClick={() => setConfirming(true)} className="cockpit-btn cockpit-btn-primary gap-2 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500">
-          <GitMerge aria-hidden className="h-4 w-4" />{label}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={!ready || state.kind === "busy"} title={!ready ? blockedText : undefined} onClick={() => setConfirming(true)} className="cockpit-btn cockpit-btn-primary gap-2 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500">
+            <GitMerge aria-hidden className="h-4 w-4" />{label}
+          </button>
+          {queueOffered && (
+            <button type="button" disabled={!ready || state.kind === "busy"} title={ready ? `V19 tests it together with ${target} and the pull requests ahead of it, then merges it in order` : blockedText} onClick={() => void changeQueue("POST")} className="cockpit-btn gap-2 disabled:cursor-not-allowed disabled:opacity-50">
+              <ListOrdered aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Adding…" : "Add to merge queue"}
+            </button>
+          )}
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/[0.06] p-2.5">
           <span className="text-xs text-emerald-100">V19 checks again, then merges commit <code className="font-mono">{headSha.slice(0, 7)}</code> exactly. Recorded with your name.</span>

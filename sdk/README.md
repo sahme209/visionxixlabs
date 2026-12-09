@@ -1089,6 +1089,37 @@ to" offers **All previews** and **Previews of a branch…**.
 
 SDKs: `setHostingPreviewVariable` / `removeHostingPreviewVariable` (TypeScript, Swift), `set_hosting_preview_variable` /
 `remove_hosting_preview_variable` (Python), `SetHostingPreviewVariable` / `RemoveHostingPreviewVariable` (Go).
+
+#### Shared variables: one value, many apps
+
+Like Vercel's shared environment variables. A shared variable is one plain value kept once for the workspace and linked
+to many apps (an analytics id, a database host). Layering, later winning: the environment's own variables, the shared
+ones linked to the app (all environments, then that environment), then the app's own variables. An app's own variable
+of the same name always wins, also over a shared value scoped to one environment. Scope `preview` reaches every
+preview. Changes reach each linked app on its next deploy. Never secrets: those stay per app in V19 Secrets.
+
+```bash
+vxl host shared ls
+vxl host shared add ANALYTICS_ID UA-12345 --apps web,api            # every environment
+vxl host shared add DB_HOST db.internal --apps web,api --env production
+vxl host shared add API_URL https://staging-api.example.com --apps web --preview
+vxl host shared rm DB_HOST --env production
+```
+
+| Method / path | Body / query | Response |
+|---|---|---|
+| `GET /api/v1/hosting/shared-variables` | | `{ ok, data: { variables: [{ key, value, environment, environmentName, apps, overriddenIn, updatedAt }] } }` |
+| `POST /api/v1/hosting/shared-variables` | `{ key, value, apps: ["<slug>"], environment?: "<slug>" \| "*" \| "preview", plain? }` | `{ ok, data: { key, environment, environmentName, apps, overriddenIn, created, message } }` |
+| `DELETE /api/v1/hosting/shared-variables` | `?key=KEY&environment=<slug>\|*\|preview` | `{ ok, data: { key, message } }` |
+
+GET needs `hosting:read`; POST and DELETE need `hosting:variables` and a key owned by an owner or admin. Adding the same
+name and environment again replaces its value and apps. A credential-looking one is refused (`looks_like_secret`) unless
+`plain: true`; at most 200 per workspace and 100 apps each. Audited by name and apps, never the value. `vxl host env ls`
+and the cockpit's "What each environment gets" show these values with the source `shared`.
+
+SDKs: `listHostingSharedVariables` / `setHostingSharedVariable` / `removeHostingSharedVariable` (TypeScript, Swift),
+`list_hosting_shared_variables` / `set_hosting_shared_variable` / `remove_hosting_shared_variable` (Python),
+`ListHostingSharedVariables` / `SetHostingSharedVariable` / `RemoveHostingSharedVariable` (Go).
 ### Custom domains from the terminal: `vxl host domains`
 
 ```bash

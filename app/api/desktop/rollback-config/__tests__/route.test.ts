@@ -20,7 +20,7 @@ it("reads the report for the workspace and says what this person may restore", a
   m.read.mockResolvedValue({ ok: true, report: { verdict: "code_only", items: [] }, environmentId: "env1", environmentSlug: "prod", commitSha: "abc" });
   const res = await GET(get());
   expect(await res.json()).toEqual({ ok: true, data: { report: { verdict: "code_only", items: [] }, canRestoreSecrets: false, canRestoreFlags: true } });
-  expect(m.read).toHaveBeenCalledWith("org1", "ex1");
+  expect(m.read).toHaveBeenCalledWith("org1", "ex1", { migrations: true });
   expect(m.session).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ requiredScope: "pipeline:read", allowApiKey: false }));
 });
 

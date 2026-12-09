@@ -13,6 +13,8 @@ import { mintApiKeyRecord } from "@/lib/security/mintApiKeyRecord";
 import { decideSelfServiceMint } from "@/lib/security/selfServiceApiKeyPolicy";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { parseAllowedCidrs } from "@/lib/security/ipAllowlist";
+import { keyScopeUse } from "@/lib/security/keyScopeUse";
+import { readKeyScopeCalls } from "@/lib/security/keyScopeUseFacts";
 
 export const dynamic = "force-dynamic";
 const noStore = { headers: { "Cache-Control": "no-store" } } as const;
@@ -30,7 +32,15 @@ export async function GET() {
   if (who instanceof NextResponse) return who;
   const rows = await prisma.apiKey.findMany({ where: { organizationId: who.organizationId }, orderBy: { createdAt: "desc" }, take: 100,
     select: { id: true, name: true, prefix: true, env: true, scopes: true, createdBy: true, lastUsedAt: true, useCount: true, expiresAt: true, revokedAt: true, rotatedAt: true, createdAt: true, allowedCidrs: true } });
-  return NextResponse.json({ ok: true, apiKeys: rows }, noStore);
+  // Which permissions each active key's calls needed (90 days). null = couldn't read: nothing is called unused.
+  const calls = await readKeyScopeCalls(who.organizationId);
+  const now = Date.now();
+  const apiKeys = rows.map((k) => {
+    const active = !k.revokedAt && !(k.expiresAt && k.expiresAt.getTime() <= now);
+    const scopeUse = calls && active ? keyScopeUse({ scopes: Array.isArray(k.scopes) ? k.scopes.map(String) : [], createdAt: k.createdAt.toISOString(), calls: calls.get(k.id) ?? [], now }) : null;
+    return { ...k, scopeUse };
+  });
+  return NextResponse.json({ ok: true, apiKeys, scopeUseKnown: calls !== null }, noStore);
 }
 
 export async function POST(req: NextRequest) {

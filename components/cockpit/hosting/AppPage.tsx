@@ -52,7 +52,7 @@ interface Env { targetId: string; environmentId: string; environmentName: string
 interface Point { at: string; cpuPercent: number; memoryPercent: number; diskPercent: number }
 interface Metrics { serverId: string; serverName: string; points: Point[]; latest: { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number } | null; apps: Array<{ slot: string; points: Array<{ at: string; cpuPercent: number | null; memoryMb: number | null }> }> }
 interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; rootDirectory: string; installCommand: string | null; buildCommand: string | null; startCommand: string | null; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
-interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; uploads: UploadRow[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; variableMatrix?: VariableMatrix; canEdit: boolean }
+interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; uploads: UploadRow[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; variableMatrix?: VariableMatrix; sharedVariables?: Array<{ key: string; scope: string }>; canEdit: boolean }
 
 const TABS = [["deployments", "Deployments"], ["observability", "Observability"], ["analytics", "Analytics"], ["speed", "Speed"], ["usage", "Usage"], ["activity", "Activity"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["scaling", "Scaling"], ["jobs", "Jobs"], ["metrics", "Server"], ["settings", "Settings"]] as const;
 type TabId = (typeof TABS)[number][0];
@@ -331,7 +331,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
             const envName = data.environments.find((e) => e.environmentId === environmentId)?.environmentName ?? "this environment";
             return (await opsAction({ action: "variables", variables }, `${key} set for ${envName} with ${from}'s value. It applies from the next deploy.`)).ok;
           }}
-          onDeploy={(environmentId) => { const env = data.environments.find((e) => e.environmentId === environmentId); if (env) setDeploy({ environmentId, ref: env.current?.branch ?? "main", changeTicket: "", stabilityReason: "" }); }} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
+          onDeploy={(environmentId) => { const env = data.environments.find((e) => e.environmentId === environmentId); if (env) setDeploy({ environmentId, ref: env.current?.branch ?? "main", changeTicket: "", stabilityReason: "" }); }} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} shared={data.sharedVariables ?? []} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
         {tab === "settings" && <Settings key={JSON.stringify(data.app)} focusField={focusField} onFocused={() => setFocusField(null)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
       </div>
@@ -700,7 +700,7 @@ function appPayload(app: App, patch: Partial<App> = {}) {
   return { action: "update_app", appId: app.id, name: a.name, slug: a.slug, repositoryFullName: a.repositoryFullName, buildMode: a.buildMode, dockerfilePath: a.dockerfilePath, imageRepository: a.imageRepository, rootDirectory: a.rootDirectory, installCommand: a.installCommand, buildCommand: a.buildCommand, startCommand: a.startCommand, port: a.port, healthPath: a.healthPath, previewsEnabled: a.previewsEnabled, previewServerId: a.previewServerId ?? undefined, secretNames: a.secretNames };
 }
 
-const SOURCE_LABEL: Record<NonNullable<MatrixCell["source"]>, string> = { environment: "Environment", app_all: "App, all environments", app_env: "App, this environment", secret: "V19 secret" };
+const SOURCE_LABEL: Record<NonNullable<MatrixCell["source"]>, string> = { environment: "Environment", shared: "Shared variable", app_all: "App, all environments", app_env: "App, this environment", secret: "V19 secret" };
 const NEXT_LABEL: Record<NonNullable<MatrixCell["next"]>, string> = { added: "New on next deploy", changed: "Changes on next deploy", removed: "Gone on next deploy" };
 
 /** One table: every variable a deploy hands the app, per environment, where it comes from, and what the next deploy changes. */

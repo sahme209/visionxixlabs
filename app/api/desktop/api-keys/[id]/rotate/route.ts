@@ -15,11 +15,11 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
   const principal = await resolveRequestDesktopSession(request, { requiredScope: "release_gate:read", route: "POST /api/desktop/api-keys/[id]/rotate", allowApiKey: false, requireWorkspaceAdmin: true });
   if (!principal) return NextResponse.json({ ok: false, error: "owner_or_admin_required" }, { status: 403, headers: noStore });
   const { id } = await ctx.params;
-  const body = await request.json().catch(() => null) as { overlapHours?: unknown } | null;
+  const body = await request.json().catch(() => null) as { overlapHours?: unknown; scopes?: unknown } | null;
   try {
     const user = await prisma.user.findFirst({ where: { id: principal.userId }, select: { email: true } });
     if (!user?.email) return NextResponse.json({ ok: false, error: "owner_or_admin_required" }, { status: 403, headers: noStore });
-    const r = await rotateApiKey({ organizationId: principal.organizationId, apiKeyId: id, overlapHours: body?.overlapHours, actorUserId: principal.userId, actorEmail: user.email, surface: "desktop" });
+    const r = await rotateApiKey({ organizationId: principal.organizationId, apiKeyId: id, overlapHours: body?.overlapHours, scopes: body?.scopes, actorUserId: principal.userId, actorEmail: user.email, surface: "desktop" });
     if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.status, headers: noStore });
     return NextResponse.json({ ok: true, data: { apiKey: r.apiKey, oldKeyEndsAt: r.oldKeyEndsAt } }, { status: 201, headers: noStore });
   } catch {
