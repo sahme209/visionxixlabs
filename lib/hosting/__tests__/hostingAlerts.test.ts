@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  missedJobs, jobMissedSummary, JOB_MISSED_GRACE_MS,
   applyAlertInput, failingJobs, jobFailedSummary, DEFAULT_SETTINGS, deployLiveSummary, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, renderAlert, ruleEnabled, slackUrlOk, storedSettingsOf, webhookUrlOk,
   type AlertSample,
 } from "../hostingAlerts";
@@ -11,7 +12,7 @@ describe("storedSettingsOf", () => {
   it("defaults to email on, sensible rules and all environments", () => {
     const s = storedSettingsOf(null);
     expect(s.email).toBe(true);
-    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, deploySucceeded: false, jobFailed: true, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null });
+    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, deploySucceeded: false, jobFailed: true, jobMissed: true, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null });
     expect(s.environments).toBe("all");
   });
   it("turns new-error alerts on for settings saved before they existed, and keeps them off once turned off", () => {
@@ -211,5 +212,42 @@ describe("a job fails", () => {
   it("saves the switch", () => {
     const r = applyAlertInput(storedSettingsOf(null), { rules: { jobFailed: false } });
     expect(r.ok && r.settings.rules.jobFailed).toBe(false);
+  });
+});
+
+describe("a job does not start", () => {
+  const saved = new Date("2026-12-01T00:00:00Z");
+  const nightly = { name: "nightly", schedule: "0 3 * * *" };
+  it("counts a due run with no start after the grace period", () => {
+    const now = new Date("2026-12-09T03:11:00Z");
+    const last = new Map([["nightly", new Date("2026-12-08T03:00:04Z")]]);
+    expect(missedJobs([nightly], last, now, saved)).toEqual([{ name: "nightly", expectedAt: new Date("2026-12-09T03:00:00Z") }]);
+  });
+  it("waits the grace period before judging", () => {
+    const last = new Map([["nightly", new Date("2026-12-08T03:00:04Z")]]);
+    expect(JOB_MISSED_GRACE_MS).toBe(600_000);
+    expect(missedJobs([nightly], last, new Date("2026-12-09T03:09:00Z"), saved)).toEqual([]);
+  });
+  it("is satisfied by a start at or after its time, with a minute of clock slack", () => {
+    const now = new Date("2026-12-09T03:30:00Z");
+    expect(missedJobs([nightly], new Map([["nightly", new Date("2026-12-09T03:00:20Z")]]), now, saved)).toEqual([]);
+    expect(missedJobs([nightly], new Map([["nightly", new Date("2026-12-09T02:59:30Z")]]), now, saved)).toEqual([]);
+  });
+  it("never judges a run due before the app was last saved", () => {
+    const now = new Date("2026-12-09T03:30:00Z");
+    expect(missedJobs([nightly], new Map(), now, new Date("2026-12-09T03:05:00Z"))).toEqual([]);
+    expect(missedJobs([nightly], new Map(), now, saved).map((m) => m.name)).toEqual(["nightly"]);
+  });
+  it("checks every job and sorts them by name", () => {
+    const now = new Date("2026-12-09T12:20:00Z");
+    const jobs = [{ name: "warm", schedule: "*/5 * * * *" }, { name: "beta", schedule: "0 * * * *" }];
+    const last = new Map([["warm", new Date("2026-12-09T12:10:01Z")]]);
+    expect(missedJobs(jobs, last, now, saved)).toEqual([{ name: "beta", expectedAt: new Date("2026-12-09T12:00:00Z") }]);
+  });
+  it("says which job, when, and how long the server has been silent", () => {
+    const one = [{ name: "nightly", expectedAt: new Date("2026-12-09T03:00:00Z") }];
+    expect(jobMissedSummary(one, 1)).toBe("Job nightly did not start at 03:00 UTC. The Jobs tab shows its runs.");
+    expect(jobMissedSummary(one, 42)).toBe("Job nightly did not start at 03:00 UTC. Its server last checked in 42 minutes ago. The Jobs tab shows its runs.");
+    expect(jobMissedSummary([...one, { name: "x", expectedAt: one[0].expectedAt }, { name: "y", expectedAt: one[0].expectedAt }], 180)).toBe("Job nightly did not start at 03:00 UTC (and 2 more jobs). Its server last checked in 3 hours ago. The Jobs tab shows its runs.");
   });
 });

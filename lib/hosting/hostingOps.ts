@@ -140,6 +140,15 @@ export function nextCronRun(expr: string, from: Date): Date | null {
   return null;
 }
 
+/** The latest minute (UTC) at or before `atOrBefore` the schedule runs, looking back at most `lookbackMinutes`, or null. */
+export function previousCronRun(expr: string, atOrBefore: Date, lookbackMinutes = 8 * 24 * 60): Date | null {
+  const spec = parseCron(expr);
+  if (!spec) return null;
+  const t = new Date(Math.floor(atOrBefore.getTime() / 60_000) * 60_000);
+  for (let i = 0; i <= lookbackMinutes; i++, t.setTime(t.getTime() - 60_000)) if (cronMatches(spec, t)) return new Date(t);
+  return null;
+}
+
 /** A plain-words reading of common schedules, else the expression itself. */
 export function describeCron(expr: string): string {
   const e = expr.trim().replace(/\s+/g, " ");

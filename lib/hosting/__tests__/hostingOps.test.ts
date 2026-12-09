@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
+import { previousCronRun,
   bucketTraffic, cronMatches, deployHookTokenShapeOk, describeCron, describeLimits, limitsLabel, mergeConfig, mergeTopPaths, nextCronRun, parseCron, parseEvents, parseJobResults, parseTraffic,
   pushDecision, pushTouchesRoot, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
 } from "../hostingOps";
@@ -187,5 +187,17 @@ describe("parseTraffic request log", () => {
       { at: 1765170000000, method: "POST", path: "/ok", status: 404, ms: null, bytes: 0, kind: "client" },
     ]);
     expect(parseTraffic([{ slot: "web-prod" }])[0]).not.toHaveProperty("requestLog");
+  });
+});
+
+describe("previousCronRun", () => {
+  it("finds the latest due minute at or before a time", () => {
+    expect(previousCronRun("0 3 * * *", new Date("2026-12-09T03:00:30Z"))).toEqual(new Date("2026-12-09T03:00:00Z"));
+    expect(previousCronRun("0 3 * * *", new Date("2026-12-09T02:59:00Z"))).toEqual(new Date("2026-12-08T03:00:00Z"));
+    expect(previousCronRun("*/15 * * * *", new Date("2026-12-09T10:44:00Z"))).toEqual(new Date("2026-12-09T10:30:00Z"));
+  });
+  it("gives null past its look-back or for a bad schedule", () => {
+    expect(previousCronRun("0 0 1 1 *", new Date("2026-12-09T00:00:00Z"))).toBeNull();
+    expect(previousCronRun("nope", new Date())).toBeNull();
   });
 });
