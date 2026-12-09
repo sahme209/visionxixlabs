@@ -9,6 +9,9 @@ import type { QueueFacts, QueuePull } from "@/lib/releaseops/approvalQueue";
 import { approvalUrgency, githubPullReviewPath, sortByUrgency, summarizeApproval, waitedFor } from "@/lib/releaseops/approvalQueueKernel";
 import { Reach } from "@/components/cockpit/Reach";
 import { ApproverGroupsPanel } from "@/components/cockpit/ApproverGroupsPanel";
+import { ApproverCoverage } from "@/components/cockpit/ApproverCoverage";
+import { approverCoverage } from "@/lib/releaseops/approverCoverage";
+import { readApproverCoverageFacts } from "@/lib/releaseops/approverCoverageFacts";
 import { ChangeTicketRuleSelect } from "@/components/cockpit/ChangeTicketRuleSelect";
 import { githubPullRequestReviewFromArgs } from "@/lib/tauri/agentGithubPullRequestReview";
 import { githubBranchReviewFromArgs } from "@/lib/tauri/agentGithubBranchReview";
@@ -67,6 +70,9 @@ export default async function GovernancePage() {
   // Looks at the release in the desktop preview window, recorded on the approval they were made for.
   const previewVisits = deployApprovals.length ? await listPreviewVisits(organizationId, String(context.userId), 200).catch(() => []) : [];
   const approverGroups = await Promise.resolve().then(() => prisma.approverGroup.findMany({ where: { organizationId }, orderBy: { slug: "asc" }, take: 50, select: { id: true, slug: true, name: true, memberUserIds: true } })).catch(() => [] as Array<{ id: string; slug: string; name: string; memberUserIds: string[] }>);
+  // Approver coverage (owners and admins): can each approval rule be met by the people here now? Unread → hidden.
+  const coverageFacts = canManage ? await readApproverCoverageFacts(organizationId) : null;
+  const coverageScene = coverageFacts ? approverCoverage(coverageFacts, new Date()) : null;
   const groupById = (id: string | null) => (id ? approverGroups.find((g) => g.id === id) : undefined);
   const userId = String(context.userId);
   // People who can be put in a group: accepted workspace members, shown by name or email.
@@ -191,6 +197,7 @@ export default async function GovernancePage() {
         <p className="mt-4 text-xs leading-5 text-zinc-600">Approvals are bound to the exact action, expire after 24 hours, require a separate authorized reviewer, and are claimed once before backend execution.</p>
       </section>
       </> }, { id: "approvers", label: "Approvers", content: <>
+      {coverageScene ? <ApproverCoverage scene={coverageScene} /> : null}
       <section aria-labelledby="approver-groups-heading" className="border-t border-white/8 py-6">
         <h2 id="approver-groups-heading" className="text-base font-medium">Approver groups</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">A named set of people, such as a change advisory board. When an environment uses a group, only its members can approve deployments there, whatever their role. An approval stops counting if its approver leaves the group or the workspace. Owners and admins create groups and add people; only owners remove people or delete a group.</p>
