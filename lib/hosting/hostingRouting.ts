@@ -63,12 +63,43 @@ export interface Firewall { blockIps: string[]; allowIps: string[]; rules: Firew
  * cached) instead of the app, except visitors from `allowIps` (the team, to check the work). The app keeps running.
  */
 export interface Maintenance { environmentIds: string[]; message: string; allowIps: string[] }
-export interface RoutingRules { redirects: Redirect[]; rewrites: Rewrite[]; domainRedirects: DomainRedirect[]; headers: HeaderRule[]; protect: ProtectionScope; firewall: Firewall; maintenance: Maintenance }
+export interface RoutingRules { redirects: Redirect[]; rewrites: Rewrite[]; domainRedirects: DomainRedirect[]; headers: HeaderRule[]; protect: ProtectionScope; firewall: Firewall; maintenance: Maintenance; urls: UrlStyle }
+
+/**
+ * URL style, like Vercel's trailingSlash and cleanUrls: one permanent redirect (308, query kept) so every page has a
+ * single address. "remove" sends /about/ to /about, "add" sends /about to /about/ (never paths whose last part has a
+ * dot, like /logo.png); cleanUrls sends /about.html to /about and /docs/index.html to /docs/. The root is never touched.
+ */
+export type TrailingSlash = "keep" | "remove" | "add";
+export interface UrlStyle { trailingSlash: TrailingSlash; cleanUrls: boolean }
+export const DEFAULT_URL_STYLE: UrlStyle = { trailingSlash: "keep", cleanUrls: false };
+export function urlStyleOf(raw: unknown): UrlStyle {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const t = o.trailingSlash;
+  return { trailingSlash: t === "remove" || t === "add" ? t : "keep", cleanUrls: o.cleanUrls === true };
+}
+function validateUrlStyle(raw: unknown): UrlStyle | null {
+  if (raw === undefined) return { ...DEFAULT_URL_STYLE };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const t = o.trailingSlash === undefined ? "keep" : o.trailingSlash;
+  if (t !== "keep" && t !== "remove" && t !== "add") return null;
+  if (o.cleanUrls !== undefined && typeof o.cleanUrls !== "boolean") return null;
+  return { trailingSlash: t, cleanUrls: o.cleanUrls === true };
+}
+/** One line for the settings: "/about/ goes to /about; /about.html goes to /about". */
+export function describeUrlStyle(u: UrlStyle): string {
+  const parts: string[] = [];
+  if (u.trailingSlash === "remove") parts.push("/about/ goes to /about");
+  if (u.trailingSlash === "add") parts.push("/about goes to /about/");
+  if (u.cleanUrls) parts.push(`/about.html goes to /about${u.trailingSlash === "add" ? "/" : ""}`);
+  return parts.length ? parts.join("; ") : "Addresses are left as visitors type them";
+}
 
 export const EMPTY_MAINTENANCE: Maintenance = { environmentIds: [], message: DEFAULT_MAINTENANCE_MESSAGE, allowIps: [] };
-export const EMPTY_ROUTING: RoutingRules = { redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [], rules: [], managed: { ...EMPTY_MANAGED_SETS }, rateLimits: [] }, maintenance: EMPTY_MAINTENANCE };
+export const EMPTY_ROUTING: RoutingRules = { redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [], rules: [], managed: { ...EMPTY_MANAGED_SETS }, rateLimits: [] }, maintenance: EMPTY_MAINTENANCE, urls: DEFAULT_URL_STYLE };
 
-export type RoutingError = "redirect_invalid" | "too_many_redirects" | "rewrite_invalid" | "too_many_rewrites" | "domain_redirect_invalid" | "too_many_domain_redirects" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short" | "firewall_invalid" | "maintenance_invalid" | FirewallRulesError | "firewall_managed_invalid" | RateLimitsError;
+export type RoutingError = "redirect_invalid" | "too_many_redirects" | "rewrite_invalid" | "too_many_rewrites" | "domain_redirect_invalid" | "too_many_domain_redirects" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short" | "firewall_invalid" | "maintenance_invalid" | FirewallRulesError | "firewall_managed_invalid" | RateLimitsError | "urls_invalid";
 
 export function maintenanceMessageOk(message: string): boolean {
   return MAINTENANCE_MESSAGE_RE.test(message) && message.trim() === message;
@@ -182,7 +213,7 @@ export function routingOf(raw: unknown): RoutingRules {
   const headers = Array.isArray(o.headers) ? o.headers.map(cleanHeader).filter((h): h is HeaderRule => h !== null && headerOk(h)).slice(0, MAX_HEADERS) : [];
   const fw = o.firewall && typeof o.firewall === "object" ? (o.firewall as Record<string, unknown>) : {};
   const keep = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && ipRuleOk(x)).slice(0, MAX_IP_RULES) : []);
-  return { redirects, rewrites, domainRedirects, headers, protect: o.protect === "non_production" ? "non_production" : "previews", firewall: { blockIps: keep(fw.blockIps), allowIps: keep(fw.allowIps), rules: firewallRulesOf(fw.rules), managed: managedRuleSetsOf(fw.managed), rateLimits: rateLimitsOf(fw.rateLimits).filter((l) => !firewallRulesOf(fw.rules).some((r) => r.id === l.id)) }, maintenance: maintenanceOf(o.maintenance) };
+  return { redirects, rewrites, domainRedirects, headers, protect: o.protect === "non_production" ? "non_production" : "previews", firewall: { blockIps: keep(fw.blockIps), allowIps: keep(fw.allowIps), rules: firewallRulesOf(fw.rules), managed: managedRuleSetsOf(fw.managed), rateLimits: rateLimitsOf(fw.rateLimits).filter((l) => !firewallRulesOf(fw.rules).some((r) => r.id === l.id)) }, maintenance: maintenanceOf(o.maintenance), urls: urlStyleOf(o.urls) };
 }
 
 function cleanRedirect(v: unknown): Redirect | null {
@@ -235,13 +266,15 @@ export function validateRouting(raw: Record<string, unknown>): { ok: true; rules
   const fwLimits = validateRateLimits(fwRaw?.rateLimits, fwRules.rules.map((r) => r.id));
   if (!fwLimits.ok) return { ok: false, error: fwLimits.error };
   const maintenance = validateMaintenance(raw.maintenance);
+  const urls = validateUrlStyle(raw.urls);
+  if (!urls) return { ok: false, error: "urls_invalid" };
   if (!maintenance) return { ok: false, error: "maintenance_invalid" };
   let password: string | null | undefined;
   if (raw.password === undefined) password = undefined;
   else if (raw.password === null || raw.password === "") password = null;
   else if (typeof raw.password === "string" && raw.password.length >= MIN_PASSWORD_CHARS && raw.password.length <= 128) password = raw.password;
   else return { ok: false, error: "password_too_short" };
-  return { ok: true, rules: { redirects: cleanR as Redirect[], rewrites: cleanW as Rewrite[], domainRedirects: cleanD as DomainRedirect[], headers: cleanH as HeaderRule[], protect, firewall: { blockIps, allowIps, rules: fwRules.rules, managed: fwManaged.sets, rateLimits: fwLimits.limits }, maintenance }, password };
+  return { ok: true, rules: { redirects: cleanR as Redirect[], rewrites: cleanW as Rewrite[], domainRedirects: cleanD as DomainRedirect[], headers: cleanH as HeaderRule[], protect, firewall: { blockIps, allowIps, rules: fwRules.rules, managed: fwManaged.sets, rateLimits: fwLimits.limits }, maintenance, urls }, password };
 }
 
 /** Whether a slot sits behind the password: previews, folder deployments and release copies always (when one is set), other environments by scope. */
@@ -267,7 +300,7 @@ export function automationAccessOf(raw: unknown): AutomationAccess | null {
 }
 
 /** What the agent receives for one slot. `basicAuth.automation`: the second sign-in, only where the password applies. */
-export interface AgentRouting { domainRedirects: DomainRedirect[]; redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string; automation: { user: string; hash: string } | null } | null; firewall: Firewall; maintenance: { message: string; allowIps: string[] } | null; memberAccess: AgentMemberAccess | null }
+export interface AgentRouting { domainRedirects: DomainRedirect[]; redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string; automation: { user: string; hash: string } | null } | null; firewall: Firewall; maintenance: { message: string; allowIps: string[] } | null; memberAccess: AgentMemberAccess | null; urls: UrlStyle }
 
 /** Whether a slot serves the maintenance page: an environment's own release, never a preview or a release copy. */
 export function inMaintenance(rules: RoutingRules, kind: string, environmentId: string | null): boolean {
@@ -286,7 +319,7 @@ export function agentRouting(rules: RoutingRules, passwordHash: string | null, k
   // With the password: the people's account plus the token. With only sign-in with V19: the token alone, for tests.
   const basicAuth = inScope && passwordHash ? { user: PROTECTION_USER, hash: passwordHash, automation } : memberAccess && automation ? { ...automation, automation: null } : null;
   const maintenance = inMaintenance(rules, kind, environmentId) ? { message: rules.maintenance.message, allowIps: rules.maintenance.allowIps } : null;
-  return { domainRedirects: rules.domainRedirects.filter((r) => domains.includes(r.from)), redirects: rules.redirects, rewrites: rules.rewrites, headers: rules.headers, firewall: rules.firewall, basicAuth, maintenance, memberAccess };
+  return { domainRedirects: rules.domainRedirects.filter((r) => domains.includes(r.from)), redirects: rules.redirects, rewrites: rules.rewrites, headers: rules.headers, firewall: rules.firewall, basicAuth, maintenance, memberAccess, urls: rules.urls };
 }
 
 /** Short description of a change, for the audit log. */
@@ -303,6 +336,8 @@ export function describeRouting(rules: RoutingRules, passwordSet: boolean): stri
   if (limits) parts.push(`${limits} rate limit${limits === 1 ? "" : "s"}`);
   const sets = managedSetsOn(rules.firewall.managed);
   if (sets) parts.push(`${sets} protection set${sets === 1 ? "" : "s"} on`);
+  if (rules.urls.trailingSlash !== "keep") parts.push(rules.urls.trailingSlash === "remove" ? "trailing slashes removed" : "trailing slashes added");
+  if (rules.urls.cleanUrls) parts.push("clean URLs");
   const down = rules.maintenance.environmentIds.length;
   if (down) parts.push(`maintenance mode on in ${down} environment${down === 1 ? "" : "s"}`);
   parts.push(passwordSet ? `password on ${rules.protect === "previews" ? "previews" : "previews and non-production environments"}` : "no password");

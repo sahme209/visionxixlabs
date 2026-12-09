@@ -94,6 +94,7 @@ export const HOSTING_ERRORS: Record<string, string> = {
   too_many_firewall_rules: "An app can have up to 20 firewall rules.",
   firewall_managed_invalid: "Each protection set is Off, Count only or Refuse.",
   rate_limit_invalid: "Each rate limit needs a name, a path like /api/login or /api/*, a number of requests from 1 to 10,000 and a window.",
+  urls_invalid: "Choose how trailing slashes are handled and whether .html is dropped.",
   too_many_rate_limits: "Keep it to 10 rate limits.",
   build_command_invalid: "Install, build and start commands must be one line of at most 500 characters.",
   image_repository_invalid: "Image must be a repository without tag or digest, e.g. ghcr.io/acme/web.",

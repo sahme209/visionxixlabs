@@ -40,6 +40,10 @@ describe("nextMoves", () => {
     expect(nextMoves(base({ usageFalling: null })).you.some((x) => x.id === "usage-falling")).toBe(false);
     expect(nextMoves(base({ usageRising: 1 })).you.find((x) => x.id === "usage-rising")).toMatchObject({ title: "1 paying workspace at least doubled its use", href: "/founder/workspaces?filter=usage_rising&sort=paid", area: "revenue", priority: 3 });
     expect(nextMoves(base({ usageRising: 0 })).you.some((x) => x.id === "usage-rising")).toBe(false);
+    expect(nextMoves(base({ featureStopped: 2 })).you.find((x) => x.id === "feature-stopped")).toMatchObject({ title: "2 paying workspaces stopped a feature they used regularly", href: "/founder/workspaces?filter=feature_stopped&sort=paid", area: "retention", priority: 3 });
+    expect(nextMoves(base({ featureStopped: 1 })).you.find((x) => x.id === "feature-stopped")?.title).toBe("1 paying workspace stopped a feature it used regularly");
+    expect(nextMoves(base({ featureStopped: 0 })).you.some((x) => x.id === "feature-stopped")).toBe(false);
+    expect(nextMoves(base({ featureStopped: null })).you.some((x) => x.id === "feature-stopped")).toBe(false);
   });
   it("flags falling revenue, AI sold below cost, open incidents, repeated questions, bad pages and slowing sign-ups", () => {
     const old = Array.from({ length: 10 }, (_, i) => ws(`o${i}`, { createdAt: ago(35 + i) }));
@@ -182,7 +186,7 @@ describe("adoptionMoves", () => {
     expect(m[0].detail).toContain("4 workspaces used it");
     expect(m[0].href).toBe("/founder/usage#adoption-heading");
     expect(m[1].priority).toBe(3);
-    expect(m[1].title).toBe("9 features no customer used in 60 days");
+    expect(m[1].title).toBe(`${FEATURES.length - 3} features no customer used in 60 days`);
     expect(m[1].detail).toContain("6 workspaces were active");
     expect(nextMoves(base({ adoption: a })).you.map((x) => x.id)).toEqual(expect.arrayContaining(["adoption-drop-flags", "adoption-unused"]));
   });
