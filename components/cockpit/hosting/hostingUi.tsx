@@ -80,6 +80,8 @@ export const HOSTING_ERRORS: Record<string, string> = {
   maintenance_not_app_environment: "Maintenance mode can only be turned on for environments this app runs in.",
   routing_changed: "Someone changed this app's routing a moment ago. Reload to see it, then try again.",
   no_automation_token: "This app has no automation token.",
+  member_sign_in_off: "Sign in with V19 is already off for this app.",
+  member_sign_in_unavailable: "Sign in with V19 is not available on this V19 installation right now (no signing secret is set).",
   header_invalid: "Headers need a path (/* for everything), a name like X-Frame-Options and a value without quotes or braces. Host, Set-Cookie and similar can't be set.",
   too_many_headers: "Up to 20 header rules per app.",
   protection_invalid: "Choose what the password protects.",

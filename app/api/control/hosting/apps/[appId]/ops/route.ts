@@ -15,6 +15,7 @@
  *   routing             { redirects, headers, protect, password? }  password: omit to keep, null to remove (owners and admins)
  *   automation_token_create {}  -> the token for tests and monitors, shown once (owners and admins)
  *   automation_token_remove {}                                           (owners and admins)
+ *   member_sign_in      { mode: "on" | "off" | "sign_out_everyone" }     sign in with V19 on protected addresses (owners and admins)
  *   alerts_test         {}  -> where the test message was delivered          (owners and admins)
  *   run_job             { name }                                             (members who may deploy)
  *   open_release        { releaseId } -> its own address and when it stops    (members who may deploy)
@@ -26,7 +27,7 @@ import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority";
 import { saveAlertSettings, sendTestAlert } from "@/lib/hosting/hostingAlertsStore";
-import { createAutomationToken, removeAutomationToken, saveRouting } from "@/lib/hosting/hostingRoutingStore";
+import { createAutomationToken, removeAutomationToken, saveRouting, setMemberSignIn } from "@/lib/hosting/hostingRoutingStore";
 import { openReleaseAddress } from "@/lib/hosting/hostingReleaseAddressStore";
 import { clearBuildCache } from "@/lib/hosting/hostingBuildCacheStore";
 import { saveLogDrain, testLogDrain } from "@/lib/hosting/hostingLogDrainStore";
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 type Result = { ok: true; url?: string | null; endsAt?: string; reused?: boolean; runId?: string; webhookSecret?: string; delivered?: string[]; secret?: string; drainDelivered?: boolean; drainError?: string | null } | { ok: false; error: string; key?: string; index?: number };
-const STATUS: Record<string, number> = { no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409, auto_deploy_off: 409, routing_changed: 409, no_automation_token: 409 };
+const STATUS: Record<string, number> = { member_sign_in_off: 409, member_sign_in_unavailable: 503, no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409, auto_deploy_off: 409, routing_changed: 409, no_automation_token: 409 };
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ appId: string }> }) {
   if (!isSameOriginRequest(request)) return fail("cross_origin_refused", 403);
@@ -88,6 +89,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "routing": result = await saveRouting(ctx, appId, body); break;
       case "automation_token_create": result = await createAutomationToken(ctx, appId); break;
       case "automation_token_remove": result = await removeAutomationToken(ctx, appId); break;
+      case "member_sign_in": {
+        const mode = body.mode;
+        if (mode !== "on" && mode !== "off" && mode !== "sign_out_everyone") return fail("mode_invalid", 422);
+        result = await setMemberSignIn(ctx, appId, mode);
+        break;
+      }
       case "log_drain": result = await saveLogDrain(ctx, appId, body); break;
       case "log_drain_test": result = await testLogDrain(ctx, appId); break;
       case "clear_build_cache": result = await clearBuildCache(ctx, appId); break;

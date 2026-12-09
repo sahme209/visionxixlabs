@@ -215,3 +215,27 @@ describe("automation access", () => {
     expect(agentRouting(rules, P, "preview", null, [], null, "not-bcrypt").basicAuth?.automation).toBeNull();
   });
 });
+
+describe("sign in with V19 in the agent routing", () => {
+  const H = "$2b$10$" + "a".repeat(53);
+  const P = "$2b$10$" + "b".repeat(53);
+  const M = { appId: "app1", version: 3, key: "k".repeat(43) };
+  const rules = routingOf({ protect: "previews" });
+  it("sends the key only where protection applies", () => {
+    expect(agentRouting(rules, null, "preview", null, [], null, null, M).memberAccess).toEqual(M);
+    expect(agentRouting(rules, null, "release", "prod", [], "env1", null, M).memberAccess).toBeNull();
+    expect(agentRouting(routingOf({ protect: "non_production" }), null, "release", "staging", [], "env1", null, M).memberAccess).toEqual(M);
+    expect(agentRouting(rules, P, "preview", null).memberAccess).toBeNull();
+  });
+  it("keeps the password and the token working beside it", () => {
+    expect(agentRouting(rules, P, "preview", null, [], null, H, M).basicAuth).toEqual({ user: "v19", hash: P, automation: { user: "automation", hash: H } });
+    // Without a password, the automation token alone still lets tests in.
+    expect(agentRouting(rules, null, "preview", null, [], null, H, M).basicAuth).toEqual({ user: "automation", hash: H, automation: null });
+    expect(agentRouting(rules, null, "preview", null, [], null, null, M).basicAuth).toBeNull();
+    // Off: a token alone still protects nothing.
+    expect(agentRouting(rules, null, "preview", null, [], null, H, null).basicAuth).toBeNull();
+  });
+  it("passes a key that can't be signed with as null, so the server lets nobody in", () => {
+    expect(agentRouting(rules, null, "preview", null, [], null, null, { ...M, key: null }).memberAccess).toEqual({ ...M, key: null });
+  });
+});

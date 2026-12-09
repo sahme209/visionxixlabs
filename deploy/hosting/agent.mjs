@@ -67,11 +67,17 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.14.0";
+const VERSION = "0.15.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
 const CADDY = "v19-hosting-caddy";
+// Sign in with V19: Caddy asks this agent (on the private network only, never published) whether a visitor of a
+// protected address has a valid cookie, and sends the hand-off from V19 here to set it.
+const AGENT_HOST = "v19-hosting-agent";
+const ACCESS_PORT = 7419;
+const ACCESS_COOKIE = "__Host-v19access";
+const ACCESS_COOKIE_SECONDS = 12 * 3600;
 // Set by install.sh --runner-only: no proxy on this machine, so nothing to route and no certificates to check.
 const RUNNER_ONLY = process.env.V19_RUNNER_ONLY === "1";
 const DOCKER_SOCKET = "/var/run/docker.sock";
@@ -467,7 +473,13 @@ function cleanRouting(r) {
   const ips = (list) => Array.isArray(list) ? list.filter((x) => typeof x === "string" && IP_RE.test(x)).slice(0, 100) : [];
   const m = r?.maintenance;
   const maintenance = m && typeof m.message === "string" && MAINTENANCE_MESSAGE_RE.test(m.message) ? { message: m.message, allowIps: ips(m.allowIps).slice(0, 20) } : null;
-  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), maintenance };
+  // Sign in with V19. Anything sent but unreadable locks the address (nobody in) rather than opening it.
+  const ma = r?.memberAccess;
+  const memberAccess = ma && typeof ma === "object"
+    ? (typeof ma.appId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(ma.appId) && Number.isInteger(ma.version) && ma.version > 0 && typeof ma.key === "string" && /^[A-Za-z0-9_-]{43}$/.test(ma.key)
+      ? { appId: ma.appId, version: ma.version, key: ma.key } : { locked: true })
+    : null;
+  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), maintenance, memberAccess };
 }
 /** The maintenance page: one line of the owner's words, no scripts, nothing fetched. */
 function maintenancePage(message) {
@@ -475,7 +487,7 @@ function maintenancePage(message) {
 }
 const escapeRe = (s) => s.replace(/[.+?^$()[\]{}|\\]/g, "\\$&");
 /** Matchers at site level, then one `route` so the firewall answers first and everything runs in the order written. */
-function routingLines(routing) {
+function routingLines(routing, slot = "") {
   const r = cleanRouting(routing);
   const matchers = [];
   const handlers = [];
@@ -494,7 +506,20 @@ function routingLines(routing) {
     handlers.push(`    redir @v19dr${i} https://${x.to}{uri} ${x.status}`);
   });
   // The automation token is a second account beside the people's password, for tests and monitors.
-  if (r.basicAuth) handlers.push(`    basic_auth {\n      ${r.basicAuth.user} ${r.basicAuth.hash}${r.basicAuth.automation ? `\n      ${r.basicAuth.automation.user} ${r.basicAuth.automation.hash}` : ""}\n    }`);
+  const accounts = r.basicAuth ? `{\n      ${r.basicAuth.user} ${r.basicAuth.hash}${r.basicAuth.automation ? `\n      ${r.basicAuth.automation.user} ${r.basicAuth.automation.hash}` : ""}\n    }` : "";
+  if (r.memberAccess && SLOT_RE.test(slot)) {
+    // Sign in with V19: the hand-off back from V19 sets this agent's cookie; a request carrying Basic credentials
+    // (the password or the automation token) is checked by Caddy; every other request asks this agent.
+    matchers.push("  @v19handoff path /.v19/access");
+    handlers.push(`    reverse_proxy @v19handoff ${AGENT_HOST}:${ACCESS_PORT} {\n      header_up X-V19-Slot ${slot}\n    }`);
+    if (r.basicAuth) {
+      matchers.push('  @v19basic header Authorization "Basic *"', '  @v19member not header Authorization "Basic *"');
+      handlers.push(`    basic_auth @v19basic ${accounts}`);
+    }
+    handlers.push(`    forward_auth ${r.basicAuth ? "@v19member " : ""}${AGENT_HOST}:${ACCESS_PORT} {\n      uri /v19/check?slot=${slot}\n    }`);
+  } else if (r.memberAccess) {
+    handlers.push('    respond "Not available" 503');
+  } else if (r.basicAuth) handlers.push(`    basic_auth ${accounts}`);
   r.redirects.forEach((x, i) => {
     if (x.from.endsWith("*")) {
       const re = `^${escapeRe(x.from.slice(0, -1))}(.*)$`;
@@ -513,7 +538,7 @@ function routingLines(routing) {
     const base = site ? (site[2] || "/") : x.to;
     const target = x.to.endsWith("*") ? `${(site ? base : base.slice(0, -1)).replace(/\*$/, "")}{re.rw${i}.1}` : base;
     if (!site) { handlers.push(`    rewrite ${match} ${target}`); return; }
-    handlers.push(`    handle ${match} {\n      rewrite * ${target}\n      reverse_proxy https://${site[1]} {\n        header_up Host {upstream_hostport}${r.basicAuth ? "\n        header_up -Authorization" : ""}\n      }\n    }`);
+    handlers.push(`    handle ${match} {\n      rewrite * ${target}\n      reverse_proxy https://${site[1]} {\n        header_up Host {upstream_hostport}${r.basicAuth || r.memberAccess ? "\n        header_up -Authorization" : ""}${r.memberAccess ? "\n        header_up -Cookie" : ""}\n      }\n    }`);
   });
   return handlers.length ? [...matchers, "  route {", ...handlers, "  }"] : matchers;
 }
@@ -529,7 +554,7 @@ function routeCaddy() {
     // One site per slot: every healthy copy is an upstream; Caddy's JSON access log feeds V19's traffic charts
     // and records which copy answered (so a gradual rollout's versions can be compared).
     const blocks = [...running.entries()].filter(([, r]) => r.domains.length && r.containers.length).sort(([a], [b]) => a.localeCompare(b)).map(([slot, r]) => [
-      `${r.domains.join(", ")} {`, "  encode zstd gzip", ...routingLines(r.routing),
+      `${r.domains.join(", ")} {`, "  encode zstd gzip", ...routingLines(r.routing, slot),
       `  log {\n    output file /data/v19-access/${slot}.log {\n      roll_size 10MiB\n      roll_keep 2\n    }\n    format json\n  }`,
       "  log_append upstream {http.reverse_proxy.upstream.hostport}",
       upstreamLines(r),
@@ -1557,12 +1582,91 @@ async function batchTick() {
 }
 setInterval(() => { batchTick().catch((e) => log(`batch tasks: ${e.message}`)); }, 10_000).unref();
 
+// ---------- sign in with V19 ----------
+//
+// Tokens are "<base64url JSON>.<base64url HMAC-SHA256>" with the app's key (V19 derives it per app and version and
+// sends it with the routing; lib/hosting/hostingMemberAccess.ts has the same rules). "h" is V19's 2-minute hand-off,
+// "c" this server's 12-hour cookie; both name the app, slot, address and version, so a cookie works only where it was
+// set and stops when V19 signs everyone out.
+
+function signAccess(key, payload) {
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  return `${body}.${crypto.createHmac("sha256", key).update(body).digest("base64url")}`;
+}
+function openAccess(key, token, want, nowSeconds) {
+  if (typeof token !== "string" || token.length > 1000) return false;
+  const [body, sig, extra] = token.split(".");
+  if (!body || !sig || extra !== undefined) return false;
+  const expected = Buffer.from(crypto.createHmac("sha256", key).update(body).digest("base64url"));
+  const got = Buffer.from(sig);
+  if (expected.length !== got.length || !crypto.timingSafeEqual(expected, got)) return false;
+  let p;
+  try { p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")); } catch { return false; }
+  return p && p.t === want.t && p.a === want.a && p.s === want.s && p.h === want.h && p.v === want.v && typeof p.e === "number" && p.e > nowSeconds;
+}
+function accessCookie(header) {
+  for (const part of String(header || "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === ACCESS_COOKIE) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+function safeNext(raw) {
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.length > 2000 || /[\\\x00-\x20\x7f]/.test(raw) || raw.startsWith("/.v19/")) return "/";
+  return raw;
+}
+/** The slot's sign-in settings and the address asked for, or why there is nothing to check against. */
+function accessContext(slot, hostHeader) {
+  const live = SLOT_RE.test(slot || "") ? running.get(slot) : undefined;
+  const ma = live ? cleanRouting(live.routing).memberAccess : null;
+  if (!live || !ma) return { error: 403 };
+  if (ma.locked) return { error: 503 };
+  const host = String(hostHeader || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+  if (!live.domains.includes(host)) return { error: 403 };
+  return { ma, host };
+}
+const accessReply = (res, status, headers = {}, body = "") => { res.writeHead(status, { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8", ...headers }); res.end(body); };
+function handleAccess(req, res) {
+  const url = new URL(req.url || "/", "http://agent");
+  const now = Math.floor(Date.now() / 1000);
+  if (req.method === "GET" && url.pathname === "/v19/check") {
+    const slot = url.searchParams.get("slot") || "";
+    const c = accessContext(slot, req.headers["x-forwarded-host"] || req.headers.host);
+    if (c.error) return accessReply(res, c.error, {}, c.error === 503 ? "Signing in with V19 isn't available on this server right now." : "Forbidden");
+    const want = { t: "c", a: c.ma.appId, s: slot, h: c.host, v: c.ma.version };
+    if (openAccess(c.ma.key, accessCookie(req.headers.cookie), want, now)) return accessReply(res, 200);
+    const method = String(req.headers["x-forwarded-method"] || "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD") return accessReply(res, 401, {}, "Sign in with V19 first.");
+    const next = safeNext(String(req.headers["x-forwarded-uri"] || "/"));
+    const to = `${V19_URL}/api/hosting/access?app=${encodeURIComponent(c.ma.appId)}&slot=${encodeURIComponent(slot)}&host=${encodeURIComponent(c.host)}&next=${encodeURIComponent(next)}`;
+    return accessReply(res, 302, { Location: to }, "Sign in with V19");
+  }
+  if (req.method === "GET" && url.pathname === "/.v19/access") {
+    const slot = String(req.headers["x-v19-slot"] || "");
+    const c = accessContext(slot, req.headers["x-forwarded-host"] || req.headers.host);
+    if (c.error) return accessReply(res, c.error, {}, "Forbidden");
+    const want = { t: "h", a: c.ma.appId, s: slot, h: c.host, v: c.ma.version };
+    if (!openAccess(c.ma.key, url.searchParams.get("t"), want, now)) return accessReply(res, 403, {}, "This sign-in link has expired or was already replaced. Open the address again.");
+    const cookie = signAccess(c.ma.key, { ...want, t: "c", e: now + ACCESS_COOKIE_SECONDS });
+    return accessReply(res, 303, { Location: safeNext(url.searchParams.get("next")), "Set-Cookie": `${ACCESS_COOKIE}=${cookie}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${ACCESS_COOKIE_SECONDS}`, "Referrer-Policy": "no-referrer" });
+  }
+  return accessReply(res, 404, {}, "Not found");
+}
+function startAccessServer() {
+  const server = http.createServer((req, res) => { try { handleAccess(req, res); } catch { accessReply(res, 500, {}, "Error"); } });
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 10_000;
+  server.on("error", (e) => log(`sign-in check stopped: ${e.message}`));
+  server.listen(ACCESS_PORT, "0.0.0.0", () => log(`sign-in check listening on ${ACCESS_PORT} (private network only)`));
+}
+
 // ---------- main loop ----------
 
 async function loop() {
   if (!fs.existsSync(DOCKER_SOCKET)) throw new Error("Docker socket not mounted at /var/run/docker.sock");
   fs.mkdirSync(path.join(DATA, "env"), { recursive: true, mode: 0o700 });
   fs.mkdirSync(ACCESS_DIR, { recursive: true });
+  if (!RUNNER_ONLY) startAccessServer();
   CRED = await credential();
   let lastFacts = 0; // clock minute of the last facts, metrics and traffic sample
   for (;;) {
