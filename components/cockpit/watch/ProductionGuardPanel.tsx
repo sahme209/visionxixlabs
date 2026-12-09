@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { GUARD_RULE_TEXT, MAX_SOAK_MINUTES, MIN_SOAK_MINUTES, type GuardReport, type RuleStatus } from "@/lib/guard/guardKernel";
 
 type Row = { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; sloTarget: number | null; report: GuardReport | null };
-type Data = { canManage: boolean; environments: Row[]; pages?: { line: string } | null };
+type Data = { canManage: boolean; environments: Row[]; pages?: { line: string } | null; coverage?: { line: string; clear: boolean } | null };
 
 const DOT: Record<RuleStatus, string> = { met: "bg-emerald-400", broken: "bg-rose-400", unknown: "bg-zinc-500", not_applicable: "bg-zinc-600" };
 const STATUS: Record<RuleStatus, string> = { met: "Holds", broken: "Broken", unknown: "Can't check", not_applicable: "Per deploy" };
@@ -43,6 +43,9 @@ export function ProductionGuardPanel() {
         While the guard is on, a failing V19 Watch service or an error budget burning too fast or too slowly opens an incident, and V19 On-call pages whoever is on call. The incident closes itself when the signal clears.
       </p>
       {data && (data.pages ? <p className="mt-2 text-xs leading-5 text-zinc-300">{data.pages.line}</p> : <p className="cockpit-unread mt-2">How the guard&apos;s pages were handled could not be read right now.</p>)}
+      {data && (data.coverage ? (
+        <p className="mt-1 text-xs leading-5 text-zinc-300">{data.coverage.line}{!data.coverage.clear && <> <a href="/control/on-call?tab=schedules" className="text-zinc-100 underline">See the gaps</a></>}</p>
+      ) : data.coverage === null && <p className="cockpit-unread mt-1">Who would be paged over the next days could not be worked out right now.</p>)}
       {error && <p role="status" className="cockpit-unread mt-3">{error}</p>}
       {data && !data.environments.length && <p className="cockpit-empty-line mt-3">No production environment yet. The guard appears here once one exists.</p>}
       {data && data.environments.length > 0 && (
