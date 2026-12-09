@@ -26,8 +26,10 @@ export function incidentSource(incidentId: string): NoiseSource {
 export interface NoisePageInput { incidentId: string; status: string; stepIndex: number; triggeredAt: Date; acknowledgedAt: Date | null; title: string | null }
 
 export interface NoiseCounts { pages: number; answered: number; closedUnanswered: number; open: number; escalated: number; medianMinutesToAnswer: number | null }
-export interface NoiseSourceRow extends NoiseCounts { source: NoiseSource; label: string; noisy: boolean }
 export interface NoiseRepeat { title: string; source: NoiseSource; pages: number; answered: number }
+/** One suggested next look for a source, with where in the cockpit to make it. Never applied by V19. */
+export interface NoiseAdvice { text: string; href: string }
+export interface NoiseSourceRow extends NoiseCounts { source: NoiseSource; label: string; noisy: boolean; advice: NoiseAdvice[] }
 export interface NoiseReport { days: number; total: NoiseCounts; sources: NoiseSourceRow[]; repeats: NoiseRepeat[]; line: string }
 
 /** At least this many decided pages (answered or closed unanswered) before a source can be called noisy. */
@@ -56,10 +58,6 @@ export function isNoisy(c: NoiseCounts): boolean {
 
 export function pageNoiseReport(pages: readonly NoisePageInput[], days: number): NoiseReport {
   const total = counts(pages);
-  const sources = NOISE_SOURCES.map((source) => {
-    const c = counts(pages.filter((p) => incidentSource(p.incidentId) === source));
-    return { source, label: NOISE_SOURCE_LABELS[source], ...c, noisy: isNoisy(c) };
-  }).filter((s) => s.pages > 0);
   const byTitle = new Map<string, NoisePageInput[]>();
   for (const p of pages) {
     if (!p.title) continue;
@@ -71,6 +69,12 @@ export function pageNoiseReport(pages: readonly NoisePageInput[], days: number):
     .map(([key, ps]) => ({ title: key.split("\u0000")[1]!.slice(0, 200), source: incidentSource(ps[0]!.incidentId), pages: ps.length, answered: ps.filter((p) => p.acknowledgedAt).length }))
     .sort((a, b) => b.pages - a.pages || a.title.localeCompare(b.title))
     .slice(0, 5);
+  const sources = NOISE_SOURCES.map((source) => {
+    const sourcePages = pages.filter((p) => incidentSource(p.incidentId) === source);
+    const c = counts(sourcePages);
+    const noisy = isNoisy(c);
+    return { source, label: NOISE_SOURCE_LABELS[source], ...c, noisy, advice: noiseAdvice(source, c, noisy, sourcePages) };
+  }).filter((s) => s.pages > 0);
   return { days, total, sources, repeats, line: noiseLine(total, sources, days) };
 }
 
@@ -83,4 +87,45 @@ function noiseLine(total: NoiseCounts, sources: readonly NoiseSourceRow[], days:
     ? ` Most pages from ${noisy.join(" and ")} were not answered: check who is on call, or whether those alerts are worth waking someone for.`
     : "";
   return `${head}${tail}.${verdict}`;
+}
+
+const ON_CALL = "/control/on-call";
+const WATCH = "/control/watch";
+/** Pages before the escalation and answer-time signals are trusted. */
+const MIN_FOR_ADVICE = 4;
+/** A median answer slower than this many minutes is worth a look. */
+const SLOW_ANSWER_MINUTES = 30;
+
+/**
+ * At most two suggested next looks for one source, most specific first. Built only from what the pages show
+ * (closed unanswered, escalations, answer time, and the guard's own incident titles); each says where to look and
+ * leaves the decision to a person. V19 never changes a policy or mutes an alert from these.
+ */
+export function noiseAdvice(source: NoiseSource, c: NoiseCounts, noisy: boolean, pages: readonly NoisePageInput[]): NoiseAdvice[] {
+  const advice: NoiseAdvice[] = [];
+  if (noisy) {
+    const unanswered = pages.filter((p) => !p.acknowledgedAt && p.status === "resolved");
+    const titled = (needle: string) => unanswered.filter((p) => p.title?.includes(needle)).length;
+    if (source === "production_guard") {
+      const slow = titled("is slowly spending");
+      const watch = titled("is failing V19 Watch");
+      if (slow && slow >= watch) {
+        advice.push({ text: `${slow} slow error-budget ${slow === 1 ? "burn" : "burns"} paged and cleared before anyone answered. If nobody acts on slow burns, take medium out of the severities your production escalation policy pages for.`, href: `${ON_CALL}?tab=escalation` });
+      } else if (watch) {
+        advice.push({ text: `${watch} failing Watch ${watch === 1 ? "check" : "checks"} recovered before anyone answered. A check that fails for a moment and comes back is worth a look under Watch: a longer timeout or a steadier address may stop the flapping.`, href: WATCH });
+      } else {
+        advice.push({ text: "Production guard pages cleared on their own before anyone answered. Look under Watch for checks or error budgets that come and go.", href: WATCH });
+      }
+    } else if (source === "failed_deployment") {
+      advice.push({ text: "Failed deployments closed before anyone answered, so someone likely fixed or re-ran them first. If the person deploying always handles their own failures, these may not need to page whoever is on call.", href: `${ON_CALL}?tab=escalation` });
+    } else {
+      advice.push({ text: "Incidents people reported closed before the person on call answered. Check that someone is actually on call at those hours under Schedules.", href: `${ON_CALL}?tab=schedules` });
+    }
+  }
+  if (c.pages >= MIN_FOR_ADVICE && c.escalated / c.pages >= 0.5) {
+    advice.push({ text: `${c.escalated} of ${c.pages} pages went past the first step before anyone answered. Check who the first step pages and how long it waits under Escalation.`, href: `${ON_CALL}?tab=escalation` });
+  } else if (c.answered >= MIN_FOR_ADVICE - 1 && c.medianMinutesToAnswer !== null && c.medianMinutesToAnswer >= SLOW_ANSWER_MINUTES) {
+    advice.push({ text: `Answers took a median of ${c.medianMinutesToAnswer} minutes. If that is too slow, shorten the first step's wait or add a second person to it under Escalation.`, href: `${ON_CALL}?tab=escalation` });
+  }
+  return advice.slice(0, 2);
 }
