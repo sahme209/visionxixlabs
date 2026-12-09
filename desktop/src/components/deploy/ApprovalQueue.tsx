@@ -230,7 +230,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                       {action === "approve" && preview && <PreviewBeforeApproval approval={q} data={preview} onRecorded={onPreviewRecorded} />}
                     </div>
                     <div className="aq-actions">
-                      {github && q.pull && <button type="button" className="btn-secondary btn-quiet btn-sm" onClick={() => onReview({ repository: `${summary.repository}`, number: q.pull!.number })} title="Files, checks and the merge check, in V19"><FileDiff size={14} aria-hidden="true" />Review</button>}
+                      {github && q.pull && <button type="button" data-approval-review={`${summary.repository}#${q.pull.number}`} className="btn-secondary btn-quiet btn-sm" onClick={() => onReview({ repository: `${summary.repository}`, number: q.pull!.number })} title="Files, checks and the merge check, in V19"><FileDiff size={14} aria-hidden="true" />Review</button>}
                       {q.pull && <button type="button" className="aq-icon" aria-label={`Open #${q.pull.number} on GitHub`} title="Open on GitHub" onClick={() => void openExternal(q.pull!.url)}><ExternalLink size={14} aria-hidden="true" /></button>}
                       {q.wroteIt
                         ? <span className="aq-needs">Needs someone else</span>

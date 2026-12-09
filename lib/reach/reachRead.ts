@@ -18,6 +18,7 @@ import { prisma } from "@/lib/db";
 import { previewImpact } from "@/lib/impact/impactKernel";
 import { checkUndo, type UndoInputFile } from "@/lib/undoCheck/undoKernel";
 import { readKubeReview } from "@/lib/kubeReview/kubeReviewRead";
+import type { KubeReviewReport } from "@/lib/kubeReview/kubeReviewKernel";
 import { readWorkflowReview } from "@/lib/workflowReview/workflowReviewRead";
 import { readDockerfileReview } from "@/lib/imageReview/imageReviewRead";
 import { readDepReview } from "@/lib/depReview/depReviewRead";
@@ -241,4 +242,22 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
 
   const body: Omit<ReachData, "digest" | "readAt"> = { subject, environment: environment ? { id: environment.id, name: environment.name, tier: String(environment.tier) } : null, apps: appRows, customers, secrets, flags, runners, code, history };
   return { ...body, digest: reachDigest(body), readAt: now.toISOString() };
+}
+
+/**
+ * Kubernetes change review for one commit outside an approval (a Kubernetes gate asking from the cluster).
+ * The base is `base` when given (the revision the gate last let through), else the last successful deploy
+ * of the repository V19 recorded in the environment. Says why when it cannot read, never guesses.
+ */
+export async function reviewKubernetesChange(organizationId: string, input: { repository: string; head: string; base: string | null; environmentId: string | null; tags: string[] }): Promise<{ report: KubeReviewReport; base: string } | { note: string }> {
+  const repository = plainRepository(input.repository);
+  if (!repository) return { note: "Not a GitHub repository V19 can compare." };
+  const base = input.base ?? (input.environmentId ? await lastDeployedCommit(organizationId, input.environmentId, repository) : null);
+  if (!base) return { note: "Nothing V19 let through for this workload yet, so there is no earlier commit to compare with." };
+  if (base.toLowerCase().startsWith(input.head.toLowerCase()) || input.head.toLowerCase().startsWith(base.toLowerCase())) return { note: "The cluster already runs this commit." };
+  const read = await changedFiles(organizationId, repository, base, input.head);
+  if (!("files" in read)) return { note: read.note };
+  const report = await readKubeReview({ token: read.token, owner: read.owner, repo: read.repo, base, head: input.head, files: read.files, tags: input.tags });
+  if (!report) return { note: "No Kubernetes manifests changed between the two commits." };
+  return { report, base };
 }
