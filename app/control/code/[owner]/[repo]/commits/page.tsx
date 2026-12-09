@@ -20,7 +20,7 @@ export default async function CodeCommitsPage({ params, searchParams }: { params
   if (!loaded.ok) {
     return <CodeUnavailable title={`${owner}/${repo}`} message={loaded.error === "ref_not_found" ? `There is no branch, tag or commit called “${query.ref}”.` : FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codeCommitsPath(owner, repo, ""), label: "Back to history" }} />;
   }
-  const { meta, ref, path, branches, commits, checks, page, hasMore, total } = loaded.data;
+  const { meta, ref, path, branches, commits, checks, page, hasMore, total, signaturesRead } = loaded.data;
   const hrefFor = Object.fromEntries(branches.map((branch) => [branch.name, codeCommitsPath(owner, repo, branch.name, path)]));
   return (
     <div className="space-y-4">
@@ -34,6 +34,7 @@ export default async function CodeCommitsPage({ params, searchParams }: { params
         {total !== null && <span className="text-[12px] text-zinc-500">{total.toLocaleString("en-US")} commit{total === 1 ? "" : "s"}</span>}
         {path && <Link href={codeCommitsPath(owner, repo, ref)} className="ml-auto text-[12px] text-zinc-400 hover:text-white">Show every commit</Link>}
       </div>
+      {!signaturesRead && commits.length > 0 && <p className="text-xs text-zinc-500">The server couldn&rsquo;t check signatures for this page, so no signature badges are shown. Open a commit to see its signature.</p>}
       {commits.length === 0 ? (
         <p className="rounded-xl border border-white/10 px-4 py-8 text-center text-[13px] text-zinc-400">{page > 1 ? "No older commits." : path ? `No commits on ${ref} touch ${path}.` : "No commits yet."} <Link href={codeTreePath(owner, repo, ref)} className="text-sky-200 hover:underline">Browse the code</Link></p>
       ) : <CommitList owner={owner} name={repo} commits={commits} checks={checks} now={new Date()} />}

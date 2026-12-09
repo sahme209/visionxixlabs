@@ -7,6 +7,7 @@ const db = vi.hoisted(() => ({
   auditSeal: { findFirst: vi.fn() },
   auditEvent: { findFirst: vi.fn(), count: vi.fn() },
   secureAuditRecord: { findFirst: vi.fn(), count: vi.fn() },
+  evidenceSchedule: { findMany: vi.fn() },
 }));
 vi.mock("@/lib/db", () => ({ prisma: db }));
 
@@ -17,6 +18,7 @@ beforeEach(() => {
   for (const t of Object.values(db)) for (const f of Object.values(t)) (f as ReturnType<typeof vi.fn>).mockReset();
   db.auditRetentionPolicy.findUnique.mockResolvedValue(null);
   db.auditSeal.findFirst.mockResolvedValue({ toCreatedAt: new Date("2026-12-09T11:00:00Z") });
+  db.evidenceSchedule.findMany.mockResolvedValue([]);
 });
 
 describe("readAuditTrailHealthFacts", () => {
@@ -51,5 +53,19 @@ describe("readAuditTrailHealthFacts", () => {
   it("returns null instead of throwing when streams or seals can't be read", async () => {
     db.auditStream.findMany.mockRejectedValue(new Error("down"));
     expect(await readAuditTrailHealthFacts("org1", now)).toBeNull();
+  });
+
+  it("reads evidence schedules, and leaves them unknown when they can't be read", async () => {
+    db.auditStream.findMany.mockResolvedValue([]);
+    db.auditEvent.findFirst.mockResolvedValue(null);
+    db.secureAuditRecord.findFirst.mockResolvedValue(null);
+    const row = { name: "Monthly DORA", enabled: true, nextRunAt: now, lastStatus: "failed", lastError: "pack_unavailable", destinationStream: null };
+    db.evidenceSchedule.findMany.mockResolvedValue([row]);
+    expect((await readAuditTrailHealthFacts("org1", now))?.evidence).toEqual([row]);
+    expect(db.evidenceSchedule.findMany.mock.calls[0][0].where).toEqual({ organizationId: "org1" });
+    db.evidenceSchedule.findMany.mockImplementation(async () => { throw new Error("down"); });
+    const f = await readAuditTrailHealthFacts("org1", now);
+    expect(f).not.toBeNull();
+    expect(f?.evidence).toBeNull();
   });
 });
