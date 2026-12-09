@@ -30,6 +30,20 @@ describe("featureAdoption", () => {
     expect(s.users).toEqual([{ org: "org_a", uses: 2 }, { org: "org_b", uses: 1 }]);
   });
 
+  it("counts distinct workspaces per week over the last 8 weeks, oldest first", () => {
+    const uses = empty();
+    uses.flags = [
+      { org: "org_a", at: daysAgo(1) }, { org: "org_a", at: daysAgo(2) }, { org: "org_b", at: daysAgo(6) },
+      { org: "org_a", at: daysAgo(8) },
+      { org: "org_c", at: daysAgo(55) },
+      { org: "org_d", at: daysAgo(58) },
+      { org: "ws_sandbox_x", at: daysAgo(1) },
+    ];
+    const a = featureAdoption({ uses, deployingOrgs: [] }, now);
+    expect(a.features.find((f) => f.id === "flags")!.weekly).toEqual([1, 0, 0, 0, 0, 0, 1, 2]);
+    uses.flags = null;
+    expect(featureAdoption({ uses, deployingOrgs: [] }, now).features.find((f) => f.id === "flags")!.weekly).toEqual([]);
+  });
   it("leaves out sandbox and internal workspaces, future and older-than-60-day rows", () => {
     const uses = empty();
     uses.flags = [
