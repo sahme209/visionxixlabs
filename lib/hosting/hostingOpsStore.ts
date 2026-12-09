@@ -88,7 +88,7 @@ export async function appOperations(organizationId: string, appId: string, range
       settings: await alertSettingsView(organizationId, app.id, app.alerts),
       recent: alerts.map((a) => ({ ...a, environmentName: envById.get(targets.find((t) => t.id === a.targetId || t.slot === a.slot)?.environmentId ?? "")?.name ?? null })),
     },
-    routing: routingView(app),
+    routing: { ...routingView(app), domains: [...new Set(targets.flatMap((t) => t.domains))].sort() },
     logDrain: await logDrainView(organizationId, app.id, app.logDrain),
   };
 }

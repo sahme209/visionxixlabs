@@ -47,7 +47,7 @@ interface Rollout {
   /** The commit's title and author from GitHub; null when GitHub couldn't be asked. */
   commit?: { title: string; author: string | null } | null;
 }
-interface Domain { domain: string; kind: "default" | "custom"; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null; setup: DomainSetup | null }
+interface Domain { domain: string; kind: "default" | "custom"; redirectsTo?: string | null; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null; setup: DomainSetup | null }
 interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; canary?: Rollout | null; gradualRollout?: GradualRollout; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
 interface Point { at: string; cpuPercent: number; memoryPercent: number; diskPercent: number }
 interface Metrics { serverId: string; serverName: string; points: Point[]; latest: { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number } | null; apps: Array<{ slot: string; points: Array<{ at: string; cpuPercent: number | null; memoryMb: number | null }> }> }
@@ -667,6 +667,7 @@ function Domains({ data, busy, save, reload }: { data: Detail; busy: boolean; sa
                   <li key={d.domain} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
                     <a href={`https://${d.domain}`} target="_blank" rel="noreferrer" className="hosting-mono text-zinc-100 hover:underline">{d.domain}</a>
                     {d.kind === "default" && <span className="hosting-pill py-0 text-[12px]">default address</span>}
+                    {d.redirectsTo && <span className="hosting-pill py-0 text-[12px]" title="Set in Settings → Routing and protection → Domain redirects">redirects to {d.redirectsTo}</span>}
                     <span className="ml-auto flex flex-wrap gap-2">
                       {setup ? <StatusPill label={DOMAIN_PILL[setup.step]} tone={setup.tone} /> : <StatusPill label={https.label} tone={https.tone} />}
                     </span>
