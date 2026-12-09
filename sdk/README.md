@@ -1027,6 +1027,25 @@ where it was set. If someone saves the app's variables at the same moment the an
 it again. SDKs: `setHostingVariable` / `removeHostingVariable` (TypeScript, Swift), `set_hosting_variable` /
 `remove_hosting_variable` (Python), `SetHostingVariable` / `RemoveHostingVariable` (Go).
 
+### Custom domains from the terminal: `vxl host domains`
+
+```bash
+vxl host domains web                     # each environment's custom domains, where they stand and the exact DNS records
+vxl host domains web --env production    # one environment
+vxl host domains web --wait 10           # check again every 15 s until every domain is ready (exit 2 if time runs out)
+```
+
+| Method / path | Response |
+|---|---|
+| `GET /api/v1/hosting/apps/{app}/domains` | `{ ok, data: { app, environments: [{ id, name, slug, serverAddress, defaultAddress, domains: [{ domain, kind, step, headline, detail, zone, records: [{ type, name, value, action, now }], partner, https: null \| { ok, validTo, error } }] }], count: { total, ready, needsYou }, sentence } }` |
+
+`step` is `waiting_server`, `dns_unknown` (the lookup didn't answer in time; never reported as "no record"),
+`add_record`, `fix_record`, `remove_ipv6`, `waiting_https`, `https_failed` or `ready`. `records` are exactly what to type
+at the DNS provider (`name` is `@` for the bare domain; `action` add, change or remove, with what the domain answers
+`now`). DNS is looked up when you ask; HTTPS is what the server last reported. Scope `hosting:read`; read-only. Adding or
+removing a domain stays in the cockpit, because it changes production routing. SDKs: `listHostingDomains(app)`
+(TypeScript, Swift), `list_hosting_domains` (Python), `ListHostingDomains` (Go).
+
 ### Promote and redeploy from the terminal: `vxl host promote` / `vxl host redeploy`
 
 With a key that has the `deploy:request` scope. Both start an ordinary governed deploy as the key's owner, so every gate

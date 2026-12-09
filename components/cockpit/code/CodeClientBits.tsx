@@ -62,19 +62,24 @@ export function MergeBox({ repository, number, headSha, headRef, canMerge, ready
   const [style, setStyle] = useState(defaultStyle);
   const [deleteBranch, setDeleteBranch] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string } | { kind: "done" }>({ kind: "idle" });
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string } | { kind: "done"; restack: string }>({ kind: "idle" });
   const label = style === "squash" ? "Squash and merge" : style === "rebase" ? "Rebase and merge" : "Merge pull request";
 
   async function merge() {
     setState({ kind: "busy" });
     const response = await fetch("/api/dashboard/forgejo-code/merge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, number, style, headSha, deleteBranch }) }).catch(() => null);
     const body = response ? await response.json().catch(() => null) : null;
-    if (response?.ok && body?.ok) { setState({ kind: "done" }); router.refresh(); return; }
+    if (response?.ok && body?.ok) { setState({ kind: "done", restack: typeof body.data?.restackSummary === "string" ? body.data.restackSummary : "" }); router.refresh(); return; }
     setState({ kind: "error", text: MERGE_ERROR[body?.error] ?? "The merge didn't go through. Try again shortly." });
     setConfirming(false);
   }
 
-  if (state.kind === "done") return <p role="status" className="text-[13px] text-emerald-200">Merged. Refreshing…</p>;
+  if (state.kind === "done") return (
+    <div role="status" className="space-y-1 text-[13px]">
+      <p className="text-emerald-200">Merged. Refreshing…</p>
+      {state.restack ? <p className="text-zinc-300">{state.restack}</p> : null}
+    </div>
+  );
   if (!canMerge) return <p className="text-xs text-zinc-400">Your role can view and review but not merge. Owners, admins and operators can merge.</p>;
   return (
     <div className="space-y-3">

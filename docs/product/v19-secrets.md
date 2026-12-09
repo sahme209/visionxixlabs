@@ -76,3 +76,5 @@ The 5-minute run (`tickSecrets`) has three independent parts: applying approved 
 ## Your own encryption key (December 8, 2026)
 
 An owner can have this workspace's secret values encrypted with a key in their own AWS KMS instead of V19's keys (Settings → Security → Your own encryption key). Values written before are moved onto it; turning the key off in AWS makes them unreadable to V19 until it is back. Details, limits and the rollout switch `V19_CUSTOMER_KEYS` are in `docs/product/data-security.md` (round 7).
+
+See also [What a rollback won't undo](rollback-config.md): the desktop rollback confirm lists secrets and flags changed since the target release and can ask to put them back.

@@ -22,6 +22,16 @@ describe("CustomerListView", () => {
     expect(screen.getByRole("link", { name: "Download CSV" }).getAttribute("href")).toBe("/api/founder/workspaces-csv?sort=paid");
   });
 
+  it("marks paying workspaces whose use fell and says it is a reason to ask, not proof", () => {
+    const now = new Date("2026-12-05T00:00:00.000Z");
+    const falling = { ...r, planStatus: "active", lastActiveAt: "2026-12-04T00:00:00.000Z", activity: { recent: 9, prior: 45 } };
+    render(createElement(CustomerListView, { list: customerList([falling], "usage_falling", "attention", 200, now) }));
+    const badge = within(screen.getByRole("table")).getByText("use down 80%");
+    expect(badge.getAttribute("title")).toBe("Use down 80% (45 → 9 events, last 4 weeks vs the 4 before)");
+    expect(screen.getByText(/not proof they are leaving/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "the ones that paid most" }).getAttribute("href")).toBe("/founder/workspaces?filter=usage_falling&sort=paid");
+  });
+
   it("marks paying workspaces that went quiet and explains what to do", () => {
     render(createElement(CustomerListView, { list: customerList([r, { ...r, organizationId: "org_busy_def456", lastActiveAt: "2026-12-04T00:00:00.000Z" }], "gone_quiet", "attention", 200, new Date("2026-12-05T00:00:00.000Z")) }));
     expect(within(screen.getByRole("table")).getByText("never used")).toBeTruthy();

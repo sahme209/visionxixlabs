@@ -72,6 +72,7 @@ const ALWAYS: Record<string, SecurityAlertRule> = {
   "governance.outage_fallback_issued": { id: "outage_fallback", title: "An outage fallback was issued", severity: "high" },
   "governance.emergency_change": { id: "emergency_change", title: "A change was made under the outage fallback rule", severity: "high" },
   "guard.switched_off": { id: "production_guard_off", title: "The production guard was switched off", severity: "high" },
+  "deploy_calendar.slot_rule_off": { id: "slot_rule_off", title: "An environment no longer needs a booked slot to deploy", severity: "medium" },
   "approval_handoff.switched_on": { id: "approval_handoffs_on", title: "Approvers may now hand deploy approvals to the Agent", severity: "medium" },
   "approval_handoff.fresh_tap_removed": { id: "fresh_tap_removed", title: "An environment no longer requires a live decision for every approval", severity: "medium" },
   "governance.agent_identity_removed": { id: "agent_identity_removed", title: "An AI coding agent identity was removed", severity: "medium" },

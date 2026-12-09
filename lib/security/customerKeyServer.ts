@@ -15,6 +15,8 @@ import { connectionVaultContext } from "@/lib/externalGates/gateConnectionContex
 import { incidentWebhookContext } from "@/lib/incidents/incidentWebhookContext";
 import { gcpAccountContext } from "@/lib/cloud/gcp/guided/accountContext";
 import { cloudCredentialContext } from "@/lib/cloud/aws/enrollment/policy";
+import { azureCredentialContext } from "@/lib/cloud/azure/enrollment/policy";
+import { azureDelegatedContext } from "@/lib/cloud/azure/guided/delegatedContext";
 import { auditStreamTokenContext, isSealedAuditStreamToken } from "@/lib/audit/auditStreamTokenContext";
 import { decryptField } from "@/lib/security/fieldEncryption";
 import { isSealedWebhookSecret, webhookSecretContext } from "@/lib/webhooks/webhookSecretContext";
@@ -31,11 +33,14 @@ export const CUSTOMER_KEY_CONNECTION_PROVIDERS: readonly TenantCredentialProvide
  * Cloud account connections whose stored credential is sealed with the customer key. Same rule as above: list a
  * provider only once every read and write of its CloudAccountCredential goes through the helpers.
  */
-export const CUSTOMER_KEY_CLOUD_PROVIDERS = ["gcp", "aws"] as const;
+export const CUSTOMER_KEY_CLOUD_PROVIDERS = ["gcp", "aws", "azure"] as const;
 const cloudAccountContext = (org: string, provider: string, id: string, version: number): string | null =>
   provider === "gcp" ? gcpAccountContext(org, id, version)
-  : provider === "aws" ? cloudCredentialContext({ organizationId: org, accountId: id, version })
+  : provider === "aws" || provider === "azure" ? (provider === "aws" ? cloudCredentialContext : azureCredentialContext)({ organizationId: org, accountId: id, version })
   : null;
+/** Azure has two kinds of connection: a service principal (context above) or a guided sign-in (this one). */
+const cloudAccountAlternateContext = (org: string, provider: string, id: string, version: number): string | undefined =>
+  provider === "azure" ? azureDelegatedContext(org, id, version) : undefined;
 import { decryptScopedCredential, encryptScopedCredential } from "./credentialVault";
 import {
   accountIdOfRole, amzDate, customerKeyPolicies, customerKeySubject, dataKeyId, DATA_KEY_CACHE_MS, decryptWithDataKey,
@@ -188,7 +193,7 @@ export async function decryptSecretValue(org: string, value: string, context: st
 
 // ---- Every stored value of the workspace, for moving between keys ----
 
-interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey" | "workspaceMcpServer" | "tenantIntegrationConnection" | "externalGateConnection" | "auditStream" | "webhookEndpoint" | "hostingApp" | "hostingDatabase" | "workspaceIncidentWebhook" | "cloudAccountCredential"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey" | "credentialCiphertext" | "encryptedCredential" | "tokenEncrypted" | "secret" | "hostingJson" | "passwordCiphertext" | "encryptedSecret" | "encryptedConfiguration"; value: string; context: string; column?: HostingDestinationColumn; key?: string }
+interface Stored { table: "releaseSecret" | "secretVersion" | "secretChangeRequest" | "workspaceProviderKey" | "workspaceMcpServer" | "tenantIntegrationConnection" | "externalGateConnection" | "auditStream" | "webhookEndpoint" | "hostingApp" | "hostingDatabase" | "workspaceIncidentWebhook" | "cloudAccountCredential"; id: string; where: Record<string, string>; field: "ciphertext" | "pendingCiphertext" | "encryptedKey" | "credentialCiphertext" | "encryptedCredential" | "tokenEncrypted" | "secret" | "hostingJson" | "passwordCiphertext" | "encryptedSecret" | "encryptedConfiguration"; value: string; context: string; alternateContext?: string; column?: HostingDestinationColumn; key?: string }
 
 async function storedValues(org: string): Promise<Stored[]> {
   const [current, versions, pending, providerKeys, connectors, integrations, gateConnections, auditStreams, webhookEndpoints, hostingApps, hostingDatabases, incidentWebhooks, cloudAccounts, cloudCredentials] = await Promise.all([
@@ -223,7 +228,8 @@ async function storedValues(org: string): Promise<Stored[]> {
     ...incidentWebhooks.filter((r: any) => r.encryptedSecret).map((r: any) => ({ table: "workspaceIncidentWebhook" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "encryptedSecret" as const, value: r.encryptedSecret, context: incidentWebhookContext(org, r.id) })),
     ...cloudCredentials.flatMap((r: any) => {
       const context = cloudProvider.has(r.id) ? cloudAccountContext(org, cloudProvider.get(r.id)!, r.id, r.version) : null;
-      return context ? [{ table: "cloudAccountCredential" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "encryptedConfiguration" as const, value: r.encryptedConfiguration, context }] : [];
+      const alternateContext = cloudProvider.has(r.id) ? cloudAccountAlternateContext(org, cloudProvider.get(r.id)!, r.id, r.version) : undefined;
+      return context ? [{ table: "cloudAccountCredential" as const, id: r.id, where: { id: r.id, organizationId: org }, field: "encryptedConfiguration" as const, value: r.encryptedConfiguration, context, ...(alternateContext ? { alternateContext } : {}) }] : [];
     }),
   ];
 }
@@ -267,7 +273,10 @@ export async function moveValues(org: string, read: (s: Stored) => Promise<strin
   for (const s of await storedValues(org)) {
     if (!needsMove(s)) continue;
     try {
-      const next = await write(await read(s), s);
+      // A value with two possible contexts (Azure) is written back under the one that opened it.
+      let target = s; let plain: string;
+      try { plain = await read(s); } catch (e) { if (!s.alternateContext) throw e; target = { ...s, context: s.alternateContext }; plain = await read(target); }
+      const next = await write(plain, target);
       if (s.table === "hostingApp") { if (await swapHostingValue(s, (json) => ({ ...json, [s.key!]: next }))) moved++; continue; }
       const r = await db[s.table].updateMany({ where: { ...s.where, [s.field]: s.value }, data: { [s.field]: next } });
       if (r.count === 1) moved++;

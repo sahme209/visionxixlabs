@@ -13,7 +13,7 @@ export async function readScopedAzureInventory(repo: AzureEnrollmentRepo, princi
         throw new AzureEnrollmentError("connection_disconnected");
     let parsed;
     try {
-        const value = JSON.parse(deps.open(credential!.encryptedConfiguration, azureCredentialContext({ organizationId: principal.organizationId, accountId, version: credential!.version })));
+        const value = JSON.parse(await deps.open(credential!.encryptedConfiguration, azureCredentialContext({ organizationId: principal.organizationId, accountId, version: credential!.version }), principal.organizationId));
         parsed = parseAzureEnrollmentInput({ ...value, expectedVersion: null });
     }
     catch {

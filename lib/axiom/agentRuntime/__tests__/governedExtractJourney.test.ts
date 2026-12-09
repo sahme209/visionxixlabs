@@ -54,11 +54,11 @@ it.each([false,true])('keeps a missing provider total unknown across repair (str
  const {promise}=run(streaming);await expect(promise).resolves.toMatchObject({kind:'final',usage:{decisionSteps:2,inputTokens:4,outputTokens:6,totalTokens:null}});
 });
 
-it.each([false,true].flatMap(streaming=>[{mode:'inspect' as const,limit:2},{mode:'engineer' as const,limit:4},{mode:'deepops' as const,limit:6}].map(effort=>({...effort,streaming}))))('counts accounted repairs inside the $mode effort limit (streaming=$streaming)',async ({mode,limit,streaming})=>{
+it.each([false,true].flatMap(streaming=>[{mode:'inspect' as const,limit:4},{mode:'engineer' as const,limit:4},{mode:'deepops' as const,limit:6}].map(effort=>({...effort,streaming}))))('counts accounted repairs inside the $mode effort limit (streaming=$streaming)',async ({mode,limit,streaming})=>{
  let attempts=0;
  m.extract.mockImplementation(async()=>{attempts++;return envelope(attempts%2===1?'malformed':JSON.stringify({action:'call_tool',message:'Read synthetic environment evidence',toolName:'list_environments',args:{}}),'synthetic-budget-'+attempts);});
  const {tool,promise}=run(streaming,mode);tool.mockResolvedValue({ok:true,result:{environments:[]}});
- await expect(promise).resolves.toMatchObject({kind:'error',error:'max_iterations_exceeded',usage:{decisionSteps:limit,inputTokens:limit*2,outputTokens:limit*3,totalTokens:limit*5}});
+ await expect(promise).resolves.toMatchObject({kind:'final',continuable:true,usage:{decisionSteps:limit,inputTokens:limit*2,outputTokens:limit*3,totalTokens:limit*5}});
  expect(m.extract).toHaveBeenCalledTimes(limit);expect(m.reserve).toHaveBeenCalledTimes(limit);expect(tool).toHaveBeenCalledTimes(limit/2);
 });
 

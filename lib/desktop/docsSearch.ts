@@ -14,14 +14,18 @@ export interface DocsSearchResult {
   title: string;
   /** Short text around the first match, or the section's opening words. */
   snippet: string;
+  /** The section's own text (bounded), so the desktop can show it without leaving the app. */
+  text: string;
   matchedIn: "title" | "heading" | "body";
 }
 
 interface Entry { href: string; title: string; headings: string; body: string }
 
 function pageTitle(href: string, fields: readonly string[]): string {
-  const first = (fields[0] ?? "").replace(/\.$/, "").trim();
-  if (first && first.length <= 70) return first;
+  const first = (fields[0] ?? "").trim();
+  // Guide pages open with a headline sentence ("Rollback is specific to the execution path."),
+  // which reads badly as a result title; the address names the guide better.
+  if (first && first.length <= 70 && !first.endsWith(".")) return first;
   const slug = href.split("/").filter(Boolean).pop() ?? "docs";
   return slug.replace(/[-_]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 }
@@ -63,7 +67,7 @@ export function searchDocs(query: string, limit = 8): DocsSearchResult[] {
       else { ok = false; break; }
     }
     if (!ok) continue;
-    scored.push({ score, result: { href: e.href, title: e.title, snippet: snippetFor(e.body || e.headings, tokens[0]), matchedIn } });
+    scored.push({ score, result: { href: e.href, title: e.title, snippet: snippetFor(e.body || e.headings, tokens[0]), text: sectionText(e), matchedIn } });
   }
   const seen = new Set<string>();
   return scored
@@ -79,4 +83,38 @@ function snippetFor(text: string, token: string): string {
   if (at < 0 || clean.length <= 140) return clean.slice(0, 140) + (clean.length > 140 ? "…" : "");
   const start = Math.max(0, at - 50);
   return `${start > 0 ? "…" : ""}${clean.slice(start, start + 140).trim()}${start + 140 < clean.length ? "…" : ""}`;
+}
+
+const TEXT_LIMIT = 2400;
+function sectionText(e: Entry): string {
+  const clean = (e.body || e.headings.split(" \n ").slice(1, 2).join("")).replace(/\s+/g, " ").trim();
+  return clean.length > TEXT_LIMIT ? `${clean.slice(0, TEXT_LIMIT).replace(/\s+\S*$/, "")}…` : clean;
+}
+
+export interface DocsReading {
+  /** Public path that was read, e.g. "/docs/rollback" or "/docs/rollback#limits". */
+  href: string;
+  title: string;
+  /** The page's (or the one section's) visible text, in order. Empty when V19 has no copy of it. */
+  sections: { href: string; title: string; text: string }[];
+}
+
+/** The bundled copy of a public guide page or section, so the desktop can show it in place. */
+export function readDocs(href: string): DocsReading | null {
+  const path = href.replace(/^https:\/\/visionxixlabs\.com/, "");
+  const [page, anchor] = path.split("#");
+  const all = entries();
+  const pageEntry = all.find((e) => e.href === page && !e.body);
+  const bodies = all.filter((e) => e.body && (anchor ? e.href === path : e.href.split("#")[0] === page));
+  if (!bodies.length) return null;
+  let budget = 12_000;
+  const sections = bodies.map((e) => {
+    const text = e.body.replace(/\s+/g, " ").trim().slice(0, Math.max(0, budget));
+    budget -= text.length;
+    return { href: e.href, title: e.headings, text };
+  }).filter((section) => section.text);
+  const intro = !anchor ? pageEntry?.headings.split(" \n ")[1]?.trim() : undefined;
+  if (intro) sections.unshift({ href: page, title: "Overview", text: intro });
+  const title = anchor ? bodies[0].title : pageEntry?.title ?? bodies[0].title.split(":")[0];
+  return { href: path, title, sections };
 }

@@ -715,6 +715,11 @@ class VisionXIXLabs:
         plain values and where they come from, V19 secrets by name only (value None). Scope: hosting:read."""
         return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/env")
 
+    def list_hosting_domains(self, app: str) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/domains — where each environment's custom domains stand: the step, the exact
+        DNS records to add, change or remove, the www/bare partner worth adding and HTTPS. Read-only. Scope: hosting:read."""
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/domains")
+
     def set_hosting_variable(self, app: str, key: str, value: str, environment: str, plain: bool = False) -> Dict[str, Any]:
         """POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id)
         or "*" for every environment. A credential-looking name or value is refused unless plain=True (credentials

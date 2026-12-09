@@ -55,15 +55,22 @@ export interface BatchDefinition {
    * resolved for the flow's environment when a task starts. Omitted when empty, so older definitions keep their digest.
    */
   secrets?: string[];
+  /**
+   * Flows (by name) this flow runs after: once every one of them has a succeeded run for the same data date, V19
+   * starts this flow for that date (trigger "upstream"). Omitted when empty, so older definitions keep their digest.
+   */
+  after?: string[];
   tasks: BatchTask[];
 }
+
+export const BATCH_MAX_UPSTREAM_FLOWS = 5;
 
 export type BatchDefinitionError =
   | "definition_not_object" | "name_invalid" | "server_required" | "environment_invalid" | "schedule_invalid"
   | "image_invalid" | "sla_invalid" | "max_active_runs_invalid" | "env_invalid" | "env_credential_named"
   | "tasks_required" | "too_many_tasks" | "task_name_invalid" | "task_name_duplicate" | "task_command_invalid"
   | "task_retries_invalid" | "task_retry_delay_invalid" | "task_timeout_invalid" | "dependency_unknown"
-  | "dependency_self" | "dependency_cycle" | "secrets_invalid";
+  | "dependency_self" | "dependency_cycle" | "secrets_invalid" | "after_invalid" | "after_self";
 
 function int(value: unknown, fallback: number, lo: number, hi: number): number | null {
   if (value === undefined || value === null) return fallback;
@@ -118,6 +125,16 @@ export function parseDefinition(raw: unknown): Parsed {
       if (!secrets.includes(secretName)) secrets.push(secretName);
     }
   }
+  const after: string[] = [];
+  if (input.after !== undefined && input.after !== null) {
+    if (!Array.isArray(input.after) || input.after.length > BATCH_MAX_UPSTREAM_FLOWS) return { ok: false, error: "after_invalid" };
+    for (const raw of input.after) {
+      const upstream = typeof raw === "string" ? raw.trim() : "";
+      if (!NAME_RE.test(upstream)) return { ok: false, error: "after_invalid", detail: String(raw).slice(0, 64) };
+      if (upstream === name) return { ok: false, error: "after_self" };
+      if (!after.includes(upstream)) after.push(upstream);
+    }
+  }
   if (!Array.isArray(input.tasks) || input.tasks.length === 0) return { ok: false, error: "tasks_required" };
   if (input.tasks.length > BATCH_MAX_TASKS) return { ok: false, error: "too_many_tasks" };
   const tasks: BatchTask[] = [];
@@ -145,7 +162,7 @@ export function parseDefinition(raw: unknown): Parsed {
   }
   for (const task of tasks) for (const dep of task.dependsOn) if (!names.has(dep)) return { ok: false, error: "dependency_unknown", detail: `${task.name} → ${dep}` };
   if (!topologicalLevels(tasks)) return { ok: false, error: "dependency_cycle" };
-  return { ok: true, definition: { name, serverId: input.serverId, environmentId, schedule, image, slaMinutes, maxActiveRuns, env, ...(secrets.length ? { secrets: secrets.sort() } : {}), tasks } };
+  return { ok: true, definition: { name, serverId: input.serverId, environmentId, schedule, image, slaMinutes, maxActiveRuns, env, ...(secrets.length ? { secrets: secrets.sort() } : {}), ...(after.length ? { after: after.sort() } : {}), tasks } };
 }
 
 /** Tasks grouped into levels (each level only depends on earlier ones), or null when there is a cycle. */
@@ -174,11 +191,11 @@ export function canonicalJson(value: unknown): string {
 export function sha256(text: string): string { return createHash("sha256").update(text).digest("hex"); }
 export function definitionDigest(definition: BatchDefinition): string { return sha256(canonicalJson(definition)); }
 
-export interface ChangeLine { kind: "created" | "task_added" | "task_removed" | "task_changed" | "schedule" | "image" | "server" | "environment" | "sla" | "env" | "secrets" | "max_active_runs"; detail: string }
+export interface ChangeLine { kind: "created" | "task_added" | "task_removed" | "task_changed" | "schedule" | "image" | "server" | "environment" | "sla" | "env" | "secrets" | "max_active_runs" | "after"; detail: string }
 
 /** What a change does against the current approved definition, for the reviewer. */
 export function summarizeChange(before: BatchDefinition | null, after: BatchDefinition): ChangeLine[] {
-  if (!before) return [{ kind: "created", detail: `New flow with ${after.tasks.length} task${after.tasks.length === 1 ? "" : "s"}${after.schedule ? `, schedule ${after.schedule} UTC` : ", started by hand"}` }];
+  if (!before) return [{ kind: "created", detail: `New flow with ${after.tasks.length} task${after.tasks.length === 1 ? "" : "s"}${after.schedule ? `, schedule ${after.schedule} UTC` : after.after?.length ? "" : ", started by hand"}${after.after?.length ? `, runs after ${after.after.join(", ")}` : ""}` }];
   const lines: ChangeLine[] = [];
   const old = new Map(before.tasks.map((t) => [t.name, t]));
   const now = new Map(after.tasks.map((t) => [t.name, t]));
@@ -202,7 +219,48 @@ export function summarizeChange(before: BatchDefinition | null, after: BatchDefi
   const beforeSecrets = before.secrets ?? [], afterSecrets = after.secrets ?? [];
   const secretChanges = [...afterSecrets.filter((n) => !beforeSecrets.includes(n)).map((n) => `+${n}`), ...beforeSecrets.filter((n) => !afterSecrets.includes(n)).map((n) => `-${n}`)];
   if (secretChanges.length) lines.push({ kind: "secrets", detail: `V19 Secrets ${secretChanges.join(", ")}` });
+  const beforeAfter = before.after ?? [], afterAfter = after.after ?? [];
+  if (canonicalJson(beforeAfter) !== canonicalJson(afterAfter)) lines.push({ kind: "after", detail: `Runs after ${beforeAfter.join(", ") || "nothing"} → ${afterAfter.join(", ") || "nothing"}` });
   return lines;
+}
+
+// ---------- flows that run after other flows ----------
+
+/**
+ * A loop in "runs after" across a workspace's flows (each name → the flows it runs after), as the path of names, or
+ * null. A loop would start runs forever, so a change that makes one is refused.
+ */
+export function flowTriggerCycle(graph: Record<string, readonly string[]>): string[] | null {
+  const state = new Map<string, "visiting" | "done">();
+  const path: string[] = [];
+  const visit = (n: string): string[] | null => {
+    if (state.get(n) === "done") return null;
+    if (state.get(n) === "visiting") return [...path.slice(path.indexOf(n)), n];
+    state.set(n, "visiting"); path.push(n);
+    for (const up of graph[n] ?? []) { const c = visit(up); if (c) return c; }
+    path.pop(); state.set(n, "done");
+    return null;
+  };
+  for (const n of Object.keys(graph).sort()) { const c = visit(n); if (c) return c; }
+  return null;
+}
+
+/** The data date a run is for: a retry works on the date of the run it retried. */
+export function runDataDate(run: { logicalDate: Date; retryForDate?: Date | null }): Date {
+  return run.retryForDate ?? run.logicalDate;
+}
+
+/**
+ * Which flows should start because an upstream run succeeded: active flows that list `upstreamName` in `after` and
+ * whose every other upstream already succeeded for the same data date. The run itself is deduplicated by the
+ * (flow, trigger, logical date) key, so asking twice never starts two runs.
+ */
+export function downstreamToStart(
+  upstreamName: string,
+  flows: ReadonlyArray<{ id: string; name: string; status: string; after: readonly string[] }>,
+  succeededForDate: ReadonlySet<string>,
+): string[] {
+  return flows.filter((f) => f.status === "active" && f.after.includes(upstreamName) && f.after.every((u) => u === upstreamName || succeededForDate.has(u))).map((f) => f.id);
 }
 
 // ---------- scheduling ----------
@@ -343,6 +401,8 @@ export interface RunEvidenceInput {
   tasks: Array<{ name: string; status: string; attempts: AttemptRecord[] }>;
   /** Set only on a retry-from-failure run: the finished run it re-ran (so older records keep their digest). */
   retryOfRunId?: string;
+  /** Set only on a run started because upstream flows succeeded: the upstream run that completed the set. */
+  triggeredByRunId?: string;
 }
 
 /** The sealed record of a finished run and its SHA-256. */

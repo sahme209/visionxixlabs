@@ -34,6 +34,7 @@
 .agent-fleet-dashboard-inner { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
 .agent-fleet-dashboard-head h2 { font-size: 18px; line-height: 28px; font-weight: 600; letter-spacing: -.015em; color: rgb(var(--neutral-zinc-100)); }
 .agent-fleet-dashboard-head p { margin-top: 2px; font-size: 13px; color: rgb(var(--neutral-zinc-400)); }
+.agent-fleet-history-note { margin: -4px 0 12px; font-size: 12px; color: rgb(var(--neutral-zinc-400)); }
 .agent-fleet-list { display: flex; flex-direction: column; border: 1px solid rgb(var(--neutral-white) / .08); border-radius: 12px; overflow: hidden; background: rgb(var(--neutral-white) / .02); }
 .agent-fleet-row { display: flex; align-items: stretch; }
 .agent-fleet-row + .agent-fleet-row { border-top: 1px solid rgb(var(--neutral-white) / .06); }
