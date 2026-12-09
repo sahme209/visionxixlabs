@@ -10,10 +10,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { COVERAGE_HOLD_HOURS, GUARD_RULE_TEXT, MAX_SOAK_MINUTES, MIN_SOAK_MINUTES, type GuardReport, type RuleStatus } from "@/lib/guard/guardKernel";
 
-type Row = { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; coverageHold?: boolean; sloTarget: number | null; report: GuardReport | null };
+type Row = { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; coverageHold?: boolean; sloTarget: number | null; report: GuardReport | null; preview?: { change: "switch_on" | "coverage_hold"; verdict: GuardReport["verdict"]; line: string } | null };
 type Data = { canManage: boolean; environments: Row[]; pages?: { line: string } | null; coverage?: { line: string; clear: boolean } | null };
 
 const DOT: Record<RuleStatus, string> = { met: "bg-emerald-400", broken: "bg-rose-400", unknown: "bg-zinc-500", not_applicable: "bg-zinc-600" };
+const PREVIEW_DOT: Record<GuardReport["verdict"], string> = { clear: "bg-emerald-400", blocked: "bg-rose-400", unknown: "bg-zinc-500" };
 const STATUS: Record<RuleStatus, string> = { met: "Holds", broken: "Broken", unknown: "Can't check", not_applicable: "Per deploy" };
 const VERDICT: Record<GuardReport["verdict"], string> = { clear: "Deploys may go out", blocked: "Deploys are held", unknown: "Deploys are held until V19 can check" };
 const ERRORS: Record<string, string> = {
@@ -103,6 +104,13 @@ function EnvironmentRow({ row, canManage, onChanged }: { row: Row; canManage: bo
             : `Someone is on call only checks that a rotation has people on it. You can also make deploys wait while a critical or high page would reach nobody in the next ${COVERAGE_HOLD_HOURS} hours.`}
         </p>
       )}
+      {row.preview && (
+        <p className="mt-2 text-xs leading-5 text-zinc-300">
+          <span aria-hidden="true" className={`mr-2 inline-block h-2 w-2 rounded-full ${PREVIEW_DOT[row.preview.verdict]}`} />
+          {row.preview.line}
+        </p>
+      )}
+      {row.preview === null && <p className="mt-2 text-xs leading-5 text-zinc-500">V19 couldn't work out what {row.on ? "waiting for On-call gaps" : "switching the guard on"} would do right now.</p>}
       {!row.on && <p className="mt-2 text-xs leading-5 text-zinc-500">Without the guard, the other gates (approvals, change windows, freezes, error budget) still apply.</p>}
       {canManage && (
         <div className="mt-3 flex flex-wrap items-end gap-3">

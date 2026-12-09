@@ -261,3 +261,17 @@ team can still fix. No migration.
 ## Next rounds
 
 - Rotation gaps: hours in the last 30 days when a guarded production environment had nobody on call.
+
+## Round 13: see what a change would do before making it
+
+Switching the guard on used to be a leap: an admin found out which rules held deploys only after the switch. Cockpit
+Watch → Production guard now says, for each production environment, what the next change would do to deploys right
+now. Where the guard is off: "If you switch the guard on now, deploys here would be held. Every release is watched: No
+V19 Watch service watches this environment." (or "would wait until V19 can check", or "could go out", with the reminder
+that each deploy is still checked when it starts, including the soak). Where the guard is on without Wait for On-call
+gaps, the same line for that setting, looking only at the On-call rule. The preview runs the same kernel as the real
+gate (`reportFor` with the default soak, or the current policy plus the hold) and the line is `guardPreviewLine` /
+`guardPreviewVerdict` in `guardKernel.ts`. It is built only for the cockpit (`guardOverview(…, { preview: true })` from
+`GET /api/control/guard`), changes nothing and is not audited. A preview that can't be built is `null` and the panel
+says so; it is a reading of the current facts, never a promise about a later deploy. No migration.
+

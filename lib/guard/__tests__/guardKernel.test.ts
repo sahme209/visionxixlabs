@@ -170,3 +170,28 @@ describe("coverage hold (round 12)", () => {
     expect(withGuardTags(["x", "guard:strict", "guard-coverage:on"], { on: false })).toEqual(["x"]);
   });
 });
+
+describe("guard preview (round 13)", () => {
+  const rule = (r: string, status: string, why = "Why.") => ({ rule: r, status, why, fix: null }) as any;
+  const report = (rules: any[]) => ({ rules, verdict: "clear" as const });
+  it("names what would hold deploys if switched on now", async () => {
+    const { guardPreviewLine, guardPreviewVerdict } = await import("../guardKernel");
+    const r = report([rule("watched", "broken", "No V19 Watch service watches this environment."), rule("proven_below", "not_applicable"), rule("no_fire", "met"), rule("someone_on_call", "unknown")]);
+    expect(guardPreviewVerdict(r, "switch_on")).toBe("blocked");
+    expect(guardPreviewLine(r, "switch_on")).toBe("If you switch the guard on now, deploys here would be held. Every release is watched: No V19 Watch service watches this environment.");
+  });
+  it("says wait when only unknown, and could go out when clear", async () => {
+    const { guardPreviewLine, guardPreviewVerdict } = await import("../guardKernel");
+    const u = report([rule("watched", "met"), rule("no_fire", "unknown"), rule("someone_on_call", "met")]);
+    expect(guardPreviewVerdict(u, "switch_on")).toBe("unknown");
+    expect(guardPreviewLine(u, "switch_on")).toContain("would wait until V19 can check: never deploy into a fire.");
+    const c = report([rule("watched", "met"), rule("someone_on_call", "met")]);
+    expect(guardPreviewLine(c, "switch_on")).toContain("could go out. Each deploy is still checked when it starts");
+  });
+  it("the coverage hold preview only looks at On-call", async () => {
+    const { guardPreviewLine, guardPreviewVerdict } = await import("../guardKernel");
+    const r = report([rule("watched", "broken"), rule("someone_on_call", "met")]);
+    expect(guardPreviewVerdict(r, "coverage_hold")).toBe("clear");
+    expect(guardPreviewLine(r, "coverage_hold")).toBe("If deploys wait for On-call gaps now, deploys here could still go out: a critical or high page would reach someone for the next 24 hours.");
+  });
+});
