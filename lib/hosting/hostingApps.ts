@@ -274,7 +274,8 @@ export async function appDetail(organizationId: string, appId: string, now = new
     const [ipv4, ipv6] = await Promise.all([lookupStrict(domain, resolve4), lookupStrict(domain, resolve6)]);
     return { targetId: t.id, domain, ipv4, ipv6, dns: domainPointsAt(ipv4 ?? [], serverById.get(t.serverId)?.facts.publicIp) };
   })));
-  const redirectTo = new Map(routingOf(app.routing).domainRedirects.map((r) => [r.from, r.to]));
+  const appRouting = routingOf(app.routing);
+  const redirectTo = new Map(appRouting.domainRedirects.map((r) => [r.from, r.to]));
   const environmentsView = targets.map((t) => {
     const env = envById.get(t.environmentId);
     const server = serverById.get(t.serverId);
@@ -291,6 +292,7 @@ export async function appDetail(organizationId: string, appId: string, now = new
         setup: d.kind === "custom" ? domainSetup({ domain: d.domain, publicIp: server?.facts.publicIp, ipv4: check?.ipv4 ?? null, ipv6: check?.ipv6 ?? null, https: tls, siblings: t.domains }) : null };
     });
     return { targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", environmentSlug: env?.slug ?? "", tier: env?.tier ?? "dev", slot: t.slot,
+      maintenance: appRouting.maintenance.environmentIds.includes(t.environmentId),
       server: server ? { id: server.id, name: server.name, health: server.health, publicIp: server.facts.publicIp ?? null } : null,
       // A custom domain is the address only once it reaches this server over HTTPS; until then the default address is.
       url: (() => { const d = domains.find((x) => x.kind === "custom" && x.setup?.step === "ready" && !x.redirectsTo) ?? domains.find((x) => x.kind === "custom" && x.setup?.step === "ready") ?? domains.find((x) => x.kind === "default") ?? domains[0]; return d ? `https://${d.domain}` : null; })(), domains,

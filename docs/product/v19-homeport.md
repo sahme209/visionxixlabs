@@ -867,3 +867,27 @@ Logs.
   redirect, and `GET /api/v1/hosting/apps/{app}/domains` (and `vxl host domains`) adds `redirectsTo` per domain (all
   four SDK types). Audit `hosting.routing_changed` counts domain redirects. No migration, no new scope; changing them
   stays in the cockpit.
+
+## Maintenance mode: take an environment offline for visitors without stopping it (December 9, upgrade round AK)
+
+- **What it does:** Settings → Routing and protection → Maintenance mode. Tick the environments to take offline, write
+  one sentence for the page, and optionally list addresses or ranges that still see the app (up to 20, so the team can
+  check its work). Visitors get a plain page "Down for maintenance" with that sentence, status 503, `Retry-After: 600`
+  and `Cache-Control: no-store`; search engines are told to come back rather than drop the pages. The app keeps
+  running and V19's health checks still reach it directly. Previews, folder deployments and release copies are never
+  affected; only the environment's own release is (`inMaintenance` in `lib/hosting/hostingRouting.ts`).
+- **Rules:** stored as `RoutingRules.maintenance` (`environmentIds`, `message`, `allowIps`) in the app's routing JSON;
+  missing means off, so old apps need nothing. The message is printable ASCII up to 200 characters without quotes,
+  braces, backslashes, backquotes or `< > &` (`maintenanceMessageOk`), so it can't break out of the page or the server's
+  configuration; empty means the default sentence. Only environments the app runs in can be ticked
+  (`maintenance_not_app_environment`); anything else invalid is `maintenance_invalid`. Saved values that no longer pass
+  are dropped, never sent to a server.
+- **On the server:** the agent (0.13.0) re-checks the message and addresses and writes, right after the firewall and
+  before domain redirects and the password, a matcher for everyone not on the list (`@v19maint`), `log_skip` (so the
+  page never counts as errors, traffic, release health or a gradual rollout's 5xx), the three headers and
+  `respond … 503`. Checked on real Caddy 2.11 in Docker: 503 with the page and headers for everyone, the app and its
+  redirects for an allowed range, 503 again for an address outside it, and no access-log line for maintenance answers.
+  Not yet run on a customer server.
+- **Where it shows:** the app page marks the environment "Maintenance mode"; turning it on or off in any environment
+  is audited as `hosting.maintenance_changed` (environment ids and how many addresses are let in, never the addresses)
+  and shows in the Activity tab, beside the usual `hosting.routing_changed`. No migration, no API change.

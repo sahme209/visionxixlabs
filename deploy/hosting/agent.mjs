@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.12.0";
+const VERSION = "0.13.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -437,6 +437,7 @@ function upstreamLines(r) {
 // Routing rules from V19 (redirects, response headers, password protection). Each value is checked again here
 // against the same patterns V19 uses, so nothing can break out of the Caddy configuration.
 const FROM_RE = /^\/[A-Za-z0-9._~\/-]{0,200}(\*)?$/;
+const MAINTENANCE_MESSAGE_RE = /^[\x20-\x21\x23-\x25\x27-\x3b\x3d\x3f-\x5b\x5d-\x5f\x61-\x7a\x7c\x7e]{1,200}$/;
 const TO_RE = /^(?:\/[A-Za-z0-9._~\/%-]{0,300}|https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/%-]{0,300})?)(\*)?$/;
 const REWRITE_PATH_RE = /^\/[A-Za-z0-9._~\/%-]{0,300}(\*)?$/;
 // Outside sites: a lower-case DNS name with a real top-level domain, never a port, an address or a local name, so a
@@ -462,7 +463,13 @@ function cleanRouting(r) {
   const headers = Array.isArray(r?.headers) ? r.headers.filter((x) => x && FROM_RE.test(x.path) && HEADER_NAME_RE.test(x.name) && HEADER_VALUE_RE.test(x.value)).slice(0, 20) : [];
   const auth = r?.basicAuth && /^[a-z0-9]{1,32}$/.test(r.basicAuth.user) && BCRYPT_RE.test(r.basicAuth.hash) ? { user: r.basicAuth.user, hash: r.basicAuth.hash } : null;
   const ips = (list) => Array.isArray(list) ? list.filter((x) => typeof x === "string" && IP_RE.test(x)).slice(0, 100) : [];
-  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps) };
+  const m = r?.maintenance;
+  const maintenance = m && typeof m.message === "string" && MAINTENANCE_MESSAGE_RE.test(m.message) ? { message: m.message, allowIps: ips(m.allowIps).slice(0, 20) } : null;
+  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), maintenance };
+}
+/** The maintenance page: one line of the owner's words, no scripts, nothing fetched. */
+function maintenancePage(message) {
+  return `<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=robots content=noindex><title>Down for maintenance</title></head><body style='margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#111;color:#eee'><main style='max-width:32rem;padding:2rem;text-align:center'><h1 style='font-size:1.25rem;font-weight:600'>Down for maintenance</h1><p style='color:#aaa;line-height:1.5'>${message}</p></main></body></html>`;
 }
 const escapeRe = (s) => s.replace(/[.+?^$()[\]{}|\\]/g, "\\$&");
 /** Matchers at site level, then one `route` so the firewall answers first and everything runs in the order written. */
@@ -472,6 +479,13 @@ function routingLines(routing) {
   const handlers = [];
   if (r.blockIps.length) { matchers.push(`  @v19blocked remote_ip ${r.blockIps.join(" ")}`); handlers.push('    respond @v19blocked "Forbidden" 403'); }
   if (r.allowIps.length) { matchers.push(`  @v19notallowed not remote_ip ${r.allowIps.join(" ")}`); handlers.push('    respond @v19notallowed "Forbidden" 403'); }
+  // Maintenance mode answers before redirects and the password, so nothing of the app is reached; the team's own
+  // addresses still get through to check the work. Retry-After tells crawlers to come back; nothing is cached.
+  if (r.maintenance) {
+    matchers.push(r.maintenance.allowIps.length ? `  @v19maint not remote_ip ${r.maintenance.allowIps.join(" ")}` : "  @v19maint path *");
+    // log_skip: maintenance pages are not visits to the app, so they never count as errors, traffic or alerts.
+    handlers.push('    log_skip @v19maint', '    header @v19maint Retry-After "600"', '    header @v19maint Cache-Control "no-store"', '    header @v19maint Content-Type "text/html; charset=utf-8"', `    respond @v19maint "${maintenancePage(r.maintenance.message)}" 503`);
+  }
   // A whole domain sent elsewhere (www → apex) goes before the password: the destination asks for it if needed.
   r.domainRedirects.forEach((x, i) => {
     matchers.push(`  @v19dr${i} host ${x.from}`);
