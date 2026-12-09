@@ -26,7 +26,7 @@ function Card({ id, title, children }: { id: string; title: string; children: Re
 /** `features` undefined leaves the card out; null says the records could not be read. */
 export function WorkspaceProfileView({ p, features, now = new Date() }: { p: WorkspaceProfile; features?: WorkspaceFeatures | null; now?: Date }) {
   const h = p.health;
-  const action = nextBestAction(p, now);
+  const action = nextBestAction(p, now, features);
   const timeline = accountTimeline(p);
   return (
     <div className="space-y-5 pb-10">
