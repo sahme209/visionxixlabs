@@ -6,6 +6,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory, newCorrelationId } from "@/lib/domain/ids";
 import { prisma } from "@/lib/db";
+import { readTwoStepPreview } from "@/lib/iam/twoStepCoverageFacts";
 import { DEFAULT_SESSION_HOURS, IDLE_POLICY_MINUTES, isIdlePolicyMinutes, isSessionPolicyHours } from "@/lib/auth/sessionPolicy";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,8 @@ const noStore = { "Cache-Control": "private, no-store" };
  * GET/PUT the workspace's session limits. Members read; owners change them.
  * maxSessionHours: sign in again this long after signing in (null = default).
  * idleMinutes: sign in again after this long with no activity in the browser (null = none).
- * PUT changes only the fields it sends.
+ * PUT changes only the fields it sends. Turning requireMfa on is refused with 409 would_stop_password_sign_ins
+ * when someone signed in with only a password in the last 30 days, or that can't be read, unless confirm is true.
  */
 export async function GET(): Promise<NextResponse> {
   const c = await currentContext();
@@ -30,7 +32,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
   const c = await currentContext();
   if (!c.isAuthenticated || !c.organizationId || !c.userId) return NextResponse.json({ ok: false, error: "workspace_membership_required" }, { status: 403, headers: noStore });
   if (!c.roles.includes("owner")) return NextResponse.json({ ok: false, error: "workspace_owner_required" }, { status: 403, headers: noStore });
-  const body = await request.json().catch(() => null) as { maxSessionHours?: unknown; idleMinutes?: unknown; requireMfa?: unknown } | null;
+  const body = await request.json().catch(() => null) as { maxSessionHours?: unknown; idleMinutes?: unknown; requireMfa?: unknown; confirm?: unknown } | null;
   if (!body || typeof body !== "object" || (!("maxSessionHours" in body) && !("idleMinutes" in body) && !("requireMfa" in body))) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400, headers: noStore });
   if ("maxSessionHours" in body && !(body.maxSessionHours === null || isSessionPolicyHours(body.maxSessionHours))) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400, headers: noStore });
   if ("idleMinutes" in body && !(body.idleMinutes === null || isIdlePolicyMinutes(body.idleMinutes))) return NextResponse.json({ ok: false, error: "invalid_payload" }, { status: 400, headers: noStore });
@@ -51,6 +53,18 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
       idleMinutes: "idleMinutes" in body ? (body.idleMinutes as number | null) : before.idleMinutes,
       requireMfa: "requireMfa" in body ? (body.requireMfa as boolean) : before.requireMfa,
     };
+    // Requiring two-step sign-in ends every password-only session at once, so say who that stops first.
+    if (next.requireMfa && !before.requireMfa && body.confirm !== true) {
+      const stopped = await readTwoStepPreview(organizationId, new Date());
+      if (stopped === null || stopped.length > 0) {
+        return NextResponse.json({
+          ok: false, error: "would_stop_password_sign_ins", people: stopped,
+          message: stopped === null
+            ? "V19 couldn't read who signs in with only a password, so it can't say who this would stop. Confirm to require two-step sign-in anyway."
+            : `${stopped.length === 1 ? "1 person" : `${stopped.length} people`} signed in with only a password in the last 30 days and would be asked to sign in again with two-step: ${stopped.map((p) => p.email).join(", ")}. Confirm to require it anyway.`,
+        }, { status: 409, headers: noStore });
+      }
+    }
     if (next.maxSessionHours === null && next.idleMinutes === null && !next.requireMfa) await prisma.workspaceSessionPolicy.deleteMany({ where: { organizationId } });
     else await prisma.workspaceSessionPolicy.upsert({ where: { organizationId }, create: { organizationId, ...next, updatedBy: String(c.userId) }, update: { ...next, updatedBy: String(c.userId) } });
   } catch {
@@ -59,7 +73,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
   await recordAudit({
     organizationId: idFactory.organization(organizationId), actorUserId: idFactory.user(String(c.userId)), actorKind: "user",
     action: "governance.update", outcome: "success", entityRef: "session_policy", correlationId: newCorrelationId(), source: "live",
-    detail: { kind: "session_policy", before, after: next },
+    detail: { kind: "session_policy", before, after: next, ...(body.confirm === true && next.requireMfa && !before.requireMfa ? { confirmed: true } : {}) },
   }).catch(() => undefined);
   return NextResponse.json({ ok: true, data: next }, { headers: noStore });
 }
