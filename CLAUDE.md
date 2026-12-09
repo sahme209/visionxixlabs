@@ -27,7 +27,7 @@ Rollback and promotion:
 - A rollback re-runs the earlier deploy's recorded pipeline (never today's file) with `V19_DEPLOY=rollback`. With nothing recorded it is refused (`rollback_target_not_pinned`).
 - Promotion still refuses runner deploys until releases exist.
 
-Where it shows: cockpit Runners → Deploys (steps, Stop, log) and the desktop preflight ("Runs on the V19 Runner …").
+Where it shows: cockpit Runners → Deploys (steps, Stop, log) and the desktop preflight ("Runs on the V19 Runner …"). Deploys follow the new-era flow rules (`lib/runnerDeploy/deployPresentation.ts`, `RunnerDeploys.tsx`): live deploys and failures from the last day first, one plain sentence per deploy, one next action on the row (Watch the log, See why "<step>" failed, Check the server), steps as chips, the log opening at the failed step, refreshing every 3 seconds while live and saying so when a refresh fails.
 
 Code: pure rules in `lib/runnerDeploy/runnerDeployKernel.ts`, I/O in `runnerDeployStore.ts`.
 
