@@ -509,6 +509,8 @@ export interface RunnerTestJob {
   attempts?: CiAttempt[];
   /** Set when this attempt passed after an earlier one failed on the same commit. */
   flaky?: { label: string; failedStep: string | null } | null;
+  /** For a failure or flaky pass: how often its step flaked in this repository in the last 30 days. null when unreadable; older servers omit it. */
+  stepHistory?: { step: string; flakes: number; windowDays: number; line: string | null } | null;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {

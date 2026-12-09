@@ -146,6 +146,7 @@ export function RunnerTestResult({ repository, commitSha, focusOnLoad = false }:
           <span>{job.flaky.label}{job.flaky.failedStep ? `, first in “${job.flaky.failedStep}”` : ""}. The merge check counts this pass, but the test itself may fail again.</span>
         </p>
       )}
+      {job.stepHistory?.line && <p className="mt-1 text-xs text-zinc-300">{job.stepHistory.line}</p>}
       {atLimit && failedOut && <p className="mt-1 text-xs text-zinc-300">Tested {CI_MAX_ATTEMPTS} times on this commit. Fix the test or push a new commit.</p>}
       {split && <p className="text-xs text-zinc-400">{split}</p>}
       {speed && <p className={`text-xs ${speed.faster ? "text-emerald-300" : "text-zinc-300"}`}>{speed.label}</p>}
