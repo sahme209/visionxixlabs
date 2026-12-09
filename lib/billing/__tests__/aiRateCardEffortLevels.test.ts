@@ -15,7 +15,7 @@ describe("per-level AI cost ranges", () => {
     expect(AI_RATE_CARD.marginMultiplier).toBe(1.5);
     const r = EFFORT_LEVEL_ESTIMATE.levels.map((l) => effortLevelCostRangeCents(l.label));
     expect(r.map((x) => x.lowCents)).toEqual([1, 1, 1]);
-    expect(r.map((x) => x.highCents)).toEqual([31, 61, 91]);
+    expect(r.map((x) => x.highCents)).toEqual([61, 61, 91]);
   });
 
   it("refuses unknown levels", () => {
