@@ -115,8 +115,9 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
   run of the same flow succeeds for the same or a later data date (a successful retry counts), never on a failed
   read, and a person's close is never reopened. Backfills never page. Runs from the On-call cron
   (`syncBatchPages`, `lib/batch/batchPages.ts` pure, `batchPagesServer.ts`); switch `V19_BATCH_PAGES=off`. Audit
-  `batch.incident_opened|incident_resolved`. Until the On-call noise report learns the `btinc_` source, batch
-  pages count there as reported by a person.
+  `batch.incident_opened|incident_resolved`. On-call → Noise lists these pages as their own source, V19 Batch.
+  Each workspace is checked on its own and in random order, so one workspace whose reads fail never stops pages for
+  the others, and 20 seconds of work per minute leaves the rest to the next minute rather than the same last ones.
 
 ## Where it lives
 
