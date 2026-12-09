@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flagStateAt, oneStepRestorable, pickRestorable, restoreReason, rollbackConfig, sameServed, type RollbackConfigInput } from "../rollbackConfigKernel";
+import { flagStateAt, oneStepRestorable, pickRestorable, restoreReason, rollbackConfig, sameServed, type RollbackConfigInput, type RollbackConfigItem, restoreSummary, rollbackItemTitle, restoreWhoCan, ROLLBACK_ITEM_STATE_LABEL } from "../rollbackConfigKernel";
 
 const LIVE = new Date("2026-12-01T10:00:00Z");
 const at = (h: number) => new Date(LIVE.getTime() + h * 3_600_000);
@@ -116,5 +116,21 @@ describe("pickRestorable and restoreReason", () => {
     expect(pickRestorable(r, ["secret::a", "secret::b", "nope", 7]).map((i) => i.id)).toEqual(["secret::a"]);
     expect(restoreReason(SHA)).toBe("Return to what 3f2a91c ran with, alongside rolling back to it.");
     expect(restoreReason(SHA).length).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe("shared wording for desktop and cockpit", () => {
+  it("sums up the restore requests V19 filed", () => {
+    expect(restoreSummary([{ ok: true, status: "awaiting_approval" }, { ok: true, status: "applied" }, { ok: false, status: "refused", error: "flag_frozen" }]))
+      .toBe("Asked to restore 2 of 3; 1 waiting for approval; 1 refused (flag_frozen).");
+  });
+  it("titles items by name and version only and says who can restore", () => {
+    const secret = { kind: "secret", id: "secret:prod:DB", name: "DB", environmentSlug: "prod", state: "changed", thenVersion: 3, nowVersion: 5, restorable: true, why: "" } as unknown as RollbackConfigItem;
+    expect(rollbackItemTitle(secret)).toBe("Secret DB: version 3 then, 5 now");
+    expect(restoreWhoCan(secret)).toBe("An owner or admin can restore it.");
+    const flag = { kind: "flag", id: "flag:x", key: "x", state: "not_known", then: null, now: { enabled: false, onVariant: "on", offVariant: "off", rolloutPercent: 0 }, restorable: false, why: "" } as unknown as RollbackConfigItem;
+    expect(rollbackItemTitle(flag)).toBe("Flag x");
+    expect(restoreWhoCan(flag)).toBe("An owner, admin or operator can change it back.");
+    expect(ROLLBACK_ITEM_STATE_LABEL.not_known).toBe("Not known");
   });
 });

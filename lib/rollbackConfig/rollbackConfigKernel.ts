@@ -203,3 +203,27 @@ export function pickRestorable(report: RollbackConfigReport, ids: readonly unkno
 
 /** The report as JSON (what the desktop receives); it holds no dates, so it is the same shape. */
 export type RollbackConfigReportJson = RollbackConfigReport;
+
+/** One line summing up the restore requests V19 filed (desktop and cockpit say it the same way). */
+export function restoreSummary(outcomes: ReadonlyArray<{ ok: boolean; status: string; error?: string }>): string {
+  const ok = outcomes.filter((o) => o.ok);
+  const waiting = ok.filter((o) => o.status === "awaiting_approval").length;
+  const refused = outcomes.length - ok.length;
+  const parts = [`Asked to restore ${ok.length} of ${outcomes.length}`];
+  if (waiting) parts.push(`${waiting} waiting for approval`);
+  if (refused) parts.push(`${refused} refused (${outcomes.filter((o) => !o.ok).map((o) => o.error ?? "refused").join(", ")})`);
+  return `${parts.join("; ")}.`;
+}
+
+/** The title of one item, names and versions only. */
+export function rollbackItemTitle(i: RollbackConfigItem): string {
+  if (i.kind === "secret") return i.state === "changed" ? `Secret ${i.name}: version ${i.thenVersion} then, ${i.nowVersion} now` : `Secret ${i.name}`;
+  return i.then ? `Flag ${i.key}: ${describeServed(i.then)} then, ${describeServed(i.now)} now` : `Flag ${i.key}`;
+}
+
+/** Who may put an item back when this person can't. */
+export function restoreWhoCan(i: RollbackConfigItem): string {
+  return i.kind === "secret" ? "An owner or admin can restore it." : "An owner, admin or operator can change it back.";
+}
+
+export const ROLLBACK_ITEM_STATE_LABEL: Record<RollbackConfigItem["state"], string> = { changed: "Changed since", deleted: "Deleted since", not_known: "Not known" };

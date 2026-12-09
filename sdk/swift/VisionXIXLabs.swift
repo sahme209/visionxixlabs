@@ -233,6 +233,36 @@ public struct VisionXIXLabs {
         return try await get("/api/v1/deployments", query: query)
     }
 
+    /// GET /api/v1/deploy-slots — where this key's owner stands on an environment now (`standing.mayDeployNow`),
+    /// the booked slots in the next 7 days and up to three clear times. Scope: `deploy:slots`.
+    public func getDeploySlots(environment: String, minutes: Int? = nil) async throws -> DeploySlotsResponse {
+        var query = ["environment": environment]
+        if let minutes { query["minutes"] = String(minutes) }
+        return try await get("/api/v1/deploy-slots", query: query)
+    }
+
+    /// POST /api/v1/deploy-slots — book a deploy slot as this key's owner. `startsAt` is "now", "next" (the first
+    /// clear time in 14 days) or an ISO 8601 time; give `minutes` (default 30) or `endsAt`. The same title again
+    /// while the slot is ahead or open returns it (`reused`). Scope: `deploy:slots`.
+    public func bookDeploySlot(environment: String, title: String, startsAt: String = "now", minutes: Int? = nil, endsAt: String? = nil, repository: String? = nil, ref: String? = nil, note: String? = nil) async throws -> DeploySlotBookedResponse {
+        var body: [String: Any] = ["environment": environment, "title": title, "startsAt": startsAt]
+        if let minutes { body["minutes"] = minutes }
+        if let endsAt { body["endsAt"] = endsAt }
+        if let repository { body["repository"] = repository }
+        if let ref { body["ref"] = ref }
+        if let note { body["note"] = note }
+        return try await post("/api/v1/deploy-slots", body: body)
+    }
+
+    /// DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Scope: `deploy:slots`.
+    public func cancelDeploySlot(id: String) async throws -> DeploySlotCancelledResponse {
+        var req = URLRequest(url: baseUrl.appendingPathComponent("/api/v1/deploy-slots/\(id)"))
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
     /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
     /// Apply it only when `decision` is "allowed".
@@ -680,6 +710,27 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// POST /api/v1/hosting/apps/{app}/env — add or change one app variable only previews get: every preview (`branch` nil) or only pull-request previews from `branch`. Plain values; the same credential check applies. Scope: `hosting:variables`, key of an owner or admin.
+    public func setHostingPreviewVariable(app: String, key: String, value: String, branch: String? = nil, plain: Bool = false) async throws -> HostingVariableChangeResponse {
+        var body: [String: Any] = ["key": key, "value": value, "preview": true, "plain": plain]
+        if let branch { body["branch"] = branch }
+        return try await post("/api/v1/hosting/apps/\(app)/env", body: body)
+    }
+
+    /// DELETE /api/v1/hosting/apps/{app}/env — remove one preview variable (`branch` nil: the one for every preview). Scope: `hosting:variables`.
+    public func removeHostingPreviewVariable(app: String, key: String, branch: String? = nil) async throws -> HostingVariableChangeResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/hosting/apps/\(app)/env"), resolvingAgainstBaseURL: false)
+        var items = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "preview", value: "1")]
+        if let branch { items.append(URLQueryItem(name: "branch", value: branch)) }
+        components?.queryItems = items
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight. To read flag values in an app, use the OpenFeature OFREP provider. Scope: `flags:read`.
     public func listFlags() async throws -> V19FlagsResponse {
         try await get("/api/v1/flags")
@@ -987,6 +1038,33 @@ public struct TaggedDeploymentsResponse: Decodable {
     public let data: [Deployment]
 }
 
+public struct DeploySlot: Decodable {
+    public let id: String; public let environment: String; public let title: String; public let repository: String?; public let ref: String?; public let note: String?
+    public let startsAt: String; public let endsAt: String; public let opensAt: String; public let bookedBy: String; public let yours: Bool; public let openNow: Bool
+}
+
+public struct DeploySlotsResponse: Decodable {
+    public struct Environment: Decodable { public let slug: String; public let name: String; public let slotRequired: Bool }
+    public struct NextSlot: Decodable { public let id: String; public let opensAt: String }
+    public struct Standing: Decodable { public let slotRequired: Bool; public let mayDeployNow: Bool; public let message: String; public let yourOpenSlot: String?; public let yourNextSlot: NextSlot? }
+    public struct Opening: Decodable { public let startsAt: String; public let endsAt: String }
+    public struct Data: Decodable { public let environment: Environment; public let standing: Standing; public let slots: [DeploySlot]; public let openings: [Opening]; public let readAt: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploySlotBookedResponse: Decodable {
+    public struct Data: Decodable { public let slot: DeploySlot; public let verdict: String; public let warnings: [String]; public let reused: Bool }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploySlotCancelledResponse: Decodable {
+    public struct Data: Decodable { public let id: String; public let cancelled: Bool }
+    public let ok: Bool
+    public let data: Data
+}
+
 public struct CertificatesResponse: Decodable {
     public struct Certificate: Decodable { public let name: String; public let source: String; public let host: String?; public let port: Int?; public let environment: String?; public let warnDays: Int; public let subject: String; public let issuer: String; public let sans: [String]; public let fingerprint256: String; public let notAfter: String; public let chainComplete: Bool; public let trusted: Bool?; public let level: String; public let daysLeft: Int; public let lastError: String? }
     public let ok: Bool
@@ -1270,7 +1348,10 @@ public struct HostingEnvResponse: Decodable {
     public struct Environment: Decodable { public let id: String; public let name: String; public let slug: String; public let tier: String }
     public struct Variable: Decodable { public let key: String; public let missingIn: [String]; public let values: [String: Cell?] }
     public struct App: Decodable { public let id: String; public let name: String; public let slug: String }
-    public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let variables: [Variable] }
+    public struct PreviewBranch: Decodable { public let branch: String; public let variables: [String: String] }
+    /// App variables only previews get, on top of the first environment's plain values.
+    public struct Previews: Decodable { public let all: [String: String]; public let branches: [PreviewBranch] }
+    public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let variables: [Variable]; public let previews: Previews? }
     public let ok: Bool
     public let data: Payload
 }
@@ -1299,7 +1380,8 @@ public struct HostingDomainsResponse: Decodable {
 
 public struct HostingVariableChangeResponse: Decodable {
     public struct Place: Decodable { public let id: String; public let name: String; public let slug: String }
-    public struct Payload: Decodable { public let app: Place; public let key: String; public let environment: Place?; public let change: String; public let message: String }
+    public struct Preview: Decodable { public let branch: String? }
+    public struct Payload: Decodable { public let app: Place; public let key: String; public let environment: Place?; public let preview: Preview?; public let change: String; public let message: String }
     public let ok: Bool
     public let data: Payload
 }

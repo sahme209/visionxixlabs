@@ -200,6 +200,21 @@ the cockpit) over every source:
 - It describes only; it never mutes an alert or changes a policy. Desktop is unchanged (setup belongs in the cockpit).
 - No migration.
 
+## Round 9: what to do about a noisy source
+
+The noise report said what happened; it now also says where to look. `noiseAdvice` (`lib/onCall/pageNoise.ts`) gives
+each source at most two suggestions, each with a cockpit link, built only from its pages:
+
+- Production guard, mostly unanswered: if the unanswered pages are mostly slow error-budget burns, take medium out of
+  the severities the production escalation policy pages for; if they are failing Watch checks that recovered, look at
+  the check (a longer timeout or a steadier address); otherwise look under Watch for signals that come and go.
+- Failed deployments, mostly unanswered: someone likely fixed or re-ran them first, so they may not need to page.
+- Reported, mostly unanswered: check someone is really on call at those hours (Schedules).
+- Any source with 4+ pages where half or more went past the first step: check the first step and its wait; otherwise a
+  median answer of 30+ minutes (3+ answered): shorten the first wait or add a second person.
+- Shown under "Worth a look" in On-call → Noise; `/control/on-call?tab=escalation|schedules|noise` opens that section.
+- Suggestions only: V19 never changes a policy or mutes an alert from them. No migration.
+
 ## Next rounds
 
-- Suggest a fix per noisy source (raise the threshold, add medium only where answered, rotation gaps).
+- Rotation gaps: hours in the last 30 days when a guarded production environment had nobody on call.
