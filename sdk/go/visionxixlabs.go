@@ -2148,7 +2148,9 @@ type HostingDomains struct {
 			Detail   *string `json:"detail"`
 			Zone     string  `json:"zone"`
 			Partner  *string `json:"partner"`
-			Records  []struct {
+			// RedirectsTo is set when every visit to this domain is sent on to another of the app's domains.
+			RedirectsTo *string `json:"redirectsTo"`
+			Records     []struct {
 				Type   string   `json:"type"`
 				Name   string   `json:"name"`
 				Value  string   `json:"value"`

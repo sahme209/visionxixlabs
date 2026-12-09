@@ -823,3 +823,47 @@ Logs.
   deploys read no shared variables (none can exist without the table) and the Shared variables list can't be read or
   saved. Any other failed read refuses the deploy rather than sending it without them. No new scope, no agent update.
 
+
+## Rewrites: serve another path or site under your address (December 9, upgrade round AI)
+
+- **Like Vercel's rewrites:** Settings → Routing and protection → Rewrites (up to 20 per app,
+  `RoutingRules.rewrites`, `rewriteOk` in `lib/hosting/hostingRouting.ts`). From an exact path or a path ending in
+  `*`, serve another path of the same app (`/about` → `/about-us`) or a page of an outside site
+  (`/docs/*` → `https://docs.example.com/*`). The visitor's address bar never changes; the query string is kept.
+- **Outside sites are safe to reach:** https only, a lower-case DNS name with a real top-level domain (upper case is
+  lowered on save), no port, no IP address, no credentials and no local names (`.local`, `.internal`, `.localhost`,
+  `.lan`, `.home.arpa`, `.intranet`, `.corp`, `.test`, `.invalid`, `.example`), so a rewrite can never reach the
+  server's own containers, the local network or a raw address. The agent checks every rule again before writing Caddy
+  configuration. When the slot is behind the preview password, the visitor's `Authorization` header is not sent on.
+- **Order:** firewall, password, redirects, response headers (they apply to rewritten answers too), then rewrites.
+  An in-app rewrite changes the request and continues to the app; an outside site is answered by the server. Like the
+  rest of routing it applies within a minute, without a redeploy.
+- **Agent 0.11.0** writes the rewrites (`routingLines` in `deploy/hosting/agent.mjs`); older agents ignore them, so
+  servers must update. Checked on real Caddy 2 in Docker: in-app rewrites with `*` and query strings, an outside https
+  site with its own Host header, redirects and headers alongside, and the preview password not forwarded. Not yet run
+  on a customer server.
+- `v19.json` still refuses a `rewrites` key and points to this panel (a branch never changes routing). Setup assist
+  ("Let the Agent set this up") can propose rewrite rows. Audit `hosting.routing_changed` now counts rewrites. No
+  migration, no new scope.
+
+## Domain redirects: send www (or an old domain) to your main domain (December 9, upgrade round AJ)
+
+- **Like Vercel's "Redirect to another domain":** Settings → Routing and protection → Domain redirects (up to 10 per
+  app, `RoutingRules.domainRedirects`, `domainRedirectOk` in `lib/hosting/hostingRouting.ts`). Every visit to one of
+  the app's custom domains goes to the same path and query on another of its domains, with 308, 301, 307 or 302.
+  When both `www.example.com` and `example.com` are on the app, one press adds "Redirect www.example.com to
+  example.com".
+- **Rules:** both ends must be custom domains of this app in some environment (`domain_redirect_not_app_domain`, so a
+  redirect never captures someone else's address); a domain redirects once and can't be another redirect's
+  destination (no chains, `domain_redirect_invalid`); host names are lowered and a trailing dot dropped. The redirecting
+  domain stays on the app so its server keeps routing it and keeps its HTTPS certificate. Saved rules that no longer
+  pass are dropped, never sent to a server.
+- **Each server gets only its own:** `agentRouting` sends a slot only the redirects away from domains that release
+  serves. The agent (0.12.0) re-checks each one and writes a `host` matcher and `redir https://<to>{uri}` right after
+  the firewall, before the password, path redirects, headers and rewrites. Checked on real Caddy 2 in Docker: 308 and
+  301 with path and query kept, the main domain still served with its path redirects and headers, invalid rules
+  dropped. Not yet run on a customer server.
+- **Where it shows:** the Domains tab marks the domain "redirects to …", "Visit" prefers a ready domain that doesn't
+  redirect, and `GET /api/v1/hosting/apps/{app}/domains` (and `vxl host domains`) adds `redirectsTo` per domain (all
+  four SDK types). Audit `hosting.routing_changed` counts domain redirects. No migration, no new scope; changing them
+  stays in the cockpit.

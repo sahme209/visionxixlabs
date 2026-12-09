@@ -112,6 +112,15 @@ Octopus manual intervention that only the V19 service account (connected on Cont
 gateway) can complete. No SDK method is needed. Body fields and setup:
 `docs/product/native-deploy-gating.md`.
 
+## Hold Kubernetes rollouts for a V19 decision: `/api/v1/gates/kubernetes`, `/api/v1/gates/flagger`
+
+A Job inside the cluster (an Argo CD PreSync hook, an Argo Rollouts `job` metric, or any Job) posts
+`{source, cluster, namespace, name, commit?, repository?, revision?, environment?, step?}` with a
+`governance:request` key as a Bearer token and gets `{decision: "waiting" | "approved" | "refused", reason,
+message, retryAfterSeconds}`; it asks again while waiting. Flagger's confirm webhooks call
+`/api/v1/gates/flagger` and get 200 (approved), 423 (waiting) or 403 (refused). Ready-made manifests are in
+`deploy/kubernetes/v19-gate/`; setup and limits: `docs/product/kubernetes-gates.md`. No SDK method is needed.
+
 ## Tell V19 an outside deploy finished: `/api/v1/gates/finished`
 
 Only needed when the gated V19 environment has one deploy at a time on. The pipeline's last step
@@ -1130,13 +1139,14 @@ vxl host domains web --wait 10           # check again every 15 s until every do
 
 | Method / path | Response |
 |---|---|
-| `GET /api/v1/hosting/apps/{app}/domains` | `{ ok, data: { app, environments: [{ id, name, slug, serverAddress, defaultAddress, domains: [{ domain, kind, step, headline, detail, zone, records: [{ type, name, value, action, now }], partner, https: null \| { ok, validTo, error } }] }], count: { total, ready, needsYou }, sentence } }` |
+| `GET /api/v1/hosting/apps/{app}/domains` | `{ ok, data: { app, environments: [{ id, name, slug, serverAddress, defaultAddress, domains: [{ domain, kind, step, headline, detail, zone, records: [{ type, name, value, action, now }], partner, redirectsTo, https: null \| { ok, validTo, error } }] }], count: { total, ready, needsYou }, sentence } }` |
 
 `step` is `waiting_server`, `dns_unknown` (the lookup didn't answer in time; never reported as "no record"),
 `add_record`, `fix_record`, `remove_ipv6`, `waiting_https`, `https_failed` or `ready`. `records` are exactly what to type
 at the DNS provider (`name` is `@` for the bare domain; `action` add, change or remove, with what the domain answers
 `now`). DNS is looked up when you ask; HTTPS is what the server last reported. Scope `hosting:read`; read-only. Adding or
-removing a domain stays in the cockpit, because it changes production routing. SDKs: `listHostingDomains(app)`
+removing a domain stays in the cockpit, because it changes production routing. `redirectsTo` names the app's other domain
+when this one sends every visit there (a domain redirect, set in the cockpit), else `null`. SDKs: `listHostingDomains(app)`
 (TypeScript, Swift), `list_hosting_domains` (Python), `ListHostingDomains` (Go).
 
 ### Promote and redeploy from the terminal: `vxl host promote` / `vxl host redeploy`

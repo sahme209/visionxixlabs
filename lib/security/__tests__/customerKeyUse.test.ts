@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanKeyUseError, cleanRequestId, keyUseSummary, type KeyUse } from "../customerKeyUse";
+import { cleanKeyUseError, cleanRequestId, keyCheckSentence, keyUseSummary, type KeyUse } from "../customerKeyUse";
 
 const now = new Date("2026-12-09T12:00:00Z");
 const use = (hoursAgo: number, outcome: KeyUse["outcome"] = "ok", error: string | null = null): KeyUse =>
@@ -39,5 +39,16 @@ describe("key use log", () => {
 
   it("ignores rows with unreadable times", () => {
     expect(keyUseSummary([{ ...use(1), at: "nope" }], now).last30d).toBe(0);
+  });
+});
+
+describe("keyCheckSentence (round 28)", () => {
+  it("says the key works only when it was reached and the test value opened, with the request ID", () => {
+    expect(keyCheckSentence({ reachable: true, roundTrip: true, awsRequestId: "abcd-1234-efgh", error: null })).toMatch(/^Your key works.*abcd-1234-efgh.*CloudTrail/);
+    expect(keyCheckSentence({ reachable: true, roundTrip: false, awsRequestId: "abcd-1234-efgh", error: "round_trip_failed" })).toMatch(/did not open \(round_trip_failed\)/);
+    const down = keyCheckSentence({ reachable: false, roundTrip: false, awsRequestId: null, error: "aws_sts_http_403" });
+    expect(down).toMatch(/could not use your key.*aws_sts_http_403/);
+    expect(down).toMatch(/no request ID/);
+    expect(down).not.toMatch(/works/);
   });
 });

@@ -24,6 +24,7 @@ import { explainFailure } from "@/lib/hosting/hostingFailure";
 import { appSlots } from "@/lib/hosting/hostingRequestLogStore";
 import { resolve4, resolve6 } from "node:dns/promises";
 import { lookupStrict, routeStatusOf } from "@/lib/hosting/hostingApps";
+import { routingOf } from "@/lib/hosting/hostingRouting";
 import { domainSetup } from "@/lib/hosting/hostingDomainSetup";
 import {
   countDomains, domainsSentence, httpsErrorLine, findWords, previewVariablesOf, LOG_FIRST_WINDOW_MS, nextCursor, personName, REF_RE, releaseState, RELEASES_DEFAULT,
@@ -64,6 +65,8 @@ export async function hostingAppDomains(organizationId: string, appRef: string) 
   const app = await resolveHostingApp(organizationId, appRef);
   if (!app) return { ok: false as const, error: "app_not_found" as const };
   const targets = await prisma.hostingTarget.findMany({ where: { organizationId, appId: app.id }, select: { id: true, environmentId: true, slot: true, serverId: true, domains: true } });
+  const routing = await prisma.hostingApp.findFirst({ where: { id: app.id, organizationId }, select: { routing: true } });
+  const redirectTo = new Map(routingOf(routing?.routing).domainRedirects.map((r) => [r.from, r.to]));
   const [envs, servers] = await Promise.all([
     targets.length ? prisma.environment.findMany({ where: { organizationId, id: { in: targets.map((t) => t.environmentId) } }, select: { id: true, name: true, slug: true, tier: true } }) : Promise.resolve([]),
     targets.length ? prisma.hostingServer.findMany({ where: { organizationId, id: { in: [...new Set(targets.map((t) => t.serverId))] } }, select: { id: true, facts: true, routeStatus: true } }) : Promise.resolve([]),
@@ -78,7 +81,7 @@ export async function hostingAppDomains(organizationId: string, appRef: string) 
       const [ipv4, ipv6] = await Promise.all([lookupStrict(domain, resolve4), lookupStrict(domain, resolve6)]);
       const tls = routes.find((r) => r.domain === domain) ?? null;
       const s = domainSetup({ domain, publicIp: ip, ipv4, ipv6, https: tls, siblings: t.domains });
-      return { domain, kind: "custom" as const, step: s.step, headline: s.headline, detail: s.detail, zone: s.zone, records: s.records, partner: s.partner,
+      return { domain, kind: "custom" as const, redirectsTo: redirectTo.get(domain) ?? null, step: s.step, headline: s.headline, detail: s.detail, zone: s.zone, records: s.records, partner: s.partner,
         https: tls ? { ok: tls.ok, validTo: tls.validTo ?? null, error: httpsErrorLine(tls.error) } : null };
     }));
     return { id: t.environmentId, name: env?.name ?? "Removed environment", slug: env?.slug ?? "", tier: env?.tier ?? "dev", serverAddress: ip,

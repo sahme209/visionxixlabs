@@ -64,6 +64,8 @@ No cluster credentials, no inbound access: the cluster calls V19.
 - Flagger: V19 answers `confirm-rollout` and `confirm-promotion` webhooks.
 Reuses the external deploy gate model (waiting gate, short-lived callback, `production_guard_holds`), so the production guard, change tickets and calendar apply to GitOps too. Wow: "Argo CD will not sync production until V19 says yes, and V19 never had a kubeconfig."
 
+Built December 8 (`kubernetes-gates.md`). One change from the plan: Argo Rollouts uses the same gate Job as a `job` metric instead of the `web` provider, because a web metric that answers "still waiting" counts as inconclusive and pauses the rollout after its limit; the Job waits cleanly. The round also enforces round 1: a stop verdict refuses the rollout before anyone is asked.
+
 ### Round 3: V19 Kubernetes agent, outbound only (gaps 3 and 4)
 A small agent installed by Helm with a read-only ClusterRole (or namespaced Roles), polling V19 like the V19 Runner. It reports live object status (health and sync per object, Octopus-style), feeds the drift kernel (live vs what V19 approved), events on demand and rendered manifests for round 1. Wow: live status and drift for every object V19 approved, plus anything changed by hand, with no inbound firewall rule.
 

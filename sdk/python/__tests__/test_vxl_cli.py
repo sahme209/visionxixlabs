@@ -1319,6 +1319,18 @@ class HostDeployPackTests(unittest.TestCase):
         self.assertIn("In the DNS settings for acme.test:", text)
         self.assertIn("Add  A  app  203.0.113.7", text)
         self.assertIn("needs you", text)
+        self.assertNotIn("Sends every visit on to", text)
+
+        class Redirecting:
+            def list_hosting_domains(self, app: str) -> Dict[str, Any]:
+                data = page("ready")
+                data["data"]["environments"][0]["domains"][0]["redirectsTo"] = "acme.test"
+                return data
+
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=Redirecting()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_domains(parse(["host", "domains", "web"]))
+        self.assertIn("Sends every visit on to https://acme.test (domain redirect).", out.getvalue())
 
         steps = iter(["add_record", "ready"])
         out, err = StringIO(), StringIO()
