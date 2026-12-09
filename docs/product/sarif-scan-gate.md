@@ -37,7 +37,20 @@ Snyk, Checkov, gosec and most scanners write one.
   baseline fingerprints, so an allowance that ends is never hidden by `newOnly`.
 
 Edited in cockpit Checks (Count only new findings, Allowed findings). The last
-result shows the one-line summary and up to five findings with fingerprints.
+result follows the new-era flow rules (`lib/releaseops/sarifPresentation.ts`,
+pure; `SarifFindings` in `ChecksBoard.tsx`):
+
+- One sentence first on whether the scan blocks the release and why, for
+  example "Blocks the release: 1 critical finding (limit 0). Fix them, or allow
+  one you've judged acceptable with a reason and a last day." It never says a
+  release has no vulnerabilities.
+- Up to ten findings, the ones that count toward the limit first (marked "counts
+  toward the limit"), then by severity, with allowed and already-seen ones last.
+  Severity is a chip; file and line in plain words.
+- Owners and admins get "Copy allow line" on each counting finding: the
+  fingerprint and a last day 30 days out, ready to paste into Allowed findings
+  with a reason. The button confirms the copy, and says so when copying fails.
+  Copying changes nothing; the check is still saved through the normal form.
 
 ## Code
 
@@ -46,7 +59,7 @@ result shows the one-line summary and up to five findings with fingerprints.
   `lib/releaseops/deploymentChecks.ts` with the spec schema.
 - Route: `app/api/v1/checks/results/route.ts` (request cap 4 MB + 64 KB only when
   `sarif` is present; everything else keeps the earlier limits).
-- Cockpit: `components/cockpit/ChecksBoard.tsx`, `app/api/control/checks/route.ts`.
+- Cockpit: `components/cockpit/ChecksBoard.tsx` (`SarifFindings`), `lib/releaseops/sarifPresentation.ts`, `app/api/control/checks/route.ts`.
 - SDKs: `sarif` on `reportCheckResult` in TypeScript, Python, Go and Swift.
 - Tests: `lib/releaseops/__tests__/sarifScan.test.ts`, the SARIF cases in
   `app/api/v1/checks/results/__tests__/route.test.ts`.
