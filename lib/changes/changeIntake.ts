@@ -1,4 +1,5 @@
 import "server-only";
+import { emailApprovalRequest } from "@/lib/releaseops/releaseEmailNotificationsServer";
 
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
@@ -211,6 +212,8 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
     const approverGroupId = await approverGroupFor(s.organizationId, environment.id).catch(() => null);
     const request = await prisma.deployApprovalRequest.create({ data: { organizationId: s.organizationId, environmentId: environment.id, ...subject, reason: `${s.kind.replace("_", " ")} change to ${s.target} (${risk.level} risk, ${s.blastRadiusPercent}% of the fleet): ${s.summary}`.slice(0, 2000), requestedBy, requiredApprovals: gates.requiredApprovals, approverGroupId, expiresAt: new Date(s.now.getTime() + APPROVAL_VALID_HOURS * 3_600_000) } }).catch(() => null);
     approvalRequestId = request?.id ?? null;
+    // The approvers hear about it the way they hear about a deploy approval (if they subscribed), worded as a change.
+    if (request) await emailApprovalRequest({ id: request.id, organizationId: s.organizationId, environmentId: environment.id, ...subject, reason: request.reason, requestedBy, approverGroupId: approverGroupId ?? null }).catch(() => undefined);
     if (request) await prisma.governedChange.update({ where: { id: created.id }, data: { approvalRequestId: request.id } }).catch(() => undefined);
   }
   if (decision === "blocked") await blocked({ organizationId: s.organizationId, environmentId: environment.id, changeId: created.id, target: s.target, reason: reason!, ...(detail ? { detail } : {}), requestedBy });

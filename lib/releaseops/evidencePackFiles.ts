@@ -45,6 +45,7 @@ export function verifyMarkdown(pack: ReleaseEvidencePack, digest: string, signat
     `- Digest (sha256): ${digest}`,
     `- Signature: ${signature ? `RS256, key ${signature.keyId}, public keys at ${signature.jwksUri}` : "not signed"}`,
     "",
+    ...(pack.v19Services ? ["## Across V19", "", ...pack.v19Services.lines.map((l) => `- ${l.name}: ${l.line}`), ""] : []),
     "## Gaps",
     "",
     ...(pack.gaps.length ? pack.gaps.map((g) => `- ${g}`) : ["- None recorded."]),
@@ -56,7 +57,7 @@ export function verifyMarkdown(pack: ReleaseEvidencePack, digest: string, signat
     "## Files",
     "",
     "- evidence.json: the complete pack (the signed record).",
-    "- timeline.csv, approvals.csv, checks.csv, artifacts.csv, previews.csv, reach.csv, guard.csv: the same records for spreadsheets. They are views of evidence.json and are not separately signed.",
+    "- timeline.csv, approvals.csv, checks.csv, artifacts.csv, previews.csv, reach.csv, guard.csv, v19-services.csv: the same records for spreadsheets. They are views of evidence.json and are not separately signed.",
     s.previewPictures > 0 ? `- previews/: ${inZip} of the ${s.previewPictures} pictures kept with those looks${inZip < s.previewPictures ? " (the rest are listed in evidence.json with their SHA-256 and can be opened in V19)" : ""}. Each file's SHA-256 is in evidence.json.` : "",
     signature ? "- signature.jws: V19's signature over the digest (also inside evidence.json)." : "",
     "- verify-evidence.mjs: the offline verifier.",
@@ -132,6 +133,7 @@ export function packCsvFiles(pack: ReleaseEvidencePack): Record<string, string> 
     "artifacts.csv": toCsv(["at", "digest", "environment", "recordedBy", "ref"], pack.artifacts as unknown as Array<Record<string, unknown>>),
     "previews.csv": toCsv(["startedAt", "by", "actor", "host", "seconds", "buildMatch", "buildChanged", "liveCommitSha", "approvalId", "pages", "refused", "answeredStatus", "pictures"], pack.previewVisits.map((v) => ({ ...v, pages: [...new Set(v.pages.map((p) => p.path))].join("; "), refused: v.refused.length, pictures: v.pictures.map((p) => `${p.file} sha256:${p.sha256}`).join("; ") }))),
     "guard.csv": toCsv(["at", "environment", "outcome", "by", "soakMinutes", "reason", "refusal", "rules"], (pack.productionGuard ?? []).map((g) => ({ ...g, rules: g.rules.map((r) => `${r.rule}: ${r.status}`).join("; ") }))),
+    "v19-services.csv": toCsv(["service", "state", "line"], (pack.v19Services?.lines ?? []).map((l) => ({ service: l.name, state: l.state, line: l.line }))),
     "reach.csv": toCsv(["recordedAt", "approvalId", "by", "decision", "seen", "environment", "apps", "customers", "secrets", "flags", "codeAreas", "kubernetes", "dependencies", "workflows", "dockerfiles", "lastTimes", "lastTimesWentWrong", "digest"], (pack.reach ?? []).map((r) => ({ ...r, kubernetes: r.kubernetes ?? "", dependencies: r.dependencies ?? "", workflows: r.workflows ?? "", dockerfiles: r.dockerfiles ?? "", apps: r.apps.join("; "), customers: r.customers.join("; "), secrets: r.secrets.join("; "), flags: r.flags.join("; "), codeAreas: r.codeAreas.join("; ") }))),
   };
 }

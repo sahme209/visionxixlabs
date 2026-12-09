@@ -21,7 +21,15 @@ export function guardIntent(id: string): NavigationIntent {
   return rules === "someone_on_call" ? { view: "tickets", filter: "on_call" } : { view: "deployment-requests", filter: "deploy" };
 }
 
+/** Where a decision another V19 service asks for opens: Settings → Privileged access, Change requests or Batches → Run on V19. */
+export function decisionIntent(item: Pick<NeedsYouItem, "queue">): NavigationIntent {
+  if (item.queue === "access") return { view: "settings", filter: "access" };
+  if (item.queue === "batch") return { view: "airflow-automation", filter: "v19_batch" };
+  return { view: "deployment-requests", filter: "change_requests" };
+}
+
 export function alertIntent(item: NeedsYouItem): NavigationIntent {
+  if (item.kind === "decision") return decisionIntent(item);
   if (item.kind === "failed_run") return { view: "deployment-requests", filter: "failed_runs" };
   if (item.kind === "ticket") return { view: "tickets", filter: "assigned_to_me" };
   if (item.kind === "change") return { view: "changes", filter: "review" };
@@ -32,7 +40,7 @@ export function alertIntent(item: NeedsYouItem): NavigationIntent {
   return { view: "deployment-requests", filter: "approvals_waiting" };
 }
 
-/** Banner text for new items: on-call pages, unhealthy live releases, production guard gaps, on-call coverage gaps, approvals, failed deploys and unexplained production changes. Tickets stay in the tab count. */
+/** Banner text for new items: on-call pages, unhealthy live releases, production guard gaps, on-call coverage gaps, approvals, other decisions (access, change tickets, batch flow changes), failed deploys and unexplained production changes. Tickets stay in the tab count. */
 export function alertsFor(items: readonly NeedsYouItem[]): Array<{ title: string; body: string; intent: NavigationIntent; urgent?: boolean }> {
   const approvals = items.filter(item => item.kind === "approval");
   const failed = items.filter(item => item.kind === "failed_run");
@@ -40,6 +48,7 @@ export function alertsFor(items: readonly NeedsYouItem[]): Array<{ title: string
   const pages = items.filter(item => item.kind === "page");
   const watch = items.filter(item => item.kind === "watch");
   const guard = items.filter(item => item.kind === "guard");
+  const decisions = items.filter(item => item.kind === "decision");
   const coverage = items.filter(item => item.kind === "coverage");
   const alerts: Array<{ title: string; body: string; intent: NavigationIntent; urgent?: boolean }> = [];
   if (pages.length) alerts.push({ title: pages.length === 1 ? "You're being paged" : `You're being paged for ${pages.length} incidents`,
@@ -51,6 +60,8 @@ export function alertsFor(items: readonly NeedsYouItem[]): Array<{ title: string
   if (coverage.length) alerts.push({ title: "On-call has a gap ahead", body: coverage[0].title, intent: alertIntent(coverage[0]) });
   if (approvals.length) alerts.push({ title: approvals.length === 1 ? "Approval waiting on you" : `${approvals.length} approvals waiting on you`,
     body: approvals.length === 1 ? approvals[0].title : approvals.slice(0, 2).map(item => item.title).join(" · ") + (approvals.length > 2 ? " · …" : ""), intent: alertIntent(approvals[0]) });
+  if (decisions.length) alerts.push({ title: decisions.length === 1 ? "A decision is waiting on you" : `${decisions.length} decisions waiting on you`,
+    body: decisions.length === 1 ? decisions[0].title : decisions.slice(0, 2).map(item => item.title).join(" · ") + (decisions.length > 2 ? " · …" : ""), intent: alertIntent(decisions[0]) });
   if (failed.length) alerts.push({ title: failed.length === 1 ? "Deploy failed" : `${failed.length} deploys failed`,
     body: failed.length === 1 ? failed[0].title : failed.slice(0, 2).map(item => item.title).join(" · ") + (failed.length > 2 ? " · …" : ""), intent: alertIntent(failed[0]) });
   if (changes.length) alerts.push({ title: changes.length === 1 ? "Production change nobody approved" : `${changes.length} production changes nobody approved`,

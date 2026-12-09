@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { SITE_URL } from "@/lib/seo";
 import { conditionalResponse } from "@/lib/status/conditionalGet";
-import { incidentFeed } from "@/lib/status/statusHistory";
+import { feedLastModified, incidentFeed } from "@/lib/status/statusHistory";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,9 @@ export async function GET(request: Request) {
   } catch { /* an empty feed is better than an error page for readers */ }
   const now = new Date();
   // An empty feed says "updated" as of now; leave that out of the tag so readers still get 304s.
-  return conditionalResponse(request, incidentFeed(SITE_URL, incidents, now), { "content-type": "application/atom+xml; charset=utf-8", "cache-control": "public, max-age=60", "access-control-allow-origin": "*" }, { prefix: "feed", ignore: now.toISOString() });
+  // Every change to a listed incident moves its time forward and nothing is ever deleted, so the
+  // newest change is a true Last-Modified for readers that send If-Modified-Since. An empty feed has none.
+  return conditionalResponse(request, incidentFeed(SITE_URL, incidents, now), { "content-type": "application/atom+xml; charset=utf-8", "cache-control": "public, max-age=60", "access-control-allow-origin": "*" }, { prefix: "feed", ignore: now.toISOString(), lastModified: feedLastModified(incidents) });
 }
 
 /** Answers the browser preflight for a cross-origin conditional read (If-None-Match). */

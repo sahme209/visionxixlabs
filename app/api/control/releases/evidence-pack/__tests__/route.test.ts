@@ -6,6 +6,8 @@ vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.ctx }));
 vi.mock("@/lib/audit/secureAudit", () => ({ record: m.audit }));
 vi.mock("@/lib/db", () => ({ prisma: { deploymentExecution: { findMany: m.exec }, environment: { findMany: m.env }, deploymentCheckResult: { findMany: m.results }, auditEvent: { findMany: m.events }, deployApprovalRequest: { findMany: m.approvals }, approverGroup: { findMany: async () => [] }, user: { findMany: async () => [{ id: "u2", email: "u2@bank.test" }] }, apiKey: { findMany: async () => [] }, auditSeal: { findFirst: m.seal } } }));
 vi.mock("server-only", () => ({}));
+// The V19 services section has its own tests (releaseServices*); here every service reads as not set up.
+vi.mock("@/lib/releaseops/releaseServicesRead", () => ({ readReleaseServices: vi.fn(async () => ({ runnerTests: [], secretsRead: [], flagFlips: [], watch: [], incidents: [], unreadable: [], setUp: { runner: false, secrets: false, flags: false, watch: false, onCall: false } })) }));
 vi.mock("@/lib/credentials/credentialSigner", () => ({ signDeployToken: m.sign }));
 import { GET } from "../route";
 

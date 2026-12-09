@@ -71,7 +71,7 @@ describe("helpers", () => {
   });
   it("links each workload kind to where it is rerun", () => {
     expect(consumerHref("runner").href).toBe("/control/runners");
-    expect(consumerHref("batch").href).toBe("/control/airflow");
+    expect(consumerHref("batch").href).toBe("/control/batch");
   });
   it("labels freshness", () => {
     expect(freshnessLabel(null, 0)).toBe("");

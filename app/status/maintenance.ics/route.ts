@@ -22,6 +22,8 @@ export async function GET(request: Request) {
     "content-disposition": 'inline; filename="v19-maintenance.ics"',
     "cache-control": "public, max-age=300",
     "access-control-allow-origin": "*",
+  // No Last-Modified: a completed window leaves this calendar after 30 days without any newer
+  // time, so If-Modified-Since could return a stale 304. The ETag alone decides here.
   }, { prefix: "ics" });
 }
 
