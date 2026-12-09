@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
-const m = vi.hoisted(() => ({ audit: vi.fn(async (): Promise<boolean> => true) }));
+const m = vi.hoisted(() => ({ audit: vi.fn(async (): Promise<boolean> => true), envTags: [] as string[], policiesFail: false }));
 vi.mock("@/lib/db", () => ({ prisma: {
   repository: { findMany: vi.fn(async () => [{ id: "repo1", remoteOwner: "acme", remoteName: "api", remoteUrl: "https://code.example.com/acme/api.git" }]) },
+  branchEnvironmentPolicy: { findMany: vi.fn(async () => {
+    if (m.policiesFail) throw new Error("db down");
+    return [{ repositoryId: "repo1", environment: { tags: m.envTags } }];
+  }) },
 } }));
 vi.mock("../forgejoConnection", () => ({ loadForgejoCredential: vi.fn(async () => ({ baseUrl: "https://code.example.com", token: "tok" })) }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
@@ -33,7 +37,7 @@ const tag = (name: string, sha: string) => ({ name, commit: { sha } });
 const release = (id: number, tagName: string, over: Record<string, unknown> = {}) => ({ id, tag_name: tagName, name: tagName, draft: false, prerelease: false, published_at: "2026-11-20T00:00:00Z", ...over });
 const commitRow = (sha: string, date: string, login: string | null, additions = 1) => ({ sha, commit: { message: "Change\n", author: { name: login ?? "Ana", date }, committer: { name: "x", date } }, author: login ? { login } : null, parents: [], stats: { additions, deletions: 0, total: additions } });
 const base = { organizationId: "org1", userId: "u1", repository: "acme/api" };
-beforeEach(() => { m.audit.mockClear(); });
+beforeEach(() => { m.audit.mockClear(); m.envTags = []; m.policiesFail = false; });
 
 describe("loadActivity", () => {
   it("reads commit pages with stats and reports whether it read everything", async () => {
@@ -142,5 +146,56 @@ describe("releases", () => {
     const s = server({ [`${R}/tags`]: () => json([]), [`${R}/releases`]: () => json([]), [`POST ${R}/releases`]: () => new Response("{}", { status: 409 }) });
     expect(await createReleaseFromV19({ ...base, tag: "v3.0.0", target: A, name: "", body: "", draft: false, prerelease: false, fetchImpl: s.fetchImpl })).toEqual({ ok: false, error: "forgejo_conflict" });
     expect(m.audit).not.toHaveBeenCalled();
+  });
+});
+
+describe("release tags only through V19", () => {
+  const routes = (aheadOfMain: number, protections: unknown[] = []) => ({
+    [R]: () => json(repo),
+    [`${R}/tags`]: () => json([tag("v1.0.0", A)]),
+    [`${R}/releases`]: () => json([]),
+    [`${R}/commits`]: () => json([commitRow(B, "2026-12-01T00:00:00Z", "lee")]),
+    [`${R}/compare/main...${B}`]: () => json({ total_commits: aheadOfMain, commits: [] }),
+    [`${R}/tag_protections`]: () => json(protections),
+    ["/api/v1/user"]: () => json({ login: "v19bot" }),
+    [`POST ${R}/tag_protections`]: (_u: URL, body: unknown) => json({ id: 3, ...(body as object) }, 201),
+    [`POST ${R}/tags`]: () => json(tag("v1.1.0", B), 201),
+    [`POST ${R}/releases`]: (_u: URL, body: unknown) => json(release(5, (body as { tag_name: string }).tag_name), 201),
+  });
+
+  it("tags merged code, makes sure the server protects the pattern and records it", async () => {
+    m.envTags = ["prod", "merge:release-tags:v*"];
+    const s = server(routes(0));
+    expect(await createTagFromV19({ ...base, tag: "v1.1.0", target: B, message: "", fetchImpl: s.fetchImpl })).toEqual({ ok: true, sha: B });
+    expect(s.calls.find((call) => call.method === "POST" && call.path.endsWith("/tag_protections"))?.body).toEqual({ name_pattern: "v*", whitelist_usernames: ["v19bot"] });
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "forgejo.tag_protection_added" }));
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "forgejo.tag_created", detailJson: expect.objectContaining({ releaseTagPattern: "v*" }) }));
+  });
+
+  it("refuses a release tag on a commit that isn't on the default branch, without writing", async () => {
+    m.envTags = ["merge:release-tags:v*"];
+    const s = server(routes(2));
+    expect(await createTagFromV19({ ...base, tag: "v1.1.0", target: B, message: "", fetchImpl: s.fetchImpl })).toEqual({ ok: false, error: "release_tag_unmerged" });
+    expect(await createReleaseFromV19({ ...base, tag: "v1.1.0", target: "feature", name: "", body: "", draft: false, prerelease: false, fetchImpl: s.fetchImpl })).toEqual({ ok: false, error: "release_tag_unmerged" });
+    expect(s.calls.some((call) => call.method === "POST")).toBe(false);
+  });
+
+  it("leaves other tags alone and lets a release reuse an existing tag", async () => {
+    m.envTags = ["merge:release-tags:v*"];
+    const s = server(routes(2));
+    expect(await createTagFromV19({ ...base, tag: "nightly-7", target: B, message: "", fetchImpl: s.fetchImpl })).toEqual({ ok: true, sha: B });
+    expect(await createReleaseFromV19({ ...base, tag: "v1.0.0", target: "main", name: "", body: "", draft: false, prerelease: false, fetchImpl: s.fetchImpl })).toEqual({ ok: true, id: 5 });
+    expect(s.calls.some((call) => call.path.includes("/compare/"))).toBe(false);
+  });
+
+  it("refuses when it can't read the rule or the branch", async () => {
+    m.policiesFail = true;
+    const s = server(routes(0));
+    expect(await createTagFromV19({ ...base, tag: "anything", target: B, message: "", fetchImpl: s.fetchImpl })).toEqual({ ok: false, error: "release_tags_unverifiable" });
+    m.policiesFail = false;
+    m.envTags = ["merge:release-tags:v*"];
+    const noCompare = server({ ...routes(0), [`${R}/compare/main...${B}`]: () => new Response(null, { status: 404 }) });
+    expect(await createTagFromV19({ ...base, tag: "v1.1.0", target: B, message: "", fetchImpl: noCompare.fetchImpl })).toEqual({ ok: false, error: "release_tags_unverifiable" });
+    expect(noCompare.calls.some((call) => call.method === "POST")).toBe(false);
   });
 });
