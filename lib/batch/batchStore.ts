@@ -12,7 +12,7 @@ import { activeFreezes } from "@/lib/releaseops/deploymentFreeze";
 import { readSoloWorkspaceFacts, soloSelfApprovalDecision, type SoloWorkspaceRepo } from "@/lib/releaseops/soloSelfApproval";
 import {
   BATCH_LEASE_MS, BATCH_MAX_BACKFILL_RUNS, TASK_FINAL, afterFailedAttempt, appendTail, attemptsOf, backfillTimes, definitionDigest,
-  attentionItems, initialTaskStates, nextScheduledRun, parseDefinition, propagate, retryTaskStates, runEvidence, runStatusOf, slaDueAt, summarizeChange,
+  attentionItems, downstreamToStart, flowTriggerCycle, initialTaskStates, runDataDate, nextScheduledRun, parseDefinition, propagate, retryTaskStates, runEvidence, runStatusOf, slaDueAt, summarizeChange,
   type AttemptRecord, type BatchDefinition, type RunStatus, type TaskState, type TaskStatus,
 } from "./batchKernel";
 
@@ -49,6 +49,54 @@ async function frozen(organizationId: string, environmentId: string | null, now:
 /** The approved change that produced a definition digest: every run reads its tasks from here, not the flow's latest. */
 function approvedChangeFor(flowId: string, digest: string) {
   return prisma.batchFlowChange.findFirst({ where: { flowId, definitionDigest: digest, status: "approved" }, orderBy: { decidedAt: "desc" } });
+}
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/**
+ * "Runs after" links across the workspace for a proposed definition: every named flow must exist, a flow other flows
+ * run after can't be renamed (their links would silently break), and the links must not form a loop.
+ * Checked when a change is proposed and again, under a workspace lock, when it is approved.
+ */
+async function triggerProblem(db: Tx | typeof prisma, organizationId: string, flowId: string | null, def: BatchDefinition): Promise<{ error: string; detail?: string } | null> {
+  const flows = await db.batchFlow.findMany({ where: { organizationId }, select: { id: true, name: true, definition: true }, take: 500 });
+  const others = flows.filter((f) => f.id !== flowId);
+  const current = flowId ? flows.find((f) => f.id === flowId) : null;
+  if (current && current.name !== def.name) {
+    const users = others.filter((f) => definitionOf(f.definition)?.after?.includes(current.name)).map((f) => f.name);
+    if (users.length) return { error: "flow_name_used_by_trigger", detail: users.join(", ") };
+  }
+  const after = def.after ?? [];
+  const unknown = after.filter((n) => !others.some((f) => f.name === n));
+  if (unknown.length) return { error: "after_unknown_flow", detail: unknown.join(", ") };
+  if (!after.length) return null;
+  const graph: Record<string, string[]> = {};
+  for (const f of others) graph[f.name] = definitionOf(f.definition)?.after ?? [];
+  graph[def.name] = after;
+  const cycle = flowTriggerCycle(graph);
+  return cycle ? { error: "flow_trigger_cycle", detail: cycle.join(" → ") } : null;
+}
+
+/**
+ * An upstream run succeeded: start every active flow that runs after it and whose other upstream flows already
+ * succeeded for the same data date. Each downstream run is for that date (V19_LOGICAL_DATE), on the downstream
+ * flow's current approved version; the unique (flow, trigger, date) key makes this safe to call more than once.
+ */
+async function startDownstream(run: { id: string; organizationId: string; flowId: string; logicalDate: Date; retryForDate: Date | null }, upstreamName: string, now: Date): Promise<void> {
+  const flows = await prisma.batchFlow.findMany({ where: { organizationId: run.organizationId, status: "active" }, take: 500 });
+  const candidates = flows.map((f) => ({ flow: f, def: definitionOf(f.definition) })).filter((x) => x.def?.after?.includes(upstreamName));
+  if (!candidates.length) return;
+  const date = runDataDate(run);
+  const names = [...new Set(candidates.flatMap((c) => c.def!.after ?? []))];
+  const byName = await prisma.batchFlow.findMany({ where: { organizationId: run.organizationId, name: { in: names } }, select: { id: true, name: true } });
+  const done = await prisma.batchRun.findMany({ where: { flowId: { in: byName.map((f) => f.id) }, status: "succeeded", OR: [{ retryForDate: date }, { retryForDate: null, logicalDate: date }] }, select: { flowId: true } });
+  const succeeded = new Set(done.map((d) => byName.find((f) => f.id === d.flowId)?.name).filter(Boolean) as string[]);
+  const ids = downstreamToStart(upstreamName, candidates.map((c) => ({ id: c.flow.id, name: c.flow.name, status: c.flow.status, after: c.def!.after ?? [] })), succeeded);
+  for (const id of ids) {
+    const c = candidates.find((x) => x.flow.id === id)!;
+    const newId = await createRun(c.flow, c.def!, "upstream", date, null, false, run.id);
+    if (newId) await audit(run.organizationId, "batch.run_triggered", c.flow.id, `Started batch flow ${c.flow.name} version ${c.flow.version} after ${c.def!.after!.join(", ")} succeeded for ${date.toISOString()}`, null, { runId: newId, triggeredByRunId: run.id, upstream: c.def!.after, dataDate: date.toISOString(), at: now.toISOString() });
+  }
 }
 
 // ---------- reading ----------
@@ -120,6 +168,8 @@ export async function proposeBatchChange(actor: BatchActor, input: { flowId?: un
   if (!server) return fail("server_not_found", 400);
   if (def.environmentId && !(await prisma.environment.findFirst({ where: { id: def.environmentId, organizationId: actor.organizationId }, select: { id: true } }))) return fail("environment_not_found", 400);
   const digest = definitionDigest(def);
+  const links = await triggerProblem(prisma, actor.organizationId, typeof input.flowId === "string" ? input.flowId : null, def).catch(() => ({ error: "batch_unavailable" }));
+  if (links) return fail(links.error, links.error === "batch_unavailable" ? 503 : 400, (links as { detail?: string }).detail);
   try {
     const out = await prisma.$transaction(async (tx) => {
       let flow = typeof input.flowId === "string" ? await tx.batchFlow.findFirst({ where: { id: input.flowId, organizationId: actor.organizationId } }) : null;
@@ -189,6 +239,10 @@ export async function decideBatchChange(actor: BatchActor, input: { changeId: st
       await tx.batchFlowChange.update({ where: { id: change.id }, data: { status: "superseded", decidedAt: now } });
       return fail("change_stale", 409);
     }
+    // Links across flows are re-checked under one workspace lock, so two approvals can't build a loop between them.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:batch_triggers:${actor.organizationId}`}, 0))`;
+    const links = await triggerProblem(tx, actor.organizationId, flow.id, def);
+    if (links) return fail(links.error, 409, links.detail);
     const version = flow.version + 1;
     const status = flow.status === "paused" ? "paused" : "active";
     await tx.batchFlow.update({ where: { id: flow.id }, data: {
@@ -219,10 +273,10 @@ export async function setBatchFlowPaused(actor: BatchActor, flowId: string, paus
 
 // ---------- runs ----------
 
-async function createRun(flow: { id: string; organizationId: string; version: number; definitionDigest: string | null }, def: BatchDefinition, trigger: "schedule" | "manual" | "backfill", logicalDate: Date, requestedByUserId: string | null, rethrowUnexpected = false): Promise<string | null> {
+async function createRun(flow: { id: string; organizationId: string; version: number; definitionDigest: string | null }, def: BatchDefinition, trigger: "schedule" | "manual" | "backfill" | "upstream", logicalDate: Date, requestedByUserId: string | null, rethrowUnexpected = false, triggeredByRunId: string | null = null): Promise<string | null> {
   try {
     return await prisma.$transaction(async (tx) => {
-      const run = await tx.batchRun.create({ data: { organizationId: flow.organizationId, flowId: flow.id, version: flow.version, definitionDigest: flow.definitionDigest ?? "", trigger, logicalDate, requestedByUserId, slaDueAt: trigger === "backfill" ? null : slaDueAt(def, logicalDate) } });
+      const run = await tx.batchRun.create({ data: { organizationId: flow.organizationId, flowId: flow.id, version: flow.version, definitionDigest: flow.definitionDigest ?? "", trigger, logicalDate, requestedByUserId, triggeredByRunId, slaDueAt: trigger === "backfill" ? null : slaDueAt(def, logicalDate) } });
       await tx.batchTaskRun.createMany({ data: initialTaskStates(def).map((s) => ({ organizationId: flow.organizationId, runId: run.id, flowId: flow.id, taskName: s.name, status: s.status })) });
       return run.id;
     });
@@ -356,10 +410,13 @@ async function settleRun(runId: string, now: Date, cancelled = false): Promise<v
     trigger: run.trigger, logicalDate: run.logicalDate.toISOString(), status, slaMissed, serverId: servers[0] ?? null,
     tasks: finalTasks.map((t) => ({ name: t.taskName, status: t.status, attempts: attemptsOf(t.attempts) })),
     ...(run.retryOfRunId ? { retryOfRunId: run.retryOfRunId } : {}),
+    ...(run.triggeredByRunId ? { triggeredByRunId: run.triggeredByRunId } : {}),
   });
   const done = await prisma.batchRun.updateMany({ where: { id: runId, status: { in: ["queued", "running"] } }, data: { status, finishedAt: now, slaMissed, evidenceDigest: digest, evidence: record as object } });
   if (done.count !== 1) return;
   if (slaMissed && !run.slaAlertedAt) await markSlaMissed({ ...run, status }, now);
+  // Never let a downstream problem undo or hide this run's result.
+  if (status === "succeeded" && flow) await startDownstream(run, flow.name, now).catch(() => undefined);
   await audit(run.organizationId, "batch.run_finished", run.flowId, `Batch flow ${flow?.name ?? ""} run ${status}${slaMissed ? " (SLA missed)" : ""}`, null, { runId, status, evidenceDigest: digest, version: run.version, trigger: run.trigger, logicalDate: run.logicalDate.toISOString() }, status === "succeeded" ? "ok" : status === "cancelled" ? "skipped" : "error");
   if (status === "failed") await alert(run.organizationId, `Batch flow ${flow?.name ?? ""} failed`, `The ${run.trigger} run for ${run.logicalDate.toISOString()} failed. Failed tasks: ${finalTasks.filter((t) => t.status === "failed").map((t) => t.taskName).join(", ") || "none"}. Open Batches → Run on V19 in the V19 desktop app to read the logs.`);
 }
