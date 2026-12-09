@@ -179,14 +179,43 @@ export function jobsOf(raw: unknown): JobDef[] { const r = validateJobs(raw); re
 
 /** Names V19 sets itself; an app variable can't override them. */
 const RESERVED = /^(PORT|V19_[A-Z0-9_]*)$/;
-export type VariablesError = "variable_key_invalid" | "variable_key_reserved" | "variable_value_invalid" | "too_many_variables" | "scope_invalid";
+export type VariablesError = "variable_key_invalid" | "variable_key_reserved" | "variable_value_invalid" | "too_many_variables" | "scope_invalid" | "too_many_branches";
 export type AppVariables = Record<string, Record<string, string>>;
-/** { "*": { KEY: value }, "<environmentId>": { KEY: value } } with valid keys and bounded values. */
+
+/** Scope of app variables every preview gets (pull requests, folder deploys, release addresses). */
+export const PREVIEW_SCOPE = "preview";
+/** At most this many branches can have their own preview variables. */
+export const MAX_PREVIEW_BRANCHES = 20;
+/** Scope of app variables only pull-request previews from this branch get: "preview:<branch>". */
+export function branchScope(branch: string): string { return `${PREVIEW_SCOPE}:${branch}`; }
+/** The branch of a "preview:<branch>" scope, or null when the scope is not a branch scope. */
+export function scopeBranch(scope: string): string | null {
+  if (!scope.startsWith(`${PREVIEW_SCOPE}:`)) return null;
+  const branch = scope.slice(PREVIEW_SCOPE.length + 1);
+  return validBranch(branch) ? branch : null;
+}
+/** "preview" or a valid "preview:<branch>". */
+export function isPreviewScope(scope: string): boolean { return scope === PREVIEW_SCOPE || scopeBranch(scope) !== null; }
+/** Plain words for where an app variable applies. */
+export function scopeLabel(scope: string, environmentName: (id: string) => string | null): string {
+  if (scope === "*") return "All environments";
+  if (scope === PREVIEW_SCOPE) return "All previews";
+  const branch = scopeBranch(scope);
+  if (branch) return `Previews of ${branch}`;
+  return environmentName(scope) ?? "Removed environment";
+}
+
+/**
+ * { "*": { KEY: value }, "<environmentId>": { KEY: value }, "preview": { KEY: value }, "preview:<branch>": { KEY: value } }
+ * with valid keys and bounded values.
+ */
 export function validateVariables(raw: unknown, environmentIds: readonly string[]): { ok: true; value: AppVariables } | { ok: false; error: VariablesError; key?: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "scope_invalid" };
   const out: AppVariables = {};
+  let branches = 0;
   for (const [scope, values] of Object.entries(raw as Record<string, unknown>)) {
-    if (scope !== "*" && !environmentIds.includes(scope)) return { ok: false, error: "scope_invalid" };
+    if (scope !== "*" && !environmentIds.includes(scope) && !isPreviewScope(scope)) return { ok: false, error: "scope_invalid" };
+    if (scopeBranch(scope) !== null && ++branches > MAX_PREVIEW_BRANCHES) return { ok: false, error: "too_many_branches" };
     if (!values || typeof values !== "object" || Array.isArray(values)) return { ok: false, error: "scope_invalid" };
     const entries = Object.entries(values as Record<string, unknown>);
     if (entries.length > MAX_VARIABLES_PER_SCOPE) return { ok: false, error: "too_many_variables" };
@@ -218,6 +247,18 @@ export function mergeConfig(environmentPairs: Array<[string, string]>, appVariab
   const merged = new Map<string, string>(environmentPairs);
   for (const [k, v] of Object.entries(appVariables["*"] ?? {})) merged.set(k, v);
   if (environmentId) for (const [k, v] of Object.entries(appVariables[environmentId] ?? {})) merged.set(k, v);
+  return [...merged.entries()];
+}
+
+/**
+ * The plain variables a preview runs with, later layers winning: the earliest environment's own variables, the
+ * app's for all environments, the app's for that environment, the app's for all previews, then (pull requests only)
+ * the app's for the preview's branch. Never secrets: secrets are not in any of these layers.
+ */
+export function previewConfig(environmentPairs: Array<[string, string]>, appVariables: AppVariables, environmentId: string | null, branch: string | null): Array<[string, string]> {
+  const merged = new Map<string, string>(mergeConfig(environmentPairs, appVariables, environmentId));
+  for (const [k, v] of Object.entries(appVariables[PREVIEW_SCOPE] ?? {})) merged.set(k, v);
+  if (branch && validBranch(branch)) for (const [k, v] of Object.entries(appVariables[branchScope(branch)] ?? {})) merged.set(k, v);
   return [...merged.entries()];
 }
 

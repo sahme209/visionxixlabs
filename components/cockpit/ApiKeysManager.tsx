@@ -9,7 +9,7 @@ import type { KlNeed } from "@/lib/security/keyLifelines";
 const SCOPES = API_KEY_SCOPE_LABELS;
 
 /** A release agent ships through the same gates as a person, as its owner, with no pairing click. */
-const RELEASE_AGENT = { name: "release-agent", scopes: ["deploy:request", "deploy:annotate"], days: 90 };
+const RELEASE_AGENT = { name: "release-agent", scopes: ["deploy:request", "deploy:annotate", "deploy:slots"], days: 90 };
 type Key = { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs?: string[] };
 const date = (s: string | null | undefined) => (s ? new Date(s) : null);
 

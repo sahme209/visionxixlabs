@@ -12,6 +12,8 @@ export const BATCH_ERROR_TEXT: Record<string, string> = {
   env_credential_named: "That looks like a credential. Don't put it in plain env: save it in V19 Secrets and list its name under secrets.",
   after_invalid: "Runs after lists up to 5 flow names (lowercase letters, digits and dashes).",
   after_self: "A flow can't run after itself.",
+  catch_up_invalid: "Missed schedule times are either \"latest\" (run only the newest) or \"all\" (run each, up to 24).",
+  no_missed_runs: "This flow has no missed schedule times waiting.",
   after_unknown_flow: "Runs after names a flow that isn't in this workspace.",
   flow_trigger_cycle: "Those links form a loop between flows (each would start the other forever). Remove one.",
   flow_name_used_by_trigger: "Other flows run after this one by its name. Change their Runs after first, then rename it.",

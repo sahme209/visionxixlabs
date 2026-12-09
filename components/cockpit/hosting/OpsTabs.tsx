@@ -5,7 +5,7 @@
  * history), Automation (Git auto-deploy and deploy hooks) and app-level variables. Reads /ops; writes go through it.
  */
 import { Fragment, useState, type ReactNode } from "react";
-import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE } from "@/lib/hosting/hostingOps";
+import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
@@ -474,7 +474,7 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
   if (!ops) return null;
   const saved: Row[] = Object.entries(ops.variables).flatMap(([scope, m]) => Object.entries(m).map(([key, value]) => ({ scope, key, value })));
   const list = rows ?? saved;
-  const scopeName = (s: string) => (s === "*" ? "All environments" : environments.find((e) => e.environmentId === s)?.environmentName ?? "Removed");
+  const scopeName = (s: string) => scopeLabel(s, (id) => environments.find((e) => e.environmentId === id)?.environmentName ?? null);
   const set = (i: number, patch: Partial<Row>) => setRows(list.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   const applyAgent = (v: SetupValues) => {
     const merged = list.filter((r) => r.key.trim());
@@ -491,20 +491,20 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
     if ((await act({ action: "variables", variables }, "Variables saved. They apply from the next deploy.")).ok) setRows(null);
   };
   return (
-    <Panel title="App variables" note="Plain values for this app (never secrets). They override the environment's variables with the same name; a value for one environment overrides one for all. PORT and V19_* are set by V19."
+    <Panel title="App variables" note="Plain values for this app (never secrets). They override the environment's variables with the same name; a value for one environment overrides one for all. Previews start from the first environment's values; one for all previews overrides those, and one for a branch overrides that for pull requests from it. PORT and V19_* are set by V19."
       actions={ops.canEdit && rows === null && !pasting ? <div className="flex gap-2"><button type="button" className="hosting-btn" onClick={() => setPasting(true)}>Paste .env</button><button type="button" className="hosting-btn" onClick={() => setRows(saved.length ? saved : [{ scope: "*", key: "", value: "" }])}>Edit</button></div> : null}>
       {pasting && rows === null && <EnvPaste variables={ops.variables} environments={environments} busy={busy} act={act} onDone={() => setPasting(false)} />}
-      {ops.canEdit && !pasting && <SetupAssist task="hosting_variables" className="mb-3" onApply={applyAgent} options={{ "variables.scope": [{ value: "*", label: "All environments" }, ...environments.map((e) => ({ value: e.environmentId, label: e.environmentName }))] }} />}
+      {ops.canEdit && !pasting && <SetupAssist task="hosting_variables" className="mb-3" onApply={applyAgent} options={{ "variables.scope": [{ value: "*", label: "All environments" }, ...environments.map((e) => ({ value: e.environmentId, label: e.environmentName })), { value: PREVIEW_SCOPE, label: "All previews" }] }} />}
       {rows === null ? (saved.length === 0 ? <p className="text-sm text-zinc-500">None yet.</p> : (
         <table className="hosting-table"><thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Applies to</th></tr></thead>
           <tbody>{saved.map((r) => <tr key={`${r.scope}:${r.key}`}><td className="hosting-mono">{r.key}</td><td className="hosting-mono max-w-[24rem] truncate">{r.value}</td><td className="text-zinc-400">{scopeName(r.scope)}</td></tr>)}</tbody></table>
       )) : (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           {list.map((r, i) => (
-            <div key={i} className="grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_11rem_auto]">
+            <div key={i} className="grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_minmax(11rem,auto)_auto]">
               <input className="hosting-input hosting-mono mt-0" aria-label="Name" placeholder="API_URL" value={r.key} onChange={(e) => set(i, { key: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_") })} />
               <input className="hosting-input hosting-mono mt-0" aria-label="Value" placeholder="https://api.example.com" value={r.value} onChange={(e) => set(i, { value: e.target.value })} />
-              <select className="hosting-input mt-0" aria-label="Applies to" value={r.scope} onChange={(e) => set(i, { scope: e.target.value })}><option value="*">All environments</option>{environments.map((env) => <option key={env.environmentId} value={env.environmentId}>{env.environmentName}</option>)}</select>
+              <ScopePicker scope={r.scope} environments={environments} onChange={(scope) => set(i, { scope })} />
               <button type="button" className="hosting-btn hosting-btn-quiet text-xs" onClick={() => setRows(list.filter((_, k) => k !== i))} aria-label={`Remove ${r.key || "row"}`}>Remove</button>
             </div>
           ))}
@@ -519,6 +519,23 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
   );
 }
 
+const BRANCH_PREFIX = `${PREVIEW_SCOPE}:`;
+/** Where a variable applies: all environments, one environment, all previews, or previews of one branch (typed). */
+function ScopePicker({ scope, environments, onChange, className = "hosting-input mt-0" }: { scope: string; environments: Array<{ environmentId: string; environmentName: string }>; onChange: (scope: string) => void; className?: string }) {
+  const branch = scope.startsWith(BRANCH_PREFIX);
+  return (
+    <span className="flex gap-2">
+      <select className={className} aria-label="Applies to" value={branch ? BRANCH_PREFIX : scope} onChange={(e) => onChange(e.target.value)}>
+        <option value="*">All environments</option>
+        {environments.map((env) => <option key={env.environmentId} value={env.environmentId}>{env.environmentName}</option>)}
+        <option value={PREVIEW_SCOPE}>All previews</option>
+        <option value={BRANCH_PREFIX}>Previews of a branch…</option>
+      </select>
+      {branch && <input className={`${className} hosting-mono`} aria-label="Branch" placeholder="feature/checkout" value={scope.slice(BRANCH_PREFIX.length)} onChange={(e) => onChange(BRANCH_PREFIX + e.target.value.trim())} />}
+    </span>
+  );
+}
+
 const CHANGE_LABEL = { new: "New", changed: "Changes", same: "Already set" } as const;
 
 /** Paste a .env file: see what saving would add or change before anything is saved. */
@@ -526,7 +543,7 @@ function EnvPaste({ variables, environments, busy, act, onDone }: { variables: R
   const [text, setText] = useState("");
   const [scope, setScope] = useState("*");
   const [keep, setKeep] = useState<Set<string>>(new Set());
-  const scopeName = scope === "*" ? "All environments" : environments.find((e) => e.environmentId === scope)?.environmentName ?? "this environment";
+  const scopeName = scopeLabel(scope, (id) => environments.find((e) => e.environmentId === id)?.environmentName ?? null);
   const parsed = parseEnvPaste(text);
   const plan = planPaste(parsed, variables[scope] ?? {}, { keepPlain: keep, limit: MAX_VARIABLES_PER_SCOPE, scopeName });
   const saving = plan.counts.new + plan.counts.changed;
@@ -538,9 +555,9 @@ function EnvPaste({ variables, environments, busy, act, onDone }: { variables: R
   };
   return (
     <form className="hosting-paste space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem]">
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,auto)]">
         <label className="hosting-field">Paste your .env<textarea className="hosting-input hosting-mono hosting-paste-box" rows={6} spellCheck={false} autoFocus placeholder={"API_URL=https://api.example.com\nFEATURE_CHECKOUT_V2=on"} value={text} onChange={(e) => setText(e.target.value)} /></label>
-        <label className="hosting-field">Applies to<select className="hosting-input" value={scope} onChange={(e) => setScope(e.target.value)}><option value="*">All environments</option>{environments.map((env) => <option key={env.environmentId} value={env.environmentId}>{env.environmentName}</option>)}</select></label>
+        <div className="hosting-field">Applies to<ScopePicker scope={scope} environments={environments} onChange={setScope} className="hosting-input" /></div>
       </div>
       <p className="text-sm text-zinc-200" aria-live="polite">{plan.summary}</p>
       {(parsed.problems.length > 0 || parsed.duplicates.length > 0 || parsed.truncated) && (

@@ -24,7 +24,7 @@ type Page = {
   events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
 };
 type NoiseCounts = { pages: number; answered: number; closedUnanswered: number; open: number; escalated: number; medianMinutesToAnswer: number | null };
-type Noise = { days: number; total: NoiseCounts; sources: Array<NoiseCounts & { source: string; label: string; noisy: boolean }>; repeats: Array<{ title: string; source: string; pages: number; answered: number }>; line: string };
+type Noise = { days: number; total: NoiseCounts; sources: Array<NoiseCounts & { source: string; label: string; noisy: boolean; advice?: Array<{ text: string; href: string }> }>; repeats: Array<{ title: string; source: string; pages: number; answered: number }>; line: string };
 type Data = { canManage: boolean; me: string; pagingEnabled: boolean; now: string; members: Member[]; schedules: Schedule[]; policies: Policy[]; pages: Page[]; myPages: Page[]; noise?: Noise | null };
 
 const errorText = (code?: string) => ON_CALL_ERRORS[code ?? ""] ?? "That didn't save. Try again.";
@@ -38,7 +38,7 @@ async function post(body: Record<string, unknown>): Promise<string | null> {
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 const EVENT_WORDS: Record<string, string> = { triggered: "Page started", notified: "Paged", escalated: "Escalated", nobody_on_call: "Nobody on call", acknowledged: "Acknowledged", resolved: "Closed" };
 
-export function OnCallPanel({ initialPageId }: { initialPageId?: string }) {
+export function OnCallPanel({ initialPageId, initialTab }: { initialPageId?: string; initialTab?: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -67,7 +67,7 @@ export function OnCallPanel({ initialPageId }: { initialPageId?: string }) {
     <div className="mt-6">
       {!data.pagingEnabled && <p className="mb-4 rounded-md border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-zinc-300">Paging is switched off on this server. Schedules and escalation still save; nobody is paged until it's switched back on.</p>}
       {notice && <p role="status" className="mb-4 text-sm text-zinc-300">{notice}</p>}
-      <SectionTabs label="On-call sections" items={items} initialId={initialPageId ? "now" : undefined} />
+      <SectionTabs label="On-call sections" items={items} initialId={initialPageId ? "now" : initialTab} />
     </div>
   );
 }
@@ -103,6 +103,21 @@ function NoiseSection({ noise }: { noise: Noise | null | undefined }) {
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+      {noise.sources.some((s) => s.advice?.length) && (
+        <section aria-labelledby="oncall-noise-advice">
+          <h3 id="oncall-noise-advice" className="text-xs font-medium uppercase tracking-wide text-zinc-400">Worth a look</h3>
+          <ul className="mt-2 space-y-2 text-sm">
+            {noise.sources.flatMap((s) => (s.advice ?? []).map((a, i) => (
+              <li key={`${s.source}:${i}`} className="rounded-md border border-white/10 px-3 py-2">
+                <p className="text-xs text-zinc-400">{s.label}</p>
+                <p className="mt-0.5 text-zinc-200">{a.text}</p>
+                <Link href={a.href} className="mt-1 inline-block text-xs text-zinc-300 underline underline-offset-2 hover:text-zinc-100">Open</Link>
+              </li>
+            )))}
+          </ul>
+          <p className="mt-2 text-xs text-zinc-500">Suggestions only, from what the pages show. V19 changes nothing until you do.</p>
         </section>
       )}
       {noise.repeats.length > 0 && (

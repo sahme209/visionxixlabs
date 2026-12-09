@@ -200,6 +200,7 @@ export const CALENDAR_ERRORS: Record<string, string> = {
   slot_gate_closed: "The environment is closed at that time, so the release gate would turn the deploy away. Choose a time inside its change window.",
   slot_frozen: "The environment is frozen at that time. Choose a time after the freeze.",
   slot_rule_unreadable: "This environment's change window rule can't be read. An owner or admin can fix it in Settings → Environments.",
+  slot_no_opening: "There's no clear time for a slot that long on this environment in the next 14 days. Try a shorter slot or book an exact time.",
   slot_overlaps: "Another slot is booked on this environment then, and this workspace doesn't allow overlapping slots.",
   slot_not_found: "That slot no longer exists.",
   slot_not_yours: "Only the person who booked a slot, or an owner or admin, can cancel it.",
