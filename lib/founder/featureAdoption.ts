@@ -185,3 +185,56 @@ export function featureAdoptionCsv(a: FeatureAdoption, capped: boolean): string 
   });
   return [head.join(","), ...lines].join("\r\n") + "\r\n";
 }
+
+export interface WeekFeatureRow {
+  id: FeatureId;
+  label: string;
+  /** False when the records could not be read in full: show "Not read", never zero. */
+  read: boolean;
+  /** Customer workspaces that used it in the last 7 days. */
+  thisWeek: number;
+  /** Customer workspaces that used it in the 7 days before. */
+  lastWeek: number;
+}
+export interface WeekFeatures {
+  /** Features used in either week, most workspaces this week first; unread features last. */
+  rows: WeekFeatureRow[];
+  /** Read features nobody used in either week. */
+  quiet: string[];
+  /** Plain sentences for the week's "In short" list; empty when nothing moved clearly. */
+  highlights: string[];
+}
+
+/**
+ * Feature use for the founder's week (pure): customer workspaces per feature in the last 7 days
+ * against the 7 before. A rise or fall is only called out with enough workspaces to mean something:
+ * at least 2 more, or at least 3 before and half or fewer now. Unread features are never zero.
+ */
+export function weekFeatures(uses: Record<FeatureId, FeatureUse[] | null>, now: Date): WeekFeatures {
+  const t = now.getTime();
+  const rows: WeekFeatureRow[] = [];
+  const quiet: string[] = [];
+  for (const f of FEATURES) {
+    const list = uses[f.id];
+    if (list === null || list === undefined) { rows.push({ id: f.id, label: f.label, read: false, thisWeek: 0, lastWeek: 0 }); continue; }
+    const a = new Set<string>(), b = new Set<string>();
+    for (const u of list) {
+      if (!isRealWorkspace(u.org)) continue;
+      const age = t - Date.parse(u.at);
+      if (age < 0 || Number.isNaN(age)) continue;
+      if (age < 7 * DAY) a.add(u.org);
+      else if (age < 14 * DAY) b.add(u.org);
+    }
+    if (a.size === 0 && b.size === 0) quiet.push(f.label);
+    else rows.push({ id: f.id, label: f.label, read: true, thisWeek: a.size, lastWeek: b.size });
+  }
+  rows.sort((x, y) => Number(y.read) - Number(x.read) || y.thisWeek - x.thisWeek || y.lastWeek - x.lastWeek || x.label.localeCompare(y.label));
+  const ws = (n: number) => `${n} workspace${n === 1 ? "" : "s"}`;
+  const read = rows.filter((r) => r.read);
+  const rise = read.filter((r) => r.thisWeek - r.lastWeek >= 2).sort((x, y) => y.thisWeek - y.lastWeek - (x.thisWeek - x.lastWeek))[0];
+  const fall = read.filter((r) => r.lastWeek >= 3 && r.thisWeek * 2 <= r.lastWeek).sort((x, y) => y.lastWeek - y.thisWeek - (x.lastWeek - x.thisWeek))[0];
+  const highlights: string[] = [];
+  if (rise) highlights.push(`${rise.label} was used by ${ws(rise.thisWeek)}, up from ${rise.lastWeek}.`);
+  if (fall) highlights.push(`${fall.label} was used by ${ws(fall.thisWeek)}, down from ${fall.lastWeek}.`);
+  return { rows, quiet, highlights };
+}
