@@ -51,12 +51,34 @@ export function summarizeAlerts(alerts: readonly PrometheusAlert[]): { alerting:
   return { alerting: alerts.filter((a) => a.state === "firing").length, warning: alerts.filter((a) => a.state === "pending").length, ok: 0, noData: 0 };
 }
 
+/**
+ * One series from a range query (GET /api/v1/query_range, read-only), for V19 Watch metric checks. More or fewer than
+ * one series is refused (metric_series_count:<n>) so V19 never guesses which line to compare; NaN and Inf are dropped.
+ */
+export function parseRangeSeries(body: unknown): number[] {
+  if (!isRecord(body) || body.status !== "success" || !isRecord(body.data) || body.data.resultType !== "matrix" || !Array.isArray(body.data.result)) throw new Error("prometheus_response_invalid");
+  if (body.data.result.length !== 1) throw new Error(`metric_series_count:${Math.min(body.data.result.length, 9999)}`);
+  const series = body.data.result[0];
+  if (!isRecord(series) || !Array.isArray(series.values)) throw new Error("prometheus_response_invalid");
+  return series.values.slice(0, 5_000).flatMap((p) => (Array.isArray(p) && typeof p[1] === "string" && Number.isFinite(Number(p[1])) ? [Number(p[1])] : []));
+}
+
+/** Seconds between points: one a minute, coarser for long windows so a query never asks for more than about 250 points. */
+export const rangeStepSeconds = (from: Date, to: Date) => Math.max(60, Math.ceil((to.getTime() - from.getTime()) / 1000 / 250 / 60) * 60);
+
 export class PrometheusReadClient {
   constructor(private readonly baseUrl: string, private readonly auth: { token: string; user?: string }, private readonly matcher: { name: string; value: string } | null = null) {
     if (!auth.token || auth.token.length > 2048) throw new Error("prometheus_token_invalid");
   }
   async listAlerts(): Promise<PrometheusAlert[]> {
-    const authorization = this.auth.user ? `Basic ${Buffer.from(`${this.auth.user}:${this.auth.token}`).toString("base64")}` : `Bearer ${this.auth.token}`;
-    return parseAlerts(await getJson(`${this.baseUrl}/api/v1/alerts`, { authorization }, "prometheus"), this.matcher);
+    return parseAlerts(await getJson(`${this.baseUrl}/api/v1/alerts`, { authorization: this.authorization() }, "prometheus"), this.matcher);
+  }
+  async queryRange(query: string, from: Date, to: Date): Promise<number[]> {
+    if (!query || query.length > 1000) throw new Error("prometheus_query_invalid");
+    const q = new URLSearchParams({ query, start: String(Math.floor(from.getTime() / 1000)), end: String(Math.floor(to.getTime() / 1000)), step: String(rangeStepSeconds(from, to)) });
+    return parseRangeSeries(await getJson(`${this.baseUrl}/api/v1/query_range?${q}`, { authorization: this.authorization() }, "prometheus"));
+  }
+  private authorization(): string {
+    return this.auth.user ? `Basic ${Buffer.from(`${this.auth.user}:${this.auth.token}`).toString("base64")}` : `Bearer ${this.auth.token}`;
   }
 }

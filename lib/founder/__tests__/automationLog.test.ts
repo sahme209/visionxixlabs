@@ -50,4 +50,8 @@ describe("automation log", () => {
     expect(s.entries).toHaveLength(60);
     expect(s.byArea.support.last7).toBe(80);
   });
+  it("says when an incident was held back for unreadable maintenance windows", () => {
+    const s = automationSummary([{ action: "status_incident_auto_open_held", createdAt: ago(1), metadata: { componentIds: ["website", "billing_plane"], reason: "maintenance_unreadable" } }], now);
+    expect(s.entries.map((e) => e.text)).toEqual(["Held back 2 status page incidents for an hour because the maintenance windows couldn't be read."]);
+  });
 });

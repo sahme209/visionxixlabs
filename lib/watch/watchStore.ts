@@ -5,6 +5,7 @@ import "server-only";
  * as the `deployment.watch_failing` webhook. Audit and webhook writes are best-effort; check results are the record.
  */
 import { prisma } from "@/lib/db";
+import { metricChecksOverview, releaseMetricLines, runMetricChecks, type MetricQuery } from "@/lib/watch/watchMetricsServer";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import {
@@ -63,7 +64,8 @@ export async function serviceHealth(service: ServiceRow, now: Date): Promise<Ser
     service.hostingAppId ? hostingTraffic(service.organizationId, service.hostingAppId, service.environmentId, since, now) : Promise.resolve(null),
     service.hostingAppId && current ? hostingTraffic(service.organizationId, service.hostingAppId, service.environmentId, new Date(current.liveSince.getTime() - DAY), current.liveSince) : Promise.resolve(null),
   ]);
-  return { release: current, previous, health: releaseHealth({ probes, baselineProbes, traffic, baselineTraffic }) };
+  const metrics = current ? await releaseMetricLines(service.id, current.executionId) : [];
+  return { release: current, previous, health: releaseHealth({ probes, baselineProbes, traffic, baselineTraffic, metrics }) };
 }
 
 export function signalOf(service: ServiceRow, h: ServiceHealth, now: Date): WatchSignal {
@@ -134,7 +136,7 @@ export type Rollback = (input: { organizationId: string; userId: string; executi
 /** Stop starting new checks after this long, leaving time to judge services and roll back within the 300 s limit. */
 export const WATCH_PROBE_BUDGET_MS = 180_000;
 
-export async function runWatch(deps: { probe: Prober; rollback: Rollback; clock?: () => number }, now = new Date()): Promise<{ ran: number; failed: number; acted: number; pruned: number }> {
+export async function runWatch(deps: { probe: Prober; rollback: Rollback; clock?: () => number; metricQuery?: MetricQuery }, now = new Date()): Promise<{ ran: number; failed: number; acted: number; pruned: number; metricsRan: number }> {
   const clock = deps.clock ?? Date.now;
   const startedAt = clock();
   const candidates = await prisma.watchCheck.findMany({ where: { enabled: true, OR: [{ lastRunAt: null }, { lastRunAt: { lte: new Date(now.getTime() - 4 * 60_000) } }] }, orderBy: { lastRunAt: { sort: "asc", nulls: "first" } }, take: 300 });
@@ -165,12 +167,19 @@ export async function runWatch(deps: { probe: Prober; rollback: Rollback; clock?
       await prisma.watchCheck.update({ where: { id: check.id }, data: { lastOk: result.ok } });
     }));
   }
+  // Metric checks query the team's own Prometheus, Datadog or CloudWatch during a canary or the soak window;
+  // a service they judged is acted on below even when it has no HTTP check due.
+  // Skipped with V19_WATCH_METRICS=off, or when the checks already used most of the run's time (next tick).
+  const metricsOn = process.env.V19_WATCH_METRICS !== "off" && clock() - startedAt < WATCH_PROBE_BUDGET_MS + 20_000;
+  const metricPass = metricsOn ? await runMetricChecks({ query: deps.metricQuery, clock }, now).catch(() => ({ ran: 0, services: [] as never[] })) : { ran: 0, services: [] as never[] };
+  for (const s of metricPass.services) if (!services.has(s.id)) services.set(s.id, s);
   let acted = 0;
   for (const service of services.values()) {
     try { if (await actOnService(service, deps.rollback, new Date())) acted += 1; } catch { /* one service never stops the others */ }
   }
   const pruned = await prisma.watchSample.deleteMany({ where: { at: { lt: new Date(now.getTime() - SAMPLE_RETENTION_DAYS * DAY) } } }).then((r) => r.count, () => 0);
-  return { ran, failed, acted, pruned };
+  try { await prisma.watchMetricResult.deleteMany({ where: { at: { lt: new Date(now.getTime() - SAMPLE_RETENTION_DAYS * DAY) } } }); } catch { /* best-effort */ }
+  return { ran, failed, acted, pruned, metricsRan: metricPass.ran };
 }
 
 /** Notify or roll back a failing release once, inside its window. Returns true when it acted. */
@@ -222,6 +231,7 @@ export async function watchOverview(organizationId: string, now = new Date()) {
   const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : [];
   const userName = new Map(users.map((u) => [u.id, u.name || u.email]));
   const recentByCheck = await recentRuns(checks.map((c) => c.id), now);
+  const metricChecks = await metricChecksOverview(organizationId).catch(() => null);
   const rows = await Promise.all(services.map(async (s) => {
     const h = await serviceHealth(s, now);
     const releases = await perReleaseHistory(s.id);
@@ -234,6 +244,7 @@ export async function watchOverview(organizationId: string, now = new Date()) {
       currentOutcome: (current?.outcome ?? null) as TriggerOutcome | null,
       checks: checks.filter((c) => c.serviceId === s.id).map((c) => ({ id: c.id, name: c.name, url: c.url, method: c.method, expectStatusMin: c.expectStatusMin, expectStatusMax: c.expectStatusMax, mustContain: c.mustContain, timeoutMs: c.timeoutMs, intervalMinutes: c.intervalMinutes, enabled: c.enabled, lastRunAt: c.lastRunAt, lastOk: c.lastOk, recent: recentByCheck.get(c.id) ?? [] })),
       releases,
+      metricChecks: metricChecks ? metricChecks.filter((m) => m.serviceId === s.id) : null,
     };
   }));
   return {
@@ -304,6 +315,10 @@ export async function deleteService(ctx: Ctx, id: string): Promise<boolean> {
     prisma.watchSample.deleteMany({ where: { serviceId: id, organizationId: ctx.organizationId } }),
     prisma.watchService.delete({ where: { id } }),
   ]);
+  try {
+    await prisma.watchMetricCheck.deleteMany({ where: { serviceId: id, organizationId: ctx.organizationId } });
+    await prisma.watchMetricResult.deleteMany({ where: { serviceId: id, organizationId: ctx.organizationId } });
+  } catch { /* best-effort: orphaned metric rows never run (no service) and are pruned after 90 days */ }
   const pages = await prisma.watchStatusPage.findMany({ where: { organizationId: ctx.organizationId, serviceIds: { has: id } } });
   for (const p of pages) await prisma.watchStatusPage.update({ where: { id: p.id }, data: { serviceIds: p.serviceIds.filter((x) => x !== id) } });
   await audit(ctx.organizationId, ctx.userId, "watch.service_deleted", "watch_service", id, `Stopped V19 Watch for ${s.name} and removed its check results`);

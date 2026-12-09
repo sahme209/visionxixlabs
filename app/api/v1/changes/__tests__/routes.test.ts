@@ -9,6 +9,13 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/security/authenticateApiKey", () => ({ authenticateApiKey: m.auth }));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
+const idem = vi.hoisted(() => ({
+  claim: vi.fn(),
+  complete: vi.fn(async () => {}),
+  release: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/security/idempotencyStore", () => ({ claimIdempotencySlot: idem.claim, completeIdempotencySlot: idem.complete, releaseIdempotencySlot: idem.release }));
+
 vi.mock("@/lib/changes/changeIntake", () => ({ submitChange: m.submit, recordOutcome: m.outcome, OUTCOMES: ["applied", "failed", "rolled_back"] }));
 vi.mock("@/lib/changes/observedChangeStore", () => ({ ingestObservedChanges: m.ingest }));
 import { POST as submitPOST } from "../route";
@@ -157,5 +164,52 @@ describe("POST /api/v1/changes/observed Cloudflare Logpush", () => {
   it("returns 503 when ingest fails so Cloudflare retries", async () => {
     m.ingest.mockResolvedValueOnce({ ok: false, error: "changes_unavailable" } as never);
     expect((await cf(ndjson([rec("c1")]))).status).toBe(503);
+  });
+});
+
+describe("POST /api/v1/changes with an Idempotency-Key", () => {
+  const keyed = (key: string, body: unknown = valid) => new NextRequest("http://localhost/api/v1/changes", { method: "POST", headers: { authorization: "Bearer k", "idempotency-key": key }, body: JSON.stringify(body) });
+
+  it("files the change once and keeps the answer for the retry", async () => {
+    idem.claim.mockResolvedValueOnce({ decision: { kind: "no_record", message: "" }, recordId: "slot1" });
+    const res = await submitPOST(keyed("ci-run-42:change"));
+    expect(res.status).toBe(201);
+    expect(idem.complete).toHaveBeenCalledWith(expect.objectContaining({ recordId: "slot1", status: "completed", responseStatus: 201, responseBody: { ok: true, data: { id: "chg1", decision: "allowed" } } }));
+  });
+
+  it("a retry gets the first answer back without filing a second change", async () => {
+    idem.claim.mockResolvedValueOnce({ decision: { kind: "replay_completed", httpStatus: 200, cachedResponse: { httpStatus: 201, body: { ok: true, data: { id: "chg1" } } }, message: "" }, recordId: null });
+    const res = await submitPOST(keyed("ci-run-42:change"));
+    expect(res.status).toBe(201);
+    expect(res.headers.get("x-vxl-idempotent-replay")).toBe("true");
+    expect((await res.json()).data.id).toBe("chg1");
+    expect(m.submit).not.toHaveBeenCalled();
+  });
+
+  it("a server error or a throw gives the key back so the retry runs again", async () => {
+    idem.claim.mockResolvedValue({ decision: { kind: "no_record", message: "" }, recordId: "slot2" });
+    m.submit.mockResolvedValueOnce({ ok: false, status: 503, error: "changes_unavailable" } as never);
+    expect((await submitPOST(keyed("ci-run-43:change"))).status).toBe(503);
+    expect(idem.release).toHaveBeenCalledWith("slot2");
+    expect(idem.complete).not.toHaveBeenCalled();
+    m.submit.mockRejectedValueOnce(new Error("db down"));
+    await expect(submitPOST(keyed("ci-run-44:change"))).rejects.toThrow("db down");
+    expect(idem.release).toHaveBeenCalledTimes(2);
+  });
+
+  it("a refusal (4xx) is kept like a success", async () => {
+    idem.claim.mockResolvedValueOnce({ decision: { kind: "no_record", message: "" }, recordId: "slot3" });
+    m.submit.mockResolvedValueOnce({ ok: false, status: 404, error: "environment_not_found" } as never);
+    expect((await submitPOST(keyed("ci-run-45:change"))).status).toBe(404);
+    expect(idem.complete).toHaveBeenCalledWith(expect.objectContaining({ status: "failed", responseStatus: 404 }));
+  });
+
+  it("refuses a malformed key, a key still in flight and a key reused with another body", async () => {
+    expect((await submitPOST(keyed("short"))).status).toBe(400);
+    idem.claim.mockResolvedValueOnce({ decision: { kind: "in_flight", httpStatus: 409, message: "" }, recordId: null });
+    expect((await submitPOST(keyed("ci-run-46:change"))).status).toBe(409);
+    idem.claim.mockResolvedValueOnce({ decision: { kind: "body_mismatch", httpStatus: 422, message: "" }, recordId: null });
+    expect((await submitPOST(keyed("ci-run-46:change", { ...valid, blastRadiusPercent: 50 }))).status).toBe(422);
+    expect(m.submit).not.toHaveBeenCalled();
   });
 });
