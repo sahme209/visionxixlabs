@@ -31,7 +31,7 @@ export function approvalKind(kind: string | null | undefined, repositoryFullName
 
 /** What a "change:<kind>:<key>" approval changes, in words. */
 const CHANGE_WORDS: Record<string, string> = {
-  secret: "secret", feature_flag: "flag", config: "configuration", policy: "policy", database: "database", iam: "access (IAM)", network: "network", infrastructure: "infrastructure", other: "settings",
+  secret: "secret", feature_flag: "flag", config: "configuration", policy: "policy", database: "database", iam: "access (IAM)", network: "network", infrastructure: "infrastructure", deploy_process: "deploy process", other: "settings",
 };
 export function changeApprovalWhat(repositoryFullName: string): string {
   const kind = repositoryFullName.split(":")[1] ?? "";

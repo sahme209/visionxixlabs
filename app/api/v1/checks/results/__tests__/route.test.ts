@@ -150,6 +150,44 @@ describe("POST /api/v1/checks/results", () => {
     expect((await call({ ...body, checkKey: "snyk", findings: { critical: -1, high: 0 } })).status).toBe(422);
     expect((await call({ ...body, checkKey: "snyk", findings: { critical: 0 } })).status).toBe(422);
   });
+  it("security scan with SARIF: V19 reads the findings itself and keeps no snippets", async () => {
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "security_scan", spec: { tool: "Trivy", maxCritical: 0, maxHigh: 0 } });
+    const sarif = { version: "2.1.0", runs: [{ tool: { driver: { name: "Trivy", rules: [{ id: "CVE-1", properties: { "security-severity": "9.8" } }] } }, results: [{ ruleId: "CVE-1", message: { text: "openssl 3.0.1" }, locations: [{ physicalLocation: { artifactLocation: { uri: "package-lock.json" }, region: { startLine: 4, snippet: { text: "secret-ish" } } } }] }] }] };
+    const scan = { ...body, checkKey: "trivy", checkVersion: 1, stage: "validate", status: "passed", releaseRef: "r2" };
+    const r = await call({ ...scan, sarif });
+    expect(r.status).toBe(201);
+    const json = await r.json();
+    expect(json).toMatchObject({ recordedStatus: "failed", statusReason: "over_findings_limit", sarif: { counted: { critical: 1 } } });
+    const data = m.create.mock.calls.at(-1)![0].data;
+    expect(data.detail.findings).toMatchObject({ critical: 1, high: 0 });
+    expect(data.detail.sarif.fingerprints).toHaveLength(1);
+    expect(JSON.stringify(data.detail)).not.toContain("secret-ish");
+    expect(m.previous).not.toHaveBeenCalled();
+  });
+  it("security scan with SARIF and newOnly: only findings the last passing release didn't have count", async () => {
+    const sarif = { version: "2.1.0", runs: [{ tool: { driver: { name: "Semgrep" } }, results: [{ ruleId: "sql-injection", level: "error", message: { text: "x" }, partialFingerprints: { primaryLocationLineHash: "abc" } }] }] };
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "security_scan", spec: { tool: "Semgrep", maxCritical: 0, maxHigh: 0, newOnly: true } });
+    const scan = { ...body, checkKey: "semgrep", checkVersion: 1, stage: "validate", releaseRef: "r2" };
+    m.previous.mockResolvedValueOnce(null);
+    expect(await (await call({ ...scan, sarif })).json()).toMatchObject({ recordedStatus: "failed", sarif: { noBaseline: true } });
+    const fp = m.create.mock.calls.at(-1)![0].data.detail.sarif.fingerprints[0];
+    m.previous.mockResolvedValueOnce({ detail: { sarif: { fingerprints: [fp] } } });
+    expect(await (await call({ ...scan, idempotencyKey: "123-2-semgrep", sarif })).json()).toMatchObject({ recordedStatus: "passed", sarif: { noBaseline: false, counted: { high: 0 } } });
+    expect(m.previous).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ checkKey: "semgrep", status: "passed", NOT: { releaseRef: "r2" } }) }));
+  });
+  it("security scan with SARIF: refuses invalid logs, SARIF with counts, and SARIF on other kinds; allows a large log", async () => {
+    m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "security_scan", spec: { tool: "Trivy", maxCritical: 0, maxHigh: 0 } });
+    const scan = { ...body, checkKey: "trivy", checkVersion: 1, stage: "validate" };
+    expect((await call({ ...scan, sarif: { version: "1.0" } })).status).toBe(422);
+    const ok = { version: "2.1.0", runs: [{ tool: { driver: { name: "Trivy" } }, results: [] }] };
+    expect((await call({ ...scan, sarif: ok, findings: { critical: 0, high: 0 } })).status).toBe(422);
+    const big = { ...ok, runs: [{ ...ok.runs[0], results: Array.from({ length: 2000 }, (_, i) => ({ ruleId: `r${i}`, level: "note", message: { text: "x".repeat(300) } })) }] };
+    expect(await (await call({ ...scan, idempotencyKey: "123-9-trivy", sarif: big })).json()).toMatchObject({ recordedStatus: "passed" });
+    m.findFirst.mockResolvedValue({ version: 3, stage: "verify", kind: "smoke_test", spec: {} });
+    expect((await call({ ...body, sarif: ok })).status).toBe(422);
+    // Only a SARIF log may go over the earlier 512 KB limit.
+    expect((await call({ ...body, migrationFiles: [1, 2, 3].map((i) => ({ path: `m${i}.sql`, sql: "x".repeat(200_000) })) })).status).toBe(413);
+  });
   it("code coverage: V19 applies the minimum and the allowed drop against the last passing release", async () => {
     m.findFirst.mockResolvedValue({ version: 1, stage: "validate", kind: "code_coverage", spec: { tool: "Vitest", minLinePercent: 80, maxDropPercent: 2 } });
     const cov = { ...body, checkKey: "coverage", checkVersion: 1, stage: "validate", releaseRef: "abc" };

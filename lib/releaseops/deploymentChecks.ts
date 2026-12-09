@@ -20,6 +20,9 @@ const actionRef = z.string().min(3).max(200).regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._
 const secretName = z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "use a secret name such as SNYK_TOKEN").refine((v) => !v.startsWith("GITHUB_"), "GITHUB_ secrets are reserved");
 const actionInput = z.string().trim().max(520).regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}=[^\r\n]{0,450}$/, "write each input as name=value on its own line").refine((v) => !v.includes("${{"), "expressions are not allowed in inputs");
 
+/** An allowed SARIF finding: `<fingerprint> <YYYY-MM-DD> <reason>` (read by lib/releaseops/sarifScan.ts). */
+export const ALLOWED_FINDING_RE = /^([0-9a-f]{16}) (\d{4}-\d{2}-\d{2}) (\S.{9,199})$/;
+
 export const checkSpecSchemas = {
   smoke_test: z.object({ url: httpsUrl, expectStatus: z.number().int().min(100).max(599), maxLatencyMs: z.number().int().min(1).max(120_000) }).strict(),
   health_check: z.object({ metric: z.string().min(1).max(200), comparison: z.enum(["below", "above"]), threshold: z.number().finite(), windowMinutes: z.number().int().min(1).max(1440) }).strict(),
@@ -27,7 +30,8 @@ export const checkSpecSchemas = {
   custom_script: z.object({ scriptPath: repoPath, runner: z.enum(["github_actions", "customer_runner"]) }).strict(),
   manual_checklist: z.object({ items: z.array(z.string().trim().min(1).max(300)).min(1).max(25) }).strict(),
   marketplace_action: z.object({ action: actionRef, commit: z.string().regex(/^[0-9a-f]{40}$/, "pin the action to a full 40-character commit SHA"), inputs: z.array(actionInput).max(20), secrets: z.array(secretName).max(5).optional() }).strict(),
-  security_scan: z.object({ tool: z.string().trim().min(1).max(100), maxCritical: z.number().int().min(0).max(10_000), maxHigh: z.number().int().min(0).max(10_000) }).strict(),
+  /** With a SARIF log V19 reads the findings itself; `newOnly` counts only findings the last passing release didn't have, `allowed` lets named findings through until a date. */
+  security_scan: z.object({ tool: z.string().trim().min(1).max(100), maxCritical: z.number().int().min(0).max(10_000), maxHigh: z.number().int().min(0).max(10_000), newOnly: z.boolean().optional(), allowed: z.array(z.string().trim().regex(ALLOWED_FINDING_RE, "write each as <16-character fingerprint> <YYYY-MM-DD> <reason of 10 to 200 characters>")).max(50).optional() }).strict(),
   code_coverage: z.object({ tool: z.string().trim().min(1).max(100), minLinePercent: z.number().finite().min(0).max(100), maxDropPercent: z.number().finite().min(0).max(100).optional() }).strict(),
   supply_chain: z.object({ evidence: z.enum(["sbom", "slsa_provenance", "sbom_and_provenance"]), verifier: z.string().trim().min(1).max(100) }).strict(),
   resilience_experiment: z.object({ tool: z.string().trim().min(1).max(100), experiment: z.string().trim().min(1).max(200), environmentScope: z.enum(["non_production", "production"]) }).strict(),

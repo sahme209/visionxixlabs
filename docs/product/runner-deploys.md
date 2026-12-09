@@ -61,13 +61,23 @@ change when releases (an immutable package) arrive in the deploy process work.
 
 ## Where it shows
 
-- Cockpit Runners → Deploys: steps live, failed step, skipped variables, Stop (roles that can apply changes), and the log.
+- Cockpit Runners → Deploys (`components/cockpit/runners/RunnerDeploys.tsx`, rules in `lib/runnerDeploy/deployPresentation.ts`):
+  - Live deploys first, then failures and timeouts from the last day, then the rest. The summary counts only what needs a
+    person ("1 in progress · 1 went wrong in the last day", or "Nothing needs you").
+  - One plain sentence per deploy naming repository, commit and environment ("failed at “Migrate”. Nothing after it
+    ran."). A timeout is never called a success.
+  - One next action on the row: Watch the log (live), See why "<step>" failed (failed, timed out, runner stopped
+    reporting), Check the server (no runner picked it up), Log otherwise. Stop for roles that can apply changes.
+  - Steps as chips with the running one marked, and "N of M steps done" while live.
+  - The log opens by itself for a deploy running now or failed in the last hour, at the failed step; it refreshes every
+    3 seconds while the deploy runs (the list too), and says when a refresh failed instead of showing stale text.
+- Desktop Settings → Environments → Deploy with a V19 Runner says what a save or removal changed in one line.
 - Desktop Deploy readiness: "Runs on the V19 Runner <server> (N steps)".
 - The release record, through the deployment execution, its secret reads and its outputs.
 
 ## Code
 
-- Pure rules: `lib/runnerDeploy/runnerDeployKernel.ts`.
+- Pure rules: `lib/runnerDeploy/runnerDeployKernel.ts`, `lib/runnerDeploy/deployPresentation.ts`.
 - I/O: `lib/runnerDeploy/runnerDeployStore.ts`.
 - Wiring: `lib/releaseops/governedDeploy.ts`, `governedRollback.ts`, `deploymentEvidence.ts`.
 - Tests: `lib/runnerDeploy/__tests__`, `app/api/desktop/environments/runner-targets/__tests__` and the runner cases in

@@ -14,6 +14,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import {
   ALERT_AUDIT_EVENT_KINDS, ALERT_SECURE_AUDIT_ACTIONS, toSecurityAlert, type AuditRecordInput, type SecurityAlertDraft, type SecurityAlertSeverity,
 } from "./securityAlerts";
+import { ALERT_REVIEW_KIND, ALERT_REVIEW_LABEL, ALERT_REVIEW_SUBJECT, checkAlertReview, latestReviews, type AlertReview, type AlertReviewError } from "./alertReview";
 
 type Db = any;
 export const LOOKBACK_MS = 30 * 60_000;
@@ -49,6 +50,19 @@ export function createSecurityAlertService(db: Db, deps: { notify: Notify | null
       ...records.map((r: any) => ({ source: "secure_audit" as const, id: r.id, organizationId: r.organizationId, kind: r.action, summary: summaryOf(r), actorUserId: r.actorUserId ?? null, occurredAt: new Date(r.occurredAt ?? r.createdAt), detail: r.detail, entityRef: r.entityRef, outcome: r.outcome })),
     ];
     return inputs.flatMap((i) => { const a = toSecurityAlert(i); return a ? [a] : []; });
+  }
+
+  async function countOtherAdmins(organizationId: string, userId: string): Promise<number> {
+    return db.orgMembership.count({ where: { organizationId, role: { in: ["owner", "admin"] }, acceptedAt: { not: null }, NOT: { userId } } });
+  }
+
+  async function readReviews(organizationId: string, alertIds: string[]): Promise<Map<string, AlertReview>> {
+    if (!alertIds.length) return new Map();
+    const rows = await db.auditEvent.findMany({
+      where: { organizationId, kind: ALERT_REVIEW_KIND, subjectKind: ALERT_REVIEW_SUBJECT, subjectId: { in: alertIds } },
+      orderBy: { createdAt: "desc" }, take: 500,
+    });
+    return latestReviews(rows);
   }
 
   async function settingFor(organizationId: string): Promise<boolean> {
@@ -103,6 +117,37 @@ export function createSecurityAlertService(db: Db, deps: { notify: Notify | null
     },
 
     async emailEnabled(organizationId: string): Promise<boolean> { return settingFor(organizationId); },
+
+    /** The latest check of each listed alert (lib/security/alertReview.ts), read from the audit log. Throws when unreadable. */
+    reviews: readReviews,
+
+    /** Accepted owners and admins other than this person (separation of duties for checks). */
+    async otherAdmins(organizationId: string, userId: string): Promise<number> { return countOtherAdmins(organizationId, userId); },
+
+    /**
+     * An owner or admin records what they found when they checked an alert. The check is one audit event and is
+     * written directly, not best-effort: when it can't be written, the caller is told so.
+     */
+    async review(organizationId: string, reviewerUserId: string, input: { alertId: unknown; outcome: unknown; note: unknown }): Promise<
+      { ok: true; review: AlertReview } | { ok: false; error: AlertReviewError | "alert_not_found"; status: number }
+    > {
+      if (typeof input.alertId !== "string" || !input.alertId) return { ok: false, error: "alert_not_found", status: 404 };
+      const alert = await db.securityAlert.findFirst({ where: { id: input.alertId, organizationId }, select: { id: true, title: true, actorUserId: true } });
+      if (!alert) return { ok: false, error: "alert_not_found", status: 404 };
+      const [otherAdmins, latest] = await Promise.all([
+        countOtherAdmins(organizationId, reviewerUserId),
+        readReviews(organizationId, [alert.id]).then((m) => m.get(alert.id) ?? null),
+      ]);
+      const check = checkAlertReview({ alert: { actorUserId: alert.actorUserId ?? null }, reviewerUserId, outcome: input.outcome, note: input.note, otherAdmins, latest });
+      if (!check.ok) return { ok: false, error: check.error, status: check.error === "own_change" ? 403 : check.error === "already_checked" || check.error === "not_being_handled" ? 409 : 400 };
+      const now = clock();
+      await db.auditEvent.create({ data: {
+        organizationId, kind: ALERT_REVIEW_KIND, subjectKind: ALERT_REVIEW_SUBJECT, subjectId: alert.id, outcome: "ok", actorUserId: reviewerUserId, createdAt: now,
+        summary: `Checked the security alert "${String(alert.title).slice(0, 120)}": ${ALERT_REVIEW_LABEL[check.outcome]}`,
+        detailJson: { outcome: check.outcome, note: check.note, ...(check.soleAdmin ? { soleAdmin: true } : {}) },
+      } });
+      return { ok: true, review: { outcome: check.outcome, note: check.note, byUserId: reviewerUserId, at: now.toISOString(), ...(check.soleAdmin ? { soleAdmin: true } : {}) } };
+    },
 
     /** Owners only. Switching emails off is itself a high-severity alert, so the other admins still hear about it. */
     async setEmailEnabled(organizationId: string, actorUserId: string, isOwner: boolean, emailEnabled: unknown): Promise<{ ok: true; emailEnabled: boolean } | { ok: false; error: string; status: number }> {

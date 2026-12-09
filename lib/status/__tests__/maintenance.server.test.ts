@@ -25,7 +25,8 @@ const audits: string[] = [];
 vi.mock("@/lib/security/auditLog", () => ({ logAudit: vi.fn(async (e: { action: string }) => { audits.push(e.action); }) }));
 const sent: Array<{ subject: string }> = [];
 vi.mock("../subscriptions.server", () => ({
-  emailActiveSubscribers: vi.fn(async (compose: (u: string) => { subject: string; text: string }) => { sent.push(compose("https://u.test")); return { sent: 1, failed: 0, skipped: 0 }; }),
+  emailActiveSubscribers: vi.fn(async (compose: (u: string) => { subject: string; text: string }) => { sent.push(compose("https://u.test")); return { sent: 1, failed: 0, skipped: 0, unread: false }; }),
+  recordFanout: vi.fn(async () => undefined),
 }));
 
 const s = await import("../maintenance.server");

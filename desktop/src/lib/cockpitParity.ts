@@ -29,6 +29,7 @@ export const COCKPIT_PAGE_PLACEMENT = {
   "/control/hosting": { placement: "cockpit", title: "Hosting", detail: "Run apps on your own rented cloud servers through your environments (early version)." },
   "/control/watch": { placement: "both", title: "Watch", desktop: "Deployments → environment → Release health (V19 Watch line)", cockpitOnly: "Set up checks, rollback mode and public status pages" },
   "/control/checks": { placement: "both", desktop: "Settings → Checks" },
+  "/control/processes": { placement: "cockpit", title: "Deploy processes", detail: "The steps a deploy runs in each environment, step templates and versions; changes to production need approval." },
   "/control/runbooks": { placement: "both", desktop: "Runbooks" },
   "/control/tenants": { placement: "both", desktop: "Settings → Tenants" },
   "/control/ai-agents": { placement: "both", desktop: "Settings → Agents, Models and AI calls" },

@@ -521,7 +521,8 @@ class VisionXIXLabs:
         (V19 then decides pass or fail against the check's limit and returns
         recordedStatus, statusReason and monthlyCostDeltaCents), and findings
         ({"critical": n, "high": n, "medium": n, "low": n}) for security scan checks
-        (V19 fails a result over the check's critical or high limit), and coverage
+        (V19 fails a result over the check's critical or high limit), or sarif (the
+        scanner's SARIF 2.1.0 log, up to 4 MB; V19 reads the findings itself), and coverage
         ({"linePercent": 84.2, "branchPercent": 71.0}) for code coverage checks (V19 fails a
         result under the check's minimum or past its allowed drop). Idempotent on idempotencyKey.
         """

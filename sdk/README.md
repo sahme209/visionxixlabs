@@ -932,6 +932,31 @@ required). V19 applies the check's own limits and records `failed` with
 sent. Without `findings`, the reported status stands. `findings` is refused for
 other check kinds.
 
+Instead of counts, a security scan can send the scanner's own report as `sarif`
+(a SARIF 2.1.0 log, up to 4 MB: Trivy, Semgrep, CodeQL, Snyk, Checkov, gosec and
+most others write one). V19 reads every finding itself: severity from the rule's
+`security-severity` (CVSS: 9.0+ critical, 7.0+ high) or else the result's level
+(`error` high, `warning` medium, `note` low), skips results that aren't failures
+and suppressions the tool accepted, and gives each finding a 16-character
+fingerprint that stays the same when lines move. It keeps rule, file, line and
+fingerprint, never code snippets. Two check settings work only with SARIF:
+`newOnly: true` counts only findings the latest passing result of this check for
+a different release didn't have (with nothing to compare, every finding counts
+and the response says `noBaseline: true`), and `allowed` lists findings let
+through until a date, one per line as `<fingerprint> <YYYY-MM-DD> <reason>`; from
+the next day (UTC) the finding counts again, and an allowed finding never becomes
+part of the `newOnly` baseline. A report with more than 5,000 findings is read up
+to 5,000 and recorded as `error` (`sarif_truncated`) unless it is already over
+the limits. The response adds `sarif` with a one-line `summary`, the counted
+findings by severity and the first 50 findings. Sending `sarif` and `findings`
+together is refused.
+
+```bash
+jq -n --slurpfile s trivy.sarif '{checkKey:"trivy",checkVersion:1,stage:"validate",status:"passed",releaseRef:env.GITHUB_SHA,idempotencyKey:("trivy-"+env.GITHUB_RUN_ID),sarif:$s[0]}' \
+  | curl -fsS -X POST -H "Authorization: Bearer $VXL_API_KEY" -H 'Content-Type: application/json' --data-binary @- \
+  https://visionxixlabs.com/api/v1/checks/results
+```
+
 For a **code coverage** check, add `coverage` with the percentages your test
 runner measured: `{ "linePercent": 84.2, "branchPercent": 71 }` (line coverage
 is required). V19 applies the check's own rules and records `failed` with

@@ -137,6 +137,9 @@ type CheckResultInput struct {
 	// Findings is for security scan checks only; V19 fails a result over the check's critical or high limit.
 	Findings *FindingCounts `json:"findings,omitempty"`
 
+	// Sarif is for security scan checks only, instead of Findings: the scanner's SARIF 2.1.0 log (up to 4 MB). V19 reads the findings itself.
+	Sarif json.RawMessage `json:"sarif,omitempty"`
+
 	// Coverage is for code coverage checks only; V19 fails a result under the check's minimum or past its allowed drop.
 	Coverage *CoverageReport `json:"coverage,omitempty"`
 }

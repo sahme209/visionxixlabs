@@ -93,6 +93,8 @@ export interface CheckResultInput {
   monthlyCostUsd?: number;
   /** Security scan checks only: finding counts. V19 fails the result when they are over the check's critical or high limit. */
   findings?: { critical: number; high: number; medium?: number; low?: number };
+  /** Security scan checks only, instead of findings: the scanner's SARIF 2.1.0 log (up to 4 MB). V19 reads the findings itself. */
+  sarif?: Record<string, unknown>;
   /** Code coverage checks only: coverage in percent. V19 fails the result under the check's minimum or past its allowed drop. */
   coverage?: { linePercent: number; branchPercent?: number };
 }
