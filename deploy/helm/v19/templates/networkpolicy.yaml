@@ -1,0 +1,35 @@
+{{- if .Values.networkPolicy.enabled }}
+# Every V19 pod (app, cron, migrate, backup) may reach DNS, the database, the other V19 pods and the
+# CIDRs you list. Nothing else: no internet. Pair with egress.locked so the app refuses too.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "v19.fullname" . }}
+  labels: {{- include "v19.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "v19.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    {{- if .Values.networkPolicy.ingressFromNamespaces }}
+    - from:
+        - podSelector:
+            matchLabels: {{- include "v19.selector" . | nindent 14 }}
+        {{- range .Values.networkPolicy.ingressFromNamespaces }}
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ . | quote }} } }
+        {{- end }}
+    {{- else }}
+    - {}
+    {{- end }}
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - podSelector:
+            matchLabels: {{- include "v19.selector" . | nindent 14 }}
+    {{- range concat .Values.networkPolicy.databaseCidrs .Values.networkPolicy.allowedCidrs }}
+    - to: [{ ipBlock: { cidr: {{ . | quote }} } }]
+    {{- end }}
+{{- end }}

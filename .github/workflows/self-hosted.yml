@@ -2,11 +2,17 @@ name: Self-hosted image
 
 # Builds the self-hosted kit (deploy/self-hosted) from scratch, starts PostgreSQL, runs migrations and the
 # app, and checks that the app serves its status and home pages. Throwaway secrets, generated per run.
+# Then, with the same image: backup and restore, the air-gapped bundle run on a network with no route
+# out, and the Helm chart (deploy/helm/v19) on a kind cluster, upgraded while requests keep flowing.
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - "deploy/self-hosted/**"
+      - "deploy/helm/**"
+      - "lib/selfHosted/**"
+      - "app/api/self-hosted/**"
+      - "instrumentation.ts"
       - "deploy/server/**"
       - "deploy/forge/**"
       - "vercel.json"
@@ -24,7 +30,7 @@ concurrency:
 jobs:
   compose:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     defaults:
       run:
         working-directory: deploy/self-hosted
@@ -95,8 +101,150 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.shared.yml config -q
           bash -n enable-on-server.sh
 
-      - name: Migrations ran
-        run: test "$(docker compose ps -a migrate --format '{{.ExitCode}}')" = "0"
+      - name: Migrations ran, after a verified backup, with an upgrade plan
+        run: |
+          set -euo pipefail
+          test "$(docker compose ps -a backup --format '{{.ExitCode}}')" = "0"
+          test "$(docker compose ps -a migrate --format '{{.ExitCode}}')" = "0"
+          docker compose logs backup | grep -q "Backup written"
+
+      - name: Health, cron runner and locked-down containers
+        run: |
+          set -euo pipefail
+          curl -fsS "http://127.0.0.1:3000/api/self-hosted/health?probe=ready" | tee /dev/stderr | jq -e '.ok == true and .note == "up_to_date"'
+          curl -fsS "http://127.0.0.1:3000/api/self-hosted/health?probe=ready" | jq -e 'has("migrations") | not'
+          secret=$(grep ^CRON_SECRET= .env | cut -d= -f2-)
+          curl -fsS -H "Authorization: Bearer $secret" "http://127.0.0.1:3000/api/self-hosted/health" | tee /dev/stderr | jq -e '.migrations.pending == [] and .egress.mode == "open"'
+          test "$(docker compose ps cron --format '{{.State}}')" = "running"
+          test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.Config.User}}' "$(docker compose ps -q app)")" = "true v19"
+
+      - name: Starting again backs up first and finds nothing to migrate
+        run: |
+          set -euo pipefail
+          docker compose up -d
+          docker compose logs migrate | grep '"verdict":"up_to_date"'
+          test "$(docker compose run --rm --no-deps --entrypoint sh backup -c 'ls /backups/*.json | wc -l')" -ge 2
+
+      - name: Restore the newest backup into an empty database
+        run: |
+          set -euo pipefail
+          docker compose exec -T db createdb -U v19 v19restore
+          pw=$(grep ^POSTGRES_PASSWORD= .env | cut -d= -f2-)
+          newest=$(docker compose run --rm --no-deps --entrypoint sh backup -c 'ls /backups/v19-*.json | sort | tail -1')
+          docker compose run --rm --no-deps -e DATABASE_URL="postgresql://v19:$pw@127.0.0.1:5432/v19restore" --entrypoint sh backup /scripts/restore.sh "$newest"
+          a=$(docker compose exec -T db psql -U v19 -d v19 -Atc 'select count(*) from "_prisma_migrations"')
+          b=$(docker compose exec -T db psql -U v19 -d v19restore -Atc 'select count(*) from "_prisma_migrations"')
+          echo "migrations: live $a, restored $b"; test "$a" = "$b"
+          # A second restore into the now non-empty database is refused.
+          ! docker compose run --rm --no-deps -e DATABASE_URL="postgresql://v19:$pw@127.0.0.1:5432/v19restore" --entrypoint sh backup /scripts/restore.sh "$newest"
+
+      - name: Air-gapped bundle, loaded and run with no route out
+        run: |
+          set -euo pipefail
+          docker compose down -v
+          mkdir -p /tmp/airgap && V19_AIRGAP_OUT=/tmp/airgap sh airgap/bundle.sh v19-self-hosted:local
+          cd /tmp/airgap && tar -xf v19-airgap-*.tar
+          docker rmi v19-self-hosted:local postgres:17.6-bookworm
+          sh v19/load.sh
+          cd v19/compose && cp "$GITHUB_WORKSPACE/deploy/self-hosted/.env" .env
+          docker compose -f docker-compose.yml -f docker-compose.airgap.yml up -d
+          for i in $(seq 1 60); do
+            docker compose -f docker-compose.yml -f docker-compose.airgap.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/self-hosted/health?probe=ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && break
+            sleep 5
+          done
+          secret=$(grep ^CRON_SECRET= .env | cut -d= -f2-)
+          docker compose -f docker-compose.yml -f docker-compose.airgap.yml exec -T app node -e "fetch('http://127.0.0.1:3000/api/self-hosted/health',{headers:{authorization:'Bearer $secret'}}).then(r=>r.json()).then(j=>{console.log(JSON.stringify(j));process.exit(j.ok&&j.egress.mode==='locked'?0:1)})"
+          # No route out at the network either.
+          docker compose -f docker-compose.yml -f docker-compose.airgap.yml exec -T app node -e "fetch('https://example.com',{signal:AbortSignal.timeout(8000)}).then(()=>process.exit(1),()=>process.exit(0))"
+          docker compose -f docker-compose.yml -f docker-compose.airgap.yml down -v
+
+      - name: Kubernetes (kind) and Helm
+        working-directory: deploy/helm/v19
+        run: |
+          set -euo pipefail
+          curl -fsSLo /usr/local/bin/kind https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64 && chmod +x /usr/local/bin/kind
+          curl -fsSL https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz | tar xz -C /tmp && sudo mv /tmp/linux-amd64/helm /usr/local/bin/helm
+          kind create cluster --name v19 --wait 120s
+          kind load docker-image v19-self-hosted:local postgres:17.6-bookworm --name v19
+          helm lint . --set app.publicUrl=http://v19.local --set postgresql.enabled=true --set postgresql.password=x
+          cat > /tmp/ci-values.yaml <<EOF
+          image: { repository: v19-self-hosted, tag: local, pullPolicy: Never }
+          app: { publicUrl: "http://v19.local", replicas: 2 }
+          postgresql: { enabled: true, password: "$(openssl rand -hex 16)", image: { repository: postgres, tag: 17.6-bookworm } }
+          backup: { image: { repository: postgres, tag: 17.6-bookworm }, persistence: { size: 1Gi } }
+          egress: { locked: true }
+          networkPolicy: { enabled: true, databaseCidrs: [] }
+          EOF
+          helm install v19 . -f /tmp/ci-values.yaml --wait --timeout 15m
+          kubectl get pods -o wide
+          kubectl wait --for=condition=complete job/v19-migrate-1 --timeout=60s
+          kubectl logs job/v19-migrate-1 -c backup | grep "Backup written"
+
+      - name: Upgrade while requests keep flowing (zero failed requests)
+        run: |
+          set -euo pipefail
+          kubectl run loadgen --image=curlimages/curl:8.16.0 --restart=Never --labels="app.kubernetes.io/name=v19,app.kubernetes.io/instance=v19" -- \
+            sh -c 'ok=0; bad=0; end=$(($(date +%s)+240)); while [ $(date +%s) -lt $end ]; do if curl -fsS -m 5 -o /dev/null http://v19.default.svc/api/self-hosted/health?probe=ready; then ok=$((ok+1)); else bad=$((bad+1)); fi; sleep 0.2; done; echo "RESULT ok=$ok bad=$bad"'
+          kubectl wait --for=condition=Ready pod/loadgen --timeout=120s
+          sleep 15
+          helm upgrade v19 "$GITHUB_WORKSPACE/deploy/helm/v19" -f /tmp/ci-values.yaml --set "app.extraEnv[0].name=V19_UPGRADE_PROBE" --set-string "app.extraEnv[0].value=2" --wait --timeout 15m
+          kubectl rollout status deploy/v19 --timeout=5m
+          kubectl wait --for=condition=complete job/v19-migrate-2 --timeout=60s
+          kubectl logs job/v19-migrate-2 -c migrate | grep '"verdict":"up_to_date"'
+          kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/loadgen --timeout=5m
+          result=$(kubectl logs loadgen | grep RESULT); echo "$result"
+          echo "$result" | grep -q " bad=0$"
+          echo "$result" | grep -qE "ok=[0-9]{3,}"
+
+      - name: Scheduled backup, restore and the network lock in the cluster
+        run: |
+          set -euo pipefail
+          kubectl create job --from=cronjob/v19-backup backup-now
+          kubectl wait --for=condition=complete job/backup-now --timeout=5m
+          kubectl exec v19-postgresql-0 -- createdb -U v19 v19restore
+          pw=$(grep password /tmp/ci-values.yaml | sed -E 's/.*password: "([^"]+)".*/\1/')
+          newest=$(kubectl logs job/backup-now | sed -nE 's#Backup written: (/backups/v19-[0-9TZ]+)\.dump.*#\1.json#p')
+          kubectl apply -f - <<EOF
+          apiVersion: batch/v1
+          kind: Job
+          metadata: { name: restore-test }
+          spec:
+            backoffLimit: 0
+            template:
+              metadata: { labels: { app.kubernetes.io/name: v19, app.kubernetes.io/instance: v19 } }
+              spec:
+                restartPolicy: Never
+                securityContext: { runAsUser: 999, runAsGroup: 999, fsGroup: 999 }
+                containers:
+                  - name: restore
+                    image: postgres:17.6-bookworm
+                    imagePullPolicy: Never
+                    command: ["sh", "/scripts/restore.sh", "$newest"]
+                    env:
+                      - { name: DATABASE_URL, value: "postgresql://v19:$pw@v19-postgresql.default.svc:5432/v19restore?sslmode=verify-full" }
+                      - { name: PGSSLROOTCERT, value: /etc/v19/db-ca/ca.crt }
+                    volumeMounts:
+                      - { name: backups, mountPath: /backups }
+                      - { name: scripts, mountPath: /scripts }
+                      - { name: ca, mountPath: /etc/v19/db-ca }
+                volumes:
+                  - { name: backups, persistentVolumeClaim: { claimName: v19-backups } }
+                  - { name: scripts, configMap: { name: v19-scripts } }
+                  - { name: ca, secret: { secretName: v19-postgresql-tls, items: [{ key: ca.crt, path: ca.crt }] } }
+          EOF
+          kubectl wait --for=condition=complete job/restore-test --timeout=5m
+          kubectl logs job/restore-test
+          # The app's own lock, and the NetworkPolicy under it.
+          secret=$(kubectl get secret v19-secrets -o jsonpath='{.data.CRON_SECRET}' | base64 -d)
+          kubectl exec deploy/v19 -c app -- node -e "fetch('http://127.0.0.1:3000/api/self-hosted/health',{headers:{authorization:'Bearer $secret'}}).then(r=>r.json()).then(j=>{console.log(JSON.stringify(j));process.exit(j.ok&&j.egress.mode==='locked'&&j.migrations.pending.length===0?0:1)})"
+          kubectl exec deploy/v19 -c app -- node -e "fetch('https://example.com',{signal:AbortSignal.timeout(8000)}).then(()=>process.exit(1),()=>process.exit(0))"
+
+      - name: Kubernetes state on failure
+        if: failure()
+        run: |
+          kubectl get all,jobs,pvc -o wide || true
+          kubectl describe pods || true
+          for p in $(kubectl get pods -o name 2>/dev/null); do echo "== $p"; kubectl logs "$p" --all-containers --tail 80 || true; done
 
       - name: Logs on failure
         if: failure()
@@ -104,4 +252,6 @@ jobs:
 
       - name: Stop and remove
         if: always()
-        run: docker compose down -v
+        run: |
+          docker compose down -v || true
+          kind delete cluster --name v19 || true

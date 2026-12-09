@@ -1,0 +1,10 @@
+apiVersion: v2
+name: v19
+description: V19 change safety, self-hosted on your own Kubernetes (web app and API, scheduled jobs, checked upgrades and backups).
+type: application
+version: 0.1.0
+appVersion: "main"
+kubeVersion: ">=1.27.0-0"
+home: https://visionxixlabs.com/docs/enterprise-deployment
+sources:
+  - https://github.com/sahme209/visionxixlabs/tree/main/deploy/helm/v19
