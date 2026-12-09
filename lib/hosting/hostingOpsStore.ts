@@ -3,6 +3,7 @@ import "server-only";
  * V19 Hosting operations for one app: traffic and uptime, runtime events, scaling, Git auto-deploy, deploy hooks,
  * scheduled jobs and app variables. Composes hostingOps.ts (pure) with Prisma; every change is audited.
  */
+import type { FirewallRuleHits } from "@/lib/hosting/hostingFirewallRules";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
@@ -88,7 +89,7 @@ export async function appOperations(organizationId: string, appId: string, range
       settings: await alertSettingsView(organizationId, app.id, app.alerts),
       recent: alerts.map((a) => ({ ...a, environmentName: envById.get(targets.find((t) => t.id === a.targetId || t.slot === a.slot)?.environmentId ?? "")?.name ?? null })),
     },
-    routing: { ...routingView(app), domains: [...new Set(targets.flatMap((t) => t.domains))].sort() },
+    routing: { ...routingView(app), domains: [...new Set(targets.flatMap((t) => t.domains))].sort(), firewallHits: await firewallHitsFor(organizationId, app.id, now) },
     logDrain: await logDrainView(organizationId, app.id, app.logDrain),
   };
 }
@@ -270,4 +271,17 @@ export async function runDeployHook(token: string, now = new Date()) {
     outcome.ok ? `Deploy hook started a deploy of ${t.deployHookBranch} to ${await envName(t.organizationId, t.environmentId)}` : `Deploy hook was refused: ${outcome.approvalRequired ? "an approval is required first" : (outcome.error ?? "refused")}`,
     { targetId: t.id, executionId: outcome.executionId, error: outcome.error });
   return outcome;
+}
+
+/**
+ * Requests each firewall rule matched in the last 24 hours, with the last minute it matched. null when the counts
+ * can't be read (never shown as "nothing matched").
+ */
+async function firewallHitsFor(organizationId: string, appId: string, now: Date): Promise<FirewallRuleHits[] | null> {
+  try {
+    const rows = await prisma.hostingFirewallHit.groupBy({ by: ["ruleId"], where: { organizationId, appId, at: { gte: new Date(now.getTime() - 86_400_000) } }, _sum: { count: true }, _max: { at: true } });
+    return rows.map((r) => ({ ruleId: r.ruleId, count: r._sum.count ?? 0, lastAt: r._max.at ? r._max.at.toISOString() : null }));
+  } catch {
+    return null;
+  }
 }
