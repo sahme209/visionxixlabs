@@ -1,5 +1,6 @@
 "use client";
 
+import { EXCEPTION_ERROR_TEXT } from "@/lib/integrations/forgejo/exceptionReason";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Copy, Plus, FilePen, ListOrdered, Clock } from "lucide-react";
@@ -561,5 +562,62 @@ export function AllowSecretButton({ repository, number, fingerprint }: { reposit
         {state.kind === "error" && <span role="alert" className="text-xs text-amber-200">{state.text}</span>}
       </span>
     </span>
+  );
+}
+
+/**
+ * Ask for an exception from named V19 Code merge rules for this head commit, with a reason.
+ * Someone else approves it in the approvals queue (lib/integrations/forgejo/mergeExceptions.ts).
+ */
+export function AskExceptionForm({ repository, number, headSha, rules }: { repository: string; number: number; headSha: string; rules: ReadonlyArray<{ rule: string; label: string }> }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string[]>(() => rules.map((item) => item.rule));
+  const [reason, setReason] = useState("");
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string } | { kind: "done"; text: string }>({ kind: "idle" });
+  if (rules.length === 0) return null;
+  async function ask() {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/exception", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, number, headSha, rules: chosen, reason }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) {
+      const environments = (body.data.requests as Array<{ environment: string }>).map((item) => item.environment);
+      setState({ kind: "done", text: `Asked. Someone who may approve ${environments.join(", ")} and wrote none of this change decides in the approvals queue.` });
+      setOpen(false);
+      router.refresh();
+      return;
+    }
+    const detail = Array.isArray(body?.detail) && body.detail.length > 0 ? ` (${(body.detail as string[]).join(", ")})` : "";
+    setState({ kind: "error", text: `${EXCEPTION_ERROR_TEXT[body?.error] ?? "Couldn't ask for an exception. Try again shortly."}${detail}` });
+  }
+  const trimmed = reason.trim().length;
+  return (
+    <div className="mt-3 text-[12px]">
+      {!open ? (
+        <button type="button" onClick={() => { setOpen(true); setState({ kind: "idle" }); }} className="cockpit-btn cockpit-btn-sm">Ask for an exception…</button>
+      ) : (
+        <fieldset className="space-y-2 rounded-lg border border-white/10 p-3">
+          <legend className="px-1 text-zinc-300">Merge this commit without:</legend>
+          {rules.map((item) => (
+            <label key={item.rule} className="flex items-center gap-2 text-zinc-200">
+              <input type="checkbox" checked={chosen.includes(item.rule)} onChange={(event) => setChosen((list) => event.target.checked ? [...list, item.rule] : list.filter((rule) => rule !== item.rule))} />
+              {item.label}
+            </label>
+          ))}
+          <label className="block text-zinc-300">
+            Why (approvers read it; it stays in the change record)
+            <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} rows={3} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 p-2 text-[13px] text-zinc-100" />
+          </label>
+          <p className="text-zinc-500">For this commit only, for 24 hours. Review, approvals, tests, change tickets, code owners and credential checks still apply.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={state.kind === "busy" || chosen.length === 0 || trimmed < 20} onClick={() => void ask()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Asking…" : "Ask for the exception"}</button>
+            <button type="button" onClick={() => setOpen(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
+            {trimmed > 0 && trimmed < 20 && <span className="text-zinc-500">{20 - trimmed} more characters</span>}
+          </div>
+        </fieldset>
+      )}
+      {state.kind === "error" && <p role="alert" className="mt-2 text-amber-200">{state.text}</p>}
+      {state.kind === "done" && <p role="status" className="mt-2 text-emerald-300">{state.text}</p>}
+    </div>
   );
 }

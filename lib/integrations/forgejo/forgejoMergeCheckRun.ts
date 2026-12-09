@@ -7,6 +7,8 @@ import { loadForgejoCredential, recordForgejoCheck } from "./forgejoConnection";
 import { createForgejoMergeCheckClient, runMergeChecks, type MergeCheckOutcome } from "./forgejoMergeCheckClient";
 import type { MergeCheckRule } from "./mergeCheck";
 import { v19ApprovedEnvironmentsFor } from "./forgejoMergeApprovals";
+import { exceptionsAllowed } from "./mergeExceptions";
+import { v19ExceptionsFor } from "./forgejoMergeExceptions";
 import { codePullPath } from "./codePaths";
 import { createForgejoCodeClient } from "./forgejoCodeClient";
 import { conversationRuleOn } from "./conversationRule";
@@ -89,6 +91,7 @@ export async function loadMergeRules(organizationId: string, repositoryId: strin
         dependencyPolicy: dependencyRuleFromTags(tags) ? dependencyPolicyTags(tags) : null,
         requireUpToDate: upToDateRuleOn(tags),
         trialRules: trialRulesFromTags(tags),
+        allowExceptions: exceptionsAllowed(tags),
       } : {}),
     };
   });
@@ -125,6 +128,7 @@ export async function runForgejoMergeChecksForOrganization(
       const targetUrl = (pull: { number: number }) => new URL(codePullPath(repository.remoteOwner, repository.remoteName, pull.number), appUrl).toString();
       const outcomes = await runMergeChecks(client, rules, targetUrl, {
         v19ApprovedEnvironments: (pull) => v19ApprovedEnvironmentsFor(organizationId, repository.remoteOwner, repository.remoteName, pull).catch(() => []),
+        v19Exceptions: (pull) => v19ExceptionsFor(organizationId, repository.remoteOwner, repository.remoteName, pull).catch(() => ({})),
         conversations: (pull) => loadConversationEvidence(organizationId, codeClient, repository.id, pull.number),
         deployments: (pull, targets) => loadDeploymentEvidence(organizationId, name, pull, targets),
         secrets: (pull) => loadSecretEvidence(organizationId, codeClient, repository.id, pull.number),

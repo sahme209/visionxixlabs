@@ -4,6 +4,7 @@ import { readTicketDirectory } from "./ticketDirectoryClient";
 import { needsReview } from "../../../lib/changes/changesShared";
 import { guardSetupGaps, type GuardSetupGap } from "../../../lib/guard/guardStanding";
 import { approvalKind, changeApprovalWhat, parseMergeReason, repositoryName } from "../../../lib/releaseops/approvalQueueKernel";
+import { parseExceptionReason } from "../../../lib/integrations/forgejo/exceptionReason";
 import { allDecisions, decisionCount, type DecisionItem, type DecisionQueue } from "../../../lib/needsYou/otherDecisions";
 import { coverageAttention, type CoverageAttention } from "../../../lib/onCall/coverageAttention";
 
@@ -160,6 +161,10 @@ export function approvalTitle(repositoryFullName: string, kind?: string, reason?
     return merge ? `Approve merging ${repository}#${merge.number} into ${merge.targetBranch}` : `Approve a merge in ${repository}`;
   }
   if (what === "bypass") return `Agree to an emergency deploy of ${repository}`;
+  if (what === "exception") {
+    const exception = parseExceptionReason(reason);
+    return exception ? `Approve an exception for ${repository}#${exception.number}` : `Approve an exception to merge rules in ${repository}`;
+  }
   return `Approve a deploy of ${repository}`;
 }
 

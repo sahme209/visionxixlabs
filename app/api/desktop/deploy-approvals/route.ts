@@ -54,7 +54,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   let rows = await prisma.deployApprovalRequest.findMany({
     where: forMe
       ? solo
-        ? { organizationId, status: "pending", expiresAt: { gt: new Date() }, OR: [{ requestedBy: { not: userId } }, { requestedBy: userId, kind: { not: "bypass" } }] }
+        ? { organizationId, status: "pending", expiresAt: { gt: new Date() }, OR: [{ requestedBy: { not: userId } }, { requestedBy: userId, kind: { notIn: ["bypass", "exception"] } }] }
         : { organizationId, status: "pending", requestedBy: { not: userId }, expiresAt: { gt: new Date() } }
       : { organizationId, requestedBy: userId },
     orderBy: { createdAt: "desc" }, take: forMe ? 50 : 20,
