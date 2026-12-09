@@ -5,10 +5,10 @@
 import { rankHealth, type HealthBand, type WorkspaceHealth } from "./operations";
 import { usageChange, type UsageChange, type WindowCounts } from "./usageDrop";
 
-export type CustomerFilter = "all" | "paying" | "at_risk" | "watch" | "new" | "trial" | "gone_quiet" | "usage_falling" | "never_active";
+export type CustomerFilter = "all" | "paying" | "at_risk" | "watch" | "new" | "trial" | "gone_quiet" | "usage_falling" | "usage_rising" | "free_active" | "never_active";
 export type CustomerSort = "attention" | "paid" | "active" | "newest";
 export const FILTER_TEXT: Record<CustomerFilter, string> = {
-  all: "All", paying: "Paying", at_risk: "At risk", watch: "Watch", new: "New", trial: "On trial", gone_quiet: "Paying, gone quiet", usage_falling: "Paying, use falling", never_active: "Never active",
+  all: "All", paying: "Paying", at_risk: "At risk", watch: "Watch", new: "New", trial: "On trial", gone_quiet: "Paying, gone quiet", usage_falling: "Paying, use falling", usage_rising: "Paying, use rising", free_active: "Free, in steady use", never_active: "Never active",
 };
 export const SORT_TEXT: Record<CustomerSort, string> = { attention: "Needs attention first", paid: "Paid most", active: "Recently active", newest: "Newest" };
 
@@ -42,6 +42,22 @@ export function fallingUse(r: CustomerRow, now: Date): UsageChange | null {
   const c = usageChange(r.activity);
   return c.falling ? c : null;
 }
+/** The rise in use when a paying, still-active workspace is clearly using V19 more; null otherwise. */
+export function risingUse(r: CustomerRow, now: Date): UsageChange | null {
+  if (!r.paying || !r.activity || isGoneQuiet(r, now)) return null;
+  const c = usageChange(r.activity);
+  return c.rising ? c : null;
+}
+/** Events in the last 28 days a free workspace needs to count as in steady use. */
+export const FREE_ACTIVE_MIN = 20;
+/** Days within which a free workspace must have been active to count as in steady use. */
+export const FREE_ACTIVE_DAYS = 7;
+/** Not paying (trials included), active in the last week and at least FREE_ACTIVE_MIN events in 4 weeks: the best upgrade prospects. */
+export function inSteadyFreeUse(r: CustomerRow, now: Date): boolean {
+  if (r.paying || !r.activity) return false;
+  const d = daysQuiet(r, now);
+  return d !== null && d <= FREE_ACTIVE_DAYS && Math.floor(r.activity.recent) >= FREE_ACTIVE_MIN;
+}
 function matches(r: CustomerRow, f: CustomerFilter, now: Date): boolean {
   if (f === "all") return true;
   if (f === "paying") return r.paying;
@@ -49,6 +65,8 @@ function matches(r: CustomerRow, f: CustomerFilter, now: Date): boolean {
   if (f === "never_active") return r.lastActiveAt === null;
   if (f === "gone_quiet") return isGoneQuiet(r, now);
   if (f === "usage_falling") return fallingUse(r, now) !== null;
+  if (f === "usage_rising") return risingUse(r, now) !== null;
+  if (f === "free_active") return inSteadyFreeUse(r, now);
   return BANDS.includes(f as HealthBand) && r.band === f;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { binomialLowerTail, usageChange, usageDropText } from "../usageDrop";
+import { binomialLowerTail, binomialUpperTail, usageChange, usageDropText, usageRiseText } from "../usageDrop";
 
 describe("binomialLowerTail", () => {
   it("matches exact small cases", () => {
@@ -47,5 +47,34 @@ describe("usageChange", () => {
   });
   it("never calls a rise", () => {
     expect(usageChange({ recent: 80, prior: 20 }).falling).toBe(false);
+  });
+});
+
+describe("rising use", () => {
+  it("upper tail mirrors the lower tail", () => {
+    expect(binomialUpperTail(4, 4)).toBeCloseTo(1 / 16, 12);
+    expect(binomialUpperTail(3, 4)).toBeCloseTo(5 / 16, 12);
+    expect(binomialUpperTail(0, 4)).toBe(1);
+    expect(binomialUpperTail(5, 4)).toBe(0);
+    expect(() => binomialUpperTail(1.5, 4)).toThrow(RangeError);
+  });
+  it("calls a doubling that chance does not explain", () => {
+    const c = usageChange({ recent: 30, prior: 12 });
+    expect(c.changePct).toBe(150);
+    expect(c.pValue).toBeLessThan(0.01);
+    expect(c).toMatchObject({ rising: true, falling: false });
+    expect(usageRiseText(c)).toBe("Use up 150% (12 → 30 events, last 4 weeks vs the 4 before)");
+  });
+  it("sits right at the edge for 10 → 20", () => {
+    const c = usageChange({ recent: 20, prior: 10 });
+    expect(c.pValue).toBeCloseTo(0.04937, 4);
+    expect(c.rising).toBe(true);
+    expect(usageChange({ recent: 19, prior: 10 }).rising).toBe(false);
+  });
+  it("needs enough history, at least double, and never calls a drop rising", () => {
+    expect(usageChange({ recent: 40, prior: 9 }).rising).toBe(false);
+    expect(usageChange({ recent: 1900, prior: 1000 }).rising).toBe(false);
+    expect(usageChange({ recent: 5, prior: 40 }).rising).toBe(false);
+    expect(usageChange({ recent: 5, prior: 0 }).rising).toBe(false);
   });
 });
