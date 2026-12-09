@@ -16,6 +16,7 @@ import {
 import { deployOutcome, governedAppDeploy } from "@/lib/hosting/appDeploy";
 import { queueForChecks, startPushDeploy } from "@/lib/hosting/hostingCheckGateStore";
 import { alertSettingsView, recentAlerts } from "@/lib/hosting/hostingAlertsStore";
+import { missedJobs } from "@/lib/hosting/hostingAlerts";
 import { routingView } from "@/lib/hosting/hostingRoutingStore";
 import { logDrainView } from "@/lib/hosting/hostingLogDrainStore";
 import { describeCanaryPolicy, validateCanaryPolicy } from "@/lib/hosting/hostingCanary";
@@ -63,6 +64,14 @@ export async function appOperations(organizationId: string, appId: string, range
   const point = (s: (typeof samples)[number]): TrafficPoint & { topPaths: TopPath[] } => ({ at: s.at, requests: s.requests, status2xx: s.status2xx, status3xx: s.status3xx, status4xx: s.status4xx, status5xx: s.status5xx, p50Ms: s.p50Ms, p95Ms: s.p95Ms, bytesOut: s.bytesOut, probeOk: s.probeOk, probeMs: s.probeMs, topPaths: Array.isArray(s.topPaths) ? (s.topPaths as unknown as TopPath[]) : [] });
   const jobs = jobsOf(app.jobs);
   const jobTarget = targets.find((t) => t.runJobs) ?? null;
+  // A scheduled run that did not start within 10 minutes of its time (same rule as the job_missed alert).
+  const missed = new Map<string, Date>();
+  if (jobTarget && jobs.length) {
+    const starts = await prisma.hostingJobRun.groupBy({
+      by: ["name"], where: { organizationId, appId: app.id, trigger: "schedule", startedAt: { gt: new Date(now.getTime() - 9 * 86_400_000) } }, _max: { startedAt: true },
+    }).catch(() => null);
+    if (starts) for (const m of missedJobs(jobs, new Map(starts.flatMap((g) => (g._max.startedAt ? [[g.name, g._max.startedAt] as [string, Date]] : []))), now, app.updatedAt)) missed.set(m.name, m.expectedAt);
+  }
   const perEnvironment = targets.map((t) => {
     const series = samples.filter((s) => s.serverId === t.serverId && s.slot === t.slot).map(point);
     const env = envById.get(t.environmentId);
@@ -82,7 +91,7 @@ export async function appOperations(organizationId: string, appId: string, range
   return {
     range, from, to: now, environments: perEnvironment,
     events: events.map((e) => ({ id: e.id, kind: e.kind, detail: e.detail, slot: e.slot, environmentName: envById.get(targets.find((t) => t.slot === e.slot)?.environmentId ?? "")?.name ?? null, at: e.at })),
-    jobs: jobs.map((j) => ({ ...j, describe: describeCron(j.schedule), nextRunAt: jobTarget ? nextCronRun(j.schedule, now) : null })),
+    jobs: jobs.map((j) => ({ ...j, describe: describeCron(j.schedule), nextRunAt: jobTarget ? nextCronRun(j.schedule, now) : null, missedAt: missed.get(j.name) ?? null })),
     jobsRunIn: jobTarget ? (envById.get(jobTarget.environmentId)?.name ?? null) : null,
     jobRuns: runs.map((r) => ({ id: r.id, name: r.name, trigger: r.trigger, status: r.status, exitCode: r.exitCode, logTail: r.logTail, startedAt: r.startedAt, finishedAt: r.finishedAt, createdAt: r.createdAt })),
     variables: variablesOf(app.variables),
