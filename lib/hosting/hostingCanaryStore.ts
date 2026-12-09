@@ -10,6 +10,7 @@ import { alertOnCanaryRollback } from "@/lib/hosting/hostingAlertsStore";
 import { appendCanaryMinute, canaryDecision, canaryPercent, canaryStatsOf, canaryStepEndsAt, summarizeCanary, type VersionMinute } from "@/lib/hosting/hostingCanary";
 import { isLiveCanary } from "@/lib/hosting/hostingKernel";
 import type { SlotTraffic } from "@/lib/hosting/hostingOps";
+import { canaryMetricRollbackReason } from "@/lib/watch/watchMetricsServer";
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -54,13 +55,16 @@ async function move(row: CanaryRow, to: { step: number } | { promote: true } | {
 
 /**
  * Called each time a server asks what to run: steps that ran their time move on, the last one promotes, and
- * a canary that is clearly worse than the live version is rolled back (when automatic rollback is on).
+ * a canary that is clearly worse than the live version, or whose V19 Watch metric check failed, is rolled back
+ * (when automatic rollback is on; without it a failing metric holds the canary where it is).
  * Rows are updated in place so the answer to the server already reflects the change.
  */
 export async function tendCanaries(rows: CanaryRow[], now = new Date()): Promise<void> {
   for (const row of rows) {
     if (!isLiveCanary(row)) continue;
-    const decision = canaryDecision({ steps: row.canarySteps, step: row.canaryStep, stepAt: row.canaryStepAt, stepMinutes: row.canaryStepMinutes, autoRollback: row.canaryAutoRollback, stats: canaryStatsOf(row.canaryStats) }, now);
+    // A V19 Watch metric check of this canary that came out failing rolls it back too (when automatic rollback is on).
+    const metricProblem = await canaryMetricRollbackReason(row.id);
+    const decision = canaryDecision({ steps: row.canarySteps, step: row.canaryStep, stepAt: row.canaryStepAt, stepMinutes: row.canaryStepMinutes, autoRollback: row.canaryAutoRollback, stats: canaryStatsOf(row.canaryStats), metricProblem }, now);
     if (decision.action === "hold") continue;
     if (decision.action === "advance") {
       if (await move(row, { step: decision.step }, null, now)) { row.canaryStep = decision.step; row.canaryStepAt = now; }
