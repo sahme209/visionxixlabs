@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.18.0";
+const VERSION = "0.19.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -519,7 +519,8 @@ function cleanRouting(r) {
     ? (typeof ma.appId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(ma.appId) && Number.isInteger(ma.version) && ma.version > 0 && typeof ma.key === "string" && /^[A-Za-z0-9_-]{43}$/.test(ma.key)
       ? { appId: ma.appId, version: ma.version, key: ma.key } : { locked: true })
     : null;
-  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), firewallRules: cleanFirewallRules(r?.firewall?.rules), rateLimits: cleanRateLimits(r?.firewall?.rateLimits, cleanFirewallRules(r?.firewall?.rules).map((x) => x.id)), managed: { probes: managedMode(r?.firewall?.managed?.probes), scanners: managedMode(r?.firewall?.managed?.scanners) }, maintenance, memberAccess };
+  const urls = { trailingSlash: r?.urls?.trailingSlash === "remove" || r?.urls?.trailingSlash === "add" ? r.urls.trailingSlash : "keep", cleanUrls: r?.urls?.cleanUrls === true };
+  return { urls, domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), firewallRules: cleanFirewallRules(r?.firewall?.rules), rateLimits: cleanRateLimits(r?.firewall?.rateLimits, cleanFirewallRules(r?.firewall?.rules).map((x) => x.id)), managed: { probes: managedMode(r?.firewall?.managed?.probes), scanners: managedMode(r?.firewall?.managed?.scanners) }, maintenance, memberAccess };
 }
 /** The maintenance page: one line of the owner's words, no scripts, nothing fetched. */
 function maintenancePage(message) {
@@ -598,6 +599,20 @@ function routingLines(routing, slot = "") {
       handlers.push(`    redir @redir${i} ${x.to.endsWith("*") ? `${x.to.slice(0, -1)}{re.redir${i}.1}` : x.to} ${x.status}`);
     } else handlers.push(`    redir ${x.from} ${x.to} ${x.status}`);
   });
+  // URL style (Vercel's cleanUrls and trailingSlash): one 308 to the page's single address, query kept, after the
+  // owner's own redirects (so those still match the address as typed). Fixed patterns only; nothing from V19 is written into them.
+  if (r.urls.cleanUrls) {
+    const slash = r.urls.trailingSlash === "remove" ? "" : "/";
+    matchers.push("  @v19cleanroot path /index.html", "  @v19cleanidx path_regexp v19ci ^(.+)/index\\.html$", "  @v19cleanhtml path_regexp v19ch ^(.+)\\.html$");
+    handlers.push("    redir @v19cleanroot /{?query} 308", `    redir @v19cleanidx {re.v19ci.1}${slash}{?query} 308`, `    redir @v19cleanhtml {re.v19ch.1}${r.urls.trailingSlash === "add" ? "/" : ""}{?query} 308`);
+  }
+  if (r.urls.trailingSlash === "remove") {
+    matchers.push("  @v19slash path_regexp v19ts ^(.+)/$");
+    handlers.push("    redir @v19slash {re.v19ts.1}{?query} 308");
+  } else if (r.urls.trailingSlash === "add") {
+    matchers.push("  @v19slash path_regexp v19ts ^(.*/[^/.]+)$");
+    handlers.push("    redir @v19slash {re.v19ts.1}/{?query} 308");
+  }
   for (const h of r.headers) handlers.push(`    header ${h.path} >${h.name} "${h.value}"`);
   // Rewrites last: a path inside the app changes the request and falls through to the app; an outside site is
   // answered here (the visitor's preview password is never sent on).
