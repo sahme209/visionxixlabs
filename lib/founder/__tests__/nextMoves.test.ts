@@ -186,7 +186,7 @@ describe("adoptionMoves", () => {
     expect(m[0].detail).toContain("4 workspaces used it");
     expect(m[0].href).toBe("/founder/usage#adoption-heading");
     expect(m[1].priority).toBe(3);
-    expect(m[1].title).toBe("9 features no customer used in 60 days");
+    expect(m[1].title).toBe(`${FEATURES.length - 3} features no customer used in 60 days`);
     expect(m[1].detail).toContain("6 workspaces were active");
     expect(nextMoves(base({ adoption: a })).you.map((x) => x.id)).toEqual(expect.arrayContaining(["adoption-drop-flags", "adoption-unused"]));
   });

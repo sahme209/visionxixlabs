@@ -31,6 +31,8 @@ function featureReaders(since: Date, org?: string): Record<FeatureId, () => Prom
     agent_routines: async () => asRows(await prisma.agentRoutine.findMany({ where: created, select: pick, take: CAP })),
     agent_sandbox: async () => asRows(await prisma.agentSandboxRun.findMany({ where: created, select: pick, take: CAP })),
     auditor_room: async () => asRows(await prisma.auditorRoom.findMany({ where: created, select: pick, take: CAP })),
+    hosting_releases: async () => asRows(await prisma.hostingRollout.findMany({ where: created, select: pick, take: CAP })),
+    batch_runs: async () => asRows(await prisma.batchRun.findMany({ where: created, select: pick, take: CAP })),
   };
 }
 

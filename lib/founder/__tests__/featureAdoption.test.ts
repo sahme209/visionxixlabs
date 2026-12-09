@@ -6,6 +6,12 @@ const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOStr
 const empty = (): Record<FeatureId, FeatureUse[] | null> => Object.fromEntries(FEATURES.map((f) => [f.id, []])) as unknown as Record<FeatureId, FeatureUse[] | null>;
 
 describe("featureAdoption", () => {
+  it("covers V19 Hosting releases and V19 Batch runs as their own features", () => {
+    const ids = FEATURES.map((f) => f.id);
+    expect(ids).toContain("hosting_releases");
+    expect(ids).toContain("batch_runs");
+    expect(new Set(ids).size).toBe(ids.length);
+  });
   it("counts distinct workspaces per window and the share of active workspaces", () => {
     const uses = empty();
     uses.secrets = [
