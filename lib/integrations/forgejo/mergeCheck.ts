@@ -22,6 +22,7 @@
 
 import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
 import { commitRuleFindings, MESSAGE_RULE_TEXT, type CommitEvidence, type CommitMessageRule } from "./commitRules";
+import { missingDeployTargets, targetLabel, type DeploymentEvidence } from "./deployRule";
 
 export const MERGE_CHECK_CONTEXT = "v19/merge-check" as const;
 
@@ -45,6 +46,10 @@ export interface MergeCheckRule {
   commitMessage?: CommitMessageRule | null;
   /** Every non-merge commit's author and committer email is at one of these domains (tags `merge:author-domain:<domain>`). */
   authorDomains?: readonly string[];
+  /** Environment slugs (or `preview`) the head commit must have deployed to first (tags `merge:deployed:<slug>`). */
+  requiredDeployments?: readonly string[];
+  /** Display names of those environment slugs, for messages. */
+  deployTargetNames?: Readonly<Record<string, string>>;
 }
 
 /** What the client read for code owners. Only needed when a matching rule requires them. */
@@ -104,6 +109,8 @@ export interface MergeCheckInput {
   conversations?: { complete: boolean; unresolved: number } | null;
   /** The pull request's commits, read when a matching rule checks messages or authors. Missing or incomplete never passes. */
   commits?: CommitEvidence | null;
+  /** Where the head commit succeeded, read when a matching rule requires deploys first. Missing or incomplete never passes. */
+  deployments?: DeploymentEvidence | null;
 }
 
 export type MergeCheckReason =
@@ -123,7 +130,9 @@ export type MergeCheckReason =
   | "approvals_short"
   | "commit_message_rule"
   | "commit_author_domain"
-  | "commits_unverifiable";
+  | "commits_unverifiable"
+  | "deployment_missing"
+  | "deployments_unverifiable";
 
 export interface MergeCheckVerdict {
   state: MergeCheckState;
@@ -144,6 +153,8 @@ export interface MergeCheckVerdict {
   commitsBreakingMessageRule?: string[];
   /** "short-sha email" of commits by authors outside the allowed domains (at most 20). */
   commitsOutsideDomains?: string[];
+  /** Targets (environment slugs or `preview`) the head commit still has to deploy to. */
+  deploymentsMissing?: string[];
 }
 
 const TICKET_PATTERN = /\b(?:CHG|INC|REQ)\d{4,}\b/;
@@ -255,6 +266,15 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     }
   }
 
+  const deployTargets = [...new Set(rules.flatMap((rule) => rule.requiredDeployments ?? []))];
+  const deployNames = Object.assign({}, ...rules.map((rule) => rule.deployTargetNames ?? {})) as Record<string, string>;
+  let deploymentsMissing: string[] | undefined;
+  if (deployTargets.length > 0) {
+    const missing = missingDeployTargets(deployTargets, input.deployments);
+    if (missing === null) failures.push("deployments_unverifiable");
+    else if (missing.length > 0) { waiting.push("deployment_missing"); deploymentsMissing = missing; }
+  }
+
   const testRules = rules.filter((rule) => rule.requireTestsPassing);
   if (testRules.length > 0) {
     const required = [...new Set(testRules.flatMap((rule) => rule.requiredCheckNames))];
@@ -270,6 +290,7 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     ...(approvals ? { approvals } : {}),
     ...(commitsBreakingMessageRule ? { commitsBreakingMessageRule } : {}),
     ...(commitsOutsideDomains ? { commitsOutsideDomains } : {}),
+    ...(deploymentsMissing ? { deploymentsMissing } : {}),
   };
   if (reasons.length === 0) {
     return { state: "success", description: clip(`Meets V19 rules for ${scope}.`), reasons, environments, ...(approvedIn ? { approvedIn } : {}), ...(ignoredApprovals.length ? { ignoredApprovals } : {}), ...extra };
@@ -278,7 +299,9 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     ? `has ${approvals.counted} of ${approvals.required} approvals from people who didn't write it`
     : reason === "commit_message_rule" && messageRule
       ? `${commitsBreakingMessageRule?.length ?? 0} commit(s) break the rule that every commit message ${MESSAGE_RULE_TEXT[messageRule]}`
-      : REASON_TEXT[reason]).join("; ");
+      : reason === "deployment_missing" && deploymentsMissing
+        ? `the latest commit hasn't deployed to ${deploymentsMissing.map((target) => targetLabel(target, deployNames)).join(", ")} yet`
+        : REASON_TEXT[reason]).join("; ");
   return {
     state: failures.length > 0 ? "failure" : "pending",
     description: clip(`${scope}: ${text}.`),
@@ -309,4 +332,6 @@ export const REASON_TEXT: Record<MergeCheckReason, string> = {
   commit_message_rule: "a commit message doesn't follow the rule",
   commit_author_domain: "a commit's author or committer email is outside the allowed domains",
   commits_unverifiable: "V19 couldn't read every commit to check the commit rules",
+  deployment_missing: "the latest commit hasn't deployed where the rule says yet",
+  deployments_unverifiable: "V19 couldn't read where the latest commit deployed",
 };

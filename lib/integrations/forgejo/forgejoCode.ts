@@ -21,6 +21,7 @@ import { historyRefusal, historyVerdict, restackStyle, type HistoryRefusal, type
 import type { ConversationEvidence } from "./conversationRule";
 import { groupLineThreads, type LineThread, type ThreadMark } from "./lineThreads";
 import { loadConversationEvidence, readThreadMarks, THREAD_REOPENED_KIND, THREAD_RESOLVED_KIND } from "./conversationEvidenceServer";
+import { loadDeploymentEvidence } from "./deployEvidenceServer";
 import { applySuggestionToText, linesOf, MAX_RANGE_LINES, parseSuggestion, rangeMarker, suggestionTarget } from "./suggestions";
 
 /**
@@ -158,6 +159,7 @@ export async function loadPullReview(
         botLogin,
         v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
         conversations: () => loadConversationEvidence(organizationId, client, registered.id, pull.number),
+        deployments: (target, targets) => loadDeploymentEvidence(organizationId, `${registered.owner}/${registered.name}`, target, targets),
       });
       conversations = evaluated.conversations;
       verdict = evaluated.verdict;
@@ -364,6 +366,7 @@ export async function pullVerdict(
     botLogin,
     v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
     conversations: (target) => loadConversationEvidence(organizationId, client, registered.id, target.number),
+    deployments: (target, targets) => loadDeploymentEvidence(organizationId, `${registered.owner}/${registered.name}`, target, targets),
   });
   return verdict;
 }
