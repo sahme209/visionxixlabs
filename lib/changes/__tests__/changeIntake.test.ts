@@ -16,8 +16,10 @@ const m = vi.hoisted(() => ({
   audit: vi.fn(async () => true),
   member: vi.fn(async (): Promise<{ userId: string; role: string } | null> => ({ userId: "user-owner", role: "operator" })),
   contracts: [] as Array<Record<string, unknown>>,
+  email: vi.fn(async () => undefined),
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/releaseops/releaseEmailNotificationsServer", () => ({ emailApprovalRequest: m.email }));
 vi.mock("@/lib/db", () => ({ prisma: {
   environment: { findFirst: vi.fn(async () => m.env) },
   apiKey: { findFirst: vi.fn(async () => ({ createdBy: "Owner@Example.test" })) },
@@ -75,6 +77,7 @@ describe("submitChange", () => {
     const r = await submitChange(submission({ kind: "iam", destructive: true, rollbackPlan: null }));
     expect(r).toMatchObject({ ok: true, change: { decision: "awaiting_approval", risk: "critical", requiredApprovals: 2, approvalRequestId: "apr1" } });
     expect(m.approvalCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ requestedBy: "user-owner", requiredApprovals: 2, ...approvalSubject("iam", "payments/limits.yaml", "a".repeat(64)) }) }));
+    expect(m.email).toHaveBeenCalledWith(expect.objectContaining({ id: "apr1", requestedBy: "user-owner", ...approvalSubject("iam", "payments/limits.yaml", "a".repeat(64)) }));
   });
 
   it("refuses inside a freeze and refuses an emergency without a second person", async () => {

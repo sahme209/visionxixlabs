@@ -1,3 +1,7 @@
+## Change approvals email the approvers — December 9, 2026
+
+A governed change that needs approval (`submitChange` in `lib/changes/changeIntake.ts`: V19 Secrets, V19 Flags, settings and `/api/v1/changes`) now calls `emailApprovalRequest` like a deploy approval, best-effort, to subscribers who can approve. `renderApprovalRequestEmail` words a `change:<kind>:<key>` request by `changeApprovalWhat` ("Approval needed: a secret change in Production", "nothing is deployed"), never the internal name. Names and reasons only, never values. Keep `/docs/governance-approvals` and the tests (`releaseEmailNotifications.test.ts`, `changeIntake.test.ts`) in sync. No migration.
+
 ## V19 Batch has its own cockpit page — December 9, 2026
 
 V19 Batch moved out from under Connect → Batches: cockpit `/control/batch` (`app/control/batch/page.tsx`, menu group Build and run after Hosting, icon CalendarClock) renders `V19BatchCockpit`; `/control/airflow?tab=v19` redirects there and the Batches page keeps Airflow and Other schedulers. The bell, command menu and Secrets attention link to `/control/batch`. Desktop still has it under Batches → Run on V19. Keep `/docs/v19-batch#where` and `docs/product/v19-batch.md` in sync. No migration.
