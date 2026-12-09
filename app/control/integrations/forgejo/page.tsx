@@ -8,6 +8,7 @@ import { ForgejoConversationRule } from "@/components/cockpit/ForgejoConversatio
 import { ForgejoCommitRules } from "@/components/cockpit/ForgejoCommitRules";
 import { ForgejoDeployRule } from "@/components/cockpit/ForgejoDeployRule";
 import { ForgejoFileRules } from "@/components/cockpit/ForgejoFileRules";
+import { ForgejoSecretRule } from "@/components/cockpit/ForgejoSecretRule";
 import { ForgejoMoveRepository } from "@/components/cockpit/ForgejoMoveRepository";
 import { currentContext } from "@/lib/auth/currentContext";
 import { panelOrder, type Panel } from "@/lib/integrations/forgejo/codePath";
@@ -33,7 +34,7 @@ export default async function ForgejoIntegrationPage() {
   const panels: Record<Panel, ReactNode> = {
     connect: <ForgejoConnectionPanel />,
     move: <ForgejoMoveRepository initialMode={moveMode} />,
-    hold: <><ForgejoMergeChecks /><ForgejoConversationRule /><ForgejoCommitRules /><ForgejoDeployRule /><ForgejoFileRules /></>,
+    hold: <><ForgejoMergeChecks /><ForgejoConversationRule /><ForgejoCommitRules /><ForgejoDeployRule /><ForgejoFileRules /><ForgejoSecretRule /></>,
   };
 
   return (

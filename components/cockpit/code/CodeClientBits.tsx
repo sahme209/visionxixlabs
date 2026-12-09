@@ -477,3 +477,40 @@ export function OpenPullForm({ repository, base, head, defaultTitle, needsTicket
     </div>
   );
 }
+
+/** Owners and admins: allow one flagged credential on this pull request, with a reason (audited). */
+export function AllowSecretButton({ repository, number, fingerprint }: { repository: string; number: number; fingerprint: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
+  const errors: Record<string, string> = {
+    reason_too_short: "Write at least 10 characters on why this is safe to merge.",
+    reason_too_long: "Keep the reason under 300 characters.",
+    finding_not_found: "This pull request no longer adds that credential.",
+    already_allowed: "Someone already allowed it.",
+    pull_request_closed: "This pull request is already closed.",
+    owner_or_admin_required: "Only owners and admins can allow a credential.",
+  };
+  async function allow() {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/secret-allow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, number, fingerprint, reason }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) { setState({ kind: "idle" }); setOpen(false); router.refresh(); return; }
+    setState({ kind: "error", text: errors[body?.error] ?? "V19 couldn't record that. Try again shortly." });
+  }
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="cockpit-btn cockpit-btn-sm">Allow it…</button>;
+  return (
+    <span className="mt-2 flex flex-col gap-2">
+      <label className="text-[12px] text-zinc-300">
+        Why is it safe to merge? (a test value, a key already revoked)
+        <input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-[13px] text-zinc-100" />
+      </label>
+      <span className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={state.kind === "busy"} onClick={() => void allow()} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Recording…" : "Allow on this pull request"}</button>
+        <button type="button" onClick={() => setOpen(false)} className="text-[12px] text-zinc-400 hover:text-white">Cancel</button>
+        {state.kind === "error" && <span role="alert" className="text-xs text-amber-200">{state.text}</span>}
+      </span>
+    </span>
+  );
+}

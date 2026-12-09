@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, CircleDashed, Download, ExternalLink, FileDiff, FileSignature, GitCommitHorizontal, GitMerge, GitPullRequest, Layers, ListOrdered, GitPullRequestClosed, MessageSquare, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
 import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
-import { AiSummaryPanel, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
+import { AiSummaryPanel, AllowSecretButton, AskApprovalButton, CommentForm, MergeBox } from "@/components/cockpit/code/CodeClientBits";
 import { CodeRepoHeader, CodeUnavailable, FORGEJO_ERROR_TEXT, Pill } from "@/components/cockpit/code/CodeChrome";
 import { CodeMarkdown } from "@/components/cockpit/code/CodeMarkdown";
 import { batchableSuggestions, commentAuthor, DiffFileCard, fileAnchor, ThreadView, type ThreadContext } from "@/components/cockpit/code/CodeViews";
@@ -24,6 +24,7 @@ import { FAIL_TEXT, inQueueOrder, queueLine, queuePlace, REMOVE_TEXT, type FailR
 import { readQueue, type QueueView } from "@/lib/integrations/forgejo/mergeQueueServer";
 import { autoMergeEnding, daysLeft, VIA_QUEUE, waitingLine } from "@/lib/integrations/forgejo/autoMerge";
 import type { HistoryVerdict, SignatureState } from "@/lib/integrations/forgejo/historyRules";
+import { openSecretFindings, secretPlace, type SecretEvidence } from "@/lib/integrations/forgejo/secretRule";
 import { codePageContext, SEGMENT } from "../../../../codeAccess";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +54,37 @@ function Card({ title, icon, children, tone }: { title: string; icon: ReactNode;
       <h2 className="flex items-center gap-2 text-[13px] font-medium text-zinc-100">{icon}{title}</h2>
       <div className="mt-3">{children}</div>
     </section>
+  );
+}
+
+/** Credentials the pull request's commits add (secret protection rule). Kind and place only, never the value. */
+function SecretsCard({ secrets, repository, number, canManage, owner, repo }: { secrets: SecretEvidence; repository: string; number: number; canManage: boolean; owner: string; repo: string }) {
+  const open = openSecretFindings(secrets);
+  const allowed = secrets.findings.filter((finding, index, all) => finding.allowed && all.findIndex((other) => other.fingerprint === finding.fingerprint) === index);
+  const blocked = !secrets.complete || open.length > 0;
+  return (
+    <Card title="Secrets" icon={blocked ? <ShieldAlert aria-hidden className="h-4 w-4 text-rose-300" /> : <ShieldCheck aria-hidden className="h-4 w-4 text-emerald-300" />} tone={blocked ? "border-rose-400/30 bg-rose-400/[0.04]" : undefined}>
+      {!secrets.complete && <p className="text-[12px] text-rose-200">V19 couldn&apos;t read every commit (50 or more, a diff over 3 MB, or a failed read), so this doesn&apos;t pass.</p>}
+      {secrets.complete && open.length === 0 && allowed.length === 0 && <p className="text-[12px] text-zinc-400">No commit adds a credential in a format V19 looks for. That isn&apos;t proof there are none.</p>}
+      {open.length > 0 && (
+        <>
+          <p className="text-[12px] text-zinc-400">These commits add a credential. Removing it in a later commit isn&apos;t enough: rewrite the branch without it, and revoke it wherever it works.</p>
+          <ul className="mt-2 space-y-2">
+            {open.map((finding) => (
+              <li key={finding.fingerprint} className="text-[12px] text-rose-200">
+                <Link href={codeCommitPath(owner, repo, finding.commit)} className="hover:underline">{secretPlace(finding)}</Link>
+                {canManage && <div><AllowSecretButton repository={repository} number={number} fingerprint={finding.fingerprint} /></div>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {allowed.length > 0 && (
+        <ul className="mt-2 space-y-1">
+          {allowed.map((finding) => <li key={finding.fingerprint} className="text-[12px] text-zinc-400">Allowed by {finding.allowed?.by ?? "an admin"} {relativeTime(finding.allowed?.at ?? null)}: {secretPlace(finding)}. &ldquo;{finding.allowed?.reason}&rdquo;</li>)}
+        </ul>
+      )}
+    </Card>
   );
 }
 
@@ -151,7 +183,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
   // ?diff=split|unified for a shared link; otherwise the reviewer's remembered choice.
   const savedLayout = (await cookies()).get(DIFF_LAYOUT_COOKIE)?.value;
   const layout: "unified" | "split" = (query.diff ?? savedLayout) === "split" ? "split" : "unified";
-  const { organizationId, userId, canMerge } = await codePageContext(codePullPath(owner, repo, number));
+  const { organizationId, userId, canMerge, canManage } = await codePageContext(codePullPath(owner, repo, number));
   const loaded = await loadPullReview(organizationId, userId, owner, repo, number).catch(() => ({ ok: false as const, error: "forgejo_api_failed" as const }));
   if (!loaded.ok) return <CodeUnavailable title={`${owner}/${repo}#${number}`} message={FORGEJO_ERROR_TEXT[loaded.error] ?? FORGEJO_ERROR_TEXT.forgejo_api_failed} action={{ href: codePullsPath(owner, repo), label: "Back to pull requests" }} />;
   const data = loaded.data;
@@ -343,6 +375,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
           <aside className="space-y-4">
             {queue && pull.state === "open" && <QueueCard queue={queue} current={pull.number} baseRef={pull.baseRef} owner={owner} repo={repo} />}
             {history && <HistoryCard history={history} owner={owner} repo={repo} />}
+            {data.secrets && pull.state === "open" && <SecretsCard secrets={data.secrets} repository={repository} number={pull.number} canManage={canManage} owner={owner} repo={repo} />}
             {data.stack && <StackCard stack={data.stack} current={pull.number} owner={owner} repo={repo} />}
             <Card title={RISK_LABEL[risk.level]} icon={<ShieldAlert aria-hidden className={`h-4 w-4 ${risk.level === "critical" ? "text-rose-300" : risk.level === "high" ? "text-amber-300" : risk.level === "medium" ? "text-amber-200" : "text-emerald-300"}`} />} tone={risk.level === "critical" ? "border-rose-400/30 bg-rose-400/[0.05]" : undefined}>
               <p className="text-[12px] text-zinc-400">{describePullRisk(risk)}</p>
