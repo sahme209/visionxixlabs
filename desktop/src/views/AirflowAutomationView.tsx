@@ -1,4 +1,5 @@
 import { RunGrid, airflowTone } from "../components/RunGrid";
+import { humanError } from "../lib/errorMessages";
 import { airflowUrlProblem, isAirflowDeploymentUrl } from "../lib/airflowConnectionUrl";
 import { ProviderLogo } from "../components/CatalogIcon";
 import {DesktopDialog} from "../components/DesktopDialog";
@@ -67,6 +68,7 @@ function AirflowWorkspaceView({onInspect, active}: AirflowViewProps & {active: b
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [hasDagCatalog, setHasDagCatalog] = useState(false);
   const [dagState, setDagState] = useState<ReadState>("loading");
+  const [dagError, setDagError] = useState<string>();
   const [automationState, setAutomationState] = useState<ReadState>("loading");
   const [refreshing, setRefreshing] = useState(false);
   const [watchRuns, setWatchRuns] = useState(false);
@@ -128,8 +130,9 @@ function AirflowWorkspaceView({onInspect, active}: AirflowViewProps & {active: b
           const dagResult = await desktopClient.listAirflowDags();
           if (!current()) return;
           setDagState(dagResult.ok ? "ready" : "unavailable");
+          setDagError(dagResult.ok ? undefined : dagResult.error);
           if (dagResult.ok) { setHasDagCatalog(true); setDags(dagResult.data.dags); setDagId((selected) => dagResult.data.dags.some(dag => dag.dagId === selected) ? selected : dagResult.data.dags[0]?.dagId || ""); setHistoryRevision(value => value + 1); }
-        } catch { if (current()) setDagState("unavailable"); }
+        } catch { if (current()) { setDagState("unavailable"); setDagError(undefined); } }
       }),
       read(async () => {
         try {
@@ -210,7 +213,7 @@ function AirflowWorkspaceView({onInspect, active}: AirflowViewProps & {active: b
       { id: "connection", label: "Airflow connection", hint: "The Airflow endpoint Batches runs and follows" },
     ]} /><button type="button" aria-label="Refresh Airflow workspace" disabled={busy || refreshing} onClick={() => void load()} className="btn-secondary btn-quiet"><RefreshCw className={`mr-1 inline h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />{refreshing ? "Refreshing…" : "Refresh"}</button></div>
     <div role="tabpanel" id={pageTabPanelId(batchTabsId, tab)} aria-labelledby={pageTabId(batchTabsId, tab)}>
-    {dagState === "unavailable" && connection?.connected && <ReadNotice className="mt-4" text="Couldn’t check the DAG catalog. Try again before running or configuring a DAG." busy={refreshing} onRetry={() => void load()} />}
+    {dagState === "unavailable" && connection?.connected && <ReadNotice className="mt-4" text={`Couldn’t check the DAG catalog. ${humanError(dagError && /^[a-z][a-z0-9_]*$/.test(dagError) ? dagError : undefined, "Try again before running or configuring a DAG.")}`} busy={refreshing} onRetry={() => void load()} />}
     {automationState === "unavailable" && <ReadNotice className="mt-4" text="Couldn’t check automation history. Try again before reviewing or changing rules and approvals." busy={refreshing} onRetry={() => void load()} />}
     {notice && <div role="status" className="mt-4 rounded-xl border border-white/8 bg-white/3 px-4 py-3 text-xs text-zinc-300">{notice}</div>}
     {connectionState === "loading" && <p role="status" className="craft-loading mt-6">Checking Airflow connection…</p>}

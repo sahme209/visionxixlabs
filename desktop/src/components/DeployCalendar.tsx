@@ -16,6 +16,7 @@ import {
 import { calendarNow, type NowItem } from "../../../lib/deployCalendar/calendarNow";
 import { POLICY_WORDS, slotsAsBooked, slotWhen, type DeployCalendarData } from "../../../lib/deployCalendar/calendarPresentation";
 import { desktopClient } from "../lib/desktopClient";
+import { CALENDAR_BOOK_EVENT, takePendingCalendarBooking } from "../lib/deploymentEvents";
 import { humanError } from "../lib/errorMessages";
 import { openExternal } from "../lib/notifications";
 import { OpenWaterPanel } from "./OpenWater";
@@ -45,8 +46,16 @@ export function DeployCalendar({ footer, changeRequests = [], onDeploy }: {
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
-  // Open booking form; `replacing` is a slot of yours being moved to a new time, `preset` an open window picked on the picture.
-  const [booking, setBookingState] = useState<{ replacing?: CalendarSlot; preset?: { environmentId: string; startsAt: Date; key: number } } | null>(null);
+  // Open booking form; `replacing` is a slot of yours being moved to a new time, `preset` an open window picked on the picture,
+  // `environmentId` the environment Deploy sent here ("Book a slot" on an environment that needs one).
+  const [booking, setBookingState] = useState<{ replacing?: CalendarSlot; preset?: { environmentId: string; startsAt: Date; key: number }; environmentId?: string } | null>(null);
+  // Deploy may have asked before this mounted (Deployments switches tabs first): take it once, then listen.
+  const [askedFor, setAskedFor] = useState<string | null>(() => takePendingCalendarBooking());
+  useEffect(() => {
+    const ask = () => setAskedFor(takePendingCalendarBooking());
+    window.addEventListener(CALENDAR_BOOK_EVENT, ask);
+    return () => window.removeEventListener(CALENDAR_BOOK_EVENT, ask);
+  }, []);
   const setBooking = (open: boolean | ((b: boolean) => boolean)) => setBookingState((cur) => ((typeof open === "function" ? open(cur !== null) : open) ? cur ?? {} : null));
   // A clock that ticks every 30 seconds, so "in 12 min" and what counts as now never go stale between reads.
   const [tick, setTick] = useState(0);
@@ -65,6 +74,11 @@ export function DeployCalendar({ footer, changeRequests = [], onDeploy }: {
   }, [apply]);
 
   const data = state.kind === "ready" ? state.data : null;
+  // Open the form on the asked-for environment as soon as the calendar has read it.
+  if (askedFor && data) {
+    setAskedFor(null);
+    if (data.environments.some((e) => e.id === askedFor)) setBookingState({ environmentId: askedFor });
+  }
   // "Now" starts at when the server read the calendar and moves on with the clock between reads.
   const now = useMemo(() => new Date(Math.max(data ? Date.parse(data.readAt) : 0, tick)), [data, tick]);
   const rightNow = useMemo(() => (data ? calendarNow({ slots: data.slots, deploys: data.deploys, environments: data.environments, policy: data.policy, meId: data.meId, now }) : []), [data, now]);
@@ -96,7 +110,7 @@ export function DeployCalendar({ footer, changeRequests = [], onDeploy }: {
       {state.kind === "loading" && <p className="dl-empty">Reading the calendar…</p>}
       {state.kind === "error" && <Notice onRetry={() => void load()}>{CALENDAR_ERRORS[state.error] ?? humanError(state.error, CALENDAR_ERRORS.deploy_calendar_unavailable)}</Notice>}
       {data && data.environments.length === 0 && <p className="dl-empty">No environments yet. Add them under Settings → Environments; each one gets its own row on the calendar.</p>}
-      {data && booking && data.environments.length > 0 && <BookSlot key={booking.replacing?.id ?? booking.preset?.key ?? "new"} data={data} now={now} replacing={booking.replacing} preset={booking.preset} onBooked={async (message) => { setNotice(message); setBooking(false); await load(); setRefreshKey((k) => k + 1); }} />}
+      {data && booking && data.environments.length > 0 && <BookSlot key={booking.replacing?.id ?? booking.preset?.key ?? booking.environmentId ?? "new"} data={data} now={now} replacing={booking.replacing} preset={booking.preset} environmentId={booking.environmentId} onBooked={async (message) => { setNotice(message); setBooking(false); await load(); setRefreshKey((k) => k + 1); }} />}
 
       {data && data.environments.length > 0 && <OpenWaterPanel booked={changeRequests} slots={bars} daysBack={1} days={14} refreshKey={refreshKey} onBook={(environmentId, startsAt) => { setBookingState({ preset: { environmentId, startsAt, key: Date.now() } }); setNotice(null); }} />}
 
@@ -175,7 +189,7 @@ function RightNow({ items, onDeploy, onMove }: { items: NowItem[]; onDeploy?: (e
   );
 }
 
-function BookSlot({ data, now, replacing, preset, onBooked }: { data: DeployCalendarData; now: Date; replacing?: CalendarSlot; preset?: { environmentId: string; startsAt: Date }; onBooked: (message: string) => Promise<void> }) {
+function BookSlot({ data, now, replacing, preset, environmentId: askedEnvironmentId, onBooked }: { data: DeployCalendarData; now: Date; replacing?: CalendarSlot; preset?: { environmentId: string; startsAt: Date }; environmentId?: string; onBooked: (message: string) => Promise<void> }) {
   const readAt = new Date(data.readAt);
   const start0 = nextQuarter(readAt);
   const form = useRef<HTMLFormElement>(null);
@@ -186,7 +200,7 @@ function BookSlot({ data, now, replacing, preset, onBooked }: { data: DeployCale
     form.current?.querySelector<HTMLInputElement>("input[required]")?.focus({ preventScroll: true });
   }, [preset]);
   const replacingMinutes = replacing ? Math.round((Date.parse(replacing.endsAt) - Date.parse(replacing.startsAt)) / 60_000) : null;
-  const [environmentId, setEnvironmentId] = useState(replacing?.environmentId ?? (preset && data.environments.some((e) => e.id === preset.environmentId) ? preset.environmentId : undefined) ?? data.environments[0]?.id ?? "");
+  const [environmentId, setEnvironmentId] = useState(replacing?.environmentId ?? (preset && data.environments.some((e) => e.id === preset.environmentId) ? preset.environmentId : undefined) ?? askedEnvironmentId ?? data.environments[0]?.id ?? "");
   // Start on the first clear time, so the form opens ready to book; fall back to the next quarter hour.
   const [first] = useState(() => {
     if (preset) return preset.startsAt;
@@ -252,6 +266,7 @@ function BookSlot({ data, now, replacing, preset, onBooked }: { data: DeployCale
           </div>}
         </div>
       )}
+      {env?.slotRequired && <p className="dl-sentence" data-testid="dc-slot-required">{env.name} takes deploys only inside your own booked slot: from 15 minutes before it starts until it ends.</p>}
       <label><span>Note for the team <span className="dl-muted">(optional)</span></span><input maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Database migration first; rollback plan in the change request" /></label>
       <div aria-live="polite" className="dc-check" data-verdict={inPast ? "refuse" : check?.verdict ?? "clear"}>
         {inPast ? <p>That time has already passed.</p> : sentences.map((s) => <p key={s}>{s}</p>)}

@@ -9,8 +9,9 @@ const client = vi.hoisted(() => ({
   listDeploymentExecutions: vi.fn(), rollbackDeployment: vi.fn(), observeDeploymentExecution: vi.fn(),
 }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: client }));
-import { environmentFromText, environmentMentioned, goalFromText, handoffText, needsChangeRequest, planSteps, repositoryFromText, runStatusText, sourceFromText, type PlanTarget } from "../../../desktop/src/lib/homePlan";
+import { environmentCandidates, environmentFromText, environmentMentioned, goalFromText, handoffText, needsChangeRequest, planSteps, repositoryFromText, runStatusText, sourceFromText, type PlanTarget } from "../../../desktop/src/lib/homePlan";
 import { HomePlanRunner } from "../../../desktop/src/components/home/HomePlanRunner";
+import { takeNavigationIntent } from "../../../desktop/src/lib/navigationIntent";
 
 const environments = [
   { id: "e1", slug: "dev", name: "Development", tier: "dev" },
@@ -39,6 +40,17 @@ describe("reading a goal", () => {
     expect(environmentMentioned("deploy to production", twoProd)).toBe(true);
     expect(environmentMentioned("deploy to b", twoProd)).toBe(true);
     expect(environmentMentioned("ship it somewhere", environments)).toBe(false);
+  });
+  it("prefers the environment whose whole name was typed, as on the Mac (Development · dev beside V19 development)", () => {
+    const mac = [
+      { id: "d", slug: "dev", name: "Development", tier: "dev" },
+      { id: "v", slug: "development", name: "V19 development", tier: "dev" },
+      { id: "p", slug: "prod", name: "Production", tier: "production" },
+    ];
+    expect(environmentFromText("Deploy main to Development.", mac)?.id).toBe("d");
+    expect(environmentFromText("Deploy main to V19 development", mac)?.id).toBe("v");
+    expect(environmentCandidates("deploy to dev", mac).map((e) => e.id)).toEqual(["d"]);
+    expect(environmentCandidates("ship to the sandbox", mac).map((e) => e.id)).toEqual(["d", "v"]);
   });
   it("finds the repository by full or short name", () => {
     expect(repositoryFromText("roll back payments-api in staging", ["acme/payments-api", "acme/web"])).toBe("acme/payments-api");
@@ -93,14 +105,14 @@ describe("running a plan", () => {
   const step = (name: RegExp) => screen.getByRole("listitem", { name });
 
   it("runs each step for real, in order, through the server's gates", async () => {
-    const onHandOff = vi.fn(), onOpenRelease = vi.fn();
+    const onHandOff = vi.fn(), onOpenRelease = vi.fn(), onOpenDeployments = vi.fn();
     client.createReleaseResolutionDraft.mockResolvedValue({ ok: true, data: { id: "rr_1", title: "Ship the checkout fix to production", status: "draft", version: 1, correlationId: "c", submittedAt: null, replayed: false } });
     client.preflightAwsDeploy.mockResolvedValueOnce({ ok: true, data: { ready: false, sourceCommitSha: sha, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [{ error: "deploy_approval_required" }], risk: { level: "medium", reasons: [] } } })
       .mockResolvedValueOnce({ ok: true, data: { ready: true, sourceCommitSha: sha, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [] } });
     client.requestDeployApproval.mockResolvedValue({ ok: true, data: { request: { id: "ap_1", status: "pending", requiredApprovals: 1, approvals: 0, expiresAt: "2026-12-06T00:00:00Z" }, existing: false } });
     client.triggerAwsDeploy.mockResolvedValue({ ok: true, data: { dispatched: true, execution: { id: "x1", status: "in_progress", conclusion: null }, trackingAvailable: true, policyId: null, sourceRef: "main", sourceKind: "branch", governanceMode: "policy_enforced" } });
     client.observeDeploymentExecution.mockResolvedValue({ ok: true, data: { id: "x1", status: "completed", conclusion: "success" } });
-    render(createElement(HomePlanRunner, { target, onOpenDeployments: vi.fn(), onHandOff, onOpenRelease, onClose: vi.fn() }));
+    render(createElement(HomePlanRunner, { target, onOpenDeployments, onHandOff, onOpenRelease, onClose: vi.fn() }));
     expect(screen.getByText("0 of 6 done")).toBeTruthy();
     expect(within(step(/Deploy to Production/)).getByRole<HTMLButtonElement>("button", { name: "Deploy now" }).disabled).toBe(true);
 
@@ -124,6 +136,10 @@ describe("running a plan", () => {
     await screen.findByText("Finished successfully.");
     expect(client.triggerAwsDeploy).toHaveBeenCalledWith(expect.objectContaining({ repositoryFullName: "acme/web", environmentId: "e3", sourceRef: "main", idempotencyKey: expect.any(String) }));
     expect(screen.getByText("5 of 6 done")).toBeTruthy();
+    // "Open in Deployments" opens this plan's own run, not whichever run is newest.
+    fireEvent.click(within(step(/Watch/)).getByRole("button", { name: "Open in Deployments" }));
+    expect(onOpenDeployments).toHaveBeenCalledTimes(1);
+    expect(takeNavigationIntent("deployment-requests")).toEqual({ view: "deployment-requests", filter: "run", runId: "x1" });
 
     fireEvent.click(screen.getByRole("button", { name: "Hand off" }));
     expect(onHandOff.mock.calls[0][0]).toContain("- Deploy to Production: Started branch main in Production.");

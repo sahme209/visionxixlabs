@@ -2,6 +2,7 @@
  * One workspace on one page for the founder (pure): find it by part of its id or a member's email,
  * then see its plan, people, money, activity and what V19 did for it automatically.
  */
+import { usageChange, type UsageChange, type WindowCounts } from "./usageDrop";
 import { stripeLink } from "./billingFollowUps";
 import { workspaceHealth, type WorkspaceHealth } from "./operations";
 import { automationSummary, type AuditRow, type AutomationEntry } from "./automationLog";
@@ -38,6 +39,8 @@ export interface ProfileInput {
   payments?: Array<{ source: MoneySource; at: string; cents: number; refundedCents: number }>;
   /** V19 Support conversations started by this workspace's members. */
   support?: Conversation[];
+  /** Counted activity (usage events plus deployments) in the last 28 days and the 28 before. */
+  activity?: WindowCounts;
 }
 
 export interface WorkspaceProfile {
@@ -54,6 +57,8 @@ export interface WorkspaceProfile {
   paid12mCents: number;
   payments: Array<{ what: string; at: string; cents: number; refundedCents: number }>;
   support: Array<{ id: string; email: string; topic: string | null; status: string; lastAt: string; waitingOnYou: boolean }>;
+  /** Last 4 weeks against the 4 before, when it was read. */
+  activity?: UsageChange | null;
 }
 
 const ROLE_ORDER = ["owner", "admin", "operator", "security_reviewer", "finance_viewer", "read_only"];
@@ -84,5 +89,6 @@ export function workspaceProfile(i: ProfileInput, now: Date): WorkspaceProfile {
     paid12mCents: (i.payments ?? []).filter((x) => Date.parse(x.at) >= now.getTime() - 365 * 86_400_000).reduce((t, x) => t + x.cents - Math.min(x.refundedCents, x.cents), 0),
     payments: [...(i.payments ?? [])].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10).map((x) => ({ what: SOURCE_TEXT[x.source], at: x.at, cents: x.cents, refundedCents: Math.min(x.refundedCents, x.cents) })),
     support: [...(i.support ?? [])].sort((a, b) => b.lastAt.localeCompare(a.lastAt)).slice(0, 10).map((c) => ({ id: c.id, email: c.email, topic: c.topic, status: c.status === "escalated" && !c.waitingOnYou ? "Passed to you · answered" : STATUS_TEXT[c.status], lastAt: c.lastAt, waitingOnYou: c.waitingOnYou })),
+    activity: i.activity ? usageChange(i.activity) : null,
   };
 }

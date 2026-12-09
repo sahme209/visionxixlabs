@@ -3,15 +3,20 @@
  * with simple filters and sorts chosen from the page's address. Read-only.
  */
 import { rankHealth, type HealthBand, type WorkspaceHealth } from "./operations";
+import { usageChange, type UsageChange, type WindowCounts } from "./usageDrop";
 
-export type CustomerFilter = "all" | "paying" | "at_risk" | "watch" | "new" | "trial" | "gone_quiet" | "never_active";
+export type CustomerFilter = "all" | "paying" | "at_risk" | "watch" | "new" | "trial" | "gone_quiet" | "usage_falling" | "never_active";
 export type CustomerSort = "attention" | "paid" | "active" | "newest";
 export const FILTER_TEXT: Record<CustomerFilter, string> = {
-  all: "All", paying: "Paying", at_risk: "At risk", watch: "Watch", new: "New", trial: "On trial", gone_quiet: "Paying, gone quiet", never_active: "Never active",
+  all: "All", paying: "Paying", at_risk: "At risk", watch: "Watch", new: "New", trial: "On trial", gone_quiet: "Paying, gone quiet", usage_falling: "Paying, use falling", never_active: "Never active",
 };
 export const SORT_TEXT: Record<CustomerSort, string> = { attention: "Needs attention first", paid: "Paid most", active: "Recently active", newest: "Newest" };
 
-export interface CustomerRow extends WorkspaceHealth { createdAt: string; planStatus: string | null; paid12mCents: number }
+export interface CustomerRow extends WorkspaceHealth {
+  createdAt: string; planStatus: string | null; paid12mCents: number;
+  /** Counted activity, last 28 days and the 28 before; absent when it was not read. */
+  activity?: WindowCounts;
+}
 export interface CustomerList { rows: CustomerRow[]; total: number; shown: number; counts: Record<CustomerFilter, number>; filter: CustomerFilter; sort: CustomerSort; asOf: string }
 
 const isFilter = (v: unknown): v is CustomerFilter => typeof v === "string" && Object.hasOwn(FILTER_TEXT, v);
@@ -31,12 +36,19 @@ export function isGoneQuiet(r: CustomerRow, now: Date): boolean {
   const d = daysQuiet(r, now);
   return r.paying && (d === null || d >= QUIET_DAYS);
 }
+/** The drop in use when a paying, still-active workspace is clearly using V19 less; null otherwise. */
+export function fallingUse(r: CustomerRow, now: Date): UsageChange | null {
+  if (!r.paying || !r.activity || isGoneQuiet(r, now)) return null;
+  const c = usageChange(r.activity);
+  return c.falling ? c : null;
+}
 function matches(r: CustomerRow, f: CustomerFilter, now: Date): boolean {
   if (f === "all") return true;
   if (f === "paying") return r.paying;
   if (f === "trial") return r.planStatus === "trialing";
   if (f === "never_active") return r.lastActiveAt === null;
   if (f === "gone_quiet") return isGoneQuiet(r, now);
+  if (f === "usage_falling") return fallingUse(r, now) !== null;
   return BANDS.includes(f as HealthBand) && r.band === f;
 }
 
@@ -62,10 +74,10 @@ const csvHealth: Record<HealthBand, string> = { healthy: "Healthy", watch: "Watc
 
 /** The same list as the page (same filter, sort and limit), one line per workspace, money in US dollars. */
 export function customerListCsv(list: CustomerList): string {
-  const head = ["Workspace id", "Health", "Score", "Why", "Plan", "Plan status", "Paying", "Members", "Paid, 12 months (USD)", "Deployments, 30 days", "AI calls, 30 days", "Last active", "Joined"];
+  const head = ["Workspace id", "Health", "Score", "Why", "Plan", "Plan status", "Paying", "Members", "Paid, 12 months (USD)", "Deployments, 30 days", "AI calls, 30 days", "Activity, last 28 days", "Activity, 28 days before", "Last active", "Joined"];
   const lines = list.rows.map((r) => [
     r.organizationId, csvHealth[r.band], r.band === "new" ? null : r.score, r.reasons.join("; "), r.tier ?? "free", r.planStatus, r.paying ? "yes" : "no",
-    r.members, (r.paid12mCents / 100).toFixed(2), r.deployments30, r.aiCalls30, r.lastActiveAt?.slice(0, 10) ?? "never", r.createdAt.slice(0, 10),
+    r.members, (r.paid12mCents / 100).toFixed(2), r.deployments30, r.aiCalls30, r.activity?.recent ?? null, r.activity?.prior ?? null, r.lastActiveAt?.slice(0, 10) ?? "never", r.createdAt.slice(0, 10),
   ].map(cell).join(","));
   return [head.map(cell).join(","), ...lines].join("\r\n") + "\r\n";
 }

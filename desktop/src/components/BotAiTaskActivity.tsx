@@ -13,7 +13,10 @@ export function BotAiTaskActivity({ai,taskId,onOpenTask,onNewTask}:{ai:ReturnTyp
   {ai.run&&!associated&&<p className="text-sm text-zinc-400">A response from another runbook is available. <button type="button" className="underline" onClick={event=>onOpenTask(ai.run!.taskId,event.currentTarget)}>Open associated task</button></p>}
   {ai.error&&<p role="alert" className="text-sm leading-6 text-zinc-400">{plainError(ai.error)}</p>}
   <div className="flex flex-wrap gap-3">
-   {ai.run?.status==='outcome_unknown'&&ai.uncertain&&<button type="button" className="btn-secondary" disabled={ai.checking||ai.sending} onClick={event=>{if(ai.acknowledgeUnknown())onNewTask(event.currentTarget)}}>Keep record and start another task</button>}
+   {/* An unconfirmed send on another runbook only needs keeping on record; then this runbook can send. */}
+   {ai.run?.status==='outcome_unknown'&&ai.uncertain&&(associated
+    ?<button type="button" className="btn-secondary" disabled={ai.checking||ai.sending} onClick={event=>{if(ai.acknowledgeUnknown())onNewTask(event.currentTarget)}}>Keep record and start another task</button>
+    :<button type="button" className="btn-secondary" disabled={ai.checking||ai.sending} onClick={()=>void ai.acknowledgeUnknown()}>Keep record and send this runbook</button>)}
    {ai.canCheck&&<button type="button" className="btn-secondary" disabled={ai.checking} onClick={()=>void ai.check()}>{ai.checking?'Checking task…':'Check task'}</button>}
    {ai.canCancel&&<button type="button" className="btn-secondary" disabled={ai.checking} onClick={()=>void ai.cancel()}>Cancel task</button>}
   </div>

@@ -35,6 +35,7 @@ export default function ChangeRequestsDocsPage() {
 
   <DocSection id="scheduled" kicker="03" title="Calendar: changes waiting for their window">
    <p><strong>Deployments</strong> has three tabs: <strong>Deploy</strong> to start a change, <strong>Runs</strong> to follow it, and <strong>Calendar</strong>. Calendar holds the team&apos;s deploy calendar (booked deploy slots, change windows and freezes) and, below it, the submitted change requests whose window hasn&apos;t ended, soonest first. Each row shows the environment, the window and its readiness: <strong>Ready for approval</strong>, or what still needs attention, such as a second approver.</p>
+   <p>An owner or admin can make an environment <strong>need a booked slot</strong> in the cockpit under <strong>Governance → Deploy calendar</strong>. A deploy there then goes ahead only while your own slot is open, from 15 minutes before it starts until it ends; otherwise Deploy says why and offers <strong>Book a slot</strong>. Rollbacks and the emergency bypass are never held. When the environment deploys one at a time, people in their booked slot go ahead of deploys without one, after rollbacks.</p>
    <DocFigure src={`${M}/desktop-scheduled.webp`} width={1600} height={1000} alt="Deployments Calendar tab list of change requests, with one release in its window and one waiting" caption="The checkout fix&apos;s window is open, so Deploy in window is available. The ledger batch opens in 20 hours and still needs a second approver." />
   </DocSection>
 

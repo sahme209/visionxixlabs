@@ -30,6 +30,17 @@ describe("next best action", () => {
     expect(action({ plan: null }).id).toBe("upgrade");
     expect(action({ deployments: [] }).id).toBe("activate");
   });
+  it("flags a paying, still-active account whose use fell sharply, and not a small or chance dip", () => {
+    const a = action({ activity: { recent: 10, prior: 50 } });
+    expect(a).toMatchObject({ id: "falling-use", tone: "urgent", title: "Paying, use falling: ask what changed" });
+    expect(a.detail).toBe("Use down 80% (50 → 10 events, last 4 weeks vs the 4 before). Too large to be chance, but not proof they are leaving.");
+    expect(a.draft!.subject).toBe("A quick check-in from V19");
+    expect(action({ activity: { recent: 4, prior: 10 } }).id).toBe("reference");
+    expect(action({ activity: { recent: 40, prior: 50 } }).id).toBe("reference");
+    expect(action({ plan: null, activity: { recent: 1, prior: 50 } }).id).toBe("upgrade");
+    // Gone quiet takes precedence: it is the stronger signal.
+    expect(action({ lastActiveAt: ago(20), activity: { recent: 0, prior: 50 } }).id).toBe("quiet-paying");
+  });
   it("writes a short draft from the account's own facts, greeting the owner by first name", () => {
     const a = action({ lastActiveAt: ago(20), deployments30: 0, members: [{ email: "dana@acme.test", name: "Dana Lee", role: "owner", joinedAt: ago(90), accepted: true }] });
     expect(a.id).toBe("quiet-paying");

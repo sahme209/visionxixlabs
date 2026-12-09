@@ -4,6 +4,7 @@
  * never reads anything the profile does not already show.
  */
 import type { WorkspaceProfile } from "./workspaceLookup";
+import { usageDropText } from "./usageDrop";
 
 const DAY = 86_400_000;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -79,6 +80,10 @@ export function nextBestAction(p: WorkspaceProfile, now: Date): NextAction {
   if (h.paying && idleDays > 14) return { id: "quiet-paying", tone: "urgent", title: "Paying but quiet: reach out before the next invoice", detail: `No deployment or AI use for ${Number.isFinite(idleDays) ? `${idleDays} days` : "a long time"}. Ask what changed.`, ...mail(p, "Checking in from V19", [
     `I noticed your team has not deployed or used V19's AI${since}. Did something change, or get in the way?`,
     "If anything is blocking you, reply and I will look at it myself.",
+  ]) };
+  if (h.paying && p.activity?.falling) return { id: "falling-use", tone: "urgent", title: "Paying, use falling: ask what changed", detail: `${usageDropText(p.activity)}. Too large to be chance, but not proof they are leaving.`, ...mail(p, "A quick check-in from V19", [
+    "I noticed your team has been using V19 a lot less over the last few weeks. Did something change, or get in the way?",
+    "If anything is slowing you down, reply and I will look at it myself.",
   ]) };
   if (!h.paying && idleDays > 14) return { id: "quiet", tone: "opportunity", title: "Find out why they stopped", detail: `They deployed with V19, then went quiet ${Number.isFinite(idleDays) ? `${idleDays} days ago` : ""}. Offer help with the next release.`.replace(/\s+\./, "."), ...mail(p, "Can V19 help with your next release?", [
     `Your team deployed with V19, then went quiet${since}. Was something missing?`,
