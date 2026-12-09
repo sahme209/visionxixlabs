@@ -8765,6 +8765,15 @@ model WatchMetricResult {
   baseline        Float?
   changePercent   Float?
   reason          String   @db.Text
+  /// What was compared, as it was at the time (the check may be edited or deleted later). Null on rows from before these were kept.
+  checkName       String?
+  provider        String?
+  query           String?  @db.Text
+  direction       String?
+  currentFrom     DateTime?
+  currentTo       DateTime?
+  baselineFrom    DateTime?
+  baselineTo      DateTime?
 
   @@index([serviceId, executionId, at])
   @@index([canaryRolloutId, at])

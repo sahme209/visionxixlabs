@@ -120,6 +120,16 @@ export function compareWindows(now: Date, changedAt: Date): { current: TimeWindo
   return { current: { from, to: now }, baseline: { from: new Date(changedAt.getTime() - baselineLength), to: changedAt } };
 }
 
+/**
+ * The windows a comparison actually measured. Log counts leave out the newest minutes (ingestion lag), so their
+ * current window ends that much earlier; metrics measure the windows as given.
+ */
+export function measuredWindows(provider: string, windows: { current: TimeWindow; baseline: TimeWindow }, now: Date): { current: TimeWindow; baseline: TimeWindow } {
+  if (!isLogProvider(provider)) return windows;
+  const end = (to: Date) => new Date(Math.min(to.getTime(), now.getTime() - LOG_INGEST_LAG_MINUTES * 60_000));
+  return { current: { from: windows.current.from, to: end(windows.current.to) }, baseline: { from: windows.baseline.from, to: end(windows.baseline.to) } };
+}
+
 /** Is it time to run this metric check again? */
 export function metricCheckDue(check: { enabled: boolean; lastRunAt: Date | null }, now: Date): boolean {
   return check.enabled && (check.lastRunAt === null || now.getTime() - check.lastRunAt.getTime() >= (METRIC_INTERVAL_MINUTES - 1) * 60_000);
