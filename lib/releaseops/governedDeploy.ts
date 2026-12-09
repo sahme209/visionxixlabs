@@ -78,6 +78,9 @@ import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecuti
 import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "@/lib/releaseops/deploymentPolicyGuard";
 import { checkSeparation } from "@/lib/releaseops/independentApprovalGate";
 import { describeAgents } from "@/lib/releaseops/agentAuthorship";
+import { runnerTargetFor, readDeployProcessAt, startRunnerDeploy } from "@/lib/runnerDeploy/runnerDeployStore";
+import { DEPLOY_PROCESS_PATH, deployPipeline, deployProcessMessage } from "@/lib/runnerDeploy/runnerDeployKernel";
+import type { CiPipeline } from "@/lib/ci/ciKernel";
 import {
   releaseDeploymentDispatch,
   reserveDeploymentDispatch,
@@ -231,8 +234,13 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   if (!hostingLookup.ok) return NextResponse.json({ ok: false, error: "hosting_targets_unavailable" }, { status: 503 });
   const hostedTarget = hostingLookup.row;
   if (hostedTarget && hostedTarget.serverStatus !== "active") return NextResponse.json({ ok: false, error: "hosting_server_not_connected", message: "This environment's hosting server has no connected agent. Install the agent on the server, or reconnect it, before deploying." }, { status: 409 });
-  const defaultTarget = imageTarget || workflowTarget || hostedTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
-  if (!imageTarget && !workflowTarget && !hostedTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
+  // Otherwise a V19 Runner target runs the repository's own .v19/deploy.json on a workspace server.
+  const runnerLookup = imageTarget || workflowTarget || hostedTarget ? { ok: true as const, row: null } : await runnerTargetFor(organizationId, environmentId, repositoryFullName).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
+  if (!runnerLookup.ok) return NextResponse.json({ ok: false, error: "runner_targets_unavailable" }, { status: 503 });
+  const runnerTarget = runnerLookup.row;
+  if (runnerTarget && !runnerTarget.serverReady) return NextResponse.json({ ok: false, error: "runner_server_not_ready", message: `The V19 Runner server ${runnerTarget.serverName} for this environment is not connected or has jobs switched off (cockpit → Runners). Nothing was deployed.` }, { status: 409 });
+  const defaultTarget = imageTarget || workflowTarget || hostedTarget || runnerTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
+  if (!imageTarget && !workflowTarget && !hostedTarget && !runnerTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
   const target = defaultTarget;
@@ -491,11 +499,20 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     }
   }
 
+  // A runner deploy runs the repository's own .v19/deploy.json, read at the exact approved commit before anything
+  // is reserved: a missing or invalid file refuses the deploy and leaves nothing to release.
+  let runnerProcess: CiPipeline | null = null;
+  if (runnerTarget) {
+    const process = await readDeployProcessAt(tokenResult.token, repo.owner, repo.repo, policy.sourceCommitSha).catch(() => ({ ok: false as const, error: "deploy_process_unreadable" as const }));
+    if (!process.ok) return NextResponse.json({ ok: false, error: process.error.startsWith("deploy_process_invalid") ? "deploy_process_invalid" : process.error, message: deployProcessMessage(process.error) }, { status: process.error === "deploy_process_unreadable" ? 502 : 409 });
+    runnerProcess = process.pipeline;
+  }
+
   // workflow-variables:on hands the environment's resolved variables to the workflow as one JSON input,
   // v19_variables. Resolved before reserving, so a failure leaves nothing to release.
   let workflowVariables: { resolved: ResolvedVariable[]; json: string } | null = null;
   // Hosted apps always receive the environment's plain variables as their container settings.
-  if ((workflowTarget && workflowVariablesEnabled(environment.tags)) || hostedTarget) {
+  if ((workflowTarget && workflowVariablesEnabled(environment.tags)) || hostedTarget || runnerTarget) {
     const resolved = await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId }).catch(() => null);
     if (!resolved) return NextResponse.json({ ok: false, error: "workflow_variables_unavailable" }, { status: 503 });
     const json = encodeWorkflowVariables(resolved);
@@ -537,7 +554,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       ok: true,
       data: {
         dispatched: true,
-          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : hostedTarget ? deploymentEvidence("hosted_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
+          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : hostedTarget ? deploymentEvidence("hosted_deploy", artifactDigest, artifactSigned) : runnerTarget ? deploymentEvidence("runner_deploy") : deploymentEvidence("service_restart"),
         execution: serializeDeploymentExecution(reservation.reservation),
         trackingAvailable: Boolean(reservation.reservation.workflowRunId),
         policyId: reservation.reservation.branchPolicyId,
@@ -613,6 +630,51 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
         evidence: deploymentEvidence("hosted_deploy", artifactDigest, artifactSigned),
         execution: hostedExecution,
         trackingAvailable: true,
+        policyId: policy.policyId,
+        sourceRef,
+        sourceKind,
+        governanceMode: emergencyBypass ? "emergency_bypass" : "policy_enforced",
+      },
+    });
+  }
+
+  if (runnerTarget && runnerProcess) {
+    // Gates passed and the deploy is reserved: hand the exact commit and its deploy steps to the server's V19 Runner.
+    const built = deployPipeline(runnerProcess, workflowVariables ? workflowVariables.resolved.map((v) => [v.key, v.value] as const) : [], { environmentSlug: environment.slug, commitSha: policy.sourceCommitSha, executionId: reservation.reservation.id, repositoryFullName });
+    const jobId = await startRunnerDeploy({
+      organizationId, executionId: reservation.reservation.id, target: runnerTarget, owner: repo.owner, name: repo.repo, commitSha: policy.sourceCommitSha,
+      pipeline: built.pipeline, skippedVariables: built.skipped, triggeredByUserId: String(session.userId),
+    });
+    if (!jobId) {
+      await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+      await abandonLaneClaim(organizationId, environmentId, laneClaimId);
+      if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
+      if (bypassApprovalId) await releaseApprovalClaim(bypassApprovalId, reservation.reservation.id).catch(() => undefined);
+      return NextResponse.json({ ok: false, error: "runner_deploys_unavailable" }, { status: 503 });
+    }
+    try {
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+        organizationId, kind: "release.deploy_triggered", subjectKind: "environment", subjectId: environmentId,
+        summary: `Sent ${repositoryFullName}@${sourceRef} (commit ${policy.sourceCommitSha.slice(0, 12)}, ${built.pipeline.steps.length} step${built.pipeline.steps.length === 1 ? "" : "s"} from ${DEPLOY_PROCESS_PATH}) to the V19 Runner on ${runnerTarget.serverName} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${built.skipped.length ? `. Variables left out (not valid environment names): ${built.skipped.slice(0, 10).join(", ")}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}${deploySlotId ? ". In the deployer's booked slot" : ""}`,
+        actorUserId: String(session.userId),
+        detailJson: { runnerJobId: jobId, serverId: runnerTarget.serverId, steps: built.pipeline.steps.map((step) => step.name), image: built.pipeline.image, ...(deploySlotId ? { deploySlotId } : {}) },
+      });
+    } catch { /* best-effort */ }
+    if (emergencyBypass) {
+      try {
+        await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.production_bypass_used", subjectKind: "environment", subjectId: environmentId, summary: `Emergency production bypass for ${repositoryFullName}@${sourceRef} (${policy.sourceCommitSha}). Reason: ${bypassReason}`, actorUserId: String(session.userId) });
+      } catch { /* best-effort */ }
+    }
+    let runnerExecution = null;
+    try { runnerExecution = serializeDeploymentExecution({ ...reservation.reservation, status: "queued", updatedAt: new Date() }); } catch { /* recorded; shown on the next read */ }
+    return NextResponse.json({
+      ok: true,
+      data: {
+        dispatched: true,
+        evidence: deploymentEvidence("runner_deploy"),
+        execution: runnerExecution,
+        trackingAvailable: true,
+        runnerJobId: jobId,
         policyId: policy.policyId,
         sourceRef,
         sourceKind,

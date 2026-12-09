@@ -1,3 +1,4 @@
+import { TRIAL_RULE_LABEL } from "@/lib/integrations/forgejo/ruleTrials";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, GitCommitHorizontal, GitPullRequest, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -130,6 +131,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
                 <>
                   <p className="mt-2 text-[12px] text-zinc-400">{base} feeds {plan.environments.join(", ")}. V19&apos;s merge check will need:</p>
                   <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-zinc-300">{needs.map((item) => <li key={item}>{item}</li>)}</ul>
+                  {plan.trial.length > 0 && <p className="mt-2 text-[12px] text-zinc-400">On trial, shown but not blocking: {plan.trial.map((rule) => TRIAL_RULE_LABEL[rule]).join(", ")}.</p>}
                 </>
               )}
             </section>}

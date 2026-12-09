@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  canaryMetricProblem, compareMetric, compareWindows, formatMetric, latestPerCheck, metricCheckDue, metricErrorCode, MIN_POINTS, unreadableMetric, validateMetricCheck,
+  canaryMetricProblem, compareMetric, isLogProvider, METRIC_CONNECTION, minuteCounts, parseLogsInsightsCheck, compareWindows, formatMetric, latestPerCheck, metricCheckDue, metricErrorCode, MIN_POINTS, unreadableMetric, validateMetricCheck,
 } from "../metricVerification";
 import { releaseHealth } from "../watchKernel";
 import { canaryDecision } from "../../hosting/hostingCanary";
@@ -160,5 +160,36 @@ describe("metric checks in the canary decision", () => {
   it("holds instead of moving on when automatic rollback is off", () => {
     expect(canaryDecision({ ...row, autoRollback: false, metricProblem: "a metric got much worse" }, later)).toEqual({ action: "hold" });
     expect(canaryDecision({ ...row, autoRollback: false, metricProblem: null }, later)).toEqual({ action: "advance", step: 1 });
+  });
+});
+
+describe("log checks", () => {
+  it("parses CloudWatch Logs checks and refuses ones that aggregate themselves", () => {
+    expect(parseLogsInsightsCheck("/aws/lambda/checkout, /ecs/api | filter @message like /ERROR/")).toEqual({ logGroups: ["/aws/lambda/checkout", "/ecs/api"], commands: "filter @message like /ERROR/" });
+    expect(parseLogsInsightsCheck("filter @message like /ERROR/")).toBeNull();
+    expect(parseLogsInsightsCheck("/a | filter x | stats count(*)")).toBeNull();
+    expect(parseLogsInsightsCheck("/a | filter x | limit 5")).toBeNull();
+    expect(parseLogsInsightsCheck("a,b,c,d,e,f | filter x")).toBeNull();
+    expect(parseLogsInsightsCheck("bad group! | filter x")).toBeNull();
+  });
+  it("validates log checks by provider", () => {
+    expect(validateMetricCheck({ name: "Errors", provider: "aws_cloudwatch_logs", query: "/aws/lambda/checkout | filter @message like /ERROR/" }).ok).toBe(true);
+    expect(validateMetricCheck({ name: "Errors", provider: "aws_cloudwatch_logs", query: "SELECT 1" })).toEqual({ ok: false, error: "query_invalid" });
+    expect(validateMetricCheck({ name: "Errors", provider: "datadog_logs", query: "service:checkout status:error" }).ok).toBe(true);
+  });
+  it("reads through the provider's own connection", () => {
+    expect(METRIC_CONNECTION.datadog_logs).toBe("datadog");
+    expect(METRIC_CONNECTION.aws_cloudwatch_logs).toBe("aws_cloudwatch");
+    expect(isLogProvider("datadog_logs")).toBe(true);
+    expect(isLogProvider("datadog")).toBe(false);
+  });
+  it("counts whole minutes in the window, filling the quiet ones with 0", () => {
+    const window = { from: new Date("2026-12-09T10:00:30Z"), to: new Date("2026-12-09T10:05:10Z") };
+    const buckets = [{ at: new Date("2026-12-09T10:00:00Z"), count: 9 }, { at: new Date("2026-12-09T10:02:00Z"), count: 3 }, { at: new Date("2026-12-09T10:04:00Z"), count: 1 }, { at: new Date("2026-12-09T10:05:00Z"), count: 7 }];
+    expect(minuteCounts(buckets, window)).toEqual([0, 3, 0, 1]);
+    expect(minuteCounts(buckets, { from: window.from, to: window.from })).toEqual([]);
+  });
+  it("says counts are a minute", () => {
+    expect(compareMetric({ ...check, name: "Checkout errors", provider: "datadog_logs" }, flat(3), flat(1)).reason).toBe("Checkout errors: 3 a minute, was 1 a minute before this release went live, 200% worse (fails at 50%).");
   });
 });

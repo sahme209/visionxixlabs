@@ -27,6 +27,7 @@ import { combineFileRules, fileRuleFindings, hasFileRules, type FileEvidence, ty
 import { openSecretFindings, secretPlace, type SecretEvidence } from "./secretRule";
 import { decideDependencies, type DependencyEvidence } from "./dependencyRule";
 import { decideFreshness, type FreshnessEvidence } from "./upToDateRule";
+import { enforcedRule, rulesOfReasons, trialReasons, type TrialRule } from "./ruleTrials";
 
 export const MERGE_CHECK_CONTEXT = "v19/merge-check" as const;
 
@@ -65,6 +66,8 @@ export interface MergeCheckRule {
   dependencyPolicy?: readonly string[] | null;
   /** The pull request's branch must hold the target branch's latest commit (tag `merge:up-to-date`); the merge queue counts. */
   requireUpToDate?: boolean;
+  /** V19 Code rules of this environment on trial (tags `merge:trial:<rule>`): worked out and shown, never blocking. */
+  trialRules?: readonly TrialRule[];
 }
 
 /** What the client read for code owners. Only needed when a matching rule requires them. */
@@ -202,6 +205,11 @@ export interface MergeCheckVerdict {
   dependenciesNotChecked?: string[];
   /** Commits on the target branch the pull request's branch doesn't have yet. */
   behindBy?: number;
+  /**
+   * Present when a rule is on trial: what the rules on trial would have added (they never change the state).
+   * The detail lists above then also describe those findings.
+   */
+  trial?: { reasons: MergeCheckReason[]; rules: TrialRule[] };
 }
 
 const TICKET_PATTERN = /\b(?:CHG|INC|REQ)\d{4,}\b/;
@@ -238,7 +246,21 @@ function testsVerdict(statuses: readonly MergeCheckStatus[], required: readonly 
   return "passed";
 }
 
+/**
+ * The merge check. Rules on trial are worked out with everything else, but only
+ * the enforced rules decide the state; what the trial rules would have added is
+ * reported in `trial`.
+ */
 export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
+  if (!input.rules.some((rule) => (rule.trialRules ?? []).length > 0)) return decideRules(input);
+  const full = decideRules(input);
+  const enforced = decideRules({ ...input, rules: input.rules.map(enforcedRule) });
+  const reasons = trialReasons(full.reasons, enforced.reasons);
+  // The enforced verdict decides; the full one only lends the details of what the trial rules found.
+  return { ...full, ...enforced, trial: { reasons, rules: rulesOfReasons(reasons) } };
+}
+
+function decideRules(input: MergeCheckInput): MergeCheckVerdict {
   const rules = input.rules.filter((rule) => matchesPattern(input.targetBranch, rule.branchPattern));
   const environments = [...new Set(rules.map((rule) => rule.environmentName))].sort();
   if (rules.length === 0) {

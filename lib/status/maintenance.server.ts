@@ -7,7 +7,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/security/auditLog";
 import { SITE } from "@/lib/supportAgent/replies";
-import { emailActiveSubscribers } from "./subscriptions.server";
+import { emailActiveSubscribers, recordFanout } from "./subscriptions.server";
 import { maintenanceEventData } from "./statusWebhooks";
 import { queueStatusWebhooks } from "./statusWebhooks.server";
 import { componentLabel } from "./statusComponents";
@@ -36,8 +36,8 @@ export async function notifyMaintenance(id: string, notice: MaintenanceNotice, n
     maintenance: { ...m, componentLabels: comps(m.components).map(componentLabel) },
     siteUrl: SITE,
     unsubscribeUrl,
-  }), now, undefined, comps(m.components));
-  if (out.sent + out.failed + out.skipped > 0) await audit("status_subscribers_notified", { maintenanceId: id, kind: `maintenance_${notice}`, ...out });
+  }), now, undefined, comps(m.components), `${id}:${notice}`);
+  await recordFanout({ maintenanceId: id, kind: `maintenance_${notice}`, ...(out.unread ? { unreadPart: "subscribers" } : {}) }, out);
   return out.sent;
 }
 

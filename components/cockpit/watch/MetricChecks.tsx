@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { METRIC_DIRECTION_LABEL, METRIC_PROVIDER_LABEL, METRIC_QUERY_HINT, METRIC_VERDICT_LABEL, MAX_METRIC_CHECKS_PER_SERVICE, type MetricDirection, type MetricProvider, type MetricVerdict } from "@/lib/watch/metricVerification";
+import { isLogProvider, METRIC_DIRECTION_LABEL, METRIC_PROVIDER_LABEL, METRIC_QUERY_HINT, METRIC_VERDICT_LABEL, MAX_METRIC_CHECKS_PER_SERVICE, type MetricDirection, type MetricProvider, type MetricVerdict } from "@/lib/watch/metricVerification";
 
 export type MetricCheck = {
   id: string; serviceId: string; name: string; provider: string; query: string; direction: string; warnPercent: number; failPercent: number; minChange: number; enabled: boolean; lastRunAt: string | null;
@@ -12,7 +12,7 @@ export type MetricCheck = {
 const ERRORS: Record<string, string> = {
   name_invalid: "Give the metric a name of up to 80 characters.",
   provider_invalid: "Choose where the metric lives.",
-  query_invalid: "Write a query of up to 1,000 characters. CloudWatch takes a Metrics Insights query starting with SELECT.",
+  query_invalid: "Write a query of up to 1,000 characters. CloudWatch takes a Metrics Insights query starting with SELECT; CloudWatch Logs takes up to 5 log groups, then | and Logs Insights commands without stats or limit.",
   direction_invalid: "Say whether lower or higher is better.",
   warn_percent_invalid: "\"Worse at\" is a whole percentage from 1 to 500.",
   fail_percent_invalid: "\"Fails at\" is a whole percentage from \"worse at\" up to 1,000.",
@@ -53,7 +53,7 @@ function MetricForm({ serviceId, check, onDone }: { serviceId: string; check: Me
       </label>
       <label className="text-xs text-zinc-400 sm:col-span-2">Query
         <textarea value={f.query} onChange={(e) => set("query", e.target.value)} rows={2} className={`${input} font-mono`} spellCheck={false} placeholder={METRIC_QUERY_HINT[f.provider]} />
-        <span className="mt-1 block text-xs text-zinc-500">It must return exactly one series. V19 uses your connection in <Link href="/control/integrations" className="underline">Integrations → Release signals</Link> and only reads.</span>
+        <span className="mt-1 block text-xs text-zinc-500">{isLogProvider(f.provider) ? "V19 counts the matching log lines each minute; a minute with none counts as 0, so check the search finds what you expect." : "It must return exactly one series."} V19 uses your connection in <Link href="/control/integrations" className="underline">Integrations → Release signals</Link> and only reads.</span>
       </label>
       <label className="text-xs text-zinc-400">Which way is better
         <select value={f.direction} onChange={(e) => set("direction", e.target.value as MetricDirection)} className={input}>
