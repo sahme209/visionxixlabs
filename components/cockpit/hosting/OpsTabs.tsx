@@ -7,6 +7,7 @@
 import { MAX_RATE_LIMITS, RATE_LIMIT_WINDOWS, WINDOW_LABEL, describeRateLimit, rateLimitHitsLine, type RateLimitAction, type RateLimitRule, type RateLimitWindow } from "@/lib/hosting/hostingRateLimits";
 import { EMPTY_MANAGED_SETS, FIREWALL_METHODS, MANAGED_SETS, MANAGED_SET_IDS, describeFirewallRule, firewallHitsLine, newFirewallRuleId, type FirewallAction, type FirewallRule, type FirewallRuleHits, type ManagedRuleSets, type ManagedSetMode } from "@/lib/hosting/hostingFirewallRules";
 import { Fragment, useState, type ReactNode } from "react";
+import { DEFAULT_URL_STYLE, describeUrlStyle, type TrailingSlash, type UrlStyle } from "@/lib/hosting/hostingRouting";
 import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
@@ -47,6 +48,7 @@ export interface RoutingView {
   maintenance?: { environmentIds: string[]; message: string; allowIps: string[] };
   automation?: { createdAt: string } | null;
   memberSignIn?: { changedAt: string; available: boolean } | null;
+  urls?: UrlStyle;
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
@@ -707,10 +709,10 @@ const ipList = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filte
 
 export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing;
-  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; fwRules: FirewallRow[]; limits: LimitRow[]; managed: ManagedRuleSets; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string } | null>(null);
+  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; fwRules: FirewallRow[]; limits: LimitRow[]; managed: ManagedRuleSets; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string; trailingSlash: TrailingSlash; cleanUrls: boolean } | null>(null);
   const [token, setToken] = useState<string | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), fwRules: (saved.firewall.rules ?? []).map(firewallRowOf), limits: (saved.firewall.rateLimits ?? []).map(limitRowOf), managed: { ...(saved.firewall.managed ?? EMPTY_MANAGED_SETS) }, maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n") };
+  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), fwRules: (saved.firewall.rules ?? []).map(firewallRowOf), limits: (saved.firewall.rateLimits ?? []).map(limitRowOf), managed: { ...(saved.firewall.managed ?? EMPTY_MANAGED_SETS) }, maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n"), trailingSlash: (saved.urls ?? DEFAULT_URL_STYLE).trailingSlash, cleanUrls: (saved.urls ?? DEFAULT_URL_STYLE).cleanUrls };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const payload = (extra: Record<string, unknown> = {}) => ({
@@ -726,6 +728,7 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
       rateLimits: f.limits.map((l) => ({ id: l.id, name: l.name.trim(), action: l.action, path: l.path.trim(), methods: l.methods, limit: Number(l.limit.replace(/[,_\s]/g, "")), windowSeconds: l.windowSeconds })),
     },
     maintenance: { environmentIds: f.maintenanceIds.filter((id) => ops.environments.some((e) => e.environmentId === id)), message: f.maintenanceMessage.trim(), allowIps: ipList(f.maintenanceIps) },
+    urls: { trailingSlash: f.trailingSlash, cleanUrls: f.cleanUrls },
     ...(f.password ? { password: f.password } : {}), ...extra,
   });
   const save = async () => { const r = await act(payload(), "Routing saved. Servers apply it within a minute."); if (r.ok) setForm(null); };
@@ -941,6 +944,19 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
               )}
             </>
           )}
+        </div>
+        <div>
+          <p className="hosting-eyebrow">URL style</p>
+          <p className="mt-1 text-xs text-zinc-400">Give every page one address, so search engines and caches see one page instead of two. V19 sends a permanent redirect (308) and keeps the query. Your own redirects below go first; write their sources in the style you choose here. Needs agent 0.19.0.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <select className="hosting-input mt-0 w-auto" disabled={dis} value={f.trailingSlash} onChange={(e) => set({ trailingSlash: e.target.value as TrailingSlash })} aria-label="Trailing slash">
+              <option value="keep">Trailing slash: leave as typed</option>
+              <option value="remove">Remove trailing slash (/about/ → /about)</option>
+              <option value="add">Add trailing slash (/about → /about/)</option>
+            </select>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={dis} checked={f.cleanUrls} onChange={(e) => set({ cleanUrls: e.target.checked })} /> Clean URLs (drop .html)</label>
+          </div>
+          <p className="mt-1 text-xs text-zinc-500">{describeUrlStyle({ trailingSlash: f.trailingSlash, cleanUrls: f.cleanUrls })}.</p>
         </div>
         <div>
           <p className="hosting-eyebrow">Redirects</p>
