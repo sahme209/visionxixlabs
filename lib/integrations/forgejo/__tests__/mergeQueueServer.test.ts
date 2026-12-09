@@ -7,7 +7,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
-vi.mock("../forgejoCode", () => ({ mergePullFromV19: m.merge, openCodeRepository: vi.fn(), pullVerdict: vi.fn() }));
+vi.mock("../forgejoCode", () => ({ mergePullFromV19: m.merge, openCodeRepository: vi.fn(), pullVerdict: vi.fn(), loadHistory: vi.fn() }));
 
 import { tickBranch, type QueueDb } from "../mergeQueueServer";
 import type { ForgejoCodeClient } from "../forgejoCodeClient";
@@ -123,6 +123,15 @@ describe("tickBranch", () => {
     await tickBranch(ctx(db, client));
     expect(db.rows[0]).toMatchObject({ state: "failed", reason: "merge_refused" });
     expect(raw.addComment).toHaveBeenCalledWith(1, expect.stringContaining("Production: needs approval"));
+  });
+
+  it("fails at once when commits aren't verified as signed (a person has to fix that)", async () => {
+    const db = memoryDb([row(1, { state: "passed", testBranch: "v19-queue/main/pr-1", testSha: sha("c"), testedOnTree: "tree-main", testStartedAt: T0 })]);
+    const { client, raw } = fakeClient();
+    m.merge.mockResolvedValue({ ok: false, error: "unsigned_commits", reasons: ["1 commit not verified as signed: aaaaaaa (not signed)"] });
+    await tickBranch(ctx(db, client));
+    expect(db.rows[0]).toMatchObject({ state: "failed", reason: "merge_refused", mergeAttempts: 1 });
+    expect(raw.addComment).toHaveBeenCalledWith(1, expect.stringContaining("not verified as signed"));
   });
 
   it("tries a refused merge again on the next ticks before failing it (the server may still be checking)", async () => {

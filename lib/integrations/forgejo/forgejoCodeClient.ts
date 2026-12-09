@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ForgejoCredential } from "./forgejoServer";
-import { COMMIT_SHA, createForgejoApi, SEGMENT, type ForgejoApiOptions } from "./forgejoApi";
+import { COMMIT_SHA, createForgejoApi, forgejoErrorCode, SEGMENT, type ForgejoApiOptions } from "./forgejoApi";
 import { OPEN_PULLS_LIMIT } from "./pullStacks";
 
 /**
@@ -42,6 +42,10 @@ const repoSchema = z.object({
   updated_at: z.string().max(64).nullish(),
   html_url: z.string().max(2048),
   clone_url: z.string().max(2048).nullish(),
+  allow_merge_commits: z.boolean().nullish(),
+  allow_rebase: z.boolean().nullish(),
+  allow_squash_merge: z.boolean().nullish(),
+  allow_rebase_update: z.boolean().nullish(),
 }).passthrough();
 
 const branchSchema = z.object({
@@ -861,10 +865,52 @@ export function createForgejoCodeClient(credential: ForgejoCredential, repositor
       }
       return null;
     },
-    /** Brings a pull request's branch up to date with its target by merging the target into it (never a force-push). */
-    async updatePullBranch(number: number): Promise<void> {
+    /**
+     * Brings a pull request's branch up to date with its target: by merging the target into it, or
+     * (for repositories that keep linear history) by rebasing it, which rewrites the branch.
+     */
+    async updatePullBranch(number: number, style: "merge" | "rebase" = "merge"): Promise<void> {
       checkNumber(number);
-      await api.write("POST", `${repoPath}/pulls/${number}/update`, undefined, 60_000, { style: "merge" });
+      await api.write("POST", `${repoPath}/pulls/${number}/update`, undefined, 60_000, { style });
+    },
+    /** Whether the server has a key to sign the commits it writes for this repository (merges, updates); null when it can't tell. */
+    async serverSigns(): Promise<boolean | null> {
+      try {
+        const text = await api.getText(`${repoPath}/signing-key.gpg`, {}, 64 * 1024);
+        return text === null ? null : /BEGIN PGP PUBLIC KEY BLOCK/.test(text);
+      } catch (error) {
+        return forgejoErrorCode(error) === "forgejo_not_found" ? false : null;
+      }
+    },
+    /** Which merge styles the repository allows (null for a style the server didn't report), or null when unreadable. */
+    async mergeStyleSettings(): Promise<{ merge: boolean | null; rebase: boolean | null; squash: boolean | null; rebaseUpdate: boolean | null } | null> {
+      const row = await api.getJson(repoPath, {}, repoSchema, { allowMissing: true }).catch(() => null);
+      if (!row || !sameServer(row.html_url)) return null;
+      return { merge: row.allow_merge_commits ?? null, rebase: row.allow_rebase ?? null, squash: row.allow_squash_merge ?? null, rebaseUpdate: row.allow_rebase_update ?? null };
+    },
+    /**
+     * Whether branch protection on the branch requires signed commits: false when no rule covers it,
+     * null when protection couldn't be read.
+     */
+    async signedCommitsRequired(branch: string): Promise<boolean | null> {
+      const rows = await api.getJson(`${repoPath}/branch_protections`, {}, z.array(z.object({ rule_name: z.string().max(255).optional(), branch_name: z.string().max(255).optional(), require_signed_commits: z.boolean().nullish() }).passthrough()).max(100), { allowMissing: true }).catch(() => undefined);
+      if (rows === undefined || rows === null) return null;
+      const rule = rows.find((row) => protectionRuleMatches(row.rule_name || row.branch_name || "", branch));
+      return Boolean(rule?.require_signed_commits);
+    },
+    /** The pull request's commits (at most 50) with the server's signature check and parent count. */
+    async listPullCommitSignatures(number: number): Promise<Array<{ sha: string; title: string; parentCount: number | null; verified: { ok: boolean; reason: string; signer: string | null } | null }>> {
+      checkNumber(number);
+      const rows = await api.getJson(`${repoPath}/pulls/${number}/commits`, { limit: "50", page: "1", stat: "false", verification: "true", files: "false" }, z.array(commitDetailSchema.pick({ sha: true, commit: true, parents: true })).max(100));
+      return (rows ?? []).map((row) => {
+        const v = row.commit.verification;
+        return {
+          sha: row.sha,
+          title: row.commit.message.split("\n")[0]!.slice(0, 200),
+          parentCount: row.parents ? row.parents.length : null,
+          verified: v ? { ok: Boolean(v.verified), reason: (v.reason ?? "").slice(0, 200), signer: v.signer?.name ?? null } : null,
+        };
+      });
     },
     async getPull(number: number): Promise<CodePull | null> {
       checkNumber(number);
