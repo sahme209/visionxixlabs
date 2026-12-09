@@ -30,4 +30,13 @@ describe("release email notifications", () => {
     expect(a.subject).toBe("Approval needed: acme/web to Prod");
     expect(a.html).toContain("Fix &lt;script&gt;");
   });
+
+  it("names a secret, flag or settings change by what it is, never as a deploy of its internal name", () => {
+    const e = renderApprovalRequestEmail({ repositoryFullName: "change:secret:0123456789abcdef", environmentName: "Production", commitSha: "c".repeat(40), reason: "secret change to db_password (high risk, 100% of the fleet): Rotate", requesterName: "Ana", cockpitUrl: "https://v19.test/control/governance" });
+    expect(e.subject).toBe("Approval needed: a secret change in Production");
+    expect(e.text).toContain("Ana asked to make a secret change in Production.");
+    expect(e.text).toContain("nothing is deployed");
+    expect(e.text).not.toMatch(/change:secret|deploy change/);
+    expect(renderApprovalRequestEmail({ repositoryFullName: "change:feature_flag:ab", environmentName: "Staging", commitSha: "d".repeat(40), reason: "x", requesterName: "Bo", cockpitUrl: "https://v19.test/" }).subject).toBe("Approval needed: a flag change in Staging");
+  });
 });

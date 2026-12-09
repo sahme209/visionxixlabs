@@ -76,7 +76,7 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
   }
 
   // Needs you: what is waiting on this person across every screen, most urgent first.
-  const needs = [...needsYouBadges("deployment-requests", needsYou), ...needsYouBadges("tickets", needsYou), ...needsYouBadges("changes", needsYou)]
+  const needs = (["deployment-requests", "tickets", "changes", "airflow-automation", "settings"] as const).flatMap(view => needsYouBadges(view, needsYou))
     .sort((a, b) => (a.tone === "red" ? 0 : 1) - (b.tone === "red" ? 0 : 1));
   const needsTotal = needs.reduce((sum, badge) => sum + badge.count, 0);
   const needsKnown = !!needsYou && needsYouKnown(needsYou);

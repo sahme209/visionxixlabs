@@ -891,3 +891,26 @@ Logs.
 - **Where it shows:** the app page marks the environment "Maintenance mode"; turning it on or off in any environment
   is audited as `hosting.maintenance_changed` (environment ids and how many addresses are let in, never the addresses)
   and shows in the Activity tab, beside the usual `hosting.routing_changed`. No migration, no API change.
+
+## Automation access: tests and monitors get past the preview password (December 9, upgrade round AL)
+
+- **What it does:** Settings → Routing and protection → Automation access. "Make a token" creates one token per app
+  for end-to-end tests, uptime monitors and link checkers. They sign in with user `automation` and the token
+  wherever the people's password applies (`curl -u automation:$TOKEN`, Playwright `httpCredentials`, Checkly or any
+  tool that does Basic auth), so nobody has to share the people's password with a CI system, and the token can be
+  replaced or removed without changing the password for everyone.
+- **Storage:** the token (`v19pa_` + 24 random bytes) is shown once and never stored; only its bcrypt hash is kept in
+  the app's routing JSON under `automation` (`hash`, `createdAt`, `createdBy`), read by `automationAccessOf` in
+  `lib/hosting/hostingRouting.ts`. It is never part of `RoutingRules`, so the cockpit only ever receives
+  `automation.createdAt`. Making, replacing and removing use compare-and-swap on the app's `updatedAt`, and saving the
+  routing rules now does too (`routing_changed`), so neither can undo the other. Audited as
+  `hosting.automation_token_created` (with `replaced`) and `hosting.automation_token_removed`, never the token.
+- **Where it applies:** only where the password applies (`protectedSlot`): a token alone never protects or opens
+  anything. `agentRouting` adds `basicAuth.automation` beside the people's account; older agents ignore it, so only the
+  people's password works there.
+- **On the server:** the agent (0.14.0) re-checks both accounts (user name and bcrypt shape, and the two names must
+  differ) and writes the automation account as a second line in the same `basic_auth` block. Checked on real Caddy 2
+  in Docker: no sign-in 401, the people's password 200, the token 200, a wrong token 401, and neither secret works
+  under the other user name. Not yet run on a customer server.
+- **API:** cockpit only, `POST /api/control/hosting/apps/<app>/ops` actions `automation_token_create` (returns the
+  token once) and `automation_token_remove`, owners and admins. No `/api/v1` change, no migration.

@@ -1,6 +1,7 @@
 import { productUsage } from "../productUsage";
 import { describe, expect, it } from "vitest";
-import { aiMoves, channelAdvice, dependencyMoves, feedbackMoves, nextMoves, type MovesInput } from "../nextMoves";
+import { adoptionMoves, aiMoves, channelAdvice, dependencyMoves, feedbackMoves, nextMoves, type MovesInput } from "../nextMoves";
+import { FEATURES, featureAdoption, type FeatureId, type FeatureUse } from "../featureAdoption";
 import { dependencyBoard, type Dependency } from "../dependencies";
 import { aiEconomics } from "../aiEconomics";
 import { feedbackReview } from "../feedbackReview";
@@ -162,5 +163,34 @@ describe("dependencyMoves", () => {
     expect(m[1].title).toBe("X: check ends in 6 days");
     expect(dependencyMoves(dependencyBoard([dep({ id: "risk", stage: "planned", risk: "high" })], now, "2026-12-07"))).toEqual([]);
     expect(dependencyMoves(null)).toEqual([]);
+  });
+});
+
+describe("adoptionMoves", () => {
+  const empty = () => Object.fromEntries(FEATURES.map((f) => [f.id, [] as FeatureUse[]])) as Record<FeatureId, FeatureUse[] | null>;
+  const orgs = (n: number, p = "w") => Array.from({ length: n }, (_, k) => `org_${p}${k}xxxxxx`);
+  const uses = (list: string[], days: number) => list.map((org) => ({ org, at: ago(days) }));
+  it("names the feature whose use fell the most and the features nobody used", () => {
+    const u = empty();
+    u.flags = [...uses(orgs(5), 40), ...uses(orgs(1), 3)];
+    u.secrets = [...uses(orgs(3), 40), ...uses(orgs(2), 3)];
+    u.change_tickets = uses(orgs(6), 3);
+    const a = featureAdoption({ uses: u, deployingOrgs: orgs(6) }, NOW);
+    const m = adoptionMoves(a);
+    expect(m.map((x) => x.id)).toEqual(["adoption-drop-flags", "adoption-unused"]);
+    expect(m[0].title).toBe("V19 Flags use fell from 5 workspaces to 1");
+    expect(m[0].detail).toContain("4 workspaces used it");
+    expect(m[0].href).toBe("/founder/usage#adoption-heading");
+    expect(m[1].priority).toBe(3);
+    expect(m[1].title).toBe("9 features no customer used in 60 days");
+    expect(m[1].detail).toContain("6 workspaces were active");
+    expect(nextMoves(base({ adoption: a })).you.map((x) => x.id)).toEqual(expect.arrayContaining(["adoption-drop-flags", "adoption-unused"]));
+  });
+  it("stays quiet with too few workspaces, small drops or features it could not read", () => {
+    const u = empty();
+    u.flags = null;
+    u.secrets = [...uses(orgs(2), 40)];
+    expect(adoptionMoves(featureAdoption({ uses: u, deployingOrgs: orgs(3) }, NOW))).toEqual([]);
+    expect(adoptionMoves(null)).toEqual([]);
   });
 });

@@ -35,6 +35,10 @@ type Command =
 const REVIEW_TARGET: Record<CockpitReviewItem["key"], string> = {
   unexplainedChanges: "/control/changes#review",
   deployApprovals: "/control/governance#deploy-approvals-heading",
+  settingsChanges: "/control/governance#deploy-approvals-heading",
+  accessRequests: "/control/access?tab=decide",
+  changeTickets: "/control/tickets",
+  batchChanges: "/control/batch",
   agentActions: "/control/governance#pending-approvals-heading",
   gatewayRequests: "/control/agent-gateway",
   policyChanges: "/control/governance#policy-as-code-heading",

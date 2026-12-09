@@ -13,5 +13,8 @@ export async function GET(request: Request) {
   } catch { /* an empty feed is better than an error page for readers */ }
   const now = new Date();
   // An empty feed says "updated" as of now; leave that out of the tag so readers still get 304s.
-  return conditionalResponse(request, incidentFeed(SITE_URL, incidents, now), { "content-type": "application/atom+xml; charset=utf-8", "cache-control": "public, max-age=60" }, { prefix: "feed", ignore: now.toISOString() });
+  return conditionalResponse(request, incidentFeed(SITE_URL, incidents, now), { "content-type": "application/atom+xml; charset=utf-8", "cache-control": "public, max-age=60", "access-control-allow-origin": "*" }, { prefix: "feed", ignore: now.toISOString() });
 }
+
+/** Answers the browser preflight for a cross-origin conditional read (If-None-Match). */
+export { statusPreflight as OPTIONS } from "@/lib/status/statusPreflight";

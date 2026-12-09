@@ -78,6 +78,8 @@ export const HOSTING_ERRORS: Record<string, string> = {
   domain_redirect_not_app_domain: "Both domains of a domain redirect must be custom domains of this app. Add the domain in the Domains tab first.",
   maintenance_invalid: "The maintenance message must be one sentence of up to 200 characters without quotes, braces, backslashes or < > &, with up to 20 addresses or ranges to still let in.",
   maintenance_not_app_environment: "Maintenance mode can only be turned on for environments this app runs in.",
+  routing_changed: "Someone changed this app's routing a moment ago. Reload to see it, then try again.",
+  no_automation_token: "This app has no automation token.",
   header_invalid: "Headers need a path (/* for everything), a name like X-Frame-Options and a value without quotes or braces. Host, Set-Cookie and similar can't be set.",
   too_many_headers: "Up to 20 header rules per app.",
   protection_invalid: "Choose what the password protects.",

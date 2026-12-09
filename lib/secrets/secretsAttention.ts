@@ -33,7 +33,7 @@ export function consumerHref(kind: string): { href: string; label: string } {
   switch (kind) {
     case "deployment": return { href: "/control/runs", label: "Open Runs" };
     case "hosting": return { href: "/control/hosting", label: "Open Hosting" };
-    case "batch": return { href: "/control/airflow", label: "Open Batches" };
+    case "batch": return { href: "/control/batch", label: "Open Batch flows" };
     case "runner": return { href: "/control/runners", label: "Open Runners" };
     default: return { href: "/control/runs", label: "Open Runs" };
   }

@@ -33,6 +33,7 @@ import {
   type QueueEntry,
   type QueueState,
 } from "./mergeQueue";
+import { AUTO_PREFIX, decideWaiting, MAX_AUTO_MERGE_ATTEMPTS, MAX_WAITING_PER_WORKSPACE, OFF_TEXT, VIA_QUEUE, type OffReason } from "./autoMerge";
 
 interface Row {
   id: string;
@@ -155,6 +156,8 @@ export async function enqueuePull(input: {
 
     const existing = await store.codeMergeQueueEntry.findFirst({ where: { organizationId: input.organizationId, repositoryId: registered.id, number: pull.number, state: { in: [...ACTIVE_STATES] } } });
     if (existing) return { ok: false, error: "already_queued" };
+    // Added by hand while set to merge when ready: the queue takes over, so merge when ready goes off.
+    await store.codeMergeQueueEntry.updateMany({ where: { organizationId: input.organizationId, repositoryId: registered.id, number: pull.number, state: "waiting" }, data: { state: "removed", reason: `${AUTO_PREFIX}joined_queue`, finishedAt: new Date() } });
     const row = await store.codeMergeQueueEntry.create({
       data: {
         id: `mq_${randomUUID()}`,
@@ -232,6 +235,7 @@ export interface QueueViewEntry extends QueueEntry {
   baseRef: string;
   title: string;
   queuedByName: string;
+  style: string;
   reason: string | null;
   reasonContexts: string[];
   finishedAt: Date | null;
@@ -241,20 +245,27 @@ export interface QueueViewEntry extends QueueEntry {
 export interface QueueView {
   /** Active entries, first added first. */
   active: QueueViewEntry[];
+  /** Pull requests set to merge when ready (state "waiting"); `reasonContexts` holds what each waits on. */
+  waiting: QueueViewEntry[];
   /** The last ten that left the queue, newest first. */
   recent: QueueViewEntry[];
+  /** The last ten pull requests whose merge when ready ended without joining the queue, newest first (`reason` is `auto:<how>`). */
+  autoRecent: QueueViewEntry[];
 }
 
 function toViewEntry(row: Row): QueueViewEntry {
-  return { ...toEntry(row), baseRef: row.baseRef, title: row.title, queuedByName: row.queuedByName, reason: row.reason, reasonContexts: row.reasonContexts, finishedAt: row.finishedAt, mergedSha: row.mergedSha };
+  return { ...toEntry(row), baseRef: row.baseRef, title: row.title, queuedByName: row.queuedByName, style: row.style, reason: row.reason, reasonContexts: row.reasonContexts, finishedAt: row.finishedAt, mergedSha: row.mergedSha };
 }
 
 /** The queue of one repository. Null when it can't be read (for example before the migration ran). */
 export async function readQueue(organizationId: string, repositoryId: string, database: QueueDb = db()): Promise<QueueView | null> {
   try {
     const active = await database.codeMergeQueueEntry.findMany({ where: { organizationId, repositoryId, state: { in: [...ACTIVE_STATES] } }, orderBy: [{ enqueuedAt: "asc" }, { number: "asc" }], take: 100 });
-    const recent = await database.codeMergeQueueEntry.findMany({ where: { organizationId, repositoryId, state: { in: ["merged", "failed", "removed"] } }, orderBy: { finishedAt: "desc" }, take: 10 });
-    return { active: active.map(toViewEntry), recent: recent.map(toViewEntry) };
+    const waiting = await database.codeMergeQueueEntry.findMany({ where: { organizationId, repositoryId, state: "waiting" }, orderBy: [{ enqueuedAt: "asc" }, { number: "asc" }], take: 100 });
+    const ended = { organizationId, repositoryId, state: { in: ["merged", "failed", "removed"] } };
+    const recent = await database.codeMergeQueueEntry.findMany({ where: { ...ended, OR: [{ reason: null }, { NOT: { reason: { startsWith: AUTO_PREFIX } } }] }, orderBy: { finishedAt: "desc" }, take: 10 });
+    const autoRecent = await database.codeMergeQueueEntry.findMany({ where: { ...ended, reason: { startsWith: AUTO_PREFIX } }, orderBy: { finishedAt: "desc" }, take: 10 });
+    return { active: active.map(toViewEntry), waiting: waiting.map(toViewEntry), recent: recent.map(toViewEntry), autoRecent: autoRecent.map(toViewEntry) };
   } catch {
     return null;
   }
@@ -266,7 +277,7 @@ export async function readQueue(organizationId: string, repositoryId: string, da
  */
 export async function runMergeQueues(organizationId: string, opts: { fetchImpl?: typeof fetch; now?: Date; database?: QueueDb } = {}): Promise<{ repositories: number; actions: number }> {
   const store = opts.database ?? db();
-  const rows = await store.codeMergeQueueEntry.findMany({ where: { organizationId, state: { in: [...ACTIVE_STATES] } }, take: 500 });
+  const rows = await store.codeMergeQueueEntry.findMany({ where: { organizationId, state: { in: [...ACTIVE_STATES, "waiting"] } }, take: 500 });
   const repositoryIds = [...new Set(rows.map((row) => row.repositoryId))];
   let actions = 0;
   for (const repositoryId of repositoryIds) {
@@ -282,8 +293,14 @@ async function runRepositoryQueue(organizationId: string, repositoryId: string, 
   if (!opened.ok) return 0;
   const repository = `${opened.registered.owner}/${opened.registered.name}`;
   let count = 0;
-  for (const baseRef of [...new Set(rows.map((row) => row.baseRef))]) {
-    count += await tickBranch({ organizationId, repositoryId, repository, client: opened.client, rows: rows.filter((row) => row.baseRef === baseRef), baseRef, now: opts.now ?? new Date(), store: opts.database, fetchImpl: opts.fetchImpl });
+  const now = opts.now ?? new Date();
+  // Merge when ready first: one that becomes ready and joins the queue is tested on this same run.
+  for (const row of rows.filter((candidate) => candidate.state === "waiting")) {
+    count += await tickWaiting({ organizationId, repositoryId, repository, opened, row, now, store: opts.database, fetchImpl: opts.fetchImpl }).catch(() => 0);
+  }
+  const queued = rows.filter((row) => row.state !== "waiting");
+  for (const baseRef of [...new Set(queued.map((row) => row.baseRef))]) {
+    count += await tickBranch({ organizationId, repositoryId, repository, client: opened.client, rows: queued.filter((row) => row.baseRef === baseRef), baseRef, now, store: opts.database, fetchImpl: opts.fetchImpl });
   }
   return count;
 }
@@ -495,6 +512,195 @@ async function mergeEntry(ctx: Parameters<typeof tickBranch>[0], row: Row) {
   const [baseSha, testTree] = await Promise.all([client.resolveRef(ctx.baseRef).catch(() => null), row.testSha ? client.filesFingerprint(row.testSha).catch(() => null) : Promise.resolve(null)]);
   const baseTree = baseSha ? await client.filesFingerprint(baseSha).catch(() => null) : null;
   if (!baseTree || !testTree || baseTree !== testTree) await requeueBehind(store, client, organizationId, repositoryId, row);
+}
+
+export type AutoMergeError = EnqueueError | "auto_merge_on" | "too_many_waiting" | "not_waiting";
+
+/**
+ * Merge when ready: switched on by a person who may merge, for the commit they are looking at. V19
+ * looks again every minute and merges it as them once the merge check passes on that exact commit (or
+ * adds it to the merge queue, when they chose so). Refused when the pull request is closed, the head
+ * moved, the chosen merge style isn't allowed, or it's already queued or waiting.
+ */
+export async function enableAutoMerge(input: {
+  organizationId: string;
+  userId: string;
+  userName: string;
+  repository: string;
+  number: number;
+  headSha: string;
+  style: MergeStyle;
+  deleteBranch: boolean;
+  viaQueue: boolean;
+  fetchImpl?: typeof fetch;
+  database?: QueueDb;
+}): Promise<{ ok: true; id: string } | { ok: false; error: AutoMergeError; reasons?: string[] }> {
+  if (!MERGE_STYLES.includes(input.style)) return { ok: false, error: "invalid_payload" };
+  const [owner, name] = input.repository.split("/");
+  const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
+  if (!opened.ok) return opened;
+  const { client, registered } = opened;
+  const store = input.database ?? db();
+  try {
+    const pull = await client.getPull(input.number);
+    if (!pull) return { ok: false, error: "pull_request_not_found" };
+    if (pull.state !== "open") return { ok: false, error: "pull_request_closed" };
+    if (pull.headSha !== input.headSha) return { ok: false, error: "head_changed" };
+    // A merge style the repository doesn't allow, or unsigned commits into a signed branch, won't
+    // fix itself by waiting: say so now rather than two weeks later.
+    const refusal = historyRefusal((await loadHistory(client, pull)).verdict, input.style);
+    if (refusal) return { ok: false, error: refusal.error, reasons: refusal.reasons };
+    const existing = await store.codeMergeQueueEntry.findFirst({ where: { organizationId: input.organizationId, repositoryId: registered.id, number: pull.number, state: { in: [...ACTIVE_STATES, "waiting"] } } });
+    if (existing) return { ok: false, error: existing.state === "waiting" ? "auto_merge_on" : "already_queued" };
+    const waiting = await store.codeMergeQueueEntry.findMany({ where: { organizationId: input.organizationId, state: "waiting" }, select: { id: true }, take: MAX_WAITING_PER_WORKSPACE + 1 });
+    if (waiting.length >= MAX_WAITING_PER_WORKSPACE) return { ok: false, error: "too_many_waiting" };
+    const row = await store.codeMergeQueueEntry.create({
+      data: {
+        id: `mq_${randomUUID()}`,
+        organizationId: input.organizationId,
+        repositoryId: registered.id,
+        baseRef: pull.baseRef,
+        number: pull.number,
+        title: pull.title.slice(0, 255),
+        headSha: pull.headSha,
+        style: input.style,
+        deleteBranch: input.deleteBranch,
+        state: "waiting",
+        reason: input.viaQueue ? VIA_QUEUE : null,
+        queuedByUserId: input.userId,
+        queuedByName: input.userName.slice(0, 120),
+      },
+    });
+    const then = input.viaQueue ? "adds it to the merge queue" : `merges it (${input.style})`;
+    await client.addComment(pull.number, `**${input.userName}** switched on merge when ready. Once V19's merge check passes on \`${pull.headSha.slice(0, 7)}\`, V19 ${then} as ${input.userName}. A new push switches it off.`).catch(() => undefined);
+    await audit(input.organizationId, registered.id, "forgejo.auto_merge_on", `${input.repository}#${pull.number} set to merge when ready`, input.userId, { number: pull.number, headSha: pull.headSha, style: input.style, viaQueue: input.viaQueue });
+    return { ok: true, id: row.id };
+  } catch (error) {
+    if (isMissingTable(error)) return { ok: false, error: "migration_pending" };
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}
+
+/** Switches merge when ready off (any person who may merge). */
+export async function disableAutoMerge(input: {
+  organizationId: string;
+  userId: string;
+  userName: string;
+  repository: string;
+  number: number;
+  fetchImpl?: typeof fetch;
+  database?: QueueDb;
+}): Promise<{ ok: true } | { ok: false; error: AutoMergeError }> {
+  const [owner, name] = input.repository.split("/");
+  const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
+  if (!opened.ok) return opened;
+  const { client, registered } = opened;
+  const store = input.database ?? db();
+  try {
+    const done = await store.codeMergeQueueEntry.updateMany({ where: { organizationId: input.organizationId, repositoryId: registered.id, number: input.number, state: "waiting" }, data: { state: "removed", reason: `${AUTO_PREFIX}by_person`, finishedAt: new Date() } });
+    if (done.count === 0) return { ok: false, error: "not_waiting" };
+    await client.addComment(input.number, `Merge when ready switched off by **${input.userName}**.`).catch(() => undefined);
+    await audit(input.organizationId, registered.id, "forgejo.auto_merge_off", `${input.repository}#${input.number}: merge when ready switched off`, input.userId, { number: input.number, reason: "by_person" });
+    return { ok: true };
+  } catch (error) {
+    if (isMissingTable(error)) return { ok: false, error: "migration_pending" };
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}
+
+/** One look at one pull request set to merge when ready. Exported for tests. */
+export async function tickWaiting(ctx: {
+  organizationId: string;
+  repositoryId: string;
+  repository: string;
+  opened: Extract<Awaited<ReturnType<typeof openCodeRepository>>, { ok: true }>;
+  row: Row;
+  now: Date;
+  store: QueueDb;
+  fetchImpl?: typeof fetch;
+  /** Tests pass the verdict reader; by default V19's merge check. */
+  verdictOf?: typeof pullVerdict;
+  /** Tests pass the merge; by default mergePullFromV19. */
+  merge?: typeof mergePullFromV19;
+}): Promise<number> {
+  const { opened, row, store, now, organizationId, repositoryId, repository } = ctx;
+  const client = opened.client;
+  const pull = await client.getPull(row.number).catch(() => undefined);
+  if (pull === undefined) return 0; // the server didn't answer: decide nothing this time
+  const sameOpenHead = pull && pull.state === "open" && pull.headSha === row.headSha;
+  const verdict = sameOpenHead
+    ? await (ctx.verdictOf ?? pullVerdict)(organizationId, opened, pull, ctx.fetchImpl).then((v) => ({ state: v.state, reasons: v.reasons }), () => null)
+    : null;
+  const decision = decideWaiting(
+    { headSha: row.headSha, enqueuedAt: row.enqueuedAt, viaQueue: row.reason === VIA_QUEUE },
+    { pull: pull ? { state: pull.state, headSha: pull.headSha, draft: Boolean(pull.draft), mergeable: pull.mergeable ?? null } : null, verdict },
+    now,
+  );
+  switch (decision.kind) {
+    case "off":
+      await switchOff(ctx, decision.reason);
+      return 1;
+    case "wait": {
+      const same = decision.waitingOn.length === row.reasonContexts.length && decision.waitingOn.every((item, i) => item === row.reasonContexts[i]);
+      if (!same) await store.codeMergeQueueEntry.updateMany({ where: { id: row.id, state: "waiting" }, data: { reasonContexts: decision.waitingOn } });
+      return 0;
+    }
+    case "join_queue": {
+      try {
+        const done = await store.codeMergeQueueEntry.updateMany({ where: { id: row.id, state: "waiting" }, data: { state: "queued", enqueuedAt: now, reason: null, reasonContexts: [] } });
+        if (done.count === 0) return 0;
+      } catch (error) {
+        if (isUniqueViolation(error)) { await switchOff(ctx, "merged_elsewhere", "joined_queue"); return 1; }
+        throw error;
+      }
+      row.state = "queued";
+      row.enqueuedAt = now;
+      row.reason = null;
+      await client.addComment(row.number, `Ready: V19's merge check passed, so merge when ready added it to the merge queue for \`${row.baseRef}\` (switched on by **${row.queuedByName}**).`).catch(() => undefined);
+      await audit(organizationId, repositoryId, "forgejo.merge_queue_added", `${repository}#${row.number} added to the merge queue when ready`, row.queuedByUserId, { number: row.number, headSha: row.headSha, baseRef: row.baseRef, style: row.style, byAutoMerge: true });
+      return 1;
+    }
+    case "merge": {
+      // Claim it: only one run merges a waiting pull request.
+      const claimed = await store.codeMergeQueueEntry.updateMany({ where: { id: row.id, state: "waiting", finishedAt: null }, data: { finishedAt: now } });
+      if (claimed.count === 0) return 0;
+      const result = await (ctx.merge ?? mergePullFromV19)({ organizationId, userId: row.queuedByUserId, userName: row.queuedByName, repository, number: row.number, style: row.style as MergeStyle, headSha: row.headSha, deleteBranch: row.deleteBranch, fetchImpl: ctx.fetchImpl }).catch(() => ({ ok: false as const, error: "forgejo_api_failed" as const }));
+      if (result.ok) {
+        await store.codeMergeQueueEntry.updateMany({ where: { id: row.id }, data: { state: "merged", reason: `${AUTO_PREFIX}merged`, mergedSha: result.mergedSha, finishedAt: now, reasonContexts: [] } });
+        row.state = "merged";
+        await client.addComment(row.number, `Merged when ready: V19's merge check passed on \`${row.headSha.slice(0, 7)}\`. Switched on by **${row.queuedByName}**.`).catch(() => undefined);
+        await audit(organizationId, repositoryId, "forgejo.auto_merge_merged", `${repository}#${row.number} merged when ready`, row.queuedByUserId, { number: row.number, headSha: row.headSha, mergedSha: result.mergedSha, style: row.style });
+        return 1;
+      }
+      // A push or a close in the meantime is noticed on the next look.
+      if (result.error === "head_changed" || result.error === "pull_request_closed") {
+        await store.codeMergeQueueEntry.updateMany({ where: { id: row.id }, data: { finishedAt: null } });
+        return 0;
+      }
+      // The merge check changing its mind (an approval went stale) just means waiting again.
+      if (result.error === "merge_check_not_passing") {
+        await store.codeMergeQueueEntry.updateMany({ where: { id: row.id }, data: { finishedAt: null, reasonContexts: ("reasons" in result && result.reasons?.length ? result.reasons : ["the merge check hasn't passed"]).slice(0, 20) } });
+        return 0;
+      }
+      const attempts = (row.mergeAttempts ?? 0) + 1;
+      const needsPerson = result.error === "unsigned_commits" || result.error === "merge_style_not_allowed" || result.error === "server_cannot_sign" || result.error === "has_conflicts";
+      await store.codeMergeQueueEntry.updateMany({ where: { id: row.id }, data: { finishedAt: null, mergeAttempts: attempts } });
+      row.mergeAttempts = attempts;
+      if (!needsPerson && attempts < MAX_AUTO_MERGE_ATTEMPTS) return 0;
+      const reasons = "reasons" in result && result.reasons?.length ? ` (${result.reasons.join(", ")})` : ` (${result.error})`;
+      await switchOff(ctx, "merge_refused", undefined, reasons);
+      return 1;
+    }
+  }
+}
+
+async function switchOff(ctx: Parameters<typeof tickWaiting>[0], reason: OffReason, stored?: string, detail = "") {
+  const { store, row, now, opened, organizationId, repositoryId, repository } = ctx;
+  const done = await store.codeMergeQueueEntry.updateMany({ where: { id: row.id, state: "waiting" }, data: { state: reason === "merge_refused" ? "failed" : "removed", reason: `${AUTO_PREFIX}${stored ?? reason}`, finishedAt: now } });
+  if (done.count === 0) return;
+  row.state = reason === "merge_refused" ? "failed" : "removed";
+  if (reason !== "closed" && reason !== "merged_elsewhere") await opened.client.addComment(row.number, `Merge when ready switched off: ${OFF_TEXT[reason]}${detail}.`).catch(() => undefined);
+  await audit(organizationId, repositoryId, "forgejo.auto_merge_off", `${repository}#${row.number}: merge when ready switched off, ${OFF_TEXT[reason]}`, null, { number: row.number, reason }, reason === "merge_refused" ? "error" : "ok");
 }
 
 function isMissingTable(error: unknown): boolean {
