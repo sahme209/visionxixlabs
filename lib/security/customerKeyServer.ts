@@ -47,6 +47,7 @@ import {
   encryptWithDataKey, envelopeKeyId, isCustomerKeyEnvelope, kmsEncryptionContext, signV4, validateCustomerKeyInput,
   type CustomerKeyInput, type CustomerKeyInputError, type CustomerKeyView, type SigV4Credentials,
 } from "./customerKey";
+import { cleanKeyUseError, cleanRequestId, KEY_USE_LIST_LIMIT, KEY_USE_RETENTION_DAYS, type KeyUse, type KeyUseOperation } from "./customerKeyUse";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Db = any;
@@ -78,14 +79,14 @@ interface KeyRow { organizationId: string; region: string; roleArn: string; keyA
 
 // ---- AWS calls ----
 
-async function call(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<{ status: number | null; text: string; timedOut: boolean }> {
+async function call(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<{ status: number | null; text: string; timedOut: boolean; requestId: string | null }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const res = await fetchImpl(url, { ...init, redirect: "manual", signal: controller.signal });
-    return { status: res.status, text: await res.text().catch(() => ""), timedOut: false };
+    return { status: res.status, text: await res.text().catch(() => ""), timedOut: false, requestId: cleanRequestId(res.headers?.get?.("x-amzn-requestid")) };
   } catch (err) {
-    return { status: null, text: "", timedOut: err instanceof Error && err.name === "AbortError" };
+    return { status: null, text: "", timedOut: err instanceof Error && err.name === "AbortError", requestId: null };
   } finally { clearTimeout(timer); }
 }
 const failure = (stage: string, r: { status: number | null; timedOut: boolean; text?: string }) => {
@@ -94,7 +95,9 @@ const failure = (stage: string, r: { status: number | null; timedOut: boolean; t
   return `${stage}_${r.timedOut ? "timeout" : r.status === null ? "network_error" : `http_${r.status}`}${code}`.slice(0, 120);
 };
 const ok2xx = (r: { status: number | null }) => r.status !== null && r.status >= 200 && r.status < 300;
-class KeyError extends Error {}
+class KeyError extends Error {
+  constructor(message: string, readonly requestId: string | null = null) { super(message); }
+}
 
 async function assumeRole(org: string, k: CustomerKeyInput, deps: CustomerKeyDeps): Promise<SigV4Credentials> {
   const iat = Math.floor(deps.now().getTime() / 1000);
@@ -110,31 +113,55 @@ async function assumeRole(org: string, k: CustomerKeyInput, deps: CustomerKeyDep
   return creds;
 }
 
-async function kms(target: "GenerateDataKey" | "Decrypt", payload: object, k: CustomerKeyInput, creds: SigV4Credentials, deps: CustomerKeyDeps): Promise<Record<string, unknown>> {
+async function kms(target: "GenerateDataKey" | "Decrypt", payload: object, k: CustomerKeyInput, creds: SigV4Credentials, deps: CustomerKeyDeps): Promise<{ out: Record<string, unknown>; requestId: string | null }> {
   const host = `kms.${k.region}.amazonaws.com`;
   const body = JSON.stringify(payload);
   const headers = signV4({ method: "POST", host, path: "/", headers: { "content-type": "application/x-amz-json-1.1", "x-amz-target": `TrentService.${target}` }, body, region: k.region, service: "kms", credentials: creds, amzDate: amzDate(deps.now()) });
   delete headers.host;
   const r = await call(deps.fetchImpl, `https://${host}/`, { method: "POST", headers, body });
-  if (!ok2xx(r)) throw new KeyError(failure(`kms_${target === "Decrypt" ? "decrypt" : "generate"}`, r));
-  try { return JSON.parse(r.text) as Record<string, unknown>; } catch { throw new KeyError("kms_unreadable"); }
+  if (!ok2xx(r)) throw new KeyError(failure(`kms_${target === "Decrypt" ? "decrypt" : "generate"}`, r), r.requestId);
+  try { return { out: JSON.parse(r.text) as Record<string, unknown>, requestId: r.requestId }; } catch { throw new KeyError("kms_unreadable", r.requestId); }
+}
+
+/** Records one call to the customer's key as V19 saw it (round 27). Best-effort: a failed write never blocks the call. */
+async function recordKeyUse(org: string, keyArn: string, operation: KeyUseOperation, outcome: "ok" | "failed", error: string | null, awsRequestId: string | null, now: Date): Promise<void> {
+  try {
+    await db.workspaceCustomerKeyUse.create({ data: { organizationId: org, keyArn, operation, outcome, error: cleanKeyUseError(error), awsRequestId: cleanRequestId(awsRequestId), at: now } });
+    await db.workspaceCustomerKeyUse.deleteMany({ where: { organizationId: org, at: { lt: new Date(now.getTime() - KEY_USE_RETENTION_DAYS * 24 * 3600_000) } } });
+  } catch { /* best-effort */ }
+}
+
+/** Runs one KMS operation (with its role sign-in) and records the outcome, success or failure. */
+async function usingKey<T>(org: string, k: CustomerKeyInput, operation: KeyUseOperation, deps: CustomerKeyDeps, run: () => Promise<{ value: T; requestId: string | null }>): Promise<T> {
+  try {
+    const { value, requestId } = await run();
+    await recordKeyUse(org, k.keyArn, operation, "ok", null, requestId, deps.now());
+    return value;
+  } catch (e) {
+    await recordKeyUse(org, k.keyArn, operation, "failed", e instanceof KeyError ? e.message : "kms_failed", e instanceof KeyError ? e.requestId : null, deps.now());
+    throw e;
+  }
 }
 
 async function generateDataKey(org: string, k: CustomerKeyInput, deps: CustomerKeyDeps): Promise<{ plain: Uint8Array; wrapped: string }> {
-  const creds = await assumeRole(org, k, deps);
-  const out = await kms("GenerateDataKey", { KeyId: k.keyArn, KeySpec: "AES_256", EncryptionContext: kmsEncryptionContext(org) }, k, creds, deps);
-  const plain = typeof out.Plaintext === "string" ? Buffer.from(out.Plaintext, "base64") : null;
-  const wrapped = typeof out.CiphertextBlob === "string" ? out.CiphertextBlob : null;
-  if (!plain || plain.length !== 32 || !wrapped) throw new KeyError("kms_generate_unreadable");
-  return { plain: new Uint8Array(plain), wrapped };
+  return usingKey(org, k, "generate", deps, async () => {
+    const creds = await assumeRole(org, k, deps);
+    const { out, requestId } = await kms("GenerateDataKey", { KeyId: k.keyArn, KeySpec: "AES_256", EncryptionContext: kmsEncryptionContext(org) }, k, creds, deps);
+    const plain = typeof out.Plaintext === "string" ? Buffer.from(out.Plaintext, "base64") : null;
+    const wrapped = typeof out.CiphertextBlob === "string" ? out.CiphertextBlob : null;
+    if (!plain || plain.length !== 32 || !wrapped) throw new KeyError("kms_generate_unreadable", requestId);
+    return { value: { plain: new Uint8Array(plain), wrapped }, requestId };
+  });
 }
 
 async function unwrapDataKey(org: string, k: CustomerKeyInput, wrapped: string, deps: CustomerKeyDeps): Promise<Uint8Array> {
-  const creds = await assumeRole(org, k, deps);
-  const out = await kms("Decrypt", { CiphertextBlob: wrapped, KeyId: k.keyArn, EncryptionContext: kmsEncryptionContext(org) }, k, creds, deps);
-  const plain = typeof out.Plaintext === "string" ? Buffer.from(out.Plaintext, "base64") : null;
-  if (!plain || plain.length !== 32) throw new KeyError("kms_decrypt_unreadable");
-  return new Uint8Array(plain);
+  return usingKey(org, k, "decrypt", deps, async () => {
+    const creds = await assumeRole(org, k, deps);
+    const { out, requestId } = await kms("Decrypt", { CiphertextBlob: wrapped, KeyId: k.keyArn, EncryptionContext: kmsEncryptionContext(org) }, k, creds, deps);
+    const plain = typeof out.Plaintext === "string" ? Buffer.from(out.Plaintext, "base64") : null;
+    if (!plain || plain.length !== 32) throw new KeyError("kms_decrypt_unreadable", requestId);
+    return { value: new Uint8Array(plain), requestId };
+  });
 }
 
 // ---- Data key cache (in memory only, 5 minutes) ----
@@ -376,6 +403,16 @@ export async function readCustomerKey(org: string): Promise<CustomerKeyView & { 
     lastError: row?.lastError ?? null,
     lastErrorAt: row?.lastErrorAt?.toISOString() ?? null,
   };
+}
+
+/** The workspace's recorded key use, newest first: the last 90 days, at most 50 rows. Throws when unreadable (never shown as empty). */
+export async function readCustomerKeyUses(org: string, now: Date = new Date()): Promise<KeyUse[]> {
+  const rows: Array<{ operation: string; outcome: string; error: string | null; awsRequestId: string | null; at: Date }> = await db.workspaceCustomerKeyUse.findMany({
+    where: { organizationId: org, at: { gte: new Date(now.getTime() - KEY_USE_RETENTION_DAYS * 24 * 3600_000) } },
+    orderBy: { at: "desc" }, take: KEY_USE_LIST_LIMIT,
+    select: { operation: true, outcome: true, error: true, awsRequestId: true, at: true },
+  });
+  return rows.map((r) => ({ operation: r.operation === "generate" ? "generate" : "decrypt", outcome: r.outcome === "ok" ? "ok" : "failed", error: r.error, awsRequestId: r.awsRequestId, at: r.at.toISOString() }));
 }
 
 export function policiesFor(org: string, roleArn: string): ReturnType<typeof customerKeyPolicies> | null {
