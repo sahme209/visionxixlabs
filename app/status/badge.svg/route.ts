@@ -1,4 +1,5 @@
 import { buildPublicStatus, type PublicStatusReport } from "@/lib/status/publicStatusBuilder";
+import { conditionalResponse } from "@/lib/status/conditionalGet";
 import { badgeFor, statusBadgeSvg } from "@/lib/status/statusBadge";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,5 @@ export async function GET(request: Request): Promise<Response> {
   } catch { /* the badge stays "unknown" */ }
   const badge = badgeFor(report, component);
   if (!badge) return new Response("Unknown status component. See /status for the list.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
-  return new Response(statusBadgeSvg(badge.verdict, badge.label), {
-    headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=60, s-maxage=60" },
-  });
+  return conditionalResponse(request, statusBadgeSvg(badge.verdict, badge.label), { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=60, s-maxage=60" }, { prefix: "badge" });
 }
