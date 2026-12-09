@@ -23,6 +23,7 @@ import { BlockedReleasesSection } from "./BlockedReleasesSection";
 import { RolloutsSection } from "./RolloutsSection";
 import { EmailNotificationsSection } from "./EmailNotificationsSection";
 import { SecretsSection } from "./SecretsSection";
+import { InV19Section } from "./InV19Section";
 
 export const dynamic = "force-dynamic";
 const OUTCOME: Record<string, { label: string; tone: string }> = {
@@ -123,6 +124,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
   const previewEnvironments = await PreviewEnvironmentsSection({ organizationId, canManage: canManageTriggers, result: previewResult, options: triggerOptions });
   const rollouts = await RolloutsSection({ organizationId, canManage: canManageTriggers, result: rolloutResult });
   const blockedReleases = await BlockedReleasesSection({ organizationId, canManage: canManageTriggers, result: blockResult, repos: triggerOptions?.repos ?? null });
+  const inV19 = await InV19Section({ organizationId });
   const secretsSection = await SecretsSection({ organizationId, canManage: canManageTriggers, result: secretResult });
   const emailNotifications = context.userId ? await EmailNotificationsSection({ organizationId, userId: String(context.userId), result: emailResult }) : null;
 
@@ -161,6 +163,7 @@ export default async function ServicesPage({ searchParams }: { searchParams?: Pr
               {h.lastRunAt && <p className="mt-2 text-[12px] text-zinc-500">Last run {new Date(h.lastRunAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>}
             </li>))}</ul>}
       </section>
+      {inV19}
       {data !== null && data.scorecards.length > 0 && (
         <section aria-labelledby="scorecards-heading" className="mt-8">
           <h2 id="scorecards-heading" className="text-base font-medium">Scorecards</h2>

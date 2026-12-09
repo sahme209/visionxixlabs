@@ -3,6 +3,7 @@ import { etagMatches, statuspageEtag } from "./statuspageEtag";
 import { prisma } from "@/lib/db";
 import { SITE_URL } from "@/lib/seo";
 import { buildPublicStatus } from "./publicStatusBuilder";
+import { STATUSPAGE_SERVICE_DESC_LINK } from "./statuspageOpenApi";
 import {
   STATUSPAGE_LIST_LIMIT,
   STATUSPAGE_SUMMARY_PATH,
@@ -50,6 +51,7 @@ export async function loadStatuspageEndpoints() {
 export const STATUSPAGE_HEADERS = {
   "cache-control": "public, max-age=60",
   "access-control-allow-origin": "*",
+  link: STATUSPAGE_SERVICE_DESC_LINK,
 } as const;
 
 /**
@@ -63,7 +65,7 @@ export function statuspageRoute(path: StatuspagePath) {
     const endpoints = await loadStatuspageEndpoints();
     const body = JSON.stringify(endpoints[path]);
     const etag = statuspageEtag(body, endpoints[STATUSPAGE_SUMMARY_PATH].page.updated_at);
-    const headers = { ...STATUSPAGE_HEADERS, etag, "access-control-expose-headers": "etag" };
+    const headers = { ...STATUSPAGE_HEADERS, etag, "access-control-expose-headers": "etag, link" };
     if (etagMatches(request.headers.get("if-none-match") ?? null, etag)) {
       return new NextResponse(null, { status: 304, headers });
     }
