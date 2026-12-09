@@ -1,5 +1,6 @@
 /**
- * Who started this month's AI spend (pure). Owners and admins see, for the month so far, each
+ * Who started a month's AI spend (pure). Owners and admins see, for this month so far or one of
+ * the 12 before it, each
  * person's settled AI charges, their share of the month, and calls still waiting for a final cost.
  * Usage events carry triggeredBy: a member's user id (governed workspace AI calls), "system:*" for
  * V19's own scheduled work, "operator:*" for V19 staff, or nothing. A person no longer in the
@@ -30,7 +31,63 @@ export function spendMoney(cents: number): string {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function spendByPerson(input: { rows: readonly SpendRow[]; members: readonly SpendMember[] }): SpendByPerson {
+/**
+ * The month a person picked: "YYYY-MM" from the last 12 calendar months (UTC), this month when
+ * absent. Anything else is null so the route refuses it rather than guessing a period.
+ */
+export interface SpendMonth { key: string; start: Date; end: Date; label: string; current: boolean }
+export const SPEND_MONTHS_BACK = 12;
+
+export function spendMonth(raw: string | null | undefined, now: Date): SpendMonth | null {
+  const thisStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  let year = now.getUTCFullYear();
+  let month = now.getUTCMonth();
+  if (raw !== null && raw !== undefined && raw !== "") {
+    const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(raw);
+    if (!m) return null;
+    year = Number(m[1]);
+    month = Number(m[2]) - 1;
+  }
+  const start = Date.UTC(year, month, 1);
+  const back = (now.getUTCFullYear() - year) * 12 + (now.getUTCMonth() - month);
+  if (start > thisStart || back > SPEND_MONTHS_BACK) return null;
+  const startDate = new Date(start);
+  return {
+    key: `${year}-${String(month + 1).padStart(2, "0")}`,
+    start: startDate,
+    end: new Date(Date.UTC(year, month + 1, 1)),
+    label: startDate.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }),
+    current: start === thisStart,
+  };
+}
+
+/** This month first, then the 12 before it, newest first. */
+export function spendMonthChoices(now: Date): SpendMonth[] {
+  const out: SpendMonth[] = [];
+  for (let i = 0; i <= SPEND_MONTHS_BACK; i += 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const m = spendMonth(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`, now);
+    if (m) out.push(m);
+  }
+  return out;
+}
+
+// A cell that starts with = + - @ (or a tab/return) is quoted with a leading apostrophe so a
+// spreadsheet never runs it as a formula; an email can legally start with some of these.
+function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** One row per line, for chargeback: amounts in cents and dollars so nothing is lost to rounding. */
+export function spendCsv(spend: SpendByPerson, month: SpendMonth): string {
+  const head = ["month", "started_by", "kind", "settled_cents", "settled_usd", "share_percent", "calls", "calls_still_settling"];
+  const rows = spend.lines.map((l) => [month.key, l.label, l.kind, String(l.settledCents), (l.settledCents / 100).toFixed(2), l.share === null ? "" : String(l.share), String(l.calls), String(l.pendingCalls)]);
+  rows.push([month.key, "Total", "total", String(spend.totalCents), (spend.totalCents / 100).toFixed(2), spend.totalCents > 0 ? "100" : "", String(spend.totalCalls), String(spend.pendingCalls)]);
+  return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+export function spendByPerson(input: { rows: readonly SpendRow[]; members: readonly SpendMember[]; when?: string }): SpendByPerson {
   const members = new Map<string, string>();
   for (const m of input.members) { members.set(m.userId, m.email); members.set(m.email.toLowerCase(), m.email); }
   const byKey = new Map<string, SpendLine>();
@@ -52,13 +109,16 @@ export function spendByPerson(input: { rows: readonly SpendRow[]; members: reado
   const totalCalls = lines.reduce((s, l) => s + l.calls, 0);
   const pendingCalls = lines.reduce((s, l) => s + l.pendingCalls, 0);
 
-  if (totalCalls === 0) return { totalCents, totalCalls, pendingCalls, people, lines, headline: "No AI work has been charged this month", sub: null };
+  // "this month" by default; a past month reads "in November 2026".
+  const when = input.when ?? "this month";
+  const theSpend = when === "this month" ? "this month's AI spend" : `the AI spend ${when}`;
+  if (totalCalls === 0) return { totalCents, totalCalls, pendingCalls, people, lines, headline: `No AI work has been charged ${when}`, sub: null };
   const top = lines[0];
   const headline = totalCents === 0
-    ? `${plural(totalCalls, "AI call", "AI calls")} this month, none settled yet`
+    ? `${plural(totalCalls, "AI call", "AI calls")} ${when}, none settled yet`
     : top.kind === "member" && top.share !== null && top.share >= 50 && people > 1
-      ? `${top.label} started ${Math.round(top.share)}% of this month's AI spend`
-      : `${spendMoney(totalCents)} of AI spend this month, started by ${plural(people, "person", "people")}`;
+      ? `${top.label} started ${Math.round(top.share)}% of ${theSpend}`
+      : `${spendMoney(totalCents)} of AI spend ${when}, started by ${plural(people, "person", "people")}`;
   const notes: string[] = [];
   if (pendingCalls > 0) notes.push(`${plural(pendingCalls, "call is", "calls are")} still waiting for a final cost and not in the amounts yet.`);
   const unrecorded = lines.find((l) => l.kind === "unrecorded");

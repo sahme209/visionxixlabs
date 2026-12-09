@@ -26,6 +26,7 @@ import { automaticTopUpSetupPath, automaticTopUpSetupPublishableKey } from "@/li
 import { WorkspaceAIUsageBudgetPanel } from "@/components/billing/WorkspaceAIUsageBudgetPanel";
 import { SpendByPerson } from "@/components/billing/SpendByPerson";
 import { readSpendByPerson } from "@/lib/billing/spendByPersonFacts";
+import { spendMonth, spendMonthChoices } from "@/lib/billing/spendByPerson";
 import { ReferralInvite } from "@/components/billing/ReferralInvite";
 import { REFERRAL, REFERRAL_TERMS, referralUsd } from "@/lib/growth/referral";
 import { referralCodeFor, type ReferralDb } from "@/lib/growth/referralStore";
@@ -92,7 +93,7 @@ function creditTransactionSummary(transaction: CreditTransaction) {
 
 const BILLING_TABS = new Set(["overview", "usage", "credits", "invoices"]);
 
-export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[] }> }) {
+export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[]; spendMonth?: string | string[] }> }) {
   const params = await searchParams;
   // Billing emails link straight to a tab (?tab=invoices opens the billing portal section).
   const requestedTab = typeof params?.tab === "string" && BILLING_TABS.has(params.tab) ? params.tab : undefined;
@@ -145,7 +146,9 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   // Spend per day for the Reservoir picture; optional, and not read for isolated test accounts.
   const reservoir = isolated || !allowance.available ? null : await readReservoirDays(organizationId, now);
   // Who started this month's AI spend: owners and admins only, never for isolated test accounts.
-  const spend = canManage && !isolated ? await readSpendByPerson(organizationId, period.start) : undefined;
+  // Who started the spend: this month unless the owner picked one of the 12 before it.
+  const pickedSpendMonth = spendMonth(typeof params?.spendMonth === "string" ? params.spendMonth : null, now) ?? spendMonth(null, now)!;
+  const spend = canManage && !isolated ? await readSpendByPerson(organizationId, pickedSpendMonth.start, pickedSpendMonth.end, pickedSpendMonth.current ? "this month" : `in ${pickedSpendMonth.label}`) : undefined;
   try {
     const [memberCount, usageAggregate, settledAggregate, pendingCalls, recentTransactions, purchasesThisMonth] = await Promise.all([
       prisma.orgMembership.count({ where: { organizationId, acceptedAt: { not: null } } }),
@@ -254,7 +257,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       <h2 id="usage-heading" className="ub-title">AI usage</h2>
       <p className="ub-note mt-1">Each AI action is charged at its final provider cost; actions still settling are shown as pending, never as free. <a href="/control/insights#insights-ai-cost">See AI cost by task</a></p>
     </section>
-    {spend !== undefined && <SpendByPerson spend={spend} month={monthName} />}
+    {spend !== undefined && <SpendByPerson spend={spend} month={pickedSpendMonth} choices={spendMonthChoices(now)} canDownload={context.roles.some((role) => role === "owner" || role === "admin")} />}
     {showWorkspaceBudget && <WorkspaceAIUsageBudgetPanel key={organizationId} organizationId={organizationId} />}
     <UsageRecords />
   </div>);

@@ -169,3 +169,9 @@ button[aria-expanded="true"] .ub-chevron { transform: rotate(45deg); }
 .ub-spend-fill { display: block; height: 100%; border-radius: 999px; background: var(--ub-data); }
 .ub-spend-row[data-kind="unrecorded"] .ub-spend-fill { background: var(--ub-ink3); }
 .ub-spend-meta { grid-column: 1 / -1; font-size: 12px; color: var(--ub-ink3); }
+.ub-spend-bar { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ub-spend-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ub-spend-select { min-height: 32px; padding: 0 10px; border: 1px solid var(--ub-line); border-radius: 6px; background: var(--ub-wash); color: var(--ub-ink); font: inherit; font-size: 13px; }
+.ub-spend-button { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 1px solid var(--ub-rule); border-radius: 6px; background: none; color: var(--ub-ink); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; transition: background-color .12s cubic-bezier(.2, 0, 0, 1); }
+.ub-spend-button:hover { background: var(--ub-hover); }
+.ub-spend-select:focus-visible, .ub-spend-button:focus-visible { outline: 2px solid var(--ub-data); outline-offset: 2px; }
