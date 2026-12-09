@@ -1127,6 +1127,7 @@ html[data-theme="light"] .studio-home { --studio-home-line: rgb(var(--axiom-bord
   .studio-home-activity[data-has-rows="true"] { min-height: 314px; }
 }
 .studio-home-audit-caption { margin-bottom: 10px; color: rgb(var(--neutral-zinc-400)); font-size: 12px; }
+.studio-home-empty-note { margin-top: 12px; padding: 14px 16px; border: 1px dashed rgb(var(--neutral-zinc-700) / 0.7); border-radius: 10px; color: rgb(var(--neutral-zinc-400)); font-size: 13px; line-height: 1.45; }
 .studio-home-audit li { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 10px; padding-block: 10px; border-top: 1px solid var(--studio-home-line); font-size: 12px; overflow-wrap: anywhere; }
 .studio-home-audit :is(small,time) { color: rgb(var(--neutral-zinc-400)); font-size: 12px; }
 .studio-home-audit time { text-align: end; font-variant-numeric: tabular-nums; }

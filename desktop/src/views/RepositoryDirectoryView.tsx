@@ -82,14 +82,19 @@ const workflowSyncTime = new Intl.DateTimeFormat(undefined, {
   month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
 });
 
+/** No workflow run to show: a quiet dash, never "Unavailable" (nothing failed to load; there is simply no run). */
+function NoRun() {
+  return <span className="studio-repository-none" title="No workflow run recorded"><span aria-hidden="true">—</span><span className="sr-only">No workflow run</span></span>;
+}
+
 function WorkflowCommit({ workflow, full = false }: { workflow: Repository["lastWorkflow"]; full?: boolean }) {
   const sha = workflow?.commitSha;
-  return sha ? <code className="studio-repository-branch" title={full ? undefined : sha}>{full ? sha : sha.slice(0, 7)}</code> : <>Unavailable</>;
+  return sha ? <code className="studio-repository-branch" title={full ? undefined : sha}>{full ? sha : sha.slice(0, 7)}</code> : <NoRun/>;
 }
 
 function WorkflowSync({ workflow }: { workflow: Repository["lastWorkflow"] }) {
   const sync = workflow?.syncedAtIso;
-  return sync ? <time dateTime={sync}>{workflowSyncTime.format(new Date(sync))}</time> : <>Unavailable</>;
+  return sync ? <time dateTime={sync}>{workflowSyncTime.format(new Date(sync))}</time> : <NoRun/>;
 }
 
 function RecordedWorkflow({workflow, directory = false, signal}: {workflow: Repository["lastWorkflow"]; directory?: boolean; signal?: Repository["signals"]["workflow"]}) {
