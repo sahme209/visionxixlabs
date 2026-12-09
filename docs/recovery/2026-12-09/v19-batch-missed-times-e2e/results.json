@@ -1,0 +1,112 @@
+[
+  {
+    "name": "an unknown catch-up rule is refused",
+    "ok": true,
+    "detail": "catch_up_invalid"
+  },
+  {
+    "name": "after a 5-hour outage only the newest schedule time runs",
+    "ok": true,
+    "detail": "2026-12-09 00:00:00"
+  },
+  {
+    "name": "the 5 older times are kept as missed, oldest to newest",
+    "ok": true,
+    "detail": "{\"from\":\"2026-12-08T19:00:00.000Z\",\"to\":\"2026-12-08T23:00:00.000Z\",\"count\":5,\"atLeast\":false}"
+  },
+  {
+    "name": "Needs you lists the missed times",
+    "ok": true,
+    "detail": "[{\"kind\":\"missed_runs\",\"flowId\":\"cmxfdyr2d0001tc7dqt0kllaw\",\"flowName\":\"hourly-latest\",\"since\":\"2026-12-08T23:00:00.000Z\",\"missed\":{\"from\":\"2026-12-08T19:00:00.000Z\",\"to\":\"2026-12-08T23:00:00.000Z\",\"count\":5,\"atLeast\":false}}]"
+  },
+  {
+    "name": "the outage is in the audit log",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Run them queues the 5 missed times as backfill runs",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"runIds\":[\"cmxfdyttj0009tc7drgq768uc\",\"cmxfdytts000btc7db75fy45r\",\"cmxfdytty000dtc7db0ey11d7\",\"cmxfdytu4000ftc7dhrel17q5\",\"cmxfdytu8000htc7dlr20ee3z\"],\"left\":0}}"
+  },
+  {
+    "name": "missed-time runs carry no SLA",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "the missed window is cleared after Run them",
+    "ok": true,
+    "detail": "null"
+  },
+  {
+    "name": "the oldest missed time runs on the server with its own date",
+    "ok": true,
+    "detail": "##v19 attempt 1 on this server at 2026-12-09T00:24:48.228Z\n##v19 V19 Batch 0.10.0 on x64 · hourly-latest/load attempt 1 "
+  },
+  {
+    "name": "deciding twice is refused",
+    "ok": true,
+    "detail": "no_missed_runs"
+  },
+  {
+    "name": "the approved definition keeps the catch-up rule",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "catch-up runs each of the 4 due times",
+    "ok": true,
+    "detail": "2026-12-08 21:00:00|f\n2026-12-08 22:00:00|f\n2026-12-08 23:00:00|f\n2026-12-09 00:00:00|t"
+  },
+  {
+    "name": "only the newest catch-up run keeps its SLA",
+    "ok": true,
+    "detail": "2026-12-08 21:00:00|f\n2026-12-08 22:00:00|f\n2026-12-08 23:00:00|f\n2026-12-09 00:00:00|t"
+  },
+  {
+    "name": "nothing is listed as missed when every time ran",
+    "ok": true,
+    "detail": "null"
+  },
+  {
+    "name": "paused",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"status\":\"paused\"}}"
+  },
+  {
+    "name": "resuming lists the ~10 minutes skipped while paused",
+    "ok": true,
+    "detail": "{\"from\":\"2026-12-09T00:15:00.000Z\",\"to\":\"2026-12-09T00:24:00.000Z\",\"count\":10,\"atLeast\":false}"
+  },
+  {
+    "name": "skipped times did not run by themselves (even with catch-up on)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Needs you lists them for the resumed flow",
+    "ok": true,
+    "detail": "[{\"kind\":\"missed_runs\",\"flowId\":\"cmxfdz8mz000xtc7didcx1mvo\",\"flowName\":\"every-minute\",\"since\":\"2026-12-09T00:24:00.000Z\",\"missed\":{\"from\":\"2026-12-09T00:15:00.000Z\",\"to\":\"2026-12-09T00:24:00.000Z\",\"co"
+  },
+  {
+    "name": "Leave them clears the list",
+    "ok": true,
+    "detail": "{\"ok\":true,\"data\":{\"runIds\":[],\"left\":0}}"
+  },
+  {
+    "name": "Leave them is audited with the count",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "resume names the skipped times in the audit log",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "the reviewer sees the catch-up change in words",
+    "ok": true,
+    "detail": "[{\"kind\":\"catch_up\",\"detail\":\"Missed schedule times: run only the latest → run each (up to 24)\"}]"
+  }
+]
