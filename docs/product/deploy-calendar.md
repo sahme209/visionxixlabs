@@ -62,7 +62,28 @@ Harness and Octopus Deploy both have deployment freezes (Octopus also recurring 
 - Desktop Deploy shows "Slot needed" on the environment and a red line with **Book a slot**, which opens Calendar with the booking form on that environment.
 - With one deploy at a time on, a claim whose person is in their open slot (`inSlot`, worked out on each read, never stored) goes ahead of claims without one; rollbacks still go first. The board says "in their booked slot".
 
+## Round 4: pipelines hold their own slots
+
+A pipeline deploys with an API key as the key's owner, so on an environment that needs a booked slot it
+needs that owner's slot. `/api/v1/deploy-slots` (scope `deploy:slots`) lets it book one as that same
+owner, with every check a person's booking gets (`lib/deployCalendar/slotApi.ts` pure, routes in
+`app/api/v1/deploy-slots/`):
+
+- **Book**: `POST` with `startsAt` "now" (the default), an exact time, or "next": the first time in the
+  next 14 days with the window open, no freeze and no other slot, found under the same per-environment
+  lock as the booking. Booking again with the same title on that environment while the slot is ahead or
+  open returns it (`reused`), so a retried step never books twice.
+- **Wait**: `GET` says where the owner stands now (`standing.mayDeployNow`, the deploy's own decision)
+  with the slots ahead and three clear times; `vxl slot wait` polls it.
+- **Cancel**: `DELETE /api/v1/deploy-slots/{id}`, only the owner's own slots.
+- A deploy refused with `deploy_slot_required` from `/api/v1/deployments` carries `bookSlot`, the request
+  that books one.
+
+The slot reads "Dana (API key github-actions)" on the calendar, and bookings and cancellations are audited
+with the key. SDKs in TypeScript, Python, Go and Swift; the release-agent key preset includes the scope.
+No migration.
+
 ## Not yet
 
-- Booking from the API, SDKs and the Agent.
+- Booking from the Agent.
 - Matching deploys that run only in GitHub Actions or an outside tool: planned and what happened reads V19 deploy runs today.
