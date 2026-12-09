@@ -914,3 +914,37 @@ Logs.
   under the other user name. Not yet run on a customer server.
 - **API:** cockpit only, `POST /api/control/hosting/apps/<app>/ops` actions `automation_token_create` (returns the
   token once) and `automation_token_remove`, owners and admins. No `/api/v1` change, no migration.
+
+## Sign in with V19: workspace members instead of a shared password (December 9, upgrade round AM)
+
+- **What it does:** Settings → Routing and protection → Sign in with V19. With it on, previews (or every address,
+  following the same "What is protected" choice as the password) ask visitors to sign in with V19. Only members of
+  the app's workspace get in, with every workspace sign-in rule applied (SSO, two-step, allowed email domains,
+  network policy), because V19 checks the session through the ordinary `currentContext`. Nobody shares a password,
+  and someone who leaves the workspace loses access at their next sign-in.
+- **Setting:** `HostingApp.routing.memberSignIn` (`on`, `version`, `changedAt`, `changedBy`), read by
+  `memberSignInOf` in `lib/hosting/hostingMemberAccess.ts`. "Turn on" and "Sign everyone out" raise the version;
+  "Turn off" keeps it, so turning it back on never revives an old cookie. Owners and admins only,
+  `POST /api/control/hosting/apps/<app>/ops` action `member_sign_in` with `mode` `on|off|sign_out_everyone`,
+  compare-and-swap on `updatedAt` (`routing_changed`). Audited as `hosting.member_sign_in_on|off|reset`.
+- **Keys:** nothing secret is stored. Each app and version gets its own key,
+  HMAC-SHA256 of `HOSTING_ACCESS_SECRET` (else `NEXTAUTH_SECRET`) over the app id and version, sent to the agent
+  with the routing. Without a secret the key is empty and the agent answers 503 "sign-in is not available" rather
+  than letting anyone in; the cockpit says so.
+- **The flow:** a visitor without a valid cookie is sent (302) to `/api/hosting/access?app&slot&host&next`. V19
+  checks the session, membership, that the setting is on and that the address belongs to that app's slot, audits
+  `hosting.member_access_granted`, and sends them back with a 120-second hand-off token to `/.v19/access`. The agent
+  checks it and sets `__Host-v19access` (12 hours, Secure, HttpOnly, SameSite=Lax, only for that host). POST and
+  other non-GET requests without a cookie get 401, never a redirect. A different app, a different slot, an old
+  version or a cookie used as a hand-off are refused. `next` only ever goes to a path on the same host. Wrong app
+  and not a member get the same answer, so nothing leaks about which apps exist.
+- **With the password and the automation token:** requests that send `Authorization: Basic …` go to the password
+  (and the automation token); everything else signs in with V19. With only Sign in with V19 on, the automation token
+  still works on its own, so tests and monitors keep a way in. External rewrites drop the `Cookie` header too.
+- **On the server:** agent 0.15.0 runs a small check server on port 7419 inside the hosting network, used by Caddy
+  `forward_auth` and the hand-off path. Checked on real Caddy 2 in Docker: no cookie 302 to V19, POST 401, hand-off
+  303 with the cookie, the cookie 200, another slot's cookie 302, expired or wrong-kind tokens 403, an old version
+  or wrong key 302, the automation token 200 and a wrong one 401, a locked slot 503, `next=//evil.com` back to `/`,
+  and a spoofed `X-Forwarded-Host` ignored. Not yet run on a customer server. Older agents ignore the setting, so
+  servers need agent 0.15.0.
+- **No migration, no `/api/v1` change.**

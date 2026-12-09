@@ -9,22 +9,58 @@ import { hash } from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { AUTOMATION_USER, automationAccessOf, describeRouting, routingOf, validateRouting, type RoutingRules } from "@/lib/hosting/hostingRouting";
+import { memberAccessSecret, memberSignInOf, memberSignInVersionOf } from "@/lib/hosting/hostingMemberAccess";
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 type Ctx = { organizationId: string; userId: string };
 
-/** `automation`: when the automation token was made (never the token or its hash). */
-export interface RoutingView extends RoutingRules { passwordSet: boolean; automation: { createdAt: string } | null }
+/**
+ * `automation`: when the automation token was made (never the token or its hash).
+ * `memberSignIn`: sign in with V19 is on (since when), and whether V19 can sign hand-offs right now.
+ */
+export interface RoutingView extends RoutingRules { passwordSet: boolean; automation: { createdAt: string } | null; memberSignIn: { changedAt: string; available: boolean } | null }
 
 export function routingView(app: { routing: unknown; previewPasswordHash: string | null }): RoutingView {
   const automation = automationAccessOf(app.routing);
-  return { ...routingOf(app.routing), passwordSet: Boolean(app.previewPasswordHash), automation: automation ? { createdAt: automation.createdAt } : null };
+  const member = memberSignInOf(app.routing);
+  return { ...routingOf(app.routing), passwordSet: Boolean(app.previewPasswordHash), automation: automation ? { createdAt: automation.createdAt } : null, memberSignIn: member ? { changedAt: member.changedAt, available: Boolean(memberAccessSecret()) } : null };
 }
 
-/** The automation token keeps living in the routing JSON when the rules are saved. */
+/** The automation token and the sign-in with V19 setting keep living in the routing JSON when the rules are saved. */
 function keepAutomation(routing: unknown): Record<string, unknown> {
   const a = automationAccessOf(routing);
-  return a ? { automation: { hash: a.hash, createdAt: a.createdAt, createdBy: a.createdBy } } : {};
+  const base = routing && typeof routing === "object" && !Array.isArray(routing) ? (routing as Record<string, unknown>) : {};
+  const member = base.memberSignIn && typeof base.memberSignIn === "object" ? { memberSignIn: base.memberSignIn } : {};
+  return { ...(a ? { automation: { hash: a.hash, createdAt: a.createdAt, createdBy: a.createdBy } } : {}), ...member };
+}
+
+export type MemberSignInAction = "on" | "off" | "sign_out_everyone";
+
+/**
+ * Sign in with V19 for the app's protected addresses. "on" and "sign_out_everyone" start a new key version, so no
+ * earlier cookie works again; "off" keeps the version (so switching on later can't revive old cookies either).
+ * Servers apply it at their next check-in.
+ */
+export async function setMemberSignIn(ctx: Ctx, appId: string, action: MemberSignInAction): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, routing: true, updatedAt: true } });
+  if (!app) return { ok: false, error: "app_not_found" };
+  const on = Boolean(memberSignInOf(app.routing));
+  if (action === "on" && on) return { ok: true };
+  if (action !== "on" && !on) return { ok: false, error: "member_sign_in_off" };
+  if (action !== "off" && !memberAccessSecret()) return { ok: false, error: "member_sign_in_unavailable" };
+  const last = memberSignInVersionOf(app.routing);
+  const version = action === "off" ? last : last + 1;
+  const base = app.routing && typeof app.routing === "object" && !Array.isArray(app.routing) ? (app.routing as Record<string, unknown>) : {};
+  const routing = { ...base, memberSignIn: { on: action !== "off", version, changedAt: new Date().toISOString(), changedBy: ctx.userId } };
+  const done = await prisma.hostingApp.updateMany({ where: { id: app.id, organizationId: ctx.organizationId, updatedAt: app.updatedAt }, data: { routing } });
+  if (done.count !== 1) return { ok: false, error: "routing_changed" };
+  const kind = action === "on" ? "hosting.member_sign_in_on" : action === "off" ? "hosting.member_sign_in_off" : "hosting.member_sign_in_reset";
+  const summary = action === "on" ? `Turned on sign in with V19 for ${app.name}'s protected addresses` : action === "off" ? `Turned off sign in with V19 for ${app.name}` : `Signed everyone out of ${app.name}'s protected addresses`;
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: ctx.organizationId, kind, subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId, summary, detailJson: { version },
+  }).catch(() => undefined);
+  return { ok: true };
 }
 
 /**
