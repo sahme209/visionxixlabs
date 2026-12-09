@@ -8,6 +8,8 @@ import { loadForgejoCredential } from "./forgejoConnection";
 import type { ForgejoCredential } from "./forgejoServer";
 import { forgejoErrorCode, type ForgejoApiError } from "./forgejoApi";
 import { createForgejoCodeClient, type CodeBranch, type CodeComment, type CodeCommit, type CodeCompare, type CodeLineComment, type CodePull, type CodeRepository, type CodePullFile, type CodeReview, type CodeStatus, type ForgejoCodeClient, type MergeStyle, type CodeTag } from "./forgejoCodeClient";
+import { allowSecretFinding, loadSecretEvidence } from "./secretEvidenceServer";
+import type { SecretEvidence } from "./secretRule";
 import { collectCodeOwners, createForgejoMergeCheckClient, evaluatePull, type ForgejoOpenPullRequest } from "./forgejoMergeCheckClient";
 import { loadMergeRules } from "./forgejoMergeCheckRun";
 import { MERGE_APPROVAL_KIND, mergeApprovalSubject, v19ApprovedEnvironmentsFor } from "./forgejoMergeApprovals";
@@ -114,6 +116,8 @@ export interface PullReviewData {
   stack: PullStack | null;
   /** Signed commits and linear history for an open pull request (null once it's merged or closed). */
   history: HistoryVerdict | null;
+  /** Credentials the commits add, read when a V19 rule blocks secrets on the target branch. Never the values. */
+  secrets: SecretEvidence | null;
 }
 
 /** Everything the pull request page shows. Never throws for server errors: returns the error code. */
@@ -154,14 +158,17 @@ export async function loadPullReview(
     let codeOwners: CodeOwnersEvidence | null = null;
     let contributors: { complete: boolean; logins: string[] } | null = null;
     let conversations: ConversationEvidence | null = null;
+    let secrets: SecretEvidence | null = null;
     if (pull.state === "open") {
       const evaluated = await evaluatePull(checkClient, checkPull, rules, {
         botLogin,
         v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
         conversations: () => loadConversationEvidence(organizationId, client, registered.id, pull.number),
         deployments: (target, targets) => loadDeploymentEvidence(organizationId, `${registered.owner}/${registered.name}`, target, targets),
+        secrets: () => loadSecretEvidence(organizationId, client, registered.id, pull.number),
       });
       conversations = evaluated.conversations;
+      secrets = evaluated.secrets;
       verdict = evaluated.verdict;
       codeOwners = evaluated.codeOwners;
       contributors = evaluated.contributors ? { complete: evaluated.contributors.complete, logins: [...evaluated.contributors.logins] } : null;
@@ -201,6 +208,7 @@ export async function loadPullReview(
         approvals: await loadMergeApprovals(organizationId, userId, registered.owner, registered.name, pull.headSha),
         stack,
         history,
+        secrets,
       },
     };
   } catch (error) {
@@ -367,6 +375,7 @@ export async function pullVerdict(
     v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
     conversations: (target) => loadConversationEvidence(organizationId, client, registered.id, target.number),
     deployments: (target, targets) => loadDeploymentEvidence(organizationId, `${registered.owner}/${registered.name}`, target, targets),
+    secrets: (target) => loadSecretEvidence(organizationId, client, registered.id, target.number),
   });
   return verdict;
 }
@@ -750,3 +759,27 @@ export async function applySuggestionFromV19(input: {
 }
 
 export type { ForgejoCodeClient };
+
+/** An owner or admin allows one flagged credential on one open pull request, with a reason (audited). */
+export async function allowSecretFromV19(input: {
+  organizationId: string;
+  userId: string;
+  repository: string;
+  number: number;
+  fingerprint: string;
+  reason: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true } | { ok: false; error: "forgejo_not_connected" | "repository_not_registered" | "pull_request_not_found" | "pull_request_closed" | "finding_not_found" | "already_allowed" | "secrets_unverifiable" | "not_recorded" | ForgejoApiError }> {
+  const [owner, name] = input.repository.split("/");
+  const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
+  if (!opened.ok) return opened;
+  const { client, registered } = opened;
+  try {
+    const pull = await client.getPull(input.number);
+    if (!pull) return { ok: false, error: "pull_request_not_found" };
+    if (pull.state !== "open") return { ok: false, error: "pull_request_closed" };
+    return await allowSecretFinding({ organizationId: input.organizationId, userId: input.userId, client, repository: registered, number: input.number, fingerprint: input.fingerprint, reason: input.reason });
+  } catch (error) {
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}

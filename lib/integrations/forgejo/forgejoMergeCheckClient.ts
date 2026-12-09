@@ -1,6 +1,7 @@
 import { UNREADABLE_CONVERSATIONS, type ConversationEvidence } from "./conversationRule";
 import { UNREADABLE_DEPLOYMENTS, type DeploymentEvidence } from "./deployRule";
 import { combineFileRules, hasFileRules, UNREADABLE_FILES, type ChangedFileFacts, type FileEvidence } from "./fileRules";
+import { UNREADABLE_SECRETS, type SecretEvidence } from "./secretRule";
 import "server-only";
 
 import { z } from "zod";
@@ -417,6 +418,8 @@ export interface RunMergeChecksOptions {
   conversations?: (pull: ForgejoOpenPullRequest) => Promise<ConversationEvidence>;
   /** Where the head commit deployed, read only when a matching rule requires deploys before merging. */
   deployments?: (pull: ForgejoOpenPullRequest, targets: readonly string[]) => Promise<DeploymentEvidence>;
+  /** Credentials the pull request's commits add, read only when a matching rule blocks secrets. */
+  secrets?: (pull: ForgejoOpenPullRequest) => Promise<SecretEvidence>;
 }
 
 /**
@@ -466,7 +469,7 @@ export async function evaluatePull(
   pull: ForgejoOpenPullRequest,
   rules: readonly MergeCheckRule[],
   options: RunMergeChecksOptions & { botLogin?: string | null; teamCache?: Map<string, string[] | null> } = {},
-): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null; contributors: PullContributors | null; conversations: ConversationEvidence | null; files: FileEvidence | null }> {
+): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null; contributors: PullContributors | null; conversations: ConversationEvidence | null; files: FileEvidence | null; secrets: SecretEvidence | null }> {
   const [allReviews, statuses] = await Promise.all([client.listReviews(pull.number), client.readStatuses(pull.headSha)]);
   const botLogin = options.botLogin ?? null;
   const reviews = botLogin ? allReviews.filter((review) => review.reviewerLogin.toLowerCase() !== botLogin) : allReviews;
@@ -491,6 +494,10 @@ export async function evaluatePull(
   const files = hasFileRules(fileRules)
     ? client.listChangedFileFacts ? await client.listChangedFileFacts(pull.number, pull.headSha, fileRules.maxFileKb !== null) : UNREADABLE_FILES
     : null;
+  // Secret protection reads every commit's diff; without a reader it never passes.
+  const secrets = applying.some((rule) => rule.blockSecrets)
+    ? options.secrets ? await options.secrets(pull).catch(() => UNREADABLE_SECRETS) : UNREADABLE_SECRETS
+    : null;
   const verdict = decideMergeCheck({
     targetBranch: pull.targetBranch,
     headSha: pull.headSha,
@@ -508,8 +515,9 @@ export async function evaluatePull(
     commits: commitEvidenceFrom(contributors),
     deployments,
     files,
+    secrets,
   });
-  return { verdict, statuses, codeOwners, contributors, conversations, files };
+  return { verdict, statuses, codeOwners, contributors, conversations, files, secrets };
 }
 
 /** The commits the commit rules read; a reader that doesn't list commits never passes them. */

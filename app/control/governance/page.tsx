@@ -10,8 +10,11 @@ import { approvalUrgency, githubPullReviewPath, sortByUrgency, summarizeApproval
 import { Reach } from "@/components/cockpit/Reach";
 import { ApproverGroupsPanel } from "@/components/cockpit/ApproverGroupsPanel";
 import { ApproverCoverage } from "@/components/cockpit/ApproverCoverage";
+import { ApprovalWaits } from "@/components/cockpit/ApprovalWaits";
 import { approverCoverage } from "@/lib/releaseops/approverCoverage";
 import { readApproverCoverageFacts } from "@/lib/releaseops/approverCoverageFacts";
+import { approvalWaits } from "@/lib/releaseops/approvalWaits";
+import { readApprovalWaitsFacts } from "@/lib/releaseops/approvalWaitsFacts";
 import { ChangeTicketRuleSelect } from "@/components/cockpit/ChangeTicketRuleSelect";
 import { githubPullRequestReviewFromArgs } from "@/lib/tauri/agentGithubPullRequestReview";
 import { githubBranchReviewFromArgs } from "@/lib/tauri/agentGithubBranchReview";
@@ -73,6 +76,9 @@ export default async function GovernancePage() {
   // Approver coverage (owners and admins): can each approval rule be met by the people here now? Unread → hidden.
   const coverageFacts = canManage ? await readApproverCoverageFacts(organizationId) : null;
   const coverageScene = coverageFacts ? approverCoverage(coverageFacts, new Date()) : null;
+  // Approval waits (owners and admins): lapsed, long-waiting and slow approvals, one person carrying them. Unread → hidden.
+  const waitsFacts = canManage ? await readApprovalWaitsFacts(organizationId) : null;
+  const waitsScene = waitsFacts ? approvalWaits(waitsFacts, new Date()) : null;
   const groupById = (id: string | null) => (id ? approverGroups.find((g) => g.id === id) : undefined);
   const userId = String(context.userId);
   // People who can be put in a group: accepted workspace members, shown by name or email.
@@ -198,6 +204,7 @@ export default async function GovernancePage() {
       </section>
       </> }, { id: "approvers", label: "Approvers", content: <>
       {coverageScene ? <ApproverCoverage scene={coverageScene} /> : null}
+      {waitsScene ? <ApprovalWaits scene={waitsScene} /> : null}
       <section aria-labelledby="approver-groups-heading" className="border-t border-white/8 py-6">
         <h2 id="approver-groups-heading" className="text-base font-medium">Approver groups</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">A named set of people, such as a change advisory board. When an environment uses a group, only its members can approve deployments there, whatever their role. An approval stops counting if its approver leaves the group or the workspace. Owners and admins create groups and add people; only owners remove people or delete a group.</p>

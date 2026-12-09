@@ -5,6 +5,7 @@
  * and the audit trail can record it. The AI summary is written on top of
  * this, never instead of it.
  */
+import { matchSecret } from "./secretPatterns";
 
 export type PullRiskLevel = "low" | "medium" | "high" | "critical";
 
@@ -72,15 +73,12 @@ const PATH_RULES: Array<{ flag: PullRiskFlag; weight: number; text: string; test
 const TEST_PATH = /(^|\/)(__tests__|tests?|spec|specs|e2e|test_[^/]*\.py)(\/|$)|\.(test|spec)\.[a-z]+$|_test\.(go|py|rb)$|Tests?\.(swift|kt|java|cs)$/i;
 const SOURCE_PATH = /\.(ts|tsx|js|jsx|mjs|cjs|py|go|rb|java|kt|swift|rs|cs|php|scala|c|cc|cpp|h|hpp|m|mm|dart)$/i;
 
-const SECRET_PATTERNS: Array<{ name: string; test: RegExp }> = [
-  { name: "AWS access key", test: /\b(AKIA|ASIA)[0-9A-Z]{16}\b/ },
-  { name: "private key", test: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/ },
-  { name: "GitHub token", test: /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{60,}\b/ },
-  { name: "Stripe live key", test: /\b(sk|rk)_live_[A-Za-z0-9]{20,}\b/ },
-  { name: "Slack token", test: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/ },
-  { name: "Google API key", test: /\bAIza[0-9A-Za-z_-]{35}\b/ },
-  { name: "password in code", test: /\b(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*["'][^"'\s]{12,}["']/i },
-];
+/** Looser than the provider formats: raises the risk, never blocks a merge on its own. */
+const PASSWORD_IN_CODE = /\b(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*["'][^"'\s]{12,}["']/i;
+
+function secretName(text: string): string | null {
+  return matchSecret(text)?.label ?? (PASSWORD_IN_CODE.test(text) ? "password in code" : null);
+}
 
 function levelFor(score: number, hasCritical: boolean): PullRiskLevel {
   if (hasCritical || score >= 70) return "critical";
@@ -124,10 +122,10 @@ export function assessPullRisk(input: PullRiskInput): PullRiskResult {
 
   let critical = false;
   for (const line of input.addedLines ?? []) {
-    const hit = SECRET_PATTERNS.find((pattern) => pattern.test.test(line.text));
-    if (!hit) continue;
+    const name = secretName(line.text);
+    if (!name) continue;
     critical = true;
-    add("possible_secret", 50, `Looks like a secret was added (${hit.name}). Remove it and rotate it before merging`, `${line.path}:${line.line}`, line.path);
+    add("possible_secret", 50, `Looks like a secret was added (${name}). Remove it and rotate it before merging`, `${line.path}:${line.line}`, line.path);
   }
 
   const list = [...findings.values()].sort((a, b) => b.weight - a.weight);

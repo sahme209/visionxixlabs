@@ -52,6 +52,8 @@ export interface MovesInput {
   usageFalling?: number | null;
   /** Paying, still-active workspaces whose use at least doubled (last 4 weeks vs the 4 before); optional for older callers. */
   usageRising?: number | null;
+  /** Paying, still-active workspaces that stopped a feature they used regularly; null when feature use was not read. */
+  featureStopped?: number | null;
   /** Which V19 features workspaces used, last 30 days vs the 30 before; optional for older callers. */
   adoption?: FeatureAdoption | null;
 }
@@ -122,6 +124,7 @@ export function nextMoves(i: MovesInput): Moves {
     if (idle > 0) you.push({ id: "idle-paying", who: "you", priority: 1, area: "retention", title: `${plural(idle, "paying workspace")} with no activity in 14 days`, detail: "They pay but stopped using V19, the strongest early sign of a cancellation. Reach out before the next invoice.", href: "/founder/outreach", hrefLabel: "Open the drafted notes" });
   }
   if (i.usageFalling && i.usageFalling > 0) you.push({ id: "usage-falling", who: "you", priority: 2, area: "retention", title: `${plural(i.usageFalling, "paying workspace")} using V19 half as much or less`, detail: "Use in the last 4 weeks fell to half or less of the 4 before, too large a drop to be chance. That often comes before going quiet; ask what changed while they still log in.", href: "/founder/workspaces?filter=usage_falling&sort=paid", hrefLabel: "See them" });
+  if (i.featureStopped && i.featureStopped > 0) you.push({ id: "feature-stopped", who: "you", priority: 3, area: "retention", title: `${plural(i.featureStopped, "paying workspace")} stopped a feature ${i.featureStopped === 1 ? "it" : "they"} used regularly`, detail: "Each used a feature at least 3 times in the 30 days before and not at all in the last 30, while still using V19. Ask what replaced it; Reach out today has a draft naming the feature.", href: "/founder/workspaces?filter=feature_stopped&sort=paid", hrefLabel: "See them" });
   if (i.usageRising && i.usageRising > 0) you.push({ id: "usage-rising", who: "you", priority: 3, area: "revenue", title: `${plural(i.usageRising, "paying workspace")} at least doubled ${i.usageRising === 1 ? "its" : "their"} use`, detail: "Use in the last 4 weeks was at least twice the 4 before, too large a rise to be chance. A team growing into V19 is the best moment to offer more environments or approvers and to ask for a reference.", href: "/founder/workspaces?filter=usage_rising&sort=paid", hrefLabel: "See them" });
   if (i.aiMarginPct !== null && i.aiMarginPct < 0) you.push({ id: "ai-margin", who: "you", priority: 1, area: "revenue", title: `AI is sold below cost (${i.aiMarginPct}% margin)`, detail: "Each AI call loses money at current prices. Review the model mix or the credit price before usage grows.", href: "/founder/ai", hrefLabel: "AI margins" });
   if (i.openIncidents > 0) v19.push({ id: "incidents", who: "v19", priority: 1, area: "reliability", title: `Handling ${plural(i.openIncidents, "open status incident")}`, detail: "The hourly status check opened it and will post updates and resolve it once checks pass again.", href: "/status", hrefLabel: "Status page" });
