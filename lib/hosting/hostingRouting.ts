@@ -11,6 +11,8 @@ export const PROTECTION_USER = "v19";
 export const MAX_IP_RULES = 100;
 export const MAX_REWRITES = 20;
 export const MAX_DOMAIN_REDIRECTS = 10;
+export const MAX_MAINTENANCE_IPS = 20;
+export const DEFAULT_MAINTENANCE_MESSAGE = "We're making some improvements. Please check back in a few minutes.";
 
 /** "/old", "/blog/*" (any path under /blog). */
 const FROM_RE = /^\/[A-Za-z0-9._~\/-]{0,200}(\*)?$/;
@@ -31,6 +33,9 @@ const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HEADER_VALUE_RE = /^[\x20-\x21\x23-\x5b\x5d-\x7a\x7c\x7e]{1,512}$/;
 const RESERVED_HEADERS = new Set(["host", "content-length", "transfer-encoding", "connection", "upgrade", "set-cookie", "www-authenticate", "server", "date"]);
 const STATUSES = [301, 302, 307, 308] as const;
+/** The maintenance page sentence: printable ASCII without quotes, backslashes, braces or HTML characters. */
+const MAINTENANCE_MESSAGE_RE = /^[\x20-\x21\x23-\x25\x27-\x3b\x3d\x3f-\x5b\x5d-\x5f\x61-\x7a\x7c\x7e]{1,200}$/;
+const ENV_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /** One IPv4 or IPv6 address, optionally with a CIDR prefix length ("203.0.113.7", "10.0.0.0/8", "2001:db8::/32"). */
 const IP_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/(?:3[0-2]|[12]?\d))?|[0-9a-f:]{2,39}(?:\/(?:12[0-8]|1[01]\d|\d?\d))?)$/;
 
@@ -48,11 +53,44 @@ export interface DomainRedirect { from: string; to: string; status: RedirectStat
 export type ProtectionScope = "previews" | "non_production";
 /** blockIps: always refused. allowIps: when any are listed, only those may reach the app. */
 export interface Firewall { blockIps: string[]; allowIps: string[] }
-export interface RoutingRules { redirects: Redirect[]; rewrites: Rewrite[]; domainRedirects: DomainRedirect[]; headers: HeaderRule[]; protect: ProtectionScope; firewall: Firewall }
+/**
+ * Maintenance mode: the environments listed answer every visitor with a 503 maintenance page (Retry-After set, never
+ * cached) instead of the app, except visitors from `allowIps` (the team, to check the work). The app keeps running.
+ */
+export interface Maintenance { environmentIds: string[]; message: string; allowIps: string[] }
+export interface RoutingRules { redirects: Redirect[]; rewrites: Rewrite[]; domainRedirects: DomainRedirect[]; headers: HeaderRule[]; protect: ProtectionScope; firewall: Firewall; maintenance: Maintenance }
 
-export const EMPTY_ROUTING: RoutingRules = { redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] } };
+export const EMPTY_MAINTENANCE: Maintenance = { environmentIds: [], message: DEFAULT_MAINTENANCE_MESSAGE, allowIps: [] };
+export const EMPTY_ROUTING: RoutingRules = { redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] }, maintenance: EMPTY_MAINTENANCE };
 
-export type RoutingError = "redirect_invalid" | "too_many_redirects" | "rewrite_invalid" | "too_many_rewrites" | "domain_redirect_invalid" | "too_many_domain_redirects" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short" | "firewall_invalid";
+export type RoutingError = "redirect_invalid" | "too_many_redirects" | "rewrite_invalid" | "too_many_rewrites" | "domain_redirect_invalid" | "too_many_domain_redirects" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short" | "firewall_invalid" | "maintenance_invalid";
+
+export function maintenanceMessageOk(message: string): boolean {
+  return MAINTENANCE_MESSAGE_RE.test(message) && message.trim() === message;
+}
+
+/** Saved maintenance settings, tolerant of old JSON (missing means off). Invalid entries are dropped. */
+function maintenanceOf(raw: unknown): Maintenance {
+  const m = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const environmentIds = Array.isArray(m.environmentIds) ? [...new Set(m.environmentIds.filter((x): x is string => typeof x === "string" && ENV_ID_RE.test(x)))].slice(0, 20) : [];
+  const message = typeof m.message === "string" && maintenanceMessageOk(m.message.trim()) ? m.message.trim() : DEFAULT_MAINTENANCE_MESSAGE;
+  const allowIps = Array.isArray(m.allowIps) ? m.allowIps.filter((x): x is string => typeof x === "string" && ipRuleOk(x)).slice(0, MAX_MAINTENANCE_IPS) : [];
+  return { environmentIds, message, allowIps };
+}
+
+/** What the cockpit sends: refuses anything invalid instead of dropping it. An empty message means the default. */
+function validateMaintenance(raw: unknown): Maintenance | null {
+  if (raw === undefined) return { ...EMPTY_MAINTENANCE };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const m = raw as Record<string, unknown>;
+  const ids = m.environmentIds === undefined ? [] : m.environmentIds;
+  if (!Array.isArray(ids) || ids.length > 20 || ids.some((x) => typeof x !== "string" || !ENV_ID_RE.test(x))) return null;
+  const message = m.message === undefined || m.message === null || (typeof m.message === "string" && !m.message.trim()) ? DEFAULT_MAINTENANCE_MESSAGE : typeof m.message === "string" ? m.message.trim() : null;
+  if (message === null || !maintenanceMessageOk(message)) return null;
+  const allowIps = cleanIps(m.allowIps);
+  if (!allowIps || allowIps.length > MAX_MAINTENANCE_IPS) return null;
+  return { environmentIds: [...new Set(ids as string[])], message, allowIps };
+}
 
 /** The outside site a rewrite proxies to, or null when it stays inside the app. */
 export function rewriteSite(to: string): string | null {
@@ -139,7 +177,7 @@ export function routingOf(raw: unknown): RoutingRules {
   const headers = Array.isArray(o.headers) ? o.headers.map(cleanHeader).filter((h): h is HeaderRule => h !== null && headerOk(h)).slice(0, MAX_HEADERS) : [];
   const fw = o.firewall && typeof o.firewall === "object" ? (o.firewall as Record<string, unknown>) : {};
   const keep = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && ipRuleOk(x)).slice(0, MAX_IP_RULES) : []);
-  return { redirects, rewrites, domainRedirects, headers, protect: o.protect === "non_production" ? "non_production" : "previews", firewall: { blockIps: keep(fw.blockIps), allowIps: keep(fw.allowIps) } };
+  return { redirects, rewrites, domainRedirects, headers, protect: o.protect === "non_production" ? "non_production" : "previews", firewall: { blockIps: keep(fw.blockIps), allowIps: keep(fw.allowIps) }, maintenance: maintenanceOf(o.maintenance) };
 }
 
 function cleanRedirect(v: unknown): Redirect | null {
@@ -185,12 +223,14 @@ export function validateRouting(raw: Record<string, unknown>): { ok: true; rules
   const blockIps = fwRaw ? cleanIps(fwRaw.blockIps) : null;
   const allowIps = fwRaw ? cleanIps(fwRaw.allowIps) : null;
   if (!blockIps || !allowIps) return { ok: false, error: "firewall_invalid" };
+  const maintenance = validateMaintenance(raw.maintenance);
+  if (!maintenance) return { ok: false, error: "maintenance_invalid" };
   let password: string | null | undefined;
   if (raw.password === undefined) password = undefined;
   else if (raw.password === null || raw.password === "") password = null;
   else if (typeof raw.password === "string" && raw.password.length >= MIN_PASSWORD_CHARS && raw.password.length <= 128) password = raw.password;
   else return { ok: false, error: "password_too_short" };
-  return { ok: true, rules: { redirects: cleanR as Redirect[], rewrites: cleanW as Rewrite[], domainRedirects: cleanD as DomainRedirect[], headers: cleanH as HeaderRule[], protect, firewall: { blockIps, allowIps } }, password };
+  return { ok: true, rules: { redirects: cleanR as Redirect[], rewrites: cleanW as Rewrite[], domainRedirects: cleanD as DomainRedirect[], headers: cleanH as HeaderRule[], protect, firewall: { blockIps, allowIps }, maintenance }, password };
 }
 
 /** Whether a slot sits behind the password: previews, folder deployments and release copies always (when one is set), other environments by scope. */
@@ -200,12 +240,18 @@ export function protectedSlot(scope: ProtectionScope, kind: string, tier: string
 }
 
 /** What the agent receives for one slot. */
-export interface AgentRouting { domainRedirects: DomainRedirect[]; redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string } | null; firewall: Firewall }
+export interface AgentRouting { domainRedirects: DomainRedirect[]; redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string } | null; firewall: Firewall; maintenance: { message: string; allowIps: string[] } | null }
+
+/** Whether a slot serves the maintenance page: an environment's own release, never a preview or a release copy. */
+export function inMaintenance(rules: RoutingRules, kind: string, environmentId: string | null): boolean {
+  return kind === "release" && Boolean(environmentId) && rules.maintenance.environmentIds.includes(environmentId as string);
+}
 
 /** `domains`: the custom domains this slot serves; only redirects away from those go to its server. */
-export function agentRouting(rules: RoutingRules, passwordHash: string | null, kind: string, tier: string | null, domains: readonly string[] = []): AgentRouting {
+export function agentRouting(rules: RoutingRules, passwordHash: string | null, kind: string, tier: string | null, domains: readonly string[] = [], environmentId: string | null = null): AgentRouting {
   const guarded = Boolean(passwordHash) && protectedSlot(rules.protect, kind, tier);
-  return { domainRedirects: rules.domainRedirects.filter((r) => domains.includes(r.from)), redirects: rules.redirects, rewrites: rules.rewrites, headers: rules.headers, firewall: rules.firewall, basicAuth: guarded && passwordHash ? { user: PROTECTION_USER, hash: passwordHash } : null };
+  const maintenance = inMaintenance(rules, kind, environmentId) ? { message: rules.maintenance.message, allowIps: rules.maintenance.allowIps } : null;
+  return { domainRedirects: rules.domainRedirects.filter((r) => domains.includes(r.from)), redirects: rules.redirects, rewrites: rules.rewrites, headers: rules.headers, firewall: rules.firewall, basicAuth: guarded && passwordHash ? { user: PROTECTION_USER, hash: passwordHash } : null, maintenance };
 }
 
 /** Short description of a change, for the audit log. */
@@ -216,6 +262,8 @@ export function describeRouting(rules: RoutingRules, passwordSet: boolean): stri
   parts.push(`${rules.headers.length} header rule${rules.headers.length === 1 ? "" : "s"}`);
   const ipRules = rules.firewall.blockIps.length + rules.firewall.allowIps.length;
   if (ipRules) parts.push(`${ipRules} IP rule${ipRules === 1 ? "" : "s"}`);
+  const down = rules.maintenance.environmentIds.length;
+  if (down) parts.push(`maintenance mode on in ${down} environment${down === 1 ? "" : "s"}`);
   parts.push(passwordSet ? `password on ${rules.protect === "previews" ? "previews" : "previews and non-production environments"}` : "no password");
   return parts.join(", ");
 }
