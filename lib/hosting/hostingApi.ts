@@ -88,7 +88,7 @@ export function personName(name: string | null | undefined): string | null {
   return n && !n.includes("@") ? n.slice(0, 80) : null;
 }
 
-export type ReleaseState = "live" | "rolling_out" | "building" | "failed" | "replaced" | "removed";
+export type ReleaseState = "live" | "rolling_out" | "building" | "failed" | "replaced" | "removed" | "cancelled";
 
 /** One word for where a release stands, from its rollout status and whether it serves its environment now. */
 export function releaseState(r: { status: string; canaryState: string | null }, liveId: string | null, id: string): ReleaseState {
@@ -96,6 +96,7 @@ export function releaseState(r: { status: string; canaryState: string | null }, 
   if (r.status === "healthy" && id === liveId) return "live";
   if (r.status === "failed") return "failed";
   if (r.status === "removed") return "removed";
+  if (r.status === "cancelled") return "cancelled";
   if (r.status === "pending" || r.status === "building" || r.status === "pulling" || r.status === "starting") return "building";
   return "replaced";
 }

@@ -544,7 +544,7 @@ def pack_folder(folder: str) -> tuple:
     return buf.getvalue(), included, skipped
 
 
-HOST_DONE = {"healthy", "failed", "removed", "superseded"}
+HOST_DONE = {"healthy", "failed", "removed", "superseded", "cancelled"}
 
 
 def cmd_host_deploy(args: argparse.Namespace) -> None:
@@ -602,7 +602,7 @@ def _reraise(e: BaseException) -> NoReturn:
     raise e
 
 
-HOST_RELEASE_DONE = {"live", "rolling_out", "failed", "replaced", "removed"}
+HOST_RELEASE_DONE = {"live", "rolling_out", "failed", "replaced", "removed", "cancelled"}
 
 
 def _host_release(args: argparse.Namespace, start: Any, verb: str) -> None:
@@ -665,6 +665,8 @@ def _host_release(args: argparse.Namespace, start: Any, verb: str) -> None:
     elif state == "failed":
         failure = release.get("failure") or {}
         print(color(f"✗ Failed: {failure.get('title') or release.get('reason') or 'see vxl host inspect ' + args.app + ' ' + release_id}", ANSI_RED))
+    elif state == "cancelled":
+        print(color(f"✗ Cancelled before it went live: {release.get('reason') or 'by a member'}. The previous version keeps serving.", ANSI_RED))
     elif state in ("replaced", "removed"):
         print(color(f"✗ Another release replaced it before it went live (vxl host ls {args.app}).", ANSI_RED))
     else:
@@ -680,6 +682,25 @@ def cmd_host_promote(args: argparse.Namespace) -> None:
 def cmd_host_redeploy(args: argparse.Namespace) -> None:
     """Deploy the branch live in an environment again, or another branch (POST /api/v1/hosting/apps/{app}/releases). Scope: deploy:request."""
     _host_release(args, lambda client, key: client.redeploy_hosting_app(args.app, args.env, key, ref=args.ref, change_ticket=args.change_ticket), "Deploy")
+
+
+def cmd_host_cancel(args: argparse.Namespace) -> None:
+    """Cancel a release still in progress (POST /api/v1/hosting/apps/{app}/releases/{id}/cancel). Scope: deploy:request.
+
+    Exits 0 when cancelled, 3 when V19 refuses (for example it already finished), 4 when V19 could not be reached.
+    The version serving now keeps serving; nothing is rolled back.
+    """
+    note = (args.note or "").strip() or None
+    if note and len(note) > 200:
+        die("--note must be at most 200 characters.")
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.cancel_hosting_release(args.app, args.release, note)).get("data") or {}
+    if args.json:
+        emit_json(data)
+        return
+    print(color(f"✓ Cancelled {args.release}. The previous version keeps serving.", ANSI_GREEN))
+    if data.get("effect"):
+        print(color(str(data["effect"]), ANSI_DIM))
 
 
 def _pct(rate) -> str:
@@ -757,8 +778,8 @@ def _ago(iso: Optional[str], now: Optional[float] = None) -> str:
     return f"{secs // 86400}d ago"
 
 
-_STATE_COLOR = {"live": ANSI_GREEN, "rolling_out": ANSI_CYAN, "building": ANSI_DIM, "failed": ANSI_RED, "replaced": ANSI_DIM, "removed": ANSI_DIM}
-_STATE_WORD = {"live": "live", "rolling_out": "rolling out", "building": "building", "failed": "failed", "replaced": "replaced", "removed": "removed"}
+_STATE_COLOR = {"live": ANSI_GREEN, "rolling_out": ANSI_CYAN, "building": ANSI_DIM, "failed": ANSI_RED, "replaced": ANSI_DIM, "removed": ANSI_DIM, "cancelled": ANSI_DIM}
+_STATE_WORD = {"live": "live", "rolling_out": "rolling out", "building": "building", "failed": "failed", "replaced": "replaced", "removed": "removed", "cancelled": "cancelled"}
 
 
 def cmd_host_apps(args: argparse.Namespace) -> None:
@@ -2250,6 +2271,10 @@ def build_parser() -> argparse.ArgumentParser:
         p_rel.add_argument("--timeout", type=int, default=1800, help="Seconds to wait for approval and the release together (default 1800).")
         p_rel.add_argument("--poll-seconds", type=int, default=10, help="Seconds between checks (default 10).")
         p_rel.add_argument("--idempotency-key", default=None, help="Reuse to pick up an earlier request after it is approved (8–200 characters).")
+    p_host_cancel = p_host_sub.add_parser("cancel", help="Cancel a release still queued, building or starting; the version serving now keeps serving (needs deploy:request). Exits 3 when V19 refuses.")
+    p_host_cancel.add_argument("app", help="The hosted app's slug (or id).")
+    p_host_cancel.add_argument("release", help="The release id (from vxl host ls).")
+    p_host_cancel.add_argument("--note", default=None, help="Why, shown on the deployment (at most 200 characters).")
     p_host_sub.add_parser("apps", help="List hosted apps, their environments, addresses and what is live (needs hosting:read).")
     p_host_ls = p_host_sub.add_parser("ls", help="List an app's releases, newest first, with state, commit and health (needs hosting:read).")
     p_host_ls.add_argument("app", help="The hosted app's slug (or id).")
@@ -2435,6 +2460,8 @@ def dispatch(args: argparse.Namespace) -> None:
             return cmd_host_promote(args)
         if args.host_cmd == "redeploy":
             return cmd_host_redeploy(args)
+        if args.host_cmd == "cancel":
+            return cmd_host_cancel(args)
         if args.host_cmd == "apps":
             return cmd_host_apps(args)
         if args.host_cmd == "ls":

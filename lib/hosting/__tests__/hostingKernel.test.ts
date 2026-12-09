@@ -53,6 +53,16 @@ describe("hosting kernel", () => {
     expect(executionOutcome("healthy")).toEqual({ status: "completed", conclusion: "success" });
     expect(executionOutcome("failed")).toEqual({ status: "completed", conclusion: "failure" });
     expect(executionOutcome("superseded")).toEqual({ status: "completed", conclusion: "cancelled" });
+    // A cancelled rollout is terminal: a late report from an older agent can't move it on.
+    expect(canMove("cancelled", "healthy")).toBe(false);
+    expect(canMove("building", "cancelled")).toBe(true);
+    expect(executionOutcome("cancelled")).toEqual({ status: "completed", conclusion: "cancelled" });
+    expect(parseAgentReport({ rollouts: [{ rolloutId: "r1", status: "cancelled" }] })).toEqual({ ok: false, error: "invalid_report" });
+  });
+
+  it("never sends a cancelled rollout again: the previous version stays current", () => {
+    const [web] = desiredState([row("old", "web", "healthy", 1), row("new", "web", "cancelled", 2)]);
+    expect([web.current?.id, web.next, web.superseded]).toEqual(["old", null, []]);
   });
 
   it("works out what each slot should run and supersedes stale waiting rollouts", () => {

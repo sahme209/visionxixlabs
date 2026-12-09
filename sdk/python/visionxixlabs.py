@@ -691,7 +691,7 @@ class VisionXIXLabs:
 
     def list_hosting_releases(self, app: str, environment: Optional[str] = None, limit: Optional[int] = None) -> Dict[str, Any]:
         """GET /api/v1/hosting/apps/{app}/releases — releases newest first with where each stands (live,
-        rolling_out, building, failed, replaced, removed), commit, who started it and health. Scope: hosting:read."""
+        rolling_out, building, failed, replaced, removed, cancelled), commit, who started it and health. Scope: hosting:read."""
         params: Dict[str, Any] = {}
         if environment:
             params["environment"] = environment
@@ -729,6 +729,14 @@ class VisionXIXLabs:
         if change_ticket:
             body["changeTicket"] = change_ticket
         return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases", body, {"Idempotency-Key": idempotency_key})
+
+    def cancel_hosting_release(self, app: str, release_id: str, note: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/releases/{id}/cancel — cancel a release still in progress (queued,
+        building, downloading its image or starting). The version serving now keeps serving; a build already running
+        finishes first and nothing it built starts. Never starts, approves or rolls back anything.
+        Scope: deploy:request (explicit)."""
+        body: Dict[str, Any] = {"note": note} if note else {}
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases/{quote(release_id, safe='')}/cancel", body)
 
     def read_hosting_logs(self, app: str, kind: str = "runtime", environment: Optional[str] = None, level: Optional[str] = None,
                           status: Optional[str] = None, find: Optional[str] = None, after: Optional[str] = None, lines: Optional[int] = None) -> Dict[str, Any]:
