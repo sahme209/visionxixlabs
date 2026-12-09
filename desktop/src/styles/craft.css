@@ -1181,6 +1181,9 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
 .deploy-slot-line[data-tone="running"] { border-left-color: #38bdf8; }
 .deploy-slot-line[data-tone="attention"] { border-left-color: #fcd34d; }
 .deploy-slot-line[data-tone="guarded"] { border-left-color: #4ade80; }
+.deploy-slot-line[data-tone="failed"] { border-left-color: #f87171; }
+/* Deploy calendar round 3: the one action when the environment needs a booked slot. */
+.deploy-slot-line .deploy-slot-book { margin-left: 10px; vertical-align: baseline; }
 
 /* Round 99: connection feedback sits on the row that was pressed. */
 .integration-row-note {
@@ -1193,3 +1196,14 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
   line-height: 18px;
   color: var(--craft-ink-2, #c4c4c8);
 }
+
+/* Round 100: a key that was just made is marked in the list for a moment. */
+.api-key-row[data-fresh] {
+  box-shadow: inset 2px 0 0 var(--status-green, #3fb950);
+  animation: api-key-fresh 2.4s ease-out 1;
+}
+@keyframes api-key-fresh {
+  from { background: color-mix(in srgb, var(--status-green, #3fb950) 10%, transparent); }
+  to { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .api-key-row[data-fresh] { animation: none; } }

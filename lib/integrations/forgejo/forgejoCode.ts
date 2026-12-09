@@ -16,6 +16,7 @@ import { addedLines, parseUnifiedDiff, type ParsedDiff } from "./unifiedDiff";
 import { assessPullRisk, type PullRiskResult } from "./pullRisk";
 import { mergePlanFor, type MergePlan } from "./mergeRequirements";
 import type { DiffFile } from "./unifiedDiff";
+import { buildStacks, OPEN_PULLS_LIMIT, restackPlan, restackSentence, type RestackOutcome, type PullStack, type RestackStep, type StackPull } from "./pullStacks";
 import { groupLineThreads, type LineThread, type ThreadMark } from "./lineThreads";
 import { applySuggestionToText, linesOf, MAX_RANGE_LINES, parseSuggestion, rangeMarker, suggestionTarget } from "./suggestions";
 
@@ -103,6 +104,8 @@ export interface PullReviewData {
   risk: PullRiskResult;
   botLogin: string | null;
   approvals: MergeApprovalRow[];
+  /** The stack this pull request is part of (pull requests built on each other), when it is in one. */
+  stack: PullStack | null;
 }
 
 /** Everything the pull request page shows. Never throws for server errors: returns the error code. */
@@ -120,7 +123,7 @@ export async function loadPullReview(
   try {
     const [pull, meta] = await Promise.all([client.getPull(number), client.getRepository().catch(() => null)]);
     if (!pull) return { ok: false, error: "pull_request_not_found" };
-    const [files, diffText, commits, reviews, comments, statuses, botLogin, rules] = await Promise.all([
+    const [files, diffText, commits, reviews, comments, statuses, botLogin, rules, openPulls] = await Promise.all([
       client.listPullFiles(number),
       client.getPullDiff(number),
       client.listPullCommits(number),
@@ -129,7 +132,9 @@ export async function loadPullReview(
       client.readStatuses(pull.headSha),
       client.tokenLogin(),
       loadMergeRules(organizationId, registered.id),
+      pull.state === "open" ? client.listOpenPulls().catch(() => []) : Promise.resolve([] as CodePull[]),
     ]);
+    const stack = buildStacks(openPulls.map(toStackPull), `${registered.owner}/${registered.name}`).find((s) => s.entries.some((e) => e.number === pull.number)) ?? null;
     const diff = diffText === null ? null : parseUnifiedDiff(diffText);
     const lineComments = await client.listLineComments(number, reviews.map((review) => review.id), Object.fromEntries(reviews.map((review) => [review.id, review.commitId]))).catch(() => []);
     const environments = [...new Set(rules.filter((rule) => matchesPattern(pull.baseRef, rule.branchPattern)).map((rule) => rule.environmentName))].sort();
@@ -180,6 +185,7 @@ export async function loadPullReview(
         risk,
         botLogin,
         approvals: await loadMergeApprovals(organizationId, userId, registered.owner, registered.name, pull.headSha),
+        stack,
       },
     };
   } catch (error) {
@@ -236,7 +242,7 @@ export async function mergePullFromV19(input: {
   headSha: string;
   deleteBranch?: boolean;
   fetchImpl?: typeof fetch;
-}): Promise<{ ok: true; mergedSha: string; environments: string[] } | { ok: false; error: MergeFromV19Error; reasons?: string[] }> {
+}): Promise<{ ok: true; mergedSha: string; environments: string[]; restacked: RestackOutcome[]; restackSummary: string; branchDeleted: boolean } | { ok: false; error: MergeFromV19Error; reasons?: string[] }> {
   const [owner, name] = input.repository.split("/");
   const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
   if (!opened.ok) return opened;
@@ -257,7 +263,38 @@ export async function mergePullFromV19(input: {
     });
     if (verdict.state !== "success") return { ok: false, error: "merge_check_not_passing", reasons: verdict.reasons };
 
-    await client.mergePull(input.number, { style: input.style, headSha: pull.headSha, title: `${pull.title} (#${pull.number})`, deleteBranch: input.deleteBranch });
+    // Pull requests stacked on this one: merge without deleting the branch, move them, then delete it,
+    // so the server never closes one because its target branch disappeared.
+    const repoName = `${registered.owner}/${registered.name}`;
+    const open = await client.listOpenPulls().catch(() => null);
+    const plan = open ? restackPlan(pull, open.map(toStackPull), repoName) : [];
+    // Only a complete list can show nothing is built on the branch (the list stops at 100).
+    const complete = open !== null && open.length < OPEN_PULLS_LIMIT;
+    const deleteNow = Boolean(input.deleteBranch) && complete && plan.length === 0;
+    await client.mergePull(input.number, { style: input.style, headSha: pull.headSha, title: `${pull.title} (#${pull.number})`, deleteBranch: deleteNow });
+
+    const restacked: RestackOutcome[] = [];
+    for (const step of plan) restacked.push(await restackOne(client, step, pull, input.userName));
+    let branchDeleted = deleteNow;
+    if (input.deleteBranch && !deleteNow && complete && restacked.every((o) => o.ok || o.error === "has_conflicts")) {
+      branchDeleted = await client.deleteBranch(pull.headRef).then(() => true, () => false);
+    }
+    const kept = input.deleteBranch && !branchDeleted
+      ? complete ? ` The branch ${pull.headRef} was kept.` : ` The branch ${pull.headRef} was kept because V19 couldn't see every open pull request that might be built on it.`
+      : "";
+    const restackSummary = `${restackSentence(pull.number, pull.baseRef, restacked)}${kept}`.trim();
+    if (plan.length > 0) {
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+        organizationId: input.organizationId,
+        kind: "forgejo.pull_restacked",
+        subjectKind: "repository",
+        subjectId: registered.id,
+        outcome: restacked.every((o) => o.ok) ? "ok" : "error",
+        summary: `After merging ${repoName}#${pull.number}: ${restackSummary}`,
+        actorUserId: input.userId,
+        detailJson: { merged: pull.number, mergedBranch: pull.headRef, movedTo: pull.baseRef, outcomes: restacked, branchDeleted },
+      }).catch(() => undefined);
+    }
 
     const scope = verdict.environments.length > 0 ? `V19's merge check passed for ${verdict.environments.join(", ")}` : "no V19 deploy rule covers this branch";
     await client.addComment(input.number, `Merged in V19 by **${input.userName}** (${input.style}, commit \`${pull.headSha.slice(0, 12)}\`): ${scope}.`).catch(() => undefined);
@@ -271,10 +308,35 @@ export async function mergePullFromV19(input: {
       actorUserId: input.userId,
       detailJson: { number: pull.number, headSha: pull.headSha, targetBranch: pull.baseRef, style: input.style, environments: verdict.environments, approvedIn: verdict.approvedIn ?? null },
     }).catch(() => undefined);
-    return { ok: true, mergedSha: pull.headSha, environments: verdict.environments };
+    return { ok: true, mergedSha: pull.headSha, environments: verdict.environments, restacked, restackSummary, branchDeleted };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };
   }
+}
+
+export function toStackPull(pull: CodePull): StackPull {
+  return { number: pull.number, title: pull.title, headRef: pull.headRef, baseRef: pull.baseRef, headSha: pull.headSha, draft: pull.draft, headRepo: pull.headRepo };
+}
+
+/** Moves one stacked pull request onto the merged one's target and brings it up to date with it. */
+async function restackOne(client: ForgejoCodeClient, step: RestackStep, merged: CodePull, userName: string): Promise<RestackOutcome> {
+  try {
+    await client.setPullBase(step.number, step.to);
+  } catch {
+    return { number: step.number, ok: false, error: "retarget_failed" };
+  }
+  try {
+    await client.updatePullBranch(step.number);
+  } catch (error) {
+    const conflict = forgejoErrorCode(error) === "forgejo_conflict";
+    await client.addComment(step.number, conflict
+      ? `#${merged.number}, which this pull request was stacked on, was merged in V19 by **${userName}**. V19 pointed this pull request at \`${step.to}\`, but bringing it up to date with \`${step.to}\` conflicts: merge \`${step.to}\` into this branch and resolve the conflict.`
+      : `#${merged.number}, which this pull request was stacked on, was merged in V19 by **${userName}**. V19 pointed this pull request at \`${step.to}\` but couldn't bring its branch up to date; update it from the server.`).catch(() => undefined);
+    return { number: step.number, ok: false, error: conflict ? "has_conflicts" : "update_failed" };
+  }
+  const updated = await client.getPull(step.number).catch(() => null);
+  await client.addComment(step.number, `#${merged.number}, which this pull request was stacked on, was merged in V19 by **${userName}**. V19 pointed this pull request at \`${step.to}\` and merged \`${step.to}\` into its branch${updated ? ` (now \`${updated.headSha.slice(0, 12)}\`)` : ""}, so its changes show on their own again. Approvals given on the earlier commit don't count for the new one.`).catch(() => undefined);
+  return { number: step.number, ok: true, updatedSha: updated?.headSha ?? null };
 }
 
 /** Posts a comment on the pull request as V19, signed with the V19 user's name. */

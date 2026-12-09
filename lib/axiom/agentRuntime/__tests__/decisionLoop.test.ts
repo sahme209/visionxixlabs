@@ -408,12 +408,35 @@ describe("runDecisionLoop", () => {
     expect(executeReadOnlyTool).not.toHaveBeenCalled();
   });
 
-  it("errors out after too many iterations rather than looping forever", async () => {
+  it("stops after the step budget rather than looping forever, and offers to continue from the checks it ran", async () => {
     mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({
       action: "call_tool", message: "Checking again.", toolName: "list_environments", args: {},
     })));
     const result = await runDecisionLoop({
       organizationId: "o", userId: "actor", correlationId: "c", transcript: [{ role: "user", content: "loop forever" }],
+      executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck,
+    });
+    expect(result).toMatchObject({ kind: "final", continuable: true });
+    expect(result.kind === "final" && result.message).toContain("ran out of steps for this request after 4 checks");
+  });
+
+  it("still errors after the step budget when no check succeeded", async () => {
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({
+      action: "call_tool", message: "Checking again.", toolName: "list_environments", args: {},
+    })));
+    const result = await runDecisionLoop({
+      organizationId: "o", userId: "actor", correlationId: "c", transcript: [{ role: "user", content: "loop forever" }],
+      executeReadOnlyTool: async () => ({ ok: false as const, error: "unavailable" }), isProdEnvironmentTarget: noopProdCheck,
+    });
+    expect(result).toEqual({ kind: "error", error: "max_iterations_exceeded" });
+  });
+
+  it("keeps the step-budget error for unattended routine runs", async () => {
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({
+      action: "call_tool", message: "Checking again.", toolName: "list_environments", args: {},
+    })));
+    const result = await runDecisionLoop({
+      organizationId: "o", userId: "actor", correlationId: "c", transcript: [{ role: "user", content: "watch" }], operationMode: "inspect", routineRun: true,
       executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck,
     });
     expect(result).toEqual({ kind: "error", error: "max_iterations_exceeded" });
@@ -426,15 +449,15 @@ describe("runDecisionLoop", () => {
       organizationId: "o", userId: "actor", correlationId: "inspect", transcript: [{ role: "user", content: "inspect" }], operationMode: "inspect",
       executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck,
     });
-    expect(inspect).toEqual({ kind: "error", error: "max_iterations_exceeded" });
-    expect(extract).toHaveBeenCalledTimes(2);
+    expect(inspect).toMatchObject({ kind: "final", continuable: true });
+    expect(extract).toHaveBeenCalledTimes(4);
 
     extract.mockClear();
     const deepops = await runDecisionLoop({
       organizationId: "o", userId: "actor", correlationId: "deepops", transcript: [{ role: "user", content: "investigate" }], operationMode: "deepops",
       executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck,
     });
-    expect(deepops).toEqual({ kind: "error", error: "max_iterations_exceeded" });
+    expect(deepops).toMatchObject({ kind: "final", continuable: true });
     expect(extract).toHaveBeenCalledTimes(6);
     expect(mocks.resolveGovernedAiCall).toHaveBeenCalledWith("o", undefined, "actor", undefined);
   });
@@ -455,7 +478,7 @@ describe("runDecisionLoop", () => {
     mocks.resolveGovernedAiCall.mockResolvedValue(governed(extract));
     await runDecisionLoop({ organizationId: "o", userId: "actor", correlationId: "bounded", transcript: [], operationMode: "inspect", maxDecisionSteps: 6,
       executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
-    expect(extract).toHaveBeenCalledTimes(2);
+    expect(extract).toHaveBeenCalledTimes(4);
   });
 
   it.each([0, -1, 1.5, 13, NaN, Infinity, "1", null])("rejects invalid model-call limits before admission: %s", async limit => {
@@ -466,7 +489,7 @@ describe("runDecisionLoop", () => {
   });
 
   it("maps legacy modes to conservative effort budgets", () => {
-    expect(resolveAgentEffortProfile("ask")).toEqual({ label: "Inspect", maxDecisionIterations: 2 });
+    expect(resolveAgentEffortProfile("ask")).toEqual({ label: "Inspect", maxDecisionIterations: 4 });
     expect(resolveAgentEffortProfile("agent")).toEqual({ label: "Engineer", maxDecisionIterations: 4 });
     expect(resolveAgentEffortProfile("deepops")).toEqual({ label: "DeepOps", maxDecisionIterations: 6 });
   });
@@ -1033,7 +1056,7 @@ describe("runDecisionLoop Build mode", () => {
     const prompts: string[] = [];
     mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: ["list_environments"] });
     mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return prompts.length === 1 ? { action: "call_tool", toolName: "list_environments", args: {}, message: "Checking environments." } : { action: "respond", message: "Development has no deploy target yet." }; }));
-    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Why did my deploy fail?" }], operationMode: "inspect", executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Why did my deploy fail?" }], operationMode: "inspect", maxDecisionSteps: 2, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
     expect(result).toMatchObject({ kind: "final" });
     expect(prompts).toHaveLength(2);
     expect(prompts[0]).not.toContain(LAST_STEP_INSTRUCTION.trim());

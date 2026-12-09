@@ -762,3 +762,21 @@ Logs.
 - Kernel `lib/hosting/hostingRepoConfig.ts` (`parseRepoConfig`, `applyRepoConfig`, `fromFileLabel`), read in
   `detectBuild` (`lib/hosting/zeroConfig.ts`); failure cause `repo_config_invalid` in `hostingFailure.ts`; a line in
   Settings → Build. No migration, no agent update.
+
+## Custom domains from the terminal (December 8, upgrade round AF)
+
+- **Like `vercel domains inspect`:** `vxl host domains <app> [--env <environment>]` prints each environment's default
+  address and every custom domain with where it stands and the exact records to type at the DNS provider ("Add  A
+  app  203.0.113.7", "Change to  A  @  203.0.113.7 (now 198.51.100.9)", "Remove  AAAA ..."), the zone they go in, the
+  www or bare partner worth adding, and when HTTPS is valid until. One closing sentence: "1 of 3 custom domains ready.
+  1 needs a DNS change at your provider."
+- **Wait for it:** `--wait <minutes>` checks again every 15 seconds until every domain is ready, then prints the result;
+  exit code 2 if the time runs out, so scripts can wait for a domain before running smoke tests.
+- **Same words as the cockpit:** the answer comes from the same `domainSetup` the Domains card uses, with DNS looked up
+  when asked (2 s per lookup; a lookup that doesn't answer is "couldn't check", never "no record") and HTTPS as the
+  server last reported it.
+- **Read-only:** scope `hosting:read`. Adding or removing a domain stays in the cockpit, because it changes production
+  routing.
+- Store `hostingAppDomains` in `lib/hosting/hostingApiStore.ts` (wording `countDomains`, `domainsSentence`,
+  `httpsErrorLine` in `hostingApi.ts`), `GET /api/v1/hosting/apps/<app>/domains`, SDK `listHostingDomains` in
+  TypeScript, Python, Go and Swift. No migration, no new scope, no agent update.

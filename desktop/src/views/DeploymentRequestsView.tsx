@@ -46,7 +46,7 @@ import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
 import { isRunningRun, recentFailedRuns, type NeedsYouCounts } from "../lib/needsYouCounts";
 import { NeedsYouPanel } from "../components/deploy/NeedsYouPanel";
-import { openDeployForChange, openDeployForEnvironment, openDeploySection } from "../lib/deploymentEvents";
+import { CALENDAR_BOOK_EVENT, openDeployForChange, openDeployForEnvironment, openDeploySection } from "../lib/deploymentEvents";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { canRollBackTo } from "../lib/rollbackEligibility";
@@ -462,6 +462,12 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
   }, [showChanges]);
   /** The panel on screen: the change-request screen always shows the releases panel. */
   const shownTab: DeploymentPageTab | "releases" = mode === "changes" ? "releases" : pageTab;
+  // Deploy → "Book a slot" on an environment that needs one: switch to Calendar, which opens the form.
+  useEffect(() => {
+    const open = () => setPageTab("scheduled");
+    window.addEventListener(CALENDAR_BOOK_EVENT, open);
+    return () => window.removeEventListener(CALENDAR_BOOK_EVENT, open);
+  }, [setPageTab]);
   // The Runs count is what is running right now (not the history length), with a gentle pulse while above zero.
   const runningCount = executions.filter(isRunningRun).length;
   const scheduledCount = scheduledChanges(requests, Date.now()).length;

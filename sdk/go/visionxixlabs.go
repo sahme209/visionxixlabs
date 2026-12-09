@@ -2022,6 +2022,61 @@ func (c *Client) ListHostingEnv(ctx context.Context, app string) (*HostingEnvVar
 	return &out.Data, nil
 }
 
+// HostingDomains is what ListHostingDomains returns: each environment's custom domains and the DNS records they need.
+type HostingDomains struct {
+	App struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	} `json:"app"`
+	Environments []struct {
+		ID             string  `json:"id"`
+		Name           string  `json:"name"`
+		Slug           string  `json:"slug"`
+		ServerAddress  *string `json:"serverAddress"`
+		DefaultAddress *string `json:"defaultAddress"`
+		Domains        []struct {
+			Domain   string  `json:"domain"`
+			Kind     string  `json:"kind"`
+			Step     string  `json:"step"`
+			Headline string  `json:"headline"`
+			Detail   *string `json:"detail"`
+			Zone     string  `json:"zone"`
+			Partner  *string `json:"partner"`
+			Records  []struct {
+				Type   string   `json:"type"`
+				Name   string   `json:"name"`
+				Value  string   `json:"value"`
+				Action string   `json:"action"`
+				Now    []string `json:"now"`
+			} `json:"records"`
+			HTTPS *struct {
+				OK      bool    `json:"ok"`
+				ValidTo *string `json:"validTo"`
+				Error   *string `json:"error"`
+			} `json:"https"`
+		} `json:"domains"`
+	} `json:"environments"`
+	Count struct {
+		Total    int `json:"total"`
+		Ready    int `json:"ready"`
+		NeedsYou int `json:"needsYou"`
+	} `json:"count"`
+	Sentence string `json:"sentence"`
+}
+
+// ListHostingDomains returns where each environment's custom domains stand and the exact DNS records to add, change
+// or remove. Read-only. Scope: hosting:read.
+func (c *Client) ListHostingDomains(ctx context.Context, app string) (*HostingDomains, error) {
+	var out struct {
+		Data HostingDomains `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/domains", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // HostingVariableChange is what SetHostingVariable and RemoveHostingVariable report; never the value.
 type HostingVariableChange struct {
 	App struct {

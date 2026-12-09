@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { CI_MAX_ATTEMPTS, CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
+import { flakyRepoLine, type FlakyReport } from "@/lib/ci/flakyReport";
 import { jobsNeedingLook, readAtLabel } from "@/lib/ci/jobAttention";
 
 type Server = { id: string; name: string; health: string; facts: { architecture?: string; memoryMb?: number }; ciEnabled: boolean; ciCpus: number; ciMemoryMb: number; ciScope?: "all" | "newest_main"; agentRunsEnabled?: boolean };
 type AgentRun = { id: string; repository: string; branch: string; commitSha: string; status: string; reason: string | null; createdAt: string; finishedAt: string | null; durationMs: number | null; commands: string[] };
 type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null; attempt?: number; flaky?: { label: string; failedStep: string | null } | null };
-type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[] };
+/** flakyReport: null when the server couldn't read it (said so), undefined from an older server (left out). */
+type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[]; flakyReport?: FlakyReport | null };
 
 const STATUS: Record<string, { label: string; className: string; tone: "ok" | "bad" | "live" | "neutral" }> = {
   queued: { label: "Queued", className: "text-zinc-300", tone: "neutral" },
@@ -176,6 +178,8 @@ export function RunnersPanel() {
           </ul>
         </section>
       )}
+      {data.flakyReport === null && <p className="text-xs text-zinc-400">Couldn&apos;t read flaky tests for the last 30 days. Try again in a minute.</p>}
+      {data.flakyReport && data.flakyReport.flakyPasses > 0 && <FlakyTests report={data.flakyReport} />}
       {overall && (
         <section aria-label="Speed against GitHub" className="cockpit-brief cockpit-race">
           <div className="cockpit-gates-head">
@@ -254,5 +258,38 @@ export function RunnersPanel() {
       {message && <div role="alert" className="cockpit-notice" data-tone="red"><p>{message}</p></div>}
       <p role="status" aria-live="polite" className="text-xs text-zinc-400 empty:hidden">{done}</p>
     </div>
+  );
+}
+
+/** Which repositories and steps passed only on a later attempt of the same commit in the last 30 days. */
+function FlakyTests({ report }: { report: FlakyReport }) {
+  const repos = report.repos.filter((r) => r.flakyPasses > 0);
+  return (
+    <section aria-label="Flaky tests" className="cockpit-card cockpit-card-flush">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
+        <h2 className="text-sm text-zinc-200"><span className="cockpit-state-dot" data-tone="red" aria-hidden="true" />Flaky tests</h2>
+        <p className="text-xs text-zinc-400">
+          <b className="font-medium text-zinc-100">{report.flakyPasses}</b> of {report.finishedCommits} tested commits passed only after a failed attempt, last {report.windowDays} days.{report.capped ? " Only the newest are counted." : ""} The merge check counts those passes; fix the step so it stops failing.
+        </p>
+      </div>
+      <ul>
+        {repos.map((repo) => (
+          <li key={repo.repository} className="cockpit-job-row">
+            <div className="min-w-0 flex-1">
+              <p className="font-mono text-sm text-zinc-100">{repo.repository}</p>
+              <p className="text-xs text-zinc-400">{flakyRepoLine(repo, report.windowDays)}</p>
+              <ul aria-label={`Flaky steps in ${repo.repository}`} className="mt-1 flex flex-wrap gap-2">
+                {repo.steps.slice(0, 4).map((step) => (
+                  <li key={step.step ?? ""} className="rounded-md border border-white/8 px-2 py-0.5 text-xs text-zinc-300">
+                    {step.step ?? "Unnamed step"} <b className="font-medium text-zinc-100">{step.flakyPasses}</b>
+                    <span className="text-zinc-500"> · last <span className="font-mono">{step.lastCommit}</span></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

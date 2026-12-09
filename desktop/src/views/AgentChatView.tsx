@@ -30,7 +30,8 @@ import { rememberConversationDraft } from "../lib/conversationDrafts";
 import { isSensitiveRepositoryEvidencePath } from "../../../lib/axiom/agentRuntime/repositoryEvidencePolicy";
 import { AGENT_PROFILES, resolveAgentProfile, type AgentProfileId } from "../../../lib/axiom/agentRuntime/agentProfiles";
 import { ConversationRename } from "../components/ConversationRename";
-import { AgentCore, type AgentCoreCallout } from "../components/AgentCore";
+import { AgentCore, AgentReach, type AgentCoreCallout } from "../components/AgentCore";
+import { AgentAura } from "../components/AgentAura";
 import { agentCoreAbilities } from "../lib/agentCoreSignals";
 import { AgentModelSelector } from "../components/AgentModelSelector";
 import { agentModelChoices, modelPreferenceKey, type AgentModelChoice } from "../lib/agentModelSelection";
@@ -768,6 +769,14 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
     if (requestedDraft.send && turns.length > 0) return;
     if (requestedDraft.context !== desktopClient.config || requestedDraft.revision !== desktopClient.getContextRevision()) return;
     if (!requestedDraft.keepMode) setOperationMode("inspect");
+    // The hand-off names its repository: select it, so the chip and the request agree. Only a repository
+    // in the verified catalog is chosen; otherwise the person's own selection stays.
+    const handedRepository = requestedDraft.repository && repositoryOptions.find(option => option.fullName.toLowerCase() === requestedDraft.repository!.toLowerCase());
+    if (handedRepository) {
+      preferredRepository.current = handedRepository.fullName;
+      manualRepositoryRef.current = false;
+      setManualRepository(false); setRepositoryFullName(handedRepository.fullName);
+    } else if (requestedDraft.repository && !repositoryOptions.length) preferredRepository.current = requestedDraft.repository;
     setComposerMode("chat");
     setInput(requestedDraft.text);
     // Home's "Ask the Agent" and plan hand-off send right away; other drafts wait for the person.
@@ -1744,7 +1753,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         <span className="agent-conversation-spacer" aria-hidden="true" />
         <details ref={chatOptions.ref} className="agent-chat-options" onKeyDown={chatOptions.onKeyDown} onBlur={chatOptions.onBlur}><summary data-help-id="agent.workspace.chat-options">Chat options</summary><div className="agent-chat-options-content">
         {conversationId && <ConversationRename onBusyChange={setRenamingBusy} key={conversationId} id={conversationId} title={conversations.find(conversation => conversation.id === conversationId)?.title ?? null} disabled={sending || loadingConversation} onRenamed={(id, title) => setConversations(current => current.map(conversation => conversation.id === id ? {...conversation, title} : conversation))} />}
-        <button data-help-id="agent.workspace.history-toggle" type="button" aria-expanded={historyOpen} aria-controls="agent-conversation-history" onClick={() => setHistoryOpen(open => !open)} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6">{historyOpen ? "Close history" : "Search chats"}</button>
+        <button data-help-id="agent.workspace.history-toggle" type="button" aria-expanded={historyOpen} aria-controls="agent-conversation-history" onClick={() => { if (chatOptions.ref.current) chatOptions.ref.current.open = false; setHistoryOpen(open => !open); }} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6">{historyOpen ? "Close history" : "Search chats"}</button>
         </div></details>
         <button data-help-id="agent.workspace.new-chat" type="button" onClick={() => void newConversation()} disabled={renamingBusy || loadingConversation || sending} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/6 disabled:opacity-50">
           {loadingConversation ? "Loading…" : "New chat"}
@@ -1777,12 +1786,13 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           composer always sits directly under the conversation. Details is its own
           full-height column on the right. */}
       <div data-agent-signal={sending ? "working" : input.trim() ? "listening" : "idle"} className={`agent-chat-column flex min-h-0 min-w-0 flex-1 flex-col${turns.length === 0 && !sending ? " agent-launch" : ""}`}>
+      <AgentAura mode={sending ? "working" : hearing.hearing ? "hearing" : input.trim() ? "listening" : "idle"} pulseKey={sending ? toolActivity.length + streamingDraft.length : input.length} level={hearing.level} lit={sending ? [] : agentCoreAbilities(input)} strength={turns.length === 0 && !sending ? 1 : 0.5} />
       <div className="relative min-h-0 flex-1">
       <div ref={scrollRef} role="region" aria-label="Agent conversation messages" tabIndex={0} onScroll={event => {const pane = event.currentTarget; followsLatest.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 96; if (followsLatest.current) setNewActivity(false);}} className={`h-full min-w-0 flex-1 overflow-y-auto px-5 py-5${detailsPillBesideNarrowChat ? " agent-details-gutter" : ""}`}>
         <div className="max-w-3xl mx-auto space-y-5">
           {turns.length === 0 && (
             <div className="agent-empty-state text-center">
-              <div className="agent-core-host"><AgentCore mode={hearing.hearing ? "hearing" : input.trim() ? "listening" : "idle"} pulseKey={input.length} level={hearing.level} lit={agentCoreAbilities(input)} callouts={AGENT_REACH} /></div>
+              <div className="agent-core-host"><AgentCore mode={hearing.hearing ? "hearing" : input.trim() ? "listening" : "idle"} /></div>
               <p className="agent-empty-eyebrow">{greeting()}</p>
               <h2 className="agent-empty-title">{operationMode === "build" ? "What should we build?" : "What can I help with?"}</h2>
               <p className="agent-empty-lede">
@@ -1806,7 +1816,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             </div>
           </section>}
           {sending && toolActivity.length > 0 && <section aria-label="Agent task progress" className="agent-steps rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">
-            <p className="agent-steps-head mb-2 flex items-center gap-3 text-zinc-300">{operationMode !== "build" && <AgentCore compact mode="working" pulseKey={toolActivity.length} />}Working · {formatElapsed(elapsed)}</p>
+            <p className="agent-steps-head mb-2 flex items-center gap-3 text-zinc-300">{operationMode !== "build" && <AgentCore compact mode="working" />}Working · {formatElapsed(elapsed)}</p>
             <ol aria-live="polite">{toolActivity.map(activity => <li key={activity.step} className={`agent-step agent-step-${activity.state}`}>
               {activity.state === "running" ? <Loader2 size={12} className="agent-step-spin" aria-hidden="true" /> : activity.state === "completed" ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}
               <span>{AGENT_TOOL_ACTIVITY_LABELS[activity.toolName]} · {activity.state === "running" ? "In progress" : activity.state === "completed" ? "Read completed" : "Read failed"}</span>
@@ -1816,7 +1826,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           </section>}
           {sending && operationMode === "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
             <div className="flex items-center justify-between gap-4">
-              <p role="status" className="flex items-center gap-3 text-xs text-zinc-400"><AgentCore compact mode={buildActions.length > 0 || streamingDraft ? "working" : "listening"} pulseKey={buildActions.length + streamingDraft.length} />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
+              <p role="status" className="flex items-center gap-3 text-xs text-zinc-400"><AgentCore compact mode={buildActions.length > 0 || streamingDraft ? "working" : "listening"} />{buildActions.length > 0 ? "V19 is building" : streamingDraft ? "V19 is answering" : "V19 is thinking"}<span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span></p>
               <button data-help-id="agent.workspace.stop-response" type="button" onClick={stopResponse} aria-label="Stop response" className="rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
             </div>
             {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
@@ -1824,7 +1834,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           {sending && operationMode !== "build" && <div role="group" aria-label="Agent response in progress" className="agent-assistant-message w-full min-w-0 text-sm leading-7 text-zinc-100">
             <div className="flex items-center justify-between gap-4">
               {/* While steps are listed above, their card already shows the timer, so this line only keeps Stop (and a spoken status). */}
-              <p role="status" className={toolActivity.length > 0 && !streamingDraft ? "sr-only" : "flex items-center gap-3 text-xs text-zinc-400"}>{toolActivity.length === 0 && <AgentCore compact mode={streamingDraft ? "working" : "listening"} pulseKey={streamingDraft.length} />}{streamingDraft ? "V19 is answering" : toolActivity.length > 0 ? "V19 is looking into it" : "V19 is thinking"}{toolActivity.length === 0 && <span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span>}</p>
+              <p role="status" className={toolActivity.length > 0 && !streamingDraft ? "sr-only" : "flex items-center gap-3 text-xs text-zinc-400"}>{toolActivity.length === 0 && <AgentCore compact mode={streamingDraft ? "working" : "listening"} />}{streamingDraft ? "V19 is answering" : toolActivity.length > 0 ? "V19 is looking into it" : "V19 is thinking"}{toolActivity.length === 0 && <span className="text-zinc-500 tabular-nums" aria-hidden="true">{formatElapsed(elapsed)}</span>}</p>
               <button data-help-id="agent.workspace.stop-response" type="button" onClick={() => messageAbort.current?.abort()} aria-label="Stop response" className="ml-auto rounded-sm border border-white/15 px-2 py-1 text-xs text-zinc-300">Stop</button>
             </div>
             {streamingDraft && <p className="mt-2 whitespace-pre-wrap wrap-break-word text-zinc-200">{streamingDraft}<span className="agent-stream-caret" aria-hidden="true" /></p>}
@@ -2014,6 +2024,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
           <p id={composerHintId} className="sr-only">{submitWithCommandEnter ? "⌘ / Ctrl + Enter to send" : "Enter to send"} · Shift + Enter for a new line · Arrow Up in an empty box brings back your last request · Esc stops dictation · Paste or drop up to 4 images to attach them</p>
           {imageNotice && <p role="alert" className="agent-image-notice">{imageNotice}</p>}
           {turns.length === 0 && !sending && <div className="agent-launch-suggestions">
+          <AgentReach callouts={AGENT_REACH} lit={agentCoreAbilities(input)} />
           <div className="agent-empty-chips" role="group" aria-label="Suggested Agent requests">
             <button data-help-id="agent.workspace.suggest-review-repository" type="button" disabled={!repositoryFullName || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Review this repository and tell me the highest-impact improvements."); }} aria-label="Review repository" className="agent-empty-chip"><ScanSearch size={16} aria-hidden="true" className="agent-empty-chip-icon" /><span className="agent-empty-chip-title">Review repository</span><span className="agent-empty-chip-note">Find the highest-impact improvements</span></button>
             <button data-help-id="agent.workspace.suggest-deploy-readiness" type="button" disabled={!repositoryFullName || !environmentId || sending || loadingConversation} onClick={() => { setComposerMode("chat"); setInput("Check whether the selected repository is ready to deploy to the selected environment."); }} aria-label="Check deploy readiness" className="agent-empty-chip"><Rocket size={16} aria-hidden="true" className="agent-empty-chip-icon" /><span className="agent-empty-chip-title">Check deploy readiness</span><span className="agent-empty-chip-note">Is this branch safe to ship?</span></button>
@@ -2155,12 +2166,12 @@ function greeting(now = new Date()): string {
 }
 
 /** 0:07, 1:42, 12:05 — the compact timer Claude Code and Codex show while they work. */
-/** The launch screen's capability bar. Numbers are floors from the Agent's own registries:
+/** The launch screen's reach line. Numbers are floors from the Agent's own registries:
  * tools.ts declares 53 tools, the connector catalog has at least 120 entries (catalogAndPolicy test),
  * run_helper_agents runs up to 3 read-only helpers, routines run on the 5-minute cron. Keep in step. */
 export const AGENT_REACH: readonly AgentCoreCallout[] = [
   { id: "tools", value: "50+", label: "Tools", note: "Code, deploys, cloud, pipelines" },
-  { id: "helpers", value: "3×", label: "Helpers", note: "Parallel checks on one task" },
+  { id: "helpers", value: "3", label: "Helpers at once", note: "Parallel checks on one task" },
   { id: "connectors", value: "120+", label: "Connectors", note: "Services your admin allows" },
   { id: "watching", value: "24/7", label: "Watching", note: "Routines and watches for you" },
 ];

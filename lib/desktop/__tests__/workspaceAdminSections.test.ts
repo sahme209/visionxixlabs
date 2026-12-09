@@ -51,6 +51,36 @@ describe("desktop API keys screen", () => {
     await waitFor(() => expect(c.revokeApiKey).toHaveBeenCalledWith("k1"));
   });
 
+  it("opens the form and the one-time secret right under the header, with the keyboard on Copy", async () => {
+    c.listApiKeys.mockResolvedValueOnce({ ok: true, data: { apiKeys: [key] } }).mockResolvedValue({ ok: true, data: { apiKeys: [{ ...key, id: "k2", name: "deploy-secrets" }, key] } });
+    const { container } = render(createElement(ApiKeysSection, { canManage: true }));
+    await screen.findByRole("button", { name: "Revoke ci-deploy" });
+    fireEvent.click(screen.getByRole("button", { name: "New key" }));
+    const form = screen.getByRole("region", { name: "New key" });
+    const firstRow = container.querySelector("#key-k1")!;
+    expect(form.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Create key" }).className).toContain("btn-primary");
+    fireEvent.change(screen.getByPlaceholderText("github-actions-deploy"), { target: { value: "deploy-secrets" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    await screen.findByText("vxl_live_cd_SECRET");
+    const secret = container.querySelector("[data-api-key-secret]")!;
+    await waitFor(() => expect(container.querySelector("#key-k2")).toBeTruthy());
+    expect(secret.compareDocumentPosition(container.querySelector("#key-k2")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Copy secret" }));
+    expect(container.querySelector("#key-k2")!.hasAttribute("data-fresh")).toBe(true);
+    expect(container.querySelector("#key-k1")!.hasAttribute("data-fresh")).toBe(false);
+  });
+
+  it("shows a failed revoke on the key's own row", async () => {
+    c.revokeApiKey.mockResolvedValueOnce({ ok: false, error: "network" });
+    const { container } = render(createElement(ApiKeysSection, { canManage: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke ci-deploy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke now" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("ci-deploy wasn't revoked");
+    expect(container.querySelector("#key-k1")!.contains(alert)).toBe(true);
+  });
+
   it("explains a refusal in plain words", async () => {
     c.createApiKey.mockResolvedValueOnce({ ok: false, error: "too_many_keys" });
     render(createElement(ApiKeysSection, { canManage: true }));

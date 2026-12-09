@@ -11,6 +11,7 @@ import { ArrowUpRight, Play, RotateCcw, Square, X } from "lucide-react";
 import { desktopClient, type DeploymentExecution } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { announceDeploymentStarted } from "../../lib/deploymentEvents";
+import { setNavigationIntent } from "../../lib/navigationIntent";
 import { deployRefusalMessage } from "../deploy/deployShared";
 import { StatusIconChip, type StatusShape, type StatusTone } from "../StatusBadge";
 import { findRollbackTarget, type RollbackTarget } from "../../../../lib/releaseops/rollbackTarget";
@@ -47,7 +48,7 @@ export function HomePlanRunner({ target, changeWindowRule, deployBlockedReason, 
   active?: boolean;
   onOpenRelease?: (release: SavedReleaseLink) => void;
   onOpenDeployments: () => void;
-  onHandOff: (text: string) => void;
+  onHandOff: (text: string, repository?: string) => void;
   onClose: () => void;
 }) {
   const steps = useMemo(() => planSteps(target), [target]);
@@ -308,10 +309,14 @@ export function HomePlanRunner({ target, changeWindowRule, deployBlockedReason, 
           ? <span className="home-plan-inline">{button(`Confirm: redeploy ${short(rollbackTarget.to.sourceCommitSha)}`, () => void rollBack())}{button("Cancel", () => setConfirmRollback(false))}</span>
           : button(`Roll back to ${short(rollbackTarget.to.sourceCommitSha)}`, () => setConfirmRollback(true));
       case "watch":
-        return state.kind === "todo" ? null : button("Open in Deployments", onOpenDeployments);
+        return state.kind === "todo" ? null : button("Open in Deployments", () => {
+          // Open this plan's own run, never whichever run happens to be newest.
+          setNavigationIntent(execution ? { view: "deployment-requests", filter: "run", runId: execution.id } : { view: "deployment-requests", filter: "runs" });
+          onOpenDeployments();
+        });
       case "agent":
         return button(state.kind === "done" ? "Hand off again" : "Hand off", () => {
-          onHandOff(handoffText(target, outcomes.filter((outcome) => outcome.step !== "agent")));
+          onHandOff(handoffText(target, outcomes.filter((outcome) => outcome.step !== "agent")), target.repository || undefined);
           setStep("agent", { kind: "done", message: "Sent to the Agent with every step's outcome so far. Its answer is in the Agent tab." });
         });
     }

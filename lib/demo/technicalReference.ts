@@ -434,7 +434,7 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "cert:read",         meaning: "Read the certificate library: every tracked certificate and when it expires." },
       { value: "flags:read",        meaning: "Evaluate V19 Flags from an app through OpenFeature (POST /ofrep/v1/evaluate/flags). Read-only." },
       { value: "flags:flip",        meaning: "Request a V19 Flags change (it passes the environment's freezes, approvals and staged rollout) and report release health signals that can return a flag automatically." },
-      { value: "hosting:read",      meaning: "Read V19 Hosting from a terminal or script: apps, releases with health and what changed, and runtime and request logs. Never variable values or secrets." },
+      { value: "hosting:read",      meaning: "Read V19 Hosting from a terminal or script: apps, releases with health and what changed, runtime and request logs, plain variables per environment, and custom domains with the DNS records they need. Never a secret value." },
       { value: "hosting:variables", meaning: "Add, change or remove one V19 Hosting app variable from a terminal (vxl host env add, rm). Only keys of workspace owners and admins can use it; credential-looking values are refused (they belong in V19 Secrets); changes apply from the next deploy and are audited without the value." },
       { value: "usage:read",        meaning: "Export AI usage: one record per call (provider, model, tokens, settled cost) or monthly totals by day and model. No prompts, people or provider costs." },
       { value: "badge:manage",      meaning: "List deployment status badges; create, rotate or revoke them (writes need an owner or admin key). A badge shows only the version and result." },

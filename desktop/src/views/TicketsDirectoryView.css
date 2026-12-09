@@ -114,6 +114,8 @@ html[data-theme="light"] .studio-tickets {
 }
 .studio-tickets-workbench nav button {
   display: grid;
+  /* One column that can shrink, so a long reference ellipsizes instead of pushing the severity chip out of view. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   gap: 7px;
   width: 100%;
@@ -219,6 +221,7 @@ html[data-theme="light"] .studio-tickets {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.studio-ticket-list-meta { min-width: 0; }
 .studio-ticket-list-meta .studio-ticket-chip { flex: none; }
 .studio-ticket-triage-callout {
   margin-top: 16px;

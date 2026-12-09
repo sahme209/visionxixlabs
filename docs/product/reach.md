@@ -58,7 +58,7 @@ Every node says where it comes from:
 - **Recorded** (solid outline): a fact V19 stored.
 - **From an environment label** (outline, no fill): `tenant:acme` says who the environment serves, not a list of accounts.
 - **Inferred** (dashed outline): the code lane only, a guess from file names. V19 does not read or run the code.
-- **Read from the change's own text** (dotted outline): the Kubernetes change review and the Undo check below. V19 read the manifests or the SQL the release changes; it did not apply or run them.
+- **Read from the change's own text** (dotted outline): the Kubernetes change review, the dependency change review and the Undo check below. V19 read the manifests, the lockfiles or the SQL the release changes; it did not apply, install or run them.
 
 ## Kubernetes change review (December 8)
 
@@ -69,6 +69,37 @@ introduces. Kernel `lib/kubeReview/kubeReviewKernel.ts`, fetch `kubeReviewRead.t
 `docs/product/kubernetes-change-review.md`. When no V19 Hosting app runs the repository, the live commit is the
 last pipeline deploy V19 recorded as successful there, so Kubernetes, ECS and other workflow deploys get a code
 lane too.
+
+## Dependency change review (December 8)
+
+When the diff touches a lockfile, the code lane shows what the release will install that it did not before, in
+place of the guessed "Dependencies" area. V19 fetches each lockfile at the live commit and at the commit under
+review (GitHub contents, at most 6 files of 8 MB) and compares them package by package. It reads npm
+(`package-lock.json`, `npm-shrinkwrap.json`, lockfile versions 1 to 3), Cargo (`Cargo.lock`), Go (`go.mod`
+require and replace lines) and pip (`requirements*.txt` pins). Other lockfiles (yarn, pnpm, Poetry, Bundler,
+Composer and so on) are named as "not checked", never as clean.
+
+It reports only what the change introduces:
+
+| Rule | Default | What it means |
+|---|---|---|
+| `checksum-changed` | stop | The same name and version now has a different checksum. A published version should never change. |
+| `git-source` | look | A package starts coming from a Git repository (or a Go module is replaced by another module). |
+| `url-source` | look | A package starts coming from a plain web address. |
+| `file-source` | look | A package starts coming from a local path. |
+| `other-registry` | look | A package starts coming from a registry that is not the public one and not listed on the environment. |
+| `install-script` | look | An npm package that now runs its own script when installed. |
+| `major-bump` | look | A direct dependency moves to a new major version (or a new minor under 1.0). |
+| `downgrade` | look | A package goes back to an older version. |
+| `new-direct` | look | A new direct dependency. |
+
+Environment tags tune it: `dep-block:<rule>`, `dep-warn:<rule>`, `dep-off:<rule>`, and `dep-registry:<host>`
+for each registry the company uses (packages from a listed registry are not flagged). The close-up lists each
+finding with the package, the file and what to do, the first version moves (direct dependencies first) and the
+files it read. The verdict is recorded with the decision and in `reach.csv` (column `dependencies`, for example
+`look: major-bump (1 new, 2 upgraded)`). The most it ever says is "nothing unusual found": it does not install
+anything, look packages up or check for known vulnerabilities. Kernel `lib/depReview/depReviewKernel.ts`, fetch
+`depReviewRead.ts`, tests `lib/depReview/__tests__`.
 
 ## Undo check: will Roll back actually work?
 
@@ -195,6 +226,8 @@ not a gap, the same rule as looks in the preview window.
 - Merge approvals on V19 Code show everything except the code lane.
 - The Kubernetes review reads plain manifests and Kustomize files as written; it does not render Helm charts or
   build Kustomize overlays, and says so for each template it skips.
+- The dependency review reads lockfiles as written: Go's indirect modules only as `go.mod` lists them (not
+  `go.sum`), pip only exact pins, and it does not resolve version ranges or check vulnerabilities.
 - The row's one line is read without the code compare, so it never mentions code; the full picture does.
 - History covers the last ten V19 Hosting releases of the repository in that environment. Releases made
   outside V19 Hosting are not counted.
