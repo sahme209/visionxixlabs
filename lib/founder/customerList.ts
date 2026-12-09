@@ -4,7 +4,7 @@
  */
 import { rankHealth, type HealthBand, type WorkspaceHealth } from "./operations";
 import { usageChange, type UsageChange, type WindowCounts } from "./usageDrop";
-import { stoppedFeature } from "./accountInsights";
+import { stoppedFeature, topFeatures } from "./accountInsights";
 import type { WorkspaceFeatures } from "./featureAdoption";
 
 export type CustomerFilter = "all" | "paying" | "at_risk" | "watch" | "new" | "trial" | "gone_quiet" | "usage_falling" | "usage_rising" | "free_active" | "feature_stopped" | "never_active";
@@ -20,15 +20,20 @@ export interface CustomerRow extends WorkspaceHealth {
   activity?: WindowCounts;
   /** The feature this workspace used most in the 30 days before and not at all in the last 30; absent when none or not read. */
   stoppedFeature?: { label: string; prev30: number; lastAt: string };
+  /** The feature this workspace used most in the last 30 days; absent when none or not read. */
+  topFeature?: { label: string; last30: number };
 }
 /** `featuresRead` is false when feature use could not be read: the "stopped a feature" count is then unknown, never zero. */
 export interface CustomerList { rows: CustomerRow[]; total: number; shown: number; counts: Record<CustomerFilter, number>; filter: CustomerFilter; sort: CustomerSort; asOf: string; featuresRead: boolean }
 
-/** Each row with the feature it stopped using, from every workspace's own feature use. */
+/** Each row with the feature it stopped using and the one it used most, from every workspace's own feature use. */
 export function withStoppedFeatures(rows: CustomerRow[], byOrg: Map<string, WorkspaceFeatures>): CustomerRow[] {
   return rows.map((r) => {
-    const f = stoppedFeature(byOrg.get(r.organizationId));
-    return f ? { ...r, stoppedFeature: { label: f.label, prev30: f.prev30, lastAt: f.lastAt } } : r;
+    const features = byOrg.get(r.organizationId);
+    const f = stoppedFeature(features);
+    const [top] = topFeatures(features, 1);
+    if (!f && !top) return r;
+    return { ...r, ...(f ? { stoppedFeature: { label: f.label, prev30: f.prev30, lastAt: f.lastAt } } : {}), ...(top ? { topFeature: { label: top.label, last30: top.last30 } } : {}) };
   });
 }
 
@@ -110,10 +115,10 @@ const csvHealth: Record<HealthBand, string> = { healthy: "Healthy", watch: "Watc
 
 /** The same list as the page (same filter, sort and limit), one line per workspace, money in US dollars. */
 export function customerListCsv(list: CustomerList): string {
-  const head = ["Workspace id", "Health", "Score", "Why", "Plan", "Plan status", "Paying", "Members", "Paid, 12 months (USD)", "Deployments, 30 days", "AI calls, 30 days", "Activity, last 28 days", "Activity, 28 days before", "Stopped feature", "Last active", "Joined"];
+  const head = ["Workspace id", "Health", "Score", "Why", "Plan", "Plan status", "Paying", "Members", "Paid, 12 months (USD)", "Deployments, 30 days", "AI calls, 30 days", "Activity, last 28 days", "Activity, 28 days before", "Stopped feature", "Most used feature, 30 days", "Last active", "Joined"];
   const lines = list.rows.map((r) => [
     r.organizationId, csvHealth[r.band], r.band === "new" ? null : r.score, r.reasons.join("; "), r.tier ?? "free", r.planStatus, r.paying ? "yes" : "no",
-    r.members, (r.paid12mCents / 100).toFixed(2), r.deployments30, r.aiCalls30, r.activity?.recent ?? null, r.activity?.prior ?? null, r.stoppedFeature?.label ?? null, r.lastActiveAt?.slice(0, 10) ?? "never", r.createdAt.slice(0, 10),
+    r.members, (r.paid12mCents / 100).toFixed(2), r.deployments30, r.aiCalls30, r.activity?.recent ?? null, r.activity?.prior ?? null, r.stoppedFeature?.label ?? null, r.topFeature?.label ?? null, r.lastActiveAt?.slice(0, 10) ?? "never", r.createdAt.slice(0, 10),
   ].map(cell).join(","));
   return [head.map(cell).join(","), ...lines].join("\r\n") + "\r\n";
 }
