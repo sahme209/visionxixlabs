@@ -9,6 +9,7 @@ import { growthPlan, valuationEstimate } from "./growth";
 import { formatUtcDay } from "@/lib/status/statusHistory";
 import type { RevenueAtRisk } from "./revenueAtRisk";
 import type { RoomToGrow } from "./roomToGrow";
+import type { FeatureAdoption } from "./featureAdoption";
 
 /** Account-level signals for the letter; each part is optional and left out when it could not be read. */
 export interface InvestorAccounts {
@@ -16,6 +17,21 @@ export interface InvestorAccounts {
   grow?: RoomToGrow | null;
   /** Last full month's money from workspaces that paid in the same month a year earlier, over what they paid then. */
   yearOverYearKept?: number | null;
+  /** Feature use over the last 30 days; null when it could not be read. Left out of the letter when not given. */
+  adoption?: { adoption: FeatureAdoption; capped: boolean } | null;
+}
+
+/** "Product use" lines for the letter: active workspaces and the three most used features, with the month before. */
+export function productUseLines(a: FeatureAdoption): string[] {
+  if (a.activeWorkspaces === 0) return [];
+  const used = a.features.filter((f) => f.read && f.last30 > 0).sort((x, y) => y.last30 - x.last30 || x.label.localeCompare(y.label)).slice(0, 3);
+  const lines = [`- ${num(a.activeWorkspaces)} customer workspace${a.activeWorkspaces === 1 ? "" : "s"} deployed or used a V19 feature in the last 30 days`];
+  for (const f of used) {
+    const pct = Math.round((f.last30 / a.activeWorkspaces) * 100);
+    const was = f.prev30 === f.last30 ? "same as the month before" : `${num(f.prev30)} the month before`;
+    lines.push(`- ${f.label}: used by ${num(f.last30)} of them (${pct}%), ${was}`);
+  }
+  return lines;
 }
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents < 10_000 ? 2 : 0 }).format(cents / 100);
@@ -65,6 +81,18 @@ export function investorUpdate(o: BusinessOverview, ops: FounderOperations | nul
   if (shipped.length) lines.push(`- Desktop releases this month: ${shipped.map((x) => x.version).join(", ")}`);
   if (ops?.platform) lines.push(`- Customers ran ${num(ops.platform.deployments7)} deployments through V19 in the last 7 days`);
   lines.push(`- (Add the main product changes here.)`, ``);
+
+  if (accounts.adoption !== undefined) {
+    const ad = accounts.adoption;
+    if (!ad) missing.push("feature use");
+    else if (ad.capped) missing.push("feature use (more records than could be counted in full)");
+    else {
+      const notRead = ad.adoption.features.filter((f) => !f.read).length;
+      if (notRead > 0) missing.push(`use of ${notRead} feature${notRead === 1 ? "" : "s"}`);
+      const use = productUseLines(ad.adoption);
+      if (use.length) lines.push(`## Product use`, ...use, ``);
+    }
+  }
 
   lines.push(`## Watching`);
   const watch: string[] = [];
