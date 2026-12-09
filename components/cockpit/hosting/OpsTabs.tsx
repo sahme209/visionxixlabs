@@ -49,6 +49,7 @@ export interface RoutingView {
   automation?: { createdAt: string } | null;
   memberSignIn?: { changedAt: string; available: boolean } | null;
   urls?: UrlStyle;
+  branchPreviews?: string[];
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;

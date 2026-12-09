@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.19.0";
+const VERSION = "0.20.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -78,6 +78,7 @@ const AGENT_HOST = "v19-hosting-agent";
 const ACCESS_PORT = 7419;
 const ACCESS_COOKIE = "__Host-v19access";
 const ACCESS_COOKIE_SECONDS = 12 * 3600;
+const SHARE_MAX_SECONDS = 7 * 86400; // the longest share link V19 makes (lib/hosting/hostingShareLinks.ts)
 // Set by install.sh --runner-only: no proxy on this machine, so nothing to route and no certificates to check.
 const RUNNER_ONLY = process.env.V19_RUNNER_ONLY === "1";
 const DOCKER_SOCKET = "/var/run/docker.sock";
@@ -1675,8 +1676,9 @@ setInterval(() => { batchTick().catch((e) => log(`batch tasks: ${e.message}`)); 
 //
 // Tokens are "<base64url JSON>.<base64url HMAC-SHA256>" with the app's key (V19 derives it per app and version and
 // sends it with the routing; lib/hosting/hostingMemberAccess.ts has the same rules). "h" is V19's 2-minute hand-off,
-// "c" this server's 12-hour cookie; both name the app, slot, address and version, so a cookie works only where it was
-// set and stops when V19 signs everyone out.
+// "c" this server's 12-hour cookie, "s" a share link (up to 7 days, lib/hosting/hostingShareLinks.ts); all name the
+// app, slot, address and version, so a cookie works only where it was set and stops when V19 signs everyone out.
+// A cookie made from a share link never outlives the link.
 
 function signAccess(key, payload) {
   const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -1692,6 +1694,10 @@ function openAccess(key, token, want, nowSeconds) {
   let p;
   try { p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")); } catch { return false; }
   return p && p.t === want.t && p.a === want.a && p.s === want.s && p.h === want.h && p.v === want.v && typeof p.e === "number" && p.e > nowSeconds;
+}
+/** The expiry of a token whose signature was already checked. */
+function accessExpiry(token) {
+  try { const e = JSON.parse(Buffer.from(String(token).split(".")[0], "base64url").toString("utf8")).e; return Number.isInteger(e) ? e : 0; } catch { return 0; }
 }
 function accessCookie(header) {
   for (const part of String(header || "").split(";")) {
@@ -1783,9 +1789,15 @@ function handleAccess(req, res) {
     const c = accessContext(slot, req.headers["x-forwarded-host"] || req.headers.host);
     if (c.error) return accessReply(res, c.error, {}, "Forbidden");
     const want = { t: "h", a: c.ma.appId, s: slot, h: c.host, v: c.ma.version };
-    if (!openAccess(c.ma.key, url.searchParams.get("t"), want, now)) return accessReply(res, 403, {}, "This sign-in link has expired or was already replaced. Open the address again.");
-    const cookie = signAccess(c.ma.key, { ...want, t: "c", e: now + ACCESS_COOKIE_SECONDS });
-    return accessReply(res, 303, { Location: safeNext(url.searchParams.get("next")), "Set-Cookie": `${ACCESS_COOKIE}=${cookie}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${ACCESS_COOKIE_SECONDS}`, "Referrer-Policy": "no-referrer" });
+    const t = url.searchParams.get("t");
+    let seconds = ACCESS_COOKIE_SECONDS;
+    if (!openAccess(c.ma.key, t, want, now)) {
+      const shareEnds = openAccess(c.ma.key, t, { ...want, t: "s" }, now) ? accessExpiry(t) : 0;
+      if (!shareEnds || shareEnds - now > SHARE_MAX_SECONDS + 60) return accessReply(res, 403, {}, "This link has expired or was stopped. Ask whoever shared it for a new one, or open the address again.");
+      seconds = Math.min(ACCESS_COOKIE_SECONDS, shareEnds - now);
+    }
+    const cookie = signAccess(c.ma.key, { ...want, t: "c", e: now + seconds });
+    return accessReply(res, 303, { Location: safeNext(url.searchParams.get("next")), "Set-Cookie": `${ACCESS_COOKIE}=${cookie}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`, "Referrer-Policy": "no-referrer" });
   }
   return accessReply(res, 404, {}, "Not found");
 }

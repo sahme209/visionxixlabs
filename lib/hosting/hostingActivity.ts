@@ -86,6 +86,10 @@ const RULES: Record<string, KindRule> = {
   "hosting.app_down": { category: "health", title: "The app stopped answering", tab: "observability" },
   "hosting.preview_started": { category: "previews", title: "Built a pull request preview", tab: "previews" },
   "hosting.preview_removed": { category: "previews", title: "Removed a preview", tab: "previews" },
+  "hosting.branch_preview_started": { category: "previews", title: "Built a branch preview", tab: "previews" },
+  "hosting.branch_preview_removed": { category: "previews", title: "Removed a branch preview", tab: "previews" },
+  "hosting.branch_previews_changed": { category: "previews", title: "Changed which branches get a preview", tab: "previews" },
+  "hosting.share_link_created": { category: "previews", title: "Made a share link", tab: "previews" },
 };
 
 /** The rule for an audit kind; unknown hosting kinds still show, under Settings, with their own summary. */

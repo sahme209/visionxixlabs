@@ -12,6 +12,8 @@ import { canRollBackTo, durationLabel, previousGoodRelease } from "@/lib/hosting
 import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, SpeedTab, UploadsPanel, UsageTab, type UploadRow } from "./DataTabs";
 import { ActivityTab } from "./ActivityTab";
+import { BranchPreviewsPanel } from "./BranchPreviews";
+import { ShareLink } from "./ShareLink";
 import { RequestLogView } from "./RequestLogView";
 import { RuntimeLogView, type RuntimeIssueFilter } from "./RuntimeLogView";
 import { ReleaseHealthCard, ReleaseHealthPill, useReleaseHealth } from "./ReleaseHealth";
@@ -52,7 +54,7 @@ interface Env { targetId: string; environmentId: string; environmentName: string
 interface Point { at: string; cpuPercent: number; memoryPercent: number; diskPercent: number }
 interface Metrics { serverId: string; serverName: string; points: Point[]; latest: { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number } | null; apps: Array<{ slot: string; points: Array<{ at: string; cpuPercent: number | null; memoryMb: number | null }> }> }
 interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; rootDirectory: string; installCommand: string | null; buildCommand: string | null; startCommand: string | null; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
-interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; uploads: UploadRow[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; variableMatrix?: VariableMatrix; sharedVariables?: Array<{ key: string; scope: string }>; canEdit: boolean }
+interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; branchPreviews?: Rollout[]; uploads: UploadRow[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; variableMatrix?: VariableMatrix; sharedVariables?: Array<{ key: string; scope: string }>; canEdit: boolean }
 
 const TABS = [["deployments", "Deployments"], ["observability", "Observability"], ["analytics", "Analytics"], ["speed", "Speed"], ["usage", "Usage"], ["activity", "Activity"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["scaling", "Scaling"], ["jobs", "Jobs"], ["metrics", "Server"], ["settings", "Settings"]] as const;
 type TabId = (typeof TABS)[number][0];
@@ -321,7 +323,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "activity" && <ActivityTab appId={data.app.id} onOpen={(t, rolloutId) => { selectTab(t); if (rolloutId) setSelectedRollout(rolloutId); }} />}
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
-        {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
+        {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} ops={ops} act={opsAction} busy={busy} />}
         {tab === "logs" && <LogsTab data={data} initialIssue={logsIssue} />}
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} reload={load} />}
         {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} focusVariable={focusVariable} onFocused={() => setFocusVariable(null)}
@@ -507,12 +509,15 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
 }
 const ROLLOUT_LABEL: Record<string, string> = { pending: "Queued", building: "Building", pulling: "Downloading image", starting: "Starting and checking health", healthy: "Live", failed: "Failed; the previous version kept serving", superseded: "Replaced by a newer deploy", removed: "Removed" };
 
-function Previews({ data, selected, onSelect }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void }) {
+function Previews({ data, selected, onSelect, ops, act, busy }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void; ops: Ops | null; act: OpsAction; busy: boolean }) {
   const uploads = data.uploads ?? [];
+  const branches = data.branchPreviews ?? [];
   const shownUpload = selected && uploads.some((u) => u.id === selected) ? selected : null;
+  const shownBranch = !shownUpload && selected && branches.some((b) => b.id === selected) ? selected : null;
   const uploadPanel = <UploadsPanel uploads={uploads} appSlug={data.app.slug} selected={shownUpload} onSelect={onSelect} />;
-  const uploadLog = shownUpload ? <LogViewer key={shownUpload} rolloutId={shownUpload} title="Folder deployment build and output" linkTab="previews" /> : null;
-  const shown = shownUpload ? null : selected && data.previews.some((r) => r.id === selected) ? selected : data.previews.find((p) => !p.removedAt)?.id ?? null;
+  const uploadLog = shownUpload ? <LogViewer key={shownUpload} rolloutId={shownUpload} title="Folder deployment build and output" linkTab="previews" />
+    : shownBranch ? <LogViewer key={shownBranch} rolloutId={shownBranch} title="Branch preview build and output" linkTab="previews" /> : null;
+  const shown = shownUpload || shownBranch ? null : selected && data.previews.some((r) => r.id === selected) ? selected : data.previews.find((p) => !p.removedAt)?.id ?? null;
   let prs: ReactNode;
   if (!data.app.previewsEnabled) prs = <p className="text-sm text-zinc-400">Pull-request previews are off for this app. Turn them on under Settings.</p>;
   else if (data.previews.length === 0) prs = <p className="text-sm text-zinc-400">No previews yet. Open a pull request in {data.app.repositoryFullName} and V19 builds it on your server with its own HTTPS address. Forks never get a preview.</p>;
@@ -525,6 +530,7 @@ function Previews({ data, selected, onSelect }: { data: Detail; selected: string
             <span className="hosting-mono mt-1 block text-xs text-zinc-400">{p.branch} · {shortSha(p.commitSha)} · {timeAgo(p.createdAt)}</span>
           </button>
           {p.url && p.status === "healthy" && <a href={p.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-200 hover:text-white">{p.url.replace("https://", "")} ↗</a>}
+          {p.url && p.status === "healthy" && <ShareLink rolloutId={p.id} act={act} signInOn={Boolean(ops?.routing?.memberSignIn)} />}
           {p.removedAt && <p className="mt-1 text-xs text-zinc-500">Pull request closed; preview removed {timeAgo(p.removedAt)}.</p>}
         </li>
       ))}
@@ -534,6 +540,7 @@ function Previews({ data, selected, onSelect }: { data: Detail; selected: string
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div className="space-y-6">
         <section><h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">Pull requests</h3>{prs}</section>
+        <BranchPreviewsPanel signInOn={Boolean(ops?.routing?.memberSignIn)} rows={branches} patterns={ops ? (ops.routing?.branchPreviews ?? []) : null} previewsEnabled={data.app.previewsEnabled} canEdit={Boolean(ops?.canEdit)} busy={busy} act={act} selected={shownBranch} onSelect={onSelect} />
         {uploadPanel}
       </div>
       <div className="min-w-0">{uploadLog ?? (shown && <LogViewer key={shown} rolloutId={shown} title="Preview build and output" linkTab="previews" />)}</div>

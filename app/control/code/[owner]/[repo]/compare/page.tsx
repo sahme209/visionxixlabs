@@ -40,6 +40,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
     plan.deployFirst.length > 0 ? `a successful deploy to ${plan.deployFirst.join(", ")} first` : null,
     plan.fileRules ? `file rules (${plan.fileRules})` : null,
     plan.secrets ? "no commit adding a credential" : null,
+    plan.dependencies ? "no lockfile change the dependency policy blocks" : null,
     plan.codeOwners ? "approval from the code owners of changed files" : null,
     plan.conversations ? "every review conversation resolved" : null,
     plan.changeTicket ? "a change ticket (CHG, INC or REQ number)" : null,
