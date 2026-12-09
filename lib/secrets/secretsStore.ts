@@ -15,6 +15,7 @@ import {
   type ConsumerKind, type ConsumerState, type SecretAction,
 } from "./secretsKernel";
 import type { SecretConsumerView, SecretRequestView, SecretView, SecretsOverview } from "./secretsViews";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 export type { SecretConsumerView, SecretRequestView, SecretVersionView, SecretView, SecretsOverview } from "./secretsViews";
 
@@ -411,7 +412,7 @@ async function remind(organizationId: string, subject: string, text: string): Pr
     const users = await prisma.user.findMany({ where: { id: { in: members.map((m) => m.userId) } }, select: { email: true }, take: 20 });
     const to = users.map((u) => u.email).filter(Boolean);
     if (!to.length) return;
-    const send = new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: `V19 Secrets: ${subject}`, text: `${text}\n\nSent by V19 Secrets. Secret values are never included in email.` });
+    const send = new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: `V19 Secrets: ${subject}`, text: `${text}\n\nSent by V19 Secrets. Secret values are never included in email.` }, resendSendOptions());
     // A mail service that never answers must not hold the 5-minute run.
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([send, new Promise((resolve) => { timer = setTimeout(resolve, SECRET_REMINDER_SEND_TIMEOUT_MS); })]).finally(() => clearTimeout(timer));

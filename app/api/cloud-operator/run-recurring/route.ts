@@ -17,6 +17,7 @@ import { criticalFindingsEmail } from "@/lib/axiom/emailTemplates";
 import { logAudit } from "@/lib/security/auditLog";
 
 import "@/lib/plugins/aws";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 const SYSTEM_USER_ID = process.env.CONTACT_AGENT_USER_ID || "system-recurring";
 const IAM_SCAN_PLUGIN = "aws:iam-exposure-scan";
@@ -182,7 +183,7 @@ export async function POST(req: NextRequest) {
                 subject: emailContent.subject,
                 html: emailContent.html,
                 text: emailContent.text,
-              });
+              }, resendSendOptions());
               if (!error) {
                 notified++;
                 await logAudit({ leadId: lead.id, action: "recurring_critical_alert_sent", actor: "system", metadata: { criticalCount: critical.length, highCount: high.length } });

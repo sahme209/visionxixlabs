@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "crypto";
 import { Resend } from "resend";
 import { verificationCallback } from "./verificationCallback";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -50,7 +51,7 @@ export async function sendEmailVerification(input: { to: string; token: string; 
     to: input.to,
     subject: "Verify your V19 email address",
     html: `<p>Verify your email address to finish setting up V19.</p><p><a href="${url}">Verify email address</a></p><p>This link expires in 24 hours.</p>`,
-  });
+  }, resendSendOptions());
   return !result.error;
 }
 
@@ -64,7 +65,7 @@ export async function sendGoogleLinkConfirmation(input: { to: string; code: stri
     to: input.to,
     subject: `Confirm your ${providerName} sign-in to V19`,
     text: `To confirm and link ${providerName}, paste this one-use code into the original V19 sign-in window:\n\n${input.code}\n\nIt expires within 10 minutes. If you did not request this, ignore this email.`,
-  });
+  }, resendSendOptions());
   return !result.error;
 }
 
@@ -82,6 +83,6 @@ export async function sendWorkspaceInvite(input: { to: string; url: string; work
     to: input.to,
     subject: `You're invited to ${input.workspaceName} on V19`,
     html: `<p>You've been invited to join <strong>${escape(input.workspaceName)}</strong> on V19 as ${escape(input.role.replaceAll("_", " "))}.</p><p><a href="${escape(input.url)}">Accept the invitation</a></p><p>This link expires in 7 days. If you weren't expecting it, ignore this email.</p>`,
-  }).catch(() => ({ error: true }));
+  }, resendSendOptions()).catch(() => ({ error: true }));
   return !result.error;
 }

@@ -21,6 +21,7 @@ import {
   standardApprover, standardFit, validateEmergency, validateStandardInput, type ChangeType,
 } from "./changeTypes";
 import { REVIEW_HOURS } from "./ticketKernel";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 export interface TicketCaller { organizationId: string; userId: string; isAdmin: boolean }
 export interface TicketHttpOut { status: number; body: Record<string, unknown> }
@@ -465,7 +466,7 @@ type SendEmail = (to: string, email: { subject: string; text: string; html: stri
 const resendSend: SendEmail = async (to, email) => {
   const key = process.env.RESEND_API_KEY;
   if (!key?.startsWith("re_")) return false;
-  const result = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: email.subject, text: email.text, html: email.html });
+  const result = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: email.subject, text: email.text, html: email.html }, resendSendOptions());
   return !result.error;
 };
 

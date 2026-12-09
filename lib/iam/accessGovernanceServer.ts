@@ -17,6 +17,7 @@ import { createAccessReviewCampaignService, type Signer } from "./accessReviewCa
 import { createPrivilegedAccessService } from "./privilegedAccessService";
 import { createAccessReviewScheduleService, type OverdueNotice } from "./accessReviewScheduleService";
 import { Resend } from "resend";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 /** Audience of the certification signature. No cloud trust policy accepts it, so it can't be exchanged for access. */
 export const ACCESS_REVIEW_SIGNATURE_AUDIENCE = "v19:access-review";
@@ -70,7 +71,7 @@ async function remindOverdue(n: OverdueNotice): Promise<void> {
   const resend = new Resend(key);
   for (const u of users) {
     if (!u.email) continue;
-    try { await resend.emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: u.email, subject, text }); } catch { /* best-effort */ }
+    try { await resend.emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: u.email, subject, text }, resendSendOptions()); } catch { /* best-effort */ }
   }
 }
 

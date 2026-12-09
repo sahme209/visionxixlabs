@@ -20,6 +20,7 @@ import { SITE, formatUsd } from "./replies";
 import { polishWithV19Ai } from "./polish.server";
 import { DATA_EXPORT_ACTION, buildPersonalDataExport, recentlyExported } from "./personalData";
 import { readWorkspaceNames } from "@/lib/workspace/workspaceNames";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 const FROM = () => {
   const f = process.env.SUPPORT_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "support@visionxixlabs.com";
@@ -33,7 +34,7 @@ export async function sendSupportEmail(input: { to: string; subject: string; tex
     const headers: Record<string, string> = { "X-V19-Support": "ai-assistant" };
     Object.assign(headers, input.headers ?? {});
     if (input.inReplyTo) { headers["In-Reply-To"] = input.inReplyTo; headers.References = input.inReplyTo; }
-    const result = await new Resend(key).emails.send({ from: FROM(), to: input.to, replyTo: process.env.SUPPORT_REPLY_TO || "support@visionxixlabs.com", subject: input.subject.slice(0, 200), text: input.text, html: plainTextHtml(input.text), headers, ...(input.attachments?.length ? { attachments: input.attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content, "utf8") })) } : {}) });
+    const result = await new Resend(key).emails.send({ from: FROM(), to: input.to, replyTo: process.env.SUPPORT_REPLY_TO || "support@visionxixlabs.com", subject: input.subject.slice(0, 200), text: input.text, html: plainTextHtml(input.text), headers, ...(input.attachments?.length ? { attachments: input.attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content, "utf8") })) } : {}) }, resendSendOptions());
     return !result.error;
   } catch {
     return false;

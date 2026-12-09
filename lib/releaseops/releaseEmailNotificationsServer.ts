@@ -6,6 +6,7 @@ import {
   MAX_RECIPIENTS_PER_EVENT, emailDeliveryKey, renderApprovalRequestEmail, renderDeployOutcomeEmail, subscribersFor,
   type ReleaseEmailEvent, type RenderedEmail,
 } from "@/lib/releaseops/releaseEmailNotifications";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 function cockpitOrigin(): string {
   try { if (process.env.NEXTAUTH_URL) return new URL(process.env.NEXTAUTH_URL).origin; } catch { /* default */ }
@@ -30,7 +31,7 @@ function withTimeout(work: Promise<boolean>, ms: number): Promise<boolean> {
 const resendSend: Send = async (to, email) => {
   const key = process.env.RESEND_API_KEY;
   if (!key?.startsWith("re_")) return false;
-  const result = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: email.subject, text: email.text, html: email.html });
+  const result = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: email.subject, text: email.text, html: email.html }, resendSendOptions());
   return !result.error;
 };
 
