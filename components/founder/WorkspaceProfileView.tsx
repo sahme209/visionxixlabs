@@ -4,6 +4,7 @@ import { workspaceLabel } from "@/lib/founder/business";
 import type { WorkspaceProfile } from "@/lib/founder/workspaceLookup";
 import { accountTimeline, nextBestAction, type NextAction, type TimelineEvent } from "@/lib/founder/accountInsights";
 import { ACTION_TONE, ActionButton, DraftEmail } from "./DraftEmail";
+import { WeeklyBars } from "./WeeklyBars";
 import type { WorkspaceFeatures } from "@/lib/founder/featureAdoption";
 
 const BAND_TONE: Record<HealthBand, string> = { healthy: "bg-emerald-400/15 text-emerald-200", watch: "bg-white/[0.04] text-zinc-100", at_risk: "bg-rose-400/15 text-rose-100", new: "bg-sky-400/15 text-sky-100" };
@@ -147,7 +148,7 @@ function FeaturesCard({ f }: { f: WorkspaceFeatures | null }) {
               return (
                 <li key={u.id} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
                   <span className="min-w-0 text-zinc-100">{u.label} <span className="text-zinc-500">{u.last30} in 30 days</span></span>
-                  <span className="shrink-0"><span className={change.cls}>{change.text}</span><span className="text-zinc-500"> · last {date(u.lastAt)}</span></span>
+                  <span className="flex shrink-0 items-center gap-2">{u.weekly && <WeeklyBars weekly={u.weekly} unit="use" />}<span><span className={change.cls}>{change.text}</span><span className="text-zinc-500"> · last {date(u.lastAt)}</span></span></span>
                 </li>
               );
             })}</ul>
@@ -156,7 +157,7 @@ function FeaturesCard({ f }: { f: WorkspaceFeatures | null }) {
           {f.notRead.length > 0 && <p className="mt-1 text-xs text-zinc-400">Not read: {f.notRead.join(", ")}.</p>}
         </>
       )}
-      <p className="mt-3 text-[11px] text-zinc-500">Counts are records each feature writes when used (a secret read, a flag switched, a slot booked). Across all workspaces: <Link href="/founder/usage#adoption-heading" className={link}>Feature adoption</Link>.</p>
+      <p className="mt-3 text-[11px] text-zinc-500">Counts are records each feature writes when used (a secret read, a flag switched, a slot booked); the small bars show uses per week over the last 8 weeks. Across all workspaces: <Link href="/founder/usage#adoption-heading" className={link}>Feature adoption</Link>.</p>
     </Card>
   );
 }

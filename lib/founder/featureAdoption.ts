@@ -132,7 +132,11 @@ function headline(features: FeatureRow[], active: number, unused: string[]): str
 }
 
 /** One feature as used by a single workspace: record counts, not workspaces. */
-export interface WorkspaceFeatureUse { id: FeatureId; label: string; what: string; last30: number; prev30: number; lastAt: string }
+export interface WorkspaceFeatureUse {
+  id: FeatureId; label: string; what: string; last30: number; prev30: number; lastAt: string;
+  /** Records per 7-day week over the last 8 weeks, oldest first. */
+  weekly?: number[];
+}
 export interface WorkspaceFeatures {
   /** Used in the last 60 days, most used in the last 30 first. */
   used: WorkspaceFeatureUse[];
@@ -152,14 +156,17 @@ export function workspaceFeatures(uses: Record<FeatureId, FeatureUse[] | null>, 
     const rows = uses[f.id];
     if (rows === null) { notRead.push(f.label); continue; }
     let last30 = 0, prev30 = 0, lastAt = 0;
+    const weekly = new Array<number>(WEEKS).fill(0);
     for (const r of rows) {
       const at = Date.parse(r.at);
       if (!Number.isFinite(at) || at > t || at <= t - 60 * DAY) continue;
       if (at > t - 30 * DAY) last30++; else prev30++;
       if (at > lastAt) lastAt = at;
+      const week = Math.floor((t - at) / (7 * DAY));
+      if (week < WEEKS) weekly[WEEKS - 1 - week]++;
     }
     if (last30 + prev30 === 0) unused.push(f.label);
-    else used.push({ id: f.id, label: f.label, what: f.what, last30, prev30, lastAt: new Date(lastAt).toISOString() });
+    else used.push({ id: f.id, label: f.label, what: f.what, last30, prev30, lastAt: new Date(lastAt).toISOString(), weekly });
   }
   used.sort((a, b) => b.last30 - a.last30 || b.prev30 - a.prev30 || b.lastAt.localeCompare(a.lastAt));
   return { used, unused, notRead };
