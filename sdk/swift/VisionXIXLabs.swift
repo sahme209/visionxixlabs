@@ -1390,6 +1390,8 @@ public struct HostingDomainsResponse: Decodable {
         public let zone: String
         public let records: [Record]
         public let partner: String?
+        /// Set when every visit to this domain is sent on to another of the app's domains (www → apex).
+        public let redirectsTo: String?
         public let https: Https?
     }
     public struct Environment: Decodable { public let id: String; public let name: String; public let slug: String; public let serverAddress: String?; public let defaultAddress: String?; public let domains: [Domain] }

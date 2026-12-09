@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.11.0";
+const VERSION = "0.12.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -454,13 +454,15 @@ const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HEADER_VALUE_RE = /^[\x20-\x21\x23-\x5b\x5d-\x7a\x7c\x7e]{1,512}$/;
 const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 const IP_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/(?:3[0-2]|[12]?\d))?|[0-9a-f:]{2,39}(?:\/(?:12[0-8]|1[01]\d|\d?\d))?)$/;
+const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 function cleanRouting(r) {
+  const domainRedirects = Array.isArray(r?.domainRedirects) ? r.domainRedirects.filter((x) => x && DOMAIN_RE.test(x.from) && DOMAIN_RE.test(x.to) && x.from !== x.to && [301, 302, 307, 308].includes(x.status)).slice(0, 10) : [];
   const redirects = Array.isArray(r?.redirects) ? r.redirects.filter((x) => x && FROM_RE.test(x.from) && TO_RE.test(x.to) && [301, 302, 307, 308].includes(x.status) && (!x.to.endsWith("*") || x.from.endsWith("*"))).slice(0, 50) : [];
   const rewrites = Array.isArray(r?.rewrites) ? r.rewrites.filter(rewriteOk).slice(0, 20) : [];
   const headers = Array.isArray(r?.headers) ? r.headers.filter((x) => x && FROM_RE.test(x.path) && HEADER_NAME_RE.test(x.name) && HEADER_VALUE_RE.test(x.value)).slice(0, 20) : [];
   const auth = r?.basicAuth && /^[a-z0-9]{1,32}$/.test(r.basicAuth.user) && BCRYPT_RE.test(r.basicAuth.hash) ? { user: r.basicAuth.user, hash: r.basicAuth.hash } : null;
   const ips = (list) => Array.isArray(list) ? list.filter((x) => typeof x === "string" && IP_RE.test(x)).slice(0, 100) : [];
-  return { redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps) };
+  return { domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps) };
 }
 const escapeRe = (s) => s.replace(/[.+?^$()[\]{}|\\]/g, "\\$&");
 /** Matchers at site level, then one `route` so the firewall answers first and everything runs in the order written. */
@@ -470,6 +472,11 @@ function routingLines(routing) {
   const handlers = [];
   if (r.blockIps.length) { matchers.push(`  @v19blocked remote_ip ${r.blockIps.join(" ")}`); handlers.push('    respond @v19blocked "Forbidden" 403'); }
   if (r.allowIps.length) { matchers.push(`  @v19notallowed not remote_ip ${r.allowIps.join(" ")}`); handlers.push('    respond @v19notallowed "Forbidden" 403'); }
+  // A whole domain sent elsewhere (www → apex) goes before the password: the destination asks for it if needed.
+  r.domainRedirects.forEach((x, i) => {
+    matchers.push(`  @v19dr${i} host ${x.from}`);
+    handlers.push(`    redir @v19dr${i} https://${x.to}{uri} ${x.status}`);
+  });
   if (r.basicAuth) handlers.push(`    basic_auth {\n      ${r.basicAuth.user} ${r.basicAuth.hash}\n    }`);
   r.redirects.forEach((x, i) => {
     if (x.from.endsWith("*")) {

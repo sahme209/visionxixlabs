@@ -74,7 +74,7 @@ describe("statuspageRoute conditional GET", () => {
     expect(res.headers.get("content-type")).toContain("application/json");
     expect(res.headers.get("cache-control")).toBe("public, max-age=60");
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
-    expect(res.headers.get("access-control-expose-headers")).toBe("etag");
+    expect(res.headers.get("access-control-expose-headers")).toBe("etag, link");
     const body = await res.json();
     expect(body.page.updated_at).toBe("2026-12-08T12:00:00.000Z");
   });

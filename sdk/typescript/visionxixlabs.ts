@@ -1248,6 +1248,8 @@ export interface HostingDomains {
     defaultAddress: string | null;
     domains: Array<{
       domain: string; kind: "custom";
+      /** Set when the app sends every visit to this domain on to another of its domains (www → apex). */
+      redirectsTo: string | null;
       step: "waiting_server" | "dns_unknown" | "add_record" | "fix_record" | "remove_ipv6" | "waiting_https" | "https_failed" | "ready";
       headline: string; detail: string | null; zone: string; partner: string | null;
       records: Array<{ type: "A" | "AAAA"; name: string; value: string; action: "add" | "change" | "remove"; now: string[] }>;

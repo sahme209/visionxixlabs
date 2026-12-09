@@ -38,7 +38,8 @@ export interface Ops {
 }
 export interface LogDrainView { url: string | null; streams: Array<"build" | "deploy" | "app">; lastOk: boolean | null; lastError: string | null; lastAt: string | null }
 export interface RoutingView {
-  redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>; headers: Array<{ path: string; name: string; value: string }>;
+  redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>;
+  domainRedirects?: Array<{ from: string; to: string; status: number }>; domains?: string[]; headers: Array<{ path: string; name: string; value: string }>;
   protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[] };
 }
 export interface AlertSettingsView {
@@ -689,27 +690,33 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
 type RedirectRow = { from: string; to: string; status: string };
 type HeaderRow = { path: string; name: string; value: string };
 type RewriteRow = { from: string; to: string };
+type DomainRedirectRow = { from: string; to: string; status: string };
 
 /** Redirects, response headers and password protection. Servers apply them within a minute, without a redeploy. */
 const ipList = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 
 export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing;
-  const [form, setForm] = useState<{ redirects: RedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string } | null>(null);
+  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string } | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n") };
+  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n") };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const payload = (extra: Record<string, unknown> = {}) => ({
     action: "routing", protect: f.protect,
     redirects: f.redirects.filter((r) => r.from.trim() || r.to.trim()).map((r) => ({ from: r.from.trim(), to: r.to.trim(), status: Number(r.status) })),
     rewrites: f.rewrites.filter((r) => r.from.trim() || r.to.trim()).map((r) => ({ from: r.from.trim(), to: r.to.trim() })),
+    domainRedirects: f.domainRedirects.filter((r) => r.from || r.to).map((r) => ({ from: r.from, to: r.to, status: Number(r.status) })),
     headers: f.headers.filter((h) => h.name.trim() || h.value.trim()).map((h) => ({ path: h.path.trim() || "/*", name: h.name.trim(), value: h.value.trim() })),
     firewall: { blockIps: ipList(f.blockIps), allowIps: ipList(f.allowIps) },
     ...(f.password ? { password: f.password } : {}), ...extra,
   });
   const save = async () => { const r = await act(payload(), "Routing saved. Servers apply it within a minute."); if (r.ok) setForm(null); };
   const editRedirect = (i: number, patch: Partial<RedirectRow>) => set({ redirects: f.redirects.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const editDomainRedirect = (i: number, patch: Partial<DomainRedirectRow>) => set({ domainRedirects: f.domainRedirects.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const domains = saved.domains ?? [];
+  // The usual one: www.example.com → example.com, offered in one press when both are the app's domains.
+  const wwwPair = domains.map((d) => (d.startsWith("www.") && domains.includes(d.slice(4)) ? { from: d, to: d.slice(4) } : null)).find((p) => p && !f.domainRedirects.some((r) => r.from === p.from)) ?? null;
   const editRewrite = (i: number, patch: Partial<RewriteRow>) => set({ rewrites: f.rewrites.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const editHeader = (i: number, patch: Partial<HeaderRow>) => set({ headers: f.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) });
   const applyAgent = (v: SetupValues) => {
@@ -744,6 +751,36 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
             <label className="text-xs text-zinc-400">Block<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.blockIps} placeholder="203.0.113.7" onChange={(e) => set({ blockIps: e.target.value })} /></label>
             <label className="text-xs text-zinc-400">Only allow<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.allowIps} placeholder="Everyone (empty)" onChange={(e) => set({ allowIps: e.target.value })} /></label>
           </div>
+        </div>
+        <div>
+          <p className="hosting-eyebrow">Domain redirects</p>
+          <p className="mt-1 text-xs text-zinc-400">Send every visit to one of this app&apos;s domains to the same page on another of its domains, like <span className="hosting-mono">www.example.com</span> → <span className="hosting-mono">example.com</span>. Keep both domains on the app so each keeps its certificate. Runs before the password and every other rule. Needs agent 0.12.0 or later on the server.</p>
+          {domains.length < 2 ? <p className="mt-2 text-xs text-zinc-500">Add at least two custom domains to this app (Domains tab) to redirect one to the other.</p> : (
+            <>
+              <ul className="mt-2 space-y-2">
+                {f.domainRedirects.map((r, i) => (
+                  <li key={i} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_auto]">
+                    <select className="hosting-input hosting-mono mt-0" disabled={dis} value={r.from} onChange={(e) => editDomainRedirect(i, { from: e.target.value })} aria-label={`Domain redirect ${i + 1} from`}>
+                      <option value="">Choose a domain</option>{domains.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <select className="hosting-input hosting-mono mt-0" disabled={dis} value={r.to} onChange={(e) => editDomainRedirect(i, { to: e.target.value })} aria-label={`Domain redirect ${i + 1} to`}>
+                      <option value="">Send visitors to</option>{domains.filter((d) => d !== r.from).map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <select className="hosting-input mt-0" disabled={dis} value={r.status} onChange={(e) => editDomainRedirect(i, { status: e.target.value })} aria-label={`Domain redirect ${i + 1} status`}>
+                      <option value="308">308 permanent</option><option value="301">301 permanent</option><option value="307">307 temporary</option><option value="302">302 temporary</option>
+                    </select>
+                    <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={dis} onClick={() => set({ domainRedirects: f.domainRedirects.filter((_, j) => j !== i) })}>Remove</button>
+                  </li>
+                ))}
+              </ul>
+              {ops.canEdit && f.domainRedirects.length < 10 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {wwwPair && <button type="button" className="hosting-btn text-xs" disabled={dis} onClick={() => set({ domainRedirects: [...f.domainRedirects, { ...wwwPair, status: "308" }] })}>Redirect {wwwPair.from} to {wwwPair.to}</button>}
+                  <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={dis} onClick={() => set({ domainRedirects: [...f.domainRedirects, { from: "", to: "", status: "308" }] })}>Add domain redirect</button>
+                </div>
+              )}
+            </>
+          )}
         </div>
         <div>
           <p className="hosting-eyebrow">Redirects</p>

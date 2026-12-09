@@ -10,6 +10,7 @@ export const MIN_PASSWORD_CHARS = 8;
 export const PROTECTION_USER = "v19";
 export const MAX_IP_RULES = 100;
 export const MAX_REWRITES = 20;
+export const MAX_DOMAIN_REDIRECTS = 10;
 
 /** "/old", "/blog/*" (any path under /blog). */
 const FROM_RE = /^\/[A-Za-z0-9._~\/-]{0,200}(\*)?$/;
@@ -22,6 +23,8 @@ const TO_RE = /^(?:\/[A-Za-z0-9._~\/%-]{0,300}|https:\/\/[A-Za-z0-9.-]{1,253}(?:
  */
 const REWRITE_PATH_RE = /^\/[A-Za-z0-9._~\/%-]{0,300}(\*)?$/;
 const REWRITE_SITE_RE = /^https:\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})(\/[A-Za-z0-9._~\/%-]{0,300})?(\*)?$/;
+/** A custom domain as V19 Hosting stores it: lower-case DNS name with a real top-level domain. */
+const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const PRIVATE_SUFFIXES = [".local", ".localhost", ".internal", ".lan", ".home.arpa", ".intranet", ".corp", ".test", ".invalid", ".example"];
 const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
 /** Printable ASCII without quotes, backslashes or braces (they would end the value in the server's configuration). */
@@ -36,15 +39,20 @@ export interface Redirect { from: string; to: string; status: RedirectStatus }
 export interface HeaderRule { path: string; name: string; value: string }
 /** from: "/docs/*"; to: "/help/*" (same app) or "https://docs.example.com/*" (another site). The address bar never changes. */
 export interface Rewrite { from: string; to: string }
+/**
+ * Every request to `from` (one of the app's own domains) is sent to the same path on `to` (another of its domains),
+ * e.g. www.example.com → example.com. Applied on the server that serves `from`, before the password and everything else.
+ */
+export interface DomainRedirect { from: string; to: string; status: RedirectStatus }
 /** "previews": pull-request previews only. "non_production": previews and every environment that isn't production. */
 export type ProtectionScope = "previews" | "non_production";
 /** blockIps: always refused. allowIps: when any are listed, only those may reach the app. */
 export interface Firewall { blockIps: string[]; allowIps: string[] }
-export interface RoutingRules { redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; protect: ProtectionScope; firewall: Firewall }
+export interface RoutingRules { redirects: Redirect[]; rewrites: Rewrite[]; domainRedirects: DomainRedirect[]; headers: HeaderRule[]; protect: ProtectionScope; firewall: Firewall }
 
-export const EMPTY_ROUTING: RoutingRules = { redirects: [], rewrites: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] } };
+export const EMPTY_ROUTING: RoutingRules = { redirects: [], rewrites: [], domainRedirects: [], headers: [], protect: "previews", firewall: { blockIps: [], allowIps: [] } };
 
-export type RoutingError = "redirect_invalid" | "too_many_redirects" | "rewrite_invalid" | "too_many_rewrites" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short" | "firewall_invalid";
+export type RoutingError = "redirect_invalid" | "too_many_redirects" | "rewrite_invalid" | "too_many_rewrites" | "domain_redirect_invalid" | "too_many_domain_redirects" | "header_invalid" | "too_many_headers" | "protection_invalid" | "password_too_short" | "firewall_invalid";
 
 /** The outside site a rewrite proxies to, or null when it stays inside the app. */
 export function rewriteSite(to: string): string | null {
@@ -72,6 +80,24 @@ function cleanRewrite(v: unknown): Rewrite | null {
   // Host names are case-insensitive: "https://Docs.Example.com/x" is saved as "https://docs.example.com/x".
   const to = r.to.trim().replace(/^https:\/\/[^/]*/i, (m) => m.toLowerCase());
   return { from: r.from.trim(), to };
+}
+
+export function domainRedirectOk(r: { from: string; to: string; status: number }): boolean {
+  return DOMAIN_RE.test(r.from) && DOMAIN_RE.test(r.to) && r.from !== r.to && (STATUSES as readonly number[]).includes(r.status);
+}
+
+function cleanDomainRedirect(v: unknown): DomainRedirect | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  if (typeof r.from !== "string" || typeof r.to !== "string") return null;
+  const status = r.status === undefined ? 308 : Number(r.status);
+  return { from: r.from.trim().toLowerCase().replace(/\.$/, ""), to: r.to.trim().toLowerCase().replace(/\.$/, ""), status: status as RedirectStatus };
+}
+
+/** One rule per domain, and never a chain: a domain that redirects can't be another rule's destination. */
+function domainRedirectSetOk(list: DomainRedirect[]): boolean {
+  const froms = new Set(list.map((r) => r.from));
+  return froms.size === list.length && list.every((r) => !froms.has(r.to));
 }
 
 export function redirectOk(r: { from: string; to: string; status: number }): boolean {
@@ -106,10 +132,14 @@ export function routingOf(raw: unknown): RoutingRules {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const redirects = Array.isArray(o.redirects) ? o.redirects.map(cleanRedirect).filter((r): r is Redirect => r !== null && redirectOk(r)).slice(0, MAX_REDIRECTS) : [];
   const rewrites = Array.isArray(o.rewrites) ? o.rewrites.map(cleanRewrite).filter((r): r is Rewrite => r !== null && rewriteOk(r)).slice(0, MAX_REWRITES) : [];
+  const domainRedirects: DomainRedirect[] = [];
+  for (const r of Array.isArray(o.domainRedirects) ? o.domainRedirects.map(cleanDomainRedirect) : []) {
+    if (r && domainRedirectOk(r) && domainRedirects.length < MAX_DOMAIN_REDIRECTS && domainRedirectSetOk([...domainRedirects, r])) domainRedirects.push(r);
+  }
   const headers = Array.isArray(o.headers) ? o.headers.map(cleanHeader).filter((h): h is HeaderRule => h !== null && headerOk(h)).slice(0, MAX_HEADERS) : [];
   const fw = o.firewall && typeof o.firewall === "object" ? (o.firewall as Record<string, unknown>) : {};
   const keep = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && ipRuleOk(x)).slice(0, MAX_IP_RULES) : []);
-  return { redirects, rewrites, headers, protect: o.protect === "non_production" ? "non_production" : "previews", firewall: { blockIps: keep(fw.blockIps), allowIps: keep(fw.allowIps) } };
+  return { redirects, rewrites, domainRedirects, headers, protect: o.protect === "non_production" ? "non_production" : "previews", firewall: { blockIps: keep(fw.blockIps), allowIps: keep(fw.allowIps) } };
 }
 
 function cleanRedirect(v: unknown): Redirect | null {
@@ -139,6 +169,11 @@ export function validateRouting(raw: Record<string, unknown>): { ok: true; rules
   if (rewrites.length > MAX_REWRITES) return { ok: false, error: "too_many_rewrites" };
   const cleanW = rewrites.map(cleanRewrite);
   if (cleanW.some((r) => !r || !rewriteOk(r))) return { ok: false, error: "rewrite_invalid" };
+  const domainRaw = raw.domainRedirects === undefined ? [] : Array.isArray(raw.domainRedirects) ? raw.domainRedirects : null;
+  if (!domainRaw) return { ok: false, error: "domain_redirect_invalid" };
+  if (domainRaw.length > MAX_DOMAIN_REDIRECTS) return { ok: false, error: "too_many_domain_redirects" };
+  const cleanD = domainRaw.map(cleanDomainRedirect);
+  if (cleanD.some((r) => !r || !domainRedirectOk(r)) || !domainRedirectSetOk(cleanD as DomainRedirect[])) return { ok: false, error: "domain_redirect_invalid" };
   const headers = raw.headers === undefined ? [] : Array.isArray(raw.headers) ? raw.headers : null;
   if (!headers) return { ok: false, error: "header_invalid" };
   if (headers.length > MAX_HEADERS) return { ok: false, error: "too_many_headers" };
@@ -155,7 +190,7 @@ export function validateRouting(raw: Record<string, unknown>): { ok: true; rules
   else if (raw.password === null || raw.password === "") password = null;
   else if (typeof raw.password === "string" && raw.password.length >= MIN_PASSWORD_CHARS && raw.password.length <= 128) password = raw.password;
   else return { ok: false, error: "password_too_short" };
-  return { ok: true, rules: { redirects: cleanR as Redirect[], rewrites: cleanW as Rewrite[], headers: cleanH as HeaderRule[], protect, firewall: { blockIps, allowIps } }, password };
+  return { ok: true, rules: { redirects: cleanR as Redirect[], rewrites: cleanW as Rewrite[], domainRedirects: cleanD as DomainRedirect[], headers: cleanH as HeaderRule[], protect, firewall: { blockIps, allowIps } }, password };
 }
 
 /** Whether a slot sits behind the password: previews, folder deployments and release copies always (when one is set), other environments by scope. */
@@ -165,16 +200,18 @@ export function protectedSlot(scope: ProtectionScope, kind: string, tier: string
 }
 
 /** What the agent receives for one slot. */
-export interface AgentRouting { redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string } | null; firewall: Firewall }
+export interface AgentRouting { domainRedirects: DomainRedirect[]; redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string } | null; firewall: Firewall }
 
-export function agentRouting(rules: RoutingRules, passwordHash: string | null, kind: string, tier: string | null): AgentRouting {
+/** `domains`: the custom domains this slot serves; only redirects away from those go to its server. */
+export function agentRouting(rules: RoutingRules, passwordHash: string | null, kind: string, tier: string | null, domains: readonly string[] = []): AgentRouting {
   const guarded = Boolean(passwordHash) && protectedSlot(rules.protect, kind, tier);
-  return { redirects: rules.redirects, rewrites: rules.rewrites, headers: rules.headers, firewall: rules.firewall, basicAuth: guarded && passwordHash ? { user: PROTECTION_USER, hash: passwordHash } : null };
+  return { domainRedirects: rules.domainRedirects.filter((r) => domains.includes(r.from)), redirects: rules.redirects, rewrites: rules.rewrites, headers: rules.headers, firewall: rules.firewall, basicAuth: guarded && passwordHash ? { user: PROTECTION_USER, hash: passwordHash } : null };
 }
 
 /** Short description of a change, for the audit log. */
 export function describeRouting(rules: RoutingRules, passwordSet: boolean): string {
   const parts = [`${rules.redirects.length} redirect${rules.redirects.length === 1 ? "" : "s"}`];
+  if (rules.domainRedirects.length) parts.push(`${rules.domainRedirects.length} domain redirect${rules.domainRedirects.length === 1 ? "" : "s"}`);
   if (rules.rewrites.length) parts.push(`${rules.rewrites.length} rewrite${rules.rewrites.length === 1 ? "" : "s"}`);
   parts.push(`${rules.headers.length} header rule${rules.headers.length === 1 ? "" : "s"}`);
   const ipRules = rules.firewall.blockIps.length + rules.firewall.allowIps.length;
