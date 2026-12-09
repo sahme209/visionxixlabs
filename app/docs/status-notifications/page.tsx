@@ -33,7 +33,7 @@ export default function StatusNotificationsDocsPage() {
     <li><code>status.incident_updated</code>: an incident opened, got an update or was resolved.</li>
     <li><code>status.maintenance_updated</code>: a maintenance window was scheduled, is an hour away, started, completed or was cancelled.</li>
    </ul>
-   <p>The payload carries the same facts as the email and a link to the public incident or maintenance page. Endpoints subscribed to all events (<code>*</code>) receive them too. Delivery uses the usual signing, retries and automatic switch-off, so a slow endpoint never delays the status page. Point the endpoint at a Slack, Discord or Google Chat incoming webhook to get a short message in that channel instead of JSON.</p>
+   <p>The payload carries the same facts as the email and a link to the public incident or maintenance page. Endpoints subscribed to all events (<code>*</code>) receive them too. Delivery uses the usual signing, retries and automatic switch-off, so a slow endpoint never delays the status page. Point the endpoint at a Slack, Discord or Google Chat incoming webhook to get a short message in that channel instead of JSON. Webhooks are a convenience: if V19 can&apos;t look up endpoints at the moment of a notice, that notice may not reach yours (V19 records that, and never counts it as nobody subscribing), so treat the status page and its feeds as the record.</p>
   </DocSection>
 
   <DocSection id="feeds" kicker="04" title="Follow with a feed, JSON, a spreadsheet or a badge">
