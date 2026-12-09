@@ -168,7 +168,13 @@ jobs:
           curl -fsSL https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz | tar xz -C "$RUNNER_TEMP" && mv "$RUNNER_TEMP/linux-amd64/helm" "$bin/helm"
           kind version && helm version --short
           kind create cluster --name v19 --wait 120s
-          kind load docker-image v19-self-hosted:local postgres:17.6-bookworm --name v19
+          # Docker's containerd image store keeps the multi-platform index of postgres but only amd64 content, and
+          # `kind load docker-image` imports with --all-platforms, which fails on the missing platforms. Save only
+          # linux/amd64 and load that archive.
+          for img in v19-self-hosted:local postgres:17.6-bookworm; do
+            docker save --platform linux/amd64 -o "$RUNNER_TEMP/img.tar" "$img" || docker save -o "$RUNNER_TEMP/img.tar" "$img"
+            kind load image-archive "$RUNNER_TEMP/img.tar" --name v19
+          done
           helm lint . --set app.publicUrl=http://v19.local --set postgresql.enabled=true --set postgresql.password=x
           cat > /tmp/ci-values.yaml <<EOF
           image: { repository: v19-self-hosted, tag: local, pullPolicy: Never }
