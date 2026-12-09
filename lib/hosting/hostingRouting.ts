@@ -8,6 +8,8 @@ export const MAX_REDIRECTS = 50;
 export const MAX_HEADERS = 20;
 export const MIN_PASSWORD_CHARS = 8;
 export const PROTECTION_USER = "v19";
+/** The sign-in name tests, monitors and crawlers use with an automation token (Basic auth, like `curl -u`). */
+export const AUTOMATION_USER = "automation";
 export const MAX_IP_RULES = 100;
 export const MAX_REWRITES = 20;
 export const MAX_DOMAIN_REDIRECTS = 10;
@@ -239,8 +241,24 @@ export function protectedSlot(scope: ProtectionScope, kind: string, tier: string
   return scope === "non_production" && tier !== "prod";
 }
 
-/** What the agent receives for one slot. */
-export interface AgentRouting { domainRedirects: DomainRedirect[]; redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string } | null; firewall: Firewall; maintenance: { message: string; allowIps: string[] } | null }
+const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+/**
+ * Automation access: a second sign-in for tests, uptime monitors and link checkers, so they reach password-protected
+ * slots without anyone sharing the people's password. Kept in the app's routing JSON beside the rules but never part
+ * of RoutingRules (the cockpit never receives the hash). The token itself is shown once and never stored.
+ */
+export interface AutomationAccess { hash: string; createdAt: string; createdBy: string | null }
+
+export function automationAccessOf(raw: unknown): AutomationAccess | null {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>).automation : null;
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  const a = o as Record<string, unknown>;
+  if (typeof a.hash !== "string" || !BCRYPT_RE.test(a.hash) || typeof a.createdAt !== "string" || Number.isNaN(Date.parse(a.createdAt))) return null;
+  return { hash: a.hash, createdAt: a.createdAt, createdBy: typeof a.createdBy === "string" ? a.createdBy : null };
+}
+
+/** What the agent receives for one slot. `basicAuth.automation`: the second sign-in, only where the password applies. */
+export interface AgentRouting { domainRedirects: DomainRedirect[]; redirects: Redirect[]; rewrites: Rewrite[]; headers: HeaderRule[]; basicAuth: { user: string; hash: string; automation: { user: string; hash: string } | null } | null; firewall: Firewall; maintenance: { message: string; allowIps: string[] } | null }
 
 /** Whether a slot serves the maintenance page: an environment's own release, never a preview or a release copy. */
 export function inMaintenance(rules: RoutingRules, kind: string, environmentId: string | null): boolean {
@@ -248,10 +266,10 @@ export function inMaintenance(rules: RoutingRules, kind: string, environmentId: 
 }
 
 /** `domains`: the custom domains this slot serves; only redirects away from those go to its server. */
-export function agentRouting(rules: RoutingRules, passwordHash: string | null, kind: string, tier: string | null, domains: readonly string[] = [], environmentId: string | null = null): AgentRouting {
+export function agentRouting(rules: RoutingRules, passwordHash: string | null, kind: string, tier: string | null, domains: readonly string[] = [], environmentId: string | null = null, automationHash: string | null = null): AgentRouting {
   const guarded = Boolean(passwordHash) && protectedSlot(rules.protect, kind, tier);
   const maintenance = inMaintenance(rules, kind, environmentId) ? { message: rules.maintenance.message, allowIps: rules.maintenance.allowIps } : null;
-  return { domainRedirects: rules.domainRedirects.filter((r) => domains.includes(r.from)), redirects: rules.redirects, rewrites: rules.rewrites, headers: rules.headers, firewall: rules.firewall, basicAuth: guarded && passwordHash ? { user: PROTECTION_USER, hash: passwordHash } : null, maintenance };
+  return { domainRedirects: rules.domainRedirects.filter((r) => domains.includes(r.from)), redirects: rules.redirects, rewrites: rules.rewrites, headers: rules.headers, firewall: rules.firewall, basicAuth: guarded && passwordHash ? { user: PROTECTION_USER, hash: passwordHash, automation: automationHash && BCRYPT_RE.test(automationHash) ? { user: AUTOMATION_USER, hash: automationHash } : null } : null, maintenance };
 }
 
 /** Short description of a change, for the audit log. */

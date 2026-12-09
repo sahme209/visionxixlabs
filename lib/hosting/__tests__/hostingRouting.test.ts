@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MAINTENANCE_MESSAGE, EMPTY_MAINTENANCE, agentRouting, describeRouting, inMaintenance, maintenanceMessageOk, domainRedirectOk, headerOk, ipRuleOk, protectedSlot, redirectOk, rewriteOk, rewriteSite, routingOf, validateRouting } from "../hostingRouting";
+import { DEFAULT_MAINTENANCE_MESSAGE, EMPTY_MAINTENANCE, agentRouting, automationAccessOf, describeRouting, inMaintenance, maintenanceMessageOk, domainRedirectOk, headerOk, ipRuleOk, protectedSlot, redirectOk, rewriteOk, rewriteSite, routingOf, validateRouting } from "../hostingRouting";
 
 describe("rewrites", () => {
   it("serves another path of the app or a named public https site", () => {
@@ -125,7 +125,7 @@ describe("protection", () => {
   });
   it("sends the hash only where it applies", () => {
     const rules = routingOf({ protect: "previews" });
-    expect(agentRouting(rules, "$2b$10$hash", "preview", null).basicAuth).toEqual({ user: "v19", hash: "$2b$10$hash" });
+    expect(agentRouting(rules, "$2b$10$hash", "preview", null).basicAuth).toEqual({ user: "v19", hash: "$2b$10$hash", automation: null });
     expect(agentRouting(rules, "$2b$10$hash", "release", "prod").basicAuth).toBeNull();
     expect(agentRouting(rules, null, "preview", null).basicAuth).toBeNull();
   });
@@ -190,5 +190,28 @@ describe("maintenance mode", () => {
   it("is named in the audit summary", () => {
     expect(describeRouting(routingOf({ maintenance: { environmentIds: ["e1"] } }), false)).toContain("maintenance mode on in 1 environment");
     expect(describeRouting(routingOf({}), false)).not.toContain("maintenance");
+  });
+});
+
+describe("automation access", () => {
+  const H = "$2b$10$" + "a".repeat(53);
+  const P = "$2b$10$" + "b".repeat(53);
+  it("reads only a valid saved token hash", () => {
+    expect(automationAccessOf({ automation: { hash: H, createdAt: "2026-12-09T05:00:00.000Z", createdBy: "u1" } })).toEqual({ hash: H, createdAt: "2026-12-09T05:00:00.000Z", createdBy: "u1" });
+    expect(automationAccessOf({ automation: { hash: "plain-token", createdAt: "2026-12-09T05:00:00.000Z" } })).toBeNull();
+    expect(automationAccessOf({ automation: { hash: H, createdAt: "not a date" } })).toBeNull();
+    expect(automationAccessOf({ redirects: [] })).toBeNull();
+    expect(automationAccessOf(null)).toBeNull();
+  });
+  it("never puts the token hash in the rules the cockpit receives", () => {
+    expect(JSON.stringify(routingOf({ automation: { hash: H, createdAt: "2026-12-09T05:00:00.000Z" } }))).not.toContain(H);
+  });
+  it("adds the second sign-in only where the password applies", () => {
+    const rules = routingOf({ protect: "previews" });
+    expect(agentRouting(rules, P, "preview", null, [], null, H).basicAuth).toEqual({ user: "v19", hash: P, automation: { user: "automation", hash: H } });
+    expect(agentRouting(rules, P, "release", "prod", [], "env1", H).basicAuth).toBeNull();
+    // A token alone protects nothing: without the people's password the slot stays open.
+    expect(agentRouting(rules, null, "preview", null, [], null, H).basicAuth).toBeNull();
+    expect(agentRouting(rules, P, "preview", null, [], null, "not-bcrypt").basicAuth?.automation).toBeNull();
   });
 });
