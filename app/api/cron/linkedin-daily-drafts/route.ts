@@ -49,9 +49,10 @@ async function handle(req: NextRequest): Promise<NextResponse> {
   // Today's run already recorded its decision: don't spend AI on three more drafts.
   // If the check can't be read we draft as before (a duplicate is better than a missed day).
   const dayStart = startOfUtcDay(new Date());
-  const earlier = await prisma.growthAutopilotDecision
-    .findFirst({ where: { ranAt: { gte: dayStart } }, select: { id: true, ranAt: true } })
-    .catch(() => null);
+  let earlier: { id: string; ranAt: Date } | null = null;
+  try {
+    earlier = await prisma.growthAutopilotDecision.findFirst({ where: { ranAt: { gte: dayStart } }, select: { id: true, ranAt: true } });
+  } catch { /* unreadable: draft as before */ }
   if (earlier) {
     return NextResponse.json({ ok: true, alreadyDraftedToday: true, earlierRunAt: earlier.ranAt.toISOString(), ranAt: new Date().toISOString() });
   }
