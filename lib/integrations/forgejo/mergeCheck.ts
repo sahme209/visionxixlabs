@@ -36,6 +36,8 @@ export interface MergeCheckRule {
   requiredCheckNames: readonly string[];
   /** Every changed file that CODEOWNERS assigns needs an approval from one of its owners. */
   requireCodeOwners?: boolean;
+  /** Every review conversation on the pull request's diff lines must be resolved (environment tag `merge:conversations-resolved`). */
+  requireResolvedConversations?: boolean;
 }
 
 /** What the client read for code owners. Only needed when a matching rule requires them. */
@@ -91,6 +93,8 @@ export interface MergeCheckInput {
    * commit, by someone other than the requester and the pull request's author.
    */
   v19ApprovedEnvironments?: readonly string[];
+  /** Review conversations, read when a matching rule requires them resolved. Missing or incomplete never passes. */
+  conversations?: { complete: boolean; unresolved: number } | null;
 }
 
 export type MergeCheckReason =
@@ -104,7 +108,9 @@ export type MergeCheckReason =
   | "tests_failed"
   | "code_owner_approval_missing"
   | "code_owners_file_missing"
-  | "code_owners_unverifiable";
+  | "code_owners_unverifiable"
+  | "conversations_unresolved"
+  | "conversations_unverifiable";
 
 export interface MergeCheckVerdict {
   state: MergeCheckState;
@@ -206,6 +212,12 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     failures.push("change_ticket_missing");
   }
 
+  if (rules.some((rule) => rule.requireResolvedConversations)) {
+    const conversations = input.conversations;
+    if (!conversations || !conversations.complete) failures.push("conversations_unverifiable");
+    else if (conversations.unresolved > 0) waiting.push("conversations_unresolved");
+  }
+
   const testRules = rules.filter((rule) => rule.requireTestsPassing);
   if (testRules.length > 0) {
     const required = [...new Set(testRules.flatMap((rule) => rule.requiredCheckNames))];
@@ -244,4 +256,6 @@ export const REASON_TEXT: Record<MergeCheckReason, string> = {
   code_owner_approval_missing: "changed files need an approval from their code owners",
   code_owners_file_missing: "the rule needs code owners but the target branch has no CODEOWNERS file",
   code_owners_unverifiable: "V19 couldn't check every changed file against CODEOWNERS",
+  conversations_unresolved: "resolve every review conversation",
+  conversations_unverifiable: "V19 couldn't read every review conversation",
 };
