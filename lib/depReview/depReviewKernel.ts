@@ -351,8 +351,8 @@ export function reviewDependencies(input: { files: readonly DepInputFile[]; tags
 
   let verdict: DepVerdict; let sentence: string;
   if (!read.length) { verdict = "not_checked"; sentence = `V19 could not read the lockfile${unread === 1 ? "" : "s"} in this change; check ${unread === 1 ? "it" : "them"} by hand.`; }
-  else if (counts.block) { verdict = "stop"; sentence = `Dependencies: ${what || "no version changes"}. The policy says stop: ${top(findings.filter((f) => f.action === "block"))}${counts.block > 2 ? `, and ${plural(counts.block - 2, "more")}` : ""}.`; }
-  else if (counts.warn) { verdict = "look"; sentence = `Dependencies: ${what || "no version changes"}. Worth a look: ${top(findings)}${counts.warn > 2 ? `, and ${plural(counts.warn - 2, "more")}` : ""}.`; }
+  else if (counts.block) { verdict = "stop"; sentence = `Dependencies: ${what || "no version changes"}. The policy says stop: ${top(findings.filter((f) => f.action === "block"))}${counts.block > 2 ? `, and ${counts.block - 2} more` : ""}.`; }
+  else if (counts.warn) { verdict = "look"; sentence = `Dependencies: ${what || "no version changes"}. Worth a look: ${top(findings)}${counts.warn > 2 ? `, and ${counts.warn - 2} more` : ""}.`; }
   else { verdict = "routine"; sentence = what ? `Dependencies: ${what}. Nothing unusual found in the lockfiles; V19 did not check for known vulnerabilities.` : "The lockfiles changed but no package version did."; }
   if (unread && read.length) sentence += ` ${plural(unread, "lockfile")} could not be read; check by hand.`;
 
