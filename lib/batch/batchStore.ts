@@ -580,10 +580,13 @@ async function finishAttempt(task: { id: string; runId: string; flowId: string; 
 // ---------- scheduling, SLA and lost servers ----------
 
 /** Turn due schedule times into runs (once each), and move each flow's next time on. */
-export async function tickSchedules(now = new Date(), organizationId?: string): Promise<number> {
-  const due = await prisma.batchFlow.findMany({ where: { status: "active", nextRunAt: { lte: now }, ...(organizationId ? { organizationId } : {}) }, take: 100 });
+export async function tickSchedules(now = new Date(), organizationId?: string, budget?: SweepBudget): Promise<number> {
+  // Oldest due first, so flows that waited longest are never the ones a short budget leaves for the next tick.
+  const due = await prisma.batchFlow.findMany({ where: { status: "active", nextRunAt: { lte: now }, ...(organizationId ? { organizationId } : {}) }, orderBy: { nextRunAt: "asc" }, take: 100 });
   let created = 0;
   for (const flow of due) {
+    // Out of time: the rest stay due (nextRunAt untouched) and the next tick takes them.
+    if (budget?.spent()) { budget.deferred++; continue; }
     // One flow's bad definition or failed write never stops the other flows' runs.
     try {
       const def = definitionOf(flow.definition);
@@ -614,17 +617,40 @@ export async function tickSchedules(now = new Date(), organizationId?: string): 
   return created;
 }
 
-export async function sweepBatch(now = new Date()): Promise<{ scheduled: number; lost: number; late: number; errors?: number }> {
+/** A sweep's time allowance: past the deadline, items left are counted as deferred and stay due for the next tick. */
+export type SweepBudget = { spent: () => boolean; deferred: number };
+
+/** The cron allows 120 s; stop starting new work at 90 s so the response (and the Engine record) is always written. */
+export const BATCH_SWEEP_BUDGET_MS = 90_000;
+/** Missed-SLA alerts are emails: a few at a time, so a slow mail service can't serialize 100 sends past the deadline. */
+const SLA_ALERTS_AT_ONCE = 5;
+
+export async function sweepBatch(now = new Date(), clock: () => number = Date.now): Promise<{ scheduled: number; lost: number; late: number; errors?: number; deferred?: number }> {
   // Each phase and each item runs on its own: one broken task or run can't stop the minute's sweep,
   // which would leave every later lost runner unrecovered and every later missed SLA unannounced.
+  const deadline = clock() + BATCH_SWEEP_BUDGET_MS;
+  const budget: SweepBudget = { spent: () => clock() >= deadline, deferred: 0 };
   let errors = 0;
-  const scheduled = await tickSchedules(now).catch(() => { errors++; return 0; });
+  const scheduled = await tickSchedules(now, undefined, budget).catch(() => { errors++; return 0; });
   const stale = await prisma.batchTaskRun.findMany({ where: { status: "running", leaseExpiresAt: { lt: now } }, orderBy: { leaseExpiresAt: "asc" }, take: 100 }).catch(() => { errors++; return []; });
-  for (const t of stale) await finishAttempt(t, "failed", null, "runner_lost", now).catch(() => { errors++; });
+  let lost = 0;
+  for (const t of stale) {
+    if (budget.spent()) { budget.deferred++; continue; }
+    lost++;
+    await finishAttempt(t, "failed", null, "runner_lost", now).catch(() => { errors++; });
+  }
   const late = await prisma.batchRun.findMany({ where: { status: { in: ["queued", "running"] }, slaDueAt: { lt: now }, slaAlertedAt: null }, orderBy: { slaDueAt: "asc" }, take: 100 }).catch(() => { errors++; return []; });
-  for (const run of late) await markSlaMissed(run, now).catch(() => { errors++; });
-  const result = { scheduled, lost: stale.length, late: late.length };
-  return errors ? { ...result, errors } : result;
+  let alerted = 0;
+  for (let i = 0; i < late.length; i += SLA_ALERTS_AT_ONCE) {
+    // Unmarked runs keep slaAlertedAt null, so the next tick announces them; nothing is lost by stopping here.
+    if (budget.spent()) { budget.deferred += late.length - i; break; }
+    const batch = late.slice(i, i + SLA_ALERTS_AT_ONCE);
+    alerted += batch.length;
+    const settled = await Promise.allSettled(batch.map((run) => markSlaMissed(run, now)));
+    errors += settled.filter((r) => r.status === "rejected").length;
+  }
+  const result = { scheduled, lost, late: alerted };
+  return { ...result, ...(errors ? { errors } : {}), ...(budget.deferred ? { deferred: budget.deferred } : {}) };
 }
 
 /** Record a missed SLA once per run (audit + email), whether the sweep sees it late or the run finishes late. */
