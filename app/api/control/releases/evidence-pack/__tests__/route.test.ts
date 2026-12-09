@@ -8,6 +8,8 @@ vi.mock("@/lib/db", () => ({ prisma: { deploymentExecution: { findMany: m.exec }
 vi.mock("server-only", () => ({}));
 // The V19 services section has its own tests (releaseServices*); here every service reads as not set up.
 vi.mock("@/lib/releaseops/releaseServicesRead", () => ({ readReleaseServices: vi.fn(async () => ({ runnerTests: [], secretsRead: [], flagFlips: [], watch: [], incidents: [], unreadable: [], setUp: { runner: false, secrets: false, flags: false, watch: false, onCall: false } })) }));
+// V19 Watch comparisons have their own tests (watchVerification*); here nothing was compared.
+vi.mock("@/lib/releaseops/watchVerificationRead", () => ({ readWatchVerification: vi.fn(async () => ({ comparisons: [], actions: [], readable: true })) }));
 vi.mock("@/lib/credentials/credentialSigner", () => ({ signDeployToken: m.sign }));
 import { GET } from "../route";
 
