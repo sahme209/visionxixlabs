@@ -4,6 +4,11 @@
  * recommend a candidate for human review. No image generation/upload, posting
  * credential access, invented approval or automatic publication schedule.
  * A recommendation never supplies platform execution/service authority.
+ *
+ * Runs at most once per UTC day: a second delivery of the schedule (or a manual
+ * re-run) after today's run recorded its decision answers `alreadyDraftedToday`
+ * without calling the AI again or adding three more drafts. One draft that fails
+ * to save no longer throws away the other two.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -41,6 +46,16 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ ok: false, reason: "cron_unauthorized" }, { status: 401 });
   }
 
+  // Today's run already recorded its decision: don't spend AI on three more drafts.
+  // If the check can't be read we draft as before (a duplicate is better than a missed day).
+  const dayStart = startOfUtcDay(new Date());
+  const earlier = await prisma.growthAutopilotDecision
+    .findFirst({ where: { ranAt: { gte: dayStart } }, select: { id: true, ranAt: true } })
+    .catch(() => null);
+  if (earlier) {
+    return NextResponse.json({ ok: true, alreadyDraftedToday: true, earlierRunAt: earlier.ranAt.toISOString(), ranAt: new Date().toISOString() });
+  }
+
   const policy = loadAutopilotPolicy();
   const dayIndex = new Date().getUTCDay();
   const category = ROTATION[dayIndex % ROTATION.length];
@@ -53,8 +68,8 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     planned.drafts.map((d) => checkHallucination({ body: d.body, category })),
   );
 
-  // ---- 3. Persist all 3 with scores.
-  const persisted = await Promise.all(planned.drafts.map(async (d, i) => {
+  // ---- 3. Persist all 3 with scores (each on its own: one failed save keeps the others).
+  const saves = await Promise.allSettled(planned.drafts.map(async (d, i) => {
     const check = checks[i];
     const confidence = planned.usedLlm ? 0.7 : 0.4;
     const row = await createDraft({
@@ -79,6 +94,11 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     });
     return { id: row.id, confidence, hallucinationScore: check.score };
   }));
+  const persisted = saves.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const saveFailed = saves.length - persisted.length;
+  if (planned.drafts.length > 0 && persisted.length === 0) {
+    return NextResponse.json({ ok: false, reason: "drafts_not_saved", category, saveFailed, ranAt: new Date().toISOString() }, { status: 500 });
+  }
 
   // ---- 4. Autopilot decision.
   const decision = decideAutopilotAction(persisted, policy, new Date());
@@ -160,6 +180,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     detail: {
       category,
       generated: persisted.length,
+      saveFailed,
       usedLlm: planned.usedLlm,
       autopilot: autopilotAuditPayload.decision,
     },
@@ -169,6 +190,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     ok: true,
     category,
     generated: persisted.length,
+    saveFailed,
     autopilot: {
       enabled: false,
       policyEnabled: policy.enabled,
@@ -180,6 +202,10 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     },
     ranAt: new Date().toISOString(),
   });
+}
+
+function startOfUtcDay(d: Date): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
 function firstSentence(text: string): string {
