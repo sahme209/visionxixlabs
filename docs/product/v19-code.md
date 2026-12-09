@@ -501,7 +501,11 @@ merges them in order. Forgejo and Gitea have no merge queue of their own.
 - **Running.** The cron `/api/cron/v19-code-queue` runs every minute (`V19_CODE_QUEUE=off` pauses it;
   nothing is taken out), and adding a pull request runs the queue at once. Each step is guarded by a
   compare-and-swap on the entry's state, and a test claimed but never set up goes back to waiting
-  after 5 minutes. Pure rules in `lib/integrations/forgejo/mergeQueue.ts`, the server side in
+  after 5 minutes. A merge claimed by a run that was cut off before writing its outcome is released
+  after 5 minutes and tried again (the base and head are checked again first; a pull request that did
+  merge shows as closed and leaves the queue, so nothing merges twice). Workspaces are visited in a
+  fresh random order each run; the ones a run has no time for are reported as `deferred`. While
+  paused, the Engine page shows the job as idle. Pure rules in `lib/integrations/forgejo/mergeQueue.ts`, the server side in
   `mergeQueueServer.ts`, table `CodeMergeQueueEntry` (migration `20261209020000_code_merge_queue`,
   one active entry per pull request). Audit `forgejo.merge_queue_added|removed|failed|merged`.
 - **Checked against a live server.** On Gitea 1.25.5 with branch protection requiring `ci/test`, four
