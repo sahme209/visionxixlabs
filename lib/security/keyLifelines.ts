@@ -14,6 +14,8 @@ export interface KlKey {
   id: string; name: string; prefix: string; scopes: readonly string[]; createdBy?: string | null; env?: string | null;
   createdAt: string; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; lastUsedAt: string | null;
   allowedCidrs?: readonly string[] | null;
+  /** Set when the key's recorded calls needed fewer permissions than it holds (lib/security/keyScopeUse.ts). */
+  narrow?: { needed: readonly string[]; unused: readonly string[]; days: number } | null;
 }
 
 export type KlTone = "none" | "ok" | "wait" | "bad";
@@ -25,7 +27,7 @@ export interface KlRow {
   note: string; detail: string;
 }
 export interface KlTick { x: number; label: string }
-export type KlNeedKind = "rotate" | "revoke";
+export type KlNeedKind = "rotate" | "revoke" | "narrow";
 export interface KlNeed { kind: KlNeedKind; keyId: string; tone: KlTone; title: string; detail: string; action: string }
 
 export interface KlScene {
@@ -65,10 +67,11 @@ function stateOf(k: KlKey, now: number): KlState {
   return k.rotatedAt ? "handed_over" : "live";
 }
 
-/** Keys that need someone, most urgent first: about to stop (rotate), then nobody uses them (revoke). */
+/** Keys that need someone, most urgent first: about to stop (rotate), nobody uses them (revoke), then
+ *  they hold permissions their calls never needed (narrow). */
 export function keyNeeds(keys: readonly KlKey[], now: Date, timeZone?: string): KlNeed[] {
   const n = now.getTime();
-  const soon: KlNeed[] = []; const idle: KlNeed[] = [];
+  const soon: KlNeed[] = []; const idle: KlNeed[] = []; const wide: KlNeed[] = [];
   for (const k of keys) {
     if (stateOf(k, n) !== "live") continue;
     const end = t(k.expiresAt);
@@ -85,10 +88,17 @@ export function keyNeeds(keys: readonly KlKey[], now: Date, timeZone?: string): 
       idle.push({ kind: "revoke", keyId: k.id, tone: "wait", action: "Revoke it",
         title: k.lastUsedAt ? `Nobody has used ${k.name} in ${Math.floor((n - since) / DAY)} days` : `${k.name} has never been used`,
         detail: `It still works until ${Number.isFinite(end) ? day(end, timeZone) : "it is revoked"}. An unused key is one more secret that can leak.` });
+      continue;
+    }
+    if (k.narrow && k.narrow.unused.length > 0 && !k.rotatedAt) {
+      const u = k.narrow.unused.length;
+      wide.push({ kind: "narrow", keyId: k.id, tone: "wait", action: "Narrow it",
+        title: `${k.name} holds ${u} ${plural(u, "permission", "permissions")} its calls never needed`,
+        detail: `In the last ${k.narrow.days} days its calls needed only ${k.narrow.needed.join(", ")}. Rotating with just those means a leaked key can do less.` });
     }
   }
   soon.sort((a, b) => t(keys.find((k) => k.id === a.keyId)?.expiresAt) - t(keys.find((k) => k.id === b.keyId)?.expiresAt));
-  return [...soon, ...idle];
+  return [...soon, ...idle, ...wide];
 }
 
 export interface KlInput { keys: readonly KlKey[]; now: Date; width: number; timeZone?: string }
@@ -143,7 +153,9 @@ export function buildKeyLifelines(input: KlInput): KlScene {
   const sub = needs.length === 0
     ? (live === 0 ? "Make one for a CI pipeline or a coding agent below." : "Every key is in use and none stops within two weeks. Nothing needs you.")
     : soonest ? `${soonest.title}. ${needs.length === 1 ? "That's the only thing that needs you." : `${needs.length} things need you, most urgent first.`}`
-      : `${needs.length} ${plural(needs.length, "key nobody uses", "keys nobody uses")} can go.`;
+      : needs.every((x) => x.kind === "narrow") ? `${needs.length} ${plural(needs.length, "key holds", "keys hold")} more than ${plural(needs.length, "it uses", "they use")}.`
+      : needs.every((x) => x.kind === "revoke") ? `${needs.length} ${plural(needs.length, "key nobody uses", "keys nobody uses")} can go.`
+      : `${needs.length} ${plural(needs.length, "key needs", "keys need")} a look, most urgent first.`;
   const height = TOP + Math.max(1, rows.length) * ROW_H + 12;
   return { width, height, railX0, railX1, nowX: tx(now), ticks, rows, hidden: shown.length - rowsIn.length, needs, live, headline, sub };
 }
