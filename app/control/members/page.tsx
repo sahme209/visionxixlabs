@@ -40,6 +40,10 @@ import { memberUse } from "@/lib/iam/unusedAccess";
 import { readLastUse } from "@/lib/iam/unusedAccessFacts";
 import { effectiveRole } from "@/lib/iam/privilegedAccess";
 import { DirectoryMatch } from "@/components/cockpit/DirectoryMatch";
+import { LeftBehind } from "@/components/cockpit/LeftBehind";
+import { leftBehind } from "@/lib/iam/leftBehind";
+import { readLeftBehindFacts } from "@/lib/iam/leftBehindFacts";
+import { tidyNotice } from "@/lib/iam/leftBehindTidy";
 import { directoryMatch, directoryRoleFor } from "@/lib/iam/directoryMatch";
 import { readDirectoryFacts } from "@/lib/iam/directoryMatchFacts";
 import { CompanySignInCoverage } from "@/components/cockpit/CompanySignInCoverage";
@@ -222,6 +226,11 @@ export default async function TeamPage({
     roleLabels: Object.fromEntries(Object.entries(ROLE_LABEL).map(([r, v]) => [r, v.label])),
   }) : null;
 
+  // Left behind: what people who no longer belong still hold. null = couldn't read members, so nothing shown.
+  const leftBehindFacts = canManage ? await readLeftBehindFacts(String(ctx.organizationId)).catch(() => null) : null;
+  const leftBehindScene = leftBehindFacts ? leftBehind(leftBehindFacts) : null;
+  const tidyCount = (k: string) => { const v = Number(sp[k]); return Number.isInteger(v) && v >= 0 && v < 100000 ? v : 0; };
+
   // Company sign-in coverage: who the identity provider guards, and who requiring it would stop.
   // Providers unread = nothing shown; sign-ins unread = the card says it can't tell.
   const signInCoverage = canManage ? await (async () => {
@@ -315,6 +324,8 @@ export default async function TeamPage({
 
       {directory && <DirectoryMatch scene={directory} />}
 
+      {leftBehindScene && <LeftBehind scene={leftBehindScene} />}
+
       {signInCoverage && <CompanySignInCoverage scene={signInCoverage} />}
 
       {accessRequests.length > 0 && (
@@ -357,9 +368,19 @@ export default async function TeamPage({
           <p className="text-[13px] text-zinc-300 ">Invitation cancelled. Its link no longer works.</p>
         </section>
       )}
+      {noticeRaw === "left_behind_tidied" && (
+        <section role="status" aria-live="polite" className="mb-6 rounded-md border border-zinc-500/30 bg-zinc-500/6 p-4">
+          <p className="text-[13px] text-zinc-300 ">Tidied up: {tidyNotice({ handoffs: tidyCount("h"), goals: tidyCount("g"), routines: tidyCount("r"), slots: tidyCount("s"), keys: tidyCount("k") })}</p>
+        </section>
+      )}
+      {(errorRaw === "still_a_member" || errorRaw === "tidy_unavailable" || errorRaw === "invalid_person") && (
+        <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-white/10 bg-white/4 p-4">
+          <p className="text-[13px] text-zinc-100">{errorRaw === "still_a_member" ? "Nothing was tidied: that person is a member again." : errorRaw === "tidy_unavailable" ? "Couldn't tidy up right now. Nothing was changed; try again in a minute." : "Nothing was tidied: that person couldn't be found."}</p>
+        </section>
+      )}
       {noticeRaw === "removed" && (
         <section role="status" aria-live="polite" className="mb-6 rounded-md border border-zinc-500/30 bg-zinc-500/6 p-4">
-          <p className="text-[13px] text-zinc-300 ">Member removed from workspace.</p>
+          <p className="text-[13px] text-zinc-300 ">Member removed from workspace.{leftBehindScene && leftBehindScene.tone !== "ok" && <> <a href="#left-behind" className="underline">See what they still hold</a>.</>}</p>
         </section>
       )}
       {(noticeRaw === "signed_out" || noticeRaw === "signed_out_all") && (
