@@ -1383,6 +1383,36 @@ class HostDeployPackTests(unittest.TestCase):
             vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "A", "1", "--env", "dev", "--preview"]))
         self.assertEqual(len(calls), 2)
 
+    def test_host_shared_variables(self) -> None:
+        calls: list = []
+
+        class FakeClient:
+            def list_hosting_shared_variables(self) -> Dict[str, Any]:
+                return {"ok": True, "data": {"variables": [{"key": "ANALYTICS_ID", "value": "UA-1", "environment": "*", "environmentName": "all environments", "apps": ["web", "api"], "overriddenIn": ["api"]}]}}
+
+            def set_hosting_shared_variable(self, key: str, value: str, apps: Any, environment: str = "*", plain: bool = False) -> Dict[str, Any]:
+                calls.append(("set", key, value, apps, environment, plain))
+                return {"ok": True, "data": {"message": f"Added shared variable {key} (all environments) to 2 apps; it reaches them on their next deploy", "overriddenIn": []}}
+
+            def remove_hosting_shared_variable(self, key: str, environment: str = "*") -> Dict[str, Any]:
+                calls.append(("rm", key, environment))
+                return {"ok": True, "data": {"message": f"Removed shared variable {key}"}}
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_shared_add(parse(["host", "shared", "add", "ANALYTICS_ID", "UA-1", "--apps", "web, api"]))
+            vxl_cli.cmd_host_shared_rm(parse(["host", "shared", "rm", "API_URL", "--preview"]))
+            vxl_cli.cmd_host_shared_ls(parse(["host", "shared", "ls"]))
+        self.assertEqual(calls, [("set", "ANALYTICS_ID", "UA-1", ["web", "api"], "*", False), ("rm", "API_URL", "preview")])
+        text = out.getvalue()
+        self.assertIn("Added shared variable ANALYTICS_ID", text)
+        self.assertIn("apps: web, api", text)
+        self.assertIn("its own value wins in: api", text)
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+            vxl_cli.cmd_host_shared_add(parse(["host", "shared", "add", "A", "1", "--apps", "web", "--env", "dev", "--preview"]))
+        self.assertEqual(len(calls), 2)
+
     def test_host_env_add_and_rm(self) -> None:
         calls: list = []
 

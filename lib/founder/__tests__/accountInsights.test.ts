@@ -41,6 +41,14 @@ describe("next best action", () => {
     // Gone quiet takes precedence: it is the stronger signal.
     expect(action({ lastActiveAt: ago(20), activity: { recent: 0, prior: 50 } }).id).toBe("quiet-paying");
   });
+  it("offers to help a paying team whose use clearly grew, and leaves chance rises alone", () => {
+    const a = action({ activity: { recent: 60, prior: 20 } });
+    expect(a).toMatchObject({ id: "growing-use", tone: "opportunity", title: "Use is growing: ask what they are building" });
+    expect(a.detail).toBe("Use up 200% (20 → 60 events, last 4 weeks vs the 4 before). A team growing into V19 is the right moment to offer help with more environments or approvers, and to ask for a reference.");
+    expect(a.draft!.subject).toBe("Your team's growing use of V19");
+    expect(action({ activity: { recent: 19, prior: 10 } }).id).toBe("reference");
+    expect(action({ plan: null, activity: { recent: 60, prior: 20 } }).id).toBe("upgrade");
+  });
   it("writes a short draft from the account's own facts, greeting the owner by first name", () => {
     const a = action({ lastActiveAt: ago(20), deployments30: 0, members: [{ email: "dana@acme.test", name: "Dana Lee", role: "owner", joinedAt: ago(90), accepted: true }] });
     expect(a.id).toBe("quiet-paying");

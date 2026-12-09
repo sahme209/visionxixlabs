@@ -37,7 +37,7 @@ export const WORKSPACE_DATA_TABLES: readonly string[] = [
   "ExternalDeployGate", "ExternalGateConnection", "FeedDeployTrigger", "FeedbackRecord",
   "GcpGuidedAuthorization", "GitHubInstallation", "GovernedChange", "HelpQueryRecord", "HostingAlert",
   "HostingAnalyticsSample", "HostingApp", "HostingDatabase", "HostingErrorGroup", "HostingEvent", "HostingJobRun",
-  "HostingLogChunk", "HostingMetricSample", "HostingRequestSample", "HostingRollout", "HostingRuntimeLog", "HostingServer", "HostingSlotSample",
+  "HostingLogChunk", "HostingMetricSample", "HostingRequestSample", "HostingRollout", "HostingRuntimeLog", "HostingServer", "HostingSharedVariable", "HostingSlotSample",
   "HostingTarget", "HostingUpload", "HostingUsageDay", "HostingVitalSample", "IdempotencyRecord", "ImageFeed", "InboundObservation",
   "InboundWebhookDelivery", "IncidentRecord", "IncidentTriage", "LiveTruthReading", "LiveTruthSource",
   "ManagedServer", "ManualFix", "MethodProposal", "NetworkPolicyObservation", "ObservedChange",

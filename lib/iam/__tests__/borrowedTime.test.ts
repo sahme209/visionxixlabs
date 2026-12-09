@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BT_MAX_ROWS, btCloseUp, btSpan, buildBorrowedTime, type BtGrant } from "../borrowedTime";
+import { BT_MAX_ROWS, btCloseUp, btNextStep, btSpan, buildBorrowedTime, type BtGrant } from "../borrowedTime";
 
 const NOW = new Date("2026-12-06T14:40:00Z");
 const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 6, h, m)).toISOString();
@@ -131,5 +131,26 @@ describe("borrowed time", () => {
     expect(owed?.steps.at(-1)).toMatchObject({ label: "Review still owed", state: "next", time: null });
     expect(btCloseUp([glass], "nope", NOW)).toBeNull();
     expect(btCloseUp([grant({ id: "e", status: "denied" })], "e", NOW)).toBeNull();
+  });
+
+  it("offers the viewer's one next step on a loan, most urgent first", () => {
+    const me = { userId: "u1", isAdmin: false };
+    const admin = { userId: "u9", isAdmin: true };
+    const mineOpen = grant({ id: "a", userId: "u1", status: "active", activatedAt: at(14), expiresAt: at(15) });
+    const minePending = grant({ id: "b", userId: "u1", status: "pending" });
+    const theirsGlass = grant({ id: "c", userId: "u2", status: "active", breakGlass: true, needsReview: true, activatedAt: at(14), expiresAt: at(15) });
+    const theirsPending = grant({ id: "d", userId: "u2", status: "pending" });
+    const theirsOpen = grant({ id: "e", userId: "u2", status: "active", activatedAt: at(14), expiresAt: at(15) });
+    const theirsDone = grant({ id: "f", userId: "u2", activatedAt: at(9), expiresAt: at(10) });
+    expect(btNextStep(mineOpen, me, NOW)?.kind).toBe("give_back");
+    expect(btNextStep(minePending, me, NOW)?.kind).toBe("cancel");
+    expect(btNextStep(theirsOpen, me, NOW)).toBeNull();
+    expect(btNextStep(theirsGlass, admin, NOW)?.kind).toBe("review");
+    expect(btNextStep(theirsPending, admin, NOW)?.kind).toBe("decide");
+    expect(btNextStep(theirsOpen, admin, NOW)?.kind).toBe("end");
+    expect(btNextStep(theirsDone, admin, NOW)).toBeNull();
+    // An admin never reviews or decides their own loan from the picture: they give it back instead.
+    expect(btNextStep({ ...theirsGlass, userId: "u9" }, admin, NOW)?.kind).toBe("give_back");
+    expect(btNextStep(mineOpen, null, NOW)).toBeNull();
   });
 });

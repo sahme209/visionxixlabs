@@ -8,6 +8,7 @@ import { useCallback, useState } from "react";
 import { api, errorText, gb, Meter, RolloutPill, ROLLOUT_STATUS, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import { fmtCount, fmtPct } from "./OpsTabs";
 import { DatabasesSection } from "./DataTabs";
+import { SharedVariablesSection } from "./SharedVariables";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
 import { attentionHeadline, attentionItems } from "@/lib/hosting/hostingAttention";
 import { AttentionStrip } from "./AttentionStrip";
@@ -217,6 +218,8 @@ export function HostingOverview() {
           </ul>
         )}
       </section>
+
+      <SharedVariablesSection />
 
       <DatabasesSection servers={servers.map((s) => ({ id: s.id, name: s.name }))} environments={data.environments.map((e) => ({ id: e.id, name: e.name }))} apps={data.apps.map((a) => ({ id: a.id, name: a.name }))} canEdit={data.canEdit} />
 
