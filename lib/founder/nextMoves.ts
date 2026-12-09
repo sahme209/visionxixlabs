@@ -13,6 +13,7 @@ import type { ProductUsage } from "./productUsage";
 import type { AiEconomics } from "./aiEconomics";
 import type { FeedbackReview } from "./feedbackReview";
 import type { DependencyBoard } from "./dependencies";
+import type { FeatureAdoption } from "./featureAdoption";
 
 export type MoveArea = "activation" | "revenue" | "retention" | "growth" | "product" | "reliability";
 export interface Move {
@@ -51,6 +52,8 @@ export interface MovesInput {
   usageFalling?: number | null;
   /** Paying, still-active workspaces whose use at least doubled (last 4 weeks vs the 4 before); optional for older callers. */
   usageRising?: number | null;
+  /** Which V19 features workspaces used, last 30 days vs the 30 before; optional for older callers. */
+  adoption?: FeatureAdoption | null;
 }
 export interface Moves { you: Move[]; v19: Move[] }
 
@@ -140,7 +143,7 @@ export function nextMoves(i: MovesInput): Moves {
     if (u.prev30.workspaces >= 5 && u.last30.workspaces <= u.prev30.workspaces * 0.7) you.push({ id: "deployers-dropping", who: "you", priority: 2, area: "retention", title: `Workspaces deploying fell from ${u.prev30.workspaces} to ${u.last30.workspaces}`, detail: "Fewer customers ran a deployment this month than last. Those who stopped are the next cancellations; reach out before they do.", href: "/founder/usage", hrefLabel: "Product usage" });
   }
   you.push(...aiMoves(i.ai ?? null), ...feedbackMoves(i.feedback ?? null));
-  you.push(...channelAdvice(i.channels), ...dependencyMoves(i.dependencies ?? null));
+  you.push(...channelAdvice(i.channels), ...dependencyMoves(i.dependencies ?? null), ...adoptionMoves(i.adoption ?? null));
   // Same priority: money and keeping customers come before reliability, setup, product polish and growth.
   const order = (a: Move, b: Move) => a.priority - b.priority || AREA_RANK[a.area] - AREA_RANK[b.area];
   return { you: you.sort(order).slice(0, 8), v19: v19.sort(order).slice(0, 6) };
@@ -199,5 +202,25 @@ export function dependencyMoves(board: DependencyBoard | null): Move[] {
       href: "/founder/dependencies", hrefLabel: "Outside dependencies",
     });
   }
+  return out;
+}
+
+const listNames = (names: readonly string[]) => names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+/**
+ * Feature adoption moves: the feature whose use fell the most (at least 3 workspaces before, at least
+ * half gone), and features no customer touched in 60 days once there are enough active workspaces to
+ * say so. Features whose records could not be read never count as dropped or unused.
+ */
+export function adoptionMoves(a: FeatureAdoption | null): Move[] {
+  if (!a) return [];
+  const out: Move[] = [];
+  const href = "/founder/usage#adoption-heading";
+  const dropped = a.features
+    .filter((f) => f.read && f.prev30 >= 3 && f.last30 <= f.prev30 * 0.5)
+    .sort((x, y) => (y.prev30 - y.last30) - (x.prev30 - x.last30))[0];
+  if (dropped) out.push({ id: `adoption-drop-${dropped.id}`, who: "you", priority: 2, area: "product", title: `${dropped.label} use fell from ${plural(dropped.prev30, "workspace")} to ${dropped.last30}`, detail: `${plural(dropped.stopped.length, "workspace")} used it in the 30 days before and not since. A recent change may have broken or hidden it; ask one of them what happened.`, href, hrefLabel: "See who stopped" });
+  const unused = a.unused;
+  if (a.activeWorkspaces >= 5 && unused.length >= 2) out.push({ id: "adoption-unused", who: "you", priority: 3, area: "product", title: `${plural(unused.length, "feature")} no customer used in 60 days`, detail: `${listNames(unused)}. ${plural(a.activeWorkspaces, "workspace")} were active, so this is not a quiet month. Show them in onboarding or the changelog, or stop building on them until someone asks.`, href, hrefLabel: "Feature adoption" });
   return out;
 }
