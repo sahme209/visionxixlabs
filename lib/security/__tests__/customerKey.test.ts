@@ -3,8 +3,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => {
   process.env.CREDENTIAL_ENCRYPTION_KEY = "test-only-credential-key-that-is-long-enough-for-aes-gcm";
-  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [], externalGateConnection: [], auditStream: [], webhookEndpoint: [], hostingApp: [], hostingDatabase: [], workspaceIncidentWebhook: [], cloudAccount: [], cloudAccountCredential: [] };
-  const match = (row: Record<string, any>, where: Record<string, any>) => Object.entries(where).every(([k, v]) => (v && typeof v === "object" && "not" in v ? row[k] !== v.not : v && typeof v === "object" && "in" in v ? v.in.includes(row[k]) : row[k] === v));
+  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [], externalGateConnection: [], auditStream: [], webhookEndpoint: [], hostingApp: [], hostingDatabase: [], workspaceIncidentWebhook: [], cloudAccount: [], cloudAccountCredential: [], workspaceCustomerKeyUse: [] };
+  const match = (row: Record<string, any>, where: Record<string, any>) => Object.entries(where).every(([k, v]) => (v && typeof v === "object" && "not" in v ? row[k] !== v.not : v && typeof v === "object" && "in" in v ? v.in.includes(row[k]) : v && typeof v === "object" && "gte" in v ? row[k] >= v.gte : v && typeof v === "object" && "lt" in v ? row[k] < v.lt : row[k] === v));
   const model = (name: string) => ({
     findUnique: async ({ where }: any) => tables[name].find((r) => match(r, where)) ?? null,
     findFirst: async ({ where }: any) => { const r = tables[name].find((x) => match(x, where)); return r ? { ...r } : null; },
@@ -27,7 +27,7 @@ import {
   CUSTOMER_KEY_INPUT_TEXT, customerKeyPolicies, customerKeySentence, dataKeyId, decryptWithDataKey, encryptWithDataKey,
   envelopeKeyId, isCustomerKeyEnvelope, signV4, validateCustomerKeyInput,
 } from "../customerKey";
-import { decryptSecretValue, encryptSecretValue, forgetCachedDataKeys, readCustomerKey, removeCustomerKey, saveCustomerKey, type CustomerKeyDeps } from "../customerKeyServer";
+import { decryptSecretValue, encryptSecretValue, forgetCachedDataKeys, readCustomerKey, readCustomerKeyUses, removeCustomerKey, saveCustomerKey, type CustomerKeyDeps } from "../customerKeyServer";
 import { encryptScopedCredential, decryptScopedCredential } from "../credentialVault";
 import { secretContext } from "@/lib/releaseops/releaseSecrets";
 import { readFileSync } from "node:fs";
@@ -107,12 +107,12 @@ describe("customer key server", () => {
   const fetchImpl = (async (url: string, init: RequestInit) => {
     calls.push(String(url));
     if (String(url).includes("sts.")) return new Response("<AccessKeyId>A</AccessKeyId><SecretAccessKey>S</SecretAccessKey><SessionToken>T</SessionToken>", { status: 200 });
-    if (!kmsUp) return new Response(JSON.stringify({ __type: "DisabledException" }), { status: 400 });
+    if (!kmsUp) return new Response(JSON.stringify({ __type: "DisabledException" }), { status: 400, headers: { "x-amzn-RequestId": "11111111-2222-3333-4444-555555555555" } });
     const target = (init.headers as Record<string, string>)["x-amz-target"];
     const body = JSON.parse(String(init.body));
     expect(body.EncryptionContext).toEqual({ v19_workspace: "ws_1", v19_purpose: "secrets" });
-    if (target === "TrentService.GenerateDataKey") return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64"), CiphertextBlob: "d3JhcHBlZA==" }), { status: 200 });
-    return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64") }), { status: 200 });
+    if (target === "TrentService.GenerateDataKey") return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64"), CiphertextBlob: "d3JhcHBlZA==" }), { status: 200, headers: { "x-amzn-RequestId": "aaaaaaaa-0000-0000-0000-000000000001" } });
+    return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64") }), { status: 200, headers: { "x-amzn-RequestId": "dddddddd-0000-0000-0000-000000000002" } });
   }) as unknown as typeof fetch;
   let clock = new Date();
   const deps: CustomerKeyDeps = { fetchImpl, sign: async () => "jwt", now: () => clock };
@@ -127,6 +127,25 @@ describe("customer key server", () => {
   });
 
   const save = () => saveCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", raw: { region: "us-east-1", roleArn: ROLE_ARN, keyArn: KEY_ARN } }, deps);
+
+  it("records each call to the key with its KMS request ID, and failures too (round 27)", async () => {
+    expect((await save()).ok).toBe(true);
+    const gen = h.tables.workspaceCustomerKeyUse.find((u) => u.operation === "generate");
+    expect(gen).toMatchObject({ organizationId: "ws_1", outcome: "ok", error: null, awsRequestId: "aaaaaaaa-0000-0000-0000-000000000001", keyArn: KEY_ARN });
+    forgetCachedDataKeys();
+    expect(await decryptSecretValue("ws_1", h.tables.releaseSecret[0].ciphertext, ctx, deps)).toBe("postgres://x");
+    expect(h.tables.workspaceCustomerKeyUse.some((u) => u.operation === "decrypt" && u.outcome === "ok" && u.awsRequestId === "dddddddd-0000-0000-0000-000000000002")).toBe(true);
+    const before = h.tables.workspaceCustomerKeyUse.length;
+    expect(await decryptSecretValue("ws_1", h.tables.releaseSecret[0].ciphertext, ctx, deps)).toBe("postgres://x");
+    expect(h.tables.workspaceCustomerKeyUse).toHaveLength(before);
+    forgetCachedDataKeys(); kmsUp = false;
+    await expect(decryptSecretValue("ws_1", h.tables.releaseSecret[0].ciphertext, ctx, deps)).rejects.toThrow(/customer_key_unreachable/);
+    expect(h.tables.workspaceCustomerKeyUse.at(-1)).toMatchObject({ operation: "decrypt", outcome: "failed", error: "kms_decrypt_http_400_DisabledException", awsRequestId: "11111111-2222-3333-4444-555555555555" });
+    const uses = await readCustomerKeyUses("ws_1", clock);
+    expect(uses.length).toBe(h.tables.workspaceCustomerKeyUse.length);
+    expect(uses.every((u) => typeof u.at === "string")).toBe(true);
+    expect(await readCustomerKeyUses("ws_2", clock)).toEqual([]);
+  });
 
   it("is off until switched on, and only for owners", async () => {
     process.env.V19_CUSTOMER_KEYS = "";
