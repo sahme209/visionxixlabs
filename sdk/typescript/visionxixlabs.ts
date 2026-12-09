@@ -93,6 +93,8 @@ export interface CheckResultInput {
   monthlyCostUsd?: number;
   /** Security scan checks only: finding counts. V19 fails the result when they are over the check's critical or high limit. */
   findings?: { critical: number; high: number; medium?: number; low?: number };
+  /** Security scan checks only, instead of findings: the scanner's SARIF 2.1.0 log (up to 4 MB). V19 reads the findings itself. */
+  sarif?: Record<string, unknown>;
   /** Code coverage checks only: coverage in percent. V19 fails the result under the check's minimum or past its allowed drop. */
   coverage?: { linePercent: number; branchPercent?: number };
 }
@@ -663,9 +665,11 @@ export class VisionXIXLabs {
    * POST /api/v1/changes — submit a config, flag, policy, database, IAM, network or infrastructure
    * change for the same gates as a deployment, plus risk scoring and a staged blast radius.
    * Apply it only when `decision` is "allowed". Required scope: change:submit.
+   * Pass a run-stable `idempotencyKey` (8–255 characters) so a retry returns the first answer
+   * instead of filing the change twice.
    */
-  submitChange(input: SubmitChangeInput): Promise<SubmitChangeResponse> {
-    return this.post<SubmitChangeResponse>("/api/v1/changes", input as unknown as Record<string, unknown>);
+  submitChange(input: SubmitChangeInput, idempotencyKey?: string): Promise<SubmitChangeResponse> {
+    return this.post<SubmitChangeResponse>("/api/v1/changes", input as unknown as Record<string, unknown>, idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /** GET /api/v1/config-contracts — what each change target's content must look like. Scope: change:submit. */
@@ -763,10 +767,11 @@ export class VisionXIXLabs {
    * POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as the
    * key's owner. Every runbook gate applies, and the run always waits for at least one approval from
    * someone other than the key's owner. `source` (for example "pagerduty:INC-42") is audited.
-   * Scope: runbook:request.
+   * Scope: runbook:request. Pass the alert's id as `idempotencyKey` (8–255 characters) so a retried
+   * webhook returns the first answer instead of asking for a second run.
    */
-  requestRunbookRun(request: RunbookRunRequest): Promise<{ ok: true; data: { id: string; status: string; requiredApprovals: number } }> {
-    return this.execute("POST", "/api/v1/runbooks/runs", JSON.stringify(request));
+  requestRunbookRun(request: RunbookRunRequest, idempotencyKey?: string): Promise<{ ok: true; data: { id: string; status: string; requiredApprovals: number } }> {
+    return this.execute("POST", "/api/v1/runbooks/runs", JSON.stringify(request), idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /** GET /api/v1/runbooks/runs — the latest 50 runbook runs and their state. Scope: runbook:request. */

@@ -26,6 +26,9 @@ import { missingDeployTargets, targetLabel, type DeploymentEvidence } from "./de
 import { combineFileRules, fileRuleFindings, hasFileRules, type FileEvidence, type FileRuleSettings } from "./fileRules";
 import { openSecretFindings, secretPlace, type SecretEvidence } from "./secretRule";
 import { decideDependencies, type DependencyEvidence } from "./dependencyRule";
+import { decideFreshness, type FreshnessEvidence } from "./upToDateRule";
+import { enforcedRule, rulesOfReasons, trialReasons, type TrialRule } from "./ruleTrials";
+import { exceptedFor, exceptedReasons } from "./mergeExceptions";
 
 export const MERGE_CHECK_CONTEXT = "v19/merge-check" as const;
 
@@ -62,6 +65,12 @@ export interface MergeCheckRule {
    * or null/left out when the rule is off. Findings the policy blocks fail the check.
    */
   dependencyPolicy?: readonly string[] | null;
+  /** The pull request's branch must hold the target branch's latest commit (tag `merge:up-to-date`); the merge queue counts. */
+  requireUpToDate?: boolean;
+  /** V19 Code rules of this environment on trial (tags `merge:trial:<rule>`): worked out and shown, never blocking. */
+  trialRules?: readonly TrialRule[];
+  /** People may ask for an exception from this environment's shape rules on one pull request (tag `merge:exceptions`). */
+  allowExceptions?: boolean;
 }
 
 /** What the client read for code owners. Only needed when a matching rule requires them. */
@@ -117,6 +126,8 @@ export interface MergeCheckInput {
    * commit, by someone other than the requester and the pull request's author.
    */
   v19ApprovedEnvironments?: readonly string[];
+  /** Approved exceptions for this head commit: environment name → rules excepted there (lib/integrations/forgejo/mergeExceptions.ts). */
+  exceptions?: Readonly<Record<string, readonly TrialRule[]>>;
   /** Review conversations, read when a matching rule requires them resolved. Missing or incomplete never passes. */
   conversations?: { complete: boolean; unresolved: number } | null;
   /** The pull request's commits, read when a matching rule checks messages or authors. Missing or incomplete never passes. */
@@ -129,6 +140,8 @@ export interface MergeCheckInput {
   secrets?: SecretEvidence | null;
   /** The lockfile review of the pull request, read when a matching rule reviews dependencies. Missing or incomplete never passes. */
   dependencies?: DependencyEvidence | null;
+  /** How far the branch is behind its target, read when a matching rule requires it up to date. Missing or incomplete never passes. */
+  freshness?: FreshnessEvidence | null;
 }
 
 export type MergeCheckReason =
@@ -158,7 +171,9 @@ export type MergeCheckReason =
   | "secret_in_change"
   | "secrets_unverifiable"
   | "dependency_blocked"
-  | "dependencies_unverifiable";
+  | "dependencies_unverifiable"
+  | "branch_behind"
+  | "freshness_unverifiable";
 
 export interface MergeCheckVerdict {
   state: MergeCheckState;
@@ -193,6 +208,15 @@ export interface MergeCheckVerdict {
   dependenciesBlocked?: string[];
   /** Lockfiles V19 couldn't check, with why (at most 10). */
   dependenciesNotChecked?: string[];
+  /** Commits on the target branch the pull request's branch doesn't have yet. */
+  behindBy?: number;
+  /**
+   * Present when a rule is on trial: what the rules on trial would have added (they never change the state).
+   * The detail lists above then also describe those findings.
+   */
+  trial?: { reasons: MergeCheckReason[]; rules: TrialRule[] };
+  /** What approved exceptions for this head commit let through: the findings and the rules they belong to. */
+  excepted?: { reasons: MergeCheckReason[]; rules: TrialRule[] };
 }
 
 const TICKET_PATTERN = /\b(?:CHG|INC|REQ)\d{4,}\b/;
@@ -229,7 +253,30 @@ function testsVerdict(statuses: readonly MergeCheckStatus[], required: readonly 
   return "passed";
 }
 
+/**
+ * The merge check. Rules on trial are worked out with everything else, but only
+ * the enforced rules decide the state; what the trial rules would have added is
+ * reported in `trial`.
+ */
 export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
+  const anyTrial = input.rules.some((rule) => (rule.trialRules ?? []).length > 0);
+  const anyException = input.rules.some((rule) => exceptedFor(rule, input.exceptions).length > 0);
+  if (!anyTrial && !anyException) return decideRules(input);
+  const full = decideRules(input);
+  const afterTrial = anyTrial ? decideRules({ ...input, rules: input.rules.map((rule) => enforcedRule(rule)) }) : full;
+  const enforced = anyException ? decideRules({ ...input, rules: input.rules.map((rule) => enforcedRule(rule, exceptedFor(rule, input.exceptions))) }) : afterTrial;
+  const trial = trialReasons(full.reasons, afterTrial.reasons);
+  const excepted = exceptedReasons(afterTrial.reasons, enforced.reasons);
+  // The enforced verdict decides; the full one only lends the details of what trial and excepted rules found.
+  return {
+    ...full,
+    ...enforced,
+    ...(anyTrial ? { trial: { reasons: trial, rules: rulesOfReasons(trial) } } : {}),
+    ...(anyException ? { excepted: { reasons: excepted, rules: rulesOfReasons(excepted) } } : {}),
+  };
+}
+
+function decideRules(input: MergeCheckInput): MergeCheckVerdict {
   const rules = input.rules.filter((rule) => matchesPattern(input.targetBranch, rule.branchPattern));
   const environments = [...new Set(rules.map((rule) => rule.environmentName))].sort();
   if (rules.length === 0) {
@@ -347,6 +394,13 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     if (decision.blocked.length > 0) { failures.push("dependency_blocked"); dependenciesBlocked = decision.blocked; }
   }
 
+  let behindBy: number | undefined;
+  if (rules.some((rule) => rule.requireUpToDate)) {
+    const decision = decideFreshness(input.freshness);
+    if (decision === "unverifiable") failures.push("freshness_unverifiable");
+    else if (decision === "behind") { waiting.push("branch_behind"); behindBy = input.freshness?.behind; }
+  }
+
   const testRules = rules.filter((rule) => rule.requireTestsPassing);
   if (testRules.length > 0) {
     const required = [...new Set(testRules.flatMap((rule) => rule.requiredCheckNames))];
@@ -369,6 +423,7 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
     ...(secretsFound ? { secretsFound } : {}),
     ...(dependenciesBlocked ? { dependenciesBlocked } : {}),
     ...(dependenciesNotChecked ? { dependenciesNotChecked } : {}),
+    ...(behindBy !== undefined ? { behindBy } : {}),
   };
   if (reasons.length === 0) {
     return { state: "success", description: clip(`Meets V19 rules for ${scope}.`), reasons, environments, ...(approvedIn ? { approvedIn } : {}), ...(ignoredApprovals.length ? { ignoredApprovals } : {}), ...extra };
@@ -389,7 +444,9 @@ export function decideMergeCheck(input: MergeCheckInput): MergeCheckVerdict {
                 ? `a commit adds a credential (${namedFiles(secretsFound)})`
                 : reason === "dependency_blocked" && dependenciesBlocked
                   ? `the dependency policy blocks ${namedFiles(dependenciesBlocked)}`
-                  : REASON_TEXT[reason]).join("; ");
+                  : reason === "branch_behind" && behindBy !== undefined
+                    ? `${behindBy} commit(s) behind ${input.targetBranch}; update the branch or use the merge queue`
+                    : REASON_TEXT[reason]).join("; ");
   return {
     state: failures.length > 0 ? "failure" : "pending",
     description: clip(`${scope}: ${text}.`),
@@ -438,4 +495,6 @@ export const REASON_TEXT: Record<MergeCheckReason, string> = {
   secrets_unverifiable: "V19 couldn't read every commit to check for credentials",
   dependency_blocked: "the environment's dependency policy blocks a lockfile change",
   dependencies_unverifiable: "V19 couldn't check every lockfile the pull request changes",
+  branch_behind: "the branch is behind its target; update the branch or use the merge queue",
+  freshness_unverifiable: "V19 couldn't compare the branch with its target",
 };

@@ -14,6 +14,8 @@ import { v19WorkflowInputs, workflowFitMessage } from "@/lib/releaseops/workflow
 import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployWorkflowTemplate";
 import { workflowVariablesEnabled } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentExecution";
+import { readDeployProcessAt, runnerTargetFor } from "@/lib/runnerDeploy/runnerDeployStore";
+import { deployProcessMessage } from "@/lib/runnerDeploy/runnerDeployKernel";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -101,12 +103,16 @@ export async function POST(request: NextRequest): Promise<Response> {
   const workflowLookup = imageTarget ? { ok: true as const, row: null } : await Promise.resolve().then(() => prisma.workflowDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName: repositoryFullName.toLowerCase() } } })).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
   if (!workflowLookup.ok) return NextResponse.json({ ok: false, error: "workflow_targets_unavailable" }, { status: 503 });
   const workflowTarget = workflowLookup.row && workflowLookup.row.organizationId === organizationId ? workflowLookup.row : null;
+  const runnerLookup = imageTarget || workflowTarget ? { ok: true as const, row: null } : await runnerTargetFor(organizationId, environmentId, repositoryFullName).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
+  if (!runnerLookup.ok) return NextResponse.json({ ok: false, error: "runner_targets_unavailable" }, { status: 503 });
+  const runnerTarget = runnerLookup.row;
   if (!environment || environment.organizationId !== organizationId) {
     return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
   }
-  if (!imageTarget && !workflowTarget && (!target || target.organizationId !== organizationId)) {
+  if (!imageTarget && !workflowTarget && !runnerTarget && (!target || target.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
+  if (runnerTarget && !runnerTarget.serverReady) return NextResponse.json({ ok: false, error: "runner_server_not_ready", message: `The V19 Runner server ${runnerTarget.serverName} for this environment is not connected or has jobs switched off (cockpit → Runners).` }, { status: 409 });
   const archived = await archivedTenantOf(organizationId, environment.tags).catch(() => undefined);
   if (archived === undefined) return NextResponse.json({ ok: false, error: "tenants_unavailable" }, { status: 503 });
   if (archived) return NextResponse.json({ ok: false, error: "tenant_archived", tenant: archived }, { status: 409 });
@@ -167,7 +173,16 @@ export async function POST(request: NextRequest): Promise<Response> {
     const promotion = await checkLegacyEcsPromotionRequirement(prisma as unknown as DeploymentPolicyRepo, {organizationId,environmentId,owner:parsed.owner,repo:parsed.repo,sourceRefs:[sourceRef]});
     if (!promotion.ok) return NextResponse.json({ok:false,error:promotion.error}, {status:409});
   }
-  if (!imageTarget && !workflowTarget) {
+  let runnerSteps: string[] | null = null;
+  if (runnerTarget) {
+    // The same .v19/deploy.json the deploy will run, read at the same commit: a missing or invalid file is said now.
+    const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
+    if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
+    const process = await readDeployProcessAt(token.token, parsed.owner, parsed.repo, reference.data.commitSha);
+    if (!process.ok) return NextResponse.json({ ok: false, error: process.error.startsWith("deploy_process_invalid") ? "deploy_process_invalid" : process.error, message: deployProcessMessage(process.error) }, { status: process.error === "deploy_process_unreadable" ? 503 : 409 });
+    runnerSteps = process.pipeline.steps.map((step) => step.name);
+  }
+  if (!imageTarget && !workflowTarget && !runnerTarget) {
     // Default target: V19's ECS deploy workflow must be in the repository at this commit (same check as Deploy).
     const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
     if (reference.ok) {
@@ -323,7 +338,8 @@ export async function POST(request: NextRequest): Promise<Response> {
       blockers,
       ...(bypassAgreed ? { bypassAgreed } : {}),
       databaseChanges,
-      deployMode: imageTarget ? "image" : workflowTarget ? "workflow" : "restart",
+      deployMode: imageTarget ? "image" : workflowTarget ? "workflow" : runnerTarget ? "runner" : "restart",
+      ...(runnerTarget && runnerSteps ? { runner: { server: runnerTarget.serverName, steps: runnerSteps } } : {}),
       ...(ticketRule && ticketRule !== "unreadable" ? { changeTicketRequired: ticketRule.provider } : {}),
       ...(workflowTarget ? { workflowFile: workflowTarget.workflowFile } : {}),
       ...(sbomChange ? { sbomChange } : {}),
@@ -331,7 +347,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       ...(artifactDigest ? { artifactDigest } : {}),
       // Where the build came from, from its verified Sigstore attestation (advisory; the signer check already enforced it).
       ...(provenance ? { provenance } : {}),
-      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
+      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : runnerTarget ? deploymentEvidence("runner_deploy") : deploymentEvidence("service_restart"),
       policyId: decision.policyId,
       sourceCommitSha: decision.sourceCommitSha,
       pullRequestUrl: decision.pullRequestUrl,

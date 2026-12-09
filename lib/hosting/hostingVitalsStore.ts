@@ -22,7 +22,7 @@ const hostsCache = new Map<string, AppHosts | null>();
 const budget = new Map<string, { minute: number; used: number }>();
 let lastPrune = 0;
 
-async function appHosts(appId: string, now: number): Promise<AppHosts | null> {
+export async function appHosts(appId: string, now: number): Promise<AppHosts | null> {
   const cached = hostsCache.get(appId);
   if (cached !== undefined && (cached === null ? false : cached.until > now)) return cached;
   const app = await prisma.hostingApp.findFirst({ where: { id: appId }, select: { id: true, organizationId: true } });

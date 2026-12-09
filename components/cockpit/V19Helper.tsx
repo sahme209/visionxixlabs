@@ -15,9 +15,11 @@ import { useEffect, useRef, useState } from "react";
 import { HELPER_AI_NOTICE, HELPER_NAME, agentDraftLink, helperQuestionError, helperStarters, type HelperReply, type HelperTurn } from "@/lib/v19Helper/helperKernel";
 import { visibleHeadings } from "@/lib/v19Helper/onScreen";
 import { cockpitHelperPage } from "@/lib/v19Helper/cockpitHelperPages";
+import { CHECK_IN, CHECK_IN_NO, CHECK_IN_YES, HELPER_THINKING, HELPER_UNREACHABLE, afterHandingToAgent, afterOpening, helperWelcome, notSortedReply, sortedReply, wantsCheckIn } from "@/lib/v19Helper/helperVoice";
 
 type Answer = { reply: HelperReply; source: "v19_ai" | "docs"; sources?: { title: string; href: string }[] };
-type Entry = { role: "you"; text: string } | ({ role: "helper" } & Answer);
+/** followUp: something the panel said after acting or after a check-in; it gets no "Did that sort it?". */
+type Entry = { role: "you"; text: string } | ({ role: "helper"; followUp?: true } & Answer);
 
 export function V19Helper({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname() ?? "/control";
@@ -51,17 +53,34 @@ export function V19Helper({ open, onClose }: { open: boolean; onClose: () => voi
     try {
       const res = await fetch("/api/control/v19-helper", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, path: pathname, history, onScreen: visibleHeadings() }) });
       const body = await res.json().catch(() => null) as ({ ok: true } & Answer) | { ok: false; error?: string } | null;
-      if (!res.ok || !body || !body.ok) { setError(body && !body.ok && body.error && !body.error.includes("_") ? body.error : "V19 AI couldn't answer right now."); return; }
+      if (!res.ok || !body || !body.ok) { setError(body && !body.ok && body.error && !body.error.includes("_") ? body.error : HELPER_UNREACHABLE); return; }
       setEntries(list => [...list, { role: "helper", reply: body.reply, source: body.source, sources: body.sources }]);
     } catch {
-      setError("V19 AI couldn't answer right now.");
+      setError(HELPER_UNREACHABLE);
     } finally {
       setBusy(false);
     }
   }
 
+  /** The panel says what it just did, so the person knows it's done and what comes next. */
+  function say(answer: string, extra: Partial<HelperReply> = {}) {
+    setEntries(list => [...list, { role: "helper", reply: { answer, ...extra }, source: "docs", followUp: true }]);
+  }
+
   async function copyTask(index: number, task: string) {
-    try { await navigator.clipboard.writeText(task); setCopied(index); } catch { setCopied(null); }
+    try { await navigator.clipboard.writeText(task); setCopied(index); say(afterHandingToAgent("cockpit", "copied")); } catch { setCopied(null); }
+  }
+
+  function openPage(href: string, label: string) {
+    router.push(href);
+    say(afterOpening({ id: href, label }));
+  }
+
+  function checkIn(sorted: boolean) {
+    const lastQuestion = [...entries].reverse().find((e): e is { role: "you"; text: string } => e.role === "you")?.text ?? "";
+    setEntries(list => [...list, { role: "you", text: sorted ? CHECK_IN_YES : CHECK_IN_NO },
+      { role: "helper", reply: sorted ? { answer: sortedReply() } : notSortedReply(lastQuestion, "cockpit"), source: "docs", followUp: true }]);
+    if (!sorted) input.current?.focus();
   }
 
   return <>
@@ -78,23 +97,28 @@ export function V19Helper({ open, onClose }: { open: boolean; onClose: () => voi
       <p className="v19-helper-context">On this page: <strong>{page.label}</strong> · free, runs on V19&apos;s own model</p>
       <div className="v19-helper-log" aria-live="polite">
         {entries.length === 0 && <>
-          <p className="text-[13px] text-zinc-400">Ask how something on {page.label} works, where to find a setting, or what to do next. To get something done, I draft it for the V19 Agent in the desktop app, which asks for approval where your workspace requires it.</p>
+          <p className="text-[13px] text-zinc-300">{helperWelcome(page, "cockpit")}</p>
           <div className="v19-helper-starters">{helperStarters(page).map(q => <button key={q} type="button" disabled={busy} onClick={() => void ask(q)}>{q}</button>)}</div>
         </>}
         {entries.map((entry, index) => entry.role === "you"
           ? <p key={index} className="v19-helper-you">{entry.text}</p>
           : <div key={index} className="v19-helper-answer">
-            {entry.source === "docs" && <p className="mb-1 text-[11px] uppercase tracking-[0.08em] text-zinc-500">From the docs</p>}
+            {entry.source === "docs" && !entry.followUp && <p className="mb-1 text-[11px] uppercase tracking-[0.08em] text-zinc-500">From the docs</p>}
             <p>{entry.reply.answer}</p>
             {entry.sources && entry.sources.length > 0 && <ul className="mt-1 text-[12px]">{entry.sources.map(s => <li key={s.href}><Link className="underline text-zinc-300 hover:text-white" href={s.href}>{s.title}</Link></li>)}</ul>}
             {(entry.reply.open || entry.reply.agentTask) && <div className="mt-2 flex flex-wrap gap-2">
-              {entry.reply.open && entry.reply.open.id !== page.id && <button type="button" className="rounded-md border border-white/15 px-2.5 py-1 text-[12px] hover:bg-white/5" onClick={() => router.push(entry.reply.open!.id)}>Open {entry.reply.open.label}</button>}
-              {entry.reply.agentTask && agentDraftLink(entry.reply.agentTask) && <a className="rounded-md bg-white px-2.5 py-1 text-[12px] font-medium text-black hover:bg-zinc-200" href={agentDraftLink(entry.reply.agentTask)!}>Open in the desktop Agent</a>}
+              {entry.reply.open && entry.reply.open.id !== page.id && <button type="button" className="rounded-md border border-white/15 px-2.5 py-1 text-[12px] hover:bg-white/5" onClick={() => openPage(entry.reply.open!.id, entry.reply.open!.label)}>Open {entry.reply.open.label}</button>}
+              {entry.reply.agentTask && agentDraftLink(entry.reply.agentTask) && <a className="rounded-md bg-white px-2.5 py-1 text-[12px] font-medium text-black hover:bg-zinc-200" href={agentDraftLink(entry.reply.agentTask)!} onClick={() => say(afterHandingToAgent("cockpit", "link"))}>Open in the desktop Agent</a>}
               {entry.reply.agentTask && <button type="button" className="rounded-md border border-white/15 px-2.5 py-1 text-[12px] hover:bg-white/5" onClick={() => void copyTask(index, entry.reply.agentTask!)}>{copied === index ? "Copied" : "Copy"}</button>}
             </div>}
             {entry.reply.agentTask && <p className="mt-1 text-[12px] text-zinc-500">“{entry.reply.agentTask}” goes into the Agent box in the V19 desktop app. Nothing runs until you press Send there, and approvals still apply.</p>}
+            {index === entries.length - 1 && !entry.followUp && !busy && wantsCheckIn(entries[index - 1]?.role === "you" ? (entries[index - 1] as { text: string }).text : "", entry.reply) && <div className="v19-helper-checkin" role="group" aria-label={CHECK_IN}>
+              <span>{CHECK_IN}</span>
+              <button type="button" onClick={() => checkIn(true)}>{CHECK_IN_YES}</button>
+              <button type="button" onClick={() => checkIn(false)}>{CHECK_IN_NO}</button>
+            </div>}
           </div>)}
-        {busy && <p className="text-[12px] text-zinc-500">Thinking…</p>}
+        {busy && <p className="text-[12px] text-zinc-500">{HELPER_THINKING}</p>}
         {error && <p role="alert" className="text-[12px] text-red-300">{error}</p>}
       </div>
       <form className="v19-helper-compose" onSubmit={event => { event.preventDefault(); void ask(); }}>

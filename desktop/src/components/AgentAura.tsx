@@ -119,6 +119,8 @@ export function AgentAura({ mode, pulseKey, level = 0, lit = [], strength = 1 }:
       state.seconds += Math.min(0.1, last ? (now - last) / 1000 : 0) * (state.mode === "working" ? 1.8 : 1);
       last = now;
       state.bump *= 0.955;
+      // A voice sends its own ripple, so speaking moves the light the way typing does.
+      if (state.mode === "hearing" && state.level > 0.2 && state.seconds - state.lastRipple > 0.7) { state.ripples.push(state.seconds); state.lastRipple = state.seconds; }
       frameOnce(state.seconds, false);
     };
     frame = window.requestAnimationFrame(loop);

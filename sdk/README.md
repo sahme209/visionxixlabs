@@ -757,7 +757,10 @@ the environment's approvers other than the key's owner, even when the runbook's
 steps need none, and expires after 24 hours: an alert can ask, a person decides.
 The answer is `{ id, status: "awaiting_approval", requiredApprovals }`; approve
 it under Runbooks in the cockpit. `GET /api/v1/runbooks/runs` lists the latest
-50 runs and their state. SDKs: `requestRunbookRun()` / `request_runbook_run()` /
+50 runs and their state. Alerting tools retry webhooks: send the alert's id as an
+`Idempotency-Key` header (8–255 characters) and a retry returns the first answer
+(`X-VXL-Idempotent-Replay: true`) instead of asking approvers for a second run.
+SDKs: `requestRunbookRun()` / `request_runbook_run()` /
 `RequestRunbookRun(ctx)` / `requestRunbookRun(key:environment:reason:)`. CLI: `vxl runbook run --key db-failover
 --env production --reason "..." --source pagerduty:INC-42` and `vxl runbook list`.
 
@@ -786,6 +789,12 @@ only when it is allowed.
 - Freezes, change windows, change tickets and archived tenants apply as for
   deployments. Approvals are asked of the environment's approvers in the cockpit;
   the key's owner can't approve their own key's change.
+
+- **Retries**: send a run-stable `Idempotency-Key` header (8–255 characters, for
+  example `ci-$GITHUB_RUN_ID:flag-checkout`). A retry with the same key and body
+  returns the first answer (`X-VXL-Idempotent-Replay: true`) instead of filing a
+  second change and asking approvers twice; the same key with another body is
+  refused (422). Server errors (5xx) are not kept, so a retry after one runs again.
 
 Then report it: `POST /api/v1/changes/{id}/outcome` with `{ outcome: "applied" |
 "failed" | "rolled_back", signals? }`. "applied" re-checks every gate (a freeze
@@ -922,6 +931,31 @@ required). V19 applies the check's own limits and records `failed` with
 `statusReason: "over_findings_limit"` when either is exceeded, whatever status CI
 sent. Without `findings`, the reported status stands. `findings` is refused for
 other check kinds.
+
+Instead of counts, a security scan can send the scanner's own report as `sarif`
+(a SARIF 2.1.0 log, up to 4 MB: Trivy, Semgrep, CodeQL, Snyk, Checkov, gosec and
+most others write one). V19 reads every finding itself: severity from the rule's
+`security-severity` (CVSS: 9.0+ critical, 7.0+ high) or else the result's level
+(`error` high, `warning` medium, `note` low), skips results that aren't failures
+and suppressions the tool accepted, and gives each finding a 16-character
+fingerprint that stays the same when lines move. It keeps rule, file, line and
+fingerprint, never code snippets. Two check settings work only with SARIF:
+`newOnly: true` counts only findings the latest passing result of this check for
+a different release didn't have (with nothing to compare, every finding counts
+and the response says `noBaseline: true`), and `allowed` lists findings let
+through until a date, one per line as `<fingerprint> <YYYY-MM-DD> <reason>`; from
+the next day (UTC) the finding counts again, and an allowed finding never becomes
+part of the `newOnly` baseline. A report with more than 5,000 findings is read up
+to 5,000 and recorded as `error` (`sarif_truncated`) unless it is already over
+the limits. The response adds `sarif` with a one-line `summary`, the counted
+findings by severity and the first 50 findings. Sending `sarif` and `findings`
+together is refused.
+
+```bash
+jq -n --slurpfile s trivy.sarif '{checkKey:"trivy",checkVersion:1,stage:"validate",status:"passed",releaseRef:env.GITHUB_SHA,idempotencyKey:("trivy-"+env.GITHUB_RUN_ID),sarif:$s[0]}' \
+  | curl -fsS -X POST -H "Authorization: Bearer $VXL_API_KEY" -H 'Content-Type: application/json' --data-binary @- \
+  https://visionxixlabs.com/api/v1/checks/results
+```
 
 For a **code coverage** check, add `coverage` with the percentages your test
 runner measured: `{ "linePercent": 84.2, "branchPercent": 71 }` (line coverage

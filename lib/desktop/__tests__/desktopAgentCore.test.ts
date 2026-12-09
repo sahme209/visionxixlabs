@@ -23,9 +23,9 @@ describe("Agent mark", () => {
     expect(container.querySelector(".agent-core-state")?.textContent).toBe("Ready");
     rerender(createElement(AgentCore, { mode: "listening" }));
     expect(container.querySelector(".agent-core")?.getAttribute("data-mode")).toBe("listening");
-    expect(container.querySelector(".agent-core-state")?.textContent).toBe("Listening");
+    expect(container.querySelector(".agent-core-state")?.textContent).toBe("Ready");
     rerender(createElement(AgentCore, { mode: "hearing" }));
-    expect(container.querySelector(".agent-core-state")?.textContent).toBe("Hearing you");
+    expect(container.querySelector(".agent-core-state")?.textContent).toBe("Mic on");
   });
 
   it("draws the capsule alone, with no label, as the compact working mark", () => {
@@ -84,6 +84,10 @@ describe("Agent aura", () => {
     expect(auraEnergy("listening", 0, 0, 0)).toBeGreaterThan(0);
     expect(auraEnergy("hearing", 0, 0.5, 0)).toBeGreaterThan(auraEnergy("hearing", 0, 0.1, 0));
     expect(auraEnergy("hearing", 0, 9, 0)).toBe(1);
+    // With no microphone level (speech recognition gives none) the light still moves: it breathes, and lifts for each word that lands.
+    expect(new Set([0, 0.3, 0.6, 0.9].map(seconds => auraEnergy("hearing", 0, 0, seconds))).size).toBeGreaterThan(1);
+    expect(auraEnergy("hearing", 1, 0, 0)).toBeGreaterThan(auraEnergy("hearing", 0, 0, 0) + 0.2);
+    for (const seconds of [0, 0.5, 1, 2]) expect(auraEnergy("hearing", 0, 0, seconds)).toBeGreaterThanOrEqual(0.3);
     const working = [0, 1, 2, 3].map(seconds => auraEnergy("working", 0, 0, seconds));
     expect(new Set(working).size).toBeGreaterThan(1);
     for (const value of working) { expect(value).toBeGreaterThanOrEqual(0.4); expect(value).toBeLessThanOrEqual(0.7); }

@@ -3,10 +3,12 @@ import { UNREADABLE_DEPLOYMENTS, type DeploymentEvidence } from "./deployRule";
 import { combineFileRules, hasFileRules, UNREADABLE_FILES, type ChangedFileFacts, type FileEvidence } from "./fileRules";
 import { UNREADABLE_SECRETS, type SecretEvidence } from "./secretRule";
 import { combineDependencyPolicies, UNREADABLE_DEPENDENCIES, type DependencyEvidence } from "./dependencyRule";
+import { UNREADABLE_FRESHNESS, type FreshnessEvidence } from "./upToDateRule";
 import "server-only";
 
 import { z } from "zod";
 import { readBoundedGithubBody, withGithubAbort } from "@/lib/connectors/github/boundedGithubRead";
+import type { TrialRule } from "./ruleTrials";
 import type { ForgejoCredential } from "./forgejoServer";
 import { CODE_OWNERS_PATHS, ownersForPath, parseCodeOwners } from "./codeOwners";
 import {
@@ -415,6 +417,8 @@ export type PullForApproval = ForgejoOpenPullRequest & { contributorEmails?: rea
 export interface RunMergeChecksOptions {
   /** Environments whose merge approval was given inside V19 for this pull request's head commit. */
   v19ApprovedEnvironments?: (pull: PullForApproval) => Promise<string[]>;
+  /** Exceptions approved inside V19 for this pull request's head commit: environment name → excepted rules. Read only where a rule allows exceptions. */
+  v19Exceptions?: (pull: PullForApproval) => Promise<Record<string, TrialRule[]>>;
   /** Review conversations on the pull request, read only when a matching rule requires them resolved. */
   conversations?: (pull: ForgejoOpenPullRequest) => Promise<ConversationEvidence>;
   /** Where the head commit deployed, read only when a matching rule requires deploys before merging. */
@@ -423,6 +427,8 @@ export interface RunMergeChecksOptions {
   secrets?: (pull: ForgejoOpenPullRequest) => Promise<SecretEvidence>;
   /** The lockfile review at the head commit, read only when a matching rule reviews dependencies, with the combined `dep-*` policy. */
   dependencies?: (pull: ForgejoOpenPullRequest, policy: readonly string[]) => Promise<DependencyEvidence>;
+  /** How far the branch is behind its target, read only when a matching rule requires it up to date. */
+  freshness?: (pull: ForgejoOpenPullRequest) => Promise<FreshnessEvidence>;
 }
 
 /**
@@ -472,7 +478,7 @@ export async function evaluatePull(
   pull: ForgejoOpenPullRequest,
   rules: readonly MergeCheckRule[],
   options: RunMergeChecksOptions & { botLogin?: string | null; teamCache?: Map<string, string[] | null> } = {},
-): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null; contributors: PullContributors | null; conversations: ConversationEvidence | null; files: FileEvidence | null; secrets: SecretEvidence | null; dependencies: DependencyEvidence | null }> {
+): Promise<{ verdict: MergeCheckVerdict; statuses: Array<{ context: string; state: string; description: string }>; codeOwners: CodeOwnersEvidence | null; contributors: PullContributors | null; conversations: ConversationEvidence | null; files: FileEvidence | null; secrets: SecretEvidence | null; dependencies: DependencyEvidence | null; freshness: FreshnessEvidence | null }> {
   const [allReviews, statuses] = await Promise.all([client.listReviews(pull.number), client.readStatuses(pull.headSha)]);
   const botLogin = options.botLogin ?? null;
   const reviews = botLogin ? allReviews.filter((review) => review.reviewerLogin.toLowerCase() !== botLogin) : allReviews;
@@ -483,6 +489,10 @@ export async function evaluatePull(
   const v19ApprovedEnvironments = applying.length > 0 && options.v19ApprovedEnvironments
     ? await options.v19ApprovedEnvironments({ ...pull, contributorEmails: contributors?.emails ?? [] })
     : [];
+  // Exceptions only matter where an environment allows them; an unreadable list means none.
+  const exceptions = applying.some((rule) => rule.allowExceptions) && options.v19Exceptions
+    ? await options.v19Exceptions({ ...pull, contributorEmails: contributors?.emails ?? [] }).catch(() => ({}))
+    : {};
   // Without a reader, conversations count as unreadable: the rule never passes by default.
   const conversations = applying.some((rule) => rule.requireResolvedConversations)
     ? options.conversations ? await options.conversations(pull).catch(() => UNREADABLE_CONVERSATIONS) : UNREADABLE_CONVERSATIONS
@@ -506,6 +516,10 @@ export async function evaluatePull(
   const dependencies = policies.length > 0
     ? options.dependencies ? await options.dependencies(pull, combineDependencyPolicies(policies)).catch(() => UNREADABLE_DEPENDENCIES) : UNREADABLE_DEPENDENCIES
     : null;
+  // Up to date before merging compares the branches; without a reader it never passes.
+  const freshness = applying.some((rule) => rule.requireUpToDate)
+    ? options.freshness ? await options.freshness(pull).catch(() => UNREADABLE_FRESHNESS) : UNREADABLE_FRESHNESS
+    : null;
   const verdict = decideMergeCheck({
     targetBranch: pull.targetBranch,
     headSha: pull.headSha,
@@ -519,14 +533,16 @@ export async function evaluatePull(
     codeOwners,
     contributors,
     v19ApprovedEnvironments,
+    exceptions,
     conversations,
     commits: commitEvidenceFrom(contributors),
     deployments,
     files,
     secrets,
     dependencies,
+    freshness,
   });
-  return { verdict, statuses, codeOwners, contributors, conversations, files, secrets, dependencies };
+  return { verdict, statuses, codeOwners, contributors, conversations, files, secrets, dependencies, freshness };
 }
 
 /** The commits the commit rules read; a reader that doesn't list commits never passes them. */

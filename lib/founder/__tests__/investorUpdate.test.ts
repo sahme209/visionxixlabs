@@ -113,6 +113,18 @@ describe("product use in the investor update", () => {
     expect(investorUpdate(overview, ops, now).body).not.toContain("## Product use");
   });
 
+  it("names the feature paying customers use most, only when paying customers are known", () => {
+    const u = Object.fromEntries(FEATURES.map((f) => [f.id, []])) as unknown as Record<FeatureId, FeatureUse[] | null>;
+    u.secrets = orgs(4).map((org) => ({ org, at: day(2) }));
+    u.flags = orgs(3).map((org) => ({ org, at: day(2) }));
+    const known = featureAdoption({ uses: u, deployingOrgs: orgs(10), payingOrgs: orgs(3) }, now);
+    expect(productUseLines(known).at(-1)).toBe("- Paying customers use V19 Secrets most: 3 of 3 paying workspaces");
+    const unknown = featureAdoption({ uses: u, deployingOrgs: orgs(10), payingOrgs: null }, now);
+    expect(productUseLines(unknown).join("\n")).not.toContain("Paying customers");
+    const nobody = featureAdoption({ uses: u, deployingOrgs: orgs(10), payingOrgs: [] }, now);
+    expect(productUseLines(nobody).join("\n")).not.toContain("Paying customers");
+  });
+
   it("writes nothing when no workspace was active", () => {
     expect(productUseLines(featureAdoption({ uses: Object.fromEntries(FEATURES.map((f) => [f.id, []])) as unknown as Record<FeatureId, FeatureUse[] | null>, deployingOrgs: [] }, now))).toEqual([]);
   });

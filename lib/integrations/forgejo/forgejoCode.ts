@@ -12,9 +12,13 @@ import { allowSecretFinding, loadSecretEvidence } from "./secretEvidenceServer";
 import type { SecretEvidence } from "./secretRule";
 import { loadDependencyEvidence } from "./dependencyEvidenceServer";
 import type { DependencyEvidence } from "./dependencyRule";
+import { loadFreshnessEvidence } from "./upToDateEvidenceServer";
+import type { FreshnessEvidence } from "./upToDateRule";
 import { collectCodeOwners, createForgejoMergeCheckClient, evaluatePull, type ForgejoOpenPullRequest } from "./forgejoMergeCheckClient";
 import { loadMergeRules } from "./forgejoMergeCheckRun";
 import { MERGE_APPROVAL_KIND, mergeApprovalSubject, v19ApprovedEnvironmentsFor } from "./forgejoMergeApprovals";
+import { markExceptionsUsed, v19ExceptionsFor } from "./forgejoMergeExceptions";
+import { exceptionLine } from "./mergeExceptions";
 import type { CodeOwnersEvidence, MergeCheckRule, MergeCheckVerdict } from "./mergeCheck";
 import { addedLines, parseUnifiedDiff, type ParsedDiff } from "./unifiedDiff";
 import { assessPullRisk, type PullRiskResult } from "./pullRisk";
@@ -22,6 +26,7 @@ import { mergePlanFor, type MergePlan } from "./mergeRequirements";
 import type { DiffFile } from "./unifiedDiff";
 import { buildStacks, OPEN_PULLS_LIMIT, restackPlan, restackSentence, type RestackOutcome, type PullStack, type RestackStep, type StackPull } from "./pullStacks";
 import { historyRefusal, historyVerdict, restackStyle, withServerKey, type HistoryRefusal, type HistoryVerdict, type MergeStyleSettings } from "./historyRules";
+import { trialLine } from "./ruleTrials";
 import type { ConversationEvidence } from "./conversationRule";
 import { groupLineThreads, type LineThread, type ThreadMark } from "./lineThreads";
 import { loadConversationEvidence, readThreadMarks, THREAD_REOPENED_KIND, THREAD_RESOLVED_KIND } from "./conversationEvidenceServer";
@@ -125,6 +130,12 @@ export interface PullReviewData {
    * reviewed with the environments' policy; otherwise with the default policy, shown for information.
    */
   dependencies: { evidence: DependencyEvidence; required: boolean } | null;
+  /**
+   * How far an open pull request's branch is behind its target, and how V19's Update branch button would
+   * bring it up to date ("none": the target requires signed commits the server wouldn't write).
+   * `required` when a V19 rule requires it up to date before merging.
+   */
+  freshness: { evidence: FreshnessEvidence; required: boolean; updateStyle: "merge" | "rebase" | "none" } | null;
 }
 
 /** Everything the pull request page shows. Never throws for server errors: returns the error code. */
@@ -153,7 +164,8 @@ export async function loadPullReview(
       loadMergeRules(organizationId, registered.id, "v19_code"),
       pull.state === "open" ? client.listOpenPulls().catch(() => []) : Promise.resolve([] as CodePull[]),
     ]);
-    const history = pull.state === "open" ? (await loadHistory(client, pull)).verdict : null;
+    const loadedHistory = pull.state === "open" ? await loadHistory(client, pull) : null;
+    const history = loadedHistory?.verdict ?? null;
     const stack = buildStacks(openPulls.map(toStackPull), `${registered.owner}/${registered.name}`).find((s) => s.entries.some((e) => e.number === pull.number)) ?? null;
     const diff = diffText === null ? null : parseUnifiedDiff(diffText);
     const lineComments = await client.listLineComments(number, reviews.map((review) => review.id), Object.fromEntries(reviews.map((review) => [review.id, review.commitId]))).catch(() => []);
@@ -167,20 +179,27 @@ export async function loadPullReview(
     let conversations: ConversationEvidence | null = null;
     let secrets: SecretEvidence | null = null;
     let dependencies: PullReviewData["dependencies"] = null;
+    let freshness: PullReviewData["freshness"] = null;
     if (pull.state === "open") {
       const evaluated = await evaluatePull(checkClient, checkPull, rules, {
         botLogin,
         v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
+        v19Exceptions: (target) => v19ExceptionsFor(organizationId, registered.owner, registered.name, target).catch(() => ({})),
         conversations: () => loadConversationEvidence(organizationId, client, registered.id, pull.number),
         deployments: (target, targets) => loadDeploymentEvidence(organizationId, `${registered.owner}/${registered.name}`, target, targets),
         secrets: () => loadSecretEvidence(organizationId, client, registered.id, pull.number),
         dependencies: (target, policy) => loadDependencyEvidence(client, target.number, target.headSha, policy),
+        freshness: (target) => loadFreshnessEvidence(organizationId, client, registered.id, target),
       });
       conversations = evaluated.conversations;
       secrets = evaluated.secrets;
       dependencies = evaluated.dependencies
         ? { evidence: evaluated.dependencies, required: true }
         : { evidence: await loadDependencyEvidence(client, pull.number, pull.headSha, []), required: false };
+      const updateStyle = restackStyle(loadedHistory?.styles ?? { merge: null, rebase: null, squash: null }, { signedRequired: loadedHistory?.verdict.signedRequired ?? null, serverSigns: loadedHistory?.serverSigns ?? null });
+      freshness = evaluated.freshness
+        ? { evidence: evaluated.freshness, required: true, updateStyle }
+        : { evidence: await loadFreshnessEvidence(organizationId, client, registered.id, checkPull), required: false, updateStyle };
       verdict = evaluated.verdict;
       codeOwners = evaluated.codeOwners;
       contributors = evaluated.contributors ? { complete: evaluated.contributors.complete, logins: [...evaluated.contributors.logins] } : null;
@@ -222,6 +241,7 @@ export async function loadPullReview(
         history,
         secrets,
         dependencies,
+        freshness,
       },
     };
   } catch (error) {
@@ -333,7 +353,12 @@ export async function mergePullFromV19(input: {
     }
 
     const scope = verdict.environments.length > 0 ? `V19's merge check passed for ${verdict.environments.join(", ")}` : "no V19 deploy rule covers this branch";
-    await client.addComment(input.number, `Merged in V19 by **${input.userName}** (${input.style}, commit \`${pull.headSha.slice(0, 12)}\`): ${scope}.`).catch(() => undefined);
+    const trialRules = verdict.trial?.rules ?? [];
+    const trialNote = trialRules.length > 0 ? ` ${trialLine(trialRules)}` : "";
+    const exceptedRules = verdict.excepted?.rules ?? [];
+    const exceptionNote = exceptedRules.length > 0 ? ` ${exceptionLine(exceptedRules)}` : "";
+    if (exceptedRules.length > 0) await markExceptionsUsed(input.organizationId, registered.owner, registered.name, pull.headSha).catch(() => undefined);
+    await client.addComment(input.number, `Merged in V19 by **${input.userName}** (${input.style}, commit \`${pull.headSha.slice(0, 12)}\`): ${scope}.${trialNote}${exceptionNote}`).catch(() => undefined);
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
       organizationId: input.organizationId,
       kind: "forgejo.pull_merged",
@@ -342,7 +367,7 @@ export async function mergePullFromV19(input: {
       outcome: "ok",
       summary: `Merged ${registered.owner}/${registered.name}#${pull.number} into ${pull.baseRef} (${input.style}) at ${pull.headSha.slice(0, 12)}`,
       actorUserId: input.userId,
-      detailJson: { number: pull.number, headSha: pull.headSha, targetBranch: pull.baseRef, style: input.style, environments: verdict.environments, approvedIn: verdict.approvedIn ?? null },
+      detailJson: { number: pull.number, headSha: pull.headSha, targetBranch: pull.baseRef, style: input.style, environments: verdict.environments, approvedIn: verdict.approvedIn ?? null, trialReasons: verdict.trial?.reasons ?? [], trialRules, exceptedReasons: verdict.excepted?.reasons ?? [], exceptedRules },
     }).catch(() => undefined);
     return { ok: true, mergedSha: pull.headSha, environments: verdict.environments, restacked, restackSummary, branchDeleted };
   } catch (error) {
@@ -373,12 +398,85 @@ export async function loadHistory(client: ForgejoCodeClient, pull: CodePull): Pr
   return { verdict, styles, serverSigns };
 }
 
+export type UpdateFromV19Error =
+  | "forgejo_not_connected"
+  | "repository_not_registered"
+  | "pull_request_not_found"
+  | "pull_request_closed"
+  | "head_changed"
+  | "already_up_to_date"
+  | "needs_signed_update"
+  | "has_conflicts"
+  | ForgejoApiError;
+
+/**
+ * GitHub's Update branch, from V19: brings an open pull request's branch up to date with its target.
+ * By merging the target into it, or by rebasing it in a repository that keeps linear history (the same
+ * choice V19 makes when it restacks). When the target requires signed commits, only an update the
+ * server signs will do (a merge, with the server's own key), so V19 refuses otherwise rather than
+ * write unsigned commits. Refused when the head moved since the person looked, or when the branch is
+ * already up to date (the server answers an error then). Audited `forgejo.branch_updated` and
+ * commented on the pull request. The new head needs fresh approvals, as after any push.
+ */
+export async function updatePullFromV19(input: {
+  organizationId: string;
+  userId: string;
+  userName: string;
+  repository: string;
+  number: number;
+  headSha: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; style: "merge" | "rebase"; behind: number; newHeadSha: string | null } | { ok: false; error: UpdateFromV19Error }> {
+  const [owner, name] = input.repository.split("/");
+  const opened = await openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
+  if (!opened.ok) return opened;
+  const { client, registered } = opened;
+  try {
+    const pull = await client.getPull(input.number);
+    if (!pull) return { ok: false, error: "pull_request_not_found" };
+    if (pull.state !== "open") return { ok: false, error: "pull_request_closed" };
+    if (pull.headSha !== input.headSha) return { ok: false, error: "head_changed" };
+    const missing = await client.compare(pull.headSha, pull.baseRef);
+    if (!missing) return { ok: false, error: "forgejo_api_failed" };
+    if (missing.totalCommits === 0) return { ok: false, error: "already_up_to_date" };
+    const history = await loadHistory(client, pull);
+    const style = restackStyle(history.styles ?? { merge: null, rebase: null, squash: null }, { signedRequired: history.verdict.signedRequired, serverSigns: history.serverSigns });
+    if (style === "none") return { ok: false, error: "needs_signed_update" };
+    try {
+      await client.updatePullBranch(pull.number, style);
+    } catch (error) {
+      const code = forgejoErrorCode(error);
+      return { ok: false, error: code === "forgejo_conflict" ? "has_conflicts" : code };
+    }
+    const updated = await client.getPull(pull.number).catch(() => null);
+    const newHeadSha = updated && updated.headSha !== pull.headSha ? updated.headSha : null;
+    const how = style === "rebase" ? "rebased onto" : "merged";
+    await client.addComment(pull.number, style === "rebase"
+      ? `Brought up to date in V19 by **${input.userName}**: rebased onto \`${pull.baseRef}\` (${missing.totalCommits} commit${missing.totalCommits === 1 ? "" : "s"} behind). Approvals on the earlier commit no longer count.`
+      : `Brought up to date in V19 by **${input.userName}**: merged \`${pull.baseRef}\` into this branch (${missing.totalCommits} commit${missing.totalCommits === 1 ? "" : "s"} behind). Approvals on the earlier commit no longer count.`).catch(() => undefined);
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+      organizationId: input.organizationId,
+      kind: "forgejo.branch_updated",
+      subjectKind: "repository",
+      subjectId: registered.id,
+      outcome: "ok",
+      summary: `Brought ${registered.owner}/${registered.name}#${pull.number} up to date with ${pull.baseRef} (${how} ${missing.totalCommits} commit(s))`,
+      actorUserId: input.userId,
+      detailJson: { number: pull.number, headSha: pull.headSha, newHeadSha, targetBranch: pull.baseRef, style, behind: missing.totalCommits },
+    }).catch(() => undefined);
+    return { ok: true, style, behind: missing.totalCommits, newHeadSha };
+  } catch (error) {
+    return { ok: false, error: forgejoErrorCode(error) };
+  }
+}
+
 /** V19's merge check for one pull request right now, the same one merging from V19 runs. */
 export async function pullVerdict(
   organizationId: string,
   opened: { client: ForgejoCodeClient; credential: ForgejoCredential; registered: { id: string; owner: string; name: string } },
   pull: CodePull,
   fetchImpl?: typeof fetch,
+  opts: { joiningQueue?: boolean } = {},
 ): Promise<MergeCheckVerdict> {
   const { client, credential, registered } = opened;
   const rules = await loadMergeRules(organizationId, registered.id, "v19_code");
@@ -387,10 +485,12 @@ export async function pullVerdict(
   const { verdict } = await evaluatePull(checkClient, toCheckPull(pull), rules, {
     botLogin,
     v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
+    v19Exceptions: (target) => v19ExceptionsFor(organizationId, registered.owner, registered.name, target).catch(() => ({})),
     conversations: (target) => loadConversationEvidence(organizationId, client, registered.id, target.number),
     deployments: (target, targets) => loadDeploymentEvidence(organizationId, `${registered.owner}/${registered.name}`, target, targets),
     secrets: (target) => loadSecretEvidence(organizationId, client, registered.id, target.number),
     dependencies: (target, policy) => loadDependencyEvidence(client, target.number, target.headSha, policy),
+    freshness: (target) => loadFreshnessEvidence(organizationId, client, registered.id, target, opts),
   });
   return verdict;
 }

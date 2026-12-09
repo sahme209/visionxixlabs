@@ -28,6 +28,7 @@ vi.mock("@/lib/db", () => ({
     deploymentTarget: { findUnique: mocks.findTarget },
     serviceDeploymentTarget: { findUnique: async () => null },
     workflowDeploymentTarget: { findUnique: async () => null },
+    runnerDeployTarget: { findUnique: async () => null },
     repository: { findMany: mocks.findRepositories },
     branchEnvironmentPolicy: { findMany: mocks.findPolicies },
     certificate: { findMany: async () => [{ name: "pay-edge", notAfter: new Date(Date.now() + 2 * 86_400_000) }] },

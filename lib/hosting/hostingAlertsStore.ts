@@ -11,10 +11,11 @@ import { prisma } from "@/lib/db";
 import { openHostingDestination, sealHostingDestination } from "@/lib/hosting/hostingDestinationSecret";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
-  applyAlertInput, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, NOTICE_QUIET_MS, renderAlert, ruleEnabled, storedSettingsOf,
+  applyAlertInput, deployLiveSummary, failingJobs, jobFailedSummary, jobMissedSummary, missedJobs, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, NOTICE_QUIET_MS, renderAlert, ruleEnabled, storedSettingsOf,
   webhookUrlOk, WINDOW_SAMPLES, type AlertKind, type AlertState, type RenderedAlert, type StoredAlertSettings,
 } from "@/lib/hosting/hostingAlerts";
 import { resendSendOptions } from "@/lib/email/resendSend";
+import { jobsOf } from "@/lib/hosting/hostingOps";
 
 const MAX_EMAILS = 20;
 const SEND_TIMEOUT_MS = 5000;
@@ -122,7 +123,7 @@ async function scopeFor(organizationId: string, serverId: string, slot: string):
   return { organizationId, appId: app.id, appName: app.name, targetId: target.id, slot, environmentName: env?.name ?? "An environment", settings };
 }
 
-const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : kind === "usage_limit" ? "tab=usage" : "tab=observability"}`;
+const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : kind === "usage_limit" ? "tab=usage" : kind === "job_failed" || kind === "job_missed" ? "tab=jobs" : "tab=observability"}`;
 
 async function announce(scope: Scope, alert: { id: string; kind: AlertKind; startedAt: Date }, state: AlertState, summary: string, rolloutId?: string) {
   const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId, alert.kind), at: new Date() });
@@ -191,6 +192,77 @@ export async function alertOnFailedDeploy(organizationId: string, serverId: stri
     if (!scope) return;
     await notice(scope, "deploy_failed", `Commit ${commitSha.slice(0, 7)} did not go live${reason ? `: ${reason}` : "."} The previous version keeps serving.`, now, rolloutId);
   } catch { /* best-effort */ }
+}
+
+/**
+ * A release went live and serves all traffic (rule deploySucceeded, off by default). Each release is its own
+ * event, so it is never kept quiet by an earlier one. Callers call it once per rollout (after the status move that
+ * only one report can make); a gradual rollout tells this once, when it is promoted.
+ */
+export async function alertOnLiveDeploy(organizationId: string, serverId: string, slot: string, rollout: { id: string; commitSha: string; branch: string | null; executionId: string | null }, gradual: boolean, now = new Date()): Promise<void> {
+  try {
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope || !ruleEnabled(scope.settings.rules, "deploy_succeeded")) return;
+    const execution = rollout.executionId ? await prisma.deploymentExecution.findFirst({ where: { id: rollout.executionId, organizationId }, select: { rollbackOfExecutionId: true } }).catch(() => null) : null;
+    const summary = deployLiveSummary({ commitSha: rollout.commitSha, branch: rollout.branch, gradual, rollback: Boolean(execution?.rollbackOfExecutionId) });
+    const alert = await prisma.hostingAlert.create({ data: { organizationId, appId: scope.appId, targetId: scope.targetId, slot, kind: "deploy_succeeded", state: "notice", summary, startedAt: now, resolvedAt: now } });
+    await announce(scope, { id: alert.id, kind: "deploy_succeeded", startedAt: alert.startedAt }, "notice", summary, rollout.id);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * A job run in an environment finished (rule jobFailed, on by default). A failure fires one alert per environment
+ * (later failures while it is open add nothing); it resolves once the latest finished run of every job there
+ * succeeded. Runs of the last 14 days count; a job removed since then stops counting after that.
+ */
+export async function alertOnJobRun(organizationId: string, serverId: string, slot: string, run: { name: string; status: string; exitCode: number | null; trigger: string }, now = new Date()): Promise<void> {
+  try {
+    if (run.status !== "failed" && run.status !== "succeeded") return;
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope || !ruleEnabled(scope.settings.rules, "job_failed")) return;
+    if (run.status === "failed") { await fire(scope, "job_failed", jobFailedSummary(run), now); return; }
+    const runs = await prisma.hostingJobRun.findMany({
+      where: { organizationId, appId: scope.appId, slot, finishedAt: { gt: new Date(now.getTime() - 14 * 86_400_000) }, status: { in: ["failed", "succeeded"] } },
+      orderBy: { finishedAt: "desc" }, take: 500, select: { name: true, status: true, finishedAt: true },
+    });
+    if (!failingJobs(runs).length) await resolve(scope, "job_failed", `Job ${run.name} succeeded and every job's latest run succeeds again.`, now);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * Every 5 minutes (/api/cron/hosting-checks): for each app whose scheduled jobs run in an environment (rule jobMissed,
+ * on by default), fires one alert per environment when a job's latest due run did not start within 10 minutes, and
+ * resolves it once every job started on time again. A run due before the app's last save is never judged.
+ * Returns how many apps were looked at and how many have a missed job now.
+ */
+export async function checkMissedJobs(now = new Date()): Promise<{ looked: number; missed: number }> {
+  let looked = 0, missed = 0;
+  const apps = await prisma.hostingApp.findMany({ select: { id: true, organizationId: true, jobs: true, updatedAt: true }, orderBy: { id: "asc" }, take: 2000 });
+  for (const app of apps) {
+    try {
+      const jobs = jobsOf(app.jobs);
+      if (!jobs.length) continue;
+      const target = await prisma.hostingTarget.findFirst({ where: { organizationId: app.organizationId, appId: app.id, runJobs: true }, select: { serverId: true, slot: true } });
+      if (!target) continue;
+      const scope = await scopeFor(app.organizationId, target.serverId, target.slot);
+      if (!scope || !ruleEnabled(scope.settings.rules, "job_missed")) continue;
+      looked += 1;
+      const starts = await prisma.hostingJobRun.groupBy({
+        by: ["name"], where: { organizationId: app.organizationId, appId: app.id, trigger: "schedule", startedAt: { gt: new Date(now.getTime() - 9 * 86_400_000) } }, _max: { startedAt: true },
+      });
+      const last = new Map(starts.flatMap((g) => (g._max.startedAt ? [[g.name, g._max.startedAt] as [string, Date]] : [])));
+      const late = missedJobs(jobs, last, now, app.updatedAt);
+      if (late.length) {
+        missed += 1;
+        const server = await prisma.hostingServer.findFirst({ where: { id: target.serverId, organizationId: app.organizationId }, select: { lastSeenAt: true } });
+        const silent = server?.lastSeenAt ? Math.floor((now.getTime() - server.lastSeenAt.getTime()) / 60_000) : null;
+        await fire(scope, "job_missed", jobMissedSummary(late, silent), now);
+      } else {
+        await resolve(scope, "job_missed", "Every scheduled job started on time again.", now);
+      }
+    } catch { /* best-effort: one app never stops the others */ }
+  }
+  return { looked, missed };
 }
 
 /** V19 rolled a gradual rollout back on its own: the new version was worse than the live one. */

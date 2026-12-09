@@ -8,8 +8,11 @@
  * they cover (lib/releaseops/approvalQueue.ts applies this).
  */
 
+import { exceptionRuleNames, parseExceptionReason } from "../integrations/forgejo/exceptionReason";
+
 /** "change" is a secret, flag or other settings change (V19 Secrets, V19 Flags, /api/v1/changes): it reuses deploy approvals under a "change:<kind>:<key>" pseudo-repository. */
-export type ApprovalKind = "merge" | "deploy" | "bypass" | "change";
+/** "exception" lets one V19 Code pull request's head commit merge past named shape rules (lib/integrations/forgejo/mergeExceptions.ts). */
+export type ApprovalKind = "merge" | "deploy" | "bypass" | "change" | "exception";
 
 /** The reason every automatic and asked-for merge request starts with: "Merge owner/name#12 into main: Title". */
 export interface MergeReason { owner: string; name: string; number: number; targetBranch: string; title: string }
@@ -25,13 +28,13 @@ export function parseMergeReason(reason: string | null | undefined): MergeReason
 }
 
 export function approvalKind(kind: string | null | undefined, repositoryFullName?: string | null): ApprovalKind {
-  if (kind === "merge" || kind === "bypass" || kind === "change") return kind;
+  if (kind === "merge" || kind === "bypass" || kind === "change" || kind === "exception") return kind;
   return repositoryFullName?.startsWith("change:") ? "change" : "deploy";
 }
 
 /** What a "change:<kind>:<key>" approval changes, in words. */
 const CHANGE_WORDS: Record<string, string> = {
-  secret: "secret", feature_flag: "flag", config: "configuration", policy: "policy", database: "database", iam: "access (IAM)", network: "network", infrastructure: "infrastructure", other: "settings",
+  secret: "secret", feature_flag: "flag", config: "configuration", policy: "policy", database: "database", iam: "access (IAM)", network: "network", infrastructure: "infrastructure", deploy_process: "deploy process", other: "settings",
 };
 export function changeApprovalWhat(repositoryFullName: string): string {
   const kind = repositoryFullName.split(":")[1] ?? "";
@@ -109,6 +112,15 @@ export function summarizeApproval(row: { kind: string; repositoryFullName: strin
       approving: `Lets ${parsed ? `#${parsed.number}` : "this change"} merge into ${parsed?.targetBranch ?? "its branch"}${where} at commit ${commit}, which feeds ${environmentName}. It doesn't deploy anything.`,
     };
   }
+  if (kind === "exception") {
+    const parsed = parseExceptionReason(row.reason);
+    const rules = parsed ? exceptionRuleNames(parsed.rules) : "some merge rules";
+    return {
+      kind, repository, number: parsed?.number ?? null, targetBranch: parsed?.targetBranch ?? null,
+      title: clip(parsed ? `Exception from ${rules}: ${parsed.why}` : row.reason || `Exception to merge rules for ${repository}`, 160),
+      approving: `Lets ${parsed ? `#${parsed.number}` : "this pull request"} merge into ${parsed?.targetBranch ?? "its branch"} on V19 Code at commit ${commit} without ${rules} for ${environmentName}, for 24 hours or until a new push. Review, approvals, tests, change tickets, code owners and credential checks still apply. It doesn't deploy anything.`,
+    };
+  }
   if (kind === "bypass") {
     return { kind, repository, number: null, targetBranch: null, title: clip(row.reason || `Emergency deploy of ${repository}`, 160), approving: `Lets ${requester} make one emergency deployment of ${commit} to ${environmentName} within the hour, skipping policy, checks, rings, windows and change tickets.` };
   }
@@ -118,6 +130,7 @@ export function summarizeApproval(row: { kind: string; repositoryFullName: strin
 /** The order and names of the queue's groups: the riskiest first. */
 export const APPROVAL_GROUPS: ReadonlyArray<{ kind: ApprovalKind; label: string }> = [
   { kind: "bypass", label: "Emergency bypasses" },
+  { kind: "exception", label: "Exceptions to merge rules" },
   { kind: "deploy", label: "Deployments" },
   { kind: "change", label: "Secret, flag and settings changes" },
   { kind: "merge", label: "Pull requests to merge" },

@@ -3962,6 +3962,62 @@ model AgentSandboxRun {
   @@index([status, leaseExpiresAt])
 }
 
+/// An environment's V19 Runner deploy target for one repository (lib/runnerDeploy): a governed deploy there runs
+/// `.v19/deploy.json` at the approved commit on this server's runner. Set in desktop Environments → Deploy targets.
+model RunnerDeployTarget {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  /// owner/name, lowercase.
+  repositoryFullName String
+  serverId           String
+  createdByUserId    String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([environmentId, repositoryFullName])
+  @@index([organizationId])
+}
+
+/// One governed deploy run by a V19 Runner (lib/runnerDeploy). Created only after every gate passed, in the same
+/// transaction that queues its DeploymentExecution. `pipeline` is the exact process the runner received.
+model RunnerDeployJob {
+  id                String    @id @default(cuid())
+  organizationId    String
+  executionId       String    @unique
+  targetId          String
+  serverId          String
+  environmentId     String
+  owner             String
+  name              String
+  commitSha         String
+  /// queued | running | succeeded | failed | cancelled | timed_out
+  status            String    @default("queued")
+  /// A CiPipeline (lib/ci/ciKernel.ts): `.v19/deploy.json` at the commit plus the environment's variables.
+  pipeline          Json
+  /// Variable names left out because they are not valid environment names.
+  skippedVariables  String[]  @default([])
+  /// Set when this deploy is a rollback: the execution whose commit it redeploys.
+  rollbackOf        String?
+  claimedAt         DateTime?
+  leaseExpiresAt    DateTime?
+  finishedAt        DateTime?
+  durationMs        Int?
+  exitCode          Int?
+  steps             Json?
+  logTail           String?
+  reason            String?
+  failedStep        String?
+  cancelRequested   Boolean   @default(false)
+  triggeredByUserId String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@index([serverId, status, createdAt])
+  @@index([status, leaseExpiresAt])
+}
+
 /// A hosting server V19 runs on its own AWS account for a customer who paid for it (lib/hosting/managedServers.ts).
 /// The machine starts only after payment and stops when the paid time ends; nothing runs unpaid.
 model ManagedServer {
@@ -4502,6 +4558,26 @@ model HostingAnalyticsSample {
 
   @@index([organizationId, slot, at])
   @@index([serverId, at])
+}
+
+/// Custom analytics event sent by an app's own page with v19.track(name, props) from the /v19/speed.js script.
+/// Nothing about the visitor is kept: only the event name, page path, device class and up to 8 short properties.
+/// Pruned after 30 days.
+model HostingEventSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  appId          String
+  environmentId  String
+  at             DateTime @default(now())
+  name           String
+  path           String
+  /// desktop | mobile
+  device         String
+  /// { key: string | number | boolean }, at most 8 keys
+  props          Json
+
+  @@index([organizationId, appId, environmentId, at])
+  @@index([at])
 }
 
 /// Speed Insights: one Core Web Vitals measurement from a real visitor's browser (the /v19/speed.js script).
@@ -8647,6 +8723,63 @@ model WatchSample {
   @@index([organizationId, at])
 }
 
+/// A V19 Watch metric check: a query V19 runs against the workspace's own Prometheus, Datadog or CloudWatch connection
+/// during a gradual rollout and the soak window, comparing the metric since the change with just before it.
+model WatchMetricCheck {
+  id             String    @id @default(cuid())
+  organizationId String
+  serviceId      String
+  name           String
+  /// prometheus | datadog | aws_cloudwatch (the workspace's release-signal connection is used)
+  provider       String
+  query          String    @db.Text
+  /// lower_is_better | higher_is_better
+  direction      String    @default("lower_is_better")
+  warnPercent    Int       @default(20)
+  failPercent    Int       @default(50)
+  /// Changes smaller than this (in the metric's unit) never count.
+  minChange      Float     @default(0)
+  enabled        Boolean   @default(true)
+  lastRunAt      DateTime?
+  /// pass | degraded | failing | unknown
+  lastVerdict    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, serviceId])
+  @@index([enabled, lastRunAt])
+}
+
+/// One comparison by a Watch metric check, for a release (executionId) or a V19 Hosting canary (canaryRolloutId).
+model WatchMetricResult {
+  id              String   @id @default(cuid())
+  organizationId  String
+  serviceId       String
+  checkId         String
+  executionId     String?
+  canaryRolloutId String?
+  at              DateTime @default(now())
+  /// pass | degraded | failing | unknown
+  verdict         String
+  current         Float?
+  baseline        Float?
+  changePercent   Float?
+  reason          String   @db.Text
+  /// What was compared, as it was at the time (the check may be edited or deleted later). Null on rows from before these were kept.
+  checkName       String?
+  provider        String?
+  query           String?  @db.Text
+  direction       String?
+  currentFrom     DateTime?
+  currentTo       DateTime?
+  baselineFrom    DateTime?
+  baselineTo      DateTime?
+
+  @@index([serviceId, executionId, at])
+  @@index([canaryRolloutId, at])
+  @@index([organizationId, at])
+}
+
 /// A failing release Watch acted on, once per service and deployment. action: notify | rollback.
 /// outcome: notified | rollback_started | rollback_waiting_approval | rollback_refused | no_earlier_release | actor_unavailable
 model WatchTrigger {
@@ -9271,4 +9404,87 @@ model CodeMergeQueueEntry {
 
   @@index([organizationId, repositoryId, state])
   @@index([state, updatedAt])
+}
+
+/// A deploy process: the ordered steps a deploy runs (lib/deployProcess/processKernel.ts). The steps live in
+/// immutable DeployProcessVersion rows; currentVersion names the one in use (0 = no version yet).
+model DeployProcess {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  slug               String
+  name               String
+  description        String?
+  /// owner/name of the repository that deploys with this process, when there is one.
+  repositoryFullName String?
+  currentVersion     Int       @default(0)
+  createdByUserId    String
+  archivedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+}
+
+/// One saved version of a deploy process. Never changed after it is written.
+model DeployProcessVersion {
+  id              String   @id @default(cuid())
+  organizationId  String
+  processId       String
+  version         Int
+  /// { steps: ProcessStep[] }
+  definition      Json
+  /// sha256 of the canonical definition.
+  digest          String
+  note            String?
+  createdByUserId String
+  /// The approved change that produced it, when production had to approve.
+  changeRequestId String?
+  createdAt       DateTime @default(now())
+
+  @@unique([processId, version])
+  @@index([organizationId])
+}
+
+/// A new process version that changes what runs in a production environment: it waits for that environment's
+/// approval (one GovernedChange per such environment, kind deploy_process) before it becomes the current version.
+model DeployProcessChange {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  processId          String
+  baseVersion        Int
+  definition         Json
+  digest             String
+  note               String?
+  requestedBy        String
+  /// awaiting_approval | applied | blocked | superseded | withdrawn
+  status             String    @default("awaiting_approval")
+  /// Production environments whose plan changes; changeIds[i] / approvalRequestIds[i] belong to environmentIds[i] ("" = not yet).
+  environmentIds     String[]  @default([])
+  changeIds          String[]  @default([])
+  approvalRequestIds String[]  @default([])
+  /// [{ environmentSlug, concerns: string[] }]
+  concerns           Json?
+  blockedReason      String?
+  blockedDetail      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  completedAt        DateTime?
+
+  @@index([organizationId, processId])
+  @@index([status])
+}
+
+/// A workspace's own step template, one row per immutable version (lib/deployProcess/stepTemplates.ts).
+model DeployStepTemplate {
+  id              String   @id @default(cuid())
+  organizationId  String
+  templateId      String
+  version         Int
+  definition      Json
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  @@unique([organizationId, templateId, version])
+  @@index([organizationId])
 }

@@ -16,7 +16,7 @@ import { roomForHandoffApproval } from "@/lib/approvalHandoff/handoffKernel";
  */
 async function independenceRefusal(organizationId: string, id: string, userId: string): Promise<{ status: number; error: string; message: string } | null> {
   const row = await prisma.deployApprovalRequest.findFirst({ where: { id, organizationId }, select: { kind: true, environmentId: true, repositoryFullName: true, commitSha: true } });
-  if (!row || row.kind === "bypass" || row.kind === "merge") return null;
+  if (!row || row.kind === "bypass" || row.kind === "merge" || row.kind === "exception") return null;
   const ref = parseRepositoryFullName(row.repositoryFullName);
   if (!ref) return null;
   const rules = await separationRulesFor(organizationId, row.environmentId, ref.owner, ref.repo);
@@ -54,6 +54,12 @@ export async function decideDeployApproval(input: { organizationId: string; user
       const merge = await prisma.deployApprovalRequest.findFirst({ where: { id, organizationId, kind: "merge" }, select: { repositoryFullName: true, reason: true } }).catch(() => null);
       const wouldNotCount = merge ? await mergeApprovalWouldNotCount(organizationId, userId, merge).catch(() => null) : null;
       if (wouldNotCount) return { ok: false, httpStatus: 403, error: wouldNotCount.error, message: wouldNotCount.message };
+      // An exception to V19 Code merge rules: the approver must have written no part of the pull request.
+      const exception = await prisma.deployApprovalRequest.findFirst({ where: { id, organizationId, kind: "exception" }, select: { repositoryFullName: true, reason: true } }).catch(() => null);
+      if (exception) {
+        const refusal = await import("@/lib/integrations/forgejo/forgejoMergeExceptions").then((m) => m.exceptionApprovalRefusal(organizationId, userId, exception));
+        if (refusal) return { ok: false, httpStatus: refusal.error === "approver_wrote_change" ? 403 : 409, error: refusal.error, message: refusal.message };
+      }
     }
     type Row = NonNullable<Awaited<ReturnType<typeof prisma.deployApprovalRequest.findFirst>>>;
     type Outcome = { kind: "error"; status: number; error: string } | { kind: "ok"; row: Row; result: string; approvals: number; self: boolean; signer?: string | null };
@@ -91,6 +97,8 @@ export async function decideDeployApproval(input: { organizationId: string; user
         if (row.requestedBy === userId) return { kind: "error", status: 403, error: "self_approval_forbidden" };
         if (!roomForHandoffApproval({ required: row.requiredApprovals, approvals: approvalsOf(row.approvals) as Array<{ byAgent?: boolean }> })) return { kind: "error", status: 409, error: "needs_a_live_decision" };
       }
+      // Never one's own exception to merge rules either, even in a one-person workspace: an exception needs a second person.
+      if (row.requestedBy === userId && row.kind === "exception" && body.decision === "approve") return { kind: "error", status: 403, error: "self_approval_forbidden" };
       if (row.requestedBy === userId && row.kind !== "bypass") {
         const facts = await readSoloWorkspaceFacts(tx as unknown as SoloWorkspaceRepo, organizationId, userId, now);
         const solo = soloSelfApprovalDecision(facts, { userId, signedInAt: input.signedInAt ?? null, now });
@@ -107,11 +115,15 @@ export async function decideDeployApproval(input: { organizationId: string; user
     });
     if (outcome.kind === "error") return { ok: false, httpStatus: outcome.status, error: outcome.error };
     const bypass = outcome.row.kind === "bypass";
+    const exception = outcome.row.kind === "exception";
     await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId,
-      kind: bypass ? (body.decision === "approve" ? "release.production_bypass_agreed" : "release.production_bypass_refused") : byAgent ? "deploy_approval.approved_by_agent" : outcome.self && body.decision === "approve" ? "deploy_approval.self_approved" : body.decision === "approve" ? "deploy_approval.approved" : "deploy_approval.rejected",
+      kind: exception ? (body.decision === "approve" ? "forgejo.merge_exception_approved" : "forgejo.merge_exception_rejected") : bypass ? (body.decision === "approve" ? "release.production_bypass_agreed" : "release.production_bypass_refused") : byAgent ? "deploy_approval.approved_by_agent" : outcome.self && body.decision === "approve" ? "deploy_approval.self_approved" : body.decision === "approve" ? "deploy_approval.approved" : "deploy_approval.rejected",
       subjectKind: "environment", subjectId: outcome.row.environmentId,
-      summary: byAgent ? `The V19 Agent approved deploying ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} on behalf of ${outcome.signer ?? userId}, under their hand-off (${outcome.approvals}/${outcome.row.requiredApprovals})` : bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${outcome.self ? (body.decision === "approve" ? "Self-approved (only member of a one-person workspace, fresh sign-in)" : "Withdrew own request for") : body.decision === "approve" ? "Approved" : "Rejected"} ${outcome.row.kind === "merge" ? "merging" : "deploying"} ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`,
+      summary: exception ? `${body.decision === "approve" ? "Approved" : "Rejected"} an exception to merge rules for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)}: ${outcome.row.reason.slice(0, 300)}` : byAgent ? `The V19 Agent approved deploying ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} on behalf of ${outcome.signer ?? userId}, under their hand-off (${outcome.approvals}/${outcome.row.requiredApprovals})` : bypass ? `${body.decision === "approve" ? "Agreed to" : "Refused"} an emergency bypass for ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} requested by ${outcome.row.requestedBy}` : `${outcome.self ? (body.decision === "approve" ? "Self-approved (only member of a one-person workspace, fresh sign-in)" : "Withdrew own request for") : body.decision === "approve" ? "Approved" : "Rejected"} ${outcome.row.kind === "merge" ? "merging" : "deploying"} ${outcome.row.repositoryFullName}@${outcome.row.commitSha.slice(0, 12)} (${outcome.approvals}/${outcome.row.requiredApprovals})`,
       actorUserId: userId, detailJson: { requestId: outcome.row.id, kind: outcome.row.kind, selfApproved: outcome.self, ...(byAgent ? { byAgent: true, onBehalfOf: userId, handoffId: byAgent.handoffId, conditions: byAgent.conditions.slice(0, 8) } : {}), note: typeof body.note === "string" ? body.note.trim().slice(0, 2000) : null } }).catch(() => undefined);
+    if (exception) {
+      await import("@/lib/integrations/forgejo/forgejoMergeExceptions").then((m) => m.recordExceptionDecision(organizationId, userId, outcome.row, body.decision, typeof body.note === "string" ? body.note.trim() : "")).catch(() => undefined);
+    }
     // A merge approval on a GitHub pull request: update its v19/merge-check status now, not at the next 5-minute run.
     if (outcome.row.kind === "merge" && outcome.row.repositoryFullName.startsWith("github:")) {
       await import("@/lib/connectors/github/githubMergeCheckRun").then((m) => m.recheckGithubCommit(organizationId, outcome.row.repositoryFullName, outcome.row.commitSha)).catch(() => undefined);

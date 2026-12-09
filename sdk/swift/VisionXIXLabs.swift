@@ -266,7 +266,7 @@ public struct VisionXIXLabs {
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
     /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
     /// Apply it only when `decision` is "allowed".
-    public func submitChange(environment: String, kind: String, target: String, summary: String, contentHash: String, blastRadiusPercent: Int, destructive: Bool? = nil, rollbackPlan: String? = nil, executorIdentity: String? = nil, changeTicket: String? = nil, declaredRisk: String? = nil, agentId: String? = nil, emergency: Bool? = nil, emergencyReason: String? = nil, content: String? = nil) async throws -> SubmitChangeResponse {
+    public func submitChange(environment: String, kind: String, target: String, summary: String, contentHash: String, blastRadiusPercent: Int, destructive: Bool? = nil, rollbackPlan: String? = nil, executorIdentity: String? = nil, changeTicket: String? = nil, declaredRisk: String? = nil, agentId: String? = nil, emergency: Bool? = nil, emergencyReason: String? = nil, content: String? = nil, idempotencyKey: String? = nil) async throws -> SubmitChangeResponse {
         var body: [String: Any] = ["environment": environment, "kind": kind, "target": target, "summary": summary, "contentHash": contentHash, "blastRadiusPercent": blastRadiusPercent]
         if let destructive { body["destructive"] = destructive }
         if let rollbackPlan { body["rollbackPlan"] = rollbackPlan }
@@ -277,6 +277,7 @@ public struct VisionXIXLabs {
         if let emergency { body["emergency"] = emergency }
         if let emergencyReason { body["emergencyReason"] = emergencyReason }
         if let content { body["content"] = content }
+        if let idempotencyKey { return try await post("/api/v1/changes", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey]) }
         return try await post("/api/v1/changes", body: body)
     }
 
@@ -401,10 +402,11 @@ public struct VisionXIXLabs {
     }
 
     /// POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as the key's owner. Every runbook gate applies and the run always waits for at least one approval from someone other than the key's owner. `source` (for example "pagerduty:INC-42") is audited. Scope: `runbook:request`.
-    public func requestRunbookRun(key: String, environment: String, reason: String, changeTicket: String? = nil, source: String? = nil) async throws -> RunbookRunStartedResponse {
+    public func requestRunbookRun(key: String, environment: String, reason: String, changeTicket: String? = nil, source: String? = nil, idempotencyKey: String? = nil) async throws -> RunbookRunStartedResponse {
         var body: [String: Any] = ["key": key, "environment": environment, "reason": reason]
         if let changeTicket { body["changeTicket"] = changeTicket }
         if let source { body["source"] = source }
+        if let idempotencyKey { return try await post("/api/v1/runbooks/runs", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey]) }
         return try await post("/api/v1/runbooks/runs", body: body)
     }
 
@@ -471,12 +473,14 @@ public struct VisionXIXLabs {
 
     /// POST /api/v1/checks/results — report one deployment check run from CI as evidence.
     /// Required scope: `checks:report`. Idempotent on `idempotencyKey`.
-    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil, coverageLinePercent: Double? = nil) async throws -> CheckResultResponse {
+    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil, sarif: [String: Any]? = nil, coverageLinePercent: Double? = nil) async throws -> CheckResultResponse {
         var body: [String: Any] = ["checkKey": checkKey, "checkVersion": checkVersion, "stage": stage, "status": status, "idempotencyKey": idempotencyKey]
         if let durationMs { body["durationMs"] = durationMs }
         if let runUrl { body["runUrl"] = runUrl }
         if let monthlyCostUsd { body["monthlyCostUsd"] = monthlyCostUsd }
         if let findings { body["findings"] = ["critical": findings.critical, "high": findings.high] }
+        // Security scan checks only, instead of findings: the scanner's SARIF 2.1.0 log. V19 reads the findings itself.
+        if let sarif { body["sarif"] = sarif }
         if let coverageLinePercent { body["coverage"] = ["linePercent": coverageLinePercent] }
         return try await post("/api/v1/checks/results", body: body)
     }

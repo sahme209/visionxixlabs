@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { MetricChecks, type MetricCheck } from "./MetricChecks";
 import { FAILURE_LABEL, nextAction, releaseRowVerdict, ROLLBACK_MODE_LABEL, TRIGGER_OUTCOME_LABEL, urgencyRank, VERDICT_LABEL, type CheckFailure, type RollbackMode, type TriggerOutcome, type WatchVerdict } from "@/lib/watch/watchKernel";
 
 type Check = { id: string; name: string; url: string; method: string; expectStatusMin: number; expectStatusMax: number; mustContain: string | null; timeoutMs: number; intervalMinutes: number; enabled: boolean; lastRunAt: string | null; lastOk: boolean | null; recent: Array<{ at: string; ok: boolean; latencyMs: number | null; failure: string | null; statusCode: number | null }> };
@@ -10,7 +11,7 @@ type Service = {
   id: string; name: string; environmentId: string; environmentName: string; repositoryFullName: string; hostingAppId: string | null; rollbackMode: RollbackMode; windowMinutes: number; rollbackBy: string | null;
   signal: { verdict: WatchVerdict; reasons: string[]; release: { executionId: string; commitSha: string | null; liveSince: string } | null; probes: { runs: number; failed: number; p95Ms: number | null }; traffic: { requests: number; errors: number; p95Ms: number | null } | null };
   previous: { commitSha: string | null; liveSince: string } | null; currentOutcome: TriggerOutcome | null;
-  checks: Check[]; releases: ReleaseRow[];
+  checks: Check[]; releases: ReleaseRow[]; metricChecks: MetricCheck[] | null;
 };
 type Trigger = { id: string; serviceName: string; executionId: string; action: string; outcome: TriggerOutcome; detail: string | null; reasons: string[]; createdAt: string };
 type Page = { id: string; slug: string; title: string; serviceIds: string[]; published: boolean };
@@ -242,6 +243,7 @@ function ServiceCard({ s, data, onChanged, now }: { s: Service; data: Data; onCh
 
       {s.checks.length > 0 && <ul className="mt-3 divide-y divide-white/5 text-xs">{s.checks.map((c) => <CheckRow key={c.id} c={c} s={s} data={data} now={now} onEdit={() => setCheckForm(c)} onChanged={onChanged} />)}</ul>}
       {checkForm && <CheckForm service={s} check={checkForm === "new" ? null : checkForm} onDone={(m) => { setCheckForm(null); if (m) onChanged(m); }} />}
+      <MetricChecks serviceId={s.id} checks={s.metricChecks} canManage={data.canManage && !editing} onChanged={onChanged} />
 
       {data.canManage && !editing && (
         <div className="mt-3 flex flex-wrap gap-3 text-xs text-zinc-400">

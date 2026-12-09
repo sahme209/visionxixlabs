@@ -41,6 +41,9 @@ import { readLastUse } from "@/lib/iam/unusedAccessFacts";
 import { effectiveRole } from "@/lib/iam/privilegedAccess";
 import { DirectoryMatch } from "@/components/cockpit/DirectoryMatch";
 import { LeftBehind } from "@/components/cockpit/LeftBehind";
+import { CustomRoleHealth } from "@/components/cockpit/CustomRoleHealth";
+import { customRoleHealth } from "@/lib/iam/customRoleHealth";
+import { readCustomRoleHealthFacts } from "@/lib/iam/customRoleHealthFacts";
 import { leftBehind } from "@/lib/iam/leftBehind";
 import { readLeftBehindFacts } from "@/lib/iam/leftBehindFacts";
 import { tidyNotice } from "@/lib/iam/leftBehindTidy";
@@ -231,6 +234,13 @@ export default async function TeamPage({
   const leftBehindScene = leftBehindFacts ? leftBehind(leftBehindFacts) : null;
   const tidyCount = (k: string) => { const v = Number(sp[k]); return Number.isInteger(v) && v >= 0 && v < 100000 ? v : 0; };
 
+  // Custom role health: someone refused because their custom role is gone, an owner or admin still
+  // narrowed by one, a role that hides the workspace. Roles unreadable → nothing shown.
+  const customRoleFacts = canManage ? await readCustomRoleHealthFacts(String(ctx.organizationId), members.filter((m) => m.acceptedAt).map((m) => ({
+    userId: m.userId, label: m.email, role: m.role, roleLabel: ROLE_LABEL[m.role as InviteRole]?.label ?? m.role, customRoleId: m.customRoleId,
+  }))) : null;
+  const customRoleScene = customRoleFacts ? customRoleHealth(customRoleFacts) : null;
+
   // Company sign-in coverage: who the identity provider guards, and who requiring it would stop.
   // Providers unread = nothing shown; sign-ins unread = the card says it can't tell.
   const signInCoverage = canManage ? await (async () => {
@@ -327,6 +337,8 @@ export default async function TeamPage({
       {leftBehindScene && <LeftBehind scene={leftBehindScene} />}
 
       {signInCoverage && <CompanySignInCoverage scene={signInCoverage} />}
+
+      {customRoleScene && <CustomRoleHealth scene={customRoleScene} />}
 
       {accessRequests.length > 0 && (
         <section id="access-requests" aria-label="Access requests" className="mb-6 rounded-md border border-sky-400/20 bg-sky-400/4 p-4">

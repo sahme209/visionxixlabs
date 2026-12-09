@@ -1,5 +1,6 @@
 "use client";
 
+import { EXCEPTION_ERROR_TEXT } from "@/lib/integrations/forgejo/exceptionReason";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Copy, Plus, FilePen, ListOrdered, Clock } from "lucide-react";
@@ -68,8 +69,10 @@ const QUEUE_ERROR: Record<string, string> = {
   not_waiting: "Merge when ready isn't on any more. Reload to see what happened.",
 };
 
-export function MergeBox({ repository, number, headSha, headRef, baseRef, canMerge, ready, blockedText, defaultStyle = "merge", queue = null, queueOffered = false, autoMerge = null, allowedStyles = ["merge", "squash", "rebase"] }: {
+export function MergeBox({ repository, number, headSha, headRef, baseRef, canMerge, ready, queueReady, blockedText, defaultStyle = "merge", queue = null, queueOffered = false, autoMerge = null, allowedStyles = ["merge", "squash", "rebase"] }: {
   repository: string; number: number; headSha: string; headRef: string; baseRef?: string; canMerge: boolean; ready: boolean; blockedText: string; defaultStyle?: "merge" | "squash" | "rebase";
+  /** Ready for the merge queue: ready, or waiting only because the branch is behind (the queue brings it up to date). Defaults to `ready`. */
+  queueReady?: boolean;
   /** The merge styles the repository allows for this pull request (linear history leaves out merge commits). */
   allowedStyles?: ReadonlyArray<"merge" | "squash" | "rebase">;
   /** Where it stands in the merge queue, when queued. */
@@ -164,7 +167,7 @@ export function MergeBox({ repository, number, headSha, headRef, baseRef, canMer
             <GitMerge aria-hidden className="h-4 w-4" />{label}
           </button>
           {queueOffered && (
-            <button type="button" disabled={!ready || state.kind === "busy"} title={ready ? `V19 tests it together with ${target} and the pull requests ahead of it, then merges it in order` : blockedText} onClick={() => void changeQueue("POST")} className="cockpit-btn gap-2 disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" disabled={!(queueReady ?? ready) || state.kind === "busy"} title={(queueReady ?? ready) ? `V19 tests it together with ${target} and the pull requests ahead of it, then merges it in order` : blockedText} onClick={() => void changeQueue("POST")} className="cockpit-btn gap-2 disabled:cursor-not-allowed disabled:opacity-50">
               <ListOrdered aria-hidden className="h-4 w-4" />{state.kind === "busy" ? "Adding…" : "Add to merge queue"}
             </button>
           )}
@@ -183,6 +186,53 @@ export function MergeBox({ repository, number, headSha, headRef, baseRef, canMer
         </div>
       )}
       {!ready && <p className="text-xs text-zinc-400">{blockedText}</p>}
+      {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
+    </div>
+  );
+}
+
+const UPDATE_ERROR: Record<string, string> = {
+  head_changed: "Someone pushed after this page loaded. Reload to see the new commits.",
+  already_up_to_date: "It's already up to date. Reload to see the latest state.",
+  needs_signed_update: "The target branch requires signed commits and the server wouldn't sign the update. Bring the branch up to date on your machine and push signed commits.",
+  has_conflicts: "Bringing it up to date conflicts with the target branch. Merge the target into the branch on your machine and resolve the conflicts.",
+  pull_request_closed: "This pull request is already closed.",
+  forgejo_write_denied: "V19's token can't push to this branch. Give it write access to the repository.",
+  forbidden_role: "Your role can't update branches. Ask an owner, admin or operator.",
+  forgejo_auth_failed: "The server rejected V19's token.",
+};
+
+/**
+ * GitHub's Update branch: brings the pull request's branch up to date with its target
+ * (a merge, or a rebase where the repository keeps linear history). The new commit needs
+ * fresh approvals, so the button says so before it runs.
+ */
+export function UpdateBranchButton({ repository, number, headSha, baseRef, behind, style }: { repository: string; number: number; headSha: string; baseRef: string; behind: number; style: "merge" | "rebase" }) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
+  async function update() {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/update-branch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, number, headSha }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) { setState({ kind: "idle" }); setConfirming(false); router.refresh(); return; }
+    setState({ kind: "error", text: UPDATE_ERROR[body?.error] ?? "The update didn't go through. Try again shortly." });
+    setConfirming(false);
+  }
+  const how = style === "rebase" ? `rebases this branch onto ${baseRef} (the repository keeps linear history, so its commits are rewritten)` : `merges ${baseRef} into this branch`;
+  return (
+    <div className="space-y-1.5">
+      {!confirming ? (
+        <button type="button" disabled={state.kind === "busy"} onClick={() => setConfirming(true)} className="cockpit-btn cockpit-btn-sm gap-1.5 disabled:opacity-50">
+          <GitBranch aria-hidden className="h-3.5 w-3.5" />Update branch
+        </button>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-400/30 bg-sky-400/[0.06] p-2.5">
+          <span className="text-xs text-sky-100">The server {how}, bringing in {behind} commit{behind === 1 ? "" : "s"}. Approvals on <code className="font-mono">{headSha.slice(0, 7)}</code> won&rsquo;t count for the new commit.</span>
+          <button type="button" disabled={state.kind === "busy"} onClick={() => void update()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Updating…" : "Update branch"}</button>
+          <button type="button" onClick={() => setConfirming(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
+        </div>
+      )}
       {state.kind === "error" && <p role="alert" className="text-xs text-amber-200">{state.text}</p>}
     </div>
   );
@@ -512,5 +562,62 @@ export function AllowSecretButton({ repository, number, fingerprint }: { reposit
         {state.kind === "error" && <span role="alert" className="text-xs text-amber-200">{state.text}</span>}
       </span>
     </span>
+  );
+}
+
+/**
+ * Ask for an exception from named V19 Code merge rules for this head commit, with a reason.
+ * Someone else approves it in the approvals queue (lib/integrations/forgejo/mergeExceptions.ts).
+ */
+export function AskExceptionForm({ repository, number, headSha, rules }: { repository: string; number: number; headSha: string; rules: ReadonlyArray<{ rule: string; label: string }> }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string[]>(() => rules.map((item) => item.rule));
+  const [reason, setReason] = useState("");
+  const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "error"; text: string } | { kind: "done"; text: string }>({ kind: "idle" });
+  if (rules.length === 0) return null;
+  async function ask() {
+    setState({ kind: "busy" });
+    const response = await fetch("/api/dashboard/forgejo-code/exception", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repository, number, headSha, rules: chosen, reason }) }).catch(() => null);
+    const body = response ? await response.json().catch(() => null) : null;
+    if (response?.ok && body?.ok) {
+      const environments = (body.data.requests as Array<{ environment: string }>).map((item) => item.environment);
+      setState({ kind: "done", text: `Asked. Someone who may approve ${environments.join(", ")} and wrote none of this change decides in the approvals queue.` });
+      setOpen(false);
+      router.refresh();
+      return;
+    }
+    const detail = Array.isArray(body?.detail) && body.detail.length > 0 ? ` (${(body.detail as string[]).join(", ")})` : "";
+    setState({ kind: "error", text: `${EXCEPTION_ERROR_TEXT[body?.error] ?? "Couldn't ask for an exception. Try again shortly."}${detail}` });
+  }
+  const trimmed = reason.trim().length;
+  return (
+    <div className="mt-3 text-[12px]">
+      {!open ? (
+        <button type="button" onClick={() => { setOpen(true); setState({ kind: "idle" }); }} className="cockpit-btn cockpit-btn-sm">Ask for an exception…</button>
+      ) : (
+        <fieldset className="space-y-2 rounded-lg border border-white/10 p-3">
+          <legend className="px-1 text-zinc-300">Merge this commit without:</legend>
+          {rules.map((item) => (
+            <label key={item.rule} className="flex items-center gap-2 text-zinc-200">
+              <input type="checkbox" checked={chosen.includes(item.rule)} onChange={(event) => setChosen((list) => event.target.checked ? [...list, item.rule] : list.filter((rule) => rule !== item.rule))} />
+              {item.label}
+            </label>
+          ))}
+          <label className="block text-zinc-300">
+            Why (approvers read it; it stays in the change record)
+            <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} rows={3} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 p-2 text-[13px] text-zinc-100" />
+          </label>
+          <p className="text-zinc-500">For this commit only, for 24 hours. Review, approvals, tests, change tickets, code owners and credential checks still apply.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={state.kind === "busy" || chosen.length === 0 || trimmed < 20} onClick={() => void ask()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Asking…" : "Ask for the exception"}</button>
+            <button type="button" onClick={() => setOpen(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
+            {trimmed > 0 && trimmed < 20 && <span className="text-zinc-500">{20 - trimmed} more characters</span>}
+          </div>
+        </fieldset>
+      )}
+      {state.kind === "error" && <p role="alert" className="mt-2 text-amber-200">{state.text}</p>}
+      {state.kind === "done" && <p role="status" className="mt-2 text-emerald-300">{state.text}</p>}
+    </div>
   );
 }

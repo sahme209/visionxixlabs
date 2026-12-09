@@ -2,8 +2,9 @@
  * Feature adoption (pure): which V19 features customer workspaces actually use, from the records
  * each feature writes when it is used. For every feature, the workspaces that used it in the last
  * 30 days against the 30 before, the share of active workspaces that is, who started and who
- * stopped. Sandbox and internal workspaces are left out. Read-only; a feature whose records could
- * not be read is "not read", never zero.
+ * stopped, and how many of them are paying customers. Sandbox and internal workspaces are left out.
+ * Read-only; a feature whose records could not be read is "not read", never zero, and when the
+ * paying customers could not be read the paying split is unknown, never zero.
  */
 import { isRealWorkspace } from "@/lib/workspace/workspaceKind";
 
@@ -32,6 +33,8 @@ export interface AdoptionInput {
   uses: Record<FeatureId, FeatureUse[] | null>;
   /** Workspaces that ran a governed deployment in the last 30 days. */
   deployingOrgs: string[];
+  /** Workspaces on a paid plan now; null or left out when that could not be read. */
+  payingOrgs?: string[] | null;
 }
 
 export interface FeatureRow {
@@ -48,8 +51,10 @@ export interface FeatureRow {
   started: string[];
   /** Used in the 30 days before, not in the last 30. */
   stopped: string[];
-  /** Workspaces that used it in the last 30 days, most uses first (at most 8). */
-  users: Array<{ org: string; uses: number }>;
+  /** Paying workspaces among last30; null when not read or when paying customers are unknown. */
+  paying: number | null;
+  /** Workspaces that used it in the last 30 days, most uses first (at most 8); paying is null when unknown. */
+  users: Array<{ org: string; uses: number; paying: boolean | null }>;
   /** Distinct workspaces per 7-day week over the last 8 weeks, oldest first; empty when not read. */
   weekly: number[];
 }
@@ -61,6 +66,10 @@ export interface FeatureAdoption {
   /** Read features nobody used in the last 60 days. */
   unused: string[];
   headline: string;
+  /** Paying customer workspaces now; null when that could not be read. */
+  payingWorkspaces: number | null;
+  /** One line on which features paying customers use; null when paying customers are unknown. */
+  payingLine: string | null;
 }
 
 const DAY = 86_400_000;
@@ -71,12 +80,14 @@ export const WEEKS = 8;
 export function featureAdoption(input: AdoptionInput, now: Date): FeatureAdoption {
   const t = now.getTime();
   const active = new Set(input.deployingOrgs.filter(isRealWorkspace));
+  const payingSet = input.payingOrgs ? new Set(input.payingOrgs.filter(isRealWorkspace)) : null;
+  const payingUsers = new Set<string>();
   const features: FeatureRow[] = [];
 
   for (const f of FEATURES) {
     const rows = input.uses[f.id];
     if (rows === null) {
-      features.push({ id: f.id, label: f.label, what: f.what, read: false, last30: 0, prev30: 0, share: null, started: [], stopped: [], users: [], weekly: [] });
+      features.push({ id: f.id, label: f.label, what: f.what, read: false, last30: 0, prev30: 0, share: null, paying: null, started: [], stopped: [], users: [], weekly: [] });
       continue;
     }
     const recent = new Map<string, number>();
@@ -91,15 +102,19 @@ export function featureAdoption(input: AdoptionInput, now: Date): FeatureAdoptio
       const week = Math.floor((t - at) / (7 * DAY));
       if (week < WEEKS) weeks[WEEKS - 1 - week].add(r.org);
     }
-    for (const org of recent.keys()) active.add(org);
+    for (const org of recent.keys()) {
+      active.add(org);
+      if (payingSet?.has(org)) payingUsers.add(org);
+    }
     features.push({
       id: f.id, label: f.label, what: f.what, read: true,
       last30: recent.size,
       prev30: before.size,
       share: null,
+      paying: payingSet ? [...recent.keys()].filter((o) => payingSet.has(o)).length : null,
       started: [...recent.keys()].filter((o) => !before.has(o)).sort(),
       stopped: [...before].filter((o) => !recent.has(o)).sort(),
-      users: [...recent.entries()].map(([org, uses]) => ({ org, uses })).sort((a, b) => b.uses - a.uses || a.org.localeCompare(b.org)).slice(0, USERS_MAX),
+      users: [...recent.entries()].map(([org, uses]) => ({ org, uses, paying: payingSet ? payingSet.has(org) : null })).sort((a, b) => b.uses - a.uses || a.org.localeCompare(b.org)).slice(0, USERS_MAX),
       weekly: weeks.map((w) => w.size),
     });
   }
@@ -112,7 +127,27 @@ export function featureAdoption(input: AdoptionInput, now: Date): FeatureAdoptio
   features.sort((a, b) => Number(b.read) - Number(a.read) || b.last30 - a.last30 || b.prev30 - a.prev30 || order.get(a.id)! - order.get(b.id)!);
 
   const unused = features.filter((f) => f.read && f.last30 === 0 && f.prev30 === 0).map((f) => f.label);
-  return { activeWorkspaces, features, unused, headline: headline(features, activeWorkspaces, unused) };
+  const payingWorkspaces = payingSet ? payingSet.size : null;
+  return {
+    activeWorkspaces, features, unused, headline: headline(features, activeWorkspaces, unused),
+    payingWorkspaces, payingLine: payingSet ? payingLine(features, payingSet.size, payingUsers.size) : null,
+  };
+}
+
+/**
+ * Which features paying customers use: the one most of them use, and the features only free
+ * workspaces used, a hint at what people pay for. Read features only; counts, never a claim of cause.
+ */
+function payingLine(features: FeatureRow[], paying: number, usedAny: number): string {
+  if (paying === 0) return "No customer workspace is on a paid plan yet, so there is no paying split.";
+  const read = features.filter((f) => f.read);
+  if (read.length === 0) return `${paying} paying workspace${paying === 1 ? "" : "s"}, but no feature records could be read.`;
+  const parts = [`${usedAny} of ${paying} paying workspace${paying === 1 ? "" : "s"} used at least one of these features in the last 30 days.`];
+  const top = [...read].filter((f) => (f.paying ?? 0) > 0).sort((a, b) => (b.paying ?? 0) - (a.paying ?? 0) || b.last30 - a.last30)[0];
+  if (top) parts.push(`Most used by paying customers: ${top.label} (${top.paying} of ${paying}).`);
+  const freeOnly = read.filter((f) => f.last30 > 0 && f.paying === 0).map((f) => f.label);
+  if (freeOnly.length > 0) parts.push(`Used only by free workspaces: ${freeOnly.join(", ")}.`);
+  return parts.join(" ");
 }
 
 function headline(features: FeatureRow[], active: number, unused: string[]): string {
@@ -192,11 +227,11 @@ export function workspaceFeaturesByOrg(uses: Record<FeatureId, FeatureUse[] | nu
  * has empty counts and says so, never zero. When the read hit the row cap the note says counts may be low.
  */
 export function featureAdoptionCsv(a: FeatureAdoption, capped: boolean): string {
-  const head = ["Feature", "Counted from", "Read", "Workspaces last 30 days", "Workspaces 30 days before", "Active workspaces", "Share of active workspaces (%)", "Started", "Stopped", "Note"];
+  const head = ["Feature", "Counted from", "Read", "Workspaces last 30 days", "Paying workspaces last 30 days", "Workspaces 30 days before", "Active workspaces", "Share of active workspaces (%)", "Started", "Stopped", "Note"];
   const lines = a.features.map((f) => {
     const what = `"${f.what.replace(/"/g, '""')}"`;
-    if (!f.read) return [f.label, what, "no", "", "", a.activeWorkspaces, "", "", "", "Could not be read"].join(",");
-    return [f.label, what, "yes", f.last30, f.prev30, a.activeWorkspaces, f.share === null ? "" : Math.round(f.share * 100), f.started.length, f.stopped.length, capped ? "Some counts may be low: only the first 20,000 records of a feature were read" : ""].join(",");
+    if (!f.read) return [f.label, what, "no", "", "", "", a.activeWorkspaces, "", "", "", "Could not be read"].join(",");
+    return [f.label, what, "yes", f.last30, f.paying ?? "", f.prev30, a.activeWorkspaces, f.share === null ? "" : Math.round(f.share * 100), f.started.length, f.stopped.length, capped ? "Some counts may be low: only the first 20,000 records of a feature were read" : ""].join(",");
   });
   return [head.join(","), ...lines].join("\r\n") + "\r\n";
 }

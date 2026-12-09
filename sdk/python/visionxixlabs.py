@@ -345,14 +345,15 @@ class VisionXIXLabs:
 
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,
-        blast_radius_percent: int, **options: Any
+        blast_radius_percent: int, idempotency_key: Optional[str] = None, **options: Any
     ) -> Dict[str, Any]:
         """POST /api/v1/changes — submit a non-code change for the same gates as a deployment.
 
         Required scope: change:submit. ``kind`` is config, feature_flag, policy, database, iam, network,
         infrastructure or other. Optional keyword options: destructive, rollbackPlan, executorIdentity,
         changeTicket, declaredRisk, agentId, emergency, emergencyReason, content (the exact content; required
-        when the target has a config contract). Apply only when decision is "allowed".
+        when the target has a config contract). Apply only when decision is "allowed". Pass a run-stable
+        ``idempotency_key`` so a retry returns the first answer instead of filing the change twice.
         """
         allowed = {"destructive", "rollbackPlan", "executorIdentity", "changeTicket", "declaredRisk", "agentId", "emergency", "emergencyReason", "content"}
         unknown = set(options) - allowed
@@ -360,6 +361,8 @@ class VisionXIXLabs:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
         body: Dict[str, Any] = {"environment": environment, "kind": kind, "target": target, "summary": summary,
                                 "contentHash": content_hash, "blastRadiusPercent": blast_radius_percent, **options}
+        if idempotency_key:
+            return self._post("/api/v1/changes", body, {"Idempotency-Key": idempotency_key})
         return self._post("/api/v1/changes", body)
 
     def list_config_contracts(self) -> Dict[str, Any]:
@@ -448,17 +451,18 @@ class VisionXIXLabs:
         """DELETE /api/v1/certificates?name= — archive a certificate. Scope: cert:manage. Audited."""
         return self._execute("DELETE", f"/api/v1/certificates?name={quote(name, safe='')}", None)
 
-    def request_runbook_run(self, key: str, environment: str, reason: str, change_ticket: Optional[str] = None, source: Optional[str] = None) -> Dict[str, Any]:
+    def request_runbook_run(self, key: str, environment: str, reason: str, change_ticket: Optional[str] = None, source: Optional[str] = None, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
         """POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as
         the key's owner. Every runbook gate applies and the run always waits for at least one approval from
         someone other than the key's owner. ``source`` (for example "pagerduty:INC-42") is audited.
-        Scope: runbook:request."""
+        Scope: runbook:request. Pass the alert's id as ``idempotency_key`` so a retried webhook returns the
+        first answer instead of asking for a second run."""
         body: Dict[str, Any] = {"key": key, "environment": environment, "reason": reason}
         if change_ticket is not None:
             body["changeTicket"] = change_ticket
         if source is not None:
             body["source"] = source
-        return self._execute("POST", "/api/v1/runbooks/runs", body)
+        return self._execute("POST", "/api/v1/runbooks/runs", body, {"Idempotency-Key": idempotency_key} if idempotency_key else None)
 
     def list_runbook_runs(self) -> Dict[str, Any]:
         """GET /api/v1/runbooks/runs — the latest 50 runbook runs and their state. Scope: runbook:request."""
@@ -517,7 +521,8 @@ class VisionXIXLabs:
         (V19 then decides pass or fail against the check's limit and returns
         recordedStatus, statusReason and monthlyCostDeltaCents), and findings
         ({"critical": n, "high": n, "medium": n, "low": n}) for security scan checks
-        (V19 fails a result over the check's critical or high limit), and coverage
+        (V19 fails a result over the check's critical or high limit), or sarif (the
+        scanner's SARIF 2.1.0 log, up to 4 MB; V19 reads the findings itself), and coverage
         ({"linePercent": 84.2, "branchPercent": 71.0}) for code coverage checks (V19 fails a
         result under the check's minimum or past its allowed drop). Idempotent on idempotencyKey.
         """
