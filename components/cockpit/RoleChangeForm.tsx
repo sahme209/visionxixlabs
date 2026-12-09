@@ -17,9 +17,11 @@ export interface RoleChangeFormProps {
   /** Absent when the preview data couldn't be built: the form still works, without the preview. */
   preview: Omit<RoleChangeInput, "to"> | null;
   currentRole: string;
+  /** A narrower role that keeps everything the person used in 90 days (lib/iam/unusedAccess.ts). Picking it only fills the form. */
+  suggestion?: { role: string; label: string; sentence: string } | null;
 }
 
-export function RoleChangeForm({ membershipId, email, options, hidden, preview, currentRole }: RoleChangeFormProps) {
+export function RoleChangeForm({ membershipId, email, options, hidden, preview, currentRole, suggestion }: RoleChangeFormProps) {
   const [to, setTo] = useState(currentRole);
   const result = preview ? previewRoleChange({ ...preview, to }) : null;
   const changed = to !== currentRole;
@@ -43,6 +45,9 @@ export function RoleChangeForm({ membershipId, email, options, hidden, preview, 
           {changed ? `Make ${toLabel}` : "Update"}
         </button>
       </div>
+      {suggestion && to === currentRole && options.some((o) => o.value === suggestion.role) && (
+        <p className="rc-suggest">{suggestion.sentence}<button type="button" onClick={() => setTo(suggestion.role)}>Try {suggestion.label}</button></p>
+      )}
       <div id={`rc-${membershipId}`} aria-live="polite" className="rc-preview">
         {changed && result && (
           <>
