@@ -2310,6 +2310,32 @@ function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
   );
 }
 
+type EnforcementPreview = { wouldBeStopped: { email: string; methods: string[] }[] | null; notSeen: string[] };
+
+/** Requiring company sign-in needs a second look when it would stop someone or V19 can't tell. */
+function previewNeedsConfirm(p: EnforcementPreview | "loading" | "unavailable"): boolean {
+  return p === "unavailable" || (typeof p === "object" && (p.wouldBeStopped === null || p.wouldBeStopped.length > 0));
+}
+
+/** Who requiring company sign-in would stop now, from the last 30 days of sign-ins (lib/iam/companySignIn.ts). */
+function EnforcementPreviewNote({ preview }: { preview: EnforcementPreview | "loading" | "unavailable" }) {
+  if (preview === "loading") return <p>Checking who signs in another way…</p>;
+  if (preview === "unavailable" || preview.wouldBeStopped === null) return <p className="text-zinc-300">V19 couldn&apos;t read recent sign-ins, so it can&apos;t say who this would stop.</p>;
+  const stopped = preview.wouldBeStopped;
+  return (
+    <div className="space-y-1">
+      {stopped.length === 0
+        ? <p className="text-zinc-300">Nobody on these domains signed in another way in the last 30 days.</p>
+        : <>
+            <p className="text-zinc-300">{stopped.length === 1 ? "1 person" : `${stopped.length} people`} on these domains signed in another way in the last 30 days. They&apos;d have to use company sign-in from now on:</p>
+            <ul className="space-y-0.5">{stopped.slice(0, 8).map((p) => <li key={p.email} className="break-all">{p.email} · {p.methods.join(", ")}</li>)}</ul>
+            {stopped.length > 8 && <p>and {stopped.length - 8} more (see Members → People in the cockpit).</p>}
+          </>}
+      {preview.notSeen.length > 0 && <p>{preview.notSeen.length === 1 ? "1 person hasn't" : `${preview.notSeen.length} people haven't`} signed in for 30 days, so V19 can&apos;t tell how they sign in.</p>}
+    </div>
+  );
+}
+
 /** The steps that make a company OIDC or SAML connection usable: client (OIDC), domains, test, activate. */
 function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderListItem; onChanged: () => void }) {
   const [clientId, setClientId] = useState(provider.oidcClientId ?? "");
@@ -2317,6 +2343,14 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
   const [testEmail, setTestEmail] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [preview, setPreview] = useState<EnforcementPreview | "loading" | "unavailable">("loading");
+  useEffect(() => {
+    if (provider.status !== "active" || provider.enforceSso) return;
+    let live = true;
+    setPreview("loading");
+    void desktopClient.identityProviderEnforcementPreview(provider.id).then((r) => { if (live) setPreview(r.ok ? r.data : "unavailable"); });
+    return () => { live = false; };
+  }, [provider.id, provider.status, provider.enforceSso]);
   async function run(step: string, fn: () => Promise<{ ok: boolean; error?: string }>, done: string) {
     setBusy(step); setMessage(null);
     try {
@@ -2370,7 +2404,8 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
           <div className="space-y-2">
             <p className="text-zinc-200">5. Require company sign-in {provider.enforceSso ? "(on)" : "(off)"}</p>
             <p>When on, people with an email on a verified domain can only sign in through your identity provider; password, Google, GitHub and GitLab sign-in are refused for them. Turning it on also signs out the desktop apps of members on those domains, and browser sessions that used another method stop working; they sign in again with company sign-in. Workspace owners can still use their usual sign-in, so a broken identity provider can&apos;t lock you out. Only owners can change this.</p>
-            <button type="button" className={button} disabled={busy !== null} onClick={() => void run("enforce", () => desktopClient.setIdentityProviderEnforcement(provider.id, !provider.enforceSso), provider.enforceSso ? "Other sign-in methods are allowed again." : "Company sign-in is now required for your verified domains. Members on those domains sign in again with it.")}>{busy === "enforce" ? "Saving…" : provider.enforceSso ? "Stop requiring company sign-in" : "Require company sign-in"}</button>
+            {!provider.enforceSso && <EnforcementPreviewNote preview={preview} />}
+            <button type="button" className={button} disabled={busy !== null} onClick={() => void run("enforce", () => desktopClient.setIdentityProviderEnforcement(provider.id, !provider.enforceSso, !provider.enforceSso && previewNeedsConfirm(preview)), provider.enforceSso ? "Other sign-in methods are allowed again." : "Company sign-in is now required for your verified domains. Members on those domains sign in again with it.")}>{busy === "enforce" ? "Saving…" : provider.enforceSso ? "Stop requiring company sign-in" : previewNeedsConfirm(preview) ? "Require company sign-in anyway" : "Require company sign-in"}</button>
           </div>
         )}
         {message && <p role="status" className="text-zinc-300">{message}</p>}

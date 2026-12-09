@@ -12,7 +12,7 @@ import { sloPolicyFor } from "@/lib/slo/errorBudgetPolicy";
 import { readWatchSignals } from "@/lib/watch/watchStore";
 import { readCoverage } from "@/lib/onCall/onCallHttp";
 import { GUARD_INCIDENT_PREFIX } from "./guardPages";
-import { evaluateGuard, guardPolicyFor, soakValid, withDefaultSlo, withGuardTags, type GuardFacts, type GuardReport, type WatchVerdictLike } from "./guardKernel";
+import { evaluateGuard, guardPolicyFor, soakValid, withDefaultSlo, withGuardTags, guardPreviewLine, guardPreviewVerdict, DEFAULT_SOAK_MINUTES, type GuardPreviewChange, type GuardFacts, type GuardPolicy, type GuardReport, type WatchVerdictLike } from "./guardKernel";
 
 const SERIOUS = ["high", "critical"];
 
@@ -104,6 +104,10 @@ async function proofFacts(organizationId: string, repositoryFullName: string, co
 export async function guardReport(env: Env, deploy: { repositoryFullName: string; commitSha: string } | null, now = new Date()): Promise<GuardReport | null> {
   const policy = guardPolicyFor(env.tags, env.tier);
   if (!policy) return null;
+  return reportFor(env, policy, deploy, now);
+}
+
+async function reportFor(env: Env, policy: GuardPolicy, deploy: { repositoryFullName: string; commitSha: string } | null, now: Date): Promise<GuardReport> {
   const [watch, burn, incidents, staffedRotations, proof, coverageGaps] = await Promise.all([
     watchFacts(env.organizationId, env.id, now),
     burnFacts(env.organizationId, env, now),
@@ -115,15 +119,34 @@ export async function guardReport(env: Env, deploy: { repositoryFullName: string
   return evaluateGuard({ now, soakMinutes: policy.soakMinutes, repositoryFullName: deploy?.repositoryFullName ?? null, watch, proof, burn, incidents, staffedRotations, coverageGaps });
 }
 
-export interface GuardEnvironmentRow { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; coverageHold: boolean; sloTarget: number | null; report: GuardReport | null }
+/** What a change an admin can make would do to deploys right now (see `guardPreviewLine`). */
+export interface GuardPreview { change: GuardPreviewChange; verdict: GuardReport["verdict"]; line: string }
 
-/** Every production environment with its guard state and, where it is on, the environment-wide report. */
-export async function guardOverview(organizationId: string, now = new Date()): Promise<GuardEnvironmentRow[]> {
+export interface GuardEnvironmentRow { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; coverageHold: boolean; sloTarget: number | null; report: GuardReport | null; preview?: GuardPreview | null }
+
+/**
+ * Every production environment with its guard state and, where it is on, the environment-wide report.
+ * With `preview` (cockpit only), each environment also says what the next change would do to deploys now: switching
+ * the guard on (default soak) where it is off, or waiting for On-call gaps where it is on without that. Null when the
+ * preview couldn't be built; nothing is changed by reading it.
+ */
+export async function guardOverview(organizationId: string, now = new Date(), opts: { preview?: boolean } = {}): Promise<GuardEnvironmentRow[]> {
   const envs = await prisma.environment.findMany({ where: { organizationId, tier: "prod" }, orderBy: [{ displayOrder: "asc" }, { slug: "asc" }], take: 50, select: { id: true, organizationId: true, slug: true, name: true, tier: true, tags: true } });
   return Promise.all(envs.map(async (e) => {
     const policy = guardPolicyFor(e.tags, e.tier);
-    return { environmentId: e.id, slug: e.slug, name: e.name, on: !!policy, soakMinutes: policy?.soakMinutes ?? 30, coverageHold: policy?.coverageHold ?? false, sloTarget: sloPolicyFor(e.tags)?.target ?? null, report: policy ? await guardReport(e, null, now) : null };
+    const row: GuardEnvironmentRow = { environmentId: e.id, slug: e.slug, name: e.name, on: !!policy, soakMinutes: policy?.soakMinutes ?? 30, coverageHold: policy?.coverageHold ?? false, sloTarget: sloPolicyFor(e.tags)?.target ?? null, report: policy ? await guardReport(e, null, now) : null };
+    if (opts.preview) row.preview = await previewFor(e, policy, now);
+    return row;
   }));
+}
+
+async function previewFor(env: Env, policy: GuardPolicy | null, now: Date): Promise<GuardPreview | null> {
+  if (policy?.coverageHold) return null;
+  const change: GuardPreviewChange = policy ? "coverage_hold" : "switch_on";
+  const report = await settle(() => reportFor(env, policy ? { ...policy, coverageHold: true } : { soakMinutes: DEFAULT_SOAK_MINUTES, coverageHold: false }, null, now));
+  if (!report) return null;
+  const verdict = guardPreviewVerdict(report, change);
+  return { change, verdict, line: guardPreviewLine(report, change) };
 }
 
 export type GuardSettingError = "not_found" | "not_production" | "soak_invalid" | "coverage_hold_invalid";

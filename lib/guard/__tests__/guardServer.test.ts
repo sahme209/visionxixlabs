@@ -20,7 +20,7 @@ vi.mock("@/lib/slo/sloSampleStore", () => ({ readErrorBudget: m.budget }));
 vi.mock("@/lib/onCall/onCallHttp", () => ({ readCoverage: m.coverage }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: (_r: unknown, input: unknown) => m.audit(input) }));
 
-const { guardReport, setGuard } = await import("../guardServer");
+const { guardOverview, guardReport, setGuard } = await import("../guardServer");
 const now = new Date("2026-12-08T12:00:00Z");
 const env = { id: "env_p", organizationId: "org", slug: "production", name: "Production", tier: "prod", tags: ["guard:strict"] };
 
@@ -74,6 +74,28 @@ describe("guardReport with the coverage hold", () => {
     expect((await guardReport(held, null, now))?.rules.find((x) => x.rule === "someone_on_call")?.status).toBe("met");
     m.coverage.mockResolvedValueOnce(null);
     expect((await guardReport(held, null, now))?.rules.find((x) => x.rule === "someone_on_call")?.status).toBe("unknown");
+  });
+});
+
+describe("guardOverview preview (round 13)", () => {
+  it("is only built when asked, and previews switching on for an environment with the guard off", async () => {
+    m.envFindMany.mockResolvedValue([{ ...env, tags: [] }]);
+    m.watchServices.mockResolvedValue([]); m.incidents.mockResolvedValue([]);
+    const plain = await guardOverview("org", now);
+    expect(plain[0]).not.toHaveProperty("preview");
+    const [row] = await guardOverview("org", now, { preview: true });
+    expect(row.report).toBeNull();
+    expect(row.preview).toMatchObject({ change: "switch_on", verdict: "blocked", line: expect.stringContaining("No V19 Watch service watches this environment.") });
+    expect(m.envUpdate).not.toHaveBeenCalled();
+    expect(m.audit).not.toHaveBeenCalled();
+  });
+
+  it("previews the coverage hold where the guard is on without it, and nothing where the hold is already on", async () => {
+    m.envFindMany.mockResolvedValue([env, { ...env, id: "env_q", tags: ["guard:strict", "guard-coverage:on"] }]);
+    m.coverage.mockResolvedValue({ bySeverity: [{ gaps: [{ kind: "nobody", from: "2026-12-08T13:00:00Z", until: "2026-12-08T17:00:00Z" }] }] });
+    const [held, already] = await guardOverview("org", now, { preview: true });
+    expect(held.preview).toMatchObject({ change: "coverage_hold", verdict: "blocked", line: expect.stringContaining("reach nobody in 1 hour") });
+    expect(already.preview).toBeNull();
   });
 });
 

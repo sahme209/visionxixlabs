@@ -1,0 +1,122 @@
+/**
+ * Feature adoption (pure): which V19 features customer workspaces actually use, from the records
+ * each feature writes when it is used. For every feature, the workspaces that used it in the last
+ * 30 days against the 30 before, the share of active workspaces that is, who started and who
+ * stopped. Sandbox and internal workspaces are left out. Read-only; a feature whose records could
+ * not be read is "not read", never zero.
+ */
+import { isRealWorkspace } from "@/lib/workspace/workspaceKind";
+
+export const FEATURES = [
+  { id: "secrets", label: "V19 Secrets", what: "a deployment read a secret" },
+  { id: "flags", label: "V19 Flags", what: "a flag was switched" },
+  { id: "change_tickets", label: "Change tickets", what: "a change ticket was raised" },
+  { id: "deploy_calendar", label: "Deploy calendar", what: "a deploy slot was booked" },
+  { id: "preview", label: "Preview window", what: "someone looked at a release running" },
+  { id: "handoffs", label: "Agent hand-offs", what: "an approval was handed to the Agent" },
+  { id: "runner_tests", label: "V19 Runner tests", what: "a commit was tested on a V19 Runner" },
+  { id: "merge_queue", label: "Merge queue", what: "a pull request joined the V19 Code merge queue" },
+  { id: "agent_goals", label: "Agent goals", what: "the Agent was given a background goal" },
+  { id: "agent_routines", label: "Agent routines", what: "a routine was set up" },
+  { id: "agent_sandbox", label: "Agent sandbox runs", what: "the Agent ran commands on its branch" },
+  { id: "auditor_room", label: "Auditor Room", what: "an Auditor Room was opened" },
+] as const;
+
+export type FeatureId = (typeof FEATURES)[number]["id"];
+
+export interface FeatureUse { org: string; at: string }
+export interface AdoptionInput {
+  /** Rows per feature from the last 60 days; null when that feature could not be read. */
+  uses: Record<FeatureId, FeatureUse[] | null>;
+  /** Workspaces that ran a governed deployment in the last 30 days. */
+  deployingOrgs: string[];
+}
+
+export interface FeatureRow {
+  id: FeatureId;
+  label: string;
+  what: string;
+  /** False when the records could not be read: show "Not read", never zero. */
+  read: boolean;
+  last30: number;
+  prev30: number;
+  /** last30 as a share of active workspaces; null with no active workspaces. */
+  share: number | null;
+  /** Used in the last 30 days, not in the 30 before. */
+  started: string[];
+  /** Used in the 30 days before, not in the last 30. */
+  stopped: string[];
+  /** Workspaces that used it in the last 30 days, most uses first (at most 8). */
+  users: Array<{ org: string; uses: number }>;
+}
+
+export interface FeatureAdoption {
+  /** Real workspaces that deployed or used any listed feature in the last 30 days. */
+  activeWorkspaces: number;
+  features: FeatureRow[];
+  /** Read features nobody used in the last 60 days. */
+  unused: string[];
+  headline: string;
+}
+
+const DAY = 86_400_000;
+const USERS_MAX = 8;
+
+export function featureAdoption(input: AdoptionInput, now: Date): FeatureAdoption {
+  const t = now.getTime();
+  const active = new Set(input.deployingOrgs.filter(isRealWorkspace));
+  const features: FeatureRow[] = [];
+
+  for (const f of FEATURES) {
+    const rows = input.uses[f.id];
+    if (rows === null) {
+      features.push({ id: f.id, label: f.label, what: f.what, read: false, last30: 0, prev30: 0, share: null, started: [], stopped: [], users: [] });
+      continue;
+    }
+    const recent = new Map<string, number>();
+    const before = new Set<string>();
+    for (const r of rows) {
+      if (!isRealWorkspace(r.org)) continue;
+      const at = Date.parse(r.at);
+      if (!Number.isFinite(at) || at > t) continue;
+      if (at > t - 30 * DAY) recent.set(r.org, (recent.get(r.org) ?? 0) + 1);
+      else if (at > t - 60 * DAY) before.add(r.org);
+    }
+    for (const org of recent.keys()) active.add(org);
+    features.push({
+      id: f.id, label: f.label, what: f.what, read: true,
+      last30: recent.size,
+      prev30: before.size,
+      share: null,
+      started: [...recent.keys()].filter((o) => !before.has(o)).sort(),
+      stopped: [...before].filter((o) => !recent.has(o)).sort(),
+      users: [...recent.entries()].map(([org, uses]) => ({ org, uses })).sort((a, b) => b.uses - a.uses || a.org.localeCompare(b.org)).slice(0, USERS_MAX),
+    });
+  }
+
+  const activeWorkspaces = active.size;
+  for (const f of features) if (f.read && activeWorkspaces > 0) f.share = Math.round((f.last30 / activeWorkspaces) * 1000) / 1000;
+
+  // Read features first by reach, then the ones that could not be read, in list order.
+  const order = new Map(FEATURES.map((f, i) => [f.id, i]));
+  features.sort((a, b) => Number(b.read) - Number(a.read) || b.last30 - a.last30 || b.prev30 - a.prev30 || order.get(a.id)! - order.get(b.id)!);
+
+  const unused = features.filter((f) => f.read && f.last30 === 0 && f.prev30 === 0).map((f) => f.label);
+  return { activeWorkspaces, features, unused, headline: headline(features, activeWorkspaces, unused) };
+}
+
+function headline(features: FeatureRow[], active: number, unused: string[]): string {
+  const read = features.filter((f) => f.read);
+  if (read.length === 0) return "No feature records could be read.";
+  if (active === 0) return "No customer workspace deployed or used one of these features in the last 30 days.";
+  const used = read.filter((f) => f.last30 > 0);
+  if (used.length === 0) return `${active} workspace${active === 1 ? "" : "s"} deployed in the last 30 days, but none used any of these features.`;
+  const top = used[0];
+  const parts = [`${top.label} reaches the most workspaces: ${top.last30} of ${active} active.`];
+  const growing = used.filter((f) => f.id !== top.id && f.last30 > f.prev30).sort((a, b) => (b.last30 - b.prev30) - (a.last30 - a.prev30))[0];
+  if (growing) parts.push(`${growing.label} grew the most, from ${growing.prev30} to ${growing.last30}.`);
+  const shrinking = read.filter((f) => f.prev30 > f.last30).sort((a, b) => (b.prev30 - b.last30) - (a.prev30 - a.last30))[0];
+  if (shrinking) parts.push(`${shrinking.label} fell from ${shrinking.prev30} to ${shrinking.last30}.`);
+  if (unused.length > 0) parts.push(`${unused.length} not used by anyone in 60 days.`);
+  return parts.join(" ");
+}

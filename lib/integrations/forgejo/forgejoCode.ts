@@ -18,7 +18,9 @@ import { mergePlanFor, type MergePlan } from "./mergeRequirements";
 import type { DiffFile } from "./unifiedDiff";
 import { buildStacks, OPEN_PULLS_LIMIT, restackPlan, restackSentence, type RestackOutcome, type PullStack, type RestackStep, type StackPull } from "./pullStacks";
 import { historyRefusal, historyVerdict, restackStyle, type HistoryRefusal, type HistoryVerdict, type MergeStyleSettings } from "./historyRules";
+import type { ConversationEvidence } from "./conversationRule";
 import { groupLineThreads, type LineThread, type ThreadMark } from "./lineThreads";
+import { loadConversationEvidence, readThreadMarks, THREAD_REOPENED_KIND, THREAD_RESOLVED_KIND } from "./conversationEvidenceServer";
 import { applySuggestionToText, linesOf, MAX_RANGE_LINES, parseSuggestion, rangeMarker, suggestionTarget } from "./suggestions";
 
 /**
@@ -102,6 +104,8 @@ export interface PullReviewData {
   codeOwners: CodeOwnersEvidence | null;
   /** Commit authors and committers (server logins), read when a V19 rule covers the target branch. */
   contributors: { complete: boolean; logins: string[] } | null;
+  /** Review conversations, read when a V19 rule requires them resolved before merging. */
+  conversations: ConversationEvidence | null;
   risk: PullRiskResult;
   botLogin: string | null;
   approvals: MergeApprovalRow[];
@@ -148,11 +152,14 @@ export async function loadPullReview(
     let verdict: MergeCheckVerdict | null = null;
     let codeOwners: CodeOwnersEvidence | null = null;
     let contributors: { complete: boolean; logins: string[] } | null = null;
+    let conversations: ConversationEvidence | null = null;
     if (pull.state === "open") {
       const evaluated = await evaluatePull(checkClient, checkPull, rules, {
         botLogin,
         v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
+        conversations: () => loadConversationEvidence(organizationId, client, registered.id, pull.number),
       });
+      conversations = evaluated.conversations;
       verdict = evaluated.verdict;
       codeOwners = evaluated.codeOwners;
       contributors = evaluated.contributors ? { complete: evaluated.contributors.complete, logins: [...evaluated.contributors.logins] } : null;
@@ -186,6 +193,7 @@ export async function loadPullReview(
         verdict,
         codeOwners,
         contributors,
+        conversations,
         risk,
         botLogin,
         approvals: await loadMergeApprovals(organizationId, userId, registered.owner, registered.name, pull.headSha),
@@ -355,6 +363,7 @@ export async function pullVerdict(
   const { verdict } = await evaluatePull(checkClient, toCheckPull(pull), rules, {
     botLogin,
     v19ApprovedEnvironments: (target) => v19ApprovedEnvironmentsFor(organizationId, registered.owner, registered.name, target).catch(() => []),
+    conversations: (target) => loadConversationEvidence(organizationId, client, registered.id, target.number),
   });
   return verdict;
 }
@@ -607,26 +616,11 @@ export async function createPullFromV19(input: {
   }
 }
 
-export const THREAD_RESOLVED_KIND = "forgejo.pull_thread_resolved";
-export const THREAD_REOPENED_KIND = "forgejo.pull_thread_reopened";
+export { THREAD_RESOLVED_KIND, THREAD_REOPENED_KIND };
 
-/** V19's resolve/reopen marks for one pull request's line conversations, oldest first. */
+/** V19's resolve/reopen marks for one pull request's line conversations, oldest first (empty when unreadable). */
 async function loadThreadMarks(organizationId: string, repositoryId: string, number: number): Promise<ThreadMark[]> {
-  const rows = await Promise.resolve().then(() => prisma.auditEvent.findMany({
-    where: { organizationId, subjectKind: "repository", subjectId: repositoryId, kind: { in: [THREAD_RESOLVED_KIND, THREAD_REOPENED_KIND] }, detailJson: { path: ["number"], equals: number } },
-    orderBy: { createdAt: "asc" },
-    select: { kind: true, detailJson: true, actorUserId: true, createdAt: true },
-    take: 1000,
-  })).catch(() => []);
-  if (rows.length === 0) return [];
-  const userIds = [...new Set(rows.map((row) => row.actorUserId).filter((id): id is string => Boolean(id)))];
-  const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }).catch(() => []) : [];
-  return rows.flatMap((row) => {
-    const detail = row.detailJson as { rootId?: unknown } | null;
-    if (typeof detail?.rootId !== "number") return [];
-    const user = users.find((entry) => entry.id === row.actorUserId);
-    return [{ rootId: detail.rootId, resolved: row.kind === THREAD_RESOLVED_KIND, byName: user?.name || user?.email || null, at: row.createdAt.toISOString() }];
-  });
+  return readThreadMarks(organizationId, repositoryId, number).then((read) => read.marks, () => []);
 }
 
 export async function markThread(input: { organizationId: string; userId: string; registered: RegisteredCodeRepository; number: number; rootId: number; resolved: boolean; why: string }): Promise<boolean> {
