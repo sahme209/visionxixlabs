@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateGuard, FIX_REASON_MIN_LENGTH, guardDecision, guardGateDecision, guardPolicyFor, withGuardTags, type GuardFacts } from "../guardKernel";
+import { coverageHoldGap, evaluateGuard, FIX_REASON_MIN_LENGTH, guardDecision, guardGateDecision, guardPolicyFor, withGuardTags, type GuardFacts } from "../guardKernel";
 
 const now = new Date("2026-12-08T12:00:00Z");
 const minsAgo = (m: number) => new Date(now.getTime() - m * 60_000);
@@ -14,9 +14,11 @@ const rule = (f: GuardFacts, r: string) => evaluateGuard(f).rules.find((x) => x.
 
 describe("guardPolicyFor / withGuardTags", () => {
   it("is on only for production with the tag, and reads a sane soak", () => {
-    expect(guardPolicyFor(["guard:strict"], "prod")).toEqual({ soakMinutes: 30 });
-    expect(guardPolicyFor(["guard:strict", "guard-soak:120"], "prod")).toEqual({ soakMinutes: 120 });
-    expect(guardPolicyFor(["guard:strict", "guard-soak:2"], "prod")).toEqual({ soakMinutes: 30 });
+    expect(guardPolicyFor(["guard:strict"], "prod")).toEqual({ soakMinutes: 30, coverageHold: false });
+    expect(guardPolicyFor(["guard:strict", "guard-soak:120"], "prod")).toEqual({ soakMinutes: 120, coverageHold: false });
+    expect(guardPolicyFor(["guard:strict", "guard-soak:2"], "prod")).toEqual({ soakMinutes: 30, coverageHold: false });
+    expect(guardPolicyFor(["guard:strict", "guard-coverage:on"], "prod")).toEqual({ soakMinutes: 30, coverageHold: true });
+    expect(guardPolicyFor(["guard-coverage:on"], "prod")).toBeNull();
     expect(guardPolicyFor(["guard:strict"], "stage")).toBeNull();
     expect(guardPolicyFor(["slo:99.9"], "prod")).toBeNull();
     expect(guardPolicyFor(null, "prod")).toBeNull();
@@ -128,5 +130,68 @@ describe("withDefaultSlo", () => {
     expect(gatewayGuardStep(report(rule("someone_on_call", "unknown")), null)).toMatchObject({ proceed: false, reason: "production_guard_holds" });
     expect(gatewayGuardStep(null, "x".repeat(40))).toMatchObject({ proceed: false, reason: "production_guard_holds" });
     expect(gatewayGuardStep({ verdict: "clear", rules: [rule("watched", "met"), rule("proven_below", "not_applicable")] }, null)).toEqual({ proceed: true, fixForward: false });
+  });
+});
+
+describe("coverage hold (round 12)", () => {
+  const H = 3_600_000;
+  const gap = (kind: "nobody" | "no_policy", fromH: number, untilH: number) => ({ kind, from: new Date(now.getTime() + fromH * H), until: new Date(now.getTime() + untilH * H) });
+  const onCall = (f: Partial<GuardFacts>) => evaluateGuard({ ...healthy, ...f }).rules.find((r) => r.rule === "someone_on_call")!;
+
+  it("off by default: the rule only counts staffed rotations", () => {
+    expect(onCall({}).status).toBe("met");
+    expect(onCall({}).why).not.toContain("hours");
+  });
+  it("on and clear: met, saying how far it looked", () => {
+    expect(onCall({ coverageGaps: [] })).toMatchObject({ status: "met", why: expect.stringContaining("next 24 hours") });
+    expect(onCall({ coverageGaps: [gap("nobody", 30, 40)] }).status).toBe("met");
+  });
+  it("on and unreadable: unknown, so the deploy waits", () => {
+    expect(onCall({ coverageGaps: null }).status).toBe("unknown");
+    expect(guardDecision(evaluateGuard({ ...healthy, coverageGaps: null }), "x".repeat(40)).ok).toBe(false);
+  });
+  it("a gap now or within a day breaks the rule, and a fix reason doesn't get past it", () => {
+    const now0 = onCall({ coverageGaps: [gap("nobody", -1, 3)] });
+    expect(now0).toMatchObject({ status: "broken", why: expect.stringContaining("right now") });
+    expect(onCall({ coverageGaps: [gap("nobody", 5, 13)] }).why).toBe("A critical or high page would reach nobody in 5 hours, for about 8 hours.");
+    expect(onCall({ coverageGaps: [gap("no_policy", -100, 400)] }).why).toContain("No escalation policy");
+    const d = guardDecision(evaluateGuard({ ...healthy, coverageGaps: [gap("nobody", 1, 2)] }), "x".repeat(40));
+    expect(d).toMatchObject({ ok: false, error: "guard_rules_broken" });
+  });
+  it("coverageHoldGap ignores ended, far-off and late stretches and picks the soonest", () => {
+    expect(coverageHoldGap([gap("nobody", -5, -1)], now)).toBeNull();
+    expect(coverageHoldGap([{ kind: "late", from: now, until: new Date(now.getTime() + H) }], now)).toBeNull();
+    expect(coverageHoldGap([gap("nobody", 10, 12), gap("nobody", 2, 3)], now)?.from).toEqual(new Date(now.getTime() + 2 * H));
+  });
+  it("withGuardTags keeps, sets and clears the coverage hold", () => {
+    expect(withGuardTags(["guard:strict", "guard-coverage:on"], { on: true, soakMinutes: 45 })).toEqual(["guard:strict", "guard-soak:45", "guard-coverage:on"]);
+    expect(withGuardTags(["guard:strict", "guard-coverage:on"], { on: true, soakMinutes: 30, coverageHold: false })).toEqual(["guard:strict"]);
+    expect(withGuardTags(["guard:strict"], { on: true, soakMinutes: 30, coverageHold: true })).toEqual(["guard:strict", "guard-coverage:on"]);
+    expect(withGuardTags(["x", "guard:strict", "guard-coverage:on"], { on: false })).toEqual(["x"]);
+  });
+});
+
+describe("guard preview (round 13)", () => {
+  const rule = (r: string, status: string, why = "Why.") => ({ rule: r, status, why, fix: null }) as any;
+  const report = (rules: any[]) => ({ rules, verdict: "clear" as const });
+  it("names what would hold deploys if switched on now", async () => {
+    const { guardPreviewLine, guardPreviewVerdict } = await import("../guardKernel");
+    const r = report([rule("watched", "broken", "No V19 Watch service watches this environment."), rule("proven_below", "not_applicable"), rule("no_fire", "met"), rule("someone_on_call", "unknown")]);
+    expect(guardPreviewVerdict(r, "switch_on")).toBe("blocked");
+    expect(guardPreviewLine(r, "switch_on")).toBe("If you switch the guard on now, deploys here would be held. Every release is watched: No V19 Watch service watches this environment.");
+  });
+  it("says wait when only unknown, and could go out when clear", async () => {
+    const { guardPreviewLine, guardPreviewVerdict } = await import("../guardKernel");
+    const u = report([rule("watched", "met"), rule("no_fire", "unknown"), rule("someone_on_call", "met")]);
+    expect(guardPreviewVerdict(u, "switch_on")).toBe("unknown");
+    expect(guardPreviewLine(u, "switch_on")).toContain("would wait until V19 can check: never deploy into a fire.");
+    const c = report([rule("watched", "met"), rule("someone_on_call", "met")]);
+    expect(guardPreviewLine(c, "switch_on")).toContain("could go out. Each deploy is still checked when it starts");
+  });
+  it("the coverage hold preview only looks at On-call", async () => {
+    const { guardPreviewLine, guardPreviewVerdict } = await import("../guardKernel");
+    const r = report([rule("watched", "broken"), rule("someone_on_call", "met")]);
+    expect(guardPreviewVerdict(r, "coverage_hold")).toBe("clear");
+    expect(guardPreviewLine(r, "coverage_hold")).toBe("If deploys wait for On-call gaps now, deploys here could still go out: a critical or high page would reach someone for the next 24 hours.");
   });
 });

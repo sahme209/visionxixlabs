@@ -4,6 +4,7 @@
  */
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
@@ -11,29 +12,27 @@ import { prisma } from "@/lib/db";
 import { componentLabel } from "@/lib/status/statusComponents";
 import { maintenanceTimingText } from "@/lib/status/statusHistory";
 import { StatusLiveRefresh } from "@/components/status/StatusLiveRefresh";
+import { StatusRecordUnreadable } from "@/components/status/StatusRecordUnreadable";
+import { readStatusRecord } from "@/lib/status/statusRecordRead";
 
 export const dynamic = "force-dynamic";
 
 const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 const STATUS_TEXT: Record<string, string> = { scheduled: "Scheduled", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled" };
 
-async function loadMaintenance(id: string) {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
-  try {
-    return await prisma.statusMaintenance.findUnique({ where: { id }, select: { id: true, title: true, body: true, status: true, components: true, scheduledFor: true, scheduledUntil: true, startedAt: true, completedAt: true } });
-  } catch {
-    return null;
-  }
-}
+// One read per request, shared by the metadata and the page; a failed read is "unreadable", never "not found".
+const loadMaintenance = cache((id: string) => readStatusRecord(id, (key) => prisma.statusMaintenance.findUnique({ where: { id: key }, select: { id: true, title: true, body: true, status: true, components: true, scheduledFor: true, scheduledUntil: true, startedAt: true, completedAt: true } })));
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  const m = await loadMaintenance((await params).id);
-  return { title: m ? `${m.title} · V19 status` : "Maintenance · V19 status", robots: { index: false } };
+  const read = await loadMaintenance((await params).id);
+  return { title: read.kind === "found" ? `${read.record.title} · V19 status` : "Maintenance · V19 status", robots: { index: false } };
 }
 
 export default async function MaintenancePage({ params }: { params: Promise<{ id: string }> }) {
-  const m = await loadMaintenance((await params).id);
-  if (!m) notFound();
+  const read = await loadMaintenance((await params).id);
+  if (read.kind === "unreadable") return <StatusRecordUnreadable kind="maintenance" />;
+  if (read.kind === "missing") notFound();
+  const m = read.record;
   const affected = Array.isArray(m.components) ? m.components.filter((c): c is string => typeof c === "string").map(componentLabel) : [];
   const status = STATUS_TEXT[m.status] ?? m.status;
   const now = new Date();

@@ -13,6 +13,7 @@ import {
 import { formatOnCallWindow } from "./onCallPresentation";
 import { acknowledgePage, describeIncidentCause, onCallPagingEnabled, sendCoverNotice } from "./onCallServer";
 import { pageNoiseReport, type NoiseReport } from "./pageNoise";
+import { coverageReport, type CoverageReport } from "./coverage";
 
 export interface OnCallCaller { organizationId: string; userId: string; isAdmin: boolean }
 export interface OnCallHttpOut { status: number; body: Record<string, unknown> }
@@ -60,6 +61,40 @@ async function readPageNoise(organizationId: string, now: Date): Promise<NoiseRe
     const titleById = new Map(incidents.map((i) => [i.id, i.title]));
     const report = pageNoiseReport(pages.map((p) => ({ ...p, title: titleById.get(p.incidentId) ?? null })), NOISE_DAYS);
     return pages.length >= NOISE_PAGE_CAP ? { ...report, line: `Counting the latest ${NOISE_PAGE_CAP.toLocaleString("en-US")} pages only. ${report.line}` } : report;
+  } catch {
+    return null;
+  }
+}
+
+/** Coverage as JSON (dates as ISO strings). Null when it could not be worked out. */
+function coverageJson(report: CoverageReport | null) {
+  if (!report) return null;
+  return {
+    days: report.days, from: iso(report.from), until: iso(report.until), clear: report.clear, line: report.line,
+    bySeverity: report.bySeverity.map((s) => ({
+      severities: s.severities, policyName: s.policyName, nobodyHours: s.nobodyHours, lateHours: s.lateHours,
+      gaps: s.gaps.slice(0, 20).map((g) => ({ kind: g.kind, from: iso(g.from), until: iso(g.until), lateMinutes: g.lateMinutes ?? null, formerMemberIds: g.formerMemberIds ?? [] })),
+    })),
+  };
+}
+
+function safeCoverage(input: Parameters<typeof coverageReport>[0]): CoverageReport | null {
+  try { return coverageReport(input); } catch { return null; }
+}
+
+/**
+ * Who would be paged for critical and high incidents over the next 14 days, as the schedules stand now (the
+ * cockpit Production guard panel reads this). Best-effort: null when it cannot be read, never "all clear".
+ */
+export async function readCoverage(organizationId: string, now = new Date()) {
+  try {
+    const [memberRows, schedules, overrides, policies] = await Promise.all([
+      prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null } }, select: { userId: true }, take: 2000 }),
+      prisma.onCallSchedule.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: MAX_SCHEDULES }),
+      prisma.onCallOverride.findMany({ where: { organizationId, endsAt: { gt: now } }, orderBy: { startsAt: "asc" }, take: 200 }),
+      prisma.onCallEscalationPolicy.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: MAX_POLICIES }),
+    ]);
+    return coverageJson(safeCoverage({ policies, schedules, overrides, memberIds: new Set(memberRows.map((m) => m.userId)), now }));
   } catch {
     return null;
   }
@@ -127,6 +162,7 @@ export async function readOnCall(c: OnCallCaller, opts: { pageLimit?: number; no
         }),
         policies: policies.map((p) => ({ id: p.id, name: p.name, severities: p.severities, repeatTimes: p.repeatTimes, steps: (() => { const s = parseSteps(p.stepsJson); return s.ok ? s.value : []; })() })),
         pages: pageRows,
+        coverage: coverageJson(safeCoverage({ policies, schedules, overrides, memberIds: memberIdSet, now })),
         myPages: pageRows.filter((p) => p.status === "triggered" && p.currentUserIds.includes(c.userId)),
         ...(opts.noise ? { noise: await readPageNoise(c.organizationId, now) } : {}),
     });

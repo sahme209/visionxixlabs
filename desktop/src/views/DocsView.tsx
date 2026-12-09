@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {useSearchShortcut} from "../lib/useSearchShortcut";
 import { DESKTOP_PRODUCT_NAME, DESKTOP_VERSION } from "../lib/desktopMetadata";
 import { BookOpen, PanelLeftClose, PanelLeftOpen, ChevronRight, Copy, FileText, Folder, Link2, Search, ShieldCheck, Sparkles } from "lucide-react";
@@ -6,7 +6,7 @@ import { DocumentationWorkflowMap } from "./DocumentationWorkflowMap";
 import { ReleasePipeline } from "./WelcomeView";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { releaseIntakeExample } from "../../../lib/docs/releaseIntakeExample";
-import { searchDocs } from "../../../lib/desktop/docsSearch";
+import { readDocs, searchDocs, type DocsReading } from "../../../lib/desktop/docsSearch";
 import { GOVERNED_JOURNEY, GOVERNED_JOURNEY_AVAILABILITY, governedJourneyStageAnchor, type GovernedJourneyDestination } from "../../../lib/desktop/governedJourney";
 
 interface DocLink {
@@ -103,6 +103,10 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
   active?: boolean;
 }) {
   const [search, setSearch] = useState("");
+  // A public guide read in place: the app carries a copy of every guide's text, so a result opens here, not in a browser.
+  const [reading, setReading] = useState<DocsReading | null>(null);
+  const readingHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (reading) readingHeading.current?.focus(); }, [reading]);
   const [guidesHidden, setGuidesHidden] = useState(() => { try { return localStorage.getItem("v19.docs.guidesHidden") === "1"; } catch { return false; } });
   const [showWorkflow, setShowWorkflow] = useState(false);
   const workflowButton = useRef<HTMLButtonElement>(null);
@@ -147,6 +151,13 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
     if (!location) return;
     location.focus({ preventScroll: true });
     location.scrollIntoView?.({ block: "start" });
+  }
+
+  function guideLink(href: string, body: string, children: ReactNode, helpId?: string, label?: string) {
+    const copy = readDocs(href);
+    if (!copy) return <ExternalLink href={href} data-help-id={helpId} className="studio-docs-guide" aria-description={body}>{children}</ExternalLink>;
+    return <button type="button" data-help-id={helpId} className="studio-docs-guide" aria-description={body} aria-current={reading?.href === copy.href ? "page" : undefined}
+      onClick={() => setReading(label ? {...copy, title: label} : copy)}>{children}</button>;
   }
 
   function selectSection(next: GuideSection) {
@@ -223,9 +234,7 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
               </ul>}
             </li>}
             {group.links.map(link => <li key={link.id}>
-              <ExternalLink href={link.href} data-help-id={`documentation.web.${link.id}`} className="studio-docs-guide" aria-description={link.body}>
-                <FileText size={15} aria-hidden />{link.title}
-              </ExternalLink>
+              {guideLink(link.href, link.body, <><FileText size={15} aria-hidden />{link.title}</>, `documentation.web.${link.id}`, link.title)}
             </li>)}
           </ul>
         </div>)}
@@ -233,9 +242,7 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
           <h2><Search size={15} aria-hidden />Matching sections</h2>
           <ul>
             {guideTextMatches.map(match => <li key={match.href}>
-              <ExternalLink href={`https://visionxixlabs.com${match.href}`} className="studio-docs-guide" aria-description={match.snippet}>
-                <FileText size={15} aria-hidden />{match.title}
-              </ExternalLink>
+              {guideLink(`https://visionxixlabs.com${match.href}`, match.snippet, <><FileText size={15} aria-hidden />{match.title}</>)}
             </li>)}
           </ul>
         </div>}
@@ -249,7 +256,19 @@ export function DocsView({ onNavigate, onAskAboutPage, active = true }: {
           <button type="button" aria-controls="studio-docs-related" onClick={() => focusLocation("studio-docs-related")}>Related guides</button>
         </div>
       </nav>
-      <article className="studio-docs-article" aria-labelledby="release-governance-title">
+      {reading && <article className="studio-docs-article studio-docs-reading" aria-labelledby="studio-docs-reading-title">
+        <div className="studio-docs-reader-toolbar">
+          <p className="studio-docs-eyebrow">Guide</p>
+          <button type="button" className="btn-secondary" onClick={() => setReading(null)}>Back to the deployment guide</button>
+        </div>
+        <h2 id="studio-docs-reading-title" ref={readingHeading} tabIndex={-1}>{reading.title}</h2>
+        {reading.sections.map(part => <section key={part.href} className="studio-docs-section">
+          <h3>{part.title}</h3>
+          <p>{part.text}</p>
+        </section>)}
+        <ExternalLink href={`https://visionxixlabs.com${reading.href}`}>Open this guide with its pictures on visionxixlabs.com <ChevronRight size={14} aria-hidden /></ExternalLink>
+      </article>}
+      <article className="studio-docs-article" aria-labelledby="release-governance-title" hidden={!!reading}>
         <div className="studio-docs-reader-tools">
           <div className="studio-docs-reader-toolbar">
             <p className="studio-docs-eyebrow">Deployment guide</p>

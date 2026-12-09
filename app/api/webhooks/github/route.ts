@@ -14,7 +14,7 @@ import {
 } from "@/lib/releaseops/githubWebhookResponder";
 import { fireGitDeployTriggersForDelivery } from "@/lib/releaseops/gitDeployTriggersServer";
 import { handlePreviewDeliveryNow } from "@/lib/releaseops/previewEnvironmentsServer";
-import { handleHostingPreviewDelivery } from "@/lib/hosting/hostingApps";
+import { handleHostingBranchPreviewDelivery, handleHostingPreviewDelivery } from "@/lib/hosting/hostingApps";
 import { handleHostingPushDelivery } from "@/lib/hosting/hostingOpsStore";
 import { checkEventSha, handleHostingCheckDelivery } from "@/lib/hosting/hostingCheckGateStore";
 import { handleAutoCancelDelivery } from "@/lib/pipelineRuns/pipelineSpeedReader";
@@ -72,6 +72,8 @@ export async function POST(req: NextRequest): Promise<Response> {
         try { await fireGitDeployTriggersForDelivery(eventKind, payload); } catch { /* recorded per trigger */ }
         // V19 Hosting Git auto-deploy: a push to an environment's auto-deploy branch deploys it through every gate.
         if (eventKind === "push") { try { await handleHostingPushDelivery(eventKind, payload); } catch { /* recorded per environment */ } }
+        // V19 Hosting branch previews: a push to a chosen branch builds (or, deleted, removes) its preview.
+        if (eventKind === "push") { try { await handleHostingBranchPreviewDelivery(eventKind, payload); } catch { /* audited per app */ } }
         // Pipeline speed: cancel runs a newer run replaced, for repositories that switched it on.
         if (eventKind === "workflow_run") { try { await handleAutoCancelDelivery(eventKind, payload); } catch { /* audited per run */ } }
         // Deploy lanes: a finished run frees the environment it held, and the next deploy in line goes.

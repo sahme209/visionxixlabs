@@ -1,6 +1,9 @@
 /** The merge-check checklist shown on a V19 Code pull request. Pure. */
 
 import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
+import { MESSAGE_RULE_TEXT, type CommitMessageRule } from "./commitRules";
+import { targetLabel } from "./deployRule";
+import { combineFileRules, fileRulesLine, hasFileRules } from "./fileRules";
 import { REASON_TEXT, type MergeCheckReason, type MergeCheckRule, type MergeCheckVerdict } from "./mergeCheck";
 
 export type Requirement = { label: string; state: "ok" | "waiting" | "failed"; detail: string };
@@ -16,16 +19,72 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
     ? { label: "Review", state: "failed", detail: REASON_TEXT.contributors_unverifiable }
     : has("changes_requested")
     ? { label: "Review", state: "failed", detail: REASON_TEXT.changes_requested }
+    : has("approvals_short")
+      ? { label: "Review", state: "waiting", detail: `Has ${verdict.approvals?.counted ?? 0} of ${verdict.approvals?.required ?? 2} approvals on the latest commit from people who didn't write or commit any of it` }
     : has("approval_from_contributor")
       ? { label: "Review", state: "waiting", detail: `${(verdict.ignoredApprovals ?? []).join(", ") || "The approver"} wrote or committed part of this change, so that approval doesn't count. Needs someone else, on the server or in V19` }
     : has("approval_missing")
       ? { label: "Review", state: "waiting", detail: "Needs an approval on the latest commit from someone who didn't write or commit any of it, on the server or in V19" }
-      : { label: "Review", state: "ok", detail: verdict.approvedIn === "v19" ? "Approved in V19 for every environment" : "Approved on the latest commit" });
+      : { label: "Review", state: "ok", detail: verdict.approvedIn === "v19" ? "Approved in V19 for every environment" : verdict.approvals ? `${verdict.approvals.counted} approvals on the latest commit (${verdict.approvals.required} needed)` : "Approved on the latest commit" });
   if (applying.some((rule) => rule.requireCodeOwners)) {
     items.push(has("code_owners_unverifiable") ? { label: "Code owners", state: "failed", detail: REASON_TEXT.code_owners_unverifiable }
       : has("code_owners_file_missing") ? { label: "Code owners", state: "failed", detail: REASON_TEXT.code_owners_file_missing }
       : has("code_owner_approval_missing") ? { label: "Code owners", state: "waiting", detail: `${verdict.filesWaitingForOwners?.length ?? 0} file(s) still need their owner's approval` }
       : { label: "Code owners", state: "ok", detail: "Every owned file is approved by an owner" });
+  }
+  if (applying.some((rule) => rule.requireResolvedConversations)) {
+    items.push(has("conversations_unverifiable") ? { label: "Conversations", state: "failed", detail: "V19 couldn't read every review conversation, so this doesn't pass" }
+      : has("conversations_unresolved") ? { label: "Conversations", state: "waiting", detail: "Resolve every review conversation on the diff, on the server or in V19" }
+      : { label: "Conversations", state: "ok", detail: "Every review conversation is resolved" });
+  }
+  const messageRule = applying.map((rule) => rule.commitMessage ?? null).find((rule): rule is CommitMessageRule => rule !== null);
+  const domains = [...new Set(applying.flatMap((rule) => rule.authorDomains ?? []))].sort();
+  if (messageRule || domains.length > 0) {
+    if (has("commits_unverifiable")) items.push({ label: "Commits", state: "failed", detail: "V19 couldn't read every commit, so the commit rules don't pass" });
+    else {
+      if (messageRule) items.push(has("commit_message_rule")
+        ? { label: "Commit messages", state: "failed", detail: `Every commit message ${MESSAGE_RULE_TEXT[messageRule]}. Not yet: ${(verdict.commitsBreakingMessageRule ?? []).join(", ")}` }
+        : { label: "Commit messages", state: "ok", detail: `Every commit message ${MESSAGE_RULE_TEXT[messageRule]}` });
+      if (domains.length > 0) items.push(has("commit_author_domain")
+        ? { label: "Commit authors", state: "failed", detail: `Authors and committers must use ${domains.join(", ")}. Not yet: ${(verdict.commitsOutsideDomains ?? []).join(", ")}` }
+        : { label: "Commit authors", state: "ok", detail: `Every author and committer uses ${domains.join(", ")}` });
+    }
+  }
+  const deployTargets = [...new Set(applying.flatMap((rule) => rule.requiredDeployments ?? []))];
+  if (deployTargets.length > 0) {
+    const names = Object.assign({}, ...applying.map((rule) => rule.deployTargetNames ?? {})) as Record<string, string>;
+    const label = (targets: readonly string[]) => targets.map((target) => targetLabel(target, names)).join(", ");
+    items.push(has("deployments_unverifiable") ? { label: "Deploys", state: "failed", detail: "V19 couldn't read where the latest commit deployed, so this doesn't pass" }
+      : has("deployment_missing") ? { label: "Deploys", state: "waiting", detail: `The latest commit must deploy successfully to ${label(verdict.deploymentsMissing ?? deployTargets)} first` }
+      : { label: "Deploys", state: "ok", detail: `The latest commit deployed successfully to ${label(deployTargets)}` });
+  }
+  const fileRules = combineFileRules(applying.map((rule) => rule.fileRules ?? { paths: [], extensions: [], maxFileKb: null }));
+  if (hasFileRules(fileRules)) {
+    if (has("files_unverifiable")) items.push({ label: "Files", state: "failed", detail: REASON_TEXT.files_unverifiable });
+    else {
+      const broken = [
+        ...(verdict.filesProtected?.length ? [`protected path: ${verdict.filesProtected.join(", ")}`] : []),
+        ...(verdict.filesBlockedType?.length ? [`blocked type: ${verdict.filesBlockedType.join(", ")}`] : []),
+        ...(verdict.filesTooLarge?.length ? [`too large: ${verdict.filesTooLarge.join(", ")}`] : []),
+      ];
+      items.push(broken.length > 0
+        ? { label: "Files", state: "failed", detail: `Breaks the file rules (${fileRulesLine(fileRules)}). ${broken.join("; ")}` }
+        : { label: "Files", state: "ok", detail: `Every changed file follows the file rules (${fileRulesLine(fileRules)})` });
+    }
+  }
+  if (applying.some((rule) => rule.blockSecrets)) {
+    items.push(has("secrets_unverifiable") ? { label: "Secrets", state: "failed", detail: REASON_TEXT.secrets_unverifiable }
+      : has("secret_in_change") ? { label: "Secrets", state: "failed", detail: `A commit adds a credential: ${(verdict.secretsFound ?? []).join("; ")}. Rewrite the branch without it and revoke it, or have an owner or admin allow it with a reason` }
+      : { label: "Secrets", state: "ok", detail: "No commit adds a credential in a format V19 looks for" });
+  }
+  if (applying.some((rule) => Array.isArray(rule.dependencyPolicy))) {
+    const blocked = verdict.dependenciesBlocked ?? [];
+    const notChecked = verdict.dependenciesNotChecked ?? [];
+    items.push(has("dependency_blocked")
+      ? { label: "Dependencies", state: "failed", detail: `The dependency policy blocks: ${blocked.join("; ")}${has("dependencies_unverifiable") ? `. Also not checked: ${notChecked.join("; ") || "a lockfile V19 couldn't read"}` : ""}` }
+      : has("dependencies_unverifiable")
+        ? { label: "Dependencies", state: "failed", detail: notChecked.length ? `V19 couldn't check ${notChecked.join("; ")}, so this doesn't pass` : REASON_TEXT.dependencies_unverifiable }
+        : { label: "Dependencies", state: "ok", detail: "No lockfile change the dependency policy blocks (V19 does not check for known vulnerabilities)" });
   }
   if (applying.some((rule) => rule.requireChangeTicket)) {
     items.push(has("change_ticket_missing") ? { label: "Change ticket", state: "failed", detail: REASON_TEXT.change_ticket_missing } : { label: "Change ticket", state: "ok", detail: "A change ticket is linked" });
@@ -44,7 +103,20 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
 export interface MergePlan {
   environments: string[];
   review: boolean;
+  /** Approvals needed from people who didn't write the change. */
+  approvals: number;
+  commitMessage: CommitMessageRule | null;
+  authorDomains: string[];
+  /** Where the head commit must have deployed first, as display labels. */
+  deployFirst: string[];
+  /** The file rules as one line ("2 protected paths · no .exe · files up to 5 MB"), or null when off. */
+  fileRules: string | null;
+  /** Commits that add a credential block the merge. */
+  secrets: boolean;
+  /** Lockfile changes are reviewed and the dependency policy can block the merge. */
+  dependencies: boolean;
   codeOwners: boolean;
+  conversations: boolean;
   changeTicket: boolean;
   tests: boolean;
   checkNames: string[];
@@ -55,7 +127,18 @@ export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: str
   return {
     environments: [...new Set(applying.map((rule) => rule.environmentName))].sort(),
     review: applying.length > 0,
+    approvals: Math.max(1, ...applying.map((rule) => rule.requiredApprovals ?? 1)),
+    commitMessage: applying.map((rule) => rule.commitMessage ?? null).find((rule): rule is CommitMessageRule => rule !== null) ?? null,
+    authorDomains: [...new Set(applying.flatMap((rule) => rule.authorDomains ?? []))].sort(),
+    deployFirst: [...new Set(applying.flatMap((rule) => (rule.requiredDeployments ?? []).map((target) => targetLabel(target, rule.deployTargetNames))))],
+    fileRules: (() => {
+      const combined = combineFileRules(applying.map((rule) => rule.fileRules ?? { paths: [], extensions: [], maxFileKb: null }));
+      return hasFileRules(combined) ? fileRulesLine(combined) : null;
+    })(),
+    secrets: applying.some((rule) => Boolean(rule.blockSecrets)),
+    dependencies: applying.some((rule) => Array.isArray(rule.dependencyPolicy)),
     codeOwners: applying.some((rule) => Boolean(rule.requireCodeOwners)),
+    conversations: applying.some((rule) => Boolean(rule.requireResolvedConversations)),
     changeTicket: applying.some((rule) => rule.requireChangeTicket),
     tests: applying.some((rule) => rule.requireTestsPassing),
     checkNames: [...new Set(applying.filter((rule) => rule.requireTestsPassing).flatMap((rule) => rule.requiredCheckNames))].sort(),

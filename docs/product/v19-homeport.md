@@ -762,3 +762,255 @@ Logs.
 - Kernel `lib/hosting/hostingRepoConfig.ts` (`parseRepoConfig`, `applyRepoConfig`, `fromFileLabel`), read in
   `detectBuild` (`lib/hosting/zeroConfig.ts`); failure cause `repo_config_invalid` in `hostingFailure.ts`; a line in
   Settings → Build. No migration, no agent update.
+
+## Custom domains from the terminal (December 8, upgrade round AF)
+
+- **Like `vercel domains inspect`:** `vxl host domains <app> [--env <environment>]` prints each environment's default
+  address and every custom domain with where it stands and the exact records to type at the DNS provider ("Add  A
+  app  203.0.113.7", "Change to  A  @  203.0.113.7 (now 198.51.100.9)", "Remove  AAAA ..."), the zone they go in, the
+  www or bare partner worth adding, and when HTTPS is valid until. One closing sentence: "1 of 3 custom domains ready.
+  1 needs a DNS change at your provider."
+- **Wait for it:** `--wait <minutes>` checks again every 15 seconds until every domain is ready, then prints the result;
+  exit code 2 if the time runs out, so scripts can wait for a domain before running smoke tests.
+- **Same words as the cockpit:** the answer comes from the same `domainSetup` the Domains card uses, with DNS looked up
+  when asked (2 s per lookup; a lookup that doesn't answer is "couldn't check", never "no record") and HTTPS as the
+  server last reported it.
+- **Read-only:** scope `hosting:read`. Adding or removing a domain stays in the cockpit, because it changes production
+  routing.
+- Store `hostingAppDomains` in `lib/hosting/hostingApiStore.ts` (wording `countDomains`, `domainsSentence`,
+  `httpsErrorLine` in `hostingApi.ts`), `GET /api/v1/hosting/apps/<app>/domains`, SDK `listHostingDomains` in
+  TypeScript, Python, Go and Swift. No migration, no new scope, no agent update.
+
+## Variables only previews get, per branch too (December 9, upgrade round AG)
+
+- **Like Vercel's Preview environment variables:** App variables now have two more places they can apply: **All
+  previews** and **Previews of a branch** (cockpit Hosting → the app → Environment → App variables → "Applies to", Paste
+  .env and "Let the Agent set this up" too). Stored in `HostingApp.variables` under `preview` and `preview:<branch>`.
+- **What a preview runs with, later layers winning:** the first environment's own plain values (dev before staging
+  before production), the app's variables for all environments, the app's for that environment, the app's for all
+  previews, then, for a pull-request preview, the app's for its branch (`previewConfig` in `hostingOps.ts`, used by
+  `devVariables` in `hostingApps.ts`). Folder uploads and release addresses get every layer but the branch one. Before
+  this round previews got only the first environment's own values, without the app's variables; they now get them.
+- **Never secrets, never production:** previews still get no V19 secrets, and `mergeConfig` (environment deploys) never
+  reads the preview layers, so a preview value can't reach staging or production.
+- **Limits:** branch names must be ones Git accepts; at most 20 branches with their own variables
+  (`too_many_branches`); the usual 100 per place, reserved names and credential check.
+- **Terminal:** `vxl host env add|rm <app> KEY [value] --preview [--branch B]`, `vxl host env ls` ends with a Previews
+  block, `vxl host env pull <app> --preview [--branch B]` writes what that preview starts with. API: `preview: true` and
+  `branch` on POST/DELETE `/api/v1/hosting/apps/<app>/env`; GET adds `previews`. SDK `setHostingPreviewVariable` /
+  `removeHostingPreviewVariable` in TypeScript, Python, Go and Swift. No migration, no new scope, no agent update.
+
+## Shared variables: one value, many apps (December 9, upgrade round AH)
+
+- **Like Vercel's shared environment variables:** cockpit Hosting → Shared variables keeps a plain value once for the
+  workspace and links it to many apps (`HostingSharedVariable`: key, value, scope `*` / environment id / `preview`,
+  `appIds`; unique per name and scope). Owners and admins add, edit (compare-and-swap on `updatedAt`) and remove them;
+  every member can read them. At most 200 per workspace and 100 apps each.
+- **Layering, later winning:** the environment's own variables, the shared variables linked to the app (all
+  environments, then that environment), then the app's own variables (`withShared` in `hostingSharedVariables.ts`). An
+  app's own value always wins: a shared value scoped to one environment is left out where the app sets the same name
+  for all environments. Previews also get shared variables scoped `preview`. Used by every deploy
+  (`startHostedRollout`), previews (`devVariables`), the Environment matrix (new source "Shared variable") and
+  `vxl host env ls|pull`. Rollbacks still run with exactly the variables the earlier release ran with.
+- **Never secrets:** a credential-looking name or value is refused (`looks_like_secret`) unless "It isn't secret" /
+  `plain: true`. Audited `hosting.shared_variable_added|updated|removed` with name, scope and apps, never the value.
+- **Where it shows:** the app's App variables panel says which shared variables it also gets; the list says which
+  linked apps' own value wins ("Its own value wins in …").
+- **Terminal and API:** `vxl host shared ls|add|rm` (`--apps`, `--env`, `--preview`, `--plain`); GET/POST/DELETE
+  `/api/v1/hosting/shared-variables` (`hosting:read` / `hosting:variables` with an owner or admin key); SDK
+  `listHostingSharedVariables` / `setHostingSharedVariable` / `removeHostingSharedVariable` in all four languages.
+- **Migration `20261209030000_hosting_shared_variables` must be applied to production with the deploy.** Without it
+  deploys read no shared variables (none can exist without the table) and the Shared variables list can't be read or
+  saved. Any other failed read refuses the deploy rather than sending it without them. No new scope, no agent update.
+
+
+## Rewrites: serve another path or site under your address (December 9, upgrade round AI)
+
+- **Like Vercel's rewrites:** Settings → Routing and protection → Rewrites (up to 20 per app,
+  `RoutingRules.rewrites`, `rewriteOk` in `lib/hosting/hostingRouting.ts`). From an exact path or a path ending in
+  `*`, serve another path of the same app (`/about` → `/about-us`) or a page of an outside site
+  (`/docs/*` → `https://docs.example.com/*`). The visitor's address bar never changes; the query string is kept.
+- **Outside sites are safe to reach:** https only, a lower-case DNS name with a real top-level domain (upper case is
+  lowered on save), no port, no IP address, no credentials and no local names (`.local`, `.internal`, `.localhost`,
+  `.lan`, `.home.arpa`, `.intranet`, `.corp`, `.test`, `.invalid`, `.example`), so a rewrite can never reach the
+  server's own containers, the local network or a raw address. The agent checks every rule again before writing Caddy
+  configuration. When the slot is behind the preview password, the visitor's `Authorization` header is not sent on.
+- **Order:** firewall, password, redirects, response headers (they apply to rewritten answers too), then rewrites.
+  An in-app rewrite changes the request and continues to the app; an outside site is answered by the server. Like the
+  rest of routing it applies within a minute, without a redeploy.
+- **Agent 0.11.0** writes the rewrites (`routingLines` in `deploy/hosting/agent.mjs`); older agents ignore them, so
+  servers must update. Checked on real Caddy 2 in Docker: in-app rewrites with `*` and query strings, an outside https
+  site with its own Host header, redirects and headers alongside, and the preview password not forwarded. Not yet run
+  on a customer server.
+- `v19.json` still refuses a `rewrites` key and points to this panel (a branch never changes routing). Setup assist
+  ("Let the Agent set this up") can propose rewrite rows. Audit `hosting.routing_changed` now counts rewrites. No
+  migration, no new scope.
+
+## Domain redirects: send www (or an old domain) to your main domain (December 9, upgrade round AJ)
+
+- **Like Vercel's "Redirect to another domain":** Settings → Routing and protection → Domain redirects (up to 10 per
+  app, `RoutingRules.domainRedirects`, `domainRedirectOk` in `lib/hosting/hostingRouting.ts`). Every visit to one of
+  the app's custom domains goes to the same path and query on another of its domains, with 308, 301, 307 or 302.
+  When both `www.example.com` and `example.com` are on the app, one press adds "Redirect www.example.com to
+  example.com".
+- **Rules:** both ends must be custom domains of this app in some environment (`domain_redirect_not_app_domain`, so a
+  redirect never captures someone else's address); a domain redirects once and can't be another redirect's
+  destination (no chains, `domain_redirect_invalid`); host names are lowered and a trailing dot dropped. The redirecting
+  domain stays on the app so its server keeps routing it and keeps its HTTPS certificate. Saved rules that no longer
+  pass are dropped, never sent to a server.
+- **Each server gets only its own:** `agentRouting` sends a slot only the redirects away from domains that release
+  serves. The agent (0.12.0) re-checks each one and writes a `host` matcher and `redir https://<to>{uri}` right after
+  the firewall, before the password, path redirects, headers and rewrites. Checked on real Caddy 2 in Docker: 308 and
+  301 with path and query kept, the main domain still served with its path redirects and headers, invalid rules
+  dropped. Not yet run on a customer server.
+- **Where it shows:** the Domains tab marks the domain "redirects to …", "Visit" prefers a ready domain that doesn't
+  redirect, and `GET /api/v1/hosting/apps/{app}/domains` (and `vxl host domains`) adds `redirectsTo` per domain (all
+  four SDK types). Audit `hosting.routing_changed` counts domain redirects. No migration, no new scope; changing them
+  stays in the cockpit.
+
+## Maintenance mode: take an environment offline for visitors without stopping it (December 9, upgrade round AK)
+
+- **What it does:** Settings → Routing and protection → Maintenance mode. Tick the environments to take offline, write
+  one sentence for the page, and optionally list addresses or ranges that still see the app (up to 20, so the team can
+  check its work). Visitors get a plain page "Down for maintenance" with that sentence, status 503, `Retry-After: 600`
+  and `Cache-Control: no-store`; search engines are told to come back rather than drop the pages. The app keeps
+  running and V19's health checks still reach it directly. Previews, folder deployments and release copies are never
+  affected; only the environment's own release is (`inMaintenance` in `lib/hosting/hostingRouting.ts`).
+- **Rules:** stored as `RoutingRules.maintenance` (`environmentIds`, `message`, `allowIps`) in the app's routing JSON;
+  missing means off, so old apps need nothing. The message is printable ASCII up to 200 characters without quotes,
+  braces, backslashes, backquotes or `< > &` (`maintenanceMessageOk`), so it can't break out of the page or the server's
+  configuration; empty means the default sentence. Only environments the app runs in can be ticked
+  (`maintenance_not_app_environment`); anything else invalid is `maintenance_invalid`. Saved values that no longer pass
+  are dropped, never sent to a server.
+- **On the server:** the agent (0.13.0) re-checks the message and addresses and writes, right after the firewall and
+  before domain redirects and the password, a matcher for everyone not on the list (`@v19maint`), `log_skip` (so the
+  page never counts as errors, traffic, release health or a gradual rollout's 5xx), the three headers and
+  `respond … 503`. Checked on real Caddy 2.11 in Docker: 503 with the page and headers for everyone, the app and its
+  redirects for an allowed range, 503 again for an address outside it, and no access-log line for maintenance answers.
+  Not yet run on a customer server.
+- **Where it shows:** the app page marks the environment "Maintenance mode"; turning it on or off in any environment
+  is audited as `hosting.maintenance_changed` (environment ids and how many addresses are let in, never the addresses)
+  and shows in the Activity tab, beside the usual `hosting.routing_changed`. No migration, no API change.
+
+## Automation access: tests and monitors get past the preview password (December 9, upgrade round AL)
+
+- **What it does:** Settings → Routing and protection → Automation access. "Make a token" creates one token per app
+  for end-to-end tests, uptime monitors and link checkers. They sign in with user `automation` and the token
+  wherever the people's password applies (`curl -u automation:$TOKEN`, Playwright `httpCredentials`, Checkly or any
+  tool that does Basic auth), so nobody has to share the people's password with a CI system, and the token can be
+  replaced or removed without changing the password for everyone.
+- **Storage:** the token (`v19pa_` + 24 random bytes) is shown once and never stored; only its bcrypt hash is kept in
+  the app's routing JSON under `automation` (`hash`, `createdAt`, `createdBy`), read by `automationAccessOf` in
+  `lib/hosting/hostingRouting.ts`. It is never part of `RoutingRules`, so the cockpit only ever receives
+  `automation.createdAt`. Making, replacing and removing use compare-and-swap on the app's `updatedAt`, and saving the
+  routing rules now does too (`routing_changed`), so neither can undo the other. Audited as
+  `hosting.automation_token_created` (with `replaced`) and `hosting.automation_token_removed`, never the token.
+- **Where it applies:** only where the password applies (`protectedSlot`): a token alone never protects or opens
+  anything. `agentRouting` adds `basicAuth.automation` beside the people's account; older agents ignore it, so only the
+  people's password works there.
+- **On the server:** the agent (0.14.0) re-checks both accounts (user name and bcrypt shape, and the two names must
+  differ) and writes the automation account as a second line in the same `basic_auth` block. Checked on real Caddy 2
+  in Docker: no sign-in 401, the people's password 200, the token 200, a wrong token 401, and neither secret works
+  under the other user name. Not yet run on a customer server.
+- **API:** cockpit only, `POST /api/control/hosting/apps/<app>/ops` actions `automation_token_create` (returns the
+  token once) and `automation_token_remove`, owners and admins. No `/api/v1` change, no migration.
+
+## Sign in with V19: workspace members instead of a shared password (December 9, upgrade round AM)
+
+- **What it does:** Settings → Routing and protection → Sign in with V19. With it on, previews (or every address,
+  following the same "What is protected" choice as the password) ask visitors to sign in with V19. Only members of
+  the app's workspace get in, with every workspace sign-in rule applied (SSO, two-step, allowed email domains,
+  network policy), because V19 checks the session through the ordinary `currentContext`. Nobody shares a password,
+  and someone who leaves the workspace loses access at their next sign-in.
+- **Setting:** `HostingApp.routing.memberSignIn` (`on`, `version`, `changedAt`, `changedBy`), read by
+  `memberSignInOf` in `lib/hosting/hostingMemberAccess.ts`. "Turn on" and "Sign everyone out" raise the version;
+  "Turn off" keeps it, so turning it back on never revives an old cookie. Owners and admins only,
+  `POST /api/control/hosting/apps/<app>/ops` action `member_sign_in` with `mode` `on|off|sign_out_everyone`,
+  compare-and-swap on `updatedAt` (`routing_changed`). Audited as `hosting.member_sign_in_on|off|reset`.
+- **Keys:** nothing secret is stored. Each app and version gets its own key,
+  HMAC-SHA256 of `HOSTING_ACCESS_SECRET` (else `NEXTAUTH_SECRET`) over the app id and version, sent to the agent
+  with the routing. Without a secret the key is empty and the agent answers 503 "sign-in is not available" rather
+  than letting anyone in; the cockpit says so.
+- **The flow:** a visitor without a valid cookie is sent (302) to `/api/hosting/access?app&slot&host&next`. V19
+  checks the session, membership, that the setting is on and that the address belongs to that app's slot, audits
+  `hosting.member_access_granted`, and sends them back with a 120-second hand-off token to `/.v19/access`. The agent
+  checks it and sets `__Host-v19access` (12 hours, Secure, HttpOnly, SameSite=Lax, only for that host). POST and
+  other non-GET requests without a cookie get 401, never a redirect. A different app, a different slot, an old
+  version or a cookie used as a hand-off are refused. `next` only ever goes to a path on the same host. Wrong app
+  and not a member get the same answer, so nothing leaks about which apps exist.
+- **With the password and the automation token:** requests that send `Authorization: Basic …` go to the password
+  (and the automation token); everything else signs in with V19. With only Sign in with V19 on, the automation token
+  still works on its own, so tests and monitors keep a way in. External rewrites drop the `Cookie` header too.
+- **On the server:** agent 0.15.0 runs a small check server on port 7419 inside the hosting network, used by Caddy
+  `forward_auth` and the hand-off path. Checked on real Caddy 2 in Docker: no cookie 302 to V19, POST 401, hand-off
+  303 with the cookie, the cookie 200, another slot's cookie 302, expired or wrong-kind tokens 403, an old version
+  or wrong key 302, the automation token 200 and a wrong one 401, a locked slot 503, `next=//evil.com` back to `/`,
+  and a spoofed `X-Forwarded-Host` ignored. Not yet run on a customer server. Older agents ignore the setting, so
+  servers need agent 0.15.0.
+- **No migration, no `/api/v1` change.**
+
+## Firewall rules: refuse or count requests by path, method, User-Agent or header (December 9, upgrade round AN)
+
+- **What it does:** Settings → Routing and protection → Firewall → Rules. Beside the IP lists, an owner or admin adds
+  up to 20 rules per app. Each has a name, an action and any of: a path (exact, or ending in `*` for everything under
+  it), methods (none ticked means any), text the User-Agent contains, and one other header containing some text.
+  Every condition filled in must hold. **Refuse** answers 403 before the password, sign-in, redirects and the app.
+  **Count only** lets the request through and counts it, so a rule can be watched before it blocks anyone; a new rule
+  starts as Count only.
+- **Counts:** each rule shows one line, "Refused 1,320 requests in the last 24 hours, last 4 min ago", from
+  `HostingFirewallHit` (per app, slot, rule and minute; counts only, never an address, path or header; kept 7 days).
+  Unreadable counts are said, never shown as nothing.
+- **Rules of the rules** (`lib/hosting/hostingFirewallRules.ts`, pure; checked again by the agent): ids `r` + up to
+  10 lower-case letters or digits, unique; names up to 60 plain characters; text up to 80 letters, digits and simple
+  punctuation, never `*`, quotes, braces or backslashes; Authorization, Cookie, Proxy-Authorization and Host are never
+  matched (rules must not depend on a secret), and User-Agent has its own field. Paths ignore case; User-Agent and
+  header text is case-sensitive (Caddy's header matcher). Saved with the routing rules (`firewall.rules`), same
+  compare-and-swap and audit (`hosting.routing_changed`, "N firewall rules").
+- **On the server:** agent 0.16.0 writes one Caddy named matcher per rule (`path`, `method`, `header … "*text*"`),
+  then `log_append @rule v19_rule <id>` and, for Refuse, `respond @rule "Forbidden" 403`, right after the IP lists.
+  The agent reads `v19_rule` back from the access log and reports `firewallHits` per slot each minute. Checked on real
+  Caddy 2 in Docker: a path rule refused `/wp-admin/x` (and `/WP-ADMIN/x`), a Count only rule let a `curl` POST through
+  and tagged it, a rule needing path, method and header refused only the request with all three, and invalid rules
+  (a quote in the text, a Cookie header, a bad id, no condition) never reached the configuration. Not yet run on a
+  customer server. Older agents ignore rules.
+- **No `/api/v1` change.** Migration `20261209060000_hosting_firewall_rules` (table `HostingFirewallHit`) must be
+  applied to production with the deploy; without it the rules still work and counts read as "can't be read".
+
+
+## Protection sets: attack probes and scanner bots (December 9, upgrade round AO)
+
+Firewall → Protection sets adds two ready-made lists V19 keeps, like Vercel's managed rulesets. **Attack probes** matches the addresses bots try on every site (`/.env`, `/.env.*`, `/.git`, `/.aws/*`, `/wp-admin/*`, `/xmlrpc.php`, `/phpmyadmin*`, `/actuator/*` and more, 23 in all; paths ignore case). **Scanner bots** matches User-Agents of well-known vulnerability scanners (sqlmap, Nikto, Nmap, Nuclei, WPScan, gobuster, Acunetix and more, 19 spellings; case-sensitive). Each set is Off, Count only or Refuse and is checked after the IP lists and before custom rules, the password and the app. Matches are counted like rules (ids `rmprobes`, `rmscanners`, which custom rules can never take) and each set shows how many requests it caught in the last 24 hours.
+
+The lists are fixed and identical in V19 (`MANAGED_PROBE_PATHS`, `MANAGED_SCANNER_AGENTS` in `lib/hosting/hostingFirewallRules.ts`) and in the agent; a test keeps them equal, and only the mode travels from V19. The agent (0.17.0) writes one path matcher for probes and a block of one `header User-Agent` line per scanner name, because Caddy ORs lines for the same header but does not treat several values on one line that way (checked on real Caddy 2 in Docker: `/.env`, `/.ENV`, `/.env.local`, `/.git/config`, `/wp-admin/x` refused and tagged; `/.github/x`, `/.well-known/acme` and ordinary browsers untouched; sqlmap, Nmap and ffuf tagged). The routing audit records each set's mode. Leave Attack probes off or counting for apps that really serve these paths, such as WordPress. No migration.
+
+## Rate limits: cap requests per visitor address (December 9, upgrade round AP)
+
+Firewall → Rate limits caps how many requests one visitor address may send to a path in a fixed window of 10 seconds, a minute or 10 minutes, optionally only for some methods, like Vercel's WAF rate limiting. **Refuse** answers the rest with 429 `Too many requests` and `Retry-After` (seconds until the window starts again); **Count only** lets them through and counts them, so a limit can be watched before it refuses anyone. Up to 10 limits (`firewall.rateLimits`: id, name, action, path, methods, limit 1–10,000, `windowSeconds` 10/60/600). Pure rules in `lib/hosting/hostingRateLimits.ts`; limits share the firewall's id space, so a limit can never reuse a rule's id or the protection sets' ids, and their counts travel and are stored with the firewall's hits (`HostingFirewallHit`).
+
+Caddy's standard build has no rate limiter, so the agent (0.18.0) counts: each limit becomes a path/method matcher with `forward_auth` to the agent's private check server (`/v19/limit?slot=…&rule=…`, the client address passed as `X-V19-Client {remote_host}`), placed after the custom firewall rules and before maintenance mode, redirects and the password. The agent keeps a fixed window per environment, limit and address in memory (`countRequest`, the same as V19's; a test keeps them equal), at most 100,000 addresses (when full and nothing has expired, new addresses go through uncounted rather than being refused), and reports requests over the limit each minute. A restart starts every window again, and while the agent restarts those paths answer 502; say so, never claim more. Checked on real Caddy 2 in Docker: three POSTs to `/api/login` pass, the fourth and fifth get 429 with `Retry-After: 10`, GET and other paths are untouched, a counting limit lets everything through and reports it, and allowed requests reach the app with their method and body. The routing audit records the number of limits. No migration.
+
+## URL style: trailing slashes and clean URLs (December 9, upgrade round AQ)
+
+Vercel's `trailingSlash` and `cleanUrls`, as one setting per app in Settings → Routing and protection → URL style (`routing.urls = { trailingSlash: "keep" | "remove" | "add", cleanUrls }`, `urlStyleOf`, `describeUrlStyle` in `lib/hosting/hostingRouting.ts`; invalid input refuses with `urls_invalid`; the routing audit records `trailingSlash` and `cleanUrls`).
+
+- **Remove**: `/about/` → `/about`. **Add**: `/about` → `/about/`, only for a last segment without a dot, so files are never touched. **Clean URLs**: `/about.html` → `/about` (or `/about/` with Add), `/docs/index.html` → `/docs`, `/index.html` → `/`.
+- Every redirect is 308 and keeps the query (`{?query}`). The agent (0.19.0) writes them after the owner's redirects and before headers and rewrites, so an owner's redirect always wins; rewrite and redirect sources should use the chosen style.
+- Verified on real Caddy 2 in Docker for all three modes, including the query, the root, files and an owner redirect going first.
+- Not done: serving `/about` from `about.html` without a redirect (an app's own server does that today). No migration.
+
+## Branch previews: every branch at its own address (December 9, upgrade round AR)
+
+Like Vercel's branch URLs: a push to a chosen branch builds it on the preview server at an address that follows the branch across pushes, without a pull request. The Previews tab lists them under **Branches**, and owners and admins choose the branches there (one per line, `*` stands for anything, so `feature/*` or `*`; up to 10 patterns). Stored as `routing.branchPreviews = { branches }`, kept when the routing rules are saved, set through `POST /api/control/hosting/apps/<app>/ops` `{ action: "branch_previews", branches }` (owners and admins, compare-and-swap on `updatedAt`, audit `hosting.branch_previews_changed` with before/after). Errors `branch_previews_invalid`, `too_many_branch_patterns`.
+
+- **What builds.** A branch preview is a `kind: "preview"` rollout without a pull request number, in slot `branchPreviewSlot(app, branch)` (`<app>-b-<branch>-<hash>`, at most 48 characters, stable per branch). It shares everything with pull-request previews: the preview server, the preview password, request logs, usage and the GitHub commit status (no pull request comment). Configuration is the same plain layering as previews (`devVariables(app, branch)`, so `preview:<branch>` variables apply) plus `V19_PREVIEW=1` and `V19_BRANCH`; never V19 secrets.
+- **What is skipped** (`branchPreviewSkip`): a branch not chosen, a branch an environment auto-deploys from (it gets that deploy), a branch with an open pull request preview (that preview stands; starting a pull request preview removes the branch's own), the same commit already built, and a push that changed nothing in the app's root folder while a preview is live. Previews off or a Docker-image app build nothing.
+- **What removes one.** Deleting the branch, taking it out of the list (at once on save), an eleventh live branch (the one pushed to longest ago goes, `branchSlotsToRetire`), and two weeks without a push (`idleBranchSlots`, checked when the preview server reads its desired state). Audit `hosting.branch_preview_started|branch_preview_removed`.
+- Pure rules `lib/hosting/hostingBranchPreviews.ts` (`branchPushDecision` reads the GitHub push webhook), IO in `handleHostingBranchPreviewDelivery` (`lib/hosting/hostingApps.ts`, after the auto-deploy handler in the GitHub webhook). Tested with unit tests; not yet run against a real GitHub push on a customer server. No migration, no agent change, no `/api/v1` change.
+
+## Share links for protected previews (December 9, upgrade round AS)
+
+Like Vercel's shareable links: **Share…** on a running preview (pull request or branch) makes a link that opens that one protected address for 1 hour, 1 day or 7 days, for someone without a V19 account or the preview password. `POST /api/control/hosting/apps/<app>/ops` `{ action: "share_link", rolloutId, hours: 1 | 24 | 168, path? }`, members who may deploy (`resolveCockpitDeployActor`), audited `hosting.share_link_created` with the address, length and end, never the link.
+
+- **How it works.** A share link is a sign-in-with-V19 token of kind `"s"` (`hostingMemberAccess.ts`), signed with the app's key for the current version and bound to app, slot, address and end: `https://<address>/.v19/access?t=…&next=…`. The agent (0.20.0) accepts it where it accepted V19's 2-minute hand-off, refuses one claiming more than 7 days, and sets its usual cookie for at most 12 hours and never past the link (`shareCookieSeconds`).
+- **Limits, said plainly.** Nothing is stored, so one link can't be stopped on its own; "Sign everyone out" stops every link and visit. Links need sign in with V19 on (it is what lets the server check them) and refuse addresses that aren't protected: previews, folder deployments and release copies, and non-production environments only when the app protects them (`shareableSlot`). Errors `share_hours_invalid`, `share_address_not_found`, `share_not_protected`, `member_sign_in_off`, `member_sign_in_unavailable`.
+- Pure rules `lib/hosting/hostingShareLinks.ts`, IO `hostingShareLinkStore.ts`, UI `components/cockpit/hosting/ShareLink.tsx`. A test runs the agent's own token functions against V19's signer. Not yet run on a customer server. No migration, no `/api/v1` change.

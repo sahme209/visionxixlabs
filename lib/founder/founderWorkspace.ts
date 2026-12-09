@@ -9,8 +9,15 @@ import { readFollowUpState } from "./leadFollowUps";
 import { readConversation, SUPPORT_SOURCES } from "./supportOverview";
 import { workspaceHealth } from "./operations";
 import type { CustomerRow } from "./customerList";
+import { DROP_WINDOW_DAYS } from "./usageDrop";
 
 const DAY = 86_400_000;
+
+/** The two activity windows: [now - 28 d, now) and [now - 56 d, now - 28 d). */
+function activityWindows(now: Date) {
+  const mid = new Date(now.getTime() - DROP_WINDOW_DAYS * DAY), start = new Date(now.getTime() - 2 * DROP_WINDOW_DAYS * DAY);
+  return { recent: { gte: mid, lt: now }, prior: { gte: start, lt: mid } };
+}
 
 export type ProfileResult = { kind: "found"; profile: WorkspaceProfile } | { kind: "not_found" } | { kind: "unavailable" };
 
@@ -33,6 +40,13 @@ export async function readWorkspaceProfile(organizationId: string, now = new Dat
       prisma.auditLog.findMany({ where: { actor: "system", createdAt: { gte: d30 }, metadata: { path: ["organizationId"], equals: organizationId } }, select: { action: true, createdAt: true, metadata: true }, orderBy: { createdAt: "desc" }, take: 50 }),
     ]);
     if (!plan && memberships.length === 0) return { kind: "not_found" };
+    const win = activityWindows(now);
+    const [usageRecent, usagePrior, deployRecent, deployPrior] = await Promise.all([
+      prisma.usageEvent.count({ where: { organizationId, createdAt: win.recent } }),
+      prisma.usageEvent.count({ where: { organizationId, createdAt: win.prior } }),
+      prisma.deploymentExecution.count({ where: { organizationId, createdAt: win.recent } }),
+      prisma.deploymentExecution.count({ where: { organizationId, createdAt: win.prior } }),
+    ]);
     const users = await prisma.user.findMany({ where: { id: { in: memberships.map((m) => m.userId) } }, select: { id: true, email: true, name: true } });
     const emails = users.map((u) => u.email.toLowerCase());
     const [addOns, settlements, leads, followUps] = await Promise.all([
@@ -62,6 +76,7 @@ export async function readWorkspaceProfile(organizationId: string, now = new Dat
         ...addOns.map((a) => ({ source: "credits" as const, at: a.createdAt.toISOString(), cents: a.pricePaidCents, refundedCents: a.refundedAmountCents })),
         ...settlements.map((x) => ({ source: "usage" as const, at: (x.submittedAt ?? x.createdAt).toISOString(), cents: x.amountCents, refundedCents: 0 })),
       ],
+      activity: { recent: usageRecent + deployRecent, prior: usagePrior + deployPrior },
       support: leads.flatMap((l) => readConversation({ ...l, createdAt: l.createdAt.toISOString(), updatedAt: l.updatedAt.toISOString() }, answered) ?? []),
     }, now);
     return { kind: "found", profile };
@@ -106,7 +121,8 @@ export async function findWorkspaces(q: LookupQuery): Promise<LookupMatch[] | nu
 export async function readCustomers(now = new Date()): Promise<CustomerRow[] | null> {
   try {
     const d30 = new Date(now.getTime() - 30 * DAY), d365 = new Date(now.getTime() - 365 * DAY);
-    const [members, plans, lastUsage, lastDeploy, deploys30, ai30, incidents, frustrated, addOns, settlements] = await Promise.all([
+    const win = activityWindows(now);
+    const [members, plans, lastUsage, lastDeploy, deploys30, ai30, incidents, frustrated, addOns, settlements, usageRecent, usagePrior, deployRecent, deployPrior] = await Promise.all([
       prisma.orgMembership.groupBy({ by: ["organizationId"], _count: { _all: true }, _min: { createdAt: true } }),
       prisma.tenantBillingPlan.findMany({ select: { organizationId: true, tier: true, status: true, cancelAtPeriodEnd: true, trialEndsAt: true }, take: 50_000 }),
       prisma.usageEvent.groupBy({ by: ["organizationId"], _max: { createdAt: true } }),
@@ -117,6 +133,10 @@ export async function readCustomers(now = new Date()): Promise<CustomerRow[] | n
       prisma.feedbackRecord.groupBy({ by: ["organizationId"], where: { createdAt: { gte: d30 }, sentiment: { in: ["frustrated", "negative"] } }, _count: { _all: true } }),
       prisma.addOnPurchase.groupBy({ by: ["organizationId"], where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: d365 } }, _sum: { pricePaidCents: true, refundedAmountCents: true } }),
       prisma.aIUsageBillingSettlement.groupBy({ by: ["organizationId"], where: { status: "submitted", createdAt: { gte: d365 } }, _sum: { amountCents: true } }),
+      prisma.usageEvent.groupBy({ by: ["organizationId"], where: { createdAt: win.recent }, _count: { _all: true } }),
+      prisma.usageEvent.groupBy({ by: ["organizationId"], where: { createdAt: win.prior }, _count: { _all: true } }),
+      prisma.deploymentExecution.groupBy({ by: ["organizationId"], where: { createdAt: win.recent }, _count: { _all: true } }),
+      prisma.deploymentExecution.groupBy({ by: ["organizationId"], where: { createdAt: win.prior }, _count: { _all: true } }),
     ]);
     const plan = new Map(plans.map((p) => [p.organizationId, p]));
     const latest = new Map<string, Date>();
@@ -125,6 +145,7 @@ export async function readCustomers(now = new Date()): Promise<CustomerRow[] | n
     for (const r of deploys30) { const d = dep.get(r.organizationId) ?? { total: 0, failed: 0 }; d.total += r._count._all; if (r.conclusion === "failure") d.failed += r._count._all; dep.set(r.organizationId, d); }
     const count = (rows: Array<{ organizationId: string | null; _count: { _all: number } }>) => new Map(rows.filter((r) => r.organizationId).map((r) => [r.organizationId as string, r._count._all]));
     const ai = count(ai30), inc = count(incidents), neg = count(frustrated);
+    const uR = count(usageRecent), uP = count(usagePrior), dR = count(deployRecent), dP = count(deployPrior);
     const paid = new Map<string, number>();
     for (const a of addOns) paid.set(a.organizationId, (paid.get(a.organizationId) ?? 0) + (a._sum.pricePaidCents ?? 0) - (a._sum.refundedAmountCents ?? 0));
     for (const x of settlements) paid.set(x.organizationId, (paid.get(x.organizationId) ?? 0) + (x._sum.amountCents ?? 0));
@@ -137,7 +158,8 @@ export async function readCustomers(now = new Date()): Promise<CustomerRow[] | n
         deployments30: dep.get(mb.organizationId)?.total ?? 0, failedDeployments30: dep.get(mb.organizationId)?.failed ?? 0, aiCalls30: ai.get(mb.organizationId) ?? 0,
         openIncidents: inc.get(mb.organizationId) ?? 0, negativeFeedback30: neg.get(mb.organizationId) ?? 0,
       }, now);
-      return { ...h, createdAt, planStatus: p?.status ?? null, paid12mCents: Math.max(0, paid.get(mb.organizationId) ?? 0) };
+      return { ...h, createdAt, planStatus: p?.status ?? null, paid12mCents: Math.max(0, paid.get(mb.organizationId) ?? 0),
+        activity: { recent: (uR.get(mb.organizationId) ?? 0) + (dR.get(mb.organizationId) ?? 0), prior: (uP.get(mb.organizationId) ?? 0) + (dP.get(mb.organizationId) ?? 0) } };
     });
   } catch {
     return null;

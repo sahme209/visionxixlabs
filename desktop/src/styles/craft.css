@@ -1181,6 +1181,9 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
 .deploy-slot-line[data-tone="running"] { border-left-color: #38bdf8; }
 .deploy-slot-line[data-tone="attention"] { border-left-color: #fcd34d; }
 .deploy-slot-line[data-tone="guarded"] { border-left-color: #4ade80; }
+.deploy-slot-line[data-tone="failed"] { border-left-color: #f87171; }
+/* Deploy calendar round 3: the one action when the environment needs a booked slot. */
+.deploy-slot-line .deploy-slot-book { margin-left: 10px; vertical-align: baseline; }
 
 /* Round 99: connection feedback sits on the row that was pressed. */
 .integration-row-note {

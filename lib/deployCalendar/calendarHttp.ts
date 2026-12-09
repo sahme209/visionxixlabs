@@ -8,7 +8,7 @@ import { NextResponse } from "next/server";
 import { SITE_URL } from "@/lib/seo";
 import { parsePolicyChange } from "./calendarKernel";
 import { FEED_PATH } from "./calendarFeed";
-import { bookSlot, cancelSlot, createFeedLink, listFeedLinks, readCalendar, revokeFeedLink, savePolicy } from "./calendarStore";
+import { bookSlot, cancelSlot, createFeedLink, listFeedLinks, readCalendar, revokeFeedLink, savePolicy, setSlotRule } from "./calendarStore";
 
 export interface CalendarCaller { organizationId: string; userId: string; canManage: boolean }
 
@@ -40,6 +40,14 @@ export async function policyResponse(caller: CalendarCaller, body: unknown): Pro
   if (!policy) return send(400, { ok: false, error: "calendar_policy_invalid" });
   const r = await savePolicy({ organizationId: caller.organizationId, userId: caller.userId, canManage: caller.canManage, policy });
   return r.ok ? send(200, { ok: true, data: { saved: true } }) : send(r.status, { ok: false, error: r.error });
+}
+
+/** Owners and admins: { environmentId, required } switches "needs a booked slot" for one environment. */
+export async function slotRuleResponse(caller: CalendarCaller, body: unknown): Promise<NextResponse> {
+  const b = obj(body);
+  if (typeof b.environmentId !== "string" || !ID.test(b.environmentId) || typeof b.required !== "boolean") return send(400, { ok: false, error: "slot_rule_invalid" });
+  const r = await setSlotRule({ organizationId: caller.organizationId, userId: caller.userId, canManage: caller.canManage, environmentId: b.environmentId, required: b.required });
+  return r.ok ? send(200, { ok: true, data: { required: b.required, changed: r.changed } }) : send(r.status, { ok: false, error: r.error });
 }
 
 /** The subscription link, shown once: https for copying, webcal for one-click subscribe. */

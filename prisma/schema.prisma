@@ -4166,6 +4166,21 @@ model HostingSlotSample {
   @@index([at])
 }
 
+/// How many requests one V19 Hosting firewall rule matched on one slot in one minute (refused or only counted).
+/// No address, path or header is kept. Kept 7 days.
+model HostingFirewallHit {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  appId          String
+  slot           String
+  ruleId         String
+  at             DateTime @default(now())
+  count          Int
+
+  @@index([organizationId, appId, at])
+  @@index([at])
+}
+
 /// One request from a slot's request log: every server error and slow request (capped per minute) and a sample of
 /// the rest. Path has ids replaced and no query; no IP address or header is kept. Kept 3 days.
 model HostingRequestSample {
@@ -4237,6 +4252,25 @@ model HostingErrorGroup {
   @@unique([organizationId, slot, fingerprint])
   @@index([organizationId, appId, lastSeenAt])
   @@index([lastSeenAt])
+}
+
+/// A plain variable kept once for the workspace and linked to many V19 Hosting apps (Hosting → Shared variables).
+/// An app's own variable of the same name and scope wins. Never a secret.
+model HostingSharedVariable {
+  id             String   @id @default(cuid())
+  organizationId String
+  key            String
+  value          String
+  /// "*" (every environment), an environment id, or "preview" (every preview).
+  scope          String   @default("*")
+  /// The apps that get it.
+  appIds         String[] @default([])
+  createdByUserId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, key, scope])
+  @@index([organizationId])
 }
 
 model HostingUsageDay {
@@ -8397,6 +8431,14 @@ model BatchFlow {
   serverId        String?
   environmentId   String?
   nextRunAt       DateTime?
+  /// When the flow was last paused (resuming records the schedule times it skipped meanwhile as missed).
+  pausedAt        DateTime?
+  /// Schedule times nobody has decided about yet (missed during an outage or a pause): oldest, newest, how many.
+  missedFrom      DateTime?
+  missedTo        DateTime?
+  missedCount     Int       @default(0)
+  /// The count is a lower bound (V19 only looks back 31 days).
+  missedAtLeast   Boolean   @default(false)
   createdByUserId String
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -8437,7 +8479,7 @@ model BatchRun {
   flowId           String
   version          Int
   definitionDigest String
-  /// schedule | manual | backfill | retry
+  /// schedule | manual | backfill | retry | upstream
   trigger          String
   /// The schedule time this run is for (UTC). Manual and retry runs use their start time (a retry's data date is retryForDate).
   logicalDate      DateTime
@@ -8445,6 +8487,8 @@ model BatchRun {
   retryOfRunId     String?   @unique
   /// Retry from failure: the data date of the run being retried, passed to tasks as V19_LOGICAL_DATE.
   retryForDate     DateTime?
+  /// Runs after other flows: the upstream run whose success started this run (trigger "upstream").
+  triggeredByRunId String?
   /// queued | running | succeeded | failed | cancelled
   status           String    @default("queued")
   requestedByUserId String?
@@ -8969,6 +9013,10 @@ model V19ChangeTicket {
   @@unique([organizationId, number])
   @@index([organizationId, state, windowStart])
   @@index([organizationId, environmentId, windowStart])
+  /// The hourly sweep reads open tickets across workspaces (lib/changeTickets/v19/ticketHttp.ts).
+  @@index([state, windowStart])
+  /// Overdue emergency review reminders read across workspaces.
+  @@index([changeType, windowStart])
 }
 
 /// A standard (pre-approved) change for V19 change tickets: a routine change an owner or admin proposed
@@ -9164,4 +9212,58 @@ model WorkspaceCustomerKey {
   createdBy      String
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+}
+
+/// Data security round 27: each call V19 made to a workspace's own AWS KMS key, as V19 saw it (90 days).
+/// awsRequestId matches the requestID of the same call in the customer's CloudTrail.
+model WorkspaceCustomerKeyUse {
+  id             String   @id @default(cuid())
+  organizationId String
+  operation      String
+  outcome        String
+  error          String?
+  awsRequestId   String?
+  keyArn         String
+  at             DateTime @default(now())
+
+  @@index([organizationId, at])
+}
+
+/// V19 Code merge queue: pull requests waiting to be tested together with the ones ahead and merged in order.
+model CodeMergeQueueEntry {
+  id               String    @id
+  organizationId   String
+  /// The V19 Code repository (Repository.id).
+  repositoryId     String
+  baseRef          String
+  number           Int
+  title            String
+  /// The pull request's head when added; a new push takes it out of the queue.
+  headSha          String
+  /// merge | squash | rebase
+  style            String
+  deleteBranch     Boolean   @default(false)
+  /// queued | testing | passed | merged | failed | removed
+  state            String    @default("queued")
+  testBranch       String?
+  testSha          String?
+  testedOnEntryId  String?
+  /// Fingerprint of the files it was tested on (the base, or the test branch ahead). The base must hold exactly these when it merges.
+  testedOnTree     String?
+  testStartedAt    DateTime?
+  /// failed or removed: the reason code; passed without checks: "no_checks".
+  reason           String?
+  /// Check names that failed or never finished.
+  reasonContexts   String[]  @default([])
+  queuedByUserId   String
+  queuedByName     String
+  mergedSha        String?
+  /// Merge attempts refused by the server after the test passed (it may still be computing mergeability).
+  mergeAttempts    Int       @default(0)
+  enqueuedAt       DateTime  @default(now())
+  finishedAt       DateTime?
+  updatedAt        DateTime  @updatedAt
+
+  @@index([organizationId, repositoryId, state])
+  @@index([state, updatedAt])
 }

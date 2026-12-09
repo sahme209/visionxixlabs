@@ -32,7 +32,7 @@ Approval entry `{ byAgent: true, handoffId, conditions }`; audit `deploy_approva
 
 ## Limits
 
-Standing hand-offs: 1–7 days, 1–20 approvals, file limit 1–500 (default 30), migrations off unless allowed. Cron `/api/cron/approval-handoffs` every 5 minutes (`V19_APPROVAL_HANDOFFS=off` stops it), plus an immediate check at grant time. Up to 200 hand-offs per run, 10 waiting requests per standing hand-off.
+Standing hand-offs: 1–7 days, 1–20 approvals, file limit 1–500 (default 30), migrations off unless allowed. Cron `/api/cron/approval-handoffs` every 5 minutes (`V19_APPROVAL_HANDOFFS=off` stops it), plus an immediate check at grant time. Up to 200 hand-offs per run, 10 waiting requests per standing hand-off. Hand-offs are checked least recently checked first, each on its own (one failing never stops the rest); a run stops starting checks after 240 seconds and reports the rest as `deferred`, which go first next run. While switched off the run answers idle (`ran: false`), so the Engine page shows it as Idle.
 
 ## Compared with others (researched December 8, 2026)
 

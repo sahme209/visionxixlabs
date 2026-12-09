@@ -47,6 +47,10 @@ export default function WebhooksDocsPage() {
    <p>Paste a channel&apos;s incoming-webhook address as the endpoint: a Discord channel webhook (<code>https://discord.com/api/webhooks/…</code>), a Google Chat space webhook (<code>https://chat.googleapis.com/v1/spaces/…/messages</code>) or a Slack incoming webhook (<code>https://hooks.slack.com/services/…</code>). V19 recognizes these addresses and posts a short message in the tool&apos;s own format instead of the JSON event: the event name, what it means, and the repository, environment, service, commit, reason and person when the event has them. Discord mentions such as @everyone are never triggered. Discord and Google Chat delivery is in preview and hasn&apos;t been tested against a real channel yet.</p>
    <p>Retries and automatic switch-off work the same as for any endpoint. Choose <strong>Send test</strong> to see a test message in the channel. The webhook address works like a password for posting to that channel, so treat it as one.</p>
   </DocSection>
+  <DocSection id="health" kicker="06" title="Webhook health">
+   <p>Owners and admins see <strong>Webhook health</strong> at the top of Control → Webhooks when something needs a look. It names a webhook that V19 switched off after it failed deliveries in a row (fix the receiver, then choose <strong>Send a test</strong>: a delivered test switches it back on), one that is close to being switched off, events V19 retried and then gave up on in the last 7 days together with the receiver&apos;s last answer, and a receiver whose usual reply takes more than 5 seconds over at least 10 delivered events. When you have webhooks but none of the working ones receives <code>security.alert_raised</code>, it says security alerts reach email only. Each line opens that webhook with its recent deliveries.</p>
+   <p>Test deliveries are not counted. The panel only reads: it never retries, switches on or removes a webhook, and when V19 can&apos;t read the deliveries it stays hidden rather than saying all is well.</p>
+  </DocSection>
   <DocFooterNav />
  </>;
 }

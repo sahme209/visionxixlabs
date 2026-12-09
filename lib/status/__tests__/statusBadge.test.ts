@@ -44,8 +44,12 @@ describe("uptime badge", () => {
     for (const bad of ["", "14", "365", "07", "30.0", "abc", "-7"]) expect(uptimeBadgeDays(bad)).toBeNull();
   });
 
-  it("says no data instead of a number when history is missing", () => {
-    expect(uptimeBadgeFor(null, null, 30, now)).toEqual({ label: "V19 uptime", text: "no data (30 d)" });
+  it("says unknown, not no data, when history could not be read", () => {
+    expect(uptimeBadgeFor(null, null, 30, now)).toEqual({ label: "V19 uptime", text: "unknown (30 d)" });
+  });
+
+  it("says no data when history was read but nothing was checked", () => {
+    expect(uptimeBadgeFor([], null, 30, now)?.text).toBe("no data (30 d)");
   });
 
   it("shows the measured percentage for the window", () => {

@@ -6,6 +6,8 @@ import { relativeTime } from "@/components/cockpit/code/codeFormat";
 import { codeComparePath, codePullPath, codePullsPath } from "@/lib/integrations/forgejo/codePaths";
 import { openCodeRepository, toStackPull } from "@/lib/integrations/forgejo/forgejoCode";
 import { buildStacks, stackOf } from "@/lib/integrations/forgejo/pullStacks";
+import { queuePlace } from "@/lib/integrations/forgejo/mergeQueue";
+import { readQueue } from "@/lib/integrations/forgejo/mergeQueueServer";
 import { forgejoErrorCode } from "@/lib/integrations/forgejo/forgejoApi";
 import { PULLS_PER_PAGE, type CodeStatus } from "@/lib/integrations/forgejo/forgejoCodeClient";
 import { MERGE_CHECK_CONTEXT } from "@/lib/integrations/forgejo/mergeCheck";
@@ -53,7 +55,10 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
     const [meta, pulls, openPulls] = await Promise.all([client.getRepository(), client.listPulls(state, page), state === "open" ? client.listOpenPulls().catch(() => []) : Promise.resolve([])]);
     // Stacks need every open pull request, not just this page; best-effort, no badge when unreadable.
     const stacks = buildStacks(openPulls.map(toStackPull), `${owner}/${repo}`);
-    const shown = q ? pulls.filter((pull) => pull.title.toLowerCase().includes(q) || pull.authorLogin.toLowerCase().includes(q) || pull.headRef.toLowerCase().includes(q) || `#${pull.number}` === q) : pulls;
+    const queue = state === "open" ? await readQueue(organizationId, opened.registered.id) : null;
+    // The merge queue's short-lived helper pull requests (closed at once) are V19's own plumbing, not people's work.
+    const people = pulls.filter((pull) => !pull.headRef.startsWith("v19-queue/"));
+    const shown = q ? people.filter((pull) => pull.title.toLowerCase().includes(q) || pull.authorLogin.toLowerCase().includes(q) || pull.headRef.toLowerCase().includes(q) || `#${pull.number}` === q) : people;
     const unordered = await Promise.all(shown.map(async (pull) => ({ pull, statuses: pull.state === "open" ? await client.readStatuses(pull.headSha).catch(() => null) : null })));
     // Action first within this page: the viewer's own pull requests with failing checks, then other open ones, finished last.
     // Review requests are not read here, so "review requested from me" cannot raise a pull request on this list.
@@ -99,6 +104,12 @@ export default async function CodePullsPage({ params, searchParams }: { params: 
                         return <span title={entry.parent === null ? `Bottom of a stack of ${stack.entries.length}; lands on ${stack.landsOn}` : `Builds on #${entry.parent}; merge that first`}><Pill tone="sky">Stack {at + 1}/{stack.entries.length}</Pill></span>;
                       })()}
                       {pull.labels.slice(0, 4).map((label) => <span key={label.name} className="rounded-full border px-2 py-px text-[12px]" style={label.color && /^[0-9a-f]{6}$/i.test(label.color.replace("#", "")) ? { borderColor: `#${label.color.replace("#", "")}66`, color: `#${label.color.replace("#", "")}` } : undefined}>{label.name}</span>)}
+                      {(() => {
+                        const place = queue ? queuePlace(queue.active, pull.number) : null;
+                        if (place) return <span title={place.line}><Pill tone="sky">Queued {place.position}/{place.total}</Pill></span>;
+                        const waiting = queue?.waiting.find((entry) => entry.number === pull.number);
+                        return waiting ? <span title={`Set to merge when ready by ${waiting.queuedByName}`}><Pill tone="emerald">Merges when ready</Pill></span> : null;
+                      })()}
                       <MergeCheckPill statuses={statuses} />
                     </div>
                     <p className="mt-1 text-[12px] text-zinc-500">

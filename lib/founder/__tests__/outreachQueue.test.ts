@@ -3,6 +3,7 @@ import { workspaceProfile, type ProfileInput } from "../workspaceLookup";
 import type { CustomerRow } from "../customerList";
 import { outreachCandidates, outreachQueue, outreachWeight } from "../outreachQueue";
 import { FOUNDER_PAGES } from "../navigation";
+import { FEATURES, workspaceFeaturesByOrg, type FeatureId, type FeatureUse, type WorkspaceFeatures } from "../featureAdoption";
 
 const now = new Date("2026-12-05T12:00:00Z");
 const ago = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
@@ -43,6 +44,10 @@ describe("reach out today: candidates", () => {
   it("counts a paying account that was never active as gone quiet", () => {
     expect(outreachWeight(row({ lastActiveAt: null }), now)).toBeGreaterThanOrEqual(75);
   });
+  it("ranks a payer whose use clearly fell just below a quiet payer", () => {
+    expect(outreachWeight(row({ paid12mCents: 0, activity: { recent: 5, prior: 40 } }), now)).toBe(70);
+    expect(outreachWeight(row({ activity: { recent: 30, prior: 40 } }), now)).toBe(0);
+  });
   it("includes a brand-new free workspace that has not started, but not an old one", () => {
     const fresh = row({ paying: false, tier: "free", planStatus: null, lastActiveAt: null, deployments30: 0, createdAt: ago(5), paid12mCents: 0 });
     expect(outreachWeight(fresh, now)).toBe(30);
@@ -71,6 +76,42 @@ describe("reach out today: queue", () => {
   });
   it("is a page in the console's Today group", () => {
     expect(FOUNDER_PAGES.find((p) => p.href === "/founder/outreach")).toMatchObject({ group: "Today", key: "n" });
+  });
+});
+
+describe("reach out today: a paying account that stopped a feature", () => {
+  const stopped = (): Map<string, WorkspaceFeatures> => {
+    const uses = Object.fromEntries(FEATURES.map((f) => [f.id, [] as FeatureUse[]])) as Record<FeatureId, FeatureUse[] | null>;
+    uses.secrets = [35, 36, 40, 44].map((d) => ({ org: "org_a", at: ago(d) }));
+    uses.flags = [1, 2, 40].map((d) => ({ org: "org_b", at: ago(d) }));
+    return workspaceFeaturesByOrg(uses, now);
+  };
+
+  it("groups feature use by workspace from one read across all of them", () => {
+    const by = stopped();
+    expect(by.get("org_a")!.used[0]).toMatchObject({ id: "secrets", last30: 0, prev30: 4 });
+    expect(by.get("org_b")!.used[0]).toMatchObject({ id: "flags", last30: 2, prev30: 1 });
+    expect(by.has("org_c")).toBe(false);
+  });
+  it("keeps a feature that could not be read as Not read for every workspace", () => {
+    const uses = Object.fromEntries(FEATURES.map((f) => [f.id, [] as FeatureUse[]])) as Record<FeatureId, FeatureUse[] | null>;
+    uses.secrets = [{ org: "org_a", at: ago(1) }];
+    uses.flags = null;
+    expect(workspaceFeaturesByOrg(uses, now).get("org_a")!.notRead).toContain("V19 Flags");
+  });
+  it("ranks it below falling use and above a trial, and only when paying", () => {
+    const by = stopped();
+    expect(outreachWeight(row(), now, by.get("org_a"))).toBe(65.5);
+    expect(outreachWeight(row({ paying: false, paid12mCents: 0 }), now, by.get("org_a"))).toBe(0);
+    expect(outreachWeight(row({ organizationId: "org_b" }), now, by.get("org_b"))).toBe(0);
+    expect(outreachCandidates([row(), row({ organizationId: "org_b" })], now, 12, by).ids).toEqual(["org_a"]);
+    expect(outreachCandidates([row()], now).ids).toEqual([]);
+  });
+  it("shows the same stopped-feature action and draft the workspace page shows", () => {
+    const q = outreachQueue([profile()], now, 0, { contacted: {} }, stopped());
+    expect(q.items[0].action).toMatchObject({ id: "feature-stopped", tone: "urgent", title: "Paying, stopped using V19 Secrets: ask why" });
+    expect(q.items[0].action.draft!.subject).toBe("V19 Secrets in V19");
+    expect(outreachQueue([profile()], now).items).toEqual([]);
   });
 });
 

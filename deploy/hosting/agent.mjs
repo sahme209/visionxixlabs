@@ -67,11 +67,18 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.10.0";
+const VERSION = "0.20.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
 const CADDY = "v19-hosting-caddy";
+// Sign in with V19: Caddy asks this agent (on the private network only, never published) whether a visitor of a
+// protected address has a valid cookie, and sends the hand-off from V19 here to set it.
+const AGENT_HOST = "v19-hosting-agent";
+const ACCESS_PORT = 7419;
+const ACCESS_COOKIE = "__Host-v19access";
+const ACCESS_COOKIE_SECONDS = 12 * 3600;
+const SHARE_MAX_SECONDS = 7 * 86400; // the longest share link V19 makes (lib/hosting/hostingShareLinks.ts)
 // Set by install.sh --runner-only: no proxy on this machine, so nothing to route and no certificates to check.
 const RUNNER_ONLY = process.env.V19_RUNNER_ONLY === "1";
 const DOCKER_SOCKET = "/var/run/docker.sock";
@@ -437,27 +444,155 @@ function upstreamLines(r) {
 // Routing rules from V19 (redirects, response headers, password protection). Each value is checked again here
 // against the same patterns V19 uses, so nothing can break out of the Caddy configuration.
 const FROM_RE = /^\/[A-Za-z0-9._~\/-]{0,200}(\*)?$/;
+const MAINTENANCE_MESSAGE_RE = /^[\x20-\x21\x23-\x25\x27-\x3b\x3d\x3f-\x5b\x5d-\x5f\x61-\x7a\x7c\x7e]{1,200}$/;
 const TO_RE = /^(?:\/[A-Za-z0-9._~\/%-]{0,300}|https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/%-]{0,300})?)(\*)?$/;
+const REWRITE_PATH_RE = /^\/[A-Za-z0-9._~\/%-]{0,300}(\*)?$/;
+// Outside sites: a lower-case DNS name with a real top-level domain, never a port, an address or a local name, so a
+// rewrite can't reach this server's own containers or the local network.
+const REWRITE_SITE_RE = /^https:\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})(\/[A-Za-z0-9._~\/%-]{0,300})?(\*)?$/;
+const PRIVATE_SUFFIXES = [".local", ".localhost", ".internal", ".lan", ".home.arpa", ".intranet", ".corp", ".test", ".invalid", ".example"];
+function rewriteOk(x) {
+  if (!x || typeof x.from !== "string" || typeof x.to !== "string" || !FROM_RE.test(x.from) || x.from.includes("//") || x.from.split("/").includes("..")) return false;
+  if (x.to.endsWith("*") && !x.from.endsWith("*")) return false;
+  const site = REWRITE_SITE_RE.exec(x.to);
+  if (site) return !PRIVATE_SUFFIXES.some((s) => site[1] === s.slice(1) || site[1].endsWith(s)) && !(site[2] || "").includes("//") && !(site[2] || "").split("/").includes("..");
+  return REWRITE_PATH_RE.test(x.to) && !x.to.includes("//") && !x.to.split("/").includes("..") && x.from !== x.to;
+}
 const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HEADER_VALUE_RE = /^[\x20-\x21\x23-\x5b\x5d-\x7a\x7c\x7e]{1,512}$/;
 const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 const IP_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/(?:3[0-2]|[12]?\d))?|[0-9a-f:]{2,39}(?:\/(?:12[0-8]|1[01]\d|\d?\d))?)$/;
+const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+// Firewall rules (path, methods, User-Agent, one other header; refuse or only count), checked like V19 does.
+const FW_ID_RE = /^r[0-9a-z]{1,10}$/;
+const FW_CONTAINS_RE = /^[A-Za-z0-9 ._\/:;()+,=@-]{1,80}$/;
+const FW_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+const FW_FORBIDDEN_HEADERS = ["authorization", "cookie", "proxy-authorization", "host", "user-agent"];
+// Protection sets: fixed lists, the same as V19's (a test keeps them equal). Only the mode comes from V19.
+const MANAGED_PROBE_PATHS = ["/.env", "/.env.*", "/.git", "/.git/*", "/.svn/*", "/.hg/*", "/.aws/*", "/.ssh/*", "/.DS_Store", "/.htaccess", "/.htpasswd", "/wp-login.php", "/wp-admin/*", "/wp-config.php*", "/xmlrpc.php", "/phpmyadmin*", "/pma/*", "/cgi-bin/*", "/vendor/phpunit/*", "/server-status", "/actuator/*", "/boaform/*", "/HNAP1*"];
+const MANAGED_SCANNER_AGENTS = ["sqlmap", "Nikto", "nikto", "Nmap", "nmap", "masscan", "zgrab", "Nuclei", "nuclei", "WPScan", "wpscan", "DirBuster", "gobuster", "Fuzz Faster U Fool", "Acunetix", "Netsparker", "Nessus", "OpenVAS", "ZmEu"];
+const managedMode = (v) => (v === "log" || v === "deny" ? v : "off");
+// Rate limits: the same checks as V19 (lib/hosting/hostingRateLimits.ts); their ids share the firewall's id space.
+const RL_WINDOWS = [10, 60, 600];
+function cleanRateLimits(list, ruleIds) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (out.length >= 10) break;
+    if (!x || !FW_ID_RE.test(x.id) || x.id === "rmprobes" || x.id === "rmscanners" || ruleIds.includes(x.id) || out.some((o) => o.id === x.id) || (x.action !== "deny" && x.action !== "log")) continue;
+    if (typeof x.path !== "string" || !FROM_RE.test(x.path) || x.path.includes("//") || x.path.split("/").includes("..")) continue;
+    const methods = Array.isArray(x.methods) ? x.methods : [];
+    if (methods.length > FW_METHODS.length || !methods.every((m) => FW_METHODS.includes(m))) continue;
+    if (!Number.isInteger(x.limit) || x.limit < 1 || x.limit > 10_000 || !RL_WINDOWS.includes(x.windowSeconds)) continue;
+    out.push({ id: x.id, action: x.action, path: x.path, methods: [...new Set(methods)], limit: x.limit, windowSeconds: x.windowSeconds });
+  }
+  return out;
+}
+function cleanFirewallRules(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (out.length >= 20) break;
+    if (!x || !FW_ID_RE.test(x.id) || out.some((o) => o.id === x.id) || (x.action !== "deny" && x.action !== "log")) continue;
+    const pathOk = x.path == null || (typeof x.path === "string" && FROM_RE.test(x.path) && !x.path.includes("//") && !x.path.split("/").includes(".."));
+    const methods = Array.isArray(x.methods) ? x.methods : [];
+    const methodsOk = methods.length <= FW_METHODS.length && methods.every((m) => FW_METHODS.includes(m));
+    const uaOk = x.userAgent == null || (typeof x.userAgent === "string" && FW_CONTAINS_RE.test(x.userAgent));
+    const h = x.header;
+    const headerOk = h == null || (typeof h.name === "string" && HEADER_NAME_RE.test(h.name) && !FW_FORBIDDEN_HEADERS.includes(h.name.toLowerCase()) && typeof h.contains === "string" && FW_CONTAINS_RE.test(h.contains));
+    if (!pathOk || !methodsOk || !uaOk || !headerOk || (x.path == null && !methods.length && x.userAgent == null && h == null)) continue;
+    out.push({ id: x.id, action: x.action, path: x.path ?? null, methods: [...new Set(methods)], userAgent: x.userAgent ?? null, header: h ? { name: h.name, contains: h.contains } : null });
+  }
+  return out;
+}
 function cleanRouting(r) {
+  const domainRedirects = Array.isArray(r?.domainRedirects) ? r.domainRedirects.filter((x) => x && DOMAIN_RE.test(x.from) && DOMAIN_RE.test(x.to) && x.from !== x.to && [301, 302, 307, 308].includes(x.status)).slice(0, 10) : [];
   const redirects = Array.isArray(r?.redirects) ? r.redirects.filter((x) => x && FROM_RE.test(x.from) && TO_RE.test(x.to) && [301, 302, 307, 308].includes(x.status) && (!x.to.endsWith("*") || x.from.endsWith("*"))).slice(0, 50) : [];
+  const rewrites = Array.isArray(r?.rewrites) ? r.rewrites.filter(rewriteOk).slice(0, 20) : [];
   const headers = Array.isArray(r?.headers) ? r.headers.filter((x) => x && FROM_RE.test(x.path) && HEADER_NAME_RE.test(x.name) && HEADER_VALUE_RE.test(x.value)).slice(0, 20) : [];
-  const auth = r?.basicAuth && /^[a-z0-9]{1,32}$/.test(r.basicAuth.user) && BCRYPT_RE.test(r.basicAuth.hash) ? { user: r.basicAuth.user, hash: r.basicAuth.hash } : null;
+  const okAccount = (a) => a && typeof a.user === "string" && typeof a.hash === "string" && /^[a-z0-9]{1,32}$/.test(a.user) && BCRYPT_RE.test(a.hash);
+  const second = okAccount(r?.basicAuth?.automation) && r.basicAuth.automation.user !== r.basicAuth.user ? { user: r.basicAuth.automation.user, hash: r.basicAuth.automation.hash } : null;
+  const auth = okAccount(r?.basicAuth) ? { user: r.basicAuth.user, hash: r.basicAuth.hash, automation: second } : null;
   const ips = (list) => Array.isArray(list) ? list.filter((x) => typeof x === "string" && IP_RE.test(x)).slice(0, 100) : [];
-  return { redirects, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps) };
+  const m = r?.maintenance;
+  const maintenance = m && typeof m.message === "string" && MAINTENANCE_MESSAGE_RE.test(m.message) ? { message: m.message, allowIps: ips(m.allowIps).slice(0, 20) } : null;
+  // Sign in with V19. Anything sent but unreadable locks the address (nobody in) rather than opening it.
+  const ma = r?.memberAccess;
+  const memberAccess = ma && typeof ma === "object"
+    ? (typeof ma.appId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(ma.appId) && Number.isInteger(ma.version) && ma.version > 0 && typeof ma.key === "string" && /^[A-Za-z0-9_-]{43}$/.test(ma.key)
+      ? { appId: ma.appId, version: ma.version, key: ma.key } : { locked: true })
+    : null;
+  const urls = { trailingSlash: r?.urls?.trailingSlash === "remove" || r?.urls?.trailingSlash === "add" ? r.urls.trailingSlash : "keep", cleanUrls: r?.urls?.cleanUrls === true };
+  return { urls, domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), firewallRules: cleanFirewallRules(r?.firewall?.rules), rateLimits: cleanRateLimits(r?.firewall?.rateLimits, cleanFirewallRules(r?.firewall?.rules).map((x) => x.id)), managed: { probes: managedMode(r?.firewall?.managed?.probes), scanners: managedMode(r?.firewall?.managed?.scanners) }, maintenance, memberAccess };
+}
+/** The maintenance page: one line of the owner's words, no scripts, nothing fetched. */
+function maintenancePage(message) {
+  return `<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=robots content=noindex><title>Down for maintenance</title></head><body style='margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#111;color:#eee'><main style='max-width:32rem;padding:2rem;text-align:center'><h1 style='font-size:1.25rem;font-weight:600'>Down for maintenance</h1><p style='color:#aaa;line-height:1.5'>${message}</p></main></body></html>`;
 }
 const escapeRe = (s) => s.replace(/[.+?^$()[\]{}|\\]/g, "\\$&");
 /** Matchers at site level, then one `route` so the firewall answers first and everything runs in the order written. */
-function routingLines(routing) {
+function routingLines(routing, slot = "") {
   const r = cleanRouting(routing);
   const matchers = [];
   const handlers = [];
   if (r.blockIps.length) { matchers.push(`  @v19blocked remote_ip ${r.blockIps.join(" ")}`); handlers.push('    respond @v19blocked "Forbidden" 403'); }
   if (r.allowIps.length) { matchers.push(`  @v19notallowed not remote_ip ${r.allowIps.join(" ")}`); handlers.push('    respond @v19notallowed "Forbidden" 403'); }
-  if (r.basicAuth) handlers.push(`    basic_auth {\n      ${r.basicAuth.user} ${r.basicAuth.hash}\n    }`);
+  // Protection sets go first: one named matcher each, any listed path or any listed scanner name, counted like a rule.
+  if (r.managed.probes !== "off") {
+    matchers.push(`  @v19mprobes path ${MANAGED_PROBE_PATHS.join(" ")}`);
+    handlers.push("    log_append @v19mprobes v19_rule rmprobes");
+    if (r.managed.probes === "deny") handlers.push('    respond @v19mprobes "Forbidden" 403');
+  }
+  if (r.managed.scanners !== "off") {
+    // One line per name: lines for the same header are OR'd (several values on one line are not).
+    matchers.push(`  @v19mscanners {\n${MANAGED_SCANNER_AGENTS.map((a) => `    header User-Agent "*${a}*"`).join("\n")}\n  }`);
+    handlers.push("    log_append @v19mscanners v19_rule rmscanners");
+    if (r.managed.scanners === "deny") handlers.push('    respond @v19mscanners "Forbidden" 403');
+  }
+  // Firewall rules: every condition of a rule must hold. Each match is tagged in the access log (v19_rule) so V19 can
+  // count it; "deny" then answers 403, "log" lets the request through.
+  r.firewallRules.forEach((x, i) => {
+    const conds = [];
+    if (x.path) conds.push(`path ${x.path}`);
+    if (x.methods.length) conds.push(`method ${x.methods.join(" ")}`);
+    if (x.userAgent) conds.push(`header User-Agent "*${x.userAgent}*"`);
+    if (x.header) conds.push(`header ${x.header.name} "*${x.header.contains}*"`);
+    matchers.push(`  @v19fw${i} {\n${conds.map((c) => `    ${c}`).join("\n")}\n  }`);
+    handlers.push(`    log_append @v19fw${i} v19_rule ${x.id}`);
+    if (x.action === "deny") handlers.push(`    respond @v19fw${i} "Forbidden" 403`);
+  });
+  // Rate limits: this agent counts each visitor address per environment and limit (in memory, a fixed window) and
+  // answers 429 with Retry-After over the limit, or 200 to let the request through ("log" only counts).
+  if (SLOT_RE.test(slot)) r.rateLimits.forEach((x, i) => {
+    const conds = [`path ${x.path}`, ...(x.methods.length ? [`method ${x.methods.join(" ")}`] : [])];
+    matchers.push(`  @v19rl${i} {\n${conds.map((c) => `    ${c}`).join("\n")}\n  }`);
+    handlers.push(`    forward_auth @v19rl${i} ${AGENT_HOST}:${ACCESS_PORT} {\n      uri /v19/limit?slot=${slot}&rule=${x.id}\n      header_up X-V19-Client {remote_host}\n    }`);
+  });
+  // Maintenance mode answers before redirects and the password, so nothing of the app is reached; the team's own
+  // addresses still get through to check the work. Retry-After tells crawlers to come back; nothing is cached.
+  if (r.maintenance) {
+    matchers.push(r.maintenance.allowIps.length ? `  @v19maint not remote_ip ${r.maintenance.allowIps.join(" ")}` : "  @v19maint path *");
+    // log_skip: maintenance pages are not visits to the app, so they never count as errors, traffic or alerts.
+    handlers.push('    log_skip @v19maint', '    header @v19maint Retry-After "600"', '    header @v19maint Cache-Control "no-store"', '    header @v19maint Content-Type "text/html; charset=utf-8"', `    respond @v19maint "${maintenancePage(r.maintenance.message)}" 503`);
+  }
+  // A whole domain sent elsewhere (www → apex) goes before the password: the destination asks for it if needed.
+  r.domainRedirects.forEach((x, i) => {
+    matchers.push(`  @v19dr${i} host ${x.from}`);
+    handlers.push(`    redir @v19dr${i} https://${x.to}{uri} ${x.status}`);
+  });
+  // The automation token is a second account beside the people's password, for tests and monitors.
+  const accounts = r.basicAuth ? `{\n      ${r.basicAuth.user} ${r.basicAuth.hash}${r.basicAuth.automation ? `\n      ${r.basicAuth.automation.user} ${r.basicAuth.automation.hash}` : ""}\n    }` : "";
+  if (r.memberAccess && SLOT_RE.test(slot)) {
+    // Sign in with V19: the hand-off back from V19 sets this agent's cookie; a request carrying Basic credentials
+    // (the password or the automation token) is checked by Caddy; every other request asks this agent.
+    matchers.push("  @v19handoff path /.v19/access");
+    handlers.push(`    reverse_proxy @v19handoff ${AGENT_HOST}:${ACCESS_PORT} {\n      header_up X-V19-Slot ${slot}\n    }`);
+    if (r.basicAuth) {
+      matchers.push('  @v19basic header Authorization "Basic *"', '  @v19member not header Authorization "Basic *"');
+      handlers.push(`    basic_auth @v19basic ${accounts}`);
+    }
+    handlers.push(`    forward_auth ${r.basicAuth ? "@v19member " : ""}${AGENT_HOST}:${ACCESS_PORT} {\n      uri /v19/check?slot=${slot}\n    }`);
+  } else if (r.memberAccess) {
+    handlers.push('    respond "Not available" 503');
+  } else if (r.basicAuth) handlers.push(`    basic_auth ${accounts}`);
   r.redirects.forEach((x, i) => {
     if (x.from.endsWith("*")) {
       const re = `^${escapeRe(x.from.slice(0, -1))}(.*)$`;
@@ -465,7 +600,33 @@ function routingLines(routing) {
       handlers.push(`    redir @redir${i} ${x.to.endsWith("*") ? `${x.to.slice(0, -1)}{re.redir${i}.1}` : x.to} ${x.status}`);
     } else handlers.push(`    redir ${x.from} ${x.to} ${x.status}`);
   });
+  // URL style (Vercel's cleanUrls and trailingSlash): one 308 to the page's single address, query kept, after the
+  // owner's own redirects (so those still match the address as typed). Fixed patterns only; nothing from V19 is written into them.
+  if (r.urls.cleanUrls) {
+    const slash = r.urls.trailingSlash === "remove" ? "" : "/";
+    matchers.push("  @v19cleanroot path /index.html", "  @v19cleanidx path_regexp v19ci ^(.+)/index\\.html$", "  @v19cleanhtml path_regexp v19ch ^(.+)\\.html$");
+    handlers.push("    redir @v19cleanroot /{?query} 308", `    redir @v19cleanidx {re.v19ci.1}${slash}{?query} 308`, `    redir @v19cleanhtml {re.v19ch.1}${r.urls.trailingSlash === "add" ? "/" : ""}{?query} 308`);
+  }
+  if (r.urls.trailingSlash === "remove") {
+    matchers.push("  @v19slash path_regexp v19ts ^(.+)/$");
+    handlers.push("    redir @v19slash {re.v19ts.1}{?query} 308");
+  } else if (r.urls.trailingSlash === "add") {
+    matchers.push("  @v19slash path_regexp v19ts ^(.*/[^/.]+)$");
+    handlers.push("    redir @v19slash {re.v19ts.1}/{?query} 308");
+  }
   for (const h of r.headers) handlers.push(`    header ${h.path} >${h.name} "${h.value}"`);
+  // Rewrites last: a path inside the app changes the request and falls through to the app; an outside site is
+  // answered here (the visitor's preview password is never sent on).
+  r.rewrites.forEach((x, i) => {
+    const wild = x.from.endsWith("*");
+    let match = x.from;
+    if (wild) { matchers.push(`  @rw${i} path_regexp rw${i} ^${escapeRe(x.from.slice(0, -1))}(.*)$`); match = `@rw${i}`; }
+    const site = REWRITE_SITE_RE.exec(x.to);
+    const base = site ? (site[2] || "/") : x.to;
+    const target = x.to.endsWith("*") ? `${(site ? base : base.slice(0, -1)).replace(/\*$/, "")}{re.rw${i}.1}` : base;
+    if (!site) { handlers.push(`    rewrite ${match} ${target}`); return; }
+    handlers.push(`    handle ${match} {\n      rewrite * ${target}\n      reverse_proxy https://${site[1]} {\n        header_up Host {upstream_hostport}${r.basicAuth || r.memberAccess ? "\n        header_up -Authorization" : ""}${r.memberAccess ? "\n        header_up -Cookie" : ""}\n      }\n    }`);
+  });
   return handlers.length ? [...matchers, "  route {", ...handlers, "  }"] : matchers;
 }
 let lastCaddyfile = "";
@@ -480,7 +641,7 @@ function routeCaddy() {
     // One site per slot: every healthy copy is an upstream; Caddy's JSON access log feeds V19's traffic charts
     // and records which copy answered (so a gradual rollout's versions can be compared).
     const blocks = [...running.entries()].filter(([, r]) => r.domains.length && r.containers.length).sort(([a], [b]) => a.localeCompare(b)).map(([slot, r]) => [
-      `${r.domains.join(", ")} {`, "  encode zstd gzip", ...routingLines(r.routing),
+      `${r.domains.join(", ")} {`, "  encode zstd gzip", ...routingLines(r.routing, slot),
       `  log {\n    output file /data/v19-access/${slot}.log {\n      roll_size 10MiB\n      roll_keep 2\n    }\n    format json\n  }`,
       "  log_append upstream {http.reverse_proxy.upstream.hostport}",
       upstreamLines(r),
@@ -802,7 +963,7 @@ function readAccess(slot) {
       const h = j.request?.headers || {};
       const first = (k) => (Array.isArray(h[k]) ? String(h[k][0] ?? "") : "");
       out.push({ at: Number.isFinite(Number(j.ts)) ? Math.round(Number(j.ts) * 1000) : Date.now(), status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri),
-        ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || ""), upstream: String(j.upstream || "").split(":")[0] });
+        ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || ""), upstream: String(j.upstream || "").split(":")[0], rule: typeof j.v19_rule === "string" && FW_ID_RE.test(j.v19_rule) ? j.v19_rule : null });
     } catch { /* partial line */ }
   }
   return out;
@@ -960,7 +1121,10 @@ async function traffic() {
       const cp = await probe(slot, { containers: r.canary.containers, port: r.canary.port, healthPath: r.canary.healthPath });
       versions = [{ rolloutId: r.rolloutId, role: "stable", ...stat(r.containers), probeOk: p.ok }, { rolloutId: r.canary.rolloutId, role: "canary", ...stat(r.canary.containers), probeOk: cp.ok }];
     }
-    out.push({ slot, ...(versions ? { versions } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, requestLog: requestLog(lines), runtimeLog: r.containers.length ? await runtimeLog(slot, r).catch(() => undefined) : undefined, probeOk: p.ok, probeMs: p.ms });
+    const firewallHits = {};
+    for (const l of lines) if (l.rule) firewallHits[l.rule] = (firewallHits[l.rule] ?? 0) + 1;
+    for (const [id, n] of takeLimitHits(slot)) firewallHits[id] = (firewallHits[id] ?? 0) + n;
+    out.push({ slot, ...(versions ? { versions } : {}), ...(Object.keys(firewallHits).length ? { firewallHits } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, requestLog: requestLog(lines), runtimeLog: r.containers.length ? await runtimeLog(slot, r).catch(() => undefined) : undefined, probeOk: p.ok, probeMs: p.ms });
   }
   return out;
 }
@@ -1508,12 +1672,150 @@ async function batchTick() {
 }
 setInterval(() => { batchTick().catch((e) => log(`batch tasks: ${e.message}`)); }, 10_000).unref();
 
+// ---------- sign in with V19 ----------
+//
+// Tokens are "<base64url JSON>.<base64url HMAC-SHA256>" with the app's key (V19 derives it per app and version and
+// sends it with the routing; lib/hosting/hostingMemberAccess.ts has the same rules). "h" is V19's 2-minute hand-off,
+// "c" this server's 12-hour cookie, "s" a share link (up to 7 days, lib/hosting/hostingShareLinks.ts); all name the
+// app, slot, address and version, so a cookie works only where it was set and stops when V19 signs everyone out.
+// A cookie made from a share link never outlives the link.
+
+function signAccess(key, payload) {
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  return `${body}.${crypto.createHmac("sha256", key).update(body).digest("base64url")}`;
+}
+function openAccess(key, token, want, nowSeconds) {
+  if (typeof token !== "string" || token.length > 1000) return false;
+  const [body, sig, extra] = token.split(".");
+  if (!body || !sig || extra !== undefined) return false;
+  const expected = Buffer.from(crypto.createHmac("sha256", key).update(body).digest("base64url"));
+  const got = Buffer.from(sig);
+  if (expected.length !== got.length || !crypto.timingSafeEqual(expected, got)) return false;
+  let p;
+  try { p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")); } catch { return false; }
+  return p && p.t === want.t && p.a === want.a && p.s === want.s && p.h === want.h && p.v === want.v && typeof p.e === "number" && p.e > nowSeconds;
+}
+/** The expiry of a token whose signature was already checked. */
+function accessExpiry(token) {
+  try { const e = JSON.parse(Buffer.from(String(token).split(".")[0], "base64url").toString("utf8")).e; return Number.isInteger(e) ? e : 0; } catch { return 0; }
+}
+function accessCookie(header) {
+  for (const part of String(header || "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === ACCESS_COOKIE) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+function safeNext(raw) {
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.length > 2000 || /[\\\x00-\x20\x7f]/.test(raw) || raw.startsWith("/.v19/")) return "/";
+  return raw;
+}
+/** The slot's sign-in settings and the address asked for, or why there is nothing to check against. */
+function accessContext(slot, hostHeader) {
+  const live = SLOT_RE.test(slot || "") ? running.get(slot) : undefined;
+  const ma = live ? cleanRouting(live.routing).memberAccess : null;
+  if (!live || !ma) return { error: 403 };
+  if (ma.locked) return { error: 503 };
+  const host = String(hostHeader || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+  if (!live.domains.includes(host)) return { error: 403 };
+  return { ma, host };
+}
+// ---------- rate limits ----------
+//
+// A fixed window per environment (slot), limit and visitor address, the same rule as countRequest in
+// lib/hosting/hostingRateLimits.ts. Kept in memory only, so a restart starts every window again. At most
+// RL_MAX_KEYS addresses are tracked; when that is full and nothing has expired, new addresses are let through
+// uncounted rather than refused.
+const RL_MAX_KEYS = 100_000;
+const rlCounters = new Map();
+const rlHits = new Map();
+function countRequest(counters, key, limit, windowSeconds, nowMs) {
+  const c = counters.get(key);
+  const windowMs = windowSeconds * 1000;
+  if (!c || nowMs - c.start >= windowMs) {
+    counters.set(key, { start: nowMs, n: 1 });
+    return { over: 1 > limit, retryAfter: windowSeconds };
+  }
+  c.n++;
+  return { over: c.n > limit, retryAfter: Math.max(1, Math.ceil((c.start + windowMs - nowMs) / 1000)) };
+}
+function pruneLimits(nowMs) {
+  for (const [k, c] of rlCounters) if (nowMs - c.start >= 600_000) rlCounters.delete(k);
+}
+setInterval(() => pruneLimits(Date.now()), 60_000).unref();
+function takeLimitHits(slot) {
+  const out = [];
+  for (const [k, n] of rlHits) if (k.startsWith(`${slot}|`)) { out.push([k.slice(slot.length + 1), n]); rlHits.delete(k); }
+  return out;
+}
+function handleLimit(url, req, res) {
+  const slot = url.searchParams.get("slot") || "";
+  const id = url.searchParams.get("rule") || "";
+  const live = SLOT_RE.test(slot) && FW_ID_RE.test(id) ? running.get(slot) : undefined;
+  const rule = live ? cleanRouting(live.routing).rateLimits.find((x) => x.id === id) : undefined;
+  if (!rule) return accessReply(res, 200); // a limit that was just removed lets the request through
+  const ip = String(req.headers["x-v19-client"] || "").trim().slice(0, 64);
+  if (!ip) return accessReply(res, 200);
+  const now = Date.now();
+  const key = `${slot}|${id}|${ip}`;
+  if (!rlCounters.has(key) && rlCounters.size >= RL_MAX_KEYS) { pruneLimits(now); if (rlCounters.size >= RL_MAX_KEYS) return accessReply(res, 200); }
+  const c = countRequest(rlCounters, key, rule.limit, rule.windowSeconds, now);
+  if (!c.over) return accessReply(res, 200);
+  const hk = `${slot}|${id}`;
+  rlHits.set(hk, (rlHits.get(hk) ?? 0) + 1);
+  if (rule.action === "log") return accessReply(res, 200);
+  return accessReply(res, 429, { "Retry-After": String(c.retryAfter) }, "Too many requests. Try again shortly.");
+}
+
+const accessReply = (res, status, headers = {}, body = "") => { res.writeHead(status, { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8", ...headers }); res.end(body); };
+function handleAccess(req, res) {
+  const url = new URL(req.url || "/", "http://agent");
+  const now = Math.floor(Date.now() / 1000);
+  if (req.method === "GET" && url.pathname === "/v19/limit") return handleLimit(url, req, res);
+  if (req.method === "GET" && url.pathname === "/v19/check") {
+    const slot = url.searchParams.get("slot") || "";
+    const c = accessContext(slot, req.headers["x-forwarded-host"] || req.headers.host);
+    if (c.error) return accessReply(res, c.error, {}, c.error === 503 ? "Signing in with V19 isn't available on this server right now." : "Forbidden");
+    const want = { t: "c", a: c.ma.appId, s: slot, h: c.host, v: c.ma.version };
+    if (openAccess(c.ma.key, accessCookie(req.headers.cookie), want, now)) return accessReply(res, 200);
+    const method = String(req.headers["x-forwarded-method"] || "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD") return accessReply(res, 401, {}, "Sign in with V19 first.");
+    const next = safeNext(String(req.headers["x-forwarded-uri"] || "/"));
+    const to = `${V19_URL}/api/hosting/access?app=${encodeURIComponent(c.ma.appId)}&slot=${encodeURIComponent(slot)}&host=${encodeURIComponent(c.host)}&next=${encodeURIComponent(next)}`;
+    return accessReply(res, 302, { Location: to }, "Sign in with V19");
+  }
+  if (req.method === "GET" && url.pathname === "/.v19/access") {
+    const slot = String(req.headers["x-v19-slot"] || "");
+    const c = accessContext(slot, req.headers["x-forwarded-host"] || req.headers.host);
+    if (c.error) return accessReply(res, c.error, {}, "Forbidden");
+    const want = { t: "h", a: c.ma.appId, s: slot, h: c.host, v: c.ma.version };
+    const t = url.searchParams.get("t");
+    let seconds = ACCESS_COOKIE_SECONDS;
+    if (!openAccess(c.ma.key, t, want, now)) {
+      const shareEnds = openAccess(c.ma.key, t, { ...want, t: "s" }, now) ? accessExpiry(t) : 0;
+      if (!shareEnds || shareEnds - now > SHARE_MAX_SECONDS + 60) return accessReply(res, 403, {}, "This link has expired or was stopped. Ask whoever shared it for a new one, or open the address again.");
+      seconds = Math.min(ACCESS_COOKIE_SECONDS, shareEnds - now);
+    }
+    const cookie = signAccess(c.ma.key, { ...want, t: "c", e: now + seconds });
+    return accessReply(res, 303, { Location: safeNext(url.searchParams.get("next")), "Set-Cookie": `${ACCESS_COOKIE}=${cookie}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`, "Referrer-Policy": "no-referrer" });
+  }
+  return accessReply(res, 404, {}, "Not found");
+}
+function startAccessServer() {
+  const server = http.createServer((req, res) => { try { handleAccess(req, res); } catch { accessReply(res, 500, {}, "Error"); } });
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 10_000;
+  server.on("error", (e) => log(`sign-in check stopped: ${e.message}`));
+  server.listen(ACCESS_PORT, "0.0.0.0", () => log(`sign-in check listening on ${ACCESS_PORT} (private network only)`));
+}
+
 // ---------- main loop ----------
 
 async function loop() {
   if (!fs.existsSync(DOCKER_SOCKET)) throw new Error("Docker socket not mounted at /var/run/docker.sock");
   fs.mkdirSync(path.join(DATA, "env"), { recursive: true, mode: 0o700 });
   fs.mkdirSync(ACCESS_DIR, { recursive: true });
+  if (!RUNNER_ONLY) startAccessServer();
   CRED = await credential();
   let lastFacts = 0; // clock minute of the last facts, metrics and traffic sample
   for (;;) {

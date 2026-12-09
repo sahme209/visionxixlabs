@@ -1,3 +1,5 @@
+import { PREVIEW_SCOPE, scopeBranch } from "@/lib/hosting/hostingOps";
+
 /**
  * V19 Hosting from the terminal (pure): the query rules for the read-only public API that `vxl host apps`, `ls`,
  * `inspect` and `logs` call. Pure; safe in the browser. IO: hostingApiStore.ts.
@@ -96,4 +98,45 @@ export function releaseState(r: { status: string; canaryState: string | null }, 
   if (r.status === "removed") return "removed";
   if (r.status === "pending" || r.status === "building" || r.status === "pulling" || r.status === "starting") return "building";
   return "replaced";
+}
+
+/** What `vxl host domains` and GET /api/v1/hosting/apps/{app}/domains say about one environment's custom domains. */
+export interface DomainCount { total: number; ready: number; needsYou: number }
+
+export function countDomains(steps: string[]): DomainCount {
+  return {
+    total: steps.length,
+    ready: steps.filter((s) => s === "ready").length,
+    needsYou: steps.filter((s) => s === "add_record" || s === "fix_record" || s === "remove_ipv6").length,
+  };
+}
+
+/** One line for the whole app: "2 of 3 custom domains ready; 1 needs a DNS change." */
+export function domainsSentence(c: DomainCount): string {
+  if (c.total === 0) return "No custom domains yet. Add one in V19 → Hosting → the app → Settings → Domains.";
+  const head = c.ready === c.total ? `${c.total === 1 ? "The custom domain is" : `All ${c.total} custom domains are`} ready.` : `${c.ready} of ${c.total} custom domain${c.total === 1 ? "" : "s"} ready.`;
+  if (!c.needsYou) return head;
+  return `${head} ${c.needsYou} need${c.needsYou === 1 ? "s" : ""} a DNS change at your provider.`;
+}
+
+/** A server's HTTPS error, cut to one readable line (it comes from the server's own certificate check). */
+export function httpsErrorLine(error: string | null | undefined): string | null {
+  const one = String(error ?? "").replace(/\s+/g, " ").trim();
+  return one ? (one.length > 200 ? `${one.slice(0, 197)}...` : one) : null;
+}
+
+/**
+ * App variables only previews get: the ones for all previews and, per branch, the ones only pull-request previews
+ * from that branch get. Plain values (app variables are never secrets). A preview starts from the first
+ * environment's values, so these are what it adds on top.
+ */
+export interface PreviewVariables { all: Record<string, string>; branches: Array<{ branch: string; variables: Record<string, string> }> }
+export function previewVariablesOf(app: Record<string, Record<string, string>>): PreviewVariables {
+  const branches: PreviewVariables["branches"] = [];
+  for (const [scope, variables] of Object.entries(app)) {
+    const branch = scopeBranch(scope);
+    if (branch && Object.keys(variables).length) branches.push({ branch, variables });
+  }
+  branches.sort((a, b) => a.branch.localeCompare(b.branch));
+  return { all: app[PREVIEW_SCOPE] ?? {}, branches };
 }

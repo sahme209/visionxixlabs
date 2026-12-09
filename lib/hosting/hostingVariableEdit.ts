@@ -4,7 +4,8 @@
  * IO: hostingApiStore.ts (changeHostingVariable).
  *
  * Rules:
- * - One variable at a time, in one place: every environment of the app ("*") or one environment. The same checks
+ * - One variable at a time, in one place: every environment of the app ("*"), one environment, every preview
+ *   ("preview") or the previews of one branch ("preview:<branch>"). The same checks
  *   as the cockpit's App variables (name, reserved names, 4,096-character values, 100 per scope) apply.
  * - App variables are plain text. A name or value that looks like a credential is refused unless the caller says
  *   `plain: true`, and the refusal points at V19 Secrets, where credentials belong.
@@ -12,7 +13,7 @@
  * - The value is never echoed back or written to the audit trail, only the name and where it was set.
  */
 import { looksSecret } from "@/lib/hosting/hostingEnvPaste";
-import { validateVariables, type AppVariables, type VariablesError } from "@/lib/hosting/hostingOps";
+import { isPreviewScope, validateVariables, type AppVariables, type VariablesError } from "@/lib/hosting/hostingOps";
 
 export type VariableEdit =
   | { action: "set"; key: string; value: string; scope: string; plain: boolean }
@@ -27,7 +28,7 @@ export function planVariableEdit(current: AppVariables, edit: VariableEdit, envi
   | { ok: false; error: VariableEditError; key?: string } {
   const key = edit.key.trim();
   if (!key) return { ok: false, error: "key_required" };
-  if (edit.scope !== "*" && !environmentIds.includes(edit.scope)) return { ok: false, error: "scope_invalid" };
+  if (edit.scope !== "*" && !environmentIds.includes(edit.scope) && !isPreviewScope(edit.scope)) return { ok: false, error: "scope_invalid" };
   const next: AppVariables = Object.fromEntries(Object.entries(current).map(([s, m]) => [s, { ...m }]));
   const inScope = next[edit.scope] ?? {};
   if (edit.action === "remove") {
@@ -66,5 +67,6 @@ export const VARIABLE_EDIT_STATUS: Record<VariableEditError | "app_not_found" | 
   variable_key_reserved: 422,
   variable_value_invalid: 422,
   too_many_variables: 422,
+  too_many_branches: 422,
   scope_invalid: 422,
 };

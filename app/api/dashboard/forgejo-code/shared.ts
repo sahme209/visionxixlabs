@@ -19,6 +19,9 @@ export const ERROR_STATUS: Record<string, number> = {
   pull_request_closed: 409,
   head_changed: 409,
   merge_check_not_passing: 409,
+  merge_style_not_allowed: 409,
+  unsigned_commits: 409,
+  server_cannot_sign: 409,
   has_conflicts: 409,
   already_open: 409,
   nothing_to_compare: 409,
@@ -39,6 +42,8 @@ export const ERROR_STATUS: Record<string, number> = {
   invalid_ref: 422,
   ref_not_found: 404,
   tag_exists: 409,
+  release_tag_unmerged: 409,
+  release_tags_unverifiable: 503,
   release_exists: 409,
   release_not_found: 404,
   file_exists: 409,
@@ -51,6 +56,9 @@ export const ERROR_STATUS: Record<string, number> = {
   forgejo_write_denied: 403,
   forgejo_auth_failed: 502,
   forgejo_api_failed: 502,
+  already_queued: 409,
+  not_queued: 404,
+  migration_pending: 503,
 };
 
 export type ActionContext = { ctx: CurrentContext & { organizationId: string; userId: string }; userName: string; userEmail: string | null; canApply: boolean; repository: string; number: number; body: Record<string, unknown> };

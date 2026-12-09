@@ -1,6 +1,8 @@
 import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTickets/v19/ticketPresentation";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { CiAttempt } from "../../../lib/ci/ciKernel";
+import type { DecisionItem } from "../../../lib/needsYou/otherDecisions";
+import type { InV19Strip } from "../../../lib/services/inV19";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
@@ -346,6 +348,7 @@ export interface WatchAttention {
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 /** V19 On-call, as GET /api/desktop/on-call returns it (same shape as the cockpit's On-call page). */
 export type { SecretsOverview, SecretView } from "../../../lib/secrets/secretsViews";
+import type { CoverageView } from "../../../lib/onCall/coverageAttention";
 
 export interface OnCallPageRead {
   id: string; status: "triggered" | "acknowledged" | "resolved" | string; stepIndex: number; triggeredAt: string; nextEscalationAt: string | null;
@@ -378,6 +381,8 @@ export interface OnCallData {
     next: Array<{ userId: string; from: string; until: string }>; overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string; canRelease?: boolean }> }>;
   policies: Array<{ id: string; name: string; severities: string[]; repeatTimes: number; steps: Array<{ afterMinutes: number; target: { kind: "schedule" | "user"; id: string } }> }>;
   pages: OnCallPageRead[]; myPages: OnCallPageRead[];
+  /** Forecast of the next 14 days for critical and high pages (lib/onCall/coverage.ts); null when it couldn't be read. */
+  coverage?: CoverageView | null;
 }
 
 export interface ProductionChangesData {
@@ -509,6 +514,8 @@ export interface RunnerTestJob {
   attempts?: CiAttempt[];
   /** Set when this attempt passed after an earlier one failed on the same commit. */
   flaky?: { label: string; failedStep: string | null } | null;
+  /** For a failure or flaky pass: how often its step flaked in this repository in the last 30 days. null when unreadable; older servers omit it. */
+  stepHistory?: { step: string; flakes: number; windowDays: number; line: string | null } | null;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
@@ -2392,6 +2399,16 @@ export class DesktopClient {
     return this.get("/api/desktop/watch");
   }
 
+  /** Decisions other V19 services wait on for you (access, change tickets, batch flow changes). A list is null when unreadable. */
+  getOtherDecisions(): Promise<ApiResult<{ access: DecisionItem[] | null; changeTickets: DecisionItem[] | null; batch: DecisionItem[] | null }>> {
+    return this.get("/api/desktop/decisions");
+  }
+
+  /** Which V19 services one repository uses, with the free first step for each it doesn't (read-only). */
+  getInV19(repositoryId: string): Promise<ApiResult<{ strip: InV19Strip }>> {
+    return this.get(`/api/desktop/in-v19?repositoryId=${encodeURIComponent(repositoryId)}`);
+  }
+
   /** Production environments with their production guard state and environment-wide rules (guard set up in the cockpit). */
   getGuard(): Promise<ApiResult<{ environments: GuardEnvironmentView[] }>> {
     return this.get("/api/desktop/guard");
@@ -2515,6 +2532,16 @@ export class DesktopClient {
     return this.post("/api/desktop/live-truth", { action: "check", serviceId });
   }
 
+  /** What rolling back to this deployment won't undo: V19 secrets rotated and V19 flags changed since it went live. */
+  rollbackConfig(executionId: string): Promise<ApiResult<{ report: import("../../../lib/rollbackConfig/rollbackConfigKernel").RollbackConfigReportJson; canRestoreSecrets: boolean; canRestoreFlags: boolean }>> {
+    return this.get(`/api/desktop/rollback-config?executionId=${encodeURIComponent(executionId)}`);
+  }
+
+  /** Ask (as governed requests, with their usual approvals) to put the picked secrets and flags back as they were. */
+  rollbackConfigRestore(executionId: string, items: string[]): Promise<ApiResult<{ outcomes: Array<{ id: string; ok: boolean; status: string; error?: string; detail?: string }> }>> {
+    return this.post("/api/desktop/rollback-config", { action: "restore", executionId, items });
+  }
+
   /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */
   deployLanes(): Promise<ApiResult<import("../../../lib/deployLanes/lanePresentation").LaneBoardData>> {
     return this.get("/api/desktop/deploy-lanes");
@@ -2619,8 +2646,13 @@ export class DesktopClient {
     try { return new URL(this.config.apiBase).origin; } catch { return DEFAULT_API_BASE; }
   }
 
-  setIdentityProviderEnforcement(id: string, enforceSso: boolean): Promise<ApiResult<{ enforceSso: boolean }>> {
-    return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`, { enforceSso });
+  setIdentityProviderEnforcement(id: string, enforceSso: boolean, confirm = false): Promise<ApiResult<{ enforceSso: boolean }>> {
+    return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`, { enforceSso, confirm });
+  }
+
+  /** Who requiring company sign-in would stop now; wouldBeStopped null = sign-ins couldn't be read. */
+  identityProviderEnforcementPreview(id: string): Promise<ApiResult<{ enforceSso: boolean; wouldBeStopped: { email: string; methods: string[] }[] | null; notSeen: string[] }>> {
+    return this.get(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`);
   }
 
   createIdentityProvider(input: {

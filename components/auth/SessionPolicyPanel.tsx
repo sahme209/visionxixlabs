@@ -23,15 +23,19 @@ const IDLE_OPTIONS: Array<{ value: number | null; label: string }> = [
 export function SessionPolicyPanel() {
   const [state, setState] = useState<{ maxSessionHours: number | null; idleMinutes?: number | null; requireMfa?: boolean; canEdit: boolean } | null>(null);
   const [note, setNote] = useState("");
+  // Requiring two-step would stop someone (or V19 couldn't tell): the server's message and a confirm step.
+  const [confirmMfa, setConfirmMfa] = useState<string | null>(null);
   useEffect(() => { void (async () => {
     try { const res = await fetch("/api/control/settings/session-policy", { cache: "no-store" }); const body = await res.json(); if (res.ok && body.ok) setState(body.data); } catch { /* hidden when unavailable */ }
   })(); }, []);
   if (!state) return null;
-  async function save(change: { maxSessionHours?: number | null; idleMinutes?: number | null; requireMfa?: boolean }) {
+  async function save(change: { maxSessionHours?: number | null; idleMinutes?: number | null; requireMfa?: boolean }, confirm = false) {
     setNote("");
-    const res = await fetch("/api/control/settings/session-policy", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }).catch(() => null);
+    setConfirmMfa(null);
+    const res = await fetch("/api/control/settings/session-policy", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(confirm ? { ...change, confirm: true } : change) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) : null;
     if (res?.ok && body?.ok) { setState((s) => s && { ...s, ...change }); setNote("Saved. Anyone past the new limit, including you, will be asked to sign in again."); }
+    else if (body?.error === "would_stop_password_sign_ins") setConfirmMfa(typeof body.message === "string" ? body.message : "Requiring two-step sign-in would stop people who sign in with only a password.");
     else setNote(body?.error === "workspace_owner_required" ? "Only a workspace owner can change this." : body?.error === "owner_mfa_required_first" ? "Turn on two-step sign-in for your own account and sign in again with it first, so this doesn't lock you out." : "The setting could not be saved. Try again.");
   }
   return (
@@ -54,6 +58,15 @@ export function SessionPolicyPanel() {
         <input type="checkbox" checked={state.requireMfa === true} disabled={!state.canEdit} onChange={(e) => void save({ requireMfa: e.target.checked })} />
         <span className="text-zinc-300">Require two-step sign-in for password sign-ins</span>
       </label>
+      {confirmMfa && (
+        <div role="alert" className="mt-3 max-w-2xl rounded-lg border border-white/10 bg-black/20 p-3 text-xs leading-6 text-zinc-300">
+          <p>{confirmMfa}</p>
+          <div className="mt-2 flex gap-2">
+            <button type="button" className="rounded-md bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-900" onClick={() => void save({ requireMfa: true }, true)}>Require two-step anyway</button>
+            <button type="button" className="rounded-md border border-white/10 px-3 py-1 text-xs text-zinc-300" onClick={() => setConfirmMfa(null)}>Not yet</button>
+          </div>
+        </div>
+      )}
       {!state.canEdit && <p className="mt-2 text-xs text-zinc-500">Only a workspace owner can change this.</p>}
       {note && <p aria-live="polite" className="mt-2 text-xs text-zinc-300">{note}</p>}
     </section>

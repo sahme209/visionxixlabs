@@ -4,7 +4,9 @@
  *      to and a live countdown, with Acknowledge right under your eye (it acts instantly, then confirms).
  *   2. Who is on call: one strip per schedule showing the next days, your shifts marked, with
  *      "I'll cover" for 1, 4 or 8 hours or the rest of the shift, and "Hand back" for a shift you covered.
- *   3. Other open pages and recently closed ones.
+ *   3. Next 14 days: stretches where a critical or high page would reach nobody, or only a later step,
+ *      as the schedules stand now (a forecast, never a promise; unreadable is said).
+ *   4. Other open pages and recently closed ones.
  * Data and rules are shared with the cockpit's On-call page (lib/onCall/onCallHttp.ts). Schedules and
  * escalation are set up in the cockpit, linked here. The view says how fresh it is and refreshes on focus.
  */
@@ -17,6 +19,7 @@ import { Notice } from "../components/Notice";
 import {
   COVER_HOURS_CHOICES, ON_CALL_ERRORS, formatAgo, formatCountdown, formatOnCallWindow, nextStepWords, pageStatusLabel, scheduleStrip, severityLabel,
 } from "../../../lib/onCall/onCallPresentation";
+import { coverageGapLine } from "../../../lib/onCall/coverageAttention";
 
 const REFRESH_MS = 30_000;
 /** Older than this and the view says plainly that it's showing old data. */
@@ -113,6 +116,8 @@ export function OnCallView({ active, revision, subTabs }: { active: boolean; rev
           : data.schedules.map(s => <ShiftRail key={s.id} schedule={s} me={data.me} serverNow={data.now} name={name} firstName={firstName} busy={busy} onCover={cover} onHandBack={handBack} />)}
       </section>
 
+      {data.coverage !== undefined && <CoverageAhead coverage={data.coverage} timeZone={data.schedules[0]?.timeZone ?? "UTC"} canManage={data.canManage} />}
+
       <div className="oncall-pair">
         <section aria-labelledby="oncall-open" className="space-y-2">
           <h2 id="oncall-open" className="text-sm font-medium text-zinc-100">Open pages</h2>
@@ -193,4 +198,26 @@ function PageCard({ page, acked, name, now, busy, onAcknowledge }: { page: OnCal
     <p className="mt-1 text-zinc-300">Caused by: {page.cause?.label ?? "not recorded for this incident"}</p>
     {next && <p className="mt-1 text-zinc-500">{next}.</p>}
   </article>;
+}
+
+/** Next 14 days: where a critical or high page would reach nobody, or only a later step. Read-only; fixed in the cockpit. */
+function CoverageAhead({ coverage, timeZone, canManage }: { coverage: OnCallData["coverage"]; timeZone: string; canManage: boolean }) {
+  if (coverage === null) return <section aria-labelledby="oncall-ahead" className="space-y-1">
+    <h2 id="oncall-ahead" className="text-sm font-medium text-zinc-100">Next 14 days</h2>
+    <p className="text-xs text-zinc-400">V19 couldn't work out who the next pages would reach. This doesn't mean everything is covered.</p>
+  </section>;
+  if (!coverage) return null;
+  const gaps = coverage.bySeverity.flatMap(s => s.gaps.map(g => ({ ...g, policy: s.policyName, key: `${s.severities.join(",")}:${g.kind}:${g.from}` })));
+  return <section aria-labelledby="oncall-ahead" className="space-y-2">
+    <h2 id="oncall-ahead" className="text-sm font-medium text-zinc-100">Next 14 days</h2>
+    <p className="text-xs text-zinc-300">{coverage.line}</p>
+    {gaps.length > 0 && <ul className="space-y-1">
+      {gaps.slice(0, 6).map(g => <li key={g.key} className="flex items-start gap-2 text-xs text-zinc-300">
+        <span aria-hidden="true" className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${g.kind === "late" ? "bg-zinc-500" : "bg-rose-400"}`} />
+        <span>{coverageGapLine(g, timeZone)}{g.policy ? ` · ${g.policy}` : ""}</span>
+      </li>)}
+      {gaps.length > 6 && <li className="text-xs text-zinc-500">{gaps.length - 6} more in the cockpit.</li>}
+    </ul>}
+    {!coverage.clear && <p className="text-xs text-zinc-500">A forecast of the schedules as they stand now. V19 changes nothing on its own.{canManage ? " Fix it in the cockpit's On-call schedules." : " An owner or admin fixes it in the cockpit."}</p>}
+  </section>;
 }

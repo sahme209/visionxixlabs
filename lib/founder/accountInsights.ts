@@ -4,6 +4,8 @@
  * never reads anything the profile does not already show.
  */
 import type { WorkspaceProfile } from "./workspaceLookup";
+import { usageDropText, usageRiseText } from "./usageDrop";
+import type { WorkspaceFeatures, WorkspaceFeatureUse } from "./featureAdoption";
 
 const DAY = 86_400_000;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -40,8 +42,22 @@ function mail(p: WorkspaceProfile, subject: string, lines: string[]): Pick<NextA
 
 const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
 
-/** The one thing most worth the founder's time on this account, most urgent first. */
-export function nextBestAction(p: WorkspaceProfile, now: Date): NextAction {
+/** Records a feature needs in the 30 days before to count as "stopped" when the last 30 days have none. */
+export const STOPPED_FEATURE_MIN_PREV = 3;
+
+/** The feature this account used most in the 30 days before and not at all in the last 30, if any. */
+export function stoppedFeature(features: WorkspaceFeatures | null | undefined): WorkspaceFeatureUse | null {
+  if (!features) return null;
+  let best: WorkspaceFeatureUse | null = null;
+  for (const f of features.used) if (f.last30 === 0 && f.prev30 >= STOPPED_FEATURE_MIN_PREV && (!best || f.prev30 > best.prev30)) best = f;
+  return best;
+}
+
+/**
+ * The one thing most worth the founder's time on this account, most urgent first.
+ * `features` (from the account's own feature records) is optional: without it the feature rule is skipped, never guessed.
+ */
+export function nextBestAction(p: WorkspaceProfile, now: Date, features?: WorkspaceFeatures | null): NextAction {
   const h = p.health;
   const overdue = p.invoices.filter((i) => i.overdue);
   if (p.plan?.status === "past_due" || overdue.length > 0) {
@@ -80,6 +96,15 @@ export function nextBestAction(p: WorkspaceProfile, now: Date): NextAction {
     `I noticed your team has not deployed or used V19's AI${since}. Did something change, or get in the way?`,
     "If anything is blocking you, reply and I will look at it myself.",
   ]) };
+  if (h.paying && p.activity?.falling) return { id: "falling-use", tone: "urgent", title: "Paying, use falling: ask what changed", detail: `${usageDropText(p.activity)}. Too large to be chance, but not proof they are leaving.`, ...mail(p, "A quick check-in from V19", [
+    "I noticed your team has been using V19 a lot less over the last few weeks. Did something change, or get in the way?",
+    "If anything is slowing you down, reply and I will look at it myself.",
+  ]) };
+  const stopped = h.paying ? stoppedFeature(features) : null;
+  if (stopped) return { id: "feature-stopped", tone: "urgent", title: `Paying, stopped using ${stopped.label}: ask why`, detail: `${n(stopped.prev30, "record")} in the 30 days before, none in the last 30 (last on ${shortDate(stopped.lastAt)}). Something may have broken or been replaced; it is not proof they are leaving.`, ...mail(p, `${stopped.label} in V19`, [
+    `I noticed your team has not used ${stopped.label} in V19 for the last few weeks, after using it regularly before.`,
+    "Did something stop working, or did you move it elsewhere? Reply and I will look at it myself.",
+  ]) };
   if (!h.paying && idleDays > 14) return { id: "quiet", tone: "opportunity", title: "Find out why they stopped", detail: `They deployed with V19, then went quiet ${Number.isFinite(idleDays) ? `${idleDays} days ago` : ""}. Offer help with the next release.`.replace(/\s+\./, "."), ...mail(p, "Can V19 help with your next release?", [
     `Your team deployed with V19, then went quiet${since}. Was something missing?`,
     "If you have a release coming up, I am happy to help set it up.",
@@ -87,6 +112,10 @@ export function nextBestAction(p: WorkspaceProfile, now: Date): NextAction {
   if (!h.paying) return { id: "upgrade", tone: "opportunity", title: "Upgrade prospect: show what a paid plan adds", detail: `Active on the free plan with ${h.deployments30} deployment${h.deployments30 === 1 ? "" : "s"} this month and ${p.members.length} member${p.members.length === 1 ? "" : "s"}.`, ...mail(p, "What the paid V19 plan adds for your team", [
     `Your team ran ${n(h.deployments30, "deployment")} with V19 this month. Thank you for using it.`,
     "If it would help, I can show what the paid plan adds for a team your size. Reply and I will send a short walkthrough.",
+  ]) };
+  if (p.activity?.rising) return { id: "growing-use", tone: "opportunity", title: "Use is growing: ask what they are building", detail: `${usageRiseText(p.activity)}. A team growing into V19 is the right moment to offer help with more environments or approvers, and to ask for a reference.`, ...mail(p, "Your team's growing use of V19", [
+    "I noticed your team has been using V19 a lot more over the last few weeks. Thank you.",
+    "What are you rolling out? If more environments, approvers or a setup review would help, reply and I will set it up with you.",
   ]) };
   return { id: "reference", tone: "steady", title: "Healthy paying customer: ask for a reference", detail: "They pay and use V19 every month. A quote, a logo or a short case study helps win the next regulated buyer.", ...mail(p, "Would you share how your team uses V19?", [
     "Thank you for using V19 every month.",

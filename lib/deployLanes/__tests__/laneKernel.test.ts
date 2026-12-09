@@ -27,6 +27,38 @@ describe("laneOrder", () => {
   });
 });
 
+describe("slot holders in the line", () => {
+  it("go after rollbacks and before everyone else, oldest first among themselves", () => {
+    const plain = claim({ id: "plain", requestedAt: at(1) });
+    const slotLate = claim({ id: "slotLate", requestedAt: at(6), inSlot: true });
+    const slotEarly = claim({ id: "slotEarly", requestedAt: at(4), inSlot: true });
+    const rollback = claim({ id: "rb", requestedAt: at(8), isRollback: true });
+    expect(laneOrder([plain, slotLate, slotEarly, rollback]).map((x) => x.id)).toEqual(["rb", "slotEarly", "slotLate", "plain"]);
+  });
+  it("get the next turn when the lane frees, ahead of someone who asked earlier", () => {
+    const plain = claim({ id: "plain", requestedAt: at(1) });
+    const holder = claim({ id: "slot", requestedAt: at(5), inSlot: true });
+    expect(laneStep([plain, holder], ON, at(10))).toEqual([{ kind: "turn", claimId: "slot" }]);
+  });
+  it("wait only for rollbacks and other slot holders when joining", () => {
+    const active = claim({ id: "a", state: "active", startedAt: at(0) });
+    const plain = claim({ id: "plain", requestedAt: at(1) });
+    const otherSlot = claim({ id: "os", requestedAt: at(2), inSlot: true });
+    const r = admitV19Deploy([active, plain, otherSlot], ON, { userId: "me", repositoryFullName: "acme/web", isRollback: false, inSlot: true });
+    expect(r).toMatchObject({ kind: "wait", position: 2, ahead: 2 });
+    const free = admitV19Deploy([plain], ON, { userId: "me", repositoryFullName: "acme/web", isRollback: false, inSlot: true });
+    expect(free).toEqual({ kind: "go", reuseClaimId: null });
+  });
+  it("say so on the board and in the busy message", () => {
+    const view = boardEnvironment({ environmentId: "e", name: "Production", slug: "production", tier: "prod", settings: ON, claims: [claim({ id: "s", inSlot: true })], running: [], viewerUserId: null, now: at(1) });
+    expect(view.queue[0].inSlot).toBe(true);
+    const wait = admitV19Deploy([claim({ state: "active", startedAt: at(0) })], ON, { userId: "me", repositoryFullName: "acme/web", isRollback: false, inSlot: true });
+    if (wait.kind !== "wait") throw new Error("expected wait");
+    expect(busyMessage("Production", wait, at(1), true)).toContain("You're in your booked slot, so only rollbacks and other slot holders go before you.");
+    expect(busyMessage("Production", wait, at(1))).not.toContain("booked slot");
+  });
+});
+
 describe("laneStep", () => {
   it("gives the turn to the first waiting claim when the lane is free", () => {
     const a = claim({ id: "a", requestedAt: at(1) });

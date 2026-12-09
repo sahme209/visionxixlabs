@@ -185,6 +185,27 @@ export interface AuditStream { name: string; kind: AuditStreamKind; url: string;
 export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
 export interface DeploymentNote { id: string; kind: "note" | "incident" | "verification" | "rollback_reason"; text: string; url: string | null; at: string; apiKeyId: string | null; userId: string | null }
 export interface DeploymentAnnotations { id: string; environmentId?: string; tags: string[]; notes: DeploymentNote[] }
+/** A deploy calendar slot as /api/v1/deploy-slots shows it. A deploy in it may start at `opensAt` (15 minutes early). */
+export interface DeploySlot {
+  id: string; environment: string; title: string; repository: string | null; ref: string | null; note: string | null;
+  startsAt: string; endsAt: string; opensAt: string; bookedBy: string; yours: boolean; openNow: boolean;
+}
+/** Book a slot: an exact time, "now" (the default) or "next" (the first clear time in 14 days); `minutes` defaults to 30. */
+export interface DeploySlotBooking {
+  environment: string; title: string; startsAt?: "now" | "next" | string; endsAt?: string; minutes?: number;
+  repository?: string; ref?: string; note?: string;
+}
+export interface DeploySlotStanding {
+  slotRequired: boolean; mayDeployNow: boolean; message: string;
+  yourOpenSlot: string | null; yourNextSlot: { id: string; opensAt: string } | null;
+}
+export interface DeploySlotsView {
+  environment: { slug: string; name: string; slotRequired: boolean };
+  standing: DeploySlotStanding;
+  slots: DeploySlot[];
+  openings: Array<{ startsAt: string; endsAt: string }>;
+  readAt: string;
+}
 export interface DeploymentAnnotationChange { addTags?: string[]; removeTags?: string[]; note?: { text: string; kind?: DeploymentNote["kind"]; url?: string } }
 export interface TaggedDeployment { id: string; environmentId: string; repositoryFullName: string; sourceRef: string | null; sourceCommitSha: string | null; status: string; conclusion: string | null; tags: string[]; createdAt: string; completedAt: string | null }
 export interface RunbookRunRequest { key: string; environment: string; reason: string; changeTicket?: string; source?: string }
@@ -614,6 +635,31 @@ export class VisionXIXLabs {
   }
 
   /**
+   * GET /api/v1/deploy-slots — where this key's owner stands on an environment now (may the slot rule
+   * let a deploy through), the booked slots that haven't ended in the next 7 days, and up to three clear
+   * times of `minutes`. Required scope: deploy:slots.
+   */
+  getDeploySlots(environment: string, opts: { minutes?: number } = {}): Promise<{ ok: true; data: DeploySlotsView }> {
+    const q = new URLSearchParams({ environment });
+    if (opts.minutes !== undefined) q.set("minutes", String(opts.minutes));
+    return this.get<{ ok: true; data: DeploySlotsView }>(`/api/v1/deploy-slots?${q.toString()}`);
+  }
+
+  /**
+   * POST /api/v1/deploy-slots — book a deploy slot as this key's owner, checked like a person's booking
+   * (change window, freeze, overlap rule). Booking again with the same title while the slot is still
+   * ahead or open returns it (`reused: true`). Required scope: deploy:slots.
+   */
+  bookDeploySlot(booking: DeploySlotBooking): Promise<{ ok: true; data: { slot: DeploySlot; verdict: "clear" | "warn"; warnings: string[]; reused: boolean } }> {
+    return this.post("/api/v1/deploy-slots", booking as unknown as Record<string, unknown>);
+  }
+
+  /** DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Required scope: deploy:slots. */
+  cancelDeploySlot(id: string): Promise<{ ok: true; data: { id: string; cancelled: true } }> {
+    return this.execute("DELETE", `/api/v1/deploy-slots/${encodeURIComponent(id)}`);
+  }
+
+  /**
    * POST /api/v1/changes — submit a config, flag, policy, database, IAM, network or infrastructure
    * change for the same gates as a deployment, plus risk scoring and a staged blast radius.
    * Apply it only when `decision` is "allowed". Required scope: change:submit.
@@ -937,6 +983,15 @@ export class VisionXIXLabs {
   }
 
   /**
+   * GET /api/v1/hosting/apps/{app}/domains — where each environment's custom domains stand: the step, the exact DNS
+   * records to add, change or remove (with what the domain answers today), the www/bare partner worth adding and
+   * HTTPS as the server last reported it. Read-only; adding a domain stays in the cockpit. Scope: hosting:read.
+   */
+  listHostingDomains(app: string): Promise<{ ok: true; data: HostingDomains }> {
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/domains`);
+  }
+
+  /**
    * POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id) or
    * "*" for every environment. A credential-looking name or value is refused (`looks_like_secret`) unless `plain`
    * is true; credentials belong in V19 Secrets. Applies from the next deploy; the value is never echoed back.
@@ -964,6 +1019,42 @@ export class VisionXIXLabs {
   /** DELETE /api/v1/hosting/apps/{app}/env — remove one app variable from one environment or "*". Scope: hosting:variables. */
   removeHostingVariable(app: string, key: string, environment: string): Promise<{ ok: true; data: HostingVariableChange }> {
     return this.execute("DELETE", `/api/v1/hosting/apps/${encodeURIComponent(app)}/env?key=${encodeURIComponent(key)}&environment=${encodeURIComponent(environment)}`);
+  }
+
+  /**
+   * POST /api/v1/hosting/apps/{app}/env — add or change one app variable only previews get: every preview (no
+   * branch) or only pull-request previews from `branch`. Plain values; a credential-looking one is refused unless
+   * plain is true. Applies from the next preview build. Scope: hosting:variables, key of an owner or admin.
+   */
+  setHostingPreviewVariable(app: string, input: { key: string; value: string; branch?: string; plain?: boolean }): Promise<{ ok: true; data: HostingVariableChange }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/env`, { key: input.key, value: input.value, preview: true, ...(input.branch ? { branch: input.branch } : {}), plain: input.plain === true });
+  }
+
+  /** DELETE /api/v1/hosting/apps/{app}/env — remove one preview variable (no branch: the one for every preview). Scope: hosting:variables. */
+  removeHostingPreviewVariable(app: string, key: string, branch?: string): Promise<{ ok: true; data: HostingVariableChange }> {
+    return this.execute("DELETE", `/api/v1/hosting/apps/${encodeURIComponent(app)}/env?key=${encodeURIComponent(key)}&preview=1${branch ? `&branch=${encodeURIComponent(branch)}` : ""}`);
+  }
+
+  /**
+   * GET /api/v1/hosting/shared-variables — the workspace's shared variables: one plain value linked to many apps,
+   * where it applies, the apps (slugs) that get it and the apps whose own variable of the same name wins. Scope: hosting:read.
+   */
+  listHostingSharedVariables(): Promise<{ ok: true; data: { variables: HostingSharedVariable[] } }> {
+    return this.get("/api/v1/hosting/shared-variables");
+  }
+
+  /**
+   * POST /api/v1/hosting/shared-variables — add or replace one shared variable linked to these apps (slugs).
+   * environment: an environment slug, "*" (default) or "preview". Scope: hosting:variables, key of an owner or admin.
+   * A credential-looking value is refused (`looks_like_secret`) unless plain is true. The value is never echoed back.
+   */
+  setHostingSharedVariable(key: string, value: string, apps: string[], environment = "*", plain = false): Promise<{ ok: true; data: HostingSharedVariableChange }> {
+    return this.post("/api/v1/hosting/shared-variables", { key, value, apps, environment, ...(plain ? { plain: true } : {}) });
+  }
+
+  /** DELETE /api/v1/hosting/shared-variables — remove one shared variable. Scope: hosting:variables. */
+  removeHostingSharedVariable(key: string, environment = "*"): Promise<{ ok: true; data: { key: string; message: string } }> {
+    return this.execute("DELETE", `/api/v1/hosting/shared-variables?key=${encodeURIComponent(key)}&environment=${encodeURIComponent(environment)}`);
   }
 
   /**
@@ -1141,16 +1232,57 @@ export interface HostingEnvVariables {
     key: string;
     /** Environment ids that lack it while another environment has it. */
     missingIn: string[];
-    values: Record<string, { source: "environment" | "app_all" | "app_env" | "secret"; secret: boolean; value: string | null } | null>;
+    values: Record<string, { source: "environment" | "shared" | "app_all" | "app_env" | "secret"; secret: boolean; value: string | null } | null>;
   }>;
+  /** App variables only previews get, on top of the first environment's plain values; per branch for pull-request previews. */
+  previews: { all: Record<string, string>; branches: Array<{ branch: string; variables: Record<string, string> }> };
+}
+
+/** listHostingDomains: environments production first; each custom domain's step and the DNS records it needs. */
+export interface HostingDomains {
+  app: { id: string; name: string; slug: string };
+  environments: Array<{
+    id: string; name: string; slug: string;
+    /** The server's public address the A records point at; null until the server reports it. */
+    serverAddress: string | null;
+    defaultAddress: string | null;
+    domains: Array<{
+      domain: string; kind: "custom";
+      /** Set when the app sends every visit to this domain on to another of its domains (www → apex). */
+      redirectsTo: string | null;
+      step: "waiting_server" | "dns_unknown" | "add_record" | "fix_record" | "remove_ipv6" | "waiting_https" | "https_failed" | "ready";
+      headline: string; detail: string | null; zone: string; partner: string | null;
+      records: Array<{ type: "A" | "AAAA"; name: string; value: string; action: "add" | "change" | "remove"; now: string[] }>;
+      https: { ok: boolean; validTo: string | null; error: string | null } | null;
+    }>;
+  }>;
+  count: { total: number; ready: number; needsYou: number };
+  sentence: string;
 }
 
 /** setHostingVariable / removeHostingVariable: what happened, in one sentence; never the value. */
+/** One shared variable: a plain value kept once for the workspace and linked to many apps. */
+export interface HostingSharedVariable {
+  key: string;
+  value: string;
+  /** "*" (every environment), an environment id, or "preview". */
+  environment: string;
+  environmentName: string;
+  /** App slugs that get it. */
+  apps: string[];
+  /** App slugs whose own variable of the same name wins. */
+  overriddenIn: string[];
+  updatedAt: string;
+}
+export interface HostingSharedVariableChange { key: string; environment: string; environmentName: string; apps: string[]; overriddenIn: string[]; created: boolean; message: string }
+
 export interface HostingVariableChange {
   app: { id: string; name: string; slug: string };
   key: string;
   /** null when it was set for every environment. */
   environment: { id: string; name: string; slug: string } | null;
+  /** Set when it applies to previews: branch null = every preview. */
+  preview: { branch: string | null } | null;
   change: "added" | "updated" | "unchanged" | "removed";
   message: string;
 }

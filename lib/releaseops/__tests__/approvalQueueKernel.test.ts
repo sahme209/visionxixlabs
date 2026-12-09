@@ -76,3 +76,19 @@ describe("approval urgency", () => {
     expect(sortByUrgency(items, (i) => i, now).map((i) => i.id)).toEqual(["old", "new"]);
   });
 });
+
+describe("secret, flag and settings changes in the queue", () => {
+  const row = { kind: "deploy", repositoryFullName: "change:secret:0123456789abcdef", commitSha: A, reason: "secret change to DB_URL (high risk, 100% of the fleet): rotate" };
+  it("are their own kind with a sentence that never says deploy", () => {
+    const s = summarizeApproval(row, "Production", "Dana");
+    expect(s.kind).toBe("change");
+    expect(s.repository).toBe("V19 secret change");
+    expect(s.approving).toBe("Lets V19 make this secret change in Production for Dana, once, when the environment's rules allow it. Nothing is deployed and no code changes.");
+    expect(s.approving).not.toMatch(/deploy change:/);
+    expect(summarizeApproval({ ...row, repositoryFullName: "change:feature_flag:ab" }, "Staging", "you").repository).toBe("V19 flag change");
+  });
+  it("group apart from deployments, whether the row carries the raw kind or the summary's", () => {
+    const groups = groupApprovals([{ kind: "deploy", repositoryFullName: "acme/web" }, { kind: "deploy", repositoryFullName: row.repositoryFullName }, { kind: "change" }]);
+    expect(groups.map((g) => [g.label, g.items.length])).toEqual([["Deployments", 1], ["Secret, flag and settings changes", 2]]);
+  });
+});

@@ -8,6 +8,28 @@ import { ringOf } from "./ringGate";
 import { parseVersionRange, VERSION_RULE_PREFIX } from "./versionRule";
 
 export const MAX_TAGS_PER_ENVIRONMENT = 20;
+
+/**
+ * Tags that hold a V19 Code merge rule (`merge:approvals:2`, `merge:deployed:staging`,
+ * `merge:path-block:infra/**`, …). Each rule has its own settings panel in cockpit
+ * Integrations → V19 Code; the plain tag editors (desktop Settings, environments as code)
+ * leave them out and keep them exactly as they are. They don't count toward the tag limit.
+ */
+export const RULE_TAG_PREFIX = "merge:" as const;
+
+export function isRuleTag(tag: string): boolean {
+  return tag.startsWith(RULE_TAG_PREFIX);
+}
+
+/** The tags a person edits by hand: everything but the merge rule tags. */
+export function plainTags(tags: readonly string[]): string[] {
+  return tags.filter((tag) => !isRuleTag(tag));
+}
+
+/** The merge rule tags, unchanged. */
+export function ruleTags(tags: readonly string[]): string[] {
+  return tags.filter(isRuleTag);
+}
 const TAG = /^[a-z][a-z0-9-]{0,31}:[a-z0-9][a-z0-9._-]{0,63}$/;
 /** A version rule's value is a version range, which may hold spaces and >=, <, ^, ~, ||. */
 const isVersionRuleTag = (t: string) => t.startsWith(VERSION_RULE_PREFIX) && t.length <= 200 && parseVersionRange(t.slice(VERSION_RULE_PREFIX.length).trim()) !== null;

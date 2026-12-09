@@ -74,3 +74,12 @@ it("tells a missing Idempotency-Key apart from one that breaks the 8-200 charact
   expect(await res.json()).toMatchObject({ error: "idempotency_key_invalid" });
   expect(m.run).not.toHaveBeenCalled();
 });
+
+it("tells a pipeline refused for want of a slot how to book one by API", async () => {
+  m.run.mockResolvedValueOnce(NextResponse.json({ ok: false, error: "deploy_slot_required", message: "Production takes deploys only in a booked slot." }, { status: 409 }));
+  const res = await post(valid);
+  expect(res.status).toBe(409);
+  const body = await res.json();
+  expect(body).toMatchObject({ error: "deploy_slot_required", bookSlot: { method: "POST", path: "/api/v1/deploy-slots", scope: "deploy:slots", body: { environment: "production", title: "acme/api@main", startsAt: "now" } } });
+  expect(m.create).not.toHaveBeenCalled();
+});

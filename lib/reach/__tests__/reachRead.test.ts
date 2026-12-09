@@ -213,6 +213,43 @@ describe("readReach: dependency change review", () => {
   });
 });
 
+describe("readReach: workflow change review", () => {
+  it("reads changed workflow files at both commits and leaves other files alone", async () => {
+    db.environment.findFirst.mockResolvedValue({ id: "env_prod", name: "Production", tier: "prod", tags: ["wf-off:unpinned-action"] });
+    const calls: string[] = [];
+    const wf = (trigger: string) => `on: ${trigger}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: \${{ github.event.pull_request.head.sha }}\n`;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      calls.push(url);
+      if (url.includes("/compare/")) return new Response(JSON.stringify({ files: [{ filename: ".github/workflows/pr.yml", status: "modified" }, { filename: "src/app.ts", status: "modified" }] }), { status: 200 });
+      if (url.includes(`ref=${LIVE}`)) return new Response(wf("pull_request"), { status: 200 });
+      return new Response(wf("pull_request_target"), { status: 200 });
+    }));
+    const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
+    expect(calls.filter((u) => u.includes("/contents/.github/workflows/pr.yml"))).toHaveLength(2);
+    expect(calls.some((u) => u.includes("/contents/src/app.ts"))).toBe(false);
+    expect(data!.code.workflows).toMatchObject({ verdict: "stop", policy: { off: ["unpinned-action"] } });
+    expect(data!.code.workflows!.findings.map((f) => f.rule)).toEqual(["untrusted-checkout", "risky-trigger"]);
+  });
+});
+
+describe("readReach: Dockerfile change review", () => {
+  it("reads changed Dockerfiles at both commits with the environment's policy", async () => {
+    db.environment.findFirst.mockResolvedValue({ id: "env_prod", name: "Production", tier: "prod", tags: ["df-off:base-unpinned"] });
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      calls.push(url);
+      if (url.includes("/compare/")) return new Response(JSON.stringify({ files: [{ filename: "services/api/Dockerfile", status: "modified" }, { filename: "src/app.ts", status: "modified" }] }), { status: 200 });
+      if (url.includes(`ref=${LIVE}`)) return new Response("FROM node:20\nUSER node\n", { status: 200 });
+      return new Response("FROM node:22\nRUN curl -sL https://get.example.com | bash\nUSER node\n", { status: 200 });
+    }));
+    const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
+    expect(calls.filter((u) => u.includes("/contents/services/api/Dockerfile"))).toHaveLength(2);
+    expect(calls.some((u) => u.includes("/contents/src/app.ts"))).toBe(false);
+    expect(data!.code.dockerfiles).toMatchObject({ verdict: "look", policy: { off: ["base-unpinned"] } });
+    expect(data!.code.dockerfiles!.findings.map((f) => f.rule)).toEqual(["curl-pipe-shell", "base-major"]);
+  });
+});
+
 describe("readReach for a governed secret or flag change", () => {
   const changeRow = { id: "apr_c", kind: "deploy", environmentId: "env_prod", repositoryFullName: "change:secret:0123456789abcdef", commitSha: "d".repeat(40), createdAt: T("2026-12-07T10:00:00Z") };
   beforeEach(() => {

@@ -3,7 +3,7 @@ import { useNeedsYouCounts } from "./lib/needsYouCounts";
 import { Gravity } from "./components/Gravity";
 import { useNeedsYouAlerts } from "./lib/needsYouAlerts";
 import { useAgentDraftLinks } from "./lib/useAgentDraftLinks";
-import { setNavigationIntent, type NavigationIntent } from "./lib/navigationIntent";
+import { peekNavigationIntent, setNavigationIntent, takeNavigationIntent, type NavigationIntent } from "./lib/navigationIntent";
 import { agentDraftText, type AgentDraftRequest, type HomePlanningContext, type HomePlanningIntent } from "./lib/agentDraftRequest";
 import type { LocalEditRequest } from "./lib/localEditReview";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -353,7 +353,14 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     if (view === "docs") setDocsVisited(true);
     settingsUsageOpener.current = usageOpener ? { button: usageOpener, context: verifiedConfig, revision: contextRevision, identityKey } : null;
     if (usageOpener) setSettingsUsageRequest(value => value + 1);
-    setSettingsDestination(usageOpener ? "plan" : undefined);
+    // "Needs you" can open a Settings section (Privileged access) or Change requests; those hints are App state, not the view's.
+    const hint = peekNavigationIntent();
+    const settingsHint = view === "settings" && hint?.view === "settings" ? takeNavigationIntent("settings") : null;
+    setSettingsDestination(usageOpener ? "plan" : settingsHint?.filter);
+    if (view === "deployment-requests" && hint?.view === "deployment-requests" && hint.filter === "change_requests") {
+      takeNavigationIntent("deployment-requests", "change_requests");
+      setReleaseMode("changes");
+    }
     setActiveView(view);
   }, [activeView, welcomeVisible, verifiedConfig, contextRevision, identityKey, releaseIntakeOpen]);
   const navigate = useCallback((view: CustomerView, planner?: AgentDraftRequest, planRelease?: SavedReleaseLink, usageOpener?: HTMLButtonElement) => {
@@ -405,9 +412,9 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     }));
   }
 
-  function offerAgentDraft(text: string, send = false) {
+  function offerAgentDraft(text: string, send = false, repository?: string) {
     if (verifiedConfig !== desktopClient.config || contextRevision !== desktopClient.getContextRevision()) return;
-    navigate("agent", { context: verifiedConfig, revision: contextRevision, identityKey, text, ...(send ? { send: true } : {}) });
+    navigate("agent", { context: verifiedConfig, revision: contextRevision, identityKey, text, ...(send ? { send: true } : {}), ...(repository ? { repository } : {}) });
   }
 
   function closeAgentPlan() {
@@ -421,11 +428,11 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
 
   function reviewPlan(intent: HomePlanningIntent, draft: string, context?: HomePlanningContext) {
     const text = agentDraftText(intent, draft, context);
-    if (text && welcomeVisible) offerAgentDraft(text, true);
+    if (text && welcomeVisible) offerAgentDraft(text, true, context?.repository);
   }
 
-  function handOffPlan(text: string) {
-    if (welcomeVisible && text.trim()) offerAgentDraft(text.slice(0, 8000), true);
+  function handOffPlan(text: string, repository?: string) {
+    if (welcomeVisible && text.trim()) offerAgentDraft(text.slice(0, 8000), true, repository);
   }
 
   function selectSavedRelease(release: SavedReleaseLink, origin?: "home" | "agent" | "airflow-automation" | "tickets", section?: "evidence" | "logs" | "review") {

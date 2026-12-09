@@ -243,6 +243,21 @@ export function recordSend(state: MarketingState, id: string, outcome: { ok: tru
   return next;
 }
 
+/**
+ * Gives back posts a run marked "publishing" but never sent (it ran out of time first): each goes
+ * back to the status it had before the run, so the next run sends it, instead of the post being
+ * called "unknown" an hour later and never going out. Only posts still "publishing" are touched.
+ */
+export function releaseUnsent(state: MarketingState, prior: ReadonlyMap<string, ItemStatus>, nowIso: string): MarketingState {
+  const next = structuredClone(state);
+  for (const item of next.items) {
+    const before = prior.get(item.id);
+    if (!before || item.status !== "publishing") continue;
+    item.status = before; item.updatedAt = nowIso;
+  }
+  return next;
+}
+
 /** Posts waiting for a V19 AI rewrite that still have time before their slot. */
 export function aiJobs(state: MarketingState, now: Date, limit = 8): QueueItem[] {
   return state.items.filter((i) => i.aiPending && i.status === "draft" && i.writer === "template" && Date.parse(i.slot) - now.getTime() > 20 * 60_000).slice(0, limit);

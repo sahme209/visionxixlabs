@@ -67,4 +67,15 @@ describe("outcomeOf", () => {
   it("treats non-JSON success as ok", async () => {
     expect(await outcomeOf(new Response("fine"))).toEqual({ outcome: "ok", note: null });
   });
+
+  it("marks a run that did nothing as idle, keeping its reason", async () => {
+    expect(await outcomeOf(json({ ok: true, data: { ran: false, summary: "No tenants registered. Set AUTONOMY_SCHEDULER_TENANTS.", outcomes: [] } })))
+      .toEqual({ outcome: "ok", note: "Idle: No tenants registered. Set AUTONOMY_SCHEDULER_TENANTS." });
+    expect(await outcomeOf(json({ ok: true, skipped: "live_truth_off" }))).toEqual({ outcome: "ok", note: "Idle: live_truth_off" });
+    expect(await outcomeOf(json({ ok: true, data: { ran: true, summary: "Sent 2" } }))).toEqual({ outcome: "ok", note: "Sent 2" });
+    // A count or list named "skipped" is not the job saying it did nothing.
+    expect(await outcomeOf(json({ ok: true, data: { skipped: 3, summary: "ran" } }))).toEqual({ outcome: "ok", note: "ran" });
+    // A job that failed is still failed, whatever else it says.
+    expect(await outcomeOf(json({ ok: false, ran: false, reason: "db_down" }))).toEqual({ outcome: "failed", note: "db_down" });
+  });
 });

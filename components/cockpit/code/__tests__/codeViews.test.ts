@@ -55,6 +55,14 @@ describe("MergeBox", () => {
     expect(await screen.findByRole("status")).toBeTruthy();
   });
 
+  it("offers only the merge styles the repository allows, and starts on an allowed one", () => {
+    render(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "feature", canMerge: true, ready: true, blockedText: "", allowedStyles: ["squash"] }));
+    expect(screen.queryByRole("button", { name: "Merge commit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rebase" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Squash" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Squash and merge" })).toBeTruthy();
+  });
+
   it("is disabled with the reason while the merge check isn't passing, and hidden for read-only roles", () => {
     const { rerender } = render(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "f", canMerge: true, ready: false, blockedText: "Merge check: Production: tests are still running." }));
     expect((screen.getByRole("button", { name: "Merge pull request" }) as HTMLButtonElement).disabled).toBe(true);
@@ -69,6 +77,39 @@ describe("MergeBox", () => {
     fireEvent.click(screen.getByRole("button", { name: "Merge pull request" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm merge pull request" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Someone pushed after this page loaded");
+  });
+});
+
+describe("MergeBox merge queue", () => {
+  it("offers Add to merge queue next to merging, and sends the chosen style and the exact head", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true, data: { position: 2 } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    render(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "f", baseRef: "main", canMerge: true, ready: true, blockedText: "", queueOffered: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Squash" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to merge queue" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect(fetcher.mock.calls[0][0]).toBe("/api/dashboard/forgejo-code/merge-queue");
+    expect((fetcher.mock.calls[0][1] as RequestInit).method).toBe("POST");
+    expect(JSON.parse(String((fetcher.mock.calls[0][1] as RequestInit).body))).toEqual({ repository: "acme/api", number: 3, style: "squash", headSha: HEAD, deleteBranch: false });
+  });
+
+  it("is not offered when the queue can't be read, and disabled while the merge check isn't passing", () => {
+    const { rerender } = render(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "f", canMerge: true, ready: true, blockedText: "" }));
+    expect(screen.queryByRole("button", { name: "Add to merge queue" })).toBeNull();
+    rerender(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "f", canMerge: true, ready: false, blockedText: "Waiting on approval.", queueOffered: true }));
+    expect((screen.getByRole("button", { name: "Add to merge queue" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows where a queued pull request stands instead of the merge button, with a way out", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    render(createElement(MergeBox, { repository: "acme/api", number: 3, headSha: HEAD, headRef: "f", baseRef: "main", canMerge: true, ready: true, blockedText: "", queueOffered: true, queue: { position: 2, total: 3, line: "Being tested together with the 1 ahead of it." } }));
+    expect(screen.getByText("In the merge queue · 2 of 3")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Merge pull request" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Take out of the queue" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect((fetcher.mock.calls[0][1] as RequestInit).method).toBe("DELETE");
+    expect(JSON.parse(String((fetcher.mock.calls[0][1] as RequestInit).body))).toEqual({ repository: "acme/api", number: 3 });
   });
 });
 

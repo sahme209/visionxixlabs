@@ -34,7 +34,14 @@ type KindRule = { category: ActivityCategory; title: string; tab: ActivityTab | 
 const RULES: Record<string, KindRule> = {
   "hosting.app_created": { category: "settings", title: "Created the app", tab: "settings" },
   "hosting.app_updated": { category: "settings", title: "Changed build or app settings", tab: "settings" },
-  "hosting.routing_changed": { category: "settings", title: "Changed redirects, headers or access", tab: "settings" },
+  "hosting.routing_changed": { category: "settings", title: "Changed redirects, rewrites, headers or access", tab: "settings" },
+  "hosting.maintenance_changed": { category: "settings", title: "Turned maintenance mode on or off", tab: "settings" },
+  "hosting.automation_token_created": { category: "settings", title: "Made or replaced the automation token", tab: "settings" },
+  "hosting.automation_token_removed": { category: "settings", title: "Removed the automation token", tab: "settings" },
+  "hosting.member_sign_in_on": { category: "settings", title: "Turned on sign in with V19", tab: "settings" },
+  "hosting.member_sign_in_off": { category: "settings", title: "Turned off sign in with V19", tab: "settings" },
+  "hosting.member_sign_in_reset": { category: "settings", title: "Signed everyone out of protected addresses", tab: "settings" },
+  "hosting.member_access_granted": { category: "settings", title: "Opened a protected address signed in with V19", tab: "settings" },
   "hosting.build_cache_cleared": { category: "settings", title: "Cleared the build cache", tab: "settings" },
   "hosting.target_set": { category: "settings", title: "Set where an environment runs", tab: "settings" },
   "hosting.target_removed": { category: "settings", title: "Removed an environment", tab: "settings" },
@@ -79,6 +86,10 @@ const RULES: Record<string, KindRule> = {
   "hosting.app_down": { category: "health", title: "The app stopped answering", tab: "observability" },
   "hosting.preview_started": { category: "previews", title: "Built a pull request preview", tab: "previews" },
   "hosting.preview_removed": { category: "previews", title: "Removed a preview", tab: "previews" },
+  "hosting.branch_preview_started": { category: "previews", title: "Built a branch preview", tab: "previews" },
+  "hosting.branch_preview_removed": { category: "previews", title: "Removed a branch preview", tab: "previews" },
+  "hosting.branch_previews_changed": { category: "previews", title: "Changed which branches get a preview", tab: "previews" },
+  "hosting.share_link_created": { category: "previews", title: "Made a share link", tab: "previews" },
 };
 
 /** The rule for an audit kind; unknown hosting kinds still show, under Settings, with their own summary. */

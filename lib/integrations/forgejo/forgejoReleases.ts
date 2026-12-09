@@ -7,6 +7,8 @@ import { openCodeRepository } from "./forgejoCode";
 import { cleanRef, type CodeBranch, type CodeCommitStat, type CodePull, type CodeRepository, type CodeTag } from "./forgejoCodeClient";
 import { codeComparePath } from "./codePaths";
 import { refNameProblem, releaseNotes, repoActivity, type RepoActivity } from "./repoActivity";
+import { decideReleaseTag, matchingReleaseTagPattern } from "./releaseTagRule";
+import { releaseTagPatternsForRepository, syncTagProtection } from "./releaseTagRuleServer";
 
 /**
  * V19 Code: making branches, tags and releases from V19 (each audited),
@@ -29,6 +31,29 @@ async function audit(organizationId: string, userId: string, subjectId: string, 
   await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind, subjectKind: "repository", subjectId, summary, actorUserId: userId, detailJson }).catch(() => undefined);
 }
 
+type ReleaseTagError = "release_tag_unmerged" | "release_tags_unverifiable";
+
+/**
+ * Release tags only through V19: a tag a release tag pattern matches may only
+ * name a commit already on the default branch. Returns the matching pattern
+ * (null when none matches) or the refusal. Not knowing is a refusal.
+ */
+async function checkReleaseTag(
+  organizationId: string,
+  repositoryId: string,
+  client: { getRepository(): Promise<CodeRepository | null>; compare(base: string, head: string): Promise<{ totalCommits: number } | null> },
+  tag: string,
+  sha: string,
+): Promise<{ ok: true; pattern: string | null } | { ok: false; error: ReleaseTagError }> {
+  const patterns = await releaseTagPatternsForRepository(organizationId, repositoryId).catch(() => null);
+  if (patterns === null) return { ok: false, error: "release_tags_unverifiable" };
+  if (!matchingReleaseTagPattern(patterns, tag)) return { ok: true, pattern: null };
+  const meta = await client.getRepository().catch(() => null);
+  const compared = meta ? await client.compare(meta.defaultBranch, sha).catch(() => null) : null;
+  const decision = decideReleaseTag({ tag, patterns, defaultBranch: meta?.defaultBranch ?? null, aheadOfDefault: compared ? compared.totalCommits : null });
+  return decision.ok ? { ok: true, pattern: decision.pattern } : { ok: false, error: decision.error };
+}
+
 function open(input: Input) {
   const [owner, name] = input.repository.split("/");
   return openCodeRepository(input.organizationId, owner ?? "", name ?? "", input.fetchImpl);
@@ -49,15 +74,19 @@ export async function loadActivity(organizationId: string, owner: string, name: 
   }
 }
 
-export async function loadReleaseForm(organizationId: string, owner: string, name: string): Promise<Loaded<{ meta: CodeRepository; branches: CodeBranch[]; tags: CodeTag[] }>> {
+export async function loadReleaseForm(organizationId: string, owner: string, name: string): Promise<Loaded<{ meta: CodeRepository; branches: CodeBranch[]; tags: CodeTag[]; releaseTagPatterns: string[] | null }>> {
   const opened = await openCodeRepository(organizationId, owner, name);
   if (!opened.ok) return opened;
-  const { client } = opened;
+  const { client, registered } = opened;
   try {
     const meta = await client.getRepository();
     if (!meta) return { ok: false, error: "forgejo_not_found" };
-    const [branches, tags] = await Promise.all([client.listBranches(), client.listTags(1)]);
-    return { ok: true, data: { meta, branches, tags } };
+    const [branches, tags, releaseTagPatterns] = await Promise.all([
+      client.listBranches(),
+      client.listTags(1),
+      releaseTagPatternsForRepository(organizationId, registered.id).catch(() => null),
+    ]);
+    return { ok: true, data: { meta, branches, tags, releaseTagPatterns } };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };
   }
@@ -116,7 +145,7 @@ export async function createBranchFromV19(input: Input & { branch: string; from:
   }
 }
 
-export async function createTagFromV19(input: Input & { tag: string; target: string; message: string }): Promise<{ ok: true; sha: string } | { ok: false; error: OpenError | ForgejoApiError | "invalid_name" | "tag_exists" | "ref_not_found" }> {
+export async function createTagFromV19(input: Input & { tag: string; target: string; message: string }): Promise<{ ok: true; sha: string } | { ok: false; error: OpenError | ForgejoApiError | ReleaseTagError | "invalid_name" | "tag_exists" | "ref_not_found" }> {
   if (refNameProblem(input.tag)) return { ok: false, error: "invalid_name" };
   const opened = await open(input);
   if (!opened.ok) return opened;
@@ -125,8 +154,11 @@ export async function createTagFromV19(input: Input & { tag: string; target: str
     const [tags, sha] = await Promise.all([client.listTags(1), COMMIT_SHA.test(input.target) ? Promise.resolve(input.target) : client.resolveRef(input.target)]);
     if (tags.some((row) => row.name === input.tag)) return { ok: false, error: "tag_exists" };
     if (!sha) return { ok: false, error: "ref_not_found" };
+    const releaseTag = await checkReleaseTag(input.organizationId, registered.id, client, input.tag, sha);
+    if (!releaseTag.ok) return releaseTag;
+    if (releaseTag.pattern) await syncTagProtection(input.organizationId, { repositoryIds: [registered.id], actorUserId: input.userId, fetchImpl: input.fetchImpl }).catch(() => null);
     await client.createTag(input.tag, sha, input.message.trim());
-    await audit(input.organizationId, input.userId, registered.id, TAG_CREATED_KIND, `Tagged ${registered.owner}/${registered.name} ${input.tag} at ${sha.slice(0, 7)}`, { tag: input.tag, target: input.target, sha, annotated: input.message.trim().length > 0 });
+    await audit(input.organizationId, input.userId, registered.id, TAG_CREATED_KIND, `Tagged ${registered.owner}/${registered.name} ${input.tag} at ${sha.slice(0, 7)}`, { tag: input.tag, target: input.target, sha, annotated: input.message.trim().length > 0, ...(releaseTag.pattern ? { releaseTagPattern: releaseTag.pattern } : {}) });
     return { ok: true, sha };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };
@@ -137,7 +169,7 @@ export async function createTagFromV19(input: Input & { tag: string; target: str
  * Creates a release. An existing tag is used as it is; a new tag is made at
  * the commit `target` points to now, which is resolved first and recorded.
  */
-export async function createReleaseFromV19(input: Input & { tag: string; target: string; name: string; body: string; draft: boolean; prerelease: boolean }): Promise<{ ok: true; id: number | null } | { ok: false; error: OpenError | ForgejoApiError | "invalid_name" | "ref_not_found" | "release_exists" }> {
+export async function createReleaseFromV19(input: Input & { tag: string; target: string; name: string; body: string; draft: boolean; prerelease: boolean }): Promise<{ ok: true; id: number | null } | { ok: false; error: OpenError | ForgejoApiError | ReleaseTagError | "invalid_name" | "ref_not_found" | "release_exists" }> {
   if (refNameProblem(input.tag)) return { ok: false, error: "invalid_name" };
   const opened = await open(input);
   if (!opened.ok) return opened;
@@ -148,8 +180,12 @@ export async function createReleaseFromV19(input: Input & { tag: string; target:
     const existing = tags.find((row) => row.name === input.tag);
     const sha = existing?.sha ?? (COMMIT_SHA.test(input.target) ? input.target : await client.resolveRef(input.target));
     if (!sha) return { ok: false, error: "ref_not_found" };
+    // An existing tag is already there; a new one is a tag V19 makes and must follow the release tag rule.
+    const releaseTag = existing ? { ok: true as const, pattern: null } : await checkReleaseTag(input.organizationId, registered.id, client, input.tag, sha);
+    if (!releaseTag.ok) return releaseTag;
+    if (releaseTag.pattern) await syncTagProtection(input.organizationId, { repositoryIds: [registered.id], actorUserId: input.userId, fetchImpl: input.fetchImpl }).catch(() => null);
     const id = await client.createRelease({ tag: input.tag, target: existing ? input.target || sha : sha, name: input.name.trim() || input.tag, body: input.body, draft: input.draft, prerelease: input.prerelease });
-    await audit(input.organizationId, input.userId, registered.id, RELEASE_CREATED_KIND, `${input.draft ? "Drafted" : "Published"} release ${input.tag} of ${registered.owner}/${registered.name} at ${sha.slice(0, 7)}`, { id, tag: input.tag, sha, newTag: !existing, draft: input.draft, prerelease: input.prerelease });
+    await audit(input.organizationId, input.userId, registered.id, RELEASE_CREATED_KIND, `${input.draft ? "Drafted" : "Published"} release ${input.tag} of ${registered.owner}/${registered.name} at ${sha.slice(0, 7)}`, { id, tag: input.tag, sha, newTag: !existing, draft: input.draft, prerelease: input.prerelease, ...(releaseTag.pattern ? { releaseTagPattern: releaseTag.pattern } : {}) });
     return { ok: true, id };
   } catch (error) {
     return { ok: false, error: forgejoErrorCode(error) };

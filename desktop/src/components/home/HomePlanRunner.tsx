@@ -11,9 +11,12 @@ import { ArrowUpRight, Play, RotateCcw, Square, X } from "lucide-react";
 import { desktopClient, type DeploymentExecution } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { announceDeploymentStarted } from "../../lib/deploymentEvents";
+import { setNavigationIntent } from "../../lib/navigationIntent";
 import { deployRefusalMessage } from "../deploy/deployShared";
 import { StatusIconChip, type StatusShape, type StatusTone } from "../StatusBadge";
 import { findRollbackTarget, type RollbackTarget } from "../../../../lib/releaseops/rollbackTarget";
+import { restoreSummary } from "../../../../lib/rollbackConfig/rollbackConfigKernel";
+import { RollbackConfigNote } from "../deploy/RollbackConfigNote";
 import { isScheduledDeployDue, nextOpeningAfterRefusal } from "../../../../lib/releaseops/scheduledDeploy";
 import { formatInRuleZone, parseChangeWindowRule } from "../../../../lib/releaseops/environmentChangeWindow";
 import { handoffText, planSteps, runStatusText, type PlanOutcome, type PlanStepId, type PlanTarget } from "../../lib/homePlan";
@@ -47,7 +50,7 @@ export function HomePlanRunner({ target, changeWindowRule, deployBlockedReason, 
   active?: boolean;
   onOpenRelease?: (release: SavedReleaseLink) => void;
   onOpenDeployments: () => void;
-  onHandOff: (text: string) => void;
+  onHandOff: (text: string, repository?: string) => void;
   onClose: () => void;
 }) {
   const steps = useMemo(() => planSteps(target), [target]);
@@ -62,6 +65,8 @@ export function HomePlanRunner({ target, changeWindowRule, deployBlockedReason, 
   const [readiness, setReadiness] = useState<{ commit: string; blockers: Blocker[] }>();
   const [rollbackTarget, setRollbackTarget] = useState<Extract<RollbackTarget, { kind: "target" }>>();
   const [confirmRollback, setConfirmRollback] = useState(false);
+  // Secrets and flags the rollback leaves as they are now, ticked in its confirm to be asked back afterwards.
+  const [restore, setRestore] = useState<string[]>([]);
   const [scheduledAt, setScheduledAt] = useState<string>();
   const [execution, setExecution] = useState<DeploymentExecution | null>();
   const environmentId = target.environment.id;
@@ -196,7 +201,13 @@ export function HomePlanRunner({ target, changeWindowRule, deployBlockedReason, 
     }
     keys.current.rollback = crypto.randomUUID();
     announceDeploymentStarted();
-    setStep("rollback", { kind: "done", message: `Started the rollback to ${short(result.data.rolledBackTo) || short(rollbackTarget.to.sourceCommitSha)}.` });
+    let message = `Started the rollback to ${short(result.data.rolledBackTo) || short(rollbackTarget.to.sourceCommitSha)}.`;
+    if (restore.length) {
+      const back = await desktopClient.rollbackConfigRestore(rollbackTarget.to.id, restore).catch(() => ({ ok: false as const, error: "unavailable" }));
+      message += back.ok ? ` ${restoreSummary(back.data.outcomes)}` : " Asking to restore the ticked secrets and flags failed; do it from Secrets or Flags.";
+      setRestore([]);
+    }
+    setStep("rollback", { kind: "done", message });
     trackExecution(result.data.execution, result.data.trackingAvailable !== false, "rollback");
   }
 
@@ -305,13 +316,22 @@ export function HomePlanRunner({ target, changeWindowRule, deployBlockedReason, 
         if (state.kind === "done") return null;
         if (!rollbackTarget) return button("Roll back", () => undefined, true, "Find the last good version first.");
         return confirmRollback
-          ? <span className="home-plan-inline">{button(`Confirm: redeploy ${short(rollbackTarget.to.sourceCommitSha)}`, () => void rollBack())}{button("Cancel", () => setConfirmRollback(false))}</span>
+          ? (
+            <span className="home-plan-rollback">
+              <RollbackConfigNote executionId={rollbackTarget.to.id} onChoice={(c) => setRestore(c.items)} />
+              <span className="home-plan-inline">{button(`Confirm: redeploy ${short(rollbackTarget.to.sourceCommitSha)}${restore.length ? ` and restore ${restore.length}` : ""}`, () => void rollBack())}{button("Cancel", () => { setConfirmRollback(false); setRestore([]); })}</span>
+            </span>
+          )
           : button(`Roll back to ${short(rollbackTarget.to.sourceCommitSha)}`, () => setConfirmRollback(true));
       case "watch":
-        return state.kind === "todo" ? null : button("Open in Deployments", onOpenDeployments);
+        return state.kind === "todo" ? null : button("Open in Deployments", () => {
+          // Open this plan's own run, never whichever run happens to be newest.
+          setNavigationIntent(execution ? { view: "deployment-requests", filter: "run", runId: execution.id } : { view: "deployment-requests", filter: "runs" });
+          onOpenDeployments();
+        });
       case "agent":
         return button(state.kind === "done" ? "Hand off again" : "Hand off", () => {
-          onHandOff(handoffText(target, outcomes.filter((outcome) => outcome.step !== "agent")));
+          onHandOff(handoffText(target, outcomes.filter((outcome) => outcome.step !== "agent")), target.repository || undefined);
           setStep("agent", { kind: "done", message: "Sent to the Agent with every step's outcome so far. Its answer is in the Agent tab." });
         });
     }

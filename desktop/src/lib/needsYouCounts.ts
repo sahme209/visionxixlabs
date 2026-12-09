@@ -3,6 +3,9 @@ import { desktopClient, type VerifiedDesktopIdentity, type WatchAttention } from
 import { readTicketDirectory } from "./ticketDirectoryClient";
 import { needsReview } from "../../../lib/changes/changesShared";
 import { guardSetupGaps, type GuardSetupGap } from "../../../lib/guard/guardStanding";
+import { changeApprovalWhat } from "../../../lib/releaseops/approvalQueueKernel";
+import { allDecisions, decisionCount, type DecisionItem, type DecisionQueue } from "../../../lib/needsYou/otherDecisions";
+import { coverageAttention, type CoverageAttention } from "../../../lib/onCall/coverageAttention";
 
 /** How long a failed run keeps counting as "needs you" in the sidebar. */
 export const FAILED_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -10,7 +13,9 @@ const REFRESH_MS = 60_000;
 
 /** Something that needs this person, with a stable id so alerts fire once per item. */
 export interface NeedsYouItem {
-  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page" | "watch" | "guard"; title: string;
+  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page" | "watch" | "guard" | "decision" | "coverage"; title: string;
+  /** For a "decision": which V19 service asks (access, change ticket, batch flow change), so it opens the right page. */
+  queue?: DecisionQueue;
   /** When it started waiting, and one short line of context, for the Gravity picture on Home. */
   since?: string; detail?: string;
   /** Recorded with it, for its close-up: who asked, when it expires by itself, and a few facts. */
@@ -33,6 +38,10 @@ export interface NeedsYouCounts {
   watch?: number;
   /** Guarded production environments the production guard holds because a Watch service or on-call rotation is missing. Owners and admins only. */
   guard?: number;
+  /** Decisions other V19 services wait on for you: privileged access requests, V19 change tickets and V19 Batch flow changes. */
+  decisions?: number;
+  /** 1 when, as the schedules stand, a critical or high page would reach nobody in the next 14 days. Owners and admins only. */
+  coverage?: number;
   /** The services behind `watch`, for the Deployments "Needs you" rows and their Roll back button. */
   watchServices?: WatchAttention[];
   /** Every counted item, for alerts. Only items from reads that succeeded. */
@@ -71,7 +80,7 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
   if (!canRead) return { items };
   const config = desktopClient.config;
   const canFixGuard = identity.role === "owner" || identity.role === "admin";
-  const [deploy, gateway, runs, tickets, changes, onCall, watch, guard] = await Promise.all([
+  const [deploy, gateway, runs, tickets, changes, onCall, watch, guard, decisions] = await Promise.all([
     settle(() => desktopClient.listDeployApprovalsToDecide()),
     settle(() => desktopClient.listGatewayRequestsToDecide()),
     settle(() => desktopClient.listDeploymentExecutions()),
@@ -80,13 +89,14 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     settle(() => desktopClient.getOnCall()),
     settle(() => desktopClient.getWatchAttention()),
     canFixGuard ? settle(() => desktopClient.getGuard()) : Promise.resolve(undefined),
+    settle(() => desktopClient.getOtherDecisions()),
   ]);
   const result: NeedsYouCounts = { items };
   if (deploy?.ok) {
     const pending = deploy.data.requests.filter(request => request.status === "pending");
     const gatewayPending = gateway?.ok ? gateway.data.requests : [];
     result.approvals = pending.length + gatewayPending.length;
-    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: `Approve a deploy of ${request.repositoryFullName}`, since: request.createdAt, detail: request.requestedBy ? `asked by ${request.requestedBy}` : undefined, by: request.requestedBy, expiresAt: request.expiresAt,
+    pending.forEach(request => items.push({ id: `approval:${request.id}`, kind: "approval", title: approvalTitle(request.repositoryFullName), since: request.createdAt, detail: request.requestedBy ? `asked by ${request.requestedBy}` : undefined, by: request.requestedBy, expiresAt: request.expiresAt,
       facts: [...(request.commitSha ? [{ label: "Commit", value: request.commitSha.slice(0, 12), mono: true }] : []), ...(typeof request.requiredApprovals === "number" ? [{ label: "Approvals", value: `${request.approvals ?? 0} of ${request.requiredApprovals}` }] : [])] }));
     gatewayPending.forEach(request => items.push({ id: `gateway:${request.id}`, kind: "approval", title: `${request.agentName} asks to ${request.summary}`, since: request.createdAt, detail: request.environment, by: request.agentName, expiresAt: request.expiresAt,
       facts: [{ label: "Environment", value: request.environment }, ...(request.target ? [{ label: "Target", value: request.target.slice(0, 120) }] : []), ...(request.riskLevel ? [{ label: "Risk", value: request.riskLevel.replaceAll("_", " ") }] : [])] }));
@@ -112,6 +122,11 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
   }
   if (onCall?.ok) {
     result.pages = onCall.data.myPages.length;
+    if (canFixGuard && onCall.data.coverage !== undefined && onCall.data.coverage !== null) {
+      const gap = coverageAttention(onCall.data.coverage, now);
+      result.coverage = gap ? 1 : 0;
+      if (gap) items.push(coverageItem(gap));
+    }
     onCall.data.myPages.forEach(page => items.push({ id: `page:${page.id}`, kind: "page", title: page.incident?.title ?? "A deployment incident", since: page.triggeredAt, detail: page.cause?.label ?? `${page.incident?.severity ?? "unknown"} severity` }));
   }
   if (watch?.ok) {
@@ -124,7 +139,22 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     result.guard = gaps.length;
     gaps.forEach(gap => items.push(guardItem(gap)));
   }
+  if (decisions?.ok) {
+    const lists = { access: decisions.data.access ?? undefined, changeTickets: decisions.data.changeTickets ?? undefined, batch: decisions.data.batch ?? undefined };
+    result.decisions = decisionCount(lists);
+    allDecisions(lists).forEach(item => items.push(decisionItem(item)));
+  }
   return result;
+}
+
+/** Secret, flag and settings changes ride on deploy approvals under a "change:" name; say what they are, never "a deploy of change:…". */
+export function approvalTitle(repositoryFullName: string): string {
+  return repositoryFullName.startsWith("change:") ? `Approve a ${changeApprovalWhat(repositoryFullName)} change` : `Approve a deploy of ${repositoryFullName}`;
+}
+
+/** A decision another V19 service waits on, as a "needs you" item. */
+export function decisionItem(item: DecisionItem): NeedsYouItem {
+  return { id: item.id, kind: "decision", queue: item.queue, title: item.title, since: item.since, by: item.by, detail: item.detail, facts: item.facts };
 }
 
 /** One Watch service as a "needs you" item. The id carries the live release, so a new failing release alerts again. */
@@ -145,9 +175,15 @@ export function guardItem(gap: GuardSetupGap): NeedsYouItem {
   };
 }
 
+/** On-call coverage gap: the id carries the first unreached stretch and how many there are, so it alerts again only when that changes. */
+export function coverageItem(gap: CoverageAttention): NeedsYouItem {
+  return { id: gap.id, kind: "coverage", title: gap.title, detail: gap.detail, since: undefined,
+    facts: [{ label: "Starts", value: gap.firstFrom.slice(0, 16).replace("T", " ") + " UTC" }, { label: "Stretches", value: String(gap.stretches) }] };
+}
+
 /** True once any list behind the bell was read, so "nothing needs you" is said only when it is known. */
-export function needsYouKnown(counts: Pick<NeedsYouCounts, "approvals" | "failedRuns" | "tickets" | "changes" | "pages" | "watch" | "guard">) {
-  return counts.approvals !== undefined || counts.failedRuns !== undefined || counts.tickets !== undefined || counts.changes !== undefined || counts.pages !== undefined || counts.watch !== undefined || counts.guard !== undefined;
+export function needsYouKnown(counts: Pick<NeedsYouCounts, "approvals" | "failedRuns" | "tickets" | "changes" | "pages" | "watch" | "guard" | "decisions">) {
+  return counts.approvals !== undefined || counts.failedRuns !== undefined || counts.tickets !== undefined || counts.changes !== undefined || counts.pages !== undefined || counts.watch !== undefined || counts.guard !== undefined || counts.decisions !== undefined;
 }
 
 /** Live counts: read on mount, every minute, and when the window regains focus. */

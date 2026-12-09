@@ -3,8 +3,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => {
   process.env.CREDENTIAL_ENCRYPTION_KEY = "test-only-credential-key-that-is-long-enough-for-aes-gcm";
-  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [], externalGateConnection: [], auditStream: [], webhookEndpoint: [], hostingApp: [], hostingDatabase: [], workspaceIncidentWebhook: [], cloudAccount: [], cloudAccountCredential: [] };
-  const match = (row: Record<string, any>, where: Record<string, any>) => Object.entries(where).every(([k, v]) => (v && typeof v === "object" && "not" in v ? row[k] !== v.not : v && typeof v === "object" && "in" in v ? v.in.includes(row[k]) : row[k] === v));
+  const tables: Record<string, Array<Record<string, any>>> = { workspaceCustomerKey: [], releaseSecret: [], secretVersion: [], secretChangeRequest: [], workspaceProviderKey: [], workspaceMcpServer: [], tenantIntegrationConnection: [], externalGateConnection: [], auditStream: [], webhookEndpoint: [], hostingApp: [], hostingDatabase: [], workspaceIncidentWebhook: [], cloudAccount: [], cloudAccountCredential: [], workspaceCustomerKeyUse: [] };
+  const match = (row: Record<string, any>, where: Record<string, any>) => Object.entries(where).every(([k, v]) => (v && typeof v === "object" && "not" in v ? row[k] !== v.not : v && typeof v === "object" && "in" in v ? v.in.includes(row[k]) : v && typeof v === "object" && "gte" in v ? row[k] >= v.gte : v && typeof v === "object" && "lt" in v ? row[k] < v.lt : row[k] === v));
   const model = (name: string) => ({
     findUnique: async ({ where }: any) => tables[name].find((r) => match(r, where)) ?? null,
     findFirst: async ({ where }: any) => { const r = tables[name].find((x) => match(x, where)); return r ? { ...r } : null; },
@@ -27,7 +27,7 @@ import {
   CUSTOMER_KEY_INPUT_TEXT, customerKeyPolicies, customerKeySentence, dataKeyId, decryptWithDataKey, encryptWithDataKey,
   envelopeKeyId, isCustomerKeyEnvelope, signV4, validateCustomerKeyInput,
 } from "../customerKey";
-import { decryptSecretValue, encryptSecretValue, forgetCachedDataKeys, readCustomerKey, removeCustomerKey, saveCustomerKey, type CustomerKeyDeps } from "../customerKeyServer";
+import { decryptSecretValue, encryptSecretValue, forgetCachedDataKeys, checkCustomerKey, readCustomerKey, readCustomerKeyUses, removeCustomerKey, saveCustomerKey, type CustomerKeyDeps } from "../customerKeyServer";
 import { encryptScopedCredential, decryptScopedCredential } from "../credentialVault";
 import { secretContext } from "@/lib/releaseops/releaseSecrets";
 import { readFileSync } from "node:fs";
@@ -44,6 +44,8 @@ import { hostingDestinationContext, openHostingDestination, sealHostingDestinati
 import { incidentWebhookContext } from "@/lib/incidents/incidentWebhookContext";
 import { gcpAccountContext } from "@/lib/cloud/gcp/guided/accountContext";
 import { cloudCredentialContext } from "@/lib/cloud/aws/enrollment/policy";
+import { azureCredentialContext } from "@/lib/cloud/azure/enrollment/policy";
+import { azureDelegatedContext } from "@/lib/cloud/azure/guided/delegatedContext";
 import { readGcpGuidedSummary } from "@/lib/cloud/gcp/guided/summary";
 import { hostingDatabasePasswordContext, openHostingDatabasePassword, sealHostingDatabasePassword } from "@/lib/hosting/hostingDatabasePassword";
 
@@ -105,12 +107,12 @@ describe("customer key server", () => {
   const fetchImpl = (async (url: string, init: RequestInit) => {
     calls.push(String(url));
     if (String(url).includes("sts.")) return new Response("<AccessKeyId>A</AccessKeyId><SecretAccessKey>S</SecretAccessKey><SessionToken>T</SessionToken>", { status: 200 });
-    if (!kmsUp) return new Response(JSON.stringify({ __type: "DisabledException" }), { status: 400 });
+    if (!kmsUp) return new Response(JSON.stringify({ __type: "DisabledException" }), { status: 400, headers: { "x-amzn-RequestId": "11111111-2222-3333-4444-555555555555" } });
     const target = (init.headers as Record<string, string>)["x-amz-target"];
     const body = JSON.parse(String(init.body));
     expect(body.EncryptionContext).toEqual({ v19_workspace: "ws_1", v19_purpose: "secrets" });
-    if (target === "TrentService.GenerateDataKey") return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64"), CiphertextBlob: "d3JhcHBlZA==" }), { status: 200 });
-    return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64") }), { status: 200 });
+    if (target === "TrentService.GenerateDataKey") return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64"), CiphertextBlob: "d3JhcHBlZA==" }), { status: 200, headers: { "x-amzn-RequestId": "aaaaaaaa-0000-0000-0000-000000000001" } });
+    return new Response(JSON.stringify({ Plaintext: Buffer.from(KEY).toString("base64") }), { status: 200, headers: { "x-amzn-RequestId": "dddddddd-0000-0000-0000-000000000002" } });
   }) as unknown as typeof fetch;
   let clock = new Date();
   const deps: CustomerKeyDeps = { fetchImpl, sign: async () => "jwt", now: () => clock };
@@ -125,6 +127,42 @@ describe("customer key server", () => {
   });
 
   const save = () => saveCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", raw: { region: "us-east-1", roleArn: ROLE_ARN, keyArn: KEY_ARN } }, deps);
+
+  it("records each call to the key with its KMS request ID, and failures too (round 27)", async () => {
+    expect((await save()).ok).toBe(true);
+    const gen = h.tables.workspaceCustomerKeyUse.find((u) => u.operation === "generate");
+    expect(gen).toMatchObject({ organizationId: "ws_1", outcome: "ok", error: null, awsRequestId: "aaaaaaaa-0000-0000-0000-000000000001", keyArn: KEY_ARN });
+    forgetCachedDataKeys();
+    expect(await decryptSecretValue("ws_1", h.tables.releaseSecret[0].ciphertext, ctx, deps)).toBe("postgres://x");
+    expect(h.tables.workspaceCustomerKeyUse.some((u) => u.operation === "decrypt" && u.outcome === "ok" && u.awsRequestId === "dddddddd-0000-0000-0000-000000000002")).toBe(true);
+    const before = h.tables.workspaceCustomerKeyUse.length;
+    expect(await decryptSecretValue("ws_1", h.tables.releaseSecret[0].ciphertext, ctx, deps)).toBe("postgres://x");
+    expect(h.tables.workspaceCustomerKeyUse).toHaveLength(before);
+    forgetCachedDataKeys(); kmsUp = false;
+    await expect(decryptSecretValue("ws_1", h.tables.releaseSecret[0].ciphertext, ctx, deps)).rejects.toThrow(/customer_key_unreachable/);
+    expect(h.tables.workspaceCustomerKeyUse.at(-1)).toMatchObject({ operation: "decrypt", outcome: "failed", error: "kms_decrypt_http_400_DisabledException", awsRequestId: "11111111-2222-3333-4444-555555555555" });
+    const uses = await readCustomerKeyUses("ws_1", clock);
+    expect(uses.length).toBe(h.tables.workspaceCustomerKeyUse.length);
+    expect(uses.every((u) => typeof u.at === "string")).toBe(true);
+    expect(await readCustomerKeyUses("ws_2", clock)).toEqual([]);
+  });
+
+  it("checks the key on demand, bypassing the cache, with the KMS request ID as proof (round 28)", async () => {
+    expect(await checkCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toEqual({ ok: false, error: "nothing_configured" });
+    await save();
+    expect(await checkCustomerKey({ organizationId: "ws_1", role: "member", userId: "u2" }, deps)).toEqual({ ok: false, error: "owner_or_admin_required" });
+    await decryptSecretValue("ws_1", h.tables.releaseSecret[0].ciphertext, ctx, deps); // warms the cache
+    const before = h.tables.workspaceCustomerKeyUse.length;
+    const r = await checkCustomerKey({ organizationId: "ws_1", role: "admin", userId: "u2" }, deps);
+    expect(r).toMatchObject({ ok: true, check: { reachable: true, roundTrip: true, awsRequestId: "dddddddd-0000-0000-0000-000000000002", error: null } });
+    expect(h.tables.workspaceCustomerKeyUse).toHaveLength(before + 1);
+    expect(h.audits.at(-1)).toMatchObject({ kind: "customer_key.checked", actorUserId: "u2" });
+    const secretBefore = h.tables.releaseSecret[0].ciphertext;
+    kmsUp = false;
+    const down = await checkCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps);
+    expect(down).toMatchObject({ ok: true, check: { reachable: false, roundTrip: false, awsRequestId: "11111111-2222-3333-4444-555555555555", error: "kms_decrypt_http_400_DisabledException" } });
+    expect(h.tables.releaseSecret[0].ciphertext).toBe(secretBefore);
+  });
 
   it("is off until switched on, and only for owners", async () => {
     process.env.V19_CUSTOMER_KEYS = "";
@@ -359,24 +397,32 @@ describe("customer key server", () => {
     expect(w.revokedAt).toBeInstanceOf(Date);
   });
 
-  it("moves connected GCP project tokens and AWS role settings with the customer key, leaves Azure on V19 keys, and revokes the connections if the key is abandoned", async () => {
+  it("moves connected GCP project tokens, AWS role settings and both kinds of Azure connection with the customer key, and revokes the connections if the key is abandoned", async () => {
     const gctx = gcpAccountContext("ws_1", "acc_gcp", 1);
     const tokens = JSON.stringify({ kind: "gcp_guided_oauth_v1", projectId: "proj-1", refreshToken: "rt" });
     const validatedAt = new Date("2026-12-01T00:00:00Z");
     h.tables.cloudAccount.push({ id: "acc_gcp", organizationId: "ws_1", provider: "gcp", externalAccountId: "proj-1", credentialRef: "cloud-v2:acc_gcp", enabled: false, autopilotMode: "observe_only" });
     h.tables.cloudAccount.push({ id: "acc_aws", organizationId: "ws_1", provider: "aws", externalAccountId: "123456789012", credentialRef: "cloud-v2:acc_aws", enabled: false, autopilotMode: "observe_only" });
     h.tables.cloudAccount.push({ id: "acc_az", organizationId: "ws_1", provider: "azure", externalAccountId: "sub-1", credentialRef: "cloud-v2:acc_az", enabled: false, autopilotMode: "observe_only" });
+    h.tables.cloudAccount.push({ id: "acc_az2", organizationId: "ws_1", provider: "azure", externalAccountId: "sub-2", credentialRef: "cloud-v2:acc_az2", enabled: false, autopilotMode: "observe_only" });
     h.tables.cloudAccountCredential.push({ id: "acc_gcp", organizationId: "ws_1", version: 1, revokedAt: null, validatedAt, encryptedConfiguration: encryptScopedCredential(tokens, gctx) });
     const actx = cloudCredentialContext({ organizationId: "ws_1", accountId: "acc_aws", version: 3 });
     const role = JSON.stringify({ roleArn: "arn:aws:iam::123456789012:role/v19", externalId: "axiom-" + "a".repeat(32), region: "us-east-1", expectedAccountId: "123456789012" });
     h.tables.cloudAccountCredential.push({ id: "acc_aws", organizationId: "ws_1", version: 3, revokedAt: null, validatedAt, encryptedConfiguration: encryptScopedCredential(role, actx) });
-    const azureValue = encryptScopedCredential("{}", "azure-ctx");
-    h.tables.cloudAccountCredential.push({ id: "acc_az", organizationId: "ws_1", version: 1, revokedAt: null, validatedAt, encryptedConfiguration: azureValue });
+    // Azure: a service principal (acc_az) and a guided sign-in (acc_az2) use different contexts.
+    const spCtx = azureCredentialContext({ organizationId: "ws_1", accountId: "acc_az", version: 2 });
+    const sp = JSON.stringify({ tenantId: "t", subscriptionId: "sub-1", clientId: "c", clientSecret: "s" });
+    h.tables.cloudAccountCredential.push({ id: "acc_az", organizationId: "ws_1", version: 2, revokedAt: null, validatedAt, encryptedConfiguration: encryptScopedCredential(sp, spCtx) });
+    const dCtx = azureDelegatedContext("ws_1", "acc_az2", 1);
+    const delegated = JSON.stringify({ kind: "azure_guided_delegated_v1", subscriptionId: "sub-2", accessToken: "at" });
+    h.tables.cloudAccountCredential.push({ id: "acc_az2", organizationId: "ws_1", version: 1, revokedAt: null, validatedAt, encryptedConfiguration: encryptScopedCredential(delegated, dCtx) });
     expect(await save()).toMatchObject({ ok: true, failed: 0 });
-    const [g, a, z] = h.tables.cloudAccountCredential;
-    expect(isCustomerKeyEnvelope(g.encryptedConfiguration)).toBe(true);
-    expect(isCustomerKeyEnvelope(a.encryptedConfiguration)).toBe(true);
-    expect(z.encryptedConfiguration).toBe(azureValue);
+    const [g, a, z, z2] = h.tables.cloudAccountCredential;
+    for (const row of [g, a, z, z2]) expect(isCustomerKeyEnvelope(row.encryptedConfiguration)).toBe(true);
+    expect(await decryptSecretValue("ws_1", z.encryptedConfiguration, spCtx, deps)).toBe(sp);
+    expect(await decryptSecretValue("ws_1", z2.encryptedConfiguration, dCtx, deps)).toBe(delegated);
+    // Each Azure value stays bound to its own kind of context.
+    await expect(decryptSecretValue("ws_1", z2.encryptedConfiguration, azureCredentialContext({ organizationId: "ws_1", accountId: "acc_az2", version: 1 }), deps)).rejects.toThrow();
     expect(await decryptSecretValue("ws_1", a.encryptedConfiguration, actx, deps)).toBe(role);
     await expect(decryptSecretValue("ws_1", a.encryptedConfiguration, cloudCredentialContext({ organizationId: "ws_1", accountId: "acc_aws", version: 4 }), deps)).rejects.toThrow();
     // Bound to the account and its version.
@@ -387,11 +433,12 @@ describe("customer key server", () => {
     expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1" }, deps)).toMatchObject({ ok: true, lost: 0 });
     expect(decryptScopedCredential(g.encryptedConfiguration, gctx)).toBe(tokens);
     expect(decryptScopedCredential(a.encryptedConfiguration, actx)).toBe(role);
+    expect(decryptScopedCredential(z.encryptedConfiguration, spCtx)).toBe(sp);
+    expect(decryptScopedCredential(z2.encryptedConfiguration, dCtx)).toBe(delegated);
     await save();
     forgetCachedDataKeys(); kmsUp = false;
-    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toMatchObject({ ok: true, lost: 3 });
-    for (const c of [g, a]) { expect(c.revokedAt).toBeInstanceOf(Date); expect(c.encryptedConfiguration).toBe(""); }
-    expect(z.revokedAt).toBeNull();
+    expect(await removeCustomerKey({ organizationId: "ws_1", role: "owner", userId: "u1", abandon: true }, deps)).toMatchObject({ ok: true, lost: 5 });
+    for (const c of [g, a, z, z2]) { expect(c.revokedAt).toBeInstanceOf(Date); expect(c.encryptedConfiguration).toBe(""); }
   });
 
   it("moves hosting database passwords (field-key and sealed) with the customer key, back on removal, and marks the database if the key is abandoned", async () => {
@@ -427,7 +474,7 @@ describe("customer key server", () => {
   });
 
   it("every V19 Secrets read and write goes through the customer key helpers", () => {
-    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/desktop/connectedActionsHttp.ts", "lib/integrations/connectedActionConsentRuntime.ts", "app/api/desktop/integrations/teams/validate/route.ts", "app/api/desktop/integrations/linear/validate/route.ts", "app/api/integrations/teams/callback/route.ts", "app/api/integrations/linear/callback/route.ts", "lib/chat/announceApproval.ts", "lib/desktop/slackNotificationsHttp.ts", "lib/desktop/slackChannelsHttp.ts", "app/api/desktop/integrations/slack/validate/route.ts", "app/api/integrations/slack/callback/route.ts", "app/api/integrations/jira/callback/route.ts", "lib/releaseops/readJiraTicketChoices.ts", "lib/releaseops/readJiraCreateMetadata.ts", "lib/integrations/jira/jiraReadActivation.ts", "lib/integrations/jira/jiraSiteSelection.ts", "lib/integrations/jira/jiraRefreshPersistence.ts", "lib/integrations/jira/jiraTicketWriteConnection.ts", "lib/desktop/jiraTicketCredential.ts", "lib/desktop/jiraCreatePreviewHttp.ts", "lib/desktop/serviceNowTicketConnection.ts", "lib/integrations/servicenow/serviceNowRefreshPersistence.ts", "lib/integrations/servicenow/serviceNowTenantConnection.ts", "lib/desktop/outlookActionsHttp.ts", "lib/integrations/outlook/outlookConnectionStore.ts", "lib/externalGates/externalGateService.ts", "lib/audit/auditStreamToken.ts", "lib/webhooks/webhookSecret.ts", "lib/hosting/hostingDestinationSecret.ts", "lib/hosting/hostingDatabasePassword.ts", "lib/incidents/workspaceIncidentWebhook.ts", "lib/cloud/gcp/guided/summary.ts", "lib/cloud/gcp/guided/runtime.ts", "lib/cloud/aws/enrollment/service.ts", "lib/cloud/aws/enrollment/scopedConnection.ts", "lib/cloud/aws/guided/runtime.ts", "lib/releaseops/gitlabPendingRegistration.ts", "lib/releaseops/gitlabReadActivation.ts", "lib/releaseops/gitlabScopedEvidence.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
+    for (const f of ["lib/ai/workspaceByok.ts", "lib/integrations/signals/signalConnection.ts", "lib/integrations/signals/signalConnectionHttp.ts", "lib/integrations/batch/batchConnection.ts", "app/api/desktop/batch/[provider]/connection/route.ts", "lib/integrations/airflow/connection.ts", "app/api/desktop/airflow/connection/route.ts", "lib/integrations/connectorMarketplace/connectorCredentials.ts", "lib/integrations/forgejo/forgejoConnection.ts", "lib/desktop/connectedActionsHttp.ts", "lib/integrations/connectedActionConsentRuntime.ts", "app/api/desktop/integrations/teams/validate/route.ts", "app/api/desktop/integrations/linear/validate/route.ts", "app/api/integrations/teams/callback/route.ts", "app/api/integrations/linear/callback/route.ts", "lib/chat/announceApproval.ts", "lib/desktop/slackNotificationsHttp.ts", "lib/desktop/slackChannelsHttp.ts", "app/api/desktop/integrations/slack/validate/route.ts", "app/api/integrations/slack/callback/route.ts", "app/api/integrations/jira/callback/route.ts", "lib/releaseops/readJiraTicketChoices.ts", "lib/releaseops/readJiraCreateMetadata.ts", "lib/integrations/jira/jiraReadActivation.ts", "lib/integrations/jira/jiraSiteSelection.ts", "lib/integrations/jira/jiraRefreshPersistence.ts", "lib/integrations/jira/jiraTicketWriteConnection.ts", "lib/desktop/jiraTicketCredential.ts", "lib/desktop/jiraCreatePreviewHttp.ts", "lib/desktop/serviceNowTicketConnection.ts", "lib/integrations/servicenow/serviceNowRefreshPersistence.ts", "lib/integrations/servicenow/serviceNowTenantConnection.ts", "lib/desktop/outlookActionsHttp.ts", "lib/integrations/outlook/outlookConnectionStore.ts", "lib/externalGates/externalGateService.ts", "lib/audit/auditStreamToken.ts", "lib/webhooks/webhookSecret.ts", "lib/hosting/hostingDestinationSecret.ts", "lib/hosting/hostingDatabasePassword.ts", "lib/incidents/workspaceIncidentWebhook.ts", "lib/cloud/gcp/guided/summary.ts", "lib/cloud/gcp/guided/runtime.ts", "lib/cloud/aws/enrollment/service.ts", "lib/cloud/aws/enrollment/scopedConnection.ts", "lib/cloud/aws/guided/runtime.ts", "lib/cloud/azure/enrollment/service.ts", "lib/cloud/azure/guided/runtime.ts", "lib/releaseops/gitlabPendingRegistration.ts", "lib/releaseops/gitlabReadActivation.ts", "lib/releaseops/gitlabScopedEvidence.ts", "lib/secrets/secretsStore.ts", "lib/hosting/hostingStore.ts", "app/api/v1/deployments/[id]/secrets/route.ts", "app/api/control/services/secrets/route.ts"]) {
       const src = readFileSync(f, "utf8");
       expect(src, f).toMatch(/SecretValue\(/);
       expect(src, f).not.toMatch(/(en|de)cryptScopedCredential\([^)]*secret/i);

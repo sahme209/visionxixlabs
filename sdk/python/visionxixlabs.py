@@ -314,6 +314,35 @@ class VisionXIXLabs:
             q["limit"] = limit
         return self._get(f"/api/v1/deployments?{urlencode(q)}")
 
+    def get_deploy_slots(self, environment: str, minutes: Optional[int] = None) -> Dict[str, Any]:
+        """GET /api/v1/deploy-slots — where this key's owner stands on an environment now (standing.mayDeployNow),
+        the booked slots ahead in the next 7 days and up to three clear times. Scope: deploy:slots."""
+        q: Dict[str, Any] = {"environment": environment}
+        if minutes is not None:
+            q["minutes"] = minutes
+        return self._get(f"/api/v1/deploy-slots?{urlencode(q)}")
+
+    def book_deploy_slot(
+        self, environment: str, title: str, starts_at: str = "now", minutes: Optional[int] = None,
+        ends_at: Optional[str] = None, repository: Optional[str] = None, ref: Optional[str] = None, note: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """POST /api/v1/deploy-slots — book a deploy slot as this key's owner. starts_at is "now", "next" (the first
+        clear time in 14 days) or an ISO 8601 time; minutes defaults to 30. The same title again while the slot is
+        ahead or open returns it (data.reused). Scope: deploy:slots."""
+        body: Dict[str, Any] = {"environment": environment, "title": title, "startsAt": starts_at}
+        if minutes is not None:
+            body["minutes"] = minutes
+        if ends_at is not None:
+            body["endsAt"] = ends_at
+        for key, value in (("repository", repository), ("ref", ref), ("note", note)):
+            if value is not None:
+                body[key] = value
+        return self._post("/api/v1/deploy-slots", body)
+
+    def cancel_deploy_slot(self, slot_id: str) -> Dict[str, Any]:
+        """DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Scope: deploy:slots."""
+        return self._execute("DELETE", f"/api/v1/deploy-slots/{quote(slot_id, safe='')}", None)
+
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,
         blast_radius_percent: int, **options: Any
@@ -715,6 +744,12 @@ class VisionXIXLabs:
         plain values and where they come from, V19 secrets by name only (value None). Scope: hosting:read."""
         return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/env")
 
+    def list_hosting_domains(self, app: str) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/domains — where each environment's custom domains stand: the step, the exact
+        DNS records to add, change or remove, the www/bare partner worth adding, where a domain redirects (redirectsTo) and
+        HTTPS. Read-only. Scope: hosting:read."""
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/domains")
+
     def set_hosting_variable(self, app: str, key: str, value: str, environment: str, plain: bool = False) -> Dict[str, Any]:
         """POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id)
         or "*" for every environment. A credential-looking name or value is refused unless plain=True (credentials
@@ -725,6 +760,41 @@ class VisionXIXLabs:
         """DELETE /api/v1/hosting/apps/{app}/env — remove one app variable from one environment or "*".
         Scope: hosting:variables, key of an owner or admin."""
         return self._execute("DELETE", f"/api/v1/hosting/apps/{quote(app, safe='')}/env?{urlencode({'key': key, 'environment': environment})}", None)
+
+    def set_hosting_preview_variable(self, app: str, key: str, value: str, branch: Optional[str] = None, plain: bool = False) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/env — add or change one app variable only previews get: every preview
+        (branch None) or only pull-request previews from that branch. Plain values; the same credential check applies.
+        Scope: hosting:variables, key of an owner or admin."""
+        body: Dict[str, Any] = {"key": key, "value": value, "preview": True, "plain": bool(plain)}
+        if branch:
+            body["branch"] = branch
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/env", body)
+
+    def remove_hosting_preview_variable(self, app: str, key: str, branch: Optional[str] = None) -> Dict[str, Any]:
+        """DELETE /api/v1/hosting/apps/{app}/env — remove one preview variable (branch None: the one for every preview).
+        Scope: hosting:variables, key of an owner or admin."""
+        query: Dict[str, str] = {"key": key, "preview": "1"}
+        if branch:
+            query["branch"] = branch
+        return self._execute("DELETE", f"/api/v1/hosting/apps/{quote(app, safe='')}/env?{urlencode(query)}", None)
+
+    def list_hosting_shared_variables(self) -> Dict[str, Any]:
+        """GET /api/v1/hosting/shared-variables — the workspace's shared variables, the apps each is linked to and
+        the apps whose own variable of the same name wins. Scope: hosting:read."""
+        return self._get("/api/v1/hosting/shared-variables")
+
+    def set_hosting_shared_variable(self, key: str, value: str, apps: List[str], environment: str = "*", plain: bool = False) -> Dict[str, Any]:
+        """POST /api/v1/hosting/shared-variables — add or replace one shared variable linked to these apps (slugs).
+        environment: an environment slug, "*" for every environment, or "preview". Scope: hosting:variables, key of
+        an owner or admin. The value is never echoed back."""
+        body: Dict[str, Any] = {"key": key, "value": value, "apps": apps, "environment": environment}
+        if plain:
+            body["plain"] = True
+        return self._execute("POST", "/api/v1/hosting/shared-variables", body)
+
+    def remove_hosting_shared_variable(self, key: str, environment: str = "*") -> Dict[str, Any]:
+        """DELETE /api/v1/hosting/shared-variables — remove one shared variable. Scope: hosting:variables."""
+        return self._execute("DELETE", f"/api/v1/hosting/shared-variables?{urlencode({'key': key, 'environment': environment})}", None)
 
     # ------------------------------- internals
 

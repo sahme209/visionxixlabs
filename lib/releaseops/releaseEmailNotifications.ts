@@ -6,6 +6,8 @@
  * Pure: no I/O. Delivery lives in releaseEmailNotificationsServer.ts.
  */
 
+import { approvalKind, changeApprovalWhat } from "./approvalQueueKernel";
+
 export const RELEASE_EMAIL_EVENTS = ["deploy_succeeded", "deploy_failed", "approval_requested"] as const;
 export type ReleaseEmailEvent = (typeof RELEASE_EMAIL_EVENTS)[number];
 
@@ -72,6 +74,16 @@ export function renderDeployOutcomeEmail(input: { repositoryFullName: string; en
 }
 
 export function renderApprovalRequestEmail(input: { repositoryFullName: string; environmentName: string; commitSha: string; reason: string; requesterName: string; cockpitUrl: string }): RenderedEmail {
+  // A secret, flag or settings change asks through the same approvals, under a "change:<kind>:<key>" name:
+  // say what it is instead of the internal name, and never call it a deploy.
+  if (approvalKind(null, input.repositoryFullName) === "change") {
+    const what = changeApprovalWhat(input.repositoryFullName);
+    return render(
+      `Approval needed: a ${what} change in ${input.environmentName}`,
+      [`${input.requesterName} asked to make a ${what} change in ${input.environmentName}.`, `What: ${input.reason.slice(0, 500)}`, "Approve or decline it in the V19 desktop app (Deployments, Approvals) or the cockpit under Governance. Nothing changes until the environment's approvers agree, and nothing is deployed."],
+      [["Review the request", input.cockpitUrl]],
+    );
+  }
   return render(
     `Approval needed: ${input.repositoryFullName} to ${input.environmentName}`,
     [`${input.requesterName} asked to deploy ${input.repositoryFullName} (${input.commitSha.slice(0, 12)}) to ${input.environmentName}.`, `Reason: ${input.reason.slice(0, 500)}`, "Approve or decline it in the V19 cockpit under Governance. Nothing deploys until the environment's approvers agree."],

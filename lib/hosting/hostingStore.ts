@@ -3,11 +3,13 @@ import "server-only";
  * V19 Hosting IO boundary: composes lib/hosting/hostingKernel.ts and hostingPlatform.ts with Prisma.
  * Agent calls are authenticated with the server's own credential (only its hash is stored).
  */
+import { effectiveAppVariables } from "@/lib/hosting/hostingSharedVariablesStore";
 import { gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
-import { agentRouting, routingOf } from "@/lib/hosting/hostingRouting";
+import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
+import { memberAccessKey, memberAccessSecret, memberSignInOf } from "@/lib/hosting/hostingMemberAccess";
 import { alertOnEvent, alertOnFailedDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
 import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
 import { checkUsageLimits } from "@/lib/hosting/hostingUsageLimitsStore";
@@ -29,6 +31,7 @@ import { storeAnalytics } from "@/lib/hosting/hostingAnalyticsStore";
 import { canaryWentLive, promoteOrphan, recordCanaryTraffic, retireCanary, tendCanaries, type CanaryRow } from "@/lib/hosting/hostingCanaryStore";
 import { canaryPercent } from "@/lib/hosting/hostingCanary";
 import { RELEASE_ADDRESS_HOURS } from "@/lib/hosting/hostingReleaseAddress";
+import { BRANCH_PREVIEW_IDLE_DAYS, idleBranchSlots } from "@/lib/hosting/hostingBranchPreviews";
 import type { AnalyticsSample } from "@/lib/hosting/hostingAnalytics";
 import type { DatabaseReport } from "@/lib/hosting/hostingDatabases";
 import { fingerprint as errorFingerprint, groupErrorLines } from "@/lib/hosting/hostingErrorGroups";
@@ -90,6 +93,7 @@ async function finishExecution(organizationId: string, executionId: string | nul
   if (status === "failed") await recordFailedDeploymentIncident(prisma as unknown as FailedDeploymentIncidentRepo, { execution, conclusion: "failure", rollback: "not_started", workflowUrl: null }).catch(() => undefined);
 }
 
+const FIREWALL_HIT_RETENTION_MS = 7 * 86_400_000;
 const ROLLOUT_SELECT = { id: true, slot: true, image: true, commitSha: true, port: true, healthPath: true, domains: true, config: true, status: true, createdAt: true, executionId: true, organizationId: true, buildMode: true, dockerfilePath: true, builtImageId: true, kind: true, logsWatchedUntil: true, environmentId: true, appId: true, removedAt: true, serverId: true,
   canaryState: true, canarySteps: true, canaryStep: true, canaryStepAt: true, canaryStepMinutes: true, canaryAutoRollback: true, canaryStats: true } as const;
 
@@ -149,6 +153,8 @@ export async function failStalledRollouts(now = new Date()): Promise<{ failed: n
 export async function readDesiredState(server: HostingServerRow, now = new Date()) {
   // A release's own address stops after its running time (opening it again brings it back at the same address).
   await prisma.hostingRollout.updateMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: "snapshot", removedAt: null, createdAt: { lte: new Date(now.getTime() - RELEASE_ADDRESS_HOURS * 3_600_000) } }, data: { removedAt: now, status: "removed", finishedAt: now } }).catch(() => undefined);
+  // A branch preview nobody pushed to for two weeks stops.
+  await expireIdleBranchPreviews(server, now).catch(() => undefined);
   const [targets, previewRows] = await Promise.all([
     prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId }, select: { slot: true, appId: true, instances: true, cpuLimit: true, memoryLimitMb: true, runJobs: true } }),
     prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: { in: ["preview", "upload", "snapshot"] }, createdAt: { gt: new Date(now.getTime() - 30 * 86_400_000) } }, select: { slot: true, removedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 500 }),
@@ -195,12 +201,18 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     routedAppIds.length ? prisma.hostingApp.findMany({ where: { id: { in: routedAppIds }, organizationId: server.organizationId }, select: { id: true, routing: true, previewPasswordHash: true, buildCacheGeneration: true } }) : Promise.resolve([]),
     envIds.length ? prisma.environment.findMany({ where: { id: { in: envIds }, organizationId: server.organizationId }, select: { id: true, tier: true } }) : Promise.resolve([]),
   ]);
-  const routingByApp = new Map(routedApps.map((a) => [a.id, { rules: routingOf(a.routing), hash: a.previewPasswordHash }]));
+  // Sign in with V19: the app's key for its current version (a missing secret sends `key: null`, so nobody gets in).
+  const accessSecret = memberAccessSecret();
+  const memberFor = (a: { id: string; routing: unknown }) => {
+    const m = memberSignInOf(a.routing);
+    return m ? { appId: a.id, version: m.version, key: accessSecret ? memberAccessKey(accessSecret, a.id, m.version) : null } : null;
+  };
+  const routingByApp = new Map(routedApps.map((a) => [a.id, { rules: routingOf(a.routing), hash: a.previewPasswordHash, automation: automationAccessOf(a.routing)?.hash ?? null, member: memberFor(a) }]));
   const cacheGenerationByApp = new Map(routedApps.map((a) => [a.id, a.buildCacheGeneration]));
   const tierById = new Map(envTiers.map((e) => [e.id, e.tier]));
-  const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }) => {
+  const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }, domains: string[]) => {
     const app = row.appId ? routingByApp.get(row.appId) : undefined;
-    return app ? agentRouting(app.rules, app.hash, row.kind, row.environmentId ? (tierById.get(row.environmentId) ?? null) : null) : { redirects: [], headers: [], basicAuth: null };
+    return app ? agentRouting(app.rules, app.hash, row.kind, row.environmentId ? (tierById.get(row.environmentId) ?? null) : null, domains, row.environmentId, app.automation, app.member) : { redirects: [], headers: [], basicAuth: null };
   };
   const [databaseEnv, dbState] = await Promise.all([databaseEnvLoader(server), desiredDatabases(server, now).catch(() => ({ databases: [], removeDatabases: [] }))]);
   let fast = false;
@@ -219,7 +231,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
       config: configPairs(r.config),
       secrets: [...await secretsFor(server.organizationId, { id: r.id, slot: r.slot, appId: row.appId, environmentId: row.environmentId }).catch(() => []), ...databaseEnv(row)],
       watchLogs: watched,
-      routing: routingFor(row),
+      routing: routingFor(row, r.domains),
       ...scaleFor(r.slot, row.kind),
     };
   };
@@ -287,9 +299,20 @@ async function storeTraffic(server: HostingServerRow, traffic: SlotTraffic[], no
   }));
   if (data.length) await prisma.hostingSlotSample.createMany({ data });
   if (now.getMinutes() % 10 === 0) await prisma.hostingSlotSample.deleteMany({ where: { serverId: server.id, at: { lt: new Date(now.getTime() - TRAFFIC_RETENTION_MS) } } });
+  await storeFirewallHits(server, traffic.filter((t) => owners.has(t.slot)), (slot) => owners.get(slot)?.appId ?? null, now).catch(() => undefined);
   await storeRequestLog(server, traffic.filter((t) => owners.has(t.slot)), now).catch(() => undefined);
   await storeRuntimeLog(server, traffic.filter((t) => owners.has(t.slot)), (slot) => owners.get(slot)?.appId ?? null, now).catch(() => undefined);
   await addUsageDays(server.organizationId, data.map((d) => ({ slot: d.slot, appId: owners.get(d.slot)?.appId ?? null, requests: d.requests, bytesOut: d.bytesOut, status4xx: d.status4xx, status5xx: d.status5xx })), now).catch(() => undefined);
+}
+
+/** Firewall rule hits this minute, per app, slot and rule. Kept 7 days; counts only, never who or what was asked. */
+async function storeFirewallHits(server: HostingServerRow, traffic: SlotTraffic[], appOf: (slot: string) => string | null, now: Date): Promise<void> {
+  const data = traffic.flatMap((t) => {
+    const appId = appOf(t.slot);
+    return appId && t.firewallHits ? Object.entries(t.firewallHits).map(([ruleId, count]) => ({ organizationId: server.organizationId, appId, slot: t.slot, ruleId, at: now, count })) : [];
+  });
+  if (data.length) await prisma.hostingFirewallHit.createMany({ data });
+  if (now.getMinutes() % 10 === 7) await prisma.hostingFirewallHit.deleteMany({ where: { organizationId: server.organizationId, at: { lt: new Date(now.getTime() - FIREWALL_HIT_RETENTION_MS) } } });
 }
 
 /** The minute's request log lines. A time far from V19's own clock (a server clock gone wrong) is replaced by now. */
@@ -451,7 +474,7 @@ export async function startHostedRollout(input: {
     else if (input.target.appId) {
       // App variables (Hosting → Environment) apply on top of the environment's variables.
       const app = await prisma.hostingApp.findFirst({ where: { id: input.target.appId, organizationId: input.organizationId }, select: { variables: true } });
-      const vars = variablesOf(app?.variables);
+      const vars = app ? await effectiveAppVariables(input.organizationId, input.target.appId, app.variables) : {};
       if (Object.keys(vars).length) config = mergeConfig(config ?? [], vars, input.target.environmentId);
     }
   } catch { return false; }
@@ -540,4 +563,12 @@ export async function sourceArchiveFor(server: HostingServerRow, rolloutId: stri
   } catch {
     return { ok: false, error: "source_too_large", status: 413 };
   }
+}
+
+/** Branch previews (previews without a pull request) whose newest push is older than two weeks are removed. */
+async function expireIdleBranchPreviews(server: { id: string; organizationId: string }, now: Date) {
+  const rows = await prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: "preview", pullRequestNumber: null, removedAt: null }, orderBy: { createdAt: "desc" }, take: 200, select: { slot: true, createdAt: true } });
+  const idle = idleBranchSlots(rows, now, BRANCH_PREVIEW_IDLE_DAYS);
+  if (!idle.length) return;
+  await prisma.hostingRollout.updateMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: "preview", pullRequestNumber: null, slot: { in: idle }, removedAt: null }, data: { removedAt: now, status: "removed", finishedAt: now } });
 }

@@ -6,12 +6,14 @@ import "server-only";
  * explanations) so the terminal and the cockpit always say the same thing. One write lives here too: a single app
  * variable added, changed or removed by `vxl host env add|rm` with a `hosting:variables` key (changeHostingVariable).
  */
+import { sharedLayerForApp } from "@/lib/hosting/hostingSharedVariablesStore";
+import { withShared } from "@/lib/hosting/hostingSharedVariables";
 import { prisma } from "@/lib/db";
 import { cleanFacts } from "@/lib/hosting/hostingKernel";
 import { defaultHost, secretEnvKey } from "@/lib/hosting/hostingPlatform";
 import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { variableMatrix, type VariableSource } from "@/lib/hosting/hostingVariableMatrix";
-import { variablesOf } from "@/lib/hosting/hostingOps";
+import { branchScope, PREVIEW_SCOPE, validBranch, variablesOf } from "@/lib/hosting/hostingOps";
 import { planVariableEdit, variableEditSentence, type VariableChange } from "@/lib/hosting/hostingVariableEdit";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { commitInfoFor } from "@/lib/hosting/hostingCommitInfoStore";
@@ -20,8 +22,12 @@ import { appReleaseHealth, type ReleaseHealthView } from "@/lib/hosting/hostingR
 import { releaseChanges } from "@/lib/hosting/hostingReleaseChangesStore";
 import { explainFailure } from "@/lib/hosting/hostingFailure";
 import { appSlots } from "@/lib/hosting/hostingRequestLogStore";
+import { resolve4, resolve6 } from "node:dns/promises";
+import { lookupStrict, routeStatusOf } from "@/lib/hosting/hostingApps";
+import { routingOf } from "@/lib/hosting/hostingRouting";
+import { domainSetup } from "@/lib/hosting/hostingDomainSetup";
 import {
-  findWords, LOG_FIRST_WINDOW_MS, nextCursor, personName, REF_RE, releaseState, RELEASES_DEFAULT,
+  countDomains, domainsSentence, httpsErrorLine, findWords, previewVariablesOf, LOG_FIRST_WINDOW_MS, nextCursor, personName, REF_RE, releaseState, RELEASES_DEFAULT,
   type LogQuery, type ReleaseState,
 } from "@/lib/hosting/hostingApi";
 
@@ -48,6 +54,42 @@ async function environmentsOf(organizationId: string, appId: string) {
     const host = defaultHost(t.slot, ip);
     return { targetId: t.id, id: t.environmentId, name: env?.name ?? "Removed environment", slug: env?.slug ?? "", tier: env?.tier ?? "dev", url: host ? `https://${host}` : null, domains: t.domains };
   }).sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || a.name.localeCompare(b.name));
+}
+
+/**
+ * Each environment's addresses with where every custom domain stands (`vxl host domains`): the step, the exact DNS
+ * records to add, change or remove, the www/bare partner worth adding and HTTPS. Read-only: DNS is looked up now
+ * (2 s per lookup, "couldn't check" rather than "no record" on a timeout), HTTPS is what the server last reported.
+ */
+export async function hostingAppDomains(organizationId: string, appRef: string) {
+  const app = await resolveHostingApp(organizationId, appRef);
+  if (!app) return { ok: false as const, error: "app_not_found" as const };
+  const targets = await prisma.hostingTarget.findMany({ where: { organizationId, appId: app.id }, select: { id: true, environmentId: true, slot: true, serverId: true, domains: true } });
+  const routing = await prisma.hostingApp.findFirst({ where: { id: app.id, organizationId }, select: { routing: true } });
+  const redirectTo = new Map(routingOf(routing?.routing).domainRedirects.map((r) => [r.from, r.to]));
+  const [envs, servers] = await Promise.all([
+    targets.length ? prisma.environment.findMany({ where: { organizationId, id: { in: targets.map((t) => t.environmentId) } }, select: { id: true, name: true, slug: true, tier: true } }) : Promise.resolve([]),
+    targets.length ? prisma.hostingServer.findMany({ where: { organizationId, id: { in: [...new Set(targets.map((t) => t.serverId))] } }, select: { id: true, facts: true, routeStatus: true } }) : Promise.resolve([]),
+  ]);
+  const environments = await Promise.all(targets.map(async (t) => {
+    const env = envs.find((e) => e.id === t.environmentId);
+    const server = servers.find((s) => s.id === t.serverId);
+    const ip = cleanFacts(server?.facts).publicIp ?? null;
+    const routes = routeStatusOf(server?.routeStatus);
+    const host = defaultHost(t.slot, ip ?? undefined);
+    const custom = await Promise.all(t.domains.map(async (domain) => {
+      const [ipv4, ipv6] = await Promise.all([lookupStrict(domain, resolve4), lookupStrict(domain, resolve6)]);
+      const tls = routes.find((r) => r.domain === domain) ?? null;
+      const s = domainSetup({ domain, publicIp: ip, ipv4, ipv6, https: tls, siblings: t.domains });
+      return { domain, kind: "custom" as const, redirectsTo: redirectTo.get(domain) ?? null, step: s.step, headline: s.headline, detail: s.detail, zone: s.zone, records: s.records, partner: s.partner,
+        https: tls ? { ok: tls.ok, validTo: tls.validTo ?? null, error: httpsErrorLine(tls.error) } : null };
+    }));
+    return { id: t.environmentId, name: env?.name ?? "Removed environment", slug: env?.slug ?? "", tier: env?.tier ?? "dev", serverAddress: ip,
+      defaultAddress: host ? `https://${host}` : null, domains: custom };
+  }));
+  environments.sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || a.name.localeCompare(b.name));
+  const count = countDomains(environments.flatMap((e) => e.domains.map((d) => d.step)));
+  return { ok: true as const, app, environments: environments.map(({ tier: _tier, ...e }) => e), count, sentence: domainsSentence(count) };
 }
 
 /** The release serving each environment now (by target id): the newest healthy one that isn't mid gradual rollout. */
@@ -253,7 +295,7 @@ export interface EnvVariableRow { key: string; values: Record<string, EnvVariabl
  * writes): plain values with where they come from, V19 secrets by name only, never their values.
  */
 export async function hostingEnvVariables(organizationId: string, appRef: string): Promise<
-  | { ok: true; app: AppRow; environments: Array<{ id: string; name: string; slug: string; tier: string }>; variables: EnvVariableRow[] }
+  | { ok: true; app: AppRow; environments: Array<{ id: string; name: string; slug: string; tier: string }>; variables: EnvVariableRow[]; previews: ReturnType<typeof previewVariablesOf> }
   | { ok: false; error: "app_not_found" }
 > {
   const found = await resolveHostingApp(organizationId, appRef);
@@ -269,10 +311,12 @@ export async function hostingEnvVariables(organizationId: string, appRef: string
   ]);
   const environments = [...envs].sort((a, b) => tierRank(b.tier) - tierRank(a.tier));
   const listById = new Map(lists.map((l) => [l.id, l.list]));
+  const shared = await sharedLayerForApp(organizationId, found.id);
   const matrix = variableMatrix({
     environments: environments.map((e) => ({ environmentId: e.id, environmentName: e.name, tier: e.tier, running: null,
       variables: (listById.get(e.id) ?? []).map((v) => ({ key: v.key, value: v.value })) })),
     appVariables: variablesOf(app.variables),
+    sharedVariables: shared,
     secrets: app.secretNames.map((n) => ({ key: secretEnvKey(n), environmentIds: secrets.filter((x) => x.name === n).map((x) => x.environmentId ?? "") })),
   });
   const variables = matrix.rows.map((row) => ({
@@ -285,8 +329,9 @@ export async function hostingEnvVariables(organizationId: string, appRef: string
       return [e.id, { source: c.source, secret, value: secret ? null : c.value }];
     })),
   }));
-  return { ok: true, app: found, environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, tier: e.tier })), variables };
+  return { ok: true, app: found, environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, tier: e.tier })), variables, previews: previewVariablesOf(withShared(shared, variablesOf(app.variables))) };
 }
+
 
 /**
  * Add, change or remove one app variable from the terminal (`vxl host env add|rm`). The key's owner was checked by
@@ -297,9 +342,9 @@ export async function changeHostingVariable(
   organizationId: string,
   actor: { userId: string; apiKeyId: string },
   appRef: string,
-  input: { action: "set"; key: string; value: string; environment: string; plain: boolean } | { action: "remove"; key: string; environment: string },
+  input: ({ action: "set"; key: string; value: string; environment: string; plain: boolean } | { action: "remove"; key: string; environment: string }) & { preview?: { branch: string | null } },
 ): Promise<
-  | { ok: true; app: AppRow; key: string; environment: { id: string; name: string; slug: string } | null; change: VariableChange; message: string }
+  | { ok: true; app: AppRow; key: string; environment: { id: string; name: string; slug: string } | null; preview: { branch: string | null } | null; change: VariableChange; message: string }
   | { ok: false; error: string; key?: string }
 > {
   const found = await resolveHostingApp(organizationId, appRef);
@@ -308,13 +353,15 @@ export async function changeHostingVariable(
   const envIds = [...new Set(targets.map((t) => t.environmentId))];
   const envs = envIds.length ? await prisma.environment.findMany({ where: { organizationId, id: { in: envIds } }, select: { id: true, name: true, slug: true } }) : [];
   let environment: { id: string; name: string; slug: string } | null = null;
-  if (input.environment !== "*") {
+  const preview = input.preview ?? null;
+  if (preview && preview.branch !== null && !validBranch(preview.branch)) return { ok: false, error: "branch_invalid" };
+  if (!preview && input.environment !== "*") {
     const ref = input.environment.toLowerCase();
     environment = envs.find((e) => e.slug.toLowerCase() === ref || e.id === input.environment || e.name.toLowerCase() === ref) ?? null;
     if (!environment) return { ok: false, error: "environment_not_found" };
   }
-  const scope = environment ? environment.id : "*";
-  const where = environment ? environment.name : "every environment";
+  const scope = preview ? (preview.branch ? branchScope(preview.branch) : PREVIEW_SCOPE) : environment ? environment.id : "*";
+  const where = preview ? (preview.branch ? `previews of ${preview.branch}` : "every preview") : environment ? environment.name : "every environment";
   for (let attempt = 0; attempt < 2; attempt++) {
     const app = await prisma.hostingApp.findFirst({ where: { id: found.id, organizationId }, select: { variables: true, updatedAt: true } });
     if (!app) return { ok: false, error: "app_not_found" };
@@ -332,7 +379,7 @@ export async function changeHostingVariable(
         detailJson: { names: [`${scope}:${key}`], change: plan.change, via: "api_key", apiKeyId: actor.apiKeyId },
       }).catch(() => undefined);
     }
-    return { ok: true, app: found, key, environment, change: plan.change, message: variableEditSentence(plan.change, key, where) };
+    return { ok: true, app: found, key, environment, preview, change: plan.change, message: variableEditSentence(plan.change, key, where) };
   }
   return { ok: false, error: "changed_meanwhile" };
 }

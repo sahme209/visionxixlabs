@@ -8,12 +8,13 @@
  * pages were handled in the last 30 days (unreadable is said, never shown as "no pages").
  */
 import { useCallback, useEffect, useState } from "react";
-import { GUARD_RULE_TEXT, MAX_SOAK_MINUTES, MIN_SOAK_MINUTES, type GuardReport, type RuleStatus } from "@/lib/guard/guardKernel";
+import { COVERAGE_HOLD_HOURS, GUARD_RULE_TEXT, MAX_SOAK_MINUTES, MIN_SOAK_MINUTES, type GuardReport, type RuleStatus } from "@/lib/guard/guardKernel";
 
-type Row = { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; sloTarget: number | null; report: GuardReport | null };
-type Data = { canManage: boolean; environments: Row[]; pages?: { line: string } | null };
+type Row = { environmentId: string; slug: string; name: string; on: boolean; soakMinutes: number; coverageHold?: boolean; sloTarget: number | null; report: GuardReport | null; preview?: { change: "switch_on" | "coverage_hold"; verdict: GuardReport["verdict"]; line: string } | null };
+type Data = { canManage: boolean; environments: Row[]; pages?: { line: string } | null; coverage?: { line: string; clear: boolean } | null };
 
 const DOT: Record<RuleStatus, string> = { met: "bg-emerald-400", broken: "bg-rose-400", unknown: "bg-zinc-500", not_applicable: "bg-zinc-600" };
+const PREVIEW_DOT: Record<GuardReport["verdict"], string> = { clear: "bg-emerald-400", blocked: "bg-rose-400", unknown: "bg-zinc-500" };
 const STATUS: Record<RuleStatus, string> = { met: "Holds", broken: "Broken", unknown: "Can't check", not_applicable: "Per deploy" };
 const VERDICT: Record<GuardReport["verdict"], string> = { clear: "Deploys may go out", blocked: "Deploys are held", unknown: "Deploys are held until V19 can check" };
 const ERRORS: Record<string, string> = {
@@ -21,6 +22,7 @@ const ERRORS: Record<string, string> = {
   not_production: "The guard is for production environments.",
   forbidden_role: "Only owners and admins can change the production guard.",
   not_found: "That environment no longer exists.",
+  coverage_hold_invalid: "That setting could not be read. Try again.",
 };
 
 export function ProductionGuardPanel() {
@@ -43,6 +45,9 @@ export function ProductionGuardPanel() {
         While the guard is on, a failing V19 Watch service or an error budget burning too fast or too slowly opens an incident, and V19 On-call pages whoever is on call. The incident closes itself when the signal clears.
       </p>
       {data && (data.pages ? <p className="mt-2 text-xs leading-5 text-zinc-300">{data.pages.line}</p> : <p className="cockpit-unread mt-2">How the guard&apos;s pages were handled could not be read right now.</p>)}
+      {data && (data.coverage ? (
+        <p className="mt-1 text-xs leading-5 text-zinc-300">{data.coverage.line}{!data.coverage.clear && <> <a href="/control/on-call?tab=schedules" className="text-zinc-100 underline">See the gaps</a></>}</p>
+      ) : data.coverage === null && <p className="cockpit-unread mt-1">Who would be paged over the next days could not be worked out right now.</p>)}
       {error && <p role="status" className="cockpit-unread mt-3">{error}</p>}
       {data && !data.environments.length && <p className="cockpit-empty-line mt-3">No production environment yet. The guard appears here once one exists.</p>}
       {data && data.environments.length > 0 && (
@@ -92,6 +97,20 @@ function EnvironmentRow({ row, canManage, onChanged }: { row: Row; canManage: bo
           ? `Error budget: ${row.sloTarget}% target, counted every 5 minutes from this environment's V19 Watch checks and V19 Hosting traffic.`
           : "No error budget yet. Switching the guard on sets a 99.9% target, counted automatically from V19 Watch and V19 Hosting."}
       </p>
+      {row.on && (
+        <p className="mt-2 text-xs leading-5 text-zinc-400">
+          {row.coverageHold
+            ? `Someone is on call also looks ahead: deploys wait while a critical or high page would reach nobody in the next ${COVERAGE_HOLD_HOURS} hours.`
+            : `Someone is on call only checks that a rotation has people on it. You can also make deploys wait while a critical or high page would reach nobody in the next ${COVERAGE_HOLD_HOURS} hours.`}
+        </p>
+      )}
+      {row.preview && (
+        <p className="mt-2 text-xs leading-5 text-zinc-300">
+          <span aria-hidden="true" className={`mr-2 inline-block h-2 w-2 rounded-full ${PREVIEW_DOT[row.preview.verdict]}`} />
+          {row.preview.line}
+        </p>
+      )}
+      {row.preview === null && <p className="mt-2 text-xs leading-5 text-zinc-500">V19 couldn't work out what {row.on ? "waiting for On-call gaps" : "switching the guard on"} would do right now.</p>}
       {!row.on && <p className="mt-2 text-xs leading-5 text-zinc-500">Without the guard, the other gates (approvals, change windows, freezes, error budget) still apply.</p>}
       {canManage && (
         <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -100,6 +119,8 @@ function EnvironmentRow({ row, canManage, onChanged }: { row: Row; canManage: bo
           </label>
           {!row.on && <button type="button" disabled={busy} onClick={() => void post({ on: true, soakMinutes: soakNumber })} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">Switch on</button>}
           {row.on && soakNumber !== row.soakMinutes && <button type="button" disabled={busy} onClick={() => void post({ on: true, soakMinutes: soakNumber })} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Save soak time</button>}
+          {row.on && !row.coverageHold && <button type="button" disabled={busy} onClick={() => void post({ on: true, soakMinutes: row.soakMinutes, coverageHold: true })} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Wait for On-call gaps</button>}
+          {row.on && row.coverageHold && <button type="button" disabled={busy} onClick={() => void post({ on: true, soakMinutes: row.soakMinutes, coverageHold: false })} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Stop waiting for On-call gaps</button>}
           {row.on && !confirmOff && <button type="button" disabled={busy} onClick={() => setConfirmOff(true)} className="cockpit-btn cockpit-btn-sm disabled:opacity-50">Switch off</button>}
           {row.on && confirmOff && (
             <span className="flex items-center gap-2 text-xs text-zinc-300">

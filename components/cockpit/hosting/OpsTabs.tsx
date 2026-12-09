@@ -4,8 +4,11 @@
  * paths, runtime events), Scaling (copies and per-copy limits), Jobs (scheduled and on-demand commands with run
  * history), Automation (Git auto-deploy and deploy hooks) and app-level variables. Reads /ops; writes go through it.
  */
+import { MAX_RATE_LIMITS, RATE_LIMIT_WINDOWS, WINDOW_LABEL, describeRateLimit, rateLimitHitsLine, type RateLimitAction, type RateLimitRule, type RateLimitWindow } from "@/lib/hosting/hostingRateLimits";
+import { EMPTY_MANAGED_SETS, FIREWALL_METHODS, MANAGED_SETS, MANAGED_SET_IDS, describeFirewallRule, firewallHitsLine, newFirewallRuleId, type FirewallAction, type FirewallRule, type FirewallRuleHits, type ManagedRuleSets, type ManagedSetMode } from "@/lib/hosting/hostingFirewallRules";
 import { Fragment, useState, type ReactNode } from "react";
-import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE } from "@/lib/hosting/hostingOps";
+import { DEFAULT_URL_STYLE, describeUrlStyle, type TrailingSlash, type UrlStyle } from "@/lib/hosting/hostingRouting";
+import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
@@ -38,8 +41,15 @@ export interface Ops {
 }
 export interface LogDrainView { url: string | null; streams: Array<"build" | "deploy" | "app">; lastOk: boolean | null; lastError: string | null; lastAt: string | null }
 export interface RoutingView {
-  redirects: Array<{ from: string; to: string; status: number }>; headers: Array<{ path: string; name: string; value: string }>;
-  protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[] };
+  redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>;
+  domainRedirects?: Array<{ from: string; to: string; status: number }>; domains?: string[]; headers: Array<{ path: string; name: string; value: string }>;
+  protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[]; rules?: FirewallRule[]; managed?: ManagedRuleSets; rateLimits?: RateLimitRule[] };
+  firewallHits?: FirewallRuleHits[] | null;
+  maintenance?: { environmentIds: string[]; message: string; allowIps: string[] };
+  automation?: { createdAt: string } | null;
+  memberSignIn?: { changedAt: string; available: boolean } | null;
+  urls?: UrlStyle;
+  branchPreviews?: string[];
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
@@ -468,13 +478,13 @@ export function AutomationPanel({ ops, act, busy }: { ops: Ops | null; act: OpsA
 
 // ---------- App variables (Environment tab) ----------
 type Row = { scope: string; key: string; value: string };
-export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops | null; act: OpsAction; busy: boolean; environments: Array<{ environmentId: string; environmentName: string }> }) {
+export function AppVariablesPanel({ ops, act, busy, environments, shared = [] }: { ops: Ops | null; act: OpsAction; busy: boolean; environments: Array<{ environmentId: string; environmentName: string }>; shared?: Array<{ key: string; scope: string }> }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [pasting, setPasting] = useState(false);
   if (!ops) return null;
   const saved: Row[] = Object.entries(ops.variables).flatMap(([scope, m]) => Object.entries(m).map(([key, value]) => ({ scope, key, value })));
   const list = rows ?? saved;
-  const scopeName = (s: string) => (s === "*" ? "All environments" : environments.find((e) => e.environmentId === s)?.environmentName ?? "Removed");
+  const scopeName = (s: string) => scopeLabel(s, (id) => environments.find((e) => e.environmentId === id)?.environmentName ?? null);
   const set = (i: number, patch: Partial<Row>) => setRows(list.map((r, k) => (k === i ? { ...r, ...patch } : r)));
   const applyAgent = (v: SetupValues) => {
     const merged = list.filter((r) => r.key.trim());
@@ -491,20 +501,25 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
     if ((await act({ action: "variables", variables }, "Variables saved. They apply from the next deploy.")).ok) setRows(null);
   };
   return (
-    <Panel title="App variables" note="Plain values for this app (never secrets). They override the environment's variables with the same name; a value for one environment overrides one for all. PORT and V19_* are set by V19."
+    <Panel title="App variables" note="Plain values for this app (never secrets). They override the environment's variables with the same name; a value for one environment overrides one for all. Previews start from the first environment's values; one for all previews overrides those, and one for a branch overrides that for pull requests from it. PORT and V19_* are set by V19."
       actions={ops.canEdit && rows === null && !pasting ? <div className="flex gap-2"><button type="button" className="hosting-btn" onClick={() => setPasting(true)}>Paste .env</button><button type="button" className="hosting-btn" onClick={() => setRows(saved.length ? saved : [{ scope: "*", key: "", value: "" }])}>Edit</button></div> : null}>
       {pasting && rows === null && <EnvPaste variables={ops.variables} environments={environments} busy={busy} act={act} onDone={() => setPasting(false)} />}
-      {ops.canEdit && !pasting && <SetupAssist task="hosting_variables" className="mb-3" onApply={applyAgent} options={{ "variables.scope": [{ value: "*", label: "All environments" }, ...environments.map((e) => ({ value: e.environmentId, label: e.environmentName }))] }} />}
+      {ops.canEdit && !pasting && <SetupAssist task="hosting_variables" className="mb-3" onApply={applyAgent} options={{ "variables.scope": [{ value: "*", label: "All environments" }, ...environments.map((e) => ({ value: e.environmentId, label: e.environmentName })), { value: PREVIEW_SCOPE, label: "All previews" }] }} />}
+      {shared.length > 0 && rows === null && (
+        <p className="mb-3 text-xs text-zinc-400">
+          Also gets {shared.length} shared {shared.length === 1 ? "variable" : "variables"} from <a className="hosting-link" href="/control/hosting#shared-variables">Hosting → Shared variables</a>: {shared.map((s) => `${s.key} (${scopeName(s.scope).toLowerCase()})`).join(", ")}. A variable set here with the same name wins.
+        </p>
+      )}
       {rows === null ? (saved.length === 0 ? <p className="text-sm text-zinc-500">None yet.</p> : (
         <table className="hosting-table"><thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Applies to</th></tr></thead>
           <tbody>{saved.map((r) => <tr key={`${r.scope}:${r.key}`}><td className="hosting-mono">{r.key}</td><td className="hosting-mono max-w-[24rem] truncate">{r.value}</td><td className="text-zinc-400">{scopeName(r.scope)}</td></tr>)}</tbody></table>
       )) : (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           {list.map((r, i) => (
-            <div key={i} className="grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_11rem_auto]">
+            <div key={i} className="grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_minmax(11rem,auto)_auto]">
               <input className="hosting-input hosting-mono mt-0" aria-label="Name" placeholder="API_URL" value={r.key} onChange={(e) => set(i, { key: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_") })} />
               <input className="hosting-input hosting-mono mt-0" aria-label="Value" placeholder="https://api.example.com" value={r.value} onChange={(e) => set(i, { value: e.target.value })} />
-              <select className="hosting-input mt-0" aria-label="Applies to" value={r.scope} onChange={(e) => set(i, { scope: e.target.value })}><option value="*">All environments</option>{environments.map((env) => <option key={env.environmentId} value={env.environmentId}>{env.environmentName}</option>)}</select>
+              <ScopePicker scope={r.scope} environments={environments} onChange={(scope) => set(i, { scope })} />
               <button type="button" className="hosting-btn hosting-btn-quiet text-xs" onClick={() => setRows(list.filter((_, k) => k !== i))} aria-label={`Remove ${r.key || "row"}`}>Remove</button>
             </div>
           ))}
@@ -519,6 +534,23 @@ export function AppVariablesPanel({ ops, act, busy, environments }: { ops: Ops |
   );
 }
 
+const BRANCH_PREFIX = `${PREVIEW_SCOPE}:`;
+/** Where a variable applies: all environments, one environment, all previews, or previews of one branch (typed). */
+function ScopePicker({ scope, environments, onChange, className = "hosting-input mt-0" }: { scope: string; environments: Array<{ environmentId: string; environmentName: string }>; onChange: (scope: string) => void; className?: string }) {
+  const branch = scope.startsWith(BRANCH_PREFIX);
+  return (
+    <span className="flex gap-2">
+      <select className={className} aria-label="Applies to" value={branch ? BRANCH_PREFIX : scope} onChange={(e) => onChange(e.target.value)}>
+        <option value="*">All environments</option>
+        {environments.map((env) => <option key={env.environmentId} value={env.environmentId}>{env.environmentName}</option>)}
+        <option value={PREVIEW_SCOPE}>All previews</option>
+        <option value={BRANCH_PREFIX}>Previews of a branch…</option>
+      </select>
+      {branch && <input className={`${className} hosting-mono`} aria-label="Branch" placeholder="feature/checkout" value={scope.slice(BRANCH_PREFIX.length)} onChange={(e) => onChange(BRANCH_PREFIX + e.target.value.trim())} />}
+    </span>
+  );
+}
+
 const CHANGE_LABEL = { new: "New", changed: "Changes", same: "Already set" } as const;
 
 /** Paste a .env file: see what saving would add or change before anything is saved. */
@@ -526,7 +558,7 @@ function EnvPaste({ variables, environments, busy, act, onDone }: { variables: R
   const [text, setText] = useState("");
   const [scope, setScope] = useState("*");
   const [keep, setKeep] = useState<Set<string>>(new Set());
-  const scopeName = scope === "*" ? "All environments" : environments.find((e) => e.environmentId === scope)?.environmentName ?? "this environment";
+  const scopeName = scopeLabel(scope, (id) => environments.find((e) => e.environmentId === id)?.environmentName ?? null);
   const parsed = parseEnvPaste(text);
   const plan = planPaste(parsed, variables[scope] ?? {}, { keepPlain: keep, limit: MAX_VARIABLES_PER_SCOPE, scopeName });
   const saving = plan.counts.new + plan.counts.changed;
@@ -538,9 +570,9 @@ function EnvPaste({ variables, environments, busy, act, onDone }: { variables: R
   };
   return (
     <form className="hosting-paste space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem]">
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,auto)]">
         <label className="hosting-field">Paste your .env<textarea className="hosting-input hosting-mono hosting-paste-box" rows={6} spellCheck={false} autoFocus placeholder={"API_URL=https://api.example.com\nFEATURE_CHECKOUT_V2=on"} value={text} onChange={(e) => setText(e.target.value)} /></label>
-        <label className="hosting-field">Applies to<select className="hosting-input" value={scope} onChange={(e) => setScope(e.target.value)}><option value="*">All environments</option>{environments.map((env) => <option key={env.environmentId} value={env.environmentId}>{env.environmentName}</option>)}</select></label>
+        <div className="hosting-field">Applies to<ScopePicker scope={scope} environments={environments} onChange={setScope} className="hosting-input" /></div>
       </div>
       <p className="text-sm text-zinc-200" aria-live="polite">{plan.summary}</p>
       {(parsed.problems.length > 0 || parsed.duplicates.length > 0 || parsed.truncated) && (
@@ -666,31 +698,56 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
 
 type RedirectRow = { from: string; to: string; status: string };
 type HeaderRow = { path: string; name: string; value: string };
+type FirewallRow = { id: string; name: string; action: FirewallAction; path: string; methods: string[]; userAgent: string; headerName: string; headerContains: string };
+type LimitRow = { id: string; name: string; action: RateLimitAction; path: string; methods: string[]; limit: string; windowSeconds: RateLimitWindow };
+const limitRowOf = (l: RateLimitRule): LimitRow => ({ id: l.id, name: l.name, action: l.action, path: l.path, methods: [...l.methods], limit: String(l.limit), windowSeconds: l.windowSeconds });
+const firewallRowOf = (r: FirewallRule): FirewallRow => ({ id: r.id, name: r.name, action: r.action, path: r.path ?? "", methods: [...r.methods], userAgent: r.userAgent ?? "", headerName: r.header?.name ?? "", headerContains: r.header?.contains ?? "" });
+type RewriteRow = { from: string; to: string };
+type DomainRedirectRow = { from: string; to: string; status: string };
 
 /** Redirects, response headers and password protection. Servers apply them within a minute, without a redeploy. */
 const ipList = (text: string) => text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 
 export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing;
-  const [form, setForm] = useState<{ redirects: RedirectRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string } | null>(null);
+  const [form, setForm] = useState<{ redirects: RedirectRow[]; domainRedirects: DomainRedirectRow[]; rewrites: RewriteRow[]; headers: HeaderRow[]; protect: RoutingView["protect"]; password: string; blockIps: string; allowIps: string; fwRules: FirewallRow[]; limits: LimitRow[]; managed: ManagedRuleSets; maintenanceIds: string[]; maintenanceMessage: string; maintenanceIps: string; trailingSlash: TrailingSlash; cleanUrls: boolean } | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n") };
+  const f = form ?? { redirects: saved.redirects.map((r) => ({ ...r, status: String(r.status) })), domainRedirects: (saved.domainRedirects ?? []).map((r) => ({ ...r, status: String(r.status) })), rewrites: (saved.rewrites ?? []).map((r) => ({ ...r })), headers: saved.headers.map((h) => ({ ...h })), protect: saved.protect, password: "", blockIps: saved.firewall.blockIps.join("\n"), allowIps: saved.firewall.allowIps.join("\n"), fwRules: (saved.firewall.rules ?? []).map(firewallRowOf), limits: (saved.firewall.rateLimits ?? []).map(limitRowOf), managed: { ...(saved.firewall.managed ?? EMPTY_MANAGED_SETS) }, maintenanceIds: saved.maintenance?.environmentIds ?? [], maintenanceMessage: saved.maintenance?.message ?? "", maintenanceIps: (saved.maintenance?.allowIps ?? []).join("\n"), trailingSlash: (saved.urls ?? DEFAULT_URL_STYLE).trailingSlash, cleanUrls: (saved.urls ?? DEFAULT_URL_STYLE).cleanUrls };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const payload = (extra: Record<string, unknown> = {}) => ({
     action: "routing", protect: f.protect,
     redirects: f.redirects.filter((r) => r.from.trim() || r.to.trim()).map((r) => ({ from: r.from.trim(), to: r.to.trim(), status: Number(r.status) })),
+    rewrites: f.rewrites.filter((r) => r.from.trim() || r.to.trim()).map((r) => ({ from: r.from.trim(), to: r.to.trim() })),
+    domainRedirects: f.domainRedirects.filter((r) => r.from || r.to).map((r) => ({ from: r.from, to: r.to, status: Number(r.status) })),
     headers: f.headers.filter((h) => h.name.trim() || h.value.trim()).map((h) => ({ path: h.path.trim() || "/*", name: h.name.trim(), value: h.value.trim() })),
-    firewall: { blockIps: ipList(f.blockIps), allowIps: ipList(f.allowIps) },
+    firewall: {
+      blockIps: ipList(f.blockIps), allowIps: ipList(f.allowIps),
+      rules: f.fwRules.map((r) => ({ id: r.id, name: r.name.trim(), action: r.action, path: r.path.trim() || null, methods: r.methods, userAgent: r.userAgent.trim() || null, header: r.headerName.trim() || r.headerContains.trim() ? { name: r.headerName.trim(), contains: r.headerContains.trim() } : null })),
+      managed: f.managed,
+      rateLimits: f.limits.map((l) => ({ id: l.id, name: l.name.trim(), action: l.action, path: l.path.trim(), methods: l.methods, limit: Number(l.limit.replace(/[,_\s]/g, "")), windowSeconds: l.windowSeconds })),
+    },
+    maintenance: { environmentIds: f.maintenanceIds.filter((id) => ops.environments.some((e) => e.environmentId === id)), message: f.maintenanceMessage.trim(), allowIps: ipList(f.maintenanceIps) },
+    urls: { trailingSlash: f.trailingSlash, cleanUrls: f.cleanUrls },
     ...(f.password ? { password: f.password } : {}), ...extra,
   });
   const save = async () => { const r = await act(payload(), "Routing saved. Servers apply it within a minute."); if (r.ok) setForm(null); };
   const editRedirect = (i: number, patch: Partial<RedirectRow>) => set({ redirects: f.redirects.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const editDomainRedirect = (i: number, patch: Partial<DomainRedirectRow>) => set({ domainRedirects: f.domainRedirects.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const domains = saved.domains ?? [];
+  // The usual one: www.example.com → example.com, offered in one press when both are the app's domains.
+  const wwwPair = domains.map((d) => (d.startsWith("www.") && domains.includes(d.slice(4)) ? { from: d, to: d.slice(4) } : null)).find((p) => p && !f.domainRedirects.some((r) => r.from === p.from)) ?? null;
+  const editRewrite = (i: number, patch: Partial<RewriteRow>) => set({ rewrites: f.rewrites.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const editFw = (i: number, patch: Partial<FirewallRow>) => set({ fwRules: f.fwRules.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const editLimit = (i: number, patch: Partial<LimitRow>) => set({ limits: f.limits.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+  const hitsOf = (id: string) => saved.firewallHits?.find((h) => h.ruleId === id);
   const editHeader = (i: number, patch: Partial<HeaderRow>) => set({ headers: f.headers.map((h, j) => (j === i ? { ...h, ...patch } : h)) });
   const applyAgent = (v: SetupValues) => {
     const lines = (text: string, add: unknown) => [...new Set([...text.split("\n").map((x) => x.trim()).filter(Boolean), ...(Array.isArray(add) ? add.filter((x): x is string => typeof x === "string") : [])])].join("\n");
     set({
       redirects: [...f.redirects, ...rowsOf(v.redirects).map((r) => ({ from: str(r.from), to: str(r.to), status: str(r.status, "308") }))].slice(0, 50),
+      rewrites: [...f.rewrites, ...rowsOf(v.rewrites).map((r) => ({ from: str(r.from), to: str(r.to) }))].slice(0, 20),
       headers: [...f.headers, ...rowsOf(v.headers).map((h) => ({ path: str(h.path, "/*"), name: str(h.name), value: str(h.value) }))].slice(0, 20),
       blockIps: lines(f.blockIps, v.blockIps), allowIps: lines(f.allowIps, v.allowIps),
       ...(v.protect === "previews" || v.protect === "non_production" ? { protect: v.protect } : {}),
@@ -705,11 +762,38 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
           <p className="mt-1 text-xs text-zinc-400">{saved.passwordSet ? <>On for {saved.protect === "previews" ? "pull-request previews" : "previews and every environment except production"}. Visitors sign in with user <span className="hosting-mono">v19</span> and the password. V19 stores only a hash.</> : "Off. Set a password to keep previews (and optionally non-production environments) private. Health checks and V19's own probes are not affected."}</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <input type="password" autoComplete="new-password" className="hosting-input mt-0" disabled={dis} placeholder={saved.passwordSet ? "New password (leave empty to keep)" : "Password (8 characters or more)"} value={f.password} onChange={(e) => set({ password: e.target.value })} aria-label="Protection password" />
-            <select className="hosting-input mt-0" disabled={dis} value={f.protect} onChange={(e) => set({ protect: e.target.value as RoutingView["protect"] })} aria-label="What the password protects">
+            <select className="hosting-input mt-0" disabled={dis} value={f.protect} onChange={(e) => set({ protect: e.target.value as RoutingView["protect"] })} aria-label="What is protected">
               <option value="previews">Pull-request previews</option><option value="non_production">Previews and non-production environments</option>
             </select>
             {saved.passwordSet && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act(payload({ password: null }), "Password protection removed.").then((r) => { if (r.ok) setForm(null); })}>Remove password</button>}
           </div>
+        </div>
+        <div>
+          <p className="hosting-eyebrow">Sign in with V19</p>
+          <p className="mt-1 text-xs text-zinc-400">Instead of sharing a password, visitors of the same protected addresses sign in with their own V19 account, and only people in this workspace get in. Every workspace rule still applies (session length, sign-outs, company sign-in, IP allow list), and each visit is in Activity. The password and the automation token keep working beside it. A sign-in lasts 12 hours on that address; signing everyone out ends them all within a minute. Needs agent 0.15.0 or later on the server.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            {saved.memberSignIn ? <><StatusPill label="On" tone="ok" /><span className="text-xs text-zinc-400">since {new Date(saved.memberSignIn.changedAt).toLocaleDateString()}, for {f.protect === "previews" ? "pull-request previews" : "previews and every environment except production"}</span></> : <span className="text-xs text-zinc-500">Off.</span>}
+            {saved.memberSignIn && !saved.memberSignIn.available && <StatusPill label="Not available right now: nobody gets in" tone="bad" />}
+            {ops.canEdit && !saved.memberSignIn && <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={() => void act({ action: "member_sign_in", mode: "on" }, "Sign in with V19 is on. Servers apply it within a minute.")}>Turn on</button>}
+            {ops.canEdit && saved.memberSignIn && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act({ action: "member_sign_in", mode: "sign_out_everyone" }, "Everyone is signed out within a minute.")}>Sign everyone out</button>}
+            {ops.canEdit && saved.memberSignIn && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => void act({ action: "member_sign_in", mode: "off" }, saved.passwordSet ? "Sign in with V19 is off; the password still protects these addresses." : "Sign in with V19 is off; these addresses are open again within a minute.")}>Turn off</button>}
+          </div>
+        </div>
+        <div>
+          <p className="hosting-eyebrow">Automation access</p>
+          <p className="mt-1 text-xs text-zinc-400">A token for end-to-end tests, uptime monitors and link checkers, so they get past the password or sign in with V19 without anyone sharing a password. They sign in with user <span className="hosting-mono">automation</span> and the token wherever protection applies, like <span className="hosting-mono">curl -u automation:$TOKEN</span> or Playwright&apos;s <span className="hosting-mono">httpCredentials</span>. V19 stores only a hash; replacing or removing it stops the old token within a minute. Needs agent 0.14.0 or later on the server.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            {saved.automation ? <><StatusPill label="Token active" tone="ok" /><span className="text-xs text-zinc-400">made {new Date(saved.automation.createdAt).toLocaleDateString()}</span></> : <span className="text-xs text-zinc-500">No token.</span>}
+            {saved.automation && !saved.passwordSet && !saved.memberSignIn && <span className="text-xs text-zinc-500">Nothing is protected right now, so it isn&apos;t needed yet.</span>}
+            {ops.canEdit && <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={async () => { const r = await act({ action: "automation_token_create" }, saved.automation ? "New automation token made; the old one stops working within a minute." : "Automation token made."); if (r.ok && typeof r.data?.secret === "string") setToken(r.data.secret); }}>{saved.automation ? "Replace token" : "Make a token"}</button>}
+            {saved.automation && ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={async () => { const r = await act({ action: "automation_token_remove" }, "Automation token removed."); if (r.ok) setToken(null); }}>Remove token</button>}
+          </div>
+          {token && (
+            <div className="mt-2 rounded-lg border border-white/10 bg-white/4 p-3 text-xs text-zinc-200">
+              <p>Automation token. Copy it now into your test or monitor settings; V19 can&apos;t show it again.</p>
+              <div className="mt-2 flex gap-2"><input readOnly className="hosting-input hosting-mono mt-0" value={token} aria-label="Automation token" onFocus={(e) => e.currentTarget.select()} /><button type="button" className="hosting-btn" onClick={() => void navigator.clipboard?.writeText(token)}>Copy</button></div>
+            </div>
+          )}
         </div>
         <div>
           <p className="hosting-eyebrow">Firewall</p>
@@ -718,6 +802,162 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
             <label className="text-xs text-zinc-400">Block<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.blockIps} placeholder="203.0.113.7" onChange={(e) => set({ blockIps: e.target.value })} /></label>
             <label className="text-xs text-zinc-400">Only allow<textarea className="hosting-input hosting-mono h-20" disabled={dis} value={f.allowIps} placeholder="Everyone (empty)" onChange={(e) => set({ allowIps: e.target.value })} /></label>
           </div>
+          <p className="mt-3 text-xs font-medium text-zinc-300">Protection sets</p>
+          <p className="mt-1 text-xs text-zinc-400">Ready-made lists V19 keeps for you, checked before your own rules. Start on <strong className="font-medium text-zinc-300">Count only</strong> to see what a set would catch, then switch it to <strong className="font-medium text-zinc-300">Refuse</strong>. Needs agent 0.17.0 or later on the server.</p>
+          {saved.firewallHits === null && Object.values(saved.firewall.managed ?? EMPTY_MANAGED_SETS).some((m) => m !== "off") && <p className="mt-1 text-xs text-zinc-500">Counts can&apos;t be read right now.</p>}
+          <div className="mt-2 space-y-2">
+            {MANAGED_SETS.map((m) => {
+              const savedMode = (saved.firewall.managed ?? EMPTY_MANAGED_SETS)[m.key];
+              return (
+                <div key={m.key} className="rounded-lg border border-white/10 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm text-zinc-200">{m.name}</p>
+                    <select className="hosting-input mt-0 w-auto" disabled={dis} value={f.managed[m.key]} aria-label={`${m.name} mode`} onChange={(e) => set({ managed: { ...f.managed, [m.key]: e.target.value as ManagedSetMode } })}>
+                      <option value="off">Off</option><option value="log">Count only</option><option value="deny">Refuse</option>
+                    </select>
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-400">{m.explain} {m.caution}</p>
+                  {savedMode !== "off" && saved.firewallHits && <p className="mt-1 text-xs text-zinc-500">{firewallHitsLine(savedMode, hitsOf(MANAGED_SET_IDS[m.key]), new Date())}</p>}
+                  <details className="mt-1 text-xs text-zinc-500"><summary className="cursor-pointer">What it matches ({m.entries.length})</summary><p className="hosting-mono mt-1 break-words">{m.entries.join("  ")}</p></details>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-xs font-medium text-zinc-300">Rules</p>
+          <p className="mt-1 text-xs text-zinc-400">Match requests by path, method, User-Agent or another header; every condition you fill in must hold. <strong className="font-medium text-zinc-300">Refuse</strong> answers 403 before the password and the app. <strong className="font-medium text-zinc-300">Count only</strong> lets requests through and counts them, so you can see what a rule would catch before it blocks anyone. Paths ignore case; User-Agent and header text is case-sensitive. Up to 20 rules. Needs agent 0.16.0 or later on the server.</p>
+          {saved.firewallHits === null && (saved.firewall.rules ?? []).length > 0 && <p className="mt-1 text-xs text-zinc-500">Counts can&apos;t be read right now.</p>}
+          <div className="mt-2 space-y-2">
+            {f.fwRules.map((r, i) => {
+              const savedRule = (saved.firewall.rules ?? []).find((x) => x.id === r.id);
+              return (
+                <div key={r.id} className="rounded-lg border border-white/10 p-3">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                    <input className="hosting-input mt-0" disabled={dis} maxLength={60} value={r.name} placeholder="Name, like Block scanners" aria-label={`Rule ${i + 1} name`} onChange={(e) => editFw(i, { name: e.target.value })} />
+                    <select className="hosting-input mt-0" disabled={dis} value={r.action} aria-label={`Rule ${i + 1} action`} onChange={(e) => editFw(i, { action: e.target.value as FirewallAction })}>
+                      <option value="deny">Refuse</option><option value="log">Count only</option>
+                    </select>
+                    {ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => set({ fwRules: f.fwRules.filter((_, j) => j !== i) })}>Remove</button>}
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <label className="text-xs text-zinc-400">Path (ends in * for everything under it)<input className="hosting-input hosting-mono" disabled={dis} value={r.path} placeholder="/wp-admin*" onChange={(e) => editFw(i, { path: e.target.value })} /></label>
+                    <label className="text-xs text-zinc-400">User-Agent contains<input className="hosting-input hosting-mono" disabled={dis} maxLength={80} value={r.userAgent} placeholder="sqlmap" onChange={(e) => editFw(i, { userAgent: e.target.value })} /></label>
+                    <label className="text-xs text-zinc-400">Header<input className="hosting-input hosting-mono" disabled={dis} maxLength={64} value={r.headerName} placeholder="X-Forwarded-Proto" onChange={(e) => editFw(i, { headerName: e.target.value })} /></label>
+                    <label className="text-xs text-zinc-400">contains<input className="hosting-input hosting-mono" disabled={dis} maxLength={80} value={r.headerContains} placeholder="http" onChange={(e) => editFw(i, { headerContains: e.target.value })} /></label>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-3" role="group" aria-label={`Rule ${i + 1} methods`}>
+                    <span className="text-xs text-zinc-400">Methods (none ticked = any)</span>
+                    {FIREWALL_METHODS.map((m) => (
+                      <label key={m} className="flex items-center gap-1 text-xs text-zinc-300 hosting-mono">
+                        <input type="checkbox" disabled={dis} checked={r.methods.includes(m)} onChange={(e) => editFw(i, { methods: e.target.checked ? [...r.methods, m] : r.methods.filter((x) => x !== m) })} />{m}
+                      </label>
+                    ))}
+                  </div>
+                  {savedRule && <p className="mt-2 text-xs text-zinc-500">{describeFirewallRule(savedRule)}. {saved.firewallHits ? firewallHitsLine(savedRule.action, hitsOf(r.id), new Date()) : null}</p>}
+                </div>
+              );
+            })}
+          </div>
+          {ops.canEdit && f.fwRules.length < 20 && <button type="button" className="hosting-btn hosting-btn-quiet mt-2 text-xs" disabled={busy} onClick={() => set({ fwRules: [...f.fwRules, { id: newFirewallRuleId([...f.fwRules, ...f.limits].map((r) => r.id)), name: "", action: "log", path: "", methods: [], userAgent: "", headerName: "", headerContains: "" }] })}>Add a rule</button>}
+          <p className="mt-3 text-xs font-medium text-zinc-300">Rate limits</p>
+          <p className="mt-1 text-xs text-zinc-400">Cap how many requests one visitor address may send to a path in a window, like 10 sign-in attempts a minute. <strong className="font-medium text-zinc-300">Refuse</strong> answers the rest with 429 and Retry-After. <strong className="font-medium text-zinc-300">Count only</strong> lets them through and counts them, so you can pick a limit before it refuses anyone. The server counts each environment separately and starts again after a restart. While its agent restarts (a few seconds), these paths answer 502. Up to {MAX_RATE_LIMITS} limits. Needs agent 0.18.0 or later on the server.</p>
+          {saved.firewallHits === null && (saved.firewall.rateLimits ?? []).length > 0 && <p className="mt-1 text-xs text-zinc-500">Counts can&apos;t be read right now.</p>}
+          <div className="mt-2 space-y-2">
+            {f.limits.map((l, i) => {
+              const savedLimit = (saved.firewall.rateLimits ?? []).find((x) => x.id === l.id);
+              return (
+                <div key={l.id} className="rounded-lg border border-white/10 p-3">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                    <input className="hosting-input mt-0" disabled={dis} maxLength={60} value={l.name} placeholder="Name, like Sign-in attempts" aria-label={`Rate limit ${i + 1} name`} onChange={(e) => editLimit(i, { name: e.target.value })} />
+                    <select className="hosting-input mt-0" disabled={dis} value={l.action} aria-label={`Rate limit ${i + 1} action`} onChange={(e) => editLimit(i, { action: e.target.value as RateLimitAction })}>
+                      <option value="deny">Refuse</option><option value="log">Count only</option>
+                    </select>
+                    {ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy} onClick={() => set({ limits: f.limits.filter((_, j) => j !== i) })}>Remove</button>}
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                    <label className="text-xs text-zinc-400">Path (ends in * for everything under it)<input className="hosting-input hosting-mono" disabled={dis} value={l.path} placeholder="/api/login" onChange={(e) => editLimit(i, { path: e.target.value })} /></label>
+                    <label className="text-xs text-zinc-400">Requests<input className="hosting-input hosting-mono" disabled={dis} inputMode="numeric" value={l.limit} placeholder="10" onChange={(e) => editLimit(i, { limit: e.target.value })} /></label>
+                    <label className="text-xs text-zinc-400">per<select className="hosting-input" disabled={dis} value={l.windowSeconds} onChange={(e) => editLimit(i, { windowSeconds: Number(e.target.value) as RateLimitWindow })}>
+                      {RATE_LIMIT_WINDOWS.map((w) => <option key={w} value={w}>{WINDOW_LABEL[w]}</option>)}
+                    </select></label>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-3" role="group" aria-label={`Rate limit ${i + 1} methods`}>
+                    <span className="text-xs text-zinc-400">Methods (none ticked = any)</span>
+                    {FIREWALL_METHODS.map((m) => (
+                      <label key={m} className="flex items-center gap-1 text-xs text-zinc-300 hosting-mono">
+                        <input type="checkbox" disabled={dis} checked={l.methods.includes(m)} onChange={(e) => editLimit(i, { methods: e.target.checked ? [...l.methods, m] : l.methods.filter((x) => x !== m) })} />{m}
+                      </label>
+                    ))}
+                  </div>
+                  {savedLimit && <p className="mt-2 text-xs text-zinc-500">{describeRateLimit(savedLimit)}. {saved.firewallHits ? rateLimitHitsLine(savedLimit.action, hitsOf(l.id), new Date()) : null}</p>}
+                </div>
+              );
+            })}
+          </div>
+          {ops.canEdit && f.limits.length < MAX_RATE_LIMITS && <button type="button" className="hosting-btn hosting-btn-quiet mt-2 text-xs" disabled={busy} onClick={() => set({ limits: [...f.limits, { id: newFirewallRuleId([...f.fwRules, ...f.limits].map((r) => r.id)), name: "", action: "log", path: "", methods: [], limit: "60", windowSeconds: 60 }] })}>Add a rate limit</button>}
+        </div>
+        <div>
+          <p className="hosting-eyebrow">Maintenance mode</p>
+          <p className="mt-1 text-xs text-zinc-400">While it is on, visitors to the ticked environments get a plain maintenance page (status 503 with Retry-After, never cached) instead of the app. The app keeps running, V19&apos;s health checks still reach it, and the maintenance page is not counted as errors or traffic. Addresses under “Still let in” see the app as usual, so you can check your work. Previews are never affected. Needs agent 0.13.0 or later on the server.</p>
+          {!ops.environments.length ? <p className="mt-2 text-xs text-zinc-500">This app doesn&apos;t run in any environment yet.</p> : (
+            <>
+              <div className="mt-2 flex flex-wrap gap-3">
+                {ops.environments.map((e) => (
+                  <label key={e.environmentId} className="flex items-center gap-2 text-xs text-zinc-300">
+                    <input type="checkbox" disabled={dis} checked={f.maintenanceIds.includes(e.environmentId)} onChange={(ev) => set({ maintenanceIds: ev.target.checked ? [...f.maintenanceIds, e.environmentId] : f.maintenanceIds.filter((id) => id !== e.environmentId) })} />
+                    {e.environmentName}{e.tier === "prod" && <span className="text-zinc-500">(production)</span>}
+                  </label>
+                ))}
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <label className="text-xs text-zinc-400">Message on the page<input className="hosting-input" disabled={dis} maxLength={200} value={f.maintenanceMessage} placeholder="We're making some improvements. Please check back in a few minutes." onChange={(e) => set({ maintenanceMessage: e.target.value })} /></label>
+                <label className="text-xs text-zinc-400">Still let in (one address or range per line)<textarea className="hosting-input hosting-mono h-16" disabled={dis} value={f.maintenanceIps} placeholder="203.0.113.7" onChange={(e) => set({ maintenanceIps: e.target.value })} /></label>
+              </div>
+              <p className="mt-1 text-xs text-zinc-500">One sentence, up to 200 characters, without quotes, braces, backslashes or &lt; &gt; &amp;.</p>
+            </>
+          )}
+        </div>
+        <div>
+          <p className="hosting-eyebrow">Domain redirects</p>
+          <p className="mt-1 text-xs text-zinc-400">Send every visit to one of this app&apos;s domains to the same page on another of its domains, like <span className="hosting-mono">www.example.com</span> → <span className="hosting-mono">example.com</span>. Keep both domains on the app so each keeps its certificate. Runs before the password and every other rule. Needs agent 0.12.0 or later on the server.</p>
+          {domains.length < 2 ? <p className="mt-2 text-xs text-zinc-500">Add at least two custom domains to this app (Domains tab) to redirect one to the other.</p> : (
+            <>
+              <ul className="mt-2 space-y-2">
+                {f.domainRedirects.map((r, i) => (
+                  <li key={i} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_auto]">
+                    <select className="hosting-input hosting-mono mt-0" disabled={dis} value={r.from} onChange={(e) => editDomainRedirect(i, { from: e.target.value })} aria-label={`Domain redirect ${i + 1} from`}>
+                      <option value="">Choose a domain</option>{domains.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <select className="hosting-input hosting-mono mt-0" disabled={dis} value={r.to} onChange={(e) => editDomainRedirect(i, { to: e.target.value })} aria-label={`Domain redirect ${i + 1} to`}>
+                      <option value="">Send visitors to</option>{domains.filter((d) => d !== r.from).map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <select className="hosting-input mt-0" disabled={dis} value={r.status} onChange={(e) => editDomainRedirect(i, { status: e.target.value })} aria-label={`Domain redirect ${i + 1} status`}>
+                      <option value="308">308 permanent</option><option value="301">301 permanent</option><option value="307">307 temporary</option><option value="302">302 temporary</option>
+                    </select>
+                    <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={dis} onClick={() => set({ domainRedirects: f.domainRedirects.filter((_, j) => j !== i) })}>Remove</button>
+                  </li>
+                ))}
+              </ul>
+              {ops.canEdit && f.domainRedirects.length < 10 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {wwwPair && <button type="button" className="hosting-btn text-xs" disabled={dis} onClick={() => set({ domainRedirects: [...f.domainRedirects, { ...wwwPair, status: "308" }] })}>Redirect {wwwPair.from} to {wwwPair.to}</button>}
+                  <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={dis} onClick={() => set({ domainRedirects: [...f.domainRedirects, { from: "", to: "", status: "308" }] })}>Add domain redirect</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <div>
+          <p className="hosting-eyebrow">URL style</p>
+          <p className="mt-1 text-xs text-zinc-400">Give every page one address, so search engines and caches see one page instead of two. V19 sends a permanent redirect (308) and keeps the query. Your own redirects below go first; write their sources in the style you choose here. Needs agent 0.19.0.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <select className="hosting-input mt-0 w-auto" disabled={dis} value={f.trailingSlash} onChange={(e) => set({ trailingSlash: e.target.value as TrailingSlash })} aria-label="Trailing slash">
+              <option value="keep">Trailing slash: leave as typed</option>
+              <option value="remove">Remove trailing slash (/about/ → /about)</option>
+              <option value="add">Add trailing slash (/about → /about/)</option>
+            </select>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={dis} checked={f.cleanUrls} onChange={(e) => set({ cleanUrls: e.target.checked })} /> Clean URLs (drop .html)</label>
+          </div>
+          <p className="mt-1 text-xs text-zinc-500">{describeUrlStyle({ trailingSlash: f.trailingSlash, cleanUrls: f.cleanUrls })}.</p>
         </div>
         <div>
           <p className="hosting-eyebrow">Redirects</p>
@@ -735,6 +975,20 @@ export function RoutingPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActi
             ))}
           </ul>
           {ops.canEdit && f.redirects.length < 50 && <button type="button" className="hosting-btn mt-2 text-xs" disabled={dis} onClick={() => set({ redirects: [...f.redirects, { from: "", to: "", status: "308" }] })}>Add redirect</button>}
+        </div>
+        <div>
+          <p className="hosting-eyebrow">Rewrites</p>
+          <p className="mt-1 text-xs text-zinc-400">Serve another path of this app, or a page of another public site, while the address bar keeps showing yours, like <span className="hosting-mono">/docs/*</span> → <span className="hosting-mono">https://docs.example.com/*</span>. Outside sites must be https and named (no IP address, port or local name). Redirects run first. Needs agent 0.11.0 or later on the server.</p>
+          <ul className="mt-2 space-y-2">
+            {f.rewrites.map((r, i) => (
+              <li key={i} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                <input className="hosting-input hosting-mono mt-0" disabled={dis} value={r.from} placeholder="/docs/*" onChange={(e) => editRewrite(i, { from: e.target.value })} aria-label={`Rewrite ${i + 1} from`} />
+                <input className="hosting-input hosting-mono mt-0" disabled={dis} value={r.to} placeholder="https://docs.example.com/*" onChange={(e) => editRewrite(i, { to: e.target.value })} aria-label={`Rewrite ${i + 1} serves`} />
+                <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={dis} onClick={() => set({ rewrites: f.rewrites.filter((_, j) => j !== i) })}>Remove</button>
+              </li>
+            ))}
+          </ul>
+          {ops.canEdit && f.rewrites.length < 20 && <button type="button" className="hosting-btn mt-2 text-xs" disabled={dis} onClick={() => set({ rewrites: [...f.rewrites, { from: "", to: "" }] })}>Add rewrite</button>}
         </div>
         <div>
           <p className="hosting-eyebrow">Response headers</p>

@@ -50,3 +50,21 @@ it("advances administrator versions beyond a claim even in the same millisecond"
 it("does not update a schedule removed before reading its version",async()=>{m.findFirst.mockResolvedValue(null);expect(await updateSchedule("schedule","org",{enabled:false})).toBe(false);expect(m.updateMany).not.toHaveBeenCalled();});
 
 it("suppresses stale completion notifications and approval follow-ons",async()=>{m.due.mockResolvedValue([{id:"schedule",organizationId:"org",cloudAccountId:"account",frequency:"daily",nextRunAt:new Date(0),updatedAt:new Date(0),cloudAccount:{id:"account",organizationId:"org",enabled:true,provider:"aws"}}]);m.updateMany.mockResolvedValueOnce({count:1}).mockResolvedValue({count:0});m.run.mockResolvedValue({status:"completed",runId:"run",approvalRequiredCount:1,autoFixCount:1});expect(await processScheduledRuns()).toMatchObject({skipped:1,succeeded:0,notifications:[]});expect(buildNotifications.fromDiff).not.toHaveBeenCalled();expect(buildNotifications.scanFailed).not.toHaveBeenCalled();});
+
+describe("scheduler time budget",()=>{
+ const row=(id:string)=>({id,organizationId:"org",cloudAccountId:"account",frequency:"daily",nextRunAt:new Date(0),updatedAt:new Date(0),enabled:true,consecutiveFailures:0,cloudAccount:{id:"account",organizationId:"org",enabled:true,provider:"aws"}});
+ it("stops claiming once the budget is used and leaves the rest due",async()=>{
+  m.due.mockResolvedValue([row("a"),row("b"),row("c")]);let t=0;
+  m.run.mockImplementation(async()=>{t+=100;return {status:"failed",runId:"run"};});
+  const out=await processScheduledRuns({clock:()=>t,budgetMs:150});
+  expect(out).toMatchObject({processed:3,failed:2,deferred:1});expect(m.run).toHaveBeenCalledTimes(2);
+  const claimedIds=m.updateMany.mock.calls.map(([a])=>a).filter((a)=>a.data?.nextRunAt).map((a)=>a.where.id);
+  expect(claimedIds).toEqual(["a","b"]);
+ });
+ it("runs every due schedule when time allows",async()=>{m.due.mockResolvedValue([row("a"),row("b")]);expect(await processScheduledRuns()).toMatchObject({deferred:0,failed:2});expect(m.run).toHaveBeenCalledTimes(2);});
+ it("keeps going after a cross-tenant row whose failure mark cannot be written",async()=>{
+  m.due.mockResolvedValue([{...row("bad"),cloudAccount:{id:"account",organizationId:"other",enabled:true,provider:"aws"}},row("good")]);m.update.mockRejectedValue(new Error("db"));
+  const spy=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try{expect(await processScheduledRuns()).toMatchObject({skipped:1,failed:1});expect(m.run).toHaveBeenCalledTimes(1);}finally{spy.mockRestore();}
+ });
+});

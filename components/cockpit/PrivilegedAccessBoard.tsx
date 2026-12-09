@@ -19,6 +19,14 @@ const STATUS_TONE: Record<string, string> = {
   pending: "border-white/10 text-amber-200", active: "border-emerald-400/30 text-emerald-200", denied: "border-white/10 text-zinc-400",
   cancelled: "border-white/10 text-zinc-500", expired: "border-white/10 text-zinc-400", revoked: "border-white/10 text-zinc-400", lapsed: "border-white/10 text-zinc-500",
 };
+/** Scrolls the note box of one request or review into view and puts the cursor in it. */
+function bringIntoView(id: string) {
+  const node = document.getElementById(id);
+  if (!node) return;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  node.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+  node.focus({ preventScroll: true });
+}
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
 const input = "mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
 const button = "inline-flex min-h-9 items-center rounded-lg bg-zinc-100 px-3 text-sm font-medium text-zinc-950 disabled:opacity-50";
@@ -108,7 +116,17 @@ export function PrivilegedAccessBoard({ reviews, standing, initialTab }: { revie
         </dl>
       )}
 
-      {policy.enabled && <div className="mt-4"><BorrowedTime grants={data.grants ?? data.mine} standing={data.me.isAdmin ? standing : undefined} /></div>}
+      {policy.enabled && <div className="mt-4"><BorrowedTime grants={data.grants ?? data.mine} standing={data.me.isAdmin ? standing : undefined} viewer={data.me} onStep={(step, grantId) => {
+        if (step.kind === "give_back") void act({ action: "revoke", grantId }, "Access ended. You're back on your own role.");
+        else if (step.kind === "cancel") void act({ action: "cancel", grantId }, "Request cancelled.");
+        else if (step.kind === "end") void act({ action: "revoke", grantId }, "Access revoked.");
+        else {
+          // Open Requests, then (once it has drawn) bring that loan's note box into view.
+          setTab("decide");
+          const id = step.kind === "review" ? `review-${grantId}` : `note-${grantId}`;
+          window.setTimeout(() => bringIntoView(id), 0);
+        }
+      }} /></div>}
 
       {tabs.length > 1 && (
         <div role="tablist" aria-label="Privileged access sections" className="cockpit-subtabs">

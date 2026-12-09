@@ -34,7 +34,21 @@ import { MAX_EMAIL_DOMAINS, membersOutside } from "@/lib/iam/emailDomainPolicy";
 import { readEmailDomains } from "@/lib/iam/emailDomainPolicyServer";
 import { Keyholders } from "@/components/cockpit/Keyholders";
 import { AccessMap } from "@/components/cockpit/AccessMap";
+import { RoleChangeForm } from "@/components/cockpit/RoleChangeForm";
+import { explainCell } from "@/lib/iam/accessMap";
+import { memberUse } from "@/lib/iam/unusedAccess";
+import { readLastUse } from "@/lib/iam/unusedAccessFacts";
 import { effectiveRole } from "@/lib/iam/privilegedAccess";
+import { DirectoryMatch } from "@/components/cockpit/DirectoryMatch";
+import { LeftBehind } from "@/components/cockpit/LeftBehind";
+import { leftBehind } from "@/lib/iam/leftBehind";
+import { readLeftBehindFacts } from "@/lib/iam/leftBehindFacts";
+import { tidyNotice } from "@/lib/iam/leftBehindTidy";
+import { directoryMatch, directoryRoleFor } from "@/lib/iam/directoryMatch";
+import { readDirectoryFacts } from "@/lib/iam/directoryMatchFacts";
+import { CompanySignInCoverage } from "@/components/cockpit/CompanySignInCoverage";
+import { companySignIn } from "@/lib/iam/companySignIn";
+import { readCompanySignInProviders, readMemberSignIns } from "@/lib/iam/companySignInFacts";
 
 const CAPABILITY_LABEL: Record<DesktopCapability, string> = {
   "workspace:read": "See the workspace",
@@ -204,14 +218,40 @@ export default async function TeamPage({
   // Ask Axiom access requests (last 30 days). Requests are notifications; admins change roles below.
   const accessRequests = canManage ? await Promise.resolve().then(() => prisma.auditEvent.findMany({ where: { organizationId: String(ctx.organizationId), kind: "access.requested", createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, summary: true, detailJson: true, createdAt: true, correlationId: true } })).catch(() => []) : [];
 
+  // Directory match: the member list against the directory that provisions it over SCIM. null = couldn't read.
+  const directoryFacts = canManage ? await readDirectoryFacts(String(ctx.organizationId)) : null;
+  const directory = directoryFacts ? directoryMatch({
+    members: members.filter((m) => m.acceptedAt).map((m) => ({ id: m.id, email: m.email, role: m.role, self: m.isSelf })),
+    identities: directoryFacts.identities, groups: directoryFacts.groups,
+    roleLabels: Object.fromEntries(Object.entries(ROLE_LABEL).map(([r, v]) => [r, v.label])),
+  }) : null;
+
+  // Left behind: what people who no longer belong still hold. null = couldn't read members, so nothing shown.
+  const leftBehindFacts = canManage ? await readLeftBehindFacts(String(ctx.organizationId)).catch(() => null) : null;
+  const leftBehindScene = leftBehindFacts ? leftBehind(leftBehindFacts) : null;
+  const tidyCount = (k: string) => { const v = Number(sp[k]); return Number.isInteger(v) && v >= 0 && v < 100000 ? v : 0; };
+
+  // Company sign-in coverage: who the identity provider guards, and who requiring it would stop.
+  // Providers unread = nothing shown; sign-ins unread = the card says it can't tell.
+  const signInCoverage = canManage ? await (async () => {
+    const providers = await readCompanySignInProviders(String(ctx.organizationId));
+    if (!providers || providers.length === 0) return null;
+    const accepted = members.filter((m) => m.acceptedAt);
+    const signIns = await readMemberSignIns(accepted.map((m) => m.email), new Date());
+    return companySignIn({ providers, members: accepted.map((m) => ({ id: m.id, email: m.email, role: m.role, self: m.isSelf })), signIns });
+  })() : null;
+
   // Access map: the same three layers the request checks apply (role, active elevation, custom role).
   // Each layer is read on its own; one that can't be read is said on the map, never guessed.
   const accessMap = canManage ? await (async () => {
     const orgId = String(ctx.organizationId);
     const now = new Date();
-    const [customRoles, grants] = await Promise.all([
+    const accepted = members.filter((m) => m.acceptedAt);
+    const [customRoles, grants, lastUsed] = await Promise.all([
       Promise.resolve().then(() => prisma.workspaceCustomRole.findMany({ where: { organizationId: orgId }, select: { id: true, name: true, removedCapabilities: true } })).catch(() => null),
       Promise.resolve().then(() => prisma.privilegedAccessGrant.findMany({ where: { organizationId: orgId, status: "active", expiresAt: { gt: now } }, select: { userId: true, role: true, status: true, requestedAt: true, expiresAt: true, breakGlass: true } })).catch(() => null),
+      // Recorded use of each changing capability over 90 days; null = couldn't read, so nobody is called unused.
+      readLastUse(orgId, new Map(accepted.map((m) => [m.userId, m.id])), now).catch(() => null),
     ]);
     const roleById = new Map((customRoles ?? []).map((r) => [r.id, r]));
     const roles = Object.keys(ROLE_LABEL) as InviteRole[];
@@ -232,8 +272,43 @@ export default async function TeamPage({
       customRolesKnown: customRoles !== null,
       elevationsKnown: grants !== null,
       now: now.toISOString(),
+      use: { lastUsed, joinedAt: Object.fromEntries(accepted.map((m) => [m.id, m.acceptedAt?.toISOString() ?? null])), assignableRoles: [...ASSIGNABLE_ROLES] },
     };
   })() : null;
+  // Role change preview: who can bypass production gates now, so the preview can count the change in.
+  const bypassCap = { id: "deploy:production_bypass", label: CAPABILITY_LABEL["deploy:production_bypass"] };
+  const bypassHolderIds = accessMap && accessMap.customRolesKnown && accessMap.elevationsKnown
+    ? new Set(accessMap.members.filter((am) => explainCell(am, bypassCap, accessMap).can).map((am) => am.id))
+    : null;
+  const rolePreviewFor = (id: string) => {
+    const am = accessMap?.members.find((x) => x.id === id);
+    if (!accessMap || !am) return null;
+    return {
+      member: am, capabilities: accessMap.capabilities, roleCapabilities: accessMap.roleCapabilities, roleLabels: accessMap.roleLabels,
+      otherBypassHolders: bypassHolderIds ? [...bypassHolderIds].filter((x) => x !== id).length : null,
+    };
+  };
+
+  // The directory's role comes first (a mapped group says what the company wants); otherwise a narrower
+  // role that keeps everything the person used in 90 days, only when their custom role is known.
+  const roleSuggestionFor = (id: string) => {
+    const differs = directory?.findings.find((f) => f.kind === "role_differs" && f.memberId === id);
+    if (differs?.directoryRole && (ASSIGNABLE_ROLES as readonly string[]).includes(differs.directoryRole)) {
+      const label = ROLE_LABEL[differs.directoryRole as InviteRole].label;
+      const identity = directoryFacts?.identities.find((i) => i.active && i.email.trim().toLowerCase() === members.find((m) => m.id === id)?.email.trim().toLowerCase());
+      const group = identity && directoryFacts ? directoryRoleFor(identity.id, directoryFacts.groups)?.group : null;
+      return { role: differs.directoryRole, label, sentence: `Your directory gives ${label}${group ? ` through the group ${group}` : ""}.` };
+    }
+    return unusedSuggestionFor(id);
+  };
+  const unusedSuggestionFor = (id: string) => {
+    const am = accessMap?.members.find((x) => x.id === id);
+    if (!accessMap || !am || !accessMap.customRolesKnown) return null;
+    return memberUse({
+      member: { ...am, joinedAt: accessMap.use.joinedAt[id] ?? null }, capabilities: accessMap.capabilities, roleCapabilities: accessMap.roleCapabilities,
+      roleLabels: accessMap.roleLabels, assignableRoles: accessMap.use.assignableRoles, lastUsed: accessMap.use.lastUsed, now: Date.parse(accessMap.now),
+    }).suggestion;
+  };
 
   return (
     <div className="w-full min-w-0">
@@ -246,6 +321,12 @@ export default async function TeamPage({
           invites={invites.map((i) => ({ email: i.email, role: i.role, sentAt: i.sentAt.toISOString(), expiresAt: i.expiresAt.toISOString() }))}
           accessRequests={accessRequests.length} />;
       })()}
+
+      {directory && <DirectoryMatch scene={directory} />}
+
+      {leftBehindScene && <LeftBehind scene={leftBehindScene} />}
+
+      {signInCoverage && <CompanySignInCoverage scene={signInCoverage} />}
 
       {accessRequests.length > 0 && (
         <section id="access-requests" aria-label="Access requests" className="mb-6 rounded-md border border-sky-400/20 bg-sky-400/4 p-4">
@@ -287,9 +368,19 @@ export default async function TeamPage({
           <p className="text-[13px] text-zinc-300 ">Invitation cancelled. Its link no longer works.</p>
         </section>
       )}
+      {noticeRaw === "left_behind_tidied" && (
+        <section role="status" aria-live="polite" className="mb-6 rounded-md border border-zinc-500/30 bg-zinc-500/6 p-4">
+          <p className="text-[13px] text-zinc-300 ">Tidied up: {tidyNotice({ handoffs: tidyCount("h"), goals: tidyCount("g"), routines: tidyCount("r"), slots: tidyCount("s"), keys: tidyCount("k") })}</p>
+        </section>
+      )}
+      {(errorRaw === "still_a_member" || errorRaw === "tidy_unavailable" || errorRaw === "invalid_person") && (
+        <section role="alert" aria-live="assertive" className="mb-6 rounded-md border border-white/10 bg-white/4 p-4">
+          <p className="text-[13px] text-zinc-100">{errorRaw === "still_a_member" ? "Nothing was tidied: that person is a member again." : errorRaw === "tidy_unavailable" ? "Couldn't tidy up right now. Nothing was changed; try again in a minute." : "Nothing was tidied: that person couldn't be found."}</p>
+        </section>
+      )}
       {noticeRaw === "removed" && (
         <section role="status" aria-live="polite" className="mb-6 rounded-md border border-zinc-500/30 bg-zinc-500/6 p-4">
-          <p className="text-[13px] text-zinc-300 ">Member removed from workspace.</p>
+          <p className="text-[13px] text-zinc-300 ">Member removed from workspace.{leftBehindScene && leftBehindScene.tone !== "ok" && <> <a href="#left-behind" className="underline">See what they still hold</a>.</>}</p>
         </section>
       )}
       {(noticeRaw === "signed_out" || noticeRaw === "signed_out_all") && (
@@ -365,7 +456,7 @@ export default async function TeamPage({
             </li>
           ) : (
             members.map((m) => (
-              <li key={m.id} className="px-4 py-3">
+              <li key={m.id} id={`member-${m.id}`} className="scroll-mt-20 px-4 py-3">
                 <div className="flex items-center gap-3 flex-wrap">
                   <div className="w-8 h-8 border border-white/10 bg-white/4 flex items-center justify-center shrink-0 rounded-full text-xs font-medium text-zinc-300">
                     {m.email.slice(0, 2).toUpperCase()}
@@ -406,23 +497,15 @@ export default async function TeamPage({
                   </div>
                   {canManage && !m.isSelf && m.role !== "owner" && (
                     <div className="flex items-center gap-2 flex-wrap">
-                      <form action="/api/team/role" method="POST" className="flex items-center gap-1.5">
-                        {navigation && <><input type="hidden" name="returnIntent" value="members_handoff" />{BROWSER_NAVIGATION_FIELDS.map(key => <input key={key} type="hidden" name={key} value={navigation[key]} />)}</>}
-                        <input type="hidden" name="membershipId" value={m.id} />
-                        <select
-                          name="role"
-                          defaultValue={m.role}
-                          className="h-8 rounded-lg border border-white/10 bg-[#171717] px-2 text-xs text-zinc-200 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-zinc-400"
-                          aria-label={`Role for ${m.email}`}
-                        >
-                          {ASSIGNABLE_ROLES.map((r) => (
-                            <option key={r} value={r}>{ROLE_LABEL[r].label}</option>
-                          ))}
-                        </select>
-                        <button type="submit" className="cockpit-btn">
-                          Update
-                        </button>
-                      </form>
+                      <RoleChangeForm
+                        membershipId={m.id}
+                        email={m.email}
+                        currentRole={m.role}
+                        options={ASSIGNABLE_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r].label }))}
+                        hidden={navigation ? [["returnIntent", "members_handoff"], ...BROWSER_NAVIGATION_FIELDS.map((key): [string, string] => [key, String(navigation[key])])] : []}
+                        preview={rolePreviewFor(m.id)}
+                        suggestion={roleSuggestionFor(m.id)}
+                      />
                       {/* Two steps: opening the disclosure is not a removal; only the confirm button submits. */}
                       <details className="relative w-full sm:w-auto">
                         <summary className="flex h-8 cursor-pointer list-none items-center rounded-lg border border-white/10 px-3 text-xs text-rose-300 hover:bg-rose-500/10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-rose-400">Remove</summary>

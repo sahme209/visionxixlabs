@@ -53,6 +53,8 @@ export type SchedulerResult = {
   succeeded: number;
   failed: number;
   skipped: number;
+  /** Due schedules not started because the run's time budget was used; still due, the next run takes them. */
+  deferred: number;
   notifications: ScheduledRunNotification[];
 };
 

@@ -88,6 +88,8 @@ export async function listReachForEvidence(organizationId: string, approvalIds: 
       lastTimes: history.length, lastTimesWentWrong: history.filter((h) => ["incident", "rolled_back", "failed", "health_failed"].includes(h.outcome)).length,
       kubernetes: kubeLine(data),
       dependencies: depsLine(data),
+      workflows: workflowsLine(data),
+      dockerfiles: dockerfilesLine(data),
     };
   });
 }
@@ -108,6 +110,22 @@ function depsLine(data: Partial<ReachData> | null): string | null {
   const c = deps.counts;
   const moved = c ? [c.added ? `${c.added} new` : null, c.upgraded ? `${c.upgraded} upgraded` : null, c.downgraded ? `${c.downgraded} downgraded` : null, c.removed ? `${c.removed} removed` : null].filter(Boolean).join(", ") : "";
   return `${deps.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}${moved ? ` (${moved})` : ""}`;
+}
+
+/** "look: id-token, unpinned-action" from a recorded snapshot's workflow change review, or null. */
+function workflowsLine(data: Partial<ReachData> | null): string | null {
+  const wf = data?.code?.state === "read" ? data.code.workflows : undefined;
+  if (!wf || typeof wf.verdict !== "string") return null;
+  const rules = [...new Set((Array.isArray(wf.findings) ? wf.findings : []).map((f) => f.rule))];
+  return `${wf.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}`;
+}
+
+/** "look: base-unpinned, runs-as-root" from a recorded snapshot's Dockerfile change review, or null. */
+function dockerfilesLine(data: Partial<ReachData> | null): string | null {
+  const df = data?.code?.state === "read" ? data.code.dockerfiles : undefined;
+  if (!df || typeof df.verdict !== "string") return null;
+  const rules = [...new Set((Array.isArray(df.findings) ? df.findings : []).map((f) => f.rule))];
+  return `${df.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}`;
 }
 
 /** Records the reach once the decision's response has been sent, so the decision never waits on GitHub. */

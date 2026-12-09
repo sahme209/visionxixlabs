@@ -7,6 +7,8 @@ import { reachFixture } from "./reachFixtures";
 import { checkUndo } from "../../undoCheck/undoKernel";
 import { reviewKubernetes } from "../../kubeReview/kubeReviewKernel";
 import { reviewDependencies } from "../../depReview/depReviewKernel";
+import { reviewWorkflows } from "../../workflowReview/workflowReviewKernel";
+import { reviewDockerfiles } from "../../imageReview/imageReviewKernel";
 
 describe("Reach kernel", () => {
   it("fans out one row per lane and says what it reaches", () => {
@@ -121,6 +123,42 @@ describe("Reach kernel", () => {
     expect(html).toContain("Dependency change review");
     expect(html).toContain("evil 1.0.0 (new)");
     expect(html).toContain("did not check for known vulnerabilities");
+  });
+
+  it("shows the workflow change review in the code lane in place of the inferred Pipelines area", () => {
+    const base = reachFixture();
+    const wf = (perms: string) => `name: Deploy\non: push\njobs:\n  ship:\n    runs-on: ubuntu-latest\n    permissions:\n${perms}    steps:\n      - run: ./deploy.sh\n`;
+    const workflows = reviewWorkflows({ files: [{ path: ".github/workflows/deploy.yml", before: wf("      contents: read\n"), after: wf("      contents: read\n      id-token: write\n") }] })!;
+    const areas = [...base.code.areas.filter((a) => a.area !== "ci_cd"), { area: "ci_cd", files: 1 }] as typeof base.code.areas;
+    const scene = buildReach({ data: reachFixture({ code: { ...base.code, areas, workflows } }), width: 900 });
+    const code = scene.nodes.filter((n) => n.lane === "code");
+    expect(code.find((n) => n.id === "code:workflows")).toMatchObject({ label: "Workflows: worth a look", source: "read", tone: "wait" });
+    expect(code.some((n) => n.id === "code:ci_cd")).toBe(false);
+    expect(scene.sub).toContain("Worth a look: can ask for cloud credentials (ship)");
+    const close = rhCloseUp(scene, "code:workflows", new Date(base.readAt), "UTC")!;
+    const html = renderToStaticMarkup(renderReach(createElement as unknown as RhH, scene, { selectedId: "code:workflows", onSelect: () => undefined, closeUp: close }));
+    expect(html).toContain("Workflow change review");
+    expect(html).toContain("ship: id-token");
+    expect(html).toContain("cannot see the repository");
+    // A pipeline file the review did not read (a Jenkinsfile) keeps the inferred area.
+    const more = buildReach({ data: reachFixture({ code: { ...base.code, areas: [...areas.filter((a) => a.area !== "ci_cd"), { area: "ci_cd", files: 2 }] as typeof base.code.areas, workflows } }), width: 900 });
+    expect(more.nodes.some((n) => n.id === "code:ci_cd")).toBe(true);
+  });
+
+  it("shows the Dockerfile change review in the code lane beside the inferred Infrastructure area", () => {
+    const base = reachFixture();
+    const df = (from: string, user: string) => `FROM ${from}\nRUN npm ci\n${user}CMD ["node", "server.js"]\n`;
+    const dockerfiles = reviewDockerfiles({ files: [{ path: "Dockerfile", before: df(`node:20@sha256:${"b".repeat(64)}`, "USER node\n"), after: df("node:20", "") }] })!;
+    const scene = buildReach({ data: reachFixture({ code: { ...base.code, dockerfiles } }), width: 900 });
+    const node = scene.nodes.find((n) => n.id === "code:dockerfiles");
+    expect(node).toMatchObject({ label: "Dockerfiles: worth a look", source: "read", tone: "wait", lane: "code" });
+    expect(scene.sub).toContain("Worth a look: container runs as root; base image not pinned to a digest");
+    const close = rhCloseUp(scene, "code:dockerfiles", new Date(base.readAt), "UTC")!;
+    const html = renderToStaticMarkup(renderReach(createElement as unknown as RhH, scene, { selectedId: "code:dockerfiles", onSelect: () => undefined, closeUp: close }));
+    expect(html).toContain("Dockerfile change review");
+    expect(html).toContain("→ node:20<");
+    expect(html).toContain("the base image&#x27;s user (not set here)");
+    expect(html).toContain("did not look inside the base images");
   });
 
   it("puts the Undo check first in the code lane and says what Roll back won't undo", () => {

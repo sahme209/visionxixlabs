@@ -87,11 +87,18 @@ function componentDescription(c: StatusComponent): string {
 }
 
 /** The Statuspage v2 summary: page, overall status, components, unresolved incidents and maintenance. */
+/**
+ * Which stores could not be read for this answer. An unread list is never shown as an empty
+ * one: the overall status can't be "none" and the list endpoints built from it answer 503.
+ */
+export type StatuspageUnread = { incidents?: boolean; maintenances?: boolean };
+
 export function statuspageSummary(input: {
   report: PublicStatusReport;
   incidents: ReadonlyArray<StatusIncidentInput>;
   maintenances: ReadonlyArray<StatusMaintenanceInput>;
   siteUrl: string;
+  unread?: StatuspageUnread;
 }) {
   const { report, siteUrl } = input;
   const updatedAt = report.generatedAt;
@@ -126,7 +133,7 @@ export function statuspageSummary(input: {
 
   return {
     page: { id: PAGE_ID, name: "V19", url: `${siteUrl}/status`, time_zone: "Etc/UTC", updated_at: updatedAt },
-    status: overallStatus(report, incidents, scheduledMaintenances.some((m) => m.status === "in_progress")),
+    status: overallStatus(report, incidents, scheduledMaintenances.some((m) => m.status === "in_progress"), input.unread ?? {}),
     components,
     incidents,
     scheduled_maintenances: scheduledMaintenances,
@@ -139,6 +146,7 @@ function overallStatus(
   report: PublicStatusReport,
   incidents: ReadonlyArray<{ impact: string }>,
   maintenanceInProgress: boolean,
+  unread: StatuspageUnread,
 ): { indicator: StatuspageIndicator; description: string } {
   if (incidents.some((i) => i.impact === "critical")) return { indicator: "critical", description: "Major outage" };
   switch (report.overall) {
@@ -151,7 +159,10 @@ function overallStatus(
   }
   if (incidents.some((i) => i.impact === "major")) return { indicator: "major", description: "Major incident in progress" };
   if (incidents.length > 0) return { indicator: "minor", description: "Incident in progress" };
+  // A list that could not be read is not an empty list: never report "all operational" over it.
+  if (unread.incidents) return { indicator: "minor", description: "Status unknown: incidents could not be read" };
   if (maintenanceInProgress) return { indicator: "maintenance", description: "Maintenance in progress" };
+  if (unread.maintenances) return { indicator: "minor", description: "Status unknown: maintenance could not be read" };
   return { indicator: "none", description: "All systems operational" };
 }
 
@@ -241,6 +252,7 @@ export function statuspageEndpoints(input: {
   incidents: ReadonlyArray<StatusIncidentInput>;
   maintenances: ReadonlyArray<StatusMaintenanceInput>;
   siteUrl: string;
+  unread?: StatuspageUnread;
 }) {
   const summary = statuspageSummary(input);
   const byId = new Map(summary.components.map((c) => [c.id, c]));
@@ -273,6 +285,17 @@ export function statuspageEndpoints(input: {
 }
 
 export type StatuspagePath = (typeof STATUSPAGE_PATHS)[number];
+
+/**
+ * The endpoints that are only a list of incidents or maintenance, and so can't be answered
+ * honestly when that list could not be read. summary.json, status.json and components.json
+ * still answer (the component checks stand on their own) with the overall status lowered.
+ */
+export function statuspageUnavailable(path: StatuspagePath, unread: StatuspageUnread): "incidents" | "maintenances" | null {
+  if (unread.incidents && (path === STATUSPAGE_UNRESOLVED_PATH || path === STATUSPAGE_INCIDENTS_PATH)) return "incidents";
+  if (unread.maintenances && (path === STATUSPAGE_UPCOMING_PATH || path === STATUSPAGE_ACTIVE_PATH || path === STATUSPAGE_MAINTENANCES_PATH)) return "maintenances";
+  return null;
+}
 
 function dedupe<T extends { id: string }>(items: ReadonlyArray<T>): T[] {
   const seen = new Map<string, T>();

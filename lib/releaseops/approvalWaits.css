@@ -1,0 +1,36 @@
+/* Approval waits (lib/releaseops/approvalWaits.ts), drawn by components/cockpit/ApprovalWaits.tsx.
+   Colour is status only; sizes and radii follow docs/product/design-tokens.md. */
+.aw {
+  --aw-ink: #ededee; --aw-ink2: #a4a4a8; --aw-ink3: #6c6c72;
+  --aw-line: rgb(255 255 255 / .14); --aw-surface: #131314;
+  --aw-ok: #3ecf8e; --aw-bad: #f0616d; --aw-wait: #e3b655;
+  border: 1px solid var(--aw-line); border-radius: 12px; padding: 16px; color: var(--aw-ink); background: var(--aw-surface); margin-bottom: 24px;
+}
+html[data-theme="light"] .aw {
+  --aw-ink: #1f1d19; --aw-ink2: #5d5a52; --aw-ink3: #8b877d;
+  --aw-line: rgb(31 29 25 / .2); --aw-surface: #fffefa;
+  --aw-ok: #128a57; --aw-bad: #cf3341; --aw-wait: #a87708;
+}
+.aw-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--aw-ink3); }
+.aw-headline { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 15px; font-weight: 600; }
+.aw-headline::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: var(--aw-ok); flex: none; }
+.aw[data-tone="bad"] .aw-headline::before { background: var(--aw-bad); }
+.aw[data-tone="wait"] .aw-headline::before { background: var(--aw-wait); }
+.aw-sub { margin: 4px 0 0 18px; font-size: 12px; color: var(--aw-ink2); }
+.aw-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.aw-item { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border-left: 2px solid var(--aw-wait); border-radius: 0 8px 8px 0; background: rgb(127 127 127 / .06); }
+.aw-item[data-tone="bad"] { border-color: var(--aw-bad); }
+.aw-text { flex: 1 1 320px; min-width: 0; }
+.aw-title { margin: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.aw-detail { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--aw-ink2); }
+.aw-act { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 500; text-decoration: none; color: var(--aw-ink); border: 1px solid var(--aw-line); }
+.aw-act[data-primary="true"] { background: var(--aw-ink); color: var(--aw-surface); border-color: var(--aw-ink); }
+.aw-act:focus-visible { outline: 2px solid var(--aw-ink); outline-offset: 2px; }
+.aw-more { margin: 8px 0 0; font-size: 12px; color: var(--aw-ink2); }
+.aw-more summary { cursor: pointer; width: fit-content; }
+.aw-more summary:focus-visible { outline: 2px solid var(--aw-ink); outline-offset: 2px; border-radius: 2px; }
+.aw-unknown { margin: 8px 0 0 18px; font-size: 12px; color: var(--aw-ink3); }
+.aw-rows { width: 100%; margin: 12px 0 0; border-collapse: collapse; font-size: 12px; }
+.aw-rows th { text-align: left; font-weight: 500; color: var(--aw-ink3); padding: 4px 8px 4px 0; }
+.aw-rows td { padding: 4px 8px 4px 0; color: var(--aw-ink2); border-top: 1px solid var(--aw-line); font-variant-numeric: tabular-nums; }
+.aw-rows td:first-child { color: var(--aw-ink); }

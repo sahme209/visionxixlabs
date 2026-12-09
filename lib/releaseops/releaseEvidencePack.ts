@@ -14,6 +14,7 @@
  * the pack came from V19 and was not edited, with nothing but the pack and the public key set.
  */
 import { createHash } from "node:crypto";
+import { buildReleaseServices, releaseServiceGaps, runnerTestLine, type ReleaseServices, type ReleaseServicesInput } from "./releaseServices";
 
 export const EVIDENCE_PACK_FORMAT = "v19.release-evidence/v3";
 
@@ -79,6 +80,10 @@ export interface PackReachRecord {
   kubernetes?: string | null;
   /** Dependency change review the approver saw: verdict, the rules that found something and the version moves, e.g. "look: major-bump (2 new, 5 upgraded)". Absent when no lockfile changed. */
   dependencies?: string | null;
+  /** Workflow change review the approver saw: verdict and the rules that found something, e.g. "look: id-token, unpinned-action". Absent when no workflow file changed. */
+  workflows?: string | null;
+  /** Dockerfile change review the approver saw, e.g. "look: base-unpinned, runs-as-root". Absent when no Dockerfile changed. */
+  dockerfiles?: string | null;
 }
 /**
  * What the production guard decided when this commit was deployed to a guarded production environment: let through
@@ -107,6 +112,8 @@ export interface ReleaseEvidencePackInput {
   previewVisits?: PackPreviewVisit[];
   reach?: PackReachRecord[];
   productionGuard?: PackGuardRecord[];
+  /** What V19's own services (Runner, Secrets, Flags, Watch, On-call) recorded about this release. Absent = not read. */
+  v19Services?: Omit<ReleaseServicesInput, "deployments">;
 }
 export interface ReleaseEvidencePack {
   format: typeof EVIDENCE_PACK_FORMAT;
@@ -125,6 +132,11 @@ export interface ReleaseEvidencePack {
   reach: PackReachRecord[];
   /** What the production guard decided for this commit on guarded production environments. Empty when none was recorded. */
   productionGuard: PackGuardRecord[];
+  /**
+   * The same release across V19's own services: one line per service (recorded, nothing for this release, not set
+   * up here, or could not be read) and what each recorded. Absent from packs exported before it was added.
+   */
+  v19Services?: ReleaseServices;
   /** Everything above in one chronological list. */
   timeline: PackTimelineEntry[];
   auditIntegrity: PackAuditIntegrity | null;
@@ -169,12 +181,14 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
     .sort(by((v) => `${v.startedAt}\u0000${v.id}`));
   const reach = [...(input.reach ?? [])].sort(by((r) => `${r.recordedAt}\u0000${r.id}`));
   const productionGuard = [...(input.productionGuard ?? [])].sort(by((g) => `${g.at}\u0000${g.environment}\u0000${g.outcome}`));
-  const timeline = buildTimeline(deployments, checkResults, auditEvents, approvals, changeTickets, previewVisits, reach, productionGuard);
+  const services = input.v19Services ? buildReleaseServices({ ...input.v19Services, deployments: deployments.length }) : null;
+  const timeline = buildTimeline(deployments, checkResults, auditEvents, approvals, changeTickets, previewVisits, reach, productionGuard, services);
   const auditIntegrity = input.auditIntegrity ?? null;
   const successful = deployments.filter((d) => d.status === "completed" && d.conclusion === "success");
   const gaps: string[] = [];
   if (deployments.length === 0) gaps.push("No deployment of this commit is recorded in V19.");
-  if (checkResults.length === 0) gaps.push("No deployment check results were reported by CI for this commit.");
+  // Tests V19 Runner ran for this commit count as test evidence even when no outside CI reported a check result.
+  if (checkResults.length === 0 && !services?.runnerTests.length) gaps.push("No deployment check results were reported by CI for this commit.");
   if (deployments.some((d) => !d.configDigest)) gaps.push("Some deployments have no recorded configuration fingerprint (dispatched before fingerprints were recorded).");
   if (deployments.some((d) => d.status !== "completed")) gaps.push("Some deployments have no confirmed final outcome yet.");
   if (deployments.some((d) => d.environmentTier === "prod") && !deployments.some((d) => d.environmentTier === "prod" && (d.branchPolicyId || d.pullRequestUrl))) gaps.push("No production deployment records a branch policy or reviewed pull request.");
@@ -191,6 +205,7 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   if (changedUnder.length) gaps.push(`${changedUnder.length === 1 ? "One approval was" : `${changedUnder.length} approvals were`} given after what the change touched had changed since the approver looked (${changedUnder.map((r) => r.by).join(", ")}). The pack keeps what it touched at the moment of the decision.`);
   const unguarded = guardGapEnvironments(deployments, productionGuard);
   if (unguarded.length) gaps.push(`No production guard check is recorded for the deployment${unguarded.length === 1 ? "" : "s"} to ${unguarded.join(", ")} (the guard was off there, or it was an emergency bypass).`);
+  if (services) gaps.push(...releaseServiceGaps(services, successful.length > 0));
   const pack: ReleaseEvidencePack = {
     format: EVIDENCE_PACK_FORMAT,
     subject: { organizationId: input.organizationId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha.toLowerCase() },
@@ -211,6 +226,7 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
       guardChecks: productionGuard.length,
     },
     gaps, deployments, checkResults, auditEvents, approvals, changeTickets, artifacts, supplyChain, previewVisits, reach, productionGuard, timeline, auditIntegrity,
+    ...(services ? { v19Services: services } : {}),
   };
   // The digest covers the evidence, not the generation time, so re-exporting the same records matches.
   // Hashed after a JSON round trip, so the digest is exactly what an auditor recomputes from the file.
@@ -238,11 +254,16 @@ export function reachRecordSummary(r: PackReachRecord): string {
   const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
   const parts = [r.apps.length ? plural(r.apps.length, "app") : null, r.customers.length ? plural(r.customers.length, "customer label") : null, r.secrets.length ? plural(r.secrets.length, "secret") : null, r.flags.length ? plural(r.flags.length, "live flag") : null].filter(Boolean);
   const seen = r.seen === "same" ? "the picture they saw" : r.seen === "changed" ? "it had changed since they looked" : "they had not opened it";
-  return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"}${r.kubernetes ? `; Kubernetes review ${r.kubernetes}` : ""}${r.dependencies ? `; dependency review ${r.dependencies}` : ""} (${seen})`;
+  return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"}${r.kubernetes ? `; Kubernetes review ${r.kubernetes}` : ""}${r.dependencies ? `; dependency review ${r.dependencies}` : ""}${r.workflows ? `; workflow review ${r.workflows}` : ""}${r.dockerfiles ? `; Dockerfile review ${r.dockerfiles}` : ""} (${seen})`;
 }
 
-function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = [], guard: readonly PackGuardRecord[] = []): PackTimelineEntry[] {
+function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = [], guard: readonly PackGuardRecord[] = [], services: ReleaseServices | null = null): PackTimelineEntry[] {
   const t: PackTimelineEntry[] = [];
+  if (services) {
+    for (const r of services.runnerTests) if (r.finishedAt) t.push({ at: r.finishedAt, kind: "runner.tested", summary: `V19 Runner: ${runnerTestLine(r)}`, ref: r.jobId });
+    for (const f of services.flagFlips) t.push({ at: f.startedAt ?? f.completedAt ?? "", kind: "flag.flipped", summary: `V19 Flags: ${f.flag} turned ${f.turnsOn ? "on" : "off"} in ${f.environment} by ${f.requestedBy} (${f.status})`, ref: f.id });
+    for (const i of services.incidents) t.push({ at: i.openedAt, kind: "incident.opened", summary: `${i.severity} incident in ${i.environment}: ${i.title}${i.paged ? " (paged on call)" : ""}`, ref: i.id });
+  }
   for (const g of guard) t.push({ at: g.at, kind: `guard.${g.outcome}`, summary: guardRecordSummary(g), ref: g.environment });
   for (const r of reach) t.push({ at: r.recordedAt, kind: "reach.recorded", summary: reachRecordSummary(r), ref: r.approvalId });
   for (const v of previews) t.push({ at: v.startedAt, kind: "preview.visited", summary: previewVisitSummary(v), ref: v.id });

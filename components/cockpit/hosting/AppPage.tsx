@@ -12,11 +12,15 @@ import { canRollBackTo, durationLabel, previousGoodRelease } from "@/lib/hosting
 import { LogViewer } from "./LogViewer";
 import { AnalyticsTab, SpeedTab, UploadsPanel, UsageTab, type UploadRow } from "./DataTabs";
 import { ActivityTab } from "./ActivityTab";
+import { BranchPreviewsPanel } from "./BranchPreviews";
+import { ShareLink } from "./ShareLink";
 import { RequestLogView } from "./RequestLogView";
 import { RuntimeLogView, type RuntimeIssueFilter } from "./RuntimeLogView";
 import { ReleaseHealthCard, ReleaseHealthPill, useReleaseHealth } from "./ReleaseHealth";
 import { ReleaseChangesCard, RollbackChanges } from "./ReleaseChanges";
 import { ErrorIssuesView } from "./ErrorIssuesView";
+import { RollbackConfigNote } from "./RollbackConfigNote";
+import { restoreSummary } from "@/lib/rollbackConfig/rollbackConfigKernel";
 import { api, errorText, Meter, RolloutPill, SERVER_HEALTH, shortSha, Sparkline, StatusDot, StatusPill, timeAgo } from "./hostingUi";
 import type { OverviewServer } from "./HostingOverview";
 import { Freshness, useLiveRefresh } from "./LiveStatus";
@@ -45,12 +49,12 @@ interface Rollout {
   /** The commit's title and author from GitHub; null when GitHub couldn't be asked. */
   commit?: { title: string; author: string | null } | null;
 }
-interface Domain { domain: string; kind: "default" | "custom"; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null; setup: DomainSetup | null }
-interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; canary?: Rollout | null; gradualRollout?: GradualRollout; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
+interface Domain { domain: string; kind: "default" | "custom"; redirectsTo?: string | null; dns: string; https: { ok: boolean; issuer?: string; validTo?: string; error?: string } | null; setup: DomainSetup | null }
+interface Env { targetId: string; environmentId: string; environmentName: string; environmentSlug: string; tier: string; slot: string; maintenance?: boolean; server: { id: string; name: string; health: string; publicIp: string | null } | null; url: string | null; domains: Domain[]; current: Rollout | null; canary?: Rollout | null; gradualRollout?: GradualRollout; latest: Rollout | null; variables: Array<{ key: string; value: string }> }
 interface Point { at: string; cpuPercent: number; memoryPercent: number; diskPercent: number }
 interface Metrics { serverId: string; serverName: string; points: Point[]; latest: { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number } | null; apps: Array<{ slot: string; points: Array<{ at: string; cpuPercent: number | null; memoryMb: number | null }> }> }
 interface App { id: string; name: string; slug: string; repositoryFullName: string; buildMode: string; dockerfilePath: string; imageRepository: string; rootDirectory: string; installCommand: string | null; buildCommand: string | null; startCommand: string | null; port: number; healthPath: string; previewsEnabled: boolean; previewServerId: string | null; secretNames: string[]; createdAt: string }
-interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; uploads: UploadRow[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; variableMatrix?: VariableMatrix; canEdit: boolean }
+interface Detail { app: App; environments: Env[]; releases: Rollout[]; previews: Rollout[]; branchPreviews?: Rollout[]; uploads: UploadRow[]; metrics: Metrics[]; availableSecrets: string[]; allEnvironments: Array<{ id: string; name: string; slug: string; tier: string }>; variableMatrix?: VariableMatrix; sharedVariables?: Array<{ key: string; scope: string }>; canEdit: boolean }
 
 const TABS = [["deployments", "Deployments"], ["observability", "Observability"], ["analytics", "Analytics"], ["speed", "Speed"], ["usage", "Usage"], ["activity", "Activity"], ["previews", "Previews"], ["logs", "Logs"], ["domains", "Domains"], ["environment", "Environment"], ["scaling", "Scaling"], ["jobs", "Jobs"], ["metrics", "Server"], ["settings", "Settings"]] as const;
 type TabId = (typeof TABS)[number][0];
@@ -194,7 +198,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
     await load();
   }
 
-  async function rollback(r: Rollout) {
+  async function rollback(r: Rollout, restore: string[] = []) {
     if (!r.executionId) return;
     setBusy(true); setMessage(null);
     const res = await api(`/api/control/hosting/apps/${appId}/rollback`, { method: "POST", idempotent: true, json: { executionId: r.executionId } });
@@ -202,7 +206,13 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
     // A refusal is shown inside the confirmation the person is looking at, not only at the top of the page.
     if (!res.ok) { setRollbackError(errorText(res.error, `The rollback didn't start (${res.error}).`)); return; }
     setPendingRollback(null);
-    setMessage({ text: `Going back to ${shortSha(r.commitSha)}. Traffic switches once it passes the health check; follow it below.`, tone: "ok" });
+    let note = `Going back to ${shortSha(r.commitSha)}. Traffic switches once it passes the health check; follow it below.`;
+    // Secrets and flags the rollback leaves as they are now, asked back only when the person ticked them.
+    if (restore.length) {
+      const back = await api<{ outcomes: Array<{ ok: boolean; status: string; error?: string }> }>("/api/control/rollback-config", { method: "POST", json: { action: "restore", executionId: r.executionId, items: restore } });
+      note += back.ok ? ` ${restoreSummary(back.data.outcomes)}` : " Asking to restore the ticked secrets and flags failed; do it from Secrets or Flags.";
+    }
+    setMessage({ text: note, tone: "ok" });
     const fresh = await load();
     const newest = fresh?.releases.find((x) => x.environmentId === r.environmentId);
     if (newest) setSelectedRollout(newest.id);
@@ -264,7 +274,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
           const confirming = pendingRollback?.at === "card" && pendingRollback.release.id === undo?.id ? pendingRollback.release : null;
           return (
             <li key={env.targetId} className="hosting-card hosting-stage p-4">
-              <div className="flex items-center gap-2"><p className="hosting-eyebrow">{env.environmentName}</p><span className="ml-auto">{working ? <RolloutPill status={latest!.status} /> : latest?.status === "failed" ? <RolloutPill status="failed" /> : env.canary?.canary ? <StatusPill label={`Rolling out · ${env.canary.canary.percent}%`} tone="busy" live /> : env.current ? <StatusPill label="Live" tone="ok" live /> : <StatusPill label="Not deployed" tone="idle" />}</span></div>
+              <div className="flex items-center gap-2"><p className="hosting-eyebrow">{env.environmentName}</p>{env.maintenance && <span className="hosting-pill py-0 text-[12px]" title="Visitors see the maintenance page. Turn it off in Settings → Routing and protection → Maintenance mode.">Maintenance mode</span>}<span className="ml-auto">{working ? <RolloutPill status={latest!.status} /> : latest?.status === "failed" ? <RolloutPill status="failed" /> : env.canary?.canary ? <StatusPill label={`Rolling out · ${env.canary.canary.percent}%`} tone="busy" live /> : env.current ? <StatusPill label="Live" tone="ok" live /> : <StatusPill label="Not deployed" tone="idle" />}</span></div>
               {env.current ? (<>
                 <p className="mt-3 text-sm text-zinc-100"><span className="hosting-mono">{shortSha(env.current.commitSha)}</span>{env.current.branch ? <span className="text-zinc-400"> · {env.current.branch}</span> : null}</p>
                 {env.current.commit?.title && <p className="hosting-commit-title mt-1 text-xs text-zinc-300" title={env.current.commit.title}>{env.current.commit.title}</p>}
@@ -290,7 +300,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
                 )}
                 {undo && !confirming && <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={() => setPendingRollback({ release: undo, at: "card" })} title={`Run ${shortSha(undo.commitSha)} from ${timeAgo(undo.createdAt)} again`}>↶ Back to <span className="hosting-mono">{shortSha(undo.commitSha)}</span></button>}
               </div>
-              {confirming && <RollbackConfirm appId={data.app.id} to={confirming} from={env.current} envName={env.environmentName} busy={busy} error={rollbackError} onConfirm={() => void rollback(confirming)} onCancel={() => setPendingRollback(null)} />}
+              {confirming && <RollbackConfirm appId={data.app.id} to={confirming} from={env.current} envName={env.environmentName} busy={busy} error={rollbackError} onConfirm={(restore) => void rollback(confirming, restore)} onCancel={() => setPendingRollback(null)} />}
             </li>
           );
         })}
@@ -313,7 +323,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
         {tab === "activity" && <ActivityTab appId={data.app.id} onOpen={(t, rolloutId) => { selectTab(t); if (rolloutId) setSelectedRollout(rolloutId); }} />}
         {tab === "scaling" && <ScalingTab ops={ops} act={opsAction} busy={busy} after={(env, canEdit) => env.gradualRollout ? <GradualRolloutCard key={`${env.targetId}:${JSON.stringify(env.gradualRollout)}`} envName={env.environmentName} targetId={env.targetId} value={env.gradualRollout} act={opsAction} busy={busy} canEdit={canEdit} /> : null} />}
         {tab === "jobs" && <JobsTab ops={ops} act={opsAction} busy={busy} />}
-        {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} />}
+        {tab === "previews" && <Previews data={data} selected={selectedRollout} onSelect={setSelectedRollout} ops={ops} act={opsAction} busy={busy} />}
         {tab === "logs" && <LogsTab data={data} initialIssue={logsIssue} />}
         {tab === "domains" && <Domains data={data} busy={busy} save={settings} reload={load} />}
         {tab === "environment" && <Environment key={data.app.secretNames.join()} data={data} busy={busy} save={settings} focusVariable={focusVariable} onFocused={() => setFocusVariable(null)}
@@ -323,7 +333,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
             const envName = data.environments.find((e) => e.environmentId === environmentId)?.environmentName ?? "this environment";
             return (await opsAction({ action: "variables", variables }, `${key} set for ${envName} with ${from}'s value. It applies from the next deploy.`)).ok;
           }}
-          onDeploy={(environmentId) => { const env = data.environments.find((e) => e.environmentId === environmentId); if (env) setDeploy({ environmentId, ref: env.current?.branch ?? "main", changeTicket: "", stabilityReason: "" }); }} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} />} />}
+          onDeploy={(environmentId) => { const env = data.environments.find((e) => e.environmentId === environmentId); if (env) setDeploy({ environmentId, ref: env.current?.branch ?? "main", changeTicket: "", stabilityReason: "" }); }} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} shared={data.sharedVariables ?? []} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
         {tab === "settings" && <Settings key={JSON.stringify(data.app)} focusField={focusField} onFocused={() => setFocusField(null)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
       </div>
@@ -361,7 +371,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
   );
 }
 
-function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, onFix, busy, onShowIssue, onOpenErrors }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" | "health" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" | "health" } | null) => void; onRollback: (r: Rollout) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; onFix: (r: Rollout, fix: FailureFix) => void; busy: boolean; onShowIssue: (issue: RuntimeIssueFilter) => void; onOpenErrors: () => void }) {
+function Deployments({ data, reload, selected, onSelect, pendingRollback, rollbackError, onAskRollback, onRollback, onCanary, onFix, busy, onShowIssue, onOpenErrors }: { data: Detail; reload: () => Promise<unknown>; selected: string | null; onSelect: (id: string | null) => void; pendingRollback: { release: Rollout; at: "card" | "list" | "health" } | null; rollbackError: string | null; onAskRollback: (p: { release: Rollout; at: "card" | "list" | "health" } | null) => void; onRollback: (r: Rollout, restore?: string[]) => void; onCanary: (r: Rollout, env: string, action: "promote" | "advance" | "rollback") => void; onFix: (r: Rollout, fix: FailureFix) => void; busy: boolean; onShowIssue: (issue: RuntimeIssueFilter) => void; onOpenErrors: () => void }) {
   const envName = (id: string | null) => data.environments.find((e) => e.environmentId === id)?.environmentName ?? "environment";
   const currentIds = new Set(data.environments.map((e) => e.current?.id).filter(Boolean));
   const canaryIds = new Set(data.environments.map((e) => e.canary?.id).filter(Boolean));
@@ -458,7 +468,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
                   {(r.status === "failed" || r.canary?.state === "rolled_back") && (r.failure?.title ?? r.reason) && <span className="mt-1 block text-xs text-red-200">{r.failure?.title ?? r.reason}</span>}
                 </button>
                 {canRollback && !(pendingRollback?.at === "list" && pendingRollback.release.id === r.id) && <button type="button" disabled={busy} className="hosting-btn mt-2 text-xs" onClick={() => onAskRollback({ release: r, at: "list" })}>Roll back to this</button>}
-                {canRollback && pendingRollback?.at === "list" && pendingRollback.release.id === r.id && <RollbackConfirm appId={data.app.id} to={r} from={envCurrent ?? null} envName={envName(r.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(r)} onCancel={() => onAskRollback(null)} />}
+                {canRollback && pendingRollback?.at === "list" && pendingRollback.release.id === r.id && <RollbackConfirm appId={data.app.id} to={r} from={envCurrent ?? null} envName={envName(r.environmentId)} busy={busy} error={rollbackError} onConfirm={(restore) => onRollback(r, restore)} onCancel={() => onAskRollback(null)} />}
               </div>
             </li>
           );
@@ -483,7 +493,7 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
           const canBack = !!back && envCurrent?.id === shownRollout.id && canRollBackTo(back, { currentId: envCurrent.id, currentSha: envCurrent.commitSha, canaryId: shownEnv?.canary?.id ?? null });
           const asking = canBack && pendingRollback?.at === "health" && pendingRollback.release.id === back!.id;
           const action = !canBack ? null : asking
-            ? <RollbackConfirm appId={data.app.id} to={back!} from={envCurrent} envName={envName(shownRollout.environmentId)} busy={busy} error={rollbackError} onConfirm={() => onRollback(back!)} onCancel={() => onAskRollback(null)} />
+            ? <RollbackConfirm appId={data.app.id} to={back!} from={envCurrent} envName={envName(shownRollout.environmentId)} busy={busy} error={rollbackError} onConfirm={(restore) => onRollback(back!, restore)} onCancel={() => onAskRollback(null)} />
             : <button type="button" disabled={busy} className="hosting-btn text-xs" onClick={() => onAskRollback({ release: back!, at: "health" })}>Roll back to {shortSha(back!.commitSha)}</button>;
           return <ReleaseHealthCard health={h} onSelect={onSelect} onOpenErrors={onOpenErrors} action={action}
             onShowLines={(i, environmentId) => onShowIssue({ fingerprint: i.fingerprint, title: i.title, environmentId })} />;
@@ -499,12 +509,15 @@ function Deployments({ data, reload, selected, onSelect, pendingRollback, rollba
 }
 const ROLLOUT_LABEL: Record<string, string> = { pending: "Queued", building: "Building", pulling: "Downloading image", starting: "Starting and checking health", healthy: "Live", failed: "Failed; the previous version kept serving", superseded: "Replaced by a newer deploy", removed: "Removed" };
 
-function Previews({ data, selected, onSelect }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void }) {
+function Previews({ data, selected, onSelect, ops, act, busy }: { data: Detail; selected: string | null; onSelect: (id: string | null) => void; ops: Ops | null; act: OpsAction; busy: boolean }) {
   const uploads = data.uploads ?? [];
+  const branches = data.branchPreviews ?? [];
   const shownUpload = selected && uploads.some((u) => u.id === selected) ? selected : null;
+  const shownBranch = !shownUpload && selected && branches.some((b) => b.id === selected) ? selected : null;
   const uploadPanel = <UploadsPanel uploads={uploads} appSlug={data.app.slug} selected={shownUpload} onSelect={onSelect} />;
-  const uploadLog = shownUpload ? <LogViewer key={shownUpload} rolloutId={shownUpload} title="Folder deployment build and output" linkTab="previews" /> : null;
-  const shown = shownUpload ? null : selected && data.previews.some((r) => r.id === selected) ? selected : data.previews.find((p) => !p.removedAt)?.id ?? null;
+  const uploadLog = shownUpload ? <LogViewer key={shownUpload} rolloutId={shownUpload} title="Folder deployment build and output" linkTab="previews" />
+    : shownBranch ? <LogViewer key={shownBranch} rolloutId={shownBranch} title="Branch preview build and output" linkTab="previews" /> : null;
+  const shown = shownUpload || shownBranch ? null : selected && data.previews.some((r) => r.id === selected) ? selected : data.previews.find((p) => !p.removedAt)?.id ?? null;
   let prs: ReactNode;
   if (!data.app.previewsEnabled) prs = <p className="text-sm text-zinc-400">Pull-request previews are off for this app. Turn them on under Settings.</p>;
   else if (data.previews.length === 0) prs = <p className="text-sm text-zinc-400">No previews yet. Open a pull request in {data.app.repositoryFullName} and V19 builds it on your server with its own HTTPS address. Forks never get a preview.</p>;
@@ -517,6 +530,7 @@ function Previews({ data, selected, onSelect }: { data: Detail; selected: string
             <span className="hosting-mono mt-1 block text-xs text-zinc-400">{p.branch} · {shortSha(p.commitSha)} · {timeAgo(p.createdAt)}</span>
           </button>
           {p.url && p.status === "healthy" && <a href={p.url} target="_blank" rel="noreferrer" className="hosting-mono mt-2 block truncate text-xs text-zinc-200 hover:text-white">{p.url.replace("https://", "")} ↗</a>}
+          {p.url && p.status === "healthy" && <ShareLink rolloutId={p.id} act={act} signInOn={Boolean(ops?.routing?.memberSignIn)} />}
           {p.removedAt && <p className="mt-1 text-xs text-zinc-500">Pull request closed; preview removed {timeAgo(p.removedAt)}.</p>}
         </li>
       ))}
@@ -526,6 +540,7 @@ function Previews({ data, selected, onSelect }: { data: Detail; selected: string
     <div className="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div className="space-y-6">
         <section><h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">Pull requests</h3>{prs}</section>
+        <BranchPreviewsPanel signInOn={Boolean(ops?.routing?.memberSignIn)} rows={branches} patterns={ops ? (ops.routing?.branchPreviews ?? []) : null} previewsEnabled={data.app.previewsEnabled} canEdit={Boolean(ops?.canEdit)} busy={busy} act={act} selected={shownBranch} onSelect={onSelect} />
         {uploadPanel}
       </div>
       <div className="min-w-0">{uploadLog ?? (shown && <LogViewer key={shown} rolloutId={shown} title="Preview build and output" linkTab="previews" />)}</div>
@@ -659,6 +674,7 @@ function Domains({ data, busy, save, reload }: { data: Detail; busy: boolean; sa
                   <li key={d.domain} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
                     <a href={`https://${d.domain}`} target="_blank" rel="noreferrer" className="hosting-mono text-zinc-100 hover:underline">{d.domain}</a>
                     {d.kind === "default" && <span className="hosting-pill py-0 text-[12px]">default address</span>}
+                    {d.redirectsTo && <span className="hosting-pill py-0 text-[12px]" title="Set in Settings → Routing and protection → Domain redirects">redirects to {d.redirectsTo}</span>}
                     <span className="ml-auto flex flex-wrap gap-2">
                       {setup ? <StatusPill label={DOMAIN_PILL[setup.step]} tone={setup.tone} /> : <StatusPill label={https.label} tone={https.tone} />}
                     </span>
@@ -692,7 +708,7 @@ function appPayload(app: App, patch: Partial<App> = {}) {
   return { action: "update_app", appId: app.id, name: a.name, slug: a.slug, repositoryFullName: a.repositoryFullName, buildMode: a.buildMode, dockerfilePath: a.dockerfilePath, imageRepository: a.imageRepository, rootDirectory: a.rootDirectory, installCommand: a.installCommand, buildCommand: a.buildCommand, startCommand: a.startCommand, port: a.port, healthPath: a.healthPath, previewsEnabled: a.previewsEnabled, previewServerId: a.previewServerId ?? undefined, secretNames: a.secretNames };
 }
 
-const SOURCE_LABEL: Record<NonNullable<MatrixCell["source"]>, string> = { environment: "Environment", app_all: "App, all environments", app_env: "App, this environment", secret: "V19 secret" };
+const SOURCE_LABEL: Record<NonNullable<MatrixCell["source"]>, string> = { environment: "Environment", shared: "Shared variable", app_all: "App, all environments", app_env: "App, this environment", secret: "V19 secret" };
 const NEXT_LABEL: Record<NonNullable<MatrixCell["next"]>, string> = { added: "New on next deploy", changed: "Changes on next deploy", removed: "Gone on next deploy" };
 
 /** One table: every variable a deploy hands the app, per environment, where it comes from, and what the next deploy changes. */
@@ -910,7 +926,8 @@ function Settings({ data, servers, busy, save, automation, onDeleted, onNotice, 
 }
 
 /** Going back, confirmed in place: from what serves now to what will, how old each is, and what still applies. */
-function RollbackConfirm({ appId, to, from, envName, busy, error, onConfirm, onCancel }: { appId: string; to: Rollout; from: Rollout | null; envName: string; busy: boolean; error: string | null; onConfirm: () => void; onCancel: () => void }) {
+function RollbackConfirm({ appId, to, from, envName, busy, error, onConfirm, onCancel }: { appId: string; to: Rollout; from: Rollout | null; envName: string; busy: boolean; error: string | null; onConfirm: (restore: string[]) => void; onCancel: () => void }) {
+  const [restore, setRestore] = useState<string[]>([]);
   return (
     <div className="hosting-undo" role="group" aria-label={`Roll ${envName} back to ${shortSha(to.commitSha)}`}>
       <p className="hosting-undo-swap">
@@ -920,9 +937,10 @@ function RollbackConfirm({ appId, to, from, envName, busy, error, onConfirm, onC
       </p>
       {from && from.id !== to.id && <RollbackChanges appId={appId} toId={to.id} fromId={from.id} />}
       <p className="mt-2 text-xs text-zinc-400">The exact image of that deploy runs again; nothing is rebuilt. {from ? `${shortSha(from.commitSha)} keeps serving until it passes the health check. ` : ""}{envName}&apos;s approval and change-ticket rules still apply.</p>
+      {to.executionId && <RollbackConfigNote executionId={to.executionId} onChoice={setRestore} />}
       {error && <p className="mt-2 text-xs text-red-200" role="alert">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-1">
-        <button type="button" className="hosting-btn hosting-btn-primary text-xs" disabled={busy} autoFocus onClick={onConfirm}>{busy ? "Starting…" : `Roll back ${envName}`}</button>
+        <button type="button" className="hosting-btn hosting-btn-primary text-xs" disabled={busy} autoFocus onClick={() => onConfirm(restore)}>{busy ? "Starting…" : `Roll back ${envName}${restore.length ? ` and restore ${restore.length}` : ""}`}</button>
         <button type="button" className="hosting-btn text-xs" disabled={busy} onClick={onCancel}>Keep {from ? shortSha(from.commitSha) : "as is"}</button>
       </div>
     </div>

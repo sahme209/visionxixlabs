@@ -17,6 +17,8 @@ import { buildCloseUp, closeUpMoment, type CloseUp, type CloseUpFact, type Close
 import { UNDO_KIND_LABEL, UNDO_VERDICT_LABEL, type UndoReport } from "../undoCheck/undoKernel";
 import { KUBE_RULES, KUBE_VERDICT_LABEL, type KubeReviewReport } from "../kubeReview/kubeReviewRules";
 import { DEP_RULES, DEP_VERDICT_LABEL, type DepReviewReport } from "../depReview/depReviewRules";
+import { WF_RULES, WF_VERDICT_LABEL, type WfReviewReport } from "../workflowReview/workflowReviewRules";
+import { DF_RULES, DF_VERDICT_LABEL, type DfReviewReport } from "../imageReview/imageReviewRules";
 
 export type ReachSource = "recorded" | "label" | "inferred" | "read";
 /** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
@@ -58,6 +60,10 @@ export interface ReachData {
     kube?: KubeReviewReport;
     /** Dependency change review: what the lockfiles in the diff will install that they did not before. Absent when no lockfile changed. */
     deps?: DepReviewReport;
+    /** Workflow change review: what the change gives its GitHub Actions workflows (token scopes, triggers, secrets). */
+    workflows?: WfReviewReport;
+    /** Dockerfile change review: what the change brings into its images (base images, root, secrets, downloads). */
+    dockerfiles?: DfReviewReport;
   };
   /** The last times this repository (or, for agent requests, this target) shipped to this environment, newest first. */
   history: Array<{
@@ -188,7 +194,7 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
         facts: [r.detail ? { label: "Detail", value: r.detail } : null, { label: "Source", value: r.kind === "tests" ? "Recorded by V19 Runner" : "Recorded by V19 Hosting" }],
       },
     }));
-    case "code": return data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.deps ? [depsItem(data, data.code.deps)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs" && !(a.area === "dependencies" && data.code.deps && data.code.deps.verdict !== "not_checked")).map((a): LaneItem => ({
+    case "code": return data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.deps ? [depsItem(data, data.code.deps)] : []), ...(data.code.workflows ? [workflowsItem(data, data.code.workflows)] : []), ...(data.code.dockerfiles ? [dockerfilesItem(data, data.code.dockerfiles)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs" && !(a.area === "dependencies" && data.code.deps && data.code.deps.verdict !== "not_checked") && !(a.area === "ci_cd" && workflowsCover(data.code.workflows, a.files))).map((a): LaneItem => ({
       id: `code:${a.area}`, label: AREA_WORD[a.area] ?? a.area, source: "inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none",
       detail: {
         title: AREA_WORD[a.area] ?? a.area, kicker: "Code, inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none", steps: [],
@@ -289,6 +295,71 @@ function depsItem(data: ReachData, deps: DepReviewReport): LaneItem {
   };
 }
 
+const WF_TONE: Record<WfReviewReport["verdict"], RhTone> = { stop: "bad", look: "wait", routine: "ok", not_checked: "wait" };
+
+/** The inferred "Pipelines" area is left out when the workflow review read every pipeline file it counted. */
+function workflowsCover(wf: WfReviewReport | undefined, files: number): boolean {
+  return !!wf && wf.verdict !== "not_checked" && wf.files.filter((f) => f.state === "read").length >= files;
+}
+
+/** The workflow change review as a node in the code lane: its verdict, each finding with the job and the fix, and what was not read. */
+function workflowsItem(data: ReachData, wf: WfReviewReport): LaneItem {
+  const tone = WF_TONE[wf.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = wf.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${WF_RULES[f.rule].label}${f.action === "block" ? " (policy: stop)" : ""}`, note: `${f.why} ${f.fix} (${f.file.split("/").pop()})`,
+    tone: f.action === "block" ? "bad" as const : "wait" as const,
+  }));
+  if (wf.findings.length > 8) steps.push({ at: null, label: `${wf.findings.length - 8} more not shown` });
+  const read = wf.files.filter((f) => f.state === "read");
+  return {
+    id: "code:workflows", label: WF_VERDICT_LABEL[wf.verdict], source: "read", tone,
+    detail: {
+      title: WF_VERDICT_LABEL[wf.verdict], kicker: "Workflow change review", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: wf.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        wf.gained.length ? { label: "Token gains", value: wf.gained.slice(0, 8).join(", ") + (wf.gained.length > 8 ? `, and ${wf.gained.length - 8} more` : "") } : null,
+        wf.newSecrets.length ? { label: "New secrets read", value: wf.newSecrets.slice(0, 8).join(", ") } : null,
+        read.length ? { label: "Read", value: read.map((f) => `${f.path.split("/").pop()} (${f.change}${f.change === "removed" ? "" : `, ${plural(f.jobs, "job")}`})`).join(", ") } : null,
+        wf.policy.off.length || wf.policy.changed.length ? { label: "Environment policy", value: [wf.policy.off.length ? `off: ${wf.policy.off.join(", ")}` : null, ...wf.policy.changed.map((c) => `${c.rule}: ${c.action}`)].filter(Boolean).join("; ") } : null,
+        ...wf.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").pop() as string, value: f.note as string })),
+        { label: "How V19 knows", value: "It read the workflow files at both commits and compared them job by job. It ran nothing, did not read the actions' own code and cannot see the repository's default token setting." },
+      ],
+    },
+  };
+}
+
+const DF_TONE: Record<DfReviewReport["verdict"], RhTone> = { stop: "bad", look: "wait", routine: "ok", not_checked: "wait" };
+const DF_USER_WORDS = { root: "root", non_root: "its own user", not_set: "the base image's user (not set here)" } as const;
+
+/** The Dockerfile change review as a node in the code lane: its verdict, each finding with the fix, base images that moved, and what was not read. */
+function dockerfilesItem(data: ReachData, df: DfReviewReport): LaneItem {
+  const tone = DF_TONE[df.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = df.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${DF_RULES[f.rule].label}${f.action === "block" ? " (policy: stop)" : ""}`, note: `${f.why} ${f.fix}${f.stage ? ` (${f.stage})` : ""}`,
+    tone: f.action === "block" ? "bad" as const : "wait" as const,
+  }));
+  if (df.findings.length > 8) steps.push({ at: null, label: `${df.findings.length - 8} more not shown` });
+  const read = df.files.filter((f) => f.state === "read" && f.change !== "removed");
+  return {
+    id: "code:dockerfiles", label: DF_VERDICT_LABEL[df.verdict], source: "read", tone,
+    detail: {
+      title: DF_VERDICT_LABEL[df.verdict], kicker: "Dockerfile change review", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: df.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        df.bases.length ? { label: "Base images", value: df.bases.slice(0, 6).map((b) => `${b.from ?? "none"} → ${b.to ?? "removed"}`).join("; ") + (df.bases.length > 6 ? `, and ${df.bases.length - 6} more` : ""), mono: true } : null,
+        read.length ? { label: "Runs as", value: read.map((f) => `${f.path.split("/").pop()}: ${f.user ? DF_USER_WORDS[f.user] : "not known"}`).join(", ") } : null,
+        df.policy.off.length || df.policy.changed.length ? { label: "Environment policy", value: [df.policy.off.length ? `off: ${df.policy.off.join(", ")}` : null, ...df.policy.changed.map((c) => `${c.rule}: ${c.action}`)].filter(Boolean).join("; ") } : null,
+        ...df.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").pop() as string, value: f.note as string })),
+        { label: "How V19 knows", value: "It read the Dockerfiles at both commits and compared them line by line. It built nothing, did not look inside the base images and never copies a secret's value." },
+      ],
+    },
+  };
+}
+
 export function buildReach(input: { data: ReachData; width: number }): RhScene {
   const { data } = input;
   const width = Math.max(520, Math.round(input.width));
@@ -337,7 +408,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
   const headline = parts.length ? `Reaches ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} in ${env}` : `Nothing on record in ${env} is tied to this yet`;
   const sensitive = data.code.state === "read" ? data.code.areas.filter((a) => SENSITIVE_AREAS.has(a.area)).map((a) => (AREA_WORD[a.area] ?? a.area).toLowerCase()) : [];
   const sub = data.code.state === "read"
-    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.kube && data.code.kube.verdict !== "routine" ? ` ${data.code.kube.sentence}` : ""}${data.code.deps && (data.code.deps.verdict === "stop" || data.code.deps.verdict === "look") ? ` ${data.code.deps.sentence}` : ""}${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
+    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.kube && data.code.kube.verdict !== "routine" ? ` ${data.code.kube.sentence}` : ""}${data.code.deps && (data.code.deps.verdict === "stop" || data.code.deps.verdict === "look") ? ` ${data.code.deps.sentence}` : ""}${data.code.workflows && (data.code.workflows.verdict === "stop" || data.code.workflows.verdict === "look") ? ` ${data.code.workflows.sentence}` : ""}${data.code.dockerfiles && (data.code.dockerfiles.verdict === "stop" || data.code.dockerfiles.verdict === "look") ? ` ${data.code.dockerfiles.sentence}` : ""}${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
     : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}`
       : CHANGE_KINDS.has(data.subject.kind) && data.subject.summary ? `What changes: ${clip(data.subject.summary, 160)}` : data.code.note ?? "";
   const bad = history.filter((h) => BAD.has(h.outcome));

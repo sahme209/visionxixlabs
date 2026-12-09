@@ -1,0 +1,36 @@
+/* Approver coverage (lib/releaseops/approverCoverage.ts), drawn by components/cockpit/ApproverCoverage.tsx.
+   Colour is status only; sizes and radii follow docs/product/design-tokens.md. */
+.ac {
+  --ac-ink: #ededee; --ac-ink2: #a4a4a8; --ac-ink3: #6c6c72;
+  --ac-line: rgb(255 255 255 / .14); --ac-surface: #131314;
+  --ac-ok: #3ecf8e; --ac-bad: #f0616d; --ac-wait: #e3b655;
+  border: 1px solid var(--ac-line); border-radius: 12px; padding: 16px; color: var(--ac-ink); background: var(--ac-surface); margin-bottom: 24px;
+}
+html[data-theme="light"] .ac {
+  --ac-ink: #1f1d19; --ac-ink2: #5d5a52; --ac-ink3: #8b877d;
+  --ac-line: rgb(31 29 25 / .2); --ac-surface: #fffefa;
+  --ac-ok: #128a57; --ac-bad: #cf3341; --ac-wait: #a87708;
+}
+.ac-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ac-ink3); }
+.ac-headline { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 15px; font-weight: 600; }
+.ac-headline::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: var(--ac-ok); flex: none; }
+.ac[data-tone="bad"] .ac-headline::before { background: var(--ac-bad); }
+.ac[data-tone="wait"] .ac-headline::before { background: var(--ac-wait); }
+.ac-sub { margin: 4px 0 0 18px; font-size: 12px; color: var(--ac-ink2); }
+.ac-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.ac-item { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border-left: 2px solid var(--ac-wait); border-radius: 0 8px 8px 0; background: rgb(127 127 127 / .06); }
+.ac-item[data-tone="bad"] { border-color: var(--ac-bad); }
+.ac-text { flex: 1 1 320px; min-width: 0; }
+.ac-title { margin: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.ac-detail { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--ac-ink2); }
+.ac-act { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 500; text-decoration: none; color: var(--ac-ink); border: 1px solid var(--ac-line); }
+.ac-act[data-primary="true"] { background: var(--ac-ink); color: var(--ac-surface); border-color: var(--ac-ink); }
+.ac-act:focus-visible { outline: 2px solid var(--ac-ink); outline-offset: 2px; }
+.ac-more { margin: 8px 0 0; font-size: 12px; color: var(--ac-ink2); }
+.ac-more summary { cursor: pointer; width: fit-content; }
+.ac-more summary:focus-visible { outline: 2px solid var(--ac-ink); outline-offset: 2px; border-radius: 2px; }
+.ac-unknown { margin: 8px 0 0 18px; font-size: 12px; color: var(--ac-ink3); }
+.ac-rows { width: 100%; margin: 12px 0 0; border-collapse: collapse; font-size: 12px; }
+.ac-rows th { text-align: left; font-weight: 500; color: var(--ac-ink3); padding: 4px 8px 4px 0; }
+.ac-rows td { padding: 4px 8px 4px 0; color: var(--ac-ink2); border-top: 1px solid var(--ac-line); font-variant-numeric: tabular-nums; }
+.ac-rows td:first-child { color: var(--ac-ink); }

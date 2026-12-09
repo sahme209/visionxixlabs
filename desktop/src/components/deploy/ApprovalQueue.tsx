@@ -80,7 +80,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
   const glanceMap = glances && glances.ids === glanceIds ? glances.map : null;
   const glanceFor = (id: string) => (!glanceIds.split(",").includes(id) ? undefined : glanceMap === null ? null : glanceMap === "failed" ? "failed" as const : glanceMap[id] ?? "failed" as const);
   const toneFor = (id: string) => { const g = glanceFor(id); return g && g !== "failed" ? g.glance.tone : null; };
-  const groups = groupApprovals(rows.map((row) => ({ ...row, kind: row.q.kind }))).map((group) => ({ ...group, items: sortByUrgency(group.items, (row) => ({ tone: toneFor(row.q.id), expiresAt: row.q.expiresAt, createdAt: row.q.createdAt })) }));
+  const groups = groupApprovals(rows.map((row) => ({ ...row, kind: row.q.kind, repositoryFullName: row.q.repositoryFullName }))).map((group) => ({ ...group, items: sortByUrgency(group.items, (row) => ({ tone: toneFor(row.q.id), expiresAt: row.q.expiresAt, createdAt: row.q.createdAt })) }));
   const voted = requests.filter((q) => q.youApproved);
 
   // Rows a bulk approval can include: never an emergency bypass, never one you can't count for.
@@ -101,7 +101,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
     if (action === "reject") return { ok: true, text: q.yours ? "Withdrawn." : "Rejected. The requester sees your reason." };
     const data = r.data as { status: string; approvals: number; requiredApprovals: number };
     if (data.status !== "approved") return { ok: true, text: `You approved (${data.approvals} of ${data.requiredApprovals}). Waiting for the other approvers.` };
-    return { ok: true, text: q.kind === "merge" ? "Approved. The merge check updates on the pull request within seconds." : q.kind === "bypass" ? "Agreed. The requester can make this one emergency deployment within the hour." : q.yours ? "Self-approved and recorded as such. You can go ahead now." : "Approved. The requester can deploy now." };
+    return { ok: true, text: q.kind === "merge" ? "Approved. The merge check updates on the pull request within seconds." : q.kind === "bypass" ? "Agreed. The requester can make this one emergency deployment within the hour." : q.repositoryFullName.startsWith("change:") ? "Approved. V19 makes the change once every approval is in and the environment's rules allow it." : q.yours ? "Self-approved and recorded as such. You can go ahead now." : "Approved. The requester can deploy now." };
   }
 
   function start(id: string, action: Action) {
@@ -230,7 +230,7 @@ export function ApprovalQueue({ requests, listState = "ready", envName, preview,
                       {action === "approve" && preview && <PreviewBeforeApproval approval={q} data={preview} onRecorded={onPreviewRecorded} />}
                     </div>
                     <div className="aq-actions">
-                      {github && q.pull && <button type="button" className="btn-secondary btn-quiet btn-sm" onClick={() => onReview({ repository: `${summary.repository}`, number: q.pull!.number })} title="Files, checks and the merge check, in V19"><FileDiff size={14} aria-hidden="true" />Review</button>}
+                      {github && q.pull && <button type="button" data-approval-review={`${summary.repository}#${q.pull.number}`} className="btn-secondary btn-quiet btn-sm" onClick={() => onReview({ repository: `${summary.repository}`, number: q.pull!.number })} title="Files, checks and the merge check, in V19"><FileDiff size={14} aria-hidden="true" />Review</button>}
                       {q.pull && <button type="button" className="aq-icon" aria-label={`Open #${q.pull.number} on GitHub`} title="Open on GitHub" onClick={() => void openExternal(q.pull!.url)}><ExternalLink size={14} aria-hidden="true" /></button>}
                       {q.wroteIt
                         ? <span className="aq-needs">Needs someone else</span>

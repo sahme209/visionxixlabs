@@ -103,8 +103,12 @@ export function calendarNow(input: {
     .map((item): NowItem => ({ key: item.key, tone: item.tone, text: item.text, environmentId: item.environmentId, mine: item.mine, ...(item.slotId ? { slotId: item.slotId } : {}), ...(item.action ? { action: item.action } : {}) }));
 }
 
-/** One line for an environment on the Deploy screen: whose slot it is now, or the next one soon. Never a refusal. */
-export function slotLineFor(input: { environmentId: string; slots: readonly CalendarSlot[]; meId: string; now: Date; timeZone?: string }): { tone: "running" | "attention" | "neutral"; text: string } | null {
+/**
+ * One line for an environment on the Deploy screen: whose slot it is now, or the next one soon. With
+ * `required` (the environment needs a booked slot, slot-gate:on) and no open slot of yours, the line says
+ * the deploy will be refused and offers to book one (action "book"); otherwise it is never a refusal.
+ */
+export function slotLineFor(input: { environmentId: string; slots: readonly CalendarSlot[]; meId: string; now: Date; timeZone?: string; required?: boolean }): { tone: "running" | "attention" | "neutral" | "failed"; text: string; action?: "book" } | null {
   const t = input.now.getTime();
   const here = input.slots.filter((s) => s.status === "booked" && s.environmentId === input.environmentId && Date.parse(s.endsAt) > t)
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -112,6 +116,14 @@ export function slotLineFor(input: { environmentId: string; slots: readonly Cale
   const open = here.filter((s) => Date.parse(s.startsAt) - EARLY <= t);
   const myOpen = open.find(mine);
   if (myOpen) return { tone: "running", text: `Your slot for ${myOpen.title} is open until ${clockTime(myOpen.endsAt, input.timeZone)}. A deploy now goes on the calendar as on time.` };
+  if (input.required) {
+    const myNext = here.find(mine);
+    if (myNext) return { tone: "attention", text: `This environment takes deploys only in your own booked slot. Yours for ${myNext.title} opens at ${clockTime(Date.parse(myNext.startsAt) - EARLY, input.timeZone)}, 15 minutes before it starts.` };
+    const other = open.find((s) => !mine(s));
+    return { tone: "failed", action: "book", text: other
+      ? `This environment takes deploys only in your own booked slot, and ${other.bookedBy} has it until ${clockTime(other.endsAt, input.timeZone)}. Book your own time to deploy.`
+      : "This environment takes deploys only in your own booked slot, and you have none open. Book one; it can start now." };
+  }
   if (open.length > 0) {
     const s = open[0];
     const more = open.length > 1 ? ` and ${open.length - 1} more` : "";
