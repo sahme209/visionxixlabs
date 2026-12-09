@@ -7,12 +7,16 @@ const mocks = vi.hoisted(() => ({
   updateMany: vi.fn(),
   createAudit: vi.fn(),
   transaction: vi.fn(),
+  findUsers: vi.fn(),
+  findMemberships: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: mocks.currentContext }));
 vi.mock("@/lib/db", () => ({
   prisma: {
     desktopSessionRecord: { findMany: mocks.findMany },
+    user: { findMany: mocks.findUsers },
+    orgMembership: { findMany: mocks.findMemberships },
     $transaction: mocks.transaction,
   },
 }));
@@ -35,6 +39,8 @@ describe("control-plane organization desktop sessions", () => {
       roles: ["owner"],
     });
     mocks.findMany.mockResolvedValue([]);
+    mocks.findUsers.mockResolvedValue([]);
+    mocks.findMemberships.mockResolvedValue([]);
     mocks.updateMany.mockResolvedValue({ count: 1 });
     mocks.createAudit.mockResolvedValue({});
     mocks.transaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback({
@@ -96,5 +102,24 @@ describe("control-plane organization desktop sessions", () => {
     const response = await DELETE(request());
     expect(response.status).toBe(404);
     expect(mocks.createAudit).not.toHaveBeenCalled();
+  });
+
+  it("names each session's person and says whether they are still a member", async () => {
+    mocks.findMany.mockResolvedValue([{ id: "d1", userId: "u1" }, { id: "d2", userId: "u2" }]);
+    mocks.findUsers.mockResolvedValue([{ id: "u1", name: "Dana", email: "dana@example.com" }, { id: "u2", name: null, email: "lee@example.com" }]);
+    mocks.findMemberships.mockResolvedValue([{ userId: "u1" }]);
+    const { GET } = await import("../route");
+    const body = await (await GET()).json();
+    expect(body.data.sessions).toEqual([{ id: "d1", userId: "u1", person: "Dana", member: true }, { id: "d2", userId: "u2", person: "lee@example.com", member: false }]);
+    expect(mocks.findMemberships.mock.calls[0][0].where).toMatchObject({ organizationId: "org-1", acceptedAt: { not: null } });
+  });
+
+  it("leaves names and membership unknown when they can't be read", async () => {
+    mocks.findMany.mockResolvedValue([{ id: "d1", userId: "u1" }]);
+    mocks.findUsers.mockImplementation(async () => { throw new Error("down"); });
+    mocks.findMemberships.mockImplementation(async () => { throw new Error("down"); });
+    const { GET } = await import("../route");
+    const body = await (await GET()).json();
+    expect(body.data.sessions).toEqual([{ id: "d1", userId: "u1", person: null, member: null }]);
   });
 });

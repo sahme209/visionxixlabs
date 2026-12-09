@@ -100,7 +100,7 @@ const INTENTS: readonly Intent[] = [
   },
   {
     id: "github",
-    test: /\b(connect|link|add|set ?up|install)\b.*\bgit ?hub\b|\bgit ?hub\b.*\b(connect|app|access|repos?)\b/i,
+    test: /\b(connect|link|add|set ?up|install)\b.*\bgit ?hub\b|\bgit ?hub\b.*\b(connect|connection|connected|app|access|repos?|work|working|broken|fail(s|ed|ing)?)\b/i,
     answer: surface => surface === "desktop"
       ? {
           answer: "Connect GitHub under Settings → Integrations. It installs the V19 GitHub App, and you choose which repositories it can see on GitHub. They then show up under Repositories and in Deployments → Deploy.",

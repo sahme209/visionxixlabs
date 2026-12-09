@@ -1,6 +1,7 @@
 import { workspaceLabel } from "@/lib/founder/business";
 import type { FeatureAdoption, FeatureRow } from "@/lib/founder/featureAdoption";
 import { BTN_SECONDARY } from "./buttons";
+import { WeeklyBars } from "./WeeklyBars";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -9,18 +10,6 @@ function change(f: FeatureRow): { text: string; tone: string } {
   if (f.prev30 === 0) return { text: `New: ${f.last30} started`, tone: "text-emerald-300" };
   const up = f.last30 > f.prev30;
   return { text: `${up ? "Up" : "Down"} from ${f.prev30}`, tone: up ? "text-emerald-300" : "text-rose-300" };
-}
-
-/** Eight tiny bars: workspaces per week, oldest first, scaled to the feature's own busiest week. */
-function WeeklyBars({ weekly }: { weekly: number[] }) {
-  const max = Math.max(1, ...weekly);
-  return (
-    <span role="img" aria-label={`Workspaces per week, last ${weekly.length} weeks, oldest first: ${weekly.join(", ")}`} className="hidden h-4 w-16 shrink-0 items-end gap-[2px] sm:flex">
-      {weekly.map((n, i) => (
-        <span key={i} title={`${n} workspace${n === 1 ? "" : "s"}`} className={`flex-1 rounded-sm ${n === 0 ? "bg-white/[0.08]" : "bg-sky-300/70"}`} style={{ height: `${n === 0 ? 2 : Math.max(3, Math.round((n / max) * 16))}px` }} />
-      ))}
-    </span>
-  );
 }
 
 /** Which V19 features customer workspaces actually use, last 30 days against the 30 before. Read-only. */
@@ -71,7 +60,7 @@ function Feature({ f, active }: { f: FeatureRow; active: number }) {
           <div aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
             <div className="h-full rounded-full bg-sky-300/70" style={{ width: `${f.share === null ? 0 : Math.max(f.last30 > 0 ? 2 : 0, Math.round(f.share * 100))}%` }} />
           </div>
-          <WeeklyBars weekly={f.weekly} />
+          <WeeklyBars weekly={f.weekly} unit="workspace" />
           <span className="w-36 shrink-0 text-right tabular-nums text-zinc-200">{f.last30} of {active}{f.share !== null && f.last30 > 0 ? ` (${pct(f.share)})` : ""}</span>
         </div>
         <span className={`hidden text-right text-xs sm:block ${c.tone}`}>{c.text}</span>

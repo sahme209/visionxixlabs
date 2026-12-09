@@ -8,6 +8,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { buildPublicStatus } from "@/lib/status/publicStatusBuilder";
 import { runIncidentAutopilot } from "@/lib/status/incidentAutopilot.server";
+import { previousSampleCounts } from "@/lib/status/incidentAutopilot";
 import { runIncidentFollowUps } from "@/lib/supportAgent/incidentFollowUp.server";
 
 const KEEP_DAYS = 120;
@@ -17,11 +18,14 @@ const KEEP_DAYS = 120;
  * the incident autopilot or the "it's fixed" follow-ups. `recorded: false` tells the cron
  * (and the watchdog, which checks the latest sample time) that this hour's sample is missing.
  * An unreadable previous sample counts as none: the autopilot then opens and resolves
- * nothing this hour, because both need two readings in a row.
+ * nothing this hour, because both need two readings in a row. So does one taken too long
+ * ago (the hourly sample stopped for a while) or only minutes ago (`previousSampleCounts`):
+ * it is not the check just before this one.
  */
-export async function takeStatusSample(): Promise<{ overall: string; recorded: boolean; pruned: number; incidentActions: number; supportFollowUps: number }> {
-  let previous: { componentsJson: unknown } | null = null;
-  try { previous = await prisma.statusSample.findFirst({ orderBy: { takenAt: "desc" }, select: { componentsJson: true } }); } catch { /* treated as no previous sample */ }
+export async function takeStatusSample(now: Date = new Date()): Promise<{ overall: string; recorded: boolean; pruned: number; incidentActions: number; supportFollowUps: number; previousCounted: boolean }> {
+  let previous: { componentsJson: unknown; takenAt?: unknown } | null = null;
+  try { previous = await prisma.statusSample.findFirst({ orderBy: { takenAt: "desc" }, select: { componentsJson: true, takenAt: true } }); } catch { /* treated as no previous sample */ }
+  const previousCounted = Boolean(previous) && previousSampleCounts(previous?.takenAt, now);
   const report = await buildPublicStatus();
   let recorded = false;
   try {
@@ -31,12 +35,12 @@ export async function takeStatusSample(): Promise<{ overall: string; recorded: b
   let pruned = 0;
   try { pruned = (await prisma.statusSample.deleteMany({ where: { takenAt: { lt: new Date(Date.now() - KEEP_DAYS * 86_400_000) } } })).count; } catch { /* next hour prunes */ }
   let incidents = 0;
-  try { incidents = (await runIncidentAutopilot({ current: report.components, previousComponents: previous?.componentsJson ?? null })).length; } catch { /* best-effort */ }
+  try { incidents = (await runIncidentAutopilot({ current: report.components, previousComponents: previousCounted ? previous?.componentsJson ?? null : null })).length; } catch { /* best-effort */ }
   // Customers V19 Support told about a live problem get an "it's fixed" email once it clears.
   let followUps = 0;
   try {
     const problems = report.components.filter((c) => !c.informational && (c.verdict === "down" || c.verdict === "degraded")).map((c) => `${c.label} is ${c.verdict === "down" ? "down" : "degraded"}`);
     followUps = (await runIncidentFollowUps(problems)).sent;
   } catch { /* best-effort */ }
-  return { overall: report.overall, recorded, pruned, incidentActions: incidents, supportFollowUps: followUps };
+  return { overall: report.overall, recorded, pruned, incidentActions: incidents, supportFollowUps: followUps, previousCounted };
 }

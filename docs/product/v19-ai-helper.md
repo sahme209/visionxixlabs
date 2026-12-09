@@ -115,3 +115,27 @@ the question. Now:
 Keep each plain-words answer true to its `href` page; change it when the screen or the page changes. Tests:
 `lib/v19Helper/__tests__/docsAnswer.test.ts` asks the real questions from the re-test, every starter question on
 every desktop page, and holds the answers short, on topic and never a pasted docs entry.
+
+## Round 8 (December 9, 2026): it talks like someone taking care of it
+
+Samir: "You feel like there is someone there who's actually gonna take care of it." The helper still says it is an
+AI (header badge, notice, "who are you", the hello reply), but it no longer reads like a manual. Rules live in
+`lib/v19Helper/helperVoice.ts` (pure):
+
+- **Acknowledge, answer, next step.** `warmAnswer` puts a short acknowledgement first (sorry when the person is
+  stuck, "Sure, here's how" for a how-to, "Here's where to find it"), then the answer, then the one next step it can
+  take: "I can open Deployments for you now", the Agent, or "Tell me how it goes". `readFeeling` reads which.
+- **Hello and thank you** get a person's reply (`smallTalkReply`), with no lookup.
+- **Asked to do something** ("Can you deploy main to staging?"): instead of the public site's refusal it says it can't
+  do it itself, writes the request up for the Agent (`handOffReply`, `agentTaskFor`) and says the Agent asks for
+  approval where required. Questions about the workspace's own records are handed to the Agent the same way.
+- **Doesn't know:** "I'm not sure about that one, and I'd rather not guess", then asks for more (`notSureReply`).
+- **Follow-through.** After Open <page>, Hand to the Agent, Open in the desktop Agent or Copy, the panel says what it
+  just did (`afterOpening`, `afterHandingToAgent`): "Done, you're on Settings now…". It only says "Done" for what the
+  panel itself did; it never claims an approval, a deploy or any change.
+- **Checks it's sorted.** Under the latest real answer: "Did that sort it?" Yes, thanks / Not yet (`wantsCheckIn`; not
+  after hello, thanks, "not sure" or an Agent hand-off). Not yet says sorry, asks what happened, and offers the Agent
+  for the original ask (`notSortedReply`).
+- V19's own model gets the same instruction in its prompt (`buildHelperPrompt`).
+
+Tests: `lib/v19Helper/__tests__/helperVoice.test.ts`.

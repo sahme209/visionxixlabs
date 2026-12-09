@@ -1,0 +1,38 @@
+/* Audit trail health (lib/audit/auditTrailHealth.ts), drawn by components/cockpit/AuditTrailHealth.tsx.
+   Colour is status only; sizes and radii follow docs/product/design-tokens.md. */
+.dsh {
+  --ath-ink: #ededee; --ath-ink2: #a4a4a8; --ath-ink3: #6c6c72;
+  --ath-line: rgb(255 255 255 / .14); --ath-surface: #131314;
+  --ath-ok: #3ecf8e; --ath-bad: #f0616d; --ath-wait: #e3b655;
+  border: 1px solid var(--ath-line); border-radius: 12px; padding: 16px; color: var(--ath-ink); background: var(--ath-surface); margin-bottom: 24px;
+}
+html[data-theme="light"] .dsh {
+  --ath-ink: #1f1d19; --ath-ink2: #5d5a52; --ath-ink3: #8b877d;
+  --ath-line: rgb(31 29 25 / .2); --ath-surface: #fffefa;
+  --ath-ok: #128a57; --ath-bad: #cf3341; --ath-wait: #a87708;
+}
+.dsh-eyebrow { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ath-ink3); }
+.dsh-headline { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 15px; font-weight: 600; }
+.dsh-headline::before { content: ""; width: 10px; height: 10px; border-radius: 9999px; background: var(--ath-ok); flex: none; }
+.dsh[data-tone="bad"] .dsh-headline::before { background: var(--ath-bad); }
+.dsh[data-tone="wait"] .dsh-headline::before { background: var(--ath-wait); }
+.dsh-sub { margin: 4px 0 0 18px; font-size: 12px; color: var(--ath-ink2); }
+.dsh-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.dsh-item { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; border-left: 2px solid var(--ath-wait); border-radius: 0 8px 8px 0; background: rgb(127 127 127 / .06); }
+.dsh-item[data-tone="bad"] { border-color: var(--ath-bad); }
+.dsh-text { flex: 1 1 320px; min-width: 0; }
+.dsh-title { margin: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.dsh-detail { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--ath-ink2); }
+.dsh-act { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 500; text-decoration: none; color: var(--ath-ink); border: 1px solid var(--ath-line); }
+.dsh-act[data-primary="true"] { background: var(--ath-ink); color: var(--ath-surface); border-color: var(--ath-ink); }
+.dsh-act { cursor: pointer; background: transparent; }
+.dsh-act:disabled { opacity: 0.6; cursor: default; }
+.dsh-act:focus-visible { outline: 2px solid var(--ath-ink); outline-offset: 2px; }
+.dsh-more { margin: 8px 0 0; font-size: 12px; color: var(--ath-ink2); }
+.dsh-more summary { cursor: pointer; width: fit-content; }
+.dsh-more summary:focus-visible { outline: 2px solid var(--ath-ink); outline-offset: 2px; border-radius: 2px; }
+.dsh-unknown { margin: 8px 0 0 18px; font-size: 12px; color: var(--ath-ink3); }
+.dsh-rows { width: 100%; margin: 12px 0 0; border-collapse: collapse; font-size: 12px; }
+.dsh-rows th { text-align: left; font-weight: 500; color: var(--ath-ink3); padding: 4px 8px 4px 0; }
+.dsh-rows td { padding: 4px 8px 4px 0; color: var(--ath-ink2); border-top: 1px solid var(--ath-line); font-variant-numeric: tabular-nums; }
+.dsh-rows td:first-child { color: var(--ath-ink); }
