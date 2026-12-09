@@ -76,8 +76,9 @@ The close-up lists every override, so the approval records the policy it was jud
 - **Nothing new found**: objects changed, no rule found anything new. Never "safe".
 - **Not checked**: no Kubernetes file could be read.
 
-Round 1 shows the verdict and records it; it does not refuse the deploy. Enforcement at the deploy gate comes
-with round 2 (V19 gates inside Argo CD, Argo Rollouts and Flagger).
+On approvals, round 1 shows the verdict and records it; it does not refuse the deploy. Round 2 enforces it where
+the cluster asks: a Kubernetes gate whose change review says stop is refused before anyone is asked (see
+`kubernetes-gates.md`).
 
 ## Honest limits
 

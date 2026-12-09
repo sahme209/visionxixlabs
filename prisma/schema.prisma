@@ -9195,6 +9195,21 @@ model WorkspaceCustomerKey {
   updatedAt      DateTime  @updatedAt
 }
 
+/// Data security round 27: each call V19 made to a workspace's own AWS KMS key, as V19 saw it (90 days).
+/// awsRequestId matches the requestID of the same call in the customer's CloudTrail.
+model WorkspaceCustomerKeyUse {
+  id             String   @id @default(cuid())
+  organizationId String
+  operation      String
+  outcome        String
+  error          String?
+  awsRequestId   String?
+  keyArn         String
+  at             DateTime @default(now())
+
+  @@index([organizationId, at])
+}
+
 /// V19 Code merge queue: pull requests waiting to be tested together with the ones ahead and merged in order.
 model CodeMergeQueueEntry {
   id               String    @id

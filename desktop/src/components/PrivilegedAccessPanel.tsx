@@ -18,6 +18,14 @@ import { accessApplyResultLabel, playbookRoleLabel } from "../lib/releaseLabels"
 
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer" };
 const field = "mt-1 block w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-zinc-100";
+/** Scrolls the note box of one request or review into view and puts the cursor in it. */
+function bringIntoView(id: string) {
+  const node = document.getElementById(id);
+  if (!node) return;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  node.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+  node.focus({ preventScroll: true });
+}
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "—");
 type Note = { tone: "ok" | "error"; text: string } | null;
 
@@ -56,7 +64,12 @@ export function PrivilegedAccessPanel() {
 
   return (
     <div className="space-y-4">
-      {data.policy.enabled && <BorrowedTime grants={data.grants ?? data.mine} />}
+      {data.policy.enabled && <BorrowedTime grants={data.grants ?? data.mine} viewer={data.me} onStep={(step, grantId) => {
+        if (step.kind === "give_back") void act({ action: "revoke", grantId }, "Access ended. You're back on your own role.");
+        else if (step.kind === "cancel") void act({ action: "cancel", grantId }, "Request cancelled.");
+        else if (step.kind === "end") void act({ action: "revoke", grantId }, "Access revoked.");
+        else bringIntoView(step.kind === "review" ? `pam-review-${grantId}` : `pam-note-${grantId}`);
+      }} />}
       <div>
         <h3 className="text-sm font-medium text-zinc-100">Your access</h3>
         {!data.policy.enabled ? <p className="mt-1 text-xs text-zinc-400">Time-limited access isn&apos;t turned on for this workspace.{data.me.isAdmin ? " Turn it on in the policy below." : " An owner or admin can turn it on."}</p>
@@ -97,7 +110,7 @@ export function PrivilegedAccessPanel() {
                 <p className="text-zinc-100">{g.userLabel} asks for {ROLE_LABEL[g.role] ?? g.role}, {g.minutes} minutes</p>
                 <p className="text-zinc-400">{g.reason}{g.ticket ? ` · ${g.ticket}` : ""} · {when(g.requestedAt)}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <input aria-label={`Note for ${g.userLabel}`} className="min-w-[10rem] flex-1 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" placeholder="Note (optional)" value={notes[g.id] ?? ""} onChange={(e) => setNotes({ ...notes, [g.id]: e.target.value })} />
+                  <input id={`pam-note-${g.id}`} aria-label={`Note for ${g.userLabel}`} className="min-w-[10rem] flex-1 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" placeholder="Note (optional)" value={notes[g.id] ?? ""} onChange={(e) => setNotes({ ...notes, [g.id]: e.target.value })} />
                   <button type="button" className="btn-secondary" disabled={busy} onClick={() => void act({ action: "approve", grantId: g.id, note: notes[g.id] }, "Approved.")}>Approve</button>
                   <button type="button" className="btn-secondary" disabled={busy} onClick={() => void act({ action: "deny", grantId: g.id, note: notes[g.id] }, "Denied.")}>Deny</button>
                 </div>
@@ -110,7 +123,7 @@ export function PrivilegedAccessPanel() {
                 <p className="text-zinc-100">{g.userLabel} used {ROLE_LABEL[g.role] ?? g.role} access · {g.status}</p>
                 <p className="text-zinc-400">{g.reason} · {when(g.requestedAt)}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <input aria-label="Review note" className="min-w-[10rem] flex-1 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" placeholder="What you checked" value={notes[g.id] ?? ""} onChange={(e) => setNotes({ ...notes, [g.id]: e.target.value })} />
+                  <input id={`pam-review-${g.id}`} aria-label="Review note" className="min-w-[10rem] flex-1 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-zinc-100" placeholder="What you checked" value={notes[g.id] ?? ""} onChange={(e) => setNotes({ ...notes, [g.id]: e.target.value })} />
                   <button type="button" className="btn-secondary" disabled={busy} onClick={() => void act({ action: "review", grantId: g.id, note: notes[g.id] }, "Review recorded.")}>Mark reviewed</button>
                   {g.status === "active" && <button type="button" className="btn-secondary" disabled={busy} onClick={() => void act({ action: "revoke", grantId: g.id }, "Access revoked.")}>Revoke now</button>}
                 </div>

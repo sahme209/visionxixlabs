@@ -170,3 +170,30 @@ export function btCloseUp(grants: readonly BtGrant[], id: string, now: Date, tim
     ],
   });
 }
+
+/** The one next step a viewer can take on a loan, straight from its close-up. */
+export type BtStepKind = "give_back" | "cancel" | "review" | "decide" | "end";
+export interface BtStep { kind: BtStepKind; label: string }
+
+/**
+ * What this viewer can do next about one loan, most urgent first: a break-glass loan someone else took is
+ * reviewed before anything else, a request someone else made is decided, and an open loan is given back
+ * (your own) or ended (an owner or admin, someone else's). Your own request can be cancelled. Null when
+ * there is nothing for this viewer to do; the server still checks every rule when the step is taken.
+ */
+export function btNextStep(g: BtGrant, viewer: { userId: string; isAdmin: boolean } | null | undefined, now: Date): BtStep | null {
+  if (!viewer) return null;
+  const loan = toLoan(g, now.getTime());
+  if (!loan) return null;
+  const own = !!g.userId && g.userId === viewer.userId;
+  if (own) {
+    if (loan.kind === "open") return { kind: "give_back", label: "Give it back now" };
+    if (loan.kind === "pending") return { kind: "cancel", label: "Cancel the request" };
+    return null;
+  }
+  if (!viewer.isAdmin) return null;
+  if (g.needsReview) return { kind: "review", label: "Review it" };
+  if (loan.kind === "pending") return { kind: "decide", label: "Decide it" };
+  if (loan.kind === "open") return { kind: "end", label: "End it now" };
+  return null;
+}

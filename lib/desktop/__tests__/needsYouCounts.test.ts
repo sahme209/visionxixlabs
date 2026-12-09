@@ -3,10 +3,10 @@ import {createElement} from "react";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 
-const m = vi.hoisted(() => ({deploy: vi.fn(), gateway: vi.fn(), runs: vi.fn(), tickets: vi.fn(), changes: vi.fn(), watch: vi.fn(), guard: vi.fn()}));
+const m = vi.hoisted(() => ({deploy: vi.fn(), gateway: vi.fn(), runs: vi.fn(), tickets: vi.fn(), changes: vi.fn(), watch: vi.fn(), guard: vi.fn(), onCall: vi.fn()}));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({desktopClient: {
   config: {apiBase: "https://workspace.example.test", sessionToken: "t"},
-  listDeployApprovalsToDecide: m.deploy, listGatewayRequestsToDecide: m.gateway, listDeploymentExecutions: m.runs, getProductionChanges: m.changes, getWatchAttention: m.watch, getGuard: m.guard,
+  listDeployApprovalsToDecide: m.deploy, listGatewayRequestsToDecide: m.gateway, listDeploymentExecutions: m.runs, getProductionChanges: m.changes, getWatchAttention: m.watch, getGuard: m.guard, getOnCall: m.onCall,
 }}));
 vi.mock("../../../desktop/src/lib/ticketDirectoryClient", () => ({readTicketDirectory: m.tickets}));
 
@@ -193,4 +193,21 @@ it("lists guarded production the guard holds until something is set up, for owne
   const theirs = await readNeedsYou(operator, new AbortController().signal, NOW);
   expect(theirs.guard).toBeUndefined();
   expect(m.guard).not.toHaveBeenCalled();
+});
+
+it("says when a critical or high page would reach nobody in the next 14 days, for owners and admins only", async () => {
+  const gap = (kind: string, from: string, until: string) => ({kind, from, until, lateMinutes: kind === "late" ? 15 : null, formerMemberIds: []});
+  const coverage = {days: 14, from: "2030-01-02T12:00:00Z", until: "2030-01-16T12:00:00Z", clear: false, line: "In the next 14 days, a critical or high page would reach nobody for 24 h.",
+    bySeverity: [{severities: ["critical", "high"], policyName: "Default", nobodyHours: 24, lateHours: 2, gaps: [gap("late", "2030-01-02T13:00:00Z", "2030-01-02T15:00:00Z"), gap("nobody", "2030-01-04T12:00:00Z", "2030-01-05T12:00:00Z")]}]};
+  m.onCall.mockResolvedValue({ok: true, data: {myPages: [], coverage}});
+  const counts = await readNeedsYou(identity, new AbortController().signal, NOW);
+  expect(counts.coverage).toBe(1);
+  expect(counts.items.find(item => item.kind === "coverage")).toMatchObject({id: "coverage:nobody:2030-01-04T12:00:00Z:1", title: "A critical or high page would reach nobody in 2 days", detail: coverage.line});
+  expect(needsYouBadges("tickets", counts).map(badge => badge.key)).toContain("coverage");
+  const operator = {...identity, role: "operator"} as VerifiedDesktopIdentity;
+  expect((await readNeedsYou(operator, new AbortController().signal, NOW)).coverage).toBeUndefined();
+  m.onCall.mockResolvedValue({ok: true, data: {myPages: [], coverage: null}});
+  expect((await readNeedsYou(identity, new AbortController().signal, NOW)).coverage).toBeUndefined();
+  m.onCall.mockResolvedValue({ok: true, data: {myPages: [], coverage: {...coverage, bySeverity: [{...coverage.bySeverity[0], gaps: [gap("late", "2030-01-02T13:00:00Z", "2030-01-02T15:00:00Z")]}]}}});
+  expect((await readNeedsYou(identity, new AbortController().signal, NOW)).coverage).toBe(0);
 });
