@@ -1818,7 +1818,16 @@ type HostingDeploymentLog struct {
 // DeployHostingFolder deploys a folder (a gzip'd tar without a top folder, at most 50 MB) to the app's preview
 // server at its own HTTPS address. Production still goes through Git and the deploy gates. Scope: deploy:request.
 func (c *Client) DeployHostingFolder(ctx context.Context, app string, archive []byte, message string) (*HostingFolderDeployment, error) {
+	return c.DeployHostingFolderIdempotent(ctx, app, archive, message, "")
+}
+
+// DeployHostingFolderIdempotent is DeployHostingFolder with an Idempotency-Key (8–200 characters, for example
+// the CI run id): a retried upload of the same folder returns the first deployment instead of building it twice.
+func (c *Client) DeployHostingFolderIdempotent(ctx context.Context, app string, archive []byte, message string, idempotencyKey string) (*HostingFolderDeployment, error) {
 	headers := map[string]string{"Content-Type": "application/gzip"}
+	if idempotencyKey != "" {
+		headers["Idempotency-Key"] = idempotencyKey
+	}
 	if message != "" {
 		if len(message) > 120 {
 			message = message[:120]

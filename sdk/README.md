@@ -1003,11 +1003,16 @@ Exit 0 when live, 1 when the build or health check failed (or `--timeout` passed
 
 | Call | Body | Returns |
 |------|------|---------|
-| `POST /api/v1/hosting/apps/{app slug or id}/deployments` | gzip'd tar (`Content-Type: application/gzip`), optional `X-V19-Message` header | `202 { ok, data: { id, slot, status, url, sha256, label, … } }` |
+| `POST /api/v1/hosting/apps/{app slug or id}/deployments` | gzip'd tar (`Content-Type: application/gzip`), optional `X-V19-Message` and `Idempotency-Key` headers | `202 { ok, data: { id, slot, status, url, sha256, label, … } }` |
 | `GET /api/v1/hosting/deployments/{id}?after=<seq>` | — | `{ ok, data: { deployment, logs: [{ seq, stream, message, at }] } }` |
 
-SDKs: `deployHostingFolder(app, archive, message?)` / `getHostingDeployment(id, after?)` (TypeScript, Swift),
-`deploy_hosting_folder` / `get_hosting_deployment` (Python), `DeployHostingFolder` / `GetHostingDeployment` (Go).
+SDKs: `deployHostingFolder(app, archive, message?, idempotencyKey?)` / `getHostingDeployment(id, after?)` (TypeScript, Swift),
+`deploy_hosting_folder(..., idempotency_key=None)` / `get_hosting_deployment` (Python), `DeployHostingFolder` /
+`DeployHostingFolderIdempotent` / `GetHostingDeployment` (Go).
+
+Retries: send `Idempotency-Key` (8–200 characters, such as the CI run id) and a retried upload of the same folder
+returns the first deployment (header `X-VXL-Idempotent-Replay: true`) instead of building it again; the same key
+with another folder is refused 422. A 5xx gives the key back so the retry builds.
 
 ## V19 Hosting gradual rollouts: `/api/v1/hosting/apps/{app}/canary`
 

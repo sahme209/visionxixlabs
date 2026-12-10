@@ -918,10 +918,11 @@ export class VisionXIXLabs {
   /**
    * POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at most
    * 50 MB) to the app's preview server at its own HTTPS address. Production still goes through Git and the deploy
-   * gates. Scope: deploy:request.
+   * gates. Scope: deploy:request. Pass an `idempotencyKey` (8–200 characters, e.g. the CI run id) so a retried
+   * upload of the same folder returns the first deployment instead of building it twice.
    */
-  deployHostingFolder(app: string, archive: Uint8Array, message?: string): Promise<{ ok: true; data: HostingFolderDeployment }> {
-    return this.execute("POST", `/api/v1/hosting/apps/${encodeURIComponent(app)}/deployments`, archive, { "Content-Type": "application/gzip", ...(message ? { "X-V19-Message": message.slice(0, 120) } : {}) });
+  deployHostingFolder(app: string, archive: Uint8Array, message?: string, idempotencyKey?: string): Promise<{ ok: true; data: HostingFolderDeployment }> {
+    return this.execute("POST", `/api/v1/hosting/apps/${encodeURIComponent(app)}/deployments`, archive, { "Content-Type": "application/gzip", ...(message ? { "X-V19-Message": message.slice(0, 120) } : {}), ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) });
   }
 
   /** GET /api/v1/hosting/deployments/{id} — status, address and log lines after `after` of one folder deployment. Scope: deploy:request. */

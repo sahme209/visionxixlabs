@@ -610,8 +610,9 @@ public struct VisionXIXLabs {
     // MARK: - V19 Hosting
 
     /// POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at most
-    /// 50 MB) to the app's preview server at its own HTTPS address. Scope: deploy:request.
-    public func deployHostingFolder(app: String, archive: Data, message: String? = nil) async throws -> HostingFolderDeploymentResponse {
+    /// 50 MB) to the app's preview server at its own HTTPS address. Scope: deploy:request. Pass an `idempotencyKey`
+    /// (8–200 characters, e.g. the CI run id) so a retried upload of the same folder returns the first deployment.
+    public func deployHostingFolder(app: String, archive: Data, message: String? = nil, idempotencyKey: String? = nil) async throws -> HostingFolderDeploymentResponse {
         let escaped = app.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_"))) ?? app
         var req = URLRequest(url: URL(string: "\(baseUrl.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/v1/hosting/apps/\(escaped)/deployments")!)
         req.httpMethod = "POST"
@@ -619,6 +620,7 @@ public struct VisionXIXLabs {
         req.setValue("application/gzip", forHTTPHeaderField: "Content-Type")
         req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
         if let message, !message.isEmpty { req.setValue(String(message.prefix(120)), forHTTPHeaderField: "X-V19-Message") }
+        if let idempotencyKey, !idempotencyKey.isEmpty { req.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key") }
         req.httpBody = archive
         return try await execute(req)
     }
