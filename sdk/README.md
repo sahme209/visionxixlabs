@@ -1051,7 +1051,7 @@ vxl host logs web --requests --errors           # only requests answered 5xx
 | `GET /api/v1/hosting/apps/{app}/releases/{id}` | — | `{ ok, data: { app, release: { …, url, health, changes: { verdict, sentence, added, removed, files, compareUrl }, failure: { title, detail, evidence } } } }` |
 | `GET /api/v1/hosting/apps/{app}/logs` | `kind` runtime \| requests, `environment` (or `previews`), `level` error \| warn, `status` 5xx \| 4xx \| slow, `find`, `lines` 1–200 (100), `after` | `{ ok, data: { app, kind, lines: [...], cursor, more } }` |
 
-`state` is `live`, `rolling_out`, `building`, `failed`, `replaced` or `removed`. Logs come oldest first; pass the
+`state` is `live`, `rolling_out`, `building`, `failed`, `replaced`, `removed` or `cancelled`. Logs come oldest first; pass the
 answer's `cursor` as `after` to get only the lines V19 stored since. That follows the line's own number, not its
 time, so a minute that reaches V19 late still shows. Without `after` you get the newest lines of the last 24 hours
 (lines are kept 3 days). `changes.verdict` `not_known` means GitHub couldn't be asked, never "nothing changed".
@@ -1213,6 +1213,22 @@ Refusals: `404 environment_not_found` / `source_environment_not_found`, `409 not
 `change_ticket_required`. Each carries `message`, one sentence that says what to do next. Send the same Idempotency-Key
 again to pick up the deploy once approved. SDKs: `promoteHostingRelease` / `redeployHostingApp` (TypeScript, Swift),
 `promote_hosting_release` / `redeploy_hosting_app` (Python), `PromoteHostingRelease` / `RedeployHostingApp` (Go).
+
+### Cancel a release in progress
+
+`vxl host cancel <app> <release> [--note "wrong branch"]` cancels a release that is still queued, building,
+downloading its image or starting. The version serving now keeps serving. The server stops the release at its next
+step: a build already running finishes first, and nothing it built starts. Servers need agent 0.21.0; an older agent
+finishes the release and then puts the serving version back. Cancelling never starts, approves or rolls back anything.
+
+| Method & path | Body | Response |
+|---|---|---|
+| `POST /api/v1/hosting/apps/{app}/releases/{id}/cancel` | `{ note? }` (up to 200 characters) | `{ ok, data: { releaseId, state: "cancelled", effect } }` |
+
+Scope `deploy:request` (explicit), owned by a member who can deploy; audited as `hosting.deploy_cancelled` with the key's
+owner. Refusals: `404 app_not_found` / `release_not_found`, `409 not_in_progress` (it already finished) and
+`rollout_changed` (it moved on while you asked). SDKs: `cancelHostingRelease` (TypeScript, Swift),
+`cancel_hosting_release` (Python), `CancelHostingRelease` (Go).
 
 ## Webhook signature verification
 

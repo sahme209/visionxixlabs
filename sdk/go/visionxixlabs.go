@@ -1971,7 +1971,7 @@ type HostingReleaseHealth struct {
 	Sentence string  `json:"sentence"`
 }
 
-// HostingRelease is one release of an app. State is live, rolling_out, building, failed, replaced or removed.
+// HostingRelease is one release of an app. State is live, rolling_out, building, failed, replaced, removed or cancelled.
 // StartedBy is a name, never an email address.
 type HostingRelease struct {
 	ID          string `json:"id"`
@@ -2403,6 +2403,31 @@ func (c *Client) RedeployHostingApp(ctx context.Context, app, environment, ref, 
 		body["changeTicket"] = changeTicket
 	}
 	return c.startHostingRelease(ctx, app, body, idempotencyKey)
+}
+
+// HostingReleaseCancel is the answer to CancelHostingRelease: the release is cancelled; Effect says what happens on
+// the server.
+type HostingReleaseCancel struct {
+	ReleaseID string `json:"releaseId"`
+	State     string `json:"state"`
+	Effect    string `json:"effect"`
+}
+
+// CancelHostingRelease cancels a release still in progress (queued, building, downloading its image or starting).
+// The version serving now keeps serving; a build already running finishes first and nothing it built starts. It never
+// starts, approves or rolls back anything. Scope: deploy:request (explicit).
+func (c *Client) CancelHostingRelease(ctx context.Context, app, releaseID, note string) (*HostingReleaseCancel, error) {
+	body := map[string]any{}
+	if note != "" {
+		body["note"] = note
+	}
+	var out struct {
+		Data HostingReleaseCancel `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/releases/"+url.PathEscape(releaseID)+"/cancel", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {

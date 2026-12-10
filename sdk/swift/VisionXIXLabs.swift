@@ -694,6 +694,13 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/hosting/apps/\(app)/releases", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
     }
 
+    /// POST /api/v1/hosting/apps/{app}/releases/{id}/cancel — cancel a release still in progress (queued, building, downloading its image or starting). The version serving now keeps serving; a build already running finishes first and nothing it built starts. Never starts, approves or rolls back anything. Scope: `deploy:request` (explicit).
+    public func cancelHostingRelease(app: String, releaseId: String, note: String? = nil) async throws -> HostingReleaseCancelResponse {
+        var body: [String: Any] = [:]
+        if let note { body["note"] = note }
+        return try await post("/api/v1/hosting/apps/\(app)/releases/\(releaseId)/cancel", body: body)
+    }
+
     /// POST /api/v1/hosting/apps/{app}/releases — redeploy the branch live in `environment` (or `ref`), e.g. so changed variables apply. Same rules as `promoteHostingRelease`. Scope: `deploy:request` (explicit).
     public func redeployHostingApp(app: String, environment: String, ref: String? = nil, changeTicket: String? = nil, idempotencyKey: String) async throws -> HostingReleaseStartResponse {
         var body: [String: Any] = ["environment": environment]
@@ -1429,6 +1436,16 @@ public struct HostingVariableChangeResponse: Decodable {
     public struct Place: Decodable { public let id: String; public let name: String; public let slug: String }
     public struct Preview: Decodable { public let branch: String? }
     public struct Payload: Decodable { public let app: Place; public let key: String; public let environment: Place?; public let preview: Preview?; public let change: String; public let message: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingReleaseCancelResponse: Decodable {
+    public struct Payload: Decodable {
+        public let releaseId: String
+        public let state: String
+        public let effect: String
+    }
     public let ok: Bool
     public let data: Payload
 }

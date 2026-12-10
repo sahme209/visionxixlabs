@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.20.0";
+const VERSION = "0.21.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -240,7 +240,7 @@ let CRED = "";
 async function report(rollouts = [], extra = {}) {
   const logs = takeLogs();
   if (!rollouts.length && !logs.length && !Object.keys(extra).length) return;
-  await v19("POST", "/api/hosting/agent/report", { rollouts, ...(logs.length ? { logs } : {}), ...extra }, CRED).catch((e) => log(`report failed: ${e.message}`));
+  return v19("POST", "/api/hosting/agent/report", { rollouts, ...(logs.length ? { logs } : {}), ...extra }, CRED).catch((e) => { log(`report failed: ${e.message}`); return null; });
 }
 setInterval(() => { if (CRED && logBuffer.length) report().catch(() => undefined); }, 1000).unref();
 
@@ -694,18 +694,25 @@ const inflight = new Map(); // slot -> rolloutId
 async function apply(slot, next) {
   const id = next.rolloutId;
   const fail = async (reason, tail) => { emit(id, "deploy", `Failed: ${reason}. The previous version keeps serving.`); log(`${slot}: failed (${reason})`); await report([{ rolloutId: id, status: "failed", reason, ...(tail ? { logTail: tail } : {}) }]); };
+  // A member can cancel a deploy in V19 while it runs: V19 answers each report (and a `check`) with the cancelled ids.
+  // The agent stops at the next step; a build already running finishes first and nothing it built starts.
+  const cancelled = async (answer) => {
+    if (!Array.isArray(answer?.cancelled) || !answer.cancelled.includes(id)) return false;
+    emit(id, "deploy", "Cancelled in V19; stopping here. The previous version keeps serving."); log(`${slot}: ${id} cancelled`);
+    return true;
+  };
   let image = next.image;
   let builtImageId;
   if (next.build) {
-    await report([{ rolloutId: id, status: "building" }]);
+    if (await cancelled(await report([{ rolloutId: id, status: "building" }]))) return;
     let buildStats;
     try { ({ imageId: builtImageId, stats: buildStats } = await build({ ...next, slot })); image = builtImageId; } catch (e) { return fail(e.message); }
-    await report([{ rolloutId: id, status: "pulling", builtImageId, buildStats }]);
+    if (await cancelled(await report([{ rolloutId: id, status: "pulling", builtImageId, buildStats }]))) return;
   } else {
-    await report([{ rolloutId: id, status: "pulling" }]);
+    if (await cancelled(await report([{ rolloutId: id, status: "pulling" }]))) return;
     try { await pull(image, id); } catch (e) { return fail(e.message); }
   }
-  await report([{ rolloutId: id, status: "starting" }]);
+  if (await cancelled(await report([{ rolloutId: id, status: "starting" }]))) return;
   const count = instancesOf(next), limits = limitsOf(next);
   emit(id, "deploy", `Starting ${count === 1 ? "the new version" : `${count} copies of the new version`} next to the current one (port ${next.port}${limits.cpu ? `, ${limits.cpu} CPU` : ""}${limits.memoryMb ? `, ${limits.memoryMb} MB memory` : ""} each)`);
   const names = [];
@@ -720,6 +727,8 @@ async function apply(slot, next) {
     for (const n of names) await removeContainer(n);
     return fail(count > 1 ? `copy ${bad + 1}: ${results[bad].reason}` : results[bad].reason, tail);
   }
+  // Last chance before any traffic moves: a deploy cancelled while its copies started stops here.
+  if (await cancelled(await report([], { check: [id] }))) { for (const n of names) await removeContainer(n); return; }
   const live = running.get(slot);
   if (next.canaryPercent && live && live.containers.length) {
     // Gradual rollout: the new copies join the live ones and get a share of requests; nothing is stopped yet.

@@ -47,6 +47,7 @@ describe("hosting API query rules", () => {
     expect(releaseState({ status: "healthy", canaryState: "running" }, "r1", "r2")).toBe("rolling_out");
     expect(releaseState({ status: "healthy", canaryState: "promoted" }, "r3", "r2")).toBe("replaced");
     expect(releaseState({ status: "superseded", canaryState: null }, "r3", "r2")).toBe("replaced");
+    expect(releaseState({ status: "cancelled", canaryState: null }, "r1", "r2")).toBe("cancelled");
     expect(releaseState({ status: "building", canaryState: null }, null, "r2")).toBe("building");
     expect(releaseState({ status: "failed", canaryState: null }, null, "r2")).toBe("failed");
     expect(releaseState({ status: "removed", canaryState: null }, null, "r2")).toBe("removed");
