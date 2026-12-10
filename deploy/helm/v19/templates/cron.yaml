@@ -1,0 +1,41 @@
+{{- if .Values.cron.enabled }}
+# The scheduled jobs runner. Exactly one, ever (top-ups, emails and billing jobs must not run twice):
+# replicas 1 and Recreate, so an upgrade stops the old runner before the new one starts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "v19.fullname" . }}-cron
+  labels: {{- include "v19.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cron
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "v19.selector" . | nindent 6 }}
+      app.kubernetes.io/component: cron
+  template:
+    metadata:
+      labels: {{- include "v19.selector" . | nindent 8 }}
+        app.kubernetes.io/component: cron
+    spec:
+      serviceAccountName: {{ include "v19.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- include "v19.imagePullSecrets" . | nindent 6 }}
+      securityContext: {{- include "v19.podSecurity" (dict "uid" 10019) | nindent 8 }}
+      containers:
+        - name: cron
+          image: {{ include "v19.appImage" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "deploy/self-hosted/cron.mjs"]
+          envFrom: [{ secretRef: { name: {{ include "v19.secretName" . }} } }]
+          env:
+            {{- include "v19.commonEnv" . | nindent 12 }}
+            - { name: V19_CRON_ENABLED, value: "true" }
+            - { name: V19_CRON_BASE_URL, value: {{ printf "http://%s.%s.svc:%v" (include "v19.fullname" .) .Release.Namespace .Values.service.port | quote }} }
+          securityContext: {{- include "v19.containerSecurity" . | nindent 12 }}
+          resources: {{- toYaml .Values.cron.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+{{- end }}

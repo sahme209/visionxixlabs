@@ -1,0 +1,24 @@
+# Air-gapped overlay: docker compose -f docker-compose.yml -f docker-compose.airgap.yml up -d
+# Everything runs on an internal network with no route out, the app refuses outgoing calls itself
+# (V19_EGRESS=locked) and no image is pulled: load them first with airgap/load.sh.
+# V19_EGRESS_ALLOW in .env names hosts inside your network it may call (Git server, SSO, model server).
+# An internal network publishes no ports: attach your reverse proxy container to v19-internal.
+services:
+  db:
+    networks: [v19-internal]
+    ports: !reset []
+    pull_policy: never
+  backup: { pull_policy: never }
+  backups: { pull_policy: never }
+  migrate: { pull_policy: never }
+  app:
+    pull_policy: never
+    environment:
+      V19_EGRESS: locked
+      V19_EGRESS_ALLOW: ${V19_EGRESS_ALLOW:-}
+  cron: { pull_policy: never }
+  ollama: { pull_policy: never }
+
+networks:
+  v19-internal:
+    internal: true
