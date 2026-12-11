@@ -161,10 +161,25 @@ jobs:
       - name: Remember the live deployment for rollback
         if: inputs.environment == 'production'
         id: previous
+        env:
+          LIVE_DOMAIN: visionxixlabs.com
+          STAGED_URL: ${{ steps.staged.outputs.url }}
         run: |
           set -euo pipefail
-          prev=$(npx --yes "$VERCEL_CLI" ls visionxixlabs --prod --token "$VERCEL_TOKEN" --scope "$VERCEL_ORG_ID" 2>/dev/null | grep -m1 -oE 'https://[a-z0-9-]+\.vercel\.app' || true)
-          echo "Live before this release: ${prev:-unknown}"
+          # Ask Vercel which deployment serves the live domain right now. Not `vercel ls --prod`: that
+          # lists the newest production-target deployment, which is the staged build itself (staging
+          # deploys with --prod --skip-domain), so a rollback would re-promote the build that failed.
+          case "$VERCEL_ORG_ID" in team_*) scope="teamId=$VERCEL_ORG_ID" ;; *) scope="slug=$VERCEL_ORG_ID" ;; esac
+          live=$(curl -sS --fail --max-time 30 -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v13/deployments/$LIVE_DOMAIN?$scope" | jq -r '.url // empty' || true)
+          [[ "$live" =~ ^[a-z0-9-]+\.vercel\.app$ ]] || { echo "::error::Could not find the deployment serving $LIVE_DOMAIN, so a failed release could not be rolled back. Nothing was promoted."; exit 1; }
+          prev="https://$live"
+          if [ "$prev" = "$STAGED_URL" ]; then
+            # A re-run: this commit's staged build is already live, so there is no earlier build to return to.
+            echo "::warning::The staged build is already live; this run has no rollback target."
+            prev=""
+          fi
+          echo "Live before this release: ${prev:-the staged build itself}"
           echo "url=$prev" >> "$GITHUB_OUTPUT"
       - name: Promote the staged build
         if: inputs.environment == 'production'
