@@ -115,7 +115,7 @@ export function parseSlotChange(body: unknown, slot: CalendarSlot, now: Date): {
   const startMs = Date.parse(slot.startsAt);
   const started = startMs <= now.getTime();
   if (started && has(b, "startsAt") && (typeof b.startsAt !== "string" || Date.parse(b.startsAt) !== startMs)) return { ok: false, error: "slot_already_started" };
-  const merged = {
+  const merged: Record<string, unknown> = {
     environmentId: slot.environmentId,
     title: has(b, "title") ? b.title : slot.title,
     repositoryFullName: has(b, "repositoryFullName") ? b.repositoryFullName ?? "" : slot.repositoryFullName ?? "",
@@ -124,6 +124,16 @@ export function parseSlotChange(body: unknown, slot: CalendarSlot, now: Date): {
     startsAt: !started && has(b, "startsAt") ? b.startsAt : slot.startsAt,
     endsAt: has(b, "endsAt") ? b.endsAt : slot.endsAt,
   };
+  // `minutes` (pipelines) is the new length from the slot's start, when no end is sent.
+  if (!has(b, "endsAt") && has(b, "minutes")) {
+    const from = typeof merged.startsAt === "string" ? Date.parse(merged.startsAt) : NaN;
+    if (typeof b.minutes !== "number" || !Number.isInteger(b.minutes) || !Number.isFinite(from)) return { ok: false, error: "slot_time_invalid" };
+    merged.endsAt = new Date(from + b.minutes * MINUTE).toISOString();
+  }
+  // Without a new end, a moved start keeps the slot's length.
+  else if (!has(b, "endsAt") && merged.startsAt !== slot.startsAt && typeof merged.startsAt === "string" && Number.isFinite(Date.parse(merged.startsAt))) {
+    merged.endsAt = new Date(Date.parse(merged.startsAt) + (Date.parse(slot.endsAt) - startMs)).toISOString();
+  }
   // A started slot is measured from its own start, so "in the past" is judged on its end instead.
   const parsed = parseSlotInput(merged, started ? new Date(startMs) : now);
   if (!parsed.ok) return parsed;

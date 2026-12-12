@@ -74,6 +74,16 @@ describe("parseSlotChange", () => {
     expect(parseSlotChange({ repositoryFullName: "not a repo" }, slot(), NOW)).toEqual({ ok: false, error: "slot_repository_invalid" });
     expect(parseSlotChange({ title: "ledger v9" }, slot(), NOW)).toEqual({ ok: false, error: "slot_change_empty" });
   });
+  it("takes a new length in minutes, and keeps the length when only the start moves", () => {
+    const longer = parseSlotChange({ minutes: 60 }, slot(), NOW);
+    expect(longer).toMatchObject({ ok: true, value: { changed: ["end"] } });
+    if (longer.ok) expect(longer.value.value.endsAt.toISOString()).toBe("2026-12-15T15:00:00.000Z");
+    const moved = parseSlotChange({ startsAt: "2026-12-16T09:00:00Z" }, slot(), NOW);
+    if (!moved.ok) throw new Error("expected a change");
+    expect(moved.value.value.endsAt.toISOString()).toBe("2026-12-16T09:30:00.000Z");
+    expect(parseSlotChange({ minutes: "60" }, slot(), NOW)).toEqual({ ok: false, error: "slot_time_invalid" });
+    expect(parseSlotChange({ minutes: 2 }, slot(), NOW)).toEqual({ ok: false, error: "slot_too_short" });
+  });
   it("keeps the start of a slot that has started, but lets its end move", () => {
     const open = slot({ startsAt: "2026-12-12T09:45:00.000Z", endsAt: "2026-12-12T10:15:00.000Z" });
     expect(parseSlotChange({ startsAt: "2026-12-12T11:00:00Z" }, open, NOW)).toEqual({ ok: false, error: "slot_already_started" });
