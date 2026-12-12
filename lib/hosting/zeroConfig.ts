@@ -16,7 +16,7 @@
  */
 
 import { appendToTar, readTar, subdirectoryOf } from "@/lib/hosting/tarStrip";
-import { MAX_COMMAND_CHARS, REPO_CONFIG_FILE, applyRepoConfig, fromFileLabel, parseRepoConfig, type CommandKey } from "@/lib/hosting/hostingRepoConfig";
+import { DEPLOY_LABEL, MAX_COMMAND_CHARS, REPO_CONFIG_FILE, applyRepoConfig, deployKeys, deployLabelValue, fromFileLabel, parseRepoConfig, type DeployConfig, type FileKey } from "@/lib/hosting/hostingRepoConfig";
 
 export const AUTO_DOCKERFILE = ".v19/Dockerfile";
 export { MAX_COMMAND_CHARS };
@@ -32,7 +32,9 @@ export interface DetectedBuild {
   /** Extra files written next to the Dockerfile (e.g. .v19/Caddyfile for static sites). */
   extraFiles: Array<{ name: string; content: string }>;
   /** Commands that came from v19.json in the repository rather than the app's Settings or detection. */
-  fromFile?: CommandKey[];
+  fromFile?: FileKey[];
+  /** Deploy settings from v19.json, carried into the image as the v19.deploy label. */
+  deploy?: DeployConfig;
   /** Set when the app has its own Dockerfile: V19 builds with it, using its folder as the build context. */
   repoDockerfile?: string;
 }
@@ -182,11 +184,15 @@ export function detectBuild(names: string[], files: Map<string, string>, setting
   if (text === undefined) return detectWith(names, files, settings);
   const parsed = parseRepoConfig(text);
   if (!parsed.ok) return failingConfig(parsed.problem);
-  const { settings: merged, fromFile } = applyRepoConfig(settings, parsed.config);
+  const { settings: merged, fromFile: commands } = applyRepoConfig(settings, parsed.config);
   const detected = detectWith(names, files, merged);
+  if (detected.framework === "unknown") return detected;
+  // The deploy settings apply to an app's own Dockerfile too (any command in the file turns that Dockerfile off).
+  const fromFile: FileKey[] = [...commands, ...deployKeys(parsed.config.deploy)];
   const label = fromFileLabel(fromFile);
-  if (!label || detected.framework === "unknown") return detected;
-  return { ...detected, summary: `${detected.summary} · ${label}`, fromFile };
+  const deploy = parsed.config.deploy ? { deploy: parsed.config.deploy } : {};
+  if (!label) return { ...detected, ...deploy };
+  return { ...detected, summary: `${detected.summary} · ${label}`, fromFile, ...deploy };
 }
 
 function detectWith(names: string[], files: Map<string, string>, settings: AutoBuildSettings): DetectedBuild {
@@ -313,6 +319,12 @@ export function labelled(build: DetectedBuild): string {
   return lines.join("\n");
 }
 
+/** The Dockerfile with v19.json's deploy settings as the last line's label, so they land on the final image. */
+export function withDeployLabel(dockerfile: string, deploy: DeployConfig | undefined): string {
+  if (!deploy) return dockerfile;
+  return `${dockerfile.replace(/\n*$/, "")}\nLABEL ${DEPLOY_LABEL}="${deployLabelValue(deploy)}"\n`;
+}
+
 /**
  * The build context for an automatic build: the repository with `.v19/Dockerfile` (and any extra files) added.
  * When the app has its own Dockerfile, its folder becomes the context and that Dockerfile is used as is.
@@ -323,7 +335,7 @@ export function autoBuildContext(tar: Buffer, settings: AutoBuildSettings): { ta
   const detected = detectBuild(names, files, settings);
   if (detected.repoDockerfile) {
     const context = root ? subdirectoryOf(tar, root) : tar;
-    return { tar: appendToTar(context, [{ name: AUTO_DOCKERFILE, content: detected.dockerfile }]), detected };
+    return { tar: appendToTar(context, [{ name: AUTO_DOCKERFILE, content: withDeployLabel(detected.dockerfile, detected.deploy) }]), detected };
   }
-  return { tar: appendToTar(tar, [{ name: AUTO_DOCKERFILE, content: labelled(detected) }, ...detected.extraFiles]), detected };
+  return { tar: appendToTar(tar, [{ name: AUTO_DOCKERFILE, content: withDeployLabel(labelled(detected), detected.deploy) }, ...detected.extraFiles]), detected };
 }

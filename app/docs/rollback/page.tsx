@@ -47,6 +47,18 @@ export default function RollbackPage() {
         <p>Restarts can&apos;t be redeployed this way, because a restart never recorded which bytes ran. Each redeploy is written to the audit log with the deployment it restores and the one it replaces, and sends the <code>deployment.rolled_back</code> webhook.</p>
       </DocSection>
 
+      <DocSection id="wont-undo" title="What a rollback does not undo" kicker="05">
+        <p>A rollback redeploys the earlier code. It does not put back a secret that was rotated or a flag that was switched on since, and database migrations that ran after it stay applied. Before you confirm a rollback, V19 lists exactly that, with names and versions only, never a value:</p>
+        <ul className="list-inside list-disc space-y-1.5 text-zinc-400">
+          <li>Each <strong>V19 secret</strong> the deployment read whose version has changed since (&quot;version 3 then, 5 now&quot;).</li>
+          <li>Each <strong>V19 flag</strong> that serves something different now (&quot;off then, on for everyone now&quot;).</li>
+          <li><strong>Database migrations</strong> that stay applied, and what the older code may meet (&quot;drops column email from users&quot;). V19 reads the migration files; it never runs them and never reads the database.</li>
+        </ul>
+        <p>Tick the secrets and flags you want put back. V19 files them as ordinary governed requests after the rollback starts, so production still needs another person and freezes still apply. Anything V19 has no record of is listed as not known, never as &quot;no change&quot;, and the note never says a rollback is safe.</p>
+        <p>You see it in the desktop app (Deployments → Runs → Roll back to this, and the rollback step of a Home plan) and in the cockpit on every V19 Hosting rollback.</p>
+        <DocFigure src="/docs/whats-new/2026-12-12/rollback-note.webp" alt="Desktop rollback confirm listing one rotated secret, one flag switched on since and one migration that stays applied" caption="The confirm lists what stays as it is now and offers to put secrets and flags back. Sample data." width={1600} height={1068} />
+      </DocSection>
+
       <DocSection id="trust" title="Trust questions">
         <TrustGrid items={[
           { question: "Is rollback automatic?", answer: "For the released ECS workflow, yes—when the service fails to stabilize." },

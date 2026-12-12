@@ -70,6 +70,8 @@ export type ApiKeyScope =
   | "change:observe"
   // Config contracts: set what a change target's content must look like (owners and admins only)
   | "change:contracts"
+  // V19 change tickets from a pipeline: raise, read and withdraw V19-n tickets as the key's owner
+  | "change:tickets"
   | "change:*"
   // Governed deploys from CI or scripts, acting as the key's owner; every deployment gate still applies
   | "deploy:request"
@@ -128,7 +130,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "policy:propose", "policy:*",
   "scim:provision", "scim:*",
   "audit:read", "audit:streams", "audit:*",
-  "change:record", "change:submit", "change:observe", "change:contracts", "change:*",
+  "change:record", "change:submit", "change:observe", "change:contracts", "change:tickets", "change:*",
   "deploy:request", "deploy:outputs", "deploy:annotate", "deploy:slots", "deploy:lanes", "deploy:*",
   "slo:report", "slo:manage", "slo:*",
   "cert:read", "cert:manage", "cert:*",

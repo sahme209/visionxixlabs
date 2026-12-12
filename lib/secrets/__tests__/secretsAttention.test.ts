@@ -18,6 +18,23 @@ function secret(over: Partial<SecretView> = {}): SecretView {
 const consumer = (key: string, version: number, kind = "hosting") => ({ kind, key, label: key, lastRunId: `run_${key}`, version, lastUsedAt: at, current: version >= 2 });
 
 describe("attentionItems", () => {
+  it("puts a leaked secret first until a new value is set and every workload has moved on", () => {
+    const leak = (status: "live" | "running" | "contained", exposedWorkloads: number) => ({ version: 2, at, note: "Pasted into a public issue", status, exposedWorkloads });
+    const live = attentionItems([secret({ id: "re", name: "a_reuse", reusedInNonProduction: true }), secret({ id: "lk", name: "z_leak", leak: leak("live", 1), consumers: [consumer("api", 2)] })]);
+    expect(live.map((i) => i.kind)).toEqual(["leaked", "reused"]);
+    expect(live[0]).toMatchObject({ severity: "urgent", title: "Leaked value is still live", next: { kind: "rotate" } });
+    expect(live[0]!.detail).toContain("1 workload has received it");
+    const running = attentionItems([secret({ version: 3, leak: leak("running", 1), consumers: [consumer("api", 2), consumer("web", 3)], rotationComplete: false })]);
+    expect(running[0]).toMatchObject({ kind: "leaked", title: "1 workload still runs the leaked value", next: { kind: "open", href: "/control/hosting" } });
+    expect(attentionItems([secret({ version: 3, leak: leak("contained", 0), consumers: [consumer("web", 3)] })])).toEqual([]);
+  });
+  it("marks leaked versions on the rail", () => {
+    const rail = versionRail(secret({ version: 2, leak: { version: 1, at, note: "", status: "running", exposedWorkloads: 1 }, consumers: [consumer("api", 1)], versions: [
+      { version: 2, fingerprint: "fp_2", source: "set", changeId: null, createdAt: at, retiredAt: null, restorable: false, current: true },
+      { version: 1, fingerprint: "fp_1", source: "set", changeId: null, createdAt: at, retiredAt: at, restorable: false, current: false, leaked: true },
+    ] }));
+    expect(rail.map((r) => [r.version, !!r.leaked])).toEqual([[1, true], [2, false]]);
+  });
   it("asks to delete a secret nothing has used, last and never while a change waits", () => {
     const items = attentionItems([
       secret({ id: "old", name: "z_old", unusedDays: 45 }),

@@ -1,0 +1,20 @@
+# Example GitHub Actions job: render the chart on every push and send it to V19.
+# Copy into .github/workflows/ and adjust the folder and values files.
+name: V19 render
+on: { push: { branches: [main] }, pull_request: {} }
+permissions: { contents: read }
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Send the rendered chart to V19
+        env:
+          V19_URL: https://visionxixlabs.com
+          V19_API_KEY: ${{ secrets.V19_API_KEY }}
+          # On pull requests GITHUB_SHA is a merge commit; send the head commit V19 reviews.
+          V19_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          curl -fsSL -o render.sh https://raw.githubusercontent.com/sahme209/visionxixlabs/main/deploy/kubernetes/v19-render/render.sh
+          bash render.sh helm deploy/chart -f deploy/chart/values-prod.yaml

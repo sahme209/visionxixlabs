@@ -130,6 +130,13 @@ warnings}], truncated?, unreadable?}` every 30 seconds with a `change:observe` k
 ConfigMap values are sealed to SHA-256 fingerprints. Limits: 1,500 objects and 8 MB per report. Health and drift
 are shown in cockpit Watch; setup and limits: `docs/product/kubernetes-live-status.md`. No SDK method is needed.
 
+## Rendered Helm charts and Kustomize builds: `/api/v1/kubernetes/rendered`
+
+CI posts `{repository, commit, source, renderer: "helm"|"kustomize", manifests}` with a `change:observe` key and gets
+`{ok, id, objects, digest, sealedSecretValues, replaced}`. Use `deploy/kubernetes/v19-render/render.sh`. Secret
+values are sealed before storing; limits 2 MB and 2,000 objects. Setup: `docs/product/kubernetes-change-review.md`.
+No SDK method is needed.
+
 ## Tell V19 an outside deploy finished: `/api/v1/gates/finished`
 
 Only needed when the gated V19 environment has one deploy at a time on. The pipeline's last step
@@ -317,6 +324,37 @@ vxl lane done --env production --run "$BUILD_TAG" --result "$([ $status -eq 0 ] 
 SDKs: `claimDeployLane()` / `finishDeployLane()` / `getDeployLane()` (Python `claim_deploy_lane`,
 `finish_deploy_lane`, `get_deploy_lane`; Go `ClaimDeployLane`, `FinishDeployLane`; Swift `claimDeployLane`,
 `finishDeployLane`). CLI: `vxl lane wait` (exit 0 on the turn, 1 on timeout), `vxl lane done`, `vxl lane status`.
+### Raise a V19 change ticket from the pipeline: `/api/v1/v19-change-tickets`
+
+Harness and Octopus pipelines open a change request before they deploy; V19 pipelines do the same with
+V19's own change tickets. A key holding `change:tickets` acts as its owner (the same person its deploys run
+as), so the ticket is theirs: they can't approve it, and an approver can't deploy under one they approved.
+The risk, approvers, freezes, change windows and emergency and standard changes work exactly as in the apps.
+
+```ts
+const raised = await client.raiseChangeTicket({ environment: "production", title: `api@${sha}`, startsAt: "next", minutes: 60, repository: "acme/api", commit: sha, rollbackPlan: "Redeploy the previous release" });
+let ticket = raised.data.ticket;
+while (!ticket.standing.mayDeployNow && !ticket.standing.final) { await sleep(60_000); ticket = (await client.getChangeTicket(ticket.key)).data.ticket; }
+if (ticket.standing.mayDeployNow) await client.createDeployment({ repository: "acme/api", environment: "production", ref: "main", changeTicket: ticket.key }, `api-${sha}`);
+```
+
+- `POST /api/v1/v19-change-tickets` `{ environment, title, startsAt?: "now" | "next" | ISO time, minutes? (default 60) | endsAt?,
+  summary?, repository?, commit?, rollbackPlan?, testPlan?, changeType?: "normal" | "standard" | "emergency", standardChange?, emergencyReason? }`
+  raises it (201). `"next"` is the first free slot in the next 14 days (`no_free_slot` if none). Raising again with the same
+  title on that environment while the owner's ticket is still open returns it with `reused: true` (200), so a retried
+  step never raises two. Unknown fields are refused.
+- `GET /api/v1/v19-change-tickets?key=V19-12` returns the ticket with `standing`: `mayDeployNow`, `waitingFor`
+  (`approval` or `window`), `final` (it will never allow a deploy: rejected, withdrawn or closed) and a `reason` sentence.
+  `?environment=production` lists the owner's open tickets there.
+- `DELETE /api/v1/v19-change-tickets?key=V19-12&note=…` withdraws the owner's own ticket before it closes; a key never
+  withdraws anyone else's.
+
+Approvers are told by email if they switched approval emails on, and the ticket shows in Needs you in the apps.
+Every step is audited, naming the key. A ticket is used once: after a deploy under it, it closes itself from that
+deploy's outcome. SDKs: `raiseChangeTicket()` / `getChangeTicket()` / `listChangeTickets()` / `withdrawChangeTicket()`
+(Python `raise_change_ticket`, `get_change_ticket`, `list_change_tickets`, `withdraw_change_ticket`; Go
+`RaiseChangeTicket`, `GetChangeTicket`, `ListChangeTickets`, `WithdrawChangeTicket`; Swift `raiseChangeTicket`,
+`getChangeTicket`, `listChangeTickets`, `withdrawChangeTicket`).
 
 ## AI usage export (FinOps)
 

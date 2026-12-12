@@ -24,6 +24,8 @@ import type { SignalProvider } from "./signalProviders";
 import { SonarCloudReadClient, summarizeSonarGate } from "@/lib/integrations/sonarcloud/sonarCloudReadClient";
 import { RollbarReadClient, summarizeRollbar } from "@/lib/integrations/rollbar/rollbarReadClient";
 import { StatuspageReadClient, summarizeStatuspage } from "@/lib/integrations/statuspage/statuspageReadClient";
+import { BugsnagReadClient, summarizeBugsnag } from "@/lib/integrations/bugsnag/bugsnagReadClient";
+import { SumoLogicReadClient, summarizeSumoMonitors } from "@/lib/integrations/sumologic/sumoLogicReadClient";
 import { TerraformCloudReadClient, summarizeTerraformRun } from "@/lib/integrations/terraformcloud/terraformCloudReadClient";
 import type { WatchSignal } from "@/lib/watch/watchKernel";
 
@@ -51,7 +53,7 @@ export async function readReleaseSignals(load: Loader, input: { release: string;
   const attempt = async <T>(provider: SignalProvider, read: (c: { settings: Record<string, string>; secret: Record<string, string>; organizationId?: string }) => Promise<T>): Promise<T | null> => {
     try { return await read(await load(provider)); } catch { unavailable.push(provider); return null; }
   };
-  const [pd, og, issues, ddMonitors, flags, unleashStale, promAlerts, iio, rootly, dtProblems, nrViolations, hcTriggers, splunkObs, checkly, elastic, cloudwatch, azureMonitor, splunkOnCall, fireHydrant, grafanaOnCall, sonar, rollbar, statuspage, terraform] = await Promise.all([
+  const [pd, og, issues, ddMonitors, flags, unleashStale, promAlerts, iio, rootly, dtProblems, nrViolations, hcTriggers, splunkObs, checkly, elastic, cloudwatch, azureMonitor, splunkOnCall, fireHydrant, grafanaOnCall, sonar, rollbar, statuspage, terraform, bugsnag, sumo] = await Promise.all([
     attempt("pagerduty", async (c) => (await new PagerDutyReadClient({ token: c.secret.token, region: c.settings.region as "us" | "eu" }).listOpenIncidents()).length),
     attempt("opsgenie", async (c) => (await new OpsgenieReadClient({ apiKey: c.secret.apiKey, region: c.settings.region as "us" | "eu" }).listOpenAlerts()).length),
     attempt("sentry", async (c) => (await new SentryReadClient(c.settings.org, c.settings.project, c.secret.token, c.settings.region as "us" | "de").newIssuesInRelease(input.release)).map((i) => ({ title: i.title, level: i.level, count: i.count, url: i.url }))),
@@ -76,10 +78,12 @@ export async function readReleaseSignals(load: Loader, input: { release: string;
     attempt("rollbar", async (c) => summarizeRollbar(await new RollbarReadClient(c.secret.token, c.settings.environment).listActiveItems())),
     attempt("statuspage", async (c) => summarizeStatuspage(await new StatuspageReadClient(c.settings.page).listComponents())),
     attempt("terraform_cloud", async (c) => summarizeTerraformRun(await new TerraformCloudReadClient(c.settings.workspaceId, c.secret.token).latestRun())),
+    attempt("bugsnag", async (c) => summarizeBugsnag(await new BugsnagReadClient(c.secret.token, c.settings.projectId, c.settings.stage).listOpenErrors())),
+    attempt("sumologic", async (c) => summarizeSumoMonitors(await new SumoLogicReadClient(c.settings.deployment, c.secret.accessId, c.secret.accessKey, c.settings.nameContains).listMonitors())),
   ]);
   // Every monitoring source (Datadog, Prometheus/Grafana, Dynatrace, New Relic, Honeycomb, Splunk Observability,
   // Checkly, Elastic, CloudWatch, Azure Monitor, SonarCloud quality gate, Rollbar open errors, Statuspage components, HCP Terraform newest run) feeds the monitor verdict; any one is enough.
-  const parts = [ddMonitors, promAlerts, dtProblems, nrViolations, hcTriggers, splunkObs, checkly, elastic, cloudwatch, azureMonitor, sonar, rollbar, statuspage, terraform].filter((m): m is NonNullable<typeof m> => m !== null);
+  const parts = [ddMonitors, promAlerts, dtProblems, nrViolations, hcTriggers, splunkObs, checkly, elastic, cloudwatch, azureMonitor, sonar, rollbar, statuspage, terraform, bugsnag, sumo].filter((m): m is NonNullable<typeof m> => m !== null);
   const monitors = parts.length === 0 ? null : parts.reduce((a, m) => ({ alerting: a.alerting + m.alerting, warning: a.warning + m.warning, ok: a.ok + m.ok, noData: a.noData + m.noData }), { alerting: 0, warning: 0, ok: 0, noData: 0 });
   return {
     release: input.release,

@@ -13,6 +13,7 @@ import { decryptScopedCredential } from "@/lib/security/credentialVault";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { readManifestsAt } from "@/lib/kubeReview/kubeReviewRead";
+import { readRenders } from "@/lib/kubeReview/kubeRenderStore";
 import { gateVaultContext } from "@/lib/externalGates/externalGateService";
 import {
   KUBE_AGENT_INTERVAL_SECONDS, approvedShape, clusterSentence, freshness, matchApproved, missingObjects, objectDrift, objectHealth, objectKey, revisionState,
@@ -108,7 +109,7 @@ async function manifestsAt(organizationId: string, s: Source, nowMs: number): Pr
     const ref = parseRepositoryFullName(s.repository);
     const token = ref ? await resolveTenantScopedToken(organizationId, ref).catch(() => ({ ok: false as const })) : { ok: false as const };
     if (ref && token.ok) {
-      const read = await readManifestsAt({ token: token.token, owner: ref.owner, repo: ref.repo, commit: s.commit });
+      const read = await readManifestsAt({ token: token.token, owner: ref.owner, repo: ref.repo, commit: s.commit, renders: await readRenders(organizationId, s.repository, s.commit) });
       if ("objects" in read) value = { complete: read.complete, objects: read.objects.map((o) => ({ kind: o.kind, namespace: o.namespace, name: o.name, ...approvedShape(o.kind, o.body), repository: s.repository, commit: s.commit, file: o.file })) };
     }
   } catch { value = null; }

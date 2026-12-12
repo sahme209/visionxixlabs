@@ -5,7 +5,7 @@
 export type GenericLogoKind = "gitops" | "monitoring" | "alerts" | "flags" | "ci" | "tickets" | "chat" | "security" | "secrets" | "registry" | "deploy" | "identity" | "webhook" | "editor";
 const BY_KIND: Readonly<Record<Exclude<GenericLogoKind, "editor">, readonly string[]>> = {
   gitops: ["flux", "backstage", "terraform_cloud"],
-  monitoring: ["sentry", "datadog", "prometheus", "newrelic", "honeycomb", "splunk_observability", "checkly", "elastic", "sonarcloud", "rollbar", "statuspage", "aws_cloudwatch", "azure_monitor"],
+  monitoring: ["sentry", "datadog", "prometheus", "newrelic", "honeycomb", "splunk_observability", "checkly", "elastic", "sonarcloud", "rollbar", "statuspage", "bugsnag", "sumologic", "aws_cloudwatch", "azure_monitor"],
   alerts: ["opsgenie", "incidentio", "rootly", "splunk_oncall", "firehydrant", "grafana_oncall"],
   flags: ["launchdarkly", "unleash"],
   ci: ["jenkins", "circleci", "buildkite", "azure_pipelines", "terraform", "github_actions", "ansible", "pulumi", "infracost"],

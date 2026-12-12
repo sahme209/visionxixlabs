@@ -87,3 +87,31 @@ describe("buildPromotionDiff", () => {
     expect(d.verdict).toBe("blocked");
   });
 });
+
+describe("buildPromotionDiff: what the services say they serve", () => {
+  const other = { service: "api", verdict: "serving_other" as const, sentence: "V19 deployed bbbbbbb, but the service answers ccccccc, a commit V19 did not deploy last (checked 2 minutes ago)." };
+  const matches = { service: "api", verdict: "matches" as const, sentence: "Serving bbbbbbb, the commit V19 deployed (checked 2 minutes ago)." };
+
+  it("asks to check first when the target answers another commit than V19 deployed", () => {
+    const d = buildPromotionDiff(base({ serving: { from: null, to: other } }));
+    expect(d.verdict).toBe("check_first");
+    const item = d.items.find((i) => i.part === "serving")!;
+    expect(item.tone).toBe("warn");
+    expect(item.text).toContain("Production (api)");
+    expect(item.text).toContain("may not match what is really running there");
+  });
+
+  it("is never 'same' while a service answers something else", () => {
+    const d = buildPromotionDiff(base({ to: { ...base().to, commit: A }, compare: null, serving: { from: other, to: null } }));
+    expect(d.verdict).toBe("check_first");
+    expect(d.items[0].text).toContain("may not be the commit this would promote");
+  });
+
+  it("notes a match without changing the verdict, and says nothing without a version address or a reading", () => {
+    const d = buildPromotionDiff(base({ serving: { from: null, to: matches } }));
+    expect(d.verdict).toBe("ready");
+    expect(d.items.find((i) => i.part === "serving")?.tone).toBe("info");
+    const unknown = buildPromotionDiff(base({ serving: { from: { service: "api", verdict: "not_known", sentence: "x" }, to: null } }));
+    expect(unknown.items.some((i) => i.part === "serving")).toBe(false);
+  });
+});
