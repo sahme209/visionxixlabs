@@ -110,3 +110,12 @@ it("an admin sets one tool to Ask or Off from the connector's details", async ()
   expect(within(del).getByRole("radio", {name: "Off"}).getAttribute("aria-checked")).toBe("true");
   await waitFor(() => expect(m.client.connectorAction).toHaveBeenCalledWith({action: "tool_rule", serverId: "srv_1", tool: "delete_issue", rule: "off"}));
 });
+
+it("shows the Agent's recent calls through a connector", async () => {
+  const activity = {calls: 1, failed: 0, approved: 0, lastAt: new Date().toISOString(), failingStreak: 0, recent: [{at: new Date().toISOString(), tool: "list_issues", ok: true, approvedByPerson: false, reason: null}]};
+  m.client.listConnectors.mockResolvedValue(data(true, {state: "connected", serverId: "srv_1", toolCount: 1, readOnlyToolCount: 1, activity}));
+  show();
+  expect(await screen.findByText(/Connected · 1 call this week/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", {name: "Manage"}));
+  expect(within(screen.getByRole("list", {name: "Linear recent calls"})).getByText("worked")).toBeTruthy();
+});

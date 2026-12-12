@@ -7614,6 +7614,9 @@ model WorkspaceConnectorPolicy {
   requestedByUserId String?
   requestedAt       DateTime?
   requestNote       String?
+  /// Set when an owner or admin declined the open request (the request fields are cleared, the requester kept).
+  requestDeclinedAt   DateTime?
+  requestDeclineNote  String?
   updatedByUserId   String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
