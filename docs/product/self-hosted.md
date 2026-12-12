@@ -154,12 +154,12 @@ octopus.com/docs/administration/upgrading and the self-hosted high-availability 
   route out, and the chart on a kind cluster: install with the bundled TLS PostgreSQL, a Helm upgrade with
   a load generator calling the service every 0.2 s (must see zero failures), the scheduled backup and a
   restore inside the cluster, the egress lock and the NetworkPolicy.
-- CI copies a backup off-site to MinIO, checks the bucket holds no readable name or dump, checks a wrong
+- CI copies a backup off-site to a local S3 server (rclone serve s3), checks the bucket holds no readable name or dump, checks a wrong
   passphrase brings nothing back, deletes the local copy, fetches it and restores it.
 - Not yet: a real customer installation, a managed database (RDS/Cloud SQL/Azure) with its CA through
   `NODE_EXTRA_CA_CERTS` and `V19_DATABASE_CA_FILE`, an upgrade between two real V19 versions with a schema
   change on a large database, multi-node clusters, a real OpenShift cluster (the chart's OpenShift settings are only rendered in CI),
-  the metrics scraped by a real Prometheus, off-site copies to a real cloud bucket (only MinIO in CI). Database high
+  the metrics scraped by a real Prometheus, off-site copies to a real cloud bucket (only a local S3 server in CI). Database high
   availability is the customer's PostgreSQL (managed service or an operator); the chart does not make one.
 
 ## Keep in sync
