@@ -6,13 +6,14 @@ import "server-only";
  */
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
+import { redactSecrets } from "@/lib/ai/contextRedaction";
 import { cleanFacts } from "@/lib/hosting/hostingKernel";
 import { defaultHost } from "@/lib/hosting/hostingPlatform";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import type { Prisma } from "@/lib/prismaClient";
 import type { readPullHead } from "./previewPullHead";
 import {
-  DEFAULT_PREVIEW_POLICY, GATEWAY_LOOK_PHASE_LABEL, PREVIEW_MAX_SCREENSHOTS, gatewayLookPhase, sameRepository, PREVIEW_SCREENSHOT_WINDOW_MS, buildMatch, buildPreviewTargets, validatePreviewPolicy, validatePreviewScreenshot, validatePreviewVisit, visitSeconds, visitSentence,
+  DEFAULT_PREVIEW_POLICY, GATEWAY_LOOK_PHASE_LABEL, LOOK_NOTE_WINDOW_MS, validateLookNote, type LookNoteError, PREVIEW_MAX_SCREENSHOTS, gatewayLookPhase, sameRepository, PREVIEW_SCREENSHOT_WINDOW_MS, buildMatch, buildPreviewTargets, validatePreviewPolicy, validatePreviewScreenshot, validatePreviewVisit, visitSeconds, visitSentence,
   type BuildMatch, type PreviewActor, type PreviewPage, type PreviewPolicy, type PreviewPolicyError, type PreviewProbe, type PreviewScreenshotError, type PreviewScreenshotView, type PreviewTarget, type PreviewTargetInput, type PreviewVisitError, type PreviewVisitView,
 } from "./previewKernel";
 
@@ -120,12 +121,23 @@ export async function savePreviewPolicy(input: { organizationId: string; userId:
 
 type VisitRow = {
   id: string; userId: string; actor: string; host: string; approvalId: string | null; pullRequestNumber?: number | null; gatewayRequestId?: string | null; repositoryFullName: string | null; commitSha: string | null; liveCommitSha: string | null;
-  buildMatch: string; buildChanged: boolean; startedAt: Date; seconds: number; pages: unknown; refused: unknown; probe: unknown;
+  buildMatch: string; buildChanged: boolean; startedAt: Date; seconds: number; pages: unknown; refused: unknown; probe: unknown; note?: string | null;
 };
 
-const VISIT_SELECT = { id: true, userId: true, actor: true, host: true, approvalId: true, pullRequestNumber: true, gatewayRequestId: true, repositoryFullName: true, commitSha: true, liveCommitSha: true, buildMatch: true, buildChanged: true, startedAt: true, seconds: true, pages: true, refused: true, probe: true } as const;
-const { pullRequestNumber: _pr, gatewayRequestId: _gw, ...LEGACY_VISIT_SELECT } = VISIT_SELECT;
+const ROUND3_SELECT = { id: true, userId: true, actor: true, host: true, approvalId: true, pullRequestNumber: true, gatewayRequestId: true, repositoryFullName: true, commitSha: true, liveCommitSha: true, buildMatch: true, buildChanged: true, startedAt: true, seconds: true, pages: true, refused: true, probe: true } as const;
+const { pullRequestNumber: _pr, gatewayRequestId: _gw, ...LEGACY_VISIT_SELECT } = ROUND3_SELECT;
 void _pr; void _gw;
+const VISIT_SELECT = { ...ROUND3_SELECT, note: true } as const;
+/** The same select without the note, for the time before the note migration is applied (the note then reads as none). */
+const NOTELESS_SELECT = ROUND3_SELECT as unknown as typeof VISIT_SELECT;
+/** Runs a visit read with the note column, and again without it while that column is not there yet. */
+function withNotes<T>(read: (select: typeof VISIT_SELECT) => Promise<T>): Promise<T> {
+  // Only a missing note column falls back; anything else (including a missing round 3 column) is the caller's to handle.
+  return read(VISIT_SELECT).catch((error: unknown) => {
+    if (!/\bnote(At)?\b/.test(String((error as { message?: unknown })?.message ?? error))) throw error;
+    return read(NOTELESS_SELECT);
+  });
+}
 
 function visitView(row: VisitRow, names: Map<string, string>, viewerId: string | null, screenshots: PreviewScreenshotView[] = []): PreviewVisitView {
   const match: BuildMatch = row.buildMatch === "same" || row.buildMatch === "different" ? row.buildMatch : "unknown";
@@ -135,6 +147,7 @@ function visitView(row: VisitRow, names: Map<string, string>, viewerId: string |
     startedAt: row.startedAt.toISOString(), seconds: row.seconds, pages: Array.isArray(row.pages) ? row.pages as PreviewPage[] : [], refusedCount: Array.isArray(row.refused) ? row.refused.length : 0,
     probe: row.probe && typeof row.probe === "object" ? row.probe as PreviewProbe : null,
     screenshots,
+    note: row.note ?? null,
   };
 }
 
@@ -163,7 +176,7 @@ async function namesOf(userIds: string[]): Promise<Map<string, string>> {
 export async function listPreviewVisits(organizationId: string, viewerId: string | null, take = 60): Promise<PreviewVisitView[]> {
   let rows: VisitRow[];
   try {
-    rows = await prisma.previewVisit.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take, select: VISIT_SELECT })
+    rows = await withNotes((select) => prisma.previewVisit.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take, select }))
       // Before the round 3 columns are there, the same visits are read without them.
       .catch(() => prisma.previewVisit.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take, select: LEGACY_VISIT_SELECT }));
   } catch { return []; }
@@ -176,7 +189,7 @@ export async function listPreviewVisitsForCommit(organizationId: string, reposit
   let rows: Array<VisitRow & { endedAt: Date }>;
   try {
     const where = { organizationId, repositoryFullName, commitSha: { in: commitShas } };
-    rows = await prisma.previewVisit.findMany({ where, orderBy: { createdAt: "asc" }, take: 200, select: { ...VISIT_SELECT, endedAt: true } })
+    rows = await withNotes((select) => prisma.previewVisit.findMany({ where, orderBy: { createdAt: "asc" }, take: 200, select: { ...select, endedAt: true } }))
       .catch(() => prisma.previewVisit.findMany({ where, orderBy: { createdAt: "asc" }, take: 200, select: { ...LEGACY_VISIT_SELECT, endedAt: true } }));
   } catch { return []; }
   if (rows.length === 0) return [];
@@ -239,10 +252,10 @@ export async function listPreviewVisitsForPull(organizationId: string, repositor
   const names = [repository, `github:${repository}`, `forgejo:${repository}`];
   let rows: VisitRow[];
   try {
-    rows = await prisma.previewVisit.findMany({
+    rows = await withNotes((select) => prisma.previewVisit.findMany({
       where: { organizationId, repositoryFullName: { in: names, mode: "insensitive" }, OR: [{ pullRequestNumber: number }, ...(headSha ? [{ commitSha: headSha, approvalId: { not: null } }] : [])] },
-      orderBy: { createdAt: "asc" }, take: 40, select: VISIT_SELECT,
-    });
+      orderBy: { createdAt: "asc" }, take: 40, select,
+    }));
   } catch { return []; }
   const [people, shots] = await Promise.all([namesOf(rows.map((r) => r.userId)), screenshotsOf(organizationId, rows.map((r) => r.id))]);
   return rows.map((row) => visitView(row, people, viewerId, shots.get(row.id) ?? []));
@@ -261,10 +274,10 @@ export async function listPreviewVisitsForPulls(organizationId: string, pulls: R
   const heads = [...new Set(pulls.map((p) => p.headSha).filter((sha): sha is string => !!sha))];
   let rows: VisitRow[];
   try {
-    rows = await prisma.previewVisit.findMany({
+    rows = await withNotes((select) => prisma.previewVisit.findMany({
       where: { organizationId, repositoryFullName: { in: names, mode: "insensitive" }, OR: [{ pullRequestNumber: { in: numbers } }, ...(heads.length ? [{ commitSha: { in: heads }, approvalId: { not: null } }] : [])] },
-      orderBy: { createdAt: "asc" }, take: 400, select: VISIT_SELECT,
-    });
+      orderBy: { createdAt: "asc" }, take: 400, select,
+    }));
   } catch { return byPull; }
   if (rows.length === 0) return byPull;
   const people = await namesOf(rows.map((r) => r.userId));
@@ -284,7 +297,7 @@ export async function listPreviewVisitsForGatewayRequests(organizationId: string
   if (requestIds.length === 0) return byRequest;
   let rows: VisitRow[];
   try {
-    rows = await prisma.previewVisit.findMany({ where: { organizationId, gatewayRequestId: { in: requestIds } }, orderBy: { createdAt: "asc" }, take: 200, select: VISIT_SELECT });
+    rows = await withNotes((select) => prisma.previewVisit.findMany({ where: { organizationId, gatewayRequestId: { in: requestIds } }, orderBy: { createdAt: "asc" }, take: 200, select }));
   } catch { return byRequest; }
   const [people, shots] = await Promise.all([namesOf(rows.map((r) => r.userId)), screenshotsOf(organizationId, rows.map((r) => r.id))]);
   for (const row of rows) {
@@ -347,7 +360,7 @@ export async function recordPreviewVisit(input: { organizationId: string; userId
   const seconds = visitSeconds(visit.startedAt, visit.endedAt);
   let row: VisitRow;
   try {
-    row = await prisma.previewVisit.create({
+    row = await withNotes((select) => prisma.previewVisit.create({
       data: {
         organizationId: input.organizationId, userId: input.userId, actor: visit.actor, agentRunId: visit.actor === "agent" ? visit.agentRunId : null, host: visit.host,
         approvalId: approval?.id ?? null, environmentId: approval?.environmentId ?? target.environmentId, repositoryFullName: approval?.repositoryFullName ?? target.repositoryFullName, commitSha: expected,
@@ -355,8 +368,8 @@ export async function recordPreviewVisit(input: { organizationId: string; userId
         liveCommitSha: target.liveCommitSha, buildMatch: match, buildChanged, startedAt: new Date(visit.startedAt), endedAt: new Date(visit.endedAt), seconds,
         pages: visit.pages as unknown as Prisma.InputJsonValue, refused: visit.refused as unknown as Prisma.InputJsonValue, ...(visit.probe ? { probe: visit.probe as unknown as Prisma.InputJsonValue } : {}),
       },
-      select: VISIT_SELECT,
-    });
+      select,
+    }));
   } catch {
     return { ok: false, status: 503, error: "preview_history_unavailable" };
   }
@@ -376,4 +389,38 @@ export async function recordPreviewVisit(input: { organizationId: string; userId
     detailJson: { visitId: row.id, host: visit.host, approvalId: approval?.id ?? null, pullRequest: visit.pullRequest, gatewayRequestId: gatewayRequest?.id ?? null, commitSha: expected, liveCommitSha: target.liveCommitSha, buildMatch: match, buildChanged, seconds, pages: visit.pages.map((p) => p.path), refused: visit.refused, probe: visit.probe },
   }).catch(() => undefined);
   return { ok: true, visit: { ...view, byYou: true } };
+}
+
+export type SaveLookNoteError = LookNoteError | "visit_not_found" | "note_window_closed" | "preview_history_unavailable";
+
+/**
+ * Writes (or clears) what a person says they checked during their own look. Only the person who took the look,
+ * only for a look they took themselves (not one the Agent took for them), and only within a day of it ending.
+ * The note is evidence in their words: it is audited and goes into the release evidence pack. It approves nothing.
+ */
+export async function saveLookNote(input: { organizationId: string; userId: string; visitId: string; body: unknown; correlationId?: string | null; now?: Date }): Promise<{ ok: true; visit: PreviewVisitView } | { ok: false; status: number; error: SaveLookNoteError }> {
+  const now = input.now ?? new Date();
+  const raw = input.body && typeof input.body === "object" ? (input.body as { note?: unknown }).note : undefined;
+  const parsed = validateLookNote(raw, (text) => Object.keys(redactSecrets(text).redactions).length > 0);
+  if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
+  let visit: { id: string; userId: string; actor: string; host: string; endedAt: Date; approvalId: string | null; environmentId: string | null; note?: string | null } | null;
+  try {
+    visit = await withNotes((select) => prisma.previewVisit.findFirst({ where: { id: input.visitId, organizationId: input.organizationId }, select: { ...select, endedAt: true, environmentId: true } }));
+  } catch { return { ok: false, status: 503, error: "preview_history_unavailable" }; }
+  // Someone else's look (or the Agent's) reads as not found: a note is only ever the looker's own words.
+  if (!visit || visit.userId !== input.userId || visit.actor !== "person") return { ok: false, status: 404, error: "visit_not_found" };
+  if (now.getTime() - visit.endedAt.getTime() > LOOK_NOTE_WINDOW_MS) return { ok: false, status: 409, error: "note_window_closed" };
+  let row: VisitRow;
+  try {
+    row = await prisma.previewVisit.update({ where: { id: visit.id }, data: { note: parsed.value, noteAt: now }, select: VISIT_SELECT });
+  } catch { return { ok: false, status: 503, error: "preview_history_unavailable" }; }
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: input.organizationId, actorUserId: input.userId, correlationId: input.correlationId ?? `preview_note_${visit.id}`,
+    kind: "preview.note_recorded",
+    subjectKind: visit.environmentId ? "environment" : "workspace", subjectId: visit.environmentId ?? input.organizationId,
+    summary: (parsed.value ? `Noted what they checked on ${visit.host}: ${parsed.value}` : `Removed their note on the look at ${visit.host}`).slice(0, 400),
+    detailJson: { visitId: visit.id, host: visit.host, approvalId: visit.approvalId, note: parsed.value, previous: visit.note ?? null },
+  }).catch(() => undefined);
+  const shots = await screenshotsOf(input.organizationId, [row.id]);
+  return { ok: true, visit: visitView(row, await namesOf([input.userId]), input.userId, shots.get(row.id) ?? []) };
 }
