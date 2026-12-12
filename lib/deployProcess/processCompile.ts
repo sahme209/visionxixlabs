@@ -7,6 +7,8 @@
  * problems doesn't compile and nothing runs.
  */
 import { CI_DEFAULT_IMAGE, CI_MAX_RUN_CHARS, CI_MAX_STEPS, CI_MAX_TIMEOUT_MINUTES, type CiPipeline } from "@/lib/ci/ciKernel";
+import { SUBSTITUTION_JS } from "./fileSubstitution";
+import { resolveProcessVariables } from "./processVariables";
 import { planForEnvironment, referencesIn, stagesOf, stepRunsIn, type EnvironmentFacts, type Plan, type ProcessDefinition, type ProcessStep, type Reference } from "./processKernel";
 
 export interface CompileContext {
@@ -15,12 +17,15 @@ export interface CompileContext {
   /** Steps someone chose to skip (required ones are refused by the plan). */
   skip?: readonly string[];
   image?: string;
+  /** Names of the environment's own resolved variables (workspace, sets, environment). Undefined = not known. */
+  knownVariables?: readonly string[];
 }
 
 export type CompileProblemCode =
   | "pwsh_needs_windows" | "roles_need_targets" | "runs_after_failure" | "condition_not_supported" | "ask_on_failure"
   | "manual_in_parallel" | "step_too_long" | "timeout_too_long" | "too_many_steps" | "reference_not_available"
-  | "output_across_pause" | "variable_name" | "secret_name" | "required_skip" | "empty_plan";
+  | "output_across_pause" | "variable_name" | "secret_name" | "required_skip" | "empty_plan"
+  | "variable_conflict" | "variable_missing" | "variables_not_known";
 
 export interface CompileProblem { stepSlug: string | null; code: CompileProblemCode; message: string }
 
@@ -63,7 +68,7 @@ export function dq(value: string): string {
   return value.replace(/[\\"`$]/g, (c) => `\\${c}`);
 }
 
-interface RefContext { env: EnvironmentFacts; ctx: CompileContext; readable: ReadonlySet<string>; secrets: Set<string> }
+interface RefContext { env: EnvironmentFacts; ctx: CompileContext; readable: ReadonlySet<string>; secrets: Set<string>; /** Process variables in scope for this step, by name. */ stepVars: ReadonlyMap<string, string> }
 
 /** Replace each reference in `text` with its shell form, or report why it can't run on the runner. */
 function rewrite(text: string, step: ProcessStep, rc: RefContext, problems: CompileProblem[], consumed: Set<string>): string {
@@ -82,6 +87,10 @@ function rewrite(text: string, step: ProcessStep, rc: RefContext, problems: Comp
       case "var":
         if (!ENV_KEY.test(ref.name)) {
           problems.push({ stepSlug: step.slug, code: "variable_name", message: `${step.name} reads the variable ${ref.name}; on the V19 Runner variables arrive as environment variables, so the name must be like DATABASE_URL.` });
+          return whole;
+        }
+        if (rc.ctx.knownVariables && !rc.stepVars.has(ref.name) && !rc.ctx.knownVariables.includes(ref.name)) {
+          problems.push({ stepSlug: step.slug, code: "variable_missing", message: `${step.name} reads the variable ${ref.name}, which has no value in ${rc.env.name}: set it on the process or in the environment's variables.` });
           return whole;
         }
         return `\${${ref.name}}`;
@@ -120,12 +129,30 @@ const HEALTH_JS = [
   "if(i<n)await new Promise(s=>setTimeout(s,w))}console.log('V19 health check failed: '+u+' ('+last+'), expected '+e+' after '+n+' attempts');process.exit(1)})()",
 ].join("");
 
+/** Write a node program to a file with a quoted here-document (nothing in it is expanded by the shell), then run it. */
+function nodeProgram(file: string, program: string, envAssignments: string): string {
+  return `mkdir -p "$HOME/.v19"\ncat > "$HOME/.v19/${file}" <<'V19_PROGRAM_END'\n${program}\nV19_PROGRAM_END\n${envAssignments} node "$HOME/.v19/${file}"`;
+}
+
+/** The runner step that writes the substitution program, run just before the substitution step itself. */
+export function substitutionPrepare(stepName: string): { name: string; run: string; timeoutMinutes: number } {
+  return { name: `${stepName.slice(0, 68)} (prepare)`, run: `mkdir -p "$HOME/.v19"\ncat > "$HOME/.v19/substitute.js" <<'V19_PROGRAM_END'\n${SUBSTITUTION_JS.replace(/^\s+/gm, "")}\nV19_PROGRAM_END`, timeoutMinutes: 1 };
+}
+
 /** The shell text the runner evals for one step (before references are rewritten). */
-function stepBody(step: ProcessStep): string {
+function stepBody(step: ProcessStep, sub?: { names: readonly string[]; secrets: ReadonlyArray<readonly [string, string]> }): string {
   if (step.kind === "wait") return `echo "V19: waiting ${step.waitSeconds ?? 0} seconds"\nsleep ${Math.max(0, Math.floor(step.waitSeconds ?? 0))}`;
   if (step.kind === "health_check" && step.healthCheck) {
     const h = step.healthCheck;
-    return `V19_HC_URL="${dq(h.url)}" V19_HC_EXPECT=${h.expectStatus} V19_HC_ATTEMPTS=${h.attempts} V19_HC_INTERVAL=${h.intervalSeconds} node -e '${HEALTH_JS}'`;
+    return nodeProgram("health.js", HEALTH_JS, `V19_HC_URL="${dq(h.url)}" V19_HC_EXPECT=${h.expectStatus} V19_HC_ATTEMPTS=${h.attempts} V19_HC_INTERVAL=${h.intervalSeconds}`);
+  }
+  if (step.kind === "substitute_files" && step.files) {
+    const f = step.files;
+    const paths = f.paths.map((p) => p.replace(/[^A-Za-z0-9._\-/*]/g, "")).join("\n");
+    const names = (sub?.names ?? []).filter((n) => ENV_KEY.test(n)).join(" ");
+    const secrets = (sub?.secrets ?? []).map(([n, e]) => `${n}=${e}`).join(" ");
+    // The program itself is written by a "prepare" runner step just before (it's too long to share a step's 4,000 characters).
+    return `V19_SUB_PATHS="${paths}" V19_SUB_FORMAT=${f.format} V19_SUB_STRICT=${f.strict ? 1 : 0} V19_SUB_NAMES="${names}" V19_SUB_SECRETS="${secrets}" node "$HOME/.v19/substitute.js"`;
   }
   return step.script?.body ?? "";
 }
@@ -134,15 +161,25 @@ function stepBody(step: ProcessStep): string {
 function compileStep(step: ProcessStep, rc: RefContext, problems: CompileProblem[], consumed: Set<string>, saveOutputs: readonly string[]): string {
   const lines: string[] = [];
   const env = Object.entries(step.env ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  let sub: { names: string[]; secrets: Array<[string, string]> } | undefined;
+  if (step.kind === "substitute_files" && step.files) {
+    if (!rc.ctx.knownVariables) problems.push({ stepSlug: step.slug, code: "variables_not_known", message: `${step.name} fills files from ${rc.env.name}'s variables, which V19 couldn't read just now.` });
+    const secretPairs = step.files.secrets.map((n) => n.toLowerCase()).map((n) => { rc.secrets.add(n); return [n, secretEnvName(n)] as [string, string]; });
+    sub = { names: [...new Set([...rc.stepVars.keys(), ...(rc.ctx.knownVariables ?? [])])].sort(), secrets: secretPairs };
+  }
+  // A substitution body is a fixed program: its #{…} tokens are for the files, not for this compile.
+  const rawBody = stepBody(step, sub);
   // Rewrite the body first, so the outputs it reads are known for the lines that load them.
-  const body = rewrite(stepBody(step), step, rc, problems, consumed);
+  const body = step.kind === "substitute_files" ? rawBody : rewrite(rawBody, step, rc, problems, consumed);
+  // Process variables in scope for this step win over the workspace's: they're exported in the step itself.
+  const varLines = [...rc.stepVars.entries()].map(([k, v]) => `export ${k}="${rewrite(dq(v), step, rc, problems, consumed)}"`);
   const envLines = env.map(([k, v]) => `export ${k}="${rewrite(dq(v), step, rc, problems, consumed)}"`);
-  const reads = [...consumed].filter((key) => (stepBody(step) + Object.values(step.env ?? {}).join("\n")).includes(key.split(".")[1]!));
+  const reads = [...consumed].filter((key) => (rawBody + [...rc.stepVars.values(), ...Object.values(step.env ?? {})].join("\n")).includes(key.split(".")[1]!));
   for (const key of [...new Set(reads)].sort()) {
     const [slug, name] = key.split(".") as [string, string];
     lines.push(`${outVar(slug, name)}="$(cat "$HOME/.v19/out/${slug}/${name}" 2>/dev/null)"`);
   }
-  lines.push(...envLines);
+  lines.push(...varLines, ...envLines);
   const wrapped = step.onFailure === "continue"
     ? `(\n${body}\n) || echo "V19: ${dq(step.name)} failed; the process continues because this step is set to continue on failure"`
     : `(\n${body}\n)`;
@@ -205,13 +242,14 @@ export function compileForEnvironment(def: ProcessDefinition, env: EnvironmentFa
   const secrets = new Set<string>();
   const segments: Segment[] = [];
   for (const [gi, g] of groups.entries()) {
-    if (g.steps.length > CI_MAX_STEPS) problems.push({ stepSlug: null, code: "too_many_steps", message: `${g.steps.length} steps run in one go${groups.length > 1 ? ` (part ${gi + 1})` : ""}; a V19 Runner job takes at most ${CI_MAX_STEPS}.` });
+    const runnerSteps = g.steps.length + g.steps.filter((s) => s.kind === "substitute_files").length;
+    if (runnerSteps > CI_MAX_STEPS) problems.push({ stepSlug: null, code: "too_many_steps", message: `${runnerSteps} runner steps run in one go (a file substitution takes two)${groups.length > 1 ? ` (part ${gi + 1})` : ""}; a V19 Runner job takes at most ${CI_MAX_STEPS}.` });
     // Which outputs each later step in the same job reads, so their producers save them.
     const readsByProducer = new Map<string, Set<string>>();
     const seen = new Set<string>();
     const readable = new Set<string>();
     for (const s of g.steps) {
-      const texts = [stepBody(s), ...Object.values(s.env ?? {})];
+      const texts = [s.kind === "substitute_files" ? "" : stepBody(s), ...Object.values(s.env ?? {}), ...resolveProcessVariables(def.variables, env, s.slug).resolved.map((v) => v.value)];
       for (const t of texts) for (const r of referencesIn(t)) {
         if (r.kind === "output" && seen.has(r.step)) {
           const set = readsByProducer.get(r.step) ?? new Set<string>();
@@ -221,13 +259,16 @@ export function compileForEnvironment(def: ProcessDefinition, env: EnvironmentFa
       }
       seen.add(s.slug);
     }
-    const ciSteps = g.steps.map((s) => {
-      const rc: RefContext = { env, ctx, readable, secrets };
+    const ciSteps = g.steps.flatMap((s) => {
+      const vars = resolveProcessVariables(def.variables, env, s.slug);
+      for (const c of vars.conflicts) problems.push({ stepSlug: s.slug, code: "variable_conflict", message: c.message });
+      const rc: RefContext = { env, ctx, readable, secrets, stepVars: new Map(vars.resolved.map((v) => [v.name, v.value])) };
       const consumed = new Set<string>();
       const run = compileStep(s, rc, problems, consumed, [...(readsByProducer.get(s.slug) ?? [])].filter((o) => s.outputs.includes(o)).sort());
       for (const o of s.outputs) readable.add(`${s.slug}.${o}`);
       if (run.length > CI_MAX_RUN_CHARS) problems.push({ stepSlug: s.slug, code: "step_too_long", message: `${s.name} compiles to ${run.length.toLocaleString("en-US")} characters; a V19 Runner step takes at most ${CI_MAX_RUN_CHARS.toLocaleString("en-US")}.` });
-      return { name: s.name.slice(0, 80), run, timeoutMinutes: Math.min(CI_MAX_TIMEOUT_MINUTES, Math.max(1, s.timeoutMinutes)) };
+      const own = { name: s.name.slice(0, 80), run, timeoutMinutes: Math.min(CI_MAX_TIMEOUT_MINUTES, Math.max(1, s.timeoutMinutes)) };
+      return s.kind === "substitute_files" ? [substitutionPrepare(s.name), own] : [own];
     });
     const total = ciSteps.reduce((n, s) => n + s.timeoutMinutes, 0);
     if (total > CI_MAX_TIMEOUT_MINUTES) notes.push(`${groups.length > 1 ? `Part ${gi + 1}` : "The run"} is limited to ${CI_MAX_TIMEOUT_MINUTES} minutes on the V19 Runner, though its steps allow ${total}.`);

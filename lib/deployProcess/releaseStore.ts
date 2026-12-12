@@ -83,6 +83,12 @@ async function variablesDigest(organizationId: string, environmentId: string): P
   return sha256(variablesCanonical(resolved.map((v) => [v.key, sha256(v.value)] as const)));
 }
 
+/** Names of an environment's resolved variables, for the compile check. Undefined when unreadable (never "none"). */
+async function variableNames(organizationId: string, environmentId: string): Promise<string[] | undefined> {
+  const resolved = await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId }).catch(() => null);
+  return resolved ? resolved.map((v) => v.key) : undefined;
+}
+
 // ---------- releases ----------
 
 export type CreateReleaseResult = { ok: true; version: string; commitSha: string } | { ok: false; status: number; error: string; message?: string };
@@ -195,12 +201,12 @@ export async function readRelease(organizationId: string, processSlug: string, v
   const name = (id: string) => environments.find((e) => e.id === id)?.name ?? "Removed environment";
   const progress = lifecycleProgress(def, proofs, now, name);
   const definition = readDefinition(processVersion?.definition ?? { steps: [] });
-  const plans = def.phases.flatMap((p) => p.environmentIds).map((id) => {
+  const plans = (await Promise.all(def.phases.flatMap((p) => p.environmentIds).map(async (id) => {
     const env = environments.find((e) => e.id === id);
     if (!env) return null;
-    const compiled = compileForEnvironment(definition, env, { releaseVersion: release.version });
+    const compiled = compileForEnvironment(definition, env, { releaseVersion: release.version, knownVariables: await variableNames(organizationId, id) });
     return { environmentId: id, environment: env.name, tier: env.tier, may: mayDeploy(progress, id), compiled: summarizeCompiled(compiled) };
-  }).filter(Boolean);
+  }))).filter(Boolean);
   const variables = release.variablesDigests as Record<string, string>;
   const drift = await Promise.all(Object.keys(variables).map(async (id) => [id, variableDrift(variables, id, await variablesDigest(organizationId, id))] as const));
   return {
@@ -266,7 +272,7 @@ export async function deployRelease(input: { organizationId: string; userId: str
   if (!env) return { ok: false, status: 404, error: "environment_not_found" };
   const processVersion = await prisma.deployProcessVersion.findFirst({ where: { processId: process.id, version: release.processVersion } });
   if (!processVersion) return { ok: false, status: 409, error: "process_version_missing" };
-  const compiled = compileForEnvironment(readDefinition(processVersion.definition), env, { releaseVersion: release.version });
+  const compiled = compileForEnvironment(readDefinition(processVersion.definition), env, { releaseVersion: release.version, knownVariables: await variableNames(organizationId, env.id) });
   if (!compiled.ok) return { ok: false, status: 409, error: "process_not_runnable", message: "This release's steps can't run on the V19 Runner here yet.", problems: compiled.problems };
   const parts: StoredPart[] = compiled.segments.map((s) => ({ stepSlugs: s.stepSlugs, pauseAfter: s.pauseAfter, pipeline: s.pipeline }));
   const first = parts.findIndex((p) => p.stepSlugs.length > 0);

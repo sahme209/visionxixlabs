@@ -18,10 +18,12 @@
  *
  * No runtime imports: read by the cockpit, the desktop app and the server.
  */
+import { diffProcessVariables, validateProcessVariables, variablesTouching, type ProcessVariable } from "./processVariables";
+import { validateSubstitution, type FileSubstitution } from "./fileSubstitution";
 
 export const PROCESS_LIMITS = { steps: 50, nameChars: 80, scriptChars: 20_000, outputs: 20, selectors: 10, instructionsChars: 2_000, windowSize: 100, timeoutMinutes: 720 } as const;
 
-export const STEP_KINDS = ["script", "manual_intervention", "health_check", "wait", "verify"] as const;
+export const STEP_KINDS = ["script", "manual_intervention", "health_check", "wait", "substitute_files", "verify"] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
 export const START_TRIGGERS = ["after_previous", "with_previous"] as const;
 export type StartTrigger = (typeof START_TRIGGERS)[number];
@@ -69,13 +71,19 @@ export interface ProcessStep {
   waitSeconds?: number;
   /** A verify step: after the steps before it, V19 Watch must say healthy for this many minutes (5–120) before the next step. */
   verify?: { minutes: number };
+  /** For kind "substitute_files": which files to fill, and how. */
+  files?: FileSubstitution;
   /** Environment variables for a script step (template parameters arrive here as V19_PARAM_<NAME>). Values may hold references. */
   env?: Record<string, string>;
   /** Set when the step came from a step template: the body above is the expanded template. */
   template?: TemplateUse;
 }
 
-export interface ProcessDefinition { steps: ProcessStep[] }
+export interface ProcessDefinition {
+  steps: ProcessStep[];
+  /** Variables the process sets for its own steps, scoped by environment and step (processVariables.ts). */
+  variables?: ProcessVariable[];
+}
 
 export interface EnvironmentFacts { id: string; slug: string; name: string; tier: string; tags: string[] }
 
@@ -342,6 +350,10 @@ export function validateProcess(def: ProcessDefinition, environments: readonly E
         if (!Number.isInteger(h.intervalSeconds) || h.intervalSeconds < 1 || h.intervalSeconds > 300) err(at, "check_interval", "The wait between attempts is 1–300 seconds.");
         break;
       }
+      case "substitute_files":
+        for (const m of validateSubstitution(s.files)) err(at, "files_invalid", `${name || at}: ${m}`);
+        if (s.outputs.length) err(at, "files_outputs", "A file substitution step doesn't set outputs.");
+        break;
       case "verify":
         if (!Number.isInteger(s.verify?.minutes) || (s.verify?.minutes ?? 0) < 5 || (s.verify?.minutes ?? 0) > 120) err(at, "verify_minutes", "Verification watches for 5–120 minutes.");
         if (s.startTrigger === "with_previous") err(at, "verify_parallel", "Verification waits for the steps before it; it can't run in parallel.");
@@ -353,6 +365,8 @@ export function validateProcess(def: ProcessDefinition, environments: readonly E
         break;
     }
   });
+
+  for (const v of validateProcessVariables(def.variables, slugs)) err(null, v.code, v.message);
 
   // Output references: checked once the steps themselves are sound.
   if (!issues.some((x) => x.level === "error")) {
@@ -464,6 +478,7 @@ export function renameStep(def: ProcessDefinition, from: string, to: string): Pr
     .replace(new RegExp(`#\\{\\s*steps\\.${from.replace(/[-]/g, "\\-")}\\.outputs\\.`, "g"), `#{steps.${to}.outputs.`)
     .replace(new RegExp(`(^|[^A-Za-z0-9_.-])steps\\.${from.replace(/[-]/g, "\\-")}\\.outputs\\.`, "g"), `$1steps.${to}.outputs.`);
   return {
+    ...(def.variables ? { variables: def.variables.map((v) => ({ ...v, value: rewrite(v.value), scope: { ...v.scope, steps: v.scope.steps.map((x) => (x === from ? to : x)) } })) } : {}),
     steps: def.steps.map((s) => ({
       ...s,
       slug: s.slug === from ? to : s.slug,
@@ -490,7 +505,7 @@ export function canonicalJson(value: unknown): string {
 
 export interface StepChange { slug: string; name: string; change: "added" | "removed" | "changed" | "moved"; fields: string[] }
 
-const COMPARED: Array<keyof ProcessStep> = ["slug", "name", "kind", "startTrigger", "runWhen", "expression", "scope", "required", "onFailure", "timeoutMinutes", "roles", "windowSize", "outputs", "script", "manual", "healthCheck", "waitSeconds", "verify", "env", "template"];
+const COMPARED: Array<keyof ProcessStep> = ["slug", "name", "kind", "startTrigger", "runWhen", "expression", "scope", "required", "onFailure", "timeoutMinutes", "roles", "windowSize", "outputs", "script", "manual", "healthCheck", "waitSeconds", "files", "verify", "env", "template"];
 
 export function diffProcess(before: ProcessDefinition, after: ProcessDefinition): StepChange[] {
   const out: StepChange[] = [];
@@ -518,7 +533,7 @@ export interface EnvironmentImpact {
 
 function planDigest(def: ProcessDefinition, env: EnvironmentFacts): string {
   const steps = def.steps.filter((s) => stepRunsIn(s, env));
-  return canonicalJson(stagesOf(steps).map((st) => st.map((s) => ({ ...s, scope: undefined }))));
+  return canonicalJson({ stages: stagesOf(steps).map((st) => st.map((s) => ({ ...s, scope: undefined }))), variables: variablesTouching(def.variables, env) });
 }
 
 /** For every environment: does its plan change, and what gets less safe there. */
@@ -540,6 +555,10 @@ export function changeImpact(before: ProcessDefinition, after: ProcessDefinition
         if (s.onFailure !== "continue" && n.onFailure === "continue") concerns.push(`A failure in ${n.name} is now ignored`);
         if (s.manual && n.manual && !s.manual.allowDeployer && n.manual.allowDeployer) concerns.push(`The person who starts a deploy may now answer ${n.name} themselves`);
         if (s.script && n.script && s.script.body !== n.script.body) concerns.push(`The script of ${n.name} changes`);
+      }
+      const touched = new Set(variablesTouching(after.variables, env).concat(variablesTouching(before.variables, env)).map((v) => v.name));
+      for (const d of diffProcessVariables(variablesTouching(before.variables, env), variablesTouching(after.variables, env))) {
+        if (touched.has(d.name)) concerns.push(`Variable ${d.name} is ${d.change} here`);
       }
       const bIds = new Set(b.map((s) => s.id));
       for (const s of a) if (!bIds.has(s.id) && (s.kind === "script")) concerns.push(`New script ${s.name} runs here`);
@@ -574,6 +593,7 @@ export function blankStep(kind: StepKind, id: string, slug: string, name: string
   if (kind === "health_check") base.healthCheck = { url: "https://", expectStatus: 200, attempts: 10, intervalSeconds: 10 };
   if (kind === "wait") base.waitSeconds = 60;
   if (kind === "verify") { base.verify = { minutes: 15 }; base.required = true; }
+  if (kind === "substitute_files") { base.files = { paths: [], format: "tokens", strict: true, secrets: [] }; base.required = true; }
   return base;
 }
 
@@ -582,5 +602,6 @@ export function blankStep(kind: StepKind, id: string, slug: string, name: string
 /** Read a stored or posted definition; anything malformed is dropped to a shape validateProcess will refuse. */
 export function readDefinition(raw: unknown): ProcessDefinition {
   const steps = (raw && typeof raw === "object" && Array.isArray((raw as { steps?: unknown }).steps)) ? (raw as { steps: unknown[] }).steps : [];
-  return { steps: steps.filter((s): s is ProcessStep => !!s && typeof s === "object").map((s) => ({ ...s, roles: Array.isArray(s.roles) ? s.roles : [], outputs: Array.isArray(s.outputs) ? s.outputs : [], scope: s.scope && typeof s.scope === "object" ? { mode: s.scope.mode, selectors: Array.isArray(s.scope.selectors) ? s.scope.selectors : [] } : { mode: "all", selectors: [] } })) };
+  const variables = raw && typeof raw === "object" && Array.isArray((raw as { variables?: unknown }).variables) ? (raw as { variables: ProcessVariable[] }).variables : undefined;
+  return { ...(variables ? { variables: variables.filter((v) => !!v && typeof v === "object").map((v) => ({ ...v, scope: { selectors: Array.isArray(v.scope?.selectors) ? v.scope.selectors : [], steps: Array.isArray(v.scope?.steps) ? v.scope.steps : [] } })) } : {}), steps: steps.filter((s): s is ProcessStep => !!s && typeof s === "object").map((s) => ({ ...s, roles: Array.isArray(s.roles) ? s.roles : [], outputs: Array.isArray(s.outputs) ? s.outputs : [], scope: s.scope && typeof s.scope === "object" ? { mode: s.scope.mode, selectors: Array.isArray(s.scope.selectors) ? s.scope.selectors : [] } : { mode: "all", selectors: [] } })) };
 }

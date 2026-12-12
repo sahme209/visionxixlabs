@@ -4,6 +4,8 @@ import {
   blankStep, conditionSentence, newStepId, readDefinition, renameStep, scopeSentence, slugFromName,
   type EnvironmentFacts, type EnvironmentImpact, type Issue, type Plan, type ProcessDefinition, type ProcessStep, type StepKind,
 } from "@/lib/deployProcess/processKernel";
+import { substitutionSentence, SUBSTITUTION_FORMATS, type FileSubstitution } from "@/lib/deployProcess/fileSubstitution";
+import { variableScopeLabel, type ProcessVariable } from "@/lib/deployProcess/processVariables";
 import { expandTemplate, templateUpdates, TEMPLATE_CATEGORIES, type StepTemplate } from "@/lib/deployProcess/stepTemplates";
 
 interface ProcessRow { slug: string; name: string; description: string | null; repositoryFullName: string | null; version: number; steps: number; manualSteps: number; savedAt: string | null; waitingForApproval: boolean }
@@ -23,7 +25,7 @@ const ERRORS: Record<string, string> = {
   change_waiting: "A change to this process is waiting for approval. Withdraw it, or wait for the decision.",
   process_invalid: "Fix the problems listed before saving.",
 };
-const KIND_LABEL: Record<StepKind, string> = { script: "Script", manual_intervention: "Manual intervention", health_check: "Health check", wait: "Wait", verify: "Verify with V19 Watch" };
+const KIND_LABEL: Record<StepKind, string> = { script: "Script", manual_intervention: "Manual intervention", health_check: "Health check", wait: "Wait", substitute_files: "Fill config files", verify: "Verify with V19 Watch" };
 const input = "mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
 const randomPart = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
 const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -115,7 +117,7 @@ function ProcessView({ slug, onBack }: { slug: string; onBack: () => void }) {
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [def, data, slug]);
 
-  const update = (next: ProcessDefinition) => { setDef(next); setDirty(true); setMessage(null); };
+  const update = (next: Partial<ProcessDefinition>) => { setDef((d) => ({ ...d, ...next })); setDirty(true); setMessage(null); };
   const updateStep = (id: string, patch: Partial<ProcessStep>) => update({ steps: def.steps.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
   const taken = useMemo(() => new Set(def.steps.map((s) => s.slug)), [def]);
   const waiting = data?.changes.find((c) => c.status === "awaiting_approval") ?? null;
@@ -194,7 +196,7 @@ function ProcessView({ slug, onBack }: { slug: string; onBack: () => void }) {
                 <li key={s.id} className={parallel ? "ml-6 border-l border-white/10 pl-3" : ""}>
                   <button type="button" onClick={() => setSelected(s.id)} aria-current={selected === s.id} className={`block w-full rounded-xl border p-3 text-left ${selected === s.id ? "border-white/40" : "border-white/8 hover:border-white/20"}`}>
                     <p className="text-sm text-zinc-100"><span className="mr-2 font-mono text-xs text-zinc-500">{i + 1}</span>{s.name}{s.required && <span className="ml-2 text-xs text-zinc-400">required</span>}{parallel && <span className="ml-2 text-xs text-zinc-400">in parallel</span>}</p>
-                    <p className="mt-1 text-xs text-zinc-500">{KIND_LABEL[s.kind]}{s.template ? ` · ${s.template.id} v${s.template.version}` : ""} · {scopeSentence(s.scope)}{s.runWhen !== "success" ? ` · ${conditionSentence(s)}` : ""}{s.roles.length ? ` · on ${s.roles.join(", ")}${s.windowSize ? `, ${s.windowSize} at a time` : ""}` : ""}{s.outputs.length ? ` · sets ${s.outputs.join(", ")}` : ""}</p>
+                    <p className="mt-1 text-xs text-zinc-500">{KIND_LABEL[s.kind]}{s.template ? ` · ${s.template.id} v${s.template.version}` : ""} · {scopeSentence(s.scope)}{s.runWhen !== "success" ? ` · ${conditionSentence(s)}` : ""}{s.roles.length ? ` · on ${s.roles.join(", ")}${s.windowSize ? `, ${s.windowSize} at a time` : ""}` : ""}{s.outputs.length ? ` · sets ${s.outputs.join(", ")}` : ""}{s.kind === "substitute_files" && s.files ? ` · ${substitutionSentence(s.files)}` : ""}</p>
                     {mine.map((x) => <p key={x.code + x.message} className={`mt-1 text-xs ${x.level === "error" ? "text-red-300" : "text-zinc-300"}`}>{x.level === "error" ? "Problem: " : "Note: "}{x.message}</p>)}
                   </button>
                 </li>
@@ -213,6 +215,7 @@ function ProcessView({ slug, onBack }: { slug: string; onBack: () => void }) {
         </section>
 
         <section aria-label="Step settings">
+          {!sel && <ProcessVariables variables={def.variables ?? []} steps={def.steps.map((s) => s.slug)} readOnly={!data.canEdit || !!waiting} onChange={(variables) => update({ variables })} />}
           {sel ? <StepForm key={sel.id} step={sel} index={def.steps.indexOf(sel)} readOnly={!data.canEdit || !!waiting} templates={data.templates}
             onChange={(patch) => updateStep(sel.id, patch)}
             onRename={(to) => { const next = renameStep(def, sel.slug, to); update(next); }}
@@ -280,7 +283,7 @@ function TemplatePicker({ templates, onBlank, onTemplate }: { templates: StepTem
   return (
     <div className="mt-2 rounded-xl border border-white/10 p-3 text-xs">
       <p className="text-zinc-400">Start empty</p>
-      <div className="mt-1 flex flex-wrap gap-2">{(["script", "manual_intervention", "health_check", "wait", "verify"] as const).map((k) => <button key={k} type="button" onClick={() => onBlank(k)} className="cockpit-btn cockpit-btn-sm">{KIND_LABEL[k]}</button>)}</div>
+      <div className="mt-1 flex flex-wrap gap-2">{(["script", "manual_intervention", "health_check", "wait", "substitute_files", "verify"] as const).map((k) => <button key={k} type="button" onClick={() => onBlank(k)} className="cockpit-btn cockpit-btn-sm">{KIND_LABEL[k]}</button>)}</div>
       {TEMPLATE_CATEGORIES.map((c) => {
         const here = newest.filter((t) => t.category === c);
         if (!here.length) return null;
@@ -358,6 +361,7 @@ function StepForm({ step, index, readOnly, templates, onChange, onRename, onMove
           <label className="text-zinc-400">Seconds between<input type="number" value={step.healthCheck.intervalSeconds} onChange={(e) => onChange({ healthCheck: { ...step.healthCheck!, intervalSeconds: Number(e.target.value) } })} className={input} /></label>
         </div>
       )}
+      {step.kind === "substitute_files" && step.files && <FilesForm files={step.files} onChange={(files) => onChange({ files })} />}
       {step.kind === "verify" && (
         <>
           <label className="block text-zinc-400">Minutes V19 Watch must say healthy (5–120)<input type="number" value={step.verify?.minutes ?? 15} onChange={(e) => onChange({ verify: { minutes: Number(e.target.value) } })} className={input} /></label>
@@ -387,5 +391,55 @@ function StepForm({ step, index, readOnly, templates, onChange, onRename, onMove
         <button type="button" onClick={onRemove} className="cockpit-btn cockpit-btn-sm">Remove</button>
       </div>}
     </fieldset>
+  );
+}
+
+function FilesForm({ files, onChange }: { files: FileSubstitution; onChange: (f: FileSubstitution) => void }) {
+  const [paths, setPaths] = useState(files.paths.join("\n"));
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="text-zinc-400 sm:col-span-2">Files, one per line (from the repository root; * within a folder, ** across folders)<textarea rows={3} value={paths} onChange={(e) => setPaths(e.target.value)} onBlur={() => onChange({ ...files, paths: paths.split("\n").map((x) => x.trim()).filter(Boolean) })} placeholder={"config/appsettings.json\ndeploy/**/*.yaml"} className={`${input} font-mono`} /></label>
+      <label className="text-zinc-400">How<select value={files.format} onChange={(e) => onChange({ ...files, format: e.target.value as FileSubstitution["format"] })} className={input}>
+        {SUBSTITUTION_FORMATS.map((f) => <option key={f} value={f}>{f === "tokens" ? "Replace #{NAME} tokens (any text file)" : f === "json" ? "JSON settings named like variables (Db.Host → DB__HOST)" : ".env lines named like variables"}</option>)}
+      </select></label>
+      <label className="text-zinc-400">Secrets the files may read as #{"{"}secret.name{"}"}<input defaultValue={files.secrets.join(", ")} onBlur={(e) => onChange({ ...files, secrets: list(e.target.value) })} placeholder="db-password" className={`${input} font-mono`} /></label>
+      <label className="flex items-center gap-2 text-zinc-400 sm:col-span-2"><input type="checkbox" checked={files.strict} onChange={(e) => onChange({ ...files, strict: e.target.checked })} />Fail the step if a token or file is left unfilled (named in the log, never its value)</label>
+    </div>
+  );
+}
+
+function ProcessVariables({ variables, steps, readOnly, onChange }: { variables: ProcessVariable[]; steps: string[]; readOnly: boolean; onChange: (v: ProcessVariable[]) => void }) {
+  const [draft, setDraft] = useState<{ name: string; value: string; selectors: string; steps: string } | null>(null);
+  const add = () => {
+    if (!draft) return;
+    onChange([...variables, { name: draft.name.trim().toUpperCase(), value: draft.value, scope: { selectors: list(draft.selectors), steps: list(draft.steps) } }]);
+    setDraft(null);
+  };
+  return (
+    <div className="mb-4 rounded-xl border border-white/8 p-4 text-xs">
+      <h3 className="text-sm font-medium text-zinc-100">Process variables</h3>
+      <p className="mt-1 text-zinc-500">Values this process sets for its steps. The most specific one wins: a step beats an environment, env: beats tier:, tier: beats a tag. Two that tie with different values stop the plan until you narrow one. They win over the workspace&apos;s variables. Credentials go in V19 Secrets.</p>
+      {variables.length === 0 && <p className="cockpit-empty-line mt-2">No process variables. Steps still get the environment&apos;s own variables.</p>}
+      {variables.length > 0 && (
+        <ul className="mt-3 space-y-1">{variables.map((v, i) => (
+          <li key={`${v.name}-${i}`} className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-zinc-100">{v.name}</span>
+            <span className="font-mono text-zinc-300">= {v.value.length > 60 ? `${v.value.slice(0, 60)}…` : v.value}</span>
+            <span className="text-zinc-500">{variableScopeLabel(v)}</span>
+            {!readOnly && <button type="button" onClick={() => onChange(variables.filter((_, j) => j !== i))} className="cockpit-btn cockpit-btn-sm">Remove</button>}
+          </li>
+        ))}</ul>
+      )}
+      {!readOnly && !draft && <button type="button" onClick={() => setDraft({ name: "", value: "", selectors: "", steps: "" })} className="cockpit-btn cockpit-btn-sm mt-3">Add a variable</button>}
+      {draft && (
+        <form onSubmit={(e) => { e.preventDefault(); add(); }} aria-label="New process variable" className="mt-3 grid gap-2 sm:grid-cols-2">
+          <label className="text-zinc-400">Name<input required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="DATABASE_HOST" className={`${input} font-mono`} /></label>
+          <label className="text-zinc-400">Value<input value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })} placeholder="db.internal" className={`${input} font-mono`} /></label>
+          <label className="text-zinc-400">Environments (empty: every one)<input value={draft.selectors} onChange={(e) => setDraft({ ...draft, selectors: e.target.value })} placeholder="env:production, region:eu" className={`${input} font-mono`} /></label>
+          <label className="text-zinc-400">Steps (empty: every one)<input value={draft.steps} onChange={(e) => setDraft({ ...draft, steps: e.target.value })} placeholder={steps.slice(0, 2).join(", ") || "migrate"} className={`${input} font-mono`} /></label>
+          <div className="flex gap-2 sm:col-span-2"><button type="submit" className="cockpit-btn cockpit-btn-primary">Add</button><button type="button" onClick={() => setDraft(null)} className="min-h-9 px-3 text-sm text-zinc-400">Cancel</button></div>
+        </form>
+      )}
+    </div>
   );
 }
