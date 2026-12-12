@@ -7,10 +7,12 @@
  *         analytics?: [{ slot, pageViews, visitors, topPages, referrers, devices, browsers, os }],
  *         databases?: [{ id, status?, reason?, backups?, backup?: { token, ok, file?, error? }, restore?: { token, ok, error? } }],
  *         disks?: [{ slot, backups?, backup?: { token, ok, file?, error? }, restore?: { token, ok, error? } }],
+ *         offsite?: [{ copyId, ok, sizeBytes?, error? }],
  *         check?: [rolloutId] }
  * Answers { applied, cancelled }: `cancelled` lists the reported or checked rollouts a member cancelled, so the agent stops them.
  * Log lines are trimmed and secret-looking values removed before they are stored.
  */
+import { parseOffsiteReports } from "@/lib/hosting/hostingOffsiteStore";
 import { NextResponse, type NextRequest } from "next/server";
 import { applyAgentReport, authenticateAgent } from "@/lib/hosting/hostingStore";
 import { parseAgentReport } from "@/lib/hosting/hostingKernel";
@@ -36,7 +38,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!parsed.ok) return NextResponse.json({ ok: false, error: parsed.error }, { status: 400, headers: noStore });
   try {
     const extra = (body ?? {}) as Record<string, unknown>;
-    const result = await applyAgentReport(server, parsed.facts, parsed.rollouts, { logs: parseLogBatches(extra.logs), metrics: parseMetrics(extra.metrics), routes: parseRouteStatus(extra.routes), traffic: parseTraffic(extra.traffic), events: parseEvents(extra.events), jobs: parseJobResults(extra.jobs), analytics: parseAnalytics(extra.analytics), databases: parseDatabaseReports(extra.databases), disks: parseDiskReports(extra.disks), check: parseCheckList(extra.check) });
+    const result = await applyAgentReport(server, parsed.facts, parsed.rollouts, { logs: parseLogBatches(extra.logs), metrics: parseMetrics(extra.metrics), routes: parseRouteStatus(extra.routes), traffic: parseTraffic(extra.traffic), events: parseEvents(extra.events), jobs: parseJobResults(extra.jobs), analytics: parseAnalytics(extra.analytics), databases: parseDatabaseReports(extra.databases), disks: parseDiskReports(extra.disks), offsite: parseOffsiteReports(extra.offsite), check: parseCheckList(extra.check) });
     return NextResponse.json({ ok: true, data: result }, { headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "hosting_unavailable" }, { status: 503, headers: noStore });

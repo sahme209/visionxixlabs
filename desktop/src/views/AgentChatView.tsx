@@ -14,6 +14,7 @@ import { type ComposerImage, prepareComposerImage, selectImageFiles, splitImageN
 import { AgentModeMenu } from "../components/AgentModeMenu";
 import { AgentPlanCard, isPlanAction, latestAgentPlan } from "../components/AgentPlanCard";
 import { ApprovalHandoffOfferCard, isHandoffOfferAction, latestHandoffOffer } from "../components/ApprovalHandoffOfferCard";
+import { DeploySlotOfferCard, isSlotOfferAction, latestSlotOffer } from "../components/DeploySlotOfferCard";
 import { AgentBuildWorkspace, BuildWriteCard, buildWriteEvents, interleaveWrites, isBuildWorkspaceAction, rewindTargetAfter } from "../components/AgentBuildWorkspace";
 import { applyMention, mentionAt, rankMentionFiles, type MentionQuery } from "../lib/fileMentions";
 import { MODE_COMMANDS, matchModel, parsePlainCommand, parseSlashCommand, slashSuggestions, type SlashSuggestion } from "../lib/slashCommands";
@@ -613,7 +614,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
               setPendingProposal([...conversation.data.actions].reverse().find((action) => action.status === "proposed") ?? null);
               setEvidenceActions(conversation.data.actions.filter((action) => action.riskLevel === "low"));
               setRestartActions(conversation.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-              setGithubActions(conversation.data.actions.filter(isGithubReceiptAction)); setBuildActions(conversation.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(conversation.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action)));
+              setGithubActions(conversation.data.actions.filter(isGithubReceiptAction)); setBuildActions(conversation.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(conversation.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action) || isSlotOfferAction(action)));
               setApprovedActions(conversation.data.actions.filter(action => action.status === "approved"));
             } else {
               setError("The most recent Agent conversation could not be reopened.");
@@ -991,7 +992,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
       setPendingProposal([...result.data.actions].reverse().find((action) => action.status === "proposed") ?? null);
       setEvidenceActions(result.data.actions.filter((action) => action.riskLevel === "low"));
       setRestartActions(result.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-      setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action)));
+      setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action) || isSlotOfferAction(action)));
       setApprovedActions(result.data.actions.filter(action => action.status === "approved"));
       setLatestUsage(null); setLatestIssue(null);
       setStreamingDraft("");
@@ -1036,7 +1037,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         setPendingProposal([...result.data.actions].reverse().find(action => action.status === "proposed") ?? null);
         setEvidenceActions(result.data.actions.filter(action => action.riskLevel === "low"));
         setRestartActions(result.data.actions.filter(action => action.toolName === "trigger_aws_deploy"));
-        setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action)));
+        setGithubActions(result.data.actions.filter(isGithubReceiptAction)); setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action) || isSlotOfferAction(action)));
         setApprovedActions(result.data.actions.filter(action => action.status === "approved"));
       } catch {
         if (manual && owned()) setDecisionRefreshNote("The decision could not be verified. Try refreshing again.");
@@ -1139,7 +1140,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
       inFlight = true;
       try {
         const result = await desktopClient.getAgentConversation(owner);
-        if (!cancelled && result.ok && activeConversation.current === owner && desktopClient.config === context) { setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action))); }
+        if (!cancelled && result.ok && activeConversation.current === owner && desktopClient.config === context) { setBuildActions(result.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(result.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action) || isSlotOfferAction(action))); }
       } catch { /* the end-of-turn refresh stays authoritative */ } finally { inFlight = false; }
     };
     const interval = window.setInterval(() => void poll(), 2500);
@@ -1296,6 +1297,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
   }
   const latestPlan = useMemo(() => latestAgentPlan(planActions), [planActions]);
   const handoffOffer = useMemo(() => latestHandoffOffer(planActions), [planActions]);
+  const slotOffer = useMemo(() => latestSlotOffer(planActions), [planActions]);
   const buildEvents = useMemo(() => buildWriteEvents(buildActions), [buildActions]);
   const chatTimeline = useMemo(() => interleaveWrites(turns, buildEvents), [turns, buildEvents]);
   const [rewindNotice, setRewindNotice] = useState<{ tone: "done" | "refused"; text: string } | null>(null);
@@ -1547,7 +1549,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         queueContinuationVerified = !result.data.issue && Boolean(result.data.usage) && !result.data.proposal && !refreshed.data.actions.some(action => action.status === "proposed");
         setEvidenceActions(refreshed.data.actions.filter((action) => action.riskLevel === "low"));
         setRestartActions(refreshed.data.actions.filter((action) => action.toolName === "trigger_aws_deploy"));
-        setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(refreshed.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action)));
+        setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(refreshed.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action) || isSlotOfferAction(action)));
         setApprovedActions(refreshed.data.actions.filter(action => action.status === "approved"));
         // Saved turns carry real ids, so Edit and Retry work on the message just sent.
         const savedTurns = Array.isArray(refreshed.data.turns) ? refreshed.data.turns.filter((turn): turn is typeof turn & { role: ChatTurn["role"] } => turn.role === "user" || turn.role === "assistant" || turn.role === "tool_result") : [];
@@ -1633,7 +1635,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
         if (generation !== decisionEpoch.current || context !== desktopClient.config || activeConversation.current !== ownerConversation) return;
         if (refreshed.ok && refreshed.data.id === conversationId) {
           setRestartActions(refreshed.data.actions.filter(action => action.toolName === "trigger_aws_deploy"));
-          setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(refreshed.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action)));
+          setGithubActions(refreshed.data.actions.filter(isGithubReceiptAction)); setBuildActions(refreshed.data.actions.filter(isBuildWorkspaceAction)); setPlanActions(refreshed.data.actions.filter(action => isPlanAction(action) || isHandoffOfferAction(action) || isSlotOfferAction(action)));
           setApprovedActions(refreshed.data.actions.filter(action => action.status === "approved"));
         }
         else setError("The decision is saved, but its workflow receipt could not be read. Reopen the conversation; do not approve again.");
@@ -1812,6 +1814,7 @@ function AgentChatSession({ onOpenSettings, identity, active: shownActive, compa
             : <ChatBubble key={entry.turn.id} rewindTarget={entry.turn.role === "user" && !entry.turn.id.startsWith("local_") ? rewindTargetAfter(entry.turn.createdAt, buildEvents) : null} onRewind={target => void rewindCode(target)} rewinding={rewinding} actionsDisabled={sending || loadingConversation || Boolean(pendingProposal) || renamingBusy} onEdit={text => void editFrom(entry.turn.id, text)} onChoose={entry.turn.id === lastAssistantTurnId && conversationId ? text => { const owner = conversationId; setInput(text); pendingResend.current = { conversationId: owner, text }; } : undefined} onRetry={entry.turn.id === lastAssistantTurnId && lastUserTurn ? () => void editFrom(lastUserTurn.id, splitImageNotes(lastUserTurn.content).text || IMAGE_ONLY_INSTRUCTION) : undefined} workSummary={entry.turn.id === lastAssistantTurnId && workSummary && workSummary.conversationId === conversationId && workSummary.reply === entry.turn.content ? workSummary : undefined} turn={entry.turn.role === "tool_result" && restartActions.some(action => action.id === entry.turn.actionProposalId && action.status === "executed") ? { ...entry.turn, content: "ECS restart workflow request recorded. Service outcome and application health remain unverified." } : entry.turn} />)}
           {latestPlan && <AgentPlanCard steps={latestPlan} live={sending} />}
           {!sending && handoffOffer && <ApprovalHandoffOfferCard key={handoffOffer.actionId} actionId={handoffOffer.actionId} offer={handoffOffer.offer} />}
+          {!sending && slotOffer && <DeploySlotOfferCard key={slotOffer.actionId} actionId={slotOffer.actionId} offer={slotOffer.offer} />}
           {!sending && planSignOff && planSignOff.conversationId === conversationId && [...turns].reverse().find(turn => turn.role === "assistant")?.content === planSignOff.reply && <section aria-label="Plan sign-off" className="agent-plan-signoff">
             <p className="agent-plan-signoff-title">Ready to build this plan?</p>
             <p className="agent-plan-signoff-note">Nothing has changed yet. Build this plan switches to Build and starts on a v19/ branch; merging and staging or production deploys still wait for an approval. To change the plan, reply with what to do differently.</p>

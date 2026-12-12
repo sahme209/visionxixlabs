@@ -1,11 +1,12 @@
 import { call, isRecord, isoTime, type SchedulerTransport } from "../schedulerHttp";
-import { guarded, JOB_LIMIT, newestFirst, RECENT_RUN_LIMIT, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
+import { guarded, stoppableRun, JOB_LIMIT, newestFirst, RECENT_RUN_LIMIT, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
 
 /**
  * Argo Workflows, one namespace. Jobs are CronWorkflows (`cron:<name>`, can
  * run now and be suspended) and WorkflowTemplates (`template:<name>`, run now
  * only). Run now uses Argo's own submit endpoint, so the workflow is exactly
  * the stored definition; V19 never sends a workflow spec or parameters.
+ * Stop uses Argo's stop endpoint, which still runs the workflow's exit handlers.
  */
 const DNS = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
 const LABEL = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
@@ -99,5 +100,16 @@ export class ArgoScheduler implements SchedulerAdapter {
     const spec = isRecord(body) && isRecord(body.spec) ? body.spec : {};
     if ((spec.suspend === true) !== paused) throw new Error("argo_pause_outcome_unknown");
     return { paused };
+  }
+
+  async cancel(jobId: string, runId: string) {
+    ArgoScheduler.parseId(jobId);
+    if (!DNS.test(runId)) throw new Error("argo_selection_invalid");
+    await stoppableRun(this, jobId, runId, "argo");
+    await guarded(this.guard, "argo");
+    const body = await this.req("PUT", `workflows/${this.namespace}/${runId}/stop`, { namespace: this.namespace, name: runId });
+    const meta = isRecord(body) && isRecord(body.metadata) ? body.metadata : {};
+    if (meta.name !== runId || meta.namespace !== this.namespace) throw new Error("argo_cancel_outcome_unknown");
+    return { runId, stopping: true as const };
   }
 }

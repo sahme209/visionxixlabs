@@ -1,5 +1,5 @@
 import { call, isRecord, str, type SchedulerTransport } from "../schedulerHttp";
-import { guarded, JOB_LIMIT, RUN_LIMIT, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
+import { guarded, stoppableRun, JOB_LIMIT, RUN_LIMIT, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
 
 /**
  * BMC Control-M (self-hosted or Helix Control-M) through the Automation API
@@ -8,7 +8,8 @@ import { guarded, JOB_LIMIT, RUN_LIMIT, type NormalizedRunState, type SchedulerA
  * Run now orders the job from its deployed folder ignoring its scheduling
  * criteria (`ignoreCriteria`), which is how Control-M runs a job on demand.
  * Control-M pauses individual job runs rather than schedules, so pause =
- * Hold and resume = Free on the job's latest run that has not ended.
+ * Hold and resume = Free on the job's latest run that has not ended. Stop
+ * is Kill on one of the job's runs that has not ended.
  */
 const PART = /^[^:/\\\x00-\x1f]{1,128}$/;
 const RUN_ID = /^[A-Za-z0-9_.-]{1,64}:[A-Za-z0-9]{1,20}$/;
@@ -95,5 +96,14 @@ export class ControlMScheduler implements SchedulerAdapter {
     await guarded(this.guard, "controlm");
     await this.req("POST", `/run/job/${encodeURIComponent(latest.jobId as string)}/${paused ? "hold" : "free"}`);
     return { paused };
+  }
+
+  async cancel(jobId: string, runId: string) {
+    ControlMScheduler.parseId(jobId);
+    if (!RUN_ID.test(runId)) throw new Error("controlm_selection_invalid");
+    await stoppableRun(this, jobId, runId, "controlm");
+    await guarded(this.guard, "controlm");
+    await this.req("POST", `/run/job/${encodeURIComponent(runId)}/kill`);
+    return { runId, stopping: true as const };
   }
 }

@@ -49,3 +49,8 @@
 :root[data-theme="light"] .dc-chip { color: #27272a; border-color: rgba(0, 0, 0, 0.18); }
 :root[data-theme="light"] .dc-chip[aria-pressed="true"] { background: #18181b; color: #fff; border-color: #18181b; }
 :root[data-theme="light"] .dc-openings > span { color: #3f3f46; }
+.dc-handover { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 10px; }
+.dc-handover label { display: grid; gap: 6px; font-size: 12px; color: #d4d4d8; }
+.dc-handover select { font-size: 13px; color: #f4f4f5; background: #000; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 6px; padding: 7px 10px; }
+.dc-handover select:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offset: 1px; }
+.dc-handover .dl-muted { flex-basis: 100%; margin: 0; }

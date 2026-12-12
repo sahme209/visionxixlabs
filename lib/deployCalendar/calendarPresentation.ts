@@ -14,6 +14,8 @@ export interface DeployCalendarData {
   myFeed: { id: string; createdAt: string; lastReadAt: string | null } | null;
   me: string;
   meId: string;
+  /** Members a slot can be handed to. Missing on an older server. */
+  members?: Array<{ id: string; label: string }>;
   readAt: string;
   canManage: boolean;
 }

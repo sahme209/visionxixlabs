@@ -36,6 +36,8 @@ export interface CalendarSlot {
   status: "booked" | "cancelled";
   cancelledAt?: string | null; cancelledBy?: string | null;
   createdAt: string;
+  /** Set on every slot of a repeating booking (a release train), so the rest can be cancelled together. */
+  seriesId?: string | null;
 }
 /** A deploy that finished successfully. `startedAt` is when it was sent; `at` when it finished. */
 /**
@@ -228,8 +230,15 @@ export const CALENDAR_ERRORS: Record<string, string> = {
   slot_no_opening: "There's no clear time for a slot that long on this environment in the next 14 days. Try a shorter slot or book an exact time.",
   slot_overlaps: "Another slot is booked on this environment then, and this workspace doesn't allow overlapping slots.",
   slot_not_found: "That slot no longer exists.",
-  slot_not_yours: "Only the person who booked a slot, or an owner or admin, can cancel it.",
+  slot_not_yours: "Only the person who has a slot, or an owner or admin, can change or cancel it.",
   slot_already_over: "That slot is already over, so it stays on the record.",
+  slot_repeat_invalid: "Choose how often the slot repeats and how many times (2 to 26).",
+  slot_already_started: "That slot has already started, so its start can't move. You can still change when it ends.",
+  slot_change_empty: "Nothing was changed.",
+  slot_not_open: "That slot hasn't started yet. Cancel it instead.",
+  slot_in_ticket: "That slot belongs to a change ticket, so its time and its owner stay as the ticket says.",
+  slot_person_not_found: "That person isn't a member of this workspace.",
+  slot_same_person: "That person already has this slot.",
   calendar_manage_required: "Only owners and admins can change the calendar rules.",
   calendar_feeds_off: "Calendar subscriptions are turned off for this workspace. An owner or admin can turn them on in the cockpit, Governance → Deploy calendar.",
   feed_not_found: "That subscription link no longer exists.",

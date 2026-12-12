@@ -87,7 +87,7 @@ function ProviderCard({ provider }: { provider: BatchSchedulerInfo }) {
       </>}
       <label className="mt-3 flex items-start gap-2 text-xs text-zinc-300">
         <input type="checkbox" checked={allowActions} onChange={(e) => setAllowActions(e.target.checked)} className="mt-0.5" />
-        <span>Allow run now, {provider.pauseVerb.toLowerCase()} and {provider.resumeVerb.toLowerCase()} from Batches. Each action needs deploy permission and a reason, and is recorded as evidence.</span>
+        <span>Allow run now, {provider.pauseVerb.toLowerCase()} and {provider.resumeVerb.toLowerCase()} from Batches. Also lets people stop a running run. Each action needs deploy permission and a reason, and is recorded as evidence.</span>
       </label>
       <label className="mt-2 flex items-start gap-2 text-xs text-zinc-300">
         <input type="checkbox" checked={pageOnFailure} onChange={(e) => setPageOnFailure(e.target.checked)} className="mt-0.5" />

@@ -116,6 +116,14 @@ A check that is down tells people at any time, not only after a release.
 - **Board**: each check shows "Down for …" while open and "N% of runs passed in 30 days"; an outage timeline (newest first, 30 days) says how long each lasted, why, and who was told. Unreadable outage data says so, never "no outages".
 - Migration `20261212100000_v19_watch_outages` must be applied to production with the deploy. Without it checks, verdicts and rollbacks keep working; outages are not recorded and the board says alerts could not be loaded.
 
+## Status page incidents and subscribers (last phase, 2026-12-12)
+
+- **Incidents**: `WatchPageIncident` (pure rules `lib/watch/watchPageIncidents.ts`, IO `watchPageIncidentStore.ts`). Cockpit Watch → Status pages → Post an incident / Add update (`components/cockpit/watch/PageIncidents.tsx`, `POST /api/control/watch` `post_incident|update_incident`, roles that may apply changes). Title, impact minor|major, the page's own services, timeline of updates (investigating, identified, monitoring, resolved; resolved is final; at most 40 updates, 10 open per page; updates guarded on `updatedAt` so two at once never drop one, `changed_meanwhile`). Written by a person only; V19 never posts one from an outage.
+- **Public page**: open incidents on top, past ones (14 days) below. An open incident caps the headline (`headlineWithIncidents`): minor → degraded, major → down; never "All systems operational" under an open incident. Unreadable incidents are said, never shown as none. Atom feed `/watch/<slug>/feed.xml`.
+- **Subscribers**: `WatchPageSubscriber`, double opt-in (`POST /api/watch/subscription` `{ slug, email }`, same answer whether or not already subscribed, rate limited, one confirm per 10 minutes), signed page-bound tokens (`issuePageToken`/`verifyPageToken`, confirm 7 days), one-click unsubscribe (`List-Unsubscribe` + `List-Unsubscribe-Post`, RFC 8058). Incident emails go to confirmed subscribers of published pages only, through V19 Support's sender, within a 40 s budget, at most 5,000 per page. Removing a page removes its incidents and subscribers.
+- Audit `watch.incident_posted|incident_updated|incident_resolved|incident_emailed`.
+- Migration `20261212140000_v19_watch_page_incidents` must be applied to production with the deploy. Without it pages show no incidents (missing table reads as none), and posting answers `incidents_not_installed`.
+
 ## Honest limits
 
 - Checks run from V19's own servers in one US region; a regional network problem can look like an outage.
@@ -129,7 +137,6 @@ A check that is down tells people at any time, not only after a release.
 ## Later
 
 V19 On-call pages on `deployment.watch_failing`; multi-region
-check locations; incidents and subscribers on customer status pages (reuse `lib/status` incidents and
-subscriptions).
+check locations.
 
 See also [Live truth](live-truth.md): a service's version address, read every five minutes, says which commit it really serves next to the commit V19 deployed.

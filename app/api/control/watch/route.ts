@@ -13,6 +13,8 @@
  *   add_hosting_checks { serviceId }   (the V19 Hosting server-error and slow-response checks, no setup)
  *   save_status_page   { id?, slug, title, serviceIds, published }
  *   delete_status_page { id }
+ *   post_incident      { pageId, title, impact: minor|major, serviceIds, state?, message }   posted on the page; subscribers emailed
+ *   update_incident    { id, state, message }                            next update; resolved is final
  *   save_alerts        { email, slackUrl?, webhookUrl?, afterFailures }   where outage alerts go (URLs write-only)
  *   test_alert         {}                                                 a test through every destination set
  *   mute_service       { serviceId, minutes: 0|60|240|1440 }              quiet a service's outage alerts for planned work
@@ -28,6 +30,7 @@ import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority"
 import { deleteCheck, deleteService, deleteStatusPage, rollBackNow, runCheckNow, saveCheck, saveService, saveStatusPage, watchOverview } from "@/lib/watch/watchStore";
 import { probe } from "@/lib/watch/watchProbe";
 import { muteService, saveAlertSettings, sendTestAlert } from "@/lib/watch/watchOutageStore";
+import { postIncident, readPageIncidents, updateIncident } from "@/lib/watch/watchPageIncidentStore";
 import { governedWatchRollback } from "@/lib/watch/watchRollback";
 import { addHostingChecks, deleteMetricCheck, saveMetricCheck } from "@/lib/watch/watchMetricsServer";
 
@@ -48,7 +51,7 @@ export async function GET() {
   const ctx = await member();
   if (!ctx) return fail("workspace_membership_required", 403);
   try {
-    return NextResponse.json({ ok: true, data: { canManage: ctx.canApply, ...(await watchOverview(ctx.organizationId)) } }, { headers: noStore });
+    return NextResponse.json({ ok: true, data: { canManage: ctx.canApply, ...(await watchOverview(ctx.organizationId)), pageIncidents: await readPageIncidents(ctx.organizationId) } }, { headers: noStore });
   } catch {
     return fail("watch_unavailable", 503);
   }
@@ -63,7 +66,7 @@ export async function POST(req: NextRequest) {
   if (!ctx.canApply) return fail("forbidden_role", 403);
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") return fail("invalid_payload", 400);
-  const done = (r: { ok: true } & Record<string, unknown> | { ok: false; error: string }) => r.ok ? NextResponse.json(r, { headers: noStore }) : fail(r.error, r.error === "not_found" || r.error.endsWith("_not_found") ? 404 : r.error === "slug_taken" || r.error === "too_many" || r.error === "too_many_metrics" ? 409 : r.error === "rollback_owner_required" ? 403 : 400);
+  const done = (r: { ok: true } & Record<string, unknown> | { ok: false; error: string }) => r.ok ? NextResponse.json(r, { headers: noStore }) : fail(r.error, r.error === "not_found" || r.error.endsWith("_not_found") ? 404 : r.error === "incident_not_saved" || r.error === "incidents_not_installed" ? 503 : r.error === "changed_meanwhile" || r.error === "already_resolved" || r.error === "slug_taken" || r.error === "too_many" || r.error === "too_many_metrics" ? 409 : r.error === "rollback_owner_required" ? 403 : 400);
   try {
     switch (body.action) {
       case "save_service": {
@@ -78,6 +81,8 @@ export async function POST(req: NextRequest) {
       case "delete_metric_check": return (await deleteMetricCheck(ctx, str(body.serviceId), str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
       case "save_status_page": return done(await saveStatusPage(ctx, str(body.id) || null, body));
       case "delete_status_page": return (await deleteStatusPage(ctx, str(body.id))) ? NextResponse.json({ ok: true }, { headers: noStore }) : fail("not_found", 404);
+      case "post_incident": return done(await postIncident(ctx, str(body.pageId), body));
+      case "update_incident": return done(await updateIncident(ctx, str(body.id), body));
       case "save_alerts": return done(await saveAlertSettings(ctx, body));
       case "test_alert": return done(await sendTestAlert(ctx));
       case "mute_service": return done(await muteService(ctx, str(body.serviceId), Number(body.minutes)));

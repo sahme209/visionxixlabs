@@ -13,7 +13,7 @@ export default function BatchProvidersDocsPage() {
   <DocFigure src="/docs/desktop/batches.webp" alt="The Batches view in the V19 desktop app" caption="Batches with declared Airflow runs, shown with sample data." />
   <DocSection id="connect" kicker="01" title="Connect a scheduler">
    <p>In the desktop app open <strong>Apps &amp; Skills → Batch schedulers</strong>. Enter the API address and a token. Argo Workflows and Kubernetes also need the one namespace to use; Kubernetes can take your cluster’s CA certificate. Choose <strong>Connect</strong>.</p>
-   <p>Connections are read-only unless someone who can manage connections ticks <strong>Allow run now, pause and resume from Batches</strong>. V19 checks the token with one small read, then stores it encrypted for your workspace. The token is never shown again or sent back to the app.</p>
+   <p>Connections are read-only unless someone who can manage connections ticks <strong>Allow run now, pause and resume from Batches</strong> (this also allows stopping a run). V19 checks the token with one small read, then stores it encrypted for your workspace. The token is never shown again or sent back to the app.</p>
   </DocSection>
   <DocSection id="urls" kicker="02" title="Accepted addresses and tokens">
    <dl className="space-y-4 wrap-anywhere">
@@ -26,9 +26,10 @@ export default function BatchProvidersDocsPage() {
    </dl>
    <p>Every address must be public HTTPS. In-cluster and private addresses are refused, including ones that only resolve to a private address.</p>
   </DocSection>
-  <DocSection id="run" kicker="03" title="Run, pause and resume">
+  <DocSection id="run" kicker="03" title="Run, pause, resume and stop">
    <p>Open <strong>Batches → Other schedulers</strong>. Jobs on every connected scheduler whose latest run failed, or ended with an outcome nobody could confirm, are listed first under <strong>Needs attention</strong>, with <strong>Run again</strong> beside them. Below, each scheduler’s jobs are sorted the same way and show their latest run (“Failed 2 h ago”, “Running for 4m 12s”, “No recent run”). V19 reads the latest runs once with the job list; if that read fails, the jobs still show and no run state is claimed. Control-M times are shown in the scheduler’s own time, never converted. The board refreshes every minute while you look, and says when it was last read. Choose a job to see a strip of its last runs, oldest to newest, and how long each took.</p>
    <p> <strong>Run now</strong> starts one run; pause and resume use the scheduler’s own words (Hold and Free on Control-M, Suspend and Resume on Kubernetes and Argo cron workflows, Stop and Start schedule on Dagster).</p>
+   <p id="stop"><strong>Stop</strong> appears beside each run that is running or waiting when you open a job. V19 first checks that the run belongs to that job and hasn’t finished, then asks the scheduler to stop it the scheduler’s own way: Prefect moves the flow run to Cancelling, Dagster terminates it, Argo stops the workflow (its exit handlers still run), Control-M kills the job run, Databricks cancels the run, and Kubernetes suspends the Job so its pods end while the Job and its history stay. Work the run already did is not undone and the schedule is unchanged. V19 says the scheduler accepted the stop; the run can take a moment to end, so the runs refresh a few seconds later. Stopping is only seen working in automated tests so far, not against a live scheduler.</p>
    <p>Each action asks for a reason and needs run permission on your desktop session. V19 writes the request to the audit trail first; if that record can’t be written, nothing is sent. The outcome (done, refused, failed or unknown) is added to the same record under <strong>Recent actions</strong>. Workspaces enrolled in Governance refuse these actions until execution coverage is available.</p>
   </DocSection>
   <DocSection id="paged" kicker="04" title="Get paged when a job fails">
