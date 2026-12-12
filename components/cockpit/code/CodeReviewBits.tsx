@@ -1,5 +1,6 @@
 "use client";
 
+import { SavedReplies } from "./CodeCollabBits";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckCheck, CircleDot, CircleCheck, FilePen, Flag, RotateCcw, Tag, Users } from "lucide-react";
@@ -66,6 +67,7 @@ export function ThreadActions({ repository, number, headSha, path, side, line, r
           <>
             <button type="button" disabled={state.kind === "busy" || !text.trim()} onClick={() => void reply()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Reply"}</button>
             <button type="button" onClick={() => setReplying(false)} className="cockpit-btn cockpit-btn-sm">Cancel</button>
+            <SavedReplies text={text} onInsert={(body) => setText((current) => (current.trim() ? `${current}\n\n${body}` : body))} />
           </>
         ) : canReply ? (
           <button type="button" onClick={() => setReplying(true)} className="cockpit-btn cockpit-btn-sm">Reply</button>
@@ -282,7 +284,7 @@ export function IssueCommentForm({ repository, number, state: issueState }: { re
       <label htmlFor={`issue-comment-${number}`} className="text-xs font-medium text-zinc-300">Add a comment</label>
       <textarea id={`issue-comment-${number}`} value={text} onChange={(event) => setText(event.target.value)} rows={4} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-2 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && has) void send(); }} />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[12px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
+        <div className="flex items-center gap-2"><SavedReplies text={text} onInsert={(body) => setText((current) => (current.trim() ? `${current}\n\n${body}` : body))} /><p className="text-[12px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p></div>
         <div className="flex items-center gap-2">
           {issueState === "open" ? (
             <button type="button" disabled={state.kind === "busy"} onClick={() => void send("closed")} className="cockpit-btn cockpit-btn-sm gap-1.5 disabled:opacity-50"><CircleCheck aria-hidden className="h-3.5 w-3.5 text-violet-300" />{has ? "Close with comment" : "Close issue"}</button>

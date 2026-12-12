@@ -61,6 +61,21 @@ export const ERROR_STATUS: Record<string, number> = {
   needs_signed_update: 409,
   not_queued: 404,
   migration_pending: 503,
+  nobody_to_ask: 409,
+  reviewer_unknown: 422,
+  too_many_reviewers: 422,
+  reaction_unknown: 422,
+  subject_invalid: 422,
+  reactions_not_installed: 503,
+  reactions_unavailable: 503,
+  title_required: 422,
+  title_too_long: 422,
+  body_required: 422,
+  body_too_long: 422,
+  too_many_replies: 409,
+  reply_not_found: 404,
+  replies_not_installed: 503,
+  replies_unavailable: 503,
 };
 
 export type ActionContext = { ctx: CurrentContext & { organizationId: string; userId: string }; userName: string; userEmail: string | null; canApply: boolean; repository: string; number: number; body: Record<string, unknown> };

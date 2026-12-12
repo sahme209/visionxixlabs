@@ -68,7 +68,7 @@ export const DATA: Record<string, unknown> = {
     approvals: [ { id: "ap1", environment: "Production", status: "pending", approvals: 0, required: 1 } ] },
   listGithubRepositories: { totalCount: 3, truncated: false, repositories: ["payments-api", "ledger-sync", "card-portal"].map((n, i) => ({ id: String(i + 1), name: n, fullName: `northwind-bank/${n}`, owner: "northwind-bank", defaultBranch: "main", visibility: "private" })) },
   createReleaseResolutionDraft: () => new Promise(r => setTimeout(() => r({ ok: true, data: { id: "cr4", version: 1, title: "Ship the checkout fix to production from main in northwind-bank/payments-api" } }), 600)),
-  preflightAwsDeploy: () => new Promise(r => setTimeout(() => r({ ok: true, data: { sourceCommitSha: "9b3e5d1a7c2f4e6b8d0a1c3e5f7a9b1d3c5e7f90", risk: { level: "low", reasons: ["Small change to one service", "Tests passed on this commit"] }, provenance: { slsa: true }, blockers: [{ error: "deploy_approval_required", message: "Production needs a second person to approve this commit." }] } }), 800)),
+  preflightAwsDeploy: () => new Promise(r => setTimeout(() => r({ ok: true, data: { sourceCommitSha: "9b3e5d1a7c2f4e6b8d0a1c3e5f7a9b1d3c5e7f90", risk: { level: "low", reasons: ["Small change to one service", "Tests passed on this commit"] }, provenance: { slsa: true, signer: "https://github.com/northwind-bank/payments-api/.github/workflows/build.yml@refs/heads/main", sourceRepository: "https://github.com/northwind-bank/payments-api", sourceCommit: "9b3e5d1a7c2f4e6b8d0a1c3e5f7a9b1d3c5e7f90" }, blockers: [{ error: "deploy_approval_required", message: "Production needs a second person to approve this commit." }] } }), 800)),
   requestDeployApproval: () => new Promise(r => setTimeout(() => r({ ok: true, data: { existing: false, request: { approvals: 0, requiredApprovals: 1 } } }), 600)),
   deploymentRequests: [
     request("cr1", "Checkout fix v2.14.1 to production", "submitted", "Production", [-30, 90], true),
@@ -126,6 +126,7 @@ export const DATA: Record<string, unknown> = {
     exec("x2", "env-stg", "northwind-bank/ledger-sync", "v1.9.2", "completed", "failure", 52),
     exec("x3", "env-stg", "northwind-bank/payments-api", "v2.14.0", "completed", "success", 95),
     exec("x4", "env-dev", "northwind-bank/card-portal", "main", "in_progress", null, 3),
+    { ...exec("x0", "env-prod", "northwind-bank/payments-api", "v2.13.4", "completed", "success", 4320), sourceCommitSha: "3f2a91c8d4e5f60718293a4b5c6d7e8f90a1b2c3" },
   ] },
   getProductionChanges: (() => {
     // Relative to the real clock so the 30-day picture and the bake time read as live.

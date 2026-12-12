@@ -30,7 +30,8 @@ export function restrictCapabilities<T extends string>(base: readonly T[], remov
 }
 
 /** Validates a custom role definition: a name and a list of known capabilities to remove. */
-export function validateCustomRole(input: unknown): { ok: true; role: { name: string; description: string; removedCapabilities: CatalogCapability[] } } | { ok: false; error: string } {
+/** `limitsEnvironments`: the role also limits which environments its members act on, so it may remove no capability. */
+export function validateCustomRole(input: unknown, opts: { limitsEnvironments?: boolean } = {}): { ok: true; role: { name: string; description: string; removedCapabilities: CatalogCapability[] } } | { ok: false; error: string } {
   if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "invalid_payload" };
   const r = input as { name?: unknown; description?: unknown; removedCapabilities?: unknown };
   const name = typeof r.name === "string" ? r.name.trim() : "";
@@ -38,6 +39,6 @@ export function validateCustomRole(input: unknown): { ok: true; role: { name: st
   const description = typeof r.description === "string" ? r.description.trim().slice(0, 300) : "";
   if (!Array.isArray(r.removedCapabilities) || r.removedCapabilities.some((c) => typeof c !== "string" || !KNOWN.has(c))) return { ok: false, error: "capability_unknown" };
   const removed = [...new Set(r.removedCapabilities as CatalogCapability[])];
-  if (removed.length === 0) return { ok: false, error: "nothing_removed" };
+  if (removed.length === 0 && !opts.limitsEnvironments) return { ok: false, error: "nothing_removed" };
   return { ok: true, role: { name, description, removedCapabilities: CAPABILITY_CATALOG.map((c) => c.id).filter((c) => removed.includes(c)) } };
 }

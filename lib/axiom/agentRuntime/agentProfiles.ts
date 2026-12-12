@@ -8,7 +8,7 @@ export interface AgentProfile {
   instruction: string;
   allowedTools: readonly string[] | null;
 }
-const repositoryReads = ["list_github_files", "inspect_github_repository", "search_github_code", "read_github_file", "read_github_checks", "update_plan"];
+const repositoryReads = ["list_github_files", "inspect_github_repository", "search_github_code", "read_github_file", "read_github_checks", "read_github_pull_request", "read_github_history", "update_plan"];
 const repositoryWrites = ["create_github_branch", "commit_github_file", "commit_github_files", "open_github_pull_request"];
 /** Agent sandbox runs: commands on the Agent's own branches in the V19 Runner container (lib/agentSandbox). */
 const sandboxRuns = ["run_sandbox_commands", "read_sandbox_run"];
@@ -27,6 +27,16 @@ export const AGENT_PROFILES: readonly AgentProfile[] = [
 export function resolveAgentProfile(value: unknown = "general"): AgentProfile | null {
   return typeof value === "string" ? AGENT_PROFILES.find(profile => profile.id === value) ?? null : null;
 }
+/**
+ * Reads that come with read_github_file: the same repositories, the same token, read only.
+ * A workspace that lets the Agent read repository files also lets it read their pull requests
+ * and history, so an admin never has to find and tick them separately.
+ */
+export const REPOSITORY_READ_COMPANIONS: readonly string[] = ["read_github_pull_request", "read_github_history"];
+export function withRepositoryReadCompanions(workspaceTools: readonly string[]): string[] {
+  if (!workspaceTools.includes("read_github_file")) return [...workspaceTools];
+  return [...workspaceTools, ...REPOSITORY_READ_COMPANIONS.filter(tool => !workspaceTools.includes(tool))];
+}
 export function profileToolNames(profile: AgentProfile, workspaceTools: readonly string[]): string[] {
-  return workspaceTools.filter(tool => profile.allowedTools === null || profile.allowedTools.includes(tool));
+  return withRepositoryReadCompanions(workspaceTools).filter(tool => profile.allowedTools === null || profile.allowedTools.includes(tool));
 }

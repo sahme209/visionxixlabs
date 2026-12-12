@@ -115,6 +115,7 @@ html[data-theme="light"] .ub-dot[data-tone="red"] { background: #b91c1c; }
 .ub-ledger-row p { font-size: 13px; color: var(--ub-ink); }
 .ub-ledger-row p + p, .ub-ledger-row > p { font-size: 12px; color: var(--ub-ink2); font-variant-numeric: tabular-nums; }
 .ub-ledger > p { padding: 12px 24px 24px; }
+.ub-ledger > .ub-ledger-more { padding: 12px 24px 16px; border-top: 1px solid var(--ub-faint); }
 
 /* The paid services list (components/billing/PaidServicesList.tsx) sits in the same sheet. */
 .ub #paid-services { margin-top: 16px; padding: 24px; border-radius: 12px; background: var(--ub-surface); }

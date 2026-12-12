@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const m = vi.hoisted(() => ({ context: vi.fn(), admin: vi.fn(), origin: vi.fn(), list: vi.fn(), save: vi.fn(), remove: vi.fn(), audit: vi.fn(), health: vi.fn() }));
+const m = vi.hoisted(() => ({ context: vi.fn(), admin: vi.fn(), origin: vi.fn(), list: vi.fn(), save: vi.fn(), remove: vi.fn(), audit: vi.fn(), health: vi.fn(), check: vi.fn() }));
+vi.mock("@/lib/ai/byokKeyCheck", () => ({ checkProviderKey: m.check }));
 vi.mock("@/lib/ai/workspaceByokHealth", () => ({ readByokHealthFacts: m.health }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.context }));
 vi.mock("@/lib/auth/platformAdmin", () => ({ isAdminOrOwner: m.admin }));
@@ -11,7 +12,7 @@ vi.mock("@/lib/ai/workspaceByok", () => ({ listWorkspaceProviderKeys: m.list, sa
 
 const KEY = "sk-ant-api03-" + "z".repeat(40) + "ABCD";
 const actor = { isAuthenticated: true, organizationId: "org", userId: "owner", email: "o@example.test", roles: ["owner"] };
-beforeEach(() => { vi.clearAllMocks(); m.context.mockResolvedValue(actor); m.admin.mockReturnValue(true); m.origin.mockReturnValue(true); });
+beforeEach(() => { vi.clearAllMocks(); m.check.mockResolvedValue("accepted"); m.context.mockResolvedValue(actor); m.admin.mockReturnValue(true); m.origin.mockReturnValue(true); });
 const put = (body: unknown) => new NextRequest("https://example.test/api/account/provider-keys", { method: "PUT", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 
 it("lists key metadata for an owner without caching", async () => {
@@ -77,4 +78,18 @@ it("adds Anthropic key health, and still lists keys when health can't be read", 
   const res = await GET();
   expect(res.status).toBe(200);
   expect((await res.json()).data).toMatchObject({ keys: [{ provider: "anthropic" }], health: { anthropic: null } });
+});
+
+it("refuses a key the provider rejects without storing it, and saves when the check can't run", async () => {
+  const { PUT } = await import("../route");
+  m.check.mockResolvedValue("rejected");
+  const res = await PUT(put({ provider: "anthropic", key: KEY }));
+  expect(res.status).toBe(422);
+  expect((await res.json()).error).toBe("key_rejected_by_provider");
+  expect(m.save).not.toHaveBeenCalled();
+  m.check.mockResolvedValue("unknown");
+  m.save.mockResolvedValue({ provider: "anthropic", lastFour: "ABCD", createdBy: "owner", updatedAt: "2026-11-29T00:00:00.000Z" });
+  const ok = await PUT(put({ provider: "anthropic", key: KEY }));
+  expect((await ok.json()).data.check).toBe("unknown");
+  expect(m.save).toHaveBeenCalledOnce();
 });

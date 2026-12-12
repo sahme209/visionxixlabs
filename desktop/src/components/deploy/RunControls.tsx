@@ -12,6 +12,8 @@ export const ROLLBACK_MESSAGES: Record<string, string> = {
   deploy_approval_required: "Production needs an approval for this exact commit from someone else first. Request it, then roll back.",
   rollback_target_not_pinned: "This deployment didn't record an exact commit and artifact, so V19 can't redeploy the same bytes.",
   rollback_target_is_current: "This is already what is running.",
+  environment_outside_role: "Your role doesn't cover this environment, so you can't roll it back. Ask an owner or admin.",
+  role_scope_unavailable: "V19 couldn't read which environments your role covers. Nothing was rolled back; try again in a minute.",
   deployment_already_in_progress: "Another deployment to this environment is still running.",
   workflow_file_missing: "The deploy workflow no longer exists on that branch.",
   deployment_outcome_unknown: "GitHub may have accepted the rollback. Check the workflow run before trying again.",
