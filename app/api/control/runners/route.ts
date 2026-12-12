@@ -23,6 +23,7 @@ import { cleanFacts, serverHealth } from "@/lib/hosting/hostingKernel";
 import { CI_SCOPES, ciScopeOf, flakyVerdict, validRunnerLimits, type CiScope } from "@/lib/ci/ciKernel";
 import { cancelCiJob, rerunCiJob } from "@/lib/ci/ciJobs";
 import { readFlakyReport } from "@/lib/ci/flakyReportServer";
+import { readSlowStepReport } from "@/lib/ci/stepTrendServer";
 import { cancelSandboxRun, listSandboxRuns } from "@/lib/agentSandbox/sandboxStore";
 import { isSandboxRunId } from "@/lib/agentSandbox/sandboxKernel";
 import { cancelRunnerDeploy, decideRunnerDeploy, listRunnerDeploys, readRunnerDeployLog } from "@/lib/runnerDeploy/runnerDeployStore";
@@ -56,7 +57,7 @@ export async function GET() {
       listRunnerDeploys(ctx.organizationId).catch(() => null),
     ]);
     // Best-effort: an unreadable report is null and the page says so, never an empty report.
-    const flaky = await readFlakyReport(ctx.organizationId).catch(() => null);
+    const [flaky, slowSteps] = await Promise.all([readFlakyReport(ctx.organizationId).catch(() => null), readSlowStepReport(ctx.organizationId).catch(() => null)]);
     const now = new Date();
     return NextResponse.json({
       ok: true,
@@ -67,6 +68,7 @@ export async function GET() {
         // Earlier attempts stay on the job page; the list only needs the attempt number and whether it was flaky.
         jobs: jobs.map(({ attempts, ...job }) => ({ ...job, flaky: flakyVerdict({ ...job, attempts }) })),
         flakyReport: flaky,
+        slowSteps,
         deploys,
         agentRuns: agentRuns.map((run) => ({ id: run.id, repository: run.repository, branch: run.branch, commitSha: run.commitSha, status: run.status, reason: run.reason, createdAt: run.createdAt, finishedAt: run.finishedAt, durationMs: run.durationMs, commands: run.commands })),
       },
