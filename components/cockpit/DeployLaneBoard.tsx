@@ -155,7 +155,7 @@ function LaneRow({ env, ctx, expanded, onToggle }: { env: BoardEnvironment; ctx:
       <div className="grid items-center gap-x-6 gap-y-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 text-sm text-zinc-100">{env.name}<span className="rounded-full bg-white/5 px-2 py-0.5 text-[12px] text-zinc-400">{env.tier}</span><StatusDot tone={tone} label={laneStatusWord(env)} /></p>
-          <p className="mt-1 text-[12px] text-zinc-500">{laneModeWord(env)}{env.mode === "one_at_a_time" && env.needsApproval ? " · GitHub runs wait for an approver on their turn" : ""}</p>
+          <p className="mt-1 text-[12px] text-zinc-500">{laneModeWord(env)}{env.mode !== "off" && env.needsApproval ? " · GitHub runs wait for an approver on their turn" : ""}</p>
         </div>
         <div className="min-w-0">
           <LaneTrack env={env} />
@@ -170,9 +170,9 @@ function LaneRow({ env, ctx, expanded, onToggle }: { env: BoardEnvironment; ctx:
           {!env.holder && env.queue.length === 0 && env.running.length === 0
             ? <p className="mt-2 text-[12px] text-zinc-400">Nobody holds {env.name} and nobody is waiting.</p>
             : <ol className="mt-2 space-y-2">
-              {env.holder && <LaneEntry entry={env.holder} ctx={ctx} />}
+              {env.holders.map((h) => <LaneEntry key={h.claimId} entry={h} ctx={ctx} />)}
               {env.queue.map((q) => <LaneEntry key={q.claimId} entry={q} ctx={ctx} />)}
-              {env.running.filter(() => !env.holder || env.holder.state !== "active" || env.running.length > 1).map((r) => <li key={r.executionId} className="flex items-center justify-between gap-3 rounded-lg border border-white/8 px-3 py-2"><span className="min-w-0 text-[12px] text-zinc-300"><span className="text-zinc-100">{r.actorLabel}</span> · {r.repositoryFullName}{r.ref ? `@${r.ref}` : ""} · V19 deploy running {r.minutes} min</span>{env.overlap && <StatusDot tone="failed" label="At the same time" />}</li>)}
+              {env.running.filter(() => env.overlap || !env.holders.some((h) => h.state === "active")).map((r) => <li key={r.executionId} className="flex items-center justify-between gap-3 rounded-lg border border-white/8 px-3 py-2"><span className="min-w-0 text-[12px] text-zinc-300"><span className="text-zinc-100">{r.actorLabel}</span> · {r.repositoryFullName}{r.ref ? `@${r.ref}` : ""} · V19 deploy running {r.minutes} min</span>{env.overlap && <StatusDot tone="failed" label="At the same time" />}</li>)}
             </ol>}
           {ctx.canManage && <LaneSettings env={env} ctx={ctx} />}
         </div>
@@ -186,11 +186,11 @@ function LaneRow({ env, ctx, expanded, onToggle }: { env: BoardEnvironment; ctx:
 function LaneTrack({ env }: { env: BoardEnvironment }) {
   const who = (label: string) => label.split("@")[0];
   const repo = (name: string) => name.split("/").pop() ?? name;
-  const running = env.running.filter(() => !env.holder || env.holder.state !== "active" || env.running.length > 1);
+  const running = env.running.filter(() => env.overlap || !env.holders.some((h) => h.state === "active"));
   if (!env.holder && !env.queue.length && !running.length) return null;
   return (
     <span className="cockpit-lane-track" aria-hidden="true">
-      {env.holder && <span data-state={env.holder.state === "active" ? "deploying" : "turn"} data-tip={`${who(env.holder.actorLabel)} ${env.holder.state === "active" ? "is deploying" : "has the turn for"} ${env.holder.repositoryFullName} · ${env.holder.minutes} min`}><b>{who(env.holder.actorLabel)}</b>{repo(env.holder.repositoryFullName)} · {env.holder.minutes} min</span>}
+      {env.holders.map((h) => <span key={h.claimId} data-state={h.state === "active" ? "deploying" : "turn"} data-tip={`${who(h.actorLabel)} ${h.state === "active" ? "is deploying" : "has the turn for"} ${h.repositoryFullName} · ${h.minutes} min`}><b>{who(h.actorLabel)}</b>{repo(h.repositoryFullName)} · {h.minutes} min</span>)}
       {running.map((r) => <span key={r.executionId} data-state={env.overlap ? "overlap" : "deploying"} data-tip={`${who(r.actorLabel)} is deploying ${r.repositoryFullName} · ${r.minutes} min${env.overlap ? " · overlaps another deploy" : ""}`}><b>{who(r.actorLabel)}</b>{repo(r.repositoryFullName)} · {r.minutes} min</span>)}
       {env.queue.map((q) => <span key={q.claimId} data-state="waiting" data-tip={`${q.mine ? "You are" : `${who(q.actorLabel)} is`} number ${q.position} in line with ${q.repositoryFullName}`}><i>{q.position}</i><b>{q.mine ? "You" : who(q.actorLabel)}</b>{repo(q.repositoryFullName)}</span>)}
     </span>
@@ -235,10 +235,11 @@ function LaneSettings({ env, ctx }: { env: BoardEnvironment; ctx: Ctx }) {
   const changed = mode !== env.mode || hold !== env.maxHoldMinutes;
   const holds = HOLD_CHOICES.includes(env.maxHoldMinutes) ? HOLD_CHOICES : [...HOLD_CHOICES, env.maxHoldMinutes].sort((a, b) => a - b);
   return (
-    <form className="mt-4 rounded-xl border border-white/8 p-4" onSubmit={(e) => { e.preventDefault(); void ctx.act(key, "/api/control/deploy-lanes/settings", { environmentId: env.environmentId, mode, maxHoldMinutes: hold }, mode === "one_at_a_time" ? `${env.name} now runs one deploy at a time.` : `${env.name} allows several deploys at once.`); }}>
+    <form className="mt-4 rounded-xl border border-white/8 p-4" onSubmit={(e) => { e.preventDefault(); void ctx.act(key, "/api/control/deploy-lanes/settings", { environmentId: env.environmentId, mode, maxHoldMinutes: hold }, mode === "one_at_a_time" ? `${env.name} now runs one deploy at a time.` : mode === "one_per_repository" ? `${env.name} now runs one deploy at a time per repository.` : `${env.name} allows several deploys at once.`); }}>
       <fieldset>
         <legend className="text-[13px] font-medium text-zinc-200">Deploys to {env.name}</legend>
         <label className="mt-3 flex items-start gap-2 text-[12px] text-zinc-300"><input type="radio" name={`mode-${env.environmentId}`} checked={mode === "one_at_a_time"} onChange={() => setMode("one_at_a_time")} className="mt-0.5" /><span><span className="text-zinc-100">One at a time.</span> Others wait their turn in the order they asked; rollbacks go first in line. GitHub runs join the line when the V19 App is this environment&apos;s deployment protection rule.</span></label>
+        <label className="mt-2 flex items-start gap-2 text-[12px] text-zinc-300"><input type="radio" name={`mode-${env.environmentId}`} checked={mode === "one_per_repository"} onChange={() => setMode("one_per_repository")} className="mt-0.5" /><span><span className="text-zinc-100">One at a time per repository.</span> Each repository gets its own line, so different services deploy side by side while two deploys of the same repository never overlap.</span></label>
         <label className="mt-2 flex items-start gap-2 text-[12px] text-zinc-300"><input type="radio" name={`mode-${env.environmentId}`} checked={mode === "off"} onChange={() => setMode("off")} className="mt-0.5" /><span><span className="text-zinc-100">Several at once.</span> V19 still shows who is deploying and raises a conflict when two V19 deploys run together.</span></label>
       </fieldset>
       <label className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-zinc-300">Longest a deploy may hold it
