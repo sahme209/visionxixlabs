@@ -37,10 +37,11 @@ export function alertIntent(item: NeedsYouItem): NavigationIntent {
   if (item.kind === "watch") return { view: "deployment-requests", filter: "runs" };
   if (item.kind === "guard") return guardIntent(item.id);
   if (item.kind === "coverage") return { view: "tickets", filter: "on_call" };
+  if (item.kind === "health") return { view: "settings", filter: "audit" };
   return { view: "deployment-requests", filter: "approvals_waiting" };
 }
 
-/** Banner text for new items: on-call pages, unhealthy live releases, production guard gaps, on-call coverage gaps, approvals, other decisions (access, change tickets, batch flow changes), failed deploys and unexplained production changes. Tickets stay in the tab count. */
+/** Banner text for new items: on-call pages, unhealthy live releases, production guard gaps, on-call coverage gaps, workspace health problems, approvals, other decisions (access, change tickets, batch flow changes), failed deploys and unexplained production changes. Tickets stay in the tab count. */
 export function alertsFor(items: readonly NeedsYouItem[]): Array<{ title: string; body: string; intent: NavigationIntent; urgent?: boolean }> {
   const approvals = items.filter(item => item.kind === "approval");
   const failed = items.filter(item => item.kind === "failed_run");
@@ -50,6 +51,7 @@ export function alertsFor(items: readonly NeedsYouItem[]): Array<{ title: string
   const guard = items.filter(item => item.kind === "guard");
   const decisions = items.filter(item => item.kind === "decision");
   const coverage = items.filter(item => item.kind === "coverage");
+  const health = items.filter(item => item.kind === "health");
   const alerts: Array<{ title: string; body: string; intent: NavigationIntent; urgent?: boolean }> = [];
   if (pages.length) alerts.push({ title: pages.length === 1 ? "You're being paged" : `You're being paged for ${pages.length} incidents`,
     body: pages.length === 1 ? `${pages[0].title}${pages[0].detail ? ` · ${pages[0].detail}` : ""}` : pages.slice(0, 2).map(item => item.title).join(" · ") + (pages.length > 2 ? " · …" : ""), intent: alertIntent(pages[0]), urgent: true });
@@ -58,6 +60,8 @@ export function alertsFor(items: readonly NeedsYouItem[]): Array<{ title: string
   if (guard.length) alerts.push({ title: guard.length === 1 ? "Production guard is holding deploys" : `Production guard is holding deploys to ${guard.length} environments`,
     body: guard.length === 1 ? `${guard[0].title}${guard[0].detail ? ` · ${guard[0].detail}` : ""}` : guard.slice(0, 2).map(item => item.title).join(" · ") + (guard.length > 2 ? " · …" : ""), intent: alertIntent(guard[0]) });
   if (coverage.length) alerts.push({ title: "On-call has a gap ahead", body: coverage[0].title, intent: alertIntent(coverage[0]) });
+  if (health.length) alerts.push({ title: health.length === 1 ? "Workspace health needs you" : `${health.length} workspace health areas need you`,
+    body: health.length === 1 ? health[0].title : health.slice(0, 2).map(item => item.title).join(" · ") + (health.length > 2 ? " · …" : ""), intent: alertIntent(health[0]) });
   if (approvals.length) alerts.push({ title: approvals.length === 1 ? "Approval waiting on you" : `${approvals.length} approvals waiting on you`,
     body: approvals.length === 1 ? approvals[0].title : approvals.slice(0, 2).map(item => item.title).join(" · ") + (approvals.length > 2 ? " · …" : ""), intent: alertIntent(approvals[0]) });
   if (decisions.length) alerts.push({ title: decisions.length === 1 ? "A decision is waiting on you" : `${decisions.length} decisions waiting on you`,

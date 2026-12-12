@@ -8,10 +8,10 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
-  MAX_POLICIES, MAX_SCHEDULES, isId, onCallAt, parseSteps, resolveTarget, rotationAt, upcomingShifts, validateCover, validateOverride, validatePolicy, validateSchedule,
+  MAX_POLICIES, MAX_SCHEDULES, isId, onCallAt, parseSteps, resolveStep, rotationAt, stepTargets, upcomingShifts, validateCover, validateOverride, validatePolicy, validateSchedule,
 } from "./onCallKernel";
 import { formatOnCallWindow } from "./onCallPresentation";
-import { acknowledgePage, describeIncidentCause, onCallPagingEnabled, sendCoverNotice } from "./onCallServer";
+import { acknowledgePage, describeIncidentCause, escalatePageNow, onCallPagingEnabled, reassignPage, sendCoverNotice } from "./onCallServer";
 import { pageNoiseReport, type NoiseReport } from "./pageNoise";
 import { coverageReport, type CoverageReport } from "./coverage";
 
@@ -120,6 +120,11 @@ export async function readOnCall(c: OnCallCaller, opts: { pageLimit?: number; no
     const memberIdSet = new Set(people.map((m) => m.id));
     const scheduleById = new Map(schedules.map((s) => [s.id, s]));
     /** Who the page moves to next if nobody acknowledges, and when (null once the policy has run out). */
+    const hasNextStep = (p: (typeof pages)[number]) => {
+      const policy = policies.find((x) => x.id === p.policyId);
+      const steps = policy ? parseSteps(policy.stepsJson) : null;
+      return !!policy && !!steps?.ok && p.stepIndex + 1 < steps.value.length * (policy.repeatTimes + 1);
+    };
     const nextStepOf = (p: (typeof pages)[number]) => {
       if (p.status !== "triggered" || !p.nextEscalationAt) return null;
       const policy = policies.find((x) => x.id === p.policyId);
@@ -128,8 +133,8 @@ export async function readOnCall(c: OnCallCaller, opts: { pageLimit?: number; no
       const index = p.stepIndex + 1;
       if (index >= steps.value.length * (policy.repeatTimes + 1)) return null;
       const step = steps.value[index % steps.value.length];
-      const userId = resolveTarget(step.target, schedules, overrides, memberIdSet, p.nextEscalationAt);
-      return { at: iso(p.nextEscalationAt), userId, scheduleName: step.target.kind === "schedule" ? scheduleById.get(step.target.id)?.name ?? null : null };
+      const userIds = resolveStep(step, schedules, overrides, memberIdSet, p.nextEscalationAt);
+      return { at: iso(p.nextEscalationAt), userId: userIds[0] ?? null, userIds, scheduleName: step.target.kind === "schedule" ? scheduleById.get(step.target.id)?.name ?? null : null };
     };
     const pageRows = pages.map((p) => {
       const incident = incidentById.get(p.incidentId);
@@ -141,6 +146,9 @@ export async function readOnCall(c: OnCallCaller, opts: { pageLimit?: number; no
         cause: causes.get(p.incidentId) ?? null,
         events: events.filter((e) => e.pageId === p.id).map((e) => ({ kind: e.kind, userIds: e.userIds, channel: e.channel, detail: e.detail, at: iso(e.createdAt) })),
         canAcknowledge: p.status === "triggered" && (c.isAdmin || p.notifiedUserIds.includes(c.userId)),
+        /** Hand it to someone else, or (when the policy has a step left) send it on now. Same people who may acknowledge. */
+        canReassign: p.status === "triggered" && (c.isAdmin || p.notifiedUserIds.includes(c.userId)),
+        canEscalate: p.status === "triggered" && (c.isAdmin || p.notifiedUserIds.includes(c.userId)) && hasNextStep(p),
         nextStep: nextStepOf(p),
       };
     });
@@ -180,6 +188,30 @@ export async function acknowledgeOnCallPage(c: OnCallCaller, body: Body, via: "c
     const result = await acknowledgePage({ organizationId: c.organizationId, pageId: body.pageId, userId: c.userId, isAdmin: c.isAdmin, via });
     if (!result.ok) return fail(result.error === "page_not_found" ? 404 : result.error === "page_not_yours" ? 403 : 409, result.error);
     return done();
+  } catch (err) {
+    return fail(503, isMissingTable(err) ? "migration_pending" : "on_call_unavailable");
+  }
+}
+
+const PAGE_ACTION_STATUS: Record<string, number> = { page_not_found: 404, page_not_yours: 403, page_already_handled: 409, no_next_step: 409, participant_not_member: 400, reassign_same_person: 409 };
+
+/** "Escalate now": send a page that is paging you on to the next step without waiting. */
+export async function escalateOnCallPage(c: OnCallCaller, body: Body, via: "cockpit" | "desktop"): Promise<OnCallHttpOut> {
+  if (!isId(body?.pageId)) return fail(400, "invalid_payload");
+  try {
+    const result = await escalatePageNow({ organizationId: c.organizationId, pageId: body.pageId, userId: c.userId, isAdmin: c.isAdmin, via });
+    return result.ok ? done({ userIds: result.userIds }) : fail(PAGE_ACTION_STATUS[result.error] ?? 409, result.error);
+  } catch (err) {
+    return fail(503, isMissingTable(err) ? "migration_pending" : "on_call_unavailable");
+  }
+}
+
+/** "Reassign": hand a page that is paging you to one named member. */
+export async function reassignOnCallPage(c: OnCallCaller, body: Body, via: "cockpit" | "desktop"): Promise<OnCallHttpOut> {
+  if (!isId(body?.pageId) || !isId(body?.toUserId)) return fail(400, "invalid_payload");
+  try {
+    const result = await reassignPage({ organizationId: c.organizationId, pageId: body.pageId, userId: c.userId, isAdmin: c.isAdmin, toUserId: body.toUserId, via });
+    return result.ok ? done() : fail(PAGE_ACTION_STATUS[result.error] ?? 409, result.error);
   } catch (err) {
     return fail(503, isMissingTable(err) ? "migration_pending" : "on_call_unavailable");
   }
@@ -232,6 +264,8 @@ export async function releaseOnCallCover(c: OnCallCaller, body: Body): Promise<O
 export async function changeOnCall(c: OnCallCaller, body: Body): Promise<OnCallHttpOut> {
   const action = body?.action;
   if (action === "acknowledge") return acknowledgeOnCallPage(c, body, "cockpit");
+  if (action === "escalate_now") return escalateOnCallPage(c, body, "cockpit");
+  if (action === "reassign") return reassignOnCallPage(c, body, "cockpit");
   if (action === "cover") return coverOnCallShift(c, body);
   if (action === "release_cover") return releaseOnCallCover(c, body);
   if (!c.isAdmin) return fail(403, "workspace_admin_required");
@@ -255,7 +289,7 @@ export async function changeOnCall(c: OnCallCaller, body: Body): Promise<OnCallH
     if (action === "delete_schedule") {
       if (!isId(body?.id)) return fail(400, "invalid_payload");
       const policies = await prisma.onCallEscalationPolicy.findMany({ where: { organizationId: org }, select: { stepsJson: true } });
-      if (policies.some((p) => { const s = parseSteps(p.stepsJson); return s.ok && s.value.some((step) => step.target.kind === "schedule" && step.target.id === body.id); })) return fail(409, "schedule_in_use");
+      if (policies.some((p) => { const s = parseSteps(p.stepsJson); return s.ok && s.value.flatMap(stepTargets).some((target) => target.kind === "schedule" && target.id === body.id); })) return fail(409, "schedule_in_use");
       const removed = await prisma.onCallSchedule.deleteMany({ where: { id: body.id, organizationId: org } });
       if (removed.count !== 1) return fail(404, "not_found");
       await prisma.onCallOverride.deleteMany({ where: { scheduleId: body.id, organizationId: org } });

@@ -19,7 +19,9 @@ export type DocsExcerpt = { title: string; href: string; text: string };
 const NOT_AN_ANSWER = /^\/docs\/whats-new(?:#|$)/;
 const MAX_EXCERPT = 420;
 const MAX_ANSWER = 480;
-const PAGE_QUESTION = /\b(what can i do|what is (this|here)|what does (this|it) do|what('s| is) this (page|for)|needs? my attention|on this page|here\??$)/i;
+/** Share of the question's meaning (weighted by how rare each word is) an excerpt must carry. */
+export const MIN_COVERAGE = 0.6;
+const PAGE_QUESTION = /\b(explain (this|the) (page|screen)|what am i looking at|what can i do|what is (this|here)|what does (this|it) do|what('s| is) this (page|for)|needs? my attention|on this page|here\??$)/i;
 const SETUP_FIRST = /\b(set ?up|start|begin)\b.*\bfirst\b|\bfirst steps?\b|\bwhere (do|should) i (start|begin)\b|\bget(ting)? started\b/i;
 
 function idf(index: AnswerIndex, term: string): number {
@@ -42,6 +44,16 @@ export function splitSentences(text: string): string[] {
     .map(s => s.trim())
     .filter(s => s.length > 1);
 }
+
+/** Share of the question's term weight found in a set of words. */
+function coverage(weights: ReadonlyMap<string, number>, words: ReadonlySet<string>): number {
+  let total = 0, hit = 0;
+  for (const [t, w] of weights) { total += w; if (words.has(t)) hit += w; }
+  return total > 0 ? hit / total : 0;
+}
+
+/** A code sample or settings line from a docs page (`{`…`}`, NAME=value, a shell prompt). */
+const CODE_LIKE = /[{}`]|\b[A-Z][A-Z0-9_]{2,}=|(^|\s)\$ \S/;
 
 /** Starts by pointing back ("It", "This", "Then"...), so it needs the sentence before it. */
 const LEANS_BACK = /^(it|this|that|these|those|they|then|there|also|so|otherwise|here)\b/i;
@@ -87,11 +99,15 @@ function rankedExcerpts(index: AnswerIndex, question: string, opts: { page?: Hel
       for (const [t, w] of weights) if (words.has(t)) hit += w;
       return hit / (1 + sentence.length / 400);
     });
+    // Code samples and settings lines read as noise in a sentence answer.
+    sentences.forEach((sentence, at) => { if (CODE_LIKE.test(sentence)) scores[at] = -1; });
     const best = Math.max(0, ...scores);
-    const picked = new Set<number>([0]);
-    scores.map((score, at) => ({ score, at })).filter(x => x.at > 0 && x.score > 0 && x.score >= best * 0.6)
+    const opening = sentences.findIndex(sentence => !CODE_LIKE.test(sentence));
+    if (opening < 0) continue;
+    const picked = new Set<number>([opening]);
+    scores.map((score, at) => ({ score, at })).filter(x => x.at !== opening && x.score > 0 && x.score >= best * 0.6)
       .sort((a, b) => b.score - a.score || a.at - b.at).slice(0, 2)
-      .forEach(x => { picked.add(x.at); if (LEANS_BACK.test(sentences[x.at])) picked.add(x.at - 1); });
+      .forEach(x => { picked.add(x.at); if (LEANS_BACK.test(sentences[x.at]) && !CODE_LIKE.test(sentences[x.at - 1])) picked.add(x.at - 1); });
     let text = "";
     for (const at of [...picked].sort((a, b) => a - b)) {
       const add = text ? `${text} ${sentences[at]}` : sentences[at];
@@ -99,6 +115,9 @@ function rankedExcerpts(index: AnswerIndex, question: string, opts: { page?: Hel
       text = add;
     }
     if (text.length > MAX_EXCERPT) text = `${text.slice(0, MAX_EXCERPT - 1).trimEnd()}…`;
+    // Only sentences that are really about the question: most of its meaning, by rarity, must be
+    // in the excerpt or the section's title. Otherwise it's a neighbouring topic, never an answer.
+    if (coverage(weights, new Set([...tokenize(text), ...tokenize(entry.title)])) < MIN_COVERAGE) continue;
     out.push({ title: entry.title, href: entry.href, text });
   }
   return out;
@@ -121,4 +140,19 @@ export function composeDocsAnswer(question: string, page: HelperPage, excerpts: 
   const best = excerpts[0]?.text.trim();
   if (!best) return null;
   return { answer: best.length > MAX_ANSWER ? `${best.slice(0, MAX_ANSWER - 1).trimEnd()}…` : best };
+}
+
+/**
+ * V19 Support's answer to a how-to question (email, contact form and chat), from the same
+ * grounding as the helper: a common question's plain-words answer first, else the few docs
+ * sentences that are about the question, never a whole docs entry. Not answered when the docs
+ * don't answer it with confidence, so Support asks for detail instead of guessing.
+ */
+export function supportDocsAnswer(index: AnswerIndex, question: string): { answered: boolean; answer: string; sources: { title: string; href: string }[] } {
+  const intent = helperIntentAnswer(question, "cockpit");
+  if (intent) return { answered: true, answer: intent.answer, sources: [{ title: intent.title, href: intent.href }] };
+  const excerpts = rankedExcerpts(index, question, { k: 3 });
+  const best = excerpts[0]?.text.trim();
+  if (!best) return { answered: false, answer: "", sources: [] };
+  return { answered: true, answer: best.length > MAX_ANSWER ? `${best.slice(0, MAX_ANSWER - 1).trimEnd()}…` : best, sources: excerpts.map(e => ({ title: e.title, href: e.href })) };
 }

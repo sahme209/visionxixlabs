@@ -6,12 +6,13 @@ import { CI_MAX_ATTEMPTS, CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, s
 import { RunnerDeploys, type RunnerDeploy } from "./RunnerDeploys";
 import { flakyRepoLine, type FlakyReport } from "@/lib/ci/flakyReport";
 import { jobsNeedingLook, readAtLabel } from "@/lib/ci/jobAttention";
+import { slowStepLine, type SlowStepReport } from "@/lib/ci/stepTrend";
 
 type Server = { id: string; name: string; health: string; facts: { architecture?: string; memoryMb?: number }; ciEnabled: boolean; ciCpus: number; ciMemoryMb: number; ciScope?: "all" | "newest_main"; agentRunsEnabled?: boolean };
 type AgentRun = { id: string; repository: string; branch: string; commitSha: string; status: string; reason: string | null; createdAt: string; finishedAt: string | null; durationMs: number | null; commands: string[] };
 type Job = { id: string; owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: string; status: string; createdAt: string; claimedAt: string | null; finishedAt: string | null; durationMs: number | null; reason: string | null; statusPosted: string | null; githubDurationMs: number | null; githubWorkflow: string | null; attempt?: number; flaky?: { label: string; failedStep: string | null } | null };
 /** flakyReport: null when the server couldn't read it (said so), undefined from an older server (left out). */
-type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[]; deploys?: RunnerDeploy[] | null; flakyReport?: FlakyReport | null };
+type Data = { canManage: boolean; canCancel: boolean; servers: Server[]; jobs: Job[]; agentRuns?: AgentRun[]; deploys?: RunnerDeploy[] | null; flakyReport?: FlakyReport | null; slowSteps?: SlowStepReport | null };
 
 const STATUS: Record<string, { label: string; className: string; tone: "ok" | "bad" | "live" | "neutral" }> = {
   queued: { label: "Queued", className: "text-zinc-300", tone: "neutral" },
@@ -190,6 +191,8 @@ export function RunnersPanel() {
       )}
       {data.flakyReport === null && <p className="text-xs text-zinc-400">Couldn&apos;t read flaky tests for the last 30 days. Try again in a minute.</p>}
       {data.flakyReport && data.flakyReport.flakyPasses > 0 && <FlakyTests report={data.flakyReport} />}
+      {data.slowSteps === null && <p className="text-xs text-zinc-400">Couldn&apos;t read step times for the last 30 days. Try again in a minute.</p>}
+      {data.slowSteps && data.slowSteps.steps.length > 0 && <SlowSteps report={data.slowSteps} />}
       {overall && (
         <section aria-label="Speed against GitHub" className="cockpit-brief cockpit-race">
           <div className="cockpit-gates-head">
@@ -298,6 +301,31 @@ function FlakyTests({ report }: { report: FlakyReport }) {
                 ))}
               </ul>
             </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Test steps whose newest passing runs are clearly slower than the runs before them. */
+function SlowSteps({ report }: { report: SlowStepReport }) {
+  return (
+    <section aria-label="Steps that got slower" className="cockpit-card cockpit-card-flush">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-white/8 px-4 py-3">
+        <h2 className="text-sm text-zinc-200">Steps that got slower</h2>
+        <p className="text-xs text-zinc-400">
+          <b className="font-medium text-zinc-100">{report.steps.length}</b> of {report.measuredSteps} measured steps, passing runs of the last {report.windowDays} days.{report.capped ? " Only the newest runs are counted." : ""}
+        </p>
+      </div>
+      <ul>
+        {report.steps.slice(0, 8).map((step) => (
+          <li key={`${step.repository}:${step.step}`} className="cockpit-job-row">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-zinc-100"><span className="font-mono">{step.repository}</span> <span className="text-zinc-400">· since <span className="font-mono text-xs">{step.sinceCommit}</span></span></p>
+              <p className="text-xs text-zinc-300">{slowStepLine(step)}</p>
+            </div>
+            <span className="shrink-0 text-xs text-zinc-200">+{formatDuration(step.addedMs)} a run</span>
           </li>
         ))}
       </ul>

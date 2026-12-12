@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StatusDot } from './StatusDot';
 import type { StatusTone } from '@/lib/cockpit/statusTone';
 
-type Scheduler={provider:string;label:string;status:string;actionsEnabled:boolean;lastValidatedAt:string|null};
+type Scheduler={provider:string;label:string;status:string;actionsEnabled:boolean;pageOnFailure?:boolean;lastValidatedAt:string|null};
 type Entry={id:string;at:string;providerLabel:string;jobId:string;action:'trigger'|'pause'|'resume';reason:string|null;actor:string|null;status:'requested'|'completed'|'failed'|'refused'|'unknown';runId:string|null};
 const ACTION:Record<Entry['action'],string>={trigger:'Run now',pause:'Pause',resume:'Resume'};
 const STATUS:Record<Entry['status'],string>={requested:'Requested',completed:'Done',failed:'Failed',refused:'Refused',unknown:'Outcome unknown'};
@@ -55,7 +55,7 @@ export function BatchSchedulersOverview(){
   <section aria-label="Batch schedulers" className="cockpit-card">
    <h2 className="text-base font-medium">Other schedulers{connected.length>0?` · ${connected.length} connected`:''}</h2>
    <p className="mt-1 text-xs text-zinc-400">Connect them and run their jobs in the desktop app: Apps &amp; Skills → Batch schedulers, then Batches → Other schedulers, where failing jobs come first.</p>
-   <ul className="mt-4 flex flex-wrap gap-2">{data.schedulers.slice().sort((a,b)=>Number(b.status==='active')-Number(a.status==='active')).map(s=><li key={s.provider} className={`rounded-full border px-3 py-1 text-xs ${s.status==='active'?'border-white/20 text-zinc-200':'border-white/10 text-zinc-500'}`}>{s.label} · {s.status==='active'?(s.actionsEnabled?'actions allowed':'read-only'):'not connected'}</li>)}</ul>
+   <ul className="mt-4 flex flex-wrap gap-2">{data.schedulers.slice().sort((a,b)=>Number(b.status==='active')-Number(a.status==='active')).map(s=><li key={s.provider} className={`rounded-full border px-3 py-1 text-xs ${s.status==='active'?'border-white/20 text-zinc-200':'border-white/10 text-zinc-500'}`}>{s.label} · {s.status==='active'?(s.actionsEnabled?'actions allowed':'read-only')+(s.pageOnFailure?' · pages On-call':''):'not connected'}</li>)}</ul>
    {connected.length===0 && <p className="cockpit-empty-line pt-3">No scheduler besides Airflow is connected yet.</p>}
   </section>
   <section aria-label="Recent batch actions" className="cockpit-card">

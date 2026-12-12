@@ -30,6 +30,7 @@ import {
   withBackOfficeLinks,
   type StepUpMethod,
 } from "./backOfficeKernel";
+import { readUnlockFloor } from "./unlockFloor.server";
 
 export type BackOfficeRefusal = "hidden" | "sign_in" | "step_up" | "rate_limited";
 export type BackOfficeAccess =
@@ -87,7 +88,7 @@ export async function auditBackOffice(event: string, facts: Pick<RequestFacts, "
   });
 }
 
-export type OwnerAlertKind = "refused_signed_in" | "step_up_failed" | "passkey_added" | "passkey_removed" | "recovery_code_sent" | "recovery_used";
+export type OwnerAlertKind = "refused_signed_in" | "step_up_failed" | "passkey_added" | "passkey_removed" | "recovery_code_sent" | "recovery_used" | "locked_everywhere";
 
 const ALERT_SUBJECT: Record<OwnerAlertKind, string> = {
   refused_signed_in: "Someone signed in tried to open the V19 back office",
@@ -96,6 +97,7 @@ const ALERT_SUBJECT: Record<OwnerAlertKind, string> = {
   passkey_removed: "A passkey was removed from the V19 back office",
   recovery_code_sent: "A back office recovery code was sent",
   recovery_used: "The back office was unlocked with a recovery code",
+  locked_everywhere: "Every browser was locked out of the V19 back office",
 };
 
 /** Emails every ADMIN_EMAILS address. Noisy kinds are limited to one email an hour; account changes to ten. */
@@ -123,6 +125,8 @@ export function decideBackOfficeAccess(input: {
   signedInEmail: string | null;
   isOwner: (email: string) => boolean;
   requireStepUp: boolean;
+  /** Unlocks expiring at or before this second were ended by "Lock every browser"; "unknown" ends them all. */
+  unlockFloor?: number | "unknown";
 }): BackOfficeAccess {
   const { facts, env } = input;
   const key = backOfficeSigningKey(env);
@@ -135,7 +139,8 @@ export function decideBackOfficeAccess(input: {
   if (!input.isOwner(email)) return { ok: false, reason: "hidden", email };
   const minutes = stepUpMinutes(env);
   const stepUp = verifyStepUpToken(key, facts.stepUpCookie, { email, userAgent: facts.userAgent, nowMs: input.nowMs, minutes });
-  if (!stepUp.ok) {
+  const floor = input.unlockFloor ?? 0;
+  if (!stepUp.ok || floor === "unknown" || stepUp.expiresAtMs <= floor * 1000) {
     if (input.requireStepUp) return { ok: false, reason: "step_up", email };
     return { ok: true, email, stepUp: null };
   }
@@ -150,8 +155,12 @@ async function evaluate(surface: string, requireStepUp: boolean): Promise<BackOf
 
 async function judge(surface: string, facts: RequestFacts, signedInEmail: string | null, requireStepUp: boolean): Promise<BackOfficeAccess> {
   const rateAllowed = await allowAttempt({ scope: "back_office_access", max: 600, windowSeconds: 600 }, facts.ip ?? "unknown");
+  // Only an owner carrying an unlock cookie can be affected by the floor, so only then is it read.
+  const email = signedInEmail?.trim().toLowerCase() ?? null;
+  const unlockFloor = email && facts.stepUpCookie && isPlatformAdmin(email) ? await readUnlockFloor(email) : 0;
   const result = decideBackOfficeAccess({
     facts,
+    unlockFloor,
     env: process.env,
     nowMs: Date.now(),
     rateAllowed,

@@ -9,7 +9,8 @@ import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/security/auditLog";
 import { issueEmailVerificationToken, sendEmailVerification } from "@/lib/auth/emailVerification";
 import { buildPublicStatus } from "@/lib/status/publicStatusBuilder";
-import { answerQuestion, buildIndex, type AnswerIndex } from "@/lib/support/answerKernel";
+import { buildIndex, type AnswerIndex } from "@/lib/support/answerKernel";
+import { supportDocsAnswer } from "@/lib/v19Helper/docsAnswer";
 import { knowledgeEntries } from "@/lib/support/knowledgeBase";
 import { listAdminEmails } from "@/lib/auth/platformAdmin";
 import type { SupportAccount, SupportDeps, RefundCandidate } from "./agent";
@@ -105,8 +106,7 @@ export function liveSupportDeps(): SupportDeps {
     },
     docsAnswer(question) {
       docsIndex ??= buildIndex(knowledgeEntries());
-      const a = answerQuestion(docsIndex, question);
-      return { answered: a.status === "answered", answer: a.answer, sources: a.sources.map((s) => ({ title: s.title, href: s.href })) };
+      return supportDocsAnswer(docsIndex, question);
     },
     async sendDataExport(account) {
       const now = new Date();

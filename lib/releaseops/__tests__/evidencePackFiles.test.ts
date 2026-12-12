@@ -80,6 +80,17 @@ describe("pictures in the evidence zip", () => {
     expect(verifyMarkdown(pack, digest, null)).not.toContain("previews/:");
     expect(packCsvFiles(withLook.pack)["previews.csv"]).toContain(`previews/pv1-1.jpg sha256:${sha256}`);
   });
+
+  it("carries what the person said they checked into the timeline and previews.csv, only when they wrote it", () => {
+    const visit = withLook.pack.previewVisits[0]!;
+    const noted = buildReleaseEvidencePack({ organizationId: "org1", repositoryFullName: "acme/web", commitSha: SHA, generatedAt: "2026-12-03T10:00:00.000Z", deployments: [], checkResults: [], auditEvents: [], previewVisits: [{ ...visit, note: "checkout totals with tax" }] });
+    expect(noted.pack.timeline.find((t) => t.kind === "preview.visited")!.summary).toMatch(/; checked: checkout totals with tax$/);
+    const csv = packCsvFiles(noted.pack)["previews.csv"]!;
+    expect(csv.split(/\r?\n/)[0]).toMatch(/,note$/);
+    expect(csv).toContain("checkout totals with tax");
+    expect(JSON.parse(evidenceBody(withLook.pack, withLook.digest)).previewVisits[0]).not.toHaveProperty("note");
+    expect(noted.digest).not.toBe(withLook.digest);
+  });
 });
 
 describe("evidence pack files", () => {
