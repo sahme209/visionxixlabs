@@ -9681,3 +9681,25 @@ model HostedRunCharge {
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
 }
+
+/// Rendered Helm charts and Kustomize builds sent by CI (Kubernetes gap 1). Secret values are sealed to SHA-256 before saving.
+model KubeRenderedManifest {
+  id             String   @id @default(cuid())
+  organizationId String
+  repository     String
+  /// Full commit SHA, lower case.
+  commit         String
+  /// Folder that was rendered, "." for the repository root.
+  source         String
+  /// helm | kustomize
+  renderer       String
+  manifests      String
+  objects        Int
+  digest         String
+  apiKeyId       String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, repository, commit, source])
+  @@index([organizationId, createdAt])
+}
