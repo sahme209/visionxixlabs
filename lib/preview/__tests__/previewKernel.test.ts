@@ -257,7 +257,7 @@ describe("what a look is for", () => {
   });
 });
 
-import { agoWords, lookIsEarlier, lookReason, lookSummary, orderChangesToCheck, lookSubjectLabel, groupLooksBySubject, type PreviewVisitView, visitSentence as sentence } from "../previewKernel";
+import { LOOK_NOTE_MAX, agoWords, lookIsEarlier, lookNoteLine, lookReason, mayNoteLook, validateLookNote, lookSummary, orderChangesToCheck, lookSubjectLabel, groupLooksBySubject, type PreviewVisitView, visitSentence as sentence } from "../previewKernel";
 
 describe("one line for all the looks on a subject", () => {
   const now = new Date("2026-12-07T12:00:00.000Z");
@@ -344,6 +344,7 @@ describe("one line for all the looks on a subject", () => {
   it("offers the reader's own look as a reason only when it is worth citing", () => {
     expect(lookReason([look({ byYou: true })], head)).toBe("Saw it running on staging.acme.com, serving this commit");
     expect(lookReason([look({ byYou: true, match: "unknown" })], head)).toBe("Saw it running on staging.acme.com");
+    expect(lookReason([look({ byYou: true, note: "checkout totals with tax" })], head)).toBe("Saw it running on staging.acme.com, serving this commit. Checked: checkout totals with tax");
     expect(lookReason([look()], head)).toBeNull(); // someone else's look
     expect(lookReason([look({ byYou: true, actor: "agent" })], head)).toBeNull(); // the Agent's check is not your look
     expect(lookReason([look({ byYou: true, match: "different" })], head)).toBeNull();
@@ -414,5 +415,33 @@ describe("the colour of a look summary", () => {
     expect(lookTone("seen")).toBe("green");
     expect(lookTone("different")).toBe("amber");
     expect((["unsure", "earlier", "none"] as const).map(lookTone)).toEqual(["grey", "grey", "grey"]);
+  });
+});
+
+describe("a note on a look", () => {
+  it("tidies, clears and refuses notes", () => {
+    expect(validateLookNote("  totals \n with tax ")).toEqual({ ok: true, value: "totals with tax" });
+    expect(validateLookNote("   ")).toEqual({ ok: true, value: null });
+    expect(validateLookNote(null)).toEqual({ ok: true, value: null });
+    expect(validateLookNote(7)).toEqual({ ok: false, error: "note_invalid" });
+    expect(validateLookNote("bell\u0007")).toEqual({ ok: false, error: "note_invalid" });
+    expect(validateLookNote("x".repeat(LOOK_NOTE_MAX))).toMatchObject({ ok: true });
+    expect(validateLookNote("x".repeat(LOOK_NOTE_MAX + 1))).toEqual({ ok: false, error: "note_too_long" });
+    expect(validateLookNote("token abc", () => true)).toEqual({ ok: false, error: "note_looks_like_secret" });
+  });
+
+  it("lets only the looker note their own look, for a day", () => {
+    const now = new Date("2026-12-12T12:00:00Z");
+    const visit = { byYou: true, actor: "person" as const, startedAt: "2026-12-12T11:00:00.000Z", seconds: 60 };
+    expect(mayNoteLook(visit, now)).toBe(true);
+    expect(mayNoteLook({ ...visit, byYou: false }, now)).toBe(false);
+    expect(mayNoteLook({ ...visit, actor: "agent" }, now)).toBe(false);
+    expect(mayNoteLook({ ...visit, startedAt: "2026-12-11T11:00:00.000Z" }, now)).toBe(false);
+  });
+
+  it("says the note as one line and adds it to the reader's own reason", () => {
+    expect(lookNoteLine({ byYou: true, byName: "Dana", note: "totals" })).toBe("You checked: totals");
+    expect(lookNoteLine({ byYou: false, byName: "Dana", note: "totals" })).toBe("Dana checked: totals");
+    expect(lookNoteLine({ byYou: false, byName: "Dana", note: null })).toBeNull();
   });
 });

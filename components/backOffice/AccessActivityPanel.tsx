@@ -49,7 +49,7 @@ export function AccessActivityPanel({ activity, nowMs }: { activity: AccessActiv
           {activity.lastUnlock
             ? `Last unlock ${ago(activity.lastUnlock.at, nowMs)} with ${activity.lastUnlock.method === "passkey" ? "a passkey" : "an emailed code"}, from ${activity.lastUnlock.network}.`
             : "No unlock in the last 7 days."}
-          {" "}Read from the audit log, last 7 days{activity.truncated ? " (newest 2,000 entries)" : ""}.
+          {" "}Read from the audit log, last 7 days.{activity.truncated ? " Only the newest 2,000 refusals and changes fit here; older ones are in the audit log." : ""}{activity.visitsTruncated ? " Your own visits are counted from the newest 2,000." : ""}
         </p>
       </header>
 

@@ -4,6 +4,7 @@ vi.mock("next/headers", () => ({ headers: vi.fn(), cookies: vi.fn() }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: vi.fn() }));
 vi.mock("@/lib/security/durableRateLimit", () => ({ allowAttempt: vi.fn(async () => true) }));
 vi.mock("@/lib/security/auditLog", () => ({ logAudit: vi.fn() }));
+vi.mock("../unlockFloor.server", () => ({ readUnlockFloor: vi.fn(async () => 0) }));
 vi.mock("@/lib/supportAgent/tools.server", () => ({ sendSupportEmail: vi.fn(async () => true) }));
 
 import { decideBackOfficeAccess } from "../backOfficeGate.server";
@@ -22,6 +23,20 @@ const decide = (over: Partial<Parameters<typeof decideBackOfficeAccess>[0]> = {}
   decideBackOfficeAccess({ facts: facts({ stepUpCookie: stepUp }), env, nowMs: now, rateAllowed: true, signedInEmail: owner, isOwner, requireStepUp: true, ...over });
 
 describe("back office gate", () => {
+  it("ends unlocks at or below the floor set by Lock every browser, and keeps newer ones", () => {
+    const exp = Math.floor(now / 1000) + 30 * 60;
+    expect(decide({ unlockFloor: exp })).toEqual({ ok: false, reason: "step_up", email: owner });
+    expect(decide({ unlockFloor: exp - 1 }).ok).toBe(true);
+    // The browser that removed a passkey gets an unlock minted a second ahead, above the floor.
+    const kept = mintStepUpToken(key, { email: owner, userAgent: UA, method: "passkey", nowMs: now + 1000, minutes: 30 });
+    expect(decide({ unlockFloor: exp, facts: facts({ stepUpCookie: kept }) }).ok).toBe(true);
+  });
+
+  it("treats every unlock as ended when the floor can't be read", () => {
+    expect(decide({ unlockFloor: "unknown" })).toEqual({ ok: false, reason: "step_up", email: owner });
+    expect(decide({ unlockFloor: "unknown", requireStepUp: false })).toEqual({ ok: true, email: owner, stepUp: null });
+  });
+
   it("lets the unlocked owner in", () => {
     expect(decide()).toEqual({ ok: true, email: owner, stepUp: { method: "passkey", expiresAtMs: expect.any(Number) } });
   });

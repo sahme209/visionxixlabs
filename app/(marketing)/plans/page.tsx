@@ -76,7 +76,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
 
   return (
     <main className="public-pricing-page relative isolate overflow-hidden">
-      {cancellationReturnContext && <p role="status" className="mx-auto mt-6 max-w-[1280px] px-5 text-sm leading-6 text-zinc-400 sm:px-8 lg:px-10">Back from checkout. This page makes no billing changes and the URL does not confirm a payment outcome. <Link href="/control/usage-billing" className="text-orange-300 underline underline-offset-4">Review workspace billing</Link>.</p>}
+      {cancellationReturnContext && <p role="status" className="mx-auto mt-6 max-w-[1280px] px-5 text-sm leading-6 text-zinc-400 sm:px-8 lg:px-10">Back from checkout. This page makes no billing changes and the URL does not confirm a payment outcome. <Link href="/control/usage-billing" className="text-zinc-200 underline underline-offset-4">Review workspace billing</Link>.</p>}
 
       <section className="mx-auto max-w-[1280px] px-5 pb-12 pt-16 sm:px-8 sm:pt-24 lg:px-10 lg:pb-16">
         <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">Get started</p>
@@ -264,7 +264,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
 
       {ownedBinding && (
         <section aria-label="Owned TEST checkout rehearsal" className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8 lg:px-10">
-          <p className="border-l-2 border-orange-400/70 pl-3 text-xs leading-5 text-zinc-400">Owned TEST checkout rehearsal · synthetic test runtime only · no live billing</p>
+          <p className="border-l-2 border-white/25 pl-3 text-xs leading-5 text-zinc-400">Owned TEST checkout rehearsal · synthetic test runtime only · no live billing</p>
           <PublicPlansCatalog ownedIntentState={ownedIntentState} ownedTestCheckout checkoutEnabled initialSelection={parsePublicPlanSelection(params)} workspace={workspace} />
         </section>
       )}

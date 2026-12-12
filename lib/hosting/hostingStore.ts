@@ -11,6 +11,8 @@ import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
 import { preDeployFor, preDeployOf } from "@/lib/hosting/hostingPreDeploy";
 import { diskFor, diskOf, disksToRemove, instancesWithDisk } from "@/lib/hosting/hostingDisk";
+import { applyDiskReports, desiredDiskBackups } from "@/lib/hosting/hostingDiskBackupStore";
+import type { DiskReport } from "@/lib/hosting/hostingDiskBackups";
 import { memberAccessKey, memberAccessSecret, memberSignInOf } from "@/lib/hosting/hostingMemberAccess";
 import { alertOnEvent, alertOnFailedDeploy, alertOnJobRun, alertOnLiveDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
 import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
@@ -278,7 +280,9 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     slotsView.push({ slot: s.slot, current: await view(s.current, "current"), canary, next, jobs, jobRequests: requested });
   }
   if (dbState.databases.some((d) => d.backup.token || d.restore) || dbState.removeDatabases.length) fast = true;
-  return { slots: slotsView, remove, ...(removeDisks.length ? { removeDisks } : {}), ...dbState, pollSeconds: fast ? 3 : 15 };
+  // Backups of each environment's disk: the daily one once its hour passed, one asked for, a waiting restore.
+  const diskBackups = await desiredDiskBackups(server, targets, diskByApp, now).catch(() => []);
+  return { slots: slotsView, remove, ...(removeDisks.length ? { removeDisks } : {}), ...(diskBackups.length ? { diskBackups } : {}), ...dbState, pollSeconds: fast ? 3 : 15 };
 }
 
 async function storeLogs(server: HostingServerRow, batches: LogBatch[]): Promise<void> {
@@ -432,7 +436,7 @@ async function storeJobResults(server: HostingServerRow, results: JobResult[], n
 }
 
 /** Record what the agent did. Reports and logs for rollouts of other servers are ignored. */
-export async function applyAgentReport(server: HostingServerRow, facts: ServerFacts | null, reports: RolloutReport[], extra: { logs?: LogBatch[]; metrics?: MetricsSample | null; routes?: RouteStatus[] | null; traffic?: SlotTraffic[]; events?: RuntimeEvent[]; jobs?: JobResult[]; analytics?: AnalyticsSample[]; databases?: DatabaseReport[]; check?: string[] } = {}): Promise<{ applied: number; cancelled: string[] }> {
+export async function applyAgentReport(server: HostingServerRow, facts: ServerFacts | null, reports: RolloutReport[], extra: { logs?: LogBatch[]; metrics?: MetricsSample | null; routes?: RouteStatus[] | null; traffic?: SlotTraffic[]; events?: RuntimeEvent[]; jobs?: JobResult[]; analytics?: AnalyticsSample[]; databases?: DatabaseReport[]; disks?: DiskReport[]; check?: string[] } = {}): Promise<{ applied: number; cancelled: string[] }> {
   const now = new Date();
   await prisma.hostingServer.update({ where: { id: server.id }, data: { lastSeenAt: now, ...(facts ? { facts: facts as object } : {}), ...(extra.routes ? { routeStatus: extra.routes as object[] } : {}) } }).catch(() => undefined);
   await storeLogs(server, extra.logs ?? []).catch(() => undefined);
@@ -452,6 +456,7 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     await storeAnalytics(server, extra.analytics, new Set(owners.keys()), now).catch(() => undefined);
   }
   if (extra.databases?.length) await applyDatabaseReports(server, extra.databases, now).catch(() => undefined);
+  if (extra.disks?.length) await applyDiskReports(server, extra.disks, now).catch(() => undefined);
   let applied = 0;
   const github: Promise<void>[] = [];
   for (const report of reports) {

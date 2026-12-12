@@ -28,7 +28,7 @@ import { AICreditAdmissionRefusal } from "@/lib/billing/aiCreditAdmissionRefusal
 import { AgentStreamInterrupted } from "@/lib/ai/streamedDecisionMessage";
 import { readWorkspaceByokCredentials } from "@/lib/ai/workspaceByok";
 import { admitByokDirectExtract, consumeByokDirectAdmission } from "@/lib/billing/governedExtractAdmission";
-import { anthropicByokHoldCents, anthropicListCostCents, directAnthropicModel } from "@/lib/ai/anthropicByokPricing";
+import { anthropicByokHoldCents, anthropicListCostCents, anthropicListCostMicroUsd, directAnthropicModel } from "@/lib/ai/anthropicByokPricing";
 import { AnthropicByokCallFailed, sendAnthropicByokMessage } from "@/lib/ai/providers/anthropicByokDirect";
 import { recordByokKeyRejected } from "@/lib/ai/workspaceByokHealth";
 import { parseGatewayStructuredResponse } from "@/lib/ai/providers/VercelGatewayProvider";
@@ -269,7 +269,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
     const usage = { promptTokens: result.usage.inputTokens + result.usage.cacheReadTokens + result.usage.cacheWriteTokens, completionTokens: result.usage.outputTokens, totalTokens: result.usage.inputTokens + result.usage.cacheReadTokens + result.usage.cacheWriteTokens + result.usage.outputTokens };
     await authority.record({
       messageId: result.messageId, gatewayModel, inputTokens: usage.promptTokens, outputTokens: result.usage.outputTokens,
-      cacheReadTokens: result.usage.cacheReadTokens, listCostCents: anthropicListCostCents(directModel, result.usage),
+      cacheReadTokens: result.usage.cacheReadTokens, listCostCents: anthropicListCostCents(directModel, result.usage), listCostMicroUsd: anthropicListCostMicroUsd(directModel, result.usage),
     }).catch(() => { throw new AgentStreamInterrupted(); });
     let parsed;
     try {

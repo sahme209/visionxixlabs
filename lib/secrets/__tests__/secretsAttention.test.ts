@@ -18,6 +18,16 @@ function secret(over: Partial<SecretView> = {}): SecretView {
 const consumer = (key: string, version: number, kind = "hosting") => ({ kind, key, label: key, lastRunId: `run_${key}`, version, lastUsedAt: at, current: version >= 2 });
 
 describe("attentionItems", () => {
+  it("asks to delete a secret nothing has used, last and never while a change waits", () => {
+    const items = attentionItems([
+      secret({ id: "old", name: "z_old", unusedDays: 45 }),
+      secret({ id: "due", name: "a_due", rotation: { status: "due_soon", dueAt: at, daysLeft: 3 }, unusedDays: 45 }),
+    ]);
+    expect(items.map((i) => i.kind)).toEqual(["due_soon", "unused"]);
+    expect(items[1]).toMatchObject({ severity: "soon", title: "Nothing has used this in 45 days", next: { kind: "delete" } });
+    const pending = { id: "scr_9", name: "z_old", environmentId: "env_prod", scope: "Production", action: "delete" as const, fingerprint: "", rollbackToVersion: null, reason: "unused", status: "awaiting_approval", changeId: "chg", approvalRequestId: "apr", governedBy: "Production", blockedReason: null, blockedDetail: null, appliedVersion: null, requestedBy: "u1", createdAt: at, completedAt: null };
+    expect(attentionItems([secret({ unusedDays: 45, pending })]).map((i) => i.kind)).toEqual(["awaiting_approval"]);
+  });
   it("is empty when nothing needs a person", () => {
     expect(attentionItems([secret()])).toEqual([]);
   });

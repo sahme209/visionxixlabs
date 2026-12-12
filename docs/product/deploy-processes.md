@@ -128,6 +128,40 @@ holds it. The 5-minute cron `/api/cron/deploy-processes` moves runs on as their 
 Never claim a release has run on a real server until one has been observed; so far it has only run in
 automated tests. Promotion between environments of runner deploys made outside a release is still refused.
 
+## Process variables and file substitution (round 3)
+
+**Process variables** (`ProcessDefinition.variables`, pure rules `lib/deployProcess/processVariables.ts`): up to
+200 per process, each a name (like `DATABASE__HOST`), a value and a scope: environments (`env:<slug>`,
+`tier:<tier>`, any `key:value` tag; none = every environment) and steps (short names; none = every step). The
+same name may be defined several times; the most specific definition that applies wins: a step scope beats
+any environment scope, `env:` beats `tier:`, `tier:` beats another tag, a tag beats none. Two definitions that
+apply equally with different values are a conflict (`variable_conflict`) that stops the plan with both named;
+V19 never picks one quietly. Names the runner sets (`V19_*`, `PATH`, `HOME` …) are refused. A value that looks
+like a credential is refused when saving (`variable_looks_secret`, the shared detector in
+`lib/releaseops/scopedVariables.ts`): credentials stay in V19 Secrets and are read as `#{secret.<name>}`.
+
+On the runner, the variables in scope for a step are exported in that step, so they win over the workspace's
+own variables (workspace, variable sets, environment overrides). `#{vars.X}` with no value in an environment is
+named in See the plan (`variable_missing`) before anything runs; when the environment's variables can't be read
+nothing is called missing. Variables are part of the process version, so a release snapshots them, and a
+variable change that reaches a production environment changes its plan and waits for that environment's
+approval, with "Variable X is changed here" as the concern. Renaming a step moves step-scoped variables with it.
+
+**Fill config files** (step kind `substitute_files`, `lib/deployProcess/fileSubstitution.ts`): up to 20 paths or
+patterns from the repository root (`*` within a folder, `**` across folders; nothing outside the repository,
+symbolic links skipped) and a format: `tokens` replaces `#{NAME}`, `#{vars.NAME}` and `#{secret.name}` in any
+text file (YAML, XML, .ini …); `json` sets each leaf whose path, upper-cased and joined with `__`
+(`Db.Host` → `DB__HOST`), names a variable, keeping numbers and true/false as types; `dotenv` sets `KEY=` lines.
+Only names the step can see are written: its process variables, the environment's variables and the secrets
+the step names; never anything else from the runner's environment. Strict (the default) fails the step when a
+file or token is left unfilled and names it; the log names files and counts, never values. It compiles to two
+runner steps (a "prepare" step writes the program, then the step runs it), and needs the environment's
+variables to be readable (`variables_not_known`). Health checks now also run their program from a quoted
+here-document, so nothing in it is touched by the shell.
+
+Only run in automated tests (the substitution program runs against real files there); never claim it on a real
+server until observed. No migration.
+
 ## Compared (our reading of public docs, December 2026)
 
 | | Octopus Deploy | Harness CD | V19 |
@@ -143,11 +177,13 @@ automated tests. Promotion between environments of runner deploys made outside a
 | Releases | Snapshot of process + variables | Pipeline execution with an artifact | Snapshot of process version, exact commit and a hash of each environment's variables; a moved branch is refused |
 | Promotion | Lifecycle: deployed to the earlier phase | Pipeline stages, optional approvals | Lifecycle phase done only on proof: succeeded, soaked, Watch healthy; not known never opens it |
 | Seeing what will run | Process preview | Pipeline YAML | The exact runner text per environment, secret names and blocking problems, before anything runs |
+| Scoped variables | Project variables scoped by environment, role, step, tenant | Service/environment overrides | Scoped by environment, tier, tag and step; ties are named, never picked; checked per environment before running |
+| Config file substitution | Structured JSON/YAML/XML replacement, substitute in files | Config files, expressions | Tokens, JSON and .env; strict by default; only names the step may see; values never logged |
 | Manual intervention | Task in the Octopus UI | Approval step | Pause answered from the bell, by someone other than the deployer; the next part re-runs every gate |
 
 ## Not yet
 
 Answering manual interventions from the desktop Needs you (they are cockpit-only for now), guided failure
-decisions, scoped variables and config file substitution (round 3),
-tenants (round 4) and processes kept in Git (round 5). Never claim a process has run on a real target
+decisions, target roles on runner rollouts, structured YAML/XML substitution (tokens work in those files today),
+tenant-scoped variables and tenants, and processes kept in Git. Never claim a process has run on a real target
 until one has.

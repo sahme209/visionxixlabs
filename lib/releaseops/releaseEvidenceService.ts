@@ -95,6 +95,7 @@ export async function assembleReleaseEvidence(organizationId: string, repository
       id: v.id, actor: v.actor, by: v.byEmail ?? v.byName, host: v.host, approvalId: v.approvalId, startedAt: v.startedAt, endedAt: v.endedAt, seconds: v.seconds,
       liveCommitSha: v.liveCommitSha, buildMatch: v.match, buildChanged: v.buildChanged, pages: v.pages, refused: v.refused, answeredStatus: v.probe ? v.probe.status : null,
       pictures: v.screenshots.map((p) => ({ file: previewPictureFile(v.id, p.position), path: p.path, takenAt: p.takenAt, sha256: p.sha256, bytes: p.bytes, width: p.width, height: p.height })),
+      ...(v.note ? { note: v.note } : {}),
     })),
   });
   const signature = await signEvidenceDigest({ organizationId, repositoryFullName, commitSha, digest, now }).catch(() => null);

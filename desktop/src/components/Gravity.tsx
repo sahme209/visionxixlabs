@@ -17,8 +17,14 @@ const SECTORS: readonly GvSector[] = [
   { id: "approval", label: "Approvals and decisions", tone: "wait" },
   { id: "failed_run", label: "Failed deploys and production problems", tone: "bad" },
   { id: "ticket", label: "Your tickets and pages", tone: "run" },
-  { id: "change", label: "Unapproved changes", tone: "bad" },
+  { id: "change", label: "Unapproved changes and workspace health", tone: "bad" },
 ];
+
+/** What the close-up's button says for each kind: the place needsYouIntent opens, in plain words. */
+export const NEEDS_YOU_ACTION: Readonly<Record<string, string>> = {
+  failed_run: "Open the failed run", approval: "Go to the approvals waiting", decision: "Decide it", ticket: "Open your tickets",
+  page: "Open on-call", coverage: "Open on-call", watch: "Open the runs", guard: "See what the guard needs", change: "Review this change", health: "Open the audit settings",
+};
 
 /** Where a waiting thing opens: the failed run itself, otherwise the list filtered to what needs you. */
 export function needsYouIntent(item: Pick<NeedsYouItem, "id" | "kind" | "queue">): NavigationIntent {
@@ -30,6 +36,7 @@ export function needsYouIntent(item: Pick<NeedsYouItem, "id" | "kind" | "queue">
   if (item.kind === "watch") return { view: "deployment-requests", filter: "runs" };
   if (item.kind === "guard") return guardIntent(item.id);
   if (item.kind === "coverage") return { view: "tickets", filter: "on_call" };
+  if (item.kind === "health") return { view: "settings", filter: "audit" };
   return { view: "changes", filter: "review" };
 }
 
@@ -46,7 +53,7 @@ export function Gravity({ counts, onOpen }: { counts: NeedsYouCounts; onOpen: (i
     ...(counts.tickets === undefined ? ["ticket"] : []), ...(counts.changes === undefined ? ["change"] : []),
   ], [counts.approvals, counts.failedRuns, counts.tickets, counts.changes]);
   if (!known || counts.items.length === 0) return null;
-  const scene = buildGravity({ sectors: SECTORS, unread, now, items: counts.items.map(item => ({ id: item.id, sector: item.kind === "page" || item.kind === "coverage" ? "ticket" : item.kind === "watch" || item.kind === "guard" ? "failed_run" : item.kind === "decision" ? "approval" : item.kind, title: item.title, detail: item.detail, since: item.since, by: item.by, expiresAt: item.expiresAt, facts: item.facts })) });
+  const scene = buildGravity({ sectors: SECTORS, unread, now, items: counts.items.map(item => ({ action: NEEDS_YOU_ACTION[item.kind], id: item.id, sector: item.kind === "page" || item.kind === "coverage" ? "ticket" : item.kind === "watch" || item.kind === "guard" ? "failed_run" : item.kind === "decision" ? "approval" : item.kind === "health" ? "change" : item.kind, title: item.title, detail: item.detail, since: item.since, by: item.by, expiresAt: item.expiresAt, facts: item.facts })) });
   const closeUp = picked ? gvCloseUp(scene, picked, new Date()) : null;
   return renderGravity(createElement as unknown as GvH, scene, {
     centreLabel: "need you", selectedId: closeUp ? picked : null, onSelect: setPicked, closeUp,

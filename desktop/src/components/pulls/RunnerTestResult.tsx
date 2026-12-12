@@ -147,6 +147,11 @@ export function RunnerTestResult({ repository, commitSha, focusOnLoad = false }:
         </p>
       )}
       {job.stepHistory?.line && <p className="mt-1 text-xs text-zinc-300">{job.stepHistory.line}</p>}
+      {job.slowSteps && job.slowSteps.length > 0 && (
+        <ul aria-label="Steps slower than usual" className="mt-1 space-y-0.5">
+          {job.slowSteps.slice(0, 3).map((step) => <li key={step.step} className="text-xs text-zinc-300">{step.line}</li>)}
+        </ul>
+      )}
       {atLimit && failedOut && <p className="mt-1 text-xs text-zinc-300">Tested {CI_MAX_ATTEMPTS} times on this commit. Fix the test or push a new commit.</p>}
       {split && <p className="text-xs text-zinc-400">{split}</p>}
       {speed && <p className={`text-xs ${speed.faster ? "text-emerald-300" : "text-zinc-300"}`}>{speed.label}</p>}

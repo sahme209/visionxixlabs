@@ -1,4 +1,5 @@
 import "server-only";
+import { hostedRunnersLive } from "./hostedRunners";
 
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/prismaClient";
@@ -111,6 +112,11 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
   for (const repository of repositories) {
     const runners = await prisma.hostingServer.findMany({ where: { organizationId: repository.organizationId, status: "active", ciEnabled: true }, select: { ciScope: true }, take: 40 });
     const scopes = runners.map((runner) => ciScopeOf(runner.ciScope));
+    // V19-hosted runners take every run once switched on; their machine only exists while there is work.
+    if (hostedRunnersLive()) {
+      const hosted = await prisma.hostedRunnerSetting.findUnique({ where: { organizationId: repository.organizationId }, select: { enabled: true } }).catch(() => null);
+      if (hosted?.enabled) scopes.push("all");
+    }
     // No runner would take this event (for example a pull request when the only runner tests main): leave GitHub to it.
     if (!someRunnerTakes(scopes, target.event)) continue;
     const token = await ciGithubToken(repository.organizationId, target.owner, target.name);
@@ -141,8 +147,9 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
  */
 export async function claimCiJob(server: Server, now = new Date()): Promise<{ jobId: string; commitSha: string; repository: string; pipeline: CiPipeline; secrets: Array<[string, string]> } | null> {
   if (server.status !== "active" || !server.ciEnabled) return null;
+  const where = { ...claimable(server), ...(await paidForOnly(server)) };
   for (let attempt = 0; attempt < 3; attempt++) {
-    const job = await prisma.ciJob.findFirst({ where: claimable(server), orderBy: [{ event: "desc" }, { createdAt: "asc" }], select: { id: true, owner: true, name: true, commitSha: true, pipeline: true, event: true } });
+    const job = await prisma.ciJob.findFirst({ where, orderBy: [{ event: "desc" }, { createdAt: "asc" }], select: { id: true, owner: true, name: true, commitSha: true, pipeline: true, event: true } });
     if (!job) return null;
     const won = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "running", serverId: server.id, claimedAt: now, leaseExpiresAt: new Date(now.getTime() + CI_LEASE_MS) } });
     if (won.count !== 1) continue;
@@ -161,6 +168,17 @@ export async function claimCiJob(server: Server, now = new Date()): Promise<{ jo
   return null;
 }
 
+/**
+ * A machine V19 runs for the workspace (V19-hosted runners) takes only runs whose cost is already held
+ * from the workspace's balance, so nothing it runs goes unpaid. The workspace's own servers take anything.
+ */
+async function paidForOnly(server: Server): Promise<{ id?: { in: string[] } }> {
+  const hosted = await prisma.hostedRunnerMachine.findFirst({ where: { hostingServerId: server.id }, select: { id: true } }).catch(() => null);
+  if (!hosted) return {};
+  const held = await prisma.hostedRunCharge.findMany({ where: { organizationId: server.organizationId, status: "held" }, select: { ciJobId: true }, take: 200 });
+  return { id: { in: held.map((h) => h.ciJobId) } };
+}
+
 /** The waiting jobs this runner may take: all of its workspace's, or only default-branch pushes. */
 function claimable(server: Server) {
   return { organizationId: server.organizationId, status: "queued", cancelRequested: false, ...(ciScopeOf(server.ciScope) === "newest_main" ? { event: "push" } : {}) };
@@ -172,7 +190,7 @@ function claimable(server: Server) {
  */
 export async function waitingCiJobs(server: Server): Promise<number> {
   if (server.status !== "active" || !server.ciEnabled) return 0;
-  return prisma.ciJob.count({ where: claimable(server) });
+  return prisma.ciJob.count({ where: { ...claimable(server), ...(await paidForOnly(server)) } });
 }
 
 async function runningJob(server: Server, jobId: string) {

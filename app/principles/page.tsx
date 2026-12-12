@@ -54,14 +54,14 @@ const PRINCIPLES: readonly Principle[] = [
   {
     num: "04",
     title: "Hierarchy",
-    rule: "Three font sizes per screen. No more.",
-    detail: "Display headline. Body. Mono label. Anything else is decoration. The .font-display utility tightens letter-spacing and enables tighter OpenType features so the headline does the work without a second size to help it.",
+    rule: "Few sizes, few weights, three greys.",
+    detail: "A headline, a lead and body text, with nothing under 12 pixels. Weights 400, 500 and 600 only. Text uses three greys: primary, secondary and quiet. Labels are sentence case in the same typeface, never tracked capitals or code type.",
   },
   {
     num: "05",
     title: "Motion",
-    rule: "Slow-out, deliberate arrival.",
-    detail: "cubic-bezier(0.16, 1, 0.30, 1). Slower than spring physics, more intentional than ease-out. It arrives quickly and settles slowly. Click flashes pulse once, slowly, then wait — they don't strobe.",
+    rule: "Quick, quiet, and only when asked.",
+    detail: "Hover answers in 120 ms, menus and panels in 180 ms, layout changes in 240 ms, all on one easing curve. Motion answers what a person did. Nothing moves on its own except one hero moment, and reduced motion turns that off.",
   },
   {
     num: "06",
@@ -72,14 +72,14 @@ const PRINCIPLES: readonly Principle[] = [
   {
     num: "07",
     title: "Density",
-    rule: "Generous, even vertical rhythm.",
-    detail: "py-28 for major sections. py-12 for sub-sections. Line-height 1.75 for body, 1.04 for display. Whitespace is the design — every page should feel like it can breathe without scrolling.",
+    rule: "Balanced, on one spacing scale.",
+    detail: "Spacing comes from one scale: 4, 8, 12, 16, 24, 32 and 48 pixels. Columns line up, grids fill their last row and neither side of a two-column section is left empty. Balance beats extra whitespace.",
   },
   {
     num: "08",
     title: "Honesty",
     rule: "Design must tell the truth about state.",
-    detail: "Live = pinging dot. Disabled = greyed. Loading = skeleton. Don't disguise an inactive feature as active just because it looks better. The product page should accurately reflect what shipped.",
+    detail: "A live thing shows a small status dot, a disabled one is greyed and says why, a loading one shows its shape. Don't disguise an inactive feature as active just because it looks better. The product page should accurately reflect what shipped.",
   },
 ];
 
