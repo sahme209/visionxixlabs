@@ -19,7 +19,11 @@ type ResultGroup = "Needs you" | "Recent" | "Go to" | "Do" | "Settings" | "Web c
 const COCKPIT_KEYWORDS: Record<string, string> = {
   "/control/insights": "reports metrics dora four keys lead time",
   "/control/audit-security": "auditor room regulator audit evidence pack sox soc2 change report",
-  "/control/runners": "runner runners tests own server github actions ci",
+  "/control/runners": "runner runners tests own server github actions ci flaky slow slower steps deploys windows rolling",
+  "/control/processes": "deploy process release releases lifecycle phases paused pause manual intervention step templates octopus",
+  "/control/watch": "production guard metric checks kubernetes live truth status page rollback",
+  "/control/governance": "deploy calendar slot rule agent hand-offs approver groups preview window",
+  "/control/on-call": "schedule rotation escalation noise coverage gaps",
   "/control/hosting": "servers server v19-run managed docker domains tls apps host",
   "/control/code": "v19 code forge pull requests repositories review merge",
   "/control/webhooks": "webhook events endpoint slack discord google chat",

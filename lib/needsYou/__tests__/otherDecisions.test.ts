@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accessToDecide, allDecisions, batchToDecide, decisionCount, mayApproveFor, ticketsToDecide, type Decider } from "../otherDecisions";
+import { accessToDecide, allDecisions, batchToDecide, decisionCount, mayApproveFor, pauseRunId, pausesToDecide, ticketsToDecide, type Decider } from "../otherDecisions";
 
 const NOW = new Date("2030-01-02T12:00:00Z");
 const name = (id: string) => ({ u1: "Sam", u2: "Dana", u3: "Lee" } as Record<string, string>)[id] ?? "A member";
@@ -64,5 +64,36 @@ describe("together", () => {
     expect(decisionCount(d)).toBe(2);
     expect(decisionCount({})).toBeUndefined();
     expect(decisionCount({ batch: [] })).toBe(0);
+  });
+});
+
+describe("paused releases", () => {
+  const pause = (over: Record<string, unknown> = {}) => ({ runId: "run1", release: "2030.01.02", process: "web-deploy", environmentName: "Production", pause: "Check the canary", since: new Date("2030-01-02T11:00:00Z"), startedByUserId: "u2", allowDeployer: false, responsibleGroupId: null as string | null, ...over });
+
+  it("lists a pause for owners and admins, never for the person who started the run", () => {
+    const items = pausesToDecide([pause(), pause({ runId: "run2", startedByUserId: "u1" })], admin, name);
+    expect(items.map((i) => i.id)).toEqual(["release_pause:run1"]);
+    expect(items[0]).toMatchObject({ queue: "release_pause", title: "Release 2030.01.02 is paused at “Check the canary” in Production", by: "Dana", detail: "web-deploy · continue or stop" });
+    expect(pauseRunId(items[0])).toBe("run1");
+    expect(pausesToDecide([pause()], member, name)).toEqual([]);
+  });
+
+  it("lets the person who started it answer only when the step allows it", () => {
+    expect(pausesToDecide([pause({ startedByUserId: "u1", allowDeployer: true })], admin, name)).toHaveLength(1);
+  });
+
+  it("asks only the step's responsible group when it names one", () => {
+    const row = pause({ responsibleGroupId: "g1" });
+    expect(pausesToDecide([row], { ...admin, groupMembers: new Map([["g1", ["u3"]]]) }, name)).toEqual([]);
+    expect(pausesToDecide([row], { ...member, groupMembers: new Map([["g1", ["u1"]]]) }, name)).toHaveLength(1);
+    expect(pausesToDecide([row], admin, name)).toEqual([]);
+  });
+
+  it("counts with the other decisions, and an unread list is never zero", () => {
+    const items = pausesToDecide([pause()], admin, name);
+    expect(decisionCount({ releasePauses: items })).toBe(1);
+    expect(allDecisions({ releasePauses: items, access: [] })).toHaveLength(1);
+    expect(decisionCount({})).toBeUndefined();
+    expect(pauseRunId({ id: "access:pa1", queue: "access" })).toBeNull();
   });
 });

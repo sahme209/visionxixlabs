@@ -121,7 +121,9 @@ V19 Runner deploy job; outputs carry across a pause through the run's recorded o
 approval waits for it like any deploy. A manual intervention pauses the run (`DeployReleaseRun`, status
 `waiting`): it shows first on the Releases tab and in the cockpit bell ("N releases paused for a person"), and
 someone other than the person who started it (unless the step allows the deployer) answers Continue or Stop
-here with a note. Each part after a pause goes through every gate again, so a freeze that started meanwhile still
+here with a note. The desktop app lists the pauses the signed-in person may answer in Needs you and first under
+Deployments → Approvals ("Releases paused for you"), where Continue or Stop with a note goes through the same
+rule (`POST /api/desktop/release-pauses`); making and deploying releases stays in the cockpit. Each part after a pause goes through every gate again, so a freeze that started meanwhile still
 holds it. The 5-minute cron `/api/cron/deploy-processes` moves runs on as their jobs finish
 (`tendReleaseRuns`). Audit `deploy_release.*` and `deploy_lifecycle.*`.
 
