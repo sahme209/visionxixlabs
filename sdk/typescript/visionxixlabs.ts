@@ -918,10 +918,11 @@ export class VisionXIXLabs {
   /**
    * POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at most
    * 50 MB) to the app's preview server at its own HTTPS address. Production still goes through Git and the deploy
-   * gates. Scope: deploy:request.
+   * gates. Scope: deploy:request. Pass an `idempotencyKey` (8–200 characters, e.g. the CI run id) so a retried
+   * upload of the same folder returns the first deployment instead of building it twice.
    */
-  deployHostingFolder(app: string, archive: Uint8Array, message?: string): Promise<{ ok: true; data: HostingFolderDeployment }> {
-    return this.execute("POST", `/api/v1/hosting/apps/${encodeURIComponent(app)}/deployments`, archive, { "Content-Type": "application/gzip", ...(message ? { "X-V19-Message": message.slice(0, 120) } : {}) });
+  deployHostingFolder(app: string, archive: Uint8Array, message?: string, idempotencyKey?: string): Promise<{ ok: true; data: HostingFolderDeployment }> {
+    return this.execute("POST", `/api/v1/hosting/apps/${encodeURIComponent(app)}/deployments`, archive, { "Content-Type": "application/gzip", ...(message ? { "X-V19-Message": message.slice(0, 120) } : {}), ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) });
   }
 
   /** GET /api/v1/hosting/deployments/{id} — status, address and log lines after `after` of one folder deployment. Scope: deploy:request. */
@@ -1019,6 +1020,15 @@ export class VisionXIXLabs {
   /** POST /api/v1/hosting/apps/{app}/releases — redeploy the branch live in `environment` (or `ref`), e.g. so changed variables apply. Same rules as promoteHostingRelease. Scope: deploy:request (explicit). */
   redeployHostingApp(app: string, input: { environment: string; ref?: string; changeTicket?: string }, idempotencyKey: string): Promise<{ ok: true; data: HostingReleaseStart }> {
     return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases`, { environment: input.environment, ...(input.ref ? { ref: input.ref } : {}), ...(input.changeTicket ? { changeTicket: input.changeTicket } : {}) }, { "Idempotency-Key": idempotencyKey });
+  }
+
+  /**
+   * POST /api/v1/hosting/apps/{app}/releases/{id}/cancel — cancel a release still in progress (queued, building,
+   * downloading its image or starting). The version serving now keeps serving; a build already running finishes first
+   * and nothing it built starts. Never starts, approves or rolls back anything. Scope: deploy:request (explicit).
+   */
+  cancelHostingRelease(app: string, releaseId: string, note?: string): Promise<{ ok: true; data: HostingReleaseCancel }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases/${encodeURIComponent(releaseId)}/cancel`, note ? { note } : {});
   }
 
   /** DELETE /api/v1/hosting/apps/{app}/env — remove one app variable from one environment or "*". Scope: hosting:variables. */
@@ -1182,7 +1192,7 @@ export interface HostingAppSummary {
 }
 
 /** Where a release stands: serving its environment, part-way through a gradual rollout, still being built, or not serving. */
-export type HostingReleaseState = "live" | "rolling_out" | "building" | "failed" | "replaced" | "removed";
+export type HostingReleaseState = "live" | "rolling_out" | "building" | "failed" | "replaced" | "removed" | "cancelled";
 
 /** listHostingReleases: one release. startedBy is a name, never an email address. */
 export interface HostingRelease {
@@ -1290,6 +1300,13 @@ export interface HostingVariableChange {
   preview: { branch: string | null } | null;
   change: "added" | "updated" | "unchanged" | "removed";
   message: string;
+}
+
+/** cancelHostingRelease: the release is cancelled; `effect` says what happens on the server. */
+export interface HostingReleaseCancel {
+  releaseId: string;
+  state: "cancelled";
+  effect: string;
 }
 
 /** promoteHostingRelease / redeployHostingApp: the governed deploy that started. Follow `releaseId` with getHostingRelease. */

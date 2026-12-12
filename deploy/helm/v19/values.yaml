@@ -1,0 +1,117 @@
+# V19 self-hosted on Kubernetes. Everything here is optional except the database and secrets.
+# Read deploy/helm/v19/README.md first.
+
+# Air-gapped installs: point every image at your own registry (mirrored with deploy/self-hosted/airgap).
+global:
+  imageRegistry: ""          # e.g. registry.corp.example:5000 (replaces the registry part of every image)
+  imagePullSecrets: []       # e.g. [{ name: corp-registry }]
+
+image:
+  repository: ghcr.io/sahme209/visionxixlabs
+  tag: ""                    # defaults to the chart's appVersion; pin an exact commit or digest in production
+  digest: ""                 # sha256:... wins over tag when set
+  pullPolicy: IfNotPresent
+
+# The web app and API. Two or more replicas plus the disruption budget keep it serving during
+# upgrades and node drains.
+app:
+  replicas: 2
+  port: 3000
+  resources:
+    requests: { cpu: 250m, memory: 768Mi }
+    limits: { memory: 2Gi }
+  # Public address people use (sign-in links). Required.
+  publicUrl: ""
+  extraEnv: []               # [{ name: OLLAMA_BASE_URL, value: http://ollama.ai.svc:11434 }]
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpread: true       # spread replicas across nodes when the cluster has more than one
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  tlsSecretName: ""
+  annotations: {}
+
+# Secrets: either name an existing Secret (recommended; keys below) or let the chart create one.
+# Keys: DATABASE_URL, NEXTAUTH_SECRET, CRON_SECRET (and any other V19 setting you want from a Secret).
+secrets:
+  existingSecret: ""
+  create:
+    DATABASE_URL: ""
+    NEXTAUTH_SECRET: ""
+    CRON_SECRET: ""
+
+# Scheduled jobs (the same list the hosted service runs). Exactly one runner, ever.
+cron:
+  enabled: true
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { memory: 256Mi }
+
+# Upgrades: the database migrations run as a Job before new pods start (Helm pre-install/pre-upgrade
+# hook). rolling = zero downtime; migrations that would break the running version are refused.
+# maintenance = scale the app to 0 first (helm upgrade --set app.replicas=0 ...), then upgrade.
+upgrade:
+  mode: rolling
+  allowBreakingMigrations: []   # exact migration names you checked yourself
+  backupBeforeMigrate: true     # take and require a fresh, verified backup before any migration
+  backupMaxAgeMinutes: 120
+
+# Backups with pg_dump into a volume (plus the pre-upgrade backup above). For a managed database
+# keep its own point-in-time recovery on as well; this is the portable, restorable copy.
+backup:
+  enabled: true
+  schedule: "17 2 * * *"        # daily, UTC
+  keep: 14
+  image:
+    repository: docker.io/library/postgres
+    tag: "17.6-bookworm"
+  persistence:
+    size: 20Gi
+    storageClass: ""
+    existingClaim: ""
+
+# Network lock. The app refuses outgoing calls outside allowedHosts (V19_EGRESS=locked) and, with
+# networkPolicy.enabled, the cluster enforces it too: pods may reach DNS, the database and the
+# CIDRs listed, nothing else.
+egress:
+  locked: false
+  allowedHosts: []              # host names, e.g. [code.corp.example, "*.corp.example"]
+networkPolicy:
+  enabled: false
+  databaseCidrs: []             # where PostgreSQL lives, e.g. [10.0.12.0/24]
+  allowedCidrs: []              # other destinations inside your network (Git server, SSO, model server)
+  ingressFromNamespaces: []     # namespaces allowed to reach the app (your ingress controller); empty = any
+
+# Bundled PostgreSQL, for trials and tests ONLY (one pod, no replication). Production: use your own
+# highly available PostgreSQL 15+ (managed service or an operator) and set DATABASE_URL.
+postgresql:
+  enabled: false
+  image:
+    repository: docker.io/library/postgres
+    tag: "17.6-bookworm"
+  password: ""
+  persistence:
+    size: 10Gi
+    storageClass: ""
+
+serviceAccount:
+  create: true
+  name: ""

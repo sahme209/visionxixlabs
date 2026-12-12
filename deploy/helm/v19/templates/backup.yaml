@@ -1,0 +1,74 @@
+{{- if .Values.backup.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "v19.fullname" . }}-scripts
+  labels: {{- include "v19.labels" . | nindent 4 }}
+data:
+  backup.sh: {{ .Files.Get "files/backup.sh" | quote }}
+  restore.sh: {{ .Files.Get "files/restore.sh" | quote }}
+{{- if not .Values.backup.persistence.existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "v19.backupClaim" . }}
+  labels: {{- include "v19.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep   # backups outlive the release
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.backup.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: { requests: { storage: {{ .Values.backup.persistence.size }} } }
+{{- end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "v19.fullname" . }}-backup
+  labels: {{- include "v19.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels: {{- include "v19.selector" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: OnFailure
+          serviceAccountName: {{ include "v19.serviceAccountName" . }}
+          automountServiceAccountToken: false
+          {{- include "v19.imagePullSecrets" . | nindent 10 }}
+          securityContext: {{- include "v19.podSecurity" (dict "uid" 999) | nindent 12 }}
+          containers:
+            - name: backup
+              image: {{ include "v19.postgresImage" (dict "global" .Values.global "image" .Values.backup.image) }}
+              command: ["sh", "/scripts/backup.sh"]
+              envFrom: [{ secretRef: { name: {{ include "v19.secretName" . }} } }]
+              env:
+                - { name: V19_BACKUP_DIR, value: /backups }
+                - { name: V19_BACKUP_KEEP, value: {{ .Values.backup.keep | quote }} }
+                {{- if .Values.postgresql.enabled }}
+                - { name: PGSSLROOTCERT, value: /etc/v19/db-ca/ca.crt }
+                {{- end }}
+              securityContext: {{- include "v19.containerSecurity" . | nindent 16 }}
+              volumeMounts:
+                - { name: backups, mountPath: /backups }
+                - { name: scripts, mountPath: /scripts }
+                - { name: tmp, mountPath: /tmp }
+                {{- include "v19.dbCaMount" . | nindent 16 }}
+          volumes:
+            - { name: backups, persistentVolumeClaim: { claimName: {{ include "v19.backupClaim" . }} } }
+            - { name: scripts, configMap: { name: {{ include "v19.fullname" . }}-scripts } }
+            - { name: tmp, emptyDir: {} }
+            {{- include "v19.dbCaVolume" . | nindent 12 }}
+{{- end }}

@@ -610,8 +610,9 @@ public struct VisionXIXLabs {
     // MARK: - V19 Hosting
 
     /// POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at most
-    /// 50 MB) to the app's preview server at its own HTTPS address. Scope: deploy:request.
-    public func deployHostingFolder(app: String, archive: Data, message: String? = nil) async throws -> HostingFolderDeploymentResponse {
+    /// 50 MB) to the app's preview server at its own HTTPS address. Scope: deploy:request. Pass an `idempotencyKey`
+    /// (8–200 characters, e.g. the CI run id) so a retried upload of the same folder returns the first deployment.
+    public func deployHostingFolder(app: String, archive: Data, message: String? = nil, idempotencyKey: String? = nil) async throws -> HostingFolderDeploymentResponse {
         let escaped = app.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_"))) ?? app
         var req = URLRequest(url: URL(string: "\(baseUrl.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/v1/hosting/apps/\(escaped)/deployments")!)
         req.httpMethod = "POST"
@@ -619,6 +620,7 @@ public struct VisionXIXLabs {
         req.setValue("application/gzip", forHTTPHeaderField: "Content-Type")
         req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
         if let message, !message.isEmpty { req.setValue(String(message.prefix(120)), forHTTPHeaderField: "X-V19-Message") }
+        if let idempotencyKey, !idempotencyKey.isEmpty { req.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key") }
         req.httpBody = archive
         return try await execute(req)
     }
@@ -692,6 +694,13 @@ public struct VisionXIXLabs {
         if let from { body["from"] = from }
         if let changeTicket { body["changeTicket"] = changeTicket }
         return try await post("/api/v1/hosting/apps/\(app)/releases", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/releases/{id}/cancel — cancel a release still in progress (queued, building, downloading its image or starting). The version serving now keeps serving; a build already running finishes first and nothing it built starts. Never starts, approves or rolls back anything. Scope: `deploy:request` (explicit).
+    public func cancelHostingRelease(app: String, releaseId: String, note: String? = nil) async throws -> HostingReleaseCancelResponse {
+        var body: [String: Any] = [:]
+        if let note { body["note"] = note }
+        return try await post("/api/v1/hosting/apps/\(app)/releases/\(releaseId)/cancel", body: body)
     }
 
     /// POST /api/v1/hosting/apps/{app}/releases — redeploy the branch live in `environment` (or `ref`), e.g. so changed variables apply. Same rules as `promoteHostingRelease`. Scope: `deploy:request` (explicit).
@@ -1429,6 +1438,16 @@ public struct HostingVariableChangeResponse: Decodable {
     public struct Place: Decodable { public let id: String; public let name: String; public let slug: String }
     public struct Preview: Decodable { public let branch: String? }
     public struct Payload: Decodable { public let app: Place; public let key: String; public let environment: Place?; public let preview: Preview?; public let change: String; public let message: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingReleaseCancelResponse: Decodable {
+    public struct Payload: Decodable {
+        public let releaseId: String
+        public let state: String
+        public let effect: String
+    }
     public let ok: Bool
     public let data: Payload
 }
