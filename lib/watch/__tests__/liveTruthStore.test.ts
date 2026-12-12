@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   watchService: { findFirst: vi.fn(), findMany: vi.fn() },
-  liveTruthSource: { upsert: vi.fn(), deleteMany: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+  liveTruthSource: { findFirst: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
   liveTruthReading: { findFirst: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn() },
   environment: { findMany: vi.fn() },
 }));
@@ -12,7 +12,7 @@ vi.mock("@/lib/db", () => ({ prisma: db }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("../watchStore", () => ({ releasesAt: m.releasesAt }));
 
-import { checkNow, readLiveTruth, runLiveTruth, saveSource } from "../liveTruthStore";
+import { checkNow, readLiveTruth, runLiveTruth, saveSource, servingNow } from "../liveTruthStore";
 
 const A = "3f2a91c7d4e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9";
 const B = "9b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c";
@@ -100,5 +100,24 @@ describe("readLiveTruth", () => {
     db.environment.findMany.mockResolvedValue([{ id: "env_prod", name: "Production" }]);
     const [row] = await readLiveTruth("org1");
     expect(row).toMatchObject({ service: "api", environmentName: "Production", source: null, truth: { verdict: "not_known", claimedSha: A } });
+  });
+});
+
+describe("servingNow", () => {
+  it("answers for the repository's service in that environment from stored readings", async () => {
+    db.watchService.findMany.mockResolvedValue([{ id: "svc1", name: "api", repositoryFullName: "acme/api" }]);
+    db.liveTruthSource.findFirst.mockResolvedValue({ serviceId: "svc1" });
+    db.liveTruthReading.findFirst.mockResolvedValue({ at: new Date(Date.now() - 60_000), servedSha: B, failure: null });
+    const r = await servingNow("org1", "env_prod", "github:acme/api");
+    expect(db.watchService.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: "org1", environmentId: "env_prod", repositoryFullName: { in: ["acme/api", "github:acme/api"] } } }));
+    expect(r).toMatchObject({ service: "api", truth: { verdict: "serving_previous" } });
+  });
+
+  it("says nothing when there is no service or no version address", async () => {
+    db.watchService.findMany.mockResolvedValue([]);
+    expect(await servingNow("org1", "env_prod", "acme/api")).toBeNull();
+    db.watchService.findMany.mockResolvedValue([{ id: "svc1", name: "api", repositoryFullName: "acme/api" }]);
+    db.liveTruthSource.findFirst.mockResolvedValue(null);
+    expect(await servingNow("org1", "env_prod", "acme/api")).toBeNull();
   });
 });

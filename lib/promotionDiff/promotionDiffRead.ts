@@ -10,7 +10,8 @@ import { prisma } from "@/lib/db";
 import { evaluateChangeWindow, parseChangeWindowRule } from "@/lib/releaseops/environmentChangeWindow";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import type { UndoInputFile } from "@/lib/undoCheck/undoKernel";
-import { buildPromotionDiff, type FlagSide, type PromotionCompare, type PromotionDiff, type PromotionEnvInput } from "./promotionDiffKernel";
+import { servingNow } from "@/lib/watch/liveTruthStore";
+import { buildPromotionDiff, type FlagSide, type PromotionCompare, type PromotionDiff, type PromotionEnvInput, type ServingSide } from "./promotionDiffKernel";
 
 const GITHUB_TIMEOUT_MS = 8_000;
 const SHA = /^[0-9a-f]{40}$/;
@@ -80,6 +81,13 @@ export async function readPromotionDiff(organizationId: string, input: { fromEnv
     prisma.releaseSecret.findMany({ where: { organizationId, environmentId: { in: [from.id, to.id, ""] } }, select: { name: true, environmentId: true, version: true } }).catch(() => []),
   ]);
 
+  // Live truth, best-effort: an unreadable side says nothing rather than "matches".
+  const serving = async (environmentId: string): Promise<ServingSide | null> => {
+    const s = await servingNow(organizationId, environmentId, plain, now).catch(() => null);
+    return s ? { service: s.service, verdict: s.truth.verdict, sentence: s.truth.sentence } : null;
+  };
+  const [servingFrom, servingTo] = await Promise.all([serving(from.id), serving(to.id)]);
+
   const flagIds = [...new Set(flagRows.map((r) => r.flagId))];
   const flagMeta = flagIds.length ? await prisma.v19Flag.findMany({ where: { organizationId, id: { in: flagIds }, archivedAt: null }, select: { id: true, key: true, name: true } }).catch(() => []) : [];
   const side = (flagId: string, environmentId: string): FlagSide | null => {
@@ -92,5 +100,5 @@ export async function readPromotionDiff(organizationId: string, input: { fromEnv
   const scoped = (environmentId: string) => [...secretRows.filter((s) => s.environmentId === environmentId).map((s) => ({ name: s.name, version: s.version, shared: false })),
     ...shared.filter((s) => !secretRows.some((x) => x.environmentId === environmentId && x.name === s.name))];
 
-  return { ok: true, diff: buildPromotionDiff({ repository: plain, from, to, compare, flags, secrets: { from: scoped(from.id), to: scoped(to.id) } }) };
+  return { ok: true, diff: buildPromotionDiff({ repository: plain, from, to, compare, flags, secrets: { from: scoped(from.id), to: scoped(to.id) }, serving: { from: servingFrom, to: servingTo } }) };
 }

@@ -131,7 +131,7 @@ export async function watchSignalsForCommit(organizationId: string, commitSha: s
 
 // ---------- the 5-minute run ----------
 
-export type Rollback = (input: { organizationId: string; userId: string; executionId: string; idempotencyKey: string }) => Promise<{ outcome: Extract<TriggerOutcome, "rollback_started" | "rollback_waiting_approval" | "rollback_refused" | "actor_unavailable">; detail: string | null; rollbackExecutionId: string | null }>;
+export type Rollback = (input: { organizationId: string; userId: string; executionId: string; idempotencyKey: string }) => Promise<{ outcome: Extract<TriggerOutcome, "rollback_started" | "rollback_waiting_approval" | "rollback_refused" | "actor_unavailable">; detail: string | null; rollbackExecutionId: string | null; /** What the rollback leaves as it is now (secrets, flags, migrations), when V19 found something. */ note?: string | null }>;
 
 /** Stop starting new checks after this long, leaving time to judge services and roll back within the 300 s limit. */
 export const WATCH_PROBE_BUDGET_MS = 180_000;
@@ -192,24 +192,24 @@ export async function actOnService(service: ServiceRow, rollback: Rollback, now:
   // Claim the release first: the unique key makes a second run (or a retried cron) a no-op.
   const trigger = await prisma.watchTrigger.create({ data: { organizationId: service.organizationId, serviceId: service.id, executionId: release.executionId, action: decision.action, outcome: "notified", reasons: h.health.reasons } }).catch(() => null);
   if (!trigger) return false;
-  let outcome: TriggerOutcome = "notified", detail: string | null = null, rollbackExecutionId: string | null = null;
+  let outcome: TriggerOutcome = "notified", detail: string | null = null, rollbackExecutionId: string | null = null, leaves: string | null = null;
   if (decision.action === "rollback") {
     if (!h.previous) outcome = "no_earlier_release";
     else if (!service.rollbackUserId) outcome = "actor_unavailable";
     else {
       const r = await rollback({ organizationId: service.organizationId, userId: service.rollbackUserId, executionId: h.previous.executionId, idempotencyKey: `v19-watch-${trigger.id}` }).catch(() => ({ outcome: "rollback_refused" as const, detail: "rollback_unavailable", rollbackExecutionId: null }));
-      outcome = r.outcome; detail = r.detail; rollbackExecutionId = r.rollbackExecutionId;
+      outcome = r.outcome; detail = r.detail ?? ("note" in r ? r.note ?? null : null); rollbackExecutionId = r.rollbackExecutionId; leaves = "note" in r ? r.note ?? null : null;
     }
     await prisma.watchTrigger.update({ where: { id: trigger.id }, data: { outcome, detail, rollbackExecutionId } }).catch(() => undefined);
   }
   const commit = (release.commitSha ?? "").slice(0, 12);
   await audit(service.organizationId, null, "watch.release_failing", "deployment_execution", release.executionId,
-    `V19 Watch: ${service.name} is failing after ${service.repositoryFullName}@${commit || "unknown"} went live. ${h.health.reasons.join(" ")} ${outcome === "notified" ? "" : `Rollback: ${outcome.replace(/_/g, " ")}.`}`.trim(),
+    `V19 Watch: ${service.name} is failing after ${service.repositoryFullName}@${commit || "unknown"} went live. ${h.health.reasons.join(" ")} ${outcome === "notified" ? "" : `Rollback: ${outcome.replace(/_/g, " ")}.`}${leaves ? ` ${leaves}` : ""}`.trim(),
     { serviceId: service.id, outcome, rollbackExecutionId });
   try {
     await dispatchWebhookEvent({ organizationId: service.organizationId, eventKind: "deployment.watch_failing", fireImmediately: true, data: {
       deploymentExecutionId: release.executionId, environmentId: service.environmentId, repositoryFullName: service.repositoryFullName, commitSha: release.commitSha,
-      serviceId: service.id, service: service.name, reasons: h.health.reasons, action: decision.action, outcome, rollbackExecutionId,
+      serviceId: service.id, service: service.name, reasons: h.health.reasons, action: decision.action, outcome, rollbackExecutionId, rollbackLeaves: leaves,
     } });
   } catch { /* best-effort */ }
   return true;
@@ -430,10 +430,10 @@ export async function rollBackNow(ctx: Ctx, serviceId: string, rollback: Rollbac
     ? await prisma.watchTrigger.update({ where: { id: existing.id }, data: { action: "manual_rollback" } })
     : await prisma.watchTrigger.create({ data: { organizationId: service.organizationId, serviceId: service.id, executionId: h.release.executionId, action: "manual_rollback", outcome: "notified", reasons: h.health.reasons } }).catch(() => null);
   if (!trigger) return { ok: false, error: "already_rolling_back" };
-  const r = await rollback({ organizationId: service.organizationId, userId: ctx.userId, executionId: h.previous.executionId, idempotencyKey: `v19-watch-manual-${trigger.id}` }).catch(() => ({ outcome: "rollback_refused" as const, detail: "rollback_unavailable", rollbackExecutionId: null }));
-  await prisma.watchTrigger.update({ where: { id: trigger.id }, data: { outcome: r.outcome, detail: r.detail, rollbackExecutionId: r.rollbackExecutionId } }).catch(() => undefined);
+  const r = await rollback({ organizationId: service.organizationId, userId: ctx.userId, executionId: h.previous.executionId, idempotencyKey: `v19-watch-manual-${trigger.id}` }).catch(() => ({ outcome: "rollback_refused" as const, detail: "rollback_unavailable", rollbackExecutionId: null, note: null }));
+  await prisma.watchTrigger.update({ where: { id: trigger.id }, data: { outcome: r.outcome, detail: r.detail ?? r.note ?? null, rollbackExecutionId: r.rollbackExecutionId } }).catch(() => undefined);
   const commit = (h.release.commitSha ?? "").slice(0, 12);
   await audit(service.organizationId, ctx.userId, "watch.rollback_by_hand", "deployment_execution", h.release.executionId,
-    `Rolled ${service.name} back from ${service.repositoryFullName}@${commit || "unknown"} from V19 Watch: ${r.outcome.replace(/_/g, " ")}.`, { serviceId: service.id, outcome: r.outcome, rollbackExecutionId: r.rollbackExecutionId });
-  return { ok: true, ...r };
+    `Rolled ${service.name} back from ${service.repositoryFullName}@${commit || "unknown"} from V19 Watch: ${r.outcome.replace(/_/g, " ")}.${r.note ? ` ${r.note}` : ""}`, { serviceId: service.id, outcome: r.outcome, rollbackExecutionId: r.rollbackExecutionId });
+  return { ok: true, outcome: r.outcome, detail: r.detail ?? r.note ?? null, rollbackExecutionId: r.rollbackExecutionId };
 }

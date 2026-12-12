@@ -54,6 +54,15 @@ An answer is "Not known", never a match, when:
 - Migration `20261207200000_live_truth` must be applied to production with the deploy.
 - Migration `20261208000000_live_truth_reading_at` adds the index the 30-day prune uses; apply it the same way. A failed prune never fails a run.
 
+## Where else it shows (December 12, 2026)
+
+Views that reason from "what V19 deployed" now say when the service answers something else:
+
+- **Compare environments**: a "serving" line per environment that has a version address; a mismatch makes the verdict "Check before promoting".
+- **What a rollback won't undo**: one line on the rollback confirm (desktop and cockpit) when the service answers another commit than V19 deployed.
+
+Both read stored readings only (`servingNow`), never probe on their own, and say nothing when there is no version address or no usable reading.
+
 ## What it does not do
 
 - Live truth never changes anything. It does not roll back or redeploy.
