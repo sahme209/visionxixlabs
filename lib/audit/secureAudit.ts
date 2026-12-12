@@ -216,6 +216,7 @@ export type AuditAction =
   | "connector.policy_update"
   | "connector.request"
   | "connector.tool_call"
+  | "connector.recheck"
   | "skill.install"
   | "skill.enable"
   | "skill.disable"

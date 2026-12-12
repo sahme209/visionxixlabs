@@ -12,8 +12,8 @@ import { CONNECTOR_CATALOG, findConnector, type ConnectorCatalogEntry } from "./
 import type { ConnectorActivity } from "./connectorActivity";
 import { DEFAULT_CONNECTOR_MODE, approvedAfterCheck, connectorPolicyKey, defaultModeFor, isConnectorMode, isToolRule, toolRuleOf, type ConnectorMode, type ToolRule } from "./connectorPolicy";
 import {
-  authorizationHeader, connectorOAuthRedirectUrl, finishConnectorOAuth, hashState, normalizeToken, openCredential,
-  sealCredential, startConnectorOAuth, type StoredCredential,
+  authorizationHeader, connectorOAuthRedirectUrl, finishConnectorOAuth, hashState, normalizeToken, oauthNeedsRefresh, openCredential,
+  refreshConnectorOAuth, sealCredential, startConnectorOAuth, type StoredCredential,
 } from "./connectorCredentials";
 
 export const MAX_CONNECTED_SERVERS = 50;
@@ -46,7 +46,7 @@ export interface ConnectorRepo {
 
 export type AuditFn = (kind: "connector.connect" | "connector.disconnect" | "connector.policy_update" | "connector.request", entityRef: string, detail: Record<string, unknown>, outcome?: "success" | "failure") => Promise<void>;
 export interface ActorContext { organizationId: string; userId: string; canManage: boolean }
-export interface ServiceDeps { check?: typeof checkMcpServer; startOAuth?: typeof startConnectorOAuth; finishOAuth?: typeof finishConnectorOAuth; redirectUrl?: string; audit: AuditFn }
+export interface ServiceDeps { check?: typeof checkMcpServer; startOAuth?: typeof startConnectorOAuth; finishOAuth?: typeof finishConnectorOAuth; refreshOAuth?: typeof refreshConnectorOAuth; redirectUrl?: string; audit: AuditFn }
 
 const serverSelect = {
   id: true, organizationId: true, registryName: true, title: true, remoteUrl: true, transport: true, enabled: true, catalogId: true, authKind: true,
@@ -130,6 +130,33 @@ async function storeCheck(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow
 }
 
 /**
+ * Checks a server again with the sign-in already saved for it (refreshing an OAuth token that is about to
+ * expire) and stores the result, keeping the admin's per-tool rules. Used by "Check again" and by the
+ * scheduled re-check. Returns null when the server has no saved sign-in to check with.
+ */
+export async function recheckServer(repo: ConnectorRepo, organizationId: string, row: ServerRow, deps: Pick<ServiceDeps, "check" | "refreshOAuth" | "redirectUrl">): Promise<McpCheckResult | null> {
+  const check = deps.check ?? checkMcpServer;
+  const ctx: ActorContext = { organizationId, userId: "system", canManage: true };
+  let credential = await openCredential(organizationId, row.id, row.credentialCiphertext);
+  if (row.credentialCiphertext && !credential) return null;
+  if (credential && oauthNeedsRefresh(credential)) {
+    const refreshed = await (deps.refreshOAuth ?? refreshConnectorOAuth)({ serverUrl: row.remoteUrl, redirectUrl: deps.redirectUrl ?? connectorOAuthRedirectUrl(), credential });
+    if (!refreshed) {
+      const expired: McpCheckResult = { outcome: "needs_credentials", detail: "The sign-in expired and couldn't be renewed.", serverName: null, tools: row.toolNames };
+      await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: expired.outcome, lastCheckDetail: expired.detail, enabled: false } });
+      return expired;
+    }
+    credential = refreshed;
+  }
+  const authorization = credential ? authorizationHeader(credential) : null;
+  if (credential && !authorization) return null;
+  const result = await check(row.remoteUrl, authorization ? { authorization } : {});
+  if (result.outcome === "ok") await storeCheck(repo, ctx, row, result, credential, row.authKind);
+  else await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: result.outcome, lastCheckDetail: result.detail.slice(0, 300), enabled: false } });
+  return result;
+}
+
+/**
  * Connects one server. `needsCredential` is set for catalog services that sign in with an account: some
  * of them list their tools to anyone but refuse every call without one, so a check that passes without
  * a credential must not count as connected for them.
@@ -148,6 +175,16 @@ async function connectRow(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow
     await storeCheck(repo, ctx, row, result, credential, "token");
     await deps.audit("connector.connect", `workspace_mcp_server:${row.id}`, { ...auditRef, method: "token", tools: result.tools.length });
     return { ok: true, status: "connected", serverId: row.id, tools: result.tools.length, readOnlyTools: result.readOnlyTools?.length ?? 0 };
+  }
+  // "Check again" on a server with a saved sign-in: check with it before asking for a new one.
+  if (row.credentialCiphertext && row.lastCheckOutcome !== "pending_sign_in") {
+    const again = await recheckServer(repo, ctx.organizationId, row, deps);
+    if (again?.outcome === "ok") {
+      await deps.audit("connector.connect", `workspace_mcp_server:${row.id}`, { ...auditRef, method: "saved_sign_in", tools: again.tools.length });
+      return { ok: true, status: "connected", serverId: row.id, tools: again.tools.length, readOnlyTools: again.readOnlyTools?.length ?? 0 };
+    }
+    // Refresh the row so the steps below see the stored outcome, then fall through to a new sign-in.
+    row = (await repo.workspaceMcpServer.findFirst({ where: { id: row.id, organizationId: ctx.organizationId }, select: serverSelect })) ?? row;
   }
   const first = await check(row.remoteUrl);
   if (first.outcome === "ok" && !needsCredential) {

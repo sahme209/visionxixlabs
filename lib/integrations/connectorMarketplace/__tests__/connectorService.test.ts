@@ -6,7 +6,7 @@ vi.mock("@/lib/security/customerKeyServer", async () => {
 });
 vi.mock("server-only", () => ({}));
 import { authorizationHeader, finishConnectorOAuth, hashState, normalizeToken, oauthNeedsRefresh, openCredential, sealCredential, startConnectorOAuth } from "../connectorCredentials";
-import { completeOAuthCallback, connectCatalogConnector, connectCustomServer, disconnectServer, listWorkspaceConnectors, requestConnector, setConnectorMode, setToolRule, type ConnectorRepo, type PolicyRow, type ServerRow } from "../connectorService";
+import { completeOAuthCallback, connectCatalogConnector, connectCustomServer, disconnectServer, listWorkspaceConnectors, recheckServer, requestConnector, setConnectorMode, setToolRule, type ConnectorRepo, type PolicyRow, type ServerRow } from "../connectorService";
 import { findConnectorForAgent } from "../agentConnectorFinder";
 import type { McpCheckResult } from "@/lib/integrations/mcp/mcpConnectionCheck";
 
@@ -119,6 +119,22 @@ describe("connector service", () => {
     await setToolRule(repo, admin, { serverId, tool: "create_issue", rule: "on" }, { audit });
     await setToolRule(repo, admin, { serverId, tool: "list_issues", rule: "on" }, { audit });
     expect(servers[0]).toMatchObject({ allowedTools: ["list_issues", "delete_issue", "create_issue"], askTools: [] });
+  });
+  it("Check again and the scheduled check use the saved sign-in, and a failing check switches the server off", async () => {
+    const { repo, servers } = memoryRepo(); const audit = vi.fn(async () => {});
+    await connectCatalogConnector(repo, admin, { connectorId: "linear", token: "lin_api_1234567890" }, { audit, check: async () => ok() });
+    const check = vi.fn(async () => ok());
+    const startOAuth = vi.fn();
+    expect(await connectCatalogConnector(repo, admin, { connectorId: "linear" }, { audit, check, startOAuth: startOAuth as never })).toMatchObject({ ok: true, status: "connected" });
+    expect(check).toHaveBeenCalledWith("https://mcp.linear.app/mcp", { authorization: "Bearer lin_api_1234567890" });
+    expect(startOAuth).not.toHaveBeenCalled();
+    const unreachable: McpCheckResult = { outcome: "unreachable", detail: "timeout", serverName: null, tools: [] };
+    expect(await recheckServer(repo, "org_1", servers[0], { check: async () => unreachable })).toMatchObject({ outcome: "unreachable" });
+    expect(servers[0]).toMatchObject({ enabled: false, lastCheckOutcome: "unreachable", allowedTools: ["list_issues", "create_issue"] });
+    expect(await recheckServer(repo, "org_1", servers[0], { check: async () => ok() })).toMatchObject({ outcome: "ok" });
+    expect(servers[0]).toMatchObject({ enabled: true, lastCheckOutcome: "ok" });
+    // A sign-in that can't be opened (wrong workspace) is never checked.
+    expect(await recheckServer(repo, "org_2", servers[0], { check })).toBeNull();
   });
   it("starts a browser sign-in when the server asks for it, then finishes from the callback", async () => {
     const { repo, servers } = memoryRepo(); const check = vi.fn(async (_u: string, d?: { authorization?: string }) => (d?.authorization ? ok() : needsCreds));
