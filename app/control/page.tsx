@@ -4,6 +4,8 @@ import { DeploymentFreezePanel } from "@/components/cockpit/DeploymentFreezePane
 import { FirstDeployChecklist } from "@/components/cockpit/FirstDeployChecklist";
 import { firstDeploySteps, showFirstDeploySteps } from "@/lib/onboarding/firstDeploySteps";
 import { readFirstDeploy, readFirstDeployFacts } from "@/lib/onboarding/firstDeployFacts.server";
+import { readMemberStart } from "@/lib/onboarding/memberStart.server";
+import { MemberStartCard } from "@/components/cockpit/MemberStartCard";
 import { showFirstReceipt } from "@/lib/onboarding/firstReceipt";
 import { FirstReceiptCard } from "@/components/cockpit/FirstReceiptCard";
 import { sampleDeployDone } from "@/lib/onboarding/sampleDeployRecord";
@@ -113,6 +115,12 @@ export default async function ControlOverviewPage() {
   const money = (cents: number) => new Intl.NumberFormat("en-US", {style:"currency",currency:"USD"}).format(cents / 100);
   // Shown only when every input was read; a failed read never shows steps as undone.
   const onboarding = setupFacts ? firstDeploySteps(setupFacts) : null;
+  // Invited members (operator, approver, auditor) cannot act on the owner steps; they get their own first card.
+  const managesSetup = context.roles.some((role) => role === "owner" || role === "admin");
+  const memberStart = managesSetup ? null : await readMemberStart({
+    organizationId, userId: context.userId ? String(context.userId) : null, role: String(context.roles[0] ?? ""),
+    setup: onboarding ? { done: onboarding.filter((s) => s.done).length, total: onboarding.length } : null,
+  }).catch(() => null);
 
   return (
     <div className="w-full min-w-0">
@@ -162,7 +170,9 @@ export default async function ControlOverviewPage() {
         );
         const waiting = waits && waits.items.length > 0 && <div className="mt-5"><Gravity items={waits.items} unread={waits.unread} readAt={new Date().toISOString()} /></div>;
         const setup = <>
-          {onboarding && showFirstDeploySteps(onboarding) && <FirstDeployChecklist steps={onboarding} sampleDone={sampleDone} />}
+          {memberStart
+            ? <MemberStartCard start={memberStart} workspace={organizationId} />
+            : onboarding && showFirstDeploySteps(onboarding) && <FirstDeployChecklist steps={onboarding} sampleDone={sampleDone} />}
           {showFirstReceipt(firstDeploy, new Date()) && <div className="mt-6"><FirstReceiptCard deploy={firstDeploy} /></div>}
         </>;
         // Something waiting on a person comes before setup; otherwise the next setup step leads.
