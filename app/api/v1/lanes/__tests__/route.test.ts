@@ -50,10 +50,10 @@ it("ends the run's hold with its result", async () => {
 
 it("shows who holds an environment and who waits", async () => {
   const entry = { claimId: "c", state: "active", source: "pipeline", actorLabel: "Dana", repositoryFullName: "acme/api", ref: "main", runId: "jenkins-442", provider: null, isRollback: false, position: null, minutes: 4, mine: true };
-  m.board.mockResolvedValueOnce({ generatedAt: "2026-12-12T12:00:00.000Z", conflicts: [], environments: [{ environmentId: "e", name: "Production", slug: "production", tier: "production", mode: "one_at_a_time", maxHoldMinutes: 60, needsApproval: false, holder: entry, queue: [], running: [], overlap: false, sentence: "Dana is deploying acme/api@main (4 min)." }] });
+  m.board.mockResolvedValueOnce({ generatedAt: "2026-12-12T12:00:00.000Z", conflicts: [], environments: [{ environmentId: "e", name: "Production", slug: "production", tier: "production", mode: "one_at_a_time", maxHoldMinutes: 60, needsApproval: false, holder: entry, holders: [entry], queue: [], running: [], overlap: false, sentence: "Dana is deploying acme/api@main (4 min)." }] });
   const res = await GET(req("/api/v1/lanes?environment=production"));
   expect(res.status).toBe(200);
-  expect((await res.json()).data).toMatchObject({ lane: "on", holder: { actor: "Dana", runKey: "jenkins-442", yours: true, minutes: 4 }, waiting: [] });
+  expect((await res.json()).data).toMatchObject({ lane: "on", scope: "environment", holder: { actor: "Dana", runKey: "jenkins-442", yours: true, minutes: 4 }, waiting: [] });
   m.board.mockResolvedValueOnce({ generatedAt: "x", conflicts: [], environments: [] });
   expect((await GET(req("/api/v1/lanes?environment=staging"))).status).toBe(404);
 });
