@@ -20,7 +20,8 @@ $urlPattern = '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$'
 
 $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
 $app = Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'V19' } | Select-Object -First 1
-$store = Get-AppxPackage -Name '*V19Studio*' -ErrorAction SilentlyContinue | Select-Object -First 1
+$store = $null
+try { $store = Get-AppxPackage -Name '*V19Studio*' -ErrorAction Stop | Select-Object -First 1 } catch { $store = $null }
 $version = if ($app) { $app.DisplayVersion } elseif ($store) { "$($store.Version) (Microsoft Store)" } else { $null }
 Write-Output ("V19 version: " + $(if ($version) { $version } else { "not installed" }))
 
