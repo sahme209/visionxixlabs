@@ -66,3 +66,11 @@ describe("workspaceHealth", () => {
     expect(workspaceHealth(all({ sign_in: bad, webhooks: bad })).headline).toBe("2 areas need you now");
   });
 });
+
+describe("cockpitPath", () => {
+  it("makes Audit & security anchors absolute and leaves page paths alone", async () => {
+    const { cockpitPath } = await import("../workspaceHealth");
+    expect(cockpitPath("#audit-trail-health")).toBe("/control/audit-security#audit-trail-health");
+    expect(cockpitPath("/control/members#left-behind")).toBe("/control/members#left-behind");
+  });
+});
