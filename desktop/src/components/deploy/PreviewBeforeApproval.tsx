@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  BUILD_MATCH_LABEL, PREVIEW_SOURCE_LABEL, agoWords, buildMatch, buildMatchSentence, lookEndedAt, lookIsEarlier, lookSummary, picturesWords, sameRepository, visitSentence,
+  BUILD_MATCH_LABEL, LOOK_NOTE_ERROR_LABEL, LOOK_NOTE_MAX, lookNoteLine, PREVIEW_SOURCE_LABEL, agoWords, mayNoteLook, buildMatch, buildMatchSentence, lookEndedAt, lookIsEarlier, lookSummary, picturesWords, sameRepository, visitSentence,
   type BuildMatch, type LookSummary, type PreviewTarget, type PreviewVisitView,
 } from "../../../../lib/preview/previewKernel";
 import { desktopClient } from "../../lib/desktopClient";
@@ -72,6 +72,45 @@ export function VisitPictures({ visit }: { visit: Pick<PreviewVisitView, "id" | 
     </div>);
 }
 
+/**
+ * What you checked during your own look, in your words. Offered right after the look and, for a day, on your
+ * looks in the list. It is kept as evidence (the audit log and the release evidence pack) and approves nothing.
+ */
+export function LookNoteEditor({ visit, onSaved, startOpen = false }: { visit: Pick<PreviewVisitView, "id" | "host"> & { note?: string | null }; onSaved?: (note: string | null) => void; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
+  const [text, setText] = useState(visit.note ?? "");
+  const [saved, setSaved] = useState<string | null>(visit.note ?? null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => { setSaved(visit.note ?? null); }, [visit.note]);
+  async function save() {
+    setBusy(true); setProblem(null);
+    const value = text.trim() ? text : null;
+    const result = await desktopClient.savePreviewNote(visit.id, value).catch(() => ({ ok: false as const, error: "preview_history_unavailable" }));
+    setBusy(false);
+    if (!result.ok) { setProblem(LOOK_NOTE_ERROR_LABEL[result.error as keyof typeof LOOK_NOTE_ERROR_LABEL] ?? humanError(result.error, "The note could not be saved. Try again.")); return; }
+    const note = result.data.visit.note ?? null;
+    setSaved(note); setText(note ?? ""); setOpen(false); onSaved?.(note);
+  }
+  if (!open) {
+    return (
+      <button type="button" data-help-id="deployments.approvals.preview-note" onClick={() => { setText(saved ?? ""); setOpen(true); }} className="mt-0.5 text-[12px] text-zinc-400 underline decoration-white/20 underline-offset-2 hover:text-zinc-100">
+        {saved ? "Change your note" : "Say what you checked"}
+      </button>);
+  }
+  const left = LOOK_NOTE_MAX - text.length;
+  return (
+    <form className="mt-1 flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <label className="sr-only" htmlFor={`look-note-${visit.id}`}>What you checked on {visit.host}</label>
+      <input id={`look-note-${visit.id}`} autoFocus value={text} maxLength={LOOK_NOTE_MAX} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); setProblem(null); } }}
+        placeholder="What you checked, e.g. checkout totals with tax, the mobile menu" className="input min-w-0 flex-1 text-[12px]" />
+      <span aria-live="polite" className={`text-[12px] ${left < 20 ? "text-zinc-300" : "text-zinc-500"}`}>{left}</span>
+      <button type="submit" disabled={busy} className="btn-secondary btn-sm">{busy ? "Saving…" : "Save"}</button>
+      <button type="button" disabled={busy} onClick={() => { setOpen(false); setProblem(null); }} className="btn-secondary btn-quiet btn-sm">Cancel</button>
+      {problem && <p role="alert" className="basis-full text-[12px] text-zinc-300">{problem}</p>}
+    </form>);
+}
+
 const SUMMARY_DOT: Record<LookSummary["state"], string> = { seen: DOT.same, different: DOT.different, unsure: DOT.unknown, earlier: DOT.unknown, none: "bg-zinc-600" };
 
 /**
@@ -80,8 +119,10 @@ const SUMMARY_DOT: Record<LookSummary["state"], string> = { seen: DOT.same, diff
  * a look taken before the latest push is shown as a look at an earlier commit, never as a look at this one.
  * `whenNone` says "Nobody has seen this running yet." instead of showing nothing (only where a look is possible).
  */
-export function PreviewEvidence({ visits, expectedSha = null, whenNone = false }: { visits: readonly PreviewVisitView[]; expectedSha?: string | null; whenNone?: boolean }) {
+export function PreviewEvidence({ visits, expectedSha = null, whenNone = false, onNoted, noteAskedFor = null }: { visits: readonly PreviewVisitView[]; expectedSha?: string | null; whenNone?: boolean; onNoted?: () => void; /** A look whose note is already being asked for elsewhere on screen. */ noteAskedFor?: string | null }) {
   const [open, setOpen] = useState(false);
+  // Notes written here show at once, before the caller re-reads the looks.
+  const [notes, setNotes] = useState<Record<string, string | null>>({});
   const [, setTick] = useState(0);
   // "4 min ago" keeps counting while the row is on screen.
   useEffect(() => {
@@ -109,6 +150,13 @@ export function PreviewEvidence({ visits, expectedSha = null, whenNone = false }
                 <span aria-hidden="true" className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${earlier ? "bg-zinc-600" : visit.buildChanged ? DOT.different : DOT[visit.match]}`} />
                 <div className="min-w-0 flex-1">
                   <span>{visitSentence(visit, { earlierCommit: earlier ? visit.commitSha : null })} <span className="text-zinc-500">{agoWords(lookEndedAt(visit))}</span>{visit.refusedCount > 0 ? ` The window refused ${visit.refusedCount} attempt${visit.refusedCount === 1 ? "" : "s"} to leave the registered addresses.` : ""}</span>
+                  {(() => {
+                    const note = visit.id in notes ? notes[visit.id] : visit.note ?? null;
+                    return <>
+                      {note && <p data-look-note className="text-zinc-300">{lookNoteLine(visit, note)}</p>}
+                      {mayNoteLook(visit) && visit.id !== noteAskedFor && <LookNoteEditor visit={{ ...visit, note }} onSaved={(saved) => { setNotes((current) => ({ ...current, [visit.id]: saved })); onNoted?.(); }} />}
+                    </>;
+                  })()}
                   <VisitPictures visit={visit} />
                 </div>
               </li>);
@@ -199,7 +247,7 @@ export function PreviewLook({ subject, data, visits, onRecorded, emptyNote }: {
   return (
     <div className="mt-2">
       {/* Where a look is possible and none is recorded, say so once, quietly, beside the button. */}
-      <PreviewEvidence visits={visits} expectedSha={expectedSha} whenNone={!mine && candidates.length > 0} />
+      <PreviewEvidence visits={visits} expectedSha={expectedSha} whenNone={!mine && candidates.length > 0} onNoted={onRecorded} noteAskedFor={ownOutcome && !mine && outcome?.kind === "recorded" && !outcome.visit.note ? outcome.visit.id : null} />
       {mine ? (
         <div role="status" className="mt-2 flex flex-wrap items-center gap-3 rounded-md bg-white/4 px-3 py-2">
           <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
@@ -234,6 +282,12 @@ export function PreviewLook({ subject, data, visits, onRecorded, emptyNote }: {
       ) : emptyNote ? <p className="mt-2 text-[12px] leading-5 text-zinc-500">{emptyNote}</p> : null}
       {problem && <p role="alert" className="mt-1 text-[12px] text-zinc-300">{problem}</p>}
       {ownOutcome && !mine && outcome?.kind === "recorded" && outcome.picturesLost > 0 && <p role="status" className="mt-1 text-[12px] text-zinc-400">Your visit was recorded, but {picturesWords(outcome.picturesLost)} could not be saved.</p>}
+      {/* Right after the look, while it is fresh: one optional line on what was checked. */}
+      {ownOutcome && !mine && outcome?.kind === "recorded" && outcome.visit.actor === "person" && !outcome.visit.note && (
+        <div className="mt-1 rounded-md bg-white/4 px-3 py-2">
+          <p className="text-[12px] leading-5 text-zinc-300">Your look was recorded. What did you check? <span className="text-zinc-500">Optional, kept with the look as evidence.</span></p>
+          <LookNoteEditor visit={outcome.visit} startOpen onSaved={() => { clearPreviewOutcome(); onRecorded(); }} />
+        </div>)}
       {ownOutcome && !mine && outcome?.kind === "nothing_seen" && <p role="status" className="mt-1 text-[12px] text-zinc-400">No page finished loading, so no visit was recorded.</p>}
       {ownOutcome && !mine && outcome?.kind === "not_recorded" && <p role="alert" className="mt-1 text-[12px] text-zinc-300">{humanError(outcome.error, "The visit could not be recorded. Your look still happened; the record did not save.")}</p>}
     </div>);

@@ -87,6 +87,6 @@ export function renderGravity(h: GvH, scene: GvScene, opts: GvRenderOptions) {
     opts.onSelect && scene.dots.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a dot to see that wait to the second.") : null,
     opts.closeUp ? renderCloseUp(h, opts.closeUp, {
       onClose: () => opts.onSelect?.(null),
-      action: opts.onOpen || opts.hrefFor?.(opts.closeUp.id) ? { label: "Open it", onClick: () => { const id = opts.closeUp!.id; if (opts.onOpen) opts.onOpen(id); else opts.onNavigate?.(opts.hrefFor!(id)!); } } : null,
+      action: opts.onOpen || opts.hrefFor?.(opts.closeUp.id) ? { label: scene.details[opts.closeUp.id]?.action ?? "Open it", onClick: () => { const id = opts.closeUp!.id; if (opts.onOpen) opts.onOpen(id); else opts.onNavigate?.(opts.hrefFor!(id)!); } } : null,
     }) : null);
 }

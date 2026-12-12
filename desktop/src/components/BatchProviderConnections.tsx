@@ -10,6 +10,7 @@ import { humanError } from "../lib/errorMessages";
  * Connecting validates with one bounded read on the server. A connection is
  * read-only unless "Allow run now, pause and resume" is ticked; even then every
  * action is taken in Batches → Other schedulers with a reason and an evidence record.
+ * "Page On-call when a job fails" switches on the server's 5-minute scheduler watch for that connection.
  * The token field is never pre-filled and is cleared after every attempt.
  */
 export function BatchProviderConnections() {
@@ -31,6 +32,7 @@ function ProviderCard({ provider }: { provider: BatchSchedulerInfo }) {
   const [state, setState] = useState<BatchConnectionState | null>(null);
   const [baseUrl, setBaseUrl] = useState(""); const [token, setToken] = useState(""); const [namespace, setNamespace] = useState(""); const [ca, setCa] = useState("");
   const [allowActions, setAllowActions] = useState(false);
+  const [pageOnFailure, setPageOnFailure] = useState(false);
   const [busy, setBusy] = useState(false); const [notice, setNotice] = useState<string | null>(null);
   // Once the user connects or disconnects, a slower initial status read must not overwrite the newer state.
   const acted = useRef(false);
@@ -39,7 +41,7 @@ function ProviderCard({ provider }: { provider: BatchSchedulerInfo }) {
     let cancelled = false;
     void Promise.resolve().then(() => desktopClient.batchConnection(provider.id)).then((r) => {
       if (cancelled || acted.current) return;
-      if (r.ok) { setState(r.data); if (r.data.baseUrl) setBaseUrl(r.data.baseUrl); if (r.data.namespace) setNamespace(r.data.namespace); setAllowActions(r.data.authority === "governed_actions"); }
+      if (r.ok) { setState(r.data); if (r.data.baseUrl) setBaseUrl(r.data.baseUrl); if (r.data.namespace) setNamespace(r.data.namespace); setAllowActions(r.data.authority === "governed_actions"); setPageOnFailure(r.data.pageOnFailure === true); }
     }).catch(() => { /* shown as not connected */ });
     return () => { cancelled = true; };
   }, [provider.id]);
@@ -49,7 +51,7 @@ function ProviderCard({ provider }: { provider: BatchSchedulerInfo }) {
     acted.current = true;
     setBusy(true); setNotice(null);
     try {
-      const r = await desktopClient.saveBatchConnection(provider.id, { baseUrl: baseUrl.trim(), token: token.trim(), ...(provider.namespace ? { namespace } : {}), ...(provider.ca && ca.trim() ? { ca: ca.trim() } : {}), allowActions });
+      const r = await desktopClient.saveBatchConnection(provider.id, { baseUrl: baseUrl.trim(), token: token.trim(), ...(provider.namespace ? { namespace } : {}), ...(provider.ca && ca.trim() ? { ca: ca.trim() } : {}), allowActions, pageOnFailure });
       if (r.ok) { setState(r.data); setNotice(`Connected. ${r.data.inventoryCount ?? 0} found on the first page.`); } else setNotice(`Could not connect. ${humanError(r.error, "Check the URL, namespace and token, then try again.")}`);
     } finally { setToken(""); setBusy(false); }
   }
@@ -63,7 +65,7 @@ function ProviderCard({ provider }: { provider: BatchSchedulerInfo }) {
   }
 
   const id = `batch-${provider.id}`;
-  const status = !state?.connected ? "Not connected" : state.authority === "governed_actions" ? "Connected · actions allowed" : "Connected · read-only";
+  const status = !state?.connected ? "Not connected" : `${state.authority === "governed_actions" ? "Connected · actions allowed" : "Connected · read-only"}${state.pageOnFailure ? " · pages On-call" : ""}`;
   return (
     <article aria-labelledby={`${id}-title`} className="rounded-xl border border-white/[0.07] p-4">
       <div className="flex items-baseline justify-between gap-2">
@@ -86,6 +88,10 @@ function ProviderCard({ provider }: { provider: BatchSchedulerInfo }) {
       <label className="mt-3 flex items-start gap-2 text-xs text-zinc-300">
         <input type="checkbox" checked={allowActions} onChange={(e) => setAllowActions(e.target.checked)} className="mt-0.5" />
         <span>Allow run now, {provider.pauseVerb.toLowerCase()} and {provider.resumeVerb.toLowerCase()} from Batches. Also lets people stop a running run. Each action needs deploy permission and a reason, and is recorded as evidence.</span>
+      </label>
+      <label className="mt-2 flex items-start gap-2 text-xs text-zinc-300">
+        <input type="checkbox" checked={pageOnFailure} onChange={(e) => setPageOnFailure(e.target.checked)} className="mt-0.5" />
+        <span>Page On-call when a job fails. V19 checks every 5 minutes, opens an incident in Tickets and closes it when the job next succeeds.</span>
       </label>
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" disabled={busy || !canConnect} onClick={() => void connect()} aria-label={busy ? undefined : `${state?.connected ? "Replace" : "Connect"} ${provider.label}`} className="btn-primary">{busy ? "Validating…" : state?.connected ? "Replace" : "Connect"}</button>

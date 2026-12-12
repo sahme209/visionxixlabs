@@ -14,7 +14,7 @@ import { Notice } from "./Notice";
  * evidence. Connecting happens in Apps & Skills → Batch schedulers.
  */
 type Load<T> = { state: "loading" } | { state: "ready"; data: T } | { state: "unavailable"; error?: string };
-type JobsData = { jobs: BatchSchedulerJob[]; actionsEnabled: boolean };
+type JobsData = { jobs: BatchSchedulerJob[]; actionsEnabled: boolean; pageOnFailure: boolean };
 type Review = { provider: BatchProviderId; job: BatchSchedulerJob; action: BatchSchedulerAction; run?: BatchSchedulerRun };
 type Pick = { provider: BatchProviderId; job: BatchSchedulerJob };
 type Flash = { tone: "ok" | "bad"; text: string };
@@ -67,7 +67,7 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
     if (!quiet) setJobsBy((m) => ({ ...m, [p]: { state: "loading" } }));
     const r = await desktopClient.batchJobs(p).catch(() => null);
     if (!mounted.current) return;
-    const next: Load<JobsData> = r?.ok ? { state: "ready", data: { jobs: r.data.jobs, actionsEnabled: r.data.actionsEnabled } } : { state: "unavailable", error: r && !r.ok ? r.error : undefined };
+    const next: Load<JobsData> = r?.ok ? { state: "ready", data: { jobs: r.data.jobs, actionsEnabled: r.data.actionsEnabled, pageOnFailure: r.data.pageOnFailure === true } } : { state: "unavailable", error: r && !r.ok ? r.error : undefined };
     // A quiet refresh that fails keeps what is on screen rather than blanking it; the freshness line says when it was last read.
     setJobsBy((m) => (quiet && next.state === "unavailable" && m[p]?.state === "ready" ? m : { ...m, [p]: next }));
   }, []);
@@ -225,6 +225,7 @@ export function BatchSchedulersPanel({ active = true }: { active?: boolean }) {
           {(!current || current.state === "loading") && <p role="status" className="craft-loading mt-4">Reading {info?.jobNoun ?? "job"}s…</p>}
           {current?.state === "unavailable" && <Notice tone="warning" className="mt-4" retryLabel="Retry" onRetry={() => provider && void loadJobs(provider)}>{humanError(current.error, "Jobs couldn’t be read from the scheduler. Check the connection and try again.")}</Notice>}
           {current?.state === "ready" && !current.data.actionsEnabled && <p className="mt-3 text-xs leading-4 text-zinc-500">Read-only connection. An owner or admin can allow run now, {info?.pauseVerb.toLowerCase()} and {info?.resumeVerb.toLowerCase()} in Apps &amp; Skills.</p>}
+          {current?.state === "ready" && <p className="mt-2 text-xs leading-4 text-zinc-500">{current.data.pageOnFailure ? `V19 also checks ${info?.label} every 5 minutes with the app closed and pages On-call when a ${info?.jobNoun ?? "job"} fails.` : `Failures show here while the app is open. An owner or admin can have V19 page On-call when a ${info?.jobNoun ?? "job"} fails, in Apps & Skills.`}</p>}
           {current?.state === "ready" && current.data.jobs.length === 0 && <p className="craft-empty-line mt-4">No {info?.jobNoun}s found on the first page.</p>}
           {current?.state === "ready" && current.data.jobs.length > 0 && shown.length === 0 && <p className="craft-empty-line mt-4">No {info?.jobNoun} matches “{query}”.</p>}
           {current?.state === "ready" && provider && shown.length > 0 && <ul className="mt-3 divide-y divide-white/[0.06]">

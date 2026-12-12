@@ -20,6 +20,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin/auth";
+import { recordV19Access } from "@/lib/security/v19Access";
 import { prisma } from "@/lib/db";
 import {
   rollupStageTelemetry,
@@ -80,6 +81,7 @@ export async function GET(
   if (!run) {
     return NextResponse.json({ ok: false, reason: "run_not_found" }, { status: 404 });
   }
+  await recordV19Access({ organizationId: run.organizationId, by: session.user.email, surface: "pipeline_run_viewed", entityRef: `pipeline_run:${run.id}` });
 
   const financial = new Map(markers.map(marker => [marker.id, marker]));
   const rows: StageTelemetryRow[] = run.stages.map((s) => ({

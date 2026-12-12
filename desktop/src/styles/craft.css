@@ -987,6 +987,8 @@ html[data-theme="light"] #studio-workspace-content :is(.dl-sub, .dl-muted, .dl-m
 #studio-workspace-content .oncall-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 16px; }
 #studio-workspace-content .oncall-hero-ack { min-height: 36px; padding-inline: 18px; font-size: 14px; }
 #studio-workspace-content .oncall-hero-next { font-size: 12px; color: var(--craft-ink-2); font-variant-numeric: tabular-nums; }
+#studio-workspace-content .oncall-hero-pass { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--craft-line); font-size: 12px; color: var(--craft-ink-2); }
+#studio-workspace-content .oncall-hero-select { min-height: 28px; padding: 2px 8px; border: 1px solid var(--craft-line); border-radius: 6px; background: var(--craft-surface); color: var(--craft-ink); font-size: 12px; }
 #studio-workspace-content .oncall-rail { padding: 14px 16px 12px; border: 1px solid var(--craft-line); border-radius: 12px; background: var(--craft-surface); }
 #studio-workspace-content .oncall-rail[data-me="true"] { border-color: var(--craft-line-strong); }
 #studio-workspace-content .oncall-rail-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }

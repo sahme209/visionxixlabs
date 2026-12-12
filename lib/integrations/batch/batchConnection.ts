@@ -33,7 +33,7 @@ async function load(organizationId: string, provider: BatchProvider): Promise<Lo
     connectionId: row.id,
     connectionUpdatedAt: new Date(row.updatedAt.getTime()),
     encryptedCredential: row.encryptedCredential,
-    metadata: { baseUrl, ...(metadata.namespace ? { namespace: metadata.namespace } : {}), inventoryCount: Number(metadata.inventoryCount) || 0, actionsEnabled: metadata.actionsEnabled === true, customCa: typeof ca === "string" && ca.length > 0 },
+    metadata: { baseUrl, ...(metadata.namespace ? { namespace: metadata.namespace } : {}), inventoryCount: Number(metadata.inventoryCount) || 0, actionsEnabled: metadata.actionsEnabled === true, pageOnFailure: metadata.pageOnFailure === true, customCa: typeof ca === "string" && ca.length > 0 },
   };
 }
 

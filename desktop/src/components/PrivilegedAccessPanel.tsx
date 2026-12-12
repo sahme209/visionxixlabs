@@ -64,7 +64,7 @@ export function PrivilegedAccessPanel() {
 
   return (
     <div className="space-y-4">
-      {data.policy.enabled && <BorrowedTime grants={data.grants ?? data.mine} viewer={data.me} onStep={(step, grantId) => {
+      {data.policy.enabled && <BorrowedTime grants={data.grants ?? data.mine} standing={data.me.isAdmin ? data.standing : undefined} viewer={data.me} onStep={(step, grantId) => {
         if (step.kind === "give_back") void act({ action: "revoke", grantId }, "Access ended. You're back on your own role.");
         else if (step.kind === "cancel") void act({ action: "cancel", grantId }, "Request cancelled.");
         else if (step.kind === "end") void act({ action: "revoke", grantId }, "Access revoked.");

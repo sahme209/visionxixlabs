@@ -58,7 +58,7 @@ Every node says where it comes from:
 - **Recorded** (solid outline): a fact V19 stored.
 - **From an environment label** (outline, no fill): `tenant:acme` says who the environment serves, not a list of accounts.
 - **Inferred** (dashed outline): the code lane only, a guess from file names. V19 does not read or run the code.
-- **Read from the change's own text** (dotted outline): the Kubernetes change review, the dependency change review, the workflow change review and the Undo check below. V19 read the manifests, the lockfiles, the workflow files or the SQL the release changes; it did not apply, install or run them.
+- **Read from the change's own text** (dotted outline): the Kubernetes change review, the dependency change review, the workflow change review, the Dockerfile change review, the Terraform change review and the Undo check below. V19 read the manifests, the lockfiles, the workflow files, the Dockerfiles, the Terraform files or the SQL the release changes; it did not apply, install, build, plan or run them.
 
 ## Kubernetes change review (December 8)
 
@@ -164,6 +164,43 @@ or known flaws); a base image named by a build argument with no default is said 
 says is "nothing unusual found". Kernel `lib/imageReview/imageReviewKernel.ts`, fetch `imageReviewRead.ts`, tests
 `lib/imageReview/__tests__`.
 
+## Terraform change review (December 12)
+
+A Terraform change can open a database to the internet or delete a bucket with one line. When the diff touches a
+`.tf` or `.tfvars` file, the code lane shows what the change brings. The guessed "Infrastructure" area stays,
+because it also covers Helm, Bicep and other files. V19 fetches each file at the live commit and at the commit under
+review (GitHub contents, at most 20 files of 256 KB), reads it block by block (resources, modules, data sources, the
+`terraform` block) and reports only what the change introduces: a rule that was already open is not news.
+
+| Rule | Default | What it means |
+|---|---|---|
+| `secret-in-code` | stop | An attribute, variable default or `.tfvars` line with a secret-like name (`password`, `*_token`, `api_key` …) gets a written-in value. Only the name is reported, never the value. References (`var.…`) and placeholders are left alone. |
+| `open-to-world` | look | A security group, security group rule or firewall now lets `0.0.0.0/0` or `::/0` in (AWS, Google Cloud, Azure). The port is named when the file says it. Outbound rules don't count. |
+| `public-access` | look | A public ACL, a public access block turned off, `publicly_accessible = true`, `allUsers`, or a policy for `Principal *`. |
+| `iam-wildcard` | look | `Action *`, `AdministratorAccess`, or an owner or editor role. |
+| `destroy-guard-off` | look | `prevent_destroy` is taken away, `force_destroy` is set, deletion protection goes from on to off, or `skip_final_snapshot` is turned on. |
+| `data-resource-removed` | look | A database, bucket, table, disk or key is taken out of the files with no `moved` or `removed` block. Said only when V19 read every Terraform file in the change. |
+| `state-backend` | look | The `backend` (or `cloud`) block changes, moves or is taken out. |
+| `encryption-off` | look | `storage_encrypted`, `encrypted`, `https_only` and similar go to `false`. |
+| `module-moved` | look | A module's source moves to another repository, registry address or out of this repository. |
+| `module-unpinned` | look | A new module (or one that was pinned) has no `version`, no `?ref=`, follows a branch, or accepts any newer version. |
+| `runs-command` | look | A new `local-exec` or `remote-exec` provisioner, or a new `external` data source. |
+
+Environment tags tune it: `tf-block:<rule>`, `tf-warn:<rule>` and `tf-off:<rule>`. The close-up lists each finding
+with its address and what to do, and counts the resources and modules added, changed and removed in the files. That
+count is from the text, not from a plan. The verdict is recorded with the decision and in `reach.csv` (column
+`terraform`, for example `look: open-to-world, module-unpinned`). V19 runs no plan, so it cannot say what Terraform
+will really create, change or destroy; it does not open modules or follow variables, and Terraform written as JSON
+is said to be not checked. The most it says is "nothing unusual found". Kernel `lib/tfReview/tfReviewKernel.ts`,
+fetch `tfReviewRead.ts`, tests `lib/tfReview/__tests__`.
+
+## When a review could not run
+
+If one of the reviews above fails outright (not a file it could not read, which the review itself reports as "not
+checked", but the review as a whole), the line under the picture says so: "V19 could not run the Dockerfile review
+this time; check that part by hand." A missing node is never left to read as "nothing found". The Agent hand-off
+treats it as new risk and hands the decision back.
+
 ## Undo check: will Roll back actually work?
 
 Added 7 December 2026 (thread "Build what deploy teams wish existed", memo
@@ -268,7 +305,8 @@ desktop Deployments → Approvals and cockpit Governance → Approvals and Agent
 While the picture is open, V19 reads it again every minute. If anything moved, a notice on top of the
 picture says what, in plain words: a release went out (and how it went), an app now runs another commit, a
 secret moved version, a flag turned on or off or changed its reach, a new incident, changed customer labels,
-a test result. The picture on screen stays as it was until the person chooses "Show the new picture"; only
+a test result, the commit under review itself (a new push), or a change review that now says something else ("The
+Terraform review now says: policy says stop."). The picture on screen stays as it was until the person chooses "Show the new picture"; only
 then does the decision send the newer digest. Deciding without looking again is recorded as **changed**,
 never as **same**.
 
