@@ -226,6 +226,18 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
     riskLevel: "low",
   },
   {
+    name: "read_github_pull_request",
+    description: "Read a pull request on a tenant-connected GitHub repository: description, changed files with diffs, reviews and comments. Without a number, lists the open pull requests. Read only.",
+    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "number": "optional pull request number" }',
+    riskLevel: "low",
+  },
+  {
+    name: "read_github_history",
+    description: "Read recent commits on a branch, tag or commit of a tenant-connected GitHub repository, optionally for one path. With base, shows what ref has that base does not: commits and file diffs. Read only.",
+    argsSchemaHint: '{ "repositoryFullName": "owner/repo", "ref": "main", "path": "optional file or folder", "base": "optional branch to compare against" }',
+    riskLevel: "low",
+  },
+  {
     name: "read_github_file",
     description: "Read one UTF-8 text file from a tenant-connected GitHub repository so you can inspect it before proposing an edit. For large files, pass startLine and endLine to read only part of it; the result always says how many lines the file has.",
     argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "main", "path": "path/to/file.ts", "startLine": "optional, 1-based", "endLine": "optional, inclusive" }',

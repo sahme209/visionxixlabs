@@ -19,7 +19,7 @@ import "server-only";
 import {CONVERSATION_PROMPT_LIMITS,boundedConversationPrompt,currentConversationRequestWithinBudget,CurrentToolEvidenceLimitError} from "./conversationPromptBudget";
 import type { AgentMessageExecutionStream, AgentToolActivity } from "@/lib/desktop/agentMessageStreamProtocol";
 import { AGENT_TOOL_ACTIVITY_LABELS, MAX_AGENT_ACTIVITY_STEPS } from "@/lib/desktop/agentMessageStreamProtocol";
-import { resolveAgentProfile, profileToolNames, type AgentProfileId } from "./agentProfiles";
+import { resolveAgentProfile, profileToolNames, withRepositoryReadCompanions, type AgentProfileId } from "./agentProfiles";
 import { isBoundedAwsObservation } from "./cloudObservationPolicy";
 import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT, SELF_GATED_SHIPPING_TOOLS } from "./devSandbox";
 import { ROUTINE_TOOLS, ROUTINE_WRITE_TOOLS } from "./routines";
@@ -153,7 +153,7 @@ interface RawDecision {
  * costs one model round trip instead of five. Only these low-risk reads; anything else
  * still runs one per step through every check below.
  */
-export const PARALLEL_READ_TOOLS: ReadonlySet<string> = new Set(["read_github_file", "list_github_files", "search_github_code", "read_github_checks"]);
+export const PARALLEL_READ_TOOLS: ReadonlySet<string> = new Set(["read_github_file", "list_github_files", "search_github_code", "read_github_checks", "read_github_pull_request", "read_github_history"]);
 export const MAX_PARALLEL_EXTRA_READS = 3;
 
 function parseAlsoRead(value: unknown): { toolName: string; args: Record<string, unknown> }[] | undefined {
@@ -199,7 +199,7 @@ function parseRawDecision(value: unknown): RawDecision | null {
 }
 
 function systemFraming(allowedTools: readonly string[]): string {
-  const discoveryTools = ["list_integrations", "list_environments", "inspect_github_repository", "search_github_code", "list_github_files", "read_github_file", "read_github_checks", "check_deploy_status"]
+  const discoveryTools = ["list_integrations", "list_environments", "inspect_github_repository", "search_github_code", "list_github_files", "read_github_file", "read_github_checks", "read_github_pull_request", "read_github_history", "check_deploy_status"]
     .filter(tool => allowedTools.includes(tool));
   const discoveryGuidance = discoveryTools.length
     ? `Prefer calling ${discoveryTools.join(", ")} when you need evidence those available tools can obtain, rather than guessing.`
@@ -254,7 +254,7 @@ Respond with exactly one JSON object: { "action": "respond" | "call_tool", "mess
 const DECISION_SCHEMA = `A single JSON object with one of these exact shapes:
 - { "action": "respond", "message": "plain-English answer or clarifying question" }
 - { "action": "call_tool", "message": "plain-English explanation", "toolName": "one exact available tool name", "args": { "tool arguments": "matching that tool's schema" } }
-A call_tool with read_github_file, list_github_files, search_github_code or read_github_checks may add "alsoRead": up to 3 more { "toolName", "args" } of those reads to run at the same time.
+A call_tool with read_github_file, list_github_files, search_github_code, read_github_checks, read_github_pull_request or read_github_history may add "alsoRead": up to 3 more { "toolName", "args" } of those reads to run at the same time.
 Do not omit message. Do not return markdown, a JSON array, native function-call syntax, or more than one action.`;
 
 async function extractDecision(
@@ -440,7 +440,7 @@ export async function runDecisionLoop(input: {
       const current = await readWorkspaceAgentIdentity(input.organizationId);
       input.streaming?.abortSignal.throwIfAborted();
       if (!current?.enabled) return { kind: "error", error: "workspace_agent_disabled" };
-      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !ROUTINE_TOOLS.has(name) && !GOAL_TOOLS.has(name) && name !== HELPER_AGENT_TOOL && !MEMORY_TOOLS.has(name) && !(name === HANDOFF_OFFER_TOOL && current.approvalHandoffs) && name !== SLOT_OFFER_TOOL && !current.allowedTools.includes(name));
+      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !ROUTINE_TOOLS.has(name) && !GOAL_TOOLS.has(name) && name !== HELPER_AGENT_TOOL && !MEMORY_TOOLS.has(name) && !(name === HANDOFF_OFFER_TOOL && current.approvalHandoffs) && name !== SLOT_OFFER_TOOL && !withRepositoryReadCompanions(current.allowedTools).includes(name));
       if (revoked) {
         return { kind: "error", error: "agent_tool_not_allowed", detail: `Tool is no longer approved for this agent identity: ${revoked}` };
       }
