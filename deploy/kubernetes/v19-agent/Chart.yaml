@@ -1,0 +1,6 @@
+apiVersion: v2
+name: v19-agent
+description: V19 Kubernetes agent. Read-only, outbound only. Sends V19 the live status of what runs in the cluster so V19 can show health and drift against what it approved.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

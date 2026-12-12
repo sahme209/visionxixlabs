@@ -5,7 +5,7 @@ import "server-only";
  * KUBE_MAX_FILES files, each capped at KUBE_MAX_BYTES; all in parallel with a short timeout. A file that
  * cannot be fetched is passed on as unreadable so the review says "not checked" instead of guessing.
  */
-import { KUBE_MAX_BYTES, KUBE_MAX_FILES, kubeCandidates, reviewKubernetes, type KubeInputFile, type KubeReviewReport } from "./kubeReviewKernel";
+import { KUBE_MAX_BYTES, KUBE_MAX_FILES, kubeCandidates, parseManifestObjects, reviewKubernetes, type KubeInputFile, type KubeReviewReport } from "./kubeReviewKernel";
 
 export interface KubeChangedFile { path: string; status?: string | null; previousPath?: string | null }
 
@@ -44,4 +44,43 @@ export async function readKubeReview(input: { token: string; owner: string; repo
   }));
   const rest: KubeInputFile[] = candidates.slice(KUBE_MAX_FILES).map((f) => ({ path: f.path, before: null, after: null }));
   return reviewKubernetes({ files: [...fetched, ...rest], tags: input.tags });
+}
+
+/** Files the live-status drift reads at one approved commit. */
+export const KUBE_MAX_APPROVED_FILES = 40;
+
+export interface ManifestObjectAt { kind: string; namespace: string | null; name: string; body: Record<string, unknown>; file: string }
+
+/**
+ * Every Kubernetes object in the repository at one commit, for drift against the live cluster: one tree read,
+ * then up to KUBE_MAX_APPROVED_FILES manifest files. `complete` is false when any file was a Helm template,
+ * could not be fetched or parsed, or was left out; the caller must then not call an unmatched object "not approved".
+ */
+export async function readManifestsAt(input: { token: string; owner: string; repo: string; commit: string }): Promise<{ objects: ManifestObjectAt[]; complete: boolean } | { error: string }> {
+  let paths: string[]; let treeTruncated = false;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${input.owner}/${input.repo}/git/trees/${encodeURIComponent(input.commit)}?recursive=1`, {
+      headers: { Authorization: `Bearer ${input.token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "v19-kube-live/1.0" },
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) return { error: "GitHub did not list the files at that commit." };
+    const body = (await res.json()) as { tree?: Array<{ path?: string; type?: string }>; truncated?: boolean };
+    paths = (body.tree ?? []).flatMap((t) => (t.type === "blob" && typeof t.path === "string" ? [t.path] : []));
+    treeTruncated = body.truncated === true;
+  } catch {
+    return { error: "GitHub did not answer in time." };
+  }
+  let complete = !treeTruncated;
+  const candidates = kubeCandidates(paths.map((path) => ({ path })));
+  if (candidates.length > KUBE_MAX_APPROVED_FILES) complete = false;
+  const objects: ManifestObjectAt[] = [];
+  const read = await Promise.all(candidates.slice(0, KUBE_MAX_APPROVED_FILES).map(async (f) => ({ path: f.path, got: await fileAt(input.token, input.owner, input.repo, f.path, input.commit) })));
+  for (const { path, got } of read) {
+    if ("error" in got || got.text === null) { complete = false; continue; }
+    const looksKube = /^\s*apiVersion\s*:/m.test(got.text) && /^\s*kind\s*:/m.test(got.text);
+    const parsed = parseManifestObjects(path, got.text);
+    if ("note" in parsed) { if (looksKube) complete = false; continue; }
+    for (const o of parsed.objects) objects.push({ ...o, file: path });
+  }
+  return { objects, complete };
 }

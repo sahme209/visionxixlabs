@@ -1,0 +1,38 @@
+{{- if not .Values.clusterName }}{{ fail "Set clusterName (the cluster's name as your team calls it)" }}{{ end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "v19agent.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "v19agent.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: v19-agent, app.kubernetes.io/instance: {{ .Release.Name }} }
+  template:
+    metadata:
+      labels: {{- include "v19agent.labels" . | nindent 8 }}
+      annotations:
+        checksum/script: {{ .Files.Get "files/agent.mjs" | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "v19agent.name" . }}
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: agent
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "/v19/agent.mjs"]
+          env:
+            - { name: V19_URL, value: {{ .Values.v19Url | quote }} }
+            - { name: V19_CLUSTER, value: {{ .Values.clusterName | quote }} }
+            - { name: V19_ENVIRONMENT, value: {{ .Values.environment | quote }} }
+            - { name: V19_NAMESPACES, value: {{ join "," .Values.namespaces | quote }} }
+            - name: V19_API_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: {{ .Values.existingSecretKey }} } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - { name: script, mountPath: /v19, readOnly: true }
+      volumes:
+        - name: script
+          configMap: { name: v19-agent-script }

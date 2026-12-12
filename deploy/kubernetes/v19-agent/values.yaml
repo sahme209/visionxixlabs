@@ -1,0 +1,25 @@
+# The cluster's name as your team calls it. Use the same name as the `cluster` in your V19 gate Jobs (round 2),
+# so V19 can tell which revisions it approved here.
+clusterName: ""
+# The V19 environment this cluster serves (name or slug). Optional: used to find what V19 approved when no
+# Kubernetes gate has answered for this cluster yet.
+environment: ""
+# Where V19 is.
+v19Url: https://visionxixlabs.com
+# A Kubernetes Secret holding a V19 API key with the change:observe permission:
+#   kubectl -n v19 create secret generic v19-agent --from-literal=api-key=<key>
+existingSecret: v19-agent
+existingSecretKey: api-key
+# Namespaces to watch. Empty: every namespace except kube-system, kube-public and kube-node-lease.
+namespaces: []
+rbac:
+  # true: one Role and RoleBinding per namespace above instead of a ClusterRole (needs namespaces).
+  namespaced: false
+image:
+  # Plain Node.js; the agent script is mounted from a ConfigMap. Pin a digest here if your policy asks for one.
+  repository: node
+  tag: "22-alpine"
+  pullPolicy: IfNotPresent
+resources:
+  requests: { cpu: 20m, memory: 64Mi }
+  limits: { cpu: 200m, memory: 256Mi }
