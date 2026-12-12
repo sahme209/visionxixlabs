@@ -1015,6 +1015,56 @@ func (c *Client) BookDeploySlot(ctx context.Context, in DeploySlotBooking) (*Dep
 	return &out.Data, nil
 }
 
+// DeploySlotChange is what ChangeDeploySlot may change. Leave a field nil to keep it.
+type DeploySlotChange struct {
+	Title      *string `json:"title,omitempty"`
+	Repository *string `json:"repository,omitempty"`
+	Ref        *string `json:"ref,omitempty"`
+	Note       *string `json:"note,omitempty"`
+	StartsAt   *string `json:"startsAt,omitempty"`
+	EndsAt     *string `json:"endsAt,omitempty"`
+	Minutes    *int    `json:"minutes,omitempty"`
+}
+
+// DeploySlotChanged is the result of ChangeDeploySlot. Verdict is empty when the time didn't change.
+type DeploySlotChanged struct {
+	Slot     DeploySlot `json:"slot"`
+	Changed  []string   `json:"changed"`
+	Verdict  string     `json:"verdict"`
+	Warnings []string   `json:"warnings"`
+}
+
+// DeploySlotEnded is the result of EndDeploySlot.
+type DeploySlotEnded struct {
+	Slot         DeploySlot `json:"slot"`
+	Ended        bool       `json:"ended"`
+	FreedMinutes int        `json:"freedMinutes"`
+}
+
+// ChangeDeploySlot changes a slot this key's owner booked, in place. A new time is checked like a
+// booking; once the slot has started only its end can move. Required scope: deploy:slots.
+func (c *Client) ChangeDeploySlot(ctx context.Context, id string, in DeploySlotChange) (*DeploySlotChanged, error) {
+	var out struct {
+		Data DeploySlotChanged `json:"data"`
+	}
+	if err := c.do(ctx, "PATCH", "/api/v1/deploy-slots/"+url.PathEscape(id), in, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// EndDeploySlot ends the open slot now, when the deploy is done, and gives the rest of the time back.
+// Required scope: deploy:slots.
+func (c *Client) EndDeploySlot(ctx context.Context, id string) (*DeploySlotEnded, error) {
+	var out struct {
+		Data DeploySlotEnded `json:"data"`
+	}
+	if err := c.do(ctx, "PATCH", "/api/v1/deploy-slots/"+url.PathEscape(id), map[string]string{"end": "now"}, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // CancelDeploySlot cancels a slot this key's owner booked, before it ends. Required scope: deploy:slots.
 func (c *Client) CancelDeploySlot(ctx context.Context, id string) error {
 	return c.do(ctx, "DELETE", "/api/v1/deploy-slots/"+url.PathEscape(id), nil, nil)

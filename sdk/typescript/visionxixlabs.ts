@@ -193,6 +193,17 @@ export interface DeploySlot {
   startsAt: string; endsAt: string; opensAt: string; bookedBy: string; yours: boolean; openNow: boolean;
 }
 /** Book a slot: an exact time, "now" (the default) or "next" (the first clear time in 14 days); `minutes` defaults to 30. */
+/** What changeDeploySlot may change. Leave a field out to keep it; `null` clears repository, ref or note. */
+export interface DeploySlotChange {
+  title?: string;
+  repository?: string | null;
+  ref?: string | null;
+  note?: string | null;
+  startsAt?: string;
+  endsAt?: string;
+  minutes?: number;
+}
+
 export interface DeploySlotBooking {
   environment: string; title: string; startsAt?: "now" | "next" | string; endsAt?: string; minutes?: number;
   repository?: string; ref?: string; note?: string;
@@ -659,6 +670,20 @@ export class VisionXIXLabs {
     return this.post("/api/v1/deploy-slots", booking as unknown as Record<string, unknown>);
   }
 
+  /**
+   * PATCH /api/v1/deploy-slots/{id} — change a slot this key's owner booked, in place: a new title,
+   * repository, ref, note, start, end or length (`minutes`). A new time is checked like a booking; once
+   * the slot has started only its end can move. Required scope: deploy:slots.
+   */
+  changeDeploySlot(id: string, change: DeploySlotChange): Promise<{ ok: true; data: { slot: DeploySlot; changed: string[]; verdict: "clear" | "warn" | null; warnings: string[] } }> {
+    return this.execute("PATCH", `/api/v1/deploy-slots/${encodeURIComponent(id)}`, JSON.stringify(change));
+  }
+
+  /** PATCH /api/v1/deploy-slots/{id} `{ end: "now" }` — the deploy is done: end the open slot now and give the rest of the time back. Required scope: deploy:slots. */
+  endDeploySlot(id: string): Promise<{ ok: true; data: { slot: DeploySlot; ended: true; freedMinutes: number } }> {
+    return this.execute("PATCH", `/api/v1/deploy-slots/${encodeURIComponent(id)}`, JSON.stringify({ end: "now" }));
+  }
+
   /** DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Required scope: deploy:slots. */
   cancelDeploySlot(id: string): Promise<{ ok: true; data: { id: string; cancelled: true } }> {
     return this.execute("DELETE", `/api/v1/deploy-slots/${encodeURIComponent(id)}`);
@@ -1117,7 +1142,7 @@ export class VisionXIXLabs {
   }
 
   private async execute<T>(
-    method: "GET" | "POST" | "PUT" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
     body?: string | Uint8Array,
     extraHeaders?: Record<string, string>,

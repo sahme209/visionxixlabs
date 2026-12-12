@@ -9324,6 +9324,9 @@ model DeploySlot {
   @@index([organizationId, startsAt])
   @@index([organizationId, environmentId, startsAt])
   @@index([organizationId, seriesId])
+  /// The every-minute slot signals sweep reads across workspaces by time.
+  @@index([status, startsAt])
+  @@index([status, endsAt])
 }
 
 /// One person's calendar subscription link (an iCalendar feed of the workspace's deploy calendar).

@@ -143,8 +143,23 @@ production before or with the deploy: the calendar reads the column on every slo
 Honest limits: a series is a set of slots made once, not a rule that keeps making them, so a train is
 booked up to 26 slots and 90 days at a time. Pipelines can't change or end a slot through the API yet.
 
+### Pipelines change and end their slots
+
+`PATCH /api/v1/deploy-slots/{id}` changes a slot the key's owner booked, in place: title, repository, ref,
+note, start, end or `minutes`. A new time is checked like a booking; once the slot has started only its
+end can move. `{ "end": "now" }` ends an open slot when the deploy is done and gives the rest back. SDKs:
+`changeDeploySlot` / `endDeploySlot` in all four languages, and `vxl slot change <id>` / `vxl slot done <id>`.
+
+### Reminders and webhooks
+
+When a slot opens (15 minutes before it starts) the person who holds it gets one email, unless a pipeline
+booked it or it was booked within 30 minutes of opening. Webhooks `deploy_slot.booked`, `changed`,
+`cancelled`, `opening` and `missed` tell other tools; `missed` fires once when a slot ended and no deploy
+went out in it or in the 2 hours after (the same matching as planned against what happened, and never on a
+failed read). Each `opening` and `missed` is recorded first as audit `deploy_calendar.slot_opening` /
+`slot_missed`, so it is never sent twice. The sweep runs every minute with deploy lanes
+(`/api/cron/external-gates`, `lib/deployCalendar/slotSignalsServer.ts`); `V19_SLOT_SIGNALS=off` stops it.
+
 ## Not yet
 
 - Booking from the Agent.
-- Changing and ending a slot from a pipeline (`/api/v1/deploy-slots`).
-- Reminders and webhooks for slots.

@@ -1348,6 +1348,37 @@ def cmd_slot_wait(args: argparse.Namespace) -> None:
         time.sleep(args.every)
 
 
+def cmd_slot_change(args: argparse.Namespace) -> None:
+    """Change a slot the key's owner booked, in place (PATCH /api/v1/deploy-slots/{id}). Scope: deploy:slots."""
+    change: Dict[str, Any] = {}
+    for key, value in (("title", args.title), ("startsAt", args.at), ("minutes", args.minutes), ("repository", args.repository), ("ref", args.ref), ("note", args.note)):
+        if value is not None:
+            change[key] = value
+    if not change:
+        print("Nothing to change. Pass --title, --at, --minutes, --repository, --ref or --note.", file=sys.stderr)
+        sys.exit(EXIT_COMMAND_FAILED)
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.change_deploy_slot(args.id, **change))
+    if args.json:
+        emit_json(data)
+        return
+    slot = (data.get("data") or {}).get("slot") or {}
+    print(f"Changed {args.id}: {slot.get('startsAt')} to {slot.get('endsAt')}.")
+    for warning in (data.get("data") or {}).get("warnings") or []:
+        print(f"  Note: {warning}")
+
+
+def cmd_slot_done(args: argparse.Namespace) -> None:
+    """The deploy is done: end the open slot now (PATCH /api/v1/deploy-slots/{id} {"end": "now"}). Scope: deploy:slots."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.end_deploy_slot(args.id))
+    if args.json:
+        emit_json(data)
+        return
+    freed = (data.get("data") or {}).get("freedMinutes")
+    print(f"Ended {args.id}." + (f" {freed} minutes given back." if freed else ""))
+
+
 def cmd_slot_cancel(args: argparse.Namespace) -> None:
     """Cancel a slot the key's owner booked, before it ends (DELETE /api/v1/deploy-slots/{id}). Scope: deploy:slots."""
     client = make_client(args.api_key, args.base_url)
@@ -2381,6 +2412,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_slot_wait.add_argument("--env", required=True, help="Environment slug.")
     p_slot_wait.add_argument("--timeout", type=int, default=30, help="Minutes to wait at most (default 30).")
     p_slot_wait.add_argument("--every", type=int, default=30, help="Seconds between checks (default 30).")
+    p_slot_change = p_slot_sub.add_parser("change", help="Change a slot this key's owner booked, in place. A new time is checked like a booking. Exits 3 when V19 refuses.")
+    p_slot_change.add_argument("id", help="The slot id from vxl slot book.")
+    p_slot_change.add_argument("--title", help="New title.")
+    p_slot_change.add_argument("--at", help="New start, an ISO time. Not after the slot has started.")
+    p_slot_change.add_argument("--minutes", type=int, help="New length in minutes, counted from the start.")
+    p_slot_change.add_argument("--repository", help="Repository the slot is for, owner/name.")
+    p_slot_change.add_argument("--ref", help="Branch, tag or commit.")
+    p_slot_change.add_argument("--note", help="A note for the team.")
+    p_slot_done = p_slot_sub.add_parser("done", help="The deploy is done: end the open slot now and give the rest of the time back.")
+    p_slot_done.add_argument("id", help="The slot id from vxl slot book.")
     p_slot_cancel = p_slot_sub.add_parser("cancel", help="Cancel a slot this key's owner booked.")
     p_slot_cancel.add_argument("id", help="The slot id from vxl slot book.")
 
@@ -2479,7 +2520,7 @@ def dispatch(args: argparse.Namespace) -> None:
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
     if args.cmd == "slot":
-        return {"book": cmd_slot_book, "status": cmd_slot_status, "wait": cmd_slot_wait, "cancel": cmd_slot_cancel}[args.slot_cmd](args)
+        return {"book": cmd_slot_book, "status": cmd_slot_status, "wait": cmd_slot_wait, "cancel": cmd_slot_cancel, "change": cmd_slot_change, "done": cmd_slot_done}[args.slot_cmd](args)
     if args.cmd == "runbook":
         if args.runbook_cmd == "run":
             return cmd_runbook_run(args)
