@@ -1,0 +1,172 @@
+{
+  "at": "2026-12-12T09:51:28.975Z",
+  "passed": 33,
+  "failed": 0,
+  "results": [
+    {
+      "name": "an unknown time zone is refused",
+      "ok": true,
+      "detail": "timezone_invalid"
+    },
+    {
+      "name": "a waiting task with retries is refused",
+      "ok": true,
+      "detail": "task_wait_with_retries"
+    },
+    {
+      "name": "a clean-up task with nothing upstream is refused",
+      "ok": true,
+      "detail": "task_run_when_needs_dependency"
+    },
+    {
+      "name": "a task on a server that isn't in the workspace is refused, by task name",
+      "ok": true,
+      "detail": "task_server_not_found x"
+    },
+    {
+      "name": "a credential-named run setting is refused",
+      "ok": true,
+      "detail": "params_credential_named"
+    },
+    {
+      "name": "a flow with tasks on two servers is approved",
+      "ok": true,
+      "detail": "{\"ok\":true,\"data\":{\"flowId\":\"cmxk8ewj9001ynx7dnt9h02ud\"}}"
+    },
+    {
+      "name": "a run setting the approved version doesn't declare is refused",
+      "ok": true,
+      "detail": "params_unknown"
+    },
+    {
+      "name": "a run starts with a declared setting changed",
+      "ok": true,
+      "detail": "{\"ok\":true,\"data\":{\"runId\":\"cmxk8ewme0022nx7dxhf9iqzh\"}}"
+    },
+    {
+      "name": "the run succeeded",
+      "ok": true,
+      "detail": "succeeded"
+    },
+    {
+      "name": "the first task saw the changed setting and the default of the other",
+      "ok": true,
+      "detail": "12-12T09:48:06.090Z\n##v19 V19 Batch 0.23.0 on x64 · fan-out/extract attempt 1 · alpine:3.20\nregion=eu mode=daily\n##v19-output rows=42\n##v19-output file=/data/eu.csv\n##v19 attempt 1 succeeded (exit 0)\n"
+    },
+    {
+      "name": "the first task's values are stored",
+      "ok": true,
+      "detail": "{\"file\":\"/data/eu.csv\",\"rows\":\"42\"}"
+    },
+    {
+      "name": "the second task ran on the second server",
+      "ok": true,
+      "detail": "srv_e2e srv_e2e2"
+    },
+    {
+      "name": "the second task ran in its own image",
+      "ok": true,
+      "detail": "##v19 attempt 1 on this server at 2026-12-12T09:48:09.622Z\n##v19 V19 Batch 0.23.0 on x64 · fan-out/load attempt 1 · busybox:1.36\ngot 42 rows from /data/eu.csv\nBusyBox v1.36.1 (2023-05-18 22:34:17 UTC)"
+    },
+    {
+      "name": "the second task read the first task's values",
+      "ok": true,
+      "detail": "22Z\n##v19 V19 Batch 0.23.0 on x64 · fan-out/load attempt 1 · busybox:1.36\ngot 42 rows from /data/eu.csv\nBusyBox v1.36.1 (2023-05-18 22:34:17 UTC) multi-call binary.\n##v19 attempt 1 succeeded (exit 0)\n"
+    },
+    {
+      "name": "a task two steps down reads them too",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the clean-up task ran",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the on-failure task was skipped, not failed",
+      "ok": true,
+      "detail": "skipped"
+    },
+    {
+      "name": "the sealed record holds the setting, the values and the other server",
+      "ok": true,
+      "detail": "{\"runId\":\"cmxk8ewme0022nx7dxhf9iqzh\",\"tasks\":[{\"name\":\"cleanup\",\"status\":\"succeeded\",\"attempts\":[{\"reason\":null,\"status\":\"succeeded\",\"attempt\":1,\"exitCode\":0,\"startedAt\":\"2026-12-12T09:48:16.128Z\",\"finishedAt\":\"2026-12-12T09:48:16.986Z\"}]},{\"name\":\"extract\",\"status\":\"succeeded\",\"outputs\":{\"file\":\"/d"
+    },
+    {
+      "name": "the audit log says which setting was changed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "after a failure the downstream task does not run",
+      "ok": true,
+      "detail": "failed upstream_failed"
+    },
+    {
+      "name": "the clean-up and on-failure tasks both ran",
+      "ok": true,
+      "detail": "succeeded succeeded"
+    },
+    {
+      "name": "the run is still failed",
+      "ok": true,
+      "detail": "failed"
+    },
+    {
+      "name": "a check that says 'not yet' is not a failure: the task waits and the run keeps going",
+      "ok": true,
+      "detail": "[{\"reason\":null,\"status\":\"not_yet\",\"attempt\":1,\"exitCode\":1,\"startedAt\":\"2026-12-12T09:48:46.104Z\",\"finishedAt\":\"2026-12-12T09:48:46.895Z\"}]"
+    },
+    {
+      "name": "it succeeds on the check that finds the data (the third)",
+      "ok": true,
+      "detail": "succeeded attempt 3"
+    },
+    {
+      "name": "the task after it ran",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the 'not yet' checks are recorded as such",
+      "ok": true,
+      "detail": "[\"not_yet\",\"not_yet\",\"succeeded\"]"
+    },
+    {
+      "name": "when the time runs out the waiting task fails and says why",
+      "ok": true,
+      "detail": "{\"reason\":\"wait_timed_out\",\"status\":\"failed\",\"attempt\":4,\"exitCode\":1,\"startedAt\":\"2026-12-12T09:50:46.100Z\",\"finishedAt\":\"2026-12-12T09:50:46.863Z\"}"
+    },
+    {
+      "name": "many checks stay a short record (first and latest)",
+      "ok": true,
+      "detail": "3 records, 4 checks"
+    },
+    {
+      "name": "a schedule in a time zone is due at that zone's wall-clock time",
+      "ok": true,
+      "detail": "2026-12-13T07:30:00.000Z = 02:30 in New York"
+    },
+    {
+      "name": "the first run was cancelled with its first task done",
+      "ok": true,
+      "detail": "cancelled"
+    },
+    {
+      "name": "the retry carries the finished task over",
+      "ok": true,
+      "detail": "{\"ok\":true,\"data\":{\"runId\":\"cmxk8j0vk003hnx7dibfzf6pe\",\"rerun\":[\"b\"],\"carried\":[\"a\"]}}"
+    },
+    {
+      "name": "the re-run task still reads the carried-over task's value",
+      "ok": true,
+      "detail": "empt 1 on this server at 2026-12-12T09:51:16.100Z\n##v19 V19 Batch 0.23.0 on x64 · carry/b attempt 1 · alpine:3.20\nsaw 7\n"
+    },
+    {
+      "name": "a task row without a target server runs on the flow's server",
+      "ok": true,
+      "detail": "cleared → succeeded"
+    }
+  ]
+}
