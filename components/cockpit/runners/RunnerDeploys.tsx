@@ -14,9 +14,10 @@ const CHIP: Record<string, string> = {
   skipped: "border-white/8 text-zinc-500 line-through",
   waiting: "border-white/10 text-zinc-400",
   untouched: "border-white/8 text-zinc-500",
+  paused: "border-white/40 bg-white/10 text-zinc-100",
 };
 
-const DOT: Record<string, string | undefined> = { succeeded: "green", failed: "red", timed_out: "red", running: "blue", queued: undefined, cancelled: undefined };
+const DOT: Record<string, string | undefined> = { succeeded: "green", failed: "red", timed_out: "red", running: "blue", queued: undefined, cancelled: undefined, needs_decision: "amber" };
 
 /** Governed deploys the runners carried out: live and recently broken first, one next action on each row, the log one press away. */
 export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: RunnerDeploy[] | null; canCancel: boolean; onChanged: () => Promise<void> | void }) {
@@ -33,7 +34,7 @@ export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: Runn
   useEffect(() => {
     if (autoOpened.current || !rows[0]) return;
     const first = rows[0];
-    if (first.status === "running" || ((first.status === "failed" || first.status === "timed_out") && now - Date.parse(first.finishedAt ?? first.createdAt) < 60 * 60_000)) {
+    if (first.status === "running" || first.status === "needs_decision" || ((first.status === "failed" || first.status === "timed_out") && now - Date.parse(first.finishedAt ?? first.createdAt) < 60 * 60_000)) {
       autoOpened.current = true;
       setOpen(first.id);
     }
@@ -47,6 +48,16 @@ export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: Runn
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
     const ok = Boolean(res?.ok && body?.ok);
     setNote({ id, tone: ok ? "ok" : "bad", text: ok ? "Stop requested. Servers not started yet won't be touched; a running one stops at its next step. Steps already run are not undone." : body?.error === "job_finished" ? "That deploy has already finished." : body?.error === "forbidden_role" ? "Your role can't stop deploys." : "The deploy couldn't be stopped. Try again." });
+    await onChanged();
+    setBusy(undefined);
+  }
+
+  async function decide(rowId: string, jobId: string, decision: "retry" | "skip" | "stop") {
+    setBusy(rowId); setNote(undefined);
+    const res = await fetch("/api/control/runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "decide_deploy", jobId, decision }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string; message?: string; data?: { sentence?: string } } | null : null;
+    const ok = Boolean(res?.ok && body?.ok);
+    setNote({ id: rowId, tone: ok ? "ok" : "bad", text: ok ? body?.data?.sentence ?? "Done." : body?.message ?? (body?.error === "forbidden_role" ? "Your role can't decide on deploys." : "That couldn't be saved. Try again.") });
     await onChanged();
     setBusy(undefined);
   }
@@ -105,15 +116,23 @@ export function RunnerDeploys({ deploys, canCancel, onChanged }: { deploys: Runn
                   )}
                   {deploy.skippedVariables.length > 0 && <p className="mt-1 text-xs text-zinc-500">Left out, not valid variable names: {deploy.skippedVariables.join(", ")}</p>}
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {action.kind === "add_runner"
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {action.kind === "decide" && canCancel && (
+                    <div role="group" aria-label={action.label} className="flex items-center gap-2">
+                      {action.canRetry && <button type="button" onClick={() => void decide(deploy.id, action.jobId, "retry")} disabled={busy === deploy.id} className="cockpit-btn cockpit-btn-sm cockpit-btn-primary">Retry</button>}
+                      {deploy.servers && deploy.servers.length > 1 && <button type="button" onClick={() => void decide(deploy.id, action.jobId, "skip")} disabled={busy === deploy.id} className="cockpit-btn cockpit-btn-sm">Go on without it</button>}
+                      <button type="button" onClick={() => void decide(deploy.id, action.jobId, "stop")} disabled={busy === deploy.id} className="cockpit-btn cockpit-btn-sm">Stop</button>
+                    </div>
+                  )}
+                  {action.kind === "decide" && <button type="button" onClick={() => setOpen(isOpen ? undefined : deploy.id)} aria-expanded={isOpen} className="cockpit-btn cockpit-btn-sm">{isOpen ? "Hide log" : "Log"}</button>}
+                  {action.kind === "decide" ? null : action.kind === "add_runner"
                     ? <Link href={action.href} className="cockpit-btn cockpit-btn-sm cockpit-btn-primary">{action.label}</Link>
                     : <button type="button" onClick={() => setOpen(isOpen ? undefined : deploy.id)} aria-expanded={isOpen} className={`cockpit-btn cockpit-btn-sm${primary && !isOpen ? " cockpit-btn-primary" : ""}`}>{isOpen ? "Hide log" : action.label}</button>}
                   {canCancel && live && <button type="button" onClick={() => void stop(deploy.id)} disabled={busy === deploy.id} aria-busy={busy === deploy.id} className="cockpit-btn cockpit-btn-sm">{busy === deploy.id ? "Stopping…" : "Stop"}</button>}
                 </div>
               </div>
               {note?.id === deploy.id && <p role="status" className={`mt-2 text-xs ${note.tone === "ok" ? "text-zinc-300" : "text-red-300"}`}>{note.text}</p>}
-              {isOpen && <DeployLog key={shown.jobId} id={shown.jobId} status={shown.status === "held" ? "queued" : shown.status} failedStep={shown.failedStep} label={batches ? `Log from ${shownName}` : undefined} />}
+              {isOpen && <DeployLog key={shown.jobId} id={shown.jobId} status={shown.status === "held" ? "queued" : shown.status === "needs_decision" ? "failed" : shown.status} failedStep={shown.failedStep} label={batches ? `Log from ${shownName}` : undefined} />}
             </li>
           );
         })}

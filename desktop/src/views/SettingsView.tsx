@@ -5,6 +5,7 @@ import { LocalV19AiPanel } from "../components/LocalV19AiPanel";
 import { AgentGuardSetup } from "../components/AgentGuardSetup";
 import { AgentKeyCheck } from "../components/AgentKeyCheck";
 import { parseRolloutWindow, rolloutBatches, rolloutWindowLabel, rolloutWindowText } from "../../../lib/runnerDeploy/rolloutKernel";
+import { onFailureLabel } from "../../../lib/runnerDeploy/guidedFailure";
 import { humanError, plainError } from "../lib/errorMessages";
 import { useDesktopUsage, type DesktopUsageRead } from "../lib/useDesktopUsage";
 import { DESKTOP_PRODUCT_NAME } from "../lib/desktopMetadata";
@@ -2135,13 +2136,14 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
 
 /** Repositories this environment deploys with their own `.v19/deploy.json`, run by V19 Runner servers of the workspace, rolling across several when chosen. */
 export function RunnerTargetsEditor({ environmentId, repositories }: { environmentId: string; repositories: string[] }) {
-  const [state, setState] = useState<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null }>; servers: Array<{ id: string; name: string; ready: boolean }> } | null>(null);
+  const [state, setState] = useState<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null; onFailure?: string | null }>; servers: Array<{ id: string; name: string; ready: boolean }> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [repositoryFullName, setRepositoryFullName] = useState("");
   // Servers in rollout order: the order they are ticked is the order they deploy in.
   const [chosen, setChosen] = useState<string[]>([]);
   const [windowText, setWindowText] = useState("1");
+  const [onFailure, setOnFailure] = useState<"stop" | "ask">("stop");
   const [saved, setSaved] = useState<string | null>(null);
   const load = useCallback(() => {
     let live = true;
@@ -2161,16 +2163,17 @@ export function RunnerTargetsEditor({ environmentId, repositories }: { environme
   async function save() {
     setBusy(true); setError(null); setSaved(null);
     try {
-      const r = await desktopClient.saveRunnerTarget({ environmentId, repositoryFullName, serverIds: chosen, rolloutWindow: chosen.length > 1 ? rolloutWindowText(rolloutWindow) : null });
+      const r = await desktopClient.saveRunnerTarget({ environmentId, repositoryFullName, serverIds: chosen, rolloutWindow: chosen.length > 1 ? rolloutWindowText(rolloutWindow) : null, onFailure });
       if (!r.ok) { setError(humanError(r.error, "The runner target couldn't be saved.")); return; }
       const off = chosen.filter((id) => state?.servers.find((s) => s.id === id)?.ready === false).map(serverName);
       const where = chosen.length === 1 ? serverName(chosen[0]) : `${chosen.length} servers, ${rolloutWindowLabel(rolloutWindow, chosen.length).toLowerCase()}`;
       setSaved(`Saved. The next deploy of ${repositoryFullName.trim()} here runs on ${where}.${off.length ? ` It won't start until jobs are switched on for ${off.join(", ")} under Runners in the cockpit.` : ""}`);
-      setRepositoryFullName(""); setChosen([]); setWindowText("1"); load();
+      setRepositoryFullName(""); setChosen([]); setWindowText("1"); setOnFailure("stop"); load();
     } finally { setBusy(false); }
   }
-  function edit(t: { repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null }) {
+  function edit(t: { repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null; onFailure?: string | null }) {
     setRepositoryFullName(t.repositoryFullName);
+    setOnFailure(t.onFailure === "ask" ? "ask" : "stop");
     setChosen(t.serverIds?.length ? t.serverIds : [t.serverId]);
     setWindowText(t.rolloutWindow ?? "all");
     setSaved(null); setError(null);
@@ -2201,6 +2204,7 @@ export function RunnerTargetsEditor({ environmentId, repositories }: { environme
                 <span className="min-w-0 break-all">
                   <span className="text-zinc-100">{t.repositoryFullName}</span> → {ids.map(serverName).join(" → ")}
                   {ids.length > 1 && <span className="block text-zinc-500">{rolloutWindowLabel(w.ok ? w.window : { kind: "count", size: 1 }, ids.length)}</span>}
+                  {t.onFailure === "ask" && <span className="block text-zinc-500">{onFailureLabel("ask")}</span>}
                   {off.length > 0 && <span className="block text-amber-200/80">Jobs switched off on {off.join(", ")}: deploys here won&apos;t start until they&apos;re on (cockpit → Runners).</span>}
                 </span>
                 <span className="flex gap-1.5">
@@ -2260,6 +2264,15 @@ export function RunnerTargetsEditor({ environmentId, repositories }: { environme
               </ol>
               <p className="text-[12px] text-zinc-500">{rolloutWindowLabel(rolloutWindow, chosen.length)}. If a server fails, the servers after it are not touched.</p>
             </div>
+          )}
+          {chosen.length > 0 && (
+            <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">When a step fails</span>
+              <select value={onFailure} onChange={(e) => setOnFailure(e.target.value === "ask" ? "ask" : "stop")} className={input}>
+                <option value="stop">Stop the deploy</option>
+                <option value="ask">Pause and ask someone (retry, go on without that server, or stop)</option>
+              </select>
+              <span className="mt-1 block text-[12px] text-zinc-500">{onFailureLabel(onFailure)}. A pause nobody answers in 24 hours ends as a stop.</span>
+            </label>
           )}
         </div>
       )}
