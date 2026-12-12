@@ -2711,6 +2711,18 @@ model WorkspaceProfile {
   updatedAt      DateTime @updatedAt
 }
 
+/// A workspace's own API key policy (lib/security/apiKeyWorkspacePolicy.ts): only ever tighter than V19's self-service rules.
+model WorkspaceApiKeyPolicy {
+  organizationId   String   @id
+  /// Longest a new key may last, in days (1–89). Null = V19's 90 days.
+  maxDays          Int?
+  /// Every new live key must name the addresses it may be used from.
+  requireCidrsLive Boolean  @default(false)
+  updatedBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
 model WorkspaceSessionPolicy {
   organizationId  String   @id
   /// Absolute limit: sign in again this many hours after signing in. Null = default (30 days).

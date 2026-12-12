@@ -1,3 +1,4 @@
+import { policyMaxDays, policySentence } from "../../../lib/security/apiKeyWorkspacePolicy";
 import { ALLOWED_IPS_HELP, ALLOWED_IPS_LABEL, ALLOWED_IPS_PLACEHOLDER, ROTATE_HELP, ROTATION_OVERLAP_CHOICES, apiKeyErrorText, keyHealthText, rotateErrorText } from "../../../lib/security/apiKeyCopy";
 import { KeyLifelines } from "./KeyLifelines";
 import { Notice } from "./Notice";
@@ -129,7 +130,12 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
     if (!secret) return;
     try { await navigator.clipboard.writeText(secret); setCopied(true); } catch { setCopied(false); }
   };
-  const daysValid = Number.isInteger(days) && days >= 1 && days <= 90;
+  // The workspace's own key policy (set in the cockpit) can make keys shorter and need IP ranges on live keys.
+  const policy = load.state === "ready" ? load.data.policy ?? null : null;
+  const maxDays = policy ? policyMaxDays(policy) : 90;
+  const policySet = !!policy && (policy.maxDays !== null || policy.requireCidrsLive);
+  const rangesNeeded = !!policy?.requireCidrsLive && env === "live" && !allowedIps.trim();
+  const daysValid = Number.isInteger(days) && days >= 1 && days <= maxDays;
 
   const now = Date.now();
   const active = load.state === "ready" ? load.data.apiKeys.filter((k) => !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > now)) : [];
@@ -151,7 +157,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
       <section aria-labelledby="api-keys-active-title">
         <div className="flex items-center justify-between gap-3">
           <h3 id="api-keys-active-title" className="text-sm text-zinc-200">Active keys{load.state === "ready" ? <span className="ml-2 text-xs text-zinc-500">{active.length} of 20</span> : null}</h3>
-          {!creating && <button type="button" data-help-id="settings.api-keys.new" className={button} onClick={() => { setCreating(true); setError(null); }}>New key</button>}
+          {!creating && <button type="button" data-help-id="settings.api-keys.new" className={button} onClick={() => { setCreating(true); setError(null); setDays((d) => Math.min(d, maxDays)); }}>New key</button>}
         </div>
         {created && (
           <div ref={secretRef} data-api-key-secret className="mt-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-xs text-emerald-100" aria-live="polite">
@@ -170,6 +176,7 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
         {creating && (
           <section aria-labelledby="api-keys-new-title" className={`${panel} mt-3 p-4`}>
             <h3 id="api-keys-new-title" className="text-sm text-zinc-200">New key</h3>
+            {policySet && <p data-api-key-policy className="mt-1 text-xs text-zinc-400">Workspace key policy: {policySentence(policy!)}</p>}
             <label className="mt-3 block text-xs text-zinc-400">Name<input data-help-id="settings.api-keys.name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="github-actions-deploy" className={field} autoFocus /></label>
             <fieldset className="mt-4"><legend className="text-xs text-zinc-400">Permissions <span className="text-zinc-500">({scopes.length} ticked)</span></legend>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500">Start from
@@ -192,16 +199,16 @@ export function ApiKeysSection({ canManage }: { canManage: boolean }) {
               </div>
             </fieldset>
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <label className="block text-xs text-zinc-400">Expires after (days, 1 to 90)<input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Number(e.target.value))} className={field} /></label>
+              <label className="block text-xs text-zinc-400">Expires after (days, 1 to {maxDays})<input type="number" min={1} max={maxDays} value={days} onChange={(e) => setDays(Number(e.target.value))} className={field} /></label>
               <label className="block text-xs text-zinc-400">Mode<select value={env} onChange={(e) => setEnv(e.target.value === "test" ? "test" : "live")} className={field}><option value="live">Live</option><option value="test">Test</option></select></label>
             </div>
             <label className="mt-3 block text-xs text-zinc-400">{ALLOWED_IPS_LABEL}<input value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={1200} placeholder={ALLOWED_IPS_PLACEHOLDER} aria-describedby="api-key-ips-help" spellCheck={false} className={`${field} font-mono`} /></label>
             <p id="api-key-ips-help" className="mt-1 text-xs text-zinc-500">{ALLOWED_IPS_HELP}</p>
             {error && <p role="alert" className="mt-3 flex items-center gap-2 text-xs text-zinc-200"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-red)]" />{error}</p>}
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button type="button" disabled={busy || !name.trim() || scopes.length === 0 || !daysValid} onClick={() => void create()} className="btn-primary btn-sm">{busy ? "Creating…" : "Create key"}</button>
+              <button type="button" disabled={busy || !name.trim() || scopes.length === 0 || !daysValid || rangesNeeded} onClick={() => void create()} className="btn-primary btn-sm">{busy ? "Creating…" : "Create key"}</button>
               <button type="button" disabled={busy} onClick={() => { setCreating(false); setError(null); }} className={button}>Cancel</button>
-              {!name.trim() ? <span className="text-xs text-zinc-500">Give the key a name.</span> : scopes.length === 0 ? <span className="text-xs text-zinc-500">Tick at least one permission.</span> : !daysValid ? <span className="text-xs text-zinc-500">Keys last between 1 and 90 days.</span> : null}
+              {!name.trim() ? <span className="text-xs text-zinc-500">Give the key a name.</span> : scopes.length === 0 ? <span className="text-xs text-zinc-500">Tick at least one permission.</span> : !daysValid ? <span className="text-xs text-zinc-500">Keys last between 1 and {maxDays} days{maxDays < 90 ? " in this workspace" : ""}.</span> : rangesNeeded ? <span className="text-xs text-zinc-500">This workspace needs allowed IP ranges on live keys.</span> : null}
             </div>
           </section>
         )}
