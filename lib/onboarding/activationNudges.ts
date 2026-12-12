@@ -71,7 +71,7 @@ export function approverMessage(pending: WorkspaceProgress["pendingApproverInvit
   if (pending) {
     return {
       subject: "Your V19 approver invitation hasn't been accepted yet",
-      body: `You invited ${pending.email} to approve production deployments in your V19 workspace, but they haven't accepted yet. The link expires on ${DATE.format(pending.expiresAt)} (UTC).\n\nUntil a second owner or admin accepts, V19 can't approve a production deployment, because the person deploying can't approve their own. You can resend it, which sends a fresh 7-day link, from Members at https://visionxixlabs.com/control/members or from Settings → Permissions in the desktop app.\n\nIf something is in the way, reply to this email and say what.`,
+      body: `You invited ${pending.email} to approve production deployments in your V19 workspace, but they haven't accepted yet. The link expires on ${DATE.format(pending.expiresAt)} (UTC).\n\nUntil a second owner or admin accepts, V19 can't approve a production deployment, because the person deploying can't approve their own. You can resend it, which sends a fresh 7-day link, from Members at https://visionxixlabs.com/control/members or from Settings → Members in the desktop app.\n\nIf something is in the way, reply to this email and say what.`,
     };
   }
   return {

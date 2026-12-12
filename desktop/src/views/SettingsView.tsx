@@ -145,7 +145,7 @@ const sectionKeywords: Record<Section, string> = {
   agents: "chat keyboard enter conversation queue interrupt approvals key check credentials secrets cloud keys claude code cursor hook guard connect agent",
   models: "AI providers gateway approved models",
   "ai-calls": "AI call log provider calls latency tokens errors timeouts circuit breaker engines",
-  permissions: "roles members organization access governance",
+  permissions: "permissions roles people invite team organization access governance",
   git: "source control branches attribution pull requests",
   integrations: "connections connectors providers",
   environments: "cloud deployment AWS Azure",
@@ -170,7 +170,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof CircleUserRound
   { id: "profile", group: "account", label: "Profile", icon: CircleUserRound },
   { id: "appearance", group: "account", label: "Appearance", icon: Palette },
   { id: "plan", group: "account", label: "Plan & usage", icon: CreditCard },
-  { id: "permissions", group: "team", label: "Permissions", icon: ShieldCheck },
+  { id: "permissions", group: "team", label: "Members", icon: ShieldCheck },
   { id: "identity", group: "team", label: "Identity", icon: KeyRound },
   { id: "audit", group: "team", label: "Audit", icon: ScrollText },
   { id: "access", group: "team", label: "Privileged access", icon: KeyRound },
@@ -815,7 +815,7 @@ function WorkspaceAccessOverview({ access, onOpenPermissions }: {
       </p>}
       {members === null && <button ref={refreshButton} type="button" className="btn-secondary" onClick={refreshDirectory}>Refresh members</button>}
       <button data-help-id="settings.workspace.overview-permissions" type="button" className="btn-secondary"
-        onClick={onOpenPermissions}>View permissions</button>
+        onClick={onOpenPermissions}>View members</button>
     </div>
   </section>;
 }
@@ -1283,9 +1283,9 @@ function PermissionsSection({ identity, hideOwnEmail = false }: { identity: Veri
   }
 
   return <div>
-    <SectionHeading title="Permissions" detail="Give people only the authority they need. Every write, approval, deployment, and emergency bypass is checked by the service." />
+    <SectionHeading title="Members" detail="Give people only the authority they need. Every write, approval, deployment, and emergency bypass is checked by the service." />
     <Notice title={`Your role: ${current?.data?.currentRole ? roleName(current.data.currentRole) : error ? "couldn't check" : "checking…"}`} detail="Permissions are evaluated from current workspace membership on every request. Removing or changing a role takes effect immediately." />
-    <PageTabs idPrefix="settings-permissions" label="Permissions pages" tabs={permissionPages} current={permissionPage} onChange={setPermissionPage} className="studio-settings-page-tabs" />
+    <PageTabs idPrefix="settings-permissions" label="Members pages" tabs={permissionPages} current={permissionPage} onChange={setPermissionPage} className="studio-settings-page-tabs" />
     <PageTabPanel tabsPrefix="settings-permissions" id="people" current={permissionPage} className="studio-settings-section-panel">
     <button data-help-id="settings.workspace.members-refresh" type="button" onClick={load} disabled={Boolean(savingUserId)} className="btn-secondary mb-4 disabled:opacity-50">Refresh members</button>
     {canManage && ownMember?.acceptedAt && ownMember.updatedAt && <button data-help-id="settings.workspace.members-cockpit" type="button" onClick={() => void manageInCockpit()} disabled={openingBrowser === scope || Boolean(savingUserId)} className="btn-secondary mb-4 ml-2 disabled:opacity-50">{openingBrowser === scope ? "Opening…" : "Invite people (opens browser)"}</button>}
@@ -1764,7 +1764,7 @@ export function EnvironmentApprovalsEditor({ environment, onSaved }: { environme
         </select>
       </label>
       {current && current.level === 0 && environment.tier === "prod" && <p className="mt-1 text-amber-300">Production releases deploy without anyone else approving them. Most teams require at least one approval here.</p>}
-      {current && current.approversShort > 0 && <p className="mt-1 text-amber-300">This rule needs {current.approversShort} more owner{current.approversShort === 1 ? "" : "s"} or admin{current.approversShort === 1 ? "" : "s"} in the workspace before anyone can deploy here. Make an existing member an admin in Settings → Permissions, or invite someone there with Invite people. <button type="button" onClick={() => setReadCount((n) => n + 1)} className="underline underline-offset-2">Check again</button></p>}
+      {current && current.approversShort > 0 && <p className="mt-1 text-amber-300">This rule needs {current.approversShort} more owner{current.approversShort === 1 ? "" : "s"} or admin{current.approversShort === 1 ? "" : "s"} in the workspace before anyone can deploy here. Make an existing member an admin in Settings → Members, or invite someone there with Invite people. <button type="button" onClick={() => setReadCount((n) => n + 1)} className="underline underline-offset-2">Check again</button></p>}
       <p aria-live="polite" className={state.kind === "error" ? "mt-1 text-amber-300" : "mt-1 text-zinc-500"}>{state.kind === "saved" ? "Saved." : state.kind === "error" ? state.message : ""}</p>
     </div>);
 }

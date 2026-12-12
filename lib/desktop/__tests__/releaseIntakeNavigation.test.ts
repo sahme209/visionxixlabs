@@ -624,7 +624,7 @@ it('resumes the open intake and explains why the saved release did not open', as
   expect(requests.every(request => request.method === 'GET' || request.method === 'HEAD')).toBe(true);
 });
 
-it('shows authorized workspace roles in Settings and links to current Permissions', async () => {
+it('shows authorized workspace roles in Settings and links to current Members', async () => {
   render(createElement(App));
   fireEvent.click(await screen.findByRole('button', {name: /^Settings$/}));
   const overview = screen.getByRole('region', {name: 'Access & roles'});
@@ -634,8 +634,8 @@ it('shows authorized workspace roles in Settings and links to current Permission
   expect(requests.filter(request => request.path === '/api/desktop/workspace-members')).toHaveLength(1);
   expect(within(overview).getByText('1 accepted member')).toBeTruthy();
   expect(overview.querySelector("time")?.dateTime).toBe("2026-11-20T00:00:00.000Z");
-  fireEvent.click(within(overview).getByRole('button', {name: 'View permissions'}));
-  expect(screen.getByRole('heading', {name: /^Permissions$/})).toBeTruthy();
+  fireEvent.click(within(overview).getByRole('button', {name: 'View members'}));
+  expect(screen.getByRole('heading', {name: /^Members$/})).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole('region', {name: 'Current settings section'}));
   expect(requests.every(request => request.method === 'GET' || request.method === 'HEAD')).toBe(true);
 });
@@ -1015,18 +1015,18 @@ it("enters a Settings section from search and returns to its exact row", async (
   expect(document.activeElement).toBe(search);
   expect(fireEvent.keyDown(search, {key: "/"})).toBe(true);
   fireEvent.change(search, {target: {value: "permission"}});
-  // Search spans every group: Permissions lives under Team & security while Account is selected.
-  fireEvent.click(nav.getByRole("button", {name: "Permissions"}));
+  // Search spans every group: Members (found by "permission") lives under Team & security while Account is selected.
+  fireEvent.click(nav.getByRole("button", {name:"Members"}));
   const content = screen.getByRole("region", {name: "Current settings section"});
   expect(document.activeElement).toBe(content);
   expect(search).toHaveProperty("value", "");
   expect(nav.getByRole("tab", {name: "Team & security"}).getAttribute("aria-selected")).toBe("true");
-  const row = nav.getByRole("tab", {name: "Permissions"});
+  const row = nav.getByRole("tab", {name:"Members"});
   expect(row.getAttribute("aria-selected")).toBe("true");
   fireEvent.keyDown(content, {key: "Escape"});
   expect(document.activeElement).toBe(row);
   fireEvent.change(search, {target: {value: "permission"}});
-  fireEvent.click(nav.getByRole("button", {name: "Permissions"}));
+  fireEvent.click(nav.getByRole("button", {name:"Members"}));
   expect(document.activeElement).toBe(content);
   expect(requests.every(request => request.method === "GET" || request.method === "HEAD")).toBe(true);
 });
