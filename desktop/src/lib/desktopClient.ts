@@ -400,6 +400,8 @@ export interface PrivilegedAccessData {
   policy: { enabled: boolean; maxMinutes: number; allowedRoles: string[]; breakGlass: boolean; requireTicket: boolean };
   mine: PrivilegedAccessGrantView[]; active: PrivilegedAccessGrantView | null; grants: PrivilegedAccessGrantView[] | null;
   counts: { pending: number; active: number; needsReview: number } | null; me: { userId: string; isAdmin: boolean };
+  /** Owners and admins only: people who hold owner or admin rights all the time. Null when it could not be counted. */
+  standing?: number | null;
 }
 export interface AccessReviewCampaignView {
   id: string; name: string; status: string; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; completedAt: string | null; digest: string | null; signed: boolean; scheduled?: boolean;

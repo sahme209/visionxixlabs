@@ -28,8 +28,10 @@ The picture is hidden when no staged change got past the gate. It decides nothin
 Click a stage in the list, or its ring, and the picture opens that stage ([close-up](close-up.md)): when
 it was asked for, when it was applied and the gap between them, and the second its bake ends while it
 is still baking. A refused request shows its reason. No time is stored for a halt, a rollback or a
-failure, so that step says no time was recorded. The change id is beside the steps so the same record
-can be found in Governed changes.
+failure, so that step says no time was recorded. The change id is beside the steps, and the close-up's
+button scrolls to that stage's own row in Governed changes below and puts the focus on it: "See why it
+was refused", "See what stopped it" (halted, rolled back or failed), "See what it waits for", otherwise
+"See this change in the list" (`bfOpenLabel`).
 
 ## Payload
 

@@ -27,8 +27,11 @@ Colour is status only: amber waits for a person, red has failed or is unexplaine
 Click a dot and the picture opens that one wait ([close-up](close-up.md)): the exact second it started
 waiting, who asked when that is recorded, when the request expires by itself if it has an expiry, the
 wait so far to the second and its place in line, plus the facts stored with it (commit and approvals for
-a deploy approval; environment, target and risk for a gateway request). Open it goes to the thing
-itself. A thing with no recorded start says so. Rows still open the thing directly.
+a deploy approval; environment, target and risk for a gateway request). The button goes to the thing
+itself and is named after where it takes you: in the cockpit Decide this approval, Review this agent
+action, Decide this request or Review this policy change; in the desktop app Open the failed run, Go to
+the approvals waiting, Decide it, Open your tickets, Open on-call, Open the runs, See what the guard
+needs or Review this change. A kind with no words of its own says Open it. A thing with no recorded start says so. Rows still open the thing directly.
 
 ## Where it lives
 
