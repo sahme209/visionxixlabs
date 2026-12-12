@@ -69,4 +69,34 @@ describe("readChecksForRef", () => {
     const missing = await readChecksForRef({ owner: "a", repo: "b", ref: "nope", installationToken: "t" });
     expect(missing.ok).toBe(false);
   });
+
+  it("adds the log around the error for a failed GitHub Actions job, and says when it can't read one", async () => {
+    const log = ["2026-12-12T09:00:00.0000000Z npm test", "2026-12-12T09:00:01.0000000Z ##[error]Tests failed: 1"].join("\n");
+    fetchMock.mockImplementation(async (url: string) => {
+      const routes: Record<string, unknown> = {
+        "/commits/main": { sha: "s9" },
+        "/commits/s9/check-runs": { check_runs: [
+          { id: 41, name: "test", status: "completed", conclusion: "failure", html_url: null, app: { slug: "github-actions" }, output: { annotations_count: 0 } },
+          { id: 42, name: "lint", status: "completed", conclusion: "failure", html_url: null, app: { slug: "github-actions" }, output: { annotations_count: 0 } },
+          { id: 43, name: "external", status: "completed", conclusion: "failure", html_url: null, app: { slug: "circleci" }, output: { annotations_count: 0 } },
+        ] },
+        "/commits/s9/status": { state: "failure", total_count: 0, statuses: [] },
+      };
+      if (url.includes("/actions/jobs/41/logs")) return new Response(log, { status: 200 });
+      if (url.includes("/actions/jobs/42/logs")) return new Response("Forbidden", { status: 403 });
+      const key = Object.keys(routes).find((k) => url.includes(k));
+      return key ? json(200, routes[key]) : json(404, { message: "Not Found" });
+    });
+    const result = await readChecksForRef({ owner: "a", repo: "b", ref: "main", installationToken: "t" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byName = Object.fromEntries(result.data.checks.map((check) => [check.name, check]));
+    expect(byName.test.logTail).toBe("npm test\n##[error]Tests failed: 1");
+    expect(byName.lint.logTail).toBeUndefined();
+    expect(byName.lint.logNote).toMatch(/Actions: read/);
+    expect(byName.external.logTail).toBeUndefined();
+    expect(byName.external.logNote).toBeUndefined();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("/actions/jobs/")).length).toBe(2);
+    expect(fetchMock.mock.calls.every(([, init]) => (init as RequestInit).method === "GET")).toBe(true);
+  });
 });

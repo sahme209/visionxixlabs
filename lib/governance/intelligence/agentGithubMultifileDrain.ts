@@ -21,9 +21,11 @@ type Input=Parameters<Store['readClaimedGithubOutboundLocked']>[3];
 /** Each fixed physical effect is durably tied to the original real private claim.
  * Receipts are dependency evidence only, never quiescence, issuer or CAS proof. */
 export function createAgentGithubMultifileDrain(repo:ReleaseOperationPlanRepo,request:NextRequest,scope:AgentExecutionScope,claim:AgentExecutionClaim,store:Store,source:Input['source'],connection:Input['connection'],signal:AbortSignal):GithubMultifileLifecycle{
- const original=structuredClone({source,connection}),args=z.object({repositoryFullName:z.string(),branch:z.string(),message:z.string(),files:z.array(z.object({path:z.string(),content:z.string()})).min(2).max(20)}).passthrough().parse(source.args);
+ const original=structuredClone({source,connection}),args=z.object({repositoryFullName:z.string(),branch:z.string(),message:z.string(),files:z.array(z.object({path:z.string(),content:z.string(),delete:z.literal(true).optional()})).min(1).max(20)}).passthrough().parse(source.args);
+ // Deleted files have no blob: they leave the tree as a null sha, in the same order commitFiles uses.
+ const writes=args.files.filter(f=>f.delete!==true);
  if(source.toolName!=='commit_github_files')refuse();
- const issuer=digest.parse(readAgentGithubOutboundIssuerDigest()),count=args.files.length+3;
+ const issuer=digest.parse(readAgentGithubOutboundIssuerDigest()),count=writes.length+3;
  const ready=()=>{signal.throwIfAborted();request.signal.throwIfAborted();if(readAgentGithubOutboundIssuerDigest()!==issuer)refuse()};
  let chainId:string|undefined,base:z.infer<typeof baseSchema>|undefined;
  const current=async(tx:Tx)=>{ready();const value=await store.readClaimedGithubOutboundLocked(tx,scope,claim,original);value.fresh();await readExactEnrollmentDrainAttemptLocked(tx,scope,{operationId:claim.operationId,attemptId:value.attemptId,profile:value.profile,targetDigest:value.targetDigest,sourceDigest:value.sourceDigest,connectionId:value.connectionId,issuerArtifactDigest:issuer},'reserved');value.fresh();ready();return value};
@@ -39,9 +41,9 @@ export function createAgentGithubMultifileDrain(repo:ReleaseOperationPlanRepo,re
  async function chain(tx:Tx){if(!chainId||!base)refuse();const value=await current(tx),input={format:1,scope,parent:identity(value),base,count};const row=await tx.durableAgentWorkflow.findFirst({where:{id:chainId,organizationId:scope.organizationId}});if(!row)refuse();await validate(tx,row!,CHAIN,input);return{input,value}}
  function expected(index:number,receipts:string[]):GithubMultiEffect{
   if(!base||index<0||index>=count||receipts.length!==index)refuse();const [owner,repository]=args.repositoryFullName.split('/'),prefix=`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}`;
-  if(index<args.files.length)return{index,method:'POST',path:prefix+'/git/blobs',body:{content:Buffer.from(args.files[index].content,'utf8').toString('base64'),encoding:'base64'}};
-  if(index===args.files.length)return{index,method:'POST',path:prefix+'/git/trees',body:{base_tree:base!.treeSha,tree:args.files.map((f,i)=>({path:f.path,mode:'100644',type:'blob',sha:receipts[i]}))}};
-  if(index===args.files.length+1)return{index,method:'POST',path:prefix+'/git/commits',body:{message:args.message,tree:receipts[index-1],parents:[base!.parentSha]}};
+  if(index<writes.length)return{index,method:'POST',path:prefix+'/git/blobs',body:{content:Buffer.from(writes[index].content,'utf8').toString('base64'),encoding:'base64'}};
+  if(index===writes.length){let blob=0;return{index,method:'POST',path:prefix+'/git/trees',body:{base_tree:base!.treeSha,tree:args.files.map(f=>({path:f.path,mode:'100644',type:'blob',sha:f.delete===true?null:receipts[blob++]}))}}}
+  if(index===writes.length+1)return{index,method:'POST',path:prefix+'/git/commits',body:{message:args.message,tree:receipts[index-1],parents:[base!.parentSha]}};
   return{index,method:'PATCH',path:prefix+'/git/refs/heads/'+encodeURIComponent(args.branch),body:{sha:receipts[index-1],force:false}};
  }
  async function children(tx:Tx,allowActive:boolean){await chain(tx);const rows=await tx.durableAgentWorkflow.findMany({where:{organizationId:scope.organizationId,inputJson:{path:['chainId'],equals:chainId}},orderBy:[{id:'asc'}],take:24});if(rows.length>count)refuse();const parsed=rows.map(row=>({row,input:z.object({format:z.literal(1),scope:z.unknown(),chainId:z.string(),parent:z.unknown(),effect:effectSchema,previousReceiptsDigest:digest}).strict().parse(row.inputJson)})).sort((a,b)=>a.input.effect.index-b.input.effect.index);const receipts:string[]=[];

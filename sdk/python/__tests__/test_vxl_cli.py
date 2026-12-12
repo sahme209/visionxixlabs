@@ -491,6 +491,59 @@ class TestSlotCommand(unittest.TestCase):
         self.assertEqual(client.calls, [("cancel", "slot1")])
 
 
+class _FakeLaneClient:
+    def __init__(self, answers: Optional[List[Dict[str, Any]]] = None) -> None:
+        self.calls: List[Any] = []
+        self.answers = answers or []
+
+    def claim_deploy_lane(self, environment: str, run_key: str, repository: str, **options: Any) -> Dict[str, Any]:
+        self.calls.append(("claim", environment, run_key, repository, options))
+        return {"ok": True, "data": self.answers.pop(0) if self.answers else {"status": "go", "message": "Production is yours."}}
+
+    def finish_deploy_lane(self, environment: str, run_key: str, result: Optional[str] = None) -> Dict[str, Any]:
+        self.calls.append(("finish", environment, run_key, result))
+        return {"ok": True, "data": {"ended": 1}}
+
+    def get_deploy_lane(self, environment: str) -> Dict[str, Any]:
+        return {"ok": True, "data": {"sentence": "Dana is deploying acme/web@main (4 min).", "waiting": [{"actor": "Sam", "repository": "acme/api", "ref": "main", "minutes": 2, "yours": True}]}}
+
+
+class TestLaneCommand(unittest.TestCase):
+    def run_cli(self, argv: List[str], client: _FakeLaneClient) -> str:
+        self.last_exit = None
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=client), patch("sys.stdout", out), patch("sys.stderr", StringIO()):
+            try:
+                vxl_cli.dispatch(vxl_cli.build_parser().parse_args(argv))
+            except SystemExit as e:
+                self.last_exit = e.code
+        return out.getvalue()
+
+    def test_waits_in_line_with_the_same_run_key_until_its_turn(self) -> None:
+        client = _FakeLaneClient([{"status": "wait", "message": "You're 2nd in line."}, {"status": "go", "message": "Production is yours."}])
+        with patch.object(vxl_cli.time, "sleep") as sleep:
+            out = self.run_cli(["lane", "wait", "--env", "production", "--run", "jenkins-442", "--repository", "acme/api", "--rollback", "--every", "10"], client)
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_OK)
+        self.assertIn("Production is yours.", out)
+        sleep.assert_called_once_with(10)
+        self.assertEqual(client.calls[0], ("claim", "production", "jenkins-442", "acme/api", {"ref": None, "commit": None, "rollback": True}))
+        self.assertEqual(client.calls[1][2], "jenkins-442")
+
+    def test_gives_up_at_the_timeout(self) -> None:
+        client = _FakeLaneClient([{"status": "wait", "message": "1st in line"}] * 3)
+        with patch.object(vxl_cli.time, "sleep"), patch.object(vxl_cli.time, "monotonic", side_effect=[0, 0, 100]):
+            self.run_cli(["lane", "wait", "--env", "production", "--run", "r", "--repository", "a", "--timeout", "1", "--every", "30"], client)
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_COMMAND_FAILED)
+
+    def test_done_frees_the_lane_and_status_lists_the_line(self) -> None:
+        client = _FakeLaneClient()
+        self.assertIn("production is free", self.run_cli(["lane", "done", "--env", "production", "--run", "r", "--result", "failed"], client))
+        self.assertEqual(client.calls, [("finish", "production", "r", "failed")])
+        out = self.run_cli(["lane", "status", "--env", "production"], client)
+        self.assertIn("Dana is deploying", out)
+        self.assertIn("1. Sam  acme/api@main  waiting 2 min  (yours)", out)
+
+
 class _FakeDeployClient:
     def __init__(self, statuses: List[Dict[str, Any]]) -> None:
         self.statuses = statuses

@@ -267,3 +267,13 @@ export function settledCents(charge: RunCharge, holdCents: number | null, limitL
 
 /** The name of the server row a workspace's hosted machine enrolls as. One per workspace. */
 export const HOSTED_SERVER_NAME = "v19-hosted-runner";
+
+/**
+ * The button on a run that waits for a runner: the price in the customer's unit, on the button.
+ * "About" only when this repository has finished runs at this speed; otherwise the ceiling, never a guess.
+ */
+export function startOfferLabel(estimate: Pick<RunEstimate, "usualCents" | "mostCents">): string {
+  return estimate.usualCents !== null
+    ? `Start on V19's machine, about ${moneyLabel(estimate.usualCents)}`
+    : `Start on V19's machine, at most ${moneyLabel(estimate.mostCents)}`;
+}
