@@ -9426,11 +9426,17 @@ model DeploySlot {
   cancelledAt        DateTime?
   cancelledByUserId  String?
   cancelledByLabel   String?
+  /// Shared by every slot of one repeating booking (a release train); null for a single slot.
+  seriesId           String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   @@index([organizationId, startsAt])
   @@index([organizationId, environmentId, startsAt])
+  @@index([organizationId, seriesId])
+  /// The every-minute slot signals sweep reads across workspaces by time.
+  @@index([status, startsAt])
+  @@index([status, endsAt])
 }
 
 /// One person's calendar subscription link (an iCalendar feed of the workspace's deploy calendar).
@@ -9898,6 +9904,44 @@ model KubeRenderedManifest {
 
   @@unique([organizationId, repository, commit, source])
   @@index([organizationId, createdAt])
+}
+
+/// Off-server backups: the workspace's own S3 bucket V19 Hosting copies each new disk and database backup into.
+/// V19 assumes `roleArn` through its OIDC issuer; no AWS key is stored.
+model HostingOffsiteTarget {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  region         String
+  bucket         String
+  prefix         String
+  roleArn        String
+  createdByUserId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// One backup file copied (or being copied) to the workspace's bucket.
+model HostingOffsiteCopy {
+  id             String    @id @default(cuid())
+  organizationId String
+  serverId       String
+  /// disk | database
+  source         String
+  /// The disk's slot or the database's slug.
+  name           String
+  file           String
+  objectKey      String
+  /// requested | copied | failed
+  status         String
+  attempts       Int       @default(0)
+  handedAt       DateTime?
+  sizeBytes      BigInt?
+  error          String?
+  copiedAt       DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([organizationId, source, name, file])
+  @@index([serverId, status])
 }
 
 /// Terraform plan review: what V19 keeps from a `terraform show -json` plan CI sent (lib/tfPlan). Facts only:

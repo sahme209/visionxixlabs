@@ -2621,14 +2621,29 @@ export class DesktopClient {
     return this.get("/api/desktop/deploy-calendar");
   }
 
-  /** Book a deploy slot on one environment. Checked against the change window and other slots; audited. */
-  bookDeploySlot(input: { environmentId: string; title: string; startsAt: string; endsAt: string; repositoryFullName?: string; ref?: string; note?: string }): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; verdict: "clear" | "warn" }>> {
+  /** Book a deploy slot on one environment (with `repeat`, a release train). Checked against the change window and other slots; audited. */
+  bookDeploySlot(input: { environmentId: string; title: string; startsAt: string; endsAt: string; repositoryFullName?: string; ref?: string; note?: string; repeat?: { every: import("../../../lib/deployCalendar/slotSeries").RepeatEvery; count: number; timeZone: string } }): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; verdict: "clear" | "warn"; series?: { id: string; every: import("../../../lib/deployCalendar/slotSeries").RepeatEvery; booked: number; skipped: Array<{ startsAt: string; reason: string }>; beyond: number; warned: number } }>> {
     return this.post("/api/desktop/deploy-calendar/slots", input);
   }
 
-  /** Cancel a slot you booked (owners and admins: anyone's). Kept on the record; audited. */
-  cancelDeploySlot(slotId: string): Promise<ApiResult<{ cancelled: true }>> {
-    return this.post("/api/desktop/deploy-calendar/slots/cancel", { slotId });
+  /** Cancel a slot you have (owners and admins: anyone's); with `series`, it and the later slots of its train. Kept on the record; audited. */
+  cancelDeploySlot(slotId: string, series = false): Promise<ApiResult<{ cancelled: true; count: number }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/cancel", { slotId, ...(series ? { series: true } : {}) });
+  }
+
+  /** Change a booked slot in place: what it's for and its time. A new time is checked like a booking; audited. */
+  changeDeploySlot(input: { slotId: string; title?: string; repositoryFullName?: string | null; ref?: string | null; note?: string | null; startsAt?: string; endsAt?: string }): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; verdict: "clear" | "warn" | null; changed: string[] }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/change", input);
+  }
+
+  /** Hand a slot to a teammate who will do the deploy. It becomes theirs; audited. */
+  handOverDeploySlot(slotId: string, toUserId: string): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/hand-over", { slotId, toUserId });
+  }
+
+  /** End an open slot now, giving the time left back to the team. Audited. */
+  freeDeploySlot(slotId: string): Promise<ApiResult<{ slot: import("../../../lib/deployCalendar/calendarKernel").CalendarSlot; freedMinutes: number }>> {
+    return this.post("/api/desktop/deploy-calendar/slots/free", { slotId });
   }
 
   /** Make your calendar subscription link (replaces your earlier one). The link is shown only this once. */

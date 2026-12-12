@@ -258,6 +258,25 @@ public struct VisionXIXLabs {
         return try await post("/api/v1/deploy-slots", body: body)
     }
 
+    /// PATCH /api/v1/deploy-slots/{id} — change a slot this key's owner booked, in place. Pass only what changes.
+    /// A new time is checked like a booking; once the slot has started only its end can move. Scope: `deploy:slots`.
+    public func changeDeploySlot(id: String, title: String? = nil, repository: String? = nil, ref: String? = nil, note: String? = nil, startsAt: String? = nil, endsAt: String? = nil, minutes: Int? = nil) async throws -> DeploySlotChangedResponse {
+        var body: [String: Any] = [:]
+        if let title { body["title"] = title }
+        if let repository { body["repository"] = repository }
+        if let ref { body["ref"] = ref }
+        if let note { body["note"] = note }
+        if let startsAt { body["startsAt"] = startsAt }
+        if let endsAt { body["endsAt"] = endsAt }
+        if let minutes { body["minutes"] = minutes }
+        return try await post("/api/v1/deploy-slots/\(id)", body: body, method: "PATCH")
+    }
+
+    /// PATCH /api/v1/deploy-slots/{id} `{ "end": "now" }` — the deploy is done: end the open slot now. Scope: `deploy:slots`.
+    public func endDeploySlot(id: String) async throws -> DeploySlotEndedResponse {
+        return try await post("/api/v1/deploy-slots/\(id)", body: ["end": "now"], method: "PATCH")
+    }
+
     /// DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Scope: `deploy:slots`.
     public func cancelDeploySlot(id: String) async throws -> DeploySlotCancelledResponse {
         var req = URLRequest(url: baseUrl.appendingPathComponent("/api/v1/deploy-slots/\(id)"))
@@ -1175,6 +1194,18 @@ public struct DeploySlotsResponse: Decodable {
 
 public struct DeploySlotBookedResponse: Decodable {
     public struct Data: Decodable { public let slot: DeploySlot; public let verdict: String; public let warnings: [String]; public let reused: Bool }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploySlotChangedResponse: Decodable {
+    public struct Data: Decodable { public let slot: DeploySlot; public let changed: [String]; public let verdict: String?; public let warnings: [String] }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploySlotEndedResponse: Decodable {
+    public struct Data: Decodable { public let slot: DeploySlot; public let ended: Bool; public let freedMinutes: Int }
     public let ok: Bool
     public let data: Data
 }

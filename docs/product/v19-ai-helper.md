@@ -152,3 +152,7 @@ Tests: `lib/v19Helper/__tests__/helperVoice.test.ts`.
   intents, else one short passage (≤480 characters), never a whole docs entry.
 
 Tests: `lib/v19Helper/__tests__/everydayAnswers.test.ts`.
+
+## Round 3 answers (December 12, 2026)
+
+Plain-words answers for: what Reach is (`reach`), which models the Agent can use (`agent_models`), where to see what the Agent did (`agent_activity`), the app feeling slow (`app_slow`, points to `/status` first), connecting Jira or ServiceNow (`jira`) and connecting AWS (`aws`, role ARN, never a stored key). Each stays true to the docs page it links.

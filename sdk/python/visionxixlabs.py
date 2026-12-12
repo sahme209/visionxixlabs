@@ -348,6 +348,17 @@ class VisionXIXLabs:
                 body[key] = value
         return self._post("/api/v1/deploy-slots", body)
 
+    def change_deploy_slot(self, slot_id: str, **change: Any) -> Dict[str, Any]:
+        """PATCH /api/v1/deploy-slots/{id} — change a slot this key's owner booked, in place. Pass any of
+        title, repository, ref, note, startsAt, endsAt, minutes. A new time is checked like a booking; once
+        the slot has started only its end can move. Scope: deploy:slots."""
+        return self._execute("PATCH", f"/api/v1/deploy-slots/{quote(slot_id, safe='')}", dict(change))
+
+    def end_deploy_slot(self, slot_id: str) -> Dict[str, Any]:
+        """PATCH /api/v1/deploy-slots/{id} {"end": "now"} — the deploy is done: end the open slot now and
+        give the rest of the time back. Scope: deploy:slots."""
+        return self._execute("PATCH", f"/api/v1/deploy-slots/{quote(slot_id, safe='')}", {"end": "now"})
+
     def cancel_deploy_slot(self, slot_id: str) -> Dict[str, Any]:
         """DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Scope: deploy:slots."""
         return self._execute("DELETE", f"/api/v1/deploy-slots/{quote(slot_id, safe='')}", None)
