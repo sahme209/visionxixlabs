@@ -1,6 +1,7 @@
 /**
  * GET  /api/control/change-tickets   V19 change tickets (V19-<n>) with their progress and closure.
  * GET  /api/control/change-tickets?slots=1&environmentId=&minutes=60&days=14   Free slots on one environment.
+ * GET  /api/control/change-tickets?export=csv&from=&to=   Tickets raised in that range as CSV (owners and admins, 400 days at most).
  * POST /api/control/change-tickets   (same origin)
  *   create   { title, environmentId, windowStart, windowEnd, summary?, repositoryFullName?, commitSha?, rollbackPlan?, testPlan? }   any member
  *   preview  { same fields as create, title optional }   any member; the risk it would get, nothing saved
@@ -19,7 +20,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
-import { createTicket, decide, manageStandard, rescheduleTicket, previewTicket, readTickets, suggestSlots, type TicketCaller, type TicketHttpOut } from "@/lib/changeTickets/v19/ticketHttp";
+import { createHash } from "node:crypto";
+import { createTicket, exportTickets, decide, manageStandard, rescheduleTicket, previewTicket, readTickets, suggestSlots, type TicketCaller, type TicketHttpOut } from "@/lib/changeTickets/v19/ticketHttp";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,6 +39,11 @@ export async function GET(req: NextRequest) {
   if (!c) return send({ status: 403, body: { ok: false, error: "workspace_membership_required" } });
   const q = req.nextUrl.searchParams;
   if (q.get("slots") === "1") return send(await suggestSlots(c, { environmentId: q.get("environmentId"), minutes: q.get("minutes"), days: q.get("days") }));
+  if (q.get("export") === "csv") {
+    const out = await exportTickets(c, { from: q.get("from"), to: q.get("to") });
+    if (!out.ok) return send({ status: out.status, body: { ok: false, error: out.error } });
+    return new NextResponse(out.csv, { headers: { ...noStore, "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="v19-change-tickets.csv"`, "X-Content-SHA256": createHash("sha256").update(out.csv).digest("hex") } });
+  }
   return send(await readTickets(c));
 }
 

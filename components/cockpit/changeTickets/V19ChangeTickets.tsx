@@ -1,5 +1,6 @@
 "use client";
 
+import { metricsLine } from "@/lib/changeTickets/v19/changeMetrics";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -64,6 +65,7 @@ export function V19ChangeTickets({ prefill, focusKey }: { prefill?: { environmen
   const firstDecision = lanes.find((l) => l.lane === "needs_you")?.tickets[0]?.id;
   const needsYou = list ? needsYouText(list.needsYou) : null;
   const emergencies = list ? emergencySummary(list.tickets, now) : null;
+  const record = list?.metrics ? metricsLine(list.metrics) : null;
 
   return (
     <section aria-labelledby="v19-change-tickets" className="mt-8">
@@ -73,6 +75,7 @@ export function V19ChangeTickets({ prefill, focusKey }: { prefill?: { environmen
       </div>
       <p className="mt-1 max-w-2xl text-sm text-zinc-400">V19&apos;s own change requests.{readAt > 0 && <span className="text-zinc-500"> Up to date {now - readAt < 60_000 ? "just now" : `${Math.round((now - readAt) / 60_000)} min ago`}.</span>}</p>
       {emergencies && <p className={`mt-1 text-sm ${emergencies.overdue ? "text-red-300" : "text-zinc-400"}`}>{emergencies.text}</p>}
+      {record && <p className={`mt-1 text-sm ${record.tone === "red" ? "text-red-300" : "text-zinc-400"}`}>{record.text}</p>}
       <details className="cockpit-how"><summary>How it works</summary><p>Each one names an environment and a window, is approved here by someone other than you, can be required for every deploy under Governance, and closes itself from what the deploy did. They sit beside Jira and ServiceNow, not instead of them. Each one is booked on the deploy calendar (desktop Deployments → Calendar, rules under <Link href="/control/governance?tab=calendar" className="underline underline-offset-2">Governance → Deploy calendar</Link>). In the desktop app, Deploy under it opens Deploy with the ticket filled in once the window opens. A standard change that two owners or admins agreed once is approved as soon as a fitting ticket is raised. An emergency needs one approver and a review after it goes out; a freeze still stops it, and <Link href="/docs/break-glass" className="underline underline-offset-2">break-glass</Link> stays the way past one.</p></details>
       {error && <div role="alert" className="cockpit-notice mt-3"><p>{error}</p><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => void load()}>Try again</button></div>}
       {flash && <p role="status" className="mt-3 text-sm text-zinc-200">{flash}</p>}

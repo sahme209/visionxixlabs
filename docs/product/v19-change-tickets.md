@@ -88,5 +88,9 @@ Jira and ServiceNow stay the default integrations. Teams whose change process li
 - The quietest-hour hint uses UTC hours and needs at least five past deploys in that hour.
 - Booking the calendar slot is best effort: if the deploy calendar is unavailable the ticket is still raised, without a slot.
 - Approval emails go only to people who switched them on; a workspace where nobody has gets none, and the in-app Needs you list is still the place every approver sees. Covered by mocked-database tests, not yet seen in a real mailbox.
+## How changes went, and the auditor's copy
+
+One line above the ticket list counts the last 30 days: changes raised, the share of deployed changes that went well (successful or successful with incidents, out of successful + with incidents + failed, shown once three are deployed), failures, the median minutes from raising to the last person's approval (standard-change approvals left out, shown once three are approved) and emergencies. It reads the same 200 tickets the list does (`ticketMetrics`, `metricsLine` in `lib/changeTickets/v19/changeMetrics.ts`, pure). Owners and admins download every ticket raised in a period, at most 400 days and 5,000 rows (said in the file when cut), from cockpit Audit & Security → Evidence for auditors → V19 change tickets (`GET /api/control/change-tickets?export=csv&from=&to=`, `X-Content-SHA256` header, audit `change_ticket.exported`). Cells starting with = + - @ are written with a leading apostrophe so a spreadsheet never runs them.
+
 - No CAB meetings. An overdue emergency review gets one email; there is no second reminder and no escalation beyond it.
 - Standard and emergency changes and the overdue-review reminder are covered by kernel, presentation, component and mocked-database tests only, not yet run against a live database or a real mailbox.

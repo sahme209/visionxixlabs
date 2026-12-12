@@ -50,6 +50,20 @@ export function AuditorEvidenceSections({ canReviewAccess }: { canReviewAccess: 
         </form>
       </section>
 
+      <section aria-labelledby="evidence-change-tickets" className="mt-8">
+        <h2 id="evidence-change-tickets" className="text-base font-medium">V19 change tickets</h2>
+        <p className="mt-2 max-w-2xl text-sm text-zinc-400">Every V19 change ticket raised in a period: risk and why, who asked, who approved and when, the window, how it closed (the deploy and any incidents) and emergency reviews. Owners and admins; up to 400 days. Tickets kept in Jira or ServiceNow stay in those tools.</p>
+        <form method="get" action="/api/control/change-tickets" className="mt-4 flex max-w-2xl flex-wrap items-end gap-3">
+          <input type="hidden" name="export" value="csv" />
+          <label className="text-xs text-zinc-400">From
+            <input type="date" name="from" required className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <label className="text-xs text-zinc-400">To
+            <input type="date" name="to" required className="mt-1 block rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-200" />
+          </label>
+          <button type="submit" className="cockpit-btn">Download tickets (CSV)</button>
+        </form>
+      </section>
       <section aria-labelledby="evidence-regulator-pack" className="mt-8">
         <h2 id="evidence-regulator-pack" className="text-base font-medium">Regulator evidence pack</h2>
         <p className="mt-2 max-w-2xl text-sm text-zinc-400">The same period mapped to one framework&apos;s change-management controls: recorded, authorized, tested, independently reviewed, emergency changes agreed, a way back, and changes made outside V19.</p>

@@ -1,6 +1,7 @@
 /**
  * Words and shapes shared by the cockpit and desktop change-ticket screens. Browser-safe.
  */
+import type { TicketMetrics } from "./changeMetrics";
 import { TICKET_ERROR_TEXT } from "./ticketKernel";
 
 export { TICKET_ERROR_TEXT };
@@ -24,7 +25,7 @@ export interface StandardChangeRow {
   maxMinutes: number; rollbackPlan: string | null; state: string; proposedBy: string; approvedBy: string | null; canApprove: boolean; canRetire: boolean;
 }
 export interface TicketEnvironment { id: string; name: string; slug: string; production: boolean; requiresV19Ticket: boolean }
-export interface TicketList { now: string; me: string; environments: TicketEnvironment[]; tickets: TicketRow[]; needsYou: number; isAdmin?: boolean; standardChanges?: StandardChangeRow[] }
+export interface TicketList { now: string; me: string; environments: TicketEnvironment[]; tickets: TicketRow[]; needsYou: number; isAdmin?: boolean; standardChanges?: StandardChangeRow[]; metrics?: TicketMetrics }
 
 export interface SlotData { environment: { id: string; name: string }; slots: Array<{ start: string; end: string; failureNote: string | null }>; quietest: { start: string; end: string; failureNote: string | null } | null; ruleUnreadable: boolean; historyDeploys: number }
 

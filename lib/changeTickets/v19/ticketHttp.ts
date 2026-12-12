@@ -23,6 +23,7 @@ import {
 } from "./changeTypes";
 import { REVIEW_HOURS } from "./ticketKernel";
 import { ticketStanding, type ApiTicketRequest } from "./ticketApi";
+import { ticketMetrics, ticketsCsv } from "./changeMetrics";
 import { resendSendOptions } from "@/lib/email/resendSend";
 import { emailTicketApprovalRequest, emailTicketDecision } from "@/lib/releaseops/releaseEmailNotificationsServer";
 import { shuffleInPlace } from "@/lib/cron/fairOrder";
@@ -107,6 +108,52 @@ async function standardChanges(organizationId: string): Promise<StandardRow[]> {
 }
 
 /** Tickets with a window in the last 60 days or later, newest window first. */
+/** The ticket list reaches 60 days back by window, so 30 days by raising is always complete (up to its 200 rows). */
+const METRICS_DAYS = 30;
+const EXPORT_MAX_DAYS = 400;
+
+/** Every ticket raised between two dates as CSV, for an auditor. Owners and admins; at most 5,000 rows, said in the header. */
+export async function exportTickets(c: TicketCaller, q: { from?: string | null; to?: string | null }): Promise<{ ok: true; csv: string; rows: number; capped: boolean } | { ok: false; status: number; error: string }> {
+  if (!c.isAdmin) return { ok: false, status: 403, error: "owner_or_admin_required" };
+  // A plain date for "to" includes that whole day.
+  const to = q.to ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(q.to) ? Date.parse(q.to) + DAY : q.to) : new Date();
+  const from = q.from ? new Date(q.from) : new Date(to.getTime() - 90 * DAY);
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from >= to || to.getTime() - from.getTime() > EXPORT_MAX_DAYS * DAY) return { ok: false, status: 400, error: "invalid_range" };
+  try {
+    const [rows, environments, names, standards] = await Promise.all([
+      prisma.v19ChangeTicket.findMany({ where: { organizationId: c.organizationId, createdAt: { gte: from, lt: to } }, orderBy: { number: "asc" }, take: 5001 }),
+      prisma.environment.findMany({ where: { organizationId: c.organizationId }, select: { id: true, name: true } }),
+      memberNames(c.organizationId),
+      standardChanges(c.organizationId),
+    ]);
+    const capped = rows.length > 5000;
+    const kept = rows.slice(0, 5000);
+    const envName = new Map(environments.map((e) => [e.id, e.name]));
+    const standardName = new Map(standards.map((sc) => [sc.id, sc.name]));
+    const person = (id: string) => isStandardApprover(id) ? `Standard change "${standardName.get(id.slice("standard:".length)) ?? "retired"}"` : names.get(id) ?? "Former member";
+    const csv = ticketsCsv(kept.map((t) => {
+      const closure = parseClosure(t.closure);
+      const review = parseReview(t.review);
+      return {
+        key: ticketKey(t.number), title: t.title, environment: envName.get(t.environmentId) ?? t.environmentSlug, changeType: t.changeType, risk: t.risk,
+        riskReasons: Array.isArray(t.riskReasons) ? t.riskReasons.map(String) : [], requestedBy: person(t.requestedBy), raisedAt: t.createdAt.toISOString(),
+        windowStart: t.windowStart.toISOString(), windowEnd: t.windowEnd.toISOString(), requiredApprovals: t.requiredApprovals,
+        approvals: parseApprovals(t.approvals).map((a) => ({ name: person(a.userId), at: a.at })), state: t.state,
+        decidedBy: t.decidedBy ? person(t.decidedBy) : null, decisionNote: t.decisionNote,
+        outcome: closure?.outcome ?? null, closedAt: closure ? closure.closedAt.toISOString() : null,
+        deploymentId: closure?.deploymentId ?? null, incidentIds: closure?.incidentIds ?? [],
+        emergencyReason: t.emergencyReason, review: review ? { name: person(review.userId), at: review.at, note: review.note } : null,
+        standardChange: t.standardChangeId ? standardName.get(t.standardChangeId) ?? "retired" : null,
+        repository: t.repositoryFullName, commit: t.commitSha, rollbackPlan: t.rollbackPlan,
+      };
+    }));
+    await audit(c, "change_ticket.exported", c.organizationId, `Exported ${kept.length} V19 change tickets raised ${from.toISOString().slice(0, 10)} to ${to.toISOString().slice(0, 10)}`);
+    return { ok: true, csv: capped ? `# First 5000 tickets only; narrow the dates for the rest\r\n${csv}` : csv, rows: kept.length, capped };
+  } catch {
+    return { ok: false, status: 503, error: "change_tickets_unavailable" };
+  }
+}
+
 export async function readTickets(c: TicketCaller): Promise<TicketHttpOut> {
   try {
     const now = new Date();
@@ -149,6 +196,10 @@ export async function readTickets(c: TicketCaller): Promise<TicketHttpOut> {
       now: now.toISOString(), me: c.userId,
       environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, production: e.tier === "prod", requiresV19Ticket: (e.changeTicketRule as { provider?: string } | null)?.provider === "v19" })),
       tickets, needsYou: tickets.filter((t) => t.canDecide || t.canReview).length,
+      metrics: ticketMetrics(rows.map((t, i) => ({
+        number: t.number, state: t.state, changeType: t.changeType, createdAt: t.createdAt, closure: parseClosure(t.closure),
+        approvals: parseApprovals(t.approvals), reviewOverdue: !!tickets[i]!.reviewDueAt && Date.parse(tickets[i]!.reviewDueAt!) < now.getTime(),
+      })), now, METRICS_DAYS),
       isAdmin: c.isAdmin,
       standardChanges: standards.filter((sc) => c.isAdmin || sc.state === "active").map((sc) => ({
         id: sc.id, name: sc.name, description: sc.description, environmentId: sc.environmentId, environmentName: envName.get(sc.environmentId) ?? "Removed environment",
