@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 const m = vi.hoisted(() => ({
   toDecide: vi.fn(), mine: vi.fn(), decide: vi.fn(), fanOut: vi.fn(), preflight: vi.fn(), deploy: vi.fn(), observe: vi.fn(),
-  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(), changeRequests: vi.fn(), preview: vi.fn(), gateway: vi.fn(), calendar: vi.fn(), guard: vi.fn(),
+  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(), changeRequests: vi.fn(), preview: vi.fn(), gateway: vi.fn(), calendar: vi.fn(), guard: vi.fn(), decisions: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -14,7 +14,7 @@ vi.mock("../../../desktop/src/lib/desktopClient", async (orig) => {
   return { ...actual, desktopClient: Object.assign(Object.create(Object.getPrototypeOf(actual.desktopClient)), actual.desktopClient, {
     listDeployApprovalsToDecide: m.toDecide, listMyDeployApprovals: m.mine, decideDeployApproval: m.decide, fanOutStatus: m.fanOut,
     preflightAwsDeploy: m.preflight, triggerAwsDeploy: m.deploy, observeDeploymentExecution: m.observe, listEnvironments: m.envs,
-    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks, deploymentRequests: m.changeRequests, getPreview: m.preview, listGatewayRequestsToDecide: m.gateway, deployCalendar: m.calendar, getGuard: m.guard,
+    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks, deploymentRequests: m.changeRequests, getPreview: m.preview, listGatewayRequestsToDecide: m.gateway, deployCalendar: m.calendar, getGuard: m.guard, getOtherDecisions: m.decisions,
   }) };
 });
 import { DeployApprovalsPanel } from "../../../desktop/src/components/deploy/DeployApprovalsPanel";
@@ -25,7 +25,7 @@ import { StartDeploymentsHint } from "../../../desktop/src/views/SettingsView";
 import { openDeployForChange, openDeployForEnvironment } from "../../../desktop/src/lib/deploymentEvents";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); m.preview.mockResolvedValue({ ok: false, error: "preview_unavailable" }); m.gateway.mockResolvedValue({ ok: true, data: { requests: [] } }); m.calendar.mockResolvedValue({ ok: false, error: "deploy_calendar_unavailable" }); m.guard.mockResolvedValue({ ok: false, error: "guard_unavailable" }); });
+beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); m.preview.mockResolvedValue({ ok: false, error: "preview_unavailable" }); m.gateway.mockResolvedValue({ ok: true, data: { requests: [] } }); m.calendar.mockResolvedValue({ ok: false, error: "deploy_calendar_unavailable" }); m.guard.mockResolvedValue({ ok: false, error: "guard_unavailable" }); m.decisions.mockResolvedValue({ ok: true, data: {} }); });
 const C = "a".repeat(40);
 const env = (id: string, name: string, tier: string, over: Record<string, unknown> = {}) => ({ id, slug: id, name, tier, displayOrder: 1, hasApprovalPolicy: false, tags: [] as string[], ...over });
 const environments = [env("stage", "Staging", "stage"), env("prod", "Production", "prod")];
