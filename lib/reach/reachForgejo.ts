@@ -9,13 +9,14 @@ import { createForgejoCodeClient } from "@/lib/integrations/forgejo/forgejoCodeC
 import { isMigrationPath, type UndoInputFile } from "@/lib/undoCheck/undoKernel";
 import { FORGEJO_MAX_COMMITS, linePatch, netChangedFiles } from "./forgejoFiles";
 import type { ReviewFileReader } from "./reviewFiles";
+import { summarizeCommits, type ReachCommits } from "./commitList";
 
 const MIGRATION_MAX_BYTES = 256_000;
 const MIGRATION_MAX_FILES = 20;
 
 export type ForgejoChangedFile = UndoInputFile & { previousPath: string | null };
 
-export async function forgejoChangedFiles(organizationId: string, fullName: string, base: string, head: string): Promise<{ files: ForgejoChangedFile[]; readFile: ReviewFileReader } | { note: string }> {
+export async function forgejoChangedFiles(organizationId: string, fullName: string, base: string, head: string): Promise<{ files: ForgejoChangedFile[]; commits: ReachCommits | null; readFile: ReviewFileReader } | { note: string }> {
   const [owner, name, extra] = fullName.replace(/^forgejo:/, "").split("/");
   if (!owner || !name || extra !== undefined) return { note: "Not a V19 Code repository V19 can compare." };
   const credential = await loadForgejoCredential(organizationId).catch(() => null);
@@ -53,5 +54,6 @@ export async function forgejoChangedFiles(organizationId: string, fullName: stri
     }
     return { path: f.path, status: f.status, patch, previousPath: null };
   }));
-  return { files, readFile };
+  const commits = compare.commits.length ? summarizeCommits(compare.commits.map((c) => ({ sha: c.sha, message: c.message, author: c.authorLogin ?? c.authorName, at: c.date })), compare.totalCommits) : null;
+  return { files, commits, readFile };
 }

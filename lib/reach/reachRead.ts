@@ -24,6 +24,7 @@ import { readDockerfileReview } from "@/lib/imageReview/imageReviewRead";
 import { readTerraformReview } from "@/lib/tfReview/tfReviewRead";
 import { readDepReview } from "@/lib/depReview/depReviewRead";
 import { forgejoChangedFiles } from "./reachForgejo";
+import { summarizeCommits, type ReachCommits } from "./commitList";
 import type { ReviewFileReader } from "./reviewFiles";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { flagChangeSentence, secretChangeSentence, type ReachData, type ReachSubjectKind } from "./reach";
@@ -55,7 +56,7 @@ function plainRepository(repository: string): string | null {
 }
 
 type ChangedFile = UndoInputFile & { previousPath: string | null };
-async function changedFiles(organizationId: string, repository: string, base: string, head: string): Promise<{ files: ChangedFile[]; token: string; owner: string; repo: string } | { note: string }> {
+async function changedFiles(organizationId: string, repository: string, base: string, head: string): Promise<{ files: ChangedFile[]; commits: ReachCommits | null; token: string; owner: string; repo: string } | { note: string }> {
   const ref = parseRepositoryFullName(repository);
   if (!ref) return { note: "Not a GitHub repository V19 can compare." };
   const token = await resolveTenantScopedToken(organizationId, ref).catch(() => ({ ok: false as const }));
@@ -66,9 +67,11 @@ async function changedFiles(organizationId: string, repository: string, base: st
       cache: "no-store", signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
     if (!res.ok) return { note: res.status === 404 ? "GitHub could not compare the live commit with this one." : "GitHub did not answer the compare request." };
-    const body = await res.json() as { files?: Array<{ filename?: unknown; status?: unknown; patch?: unknown; previous_filename?: unknown }> };
+    const body = await res.json() as { files?: Array<{ filename?: unknown; status?: unknown; patch?: unknown; previous_filename?: unknown }>; total_commits?: unknown; commits?: Array<{ sha?: unknown; commit?: { message?: unknown; author?: { name?: unknown; date?: unknown } }; author?: { login?: unknown } | null }> };
     const files = (body.files ?? []).flatMap((f) => typeof f.filename === "string" && f.filename ? [{ path: f.filename, status: typeof f.status === "string" ? f.status : null, patch: typeof f.patch === "string" ? f.patch : null, previousPath: typeof f.previous_filename === "string" ? f.previous_filename : null }] : []);
-    return { files, token: token.token, owner: ref.owner, repo: ref.repo };
+    const listed = (body.commits ?? []).flatMap((c) => typeof c.sha === "string" && typeof c.commit?.message === "string" ? [{ sha: c.sha, message: c.commit.message, author: typeof c.author?.login === "string" ? c.author.login : typeof c.commit.author?.name === "string" ? c.commit.author.name : null, at: typeof c.commit.author?.date === "string" ? c.commit.author.date : null }] : []);
+    const commits = listed.length ? summarizeCommits(listed, typeof body.total_commits === "number" ? body.total_commits : listed.length) : null;
+    return { files, commits, token: token.token, owner: ref.owner, repo: ref.repo };
   } catch {
     return { note: "GitHub did not answer in time." };
   }
@@ -205,7 +208,7 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
     else if (!base) code = { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: "Nothing from this repository runs here yet, so there is no live commit to compare with." };
     else if (base === subject.commit) code = { state: "read", base, files: 0, areas: [], rollback: "likely_clean", note: null };
     else {
-      const read: { files: Array<UndoInputFile & { previousPath: string | null }>; token: string; owner: string; repo: string; readFile?: ReviewFileReader } | { note: string } = forgejo
+      const read: { files: Array<UndoInputFile & { previousPath: string | null }>; commits: ReachCommits | null; token: string; owner: string; repo: string; readFile?: ReviewFileReader } | { note: string } = forgejo
         ? await forgejoChangedFiles(organizationId, forgejo, base, subject.commit).then((r) => "files" in r ? { ...r, token: "", owner: "", repo: "" } : r)
         : await changedFiles(organizationId, compareName, base, subject.commit);
       if ("files" in read) {
@@ -217,7 +220,7 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
         const reviewsFailed: string[] = [];
         const guarded = <T,>(name: string, run: Promise<T | null>): Promise<T | null> => run.catch(() => { reviewsFailed.push(name); return null; });
         const [kube, deps, workflows, dockerfiles, terraform] = await Promise.all([guarded("Kubernetes review", readKubeReview(reviewInput)), guarded("dependency review", readDepReview(reviewInput)), guarded("workflow review", readWorkflowReview(reviewInput)), guarded("Dockerfile review", readDockerfileReview(reviewInput)), guarded("Terraform review", readTerraformReview(reviewInput))]);
-        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(undo ? { undo } : {}), ...(kube ? { kube } : {}), ...(deps ? { deps } : {}), ...(workflows ? { workflows } : {}), ...(dockerfiles ? { dockerfiles } : {}), ...(terraform ? { terraform } : {}), ...(reviewsFailed.length ? { reviewsFailed } : {}) };
+        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(read.commits ? { commits: read.commits } : {}), ...(undo ? { undo } : {}), ...(kube ? { kube } : {}), ...(deps ? { deps } : {}), ...(workflows ? { workflows } : {}), ...(dockerfiles ? { dockerfiles } : {}), ...(terraform ? { terraform } : {}), ...(reviewsFailed.length ? { reviewsFailed } : {}) };
       }
       else code = { state: "unavailable", base, files: 0, areas: [], rollback: null, note: read.note };
     }

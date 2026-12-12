@@ -262,12 +262,13 @@ describe("readReach: Terraform change review", () => {
     const rule = (cidr: string) => `resource "aws_security_group_rule" "in" {\n  type = "ingress"\n  cidr_blocks = ["${cidr}"]\n}\n`;
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       calls.push(url);
-      if (url.includes("/compare/")) return new Response(JSON.stringify({ files: [{ filename: "infra/network.tf", status: "modified" }, { filename: "src/app.ts", status: "modified" }] }), { status: 200 });
+      if (url.includes("/compare/")) return new Response(JSON.stringify({ total_commits: 1, commits: [{ sha: HEAD, commit: { message: "NET-7 open the web port", author: { name: "Dana", date: "2026-12-11T10:00:00Z" } }, author: { login: "dana" } }], files: [{ filename: "infra/network.tf", status: "modified" }, { filename: "src/app.ts", status: "modified" }] }), { status: 200 });
       return new Response(rule(url.includes(`ref=${LIVE}`) ? "10.0.0.0/8" : "0.0.0.0/0"), { status: 200 });
     }));
     const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
     expect(calls.filter((u) => u.includes("/contents/infra/network.tf"))).toHaveLength(2);
     expect(data!.code.terraform).toMatchObject({ verdict: "stop", policy: { changed: [{ rule: "open-to-world", action: "block" }] } });
+    expect(data!.code.commits).toMatchObject({ total: 1, tickets: ["NET-7"], authors: ["dana"] });
     expect(data!.code.reviewsFailed).toBeUndefined();
   });
 });
@@ -323,7 +324,7 @@ describe("readReach: V19 Code (Forgejo) changes", () => {
 
   it("lists the files commit by commit and runs the same reviews on V19 Code", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("GitHub must not be asked"); }));
-    forgejoClient.compare.mockResolvedValue({ totalCommits: 2, commits: [{ sha: "1".repeat(40) }, { sha: "2".repeat(40) }] });
+    forgejoClient.compare.mockResolvedValue({ totalCommits: 2, commits: [{ sha: "1".repeat(40), message: "PAY-3 rules", authorName: "Lee", authorLogin: "lee", date: null }, { sha: "2".repeat(40), message: "tidy", authorName: "Lee", authorLogin: "lee", date: null }] });
     forgejoClient.getCommit.mockImplementation(async (sha: string) => sha.startsWith("1")
       ? { parents: [LIVE], files: [{ path: "infra/network.tf", status: "modified" }, { path: "db/migrations/002_drop.sql", status: "added" }] }
       : { parents: ["1".repeat(40)], files: [{ path: "src/app.ts", status: "modified" }] });
@@ -336,6 +337,7 @@ describe("readReach: V19 Code (Forgejo) changes", () => {
     expect(data!.code).toMatchObject({ state: "read", base: LIVE, files: 3 });
     expect(data!.code.terraform).toMatchObject({ verdict: "look" });
     expect(data!.code.undo).toBeDefined();
+    expect(data!.code.commits).toMatchObject({ total: 2, tickets: ["PAY-3"] });
     expect(data!.apps.map((a) => a.id)).toEqual(["tgt_web"]);
   });
 

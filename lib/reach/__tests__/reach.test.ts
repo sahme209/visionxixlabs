@@ -1,3 +1,4 @@
+import { summarizeCommits } from "../commitList";
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -160,6 +161,21 @@ describe("Reach kernel", () => {
     expect(html).toContain("→ node:20<");
     expect(html).toContain("the base image&#x27;s user (not set here)");
     expect(html).toContain("did not look inside the base images");
+  });
+
+  it("lists what is in the change: commits, authors and the tickets they name", () => {
+    const base = reachFixture();
+    const commits = summarizeCommits([
+      { sha: "1".repeat(40), message: "PAY-12 add refunds", author: "dana", at: "2026-12-10T10:00:00Z" },
+      { sha: "2".repeat(40), message: "Fix rounding (#88)", author: "lee", at: "2026-12-11T10:00:00Z" },
+    ], 2);
+    const scene = buildReach({ data: reachFixture({ code: { ...base.code, commits } }), width: 900 });
+    expect(scene.nodes.find((n) => n.id === "code:commits")).toMatchObject({ label: "2 commits", source: "read", lane: "code" });
+    const close = rhCloseUp(scene, "code:commits", new Date(base.readAt), "UTC")!;
+    const html = renderToStaticMarkup(renderReach(createElement as unknown as RhH, scene, { selectedId: "code:commits", onSelect: () => undefined, closeUp: close }));
+    expect(html).toContain("2 commits by dana and lee, naming PAY-12 and #88.");
+    expect(html).toContain("Fix rounding (#88)");
+    expect(html).toContain("V19 did not open the tickets");
   });
 
   it("shows the Terraform change review in the code lane and says it ran no plan", () => {

@@ -194,6 +194,15 @@ will really create, change or destroy; it does not open modules or follow variab
 is said to be not checked. The most it says is "nothing unusual found". Kernel `lib/tfReview/tfReviewKernel.ts`,
 fetch `tfReviewRead.ts`, tests `lib/tfReview/__tests__`.
 
+## What is in it: commits and tickets (December 12)
+
+The code lane opens with one node, "N commits": the commits between the live commit and the commit under review
+(newest first, ten shown), who wrote them, and the ticket keys their messages name ("PAY-12", "V19-4", "#88";
+standards such as UTF-8 or SHA-256 are left out). It is what Octopus calls deployment changes and release notes,
+read at approval time from GitHub's or V19 Code's commit list. V19 takes the keys from the messages as written
+and does not open the tickets. Pure rules `lib/reach/commitList.ts`; recorded with the decision as `commits`
+("4 commits; tickets PAY-12") and in `reach.csv`.
+
 ## When a review could not run
 
 If one of the reviews above fails outright (not a file it could not read, which the review itself reports as "not

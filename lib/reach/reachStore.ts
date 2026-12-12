@@ -91,6 +91,7 @@ export async function listReachForEvidence(organizationId: string, approvalIds: 
       workflows: workflowsLine(data),
       dockerfiles: dockerfilesLine(data),
       terraform: terraformLine(data),
+      commits: commitsLine(data),
     };
   });
 }
@@ -135,6 +136,14 @@ function terraformLine(data: Partial<ReachData> | null): string | null {
   if (!tf || typeof tf.verdict !== "string") return null;
   const rules = [...new Set((Array.isArray(tf.findings) ? tf.findings : []).map((f) => f.rule))];
   return `${tf.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}`;
+}
+
+/** "4 commits; tickets PAY-12, #88" from a recorded snapshot's commit list, or null when none was listed. */
+function commitsLine(data: Partial<ReachData> | null): string | null {
+  const c = data?.code?.state === "read" ? data.code.commits : undefined;
+  if (!c || typeof c.total !== "number") return null;
+  const tickets = Array.isArray(c.tickets) ? c.tickets : [];
+  return `${c.total} ${c.total === 1 ? "commit" : "commits"}${tickets.length ? `; tickets ${tickets.join(", ")}` : ""}`;
 }
 
 /** Records the reach once the decision's response has been sent, so the decision never waits on GitHub. */
