@@ -8,6 +8,7 @@ import { isPrivilegeIncrease } from "@/lib/governance/intelligence/enrolledRefus
 import { INVITE_LIFETIME_DAYS, pendingInvites } from "@/lib/members/pendingInvites";
 import { latestActivity, memberActivity } from "@/lib/iam/memberActivity";
 import { customRoleApplies } from "@/lib/desktop/customRoleCapabilities";
+import { gateRoleChange } from "@/lib/iam/adminPromotionServer";
 
 export const dynamic = "force-dynamic";
 
@@ -96,7 +97,7 @@ export async function PATCH(request: NextRequest): Promise<Response> {
 
   const existing = await prisma.orgMembership.findUnique({
     where: { userId_organizationId: { userId, organizationId: principal.organizationId } },
-    select: { role: true, acceptedAt: true },
+    select: { id: true, role: true, acceptedAt: true },
   });
   if (!existing?.acceptedAt) return NextResponse.json({ ok: false, error: "member_not_found" }, { status: 404 });
   if (existing.role === "owner") {
@@ -107,6 +108,13 @@ export async function PATCH(request: NextRequest): Promise<Response> {
   if (isPrivilegeIncrease(existing.role, role) && !await workspaceUnenrolled(principal.organizationId)) {
     return NextResponse.json({ ok: false, error: "governance_enrolled_privilege_increase" }, { status: 409 });
   }
+
+  // Two people to make an admin: with another owner or admin around, this waits for them.
+  let promotion: Awaited<ReturnType<typeof gateRoleChange>>;
+  try { promotion = await gateRoleChange({ org: principal.organizationId, membershipId: existing.id, userId, fromRole: existing.role, toRole: role, requestedBy: principal.userId }); }
+  catch { return NextResponse.json({ ok: false, error: "admin_promotions_unavailable" }, { status: 503 }); }
+  if (promotion.kind === "requested") return NextResponse.json({ ok: true, pending: true, promotionId: promotion.id }, { status: 202 });
+  if (promotion.kind === "already_waiting") return NextResponse.json({ ok: false, error: "promotion_already_waiting" }, { status: 409 });
 
   const updated = await prisma.orgMembership.update({
     where: { userId_organizationId: { userId, organizationId: principal.organizationId } },

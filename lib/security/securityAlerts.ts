@@ -79,6 +79,7 @@ const ALWAYS: Record<string, SecurityAlertRule> = {
   "governance.agent_identity_removed": { id: "agent_identity_removed", title: "An AI coding agent identity was removed", severity: "medium" },
   "api_key.policy_loosened": { id: "api_key_policy_loosened", title: "The workspace's API key policy was loosened", severity: "medium" },
   "api_key.allow_list_removed": { id: "api_key_allow_list_removed", title: "An API key can now be used from any address", severity: "medium" },
+  "member.admin_promotion_approved": { id: "admin_promotion_approved", title: "Someone was made an admin after a second person approved", severity: "medium" },
   "service_account.created": { id: "service_account_created", title: "A service account that can own API keys was made", severity: "medium" },
   "workforce.api_key_created": { id: "api_key_created", title: "A new API key was made", severity: "medium" },
 };

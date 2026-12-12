@@ -21,6 +21,7 @@ import type { CorrelationId } from "@/lib/domain/ids";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { isPrivilegeIncrease } from "@/lib/governance/intelligence/enrolledRefusalPolicy";
 import { customRoleApplies } from "@/lib/desktop/customRoleCapabilities";
+import { gateRoleChange } from "@/lib/iam/adminPromotionServer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -153,6 +154,12 @@ export async function POST(req: Request) {
   if (isPrivilegeIncrease(target.role, role) && !await workspaceUnenrolled(org)) {
     return teamResponse("/dashboard/team?error=governance_enrolled_privilege_increase");
   }
+  // Two people to make an admin: with another owner or admin around, this waits for them.
+  let promotion: Awaited<ReturnType<typeof gateRoleChange>>;
+  try { promotion = await gateRoleChange({ org, membershipId, userId: String(target.userId), fromRole: target.role, toRole: role, requestedBy: String(ctx.userId) }); }
+  catch { return teamResponse("/dashboard/team?error=admin_promotions_unavailable"); }
+  if (promotion.kind === "requested") return teamResponse("/dashboard/team?notice=promotion_requested");
+  if (promotion.kind === "already_waiting") return teamResponse("/dashboard/team?error=promotion_already_waiting");
   try {
     if (intent) {
       const changed = await prisma.orgMembership.updateMany({ where: { id: membershipId, organizationId: org, userId: target.userId, role: target.role, NOT: [{ userId: String(ctx.userId) }, { role: "owner" }] }, data: { role, ...(customRoleApplies(role) ? {} : { customRoleId: null }) } });
@@ -173,7 +180,7 @@ export async function POST(req: Request) {
       outcome: "success",
       entityRef: `membership:${membershipId}`,
       correlationId,
-      detail: { action: "team_role_updated", priorRole: target.role, newRole: role },
+      detail: { action: "team_role_updated", priorRole: target.role, newRole: role, ...(promotion.sole ? { soleAdminPromotion: true } : {}) },
     });
   } catch {
     return teamResponse("/dashboard/team?error=audit_unconfirmed");

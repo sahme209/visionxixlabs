@@ -37,6 +37,8 @@ vi.mock("@/lib/workforce/domains/inviteLinks", () => ({
   ASSIGNABLE_ROLES: ["admin", "operator", "security_reviewer", "finance_viewer", "read_only"],
 }));
 vi.mock("@/lib/audit/requiredAudit", () => ({ recordRequiredAudit: mocks.recordAudit }));
+const gate = vi.hoisted(() => ({ fn: vi.fn(async () => ({ kind: "direct", sole: false }) as { kind: string; sole?: boolean; id?: string }) }));
+vi.mock("@/lib/iam/adminPromotionServer", () => ({ gateRoleChange: gate.fn }));
 
 function formRequest(fields: Record<string, string>) {
   const body = new URLSearchParams(fields);
@@ -244,4 +246,21 @@ describe('advisory desktop navigation fences role forms without granting authori
  it('retains authorized role write and required audit but returns through the guarded destination',async()=>{const {POST}=await import('../route');const response=await POST(request());expect(mocks.updateManyMembership).toHaveBeenCalledOnce();expect(mocks.updateMembership).not.toHaveBeenCalled();expect(mocks.recordAudit).toHaveBeenCalledOnce();expect(locationOf(response).pathname).toBe('/workspace-handoff');expect(locationOf(response).searchParams.get('expectedUserId')).toBe('user-1');vi.restoreAllMocks();});
  it.each(['remove','change_role'])('refuses %s if target is promoted to owner during final actor revalidation',async action=>{const {POST}=await import('../route');let currentRole='operator';let contextReads=0;mocks.requireContext.mockImplementation(async()=>{if(++contextReads===2)currentRole='owner';return{sessionUserId:'user-1',userId:'user-1',organizationId:'org-1',email:'u@test.invalid'};});mocks.findMembership.mockImplementation(async({where}:{where:Record<string,unknown>})=>'id'in where?{id:'target',role:currentRole,userId:'other',organizationId:'org-1'}:freshOwn());const cas=vi.fn(async({where}:{where:{id:string;organizationId:string;userId:string;role:string;NOT:unknown}})=>{expect(where).toEqual({id:'target',organizationId:'org-1',userId:'other',role:'operator',NOT:[{userId:'user-1'},{role:'owner'}]});return{count:where.role===currentRole?1:0};});mocks.updateManyMembership.mockImplementation(cas);mocks.deleteManyMembership.mockImplementation(cas);const response=await POST(request({action}));expect(response.status).toBe(409);expect(cas).toHaveBeenCalledOnce();expect(mocks.updateMembership).not.toHaveBeenCalled();expect(mocks.deleteMembership).not.toHaveBeenCalled();expect(mocks.recordAudit).not.toHaveBeenCalled();vi.restoreAllMocks();});
 
+});
+
+describe("two people to make an admin", () => {
+  it("a promotion that needs a second person is filed, not applied", async () => {
+    gate.fn.mockResolvedValueOnce({ kind: "requested", id: "p1" });
+    const { POST } = await import("../route");
+    mocks.requireContext.mockResolvedValue({ organizationId: "org_1", userId: "u_admin" });
+    const findUnique = (await import("@/lib/db")).prisma.orgMembership.findUnique as unknown as ReturnType<typeof vi.fn>;
+    findUnique.mockReset();
+    findUnique.mockResolvedValueOnce({ role: "admin", acceptedAt: new Date() }).mockResolvedValueOnce({ id: "m1", role: "operator", organizationId: "org_1", userId: "u_t" });
+    const update = (await import("@/lib/db")).prisma.orgMembership.update as unknown as ReturnType<typeof vi.fn>;
+    update.mockClear();
+    const f = new FormData(); f.set("membershipId", "m1"); f.set("role", "admin");
+    const res = await POST(new Request("http://localhost/api/team/role", { method: "POST", body: f }));
+    expect(res.headers.get("location")).toContain("notice=promotion_requested");
+    expect(update).not.toHaveBeenCalled();
+  });
 });

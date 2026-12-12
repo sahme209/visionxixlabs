@@ -10061,3 +10061,22 @@ model WorkspaceServiceAccount {
 
   @@index([organizationId, disabledAt])
 }
+
+/// Two people to make an admin: a promotion to admin waits for a second owner or admin (lib/iam/adminPromotion.ts).
+model WorkspaceAdminPromotion {
+  id             String    @id @default(cuid())
+  organizationId String
+  membershipId   String
+  userId         String
+  fromRole       String
+  toRole         String
+  requestedBy    String
+  status         String    @default("pending")
+  decidedBy      String?
+  decidedAt      DateTime?
+  note           String?
+  expiresAt      DateTime
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, status])
+}
