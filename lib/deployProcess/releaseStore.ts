@@ -21,7 +21,7 @@ import { compileForEnvironment, type Compiled } from "./processCompile";
 import { environmentFacts } from "./processStore";
 import { lifecycleProgress, mayDeploy, readLifecycle, validateLifecycle, type EnvironmentProof, type LifecycleDefinition, type WatchState } from "./lifecycleKernel";
 import {
-  advanceRun, mayAnswerPause, partAfterPause, RELEASE_NOTES_CHARS, snapshotCanonical, variableDrift, variablesCanonical, versionRefusal,
+  advanceRun, mayAnswerPause, partAfterPause, RELEASE_NOTES_CHARS, verifyMove, VERIFY_REASON_SENTENCE, snapshotCanonical, variableDrift, variablesCanonical, versionRefusal,
   type RunPart, type RunStatus, type VariableDrift,
 } from "./releaseKernel";
 
@@ -171,7 +171,7 @@ async function proofsFor(organizationId: string, release: { id: string; reposito
     return {
       environmentId,
       succeededAt: lastSuccess?.completedAt ?? null,
-      running: !!last && (last.status === "running" || last.status === "waiting"),
+      running: !!last && (last.status === "running" || last.status === "waiting" || last.status === "verifying"),
       failedAfter: finishedAfter.length > 0 && last?.status !== "succeeded",
       watch: lastSuccess ? await watchFor(organizationId, environmentId, release.repositoryFullName, release.commitSha) : "unknown",
     };
@@ -260,7 +260,7 @@ export async function deployRelease(input: { organizationId: string; userId: str
   if (!found) return { ok: false, status: 404, error: "release_not_found" };
   const { process, release } = found;
   const def = readLifecycle(release.lifecyclePhases);
-  const active = await prisma.deployReleaseRun.findFirst({ where: { organizationId, releaseId: release.id, environmentId: input.environmentId, status: { in: ["running", "waiting"] } } });
+  const active = await prisma.deployReleaseRun.findFirst({ where: { organizationId, releaseId: release.id, environmentId: input.environmentId, status: { in: ["running", "waiting", "verifying"] } } });
   if (active) return { ok: false, status: 409, error: "release_run_active", message: "This release is already deploying there." };
   const progress = lifecycleProgress(def, await proofsFor(organizationId, release, def), now);
   const may = mayDeploy(progress, input.environmentId);
@@ -317,7 +317,7 @@ export async function answerPause(input: { organizationId: string; userId: strin
     return { ok: true, runId: run.id, response: NextResponse.json({ ok: true, data: { status: "succeeded" } }) };
   }
   // Claim the pause before starting anything, so two people pressing Continue start one part.
-  const claimed = await prisma.deployReleaseRun.updateMany({ where: { id: run.id, status: "waiting", part: run.part }, data: { status: "running", part: next, decisions: decisions as object } });
+  const claimed = await prisma.deployReleaseRun.updateMany({ where: { id: run.id, status: "waiting", part: run.part }, data: { status: "running", part: next, reason: null, decisions: decisions as object } });
   if (claimed.count !== 1) return { ok: false, status: 409, error: "run_not_waiting" };
   const { response, executionId } = await governedPart(input.organizationId, input.userId, release, run.environmentId, next, parts[next]!.pipeline, input.idempotencyKey);
   if (!executionId) {
@@ -330,27 +330,81 @@ export async function answerPause(input: { organizationId: string; userId: strin
   return { ok: true, runId: run.id, response };
 }
 
-/** Cron: move runs on when their current part's deploy ends. */
+/** Cron: move runs on when their current part's deploy ends, and when a verify step's time with V19 Watch is up. */
 export async function tendReleaseRuns(now = new Date()): Promise<{ checked: number; moved: number }> {
-  const runs = await prisma.deployReleaseRun.findMany({ where: { status: "running" }, orderBy: { updatedAt: "asc" }, take: RUN_LIMIT });
+  const runs = await prisma.deployReleaseRun.findMany({ where: { status: { in: ["running", "verifying"] } }, orderBy: { updatedAt: "asc" }, take: RUN_LIMIT });
   let moved = 0;
   for (const run of runs) {
-    const executionId = run.executionIds[run.executionIds.length - 1];
-    const execution = executionId ? await prisma.deploymentExecution.findFirst({ where: { id: executionId, organizationId: run.organizationId }, select: { status: true, conclusion: true } }).catch(() => null) : null;
-    const parts = run.parts as unknown as StoredPart[];
-    const move = advanceRun({ status: "running", part: run.part, parts, execution: execution ? { status: String(execution.status), conclusion: execution.conclusion ? String(execution.conclusion) : null } : null });
-    if (move.kind === "none") continue;
-    const data = move.kind === "pause" ? { status: "waiting" } : move.kind === "succeed" ? { status: "succeeded", completedAt: now } : { status: "failed", reason: move.reason, completedAt: now };
-    const won = await prisma.deployReleaseRun.updateMany({ where: { id: run.id, status: "running", part: run.part }, data });
-    if (won.count !== 1) continue;
-    moved++;
-    const release = await prisma.deployRelease.findFirst({ where: { id: run.releaseId }, select: { version: true } });
-    const label = release?.version ?? run.releaseId;
-    const summary = move.kind === "pause" ? `Release ${label} is waiting for a person: ${parts[run.part]?.pauseAfter?.name ?? "manual intervention"}`
-      : move.kind === "succeed" ? `Release ${label} deployed` : `Release ${label} failed in part ${run.part + 1}`;
-    await audit(run.organizationId, move.kind === "pause" ? "deploy_release.waiting" : move.kind === "succeed" ? "deploy_release.run_succeeded" : "deploy_release.run_failed", `${label}:${run.environmentId}`, summary, null, { runId: run.id, part: run.part, executionId });
+    try {
+      if (run.status === "verifying") { if (await tendVerifying(run, now)) moved++; continue; }
+      const executionId = run.executionIds[run.executionIds.length - 1];
+      const execution = executionId ? await prisma.deploymentExecution.findFirst({ where: { id: executionId, organizationId: run.organizationId }, select: { status: true, conclusion: true } }).catch(() => null) : null;
+      const parts = run.parts as unknown as StoredPart[];
+      const move = advanceRun({ status: "running", part: run.part, parts, execution: execution ? { status: String(execution.status), conclusion: execution.conclusion ? String(execution.conclusion) : null } : null });
+      if (move.kind === "none") continue;
+      const data = move.kind === "pause" ? { status: "waiting" } : move.kind === "verify" ? { status: "verifying" } : move.kind === "succeed" ? { status: "succeeded", completedAt: now } : { status: "failed", reason: move.reason, completedAt: now };
+      const won = await prisma.deployReleaseRun.updateMany({ where: { id: run.id, status: "running", part: run.part }, data });
+      if (won.count !== 1) continue;
+      moved++;
+      const release = await prisma.deployRelease.findFirst({ where: { id: run.releaseId }, select: { version: true } });
+      const label = release?.version ?? run.releaseId;
+      const pauseName = parts[run.part]?.pauseAfter?.name;
+      const summary = move.kind === "pause" ? `Release ${label} is waiting for a person: ${pauseName ?? "manual intervention"}`
+        : move.kind === "verify" ? `Release ${label} is checking with V19 Watch: ${pauseName ?? "verification"} (${parts[run.part]?.pauseAfter?.verifyMinutes} minutes)`
+        : move.kind === "succeed" ? `Release ${label} deployed` : `Release ${label} failed in part ${run.part + 1}`;
+      const kind = move.kind === "pause" ? "deploy_release.waiting" : move.kind === "verify" ? "deploy_release.verifying" : move.kind === "succeed" ? "deploy_release.run_succeeded" : "deploy_release.run_failed";
+      await audit(run.organizationId, kind, `${label}:${run.environmentId}`, summary, null, { runId: run.id, part: run.part, executionId });
+    } catch {
+      /* one run's failure never stops the others */
+    }
   }
   return { checked: runs.length, moved };
+}
+
+type RunRow = Awaited<ReturnType<typeof prisma.deployReleaseRun.findMany>>[number];
+
+/** A run at a verify step: read V19 Watch for this release there and decide. The step started when the run became verifying. */
+async function tendVerifying(run: RunRow, now: Date): Promise<boolean> {
+  const parts = run.parts as unknown as StoredPart[];
+  const pause = parts[run.part]?.pauseAfter;
+  const release = await prisma.deployRelease.findFirst({ where: { id: run.releaseId }, select: { id: true, version: true, repositoryFullName: true, sourceRef: true, sourceKind: true, commitSha: true } });
+  if (!pause?.verifyMinutes || !release) return false;
+  const watch = await watchFor(run.organizationId, run.environmentId, release.repositoryFullName, release.commitSha);
+  const move = verifyMove({ minutes: pause.verifyMinutes, since: run.updatedAt, now, watch });
+  if (move.kind === "none") return false;
+  const subject = `${release.version}:${run.environmentId}`;
+  const decisions = [...((run.decisions as unknown as unknown[]) ?? []), { part: run.part, decision: move.kind === "continue" ? "verified" : move.kind === "fail" ? "verification_failed" : "verification_asked", userId: null, note: `V19 Watch: ${watch}`, at: now.toISOString() }];
+  if (move.kind === "fail") {
+    const won = await prisma.deployReleaseRun.updateMany({ where: { id: run.id, status: "verifying", part: run.part }, data: { status: "failed", reason: move.reason, decisions: decisions as object, completedAt: now } });
+    if (won.count !== 1) return false;
+    await audit(run.organizationId, "deploy_release.verification_failed", subject, `Release ${release.version} stopped at "${pause.name}": V19 Watch says failing. Steps already run are not undone.`, null, { runId: run.id, part: run.part, watch });
+    return true;
+  }
+  if (move.kind === "ask") {
+    const won = await prisma.deployReleaseRun.updateMany({ where: { id: run.id, status: "verifying", part: run.part }, data: { status: "waiting", reason: move.reason, decisions: decisions as object } });
+    if (won.count !== 1) return false;
+    await audit(run.organizationId, "deploy_release.verification_asked", subject, `Release ${release.version} waits for a person at "${pause.name}": ${VERIFY_REASON_SENTENCE[move.reason]}`, null, { runId: run.id, part: run.part, watch });
+    return true;
+  }
+  const next = partAfterPause({ part: run.part, parts });
+  if (next === null) {
+    const won = await prisma.deployReleaseRun.updateMany({ where: { id: run.id, status: "verifying", part: run.part }, data: { status: "succeeded", decisions: decisions as object, completedAt: now } });
+    if (won.count !== 1) return false;
+    await audit(run.organizationId, "deploy_release.verified", subject, `Release ${release.version} verified by V19 Watch at "${pause.name}" (healthy for ${pause.verifyMinutes} minutes). That was the last step.`, null, { runId: run.id, part: run.part });
+    return true;
+  }
+  const claimed = await prisma.deployReleaseRun.updateMany({ where: { id: run.id, status: "verifying", part: run.part }, data: { status: "running", part: next, decisions: decisions as object } });
+  if (claimed.count !== 1) return false;
+  // The next part goes through every gate again, as the person who started the run.
+  const { executionId } = await governedPart(run.organizationId, run.startedByUserId, release, run.environmentId, next, parts[next]!.pipeline, `verify:${run.id}:${next}`);
+  if (!executionId) {
+    await prisma.deployReleaseRun.updateMany({ where: { id: run.id, status: "running", part: next }, data: { status: "waiting", part: run.part, reason: "verified_next_part_held" } });
+    await audit(run.organizationId, "deploy_release.verification_asked", subject, `Release ${release.version} was verified at "${pause.name}", but the next part didn't start (an approval, freeze or gate); a person continues it.`, null, { runId: run.id, part: run.part });
+    return true;
+  }
+  await prisma.deployReleaseRun.update({ where: { id: run.id }, data: { executionIds: [...run.executionIds, executionId] } });
+  await audit(run.organizationId, "deploy_release.verified", subject, `Release ${release.version} verified by V19 Watch at "${pause.name}" (healthy for ${pause.verifyMinutes} minutes). Part ${next + 1} started.`, null, { runId: run.id, part: run.part, executionId });
+  return true;
 }
 
 /** Pauses waiting for a person, for the bell and Needs you. Unreadable is null, never zero. */

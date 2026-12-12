@@ -1,4 +1,5 @@
 import "server-only";
+import { rotatedKeyOwner } from "@/lib/iam/serviceAccounts";
 
 /**
  * Rotate an API key (cockpit API keys page and desktop Settings → API keys). The workspace comes from
@@ -33,7 +34,7 @@ export async function rotateApiKey(input: { organizationId: string; apiKeyId: st
   const now = new Date();
   const key = await prisma.apiKey.findFirst({
     where: { id: input.apiKeyId, organizationId: input.organizationId },
-    select: { id: true, name: true, prefix: true, env: true, scopes: true, allowedCidrs: true, createdAt: true, expiresAt: true, revokedAt: true, rotatedAt: true },
+    select: { id: true, name: true, prefix: true, env: true, scopes: true, allowedCidrs: true, createdAt: true, expiresAt: true, revokedAt: true, rotatedAt: true, createdBy: true },
   });
   if (!key) return fail("not_found");
   const plan = planRotation(key, input.overlapHours, now);
@@ -61,7 +62,7 @@ export async function rotateApiKey(input: { organizationId: string; apiKeyId: st
   try {
     minted = await mintApiKeyRecord({
       organizationId: input.organizationId, name: key.name, scopes: newScopes, env: key.env as ApiKeyEnv,
-      createdBy: input.actorEmail, expiresAt: newExpiresAt, allowedCidrs: key.allowedCidrs, correlationId: `${input.surface}_apikey_rotate_${key.id}`,
+      createdBy: rotatedKeyOwner(key.createdBy, input.actorEmail), expiresAt: newExpiresAt, allowedCidrs: key.allowedCidrs, correlationId: `${input.surface}_apikey_rotate_${key.id}`,
     });
   } catch {
     await prisma.apiKey.updateMany({ where: { id: key.id, rotatedAt: now }, data: { rotatedAt: null } }).catch(() => undefined);

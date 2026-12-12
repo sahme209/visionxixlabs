@@ -3,7 +3,7 @@
  * release live at that moment, then judges each touched service and, for a failing new release, tells subscribers
  * or starts the governed rollback (lib/watch). Then it feeds the error budget of every `slo:`-tagged environment from
  * its Watch services (lib/slo/autoSamplesServer), so budgets need no posted samples. Checks are claimed before they run, so overlapping runs never run one
- * twice. Bearer CRON_SECRET; 503 when the secret is unset.
+ * twice. Heartbeats whose time ran out turn late and alert (lib/watch/watchHeartbeatStore). Bearer CRON_SECRET; 503 when the secret is unset.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { loadAppEnv } from "@/lib/config/env";
@@ -15,6 +15,7 @@ import { withEngineRun } from "@/lib/engine/engineRun.server";
 import { syncAutoSlo } from "@/lib/slo/autoSamplesServer";
 import { guardPagesEnabled, syncGuardPages } from "@/lib/guard/guardPagesServer";
 import { syncWatchPages, watchPagesEnabled } from "@/lib/watch/watchPagesServer";
+import { sweepHeartbeats } from "@/lib/watch/watchHeartbeatStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,7 +37,8 @@ async function handle(req: NextRequest) {
     const guardPages = !guardPagesEnabled() ? { skipped: true as const } : await syncGuardPages().catch(() => ({ unavailable: true as const }));
     // Elsewhere, a release Watch acted on pages whoever is on call (guarded production is left to the guard above).
     const watchPages = !watchPagesEnabled() ? { skipped: true as const } : await syncWatchPages().catch(() => ({ unavailable: true as const }));
-    return NextResponse.json({ ...result, budgets, guardPages, watchPages, ok: true, ranAt: new Date().toISOString() });
+    const heartbeats = await sweepHeartbeats().catch(() => ({ unavailable: true as const }));
+    return NextResponse.json({ ...result, budgets, guardPages, watchPages, heartbeats, ok: true, ranAt: new Date().toISOString() });
   } catch {
     return NextResponse.json({ ok: false, reason: "watch_unavailable" }, { status: 503 });
   }

@@ -23,7 +23,7 @@ import { validateSubstitution, type FileSubstitution } from "./fileSubstitution"
 
 export const PROCESS_LIMITS = { steps: 50, nameChars: 80, scriptChars: 20_000, outputs: 20, selectors: 10, instructionsChars: 2_000, windowSize: 100, timeoutMinutes: 720 } as const;
 
-export const STEP_KINDS = ["script", "manual_intervention", "health_check", "wait", "substitute_files"] as const;
+export const STEP_KINDS = ["script", "manual_intervention", "health_check", "wait", "substitute_files", "verify"] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
 export const START_TRIGGERS = ["after_previous", "with_previous"] as const;
 export type StartTrigger = (typeof START_TRIGGERS)[number];
@@ -69,6 +69,8 @@ export interface ProcessStep {
   manual?: { instructions: string; responsibleGroupId: string | null; allowDeployer: boolean };
   healthCheck?: { url: string; expectStatus: number; attempts: number; intervalSeconds: number };
   waitSeconds?: number;
+  /** A verify step: after the steps before it, V19 Watch must say healthy for this many minutes (5–120) before the next step. */
+  verify?: { minutes: number };
   /** For kind "substitute_files": which files to fill, and how. */
   files?: FileSubstitution;
   /** Environment variables for a script step (template parameters arrive here as V19_PARAM_<NAME>). Values may hold references. */
@@ -352,6 +354,12 @@ export function validateProcess(def: ProcessDefinition, environments: readonly E
         for (const m of validateSubstitution(s.files)) err(at, "files_invalid", `${name || at}: ${m}`);
         if (s.outputs.length) err(at, "files_outputs", "A file substitution step doesn't set outputs.");
         break;
+      case "verify":
+        if (!Number.isInteger(s.verify?.minutes) || (s.verify?.minutes ?? 0) < 5 || (s.verify?.minutes ?? 0) > 120) err(at, "verify_minutes", "Verification watches for 5–120 minutes.");
+        if (s.startTrigger === "with_previous") err(at, "verify_parallel", "Verification waits for the steps before it; it can't run in parallel.");
+        if (s.roles.length || s.windowSize !== undefined) err(at, "verify_targets", "Verification reads V19 Watch; it doesn't run on targets.");
+        if (s.outputs.length) err(at, "verify_outputs", "Verification sets no outputs.");
+        break;
       case "wait":
         if (!Number.isInteger(s.waitSeconds) || (s.waitSeconds ?? 0) < 1 || (s.waitSeconds ?? 0) > 3600) err(at, "wait_invalid", "A wait is 1–3600 seconds.");
         break;
@@ -497,7 +505,7 @@ export function canonicalJson(value: unknown): string {
 
 export interface StepChange { slug: string; name: string; change: "added" | "removed" | "changed" | "moved"; fields: string[] }
 
-const COMPARED: Array<keyof ProcessStep> = ["slug", "name", "kind", "startTrigger", "runWhen", "expression", "scope", "required", "onFailure", "timeoutMinutes", "roles", "windowSize", "outputs", "script", "manual", "healthCheck", "waitSeconds", "files", "env", "template"];
+const COMPARED: Array<keyof ProcessStep> = ["slug", "name", "kind", "startTrigger", "runWhen", "expression", "scope", "required", "onFailure", "timeoutMinutes", "roles", "windowSize", "outputs", "script", "manual", "healthCheck", "waitSeconds", "files", "verify", "env", "template"];
 
 export function diffProcess(before: ProcessDefinition, after: ProcessDefinition): StepChange[] {
   const out: StepChange[] = [];
@@ -542,7 +550,7 @@ export function changeImpact(before: ProcessDefinition, after: ProcessDefinition
       if (aManual < bManual) concerns.push(`${bManual - aManual} manual intervention${bManual - aManual === 1 ? "" : "s"} no longer ${bManual - aManual === 1 ? "runs" : "run"} here`);
       for (const s of b) {
         const n = aById.get(s.id);
-        if (!n) { if (s.required) concerns.push(`Required step ${s.name} is removed`); else if (s.kind === "health_check") concerns.push(`Health check ${s.name} is removed`); continue; }
+        if (!n) { if (s.required) concerns.push(`Required step ${s.name} is removed`); else if (s.kind === "health_check") concerns.push(`Health check ${s.name} is removed`); else if (s.kind === "verify") concerns.push(`Verification ${s.name} is removed`); continue; }
         if (s.required && !n.required) concerns.push(`${s.name} is no longer required, so a deploy can skip it`);
         if (s.onFailure !== "continue" && n.onFailure === "continue") concerns.push(`A failure in ${n.name} is now ignored`);
         if (s.manual && n.manual && !s.manual.allowDeployer && n.manual.allowDeployer) concerns.push(`The person who starts a deploy may now answer ${n.name} themselves`);
@@ -584,6 +592,7 @@ export function blankStep(kind: StepKind, id: string, slug: string, name: string
   if (kind === "manual_intervention") base.manual = { instructions: "", responsibleGroupId: null, allowDeployer: false };
   if (kind === "health_check") base.healthCheck = { url: "https://", expectStatus: 200, attempts: 10, intervalSeconds: 10 };
   if (kind === "wait") base.waitSeconds = 60;
+  if (kind === "verify") { base.verify = { minutes: 15 }; base.required = true; }
   if (kind === "substitute_files") { base.files = { paths: [], format: "tokens", strict: true, secrets: [] }; base.required = true; }
   return base;
 }

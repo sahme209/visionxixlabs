@@ -16,6 +16,7 @@ import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefus
 import { parseAllowedCidrs } from "@/lib/security/ipAllowlist";
 import { checkKeyAgainstPolicy, policyDefaultDays } from "@/lib/security/apiKeyWorkspacePolicy";
 import { readApiKeyWorkspacePolicy } from "@/lib/security/apiKeyWorkspacePolicyServer";
+import { serviceAccountOwnerEmail } from "@/lib/iam/serviceAccountsServer";
 import { keyScopeUse } from "@/lib/security/keyScopeUse";
 import { readKeyScopeCalls } from "@/lib/security/keyScopeUseFacts";
 import { keySources, keySourcesLine } from "@/lib/security/keySources";
@@ -69,6 +70,14 @@ export async function POST(req: NextRequest) {
   if (!allowed.ok) return NextResponse.json(allowed, { status: 400, ...noStore });
   // Governance M04: a new credential is an increase, so it waits while enrolled. Revoking still works.
   if (!await workspaceUnenrolled(who.organizationId)) return NextResponse.json({ ok: false, error: "governance_enrolled_credential_increase" }, { status: 409, ...noStore });
-  const result = await mintApiKeyRecord({ organizationId: who.organizationId, name: decision.name, scopes: decision.scopes, env: decision.env, createdBy: who.email, expiresAt: decision.expiresAt, allowedCidrs: cidrs.cidrs, correlationId: `control_apikey_${now.getTime().toString(36)}` });
+  // A key can belong to a service account instead of the person making it, so it outlives their membership.
+  let owner = who.email;
+  if (typeof body?.serviceAccountId === "string" && body.serviceAccountId) {
+    const svc = await serviceAccountOwnerEmail(who.organizationId, body.serviceAccountId);
+    if (svc === undefined) return NextResponse.json({ ok: false, error: "service_accounts_unavailable" }, { status: 503, ...noStore });
+    if (!svc) return NextResponse.json({ ok: false, error: "service_account_not_found" }, { status: 404, ...noStore });
+    owner = svc;
+  }
+  const result = await mintApiKeyRecord({ organizationId: who.organizationId, name: decision.name, scopes: decision.scopes, env: decision.env, createdBy: owner, expiresAt: decision.expiresAt, allowedCidrs: cidrs.cidrs, correlationId: `control_apikey_${now.getTime().toString(36)}` });
   return NextResponse.json({ ok: true, apiKey: { id: result.apiKeyId, prefix: result.prefix, env: result.env, scopes: result.scopes, expiresAt: result.expiresAt, plaintext: result.plaintext, allowedCidrs: cidrs.cidrs } }, { status: 201, ...noStore });
 }

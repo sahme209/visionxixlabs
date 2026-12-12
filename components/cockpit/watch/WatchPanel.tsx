@@ -4,6 +4,7 @@ import { PageIncidents, type PageIncidentsData } from "./PageIncidents";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MetricChecks, type MetricCheck } from "./MetricChecks";
+import { Heartbeats, type Heartbeat } from "./Heartbeats";
 import { FAILURE_LABEL, nextAction, releaseRowVerdict, ROLLBACK_MODE_LABEL, TRIGGER_OUTCOME_LABEL, urgencyRank, VERDICT_LABEL, type CheckFailure, type RollbackMode, type TriggerOutcome, type WatchVerdict } from "@/lib/watch/watchKernel";
 import { durationWords } from "@/lib/watch/watchOutages";
 import { MuteControl, WatchAlerts, type AlertsView, type Outage } from "./WatchAlerts";
@@ -19,7 +20,7 @@ type Service = {
 };
 type Trigger = { id: string; serviceName: string; executionId: string; action: string; outcome: TriggerOutcome; detail: string | null; reasons: string[]; createdAt: string };
 type Page = { id: string; slug: string; title: string; serviceIds: string[]; published: boolean };
-type Data = { canManage: boolean; services: Service[]; statusPages: Page[]; triggers: Trigger[]; environments: Array<{ id: string; name: string; slug: string }>; hostingApps: Array<{ id: string; name: string; repositoryFullName: string }>; alerts: AlertsView | null; outages: Outage[] | null; pageIncidents?: PageIncidentsData; readAt: string };
+type Data = { canManage: boolean; services: Service[]; statusPages: Page[]; triggers: Trigger[]; environments: Array<{ id: string; name: string; slug: string }>; hostingApps: Array<{ id: string; name: string; repositoryFullName: string }>; alerts: AlertsView | null; outages: Outage[] | null; pageIncidents?: PageIncidentsData; heartbeats?: Heartbeat[] | null; readAt: string };
 
 const TONE: Record<WatchVerdict, string> = { healthy: "text-emerald-300", degraded: "text-zinc-200", failing: "text-rose-300", unknown: "text-zinc-400" };
 const DOT: Record<WatchVerdict, string> = { healthy: "bg-emerald-400", degraded: "bg-zinc-300", failing: "bg-rose-400", unknown: "bg-zinc-500" };
@@ -306,6 +307,7 @@ function ServiceCard({ s, data, onChanged, now }: { s: Service; data: Data; onCh
       {s.checks.length > 0 && <ul className="mt-3 divide-y divide-white/5 text-xs">{s.checks.map((c) => <CheckRow key={c.id} c={c} s={s} data={data} now={now} onEdit={() => setCheckForm(c)} onChanged={onChanged} />)}</ul>}
       {checkForm && <CheckForm service={s} check={checkForm === "new" ? null : checkForm} onDone={(m) => { setCheckForm(null); if (m) onChanged(m); }} />}
       <MetricChecks serviceId={s.id} checks={s.metricChecks} hostingLinked={!!s.hostingAppId} canManage={data.canManage && !editing} onChanged={onChanged} />
+      <Heartbeats serviceId={s.id} heartbeats={data.heartbeats === undefined ? [] : data.heartbeats} canManage={data.canManage && !editing} onChanged={onChanged} />
 
       {data.canManage && !editing && (
         <div className="mt-3 flex flex-wrap gap-3 text-xs text-zinc-400">
