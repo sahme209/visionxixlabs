@@ -32,7 +32,7 @@ export async function GET() {
     const schedulers = BATCH_PROVIDERS.map((provider) => {
       const row = rows.find((item) => item.provider === provider);
       const meta = row?.scopesJson && typeof row.scopesJson === "object" && !Array.isArray(row.scopesJson) ? row.scopesJson as Record<string, unknown> : {};
-      return { provider, label: BATCH_DESCRIPTORS[provider].label, status: row?.status ?? "not_connected", actionsEnabled: meta.actionsEnabled === true, lastValidatedAt: row?.lastValidatedAt?.toISOString() ?? null };
+      return { provider, label: BATCH_DESCRIPTORS[provider].label, status: row?.status ?? "not_connected", actionsEnabled: meta.actionsEnabled === true, pageOnFailure: meta.pageOnFailure === true, lastValidatedAt: row?.lastValidatedAt?.toISOString() ?? null };
     });
     return reply({ ok: true, data: { schedulers, entries } });
   } catch {

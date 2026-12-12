@@ -139,6 +139,7 @@ const WAIT_MESSAGE: Record<string, string> = {
   awaiting_approval: "Waiting for approval in V19.",
   deployment_freeze_active: "Approved, but the environment is frozen. It goes ahead when the freeze ends.",
   production_guard_holds: "Approved, but the production guard holds it until production is healthy.",
+  deploy_slot_holds: "Approved, but this environment takes deploys only in a booked slot. It goes ahead when a slot that covers it opens.",
   lane_busy: "Approved, waiting for its turn: another deploy is running in this environment.",
 };
 

@@ -18,7 +18,7 @@ import {
   type LaneEndReason, type LaneEventKind, type LaneSettings, type LaneSource, type TimelineEntry, type LaneEventRow, type DeployLaneBoard,
 } from "./laneKernel";
 import { EARLY_GRACE_MS } from "@/lib/deployCalendar/calendarKernel";
-import { slotOpenAt } from "@/lib/deployCalendar/slotGate";
+import { slotGateEnabled, slotOpenAt } from "@/lib/deployCalendar/slotGate";
 
 type Tx = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
 
@@ -38,21 +38,46 @@ function toClaim(r: { id: string; source: string; state: string; repositoryFullN
  * gets priority, so the line falls back to request order rather than failing the deploy.
  */
 async function slotHolders(db: Pick<Tx, "deploySlot">, organizationId: string, environmentId: string | null, now: Date): Promise<Map<string, Set<string>>> {
+  return (await slotsOpenNow(db, organizationId, environmentId, now)).holders;
+}
+
+/**
+ * Open slots per environment: the people holding one, and the repositories the open slots name (lower
+ * case). `readable` is false when the calendar couldn't be read: nobody gets priority then, and a run
+ * that needs a slot (round 5) stays held rather than slipping through.
+ */
+async function slotsOpenNow(db: Pick<Tx, "deploySlot">, organizationId: string, environmentId: string | null, now: Date): Promise<{ holders: Map<string, Set<string>>; repos: Map<string, Set<string>>; readable: boolean }> {
   const holders = new Map<string, Set<string>>();
+  const repos = new Map<string, Set<string>>();
+  let readable = true;
   try {
     const rows = await db.deploySlot.findMany({
       where: { organizationId, ...(environmentId ? { environmentId } : {}), status: "booked", endsAt: { gt: now }, startsAt: { lte: new Date(now.getTime() + EARLY_GRACE_MS) } },
-      select: { id: true, environmentId: true, title: true, startsAt: true, endsAt: true, status: true, bookedByLabel: true, bookedByUserId: true }, take: 500,
+      select: { id: true, environmentId: true, title: true, startsAt: true, endsAt: true, status: true, bookedByLabel: true, bookedByUserId: true, repositoryFullName: true }, take: 500,
     });
     for (const r of rows) {
       const slot = { id: r.id, environmentId: r.environmentId, title: r.title, startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(), status: "booked" as const, bookedBy: r.bookedByLabel, bookedByUserId: r.bookedByUserId };
-      if (!slot.bookedByUserId || !slotOpenAt(slot, r.environmentId, now)) continue;
+      if (!slotOpenAt(slot, r.environmentId, now)) continue;
+      if (r.repositoryFullName) repos.set(r.environmentId, (repos.get(r.environmentId) ?? new Set<string>()).add(r.repositoryFullName.trim().toLowerCase()));
+      if (!slot.bookedByUserId) continue;
       const set = holders.get(r.environmentId) ?? new Set<string>();
       set.add(slot.bookedByUserId);
       holders.set(r.environmentId, set);
     }
-  } catch { /* best-effort: no priority */ }
-  return holders;
+  } catch { readable = false; /* no priority; runs that need a slot stay held */ }
+  return { holders, repos, readable };
+}
+
+/**
+ * A GitHub run has no V19 person deploying it, so an open slot covers it by naming its repository: then
+ * it goes ahead like a slot holder. On an environment that needs a booked slot, a run V19 would clear by
+ * itself (no approval rule) with no covering slot is held. A run a person approves on the run map is
+ * checked there instead, where the approver's own slot counts too.
+ */
+function markRunSlot(claim: LaneClaim, env: { slotRequired: boolean; needsApproval: boolean }, repos: Set<string> | undefined): LaneClaim {
+  if (claim.source !== "github_run") return claim;
+  if (repos?.has(claim.repositoryFullName.trim().toLowerCase())) return { ...claim, inSlot: true };
+  return env.slotRequired && !env.needsApproval ? { ...claim, slotHeld: true } : claim;
 }
 
 function markInSlot(claim: LaneClaim, holders: Set<string> | undefined): LaneClaim {
@@ -65,15 +90,15 @@ export async function memberLabel(userId: string): Promise<string> {
   return u?.name?.trim() || u?.email || "A workspace member";
 }
 
-async function environmentSettings(tx: Tx, organizationId: string, environmentId: string): Promise<(LaneSettings & { name: string }) | null> {
-  const env = await tx.environment.findFirst({ where: { id: environmentId, organizationId }, select: { name: true, laneMode: true, laneMaxHoldMinutes: true, approvalPolicyId: true, approverGroupId: true } });
+async function environmentSettings(tx: Tx, organizationId: string, environmentId: string): Promise<(LaneSettings & { name: string; slotRequired: boolean }) | null> {
+  const env = await tx.environment.findFirst({ where: { id: environmentId, organizationId }, select: { name: true, laneMode: true, laneMaxHoldMinutes: true, approvalPolicyId: true, approverGroupId: true, tags: true } });
   if (!env) return null;
   let needsApproval = Boolean(env.approverGroupId);
   if (!needsApproval && env.approvalPolicyId) {
     const p = await tx.axiomApprovalPolicy.findFirst({ where: { id: env.approvalPolicyId, organizationId }, select: { enabled: true, requiredApprovals: true } });
     needsApproval = Boolean(p?.enabled && p.requiredApprovals > 0);
   }
-  return { name: env.name, mode: isLaneMode(env.laneMode) ? env.laneMode : "off", maxHoldMinutes: env.laneMaxHoldMinutes, needsApproval };
+  return { name: env.name, mode: isLaneMode(env.laneMode) ? env.laneMode : "off", maxHoldMinutes: env.laneMaxHoldMinutes, needsApproval, slotRequired: slotGateEnabled(env.tags) };
 }
 
 interface EventInput { organizationId: string; environmentId: string; claimId?: string | null; kind: LaneEventKind; actorLabel: string; repositoryFullName?: string | null; ref?: string | null; runId?: string | null; detail: string; dedupeKey?: string }
@@ -93,17 +118,20 @@ async function raiseConflict(organizationId: string, environmentId: string, envi
 /* ── Advancing a lane ──────────────────────────────────────────────── */
 
 type ClearJob = { organizationId: string; environmentId: string; environmentName: string; claimId: string; repositoryFullName: string; runId: string; githubEnvironment: string; actorLabel: string; ref: string | null };
-type PostCommit = { clears: ClearJob[]; externalClears: Array<{ claimId: string; gateId: string }>; conflicts: Array<{ kind: LaneConflictKind; summary: string; data: Record<string, unknown> }>; turns: Array<{ claimId: string; actorLabel: string; repositoryFullName: string; source: LaneSource }> };
+type PostCommit = { clears: ClearJob[]; externalClears: Array<{ claimId: string; gateId: string }>; conflicts: Array<{ kind: LaneConflictKind; summary: string; data: Record<string, unknown> }>; turns: Array<{ claimId: string; actorLabel: string; repositoryFullName: string; source: LaneSource }>; slotWaits: Array<{ claimId: string; actorLabel: string; repositoryFullName: string; ref: string | null; runId: string | null }> };
 
 /** Apply laneStep inside the caller's transaction (lock already held). */
 async function stepLocked(tx: Tx, organizationId: string, environmentId: string, now: Date): Promise<PostCommit & { environmentName: string }> {
-  const post: PostCommit = { clears: [], externalClears: [], conflicts: [], turns: [] };
+  const post: PostCommit = { clears: [], externalClears: [], conflicts: [], turns: [], slotWaits: [] };
   const settings = await environmentSettings(tx, organizationId, environmentId);
   if (!settings) return { ...post, environmentName: "" };
   const rows = await tx.deployLaneClaim.findMany({ where: { organizationId, environmentId, state: { in: OPEN } }, orderBy: { requestedAt: "asc" }, take: 200 });
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const holders = (await slotHolders(tx, organizationId, environmentId, now)).get(environmentId);
-  for (const action of laneStep(rows.map((r) => markInSlot(toClaim(r), holders)), settings, now)) {
+  const open = await slotsOpenNow(tx, organizationId, environmentId, now);
+  const holders = open.holders.get(environmentId);
+  const claims = rows.map((r) => markRunSlot(markInSlot(toClaim(r), holders), settings, open.repos.get(environmentId)));
+  for (const c of claims) if (c.slotHeld) post.slotWaits.push({ claimId: c.id, actorLabel: c.actorLabel, repositoryFullName: c.repositoryFullName, ref: c.ref, runId: c.runId });
+  for (const action of laneStep(claims, settings, now)) {
     const row = byId.get(action.claimId);
     if (!row) continue;
     const base = { organizationId, environmentId, claimId: row.id, actorLabel: row.actorLabel, repositoryFullName: row.repositoryFullName, ref: row.ref, runId: row.runId };
@@ -160,6 +188,10 @@ async function runPostCommit(post: PostCommit & { environmentName: string }, org
   for (const c of post.conflicts) await raiseConflict(organizationId, environmentId, post.environmentName, c.kind, c.summary, c.data);
   for (const t of post.turns) {
     try { await dispatchWebhookEvent({ organizationId, eventKind: "deploy_lane.turn", data: { environmentId, environment: post.environmentName, claimId: t.claimId, actor: t.actorLabel, repositoryFullName: t.repositoryFullName, source: t.source } }); } catch { /* best-effort */ }
+  }
+  // Said once per run (the key is unique), outside the lane's transaction so a repeat can't undo the step.
+  for (const w of post.slotWaits) {
+    await logEvent(prisma, { organizationId, environmentId, claimId: w.claimId, kind: "queued", actorLabel: w.actorLabel, repositoryFullName: w.repositoryFullName, ref: w.ref, runId: w.runId, dedupeKey: `slot_wait:${w.claimId}`, detail: `Run ${w.runId ?? w.repositoryFullName} waits for a booked slot: ${post.environmentName} takes deploys only in one, and no open slot names ${w.repositoryFullName}. It goes on by itself when one opens` });
   }
   for (const job of post.clears) await clearGithubRun(job, now).catch(() => false);
   if (post.externalClears.length) {
@@ -473,7 +505,7 @@ async function labelsFor(userIds: string[]): Promise<Map<string, string>> {
 export async function readDeployLaneBoard(organizationId: string, viewerUserId: string | null, now = new Date()): Promise<DeployLaneBoard> {
   const since = new Date(now.getTime() - 24 * 3_600_000);
   const [envs, claims, executions, conflicts] = await Promise.all([
-    prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, slug: true, tier: true, laneMode: true, laneMaxHoldMinutes: true, approvalPolicyId: true, approverGroupId: true }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], take: 200 }),
+    prisma.environment.findMany({ where: { organizationId }, select: { id: true, name: true, slug: true, tier: true, laneMode: true, laneMaxHoldMinutes: true, approvalPolicyId: true, approverGroupId: true, tags: true }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], take: 200 }),
     prisma.deployLaneClaim.findMany({ where: { organizationId, state: { in: OPEN } }, take: 1000 }),
     prisma.deploymentExecution.findMany({ where: { organizationId, status: { in: RUNNING }, createdAt: { gte: since } }, select: { id: true, environmentId: true, repositoryFullName: true, sourceRef: true, triggeredByUserId: true, createdAt: true }, take: 500 }),
     prisma.deployLaneEvent.findMany({ where: { organizationId, kind: "conflict", at: { gte: since } }, orderBy: { at: "desc" }, take: 20 }),
@@ -481,16 +513,18 @@ export async function readDeployLaneBoard(organizationId: string, viewerUserId: 
   const policyIds = envs.flatMap((e) => (e.approvalPolicyId ? [e.approvalPolicyId] : []));
   const policies = policyIds.length ? await prisma.axiomApprovalPolicy.findMany({ where: { organizationId, id: { in: policyIds } }, select: { id: true, enabled: true, requiredApprovals: true } }).catch(() => []) : [];
   const labels = await labelsFor(executions.map((x) => x.triggeredByUserId));
-  const holders = await slotHolders(prisma, organizationId, null, now);
+  const open = await slotsOpenNow(prisma, organizationId, null, now);
+  const holders = open.holders;
   const envName = new Map(envs.map((e) => [e.id, e.name]));
   return {
     generatedAt: now.toISOString(),
     environments: envs.map((e) => {
       const p = e.approvalPolicyId ? policies.find((x) => x.id === e.approvalPolicyId) : undefined;
+      const needsApproval = Boolean(e.approverGroupId || (p?.enabled && p.requiredApprovals > 0));
       const view = boardEnvironment({
         environmentId: e.id, name: e.name, slug: e.slug, tier: String(e.tier),
-        settings: { mode: isLaneMode(e.laneMode) ? e.laneMode : "off", maxHoldMinutes: e.laneMaxHoldMinutes, needsApproval: Boolean(e.approverGroupId || (p?.enabled && p.requiredApprovals > 0)) },
-        claims: claims.filter((c) => c.environmentId === e.id).map((c) => markInSlot(toClaim(c), holders.get(e.id))),
+        settings: { mode: isLaneMode(e.laneMode) ? e.laneMode : "off", maxHoldMinutes: e.laneMaxHoldMinutes, needsApproval },
+        claims: claims.filter((c) => c.environmentId === e.id).map((c) => markRunSlot(markInSlot(toClaim(c), holders.get(e.id)), { slotRequired: slotGateEnabled(e.tags), needsApproval }, open.repos.get(e.id))),
         running: executions.filter((x) => x.environmentId === e.id).map((x) => ({ executionId: x.id, repositoryFullName: x.repositoryFullName, ref: x.sourceRef, actorLabel: labels.get(x.triggeredByUserId) ?? "A workspace member", actorUserId: x.triggeredByUserId, startedAt: x.createdAt })),
         viewerUserId, now,
       });

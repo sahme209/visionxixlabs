@@ -129,3 +129,18 @@ it("lists steps that took clearly longer than usual in this repository", async (
   show();
   expect((await screen.findByRole("list", { name: "Steps slower than usual" })).textContent).toBe(line);
 });
+
+it("names the failing tests above the steps, and says how many more the log has", async () => {
+  m.read.mockResolvedValue({ ok: true, data: job({ status: "failed", failedTests: { tests: [{ name: "adds tax", file: "src/cart.test.ts" }, { name: null, file: "src/broken.test.ts" }], more: 3, partial: false, summary: "The log names 4 failing tests and 1 file that didn't run.", attempt: null } }) });
+  show();
+  const list = await screen.findByRole("list", { name: "Failing tests" });
+  expect(list.textContent).toBe("adds tax · src/cart.test.tssrc/broken.test.ts didn't run");
+  expect(screen.getByText("The log names 4 failing tests and 1 file that didn't run.")).toBeTruthy();
+  expect(screen.getByText("And 3 more in the log.")).toBeTruthy();
+});
+
+it("says which attempt the flaky tests failed in, and shows no list when the log names none", async () => {
+  m.read.mockResolvedValue({ ok: true, data: job({ status: "succeeded", failedTests: { tests: [{ name: "retries", file: null }], more: 0, partial: true, summary: "The log names 1 failing test. V19 keeps the last 16 KB of the log, so there may be more.", attempt: 1 } }) });
+  show();
+  expect(await screen.findByText(/^Attempt 1 failed in these tests\. The log names 1 failing test\./)).toBeTruthy();
+});

@@ -31,7 +31,11 @@ export default function BatchProvidersDocsPage() {
    <p> <strong>Run now</strong> starts one run; pause and resume use the scheduler’s own words (Hold and Free on Control-M, Suspend and Resume on Kubernetes and Argo cron workflows, Stop and Start schedule on Dagster).</p>
    <p>Each action asks for a reason and needs run permission on your desktop session. V19 writes the request to the audit trail first; if that record can’t be written, nothing is sent. The outcome (done, refused, failed or unknown) is added to the same record under <strong>Recent actions</strong>. Workspaces enrolled in Governance refuse these actions until execution coverage is available.</p>
   </DocSection>
-  <DocSection id="agent" kicker="04" title="What the Agent can read">
+  <DocSection id="paged" kicker="04" title="Get paged when a job fails">
+   <p>The board only shows a failure while someone has the app open. To hear about it at any hour, tick <strong>Page On-call when a job fails</strong> when you connect the scheduler (reconnect to change it). V19 then reads that scheduler every 5 minutes. A job whose latest run failed in the last 6 hours opens one incident in <strong>Tickets</strong>, and <a href="/docs/on-call">V19 On-call</a> pages whoever is on call by your escalation policy. These incidents are medium severity, because V19 can’t tell which environment an outside job belongs to; a policy that pages only for high severity will not page for them.</p>
+   <p>A job that keeps failing is one incident, not one per run. V19 resolves the incident when the job’s latest run succeeds, and the page closes. If the scheduler can’t be read, V19 opens and resolves nothing. An incident a person closed is never reopened for the same run. At most five incidents open per scheduler in one check, so a scheduler-wide outage is not a page storm. Control-M reports times without a time zone, so V19 can’t tell how old a Control-M failure is and treats it as new the first time it sees it. The check only reads: it never runs, pauses or changes a job.</p>
+  </DocSection>
+  <DocSection id="agent" kicker="05" title="What the Agent can read">
    <p>For Prefect, Dagster and Argo Workflows, the Automation Agent and the Batches diagnostics skill can list jobs and read recent runs, up to 20 entries from the first page. The Agent never starts, pauses or resumes jobs; only a person does, from Batches. Logs, parameters, artifacts and secrets are never read.</p>
   </DocSection>
   <DocFooterNav />
