@@ -115,3 +115,22 @@ postgresql:
 serviceAccount:
   create: true
   name: ""
+
+# OpenShift: the restricted-v2 SCC assigns user and group IDs, so the chart leaves them unset.
+openshift:
+  enabled: false
+  route:
+    enabled: false
+    host: ""                    # empty = OpenShift picks one
+    tls: edge                   # edge | reencrypt | passthrough
+
+# Prometheus metrics at /api/self-hosted/metrics (bearer V19_METRICS_TOKEN, else CRON_SECRET).
+metrics:
+  enabled: false
+  serviceMonitor:
+    enabled: false              # needs the Prometheus Operator CRDs
+    interval: 30s
+    labels: {}
+  rules:
+    enabled: false              # PrometheusRule with V19 alerts
+    backupMaxAgeHours: 26
