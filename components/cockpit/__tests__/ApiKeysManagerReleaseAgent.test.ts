@@ -11,7 +11,7 @@ describe("ApiKeysManager release agent preset", () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => ({ json: async () => (init?.method === "POST" ? { ok: true, apiKey: { plaintext: "axm_live_x" } } : { ok: true, apiKeys: [] }) }));
     vi.stubGlobal("fetch", fetchMock);
     render(createElement(ApiKeysManager));
-    fireEvent.click(screen.getByRole("button", { name: "Release agent preset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Release agent preset" }));
     expect((screen.getByRole("checkbox", { name: /deploy:request/ }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole("checkbox", { name: /governance:request/ }) as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));

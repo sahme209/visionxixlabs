@@ -4,7 +4,7 @@ import { Notice } from "./Notice";
 import { keyHealth } from "../../../lib/security/apiKeyRotation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SkeletonRows } from "./SkeletonRows";
-import { API_KEY_SCOPE_LABELS } from "../../../lib/security/apiKeyScopeLabels";
+import { API_KEY_SCOPE_GROUPS, API_KEY_SCOPE_LABELS, API_KEY_SCOPE_PRESETS } from "../../../lib/security/apiKeyScopeLabels";
 import { cockpitOrigin } from "../lib/cockpitOrigin";
 import { desktopClient, type WorkspaceApiKey, type WorkspaceDeploymentCheck, type WorkspaceRollout, type WorkspaceRunbook, type WorkspaceTenant } from "../lib/desktopClient";
 import { ExternalLink } from "./Primitives";
@@ -47,26 +47,9 @@ function CockpitLink({ path, label }: { path: string; label: string }) {
 }
 
 
-type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
-/** The permissions grouped by what the key is for, so a person scans four short lists instead of one long one. */
-const GROUPED_SCOPES: ReadonlyArray<{ title: string; scopes: readonly ScopeId[] }> = [
-  { title: "AI agents and approvals", scopes: ["governance:request", "governance:read", "runbook:request", "policy:propose"] },
-  { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "deploy:slots", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "hosting:read", "hosting:variables", "badge:manage"] },
-  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "flags:flip", "flags:read", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
-  { title: "Audit, identity, cost and webhooks", scopes: ["audit:read", "audit:streams", "scim:provision", "usage:read", "webhook:read"] },
-];
-/** Any permission added later without a group still shows, under "Other", rather than silently disappearing. */
-export const SCOPE_GROUPS: ReadonlyArray<{ title: string; scopes: readonly string[] }> = (() => {
-  const grouped = new Set<string>(GROUPED_SCOPES.flatMap((g) => g.scopes));
-  const other = API_KEY_SCOPE_LABELS.map((s) => s.id).filter((id) => !grouped.has(id));
-  return other.length ? [...GROUPED_SCOPES, { title: "Other", scopes: other }] : GROUPED_SCOPES;
-})();
-/** One-click starting points for the most common keys. A person can still tick or untick anything after. */
-const SCOPE_PRESETS: ReadonlyArray<{ label: string; scopes: readonly ScopeId[] }> = [
-  { label: "Coding agent", scopes: ["governance:read", "governance:request"] },
-  { label: "CI pipeline", scopes: ["governance:read", "deploy:request", "deploy:outputs", "checks:report"] },
-  { label: "SIEM export", scopes: ["audit:read"] },
-];
+/** The permission groups and presets live in lib/security/apiKeyScopeLabels.ts, shared with the cockpit. */
+export const SCOPE_GROUPS = API_KEY_SCOPE_GROUPS;
+const SCOPE_PRESETS = API_KEY_SCOPE_PRESETS;
 const SCOPE_LABEL = new Map<string, string>(API_KEY_SCOPE_LABELS.map((s) => [s.id, s.label]));
 const DAY = 86_400_000;
 
