@@ -20,6 +20,7 @@
  *   build_filters       { include: ["apps/web/**"], ignore: ["docs/**"] }  which pushes build (Git auto-deploy, branch previews) (owners and admins)
  *   alerts_test         {}  -> where the test message was delivered          (owners and admins)
  *   run_job             { name }                                             (members who may deploy)
+ *   run_one_off         { targetId, command }                                (members who may deploy)
  *   open_release        { releaseId } -> its own address and when it stops    (members who may deploy)
  *   share_link          { rolloutId, hours: 1 | 24 | 168, path? } -> a link that opens one protected address without
  *                         an account until it ends (needs sign in with V19 on) (members who may deploy)
@@ -42,7 +43,7 @@ import { openReleaseAddress } from "@/lib/hosting/hostingReleaseAddressStore";
 import { createShareLink } from "@/lib/hosting/hostingShareLinkStore";
 import { clearBuildCache } from "@/lib/hosting/hostingBuildCacheStore";
 import { saveLogDrain, testLogDrain } from "@/lib/hosting/hostingLogDrainStore";
-import { appOperations, setAutoscale, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setAutoDeployWaitChecks, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
+import { appOperations, setAutoscale, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, requestOneOff, setAutoDeploy, setAutoDeployWaitChecks, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -82,7 +83,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   let body: Record<string, unknown>;
   try { body = JSON.parse(text) as Record<string, unknown>; } catch { return fail("invalid_payload", 400); }
   const { appId } = await params;
-  if (body.action !== "run_job" && body.action !== "open_release" && body.action !== "share_link" && !ctx.isAdmin) return fail("workspace_admin_required", 403);
+  if (body.action !== "run_job" && body.action !== "run_one_off" && body.action !== "open_release" && body.action !== "share_link" && !ctx.isAdmin) return fail("workspace_admin_required", 403);
   try {
     let result: Result;
     switch (body.action) {
@@ -122,6 +123,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         const actor = await resolveCockpitDeployActor(ctx.organizationId, ctx.userId);
         if (!actor.ok) return fail(actor.error, actor.status);
         result = await requestJobRun(ctx, appId, body.name);
+        break;
+      }
+      case "run_one_off": {
+        const actor = await resolveCockpitDeployActor(ctx.organizationId, ctx.userId);
+        if (!actor.ok) return fail(actor.error, actor.status);
+        result = await requestOneOff(ctx, appId, body.targetId, body.command);
         break;
       }
       case "open_release": {

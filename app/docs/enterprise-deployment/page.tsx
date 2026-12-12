@@ -142,15 +142,41 @@ spctl --assess --type open --context context:primary-signature --verbose V19_<ve
         <p>Find your workspace ID in the cockpit under Settings → Security. A setting V19 does not recognize, a wrong value type or an unreadable source keeps V19 locked until IT fixes it, so a broken policy never silently removes a restriction. Settings → General in the app shows which organization manages it.</p>
       </DocSection>
 
-      <DocSection id="network" title="Network, proxies and certificates" kicker="07">
+      <DocSection id="check" title="Check a computer, upgrade and remove" kicker="07">
+        <h3 className="mt-2 text-[15px] font-medium text-white">When V19 shows a locked screen</h3>
+        <p>V19 locks rather than guess when its organization settings are broken. Run the read-only check on that computer: <a className="text-white underline underline-offset-2" href="/enterprise/v19-check-windows.ps1" download>Windows (PowerShell)</a> or <a className="text-white underline underline-offset-2" href="/enterprise/v19-check.sh" download>macOS and Linux</a>. It changes nothing. It prints the installed version, each settings source it found, and the exact problem: two sources on one computer, a setting V19 does not know, or a wrong value.</p>
+        <CodeBlock language="text">{`V19 version: 0.1.43
+Group Policy / Intune: settings found (2) at HKLM:\SOFTWARE\Policies\VisionXIXLabs\V19
+Settings file: settings found (1) at C:\ProgramData\VisionXIXLabs\V19\policy.json
+PROBLEM: two settings sources on this computer (Group Policy and the settings file). Remove one; V19 locks when it finds two
+RESULT: V19 will lock: two settings sources on this computer ...`}</CodeBlock>
+        <p>It exits 0 when the computer is fine, 1 when V19 will lock and 2 when V19 is not installed, so it works as an Intune remediation detection script. On a Mac, <code>bash v19-check.sh --jamf</code> prints one line for a Jamf Pro extension attribute, so you can list every Mac with a problem. The check follows the app&apos;s rules, and the app has the last word: Settings → General shows what it loaded.</p>
+        <h3 className="mt-5 text-[15px] font-medium text-white">Upgrade on your schedule</h3>
+        <p>Set <code>updateNotices</code> to off and V19 stops offering new releases and turns off in-app updates, so the version only changes when you push one. To upgrade, deploy the newer package: the MSI replaces the older one (same upgrade code), the disk image or package replaces <code>/Applications/V19.app</code>, and <code>apt</code> or <code>dnf</code> upgrade in place. The Microsoft Store edition is updated by Microsoft; use the MSI if you need to hold a version. Earlier releases stay on the <a href="https://github.com/sahme209/axiom-releases/releases" target="_blank" rel="noopener noreferrer">release page</a> with their checksums and signatures. To go back to one, remove V19 and install the earlier package.</p>
+        <h3 className="mt-5 text-[15px] font-medium text-white">Remove V19 and its settings</h3>
+        <CodeBlock language="bash">{`# Windows (MSI): the product code is in the uninstall key the detection script reads
+msiexec /x V19_<version>_x64_en-US.msi /qn /norestart
+reg delete "HKLM\SOFTWARE\Policies\VisionXIXLabs\V19" /f
+del "%ProgramData%\VisionXIXLabs\V19\policy.json"
+
+# macOS: remove the app, then unassign the configuration profile in your MDM
+sudo rm -rf /Applications/V19.app "/Library/Application Support/VisionXIXLabs"
+
+# Linux
+sudo apt remove v19   # or: sudo dnf remove "$(rpm -qa | grep -i '^v19-')"
+sudo rm -rf /etc/v19`}</CodeBlock>
+        <p>The person&apos;s sign-in is kept in the operating system&apos;s credential store (Keychain, Credential Manager or Secret Service), not in a file. Ask people to sign out before you remove V19, or use <Link href="/docs/members#sign-out-everywhere">Sign out everywhere</Link> in the cockpit, which disconnects their desktop apps at once.</p>
+      </DocSection>
+
+      <DocSection id="network" title="Network, proxies and certificates" kicker="08">
         <p>V19 connects only to <code>visionxixlabs.com</code> over HTTPS (port 443), or to your own server when <code>serverUrl</code> is set. Sign-in opens the person&apos;s default browser and returns through the <code>axiom-agent://</code> link, which every installer registers. V19 uses the system proxy on Windows and macOS and <code>HTTPS_PROXY</code> on Linux, and trusts the operating system certificate store, so TLS-inspection certificates your company deploys work without extra setup. Connectors and AI model providers your team enables are reached from the V19 service, not from the desktop.</p>
       </DocSection>
 
-      <DocSection id="security-review" title="Security review and vendor onboarding" kicker="08">
+      <DocSection id="security-review" title="Security review and vendor onboarding" kicker="09">
         <p>The <Link href="/trust#security-review">Trust page</Link> has answers to common vendor security questionnaire topics (SIG Lite and CAIQ style), the data-flow diagram, the subprocessor list and current limits, including that V19 holds no SOC 2 or ISO 27001 certification yet. Download the answers as a spreadsheet for your vendor-risk tool, and report vulnerabilities through <a href="/.well-known/security.txt">security.txt</a>.</p>
       </DocSection>
 
-      <DocSection id="self-hosted" title="Run V19 on your own servers" kicker="09">
+      <DocSection id="self-hosted" title="Run V19 on your own servers" kicker="10">
         <p>The V19 service itself (web app, API, scheduled jobs) can run inside your network, with your own PostgreSQL 15 or later. Two packages, both in the repository under <code>deploy/</code>: a Docker Compose kit for one server and a Helm chart for Kubernetes. Point the desktop app at it with the <code>serverUrl</code> setting above.</p>
         <ul>
           <li><strong>Upgrades without downtime.</strong> The Helm chart runs at least two copies behind a disruption budget; a new version starts only once its own migrations are applied, and the old one keeps serving meanwhile. Before any migration V19 takes a backup and checks it (SHA-256, age, the exact database state), and it refuses a migration that would break the version still running (a dropped or renamed column, a new required column), naming the statement. Such a release goes through a short planned maintenance window instead. A database from a newer version is never downgraded.</li>

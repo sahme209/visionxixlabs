@@ -2711,6 +2711,18 @@ model WorkspaceProfile {
   updatedAt      DateTime @updatedAt
 }
 
+/// A workspace's own API key policy (lib/security/apiKeyWorkspacePolicy.ts): only ever tighter than V19's self-service rules.
+model WorkspaceApiKeyPolicy {
+  organizationId   String   @id
+  /// Longest a new key may last, in days (1–89). Null = V19's 90 days.
+  maxDays          Int?
+  /// Every new live key must name the addresses it may be used from.
+  requireCidrsLive Boolean  @default(false)
+  updatedBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
 model WorkspaceSessionPolicy {
   organizationId  String   @id
   /// Absolute limit: sign in again this many hours after signing in. Null = default (30 days).
@@ -4421,8 +4433,10 @@ model HostingJobRun {
   appId             String
   slot              String
   name              String
-  /// schedule | manual
+  /// schedule | manual | one_off
   trigger           String
+  /// A one-off command run once in the live version (trigger one_off); null for named jobs.
+  command           String?
   /// requested | running | succeeded | failed
   status            String
   exitCode          Int?
@@ -7600,6 +7614,9 @@ model WorkspaceConnectorPolicy {
   requestedByUserId String?
   requestedAt       DateTime?
   requestNote       String?
+  /// Set when an owner or admin declined the open request (the request fields are cleared, the requester kept).
+  requestDeclinedAt   DateTime?
+  requestDeclineNote  String?
   updatedByUserId   String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
@@ -9138,6 +9155,8 @@ model PreviewVisit {
   note               String?
   /// When the note was last written.
   noteAt             DateTime?
+  /// "phone" when the look was taken in the phone-size window; null for the normal window.
+  size               String?
   createdAt          DateTime @default(now())
 
   @@index([organizationId, createdAt])

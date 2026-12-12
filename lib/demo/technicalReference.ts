@@ -442,6 +442,7 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "cert:manage",       meaning: "Add, refresh or archive certificates in the library (owner or admin key). Private keys are refused." },
       { value: "deploy:annotate",   meaning: "Tag deployments, add append-only notes to them (incident, verification, rollback reason) and find deployments by tag." },
       { value: "deploy:slots",      meaning: "Book, read and cancel deploy calendar slots as the key's owner, so a pipeline holds its own time on an environment that needs a booked slot." },
+      { value: "deploy:lanes",      meaning: "Wait a turn on an environment that runs one deploy at a time and say when the deploy is done, as the key's owner, so any pipeline (Jenkins, CircleCI, Buildkite, a script) shares the same line as V19 and GitHub deploys." },
       { value: "deploy:outputs",    meaning: "Report a deployment's output values from its workflow and read them, with the outputs of the deployment it promotes from." },
       { value: "secrets:read",      meaning: "A running deployment reads the values of the V19 secrets its variables point at (secret://v19/<name>). Granted by name only; no wildcard implies it." },
       { value: "deploy:request",    meaning: "Start a governed deployment from CI or a script, as the key's owner. Every gate applies; no emergency bypass." },

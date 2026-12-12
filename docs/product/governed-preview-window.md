@@ -102,6 +102,15 @@ The line is worked out from the recorded looks each time it is shown (`lookSumma
 
 **On the pull request lists.** Desktop Repositories → Pull requests and cockpit Code (GitHub) carry the same fact in a few words under each open pull request someone has looked at (`LookSummary.short`: "Dana and you saw this commit running, 4 min ago.", "Dana looked 5 min ago, but it was serving another commit.", "Lee looked 5 min ago, but V19 can't say which commit it was serving.", "Only seen at an earlier commit, by Dana, 2 h ago."), people first so a row reads at a glance, coloured by `lookTone`: green only for a look at its current head, amber only when the address was serving something else, grey otherwise. The looks for the whole list come from one query (`listPreviewVisitsForPulls`, the same rows the pull request page counts) and are summarised for the reader on the server, so "you" means the person reading. A pull request nobody has looked at shows nothing on the list: "Nobody has seen this running yet." stays on the pull request page, beside the button to look. If the looks can't be read, the list still shows without them.
 
+## Look at phone size
+
+Most pages break on a phone first. Tick "Phone size" beside "See it running" and the same governed window opens at a phone's width (390 by 844 points), with every rule above unchanged: registered addresses only, no downloads, no new windows, nothing kept.
+
+- The window title and the open-preview line say "phone size", and the recorded look says it too ("Dana looked at staging.acme.com at phone size for 2 min").
+- The size is kept with the look (`PreviewVisit.size`, "phone"; empty for the normal window), is in the audit entry and in the release evidence pack (the look's `size`, "in the phone-size preview window" in the timeline, and a `size` column in `previews.csv`).
+- It is the page in a narrow desktop window, not a real phone, a phone browser or a touch screen. V19 never says a look at phone size shows how the page behaves on any particular phone.
+- Before the migration `20261212120000_preview_look_size` is applied, phone-size looks are still recorded, without their size.
+
 ## Say what you checked
 
 A path list says where someone went, not what they made sure of. After a look, the person can add a short note in their own words ("checkout totals with tax, the mobile menu"), like a reviewer's comment on a preview:

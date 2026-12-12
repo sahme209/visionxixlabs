@@ -54,6 +54,7 @@ const RULES: Record<string, KindRule> = {
   "hosting.jobs_updated": { category: "scaling", title: "Changed scheduled jobs", tab: "jobs" },
   "hosting.jobs_placed": { category: "scaling", title: "Chose where jobs run", tab: "jobs" },
   "hosting.job_run_requested": { category: "scaling", title: "Ran a job by hand", tab: "jobs" },
+  "hosting.one_off_requested": { category: "scaling", title: "Ran a one-off command", tab: "jobs" },
   "hosting.auto_deploy_on": { category: "git", title: "Turned on Git auto-deploy", tab: "settings" },
   "hosting.auto_deploy_off": { category: "git", title: "Turned off Git auto-deploy", tab: "settings" },
   "hosting.auto_deploy_wait_checks_on": { category: "git", title: "Now waits for checks before deploying a push", tab: "settings" },

@@ -2,10 +2,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   findFirst: vi.fn(), count: vi.fn(), updateMany: vi.fn(), update: vi.fn(), gatewayUpdate: vi.fn(),
-  mint: vi.fn(), unenrolled: vi.fn(), audit: vi.fn(), dispatch: vi.fn(),
+  mint: vi.fn(), unenrolled: vi.fn(), audit: vi.fn(), dispatch: vi.fn(), policy: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: { apiKey: { findFirst: m.findFirst, count: m.count, updateMany: m.updateMany, update: m.update }, agentGatewayRequest: { updateMany: m.gatewayUpdate } } }));
+vi.mock("@/lib/db", () => ({ prisma: { apiKey: { findFirst: m.findFirst, count: m.count, updateMany: m.updateMany, update: m.update }, agentGatewayRequest: { updateMany: m.gatewayUpdate }, workspaceApiKeyPolicy: { findUnique: m.policy } } }));
 vi.mock("../mintApiKeyRecord", () => ({ mintApiKeyRecord: m.mint }));
 vi.mock("@/lib/governance/intelligence/enrolledRefusal", () => ({ workspaceUnenrolled: m.unenrolled }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
@@ -19,7 +19,7 @@ beforeEach(() => {
   const created = new Date(Date.now() - 20 * DAY);
   m.findFirst.mockResolvedValue({ id: "k1", name: "ci-deploy", prefix: "vxlk_live_old1", env: "live", scopes: ["deploy:request"], allowedCidrs: ["203.0.113.0/24"], createdAt: created, expiresAt: new Date(created.getTime() + 30 * DAY), revokedAt: null, rotatedAt: null });
   m.count.mockResolvedValue(3); m.updateMany.mockResolvedValue({ count: 1 }); m.update.mockResolvedValue({}); m.gatewayUpdate.mockResolvedValue({ count: 0 });
-  m.unenrolled.mockResolvedValue(true); m.audit.mockResolvedValue(true); m.dispatch.mockResolvedValue({});
+  m.unenrolled.mockResolvedValue(true); m.audit.mockResolvedValue(true); m.dispatch.mockResolvedValue({}); m.policy.mockResolvedValue(null);
   m.mint.mockResolvedValue({ apiKeyId: "k2", plaintext: "vxlk_live_secret", prefix: "vxlk_live_new1", scopes: ["deploy:request"], env: "live", expiresAt: new Date(Date.now() + 30 * DAY) });
 });
 
@@ -73,6 +73,20 @@ it("never widens a key on rotation", async () => {
   for (const scopes of [["governance:request"], ["*"], ["deploy:*"], [], "deploy:request", ["deploy:request", "nonsense"]]) {
     expect(await rotateApiKey({ ...input(24), scopes })).toMatchObject({ ok: false, error: "scopes_not_narrower", status: 400 });
   }
+  expect(m.updateMany).not.toHaveBeenCalled();
+  expect(m.mint).not.toHaveBeenCalled();
+});
+
+it("keeps the replacement within the workspace's own key policy", async () => {
+  m.policy.mockResolvedValue({ maxDays: 7, requireCidrsLive: false });
+  expect(await rotateApiKey(input(24))).toMatchObject({ ok: true });
+  const expiresAt = (m.mint.mock.calls[0]![0] as { expiresAt: Date }).expiresAt.getTime();
+  expect(expiresAt).toBeLessThanOrEqual(Date.now() + 7 * DAY + 1000);
+  expect(expiresAt).toBeGreaterThan(Date.now() + 7 * DAY - 60_000);
+});
+it("changes nothing when the key policy can't be read", async () => {
+  m.policy.mockRejectedValue(new Error("db down"));
+  expect(await rotateApiKey(input(24))).toMatchObject({ ok: false, error: "api_key_policy_unavailable", status: 503 });
   expect(m.updateMany).not.toHaveBeenCalled();
   expect(m.mint).not.toHaveBeenCalled();
 });

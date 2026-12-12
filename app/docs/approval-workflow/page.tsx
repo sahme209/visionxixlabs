@@ -63,7 +63,7 @@ export default function ApprovalWorkflowPage() {
       </DocSection>
 
       <DocSection id="execution" title="Execution and recovery" kicker="03">
-        <p>In the separate-execution preview, approval records review only. The original requester must use a separate execution step for a supported action; current authorization, exact proposal and target checks still apply. An AWS ECS request depends on a separately configured tenant-owned workflow. An approval, or the provider accepting the dispatch, does not verify ECS execution, service health or rollback; each requires independent outcome evidence. The website preview grants no execution authority.</p>
+        <p>In the separate-execution preview, approval records review only. The original requester must use a separate execution step for a supported action; current authorization, exact proposal and target checks still apply. An AWS ECS request depends on a deploy workflow in your own repository. An approval, or the provider accepting the dispatch, does not verify ECS execution, service health or rollback; each requires independent outcome evidence. The website preview grants no execution authority.</p>
       </DocSection>
 
       <DocSection id="audit" title="Audit evidence" kicker="04">
@@ -77,7 +77,7 @@ export default function ApprovalWorkflowPage() {
           { question: "Who approves?", answer: "An independent human reviewer with current approval permission, authenticated through the desktop-session path." },
           { question: "Are reads recorded?", answer: "Yes. Low-risk tool calls receive executed action records." },
           { question: "Does approval prove success?", answer: "No. Approval is one requirement; execution must pass current checks. The external result and validation provide outcome evidence." },
-          { question: "Is every rollback universal?", answer: "No. Automatic ECS rollback is not verified by this preview or by approval. Recovery depends on the configured tenant-owned workflow and independently observed evidence." },
+          { question: "Is every rollback universal?", answer: "No. Automatic ECS rollback is not verified by this preview or by approval. Recovery depends on the deploy workflow in your own repository and independently observed evidence." },
         ]} />
       </DocSection>
 
