@@ -42,11 +42,12 @@ Every minute, for each workspace that switched hosted runners on:
 2. Each finished run on the workspace's hosted machine is charged by `chargeForRun`, never more than its hold and never past the monthly limit. A run the machine took in the minute before V19 admitted it is charged only from what the limit has left; V19 carries the rest. A held run that ran on the workspace's own runner is released, not charged.
 3. The machine (`HostedRunnerMachine`, one per workspace, never shared) starts when held runs wait, as a `v19-hosted-runner` server with test jobs on and the runner-only install, and is removed after two idle minutes, after 90 minutes, when the switch goes off, or when AWS reports it gone. The machine also switches itself off after 90 minutes ("terminate on shutdown"), so a lost machine cannot keep costing money.
 
+Paying from the balance (`lib/ci/hostedRunnerBilling.ts`): the hold is the same AI credit hold every paid AI step uses (`reserveAICredits`, key `hosted_run_<job id>`), so the prepaid balance, the workspace budget and an overdue invoice refuse a run in one place, and a run never starts when its most is more than what is left (`holdRefusal`: "Add credit, or run it on your own server for free"). Holds are kept alive every minute while the run waits or runs and taken again if one lapsed. A finished run is charged once as a usage record (provider `v19_hosted_runner`, `hosted_run:<job id>`, the AWS cost beside it), so the balance, statements, budgets and the public ledger all count it; a run that never ran on V19's machine, or cost nothing, is released. Hosted machines only take runs that hold a paid hold (`paidForOnly` in `lib/ci/ciJobs.ts`), and a workspace that uses only hosted runners still gets runs queued. Usage records read "V19-hosted runner, Test run, Fast (8 CPUs)".
+
 Audit: `hosted_runner.machine_started`, `hosted_runner.machine_removed`, `hosted_runner.run_charged`. Migration `20261212090000_hosted_runners` (three new tables, additive) must be applied to production before or with the deploy that includes it.
 
 ## Not built yet
 
-- Holding and charging the workspace's prepaid balance. Until it is connected the cron passes "balance unknown", so every run is refused with "V19 can't read this workspace's balance right now" and nothing runs unpaid.
 - The Runners page: the switch, the price before a run (shown when a run waits for a runner, built with the purchase thread's offer rules), the monthly limit meter, the charge on each finished run.
 - A dependency cache, so the two-minute install is not paid on every new machine.
 - An AWS account sized for customers. Our own account has a $20 monthly limit and cannot carry this.
