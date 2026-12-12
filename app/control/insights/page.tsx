@@ -12,6 +12,7 @@ import { summarizeFreezeHistory } from "@/lib/releaseops/freezeHistory";
 import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { readOpenWater } from "@/lib/releaseops/openWaterRead";
 import { OpenWater } from "@/components/cockpit/OpenWater";
+import { readCalendar } from "@/lib/deployCalendar/calendarStore";
 import { DailyOutcomeBars } from "@/components/cockpit/DailyOutcomeBars";
 import { summarizeAiCostByTask } from "@/lib/billing/aiCostByTask";
 import { summarizeAgentActivity } from "@/lib/agentGateway/agentActivitySummary";
@@ -83,6 +84,9 @@ export default async function InsightsPage() {
   // Release-gate refusals recorded in the audit trail; optional, so a read failure hides only this section.
   const refusals = await (async () => summarizeGateRefusals(await prisma.auditEvent.findMany({ where: { organizationId, kind: "release.gate_refused", createdAt: { gte: since } }, take: 5000, select: { detailJson: true } })))().catch(() => null);
   const openWater = await readOpenWater(organizationId, now).catch(() => null);
+  // Slots people booked on the deploy calendar, drawn on the same picture; optional, so a read failure leaves only the bars out.
+  const calendar = openWater && context.sessionUserId ? await readCalendar(organizationId, String(context.sessionUserId), now).catch(() => null) : null;
+
   // Deployment freezes started or ended early; optional, so a read failure hides only this section.
   const freezes = await (async () => summarizeFreezeHistory(await prisma.auditEvent.findMany({ where: { organizationId, kind: { in: ["environment.freeze", "environment.freeze_end"] }, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, take: 500, select: { kind: true, createdAt: true, detailJson: true } })))().catch(() => null);
   // Measured AI cost per task from recorded usage; optional, so a read failure hides only this section.
@@ -166,7 +170,7 @@ export default async function InsightsPage() {
       {openWater && openWater.environments.length > 0 && (
         <section aria-labelledby="insights-open-water" className="mt-8">
           <h2 id="insights-open-water" className="text-base font-medium">When changes can go out · this week</h2>
-          <div className="mt-4"><OpenWater environments={openWater.environments} deploys={openWater.deploys} refusals={openWater.refusals} readAt={openWater.readAt} /></div>
+          <div className="mt-4"><OpenWater environments={openWater.environments} deploys={openWater.deploys} refusals={openWater.refusals} calendar={calendar ? { slots: calendar.slots, environments: calendar.environments, policy: calendar.policy } : undefined} calendarHref="/control/governance#deploy-calendar-heading" readAt={openWater.readAt} /></div>
         </section>
       )}
 

@@ -97,3 +97,30 @@ describe("account deletion wiring", () => {
     expect(s).not.toMatch(/body\.userId|body\?\.userId/);
   });
 });
+
+/**
+ * Every model that holds a person's rows by `userId` outside any workspace
+ * must go with the account: listed in ACCOUNT_USER_TABLES, removed by the
+ * database with the User row (onDelete: Cascade), or listed here with a reason.
+ */
+
+describe("account deletion covers every model keyed by a person", () => {
+  const schema = readFileSync("prisma/schema.prisma", "utf8");
+  const models = [...schema.matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)].map((m) => ({ name: m[1], body: m[2] }));
+  const personal = models.filter((m) => /^\s+userId\s/m.test(m.body) && !/^\s+organizationId\s/m.test(m.body));
+  const KEPT_ON_PURPOSE: Record<string, string> = {
+    // Decisions on an Agent run belong to the run's workspace record and go when that run or workspace goes.
+    AxiomApprovalRequest: "part of a run's record",
+    AxiomApprovalVote: "part of a run's record",
+  };
+
+  it("finds them", () => { expect(personal.length).toBeGreaterThan(8); });
+  it("each one is listed, cascades from the account, or is kept for a stated reason", () => {
+    const missed = personal.filter((m) => !ACCOUNT_USER_TABLES.includes(m.name) && !/\bUser\??\s+@relation\([^)]*onDelete:\s*Cascade/.test(m.body) && !(m.name in KEPT_ON_PURPOSE)).map((m) => m.name);
+    expect(missed).toEqual([]);
+  });
+  it("every listed table exists and has a userId", () => {
+    const keyed = models.filter((m) => /^\s+userId\s/m.test(m.body)).map((m) => m.name);
+    for (const t of ACCOUNT_USER_TABLES) expect(keyed, t).toContain(t);
+  });
+});

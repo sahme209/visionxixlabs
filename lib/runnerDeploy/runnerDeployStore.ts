@@ -15,6 +15,7 @@ import {
   runnerDeployExecutionOutcome, runnerDeployJobId, runnerDeployRowId, runnerDeploySummary, serverPipeline, type DeployProcessError, type RunnerDeployStatus,
 } from "./runnerDeployKernel";
 import { serverPlatform } from "./windowsSteps";
+import { awaitsDecision, decisionRefusal, decisionRefusalMessage, decisionSentence, GUIDED_PAUSE_MS, pauseSentence, type DecisionRefusal, type GuidedDecision } from "./guidedFailure";
 import { focusServer, parseRolloutWindow, ROLLOUT_HELD, ROLLOUT_MAX_SERVERS, ROLLOUT_STOPPED_REASON, rolloutBatches, rolloutOverallStatus, rolloutSentence, rolloutStep, rolloutWindowLabel, type RolloutWindow } from "./rolloutKernel";
 
 /**
@@ -84,7 +85,7 @@ export async function readDeployProcessAt(token: string, owner: string, name: st
  * later batches are held until every server before them succeeded. Returns the first server's job id.
  */
 export async function startRunnerDeploy(input: {
-  organizationId: string; executionId: string; target: { id: string; environmentId: string; servers: ReadonlyArray<{ id: string; name: string }>; window: RolloutWindow };
+  organizationId: string; executionId: string; target: { id: string; environmentId: string; servers: ReadonlyArray<{ id: string; name: string }>; window: RolloutWindow; onFailure?: string | null };
   owner: string; name: string; commitSha: string; pipeline: CiPipeline; skippedVariables: string[]; rollbackOf?: string | null; triggeredByUserId: string | null;
 }, now = new Date()): Promise<string | null> {
   const batches = rolloutBatches(input.target.servers.slice(0, ROLLOUT_MAX_SERVERS), input.target.window);
@@ -101,7 +102,7 @@ export async function startRunnerDeploy(input: {
             organizationId: input.organizationId, executionId: input.executionId, targetId: input.target.id, serverId: server.id, environmentId: input.target.environmentId,
             batch: index, status: index === 0 ? "queued" : ROLLOUT_HELD, queuedAt: index === 0 ? now : null,
             owner: input.owner, name: input.name, commitSha: input.commitSha, pipeline: serverPipeline(input.pipeline, server, index, batches.length, total) as object, skippedVariables: input.skippedVariables.slice(0, 50),
-            rollbackOf: input.rollbackOf ?? null, triggeredByUserId: input.triggeredByUserId,
+            rollbackOf: input.rollbackOf ?? null, triggeredByUserId: input.triggeredByUserId, onFailure: input.target.onFailure === "ask" ? "ask" : null,
           } });
           first ??= runnerDeployJobId(job.id);
         }
@@ -239,7 +240,47 @@ export async function finishRunnerDeploy(id: string, organizationId: string, out
   const job = await closeJob(id, organizationId, outcome, now);
   if (!job) return false;
   await settleRollout(organizationId, job.executionId, now);
+  if (job.onFailure === "ask" && (outcome.status === "failed" || outcome.status === "timed_out")) {
+    const closed = await prisma.runnerDeployJob.findFirst({ where: { id, organizationId }, select: { serverId: true, failedStep: true, status: true, reason: true, attempt: true, onFailure: true, decision: true } }).catch(() => null);
+    if (closed && awaitsDecision({ id, ...closed })) {
+      const names = await serverNames(organizationId, [closed.serverId]);
+      await audit(organizationId, null, "runner_deploy.paused", job.executionId, pauseSentence(names.get(closed.serverId) ?? "a server", closed.failedStep, closed.status, closed.attempt), { jobId: runnerDeployJobId(id), failedStep: closed.failedStep, attempt: closed.attempt }, "error");
+    }
+  }
   return true;
+}
+
+const LOG_KEPT_PER_ATTEMPT = 4_000;
+
+/**
+ * A person answers a paused server (guided failure): retry it from the first step, go on without it, or stop.
+ * Each answer is guarded on the job still waiting, so two people answering at once decide once.
+ */
+export async function decideRunnerDeploy(organizationId: string, jobId: string, decision: GuidedDecision, userId: string, now = new Date()): Promise<{ ok: true; sentence: string } | { ok: false; error: "job_not_found" | DecisionRefusal; message?: string }> {
+  if (!isRunnerDeployJobId(jobId)) return { ok: false, error: "job_not_found" };
+  const job = await prisma.runnerDeployJob.findFirst({ where: { id: runnerDeployRowId(jobId), organizationId } });
+  if (!job) return { ok: false, error: "job_not_found" };
+  const siblings = await prisma.runnerDeployJob.findMany({ where: { organizationId, executionId: job.executionId }, select: { id: true, status: true, reason: true, onFailure: true, decision: true, attempt: true } });
+  const refusal = decisionRefusal(job, decision, siblings);
+  if (refusal) return { ok: false, error: refusal, message: decisionRefusalMessage(refusal) };
+  const guard = { id: job.id, status: job.status, decision: null, attempt: job.attempt };
+  let moved: { count: number };
+  if (decision === "retry") {
+    const earlier = Array.isArray(job.attempts) ? job.attempts : [];
+    const kept = { attempt: job.attempt, status: job.status, reason: job.reason, failedStep: job.failedStep, exitCode: job.exitCode, finishedAt: job.finishedAt?.toISOString() ?? null, log: (job.logTail ?? "").slice(-LOG_KEPT_PER_ATTEMPT), retriedByUserId: userId };
+    moved = await prisma.runnerDeployJob.updateMany({ where: guard, data: {
+      status: "queued", queuedAt: now, attempt: job.attempt + 1, attempts: [...earlier, kept] as object[],
+      claimedAt: null, leaseExpiresAt: null, finishedAt: null, durationMs: null, exitCode: null, steps: [], logTail: null, reason: null, failedStep: null, cancelRequested: false,
+    } });
+  } else {
+    moved = await prisma.runnerDeployJob.updateMany({ where: guard, data: { decision, decidedByUserId: userId, decidedAt: now } });
+  }
+  if (moved.count !== 1) return { ok: false, error: "not_waiting", message: decisionRefusalMessage("not_waiting") };
+  const names = await serverNames(organizationId, [job.serverId]);
+  const sentence = decisionSentence(decision, names.get(job.serverId) ?? "the server");
+  await audit(organizationId, userId, `runner_deploy.${decision === "retry" ? "retried" : decision === "skip" ? "skipped" : "stopped"}`, job.executionId, sentence, { jobId, attempt: job.attempt, failedStep: job.failedStep });
+  await settleRollout(organizationId, job.executionId, now);
+  return { ok: true, sentence };
 }
 
 async function closeJob(id: string, organizationId: string, outcome: { status: RunnerDeployStatus; exitCode: number | null; reason: string | null }, now: Date) {
@@ -286,8 +327,8 @@ async function closeExecution(organizationId: string, executionId: string, jobs:
   if (jobs.length > 1) {
     const names = await serverNames(organizationId, jobs.map((job) => job.serverId));
     // Statuses as they are now: the jobs this pass cancelled are re-read so "Not touched" lists them.
-    const latest = await prisma.runnerDeployJob.findMany({ where: { organizationId, executionId }, select: { id: true, serverId: true, batch: true, status: true, reason: true, failedStep: true } }).catch(() => jobs);
-    summary = rolloutSentence(latest.map((job) => ({ jobId: job.id, serverId: job.serverId, serverName: names.get(job.serverId) ?? null, batch: job.batch, status: job.status, reason: job.reason, failedStep: job.failedStep })));
+    const latest = await prisma.runnerDeployJob.findMany({ where: { organizationId, executionId }, select: { id: true, serverId: true, batch: true, status: true, reason: true, failedStep: true, onFailure: true, decision: true } }).catch(() => jobs as Array<(typeof jobs)[number] & { onFailure?: string | null; decision?: string | null }>);
+    summary = rolloutSentence(latest.map((job) => ({ jobId: job.id, serverId: job.serverId, serverName: names.get(job.serverId) ?? null, batch: job.batch, status: job.status, reason: job.reason, failedStep: job.failedStep, onFailure: job.onFailure, decision: job.decision })));
   }
   await audit(organizationId, null, "release.deploy_completed", execution.id, summary, {
     repositoryFullName: execution.repositoryFullName, environmentId: execution.environmentId, runner: true, status, durationMs,
@@ -320,6 +361,14 @@ export async function sweepRunnerDeploys(now = new Date()): Promise<{ timedOut: 
   const expired = await close(old, { status: "cancelled", exitCode: null, reason: "no_runner_available" });
   const held = await prisma.runnerDeployJob.findMany({ where: { status: ROLLOUT_HELD, updatedAt: { lt: new Date(now.getTime() - 10 * 60_000) } }, take: 50, distinct: ["executionId"], select: { executionId: true, organizationId: true } }).catch(() => []);
   await Promise.allSettled(held.map((row) => settleRollout(row.organizationId, row.executionId, now)));
+  // A pause nobody answered in 24 hours ends as a stop, never as a quiet success.
+  const unanswered = await prisma.runnerDeployJob.findMany({ where: { onFailure: "ask", decision: null, status: { in: ["failed", "timed_out"] }, finishedAt: { lt: new Date(now.getTime() - GUIDED_PAUSE_MS) } }, take: 50, select: { id: true, organizationId: true, executionId: true, status: true } }).catch(() => []);
+  for (const row of unanswered) {
+    const moved = await prisma.runnerDeployJob.updateMany({ where: { id: row.id, status: row.status, decision: null }, data: { decision: "stop", decidedAt: now } }).catch(() => ({ count: 0 }));
+    if (moved.count !== 1) continue;
+    await audit(row.organizationId, null, "runner_deploy.pause_expired", row.executionId, "Nobody answered the paused deploy within 24 hours, so it stopped. Servers not started are not touched.", { jobId: runnerDeployJobId(row.id) }, "error");
+    await settleRollout(row.organizationId, row.executionId, now).catch(() => undefined);
+  }
   return { timedOut, expired };
 }
 
@@ -333,7 +382,10 @@ export async function cancelRunnerDeploy(organizationId: string, jobId: string, 
   if (!job) return { ok: false, error: "job_not_found" };
   const jobs = await prisma.runnerDeployJob.findMany({ where: { organizationId, executionId: job.executionId }, orderBy: [{ batch: "asc" }, { createdAt: "asc" }] });
   const open = jobs.filter((row) => !RUNNER_DEPLOY_FINAL.includes(row.status as RunnerDeployStatus));
-  if (open.length === 0) return { ok: false, error: "job_finished" };
+  const paused = jobs.filter((row) => awaitsDecision(row));
+  if (open.length === 0 && paused.length === 0) return { ok: false, error: "job_finished" };
+  // A paused server's answer becomes "stop": it is the person's decision, recorded as such.
+  if (paused.length) await prisma.runnerDeployJob.updateMany({ where: { id: { in: paused.map((row) => row.id) }, decision: null }, data: { decision: "stop", decidedByUserId: userId, decidedAt: now } });
   await prisma.runnerDeployJob.updateMany({ where: { id: { in: open.map((row) => row.id) }, status: { notIn: [...RUNNER_DEPLOY_FINAL] } }, data: { cancelRequested: true } });
   const running = open.filter((row) => row.status === "running");
   const waiting = open.filter((row) => row.status === "queued" || row.status === ROLLOUT_HELD);
@@ -349,14 +401,14 @@ export async function cancelRunnerDeploy(organizationId: string, jobId: string, 
   return { ok: true };
 }
 
-export type RunnerDeployServerRow = { jobId: string; serverId: string; serverName: string | null; batch: number; status: string; reason: string | null; failedStep: string | null; steps: Array<{ name: string; status: string }> };
+export type RunnerDeployServerRow = { jobId: string; serverId: string; serverName: string | null; batch: number; status: string; reason: string | null; failedStep: string | null; onFailure: string | null; decision: string | null; attempt: number; steps: Array<{ name: string; status: string }> };
 
 /**
  * Recent runner deploys for the cockpit Runners page and the desktop Runs view: one row per deploy (a rollout to
  * several servers is one row), with each server's own job, batch and steps.
  */
 export async function listRunnerDeploys(organizationId: string, take = 20) {
-  const rows = await prisma.runnerDeployJob.findMany({ where: { organizationId }, orderBy: [{ createdAt: "desc" }, { batch: "asc" }], take: take * 4, select: { id: true, executionId: true, owner: true, name: true, commitSha: true, environmentId: true, serverId: true, batch: true, status: true, reason: true, failedStep: true, rollbackOf: true, skippedVariables: true, createdAt: true, finishedAt: true, durationMs: true, pipeline: true, steps: true, triggeredByUserId: true } });
+  const rows = await prisma.runnerDeployJob.findMany({ where: { organizationId }, orderBy: [{ createdAt: "desc" }, { batch: "asc" }], take: take * 4, select: { id: true, executionId: true, owner: true, name: true, commitSha: true, environmentId: true, serverId: true, batch: true, status: true, reason: true, failedStep: true, onFailure: true, decision: true, attempt: true, rollbackOf: true, skippedVariables: true, createdAt: true, finishedAt: true, durationMs: true, pipeline: true, steps: true, triggeredByUserId: true } });
   // Names only for reading: a missing or unreadable name leaves the sentence without it.
   const envIds = [...new Set(rows.map((row) => row.environmentId))];
   const envs = envIds.length ? await prisma.environment.findMany({ where: { id: { in: envIds }, organizationId }, select: { id: true, name: true } }).catch(() => []) : [];
@@ -370,6 +422,7 @@ export async function listRunnerDeploys(organizationId: string, take = 20) {
       const parsed = readStoredPipeline(row.pipeline);
       return {
         jobId: runnerDeployJobId(row.id), serverId: row.serverId, serverName: names.get(row.serverId) ?? null, batch: row.batch, status: row.status, reason: row.reason, failedStep: row.failedStep,
+        onFailure: row.onFailure, decision: row.decision, attempt: row.attempt,
         steps: parsed.ok ? parsed.pipeline.steps.map((s, i) => ({ name: s.name, status: (Array.isArray(row.steps) ? (row.steps[i] as { status?: string } | undefined)?.status : undefined) ?? "waiting" })) : [],
       };
     });
@@ -382,6 +435,8 @@ export async function listRunnerDeploys(organizationId: string, take = 20) {
       status: rolloutOverallStatus(servers), reason: focus.reason, failedStep: focus.failedStep, rollbackOf: head.rollbackOf, skippedVariables: head.skippedVariables,
       createdAt: head.createdAt.toISOString(), finishedAt: finishedAt?.toISOString() ?? null, durationMs: finishedAt ? finishedAt.getTime() - head.createdAt.getTime() : null,
       steps: focus.steps, servers: servers.length > 1 ? servers : undefined,
+      /** Set while a failed server waits for a person (guided failure): the job to answer and how far it got. */
+      paused: awaitsDecision({ id: focus.jobId, ...focus }) ? { jobId: focus.jobId, serverName: focus.serverName, failedStep: focus.failedStep, attempt: focus.attempt, sentence: rolloutSentence(servers) } : null,
       triggeredByUserId: head.triggeredByUserId,
     };
   });

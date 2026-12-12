@@ -19,6 +19,7 @@ import { KUBE_RULES, KUBE_VERDICT_LABEL, type KubeReviewReport } from "../kubeRe
 import { DEP_RULES, DEP_VERDICT_LABEL, type DepReviewReport } from "../depReview/depReviewRules";
 import { WF_RULES, WF_VERDICT_LABEL, type WfReviewReport } from "../workflowReview/workflowReviewRules";
 import { DF_RULES, DF_VERDICT_LABEL, type DfReviewReport } from "../imageReview/imageReviewRules";
+import { TF_RULES, TF_VERDICT_LABEL, type TfReviewReport } from "../tfReview/tfReviewRules";
 
 export type ReachSource = "recorded" | "label" | "inferred" | "read";
 /** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
@@ -64,6 +65,10 @@ export interface ReachData {
     workflows?: WfReviewReport;
     /** Dockerfile change review: what the change brings into its images (base images, root, secrets, downloads). */
     dockerfiles?: DfReviewReport;
+    /** Terraform change review: what the change opens, makes public, unguards or removes, read from the files (no plan). */
+    terraform?: TfReviewReport;
+    /** Reviews V19 tried to run and could not ("Dockerfile review"); said plainly so a missing node is never read as "nothing found". */
+    reviewsFailed?: string[];
   };
   /** The last times this repository (or, for agent requests, this target) shipped to this environment, newest first. */
   history: Array<{
@@ -194,7 +199,7 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
         facts: [r.detail ? { label: "Detail", value: r.detail } : null, { label: "Source", value: r.kind === "tests" ? "Recorded by V19 Runner" : "Recorded by V19 Hosting" }],
       },
     }));
-    case "code": return data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.deps ? [depsItem(data, data.code.deps)] : []), ...(data.code.workflows ? [workflowsItem(data, data.code.workflows)] : []), ...(data.code.dockerfiles ? [dockerfilesItem(data, data.code.dockerfiles)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs" && !(a.area === "dependencies" && data.code.deps && data.code.deps.verdict !== "not_checked") && !(a.area === "ci_cd" && workflowsCover(data.code.workflows, a.files))).map((a): LaneItem => ({
+    case "code": return data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.deps ? [depsItem(data, data.code.deps)] : []), ...(data.code.workflows ? [workflowsItem(data, data.code.workflows)] : []), ...(data.code.dockerfiles ? [dockerfilesItem(data, data.code.dockerfiles)] : []), ...(data.code.terraform ? [terraformItem(data, data.code.terraform)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs" && !(a.area === "dependencies" && data.code.deps && data.code.deps.verdict !== "not_checked") && !(a.area === "ci_cd" && workflowsCover(data.code.workflows, a.files))).map((a): LaneItem => ({
       id: `code:${a.area}`, label: AREA_WORD[a.area] ?? a.area, source: "inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none",
       detail: {
         title: AREA_WORD[a.area] ?? a.area, kicker: "Code, inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none", steps: [],
@@ -206,6 +211,36 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
       },
     }))] : [];
   }
+}
+
+const REVIEW_WORD: Record<string, string> = { stop: "policy says stop", look: "worth a look", routine: "nothing unusual found", not_checked: "not checked" };
+const listWords = (items: readonly string[]) => items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+const TF_TONE: Record<TfReviewReport["verdict"], RhTone> = { stop: "bad", look: "wait", routine: "ok", not_checked: "wait" };
+
+/** The Terraform change review as a node in the code lane: its verdict, each finding with the fix, the block counts and what was not read. */
+function terraformItem(data: ReachData, tf: TfReviewReport): LaneItem {
+  const tone = TF_TONE[tf.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = tf.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${TF_RULES[f.rule].label}${f.action === "block" ? " (policy: stop)" : ""}`, note: `${f.why} ${f.fix} (${f.file.split("/").slice(-2).join("/")})`,
+    tone: f.action === "block" ? "bad" as const : "wait" as const,
+  }));
+  if (tf.findings.length > 8) steps.push({ at: null, label: `${tf.findings.length - 8} more not shown` });
+  const b = tf.blocks;
+  return {
+    id: "code:terraform", label: TF_VERDICT_LABEL[tf.verdict], source: "read", tone,
+    detail: {
+      title: TF_VERDICT_LABEL[tf.verdict], kicker: "Terraform change review", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: tf.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        b.added || b.changed || b.removed ? { label: "In the files", value: `${plural(b.added, "resource or module")} added, ${b.changed} changed, ${b.removed} removed. Counted in the files, not from a plan.` } : null,
+        tf.policy.off.length || tf.policy.changed.length ? { label: "Environment policy", value: [tf.policy.off.length ? `off: ${tf.policy.off.join(", ")}` : null, ...tf.policy.changed.map((c) => `${c.rule}: ${c.action}`)].filter(Boolean).join("; ") } : null,
+        ...tf.files.filter((f) => f.note && f.state === "not_checked").slice(0, 4).map((f) => ({ label: f.path.split("/").pop() as string, value: f.note as string })),
+        { label: "How V19 knows", value: "It read the Terraform files at both commits and compared them block by block. It ran no plan, so it cannot say what Terraform will really create, change or destroy. It did not open modules or follow variables, and it never copies a secret's value." },
+      ],
+    },
+  };
 }
 
 const UNDO_TONE: Record<UndoReport["verdict"], RhTone> = { old_code_breaks: "bad", data_stays_changed: "wait", old_writes_may_fail: "wait", unclear: "wait", not_checked: "wait", additive: "ok" };
@@ -408,7 +443,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
   const headline = parts.length ? `Reaches ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} in ${env}` : `Nothing on record in ${env} is tied to this yet`;
   const sensitive = data.code.state === "read" ? data.code.areas.filter((a) => SENSITIVE_AREAS.has(a.area)).map((a) => (AREA_WORD[a.area] ?? a.area).toLowerCase()) : [];
   const sub = data.code.state === "read"
-    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.kube && data.code.kube.verdict !== "routine" ? ` ${data.code.kube.sentence}` : ""}${data.code.deps && (data.code.deps.verdict === "stop" || data.code.deps.verdict === "look") ? ` ${data.code.deps.sentence}` : ""}${data.code.workflows && (data.code.workflows.verdict === "stop" || data.code.workflows.verdict === "look") ? ` ${data.code.workflows.sentence}` : ""}${data.code.dockerfiles && (data.code.dockerfiles.verdict === "stop" || data.code.dockerfiles.verdict === "look") ? ` ${data.code.dockerfiles.sentence}` : ""}${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
+    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.kube && data.code.kube.verdict !== "routine" ? ` ${data.code.kube.sentence}` : ""}${data.code.deps && (data.code.deps.verdict === "stop" || data.code.deps.verdict === "look") ? ` ${data.code.deps.sentence}` : ""}${data.code.workflows && (data.code.workflows.verdict === "stop" || data.code.workflows.verdict === "look") ? ` ${data.code.workflows.sentence}` : ""}${data.code.dockerfiles && (data.code.dockerfiles.verdict === "stop" || data.code.dockerfiles.verdict === "look") ? ` ${data.code.dockerfiles.sentence}` : ""}${data.code.terraform && (data.code.terraform.verdict === "stop" || data.code.terraform.verdict === "look") ? ` ${data.code.terraform.sentence}` : ""}${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}${data.code.reviewsFailed?.length ? ` V19 could not run the ${listWords(data.code.reviewsFailed)} this time; check ${data.code.reviewsFailed.length === 1 ? "that part" : "those parts"} by hand.` : ""}`
     : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}`
       : CHANGE_KINDS.has(data.subject.kind) && data.subject.summary ? `What changes: ${clip(data.subject.summary, 160)}` : data.code.note ?? "";
   const bad = history.filter((h) => BAD.has(h.outcome));
@@ -491,6 +526,7 @@ export function reachGlance(data: Omit<ReachData, "digest" | "readAt"> & Partial
 export function reachChanges(before: ReachData, after: ReachData, max = 4): string[] {
   if (before.digest === after.digest) return [];
   const out: string[] = [];
+  if (before.subject.commit && after.subject.commit && before.subject.commit !== after.subject.commit) out.push(`The commit under review is now ${short(after.subject.commit)}, not ${short(before.subject.commit)}.`);
   const pastIds = new Set(before.history.map((h) => h.id));
   const fresh = after.history.filter((h) => !pastIds.has(h.id));
   const noun = thing(after);
@@ -520,6 +556,11 @@ export function reachChanges(before: ReachData, after: ReachData, max = 4): stri
   }
   for (const f of before.flags) if (!after.flags.some((x) => x.key === f.key)) out.push(`Flag ${f.name} turned off here.`);
   if (before.code.state === "read" && after.code.state === "read" && (before.code.files !== after.code.files || before.code.base !== after.code.base)) out.push(`The diff is now ${plural(after.code.files, "file")} since ${short(after.code.base)}.`);
+  if (before.code.state === "read" && after.code.state === "read") {
+    for (const [word, was, now] of [["Kubernetes", before.code.kube, after.code.kube], ["dependency", before.code.deps, after.code.deps], ["workflow", before.code.workflows, after.code.workflows], ["Dockerfile", before.code.dockerfiles, after.code.dockerfiles], ["Terraform", before.code.terraform, after.code.terraform]] as const) {
+      if ((was?.verdict ?? null) !== (now?.verdict ?? null)) out.push(now ? `The ${word} review now says: ${REVIEW_WORD[now.verdict] ?? now.verdict}.` : `The change no longer touches what the ${word} review reads.`);
+    }
+  }
   const labels = (d: ReachData) => d.customers.map((c) => `${c.key}:${c.value}`).sort().join(",");
   if (labels(before) !== labels(after)) out.push("The environment's customer labels changed.");
   for (const r of after.runners) {

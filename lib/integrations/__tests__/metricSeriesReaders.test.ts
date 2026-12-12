@@ -4,6 +4,8 @@ vi.mock("node:dns/promises", () => ({ lookup: vi.fn(async () => [{ address: "93.
 import { parseRangeSeries, PrometheusReadClient, rangeStepSeconds } from "../prometheus/prometheusReadClient";
 import { DatadogReadClient, parseQuerySeries } from "../datadog/datadogReadClient";
 import { readCloudWatchMetric } from "../cloudalarms/cloudAlarmsReadClient";
+import { NewRelicReadClient, onlyAccount, parseNrqlSeries } from "../newrelic/newRelicReadClient";
+import { DynatraceReadClient, parseMetricSeries } from "../dynatrace/dynatraceReadClient";
 
 const from = new Date("2026-12-09T10:00:00Z"), to = new Date("2026-12-09T10:30:00Z");
 afterEach(() => vi.unstubAllGlobals());
@@ -61,5 +63,55 @@ describe("CloudWatch metric", () => {
     await expect(readCloudWatchMetric(input, { ...deps, getMetricData: async () => [{ values: [] }, { values: [] }] })).rejects.toThrow("metric_series_count:2");
     await expect(readCloudWatchMetric({ ...input, query: "AVG(x)" }, { ...deps, getMetricData: vi.fn() })).rejects.toThrow("cloudwatch_query_invalid");
     await expect(readCloudWatchMetric(input, { ...deps, getMetricData: async () => { throw Object.assign(new Error("denied"), { $metadata: { httpStatusCode: 403 } }); } })).rejects.toThrow("cloudwatch_api_failed:403");
+  });
+});
+
+describe("New Relic NRQL series (round 19)", () => {
+  const wrap = (results: unknown[]) => ({ data: { actor: { account: { nrql: { results } } } } });
+  const key = "NRAK-ABCDEFGHIJKLMNOPQRSTUVWX";
+  it("reads one value a minute, unwraps percentile objects and drops empty minutes", () => {
+    expect(parseNrqlSeries(wrap([{ beginTimeSeconds: 1, endTimeSeconds: 61, count: 4 }, { beginTimeSeconds: 61, endTimeSeconds: 121, count: null }]))).toEqual([4]);
+    expect(parseNrqlSeries(wrap([{ beginTimeSeconds: 1, "percentile.duration": { "95": 0.3 } }]))).toEqual([0.3]);
+  });
+  it("refuses several values or a facet, and a malformed answer", () => {
+    expect(() => parseNrqlSeries(wrap([{ beginTimeSeconds: 1, a: 1, b: 2 }]))).toThrow("metric_series_count:2");
+    expect(() => parseNrqlSeries(wrap([{ beginTimeSeconds: 1, facet: "x", a: 1 }]))).toThrow("metric_series_count:2");
+    expect(() => parseNrqlSeries({ data: {} })).toThrow("newrelic_response_invalid");
+  });
+  it("needs exactly one account when the check names none", () => {
+    expect(onlyAccount({ data: { actor: { accounts: [{ id: 7 }] } } })).toBe(7);
+    expect(() => onlyAccount({ data: { actor: { accounts: [{ id: 7 }, { id: 8 }] } } })).toThrow("newrelic_account_required");
+  });
+  it("asks NerdGraph a read query with V19's own time clauses", async () => {
+    const fetchMock = vi.fn(async () => Response.json(wrap([{ beginTimeSeconds: 1, count: 2 }])));
+    await expect(new NewRelicReadClient(key, "eu").nrqlSeries(42, "SELECT count(*) FROM Transaction", from, to, fetchMock as unknown as typeof fetch)).resolves.toEqual([2]);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.eu.newrelic.com/graphql");
+    const body = JSON.parse(String(init.body));
+    expect(body.variables).toEqual({ id: 42, q: `SELECT count(*) FROM Transaction SINCE ${from.getTime()} UNTIL ${to.getTime()} TIMESERIES 1 minute` });
+    expect((init.headers as Record<string, string>)["api-key"]).toBe(key);
+  });
+  it("turns GraphQL errors into a failed query, never a series", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ errors: [{ message: "bad" }] }));
+    await expect(new NewRelicReadClient(key, "us").nrqlSeries(1, "SELECT count(*) FROM X", from, to, fetchMock as unknown as typeof fetch)).rejects.toThrow("newrelic_query_failed");
+  });
+});
+
+describe("Dynatrace metric series (round 19)", () => {
+  it("reads one series and drops null points", () => {
+    expect(parseMetricSeries({ result: [{ data: [{ values: [1, null, 3] }] }] })).toEqual([1, 3]);
+    expect(() => parseMetricSeries({ result: [{ data: [{ values: [] }, { values: [] }] }] })).toThrow("metric_series_count:2");
+    expect(() => parseMetricSeries({ result: [] })).toThrow("metric_series_count:0");
+    expect(() => parseMetricSeries({})).toThrow("dynatrace_response_invalid");
+  });
+  it("sends a read-only metrics query a minute", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ result: [{ data: [{ values: [5] }] }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(new DynatraceReadClient("https://abc.live.dynatrace.com", "dt0c01.ABCDEFGHIJKLMNOPQRSTUV").metricSeries("builtin:service.errors.total.rate:avg", from, to)).resolves.toEqual([5]);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain("https://abc.live.dynatrace.com/api/v2/metrics/query?metricSelector=builtin%3Aservice.errors.total.rate%3Aavg&from=");
+    expect(url).toContain("resolution=1m");
+    expect(init.method).toBe("GET");
+    expect((init.headers as Record<string, string>).authorization).toBe("Api-Token dt0c01.ABCDEFGHIJKLMNOPQRSTUV");
   });
 });

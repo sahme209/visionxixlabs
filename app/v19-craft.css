@@ -1603,3 +1603,37 @@ body:has(.site-navigation) .craft-replaces-stays li { font-size: 14px; line-heig
    than retired, so the left side is not struck through. */
 body:has(.site-navigation) .craft-moves-rows { margin-top: 24px; }
 body:has(.site-navigation) .craft-moves-rows .craft-replaces-before p:first-child { text-decoration: none; color: var(--craft-body); }
+
+/* ── Round 88: note grids on /check and /proof ──────────────────────────────
+   Short lists that used to sit as small text in the left half of the page now
+   fill the rail as quiet cells. The step grid numbers its cells because the
+   release steps really are a sequence. */
+body:has(.site-navigation) .craft-note-grid { list-style: none; padding: 0; }
+body:has(.site-navigation) .craft-note-grid > li {
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.015));
+  color: var(--craft-body);
+}
+body:has(.site-navigation) .craft-step-grid { counter-reset: craft-step; }
+body:has(.site-navigation) .craft-step-grid > li { counter-increment: craft-step; }
+body:has(.site-navigation) .craft-step-grid > li::before {
+  content: "Step " counter(craft-step);
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--craft-faint);
+}
+
+/* Blog archive: posts from the Axiom era sit behind one closed disclosure so
+   the index reads as current writing first. */
+body:has(.site-navigation) .craft-blog-archive { border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 24px; }
+body:has(.site-navigation) .craft-blog-archive > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  cursor: pointer; list-style: none; font-size: 15px; color: var(--craft-ink);
+}
+body:has(.site-navigation) .craft-blog-archive > summary::-webkit-details-marker { display: none; }
+body:has(.site-navigation) .craft-blog-archive > summary::after { content: "+"; color: var(--craft-muted); font-size: 18px; }
+body:has(.site-navigation) .craft-blog-archive[open] > summary::after { content: "−"; }
+body:has(.site-navigation) .craft-blog-archive-count { margin-left: auto; font-size: 13px; color: var(--craft-muted); }

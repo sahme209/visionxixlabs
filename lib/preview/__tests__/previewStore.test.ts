@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   policy: vi.fn(), upsert: vi.fn(), targets: vi.fn(), servers: vi.fn(), rollouts: vi.fn(), checks: vi.fn(), services: vi.fn(),
   approval: vi.fn(), run: vi.fn(), create: vi.fn(), visits: vi.fn(), audit: vi.fn(),
-  visit: vi.fn(), shots: vi.fn(), shotCount: vi.fn(), shotCreate: vi.fn(), shot: vi.fn(), gateway: vi.fn(), head: vi.fn(),
+  visit: vi.fn(), shots: vi.fn(), shotCount: vi.fn(), shotCreate: vi.fn(), shot: vi.fn(), gateway: vi.fn(), head: vi.fn(), update: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {
@@ -13,14 +13,14 @@ vi.mock("@/lib/db", () => ({ prisma: {
   environment: { findMany: async () => [{ id: "env_stg", name: "Staging" }] }, hostingRollout: { findMany: m.rollouts },
   watchCheck: { findMany: m.checks }, watchService: { findMany: m.services },
   deployApprovalRequest: { findFirst: m.approval }, agentGatewayRequest: { findFirst: m.gateway }, agentActionProposal: { findFirst: m.run },
-  previewVisit: { create: m.create, findMany: m.visits, findFirst: m.visit },
+  previewVisit: { create: m.create, findMany: m.visits, findFirst: m.visit, update: m.update },
   previewScreenshot: { findMany: m.shots, count: m.shotCount, create: m.shotCreate, findFirst: m.shot }, user: { findMany: async () => [{ id: "u1", name: "Dana", email: "dana@acme.com" }] },
 } }));
 vi.mock("../previewPullHead", () => ({ readPullHead: m.head }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 
 import { createHash } from "node:crypto";
-import { listPreviewTargets, listPreviewVisits, listPreviewVisitsForCommit, listPreviewVisitsForGatewayRequests, listPreviewVisitsForPull, listPreviewVisitsForPulls, readPreviewPolicy, readPreviewScreenshot, recordPreviewScreenshot, recordPreviewVisit, savePreviewPolicy } from "../previewStore";
+import { listPreviewTargets, listPreviewVisits, listPreviewVisitsForCommit, listPreviewVisitsForGatewayRequests, listPreviewVisitsForPull, listPreviewVisitsForPulls, readPreviewPolicy, readPreviewScreenshot, recordPreviewScreenshot, recordPreviewVisit, saveLookNote, savePreviewPolicy } from "../previewStore";
 
 const SHA = "a".repeat(40); const OTHER = "b".repeat(40);
 const recent = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -323,5 +323,59 @@ describe("before the round 3 columns are applied", () => {
     m.visits.mockRejectedValueOnce(new Error("column PreviewVisit.pullRequestNumber does not exist")).mockResolvedValueOnce([row]);
     expect(await listPreviewVisits("org1", "u1")).toMatchObject([{ id: "pv1", approvalId: "apr1", pullRequestNumber: null, gatewayRequestId: null }]);
     expect(m.visits.mock.calls[1]![0].select).not.toHaveProperty("pullRequestNumber");
+  });
+});
+
+describe("a note on a look", () => {
+  const now = new Date("2026-12-12T12:00:00Z");
+  const own = (over: Record<string, unknown> = {}) => ({ id: "pv1", userId: "u1", actor: "person", host: "staging.acme.com", approvalId: "apr1", pullRequestNumber: null, gatewayRequestId: null, repositoryFullName: "acme/web", commitSha: SHA, liveCommitSha: SHA, buildMatch: "same", buildChanged: false, startedAt: new Date("2026-12-12T11:00:00Z"), endedAt: new Date("2026-12-12T11:02:00Z"), seconds: 120, pages: [{ path: "/checkout", title: "", at: "" }], refused: [], probe: null, environmentId: "env_stg", note: null, ...over });
+  const save = (note: unknown, over: Record<string, unknown> = {}) => saveLookNote({ organizationId: "org1", userId: "u1", visitId: "pv1", body: { note }, now, ...over });
+
+  beforeEach(() => {
+    m.visit.mockResolvedValue(own());
+    m.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...own(), note: data.note }));
+  });
+
+  it("keeps what the person says they checked, tidied, and audits it", async () => {
+    const result = await save("  checkout totals   with tax \n and the mobile menu ");
+    expect(result).toMatchObject({ ok: true, visit: { id: "pv1", note: "checkout totals with tax and the mobile menu" } });
+    expect(m.update.mock.calls[0]![0]).toMatchObject({ where: { id: "pv1" }, data: { note: "checkout totals with tax and the mobile menu", noteAt: now } });
+    const event = m.audit.mock.calls[0]![1];
+    expect(event).toMatchObject({ kind: "preview.note_recorded" });
+    expect(JSON.stringify(event)).toContain("checkout totals with tax");
+  });
+
+  it("removes the note when it is emptied", async () => {
+    m.visit.mockResolvedValue(own({ note: "old words" }));
+    const result = await save("   ");
+    expect(result).toMatchObject({ ok: true, visit: { note: null } });
+    expect(m.update.mock.calls[0]![0].data).toMatchObject({ note: null, noteAt: now });
+  });
+
+  it("refuses notes that are too long or look like a credential", async () => {
+    expect(await save("x".repeat(281))).toEqual({ ok: false, status: 400, error: "note_too_long" });
+    expect(await save("checked login with password=hunter2hunter2")).toEqual({ ok: false, status: 400, error: "note_looks_like_secret" });
+    expect(await save(42)).toEqual({ ok: false, status: 400, error: "note_invalid" });
+    expect(m.update).not.toHaveBeenCalled();
+  });
+
+  it("only lets the looker write it, and only within a day", async () => {
+    m.visit.mockResolvedValueOnce(own({ userId: "u2" }));
+    expect(await save("mine")).toMatchObject({ ok: false, status: 404, error: "visit_not_found" });
+    m.visit.mockResolvedValueOnce(own({ actor: "agent" }));
+    expect(await save("mine")).toMatchObject({ ok: false, status: 404, error: "visit_not_found" });
+    m.visit.mockResolvedValueOnce(null);
+    expect(await save("mine")).toMatchObject({ ok: false, status: 404, error: "visit_not_found" });
+    m.visit.mockResolvedValueOnce(own({ endedAt: new Date("2026-12-11T11:00:00Z") }));
+    expect(await save("mine")).toMatchObject({ ok: false, status: 409, error: "note_window_closed" });
+    expect(m.update).not.toHaveBeenCalled();
+  });
+
+  it("reads looks without the note before the note column is applied", async () => {
+    const row = own();
+    m.visits.mockRejectedValueOnce(new Error("The column `PreviewVisit.note` does not exist")).mockResolvedValueOnce([row]);
+    expect(await listPreviewVisits("org1", "u1")).toMatchObject([{ id: "pv1", note: null }]);
+    expect(m.visits.mock.calls[0]![0].select).toHaveProperty("note");
+    expect(m.visits.mock.calls[1]![0].select).not.toHaveProperty("note");
   });
 });

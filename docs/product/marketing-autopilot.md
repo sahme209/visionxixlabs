@@ -57,3 +57,7 @@ is not posted twice.
 ## Connect buttons (OAuth)
 
 X and LinkedIn sign in with OAuth 2.0: `/api/founder/marketing/oauth/[channel]/start` (founder only, one-time state + PKCE verifier in a 10-minute httpOnly cookie) and `/callback` (checks state, swaps the code, stores the token encrypted in `marketing-credentials`). The hourly run renews tokens within 10 minutes of expiry and saves the new ones before use, because X rotates its refresh token. Audits: `marketing.channel_signed_in`, `marketing.channel_connect_failed` (reason only, never a token).
+
+## Hacker News picks (December 12, 2026)
+
+The hourly marketing cron also saves Hacker News picks once each weekday from 12:00 UTC (7 AM ET), replacing the Claude scheduled task. It asks the free HN search API (hn.algolia.com) for stories from the last 36 hours on deployment, rollback, audit, CI/CD and AI-agent topics, ranks them by discussion and age (`lib/founder/marketing/hnPicks.ts`), keeps the top five with a suggested angle, and stores them in the founder doc `hn-picks`. /founder/marketing shows them. V19 never posts or comments on Hacker News; a person decides. Titles mentioning Optum, UnitedHealth or Change Healthcare are dropped. Audit `marketing.hn_picks_ready` / `marketing.hn_picks_failed`.

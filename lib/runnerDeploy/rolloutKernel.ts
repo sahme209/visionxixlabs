@@ -7,6 +7,8 @@
  * No runtime imports: the store, the cockpit and the desktop read it as is.
  */
 
+import { awaitsDecision, isSkipped } from "./guidedFailure";
+
 export const ROLLOUT_MAX_SERVERS = 20;
 /** Held: waiting for an earlier batch. Released to queued when its turn comes, cancelled if the rollout stops. */
 export const ROLLOUT_HELD = "held";
@@ -72,6 +74,9 @@ export type RolloutJob = {
   reason: string | null;
   failedStep: string | null;
   finishedAt: Date | string | null;
+  /** Guided failure (guidedFailure.ts): "ask" pauses on a failure instead of stopping. */
+  onFailure?: string | null;
+  decision?: string | null;
 };
 
 export type RolloutStep = {
@@ -81,13 +86,15 @@ export type RolloutStep = {
   cancel: string[];
   /** Set once every job is final: how the deployment execution ends. */
   close: null | { status: "succeeded" | "failed" | "cancelled" | "timed_out"; cause: RolloutJob | null };
+  /** Failed servers waiting for a person (guided failure): nothing else is released meanwhile. */
+  waiting?: string[];
 };
 
 const finishedMs = (job: RolloutJob) => (job.finishedAt ? new Date(job.finishedAt).getTime() : Number.POSITIVE_INFINITY);
 
 /** The job that stopped the rollout: the first to go wrong for its own reason (not one cancelled because of it). */
 export function rolloutCause(jobs: readonly RolloutJob[]): RolloutJob | null {
-  const own = jobs.filter((job) => WENT_WRONG.has(job.status) && job.reason !== ROLLOUT_STOPPED_REASON);
+  const own = jobs.filter((job) => WENT_WRONG.has(job.status) && job.reason !== ROLLOUT_STOPPED_REASON && !awaitsDecision(job) && !isSkipped(job));
   return own.sort((a, b) => finishedMs(a) - finishedMs(b) || a.batch - b.batch)[0] ?? null;
 }
 
@@ -106,16 +113,26 @@ export function rolloutStep(jobs: readonly RolloutJob[]): RolloutStep {
       : null;
     return { release: [], cancel, close };
   }
+  const waiting = jobs.filter(awaitsDecision).map((job) => job.id);
+  if (waiting.length) return { release: [], cancel: [], close: null, waiting };
   const open = jobs.filter((job) => !FINAL.has(job.status));
+  const done = (job: RolloutJob) => job.status === "succeeded" || isSkipped(job);
   // Every job ended, none for its own reason, yet some never ran: a person stopped the rollout between batches.
-  if (open.length === 0) return { release: [], cancel: [], close: { status: jobs.every((job) => job.status === "succeeded") ? "succeeded" : "cancelled", cause: null } };
+  // With servers skipped, it went out only if at least one server really did.
+  if (open.length === 0) return { release: [], cancel: [], close: { status: jobs.every(done) && jobs.some((job) => job.status === "succeeded") ? "succeeded" : "cancelled", cause: null } };
   const current = Math.min(...open.map((job) => job.batch));
-  const earlierDone = jobs.filter((job) => job.batch < current).every((job) => job.status === "succeeded");
+  const earlierDone = jobs.filter((job) => job.batch < current).every(done);
   const release = earlierDone ? open.filter((job) => job.batch === current && job.status === ROLLOUT_HELD).map((job) => job.id) : [];
   return { release, cancel: [], close: null };
 }
 
-export type RolloutServerView = { serverId: string; serverName: string | null; batch: number; status: string; reason?: string | null; failedStep: string | null; jobId: string };
+export type RolloutServerView = { serverId: string; serverName: string | null; batch: number; status: string; reason?: string | null; failedStep: string | null; jobId: string; onFailure?: string | null; decision?: string | null };
+
+/** The status a person reads for a server that waits for their decision: it is paused, not over. */
+export const NEEDS_DECISION = "needs_decision";
+type ViewJob = Pick<RolloutServerView, "status" | "reason" | "batch"> & { onFailure?: string | null; decision?: string | null };
+const ownWrong = (s: ViewJob) => WENT_WRONG.has(s.status) && s.reason !== ROLLOUT_STOPPED_REASON && !isSkipped({ id: "", ...s }) && !awaitsDecision({ id: "", ...s });
+const waits = (s: ViewJob) => awaitsDecision({ id: "", ...s });
 
 /** Servers no step ever ran on: still held, or cancelled because the rollout stopped before their turn. */
 export function untouchedServers<T extends RolloutServerView>(servers: readonly T[]): T[] {
@@ -138,7 +155,15 @@ export function rolloutSentence(servers: readonly RolloutServerView[]): string {
   const running = servers.filter((s) => s.status === "running");
   const batches = new Set(servers.map((s) => s.batch)).size;
   const untouched = untouchedServers(servers);
-  const wrong = servers.filter((s) => WENT_WRONG.has(s.status) && s.reason !== ROLLOUT_STOPPED_REASON);
+  const wrong = servers.filter(ownWrong);
+  const skipped = servers.filter((s) => isSkipped({ id: "", ...s }));
+  const skippedNote = skipped.length ? ` Went on without ${listNames(skipped.map(nameOf))} (a person's decision; ${skipped.length === 1 ? "it keeps" : "they keep"} the version from before).` : "";
+  const paused = servers.filter(waits).sort((a, b) => a.batch - b.batch)[0];
+  if (paused && !wrong.length) {
+    const what = paused.status === "timed_out" ? `${nameOf(paused)} ran past its time limit or stopped reporting` : paused.failedStep ? `“${paused.failedStep}” failed on ${nameOf(paused)}` : `it failed on ${nameOf(paused)}`;
+    const left = servers.filter((s) => s.status === ROLLOUT_HELD || s.status === "queued").length;
+    return `Paused after ${done.length} of ${total} servers: ${what}. Waiting for someone to retry it, go on without it, or stop${left ? `; ${left} server${left === 1 ? "" : "s"} not started yet` : ""}.${skippedNote}`;
+  }
   const cause = [...wrong].sort((a, b) => a.batch - b.batch)[0];
   if (cause) {
     const where = nameOf(cause);
@@ -147,12 +172,13 @@ export function rolloutSentence(servers: readonly RolloutServerView[]): string {
       : cause.failedStep ? `“${cause.failedStep}” failed on ${where}` : `it failed on ${where}`;
     const still = running.length ? ` ${listNames(running.map(nameOf))} ${running.length === 1 ? "is" : "are"} finishing the steps already started.` : "";
     const left = untouched.length ? ` Not touched: ${listNames(untouched.map(nameOf))}.` : "";
-    return `Stopped after ${done.length} of ${total} servers: ${what}.${still}${left}`;
+    return `Stopped after ${done.length} of ${total} servers: ${what}.${still}${left}${skippedNote}`;
   }
   const stopped = servers.filter((s) => s.status === "cancelled" && s.reason === ROLLOUT_STOPPED_REASON);
   if (stopped.length && servers.every((s) => s.status === "succeeded" || stopped.includes(s))) return `Stopped by a person after ${done.length} of ${total} servers. Not touched: ${listNames(stopped.map(nameOf))}.`;
   if (done.length === total) return total === 1 ? "Went out on 1 server." : `Went out on all ${total} servers${batches > 1 ? `, in ${batches} batches` : ""}.`;
-  const current = Math.min(...servers.filter((s) => s.status !== "succeeded").map((s) => s.batch));
+  if (skipped.length && done.length + skipped.length === total) return `Went out on ${done.length} of ${total} servers.${skippedNote}`;
+  const current = Math.min(...servers.filter((s) => s.status !== "succeeded" && !skipped.includes(s)).map((s) => s.batch));
   const now = servers.filter((s) => s.batch === current);
   const waitingAfter = servers.filter((s) => s.batch > current).length;
   return `${done.length} of ${total} servers done; batch ${current + 1} of ${batches} on ${listNames(now.map(nameOf))}${waitingAfter ? `, ${waitingAfter} waiting after it` : ""}.`;
@@ -162,21 +188,23 @@ export function rolloutSentence(servers: readonly RolloutServerView[]): string {
  * The one status a person reads for the whole rollout: running while any server runs or a later batch still
  * waits its turn, the stopping server's own status once it went wrong, succeeded only when every server did.
  */
-export function rolloutOverallStatus(servers: ReadonlyArray<Pick<RolloutServerView, "status" | "reason" | "batch">>): string {
+export function rolloutOverallStatus(servers: ReadonlyArray<ViewJob>): string {
   if (servers.length === 0) return "queued";
+  const wrong = servers.filter(ownWrong).sort((a, b) => a.batch - b.batch);
+  if (!wrong.length && servers.some(waits)) return NEEDS_DECISION;
   if (servers.length === 1) return servers[0].status;
-  const wrong = servers.filter((s) => WENT_WRONG.has(s.status) && s.reason !== ROLLOUT_STOPPED_REASON).sort((a, b) => a.batch - b.batch);
   if (servers.some((s) => s.status === "running")) return "running";
   if (wrong.length) return wrong[0].status;
-  if (servers.every((s) => s.status === "succeeded")) return "succeeded";
+  if (servers.every((s) => s.status === "succeeded" || isSkipped({ id: "", ...s }))) return servers.some((s) => s.status === "succeeded") ? "succeeded" : "cancelled";
   if (servers.some((s) => s.status === "queued" || s.status === ROLLOUT_HELD)) return servers.some((s) => s.status === "succeeded") ? "running" : "queued";
   return "cancelled";
 }
 
 /** The server a person should look at: the one running now, else the one that stopped the rollout, else the first. */
-export function focusServer<T extends Pick<RolloutServerView, "status" | "reason" | "batch">>(servers: readonly T[]): T {
-  return servers.find((s) => s.status === "running")
-    ?? [...servers].filter((s) => WENT_WRONG.has(s.status) && s.reason !== ROLLOUT_STOPPED_REASON).sort((a, b) => a.batch - b.batch)[0]
+export function focusServer<T extends ViewJob>(servers: readonly T[]): T {
+  return [...servers].filter(waits).sort((a, b) => a.batch - b.batch)[0]
+    ?? servers.find((s) => s.status === "running")
+    ?? [...servers].filter(ownWrong).sort((a, b) => a.batch - b.batch)[0]
     ?? servers.find((s) => s.status === "queued")
     ?? servers[0];
 }

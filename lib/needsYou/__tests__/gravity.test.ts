@@ -145,4 +145,19 @@ describe("gravity close-up", () => {
     expect(picks).toEqual([null]);
     expect(nodes.some((n) => n.props.className === "cu-hint")).toBe(true);
   });
+  it("names the close-up's button after what opening does: the thing's own words, else its kind's, else Open it", async () => {
+    const { gvCloseUp, GV_OPEN } = await import("@/lib/needsYou/gravity");
+    const sectors = [{ id: "a", label: "Approvals", tone: "wait" as const, action: "Decide this approval" }, { id: "b", label: "Other", tone: "run" as const }];
+    const scene = buildGravity({ sectors, now: NOW, items: [
+      { id: "a1", sector: "a", title: "Kind's words", since: "2026-12-06T11:00:00Z" },
+      { id: "a2", sector: "a", title: "Own words", since: "2026-12-06T10:00:00Z", action: "Open the failed run" },
+      { id: "b1", sector: "b", title: "No words", since: "2026-12-06T09:00:00Z" },
+    ] });
+    expect([scene.details.a1.action, scene.details.a2.action, scene.details.b1.action]).toEqual(["Decide this approval", "Open the failed run", GV_OPEN]);
+    const opened: string[] = [];
+    const label = (id: string) => { const act = flat(renderGravity(h, scene, { centreLabel: "need you", selectedId: id, onSelect: () => undefined, onOpen: (x) => opened.push(x), closeUp: gvCloseUp(scene, id, NOW, "UTC") })).find((n) => n.props.className === "cu-act")!; (act.props.onClick as () => void)(); return text(act); };
+    expect([label("a1"), label("a2"), label("b1")]).toEqual(["Decide this approval", "Open the failed run", "Open it"]);
+    expect(opened).toEqual(["a1", "a2", "b1"]);
+    expect(REVIEW_WAIT_SECTORS.every((s) => typeof s.action === "string" && s.action.length > 0)).toBe(true);
+  });
 });

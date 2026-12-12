@@ -7,6 +7,8 @@ import { cancelCiJob, rerunCiJob } from "./ciJobs";
 import { failedStepName, flakyVerdict, parseAttempts } from "./ciKernel";
 import { FLAKY_WINDOW_DAYS, stepFlakes, stepHistoryLine } from "./flakyReport";
 import { readFlakyReport } from "./flakyReportServer";
+import { unusualSteps } from "./stepTrend";
+import { readTrendJobs } from "./stepTrendServer";
 
 /**
  * One V19 Runner test job, read the same way by the cockpit (/api/control/runners/{id}) and the desktop app
@@ -52,10 +54,25 @@ async function stepHistory(organizationId: string, job: JobRow, flaky: ReturnTyp
   }
 }
 
+/**
+ * Steps of a finished job that took clearly longer than usual in its repository. Best-effort: `null` when the
+ * history can't be read (never an empty list, which would say "nothing slower"), and for a job still in progress.
+ */
+async function slowSteps(organizationId: string, job: JobRow) {
+  if (job.status === "queued" || job.status === "running") return null;
+  try {
+    const { jobs } = await readTrendJobs(organizationId, { owner: job.owner, name: job.name });
+    return unusualSteps({ owner: job.owner, name: job.name, commitSha: String(job.commitSha), steps: job.steps }, jobs);
+  } catch {
+    return null;
+  }
+}
+
 async function shape(organizationId: string, job: JobRow) {
   const { pipeline, attempts, ...rest } = job;
   const flaky = flakyVerdict(job);
-  return { ...rest, pipelineSteps: pipelineStepNames(pipeline), attempts: parseAttempts(attempts), flaky, stepHistory: await stepHistory(organizationId, job, flaky) };
+  const [history, slow] = await Promise.all([stepHistory(organizationId, job, flaky), slowSteps(organizationId, job)]);
+  return { ...rest, pipelineSteps: pipelineStepNames(pipeline), attempts: parseAttempts(attempts), flaky, stepHistory: history, slowSteps: slow };
 }
 
 /** One job by id. */

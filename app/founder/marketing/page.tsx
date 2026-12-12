@@ -8,6 +8,7 @@ import { CHANGELOG } from "@/lib/marketing/changelog";
 import { isOAuthChannel } from "@/lib/founder/marketing/oauth";
 import { isEncryptionConfigured } from "@/lib/security/fieldEncryption";
 import { jobsByOwner } from "@/lib/founder/recurringWork";
+import { HN_PICKS_DOC, readHnPicks } from "@/lib/founder/marketing/hnPicks";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function FounderMarketingPage({ searchParams }: { searchPar
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
   const now = new Date();
   const [doc, keys] = await Promise.all([readFounderDoc(MARKETING_DOC).catch(() => null), readChannelKeys().catch(() => null)]);
+  const hn = await readFounderDoc(HN_PICKS_DOC).catch(() => null);
   const state = readMarketingState(doc?.document ?? null);
   const channels = CHANNEL_IDS.map((id) => ({
     ...CHANNELS[id], connected: !!keys?.keys[id], source: keys?.source[id] ?? null,
@@ -33,6 +35,7 @@ export default async function FounderMarketingPage({ searchParams }: { searchPar
       encryption={isEncryptionConfigured()}
       jobs={jobsByOwner()}
       nowIso={now.toISOString()}
+      hnPicks={hn ? readHnPicks(hn.document) : null}
       oauthResult={oauthResult(one(sp.connected), one(sp.oauth_error))}
     />
   );
