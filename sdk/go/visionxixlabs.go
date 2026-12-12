@@ -1550,6 +1550,8 @@ type ChangeOutcomeResponse struct {
 			Verdict string   `json:"verdict"`
 			Reasons []string `json:"reasons"`
 		} `json:"verification,omitempty"`
+		// Repeated is true when this outcome was already recorded; nothing changed.
+		Repeated bool `json:"repeated,omitempty"`
 	} `json:"data"`
 }
 

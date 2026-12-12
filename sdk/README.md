@@ -806,6 +806,9 @@ Then report it: `POST /api/v1/changes/{id}/outcome` with `{ outcome: "applied" |
 that started after approval still wins). With health `signals` (p95 latency,
 error rate and saturation before and after), a regression **halts** the change:
 later stages are refused and `change.halted` tells your automation to roll back.
+Reporting an outcome that is already recorded is answered again with
+`repeated: true` and changes nothing (no gate re-check, no second approval), so a
+CI step whose response was lost can simply report again.
 SDKs: `submitChange()` / `submit_change()` / `SubmitChange(ctx)` /
 `submitChange(environment:kind:...)`, and `recordChangeOutcome()` /
 `record_change_outcome()` / `RecordChangeOutcome(ctx)`.

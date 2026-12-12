@@ -504,6 +504,7 @@ class VisionXIXLabs:
         """POST /api/v1/changes/{id}/outcome — applied, failed or rolled_back. Required scope: change:submit.
 
         "applied" re-checks every gate. Health ``signals`` that regressed halt the change and block later stages.
+        Reporting an outcome already recorded answers it again with ``repeated: True`` and changes nothing.
         """
         body: Dict[str, Any] = {"outcome": outcome}
         if signals is not None:

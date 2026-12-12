@@ -9,7 +9,8 @@ const m = vi.hoisted(() => ({
   approvalCreate: vi.fn(async () => ({ id: "apr1" })),
   usable: vi.fn(async (): Promise<{ id: string } | null> => null),
   required: vi.fn(async () => 0),
-  markUsed: vi.fn(async () => true),
+  markUsed: vi.fn(async (_id: string, _execution: string | null) => true),
+  release: vi.fn(async (_id: string) => undefined),
   bypass: vi.fn(async (): Promise<{ ok: true; approvalId: string | null; soleAdmin: boolean } | { ok: false; error: "bypass_second_person_required" }> => ({ ok: false, error: "bypass_second_person_required" })),
   ticket: vi.fn(async () => ({ ok: true, ticketKey: null })),
   webhook: vi.fn(async () => undefined),
@@ -41,7 +42,7 @@ vi.mock("@/lib/releaseops/archivedTenant", () => ({ archivedTenantOf: vi.fn(asyn
 vi.mock("@/lib/releaseops/changeTicketStore", () => ({ changeTicketGate: m.ticket }));
 vi.mock("@/lib/releaseops/stabilityWarning", () => ({ readStabilityWarning: vi.fn(async () => ({ level: "steady" })) }));
 vi.mock("@/lib/webhooks/dispatchWebhookEvent", () => ({ dispatchWebhookEvent: m.webhook }));
-vi.mock("@/lib/releaseops/deployApprovals", () => ({ APPROVAL_VALID_HOURS: 24, approverGroupFor: vi.fn(async () => null), bypassAgreement: m.bypass, findUsableApproval: m.usable, markApprovalUsed: m.markUsed, requiredApprovalsFor: m.required }));
+vi.mock("@/lib/releaseops/deployApprovals", () => ({ APPROVAL_VALID_HOURS: 24, approverGroupFor: vi.fn(async () => null), bypassAgreement: m.bypass, findUsableApproval: m.usable, markApprovalUsed: m.markUsed, releaseUnboundApprovalClaim: m.release, requiredApprovalsFor: m.required }));
 
 import { createHash } from "node:crypto";
 import { approvalSubject, recordOutcome, submitChange } from "../changeIntake";
@@ -49,7 +50,7 @@ import { approvalSubject, recordOutcome, submitChange } from "../changeIntake";
 const now = new Date("2026-12-01T10:00:00Z"); // Tuesday, working hours
 const submission = (over: Record<string, unknown> = {}) => ({ organizationId: "o", apiKeyId: "k", environmentSlug: "production", kind: "config" as const, target: "payments/limits.yaml", summary: "Raise card limit for premium tier", contentHash: "a".repeat(64), blastRadiusPercent: 5, destructive: false, rollbackPlan: "Revert to the previous file version", executorIdentity: "v19-config", changeTicket: null, agentId: null, emergency: false, emergencyReason: null, now, ...over });
 
-beforeEach(() => { vi.clearAllMocks(); m.contracts = []; m.prior = []; m.applied = []; m.rows.clear(); m.env.tags = []; m.env.changeWindowRuleJson = null; m.required.mockResolvedValue(0); m.usable.mockResolvedValue(null); });
+beforeEach(() => { vi.clearAllMocks(); m.markUsed.mockImplementation(async () => true); m.contracts = []; m.prior = []; m.applied = []; m.rows.clear(); m.env.tags = []; m.env.changeWindowRuleJson = null; m.required.mockResolvedValue(0); m.usable.mockResolvedValue(null); });
 
 describe("submitChange", () => {
   it("records the key owner's user id as requester and refuses keys whose owner left the workspace", async () => {
@@ -110,7 +111,83 @@ describe("recordOutcome", () => {
     m.usable.mockResolvedValue({ id: "apr1" });
     expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: true, change: { status: "applied" } });
     expect(m.markUsed).toHaveBeenCalledWith("apr1", null);
-    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: false, error: "change_not_allowed" });
+    // Reporting it again is the same report: answered, nothing claimed or written a second time.
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: true, change: { status: "applied", repeated: true } });
+    expect(m.markUsed).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers a repeated outcome without re-checking gates, so a later freeze doesn't refuse it", async () => {
+    const s = await submitChange(submission());
+    if (!s.ok) throw new Error("submit");
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: true, change: { status: "applied" } });
+    m.env.changeWindowRuleJson = { freezes: [{ start: "2026-12-01T00:00:00Z", end: "2026-12-02T00:00:00Z", reason: "Year-end" }] };
+    const audits = m.audit.mock.calls.length;
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: true, change: { status: "applied", repeated: true } });
+    expect(m.audit.mock.calls.length).toBe(audits);
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "rolled_back", now })).toMatchObject({ ok: true, change: { status: "rolled_back" } });
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "rolled_back", now })).toMatchObject({ ok: true, change: { status: "rolled_back", repeated: true } });
+  });
+
+  it("answers a repeated applied report on a halted change with the halt and its reasons", async () => {
+    const s = await submitChange(submission());
+    if (!s.ok) throw new Error("submit");
+    const signals = { p95LatencyNowMs: 900, p95LatencyBeforeMs: 300, errorRateNow: 0.09, errorRateBefore: 0.01, saturationNow: 0.5, saturationBefore: 0.4, minutesSinceDeploy: 10, anomalyDetected: true };
+    await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now, signals });
+    m.webhook.mockClear();
+    const again = await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now, signals });
+    expect(again).toMatchObject({ ok: true, change: { status: "halted", repeated: true, verification: { verdict: "recommend_rollback" } } });
+    expect(m.webhook).not.toHaveBeenCalled();
+  });
+
+  it("gives the approval back when the change moved before it was written", async () => {
+    m.required.mockResolvedValue(1);
+    m.usable.mockResolvedValue({ id: "apr1" });
+    const s = await submitChange(submission());
+    if (!s.ok) throw new Error("submit");
+    // Rows are replaced, not edited, so the change already read keeps its old status.
+    m.markUsed.mockImplementationOnce(async () => { m.rows.set(s.change.id, { ...m.rows.get(s.change.id)!, status: "failed" }); return true; });
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: false, error: "change_changed_concurrently" });
+    expect(m.release).toHaveBeenCalledWith("apr1");
+  });
+
+  it("gives the approval back when the write failed and a fresh read shows the change unchanged", async () => {
+    m.required.mockResolvedValue(1);
+    m.usable.mockResolvedValue({ id: "apr1" });
+    const s = await submitChange(submission());
+    if (!s.ok) throw new Error("submit");
+    const { prisma } = await import("@/lib/db");
+    vi.mocked(prisma.governedChange.updateMany).mockRejectedValueOnce(new Error("connection reset"));
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: false, status: 503 });
+    expect(m.release).toHaveBeenCalledWith("apr1");
+    // The approval is usable again, so the retry applies it.
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: true, change: { status: "applied" } });
+  });
+
+  it("keeps the approval when the write failed and the change can't be read back", async () => {
+    m.required.mockResolvedValue(1);
+    m.usable.mockResolvedValue({ id: "apr1" });
+    const s = await submitChange(submission());
+    if (!s.ok) throw new Error("submit");
+    const { prisma } = await import("@/lib/db");
+    vi.mocked(prisma.governedChange.updateMany).mockRejectedValueOnce(new Error("connection reset"));
+    // The first read finds the change; the read-back after the failed write fails too.
+    const findFirst = prisma.governedChange.findFirst as unknown as { mockImplementationOnce(f: (a: { where: { id: string } }) => Promise<unknown>): { mockRejectedValueOnce(e: Error): void } };
+    findFirst.mockImplementationOnce(async ({ where }) => m.rows.get(where.id) ?? null).mockRejectedValueOnce(new Error("down"));
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: false, status: 503 });
+    expect(m.release).not.toHaveBeenCalled();
+  });
+
+  it("answers a racing duplicate report as a repeat once the first one landed", async () => {
+    m.required.mockResolvedValue(1);
+    m.usable.mockResolvedValue({ id: "apr1" });
+    const s = await submitChange(submission());
+    if (!s.ok) throw new Error("submit");
+    // The other report claimed the approval and wrote the outcome first.
+    m.markUsed.mockImplementationOnce(async () => { m.rows.set(s.change.id, { ...m.rows.get(s.change.id)!, status: "applied" }); return false; });
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: true, change: { status: "applied", repeated: true } });
+    m.markUsed.mockImplementationOnce(async () => false);
+    m.rows.set(s.change.id, { ...m.rows.get(s.change.id)!, status: "allowed" });
+    expect(await recordOutcome({ organizationId: "o", changeId: s.change.id, outcome: "applied", now })).toMatchObject({ ok: false, error: "approval_already_used" });
   });
 
   it("refuses to apply a blocked change", async () => {
