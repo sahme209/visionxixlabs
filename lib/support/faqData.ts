@@ -101,7 +101,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
     items: [
       {
         q: "Is there a desktop app?",
-        a: "Yes. The signed V19 desktop app for macOS and Windows is where daily work happens. Get it from /download.",
+        a: "Yes. The signed V19 desktop app for macOS, Windows and Linux is where daily work happens. Get it from /download.",
       },
       {
         q: "What does the desktop app do that the web doesn't?",
