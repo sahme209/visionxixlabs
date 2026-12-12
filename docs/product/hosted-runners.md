@@ -52,9 +52,14 @@ Audit: `hosted_runner.machine_started`, `hosted_runner.machine_removed`, `hosted
 
 Runners → Tests on V19's machines (`components/cockpit/runners/HostedRunnersPanel.tsx`, `GET/POST /api/control/hosted-runners`): the switch, the speed with its rate on the button, the monthly limit ($5 to $5,000) with a meter of used and held, and the last 20 runs with their charge sentence. Owners and admins change it (audit `hosted_runner.setting_changed` with the previous values); members see it. While `hostedRunnersLive()` is false the section is not shown and saving is refused (`hosted_runners_not_offered`). Demo step `18r6`.
 
+## Waiting runs show their price before they start
+
+Owners and admins choose what happens when a run waits for a runner: **Ask me, with the price** (the default) or **Start it right away**. In ask mode the Runners section lists up to 10 waiting runs, each with its price on the button ("Start on V19's machine, about 4¢", or "at most 60¢" when the repository has no finished run at this speed yet), the most it can ever cost, and "Or add your own runner, free" beside it. Pressing it holds the most the run can cost from the balance (`startHostedRun`, audit `hosted_runner.run_started`) and you pay only for the seconds it runs; a refusal (monthly limit, balance) says why and how to fix it, and nothing is charged. In ask mode the cron never holds a run nobody started. Members see the waiting runs and who can start them.
+
+The side menu card for tests waiting for a runner points here: with no server and hosted runners on offer, "Run them on V19's machines, 0.6¢ a minute" with "Or add your own server, free"; with hosted runners on, "See the waiting runs". With a server already, the free step (turn on test jobs) stays first.
+
 ## Not built yet
 
-- The price before a run where a run waits for a runner (the waiting run's own line and the side menu card).
 - A dependency cache, so the two-minute install is not paid on every new machine.
 - An AWS account sized for customers. Our own account has a $20 monthly limit and cannot carry this.
 - Seen running only in tests: no hosted machine has ever been started. Do not describe it as live.

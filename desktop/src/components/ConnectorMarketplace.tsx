@@ -19,6 +19,7 @@ import {
   CONNECTOR_CATEGORIES, CONNECTOR_MODE_OPTIONS, CONNECTOR_STATE_LABEL, CONNECTOR_STATUS_HELP, CONNECTOR_STATUS_LABEL, TOOL_RULE_OPTIONS, connectorErrorText, toolRuleSummary,
 } from "../../../lib/integrations/connectorMarketplace/connectorLabels";
 import { checkedAgo, connectorAttention, type AttentionItem } from "../../../lib/integrations/connectorMarketplace/connectorAttention";
+import { activityLine, agoShort, type ConnectorActivity } from "../../../lib/integrations/connectorMarketplace/connectorActivity";
 
 const CATEGORIES = CONNECTOR_CATEGORIES;
 const STATUS_LABEL = CONNECTOR_STATUS_LABEL;
@@ -58,6 +59,8 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
   const [requestNote, setRequestNote] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [custom, setCustom] = useState({ url: "", title: "", token: "" });
+  const [declining, setDeclining] = useState<string | null>(null);
+  const [declineNote, setDeclineNote] = useState("");
   const mounted = useRef(true);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t); }, []);
@@ -188,6 +191,19 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
     </div>;
   }
 
+  function activityList(name: string, a: ConnectorActivity | null | undefined) {
+    if (!a || a.recent.length === 0) return <p className="connector-help">The Agent hasn't called {name} in the last 7 days.</p>;
+    return <div className="connector-activity">
+      <p className="connector-help"><strong>Agent activity</strong> · {activityLine(a)}{a.approved ? ` · ${a.approved} approved by a person` : ""}</p>
+      <ul aria-label={`${name} recent calls`}>{a.recent.map((e, i) => <li key={`${e.at}-${i}`} data-ok={e.ok}>
+        <span className="connector-dot" data-state={e.ok ? "connected" : "needs_reconnect"} aria-hidden />
+        <code>{e.tool}</code>
+        <small>{e.ok ? "worked" : e.reason ?? "failed"}{e.approvedByPerson ? " · approved by a person" : ""}</small>
+        <small className="connector-activity-when">{agoShort(e.at, now)}</small>
+      </li>)}</ul>
+    </div>;
+  }
+
   function detail(c: MarketplaceConnector) {
     const conn = c.connection; const host = hostOf(c); const via = conn.kind === "via" ? byId.get(conn.via) : null;
     return <section className="connector-detail" aria-label={`${c.name} details`}>
@@ -206,6 +222,7 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
       {conn.kind === "via" && <p className="connector-help">{c.name} has no official server of its own yet. {via?.state === "connected" ? `${via.name} is connected: turn on the ${c.name} actions in ${via.name}, and the Agent can use them.` : `Connect ${via?.name ?? conn.via}, then turn on the ${c.name} actions there.`} {via && via.state !== "connected" && <button type="button" className="connector-link" onClick={() => select({ kind: "catalog", id: via.id })}>Open {via.name}</button>}</p>}
       {conn.kind === "local" && <p className="connector-help">Runs on a person's own computer ({conn.packageType}: <code>{conn.package}</code>). The cloud Agent can't use it yet. {conn.repositoryUrl && <button type="button" className="connector-link" onClick={() => void open(conn.repositoryUrl as string).catch(() => setNotice("The link couldn't be opened."))}>Review the source ↗</button>}</p>}
       {(conn.kind === "remote" || conn.kind === "via") && modeControl(c.id, c.mode, c.name)}
+      {conn.kind === "remote" && c.state === "connected" && activityList(c.name, c.activity)}
       {conn.kind === "remote" && c.state === "connected" && c.serverId && toolRules(c.serverId, c.name, c.tools)}
       {conn.kind === "remote" && canManage && c.state !== "blocked" && <div className="connector-actions">
         <button type="button" className="btn-primary" disabled={busy !== null} onClick={() => void connect(c)}>{busy === c.id ? "Connecting…" : c.state === "connected" ? "Check again" : c.state === "not_connected" ? `Connect ${c.name}` : "Connect again"}</button>
@@ -219,6 +236,8 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
         </label>
         <button type="submit" className="btn-primary" disabled={!token.trim() || busy !== null}>Connect with token</button>
       </form>}
+      {conn.kind === "remote" && !canManage && !c.request && c.declined?.byYou && c.state === "not_connected" && <p className="connector-help">An admin declined your request on {new Date(c.declined.at).toLocaleDateString()}{c.declined.note ? `: “${c.declined.note}”` : "."} You can ask again below.</p>}
+      {conn.kind === "remote" && canManage && c.request && c.state === "not_connected" && (declining === c.id ? declineForm(c.id, c.name) : <p className="connector-help">{c.request.byYou ? "You" : "A teammate"} asked for it on {new Date(c.request.at).toLocaleDateString()}{c.request.note ? `: “${c.request.note}”` : "."} <button type="button" className="connector-link" onClick={() => { setDeclining(c.id); setDeclineNote(""); }}>Decline request</button></p>)}
       {conn.kind === "remote" && !canManage && c.state !== "connected" && c.state !== "blocked" && (c.request ? <p className="connector-help">Requested {c.request.byYou ? "by you" : "by a teammate"} on {new Date(c.request.at).toLocaleDateString()}. An admin connects it.</p> : <form className="connector-token" onSubmit={(e) => { e.preventDefault(); void act(`req:${c.id}`, { action: "request", connectorId: c.id, ...(requestNote.trim() ? { note: requestNote.trim() } : {}) }, "Sent. Your admins see the request in Apps & Skills.") }}>
         <label className="connector-field"><span>Why you need it (optional)</span><input value={requestNote} maxLength={280} onChange={(e) => setRequestNote(e.target.value)} placeholder="Read Jira tickets during release reviews" /></label>
         <button type="submit" className="btn-primary" disabled={busy !== null}>Ask an admin</button>
@@ -231,17 +250,27 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
       <header><div><h3>{s.title}</h3><p>{s.host} · added by your workspace</p></div><button type="button" className="connector-close" aria-label="Close details" onClick={() => select(null)}><X size={14} aria-hidden /></button></header>
       <dl className="connector-facts"><div><dt>Status</dt><dd><span className="connector-dot" data-state={s.state} aria-hidden />{STATE_LABEL[s.state]}</dd></div><div><dt>Tools</dt><dd>{s.toolCount} ({s.readOnlyToolCount} read-only)</dd></div></dl>
       {modeControl(s.key, s.mode, s.title)}
+      {s.state === "connected" && activityList(s.title, s.activity)}
       {s.state === "connected" && toolRules(s.id, s.title, s.tools)}
       {canManage && <div className="connector-actions"><button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void act(`dis:${s.id}`, { action: "disconnect", serverId: s.id }, `${s.title} removed.`)}>Remove</button></div>}
     </section>;
   }
 
+  function declineForm(id: string, name: string) {
+    return <form className="connector-token" onSubmit={(e) => { e.preventDefault(); void act(`decline:${id}`, { action: "decline", connectorId: id, ...(declineNote.trim() ? { note: declineNote.trim() } : {}) }, `Request for ${name} declined. The person who asked gets an email.`).then(() => { setDeclining(null); setDeclineNote(""); }); }}>
+      <label className="connector-field"><span>Note for the person who asked (optional)</span><input autoFocus value={declineNote} maxLength={280} onChange={(e) => setDeclineNote(e.target.value)} placeholder="We use Jira for this" /></label>
+      <div className="connector-actions"><button type="submit" className="btn-secondary btn-sm" disabled={busy !== null}>{busy === `decline:${id}` ? "Declining…" : "Decline request"}</button><button type="button" className="connector-link" onClick={() => { setDeclining(null); setDeclineNote(""); }}>Cancel</button></div>
+    </form>;
+  }
+
   const attention = data ? connectorAttention({ connectors: data.connectors, custom: data.custom, canManage }) : [];
   function attentionButton(item: AttentionItem) {
     if (!item.action) return null;
+    if (item.secondary && declining === item.id) return null;
+    const second = item.secondary ? <button type="button" className="btn-secondary btn-sm" disabled={busy !== null} onClick={() => { setDeclining(item.id); setDeclineNote(""); }}>{item.secondary.label}</button> : null;
     const c = item.custom ? null : byId.get(item.id);
     if (item.action.kind === "open" || !c) return <button type="button" className="btn-secondary btn-sm" onClick={() => select(item.custom ? { kind: "custom", id: item.id } : { kind: "catalog", id: item.id })}>{item.action.label}</button>;
-    return <button type="button" className="btn-primary btn-sm" disabled={busy !== null} onClick={() => { select({ kind: "catalog", id: c.id }); void connect(c); }}>{busy === c.id ? "Connecting…" : item.action.label}</button>;
+    return <span className="connector-attention-actions">{second}<button type="button" className="btn-primary btn-sm" disabled={busy !== null} onClick={() => { select({ kind: "catalog", id: c.id }); void connect(c); }}>{busy === c.id ? "Connecting…" : item.action.label}</button></span>;
   }
 
   return <section className="connector-market" aria-labelledby="connectors-heading">
@@ -262,6 +291,7 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
         <span className="connector-attention-dot" aria-hidden />
         <div><strong>{item.title}</strong><p>{item.reason}</p></div>
         {attentionButton(item)}
+        {item.secondary && declining === item.id && declineForm(item.id, byId.get(item.id)?.name ?? item.id)}
       </li>)}</ul>
     </section>}
     {addOpen && canManage && <form className="connector-detail" onSubmit={(e) => { e.preventDefault(); void addCustom(); }} aria-label="Add a server by address">
@@ -290,7 +320,7 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
         <span className="connector-card-summary">{c.summary}</span>
       </button>
       <div className="connector-card-foot">
-        <span className="connector-state"><span className="connector-dot" data-state={stateText(c).state} aria-hidden />{stateText(c).label}{c.state === "connected" && checkedAgo(c.lastCheck?.at, now) ? ` · ${checkedAgo(c.lastCheck?.at, now)}` : ""}</span>
+        <span className="connector-state"><span className="connector-dot" data-state={stateText(c).state} aria-hidden />{stateText(c).label}{c.state === "connected" && activityLine(c.activity) ? ` · ${activityLine(c.activity)}` : c.state === "connected" && checkedAgo(c.lastCheck?.at, now) ? ` · ${checkedAgo(c.lastCheck?.at, now)}` : ""}</span>
         <span className="connector-card-action">{primaryAction(c)}</span>
       </div>
     </li>)}</ul>}

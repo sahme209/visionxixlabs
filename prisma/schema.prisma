@@ -4433,8 +4433,10 @@ model HostingJobRun {
   appId             String
   slot              String
   name              String
-  /// schedule | manual
+  /// schedule | manual | one_off
   trigger           String
+  /// A one-off command run once in the live version (trigger one_off); null for named jobs.
+  command           String?
   /// requested | running | succeeded | failed
   status            String
   exitCode          Int?
@@ -7612,6 +7614,9 @@ model WorkspaceConnectorPolicy {
   requestedByUserId String?
   requestedAt       DateTime?
   requestNote       String?
+  /// Set when an owner or admin declined the open request (the request fields are cleared, the requester kept).
+  requestDeclinedAt   DateTime?
+  requestDeclineNote  String?
   updatedByUserId   String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt

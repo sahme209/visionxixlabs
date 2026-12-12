@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 
 type Speed = "standard" | "fast";
+type Mode = "ask" | "auto";
+type Waiting = { ciJobId: string; repository: string; label: string; sentence: string; mostCents: number };
 type Charge = { ciJobId: string; repository: string | null; commitSha: string | null; status: string; cents: number; holdCents: number | null; sentence: string | null; at: string };
 type Data =
   | { live: false }
   | {
-      live: true; canManage: boolean; enabled: boolean; speed: Speed; monthlyLimitCents: number; limits: { min: number; max: number };
+      live: true; canManage: boolean; enabled: boolean; speed: Speed; mode: Mode; waiting: Waiting[]; monthlyLimitCents: number; limits: { min: number; max: number };
       speeds: Array<{ speed: Speed; label: string; cpus: number; memoryGb: number; rate: string }>;
       money: { spentCents: number; heldCents: number };
       meter: { usedPercent: number; heldPercent: number; leftCents: number; tone: "blue" | "red"; label: string };
@@ -31,6 +33,8 @@ export function HostedRunnersPanel() {
   const [unreadable, setUnreadable] = useState(false);
   const [speed, setSpeed] = useState<Speed>("standard");
   const [limit, setLimit] = useState("20");
+  const [mode, setMode] = useState<Mode>("ask");
+  const [starting, setStarting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -40,7 +44,7 @@ export function HostedRunnersPanel() {
     if (!res?.ok || !body?.ok || !body.data) { setUnreadable(true); return; }
     setUnreadable(false);
     setData(body.data);
-    if (body.data.live) { setSpeed(body.data.speed); setLimit(String(body.data.monthlyLimitCents / 100)); }
+    if (body.data.live) { setSpeed(body.data.speed); setMode(body.data.mode); setLimit(String(body.data.monthlyLimitCents / 100)); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -50,11 +54,21 @@ export function HostedRunnersPanel() {
   async function save(enabled: boolean) {
     const cents = Math.round(Number(limit) * 100);
     setBusy(true); setMessage(null);
-    const res = await fetch("/api/control/hosted-runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled, speed, monthlyLimitCents: cents }) }).catch(() => null);
+    const res = await fetch("/api/control/hosted-runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled, speed, monthlyLimitCents: cents, mode }) }).catch(() => null);
     const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
     setBusy(false);
-    if (res?.ok && body?.ok) { setMessage(enabled ? "Saved. Waiting test runs start on V19's machine within a minute." : "Switched off. Runs wait for your own runners again."); await load(); }
+    if (res?.ok && body?.ok) { setMessage(enabled ? (mode === "auto" ? "Saved. Waiting test runs start on V19's machine within a minute." : "Saved. Each waiting run shows its price here; start the ones you want.") : "Switched off. Runs wait for your own runners again."); await load(); }
     else setMessage(ERRORS[body?.error ?? ""] ?? "The setting couldn't be saved. Try again.");
+  }
+
+  async function start(w: Waiting) {
+    setStarting(w.ciJobId); setMessage(null);
+    const res = await fetch("/api/control/hosted-runners", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", ciJobId: w.ciJobId }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string; sentence?: string; fix?: string; data?: { holdCents: number } } | null : null;
+    setStarting(null);
+    if (res?.ok && body?.ok && body.data) setMessage(`Started. ${dollars(body.data.holdCents)} is held from your balance; you pay only for the seconds it runs.`);
+    else setMessage(body?.sentence ? `${body.sentence} ${body.fix ?? ""}`.trim() : ERRORS[body?.error ?? ""] ?? "It couldn't start. Nothing was charged. Try again.");
+    await load();
   }
 
   const chosen = data.speeds.find((s) => s.speed === speed) ?? data.speeds[0];
@@ -84,6 +98,16 @@ export function HostedRunnersPanel() {
                 </label>
               ))}
             </fieldset>
+            <fieldset className="text-xs text-zinc-400">
+              <legend className="mb-1">When a run waits</legend>
+              <div className="flex gap-2">
+                {([["ask", "Ask me, with the price"], ["auto", "Start it right away"]] as const).map(([m, label]) => (
+                  <label key={m} className={`cursor-pointer rounded-lg border px-3 py-2 text-xs ${mode === m ? "border-white/40 text-zinc-100" : "border-white/10 text-zinc-400"}`}>
+                    <input type="radio" name="hosted-mode" className="sr-only" checked={mode === m} onChange={() => setMode(m)} />{label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <label className="text-xs text-zinc-400">Monthly limit ($)
               <input type="number" min={data.limits.min / 100} max={data.limits.max / 100} step={1} value={limit} onChange={(e) => setLimit(e.target.value)} className="mt-1 block w-28 rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-sm text-zinc-100" />
             </label>
@@ -93,6 +117,25 @@ export function HostedRunnersPanel() {
         ) : <p className="mt-4 text-xs text-zinc-500">Owners and admins switch this on and set the limit.</p>}
         {message ? <p className="mt-3 text-sm text-zinc-300" role="status">{message}</p> : null}
       </div>
+
+      {data.enabled && data.waiting.length ? (
+        <div className="mt-4 rounded-xl border border-white/10" aria-label="Runs waiting for a runner">
+          <p className="border-b border-white/8 px-4 py-2.5 text-sm text-zinc-200">{data.waiting.length === 1 ? "1 run is" : `${data.waiting.length} runs are`} waiting for a runner</p>
+          <ul className="divide-y divide-white/5">
+            {data.waiting.map((w) => (
+              <li key={w.ciJobId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                <span className="min-w-0 text-zinc-400"><a href={`/control/runners/${w.ciJobId}`} className="font-mono text-zinc-200 hover:underline">{w.repository}</a> · {w.sentence} Never more than {dollars(w.mostCents)}; no renewal.</span>
+                {data.canManage ? (
+                  <span className="flex items-center gap-3">
+                    <button type="button" disabled={starting !== null} aria-busy={starting === w.ciJobId} onClick={() => void start(w)} className="rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-950 disabled:opacity-50">{starting === w.ciJobId ? "Starting…" : w.label}</button>
+                    <a href="/control/hosting" className="text-xs text-zinc-400 underline">Or add your own runner, free</a>
+                  </span>
+                ) : <span className="text-xs text-zinc-500">An owner or admin can start it.</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {data.charges.length ? (
         <ul className="mt-4 divide-y divide-white/5 rounded-xl border border-white/10">

@@ -86,3 +86,17 @@ it("shows members each tool's rule as text", async () => {
   expect(within(tools).queryByRole("radiogroup")).toBeNull();
   expect(within(tools).getByText("Off")).toBeTruthy();
 });
+
+it("shows what the Agent did through a connector this week, with failures in plain words", async () => {
+  const activity = { calls: 2, failed: 1, approved: 1, lastAt: new Date().toISOString(), failingStreak: 1, recent: [
+    { at: new Date(Date.now() - 2 * 60_000).toISOString(), tool: "create_issue", ok: false, approvedByPerson: true, reason: "The sign-in expired." },
+    { at: new Date(Date.now() - 60 * 60_000).toISOString(), tool: "list_issues", ok: true, approvedByPerson: false, reason: null },
+  ] };
+  fetchMock.mockImplementation(() => reply({ ok: true, data: { connectors: [jira, { ...linear, activity }], custom: [], canManage: true } }));
+  render(createElement(AgentConnectorsPanel));
+  expect(await screen.findByText(/2 calls this week · 1 failed/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show Linear details" }));
+  const calls = screen.getByRole("list", { name: "Linear recent calls" });
+  expect(within(calls).getByText(/The sign-in expired\. · approved by a person/)).toBeTruthy();
+  expect(within(calls).getByText("2 min ago")).toBeTruthy();
+});

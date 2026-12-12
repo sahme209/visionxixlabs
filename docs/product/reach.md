@@ -296,6 +296,29 @@ commit yet, too many commits on V19 Code). A flag is shown because it is live wh
 whether the change reads it is not known, and its close-up says so. Secret values are never read: names,
 versions and fingerprints only.
 
+### Infrastructure a roll back can't bring back (December 12, 2026)
+
+A roll back redeploys older code, and where the pipeline applies it, older infrastructure config. Anything the
+release destroyed comes back new and empty. So the Undo check also reads Terraform (`.tf`) and Kubernetes YAML in
+the diff (`lib/undoCheck/infraUndo.ts`, pure):
+
+- A stateful Terraform resource (databases, buckets, volumes, queues, keys, caches on AWS, Google Cloud and Azure,
+  plus Kubernetes volumes and namespaces, Helm releases, Neon and a few others) whose `resource` block is removed
+  and not taken over by a `moved` block: Terraform destroys it on apply. The finding names the address, the line,
+  and the safer way (a snapshot, `prevent_destroy`, `terraform state rm`).
+- The same resource renamed without a `moved` block: destroyed and re-created, so the data does not move.
+- A `prevent_destroy = true` guard taken off: listed as not recognised, because nothing is destroyed yet.
+- A PersistentVolumeClaim, PersistentVolume, Namespace, CustomResourceDefinition or StatefulSet removed from the
+  manifests: if the deploy prunes removed objects, the data (or everything in the namespace, or every object of
+  that kind) goes with it.
+
+It reads the text only. It never runs `terraform plan`, so an attribute change that forces a replacement is not
+seen, and it never says the infrastructure is unaffected. Templated YAML (Helm, `{{ }}`) and files GitHub left
+out are listed as not checked. Infrastructure files are listed only when they remove something or can't be read;
+the sentence then ends "Infrastructure is read from the Terraform and Kubernetes text only; V19 does not run a
+plan." The findings flow everywhere the Undo check shows: Reach, Compare environments and the rollback note.
+
+
 ## Close-up
 
 Click any node or bead ([close-up](close-up.md)). An app: what runs now, since when, from which commit to
