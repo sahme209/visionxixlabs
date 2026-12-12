@@ -519,6 +519,8 @@ export interface RunnerTestJob {
   stepHistory?: { step: string; flakes: number; windowDays: number; line: string | null } | null;
   /** Steps that took clearly longer here than usual in this repository. null when unreadable or still running; older servers omit it. */
   slowSteps?: Array<{ step: string; durationMs: number; usualMs: number; line: string }> | null;
+  /** The failing tests the log names (for a flaky pass, those of the attempt that failed, with its number). null when the log names none; older servers omit it. */
+  failedTests?: { tests: Array<{ name: string | null; file: string | null }>; more: number; partial: boolean; summary: string; attempt: number | null } | null;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
