@@ -113,9 +113,19 @@ export async function readFirstDeploy(organizationId: string): Promise<FirstDepl
     const [env, owner] = await Promise.all([
       prisma.environment.findFirst({ where: { organizationId, id: row.environmentId }, select: { name: true } }),
       // Sign-up = the first owner joining (the same "created" the founder funnel uses). Best-effort.
-      prisma.orgMembership.findFirst({ where: { organizationId, role: "owner" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }).catch(() => null),
+      readSignedUpAt(organizationId),
     ]);
-    return { repository: row.repositoryFullName, commit: row.sourceCommitSha, environment: env?.name ?? null, outcome: deploymentOutcomeLabel(row.status, row.conclusion).label, at: row.createdAt.toISOString(), signedUpAt: owner?.createdAt.toISOString() ?? null };
+    return { repository: row.repositoryFullName, commit: row.sourceCommitSha, environment: env?.name ?? null, outcome: deploymentOutcomeLabel(row.status, row.conclusion).label, at: row.createdAt.toISOString(), signedUpAt: owner };
+  } catch {
+    return null;
+  }
+}
+
+/** When the workspace's first owner joined (its sign-up), or null when it cannot be read. */
+export async function readSignedUpAt(organizationId: string): Promise<string | null> {
+  try {
+    const owner = await prisma.orgMembership.findFirst({ where: { organizationId, role: "owner" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+    return owner?.createdAt.toISOString() ?? null;
   } catch {
     return null;
   }
