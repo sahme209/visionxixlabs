@@ -122,9 +122,15 @@ describe.skipIf(!enabled)("V19 Kubernetes pieces in a real cluster", () => {
     await apply([application("web-refused", "refused", "e2e-refused")]);
     await until("a question from the PreSync Job", 300_000, () => asksFor("web-refused").length >= 1);
     standIn.decide("web-refused", "rollout", "refused");
-    const phase = await until("the refused sync to fail", 180_000, async () => { const p = await opPhase("web-refused"); return p === "Failed" || p === "Error" ? p : null; });
-    const app = await getJson("application", "web-refused", "-n", "argocd");
-    note("argocd refused", { phase, message: app?.status?.operationState?.message, deploymentExists: await exists("deployment", "web", "-n", "e2e-refused") });
+    // Argo CD retries a failed automated sync (default limit 5, with backoff), so between attempts the phase
+    // stays Running. What matters: the PreSync hook failed, and the sync phase never applied anything.
+    const failed = await until("the refused PreSync hook to fail", 300_000, async () => {
+      const op = (await getJson("application", "web-refused", "-n", "argocd"))?.status?.operationState;
+      const hookFailed = (op?.syncResult?.resources ?? []).some((r: { hookType?: string; hookPhase?: string }) => r.hookType === "PreSync" && (r.hookPhase === "Failed" || r.hookPhase === "Error"));
+      return op?.phase === "Failed" || op?.phase === "Error" || hookFailed ? op : null;
+    });
+    note("argocd refused", { phase: failed.phase, message: failed.message, deploymentExists: await exists("deployment", "web", "-n", "e2e-refused") });
+    expect((failed.syncResult?.resources ?? []).some((r: { syncPhase?: string; kind?: string }) => r.syncPhase === "Sync" && r.kind === "Deployment")).toBe(false);
     expect(await exists("deployment", "web", "-n", "e2e-refused")).toBe(false);
     expect(asksFor("web-refused").at(-1)?.decision).toBe("refused");
   }, 600_000);
@@ -186,7 +192,7 @@ describe.skipIf(!enabled)("V19 Kubernetes pieces in a real cluster", () => {
     expect(objs.some((o) => (o.kind as string) === "Secret")).toBe(false);
     for (const value of Object.values(PLANTED)) expect(report.raw.includes(value)).toBe(false);
     const config = objs.find((o) => o.kind === "ConfigMap" && o.name === "planted");
-    expect(String(config?.spec?.setting)).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(String((config?.spec?.data as Record<string, unknown> | undefined)?.setting)).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(objs.find((o) => o.kind === "Application" && o.name === "web-approved")?.revision).toBe(gitHead);
   }, 300_000);
 });
