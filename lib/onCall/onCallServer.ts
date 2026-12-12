@@ -10,7 +10,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
   CLOSED_INCIDENT_STATUSES, PAGE_LOOKBACK_MS, escalationAt, issueAckToken, onCallTokenSecret, parseSteps, policyFor,
-  renderCoverEmail, renderPageEmail, resolveTarget, verifyAckToken, type IncidentCause, type PageEventKind, type PolicyStep,
+  escalateNowPlan, renderCoverEmail, renderPageEmail, resolveStep, verifyAckToken, type IncidentCause, type PageEventKind, type PolicyStep,
 } from "./onCallKernel";
 import { resendSendOptions } from "@/lib/email/resendSend";
 
@@ -76,7 +76,7 @@ async function ownersAndAdmins(organizationId: string): Promise<string[]> {
 /** Email each person once for this step of this page. Returns who was emailed. */
 async function notify(input: {
   organizationId: string; pageId: string; userIds: string[]; incident: { title: string; severity: string; summary: string | null; releaseId: string };
-  escalated: boolean; send: SendEmail;
+  escalated: boolean; send: SendEmail; lead?: string;
 }): Promise<string[]> {
   if (!input.userIds.length) return [];
   const users = await prisma.user.findMany({ where: { id: { in: input.userIds }, emailVerifiedAt: { not: null } }, select: { id: true, email: true } });
@@ -86,7 +86,7 @@ async function notify(input: {
   const emailed: string[] = [];
   for (const user of users) {
     const ackUrl = secret ? `${origin}/on-call/ack?t=${encodeURIComponent(issueAckToken(secret, input.pageId, user.id))}` : null;
-    const email = renderPageEmail({ ...input.incident, cause, ackUrl, openUrl: `${origin}/control/on-call?page=${input.pageId}`, escalated: input.escalated });
+    const email = renderPageEmail({ ...input.incident, cause, ackUrl, openUrl: `${origin}/control/on-call?page=${input.pageId}`, escalated: input.escalated, lead: input.lead });
     if (await input.send(user.email, email).catch(() => false)) emailed.push(user.id);
   }
   await event(input.organizationId, input.pageId, "notified", input.userIds, emailed.length ? "email" : null,
@@ -121,9 +121,8 @@ async function onCallContext(organizationId: string) {
 async function pageStep(input: { organizationId: string; pageId: string; steps: PolicyStep[]; index: number; incident: { title: string; severity: string; summary: string | null; releaseId: string }; escalated: boolean; send: SendEmail; now: Date }) {
   const ctx = await onCallContext(input.organizationId);
   const step = input.steps[input.index % input.steps.length];
-  const target = resolveTarget(step.target, ctx.schedules, ctx.overrides, ctx.memberIds, input.now);
-  let userIds = target ? [target] : [];
-  if (!target) {
+  let userIds = resolveStep(step, ctx.schedules, ctx.overrides, ctx.memberIds, input.now);
+  if (!userIds.length) {
     userIds = await ownersAndAdmins(input.organizationId);
     await event(input.organizationId, input.pageId, "nobody_on_call", userIds, null, "Nobody was on call for this step, so owners and admins were paged");
   }
@@ -239,6 +238,56 @@ export async function acknowledgePage(input: { organizationId: string; pageId: s
   if (updated.count !== 1) return { ok: false, error: "page_already_handled" };
   await event(input.organizationId, page.id, "acknowledged", [input.userId], input.via);
   await audit(input.organizationId, "on_call.page_acknowledged", page.id, `Acknowledged a page from the ${input.via === "email" ? "email link" : input.via}`, input.userId);
+  return { ok: true };
+}
+
+type PageActionError = "page_not_found" | "page_not_yours" | "page_already_handled";
+const actorName = async (userId: string) => (await prisma.user.findFirst({ where: { id: userId }, select: { name: true, email: true } }).catch(() => null))?.name?.trim() || "A teammate";
+
+/**
+ * "Escalate now": the person paged (or an owner or admin) sends the page to the next step straight away
+ * instead of waiting for its time. Later steps keep their original times.
+ */
+export async function escalatePageNow(input: { organizationId: string; pageId: string; userId: string; isAdmin: boolean; via: "cockpit" | "desktop" }, send: SendEmail = resendSend, now = new Date()): Promise<{ ok: true; userIds: string[] } | { ok: false; error: PageActionError | "no_next_step" }> {
+  const page = await prisma.onCallPage.findFirst({ where: { id: input.pageId, organizationId: input.organizationId }, select: { id: true, status: true, incidentId: true, policyId: true, stepIndex: true, triggeredAt: true, notifiedUserIds: true } });
+  if (!page) return { ok: false, error: "page_not_found" };
+  if (!input.isAdmin && !page.notifiedUserIds.includes(input.userId)) return { ok: false, error: "page_not_yours" };
+  if (page.status !== "triggered") return { ok: false, error: "page_already_handled" };
+  const policy = await prisma.onCallEscalationPolicy.findFirst({ where: { id: page.policyId, organizationId: input.organizationId }, select: { stepsJson: true, repeatTimes: true } });
+  const steps = policy ? parseSteps(policy.stepsJson) : null;
+  const incident = await prisma.deploymentIncident.findFirst({ where: { id: page.incidentId, organizationId: input.organizationId }, select: { title: true, severity: true, summary: true, releaseId: true } });
+  const plan = policy && steps?.ok ? escalateNowPlan(steps.value, policy.repeatTimes, page.triggeredAt, page.stepIndex) : null;
+  if (!plan || !steps?.ok || !incident) return { ok: false, error: "no_next_step" };
+  // Claim the step first, exactly like the timed escalation, so a tick at the same moment can't page it twice.
+  const claimed = await prisma.onCallPage.updateMany({ where: { id: page.id, status: "triggered", stepIndex: page.stepIndex }, data: { stepIndex: plan.index, nextEscalationAt: plan.nextEscalationAt } });
+  if (claimed.count !== 1) return { ok: false, error: "page_already_handled" };
+  const who = await actorName(input.userId);
+  await event(input.organizationId, page.id, "escalated", [input.userId], input.via, `${who} escalated it now to step ${(plan.index % steps.value.length) + 1}`);
+  const { userIds } = await pageStep({ organizationId: input.organizationId, pageId: page.id, steps: steps.value, index: plan.index, incident, escalated: true, send, now });
+  await prisma.onCallPage.update({ where: { id: page.id }, data: { currentUserIds: userIds, notifiedUserIds: [...new Set([...page.notifiedUserIds, ...userIds])] } }).catch(() => undefined);
+  await audit(input.organizationId, "on_call.page_escalated", page.id, `Escalated a page to step ${(plan.index % steps.value.length) + 1} by hand`, input.userId);
+  return { ok: true, userIds };
+}
+
+/**
+ * "Reassign": the person paged (or an owner or admin) hands the page to one named member, who is paged at
+ * once. Escalation keeps its times, so if the new person doesn't answer either the next step still fires.
+ */
+export async function reassignPage(input: { organizationId: string; pageId: string; userId: string; isAdmin: boolean; toUserId: string; via: "cockpit" | "desktop" }, send: SendEmail = resendSend): Promise<{ ok: true } | { ok: false; error: PageActionError | "participant_not_member" | "reassign_same_person" }> {
+  const page = await prisma.onCallPage.findFirst({ where: { id: input.pageId, organizationId: input.organizationId }, select: { id: true, status: true, incidentId: true, currentUserIds: true, notifiedUserIds: true } });
+  if (!page) return { ok: false, error: "page_not_found" };
+  if (!input.isAdmin && !page.notifiedUserIds.includes(input.userId)) return { ok: false, error: "page_not_yours" };
+  if (page.status !== "triggered") return { ok: false, error: "page_already_handled" };
+  if (page.currentUserIds.length === 1 && page.currentUserIds[0] === input.toUserId) return { ok: false, error: "reassign_same_person" };
+  if (!(await memberIdsOf(input.organizationId)).has(input.toUserId)) return { ok: false, error: "participant_not_member" };
+  const incident = await prisma.deploymentIncident.findFirst({ where: { id: page.incidentId, organizationId: input.organizationId }, select: { title: true, severity: true, summary: true, releaseId: true } });
+  if (!incident) return { ok: false, error: "page_not_found" };
+  const moved = await prisma.onCallPage.updateMany({ where: { id: page.id, status: "triggered" }, data: { currentUserIds: [input.toUserId], notifiedUserIds: [...new Set([...page.notifiedUserIds, input.toUserId])] } });
+  if (moved.count !== 1) return { ok: false, error: "page_already_handled" };
+  const who = await actorName(input.userId);
+  await event(input.organizationId, page.id, "reassigned", [input.toUserId], input.via, `${who} handed it over`);
+  await notify({ organizationId: input.organizationId, pageId: page.id, userIds: [input.toUserId], incident, escalated: false, send, lead: `${who} handed this page to you.` }).catch(() => []);
+  await audit(input.organizationId, "on_call.page_reassigned", page.id, "Handed a page to another member", input.userId);
   return { ok: true };
 }
 

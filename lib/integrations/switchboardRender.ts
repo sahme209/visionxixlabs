@@ -5,9 +5,14 @@
  */
 import type { SbScene } from "./switchboard";
 import type { CloseUp } from "../closeUp/closeUp";
+import { sbGoToLabel } from "./switchboard";
 import { closeUpPick, renderCloseUp } from "../closeUp/closeUpRender";
 
-export interface SbRenderOptions { selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null }
+export interface SbRenderOptions {
+  selectedId?: string | null; onSelect?: (id: string | null) => void; closeUp?: CloseUp | null;
+  /** Takes the viewer to that tool's own row, where it is connected, checked or reconnected. Adds the close-up's button. */
+  onGoTo?: (provider: string) => void;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type SbH = (type: string, props: Record<string, unknown> | null, ...children: any[]) => any;
@@ -58,5 +63,8 @@ export function renderSwitchboard(h: SbH, scene: SbScene, opts: SbRenderOptions 
     scene.attention.length ? h("ul", { className: "sb-attention" }, ...scene.attention.map((a) =>
       h("li", { key: a.provider }, h("i", { className: "sb-key", "data-tone": a.tone }), h("b", null, a.name), ` ${a.state}. ${a.tone === "bad" ? "V19 is not receiving from it or acting in it until it is reconnected below." : "Open it below to check the connection."}`))) : null,
     opts.onSelect && scene.plugs.length > 0 && !opts.closeUp ? h("p", { className: "cu-hint" }, "Click a tool to see its connection to the second.") : null,
-    opts.closeUp ? renderCloseUp(h, opts.closeUp, { onClose: () => opts.onSelect?.(null) }) : null);
+    opts.closeUp ? renderCloseUp(h, opts.closeUp, {
+      onClose: () => opts.onSelect?.(null),
+      action: opts.onGoTo ? { label: sbGoToLabel(scene.plugs.find((p) => p.provider === opts.closeUp!.id)?.tone ?? "ok"), onClick: () => opts.onGoTo!(opts.closeUp!.id) } : null,
+    }) : null);
 }
