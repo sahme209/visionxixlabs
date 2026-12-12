@@ -410,6 +410,53 @@ export interface PreviewVisitView {
   probe: PreviewProbe | null;
   /** Pictures kept with the visit, in order. Empty when the workspace keeps none. */
   screenshots: PreviewScreenshotView[];
+  /** What the person said they checked during the look, in their own words; null when they said nothing. */
+  note?: string | null;
+}
+
+// ---------- a note on a look: what the person checked ----------
+
+/** Longest note a person can leave on their own look. */
+export const LOOK_NOTE_MAX = 280;
+/** How long after a look ends its person can still write or change its note. */
+export const LOOK_NOTE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export type LookNoteError = "note_invalid" | "note_too_long" | "note_looks_like_secret";
+export const LOOK_NOTE_ERROR_LABEL: Record<LookNoteError | "note_window_closed" | "visit_not_found", string> = {
+  note_invalid: "Write the note as plain text.",
+  note_too_long: `Keep the note to ${LOOK_NOTE_MAX} characters.`,
+  note_looks_like_secret: "That looks like a password or key. Notes are kept as evidence, so leave it out.",
+  note_window_closed: "A note can only be written within a day of the look.",
+  visit_not_found: "Only the person who took a look can write its note.",
+};
+
+/**
+ * Checks a note before it is kept. Empty (or only spaces) clears the note. Whitespace is collapsed to single
+ * spaces. A note that `looksLikeSecret` flags (the server passes its credential detector) is refused rather than stored: notes go into the
+ * audit log and the release evidence pack, which are shared with auditors.
+ */
+export function validateLookNote(input: unknown, looksLikeSecret: (text: string) => boolean = () => false): { ok: true; value: string | null } | { ok: false; error: LookNoteError } {
+  if (input === null || input === undefined) return { ok: true, value: null };
+  if (typeof input !== "string") return { ok: false, error: "note_invalid" };
+  // Control characters (other than ordinary spacing) never belong in a note.
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(input)) return { ok: false, error: "note_invalid" };
+  const value = input.replace(/\s+/g, " ").trim();
+  if (!value) return { ok: true, value: null };
+  if (value.length > LOOK_NOTE_MAX) return { ok: false, error: "note_too_long" };
+  if (looksLikeSecret(value)) return { ok: false, error: "note_looks_like_secret" };
+  return { ok: true, value };
+}
+
+/** Whether `viewer` may still write the note on this look: their own look as a person, within a day of it ending. */
+export function mayNoteLook(visit: Pick<PreviewVisitView, "byYou" | "actor" | "startedAt" | "seconds">, now: Date = new Date()): boolean {
+  if (!visit.byYou || visit.actor !== "person") return false;
+  return now.getTime() - lookEndedAt(visit).getTime() <= LOOK_NOTE_WINDOW_MS;
+}
+
+/** The look's note as one line ("You checked: …", "Dana checked: …"), or null when nobody wrote one. */
+export function lookNoteLine(visit: Pick<PreviewVisitView, "byName" | "byYou" | "note">, note: string | null | undefined = visit.note): string | null {
+  if (!note) return null;
+  return `${visit.byYou ? "You" : visit.byName} checked: ${note}`;
 }
 
 /** One line: "Dana looked at staging.acme.com for 2 minutes, 3 pages, serving this commit." */
@@ -446,7 +493,7 @@ export function lookEndedAt(visit: Pick<PreviewVisitView, "startedAt" | "seconds
   return new Date(new Date(visit.startedAt).getTime() + Math.max(0, visit.seconds) * 1000);
 }
 
-type LookFacts = Pick<PreviewVisitView, "actor" | "byName" | "byYou" | "host" | "commitSha" | "match" | "buildChanged" | "startedAt" | "seconds">;
+type LookFacts = Pick<PreviewVisitView, "actor" | "byName" | "byYou" | "host" | "commitSha" | "match" | "buildChanged" | "startedAt" | "seconds" | "note">;
 
 export interface LookSummary {
   /** seen: someone saw the commit under review. different: the address was serving something else. unsure: V19 cannot say what it was serving. earlier: every look was at an earlier commit. none: no look. */
@@ -529,7 +576,9 @@ export function lookReason(visits: readonly LookFacts[], expectedCommitSha: stri
   const own = visits.filter((visit) => visit.byYou && visit.actor === "person" && !lookIsEarlier(visit, expectedCommitSha) && visit.match !== "different" && !visit.buildChanged);
   if (own.length === 0) return null;
   const best = own.find((visit) => visit.match === "same") ?? own[0]!;
-  return `Saw it running on ${best.host}${best.match === "same" ? ", serving this commit" : ""}`;
+  // The person's own note on that look says what they checked, in their words.
+  const note = best.note ?? own.find((visit) => visit.note)?.note ?? null;
+  return `Saw it running on ${best.host}${best.match === "same" ? ", serving this commit" : ""}${note ? `. Checked: ${note}` : ""}`;
 }
 
 /** Order for "Agent changes to check": a result the agent reported as not succeeded first, then ones nobody has seen, then the rest. Stable. */

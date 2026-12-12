@@ -9,6 +9,8 @@ vi.mock("@/lib/onboarding/onboardingNudges.server", () => ({ runOnboardingNudges
 vi.mock("@/lib/onboarding/activationNudges.server", () => ({ runActivationNudges }));
 const { runWeeklyChangeRecords } = vi.hoisted(() => ({ runWeeklyChangeRecords: vi.fn(async () => 4) }));
 vi.mock("@/lib/changes/weeklyChangeRecord.server", () => ({ runWeeklyChangeRecords }));
+const { runCreditRunwayNotices } = vi.hoisted(() => ({ runCreditRunwayNotices: vi.fn(async () => [{ organizationId: "o", kind: "credit_runs_out_soon", sent: true }, { organizationId: "p", kind: "credit_used_up", sent: false }]) }));
+vi.mock("@/lib/billing/creditRunwayNotice.server", () => ({ runCreditRunwayNotices }));
 const { logAudit } = vi.hoisted(() => ({ logAudit: vi.fn(async () => {}) }));
 vi.mock("@/lib/security/auditLog", () => ({ logAudit }));
 import { GET } from "../route";
@@ -24,7 +26,7 @@ describe("customer notices cron", () => {
   it("runs billing notices, onboarding nudges and activation nudges", async () => {
     process.env.CRON_SECRET = "s";
     const body = await (await GET(req("Bearer s"))).json();
-    expect(body).toEqual({ ok: true, billingSent: 1, onboardingSent: 2, activationSent: 3, changeRecordsSent: 4 });
+    expect(body).toEqual({ ok: true, billingSent: 1, onboardingSent: 2, activationSent: 3, changeRecordsSent: 4, creditRunwaySent: 1 });
     expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "customer_notices_ran", metadata: expect.objectContaining({ trigger: "cron" }) }));
   });
   it("keeps running onboarding when billing fails", async () => {
@@ -46,5 +48,11 @@ describe("customer notices cron", () => {
     runWeeklyChangeRecords.mockRejectedValueOnce(new Error("db"));
     const body = await (await GET(req("Bearer s"))).json();
     expect(body).toMatchObject({ ok: true, changeRecordsSent: null });
+  });
+  it("a failed credit runway pass never marks the daily notices as missed", async () => {
+    process.env.CRON_SECRET = "s";
+    runCreditRunwayNotices.mockRejectedValueOnce(new Error("db"));
+    const body = await (await GET(req("Bearer s"))).json();
+    expect(body).toMatchObject({ ok: true, creditRunwaySent: null });
   });
 });
