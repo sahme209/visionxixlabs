@@ -32,6 +32,8 @@ export const API_KEY_SCOPE_LABELS = [
   { id: "hosting:variables", label: "Add, change or remove V19 Hosting app variables (vxl host env add, rm; owners and admins)" },
   { id: "usage:read", label: "Read AI usage records and monthly totals (FinOps and cost tools)" },
   { id: "flags:read", label: "Evaluate V19 Flags from your app (OpenFeature)" },
+  { id: "watch:read", label: "Read V19 Watch services, checks, heartbeats and status pages" },
+  { id: "watch:manage", label: "Manage V19 Watch checks, heartbeats and status page incidents" },
   { id: "flags:flip", label: "Request V19 Flags changes and report health signals (every change still passes its gates)" },
   { id: "badge:manage", label: "Create, rotate or revoke deployment status badges (owners and admins)" },
 ] as const;
@@ -41,7 +43,7 @@ type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
 const GROUPED_SCOPES: ReadonlyArray<{ title: string; scopes: readonly ScopeId[] }> = [
   { title: "AI agents and approvals", scopes: ["governance:request", "governance:read", "runbook:request", "policy:propose"] },
   { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "deploy:slots", "deploy:lanes", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "hosting:read", "hosting:variables", "badge:manage"] },
-  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "change:tickets", "flags:flip", "flags:read", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
+  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "change:tickets", "flags:flip", "flags:read", "watch:read", "watch:manage", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
   { title: "Audit, identity, cost and webhooks", scopes: ["audit:read", "audit:streams", "scim:provision", "usage:read", "webhook:read"] },
 ];
 /** Any permission added later without a group still shows, under "Other", rather than silently disappearing. */

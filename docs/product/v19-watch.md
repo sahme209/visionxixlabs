@@ -133,6 +133,14 @@ A check that is down tells people at any time, not only after a release.
 - Audit `watch.heartbeat_created|updated|rotated|deleted|late|failed|recovered`.
 - Migration `20261212150000_v19_watch_heartbeats` must be applied to production with the deploy. Without it the board says heartbeats couldn't be loaded, adding one answers `heartbeats_not_installed`, pings answer 503, and everything else in Watch keeps working.
 
+## Manage Watch from code (last phase, 2026-12-12)
+
+- `GET /api/v1/watch` (scope `watch:read`): the same board as cockpit Watch: services with their verdict, checks, history, status pages, page incidents and heartbeats. Never a heartbeat address or an alert destination.
+- `POST /api/v1/watch` (scope `watch:manage`) `{ action, ...fields }` as the key's owner, who must still be a member allowed to apply changes (`api_key_owner_not_member`, `forbidden_role`): `save_service`, `delete_service`, `save_check`, `delete_check`, `save_heartbeat`, `rotate_heartbeat`, `delete_heartbeat`, `save_status_page`, `delete_status_page`, `post_incident`, `update_incident`, `mute_service`, `run_check`. Same fields, limits, audit and refusal statuses as the cockpit (`watchApiStatus` in `lib/watch/watchApi.ts`).
+- Left in the cockpit on purpose: alert destinations (secret URLs), a rollback by hand, and switching a service to automatic rollback (`rollback_mode_in_cockpit`), because those act as a person with deploy rights.
+- SDKs `getWatch` / `manageWatch` (TS), `get_watch` / `manage_watch` (Python), `GetWatch` / `ManageWatch` (Go), `getWatch` / `manageWatch` (Swift). CLI `vxl watch status|run|mute|incident` (`status` exits 1 when a service is failing; `run` exits 1 when the check fails).
+- No migration.
+
 ## Honest limits
 
 - Checks run from V19's own servers in one US region; a regional network problem can look like an outage.

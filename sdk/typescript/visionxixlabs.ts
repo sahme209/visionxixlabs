@@ -158,6 +158,9 @@ export interface SloEnvironmentHealth {
   resets: Array<{ service: string; resetAt: string; reason: string }>;
 }
 /** One service's V19 Watch verdict for the release live now ("unknown" = too little data, never healthy). */
+/** Actions accepted by POST /api/v1/watch. */
+export type WatchAction = "save_service" | "delete_service" | "save_check" | "delete_check" | "save_heartbeat" | "rotate_heartbeat" | "delete_heartbeat" | "save_status_page" | "delete_status_page" | "post_incident" | "update_incident" | "mute_service" | "run_check";
+
 export interface WatchSignal {
   serviceId: string; service: string; environmentId: string; repositoryFullName: string;
   verdict: "healthy" | "degraded" | "failing" | "unknown"; reasons: string[];
@@ -631,6 +634,24 @@ export class VisionXIXLabs {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(filter)) if (v) q.set(k, v);
     return this.get(`/api/v1/watch/signal${q.size ? `?${q.toString()}` : ""}`);
+  }
+
+  /**
+   * GET /api/v1/watch — V19 Watch as code sees it: services with their release verdict, checks, status pages, page
+   * incidents and heartbeats (never a heartbeat address or alert destination). Scope: watch:read.
+   */
+  getWatch(): Promise<{ ok: true; data: Record<string, unknown> }> {
+    return this.get(`/api/v1/watch`);
+  }
+
+  /**
+   * POST /api/v1/watch — change V19 Watch as the key's owner (who must be allowed to apply changes). Actions:
+   * save_service | delete_service | save_check | delete_check | save_heartbeat | rotate_heartbeat | delete_heartbeat | save_status_page | delete_status_page | post_incident | update_incident | mute_service | run_check. Fields are the same as cockpit Watch (see sdk/README.md). save_heartbeat and rotate_heartbeat return
+   * the job's ping address once. Alert destinations, a rollback and automatic rollback mode stay in the cockpit.
+   * Scope: watch:manage.
+   */
+  manageWatch(action: WatchAction, fields: Record<string, unknown> = {}): Promise<{ ok: true } & Record<string, unknown>> {
+    return this.post(`/api/v1/watch`, { ...fields, action });
   }
 
   /** GET /api/v1/deployments/{id} — current status; terminal when status is "completed". Required scope: deploy:request. */

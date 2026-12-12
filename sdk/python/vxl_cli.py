@@ -1284,6 +1284,74 @@ def _print_slot(slot: Dict[str, Any]) -> None:
     print(f"  {slot.get('id')}  {slot.get('title')}  {slot.get('startsAt')} → {slot.get('endsAt')}  (opens {slot.get('opensAt')})")
 
 
+def cmd_watch_status(args: argparse.Namespace) -> None:
+    """V19 Watch services with the verdict on the release live now (GET /api/v1/watch). Scope: watch:read.
+
+    Exits 1 when any service is failing, 0 otherwise ("unknown" is never counted as healthy, but doesn't fail).
+    """
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(client.get_watch).get("data") or {}
+    services = data.get("services") or []
+    if args.json:
+        emit_json(data)
+    else:
+        if not services:
+            print(color("No services are watched yet.", ANSI_DIM))
+        tone = {"healthy": ANSI_GREEN, "failing": ANSI_RED, "degraded": ANSI_AMBER}
+        for svc in services:
+            sig = svc.get("signal") or {}
+            verdict = str(sig.get("verdict", "unknown"))
+            print(f"{color(verdict.upper(), tone.get(verdict, ANSI_DIM))}  {svc.get('name', '?')}  {color(str(svc.get('environmentName', '')), ANSI_DIM)}  {color(str(svc.get('id', '')), ANSI_DIM)}")
+            for reason in (sig.get("reasons") or [])[:3]:
+                print(f"    {reason}")
+            for check in svc.get("checks") or []:
+                print(f"    check {check.get('id')}  {check.get('name')}")
+    failing = any(((s.get("signal") or {}).get("verdict") == "failing") for s in services)
+    sys.exit(EXIT_COMMAND_FAILED if failing else EXIT_OK)
+
+
+def cmd_watch_run(args: argparse.Namespace) -> None:
+    """Run one Watch check now (POST /api/v1/watch run_check), at most every 30 s. Exits 1 when it fails. Scope: watch:manage."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.manage_watch("run_check", id=args.check))
+    if args.json:
+        emit_json(data)
+    run = data.get("result") or {}
+    ok = bool(run.get("ok"))
+    if not args.json:
+        print(color("PASSED", ANSI_GREEN) if ok else color("FAILED", ANSI_RED), run.get("failure") or "")
+    sys.exit(EXIT_OK if ok else EXIT_COMMAND_FAILED)
+
+
+def cmd_watch_mute(args: argparse.Namespace) -> None:
+    """Quiet a service's outage alerts for planned work: 60, 240 or 1440 minutes, 0 to unmute. Scope: watch:manage."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.manage_watch("mute_service", serviceId=args.service, minutes=args.minutes))
+    if args.json:
+        emit_json(data)
+        return
+    print("Alerts back on." if args.minutes == 0 else f"Alerts muted for {args.minutes} minutes. Outages are still recorded.")
+
+
+def cmd_watch_incident(args: argparse.Namespace) -> None:
+    """Post a status page incident, or add an update to one (--update ID). Subscribers are emailed. Scope: watch:manage."""
+    client = make_client(args.api_key, args.base_url)
+    if args.update:
+        data = handle_api_call(lambda: client.manage_watch("update_incident", id=args.update, state=args.state or "monitoring", message=args.message))
+    else:
+        if not args.page or not args.title:
+            sys.stderr.write("vxl: --page and --title are needed to post a new incident.\n")
+            sys.exit(EXIT_BAD_INVOCATION)
+        fields: Dict[str, Any] = {"title": args.title, "impact": args.impact, "serviceIds": args.service or [], "message": args.message}
+        if args.state:
+            fields["state"] = args.state
+        data = handle_api_call(lambda: client.manage_watch("post_incident", pageId=args.page, **fields))
+    if args.json:
+        emit_json(data)
+        return
+    print(f"Posted. Incident {data.get('id', '')}".rstrip())
+
+
 def cmd_slot_book(args: argparse.Namespace) -> None:
     """Book a deploy slot as the key's owner (POST /api/v1/deploy-slots). Scope: deploy:slots.
 
@@ -2446,6 +2514,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_freeze.add_argument("--reason", required=True, help="Shown to everyone who tries to deploy, e.g. 'Incident 42'.")
     p_freeze.add_argument("--idempotency-key", default=None, help="Retries with the same key within 24 hours do not freeze again.")
 
+    p_watch = sub.add_parser("watch", help="V19 Watch: verdicts, run a check, mute alerts, status page incidents (watch:read / watch:manage).")
+    p_watch_sub = p_watch.add_subparsers(dest="watch_cmd", required=True)
+    p_watch_sub.add_parser("status", help="Each watched service and its verdict now. Exits 1 when any is failing.")
+    p_watch_run = p_watch_sub.add_parser("run", help="Run one check now. Exits 1 when it fails.")
+    p_watch_run.add_argument("check", help="The check id (vxl watch status lists them).")
+    p_watch_mute = p_watch_sub.add_parser("mute", help="Quiet a service's outage alerts for planned work.")
+    p_watch_mute.add_argument("service", help="The service id.")
+    p_watch_mute.add_argument("--minutes", type=int, choices=[0, 60, 240, 1440], default=60, help="60, 240 or 1440; 0 unmutes.")
+    p_watch_inc = p_watch_sub.add_parser("incident", help="Post a status page incident, or update one with --update.")
+    p_watch_inc.add_argument("--page", help="Status page id (new incident).")
+    p_watch_inc.add_argument("--title", help="Incident title (new incident).")
+    p_watch_inc.add_argument("--impact", choices=["minor", "major"], default="minor")
+    p_watch_inc.add_argument("--service", action="append", help="Service id it affects; repeat for more.")
+    p_watch_inc.add_argument("--state", choices=["investigating", "identified", "monitoring", "resolved"], default=None)
+    p_watch_inc.add_argument("--update", help="Incident id to add an update to.")
+    p_watch_inc.add_argument("--message", required=True, help="What people should know.")
     p_slot = sub.add_parser("slot", help="Book and wait for a deploy calendar slot as this key's owner (needs deploy:slots).")
     p_slot_sub = p_slot.add_subparsers(dest="slot_cmd", required=True)
     p_slot_book = p_slot_sub.add_parser("book", help="Book a slot. Exits 3 when the calendar refuses (window closed, frozen, overlap).")
@@ -2591,6 +2675,8 @@ def dispatch(args: argparse.Namespace) -> None:
         return cmd_deploy_token(args)
     if args.cmd == "lane":
         return {"wait": cmd_lane_wait, "done": cmd_lane_done, "status": cmd_lane_status}[args.lane_cmd](args)
+    if args.cmd == "watch":
+        return {"status": cmd_watch_status, "run": cmd_watch_run, "mute": cmd_watch_mute, "incident": cmd_watch_incident}[args.watch_cmd](args)
     if args.cmd == "slot":
         return {"book": cmd_slot_book, "status": cmd_slot_status, "wait": cmd_slot_wait, "cancel": cmd_slot_cancel, "change": cmd_slot_change, "done": cmd_slot_done}[args.slot_cmd](args)
     if args.cmd == "runbook":

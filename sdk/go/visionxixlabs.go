@@ -727,6 +727,35 @@ func (c *Client) GetWatchSignal(ctx context.Context, service, environment, repos
 	return &out.Data, nil
 }
 
+// GetWatch reads V19 Watch: services with their verdict, checks, status pages, page incidents and heartbeats
+// (never a heartbeat address or alert destination). Required scope: watch:read.
+func (c *Client) GetWatch(ctx context.Context) (map[string]any, error) {
+	var out struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/watch", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data, nil
+}
+
+// ManageWatch changes V19 Watch as the key's owner (who must be allowed to apply changes). Actions:
+// save_service | delete_service | save_check | delete_check | save_heartbeat | rotate_heartbeat | delete_heartbeat | save_status_page | delete_status_page | post_incident | update_incident | mute_service | run_check.
+// Fields as in cockpit Watch; save_heartbeat and rotate_heartbeat return the ping address once.
+// Required scope: watch:manage.
+func (c *Client) ManageWatch(ctx context.Context, action string, fields map[string]any) (map[string]any, error) {
+	body := map[string]any{}
+	for k, v := range fields {
+		body[k] = v
+	}
+	body["action"] = action
+	var out map[string]any
+	if err := c.do(ctx, "POST", "/api/v1/watch", body, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SloEnvironmentHealth is one environment's error budget health, from ListErrorBudgets.
 type SloEnvironmentHealth struct {
 	Environment    string  `json:"environment"`
