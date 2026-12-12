@@ -250,6 +250,23 @@ describe("readReach: Dockerfile change review", () => {
   });
 });
 
+describe("readReach: Terraform change review", () => {
+  it("reads changed Terraform files at both commits with the environment's policy", async () => {
+    db.environment.findFirst.mockResolvedValue({ id: "env_prod", name: "Production", tier: "prod", tags: ["tf-block:open-to-world"] });
+    const calls: string[] = [];
+    const rule = (cidr: string) => `resource "aws_security_group_rule" "in" {\n  type = "ingress"\n  cidr_blocks = ["${cidr}"]\n}\n`;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      calls.push(url);
+      if (url.includes("/compare/")) return new Response(JSON.stringify({ files: [{ filename: "infra/network.tf", status: "modified" }, { filename: "src/app.ts", status: "modified" }] }), { status: 200 });
+      return new Response(rule(url.includes(`ref=${LIVE}`) ? "10.0.0.0/8" : "0.0.0.0/0"), { status: 200 });
+    }));
+    const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
+    expect(calls.filter((u) => u.includes("/contents/infra/network.tf"))).toHaveLength(2);
+    expect(data!.code.terraform).toMatchObject({ verdict: "stop", policy: { changed: [{ rule: "open-to-world", action: "block" }] } });
+    expect(data!.code.reviewsFailed).toBeUndefined();
+  });
+});
+
 describe("readReach for a governed secret or flag change", () => {
   const changeRow = { id: "apr_c", kind: "deploy", environmentId: "env_prod", repositoryFullName: "change:secret:0123456789abcdef", commitSha: "d".repeat(40), createdAt: T("2026-12-07T10:00:00Z") };
   beforeEach(() => {
