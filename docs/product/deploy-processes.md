@@ -18,7 +18,7 @@ Owners and admins edit; every member reads.
 
 | Setting | Choices |
 |---|---|
-| Kind | Script (Bash or PowerShell), health check (HTTPS, expected status, attempts), wait, manual intervention |
+| Kind | Script (Bash or PowerShell), health check (HTTPS, expected status, attempts), wait, manual intervention, verify with V19 Watch (5–120 minutes) |
 | Starts | After the step before finishes, or in parallel with it |
 | Runs | On success, only after a failure, always, or when a condition is true |
 | Environments | Every environment, only these, or every one except these: `env:<slug>`, `tier:<tier>` or a tag `key:value` (`key:*` any value) |
@@ -151,3 +151,17 @@ Answering manual interventions from the desktop Needs you (they are cockpit-only
 decisions, scoped variables and config file substitution (round 3),
 tenants (round 4) and processes kept in Git (round 5). Never claim a process has run on a real target
 until one has.
+
+## Verify with V19 Watch (December 12)
+
+A step of kind `verify` (`verify: { minutes }`, 5–120) is Octopus and Harness's verify step, using V19 Watch's own
+verdict. The run splits there like at a manual intervention, but nobody answers it: the run becomes `verifying`, and
+the 5-minute cron (`tendReleaseRuns` → `tendVerifying` in `releaseStore.ts`) reads V19 Watch for this release's commit
+in that environment (address, metric and log checks, the same read the lifecycle uses). Rules in `verifyMove`
+(`releaseKernel.ts`, pure): failing at any moment stops the release (`verification_failed`, steps already run are not
+undone); healthy for the whole time starts the next part through every gate again as the person who started the run
+(or ends the run when it was the last step); degraded, not watched or not known when the time is up never passes and
+waits for an owner or admin (`verification_degraded|not_watched|unknown`), who answers it like a manual intervention.
+A held next part (approval, freeze, gate) also waits for a person (`verified_next_part_held`). Audit
+`deploy_release.verifying|verified|verification_failed|verification_asked`. Removing a verify step from a production
+plan is listed as less safe. It reads V19 Watch, so the service must be watched there; it never rolls back by itself.

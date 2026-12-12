@@ -24,7 +24,11 @@ export type CompileProblemCode =
 
 export interface CompileProblem { stepSlug: string | null; code: CompileProblemCode; message: string }
 
-export interface Pause { slug: string; name: string; instructions: string; responsibleGroupId: string | null; allowDeployer: boolean }
+export interface Pause {
+  slug: string; name: string; instructions: string; responsibleGroupId: string | null; allowDeployer: boolean;
+  /** Set for a verify step: V19 Watch must stay healthy this long; nobody answers it unless Watch can't say. */
+  verifyMinutes?: number;
+}
 
 export interface Segment {
   /** Steps in this runner job, in the order they run. */
@@ -164,8 +168,8 @@ function stepProblems(step: ProcessStep): CompileProblem[] {
   if (step.roles.length) p("roles_need_targets", `${step.name} runs on target roles (${step.roles.join(", ")}); deploy targets come in a later round, so for now a step runs once on the environment's runner.`);
   if (step.runWhen === "failure" || step.runWhen === "always") p("runs_after_failure", `${step.name} runs ${step.runWhen === "always" ? "even after a failure" : "only after a failure"}; the V19 Runner stops at the first failed step, so it would never run there.`);
   if (step.runWhen === "expression") p("condition_not_supported", `${step.name} runs on a condition (${step.expression ?? ""}); conditions aren't evaluated on the V19 Runner yet.`);
-  if (step.onFailure === "ask" && step.kind !== "manual_intervention") p("ask_on_failure", `${step.name} asks someone when it fails; on the V19 Runner a failed step ends the run. Set it to stop or continue.`);
-  if (step.kind !== "manual_intervention" && step.timeoutMinutes > CI_MAX_TIMEOUT_MINUTES) p("timeout_too_long", `${step.name} may take ${step.timeoutMinutes} minutes; a V19 Runner step is limited to ${CI_MAX_TIMEOUT_MINUTES}.`);
+  if (step.onFailure === "ask" && step.kind !== "manual_intervention" && step.kind !== "verify") p("ask_on_failure", `${step.name} asks someone when it fails; on the V19 Runner a failed step ends the run. Set it to stop or continue.`);
+  if (step.kind !== "manual_intervention" && step.kind !== "verify" && step.timeoutMinutes > CI_MAX_TIMEOUT_MINUTES) p("timeout_too_long", `${step.name} may take ${step.timeoutMinutes} minutes; a V19 Runner step is limited to ${CI_MAX_TIMEOUT_MINUTES}.`);
   return out;
 }
 
@@ -193,7 +197,7 @@ export function compileForEnvironment(def: ProcessDefinition, env: EnvironmentFa
   // Split into runner jobs at each manual intervention.
   const groups: Array<{ steps: ProcessStep[]; pause: ProcessStep | null }> = [{ steps: [], pause: null }];
   for (const s of steps) {
-    if (s.kind === "manual_intervention") { groups[groups.length - 1]!.pause = s; groups.push({ steps: [], pause: null }); }
+    if (s.kind === "manual_intervention" || s.kind === "verify") { groups[groups.length - 1]!.pause = s; groups.push({ steps: [], pause: null }); }
     else groups[groups.length - 1]!.steps.push(s);
   }
   if (groups.length > 1 && !groups[groups.length - 1]!.steps.length && !groups[groups.length - 1]!.pause) groups.pop();
@@ -227,7 +231,9 @@ export function compileForEnvironment(def: ProcessDefinition, env: EnvironmentFa
     });
     const total = ciSteps.reduce((n, s) => n + s.timeoutMinutes, 0);
     if (total > CI_MAX_TIMEOUT_MINUTES) notes.push(`${groups.length > 1 ? `Part ${gi + 1}` : "The run"} is limited to ${CI_MAX_TIMEOUT_MINUTES} minutes on the V19 Runner, though its steps allow ${total}.`);
-    const pause: Pause | null = g.pause?.manual ? { slug: g.pause.slug, name: g.pause.name, instructions: g.pause.manual.instructions, responsibleGroupId: g.pause.manual.responsibleGroupId, allowDeployer: g.pause.manual.allowDeployer } : null;
+    const pause: Pause | null = g.pause?.manual ? { slug: g.pause.slug, name: g.pause.name, instructions: g.pause.manual.instructions, responsibleGroupId: g.pause.manual.responsibleGroupId, allowDeployer: g.pause.manual.allowDeployer }
+      : g.pause?.kind === "verify" && g.pause.verify ? { slug: g.pause.slug, name: g.pause.name, instructions: verifyInstructions(g.pause.verify.minutes), responsibleGroupId: null, allowDeployer: false, verifyMinutes: g.pause.verify.minutes }
+      : null;
     if (!ciSteps.length && !pause) continue;
     segments.push({
       stepSlugs: g.steps.map((s) => s.slug),
@@ -244,6 +250,13 @@ export function compileForEnvironment(def: ProcessDefinition, env: EnvironmentFa
 export function compiledSentence(c: Compiled): string {
   if (!c.ok) return c.problems.length === 1 ? "1 thing has to change before this can run on the V19 Runner." : `${c.problems.length} things have to change before this can run on the V19 Runner.`;
   const steps = c.segments.reduce((n, s) => n + s.stepSlugs.length, 0);
-  const pauses = c.segments.filter((s) => s.pauseAfter).length;
-  return `${steps} step${steps === 1 ? "" : "s"} on the V19 Runner${pauses ? `, with ${pauses} pause${pauses === 1 ? "" : "s"} for a person to decide` : ""}.`;
+  const pauses = c.segments.filter((s) => s.pauseAfter && !s.pauseAfter.verifyMinutes).length;
+  const checks = c.segments.filter((s) => s.pauseAfter?.verifyMinutes).length;
+  const extra = [pauses ? `${pauses} pause${pauses === 1 ? "" : "s"} for a person to decide` : "", checks ? `${checks} V19 Watch verification${checks === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ");
+  return `${steps} step${steps === 1 ? "" : "s"} on the V19 Runner${extra ? `, with ${extra}` : ""}.`;
+}
+
+/** What a verify step does, in the words shown on the plan and the run. */
+export function verifyInstructions(minutes: number): string {
+  return `V19 Watch must say this release is healthy for ${minutes} minutes before the next step. Failing stops the release; if Watch can't say, a person decides.`;
 }

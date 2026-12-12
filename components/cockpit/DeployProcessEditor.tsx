@@ -23,7 +23,7 @@ const ERRORS: Record<string, string> = {
   change_waiting: "A change to this process is waiting for approval. Withdraw it, or wait for the decision.",
   process_invalid: "Fix the problems listed before saving.",
 };
-const KIND_LABEL: Record<StepKind, string> = { script: "Script", manual_intervention: "Manual intervention", health_check: "Health check", wait: "Wait" };
+const KIND_LABEL: Record<StepKind, string> = { script: "Script", manual_intervention: "Manual intervention", health_check: "Health check", wait: "Wait", verify: "Verify with V19 Watch" };
 const input = "mt-1 block w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100";
 const randomPart = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
 const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -280,7 +280,7 @@ function TemplatePicker({ templates, onBlank, onTemplate }: { templates: StepTem
   return (
     <div className="mt-2 rounded-xl border border-white/10 p-3 text-xs">
       <p className="text-zinc-400">Start empty</p>
-      <div className="mt-1 flex flex-wrap gap-2">{(["script", "manual_intervention", "health_check", "wait"] as const).map((k) => <button key={k} type="button" onClick={() => onBlank(k)} className="cockpit-btn cockpit-btn-sm">{KIND_LABEL[k]}</button>)}</div>
+      <div className="mt-1 flex flex-wrap gap-2">{(["script", "manual_intervention", "health_check", "wait", "verify"] as const).map((k) => <button key={k} type="button" onClick={() => onBlank(k)} className="cockpit-btn cockpit-btn-sm">{KIND_LABEL[k]}</button>)}</div>
       {TEMPLATE_CATEGORIES.map((c) => {
         const here = newest.filter((t) => t.category === c);
         if (!here.length) return null;
@@ -357,6 +357,12 @@ function StepForm({ step, index, readOnly, templates, onChange, onRename, onMove
           <label className="text-zinc-400">Attempts<input type="number" value={step.healthCheck.attempts} onChange={(e) => onChange({ healthCheck: { ...step.healthCheck!, attempts: Number(e.target.value) } })} className={input} /></label>
           <label className="text-zinc-400">Seconds between<input type="number" value={step.healthCheck.intervalSeconds} onChange={(e) => onChange({ healthCheck: { ...step.healthCheck!, intervalSeconds: Number(e.target.value) } })} className={input} /></label>
         </div>
+      )}
+      {step.kind === "verify" && (
+        <>
+          <label className="block text-zinc-400">Minutes V19 Watch must say healthy (5–120)<input type="number" value={step.verify?.minutes ?? 15} onChange={(e) => onChange({ verify: { minutes: Number(e.target.value) } })} className={input} /></label>
+          <p className="text-zinc-500">Reads V19 Watch for this release in the environment: its address, metric and log checks. Failing stops the release at once; healthy for the whole time goes on to the next step; anything else when the time is up waits for an owner or admin. Steps already run are not undone.</p>
+        </>
       )}
       {step.kind === "wait" && <label className="block text-zinc-400">Seconds<input type="number" value={step.waitSeconds ?? 60} onChange={(e) => onChange({ waitSeconds: Number(e.target.value) })} className={input} /></label>}
       <div className="grid gap-3 sm:grid-cols-2">
