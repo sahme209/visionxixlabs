@@ -72,7 +72,7 @@ export async function readReleaseSignals(load: Loader, input: { release: string;
     attempt("splunk_oncall", async (c) => (await new SplunkOnCallReadClient(c.settings.apiId, c.secret.apiKey).listOpenIncidents()).length),
     attempt("firehydrant", async (c) => (await new FireHydrantReadClient(c.secret.token).listActiveIncidents()).length),
     attempt("grafana_oncall", async (c) => (await new GrafanaOnCallReadClient(c.settings.baseUrl, c.secret.token).listOpenAlertGroups()).length),
-    attempt("sonarcloud", async (c) => summarizeSonarGate(await new SonarCloudReadClient(c.settings.projectKey, c.secret.token, c.settings.branch ?? null).qualityGate())),
+    attempt("sonarcloud", async (c) => summarizeSonarGate(await new SonarCloudReadClient(c.settings.projectKey, c.secret.token ?? null, c.settings.branch ?? null).qualityGate())),
     attempt("rollbar", async (c) => summarizeRollbar(await new RollbarReadClient(c.secret.token, c.settings.environment).listActiveItems())),
     attempt("statuspage", async (c) => summarizeStatuspage(await new StatuspageReadClient(c.settings.page).listComponents())),
     attempt("terraform_cloud", async (c) => summarizeTerraformRun(await new TerraformCloudReadClient(c.settings.workspaceId, c.secret.token).latestRun())),
