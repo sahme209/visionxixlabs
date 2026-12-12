@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 const levelStyle: Record<ConformanceLevel, string> = {
   "Supports": "border-emerald-400/30 text-emerald-200",
-  "Partially supports": "border-amber-400/30 text-amber-200",
+  "Partially supports": "border-white/25 text-zinc-300",
   "Not evaluated": "border-white/15 text-zinc-300",
 };
 

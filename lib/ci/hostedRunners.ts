@@ -157,7 +157,7 @@ export function validMonthlyLimit(cents: unknown): cents is number {
   return typeof cents === "number" && Number.isSafeInteger(cents) && cents >= HOSTED_RUNNERS.minMonthlyLimitCents && cents <= HOSTED_RUNNERS.maxMonthlyLimitCents;
 }
 
-export type AdmitRefusal = "hosted_runners_off" | "monthly_limit_reached" | "balance_too_low" | "billing_not_connected";
+export type AdmitRefusal = "hosted_runners_off" | "monthly_limit_reached" | "balance_too_low" | "billing_not_connected" | "workspace_budget_reached" | "invoice_overdue";
 export type AdmitResult = { ok: true; holdCents: number } | { ok: false; refusal: AdmitRefusal; sentence: string; fix: string };
 
 /**
@@ -165,7 +165,7 @@ export type AdmitResult = { ok: true; holdCents: number } | { ok: false; refusal
  * prepaid balance are never passed, even when several runs go at once. Held money a run doesn't
  * use is released the moment it ends.
  */
-export function admitRun(input: { enabled: boolean; monthlyLimitCents: number; spentThisMonthCents: number; heldCents: number; balanceCents: number | null; mostCents: number }): AdmitResult {
+export function admitRun(input: { enabled: boolean; monthlyLimitCents: number; spentThisMonthCents: number; heldCents: number; balanceCents: number | null | "checked_by_hold"; mostCents: number }): AdmitResult {
   if (!input.enabled) return { ok: false, refusal: "hosted_runners_off", sentence: "V19-hosted runners are off for this workspace.", fix: "Switch them on in Runners." };
   const committed = Math.max(0, input.spentThisMonthCents) + Math.max(0, input.heldCents);
   if (committed + input.mostCents > input.monthlyLimitCents) {
@@ -177,10 +177,26 @@ export function admitRun(input: { enabled: boolean; monthlyLimitCents: number; s
   }
   // Never run on a balance V19 can't read: nothing starts that might not be paid for.
   if (input.balanceCents === null) return { ok: false, refusal: "billing_not_connected", sentence: "V19 can't read this workspace's balance right now, so the run waits.", fix: "Try again in a few minutes." };
+  // The balance itself is checked when the hold is taken from it (holdRefusal says why it wasn't).
+  if (input.balanceCents === "checked_by_hold") return { ok: true, holdCents: input.mostCents };
   if (Math.max(0, input.balanceCents) - Math.max(0, input.heldCents) < input.mostCents) {
     return { ok: false, refusal: "balance_too_low", sentence: `This run could cost up to ${moneyLabel(input.mostCents)} and the workspace balance doesn't cover it.`, fix: "Add credit." };
   }
   return { ok: true, holdCents: input.mostCents };
+}
+
+/** Why the workspace's balance refused a run's hold, in the words a person acts on. */
+export type HoldError = "ai_credit_pool_exhausted" | "ai_workspace_budget_exceeded" | "ai_credit_invoice_overdue" | "ai_credit_reservation_unavailable" | "idempotency_key_conflict";
+export function holdRefusal(error: HoldError, mostCents: number): { ok: false; refusal: AdmitRefusal; sentence: string; fix: string } {
+  if (error === "ai_credit_pool_exhausted") return { ok: false, refusal: "balance_too_low", sentence: `This run could cost up to ${moneyLabel(mostCents)} and the workspace balance doesn't cover it.`, fix: "Add credit, or run it on your own server for free." };
+  if (error === "ai_workspace_budget_exceeded") return { ok: false, refusal: "workspace_budget_reached", sentence: "The workspace's monthly spending limit is reached.", fix: "An owner can raise it in Usage & billing." };
+  if (error === "ai_credit_invoice_overdue") return { ok: false, refusal: "invoice_overdue", sentence: "An invoice for credit is past due, so nothing new is charged to the balance.", fix: "Pay the invoice in Usage & billing." };
+  return { ok: false, refusal: "billing_not_connected", sentence: "V19 can't read this workspace's balance right now, so the run waits.", fix: "Try again in a few minutes." };
+}
+
+/** V19's own machine cost for a run's seconds, in whole cents (recorded beside the charge, never shown as the price). */
+export function awsCostCents(def: HostedSpeedDef, seconds: number): number {
+  return Math.max(0, Math.ceil((Math.max(0, seconds) * def.awsCentsPerHour) / 3600));
 }
 
 /** How much of the monthly limit is used, for the bar on the page. Tone turns red only when runs are being refused. */

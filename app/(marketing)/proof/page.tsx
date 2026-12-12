@@ -35,14 +35,16 @@ export default async function ProofPage() {
     <main className="relative isolate">
       <section className="mx-auto max-w-[1080px] px-5 pb-10 pt-16 sm:px-8 sm:pt-24">
         <p className="text-sm text-zinc-400">Our own record · checkable on GitHub</p>
-        <h1 className="mt-5 max-w-3xl text-[clamp(2.25rem,5vw,4rem)] font-medium leading-[1.05] tracking-tighter text-zinc-100">
+        <div className="mt-5 grid gap-6 lg:grid-cols-[0.8fr_1.2fr] lg:items-end lg:gap-12">
+        <h1 className="text-[clamp(2.25rem,5vw,4rem)] font-medium leading-[1.05] tracking-tighter text-zinc-100">
           V19 ships V19.
         </h1>
-        <p className="mt-6 max-w-2xl text-base leading-7 text-zinc-400">
+        <p className="text-base leading-7 text-zinc-400">
           We don&apos;t have customer case studies to show you yet. What we can show in full is our own record: every
           release of this website and the V19 desktop app goes through V19, under the same rules you would use.
           Each line below links to the public commit and the public build run, so you can check it yourself.
         </p>
+        </div>
       </section>
 
       <section aria-labelledby="proof-record" className="mx-auto max-w-[1080px] px-5 pb-12 sm:px-8">
@@ -107,7 +109,7 @@ export default async function ProofPage() {
 
       <section aria-labelledby="proof-steps" className="mx-auto max-w-[1080px] px-5 pb-24 sm:px-8">
         <h2 id="proof-steps" className="text-lg font-medium text-zinc-100">What every release goes through</h2>
-        <ol className="mt-4 grid max-w-3xl list-decimal gap-2 pl-5 text-sm leading-6 text-zinc-400">
+        <ol className="craft-note-grid craft-step-grid mt-5 grid gap-3 text-sm leading-6 text-zinc-400 sm:grid-cols-2 lg:grid-cols-3">
           {STEPS.map((s) => <li key={s}>{s}</li>)}
         </ol>
         <div className="mt-8 flex flex-wrap gap-3">
