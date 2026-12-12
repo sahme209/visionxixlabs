@@ -1464,7 +1464,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/audit/retention` | `audit:read` | `getAuditRetention()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/compliance/evidence-schedules` | `audit:read` | `listEvidenceSchedules()` / `getEvidenceDelivery()` (and Python/Go equivalents; Swift `listEvidenceSchedules`) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
-| `GET /api/v1/flags`, `POST /api/v1/flags/flips`, `POST /api/v1/flags/signals` | `flags:read` (list), `flags:flip` (change, signals) | `listFlags()` / `requestFlagChange()` / `reportFlagHealth()` (and Python/Go/Swift equivalents) |
+| `GET /api/v1/flags`, `POST /api/v1/flags/flips`, `POST /api/v1/flags/signals` | `flags:read` (list), `flags:flip` (change, signals) | `listFlags()` / `requestFlagChange()` / `reportFlagHealth()` (and Python/Go/Swift equivalents); `POST /flags/flips` takes an optional `Idempotency-Key` (`RequestFlagChangeIdempotent` in Go) |
 | `POST /ofrep/v1/evaluate/flags[/{key}]` | `flags:read` | `V19FlagsProvider` (TypeScript) or any OpenFeature OFREP provider |
 | `GET /api/v1/usage` | `usage:read` | `getUsage()` / `get_usage()` / `GetUsage(ctx)` / Swift `getUsageRecords()` |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |
