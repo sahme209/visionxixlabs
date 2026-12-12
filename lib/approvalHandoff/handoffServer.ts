@@ -407,6 +407,50 @@ export async function runApprovalHandoffs(
   return { checked, failed, deferred };
 }
 
+/** A hand-off checked this recently is left alone when another check result lands (a push finishes many checks at once). */
+export const RECHECK_MIN_GAP_MS = 15_000;
+/** Time one webhook-triggered recheck may spend; the rest waits for the 5-minute run. */
+const RECHECK_BUDGET_MS = 20_000;
+
+/**
+ * A check or status finished on a commit (GitHub webhook): recheck now, instead of at the next 5-minute run,
+ * every active hand-off covering a deploy request waiting on that commit. Same checks as the cron (checkHandoff);
+ * this only changes when they run. Hand-offs checked in the last RECHECK_MIN_GAP_MS are skipped, and the cron
+ * still catches anything missed.
+ */
+export async function recheckHandoffsForCommit(
+  commitSha: string,
+  now = new Date(),
+  opts: { check?: (row: Row, now: Date) => Promise<void>; clock?: () => number } = {},
+): Promise<{ checked: number; failed: number; skipped: number }> {
+  if (process.env.V19_APPROVAL_HANDOFFS === "off") return { checked: 0, failed: 0, skipped: 0 };
+  const requests = await prisma.deployApprovalRequest.findMany({
+    where: { commitSha, kind: "deploy", status: "pending", expiresAt: { gt: now } },
+    select: { id: true, organizationId: true, environmentId: true }, take: 20,
+  });
+  if (!requests.length) return { checked: 0, failed: 0, skipped: 0 };
+  const rows = await prisma.approvalHandoff.findMany({
+    where: {
+      status: "active",
+      OR: [
+        { scope: "request", requestId: { in: requests.map((r) => r.id) } },
+        ...requests.map((r) => ({ scope: "standing", organizationId: r.organizationId, environmentId: r.environmentId })),
+      ],
+    },
+    take: 50,
+  });
+  const check = opts.check ?? checkHandoff;
+  const clock = opts.clock ?? Date.now;
+  const deadline = clock() + RECHECK_BUDGET_MS;
+  let checked = 0, failed = 0, skipped = 0;
+  for (const row of rows) {
+    if (clock() > deadline || (row.lastCheckAt && now.getTime() - row.lastCheckAt.getTime() < RECHECK_MIN_GAP_MS)) { skipped += 1; continue; }
+    checked += 1;
+    try { await check(row, now); } catch { failed += 1; }
+  }
+  return { checked, failed, skipped };
+}
+
 /** Pending requests in this workspace that the person handed over and are still waiting, by request id (for the approvals list). */
 export async function activeHandoffsByRequest(organizationId: string, userId: string): Promise<Record<string, HandoffView>> {
   const rows = await prisma.approvalHandoff.findMany({ where: { organizationId, grantedBy: userId, scope: "request", status: "active" }, take: 100 });
