@@ -157,7 +157,10 @@ result with `GET /api/v1/deployments/{id}` (terminal when `status` is `completed
 
 Stop a running deployment with `POST /api/v1/deployments/{id}/cancel`, or re-run a
 failed one's failed jobs (same commit, within 24 hours, after re-checking the change
-window and freeze) with `POST /api/v1/deployments/{id}/retry`.
+window and freeze) with `POST /api/v1/deployments/{id}/retry`. Send an `Idempotency-Key`
+header (such as `ci-$GITHUB_RUN_ID:retry`) and a retry call that timed out and is sent again gets
+the first answer back instead of a refusal. A refusal (closed window, freeze) gives the key back, so
+the same call can run once the window opens.
 
 To have V19 do that on its own, tag the environment `auto-retry:1`, `auto-retry:2` or `auto-retry:3`.
 When a deployment there fails or times out, V19 re-runs the failed jobs of the same run, up to that many
@@ -225,7 +228,9 @@ Tags are lower-cased, 1–64 characters of `a-z 0-9 _ . : / -`, at most 20 per d
 `note`, `incident`, `verification` or `rollback_reason`, up to 2,000 characters with an optional https
 link; at most 100 per deployment. Notes are append-only: nobody can edit or delete one, so the record
 of a deployment can't be rewritten after the fact. Text or links that look like a credential are
-refused. Works on any deployment, running or finished. `GET .../annotations` reads them, and
+refused. Works on any deployment, running or finished. Send an `Idempotency-Key` header and a
+timed-out call sent again doesn't append the note twice; a lost race with another change (409) gives
+the key back. `GET .../annotations` reads them, and
 `GET /api/v1/deployments?tag=release:2.4&environment=production&limit=20` finds the newest deployments
 carrying a tag (at most 100). `deployment.succeeded` and `deployment.failed` carry the `tags`. Each
 change is audited (`deployment.annotated`) with the tags and the note's kind, not its text. SDKs:

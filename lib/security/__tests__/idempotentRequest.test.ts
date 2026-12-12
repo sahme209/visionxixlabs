@@ -30,6 +30,17 @@ describe("idempotentRequest", () => {
     expect(idem.complete).toHaveBeenLastCalledWith(expect.objectContaining({ recordId: "s2", status: "failed", responseStatus: 409 }));
   });
 
+  it("with keepSuccessOnly gives the key back on a 4xx so a later retry runs again", async () => {
+    idem.claim.mockResolvedValueOnce(fresh("s9"));
+    const res = await idempotentRequest(req("key-00009"), { ...input, keepSuccessOnly: true }, async () => ({ status: 409, body: { ok: false } }));
+    expect(res.status).toBe(409);
+    expect(idem.release).toHaveBeenCalledWith("s9");
+    expect(idem.complete).not.toHaveBeenCalled();
+    idem.claim.mockResolvedValueOnce(fresh("s10"));
+    await idempotentRequest(req("key-00010"), { ...input, keepSuccessOnly: true }, async () => ({ status: 200, body: { ok: true } }));
+    expect(idem.complete).toHaveBeenLastCalledWith(expect.objectContaining({ recordId: "s10", status: "completed" }));
+  });
+
   it("gives the key back on 5xx and on a throw", async () => {
     idem.claim.mockResolvedValue(fresh("s3"));
     expect((await idempotentRequest(req("key-00003"), input, async () => ({ status: 503, body: { ok: false } }))).status).toBe(503);
