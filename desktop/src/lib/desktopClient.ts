@@ -358,7 +358,9 @@ export interface OnCallPageRead {
   cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
   events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
   /** Who the page moves to if nobody acknowledges, and when; null once escalation has run out. */
-  nextStep?: { at: string | null; userId: string | null; scheduleName: string | null } | null;
+  nextStep?: { at: string | null; userId: string | null; userIds?: string[]; scheduleName: string | null } | null;
+  /** Send it on to the next step now (false on the last step), or hand it to one named member. */
+  canEscalate?: boolean; canReassign?: boolean;
 }
 /** V19 Flags as the desktop app reads them (GET /api/desktop/flags; lib/flags/v19/flagStore.ts FlagView). */
 export interface DesktopFlagFlip {
@@ -517,6 +519,8 @@ export interface RunnerTestJob {
   flaky?: { label: string; failedStep: string | null } | null;
   /** For a failure or flaky pass: how often its step flaked in this repository in the last 30 days. null when unreadable; older servers omit it. */
   stepHistory?: { step: string; flakes: number; windowDays: number; line: string | null } | null;
+  /** Steps that took clearly longer here than usual in this repository. null when unreadable or still running; older servers omit it. */
+  slowSteps?: Array<{ step: string; durationMs: number; usualMs: number; line: string }> | null;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
@@ -1912,11 +1916,11 @@ export class DesktopClient {
     return this.post("/api/desktop/environments/workflow-targets", input);
   }
 
-  listRunnerTargets(environmentId: string): Promise<ApiResult<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null }>; servers: Array<{ id: string; name: string; ready: boolean }>; processPath: string }>> {
+  listRunnerTargets(environmentId: string): Promise<ApiResult<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null; onFailure?: string | null }>; servers: Array<{ id: string; name: string; ready: boolean }>; processPath: string }>> {
     return this.get(`/api/desktop/environments/runner-targets?environmentId=${encodeURIComponent(environmentId)}`);
   }
 
-  saveRunnerTarget(input: { environmentId: string; repositoryFullName: string; serverIds: string[]; rolloutWindow?: string | null }): Promise<ApiResult<{ id: string }>> {
+  saveRunnerTarget(input: { environmentId: string; repositoryFullName: string; serverIds: string[]; rolloutWindow?: string | null; onFailure?: "stop" | "ask" }): Promise<ApiResult<{ id: string }>> {
     return this.post("/api/desktop/environments/runner-targets", input);
   }
 
@@ -2400,6 +2404,16 @@ export class DesktopClient {
   /** "I'll cover": take a schedule's on-call shifts yourself until `endsAt` (from now, or from `startsAt`). */
   coverOnCallShift(scheduleId: string, endsAt: string, startsAt?: string): Promise<ApiResult<{ id: string; replacedUserId: string | null; emailed?: boolean }>> {
     return this.post("/api/desktop/on-call", { action: "cover", scheduleId, endsAt, ...(startsAt ? { startsAt } : {}) });
+  }
+
+  /** Send a page that is paging you on to the next escalation step without waiting. */
+  escalateOnCallPage(pageId: string): Promise<ApiResult<{ userIds: string[] }>> {
+    return this.post("/api/desktop/on-call", { action: "escalate_now", pageId });
+  }
+
+  /** Hand a page that is paging you to one named member. */
+  reassignOnCallPage(pageId: string, toUserId: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/on-call", { action: "reassign", pageId, toUserId });
   }
 
   /** Hand a shift you covered back to the rotation. */

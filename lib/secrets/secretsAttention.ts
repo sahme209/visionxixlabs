@@ -8,9 +8,10 @@
 import type { SecretConsumerView, SecretView } from "./secretsViews";
 import { consumerKindLabel, requestActionLabel, rotationLabel } from "./secretsPresentation";
 
-export type AttentionKind = "reused" | "blocked" | "overdue" | "stale_workloads" | "awaiting_approval" | "due_soon";
+export type AttentionKind = "reused" | "blocked" | "overdue" | "stale_workloads" | "awaiting_approval" | "due_soon" | "unused";
 export type AttentionNext =
   | { kind: "rotate" }
+  | { kind: "delete" }
   | { kind: "open"; href: string; label: string }
   | { kind: "none" };
 
@@ -26,7 +27,7 @@ export interface AttentionItem {
 }
 
 /** Lower comes first. */
-const ORDER: Record<AttentionKind, number> = { reused: 0, blocked: 1, overdue: 2, stale_workloads: 3, awaiting_approval: 4, due_soon: 5 };
+const ORDER: Record<AttentionKind, number> = { reused: 0, blocked: 1, overdue: 2, stale_workloads: 3, awaiting_approval: 4, due_soon: 5, unused: 6 };
 
 /** Where a person redeploys or reruns a workload of this kind. */
 export function consumerHref(kind: string): { href: string; label: string } {
@@ -65,6 +66,8 @@ export function attentionItems(secrets: readonly SecretView[], recentlyBlocked: 
       items.push({ ...base, kind: "awaiting_approval", severity: "soon", title: `${requestActionLabel(s.pending.action, s.pending.rollbackToVersion)} waits for approval`, detail: `${s.pending.governedBy ? `Under ${s.pending.governedBy}'s rules. ` : ""}It applies by itself once someone other than the requester approves.`, next: { kind: "open", href: "/control/governance", label: "Open approvals" } });
     } else if (s.rotation.status === "due_soon") {
       items.push({ ...base, kind: "due_soon", severity: "soon", title: rotationLabel(s.rotation), detail: "", next: { kind: "rotate" } });
+    } else if (s.unusedDays != null && !s.pending) {
+      items.push({ ...base, kind: "unused", severity: "soon", title: `Nothing has used this in ${s.unusedDays} days`, detail: "No deployment, app, batch flow or test job has received it. A secret nobody needs can still leak: delete it, or leave it if something will need it again.", next: { kind: "delete" } });
     }
   }
   return items.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope));

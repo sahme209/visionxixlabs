@@ -98,6 +98,7 @@ export function SecretsPanel() {
   const nextStep = (item: AttentionItem) => {
     const s = data.secrets.find((x) => x.id === item.secretId);
     if (item.next.kind === "rotate") return manage && s ? <button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" onClick={() => startDraft("set", s, `attention:${s.id}`)}>{item.kind === "reused" ? "Set a production value" : "Rotate now"}</button> : null;
+    if (item.next.kind === "delete") return manage && s ? <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => startDraft("delete", s, `attention:${s.id}`)}>Delete…</button> : null;
     if (item.next.kind === "open") return <a className="cockpit-btn cockpit-btn-sm" href={item.next.href}>{item.next.label}</a>;
     return null;
   };
