@@ -237,4 +237,55 @@ suite("V19 Watch on PostgreSQL", () => {
     expect(new Set(kinds)).toEqual(new Set(["watch.alerts_updated", "watch.alert_test_sent", "watch.alerts_muted", "watch.check_recovered"]));
     hosting._setAlertDelivery(null);
   }, 90_000);
+
+  it("runs deeper checks: sealed headers, response time, JSON value, text that must not appear, certificate days", async () => {
+    const db = binding.client!;
+    const ctx = { organizationId: org, userId: "user_owner" };
+    const created = await store.saveService({ ...ctx, canDeploy: false }, null, { name: "Ledger", environmentId: env, repositoryFullName: "acme/ledger", rollbackMode: "off", windowMinutes: 30 });
+    const serviceId = (created as { id: string }).id;
+    expect(await store.saveCheck(ctx, serviceId, null, { name: "Bad", url: "https://ledger.acme.com/health", headers: [{ name: "Host", value: "x" }] })).toEqual({ ok: false, error: "headers_invalid" });
+    const base = { name: "Health", url: "https://ledger.acme.com/health", headers: [{ name: "Authorization", value: "Bearer s3cret-token" }], maxLatencyMs: 800, mustNotContain: "maintenance", jsonPath: "checks.db", jsonExpect: "up", certMinDays: 14 };
+    const checkId = ((await store.saveCheck(ctx, serviceId, null, base)) as { id: string }).id;
+    const row = await db.watchCheckRule.findUniqueOrThrow({ where: { checkId } });
+    expect(row).toMatchObject({ headerNames: ["Authorization"], maxLatencyMs: 800, jsonPath: "checks.db", certMinDays: 14 });
+    expect(row.headersSealed).not.toContain("s3cret");
+
+    const seen: Array<{ headers?: unknown; readBody?: boolean }> = [];
+    let answer = { body: '{"checks":{"db":"up"}}', latencyMs: 200, certValidTo: new Date(Date.now() + 60 * 86_400_000) };
+    const probe = async (c: { headers?: unknown; readBody?: boolean }) => { seen.push({ headers: c.headers, readBody: c.readBody }); return { kind: "response" as const, status: 200, ...answer }; };
+    const never = async () => { throw new Error("no rollback"); };
+    const again = () => db.watchCheck.updateMany({ where: { id: checkId }, data: { lastRunAt: new Date(Date.now() - 6 * 60_000) } });
+
+    await store.runWatch({ probe, rollback: never }, new Date());
+    expect(seen.at(-1)).toEqual({ headers: [{ name: "Authorization", value: "Bearer s3cret-token" }], readBody: true });
+    expect((await db.watchSample.findFirstOrThrow({ where: { checkId }, orderBy: { at: "desc" } })).ok).toBe(true);
+    const overview = await store.watchOverview(org);
+    const shown = overview.services.find((s) => s.id === serviceId)!.checks[0]!;
+    expect(shown).toMatchObject({ headerNames: ["Authorization"], certDaysLeft: 59, rulesKnown: true, rulesSummary: 'sends Authorization · answers within 800 ms · never contains "maintenance" · checks.db is up · certificate has 14+ days left' });
+    expect(JSON.stringify(overview)).not.toContain("s3cret");
+
+    for (const [next, failure] of [[{ body: '{"checks":{"db":"down"}}' }, "json_mismatch"], [{ body: '{"checks":{"db":"up"},"m":"maintenance"}' }, "forbidden_text"], [{ latencyMs: 1200 }, "too_slow"], [{ certValidTo: new Date(Date.now() + 3 * 86_400_000) }, "certificate_expiring"]] as const) {
+      answer = { body: '{"checks":{"db":"up"}}', latencyMs: 200, certValidTo: new Date(Date.now() + 60 * 86_400_000), ...next };
+      await again();
+      await store.runWatch({ probe, rollback: never }, new Date());
+      expect(await db.watchSample.findFirstOrThrow({ where: { checkId }, orderBy: { at: "desc" } })).toMatchObject({ ok: false, failure });
+    }
+
+    // Saving again without headers keeps them; an empty list removes them.
+    expect(await store.saveCheck(ctx, serviceId, checkId, { ...base, headers: undefined, maxLatencyMs: null })).toEqual({ ok: true, id: checkId });
+    expect(await db.watchCheckRule.findUniqueOrThrow({ where: { checkId } })).toMatchObject({ headerNames: ["Authorization"], maxLatencyMs: null });
+    expect(await store.saveCheck(ctx, serviceId, checkId, { ...base, headers: [] })).toEqual({ ok: true, id: checkId });
+    expect(await db.watchCheckRule.findUniqueOrThrow({ where: { checkId } })).toMatchObject({ headerNames: [], headersSealed: null });
+
+    // Sealed headers that can't be opened: the run is recorded as failed and nothing is sent.
+    await db.watchCheckRule.update({ where: { checkId }, data: { headersSealed: "v2.broken", headerNames: ["Authorization"] } });
+    const sent = seen.length;
+    await again();
+    await store.runWatch({ probe, rollback: never }, new Date());
+    expect(seen).toHaveLength(sent);
+    expect(await db.watchSample.findFirstOrThrow({ where: { checkId }, orderBy: { at: "desc" } })).toMatchObject({ ok: false, failure: "headers_unreadable" });
+
+    expect(await store.deleteCheck(ctx, serviceId, checkId)).toBe(true);
+    expect(await db.watchCheckRule.count({ where: { checkId } })).toBe(0);
+  }, 90_000);
 });

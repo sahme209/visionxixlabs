@@ -14,6 +14,28 @@ import {
 } from "./watchKernel";
 import type { Prober } from "./watchProbe";
 import { closeOrphanOutages, outageOverview, trackOutage } from "./watchOutageStore";
+import { certDaysLeft, judgeRules, needsBody, rulesSummary, validateCheckRules, NO_RULES } from "./watchCheckRules";
+import { openHeaders, readRules, recordCert, rulesOf, saveRules, type StoredRules } from "./watchCheckRulesStore";
+
+type ProbeCheck = { id: string; organizationId: string; url: string; method: string; timeoutMs: number; mustContain: string | null; expectStatusMin: number; expectStatusMax: number };
+
+/**
+ * One run of a check with its deeper rules: headers opened (a run whose sealed headers can't be opened is recorded as
+ * failed, never sent without them), status and text first, then the deeper rules on an answer that passed them.
+ */
+async function runProbe(probe: Prober, check: ProbeCheck, stored: StoredRules | undefined, now: Date): Promise<ReturnType<typeof judgeProbe>> {
+  const rules = rulesOf(stored);
+  const headers = await openHeaders(check.organizationId, check.id, stored);
+  if (headers === "unreadable") return { ok: false, statusCode: null, latencyMs: null, failure: "headers_unreadable" };
+  const raw = await probe({ url: check.url, method: check.method, timeoutMs: check.timeoutMs, mustContain: check.mustContain, headers, readBody: needsBody(check, rules) })
+    .catch(() => ({ kind: "error" as const, failure: "connection_failed" as const, latencyMs: null }));
+  const base = judgeProbe(check, raw);
+  if (raw.kind !== "response") return base;
+  if (raw.certValidTo && raw.certValidTo.getTime() !== stored?.certExpiresAt?.getTime()) await recordCert(check.organizationId, check.id, raw.certValidTo);
+  if (!base.ok) return base;
+  const failure = judgeRules(rules, { latencyMs: raw.latencyMs, body: raw.body, certValidTo: raw.certValidTo ?? null }, now);
+  return failure ? { ...base, ok: false, failure } : base;
+}
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -141,7 +163,10 @@ export async function runWatch(deps: { probe: Prober; rollback: Rollback; clock?
   const clock = deps.clock ?? Date.now;
   const startedAt = clock();
   const candidates = await prisma.watchCheck.findMany({ where: { enabled: true, OR: [{ lastRunAt: null }, { lastRunAt: { lte: new Date(now.getTime() - 4 * 60_000) } }] }, orderBy: { lastRunAt: { sort: "asc", nulls: "first" } }, take: 300 });
-  const due = candidates.filter((c) => checkDue(c, now));
+  // Deeper rules for the due checks; when they can't be read, no check runs this tick rather than run without its rules.
+  const dueAll = candidates.filter((c) => checkDue(c, now));
+  const rulesMap = await readRules(dueAll.map((c) => c.id));
+  const due = rulesMap ? dueAll : [];
   const services = new Map((await prisma.watchService.findMany({ where: { id: { in: [...new Set(due.map((c) => c.serviceId))] } } })).map((s) => [s.id, s]));
   const releaseCache = new Map<string, Release | null>();
   let failed = 0;
@@ -161,7 +186,7 @@ export async function runWatch(deps: { probe: Prober; rollback: Rollback; clock?
       ran += 1;
       const key = service.id;
       if (!releaseCache.has(key)) releaseCache.set(key, (await releasesAt(service.organizationId, service.environmentId, service.repositoryFullName, now).catch(() => ({ current: null }))).current);
-      const result = judgeProbe(check, await deps.probe(check).catch(() => ({ kind: "error" as const, failure: "connection_failed" as const, latencyMs: null })));
+      const result = await runProbe(deps.probe, check, rulesMap?.get(check.id), now);
       if (!result.ok) failed += 1;
       const at = new Date();
       await prisma.watchSample.create({ data: { organizationId: check.organizationId, serviceId: service.id, checkId: check.id, at, ok: result.ok, statusCode: result.statusCode, latencyMs: result.latencyMs, failure: result.failure, executionId: releaseCache.get(key)?.executionId ?? null } });
@@ -235,6 +260,7 @@ export async function watchOverview(organizationId: string, now = new Date()) {
   const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : [];
   const userName = new Map(users.map((u) => [u.id, u.name || u.email]));
   const recentByCheck = await recentRuns(checks.map((c) => c.id), now);
+  const ruleRows = await readRules(checks.map((c) => c.id));
   const outage = await outageOverview(organizationId, now);
   const openByCheck = new Map((outage?.outages ?? []).filter((o) => !o.resolvedAt).map((o) => [o.checkId, o]));
   const metricChecks = await metricChecksOverview(organizationId).catch(() => null);
@@ -248,7 +274,7 @@ export async function watchOverview(organizationId: string, now = new Date()) {
       signal: signalOf(s, h, now),
       previous: h.previous ? { commitSha: h.previous.commitSha, liveSince: h.previous.liveSince } : null,
       currentOutcome: (current?.outcome ?? null) as TriggerOutcome | null,
-      checks: checks.filter((c) => c.serviceId === s.id).map((c) => ({ id: c.id, name: c.name, url: c.url, method: c.method, expectStatusMin: c.expectStatusMin, expectStatusMax: c.expectStatusMax, mustContain: c.mustContain, timeoutMs: c.timeoutMs, intervalMinutes: c.intervalMinutes, enabled: c.enabled, lastRunAt: c.lastRunAt, lastOk: c.lastOk, recent: recentByCheck.get(c.id) ?? [], downSince: openByCheck.get(c.id)?.startedAt ?? null, uptime30d: outage?.uptime[c.id] ?? null })),
+      checks: checks.filter((c) => c.serviceId === s.id).map((c) => ({ id: c.id, name: c.name, url: c.url, method: c.method, expectStatusMin: c.expectStatusMin, expectStatusMax: c.expectStatusMax, mustContain: c.mustContain, timeoutMs: c.timeoutMs, intervalMinutes: c.intervalMinutes, enabled: c.enabled, lastRunAt: c.lastRunAt, lastOk: c.lastOk, recent: recentByCheck.get(c.id) ?? [], downSince: openByCheck.get(c.id)?.startedAt ?? null, uptime30d: outage?.uptime[c.id] ?? null, ...checkRulesView(ruleRows, c.id, now) })),
       releases,
       metricChecks: metricChecks ? metricChecks.filter((m) => m.serviceId === s.id) : null,
     };
@@ -340,18 +366,40 @@ export async function saveCheck(ctx: Ctx, serviceId: string, id: string | null, 
   if (!service) return { ok: false, error: "not_found" };
   const v = validateCheck(raw);
   if (!v.ok) return v;
+  const r = validateCheckRules(raw, v.value.method, v.value.timeoutMs);
+  if (!r.ok) return r;
+  const hasRules = Object.values(r.value).some((x) => x !== null) || Boolean(r.headers?.length);
   const enabled = raw.enabled === undefined ? true : raw.enabled === true;
   if (id) {
     if (!ID_RE.test(id)) return { ok: false, error: "not_found" };
     const updated = await prisma.watchCheck.updateMany({ where: { id, serviceId, organizationId: ctx.organizationId }, data: { ...v.value, enabled } });
     if (updated.count !== 1) return { ok: false, error: "not_found" };
+    if (!(await storeRules(ctx.organizationId, id, r.value, r.headers, hasRules))) return { ok: false, error: "rules_not_saved" };
     await audit(ctx.organizationId, ctx.userId, "watch.check_updated", "watch_service", serviceId, `Changed the V19 Watch check ${v.value.name} on ${service.name}`, { fields: Object.keys(raw).sort() });
     return { ok: true, id };
   }
   if ((await prisma.watchCheck.count({ where: { serviceId } })) >= MAX_CHECKS_PER_SERVICE) return { ok: false, error: "too_many" };
   const created = await prisma.watchCheck.create({ data: { ...v.value, enabled, organizationId: ctx.organizationId, serviceId } });
+  if (!(await storeRules(ctx.organizationId, created.id, r.value, r.headers, hasRules))) {
+    await prisma.watchCheck.delete({ where: { id: created.id } }).catch(() => undefined);
+    return { ok: false, error: "rules_not_saved" };
+  }
   await audit(ctx.organizationId, ctx.userId, "watch.check_created", "watch_service", serviceId, `Added the V19 Watch check ${v.value.name} to ${service.name} (every ${v.value.intervalMinutes} minutes)`, { fields: Object.keys(raw).sort() });
   return { ok: true, id: created.id };
+}
+
+/** What the board shows of a check's deeper rules: the values (never header values), one summary line and the certificate. */
+function checkRulesView(rows: Map<string, StoredRules> | null, checkId: string, now: Date) {
+  if (!rows) return { rules: null, rulesSummary: null, headerNames: [] as string[], certDaysLeft: null as number | null, rulesKnown: false };
+  const stored = rows.get(checkId);
+  const rules = rulesOf(stored);
+  return { rules, rulesSummary: rulesSummary(rules, stored?.headerNames ?? []), headerNames: stored?.headerNames ?? [], certDaysLeft: certDaysLeft(stored?.certExpiresAt, now), rulesKnown: true };
+}
+
+/** Saves the deeper rules. A check without any is left without a row, so saving works before the migration. */
+async function storeRules(organizationId: string, checkId: string, rules: typeof NO_RULES, headers: Parameters<typeof saveRules>[3], hasRules: boolean): Promise<boolean> {
+  try { await saveRules(organizationId, checkId, rules, headers); return true; }
+  catch (e) { return !hasRules && (e as { code?: string })?.code === "P2021"; }
 }
 
 export async function deleteCheck(ctx: Ctx, serviceId: string, id: string): Promise<boolean> {
@@ -359,6 +407,7 @@ export async function deleteCheck(ctx: Ctx, serviceId: string, id: string): Prom
   const c = await prisma.watchCheck.findFirst({ where: { id, serviceId, organizationId: ctx.organizationId }, select: { name: true } });
   if (!c) return false;
   await prisma.watchCheck.delete({ where: { id } });
+  await prisma.watchCheckRule.deleteMany({ where: { checkId: id } }).catch(() => undefined);
   await audit(ctx.organizationId, ctx.userId, "watch.check_deleted", "watch_service", serviceId, `Removed the V19 Watch check ${c.name}`);
   return true;
 }
@@ -393,7 +442,7 @@ export async function deleteStatusPage(ctx: Ctx, id: string): Promise<boolean> {
 
 // ---------- acting by hand: run a check now, roll back now ----------
 
-export type RunNowResult = { ok: true; result: { ok: boolean; statusCode: number | null; latencyMs: number | null; failure: string | null; at: Date } } | { ok: false; error: "not_found" | "ran_recently" };
+export type RunNowResult = { ok: true; result: { ok: boolean; statusCode: number | null; latencyMs: number | null; failure: string | null; at: Date } } | { ok: false; error: "not_found" | "ran_recently" | "rules_unreadable" };
 
 /**
  * Run one check right away and record the result like a scheduled run, tied to the live release. It never rolls
@@ -404,13 +453,15 @@ export async function runCheckNow(ctx: Ctx, checkId: string, probe: Prober, now 
   const check = await prisma.watchCheck.findFirst({ where: { id: checkId, organizationId: ctx.organizationId } });
   if (!check) return { ok: false, error: "not_found" };
   if (!canRunNow(check.lastRunAt, now)) return { ok: false, error: "ran_recently" };
+  const rulesMap = await readRules([check.id]);
+  if (!rulesMap) return { ok: false, error: "rules_unreadable" };
   // Claim it like the scheduled run does, so two clicks (or a click and the cron) never run it twice at once.
   const claimed = await prisma.watchCheck.updateMany({ where: { id: check.id, lastRunAt: check.lastRunAt }, data: { lastRunAt: now } });
   if (claimed.count !== 1) return { ok: false, error: "ran_recently" };
   const service = await prisma.watchService.findFirst({ where: { id: check.serviceId, organizationId: ctx.organizationId } });
   if (!service) return { ok: false, error: "not_found" };
   const live = (await releasesAt(service.organizationId, service.environmentId, service.repositoryFullName, now).catch(() => ({ current: null }))).current;
-  const result = judgeProbe(check, await probe(check).catch(() => ({ kind: "error" as const, failure: "connection_failed" as const, latencyMs: null })));
+  const result = await runProbe(probe, check, rulesMap.get(check.id), now);
   const at = new Date();
   await prisma.watchSample.create({ data: { organizationId: check.organizationId, serviceId: service.id, checkId: check.id, at, ok: result.ok, statusCode: result.statusCode, latencyMs: result.latencyMs, failure: result.failure, executionId: live?.executionId ?? null } });
   await prisma.watchCheck.update({ where: { id: check.id }, data: { lastOk: result.ok } });
