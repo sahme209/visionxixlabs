@@ -1,7 +1,7 @@
 /**
  * POST /api/desktop/billing/checkout
  *
- * Starts a one-time AI credit Checkout from the desktop app (Settings → Plan & usage). Only a paired
+ * Starts a one-time AI credit Checkout from the desktop app (Settings → Usage & billing). Only a paired
  * desktop session of a current workspace owner or admin may call it; the role is re-read on every
  * request. The same shared core as the cockpit runs (lib/billing/creditCheckoutStart.ts), so prices,
  * idempotency and the "nothing is added until Stripe confirms" rule are identical. The app opens the

@@ -13,6 +13,7 @@ import {
   type ReleaseHealth, type RollbackMode, type Traffic, type TriggerOutcome, type WatchSignal,
 } from "./watchKernel";
 import type { Prober } from "./watchProbe";
+import { closeOrphanOutages, outageOverview, trackOutage } from "./watchOutageStore";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -165,6 +166,8 @@ export async function runWatch(deps: { probe: Prober; rollback: Rollback; clock?
       const at = new Date();
       await prisma.watchSample.create({ data: { organizationId: check.organizationId, serviceId: service.id, checkId: check.id, at, ok: result.ok, statusCode: result.statusCode, latencyMs: result.latencyMs, failure: result.failure, executionId: releaseCache.get(key)?.executionId ?? null } });
       await prisma.watchCheck.update({ where: { id: check.id }, data: { lastOk: result.ok } });
+      // Down at any time, not only after a release: open or close the check's outage and tell the workspace.
+      await trackOutage(check, service, releaseCache.get(key)?.executionId ?? null, at);
     }));
   }
   // Metric checks query the team's own Prometheus, Datadog or CloudWatch during a canary or the soak window;
@@ -177,6 +180,7 @@ export async function runWatch(deps: { probe: Prober; rollback: Rollback; clock?
   for (const service of services.values()) {
     try { if (await actOnService(service, deps.rollback, new Date())) acted += 1; } catch { /* one service never stops the others */ }
   }
+  await closeOrphanOutages(now);
   const pruned = await prisma.watchSample.deleteMany({ where: { at: { lt: new Date(now.getTime() - SAMPLE_RETENTION_DAYS * DAY) } } }).then((r) => r.count, () => 0);
   try { await prisma.watchMetricResult.deleteMany({ where: { at: { lt: new Date(now.getTime() - SAMPLE_RETENTION_DAYS * DAY) } } }); } catch { /* best-effort */ }
   return { ran, failed, acted, pruned, metricsRan: metricPass.ran };
@@ -231,6 +235,8 @@ export async function watchOverview(organizationId: string, now = new Date()) {
   const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : [];
   const userName = new Map(users.map((u) => [u.id, u.name || u.email]));
   const recentByCheck = await recentRuns(checks.map((c) => c.id), now);
+  const outage = await outageOverview(organizationId, now);
+  const openByCheck = new Map((outage?.outages ?? []).filter((o) => !o.resolvedAt).map((o) => [o.checkId, o]));
   const metricChecks = await metricChecksOverview(organizationId).catch(() => null);
   const rows = await Promise.all(services.map(async (s) => {
     const h = await serviceHealth(s, now);
@@ -238,11 +244,11 @@ export async function watchOverview(organizationId: string, now = new Date()) {
     const current = h.release ? triggers.find((t) => t.serviceId === s.id && t.executionId === h.release!.executionId) ?? await prisma.watchTrigger.findUnique({ where: { serviceId_executionId: { serviceId: s.id, executionId: h.release.executionId } }, select: { outcome: true, serviceId: true, executionId: true } }) : null;
     return {
       id: s.id, name: s.name, environmentId: s.environmentId, environmentName: envName.get(s.environmentId) ?? "Removed environment", repositoryFullName: s.repositoryFullName,
-      hostingAppId: s.hostingAppId, rollbackMode: s.rollbackMode, windowMinutes: s.windowMinutes, rollbackBy: s.rollbackUserId ? (userName.get(s.rollbackUserId) ?? "a former member") : null,
+      hostingAppId: s.hostingAppId, rollbackMode: s.rollbackMode, windowMinutes: s.windowMinutes, alertsMutedUntil: outage?.mutedUntil[s.id] ?? null, rollbackBy: s.rollbackUserId ? (userName.get(s.rollbackUserId) ?? "a former member") : null,
       signal: signalOf(s, h, now),
       previous: h.previous ? { commitSha: h.previous.commitSha, liveSince: h.previous.liveSince } : null,
       currentOutcome: (current?.outcome ?? null) as TriggerOutcome | null,
-      checks: checks.filter((c) => c.serviceId === s.id).map((c) => ({ id: c.id, name: c.name, url: c.url, method: c.method, expectStatusMin: c.expectStatusMin, expectStatusMax: c.expectStatusMax, mustContain: c.mustContain, timeoutMs: c.timeoutMs, intervalMinutes: c.intervalMinutes, enabled: c.enabled, lastRunAt: c.lastRunAt, lastOk: c.lastOk, recent: recentByCheck.get(c.id) ?? [] })),
+      checks: checks.filter((c) => c.serviceId === s.id).map((c) => ({ id: c.id, name: c.name, url: c.url, method: c.method, expectStatusMin: c.expectStatusMin, expectStatusMax: c.expectStatusMax, mustContain: c.mustContain, timeoutMs: c.timeoutMs, intervalMinutes: c.intervalMinutes, enabled: c.enabled, lastRunAt: c.lastRunAt, lastOk: c.lastOk, recent: recentByCheck.get(c.id) ?? [], downSince: openByCheck.get(c.id)?.startedAt ?? null, uptime30d: outage?.uptime[c.id] ?? null })),
       releases,
       metricChecks: metricChecks ? metricChecks.filter((m) => m.serviceId === s.id) : null,
     };
@@ -253,6 +259,9 @@ export async function watchOverview(organizationId: string, now = new Date()) {
     triggers: triggers.map((t) => ({ id: t.id, serviceId: t.serviceId, serviceName: services.find((s) => s.id === t.serviceId)?.name ?? "Removed service", executionId: t.executionId, action: t.action, outcome: t.outcome, detail: t.detail, rollbackExecutionId: t.rollbackExecutionId, reasons: Array.isArray(t.reasons) ? (t.reasons as string[]) : [], createdAt: t.createdAt })),
     environments,
     hostingApps,
+    // Null when outages and alerts could not be read: the board says so rather than showing "no outages".
+    alerts: outage?.alerts ?? null,
+    outages: !outage ? null : outage.outages.slice(0, 20).map((o) => ({ ...o, serviceName: services.find((s) => s.id === o.serviceId)?.name ?? "Removed service" })),
     readAt: now,
   };
 }
@@ -405,6 +414,7 @@ export async function runCheckNow(ctx: Ctx, checkId: string, probe: Prober, now 
   const at = new Date();
   await prisma.watchSample.create({ data: { organizationId: check.organizationId, serviceId: service.id, checkId: check.id, at, ok: result.ok, statusCode: result.statusCode, latencyMs: result.latencyMs, failure: result.failure, executionId: live?.executionId ?? null } });
   await prisma.watchCheck.update({ where: { id: check.id }, data: { lastOk: result.ok } });
+  await trackOutage(check, service, live?.executionId ?? null, at);
   await audit(ctx.organizationId, ctx.userId, "watch.check_run_now", "watch_service", service.id, `Ran the V19 Watch check ${check.name} on ${service.name} by hand: ${result.ok ? "passed" : "failed"}`);
   return { ok: true, result: { ...result, at } };
 }

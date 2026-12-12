@@ -155,6 +155,27 @@ export function canCancel(t: { state: string; requestedBy: string }, who: { user
   return (t.state === "awaiting_approval" || t.state === "approved") && (t.requestedBy === who.userId || who.isAdmin);
 }
 
+/**
+ * Moving a ticket's window. The requester, an owner or an admin can move it until a deploy is made
+ * under it. Approvals were given for a window: they are kept only when the new window lies inside
+ * the one that was approved (a shorter change is the same change). Any other move sends the ticket
+ * back for approval, so nobody's approval covers hours they never saw.
+ */
+export type RescheduleError = "cannot_reschedule" | "deploy_started" | "window_unchanged";
+export function rescheduleRefusal(t: { state: string; requestedBy: string; windowStart: Date; windowEnd: Date }, phase: Progress["phase"], next: { windowStart: Date; windowEnd: Date }, who: { userId: string; isAdmin: boolean }): RescheduleError | null {
+  if (!canCancel(t, who)) return "cannot_reschedule";
+  if (phase === "deploying" || phase === "in_review") return "deploy_started";
+  if (phase !== "awaiting_approval" && phase !== "scheduled" && phase !== "window_open") return "cannot_reschedule";
+  if (next.windowStart.getTime() === t.windowStart.getTime() && next.windowEnd.getTime() === t.windowEnd.getTime()) return "window_unchanged";
+  return null;
+}
+export function rescheduleOutcome(t: { windowStart: Date; windowEnd: Date; approvals: readonly TicketApproval[] }, next: { windowStart: Date; windowEnd: Date; requiredApprovals: number }):
+  { state: "awaiting_approval" | "approved"; approvals: TicketApproval[]; approvalsCleared: number } {
+  const inside = next.windowStart.getTime() >= t.windowStart.getTime() && next.windowEnd.getTime() <= t.windowEnd.getTime();
+  const approvals = inside ? [...t.approvals] : [];
+  return { state: approvals.length >= next.requiredApprovals ? "approved" : "awaiting_approval", approvals, approvalsCleared: t.approvals.length - approvals.length };
+}
+
 /** A deploy made under the ticket, and incidents raised against it. */
 export interface TicketDeployFact {
   id: string; status: string; conclusion: string | null; createdAt: Date; finishedAt: Date | null;
@@ -254,6 +275,9 @@ export const TICKET_ERROR_TEXT: Record<string, string> = {
   note_too_long: "Keep the note under 1,000 characters.",
   reason_required: "Say why you're rejecting it, so the requester knows what to change.",
   cannot_cancel: "Only the person who raised it, or an owner or admin, can withdraw it before it closes.",
+  cannot_reschedule: "Only the person who raised it, or an owner or admin, can move it, and only before it closes.",
+  deploy_started: "A deploy has already been made under this ticket, so its window can't move. Raise a new ticket for the next change.",
+  window_unchanged: "That is the window it already has.",
   ticket_changed: "Someone changed this ticket at the same time. Refresh and try again.",
   change_tickets_unavailable: "Change tickets couldn't be read. Try again shortly.",
   migration_pending: "Change tickets are being set up for this workspace. Try again after the next update.",

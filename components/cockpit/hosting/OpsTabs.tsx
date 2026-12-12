@@ -11,6 +11,8 @@ import { DEFAULT_URL_STYLE, describeUrlStyle, type TrailingSlash, type UrlStyle 
 import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
+import { describeWorker } from "@/lib/hosting/hostingWorker";
+import { privateUrl } from "@/lib/hosting/hostingNetwork";
 import { DEFAULT_DISK_BACKUPS, MAX_DISK_BACKUPS_KEPT, MAX_MOUNT_PATH_LENGTH, checkMountPath, describeDisk, type DiskBackups } from "@/lib/hosting/hostingDisk";
 import { bytesLabel } from "@/lib/hosting/hostingDatabases";
 import { DEFAULT_PRE_DEPLOY_MINUTES, MAX_PRE_DEPLOY_LENGTH, MAX_PRE_DEPLOY_MINUTES, describePreDeploy, validatePreDeploy } from "@/lib/hosting/hostingPreDeploy";
@@ -18,6 +20,7 @@ import { NO_BUILD_FILTERS, describeBuildFilters, validateBuildFilters, type Buil
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
 import type { SetupRow, SetupValues } from "@/lib/setupAssist/setupAssist";
+import { describeAutoscale, type Autoscale } from "@/lib/hosting/hostingAutoscale";
 
 const rowsOf = (v: unknown): SetupRow[] => (Array.isArray(v) ? v.filter((r): r is SetupRow => !!r && typeof r === "object" && !Array.isArray(r)) : []);
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : typeof v === "number" ? String(v) : fallback);
@@ -29,6 +32,7 @@ interface TopPath { path: string; method: string; count: number; errors: number;
 export interface OpsEnv {
   targetId: string; environmentId: string; environmentName: string; tier: string; slot: string;
   scale: { instances: number; cpuLimit: number | null; memoryLimitMb: number | null };
+  autoscale?: Autoscale | null; autoscaledAt?: string | null;
   gradualRollout?: { steps: number[]; stepMinutes: number | null; autoRollback: boolean; describe: string };
   autoDeploy: { branch: string; actsAs: string | null; waitChecks: boolean; checks: { state: string; note: string; at: string | null; waitingSha: string | null } | null } | null; deployHook: { branch: string | null; actsAs: string | null } | null; runJobs: boolean;
   traffic: { summary: Summary; points: TrafficPoint[]; topPaths: TopPath[]; lastSampleAt: string | null };
@@ -53,6 +57,7 @@ export interface DiskBackupEnv {
 }
 
 export interface RoutingView {
+  worker?: { since: string } | null;
   redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>;
   domainRedirects?: Array<{ from: string; to: string; status: number }>; domains?: string[]; headers: Array<{ path: string; name: string; value: string }>;
   protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[]; rules?: FirewallRule[]; managed?: ManagedRuleSets; rateLimits?: RateLimitRule[] };
@@ -70,7 +75,7 @@ export interface RoutingView {
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
-  rules: { down: boolean; crashes: boolean; deployFailed: boolean; newErrors: boolean; releaseWorse?: boolean; deploySucceeded?: boolean; jobFailed?: boolean; jobMissed?: boolean; errorRatePct: number | null; p95Ms: number | null; monthlyRequests?: number | null; monthlyGb?: number | null };
+  rules: { down: boolean; crashes: boolean; deployFailed: boolean; newErrors: boolean; releaseWorse?: boolean; deploySucceeded?: boolean; jobFailed?: boolean; jobMissed?: boolean; diskLow?: boolean; errorRatePct: number | null; p95Ms: number | null; monthlyRequests?: number | null; monthlyGb?: number | null };
 }
 export interface AlertRow { id: string; kind: string; state: string; slot: string; environmentName: string | null; summary: string; resolvedSummary: string | null; startedAt: string; resolvedAt: string | null; delivered: string[] }
 export type OpsAction = (payload: Record<string, unknown>, done: string) => Promise<{ ok: boolean; data?: Record<string, unknown> }>;
@@ -86,7 +91,7 @@ const EVENT: Record<string, { label: string; tone: Tone }> = {
   recovered: { label: "Recovered", tone: "ok" }, down: { label: "Health check failing", tone: "bad" }, up: { label: "Health check passing again", tone: "ok" },
   scaled: { label: "Scaled", tone: "busy" }, limits_applied: { label: "Limits applied", tone: "busy" },
 };
-const ALERT_TITLE: Record<string, string> = { down: "Down", error_rate: "High error rate", slow: "Slow responses", crashed: "Crashed", out_of_memory: "Out of memory", deploy_failed: "Deploy failed", canary_rolled_back: "Rollout rolled back", new_error: "New error", release_worse: "Release looks worse", usage_limit: "Monthly limit", deploy_succeeded: "Deployed", job_failed: "Job failed", job_missed: "Job did not start" };
+const ALERT_TITLE: Record<string, string> = { down: "Down", error_rate: "High error rate", slow: "Slow responses", crashed: "Crashed", out_of_memory: "Out of memory", deploy_failed: "Deploy failed", canary_rolled_back: "Rollout rolled back", new_error: "New error", release_worse: "Release looks worse", usage_limit: "Monthly limit", deploy_succeeded: "Deployed", job_failed: "Job failed", job_missed: "Job did not start", disk_low: "Server disk low" };
 const alertTitle = (a: AlertRow) => `${ALERT_TITLE[a.kind] ?? a.kind}${a.environmentName ? ` · ${a.environmentName}` : ""}`;
 const RUN: Record<string, { label: string; tone: Tone }> = { requested: { label: "Queued", tone: "busy" }, running: { label: "Running", tone: "busy" }, succeeded: { label: "Succeeded", tone: "ok" }, failed: { label: "Failed", tone: "bad" } };
 
@@ -295,7 +300,7 @@ export function ScalingTab({ ops, act, busy, after }: { ops: Ops | null; act: Op
   return (
     <div className="space-y-4">
       {ops.canEdit && <SetupAssist task="hosting_scale" onApply={applyAgent} options={{ environment: ops.environments.map((e) => ({ value: e.targetId, label: `${e.environmentName} (${e.tier}), ${e.scale.instances} running` })) }} />}
-      {ops.environments.map((env) => { const p = preset?.targetId === env.targetId ? preset : null; return <Fragment key={env.targetId}><ScaleCard key={`${env.targetId}:${env.scale.instances}:${env.scale.cpuLimit}:${env.scale.memoryLimitMb}:${p?.version ?? 0}`} env={env} preset={p} act={act} busy={busy} canEdit={ops.canEdit} />{after?.(env, ops.canEdit)}</Fragment>; })}
+      {ops.environments.map((env) => { const p = preset?.targetId === env.targetId ? preset : null; return <Fragment key={env.targetId}><ScaleCard key={`${env.targetId}:${env.scale.instances}:${env.scale.cpuLimit}:${env.scale.memoryLimitMb}:${p?.version ?? 0}`} env={env} preset={p} act={act} busy={busy} canEdit={ops.canEdit} /><AutoscaleCard key={`as:${env.targetId}:${JSON.stringify(env.autoscale ?? null)}`} env={env} act={act} busy={busy} canEdit={ops.canEdit} />{after?.(env, ops.canEdit)}</Fragment>; })}
       <p className="text-xs text-zinc-500">Each copy runs as its own container behind the environment&apos;s HTTPS proxy, which spreads requests across them and skips a copy that stops answering. A new deploy starts every copy and checks each one&apos;s health before any traffic moves, all at once or step by step with gradual rollout. Pull-request previews always run one copy.</p>
     </div>
   );
@@ -323,6 +328,40 @@ function ScaleCard({ env, preset, act, busy, canEdit }: { env: OpsEnv; preset?: 
         {canEdit && <button type="button" className="hosting-btn hosting-btn-primary" disabled={busy || !changed} onClick={() => void act({ action: "scale", targetId: env.targetId, instances: n, cpuLimit: cpu.trim() || null, memoryLimitMb: mem.trim() || null }, `${env.environmentName} now runs ${n} ${n === 1 ? "copy" : "copies"}. The server applies it within a minute, health-checking each new copy first.`)}>Apply</button>}
       </div>
       {env.scale.memoryLimitMb !== null && <p className="mt-3 text-xs text-zinc-400">A copy that goes over its memory limit is stopped and restarted; it shows as &quot;Out of memory&quot; under Observability.</p>}
+    </Panel>
+  );
+}
+
+function AutoscaleCard({ env, act, busy, canEdit }: { env: OpsEnv; act: OpsAction; busy: boolean; canEdit: boolean }) {
+  const a = env.autoscale ?? null;
+  const str = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
+  const [on, setOn] = useState(Boolean(a));
+  const [min, setMin] = useState(str(a?.min ?? 1));
+  const [max, setMax] = useState(str(a?.max ?? Math.max(3, env.scale.instances)));
+  const [cpu, setCpu] = useState(str(a ? a.cpuPercent : 70));
+  const [mem, setMem] = useState(str(a?.memoryPercent));
+  const [p95, setP95] = useState(str(a?.p95Ms));
+  const [rpm, setRpm] = useState(str(a?.requestsPerCopy));
+  const num = (v: string) => (v.trim() === "" ? null : Number(v));
+  const save = () => void act(on
+    ? { action: "autoscale", targetId: env.targetId, on: true, min: num(min), max: num(max), cpuPercent: num(cpu), memoryPercent: num(mem), p95Ms: num(p95), requestsPerCopy: num(rpm) }
+    : { action: "autoscale", targetId: env.targetId, on: false },
+    on ? `${env.environmentName} now scales between ${min} and ${max} copies from its own load.` : `${env.environmentName} keeps a fixed number of copies.`);
+  return (
+    <Panel title={`Autoscaling · ${env.environmentName}`} note={a ? `${describeAutoscale(a)}${env.autoscaledAt ? ` · last change ${new Date(env.autoscaledAt).toLocaleString()}` : ""}` : "Off: a fixed number of copies"}>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={on} disabled={!canEdit} onChange={(e) => setOn(e.target.checked)} /> Add and remove copies from the load the server measures</label>
+      {on && (
+        <div className="mt-3 flex flex-wrap items-end gap-4">
+          <label className="hosting-field">Fewest copies<input className="hosting-input w-20" inputMode="numeric" disabled={!canEdit} value={min} onChange={(e) => setMin(e.target.value)} /></label>
+          <label className="hosting-field">Most copies<input className="hosting-input w-20" inputMode="numeric" disabled={!canEdit} value={max} onChange={(e) => setMax(e.target.value)} /></label>
+          <label className="hosting-field">CPU target (%)<input className="hosting-input w-24" inputMode="numeric" placeholder="not used" disabled={!canEdit} value={cpu} onChange={(e) => setCpu(e.target.value)} /></label>
+          <label className="hosting-field">Memory target (%)<input className="hosting-input w-24" inputMode="numeric" placeholder="not used" disabled={!canEdit} value={mem} onChange={(e) => setMem(e.target.value)} /></label>
+          <label className="hosting-field">p95 target (ms)<input className="hosting-input w-24" inputMode="numeric" placeholder="not used" disabled={!canEdit} value={p95} onChange={(e) => setP95(e.target.value)} /></label>
+          <label className="hosting-field">Requests a minute per copy<input className="hosting-input w-28" inputMode="numeric" placeholder="not used" disabled={!canEdit} value={rpm} onChange={(e) => setRpm(e.target.value)} /></label>
+        </div>
+      )}
+      {canEdit && <button type="button" className="hosting-btn hosting-btn-primary mt-3" disabled={busy} onClick={save}>Save autoscaling</button>}
+      <p className="mt-3 text-xs text-zinc-400">V19 adds copies after 3 minutes over a target and removes one at a time after 10 quiet minutes. It never changes copies during a deploy or gradual rollout, or for an app with a persistent disk. Memory targets need a memory limit per copy.</p>
     </Panel>
   );
 }
@@ -441,6 +480,36 @@ function CheckGate({ env, canEdit, act, busy }: { env: OpsEnv; canEdit: boolean;
   );
 }
 
+// ---------- Private network (Settings) ----------
+export function PrivateNetworkPanel({ slug, port }: { slug: string; port: number }) {
+  const url = privateUrl(slug, port);
+  if (!url) return null;
+  return (
+    <Panel title="Private network" note="How the app's other services reach this one without going through the internet.">
+      <div data-fix="private_network">
+        <p className="text-sm text-zinc-300">Inside each environment, other apps on the same server reach this one at <span className="hosting-mono">{url}</span> (also in <span className="hosting-mono">V19_PRIVATE_HOST</span>).</p>
+        <p className="mt-1 text-xs text-zinc-400">Each environment has its own network, so the same address works in staging and production and staging can never reach production. Previews, folder deploys and release copies are on a separate network and reach no release and no database. Several copies share the name, so connections spread across them. Apps on different servers use their public addresses. Applies from each environment&apos;s next deploy (servers need agent 0.28.0).</p>
+      </div>
+    </Panel>
+  );
+}
+
+// ---------- Background worker (Settings) ----------
+export function WorkerPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
+  const worker = ops?.routing?.worker ?? null;
+  if (!ops) return null;
+  const toggle = () => void act({ action: "worker", on: !worker }, worker ? "Saved. The next deploy of each environment answers on its addresses again." : "Saved. The next deploy of each environment runs without a web address.");
+  return (
+    <Panel title="Background worker" note="For apps that don't serve web pages: queue consumers, bots, schedulers that keep a connection open." actions={ops.canEdit ? <button type="button" className="hosting-btn" disabled={busy} onClick={toggle}>{worker ? "Make it a web service" : "Run as a background worker"}</button> : undefined}>
+      <div data-fix="worker">
+        <p className="text-sm text-zinc-300">This app runs as a {describeWorker(worker)}.</p>
+        <p className="mt-1 text-xs text-zinc-400">A worker gets no address and nothing reaches it from outside. A release is healthy once every copy keeps running for 15 seconds without exiting or restarting; after that the server checks that the copies are still running. Several copies share the work. Variables, secrets, databases, the disk and jobs work as usual. Previews, folder deploys, release copies, custom domains and gradual rollouts need an address or split traffic, so a worker has none of them.</p>
+        {worker && <p className="mt-1 text-xs text-zinc-400">A worker since {new Date(worker.since).toLocaleString()}.</p>}
+      </div>
+    </Panel>
+  );
+}
+
 // ---------- Pre-deploy command (Settings) ----------
 export function PreDeployPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.routing?.preDeploy ?? null;
@@ -448,7 +517,7 @@ export function PreDeployPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAc
   if (!ops) return null;
   const check = form ? validatePreDeploy({ command: form.command, timeoutMinutes: form.minutes.trim() ? Number(form.minutes) : null }) : null;
   return (
-    <Panel title="Pre-deploy command" note="Runs once before each release takes traffic, in a throwaway copy of the new version with the same variables and secrets. Use it for database migrations." actions={ops.canEdit && !form ? <button type="button" className="hosting-btn" onClick={() => setForm({ command: saved?.command ?? "", minutes: String(saved?.timeoutMinutes ?? DEFAULT_PRE_DEPLOY_MINUTES) })}>{saved ? "Edit" : "Add a command"}</button> : undefined}>
+    <Panel title="Pre-deploy command" note="Runs once before each release takes traffic, in a throwaway copy of the new version with the same variables and secrets. Use it for database migrations. With an Automatic build, preDeployCommand in v19.json sets it per commit and wins over this setting (null runs none for that commit)." actions={ops.canEdit && !form ? <button type="button" className="hosting-btn" onClick={() => setForm({ command: saved?.command ?? "", minutes: String(saved?.timeoutMinutes ?? DEFAULT_PRE_DEPLOY_MINUTES) })}>{saved ? "Edit" : "Add a command"}</button> : undefined}>
       <div data-fix="pre_deploy">
         <p className="text-sm text-zinc-300">This app {describePreDeploy(saved)}.</p>
         <p className="mt-1 text-xs text-zinc-400">If it exits with anything but 0, or runs past its time, the new version doesn&apos;t start and the live one keeps serving; what it changed before stopping stays changed. Releases to environments, rollbacks and gradual rollouts run it; previews and folder uploads never do. A server restart while it runs starts the release again, so the command should be safe to repeat (migration tools are).</p>
@@ -795,15 +864,15 @@ export { errorText };
 // ---------- Alerts (Settings tab) ----------
 export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
   const saved = ops?.alerts?.settings;
-  const [form, setForm] = useState<{ email: boolean; environments: AlertSettingsView["environments"]; down: boolean; crashes: boolean; deployFailed: boolean; newErrors: boolean; releaseWorse: boolean; deploySucceeded: boolean; jobFailed: boolean; jobMissed: boolean; errorRatePct: string; p95Ms: string; monthlyRequests: string; monthlyGb: string; slackUrl: string; webhookUrl: string } | null>(null);
+  const [form, setForm] = useState<{ email: boolean; environments: AlertSettingsView["environments"]; down: boolean; crashes: boolean; deployFailed: boolean; newErrors: boolean; releaseWorse: boolean; deploySucceeded: boolean; jobFailed: boolean; jobMissed: boolean; diskLow: boolean; errorRatePct: string; p95Ms: string; monthlyRequests: string; monthlyGb: string; slackUrl: string; webhookUrl: string } | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [tested, setTested] = useState<string | null>(null);
   if (!ops || !saved) return null;
-  const f = form ?? { email: saved.email, environments: saved.environments, down: saved.rules.down, crashes: saved.rules.crashes, deployFailed: saved.rules.deployFailed, newErrors: saved.rules.newErrors, releaseWorse: saved.rules.releaseWorse ?? true, deploySucceeded: saved.rules.deploySucceeded ?? false, jobFailed: saved.rules.jobFailed ?? true, jobMissed: saved.rules.jobMissed ?? true, errorRatePct: saved.rules.errorRatePct === null ? "" : String(saved.rules.errorRatePct), p95Ms: saved.rules.p95Ms === null ? "" : String(saved.rules.p95Ms), monthlyRequests: saved.rules.monthlyRequests == null ? "" : String(saved.rules.monthlyRequests), monthlyGb: saved.rules.monthlyGb == null ? "" : String(saved.rules.monthlyGb), slackUrl: "", webhookUrl: "" };
+  const f = form ?? { email: saved.email, environments: saved.environments, down: saved.rules.down, crashes: saved.rules.crashes, deployFailed: saved.rules.deployFailed, newErrors: saved.rules.newErrors, releaseWorse: saved.rules.releaseWorse ?? true, deploySucceeded: saved.rules.deploySucceeded ?? false, jobFailed: saved.rules.jobFailed ?? true, jobMissed: saved.rules.jobMissed ?? true, diskLow: saved.rules.diskLow ?? true, errorRatePct: saved.rules.errorRatePct === null ? "" : String(saved.rules.errorRatePct), p95Ms: saved.rules.p95Ms === null ? "" : String(saved.rules.p95Ms), monthlyRequests: saved.rules.monthlyRequests == null ? "" : String(saved.rules.monthlyRequests), monthlyGb: saved.rules.monthlyGb == null ? "" : String(saved.rules.monthlyGb), slackUrl: "", webhookUrl: "" };
   const set = (patch: Partial<typeof f>) => setForm({ ...f, ...patch });
   const dis = busy || !ops.canEdit;
   const save = async () => {
-    const payload: Record<string, unknown> = { action: "alerts", email: f.email, environments: f.environments, rules: { down: f.down, crashes: f.crashes, deployFailed: f.deployFailed, newErrors: f.newErrors, releaseWorse: f.releaseWorse, deploySucceeded: f.deploySucceeded, jobFailed: f.jobFailed, jobMissed: f.jobMissed, errorRatePct: f.errorRatePct.trim() ? Number(f.errorRatePct) : null, p95Ms: f.p95Ms.trim() ? Number(f.p95Ms) : null, monthlyRequests: f.monthlyRequests.trim() ? Number(f.monthlyRequests.replace(/[,_\s]/g, "")) : null, monthlyGb: f.monthlyGb.trim() ? Number(f.monthlyGb) : null } };
+    const payload: Record<string, unknown> = { action: "alerts", email: f.email, environments: f.environments, rules: { down: f.down, crashes: f.crashes, deployFailed: f.deployFailed, newErrors: f.newErrors, releaseWorse: f.releaseWorse, deploySucceeded: f.deploySucceeded, jobFailed: f.jobFailed, jobMissed: f.jobMissed, diskLow: f.diskLow, errorRatePct: f.errorRatePct.trim() ? Number(f.errorRatePct) : null, p95Ms: f.p95Ms.trim() ? Number(f.p95Ms) : null, monthlyRequests: f.monthlyRequests.trim() ? Number(f.monthlyRequests.replace(/[,_\s]/g, "")) : null, monthlyGb: f.monthlyGb.trim() ? Number(f.monthlyGb) : null } };
     if (f.slackUrl.trim()) payload.slackUrl = f.slackUrl.trim();
     if (f.webhookUrl.trim()) payload.webhookUrl = f.webhookUrl.trim();
     const r = await act(payload, "Alert settings saved.");
@@ -811,7 +880,7 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
   };
   const applyAgent = (v: SetupValues) => {
     const patch: Partial<typeof f> = {};
-    for (const k of ["down", "crashes", "deployFailed", "newErrors", "releaseWorse", "deploySucceeded", "jobFailed", "jobMissed", "email"] as const) if (typeof v[k] === "boolean") patch[k] = v[k] as boolean;
+    for (const k of ["down", "crashes", "deployFailed", "newErrors", "releaseWorse", "deploySucceeded", "jobFailed", "jobMissed", "diskLow", "email"] as const) if (typeof v[k] === "boolean") patch[k] = v[k] as boolean;
     if (typeof v.errorRatePct === "number") patch.errorRatePct = String(v.errorRatePct);
     if (typeof v.p95Ms === "number") patch.p95Ms = String(v.p95Ms);
     if (typeof v.monthlyRequests === "number") patch.monthlyRequests = String(v.monthlyRequests);
@@ -819,7 +888,7 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
     if (v.environments === "all" || v.environments === "not_dev" || v.environments === "production") patch.environments = v.environments;
     set(patch);
   };
-  const check = (key: "down" | "crashes" | "deployFailed" | "newErrors" | "releaseWorse" | "deploySucceeded" | "jobFailed" | "jobMissed", label: string, help: string) => (
+  const check = (key: "down" | "crashes" | "deployFailed" | "newErrors" | "releaseWorse" | "deploySucceeded" | "jobFailed" | "jobMissed" | "diskLow", label: string, help: string) => (
     <label className="hosting-raised flex items-start gap-2 px-3 py-2 text-sm"><input type="checkbox" className="mt-0.5" disabled={dis} checked={f[key]} onChange={(e) => set({ [key]: e.target.checked })} /><span><span className="text-zinc-100">{label}</span><span className="block text-xs text-zinc-400">{help}</span></span></label>
   );
   return (
@@ -840,6 +909,7 @@ export function AlertsPanel({ ops, act, busy }: { ops: Ops | null; act: OpsActio
           {check("releaseWorse", "A release looks worse than the one before", "Half an hour after a release goes live, V19 compares its error lines and 5xx share with the release before it and tells you once if they are clearly up, so you can roll back from Deployments.")}
           {check("jobFailed", "A job fails", "A scheduled or manual run on the Jobs tab ends with an error. Told once, then again when every job's latest run succeeds.")}
           {check("jobMissed", "A job does not start", "A scheduled run has not started 10 minutes after its time, for example because the server is offline. Told once, then again when every job starts on time.")}
+          {check("diskLow", "The server runs low on disk space", "The server running this app is 90% full or has under 2 GB free. Says what uses the space (images, build cache, databases, disks, backups); deletes nothing. Told once, then again when it is below 85%.")}
           {check("deploySucceeded", "A deploy goes live", "Off by default. Each release that starts serving all traffic, with its commit and branch; a gradual rollout once it is promoted. Useful for a team channel that lists every deploy.")}
           <div id="usage-limits" className="hosting-raised grid gap-3 px-3 py-2 text-sm sm:grid-cols-2">
             <p className="text-xs text-zinc-400 sm:col-span-2"><span className="text-zinc-100">Monthly limits.</span> The whole app, all environments and previews, per calendar month (UTC). You hear about it at 50%, 75% and 100%, once each. Nothing is ever stopped or slowed. Empty means no limit.</p>

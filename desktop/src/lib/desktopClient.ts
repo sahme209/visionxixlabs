@@ -128,15 +128,18 @@ export interface ConnectorLastCheck { at: string | null; outcome: string | null;
 export interface MarketplaceConnector {
   id: string; name: string; publisher: string; category: string; status: "tested" | "official" | "community"; auth: "oauth" | "token" | "none"; summary: string;
   connection: ConnectorConnection; state: ConnectorState; mode: ConnectorMode; serverId: string | null; toolCount: number; readOnlyToolCount: number;
-  lastCheck: ConnectorLastCheck | null; request: { at: string; note: string | null; byYou: boolean } | null;
+  lastCheck: ConnectorLastCheck | null; tools?: ConnectorToolView[]; request: { at: string; note: string | null; byYou: boolean } | null;
 }
-export interface MarketplaceCustomServer { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorLastCheck | null }
+/** One tool on a connected server: On follows the connector's rule, Ask waits for a person, Off can't be called. */
+export interface ConnectorToolView { name: string; readOnly: boolean; rule: "on" | "ask" | "off" }
+export interface MarketplaceCustomServer { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorLastCheck | null; tools?: ConnectorToolView[] }
 export interface ConnectorMarketplaceData { connectors: MarketplaceConnector[]; custom: MarketplaceCustomServer[]; canManage: boolean }
 export type ConnectorActionInput =
   | { action: "connect"; connectorId: string; token?: string }
   | { action: "connect_custom"; url: string; title?: string; token?: string }
   | { action: "disconnect"; serverId: string }
   | { action: "set_mode"; key: string; mode: ConnectorMode }
+  | { action: "tool_rule"; serverId: string; tool: string; rule: "on" | "ask" | "off" }
   | { action: "request"; connectorId: string; note?: string };
 export type ConnectorActionResult =
   | { status: "connected"; serverId: string; tools: number; readOnlyTools: number }

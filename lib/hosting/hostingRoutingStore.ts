@@ -14,6 +14,7 @@ import { memberAccessSecret, memberSignInOf, memberSignInVersionOf } from "@/lib
 import { buildFiltersOf, describeBuildFilters, validateBuildFilters, type BuildFilters } from "@/lib/hosting/hostingBuildFilters";
 import { describePreDeploy, preDeployJson, preDeployOf, validatePreDeploy, type PreDeploy } from "@/lib/hosting/hostingPreDeploy";
 import { checkDiskDelete, describeDisk, diskDeleteOf, diskJson, diskOf, validateDisk, type Disk } from "@/lib/hosting/hostingDisk";
+import { describeWorker, validateWorker, workerJson, workerOf, type Worker } from "@/lib/hosting/hostingWorker";
 import { branchDomainOf, branchMatches, branchPreviewsOf, describeBranchPreviews, validateBranchPreviews, type BranchPreviews } from "@/lib/hosting/hostingBranchPreviews";
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -23,12 +24,12 @@ type Ctx = { organizationId: string; userId: string };
  * `automation`: when the automation token was made (never the token or its hash).
  * `memberSignIn`: sign in with V19 is on (since when), and whether V19 can sign hand-offs right now.
  */
-export interface RoutingView extends RoutingRules { passwordSet: boolean; automation: { createdAt: string } | null; memberSignIn: { changedAt: string; available: boolean } | null; branchPreviews: string[]; branchDomains: Array<{ branch: string; domain: string }>; buildFilters: BuildFilters; preDeploy: PreDeploy | null; disk: Disk | null; diskDeleteRequestedAt: string | null }
+export interface RoutingView extends RoutingRules { passwordSet: boolean; automation: { createdAt: string } | null; memberSignIn: { changedAt: string; available: boolean } | null; branchPreviews: string[]; branchDomains: Array<{ branch: string; domain: string }>; buildFilters: BuildFilters; preDeploy: PreDeploy | null; disk: Disk | null; diskDeleteRequestedAt: string | null; worker: Worker | null }
 
 export function routingView(app: { routing: unknown; previewPasswordHash: string | null }): RoutingView {
   const automation = automationAccessOf(app.routing);
   const member = memberSignInOf(app.routing);
-  return { ...routingOf(app.routing), passwordSet: Boolean(app.previewPasswordHash), automation: automation ? { createdAt: automation.createdAt } : null, memberSignIn: member ? { changedAt: member.changedAt, available: Boolean(memberAccessSecret()) } : null, branchPreviews: branchPreviewsOf(app.routing).branches, branchDomains: branchPreviewsOf(app.routing).domains, buildFilters: buildFiltersOf(app.routing), preDeploy: preDeployOf(app.routing), disk: diskOf(app.routing), diskDeleteRequestedAt: diskDeleteOf(app.routing)?.toISOString() ?? null };
+  return { ...routingOf(app.routing), passwordSet: Boolean(app.previewPasswordHash), automation: automation ? { createdAt: automation.createdAt } : null, memberSignIn: member ? { changedAt: member.changedAt, available: Boolean(memberAccessSecret()) } : null, branchPreviews: branchPreviewsOf(app.routing).branches, branchDomains: branchPreviewsOf(app.routing).domains, buildFilters: buildFiltersOf(app.routing), preDeploy: preDeployOf(app.routing), disk: diskOf(app.routing), diskDeleteRequestedAt: diskDeleteOf(app.routing)?.toISOString() ?? null, worker: workerOf(app.routing) };
 }
 
 /** The routing JSON's buildFilters entry, or nothing when no filter is set. */
@@ -47,7 +48,7 @@ function keepAutomation(routing: unknown): Record<string, unknown> {
   const a = automationAccessOf(routing);
   const base = routing && typeof routing === "object" && !Array.isArray(routing) ? (routing as Record<string, unknown>) : {};
   const member = base.memberSignIn && typeof base.memberSignIn === "object" ? { memberSignIn: base.memberSignIn } : {};
-  return { ...(a ? { automation: { hash: a.hash, createdAt: a.createdAt, createdBy: a.createdBy } } : {}), ...member, ...branchPreviewsJson(branchPreviewsOf(routing)), ...buildFiltersJson(buildFiltersOf(routing)), ...preDeployJson(preDeployOf(routing)), ...diskJson(diskOf(routing), diskDeleteOf(routing)) };
+  return { ...(a ? { automation: { hash: a.hash, createdAt: a.createdAt, createdBy: a.createdBy } } : {}), ...member, ...branchPreviewsJson(branchPreviewsOf(routing)), ...buildFiltersJson(buildFiltersOf(routing)), ...preDeployJson(preDeployOf(routing)), ...diskJson(diskOf(routing), diskDeleteOf(routing)), ...(workerOf(routing) ? { worker: base.worker } : {}) };
 }
 
 export type MemberSignInAction = "on" | "off" | "sign_out_everyone";
@@ -177,6 +178,8 @@ export async function setBranchPreviews(ctx: Ctx, appId: string, raw: unknown, r
   const checked = validateBranchPreviews(raw, rawDomains === undefined ? previous.domains.filter((d) => Array.isArray(raw) && raw.some((p) => typeof p === "string" && branchMatches([p.trim()], d.branch))) : rawDomains);
   if (!checked.ok) return checked;
   const next = checked.value;
+  // A background worker has no address, so it has no branch previews either.
+  if (next.branches.length && workerOf(app.routing)) return { ok: false, error: "worker_no_previews" };
   // A domain may not already belong to an environment or to another app's branch.
   for (const { domain } of next.domains) {
     const [target, holders] = await Promise.all([
@@ -315,6 +318,38 @@ export async function deleteDiskData(ctx: Ctx, appId: string, typed: unknown, no
     organizationId: ctx.organizationId, kind: "hosting.disk_deleted", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
     summary: `Deleted the persistent disk files of ${app.name} and their backups; each server removes them once no copy uses them`,
     detailJson: { requestedAt: now.toISOString() },
+  }).catch(() => undefined);
+  return { ok: true };
+}
+
+/**
+ * Background worker: the app runs without a web address. Turning it on is refused while an environment has a
+ * custom domain, previews or branch previews are on, or an environment rolls out gradually. Applies from the next
+ * deploy of each environment.
+ */
+export async function setWorker(ctx: Ctx, appId: string, raw: unknown, now = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
+  const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, routing: true, updatedAt: true, previewsEnabled: true } });
+  if (!app) return { ok: false, error: "app_not_found" };
+  const [targets, canaries] = await Promise.all([
+    prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: ctx.organizationId }, select: { domains: true, canarySteps: true } }),
+    prisma.hostingRollout.count({ where: { appId: app.id, organizationId: ctx.organizationId, canaryState: "running", status: { notIn: ["failed", "removed", "superseded", "cancelled"] } } }),
+  ]);
+  const before = workerOf(app.routing);
+  const checked = validateWorker(raw, { domains: targets.reduce((n, t) => n + t.domains.length, 0), previewsEnabled: app.previewsEnabled, branchPreviews: branchPreviewsOf(app.routing).branches.length > 0, gradualRollouts: targets.some((t) => t.canarySteps.length > 0), canaryRunning: canaries > 0 });
+  if (!checked.ok) return checked;
+  if (checked.on === Boolean(before)) return { ok: true };
+  const base = app.routing && typeof app.routing === "object" && !Array.isArray(app.routing) ? (app.routing as Record<string, unknown>) : {};
+  const { worker: _old, ...rest } = base;
+  void _old;
+  const after: Worker | null = checked.on ? { since: now.toISOString() } : null;
+  const routing = { ...rest, ...workerJson(after ? { ...after, by: ctx.userId } : null) };
+  const done = await prisma.hostingApp.updateMany({ where: { id: app.id, organizationId: ctx.organizationId, updatedAt: app.updatedAt }, data: { routing: routing as object } });
+  if (done.count !== 1) return { ok: false, error: "routing_changed" };
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+    organizationId: ctx.organizationId, kind: "hosting.worker_changed", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId,
+    summary: `${app.name} now runs as a ${describeWorker(after)}, from the next deploy of each environment`,
+    detailJson: { before: Boolean(before), after: Boolean(after) },
   }).catch(() => undefined);
   return { ok: true };
 }

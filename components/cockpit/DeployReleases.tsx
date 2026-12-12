@@ -5,6 +5,8 @@
  * every press, and a refresh while something is live that says so when it fails. Docs: docs/product/deploy-processes.md.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Reach } from "@/components/cockpit/Reach";
+import { reachSeenFor } from "@/lib/reach/reachSeen";
 import { nextStep, type LifecyclePhase, type PhaseProgress } from "@/lib/deployProcess/lifecycleKernel";
 import { DRIFT_SENTENCE, runSentence, type RunPart, type RunStatus, type VariableDrift } from "@/lib/deployProcess/releaseKernel";
 
@@ -225,7 +227,7 @@ function ReleaseView({ processSlug, version, onBack, onChanged }: { processSlug:
   }
   async function answer(run: RunRow, decision: "continue" | "abort") {
     setBusy(`pause:${run.id}`); setMessage(null);
-    const res = await call({ action: "answer_pause", runId: run.id, decision, note: notes[run.id] ?? "" });
+    const res = await call({ action: "answer_pause", runId: run.id, decision, note: notes[run.id] ?? "", reachDigest: reachSeenFor(run.id) });
     setBusy(null);
     if (res.ok) setMessage({ tone: "ok", text: decision === "abort" ? `Stopped in ${run.environment}. Steps already run are not undone.` : `Continued in ${run.environment}.` });
     else setMessage({ tone: "bad", text: res.status === 202 ? "The next part waits for an approval first; the run stays at this pause until it is approved." : res.text });
@@ -281,6 +283,7 @@ function ReleaseView({ processSlug, version, onBack, onChanged }: { processSlug:
                 {pause && (
                   <div className="mt-2 space-y-2">
                     {pause.instructions && <p className="whitespace-pre-wrap rounded-lg bg-black/30 p-2 text-sm text-zinc-300">{pause.instructions}</p>}
+                    <Reach subject={{ run: run.id }} />
                     {run.startedByUserId === data.userId
                       ? <p className="text-xs text-zinc-400">You started this run; someone else decides at this step unless the step allows the person who deployed.</p>
                       : null}

@@ -10,7 +10,7 @@ vi.mock("resend", () => ({ Resend: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   prisma: {
     v19ChangeTicket: {
-      findMany: (a: { where: { changeType?: string } }) => (a.where.changeType === "emergency" ? Promise.resolve([]) : m.open(a)),
+      findMany: (a: { where: { changeType?: string; createdAt?: unknown } }) => (a.where.changeType === "emergency" || a.where.createdAt ? Promise.resolve([]) : m.open(a)),
       updateMany: m.update,
     },
     auditEvent: { findMany: async () => [] },
@@ -35,7 +35,7 @@ it("reads the oldest and the newest open tickets, so stuck old tickets can't sta
     const dir = (a as { orderBy: { windowStart: string } }).orderBy.windowStart;
     return dir === "asc" ? [ticket("old", "o", 1), ticket("both", "o", 2)] : [ticket("new", "o", 3), ticket("both", "o", 2)];
   });
-  expect(await sweepTickets(now, async () => true)).toEqual({ closed: 3, reminded: 0, deferredWorkspaces: 0 });
+  expect(await sweepTickets(now, async () => true)).toEqual({ closed: 3, reminded: 0, nudged: 0, deferredWorkspaces: 0 });
   const orders = m.open.mock.calls.map((c) => (c[0] as { orderBy: { windowStart: string } }).orderBy.windowStart).sort();
   expect(orders).toEqual(["asc", "desc"]);
 });

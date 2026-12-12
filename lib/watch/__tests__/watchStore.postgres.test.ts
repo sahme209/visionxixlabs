@@ -22,6 +22,7 @@ suite("V19 Watch on PostgreSQL", () => {
   let statusPage: typeof import("../watchStatusPage");
 
   beforeAll(async () => {
+    process.env.CREDENTIAL_ENCRYPTION_KEY ??= "watch-test-key-".padEnd(40, "k");
     const { createDatabaseClient } = await import("@/lib/database/createDatabaseClient");
     binding.client = createDatabaseClient(url);
     store = await import("../watchStore");
@@ -65,9 +66,13 @@ suite("V19 Watch on PostgreSQL", () => {
     expect(rollbacks).toEqual([{ organizationId: org, userId: "user_owner", executionId: `dep_good_${org}`, idempotencyKey: expect.stringMatching(/^v19-watch-/) }]);
     const trigger = await binding.client!.watchTrigger.findFirstOrThrow({ where: { serviceId } });
     expect(trigger).toMatchObject({ action: "rollback", outcome: "rollback_started", rollbackExecutionId: "dep_rollback", executionId: `dep_bad_${org}` });
-    expect(binding.webhooks).toEqual([expect.objectContaining({ eventKind: "deployment.watch_failing", data: expect.objectContaining({ deploymentExecutionId: `dep_bad_${org}`, action: "rollback", outcome: "rollback_started" }) })]);
+    expect(binding.webhooks.filter((w) => w.eventKind.startsWith("deployment."))).toEqual([expect.objectContaining({ eventKind: "deployment.watch_failing", data: expect.objectContaining({ deploymentExecutionId: `dep_bad_${org}`, action: "rollback", outcome: "rollback_started" }) })]);
     const audit = await binding.client!.auditEvent.findMany({ where: { organizationId: org, kind: { startsWith: "watch." } }, select: { kind: true } });
-    expect(audit.map((a) => a.kind).sort()).toEqual(["watch.check_created", "watch.release_failing", "watch.service_created"]);
+    expect(audit.map((a) => a.kind).sort()).toEqual(["watch.check_created", "watch.check_down", "watch.release_failing", "watch.service_created"]);
+    // The same two failed runs opened one outage, dated from the first failed run.
+    const outage = await binding.client!.watchOutage.findFirstOrThrow({ where: { serviceId } });
+    expect(outage).toMatchObject({ checkName: "Health", resolvedAt: null, failure: "unexpected_status", statusCode: 503, failedRuns: 2, executionId: `dep_bad_${org}` });
+    expect(binding.webhooks.filter((w) => w.eventKind === "watch.check_down")).toHaveLength(1);
 
     // A third failing run acts on nothing new.
     await binding.client!.watchCheck.updateMany({ where: { serviceId }, data: { lastRunAt: new Date(Date.now() - 6 * 60_000) } });
@@ -136,4 +141,100 @@ suite("V19 Watch on PostgreSQL", () => {
     const kinds = (await db.auditEvent.findMany({ where: { organizationId: org, kind: { in: ["watch.check_run_now", "watch.rollback_by_hand"] } }, select: { kind: true, actorUserId: true } }));
     expect(kinds).toEqual(expect.arrayContaining([{ kind: "watch.check_run_now", actorUserId: "user_ops" }, { kind: "watch.rollback_by_hand", actorUserId: "user_ops" }]));
   }, 60_000);
+  it("opens one outage after enough failed runs, tells people once, and closes it at the first good run", async () => {
+    const db = binding.client!;
+    const hosting = await import("@/lib/hosting/hostingAlertsStore");
+    const outages = await import("../watchOutageStore");
+    const sent: Array<{ to: string; subject: string; agent?: string }> = [];
+    hosting._setAlertDelivery(async (to, message) => { sent.push({ to: to.email ? "email" : to.slackUrl ? "slack" : "webhook", subject: message.subject, ...(to.userAgent ? { agent: to.userAgent } : {}) }); return true; });
+    const ctx = { organizationId: org, userId: "user_owner" };
+
+    // Settings: refused when wrong, sealed when saved, the signing secret shown once.
+    expect(await outages.saveAlertSettings(ctx, { slackUrl: "https://example.com/hook" })).toEqual({ ok: false, error: "invalid_slack_url" });
+    expect(await outages.saveAlertSettings(ctx, { afterFailures: 9 })).toEqual({ ok: false, error: "invalid_after_failures" });
+    expect(await outages.sendTestAlert({ organizationId: `${org}_nobody`, userId: "u" })).toEqual({ ok: true, delivered: ["email:0"] });
+    const slack = "https://hooks.slack.com/services/T000/B000/XXXXsecret";
+    const saved = await outages.saveAlertSettings(ctx, { email: false, slackUrl: slack, webhookUrl: "https://ops.acme.com/v19/watch", afterFailures: 2 });
+    expect(saved).toEqual({ ok: true, webhookSecret: expect.stringMatching(/^whsec_/) });
+    const stored = await db.watchAlertSettings.findUniqueOrThrow({ where: { organizationId: org } });
+    expect(JSON.stringify(stored)).not.toContain("hooks.slack.com");
+    expect(JSON.stringify(stored)).not.toContain((saved as { webhookSecret: string }).webhookSecret);
+    // Saving again without addresses keeps them and makes no new secret.
+    expect(await outages.saveAlertSettings(ctx, { email: false, afterFailures: 2 })).toEqual({ ok: true });
+    expect(await outages.alertSettingsView(org)).toEqual({ email: false, slack: "hooks.slack.com/…/cret", webhook: "ops.acme.com/…/atch", afterFailures: 2 });
+    expect(await outages.sendTestAlert(ctx)).toEqual({ ok: true, delivered: ["slack", "webhook"] });
+    expect(sent.map((s) => s.to)).toEqual(["slack", "webhook"]);
+    expect(sent[1]).toMatchObject({ subject: "[Test] V19 Watch alerts reach you", agent: "V19-Watch-Alerts" });
+    sent.length = 0;
+
+    const created = await store.saveService({ ...ctx, canDeploy: false }, null, { name: "Billing", environmentId: env, repositoryFullName: "acme/billing", rollbackMode: "off", windowMinutes: 30 });
+    const serviceId = (created as { id: string }).id;
+    const checkId = ((await store.saveCheck(ctx, serviceId, null, { name: "Invoices", url: "https://billing.acme.com/health?token=hidden" })) as { id: string }).id;
+    const never = async () => { throw new Error("no rollback here"); };
+    const down = async () => ({ kind: "response" as const, status: 502, latencyMs: 20, body: null });
+    const up = async () => ({ kind: "response" as const, status: 200, latencyMs: 20, body: "ok" });
+    const again = () => db.watchCheck.updateMany({ where: { id: checkId }, data: { lastRunAt: new Date(Date.now() - 6 * 60_000) } });
+    const before = binding.webhooks.length;
+
+    // One failed run is not an outage yet.
+    await store.runWatch({ probe: down, rollback: never }, new Date());
+    expect(await db.watchOutage.count({ where: { checkId } })).toBe(0);
+    expect(sent).toEqual([]);
+    // The second is: one outage, each destination told once.
+    await again();
+    await store.runWatch({ probe: down, rollback: never }, new Date());
+    const open = await db.watchOutage.findFirstOrThrow({ where: { checkId } });
+    expect(open).toMatchObject({ resolvedAt: null, failedRuns: 2, statusCode: 502, delivered: ["slack", "webhook"] });
+    expect(sent).toEqual([{ to: "slack", subject: "Down: Billing in Production · Invoices" }, { to: "webhook", subject: "Down: Billing in Production · Invoices", agent: "V19-Watch-Alerts" }]);
+    // A third failed run counts, and tells nobody again.
+    await again();
+    await store.runWatch({ probe: down, rollback: never }, new Date());
+    expect(await db.watchOutage.findMany({ where: { checkId } })).toEqual([expect.objectContaining({ id: open.id, failedRuns: 3, resolvedAt: null })]);
+    expect(sent).toHaveLength(2);
+
+    // The board: down since, the 30-day number, the timeline.
+    let overview = await store.watchOverview(org);
+    let row = overview.services.find((s) => s.id === serviceId)!;
+    expect(row.checks[0]).toMatchObject({ downSince: open.startedAt, uptime30d: { runs: 3, failed: 3, percent: 0 } });
+    expect(overview.outages!.find((o) => o.id === open.id)).toMatchObject({ serviceName: "Billing", checkName: "Invoices", resolvedAt: null });
+    expect(overview.alerts).toMatchObject({ email: false, afterFailures: 2 });
+
+    // Muted for planned work: recovery is recorded, nobody is told.
+    expect(await outages.muteService(ctx, serviceId, 45)).toEqual({ ok: false, error: "invalid_payload" });
+    expect(await outages.muteService({ organizationId: "org_other", userId: "x" }, serviceId, 60)).toEqual({ ok: false, error: "not_found" });
+    expect(await outages.muteService(ctx, serviceId, 60)).toMatchObject({ ok: true });
+    await again();
+    await store.runWatch({ probe: up, rollback: never }, new Date());
+    const closed = await db.watchOutage.findUniqueOrThrow({ where: { id: open.id } });
+    expect(closed).toMatchObject({ closedBy: "recovered", delivered: ["slack", "webhook", "resolved:muted"] });
+    expect(closed.resolvedAt).not.toBeNull();
+    expect(sent).toHaveLength(2);
+    overview = await store.watchOverview(org);
+    row = overview.services.find((s) => s.id === serviceId)!;
+    expect(row.alertsMutedUntil).not.toBeNull();
+    expect(row.checks[0]).toMatchObject({ downSince: null, uptime30d: { runs: 4, failed: 3, percent: 25 } });
+
+    // Alerts back on: the next outage and its recovery both reach people; webhooks carry the host, never the address.
+    expect(await outages.muteService(ctx, serviceId, 0)).toEqual({ ok: true, alertsMutedUntil: null });
+    expect(await db.watchAlertMute.count({ where: { serviceId } })).toBe(0);
+    for (const probe of [down, down, up]) { await again(); await store.runWatch({ probe, rollback: never }, new Date()); }
+    expect(sent.map((s) => s.subject)).toEqual(["Down: Billing in Production · Invoices", "Down: Billing in Production · Invoices", "Down: Billing in Production · Invoices", "Down: Billing in Production · Invoices", "Recovered: Billing in Production · Invoices is answering again", "Recovered: Billing in Production · Invoices is answering again"]);
+    const events = binding.webhooks.slice(before).filter((w) => w.eventKind.startsWith("watch."));
+    expect(events.map((w) => w.eventKind)).toEqual(["watch.check_down", "watch.check_recovered", "watch.check_down", "watch.check_recovered"]);
+    expect(JSON.stringify(events)).not.toContain("token=hidden");
+    expect(JSON.stringify(events)).toContain("billing.acme.com");
+
+    // A check that is paused while down has its outage closed without an alert.
+    for (const probe of [down, down]) { await again(); await store.runWatch({ probe, rollback: never }, new Date()); }
+    expect(await db.watchOutage.count({ where: { checkId, resolvedAt: null } })).toBe(1);
+    await db.watchCheck.update({ where: { id: checkId }, data: { enabled: false } });
+    const told = sent.length;
+    await store.runWatch({ probe: down, rollback: never }, new Date());
+    expect(await db.watchOutage.count({ where: { checkId, resolvedAt: null } })).toBe(0);
+    expect(await db.watchOutage.findFirstOrThrow({ where: { checkId }, orderBy: { startedAt: "desc" } })).toMatchObject({ closedBy: "check_removed" });
+    expect(sent).toHaveLength(told);
+    const kinds = (await db.auditEvent.findMany({ where: { organizationId: org, kind: { in: ["watch.alerts_updated", "watch.alert_test_sent", "watch.alerts_muted", "watch.check_recovered"] } }, select: { kind: true } })).map((a) => a.kind);
+    expect(new Set(kinds)).toEqual(new Set(["watch.alerts_updated", "watch.alert_test_sent", "watch.alerts_muted", "watch.check_recovered"]));
+    hosting._setAlertDelivery(null);
+  }, 90_000);
 });

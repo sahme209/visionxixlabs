@@ -86,6 +86,25 @@ verified TLS with a CA the chart makes once and keeps; the app trusts only that 
 `Authorization: Bearer $CRON_SECRET`: version, migration counts (applied, in image, pending, newer than
 image, head) and the egress lock with its refusals.
 
+## Metrics and alerts
+
+With `metrics.enabled` (env `V19_METRICS=on`) the server answers `GET /api/self-hosted/metrics` in the
+Prometheus text format, behind `Authorization: Bearer` with `V19_METRICS_TOKEN` (else `CRON_SECRET`); off,
+it answers 404. Families: `v19_build_info`, `v19_up`, `v19_ready`, process memory and uptime,
+`v19_database_up` and latency, migrations applied/pending/newer than the image, `v19_egress_locked` and
+`v19_egress_refused_total`, and the newest backup's time and size from `V19_BACKUP_DIR`. Anything the
+server could not read is left out, never written as 0, so an "absent" alert catches it.
+`metrics.serviceMonitor.enabled` adds a Prometheus Operator ServiceMonitor; `metrics.rules.enabled` adds a
+PrometheusRule (not ready, database down, migrations pending, no backup in `backupMaxAgeHours`, egress
+refusals). Code: `lib/selfHosted/metrics.ts` (pure), `app/api/self-hosted/metrics/route.ts`.
+
+## OpenShift
+
+`openshift.enabled` leaves `runAsUser`, `runAsGroup` and `fsGroup` unset so the restricted-v2 SCC assigns
+them (the image needs no fixed user: only `/tmp` and the Next cache are written, both empty volumes);
+`openshift.route.enabled` adds a Route (edge TLS by default). CI renders this; it has not run on a real
+OpenShift cluster yet.
+
 ## Compared with Harness and Octopus
 
 Read from their public documentation on 2026-12-09; they may differ by version.
@@ -117,7 +136,8 @@ octopus.com/docs/administration/upgrading and the self-hosted high-availability 
   restore inside the cluster, the egress lock and the NetworkPolicy.
 - Not yet: a real customer installation, a managed database (RDS/Cloud SQL/Azure) with its CA through
   `NODE_EXTRA_CA_CERTS` and `V19_DATABASE_CA_FILE`, an upgrade between two real V19 versions with a schema
-  change on a large database, multi-node clusters, OpenShift's security constraints. Database high
+  change on a large database, multi-node clusters, a real OpenShift cluster (the chart's OpenShift settings are only rendered in CI),
+  the metrics scraped by a real Prometheus. Database high
   availability is the customer's PostgreSQL (managed service or an operator); the chart does not make one.
 
 ## Keep in sync

@@ -29,7 +29,7 @@ export const MENU_ADMIN: readonly { section: SettingsSection; label: string; det
   { section: "audit", label: "Audit", detail: "Who did what, signed and exportable", Icon: ScrollText },
   { section: "api-keys", label: "API keys", detail: "Keys for CI and scripts", Icon: KeyRound },
   { section: "integrations", label: "Integrations", detail: "GitHub, Slack, Teams, cloud accounts", Icon: Link2 },
-  { section: "plan", label: "Plan & usage", detail: "Credits, usage and billing", Icon: CreditCard },
+  { section: "plan", label: "Usage & billing", detail: "Credits, usage and billing", Icon: CreditCard },
 ];
 
 export const MENU_COCKPIT: readonly { path: string; label: string; detail: string }[] = [
