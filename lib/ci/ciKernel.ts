@@ -46,9 +46,11 @@ export interface CiPipeline {
    * isn't reviewed yet) and only secrets shared by every environment: tests never receive production values.
    */
   secrets?: string[];
+  /** Only deploy processes say "windows" (lib/runnerDeploy/windowsSteps.ts): steps then run as PowerShell on a Windows runner, no container. Absent means Linux. */
+  os?: "windows";
 }
 
-export type CiPipelineError = "pipeline_not_json" | "pipeline_invalid_image" | "pipeline_no_steps" | "pipeline_too_many_steps" | "pipeline_invalid_step" | "pipeline_invalid_env" | "pipeline_invalid_timeout" | "pipeline_invalid_packages" | "pipeline_invalid_secrets";
+export type CiPipelineError = "pipeline_invalid_os" | "pipeline_not_json" | "pipeline_invalid_image" | "pipeline_no_steps" | "pipeline_too_many_steps" | "pipeline_invalid_step" | "pipeline_invalid_env" | "pipeline_invalid_timeout" | "pipeline_invalid_packages" | "pipeline_invalid_secrets";
 
 function minutes(value: unknown, fallback: number): number | null {
   if (value === undefined) return fallback;
@@ -63,6 +65,7 @@ export function parsePipeline(text: string): { ok: true; pipeline: CiPipeline } 
   const input = raw as Record<string, unknown>;
   const image = input.image === undefined ? CI_DEFAULT_IMAGE : input.image;
   if (typeof image !== "string" || !IMAGE_RE.test(image)) return { ok: false, error: "pipeline_invalid_image" };
+  if (input.os !== undefined && input.os !== "linux" && input.os !== "windows") return { ok: false, error: "pipeline_invalid_os" };
   const timeoutMinutes = minutes(input.timeoutMinutes, CI_DEFAULT_TIMEOUT_MINUTES);
   if (timeoutMinutes === null) return { ok: false, error: "pipeline_invalid_timeout" };
   const env: Record<string, string> = {};
@@ -104,7 +107,7 @@ export function parsePipeline(text: string): { ok: true; pipeline: CiPipeline } 
       if (!secrets.includes(secretName)) secrets.push(secretName);
     }
   }
-  return { ok: true, pipeline: { image, timeoutMinutes, env, packages, steps, ...(secrets.length ? { secrets } : {}) } };
+  return { ok: true, pipeline: { image, timeoutMinutes, env, packages, steps, ...(secrets.length ? { secrets } : {}), ...(input.os === "windows" ? { os: "windows" as const } : {}) } };
 }
 
 export interface CiTarget { owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: "pull_request" | "push" }

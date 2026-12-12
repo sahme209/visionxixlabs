@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageHoldGap, evaluateGuard, FIX_REASON_MIN_LENGTH, guardDecision, guardGateDecision, guardPolicyFor, withGuardTags, type GuardFacts } from "../guardKernel";
+import { coverageHoldGap, evaluateGuard, watchedBy, FIX_REASON_MIN_LENGTH, guardDecision, guardGateDecision, guardPolicyFor, withGuardTags, type GuardFacts } from "../guardKernel";
 
 const now = new Date("2026-12-08T12:00:00Z");
 const minsAgo = (m: number) => new Date(now.getTime() - m * 60_000);
@@ -44,6 +44,18 @@ describe("evaluateGuard", () => {
     expect(rule({ ...healthy, watch: [{ ...healthy.watch![0]!, enabledChecks: 0 }] }, "watched").why).toContain("no check switched on");
     expect(rule({ ...healthy, watch: [{ ...healthy.watch![0]!, rollbackMode: "off" }] }, "watched").why).toContain("tell nobody");
     expect(rule({ ...healthy, watch: null }, "watched").status).toBe("unknown");
+  });
+
+  it("watched: metric checks watch a release too, and the line says what watches it (round 18)", () => {
+    const only = rule({ ...healthy, watch: [{ ...healthy.watch![0]!, enabledChecks: 0, enabledMetricChecks: 1 }] }, "watched");
+    expect(only.status).toBe("met");
+    expect(only.why).toBe("API is watched by 1 metric check and will act on a failing release.");
+    expect(rule(healthy, "watched").why).toBe("API is watched by 2 address checks and will act on a failing release.");
+    const none = rule({ ...healthy, watch: [{ ...healthy.watch![0]!, enabledChecks: 0, enabledMetricChecks: 0 }] }, "watched");
+    expect(none.status).toBe("broken");
+    expect(none.fix).toContain("metric check");
+    expect(rule({ ...healthy, watch: [{ ...healthy.watch![0]!, enabledChecks: 0, hostingLinked: true }] }, "watched").fix).toBe("In Watch, press Add V19 Hosting checks: they need no setup.");
+    expect(watchedBy([{ enabledChecks: 1 }, { enabledChecks: 2, enabledMetricChecks: 3 }])).toBe("3 address checks and 3 metric checks");
   });
 
   it("proven below: needs the soak time on a non-failing lower environment", () => {

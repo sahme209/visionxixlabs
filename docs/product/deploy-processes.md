@@ -89,6 +89,45 @@ to Slack, purge Cloudflare cache, set an output from a command) and workspace te
   ordinary process change, governed like any edit. Octopus updates usages in place.
 - Built-in templates are scripts: the runner image needs the tools they call.
 
+## Releases and lifecycles (round 2)
+
+Cockpit Delivery → Deploy processes → **Releases and lifecycles** (`/control/processes?tab=releases`,
+`components/cockpit/DeployReleases.tsx`, `/api/control/deploy-releases`).
+
+**A release is a snapshot that can't change.** Making one (owners and admins) records the process version,
+the source ref and the exact commit it points at, and a hash of each environment's resolved variables
+(`DeployRelease`, a database trigger refuses updates; it is removed only with the workspace). The version label
+is suggested from today's date. A tag is recommended: when a release names a branch and the branch has moved
+since, deploying it is refused (`release_commit_moved`) rather than shipping a commit nobody released.
+
+**A lifecycle is the order a release moves through environments, and the proof each phase needs.** Up to 10
+phases, each with its environments, whether one or all must be done, a soak time (0 to 7 days) and whether V19
+Watch must say healthy there; a phase can be optional (`lib/deployProcess/lifecycleKernel.ts`, pure). A phase is
+done only when the release succeeded there, has been live for the soak time and, when asked, Watch says healthy.
+"Deployed there before" is not proof on its own, and anything V19 can't read (Watch unreadable, no Watch service)
+is not known, which never opens the next phase. Deploying into a locked phase is refused with what is still
+missing.
+
+**What runs is shown before it runs.** "See the plan" on each environment compiles the process for that
+environment (`lib/deployProcess/processCompile.ts`, pure): the parts split at each manual intervention, every
+step with the exact text the runner gets, the secret names it reads (never values), the problems that stop it
+(an unknown variable, a template the runner can't run) and whether the environment's variables still match the
+release (same, changed, not known).
+
+**Running it.** Deploy to <environment> goes through the ordinary governed deploy (`runGovernedDeploy` with
+`processRelease`), so freezes, change windows, approvals, the production guard and deploy lanes all apply, and
+the environment needs a V19 Runner target (`deploy_process_needs_runner_target` otherwise). Each part becomes one
+V19 Runner deploy job; outputs carry across a pause through the run's recorded outputs. A part that needs an
+approval waits for it like any deploy. A manual intervention pauses the run (`DeployReleaseRun`, status
+`waiting`): it shows first on the Releases tab and in the cockpit bell ("N releases paused for a person"), and
+someone other than the person who started it (unless the step allows the deployer) answers Continue or Stop
+here with a note. Each part after a pause goes through every gate again, so a freeze that started meanwhile still
+holds it. The 5-minute cron `/api/cron/deploy-processes` moves runs on as their jobs finish
+(`tendReleaseRuns`). Audit `deploy_release.*` and `deploy_lifecycle.*`.
+
+Never claim a release has run on a real server until one has been observed; so far it has only run in
+automated tests. Promotion between environments of runner deploys made outside a release is still refused.
+
 ## Compared (our reading of public docs, December 2026)
 
 | | Octopus Deploy | Harness CD | V19 |
@@ -101,10 +140,14 @@ to Slack, purge Cloudflare cache, set an output from a command) and workspace te
 | Manual intervention by someone other than the deployer | Configurable by team | Approval step | Default; the step must allow the deployer |
 | Template updates | Update usages in place | Template versions | Pinned; taking a new version is a governed change |
 | Secret template parameters | Sensitive values stored in the step | Secret references | V19 Secrets references only |
+| Releases | Snapshot of process + variables | Pipeline execution with an artifact | Snapshot of process version, exact commit and a hash of each environment's variables; a moved branch is refused |
+| Promotion | Lifecycle: deployed to the earlier phase | Pipeline stages, optional approvals | Lifecycle phase done only on proof: succeeded, soaked, Watch healthy; not known never opens it |
+| Seeing what will run | Process preview | Pipeline YAML | The exact runner text per environment, secret names and blocking problems, before anything runs |
+| Manual intervention | Task in the Octopus UI | Approval step | Pause answered from the bell, by someone other than the deployer; the next part re-runs every gate |
 
 ## Not yet
 
-Running a process (round 2 with releases, lifecycles and the runner jobs), manual intervention answers
-in Needs you, guided failure decisions, scoped variables and config file substitution (round 3),
+Answering manual interventions from the desktop Needs you (they are cockpit-only for now), guided failure
+decisions, scoped variables and config file substitution (round 3),
 tenants (round 4) and processes kept in Git (round 5). Never claim a process has run on a real target
 until one has.

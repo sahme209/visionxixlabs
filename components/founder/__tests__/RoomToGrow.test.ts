@@ -35,6 +35,16 @@ describe("RoomToGrowView", () => {
     expect(out).toContain("uses V19 Flags");
     expect(out).toContain("12 uses in the last 30 days");
     expect(out.match(/>uses /g)).toHaveLength(1);
+    expect(out).not.toContain("Most of them lean on");
+  });
+  it("says which feature most of them lean on", () => {
+    const out = html({
+      rising: { workspaces: 0, paid12mCents: 0, top: [] },
+      free: { workspaces: 3, top: [{ organizationId: "org_a", recent: 40, prior: 0, paid12mCents: 0, topFeature: { label: "V19 Flags", last30: 9 } }] },
+      headline: "Three free.", leadingFeature: { label: "V19 Flags", workspaces: 2, of: 3 },
+    });
+    expect(out).toContain("Most of them lean on");
+    expect(out).toContain("for 2 of the 3 workspaces here with feature use recorded");
   });
   it("is one sentence when there is nothing", () => {
     const out = html({ rising: { workspaces: 0, paid12mCents: 0, top: [] }, free: { workspaces: 0, top: [] }, headline: "Nothing right now." });

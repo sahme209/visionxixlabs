@@ -40,6 +40,7 @@ const REVIEW_TARGET: Record<CockpitReviewItem["key"], string> = {
   accessRequests: "/control/access?tab=decide",
   changeTickets: "/control/tickets",
   batchChanges: "/control/batch",
+  releasePauses: "/control/processes?tab=releases",
   agentActions: "/control/governance#pending-approvals-heading",
   gatewayRequests: "/control/agent-gateway",
   policyChanges: "/control/governance#policy-as-code-heading",

@@ -6,7 +6,11 @@ const m = vi.hoisted(() => ({
   find: vi.fn(async (): Promise<unknown> => null),
   update: vi.fn(async (): Promise<{ count: number }> => ({ count: 1 })),
   audit: vi.fn(async () => true),
+  claim: vi.fn(async (): Promise<unknown> => ({ decision: { kind: "no_record", message: "" }, recordId: "slot1" })),
+  complete: vi.fn(async () => {}),
+  release: vi.fn(async () => {}),
 }));
+vi.mock("@/lib/security/idempotencyStore", () => ({ claimIdempotencySlot: m.claim, completeIdempotencySlot: m.complete, releaseIdempotencySlot: m.release }));
 vi.mock("@/lib/security/authenticateApiKey", () => ({ authenticateApiKey: m.auth }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("@/lib/db", () => ({ prisma: { deploymentExecution: { findFirst: m.find, updateMany: m.update } } }));
@@ -58,4 +62,29 @@ it("reads tags and notes", async () => {
   m.find.mockResolvedValueOnce(row());
   const res = await GET(new NextRequest("http://localhost/api/v1/deployments/dep_2/annotations", { headers: { authorization: "Bearer k" } }), ctx);
   expect(await res.json()).toEqual({ ok: true, data: { id: "dep_2", environmentId: "env_prod", tags: ["hotfix"], notes: [earlier] } });
+});
+
+it("with an Idempotency-Key, a timed-out note sent again comes back from the first answer instead of a second note", async () => {
+  const send = () => POST(new NextRequest("http://localhost/api/v1/deployments/dep_2/annotations", { method: "POST", headers: { authorization: "Bearer k", "idempotency-key": "ci-run-42-note" }, body: JSON.stringify({ note: { text: "verified" } }) }), ctx);
+  m.find.mockResolvedValueOnce(row());
+  const first = await send();
+  expect(first.status).toBe(200);
+  const firstBody = await first.json();
+  expect(m.complete).toHaveBeenCalledWith(expect.objectContaining({ recordId: "slot1", status: "completed", responseStatus: 200, responseBody: firstBody }));
+  m.claim.mockResolvedValueOnce({ decision: { kind: "replay_completed", httpStatus: 200, cachedResponse: { httpStatus: 200, body: firstBody }, message: "" }, recordId: null });
+  const again = await send();
+  expect(again.headers.get("x-vxl-idempotent-replay")).toBe("true");
+  expect(await again.json()).toEqual(firstBody);
+  expect(m.update).toHaveBeenCalledTimes(1);
+  expect(m.audit).toHaveBeenCalledTimes(1);
+});
+
+it("with an Idempotency-Key, a lost write race gives the key back so the same retry can land", async () => {
+  m.find.mockResolvedValue(row());
+  m.update.mockResolvedValue({ count: 0 });
+  const res = await POST(new NextRequest("http://localhost/api/v1/deployments/dep_2/annotations", { method: "POST", headers: { authorization: "Bearer k", "idempotency-key": "ci-run-42-tag" }, body: JSON.stringify({ addTags: ["qa"] }) }), ctx);
+  expect(res.status).toBe(409);
+  expect(m.release).toHaveBeenCalledWith("slot1");
+  expect(m.complete).not.toHaveBeenCalled();
+  m.find.mockReset(); m.update.mockReset();
 });

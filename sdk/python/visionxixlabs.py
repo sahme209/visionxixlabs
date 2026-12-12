@@ -174,11 +174,15 @@ class VisionXIXLabs:
         """POST /api/v1/deployments/{id}/cancel — stop a running deployment. Scope: deploy:request."""
         return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/cancel", {})
 
-    def retry_deployment(self, deployment_id: str) -> Dict[str, Any]:
+    def retry_deployment(self, deployment_id: str, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
         """POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h).
         Tag an environment ``auto-retry:1`` to ``auto-retry:3`` and V19 does this on its own first; the
-        deployment's ``autoRetries`` counts those re-runs."""
-        return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/retry", {})
+        deployment's ``autoRetries`` counts those re-runs. Pass ``idempotency_key`` (e.g. the CI run id) so a
+        timed-out call sent again gets the first answer back."""
+        return self._post(
+            f"/api/v1/deployments/{quote(deployment_id, safe='')}/retry", {},
+            {"Idempotency-Key": idempotency_key} if idempotency_key else None,
+        )
 
     def report_slo_samples(self, environment: str, samples: List[Dict[str, Any]]) -> Dict[str, Any]:
         """POST /api/v1/slo/samples — hourly {service, hourStart, good, total} counts (up to 720). Scope: slo:report.
@@ -289,9 +293,11 @@ class VisionXIXLabs:
     def annotate_deployment(
         self, deployment_id: str, add_tags: Optional[List[str]] = None, remove_tags: Optional[List[str]] = None,
         note: Optional[str] = None, note_kind: str = "note", note_url: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
     ) -> Dict[str, Any]:
         """POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (``note_kind`` is
-        note, incident, verification or rollback_reason). Notes are append-only. Scope: deploy:annotate."""
+        note, incident, verification or rollback_reason). Notes are append-only. Scope: deploy:annotate.
+        Pass ``idempotency_key`` so a timed-out call sent again doesn't add the note twice."""
         body: Dict[str, Any] = {}
         if add_tags:
             body["addTags"] = add_tags
@@ -299,7 +305,10 @@ class VisionXIXLabs:
             body["removeTags"] = remove_tags
         if note is not None:
             body["note"] = {"text": note, "kind": note_kind, **({"url": note_url} if note_url else {})}
-        return self._execute("POST", f"/api/v1/deployments/{quote(deployment_id, safe='')}/annotations", body)
+        return self._execute(
+            "POST", f"/api/v1/deployments/{quote(deployment_id, safe='')}/annotations", body,
+            {"Idempotency-Key": idempotency_key} if idempotency_key else None,
+        )
 
     def get_deployment_annotations(self, deployment_id: str) -> Dict[str, Any]:
         """GET /api/v1/deployments/{id}/annotations — tags and notes. Scope: deploy:annotate."""

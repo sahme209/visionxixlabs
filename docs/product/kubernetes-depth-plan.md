@@ -69,6 +69,8 @@ Built December 8 (`kubernetes-gates.md`). One change from the plan: Argo Rollout
 ### Round 3: V19 Kubernetes agent, outbound only (gaps 3 and 4)
 A small agent installed by Helm with a read-only ClusterRole (or namespaced Roles), polling V19 like the V19 Runner. It reports live object status (health and sync per object, Octopus-style), feeds the drift kernel (live vs what V19 approved), events on demand and rendered manifests for round 1. Wow: live status and drift for every object V19 approved, plus anything changed by hand, with no inbound firewall rule.
 
+Built December 12 (`kubernetes-live-status.md`). Changes from the plan: the agent sends the last hour's warning events with every report instead of fetching events on demand, and rendered manifests for round 1 wait for a later round. "What V19 approved" is the newest commit a gate let through per repository, else the environment's last V19 deploy.
+
 ### Round 4: admission guard (gap 5)
 Optional in the agent: a ValidatingAdmissionWebhook on namespaces the workspace marks guarded. A change whose object does not match what V19 approved is refused (or, in audit mode, allowed and recorded as "went out without V19"). Break-glass keeps the audited emergency bypass. Wow: "even `kubectl apply` from a laptop cannot change production without a V19 approval, and every attempt is in the audit log."
 

@@ -428,7 +428,7 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "checks:report",     meaning: "Report deployment check results from CI (evidence only)." },
       { value: "change:record",     meaning: "Record a Jira or ServiceNow change ticket's state so deploys can require an approved ticket." },
       { value: "change:submit",     meaning: "Submit a config, flag, policy, database or access change so it passes the same gates as a deployment." },
-      { value: "change:observe",    meaning: "Deliver cloud and cluster audit-log records so V19 can flag production changes that bypassed it." },
+      { value: "change:observe",    meaning: "Deliver cloud and cluster audit-log records so V19 can flag production changes that bypassed it, and let the V19 Kubernetes agent report live status from a cluster (read-only, never Secrets)." },
       { value: "change:contracts",  meaning: "Set config contracts: the format, size, entry and field counts and growth a change target's content must keep (owner or admin key)." },
       { value: "audit:streams",     meaning: "Stream the audit log to Splunk HEC, Datadog Logs, an HTTPS endpoint, S3, Azure Blob or GCS (owner or admin key)." },
       { value: "cert:read",         meaning: "Read the certificate library: every tracked certificate and when it expires." },

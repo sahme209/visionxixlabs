@@ -4,14 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const m = vi.hoisted(() => ({
   envFind: vi.fn(), envUpdate: vi.fn(), envFindMany: vi.fn(async (): Promise<unknown[]> => []),
-  watchServices: vi.fn(async (): Promise<unknown[]> => []), checkGroups: vi.fn(async (): Promise<unknown[]> => []),
+  watchServices: vi.fn(async (): Promise<unknown[]> => []), checkGroups: vi.fn(async (): Promise<unknown[]> => []), metricGroups: vi.fn(async (): Promise<unknown[]> => []),
   incidents: vi.fn(async (): Promise<unknown[]> => []), releases: vi.fn(async (): Promise<unknown[]> => []), runs: vi.fn(async (...args: any[]): Promise<unknown[]> => (args.length ? [] : [])),
   rotations: vi.fn(async (): Promise<unknown[]> => [{ participantUserIds: ["u1"] }]),
   signals: vi.fn(async (...args: any[]): Promise<unknown[]> => (args.length ? [] : [])), budget: vi.fn(async (): Promise<unknown> => null), coverage: vi.fn(async (): Promise<unknown> => null), audit: vi.fn(async (...args: unknown[]) => args.length >= 0),
 }));
 vi.mock("@/lib/db", () => ({ prisma: {
   environment: { findFirst: m.envFind, update: m.envUpdate, findMany: m.envFindMany },
-  watchService: { findMany: m.watchServices }, watchCheck: { groupBy: m.checkGroups },
+  watchService: { findMany: m.watchServices }, watchCheck: { groupBy: m.checkGroups }, watchMetricCheck: { findMany: m.metricGroups },
   deploymentIncident: { findMany: m.incidents }, release: { findMany: m.releases },
   deploymentExecution: { findMany: m.runs }, onCallSchedule: { findMany: m.rotations },
 } }));
@@ -25,6 +25,30 @@ const now = new Date("2026-12-08T12:00:00Z");
 const env = { id: "env_p", organizationId: "org", slug: "production", name: "Production", tier: "prod", tags: ["guard:strict"] };
 
 beforeEach(() => { vi.clearAllMocks(); });
+
+describe("guardReport: metric checks count as watching (round 18)", () => {
+  const service = [{ id: "s1", name: "API", repositoryFullName: "acme/api", rollbackMode: "rollback" }];
+  const watched = async () => (await guardReport(env, null, now))!.rules.find((r) => r.rule === "watched")!;
+
+  it("a service with only metric checks is watched, and the line says by what", async () => {
+    m.watchServices.mockResolvedValue(service);
+    m.checkGroups.mockResolvedValue([]);
+    m.metricGroups.mockResolvedValue([{ serviceId: "s1" }, { serviceId: "s1" }]);
+    const r = await watched();
+    expect(r.status).toBe("met");
+    expect(r.why).toBe("API is watched by 2 metric checks and will act on a failing release.");
+    expect(m.metricGroups).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ enabled: true, organizationId: "org" }) }));
+  });
+
+  it("before the metric check table exists there are none; any other failure makes Watch unknown", async () => {
+    m.watchServices.mockResolvedValue(service);
+    m.checkGroups.mockResolvedValue([{ serviceId: "s1", _count: { _all: 1 } }]);
+    m.metricGroups.mockRejectedValueOnce(Object.assign(new Error("missing"), { code: "P2021" }));
+    expect((await watched()).status).toBe("met");
+    m.metricGroups.mockRejectedValueOnce(new Error("connection reset"));
+    expect((await watched()).status).toBe("unknown");
+  });
+});
 
 describe("guardReport", () => {
   it("is null when the guard is off", async () => {
