@@ -364,13 +364,15 @@ export interface OnCallPageRead {
 export interface DesktopFlagFlip {
   id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string; status: string;
   currentStep: number; currentPercent: number | null; completedAt: string | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null;
-  revertedReason: string | null; createdAt: string;
+  revertedReason: string | null; createdAt: string; audience?: string | null;
 }
 export interface DesktopFlag {
   id: string; key: string; name: string; description: string; type: string; variants: Record<string, boolean | string | number>; defaultOnVariant: string; defaultOffVariant: string;
-  environments: Array<{ environmentId: string; environment: string; slug: string; tier: string; state: { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number }; summary: string; openFlip: DesktopFlagFlip | null }>;
+  environments: Array<{ environmentId: string; environment: string; slug: string; tier: string; state: { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number; targeting?: DesktopFlagAudience | null }; summary: string; openFlip: DesktopFlagFlip | null }>;
   recentFlips: DesktopFlagFlip[];
 }
+/** Who gets a flag while on; see lib/flags/v19/flagTargeting.ts. */
+export interface DesktopFlagAudience { include: string[]; exclude: string[]; rules: Array<{ attribute: string; op: "in" | "not_in" | "starts_with" | "ends_with"; values: string[] }> }
 export interface DesktopFlagsData { canChange: boolean; flags: DesktopFlag[] }
 
 export interface OnCallData {
@@ -2378,7 +2380,7 @@ export class DesktopClient {
   }
 
   /** Turn a flag on (with a rollout plan) or off in one environment; it passes that environment's gates and approvals. */
-  requestFlagChange(input: { flagKey: string; environment: string; enabled: boolean; onVariant?: string; steps?: number[]; stepMinutes?: number; autoRevert?: boolean; scheduledFor?: string; reason: string }): Promise<ApiResult<DesktopFlagFlip>> {
+  requestFlagChange(input: { flagKey: string; environment: string; enabled: boolean; onVariant?: string; steps?: number[]; stepMinutes?: number; autoRevert?: boolean; scheduledFor?: string; reason: string; targeting?: DesktopFlagAudience }): Promise<ApiResult<DesktopFlagFlip>> {
     return this.post("/api/desktop/flags", { action: "flip", ...input });
   }
 

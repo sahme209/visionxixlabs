@@ -1,15 +1,15 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { FLAG_STATUS_LABEL, flagsErrorText, PLAN_PRESETS } from "@/lib/flags/v19/flagsShared";
+import { AUDIENCE_OPS, audienceDraftOf as draftOf, audienceFromDraft, EMPTY_AUDIENCE, FLAG_STATUS_LABEL, flagsErrorText, PLAN_PRESETS, type AudienceDraft } from "@/lib/flags/v19/flagsShared";
 import { anythingMoving, rolloutTrack, sortByAttention, type AttentionLevel, type TrackStep } from "@/lib/flags/v19/flagAttention";
 
-interface ServedState { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number }
-interface Flip { id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; steps: number[]; currentStep: number; status: string; currentPercent: number | null; completedAt: string | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null; revertedReason: string | null; reason: string; createdAt: string }
+interface ServedState { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number; targeting?: { include: string[]; exclude: string[]; rules: Array<{ attribute: string; op: AudienceDraft["op"]; values: string[] }> } | null }
+interface Flip { id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; steps: number[]; currentStep: number; status: string; currentPercent: number | null; completedAt: string | null; scheduledFor: string | null; nextStepAt: string | null; holdReason: string | null; blockedReason: string | null; blockedDetail: string | null; revertedReason: string | null; reason: string; createdAt: string; audience?: string | null }
 interface EnvState { environmentId: string; environment: string; slug: string; tier: string; state: ServedState; summary: string; openFlip: Flip | null }
 interface Flag { id: string; key: string; name: string; description: string; type: string; variants: Record<string, boolean | string | number>; defaultOnVariant: string; defaultOffVariant: string; environments: EnvState[]; recentFlips: Flip[] }
 interface Data { canChange: boolean; flags: Flag[] }
 
-type Draft = { flagKey: string; environment: string; enabled: boolean; onVariant: string; plan: string; scheduledFor: string; autoRevert: boolean; reason: string };
+type Draft = { flagKey: string; environment: string; enabled: boolean; onVariant: string; plan: string; scheduledFor: string; autoRevert: boolean; reason: string; audience: AudienceDraft };
 
 async function post(body: Record<string, unknown>): Promise<{ ok: boolean; error?: string; detail?: string }> {
   const res = await fetch("/api/control/flags", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
@@ -20,7 +20,7 @@ function flipLine(f: Flip): string {
   const what = f.enabled ? `Turn on (${f.onVariant}), ${f.plan}` : `Turn off (${f.offVariant})`;
   const status = FLAG_STATUS_LABEL[f.status] ?? f.status;
   const at = f.status === "scheduled" && f.scheduledFor ? ` for ${new Date(f.scheduledFor).toLocaleString()}` : f.currentPercent !== null && f.status === "rolling_out" ? ` · at ${f.currentPercent}%${f.nextStepAt ? `, next step ${new Date(f.nextStepAt).toLocaleTimeString()}` : ""}` : "";
-  return `${what} · ${status}${at}`;
+  return `${what}${f.audience ? `. ${f.audience}` : ""} · ${status}${at}`;
 }
 
 const LEVEL_TONE: Record<AttentionLevel, string | undefined> = { act: "amber", watch: "blue", calm: undefined };
@@ -130,8 +130,9 @@ export function FlagsPanel() {
                           <div className="flex justify-end gap-2">
                             {e.openFlip && <button type="button" disabled={busy} className="cockpit-btn cockpit-btn-sm" onClick={() => void run({ action: "cancel", flipId: e.openFlip!.id })}>Stop</button>}
                             {e.state.enabled
-                              ? <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setDraft({ flagKey: f.key, environment: e.slug, enabled: false, onVariant: f.defaultOnVariant, plan: "all", scheduledFor: "", autoRevert: true, reason: "" })}>Turn off…</button>
-                              : !e.openFlip && <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setDraft({ flagKey: f.key, environment: e.slug, enabled: true, onVariant: f.defaultOnVariant, plan: e.tier === "prod" ? "gradual" : "all", scheduledFor: "", autoRevert: true, reason: "" })}>Turn on…</button>}
+                              ? <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setDraft({ flagKey: f.key, environment: e.slug, enabled: false, onVariant: f.defaultOnVariant, plan: "all", scheduledFor: "", autoRevert: true, reason: "", audience: EMPTY_AUDIENCE })}>Turn off…</button>
+                              : !e.openFlip && <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setDraft({ flagKey: f.key, environment: e.slug, enabled: true, onVariant: f.defaultOnVariant, plan: e.tier === "prod" ? "gradual" : "all", scheduledFor: "", autoRevert: true, reason: "", audience: EMPTY_AUDIENCE })}>Turn on…</button>}
+                            {e.state.enabled && !e.openFlip && <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setDraft({ flagKey: f.key, environment: e.slug, enabled: true, onVariant: e.state.onVariant, plan: "all", scheduledFor: "", autoRevert: true, reason: "", audience: draftOf(e.state.targeting) })}>Who gets it…</button>}
                           </div>
                         )}
                       </td>
@@ -143,13 +144,28 @@ export function FlagsPanel() {
                 <form className="mt-3 grid gap-3 rounded-lg border border-white/10 p-3 sm:grid-cols-2" onSubmit={(ev) => {
                   ev.preventDefault();
                   const preset = PLAN_PRESETS.find((p) => p.id === draft.plan) ?? PLAN_PRESETS[0];
-                  void run({ action: "flip", flagKey: draft.flagKey, environment: draft.environment, enabled: draft.enabled, ...(draft.enabled ? { onVariant: draft.onVariant, steps: preset.steps, stepMinutes: preset.stepMinutes, autoRevert: draft.autoRevert } : {}), ...(draft.scheduledFor ? { scheduledFor: new Date(draft.scheduledFor).toISOString() } : {}), reason: draft.reason }, () => setDraft(null));
+                  void run({ action: "flip", flagKey: draft.flagKey, environment: draft.environment, enabled: draft.enabled, ...(draft.enabled ? { onVariant: draft.onVariant, steps: preset.steps, stepMinutes: preset.stepMinutes, autoRevert: draft.autoRevert, ...(audienceFromDraft(draft.audience) ? { targeting: audienceFromDraft(draft.audience) } : {}) } : {}), ...(draft.scheduledFor ? { scheduledFor: new Date(draft.scheduledFor).toISOString() } : {}), reason: draft.reason }, () => setDraft(null));
                 }}>
                   <p className="text-sm font-medium sm:col-span-2">{draft.enabled ? "Turn on" : "Turn off"} {f.key} in {f.environments.find((x) => x.slug === draft.environment)?.environment}</p>
                   {draft.enabled && (
                     <label className="text-xs text-zinc-400">Rollout<select className={`${input} mt-1 w-full`} value={draft.plan} onChange={(ev) => setDraft({ ...draft, plan: ev.target.value })}>
                       {PLAN_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                     </select></label>
+                  )}
+                  {draft.enabled && (
+                    <details className="text-xs text-zinc-400 sm:col-span-2" open={!!audienceFromDraft(draft.audience)}>
+                      <summary className="cursor-pointer text-zinc-300">Who gets it: {audienceFromDraft(draft.audience) ? "a chosen audience" : "everyone"}</summary>
+                      <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                        <label>Always for these keys<textarea className={`${input} mt-1 w-full`} rows={2} value={draft.audience.always} onChange={(ev) => setDraft({ ...draft, audience: { ...draft.audience, always: ev.target.value } })} placeholder="acct_internal, acct_beta" /></label>
+                        <label>Never for these keys<textarea className={`${input} mt-1 w-full`} rows={2} value={draft.audience.never} onChange={(ev) => setDraft({ ...draft, audience: { ...draft.audience, never: ev.target.value } })} placeholder="acct_big_bank" /></label>
+                        <div className="sm:col-span-2 grid gap-2 sm:grid-cols-3">
+                          <label>Only where attribute<input className={`${input} mt-1 w-full`} value={draft.audience.attribute} onChange={(ev) => setDraft({ ...draft, audience: { ...draft.audience, attribute: ev.target.value } })} placeholder="plan" /></label>
+                          <label>Comparison<select className={`${input} mt-1 w-full`} value={draft.audience.op} onChange={(ev) => setDraft({ ...draft, audience: { ...draft.audience, op: ev.target.value as AudienceDraft["op"] } })}>{AUDIENCE_OPS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
+                          <label>Values<input className={`${input} mt-1 w-full`} value={draft.audience.values} onChange={(ev) => setDraft({ ...draft, audience: { ...draft.audience, values: ev.target.value } })} placeholder="enterprise, pro" /></label>
+                        </div>
+                        <p className="text-zinc-500 sm:col-span-2">Keys are the targetingKey your app sends. Never wins over Always; Always skips the rollout percentage; everyone else must match the attribute and then the rollout decides. The audience is part of what gets approved.</p>
+                      </div>
+                    </details>
                   )}
                   <label className="text-xs text-zinc-400">When<input type="datetime-local" className={`${input} mt-1 w-full`} value={draft.scheduledFor} onChange={(ev) => setDraft({ ...draft, scheduledFor: ev.target.value })} /><span className="mt-1 block text-zinc-500">Leave empty for now.</span></label>
                   {draft.enabled && <label className="flex items-center gap-2 text-xs text-zinc-300 sm:col-span-2"><input type="checkbox" checked={draft.autoRevert} onChange={(ev) => setDraft({ ...draft, autoRevert: ev.target.checked })} />Turn it back off on its own if V19 Watch sees a service in this environment start failing after the change, or your monitoring reports it unhealthy</label>}

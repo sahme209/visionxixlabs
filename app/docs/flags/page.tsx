@@ -43,8 +43,13 @@ export default function FlagsDocsPage() {
    <p>A partial rollout needs a <code>targetingKey</code>; without one V19 answers <code>TARGETING_KEY_MISSING</code> and your app uses its code default. Widening from 10% to 50% keeps the first 10%.</p>
   </DocSection>
 
-  <DocSection id="limits" kicker="04" title="Limits in this version">
-   <p>The cockpit creates on/off flags; string and number flags are created through the API. There are no per-attribute targeting rules yet: a flag is off, on for everyone, or on for a share of targeting keys.</p>
+  <DocSection id="audience" kicker="04" title="Choose who gets it">
+   <p>When you turn a flag on, open <strong>Who gets it</strong>. <strong>Never for</strong> lists keys that always get the off variant. <strong>Always for</strong> lists keys that get it at any step, even 10%. <strong>Only where</strong> limits everyone else to contexts whose attribute matches, for example <code>plan</code> is one of <code>enterprise</code>; the rollout percentage then decides among them. Never wins over Always.</p>
+   <p>The audience is part of the change, so it is approved, audited and turned back with it. To change who gets a flag that is already on, press <strong>Who gets it…</strong>: that is a new governed change. Answers decided by the audience come back with reason <code>TARGETING_MATCH</code>.</p>
+  </DocSection>
+
+  <DocSection id="limits" kicker="05" title="Limits in this version">
+   <p>The cockpit creates on/off flags; string and number flags are created through the API. Audiences are key lists and up to five attribute rules; there are no reusable segments yet.</p>
   </DocSection>
   <DocFooterNav />
  </>;

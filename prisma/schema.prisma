@@ -8907,6 +8907,8 @@ model V19FlagState {
   offVariant      String
   /// Share of targeting keys that get the on variant while enabled (0..100).
   rolloutPercent  Int      @default(0)
+  /// Who gets it while enabled: { include, exclude, rules } (lib/flags/v19/flagTargeting.ts). Null = everyone.
+  targeting       Json?
   /// Bumps on every applied change (OFREP ETag).
   version         Int      @default(1)
   /// The governed change that last set this state.
@@ -8933,6 +8935,8 @@ model V19FlagFlip {
   stepMinutes     Int       @default(15)
   autoRevert      Boolean   @default(true)
   reason          String    @db.Text
+  /// The audience this change asks for: { include, exclude, rules }. Null = everyone.
+  targeting       Json?
   /// sha256 of the canonical desired state (and plan); every step shares it.
   contentHash     String
   /// scheduled | awaiting_approval | rolling_out | applied | blocked | reverted | canceled

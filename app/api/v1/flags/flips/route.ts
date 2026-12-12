@@ -24,7 +24,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (caller instanceof NextResponse) return caller;
   const b = await readObject(req);
   if (b instanceof NextResponse) return b;
-  const r = await requestFlip(caller, { flagKey: b.flagKey, environment: b.environment, enabled: b.enabled, onVariant: b.onVariant, offVariant: b.offVariant, steps: b.steps, stepMinutes: b.stepMinutes, autoRevert: b.autoRevert, scheduledFor: b.scheduledFor, reason: b.reason });
+  const r = await requestFlip(caller, { flagKey: b.flagKey, environment: b.environment, enabled: b.enabled, onVariant: b.onVariant, offVariant: b.offVariant, steps: b.steps, stepMinutes: b.stepMinutes, autoRevert: b.autoRevert, scheduledFor: b.scheduledFor, reason: b.reason, targeting: b.targeting });
   if (!r.ok) return NextResponse.json({ ok: false, error: r.error, ...(r.detail ? { detail: r.detail } : {}) }, { status: r.status, headers: noStore });
   return NextResponse.json({ ok: true, data: r.value }, { status: 201, headers: noStore });
 }

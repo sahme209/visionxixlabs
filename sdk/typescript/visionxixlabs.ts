@@ -1088,7 +1088,7 @@ export class VisionXIXLabs {
    * step (e.g. steps [10, 50, 100]) passes the environment's freezes, change window, approvals and staged
    * rollout; one approval covers every step. Turning off returns the flag to its earlier off state. Scope: flags:flip.
    */
-  requestFlagChange(input: { flagKey: string; environment: string; enabled: boolean; onVariant?: string; offVariant?: string; steps?: number[]; stepMinutes?: number; autoRevert?: boolean; scheduledFor?: string; reason: string }): Promise<{ ok: true; data: V19FlagChange }> {
+  requestFlagChange(input: { flagKey: string; environment: string; enabled: boolean; onVariant?: string; offVariant?: string; steps?: number[]; stepMinutes?: number; autoRevert?: boolean; scheduledFor?: string; reason: string; targeting?: V19FlagAudience }): Promise<{ ok: true; data: V19FlagChange }> {
     return this.post("/api/v1/flags/flips", input as unknown as Record<string, unknown>);
   }
 
@@ -1399,12 +1399,24 @@ export interface AgentRequestResponse { ok: boolean; request?: AgentRequest; err
 /** What a V19 flag serves in one environment. */
 export interface V19FlagServedState { enabled: boolean; onVariant: string; offVariant: string; rolloutPercent: number }
 
+/**
+ * Who gets a flag while it is on. Never (exclude) wins over Always (include); Always skips the rollout percentage;
+ * everyone else must match every rule, then the rollout decides. Keys are the OpenFeature targetingKey.
+ */
+export interface V19FlagAudience {
+  include?: string[];
+  exclude?: string[];
+  rules?: Array<{ attribute: string; op: "in" | "not_in" | "starts_with" | "ends_with"; values: string[] }>;
+}
+
 /** One flag change (listFlags openFlip, requestFlagChange). */
 export interface V19FlagChange {
   id: string; environment: string; enabled: boolean; onVariant: string; offVariant: string; plan: string; steps: number[]; stepMinutes: number; autoRevert: boolean; reason: string;
   /** scheduled | awaiting_approval | rolling_out | applied | blocked | reverted | canceled */
   status: string; currentStep: number; currentPercent: number | null; scheduledFor: string | null; nextStepAt: string | null;
   holdReason: string | null; blockedReason: string | null; blockedDetail: string | null; revertedReason: string | null; changeId: string | null; approvalRequestId: string | null; createdAt: string; completedAt: string | null;
+  /** The audience this change asks for (null = everyone) and the same in plain words. */
+  targeting?: V19FlagAudience | null; audience?: string | null;
 }
 
 /** listFlags: one flag and what each environment serves. */

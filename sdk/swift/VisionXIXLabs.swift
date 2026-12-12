@@ -776,13 +776,14 @@ public struct VisionXIXLabs {
     }
 
     /// POST /api/v1/flags/flips — ask to change what a V19 flag serves in one environment, as the key's owner. Each step (e.g. steps [10, 50, 100]) passes the environment's freezes, change window, approvals and staged rollout; one approval covers every step. Scope: `flags:flip`.
-    public func requestFlagChange(flagKey: String, environment: String, enabled: Bool, reason: String, onVariant: String? = nil, steps: [Int]? = nil, stepMinutes: Int? = nil, autoRevert: Bool? = nil, scheduledFor: String? = nil) async throws -> V19FlagChangeResponse {
+    public func requestFlagChange(flagKey: String, environment: String, enabled: Bool, reason: String, onVariant: String? = nil, steps: [Int]? = nil, stepMinutes: Int? = nil, autoRevert: Bool? = nil, scheduledFor: String? = nil, targeting: [String: Any]? = nil) async throws -> V19FlagChangeResponse {
         var body: [String: Any] = ["flagKey": flagKey, "environment": environment, "enabled": enabled, "reason": reason]
         if let onVariant { body["onVariant"] = onVariant }
         if let steps { body["steps"] = steps }
         if let stepMinutes { body["stepMinutes"] = stepMinutes }
         if let autoRevert { body["autoRevert"] = autoRevert }
         if let scheduledFor { body["scheduledFor"] = scheduledFor }
+        if let targeting { body["targeting"] = targeting }
         return try await post("/api/v1/flags/flips", body: body)
     }
 

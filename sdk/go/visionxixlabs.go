@@ -2593,16 +2593,32 @@ func VerifyWebhookSignatureAt(
 
 // FlagChangeRequest asks to change what a V19 flag serves in one environment (RequestFlagChange).
 type FlagChangeRequest struct {
-	FlagKey      string `json:"flagKey"`
-	Environment  string `json:"environment"`
-	Enabled      bool   `json:"enabled"`
-	OnVariant    string `json:"onVariant,omitempty"`
-	OffVariant   string `json:"offVariant,omitempty"`
-	Steps        []int  `json:"steps,omitempty"`
-	StepMinutes  *int   `json:"stepMinutes,omitempty"`
-	AutoRevert   *bool  `json:"autoRevert,omitempty"`
-	ScheduledFor string `json:"scheduledFor,omitempty"`
-	Reason       string `json:"reason"`
+	FlagKey      string        `json:"flagKey"`
+	Environment  string        `json:"environment"`
+	Enabled      bool          `json:"enabled"`
+	OnVariant    string        `json:"onVariant,omitempty"`
+	OffVariant   string        `json:"offVariant,omitempty"`
+	Steps        []int         `json:"steps,omitempty"`
+	StepMinutes  *int          `json:"stepMinutes,omitempty"`
+	AutoRevert   *bool         `json:"autoRevert,omitempty"`
+	ScheduledFor string        `json:"scheduledFor,omitempty"`
+	Reason       string        `json:"reason"`
+	Targeting    *FlagAudience `json:"targeting,omitempty"`
+}
+
+// FlagAudience limits who gets a flag while it is on. Exclude wins over Include; Include skips the rollout
+// percentage; everyone else must match every rule, then the rollout decides. Keys are the OpenFeature targetingKey.
+type FlagAudience struct {
+	Include []string           `json:"include,omitempty"`
+	Exclude []string           `json:"exclude,omitempty"`
+	Rules   []FlagAudienceRule `json:"rules,omitempty"`
+}
+
+// FlagAudienceRule: Op is "in", "not_in", "starts_with" or "ends_with".
+type FlagAudienceRule struct {
+	Attribute string   `json:"attribute"`
+	Op        string   `json:"op"`
+	Values    []string `json:"values"`
 }
 
 // ListFlags returns every V19 flag with what each environment serves and any change in flight. To read flag
