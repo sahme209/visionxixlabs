@@ -8874,6 +8874,24 @@ model WatchCheck {
   @@index([enabled, lastRunAt])
 }
 
+/// Deeper rules for a Watch check. Its own table, so checks keep running before the migration. headersSealed holds the
+/// request headers sealed with V19 Secrets encryption; only their names are ever shown.
+model WatchCheckRule {
+  checkId        String    @id
+  organizationId String
+  headersSealed  String?
+  headerNames    String[]  @default([])
+  maxLatencyMs   Int?
+  mustNotContain String?
+  jsonPath       String?
+  jsonExpect     String?
+  certMinDays    Int?
+  certExpiresAt  DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
 /// One run of a Watch check. executionId is the deployment that was live for the service when it ran.
 model WatchSample {
   id             String   @id @default(cuid())
