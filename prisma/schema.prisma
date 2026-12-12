@@ -4209,6 +4209,10 @@ model HostingTarget {
   canaryStepMinutes  Int?
   /// Roll the new version back on its own when its error rate or latency is clearly worse than the live version's.
   canaryAutoRollback Boolean  @default(true)
+  /// Autoscaling: { min, max, cpuPercent, memoryPercent, p95Ms, requestsPerCopy } (null = a fixed number of copies). V19 changes `instances` within min..max.
+  autoscale          Json?
+  /// When autoscaling last changed `instances`.
+  autoscaledAt       DateTime?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
