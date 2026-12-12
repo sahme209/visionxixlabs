@@ -16,6 +16,8 @@ export const SORT_TEXT: Record<CustomerSort, string> = { attention: "Needs atten
 
 export interface CustomerRow extends WorkspaceHealth {
   createdAt: string; planStatus: string | null; paid12mCents: number;
+  /** The founder's own tags from account notes; absent when the notes were not read. */
+  tags?: string[];
   /** Counted activity, last 28 days and the 28 before; absent when it was not read. */
   activity?: WindowCounts;
   /** The feature this workspace used most in the 30 days before and not at all in the last 30; absent when none or not read. */
@@ -24,7 +26,7 @@ export interface CustomerRow extends WorkspaceHealth {
   topFeature?: { label: string; last30: number };
 }
 /** `featuresRead` is false when feature use could not be read: the "stopped a feature" count is then unknown, never zero. */
-export interface CustomerList { rows: CustomerRow[]; total: number; shown: number; counts: Record<CustomerFilter, number>; filter: CustomerFilter; sort: CustomerSort; asOf: string; featuresRead: boolean }
+export interface CustomerList { rows: CustomerRow[]; total: number; shown: number; counts: Record<CustomerFilter, number>; filter: CustomerFilter; sort: CustomerSort; asOf: string; featuresRead: boolean; tag?: string | null; tags?: Array<{ tag: string; accounts: number }> | null }
 
 /** Each row with the feature it stopped using and the one it used most, from every workspace's own feature use. */
 export function withStoppedFeatures(rows: CustomerRow[], byOrg: Map<string, WorkspaceFeatures>): CustomerRow[] {
@@ -93,9 +95,16 @@ function matches(r: CustomerRow, f: CustomerFilter, now: Date): boolean {
   return BANDS.includes(f as HealthBand) && r.band === f;
 }
 
-export function customerList(all: CustomerRow[], filter: CustomerFilter, sort: CustomerSort, limit = 200, now: Date = new Date(), featuresRead = false): CustomerList {
+/** Puts the founder's own tags (from the account-notes doc) on each row; rows without an entry get none. */
+export function withTags(rows: CustomerRow[], tagsByOrg: Record<string, { tags: string[] }>): CustomerRow[] {
+  return rows.map((r) => ({ ...r, tags: tagsByOrg[r.organizationId]?.tags ?? [] }));
+}
+
+/** `opts.tag` narrows the list further to accounts carrying that tag. `opts.tags` is null when the notes could not be read. */
+export function customerList(all: CustomerRow[], filter: CustomerFilter, sort: CustomerSort, limit = 200, now: Date = new Date(), featuresRead = false, opts: { tag?: string | null; tags?: Array<{ tag: string; accounts: number }> | null } = {}): CustomerList {
+  const tag = opts.tag ?? null;
   const counts = Object.fromEntries((Object.keys(FILTER_TEXT) as CustomerFilter[]).map((f) => [f, all.filter((r) => matches(r, f, now)).length])) as Record<CustomerFilter, number>;
-  const picked = all.filter((r) => matches(r, filter, now));
+  const picked = all.filter((r) => matches(r, filter, now) && (!tag || (r.tags ?? []).includes(tag)));
   const byId = (a: CustomerRow, b: CustomerRow) => a.organizationId.localeCompare(b.organizationId);
   const sorted =
     sort === "attention" ? (rankHealth(picked) as CustomerRow[]) :
@@ -103,7 +112,7 @@ export function customerList(all: CustomerRow[], filter: CustomerFilter, sort: C
     sort === "active" ? [...picked].sort((a, b) => (b.lastActiveAt ?? "").localeCompare(a.lastActiveAt ?? "") || byId(a, b)) :
     [...picked].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || byId(a, b));
   const rows = sorted.slice(0, limit);
-  return { rows, total: all.length, shown: rows.length, counts, filter, sort, asOf: now.toISOString(), featuresRead };
+  return { rows, total: all.length, shown: rows.length, counts, filter, sort, asOf: now.toISOString(), featuresRead, tag, tags: opts.tags };
 }
 
 const cell = (v: string | number | null) => {
@@ -115,10 +124,10 @@ const csvHealth: Record<HealthBand, string> = { healthy: "Healthy", watch: "Watc
 
 /** The same list as the page (same filter, sort and limit), one line per workspace, money in US dollars. */
 export function customerListCsv(list: CustomerList): string {
-  const head = ["Workspace id", "Health", "Score", "Why", "Plan", "Plan status", "Paying", "Members", "Paid, 12 months (USD)", "Deployments, 30 days", "AI calls, 30 days", "Activity, last 28 days", "Activity, 28 days before", "Stopped feature", "Most used feature, 30 days", "Last active", "Joined"];
+  const head = ["Workspace id", "Health", "Score", "Why", "Plan", "Plan status", "Paying", "Members", "Paid, 12 months (USD)", "Deployments, 30 days", "AI calls, 30 days", "Activity, last 28 days", "Activity, 28 days before", "Stopped feature", "Most used feature, 30 days", "Tags", "Last active", "Joined"];
   const lines = list.rows.map((r) => [
     r.organizationId, csvHealth[r.band], r.band === "new" ? null : r.score, r.reasons.join("; "), r.tier ?? "free", r.planStatus, r.paying ? "yes" : "no",
-    r.members, (r.paid12mCents / 100).toFixed(2), r.deployments30, r.aiCalls30, r.activity?.recent ?? null, r.activity?.prior ?? null, r.stoppedFeature?.label ?? null, r.topFeature?.label ?? null, r.lastActiveAt?.slice(0, 10) ?? "never", r.createdAt.slice(0, 10),
+    r.members, (r.paid12mCents / 100).toFixed(2), r.deployments30, r.aiCalls30, r.activity?.recent ?? null, r.activity?.prior ?? null, r.stoppedFeature?.label ?? null, r.topFeature?.label ?? null, r.tags?.join(" ") ?? null, r.lastActiveAt?.slice(0, 10) ?? "never", r.createdAt.slice(0, 10),
   ].map(cell).join(","));
   return [head.map(cell).join(","), ...lines].join("\r\n") + "\r\n";
 }

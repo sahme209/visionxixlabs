@@ -58,7 +58,7 @@ Every node says where it comes from:
 - **Recorded** (solid outline): a fact V19 stored.
 - **From an environment label** (outline, no fill): `tenant:acme` says who the environment serves, not a list of accounts.
 - **Inferred** (dashed outline): the code lane only, a guess from file names. V19 does not read or run the code.
-- **Read from the change's own text** (dotted outline): the Kubernetes change review, the dependency change review, the workflow change review, the Dockerfile change review, the Terraform change review and the Undo check below. V19 read the manifests, the lockfiles, the workflow files, the Dockerfiles, the Terraform files or the SQL the release changes; it did not apply, install, build, plan or run them.
+- **Read from the change's own text** (dotted outline): the Kubernetes change review, the dependency change review, the workflow change review, the Dockerfile change review, the Terraform change review, the Terraform plan review and the Undo check below. V19 read the manifests, the lockfiles, the workflow files, the Dockerfiles, the Terraform files or the SQL the release changes; it did not apply, install, build, plan or run them.
 
 ## Kubernetes change review (December 8)
 
@@ -211,6 +211,14 @@ release's commit with what ran in that environment before the run started, never
 earlier parts already deployed. Continue or Stop records the reach beside the answer (`ApprovalReach`
 `subjectKind` `release_pause`, decision approve or reject), with whether the person opened the picture.
 
+## Terraform plan review (December 12)
+
+When CI sends the plan for the commit under review (`deploy/terraform/v19-plan/plan.sh`, `POST
+/api/v1/terraform/plans`), the code lane also shows what Terraform or OpenTofu itself says it will do there:
+"Plan: policy says stop" when it destroys or replaces a resource that holds data, the counts, drift, an errored or
+targeted plan, and rules read from the plan's real values. Only plans for this environment count. Details:
+`terraform-plan-review.md`.
+
 ## When a review could not run
 
 If one of the reviews above fails outright (not a file it could not read, which the review itself reports as "not
@@ -287,6 +295,29 @@ is affected. When the diff cannot be read the code lane says why (GitHub or V19 
 commit yet, too many commits on V19 Code). A flag is shown because it is live where the change lands;
 whether the change reads it is not known, and its close-up says so. Secret values are never read: names,
 versions and fingerprints only.
+
+### Infrastructure a roll back can't bring back (December 12, 2026)
+
+A roll back redeploys older code, and where the pipeline applies it, older infrastructure config. Anything the
+release destroyed comes back new and empty. So the Undo check also reads Terraform (`.tf`) and Kubernetes YAML in
+the diff (`lib/undoCheck/infraUndo.ts`, pure):
+
+- A stateful Terraform resource (databases, buckets, volumes, queues, keys, caches on AWS, Google Cloud and Azure,
+  plus Kubernetes volumes and namespaces, Helm releases, Neon and a few others) whose `resource` block is removed
+  and not taken over by a `moved` block: Terraform destroys it on apply. The finding names the address, the line,
+  and the safer way (a snapshot, `prevent_destroy`, `terraform state rm`).
+- The same resource renamed without a `moved` block: destroyed and re-created, so the data does not move.
+- A `prevent_destroy = true` guard taken off: listed as not recognised, because nothing is destroyed yet.
+- A PersistentVolumeClaim, PersistentVolume, Namespace, CustomResourceDefinition or StatefulSet removed from the
+  manifests: if the deploy prunes removed objects, the data (or everything in the namespace, or every object of
+  that kind) goes with it.
+
+It reads the text only. It never runs `terraform plan`, so an attribute change that forces a replacement is not
+seen, and it never says the infrastructure is unaffected. Templated YAML (Helm, `{{ }}`) and files GitHub left
+out are listed as not checked. Infrastructure files are listed only when they remove something or can't be read;
+the sentence then ends "Infrastructure is read from the Terraform and Kubernetes text only; V19 does not run a
+plan." The findings flow everywhere the Undo check shows: Reach, Compare environments and the rollback note.
+
 
 ## Close-up
 
