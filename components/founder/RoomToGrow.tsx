@@ -39,6 +39,7 @@ export function RoomToGrowView({ data }: { data: RoomToGrow | null }) {
           {data.free.workspaces > 0 ? <Accounts title={`Free, in steady use (${data.free.workspaces})`} href="/founder/workspaces?filter=free_active&sort=active" label="See all" rows={data.free.top} money={false} /> : null}
         </div>
       ) : null}
+      {any && data.leadingFeature ? <p className="text-sm text-zinc-300">Most of them lean on <span className="text-zinc-100">{data.leadingFeature.label}</span>: it is the most used feature for {data.leadingFeature.workspaces} of the {data.leadingFeature.of} workspaces here with feature use recorded.</p> : null}
       {any ? <p className="text-xs text-zinc-500">Events are deployments and product use, last 4 weeks against the 4 before. Rising means at least double and too large to be chance; steady free use means active this week with 20 or more events in 4 weeks. The uses tag names the feature each workspace used most in the last 30 days. A reason to talk, not a promise of more revenue. Each workspace page has a drafted note.</p> : null}
     </section>
   );

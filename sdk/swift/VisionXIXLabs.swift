@@ -128,7 +128,9 @@ public struct VisionXIXLabs {
     }
 
     /// POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24 hours).
-    public func retryDeployment(id: String) async throws -> DeploymentControlResponse {
+    /// Pass `idempotencyKey` (e.g. the CI run id) so a timed-out call sent again gets the first answer back.
+    public func retryDeployment(id: String, idempotencyKey: String? = nil) async throws -> DeploymentControlResponse {
+        if let idempotencyKey { return try await post("/api/v1/deployments/\(id)/retry", body: [:], extraHeaders: ["Idempotency-Key": idempotencyKey]) }
         return try await post("/api/v1/deployments/\(id)/retry", body: [:])
     }
 
@@ -208,7 +210,8 @@ public struct VisionXIXLabs {
     }
 
     /// POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (`noteKind`: note, incident, verification, rollback_reason). Notes are append-only. Scope: `deploy:annotate`.
-    public func annotateDeployment(id: String, addTags: [String] = [], removeTags: [String] = [], note: String? = nil, noteKind: String = "note", noteURL: String? = nil) async throws -> DeploymentAnnotationsResponse {
+    /// Pass `idempotencyKey` so a timed-out call sent again doesn't add the note twice.
+    public func annotateDeployment(id: String, addTags: [String] = [], removeTags: [String] = [], note: String? = nil, noteKind: String = "note", noteURL: String? = nil, idempotencyKey: String? = nil) async throws -> DeploymentAnnotationsResponse {
         var body: [String: Any] = [:]
         if !addTags.isEmpty { body["addTags"] = addTags }
         if !removeTags.isEmpty { body["removeTags"] = removeTags }
@@ -217,6 +220,7 @@ public struct VisionXIXLabs {
             if let noteURL { n["url"] = noteURL }
             body["note"] = n
         }
+        if let idempotencyKey { return try await post("/api/v1/deployments/\(id)/annotations", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey]) }
         return try await post("/api/v1/deployments/\(id)/annotations", body: body)
     }
 

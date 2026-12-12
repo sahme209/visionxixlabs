@@ -52,7 +52,7 @@ const pullSchema = z.object({
   html_url: z.string().url().max(2048),
   user: z.object({ login: z.string().min(1).max(255), email: z.string().max(320).nullish() }),
   state: z.string().max(40).nullish(),
-  head: z.object({ sha: z.string().regex(sha) }),
+  head: z.object({ sha: z.string().regex(sha), ref: z.string().max(255).nullish() }),
   base: z.object({ ref: z.string().min(1).max(255) }),
   labels: z.array(z.object({ name: z.string().max(255) })).nullish(),
 }).passthrough();
@@ -117,6 +117,8 @@ export interface ForgejoOpenPullRequest {
   authorEmail: string;
   open: boolean;
   headSha: string;
+  /** The pull request's own branch name; empty or left out when not known (GitHub repositories have no branch name rule). */
+  headBranch?: string;
   targetBranch: string;
   labels: string[];
 }
@@ -168,6 +170,7 @@ export function createForgejoMergeCheckClient(
       authorEmail: row.user.email ?? "",
       open: (row.state ?? "open") === "open",
       headSha: row.head.sha,
+      headBranch: row.head.ref ?? "",
       targetBranch: row.base.ref,
       labels: (row.labels ?? []).map((label) => label.name),
     };
@@ -522,6 +525,7 @@ export async function evaluatePull(
     : null;
   const verdict = decideMergeCheck({
     targetBranch: pull.targetBranch,
+    headBranch: pull.headBranch,
     headSha: pull.headSha,
     authorLogin: pull.authorLogin,
     title: pull.title,

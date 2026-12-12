@@ -3970,7 +3970,12 @@ model RunnerDeployTarget {
   environmentId      String
   /// owner/name, lowercase.
   repositoryFullName String
+  /// The first server; with `serverIds` empty it is the only one.
   serverId           String
+  /// Every server the deploy goes to, in rollout order (first = serverId). Empty = only serverId.
+  serverIds          String[] @default([])
+  /// Rolling window (lib/runnerDeploy/rolloutKernel.ts): null = all at once, "1".."20" servers or "10%".."100%".
+  rolloutWindow      String?
   createdByUserId    String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -3984,14 +3989,19 @@ model RunnerDeployTarget {
 model RunnerDeployJob {
   id                String    @id @default(cuid())
   organizationId    String
-  executionId       String    @unique
+  /// One deploy to N servers is N jobs with the same execution, one per server.
+  executionId       String
   targetId          String
   serverId          String
+  /// Rollout batch, from 0. A later batch waits as "held" until every job of the batches before it succeeded.
+  batch             Int       @default(0)
+  /// When the job became claimable (its batch was released); null = at creation.
+  queuedAt          DateTime?
   environmentId     String
   owner             String
   name              String
   commitSha         String
-  /// queued | running | succeeded | failed | cancelled | timed_out
+  /// held | queued | running | succeeded | failed | cancelled | timed_out
   status            String    @default("queued")
   /// A CiPipeline (lib/ci/ciKernel.ts): `.v19/deploy.json` at the commit plus the environment's variables.
   pipeline          Json
@@ -4013,6 +4023,7 @@ model RunnerDeployJob {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  @@unique([executionId, serverId])
   @@index([organizationId, createdAt])
   @@index([serverId, status, createdAt])
   @@index([status, leaseExpiresAt])
@@ -7078,6 +7089,55 @@ model ExternalDeployGate {
   @@index([state, nextAttemptAt])
   @@index([gatewayRequestId])
   @@index([organizationId, createdAt])
+}
+
+/// A Kubernetes cluster that runs the V19 Kubernetes agent (outbound only, read-only). Created by its first report.
+model KubeCluster {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// The cluster's name as the agent reports it (Helm value clusterName).
+  name           String
+  /// V19 environment name or slug the agent names; null when it names none.
+  environment    String?
+  apiKeyId       String
+  agentVersion   String
+  namespaces     String[]  @default([])
+  /// Kinds the agent could not list (missing permissions).
+  unreadable     String[]  @default([])
+  truncated      Boolean   @default(false)
+  lastReportAt   DateTime
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([organizationId, lastReportAt])
+}
+
+/// One object the agent saw in a cluster, as of its last report. Secrets are never stored; plain env and
+/// ConfigMap values are sealed to SHA-256 fingerprints.
+model KubeLiveObject {
+  id             String   @id @default(cuid())
+  organizationId String
+  clusterId      String
+  apiVersion     String
+  kind           String
+  /// "" for cluster-scoped objects.
+  namespace      String
+  name           String
+  generation     Int?
+  labels         Json
+  spec           Json?
+  status         Json
+  revision       String?
+  warnings       Json
+  /// healthy | progressing | degraded | unknown
+  health         String
+  healthReason   String
+  firstSeenAt    DateTime @default(now())
+  observedAt     DateTime
+
+  @@unique([clusterId, kind, namespace, name])
+  @@index([organizationId, clusterId])
 }
 
 /// A workspace's link to another CI/CD system that V19 acts in to release held deployments

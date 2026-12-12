@@ -3,12 +3,13 @@
  * so the desktop app's approvals queue can read it too. Rules in mergeExceptions.ts.
  */
 
-export const EXCEPTION_RULES = ["conversations", "commits", "deployed", "files", "dependencies", "up-to-date"] as const;
+export const EXCEPTION_RULES = ["conversations", "commits", "names", "deployed", "files", "dependencies", "up-to-date"] as const;
 export type ExceptionRule = (typeof EXCEPTION_RULES)[number];
 
 export const EXCEPTION_RULE_LABEL: Record<ExceptionRule, string> = {
   conversations: "Resolve conversations",
   commits: "Commit messages and authors",
+  names: "Pull request title and branch name",
   deployed: "Deploy before merging",
   files: "File rules",
   dependencies: "Dependency review",
