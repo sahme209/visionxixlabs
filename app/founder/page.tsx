@@ -38,6 +38,7 @@ export default async function FounderHome() {
     dependencies: dependencyBoard(DEPENDENCIES, now),
     usageFalling: outreach?.usageFalling ?? null,
     usageRising: outreach?.usageRising ?? null,
+    usageRisingFeature: outreach?.usageRisingFeature ?? null,
     featureStopped: outreach?.featureStopped ?? null,
     adoption: adoption?.adoption ?? null,
   });

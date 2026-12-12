@@ -26,15 +26,18 @@ export interface RoomToGrow {
    * The feature that is the most used one for the largest number of these workspaces (rising and free together),
    * out of those whose feature use was read. Left out when fewer than 2 workspaces share it.
    */
-  leadingFeature?: { label: string; workspaces: number; of: number };
+  leadingFeature?: LeadingFeature;
 }
 
 /** Counts each growing workspace's own most used feature and names the one most of them share. */
-export function leadingFeature(accounts: readonly GrowAccount[]): RoomToGrow["leadingFeature"] {
+/** The feature most of a group of workspaces use most: how many of them, out of those with feature use recorded. */
+export interface LeadingFeature { label: string; workspaces: number; of: number }
+
+export function leadingFeature(accounts: readonly { topFeature?: { label: string; last30: number } }[]): LeadingFeature | undefined {
   const counts = new Map<string, number>();
   let of = 0;
   for (const a of accounts) {
-    if (!a.topFeature) continue;
+    if (!a.topFeature || !(a.topFeature.last30 > 0)) continue;
     of += 1;
     counts.set(a.topFeature.label, (counts.get(a.topFeature.label) ?? 0) + 1);
   }
