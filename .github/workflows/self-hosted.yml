@@ -145,7 +145,7 @@ jobs:
           vol=$(docker volume ls -q | grep 'v19-backups$')
           # rclone's own S3 server stands in for the bucket (MinIO no longer publishes images on Docker Hub).
           s3dir=$(mktemp -d); mkdir "$s3dir/v19-ci"; chmod -R 777 "$s3dir"
-          docker run -d --name s3 --network "container:$db" -v "$s3dir:/data" rclone/rclone:1.69.1 serve s3 /data --addr 127.0.0.1:9000 --auth-key ci,ci-secret-123
+          docker run -d --name s3 --network "container:$db" -v "$s3dir:/data" rclone/rclone:1.69.1 serve s3 /data --addr 127.0.0.1:9000
           for i in $(seq 1 30); do docker run --rm --network "container:$db" curlimages/curl:8.11.1 -sS -o /dev/null http://127.0.0.1:9000/ && break; sleep 1; done
           offsite() { docker run --rm --network "container:$db" -v "$vol:/backups" -v "$PWD/offsite.sh:/scripts/offsite.sh:ro" \
             -e V19_BACKUP_DIR=/backups -e HOME=/tmp -e V19_OFFSITE_BUCKET=v19-ci -e V19_OFFSITE_ENDPOINT=http://127.0.0.1:9000 \
