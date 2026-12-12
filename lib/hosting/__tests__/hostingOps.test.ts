@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
+import { previousCronRun,
   bucketTraffic, cronMatches, deployHookTokenShapeOk, describeCron, describeLimits, limitsLabel, mergeConfig, mergeTopPaths, nextCronRun, parseCron, parseEvents, parseJobResults, parseTraffic,
   pushDecision, pushTouchesRoot, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
 } from "../hostingOps";
@@ -169,5 +169,35 @@ describe("skip unchanged monorepo apps", () => {
     expect(pushTouchesRoot({ forced: true, commits: [commit(["apps/api/x.ts"])] }, "apps/web")).toBe("unknown");
     expect(pushTouchesRoot({ commits: [{ modified: ["apps/api/x.ts"] }] }, "apps/web")).toBe("unknown");
     expect(pushTouchesRoot({}, "apps/web")).toBe("unknown");
+  });
+});
+
+describe("parseTraffic request log", () => {
+  it("keeps well-formed lines and drops anything odd", () => {
+    const [t] = parseTraffic([{ slot: "web-prod", requests: 3, requestLog: [
+      { at: 1765170000000, method: "GET", path: "/api/:id", status: 502, ms: 1234, bytes: 10, kind: "error" },
+      { at: 1765170000000, method: "get", path: "/x", status: 200, ms: 1, bytes: 1, kind: "sample" },
+      { at: 1765170000000, method: "GET", path: "no-slash", status: 200, ms: 1, bytes: 1, kind: "sample" },
+      { at: 1765170000000, method: "GET", path: "/y", status: 200, ms: 1, bytes: 1, kind: "everything" },
+      { at: "now", method: "GET", path: "/z", status: 200, ms: 1, bytes: 1, kind: "sample" },
+      { at: 1765170000000, method: "POST", path: "/ok\u0000", status: 404, ms: null, bytes: -5, kind: "client" },
+    ] }]);
+    expect(t!.requestLog).toEqual([
+      { at: 1765170000000, method: "GET", path: "/api/:id", status: 502, ms: 1234, bytes: 10, kind: "error" },
+      { at: 1765170000000, method: "POST", path: "/ok", status: 404, ms: null, bytes: 0, kind: "client" },
+    ]);
+    expect(parseTraffic([{ slot: "web-prod" }])[0]).not.toHaveProperty("requestLog");
+  });
+});
+
+describe("previousCronRun", () => {
+  it("finds the latest due minute at or before a time", () => {
+    expect(previousCronRun("0 3 * * *", new Date("2026-12-09T03:00:30Z"))).toEqual(new Date("2026-12-09T03:00:00Z"));
+    expect(previousCronRun("0 3 * * *", new Date("2026-12-09T02:59:00Z"))).toEqual(new Date("2026-12-08T03:00:00Z"));
+    expect(previousCronRun("*/15 * * * *", new Date("2026-12-09T10:44:00Z"))).toEqual(new Date("2026-12-09T10:30:00Z"));
+  });
+  it("gives null past its look-back or for a bad schedule", () => {
+    expect(previousCronRun("0 0 1 1 *", new Date("2026-12-09T00:00:00Z"))).toBeNull();
+    expect(previousCronRun("nope", new Date())).toBeNull();
   });
 });

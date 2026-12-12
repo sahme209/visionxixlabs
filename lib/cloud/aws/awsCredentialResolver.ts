@@ -19,6 +19,7 @@
 import "server-only";
 
 import { STSClient, AssumeRoleCommand } from "@aws-sdk/client-sts";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import { loadAppEnv } from "@/lib/config/env";
 
 export interface AwsResolvedCreds {
@@ -65,6 +66,7 @@ export async function resolveAwsCredentials(opts: {
 
   try {
     const sts = new STSClient({
+      ...AWS_REQUEST_TIMEOUTS,
       region,
       credentials: { accessKeyId: brokerKey, secretAccessKey: brokerSecret },
     });

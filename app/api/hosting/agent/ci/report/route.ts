@@ -8,6 +8,8 @@ import { authenticateAgent } from "@/lib/hosting/hostingStore";
 import { reportCiJob } from "@/lib/ci/ciJobs";
 import { reportSandboxRun } from "@/lib/agentSandbox/sandboxStore";
 import { isSandboxRunId } from "@/lib/agentSandbox/sandboxKernel";
+import { reportRunnerDeploy } from "@/lib/runnerDeploy/runnerDeployStore";
+import { isRunnerDeployJobId } from "@/lib/runnerDeploy/runnerDeployKernel";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +26,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!body || !/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) return NextResponse.json({ ok: false, error: "invalid_request" }, { status: 400, headers: noStore });
   try {
     const done = body.done && typeof body.done === "object" ? body.done as { status?: unknown; exitCode?: unknown; reason?: unknown } : undefined;
-    const result = await (isSandboxRunId(jobId) ? reportSandboxRun : reportCiJob)(server, jobId, { log: body.log, steps: body.steps, done });
+    const result = await (isRunnerDeployJobId(jobId) ? reportRunnerDeploy : isSandboxRunId(jobId) ? reportSandboxRun : reportCiJob)(server, jobId, { log: body.log, steps: body.steps, done });
     if (!result.ok) return NextResponse.json({ ok: false, error: result.error }, { status: result.status, headers: noStore });
     return NextResponse.json({ ok: true, data: { cancel: result.cancel } }, { headers: noStore });
   } catch {

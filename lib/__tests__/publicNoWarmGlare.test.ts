@@ -10,8 +10,8 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(__dirname, "../..");
 const CLEAN = [
   "app/(marketing)/disciplines", "app/(marketing)/team-of-one", "app/(marketing)/_components", "app/(marketing)/compare",
-  "app/(marketing)/personal", "app/(marketing)/change-safety", "app/(marketing)/switch", "app/(marketing)/support", "app/(marketing)/supporters",
-  "app/terms", "app/privacy", "app/security", "app/accept-invite", "app/demo", "app/docs", "app/not-found.tsx", "app/page.tsx",
+  "app/(marketing)/personal", "app/(marketing)/start", "app/(marketing)/check", "app/(marketing)/proof", "app/(marketing)/change-safety", "app/(marketing)/switch", "app/(marketing)/support", "app/(marketing)/supporters",
+  "app/terms", "app/privacy", "app/security", "app/(marketing)/plans", "app/accessibility", "app/blog", "app/press", "app/team", "app/principles", "app/handbook", "app/manifesto", "app/resources", "app/accept-invite", "app/demo", "app/docs", "app/not-found.tsx", "app/page.tsx",
   "components/docs", "components/marketing", "components/support",
   "components/BackgroundBlobs.tsx", "components/TestimonialsCarousel.tsx", "components/ServicePipeline.tsx", "components/CloudHeroCTAs.tsx",
 ];
@@ -54,6 +54,15 @@ describe("no warm glare on the website", () => {
   it("has no amber, orange or yellow tinted utilities in cleaned website sources", () => {
     const hits = CLEAN.flatMap(sourceFiles).flatMap((file) =>
       (readFileSync(join(ROOT, file), "utf8").match(WARM_UTILITY) ?? []).map((match) => `${file}: ${match}`),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("has no amber, orange or yellow text or borders at all on pages swept in round 88", () => {
+    const swept = ["app/(marketing)/plans", "app/accessibility", "app/(marketing)/support/confirmation", "app/blog/page.tsx", "app/press", "app/team", "app/principles"];
+    const anyWarm = /(?<![\w-])(?:text|bg|border|ring|from|via|to)-(?:amber|orange|yellow)-\d+/g;
+    const hits = swept.flatMap(sourceFiles).flatMap((file) =>
+      (readFileSync(join(ROOT, file), "utf8").match(anyWarm) ?? []).map((match) => `${file}: ${match}`),
     );
     expect(hits).toEqual([]);
   });

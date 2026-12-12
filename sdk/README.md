@@ -112,6 +112,24 @@ Octopus manual intervention that only the V19 service account (connected on Cont
 gateway) can complete. No SDK method is needed. Body fields and setup:
 `docs/product/native-deploy-gating.md`.
 
+## Hold Kubernetes rollouts for a V19 decision: `/api/v1/gates/kubernetes`, `/api/v1/gates/flagger`
+
+A Job inside the cluster (an Argo CD PreSync hook, an Argo Rollouts `job` metric, or any Job) posts
+`{source, cluster, namespace, name, commit?, repository?, revision?, environment?, step?}` with a
+`governance:request` key as a Bearer token and gets `{decision: "waiting" | "approved" | "refused", reason,
+message, retryAfterSeconds}`; it asks again while waiting. Flagger's confirm webhooks call
+`/api/v1/gates/flagger` and get 200 (approved), 423 (waiting) or 403 (refused). Ready-made manifests are in
+`deploy/kubernetes/v19-gate/`; setup and limits: `docs/product/kubernetes-gates.md`. No SDK method is needed.
+
+## Live status and drift from inside a cluster: `/api/v1/kubernetes/agent/report`
+
+The V19 Kubernetes agent (Helm chart in `deploy/kubernetes/v19-agent/`) posts `{cluster, environment?,
+agentVersion, namespaces, objects[{apiVersion, kind, namespace, name, generation, labels, spec, status, revision?,
+warnings}], truncated?, unreadable?}` every 30 seconds with a `change:observe` key and gets
+`{ok, clusterId, objects, intervalSeconds}`. Secrets are refused (`secrets_not_accepted`); plain env values and
+ConfigMap values are sealed to SHA-256 fingerprints. Limits: 1,500 objects and 8 MB per report. Health and drift
+are shown in cockpit Watch; setup and limits: `docs/product/kubernetes-live-status.md`. No SDK method is needed.
+
 ## Tell V19 an outside deploy finished: `/api/v1/gates/finished`
 
 Only needed when the gated V19 environment has one deploy at a time on. The pipeline's last step
@@ -148,7 +166,10 @@ result with `GET /api/v1/deployments/{id}` (terminal when `status` is `completed
 
 Stop a running deployment with `POST /api/v1/deployments/{id}/cancel`, or re-run a
 failed one's failed jobs (same commit, within 24 hours, after re-checking the change
-window and freeze) with `POST /api/v1/deployments/{id}/retry`.
+window and freeze) with `POST /api/v1/deployments/{id}/retry`. Send an `Idempotency-Key`
+header (such as `ci-$GITHUB_RUN_ID:retry`) and a retry call that timed out and is sent again gets
+the first answer back instead of a refusal. A refusal (closed window, freeze) gives the key back, so
+the same call can run once the window opens.
 
 To have V19 do that on its own, tag the environment `auto-retry:1`, `auto-retry:2` or `auto-retry:3`.
 When a deployment there fails or times out, V19 re-runs the failed jobs of the same run, up to that many
@@ -216,12 +237,56 @@ Tags are lower-cased, 1–64 characters of `a-z 0-9 _ . : / -`, at most 20 per d
 `note`, `incident`, `verification` or `rollback_reason`, up to 2,000 characters with an optional https
 link; at most 100 per deployment. Notes are append-only: nobody can edit or delete one, so the record
 of a deployment can't be rewritten after the fact. Text or links that look like a credential are
-refused. Works on any deployment, running or finished. `GET .../annotations` reads them, and
+refused. Works on any deployment, running or finished. Send an `Idempotency-Key` header and a
+timed-out call sent again doesn't append the note twice; a lost race with another change (409) gives
+the key back. `GET .../annotations` reads them, and
 `GET /api/v1/deployments?tag=release:2.4&environment=production&limit=20` finds the newest deployments
 carrying a tag (at most 100). `deployment.succeeded` and `deployment.failed` carry the `tags`. Each
 change is audited (`deployment.annotated`) with the tags and the note's kind, not its text. SDKs:
 `annotateDeployment()` / `getDeploymentAnnotations()` / `findDeploymentsByTag()` (Python
 `annotate_deployment`, Go `AnnotateDeployment`, Swift `annotateDeployment`).
+
+### Book a deploy slot from the pipeline: `/api/v1/deploy-slots`
+
+When an environment needs a booked slot (the deploy calendar rule, `slot-gate:on`), a deploy goes out
+only inside its deployer's own open slot, and an API-key deploy's deployer is the key's owner. So the
+pipeline books the slot itself with a key holding `deploy:slots`, as that same owner, with every check a
+person's booking gets: change window, freeze, the workspace's overlap rule, 5 minutes to 12 hours, up to
+90 days ahead.
+
+```ts
+// Hold the next clear 30 minutes, wait for it to open, deploy, and give it back if the job gives up.
+const booked = await client.bookDeploySlot({ environment: "production", title: `api@${sha}`, startsAt: "next", minutes: 30 });
+let standing = (await client.getDeploySlots("production")).data.standing;
+while (!standing.mayDeployNow) { await sleep(60_000); standing = (await client.getDeploySlots("production")).data.standing; }
+await client.createDeployment({ repository: "acme/api", environment: "production", ref: sha }, `run-${runId}`);
+// on failure: await client.cancelDeploySlot(booked.data.slot.id);
+```
+
+- `POST /api/v1/deploy-slots` `{ environment, title, startsAt?: "now" | "next" | ISO time, endsAt? | minutes? (default 30), repository?, ref?, note? }`
+  books it. `"next"` is the first time in the next 14 days with the window open, no freeze and no other slot
+  (`slot_no_opening` if none). The answer has the slot (`opensAt` is 15 minutes before it starts, when a deploy
+  in it may begin), `verdict` (`clear` or `warn`) and `warnings` in words. Booking again with the same title on
+  that environment while the slot is still ahead or open returns it with `reused: true` (200, not 201), so a
+  retried step never books twice. Refusals carry the calendar's code and a sentence: `slot_gate_closed`,
+  `slot_frozen`, `slot_overlaps`, `slot_in_past`, `slot_too_short`, `slot_too_long`, `slot_too_far_ahead`.
+- `GET /api/v1/deploy-slots?environment=production&minutes=30` says where the key's owner stands now
+  (`standing.mayDeployNow` and one sentence, the same decision the deploy makes; the other gates still
+  decide), the booked slots that haven't ended in the next 7 days, and up to three clear times.
+- `DELETE /api/v1/deploy-slots/{id}` cancels a slot the key's owner booked, before it ends. A key never
+  cancels anyone else's slot.
+
+The slot shows in the team's calendar as booked by the owner "(API key name)", and every booking and
+cancellation is audited with the key. A `POST /api/v1/deployments` refused with `deploy_slot_required` also
+carries `bookSlot`, the request that books one. SDKs: `getDeploySlots()` / `bookDeploySlot()` /
+`cancelDeploySlot()` (Python `get_deploy_slots`, `book_deploy_slot`, `cancel_deploy_slot`; Go
+`GetDeploySlots`, `BookDeploySlot`, `CancelDeploySlot`; Swift `getDeploySlots`, `bookDeploySlot`,
+`cancelDeploySlot`).
+
+From a shell step, the `vxl` CLI does the same: `vxl slot book --env production --title api@$SHA --at next
+--id-only` prints the slot id, `vxl slot wait --env production --timeout 30` exits 0 once the slot is open
+(1 on timeout), `vxl slot status --env production` exits by the same rule, and `vxl slot cancel <id>` gives
+the slot back.
 
 ## AI usage export (FinOps)
 
@@ -706,7 +771,10 @@ the environment's approvers other than the key's owner, even when the runbook's
 steps need none, and expires after 24 hours: an alert can ask, a person decides.
 The answer is `{ id, status: "awaiting_approval", requiredApprovals }`; approve
 it under Runbooks in the cockpit. `GET /api/v1/runbooks/runs` lists the latest
-50 runs and their state. SDKs: `requestRunbookRun()` / `request_runbook_run()` /
+50 runs and their state. Alerting tools retry webhooks: send the alert's id as an
+`Idempotency-Key` header (8–255 characters) and a retry returns the first answer
+(`X-VXL-Idempotent-Replay: true`) instead of asking approvers for a second run.
+SDKs: `requestRunbookRun()` / `request_runbook_run()` /
 `RequestRunbookRun(ctx)` / `requestRunbookRun(key:environment:reason:)`. CLI: `vxl runbook run --key db-failover
 --env production --reason "..." --source pagerduty:INC-42` and `vxl runbook list`.
 
@@ -736,11 +804,20 @@ only when it is allowed.
   deployments. Approvals are asked of the environment's approvers in the cockpit;
   the key's owner can't approve their own key's change.
 
+- **Retries**: send a run-stable `Idempotency-Key` header (8–255 characters, for
+  example `ci-$GITHUB_RUN_ID:flag-checkout`). A retry with the same key and body
+  returns the first answer (`X-VXL-Idempotent-Replay: true`) instead of filing a
+  second change and asking approvers twice; the same key with another body is
+  refused (422). Server errors (5xx) are not kept, so a retry after one runs again.
+
 Then report it: `POST /api/v1/changes/{id}/outcome` with `{ outcome: "applied" |
 "failed" | "rolled_back", signals? }`. "applied" re-checks every gate (a freeze
 that started after approval still wins). With health `signals` (p95 latency,
 error rate and saturation before and after), a regression **halts** the change:
 later stages are refused and `change.halted` tells your automation to roll back.
+Reporting an outcome that is already recorded is answered again with
+`repeated: true` and changes nothing (no gate re-check, no second approval), so a
+CI step whose response was lost can simply report again.
 SDKs: `submitChange()` / `submit_change()` / `SubmitChange(ctx)` /
 `submitChange(environment:kind:...)`, and `recordChangeOutcome()` /
 `record_change_outcome()` / `RecordChangeOutcome(ctx)`.
@@ -872,6 +949,31 @@ required). V19 applies the check's own limits and records `failed` with
 sent. Without `findings`, the reported status stands. `findings` is refused for
 other check kinds.
 
+Instead of counts, a security scan can send the scanner's own report as `sarif`
+(a SARIF 2.1.0 log, up to 4 MB: Trivy, Semgrep, CodeQL, Snyk, Checkov, gosec and
+most others write one). V19 reads every finding itself: severity from the rule's
+`security-severity` (CVSS: 9.0+ critical, 7.0+ high) or else the result's level
+(`error` high, `warning` medium, `note` low), skips results that aren't failures
+and suppressions the tool accepted, and gives each finding a 16-character
+fingerprint that stays the same when lines move. It keeps rule, file, line and
+fingerprint, never code snippets. Two check settings work only with SARIF:
+`newOnly: true` counts only findings the latest passing result of this check for
+a different release didn't have (with nothing to compare, every finding counts
+and the response says `noBaseline: true`), and `allowed` lists findings let
+through until a date, one per line as `<fingerprint> <YYYY-MM-DD> <reason>`; from
+the next day (UTC) the finding counts again, and an allowed finding never becomes
+part of the `newOnly` baseline. A report with more than 5,000 findings is read up
+to 5,000 and recorded as `error` (`sarif_truncated`) unless it is already over
+the limits. The response adds `sarif` with a one-line `summary`, the counted
+findings by severity and the first 50 findings. Sending `sarif` and `findings`
+together is refused.
+
+```bash
+jq -n --slurpfile s trivy.sarif '{checkKey:"trivy",checkVersion:1,stage:"validate",status:"passed",releaseRef:env.GITHUB_SHA,idempotencyKey:("trivy-"+env.GITHUB_RUN_ID),sarif:$s[0]}' \
+  | curl -fsS -X POST -H "Authorization: Bearer $VXL_API_KEY" -H 'Content-Type: application/json' --data-binary @- \
+  https://visionxixlabs.com/api/v1/checks/results
+```
+
 For a **code coverage** check, add `coverage` with the percentages your test
 runner measured: `{ "linePercent": 84.2, "branchPercent": 71 }` (line coverage
 is required). V19 applies the check's own rules and records `failed` with
@@ -918,11 +1020,16 @@ Exit 0 when live, 1 when the build or health check failed (or `--timeout` passed
 
 | Call | Body | Returns |
 |------|------|---------|
-| `POST /api/v1/hosting/apps/{app slug or id}/deployments` | gzip'd tar (`Content-Type: application/gzip`), optional `X-V19-Message` header | `202 { ok, data: { id, slot, status, url, sha256, label, … } }` |
+| `POST /api/v1/hosting/apps/{app slug or id}/deployments` | gzip'd tar (`Content-Type: application/gzip`), optional `X-V19-Message` and `Idempotency-Key` headers | `202 { ok, data: { id, slot, status, url, sha256, label, … } }` |
 | `GET /api/v1/hosting/deployments/{id}?after=<seq>` | — | `{ ok, data: { deployment, logs: [{ seq, stream, message, at }] } }` |
 
-SDKs: `deployHostingFolder(app, archive, message?)` / `getHostingDeployment(id, after?)` (TypeScript, Swift),
-`deploy_hosting_folder` / `get_hosting_deployment` (Python), `DeployHostingFolder` / `GetHostingDeployment` (Go).
+SDKs: `deployHostingFolder(app, archive, message?, idempotencyKey?)` / `getHostingDeployment(id, after?)` (TypeScript, Swift),
+`deploy_hosting_folder(..., idempotency_key=None)` / `get_hosting_deployment` (Python), `DeployHostingFolder` /
+`DeployHostingFolderIdempotent` / `GetHostingDeployment` (Go).
+
+Retries: send `Idempotency-Key` (8–200 characters, such as the CI run id) and a retried upload of the same folder
+returns the first deployment (header `X-VXL-Idempotent-Replay: true`) instead of building it again; the same key
+with another folder is refused 422. A 5xx gives the key back so the retry builds.
 
 ## V19 Hosting gradual rollouts: `/api/v1/hosting/apps/{app}/canary`
 
@@ -945,6 +1052,205 @@ vxl host canary rollback --app web --env production     # all traffic back to th
 
 SDKs: `getHostingCanary(app)` / `actOnHostingCanary(app, environment, action)` (TypeScript, Swift),
 `get_hosting_canary` / `act_on_hosting_canary` (Python), `GetHostingCanary` / `ActOnHostingCanary` (Go).
+
+## V19 Hosting from the terminal: apps, releases and logs
+
+Read-only, with a key that has the `hosting:read` scope. Rollbacks stay in the desktop app and cockpit, where
+approvals and change tickets apply. Nothing here returns a variable value, a secret or an email address.
+
+```bash
+vxl host apps                                   # every app: environments, address, what is live and since when
+vxl host ls web --env production                # releases newest first: state, commit, who, health ("2 new errors")
+vxl host inspect web <release id>               # one release: address, health, what changed (GitHub), why it failed
+vxl host logs web --env production --follow     # what the app prints, new lines as they arrive (Ctrl+C stops)
+vxl host logs web --requests --errors           # only requests answered 5xx
+```
+
+| Method / path | Query | Response |
+|---|---|---|
+| `GET /api/v1/hosting/apps` | — | `{ ok, data: { apps: [{ id, slug, name, repository, environments: [{ id, slug, name, url, domains, live: null \| { releaseId, commitSha, since } }] }] } }` |
+| `GET /api/v1/hosting/apps/{app}/releases` | `environment` (slug or id), `limit` 1–50 (20) | `{ ok, data: { app, releases: [{ id, environment, state, status, commitSha, commitTitle, branch, startedBy, rollback, canaryPercent, createdAt, finishedAt, reason, health }] } }` |
+| `GET /api/v1/hosting/apps/{app}/releases/{id}` | — | `{ ok, data: { app, release: { …, url, health, changes: { verdict, sentence, added, removed, files, compareUrl }, failure: { title, detail, evidence } } } }` |
+| `GET /api/v1/hosting/apps/{app}/logs` | `kind` runtime \| requests, `environment` (or `previews`), `level` error \| warn, `status` 5xx \| 4xx \| slow, `find`, `lines` 1–200 (100), `after` | `{ ok, data: { app, kind, lines: [...], cursor, more } }` |
+
+`state` is `live`, `rolling_out`, `building`, `failed`, `replaced`, `removed` or `cancelled`. Logs come oldest first; pass the
+answer's `cursor` as `after` to get only the lines V19 stored since. That follows the line's own number, not its
+time, so a minute that reaches V19 late still shows. Without `after` you get the newest lines of the last 24 hours
+(lines are kept 3 days). `changes.verdict` `not_known` means GitHub couldn't be asked, never "nothing changed".
+Errors: `404 app_not_found`, `404 environment_not_found`, `404 release_not_found`, `400 invalid_kind`, `400 invalid_after`.
+
+SDKs: `listHostingApps()` / `listHostingReleases(app, { environment, limit })` / `getHostingRelease(app, id)` /
+`readHostingLogs(app, { kind, environment, level, status, find, after, lines })` (TypeScript; Swift takes the same as
+named arguments), `list_hosting_apps` / `list_hosting_releases` / `get_hosting_release` / `read_hosting_logs`
+(Python), `ListHostingApps` / `ListHostingReleases` / `GetHostingRelease` / `ReadHostingLogs` (Go).
+
+### Variables from the terminal: `vxl host env`
+
+```bash
+vxl host env ls web                         # every environment's variables: value and where it comes from
+vxl host env ls web --env production        # one environment; gaps say "missing here"
+vxl host env pull web                       # .env.local from the first environment (development before production)
+vxl host env pull web --env staging --yes   # replace an existing file; --file - prints instead
+```
+
+| Method / path | Response |
+|---|---|
+| `GET /api/v1/hosting/apps/{app}/env` | `{ ok, data: { app, environments: [{ id, name, slug, tier }], variables: [{ key, missingIn, values: { <environmentId>: null \| { source, secret, value } } }] } }` |
+
+`source` is `environment`, `app_all` (the app, all environments), `app_env` (the app, that environment) or `secret`.
+A V19 secret comes back with `secret: true` and `value: null`: its value never leaves V19 this way, and `env pull`
+writes it as a comment (`# KEY=`) for you to fill in locally. Scope `hosting:read`; read-only.
+
+SDKs: `listHostingEnv(app)` (TypeScript, Swift), `list_hosting_env` (Python), `ListHostingEnv` (Go).
+
+#### Add, change or remove one variable: `vxl host env add` / `rm`
+
+```bash
+vxl host env add web FEATURE_X on --env production   # one environment (slug, name or id)
+vxl host env add web LOG_LEVEL --all < level.txt     # every environment; the value comes from stdin, out of shell history
+vxl host env rm web FEATURE_X --env production
+```
+
+| Method / path | Body / query | Response |
+|---|---|---|
+| `POST /api/v1/hosting/apps/{app}/env` | `{ key, value, environment: "<slug\|id\|name>" \| "*", plain? }` | `{ ok, data: { app, key, environment: null \| { id, name, slug }, change, message } }` |
+| `DELETE /api/v1/hosting/apps/{app}/env` | `?key=KEY&environment=<slug\|id\|name>\|*` | same |
+
+`change` is `added`, `updated`, `unchanged` or `removed`; `message` says it in one sentence. Scope `hosting:variables`,
+and only a key owned by a current workspace owner or admin can use it (`hosting_admin_only` otherwise), the same people
+who can change App variables in the cockpit. App variables are plain text, so a credential-looking name or value is
+refused with `looks_like_secret` unless `plain: true` (`--plain`); put credentials in V19 Secrets. A change applies from
+the next deploy; nothing running restarts. The value is never echoed back or written to the audit log, only the name and
+where it was set. If someone saves the app's variables at the same moment the answer is `changed_meanwhile` (409); run
+it again. SDKs: `setHostingVariable` / `removeHostingVariable` (TypeScript, Swift), `set_hosting_variable` /
+`remove_hosting_variable` (Python), `SetHostingVariable` / `RemoveHostingVariable` (Go).
+
+
+#### Variables only previews get, per branch too
+
+Like Vercel's Preview environment variables. Every preview (pull request, `vxl host deploy` folder upload, release
+address) starts from the first environment's plain values plus the app's own variables; on top of that come the
+app's variables for **all previews**, then, for pull-request previews only, the ones for **that branch**. Previews
+never get V19 secrets, and preview variables never reach an environment deploy.
+
+```bash
+vxl host env add web API_URL https://staging-api.example.com --preview   # every preview
+vxl host env add web FEATURE_CHECKOUT_V2 on --branch feature/checkout    # only previews of that branch
+vxl host env rm web FEATURE_CHECKOUT_V2 --branch feature/checkout
+vxl host env ls web                                                      # ends with a Previews block
+vxl host env pull web --branch feature/checkout --file -                 # what that branch's preview starts with
+```
+
+| Method / path | Body / query | Response |
+|---|---|---|
+| `POST /api/v1/hosting/apps/{app}/env` | `{ key, value, preview: true, branch?, plain? }` | `{ ok, data: { app, key, environment: null, preview: { branch }, change, message } }` |
+| `DELETE /api/v1/hosting/apps/{app}/env` | `?key=KEY&preview=1[&branch=B]` | same |
+| `GET /api/v1/hosting/apps/{app}/env` | | adds `previews: { all: {KEY: value}, branches: [{ branch, variables }] }` |
+
+Same scope (`hosting:variables`, key of an owner or admin), the same credential check and the same audit (names only).
+A branch Git would not accept is refused with `branch_invalid`; `branch` without `preview` with `preview_required`; at
+most 20 branches can have their own preview variables (`too_many_branches`). In the cockpit, App variables → "Applies
+to" offers **All previews** and **Previews of a branch…**.
+
+SDKs: `setHostingPreviewVariable` / `removeHostingPreviewVariable` (TypeScript, Swift), `set_hosting_preview_variable` /
+`remove_hosting_preview_variable` (Python), `SetHostingPreviewVariable` / `RemoveHostingPreviewVariable` (Go).
+
+#### Shared variables: one value, many apps
+
+Like Vercel's shared environment variables. A shared variable is one plain value kept once for the workspace and linked
+to many apps (an analytics id, a database host). Layering, later winning: the environment's own variables, the shared
+ones linked to the app (all environments, then that environment), then the app's own variables. An app's own variable
+of the same name always wins, also over a shared value scoped to one environment. Scope `preview` reaches every
+preview. Changes reach each linked app on its next deploy. Never secrets: those stay per app in V19 Secrets.
+
+```bash
+vxl host shared ls
+vxl host shared add ANALYTICS_ID UA-12345 --apps web,api            # every environment
+vxl host shared add DB_HOST db.internal --apps web,api --env production
+vxl host shared add API_URL https://staging-api.example.com --apps web --preview
+vxl host shared rm DB_HOST --env production
+```
+
+| Method / path | Body / query | Response |
+|---|---|---|
+| `GET /api/v1/hosting/shared-variables` | | `{ ok, data: { variables: [{ key, value, environment, environmentName, apps, overriddenIn, updatedAt }] } }` |
+| `POST /api/v1/hosting/shared-variables` | `{ key, value, apps: ["<slug>"], environment?: "<slug>" \| "*" \| "preview", plain? }` | `{ ok, data: { key, environment, environmentName, apps, overriddenIn, created, message } }` |
+| `DELETE /api/v1/hosting/shared-variables` | `?key=KEY&environment=<slug>\|*\|preview` | `{ ok, data: { key, message } }` |
+
+GET needs `hosting:read`; POST and DELETE need `hosting:variables` and a key owned by an owner or admin. Adding the same
+name and environment again replaces its value and apps. A credential-looking one is refused (`looks_like_secret`) unless
+`plain: true`; at most 200 per workspace and 100 apps each. Audited by name and apps, never the value. `vxl host env ls`
+and the cockpit's "What each environment gets" show these values with the source `shared`.
+
+SDKs: `listHostingSharedVariables` / `setHostingSharedVariable` / `removeHostingSharedVariable` (TypeScript, Swift),
+`list_hosting_shared_variables` / `set_hosting_shared_variable` / `remove_hosting_shared_variable` (Python),
+`ListHostingSharedVariables` / `SetHostingSharedVariable` / `RemoveHostingSharedVariable` (Go).
+### Custom domains from the terminal: `vxl host domains`
+
+```bash
+vxl host domains web                     # each environment's custom domains, where they stand and the exact DNS records
+vxl host domains web --env production    # one environment
+vxl host domains web --wait 10           # check again every 15 s until every domain is ready (exit 2 if time runs out)
+```
+
+| Method / path | Response |
+|---|---|
+| `GET /api/v1/hosting/apps/{app}/domains` | `{ ok, data: { app, environments: [{ id, name, slug, serverAddress, defaultAddress, domains: [{ domain, kind, step, headline, detail, zone, records: [{ type, name, value, action, now }], partner, redirectsTo, https: null \| { ok, validTo, error } }] }], count: { total, ready, needsYou }, sentence } }` |
+
+`step` is `waiting_server`, `dns_unknown` (the lookup didn't answer in time; never reported as "no record"),
+`add_record`, `fix_record`, `remove_ipv6`, `waiting_https`, `https_failed` or `ready`. `records` are exactly what to type
+at the DNS provider (`name` is `@` for the bare domain; `action` add, change or remove, with what the domain answers
+`now`). DNS is looked up when you ask; HTTPS is what the server last reported. Scope `hosting:read`; read-only. Adding or
+removing a domain stays in the cockpit, because it changes production routing. `redirectsTo` names the app's other domain
+when this one sends every visit there (a domain redirect, set in the cockpit), else `null`. SDKs: `listHostingDomains(app)`
+(TypeScript, Swift), `list_hosting_domains` (Python), `ListHostingDomains` (Go).
+
+### Promote and redeploy from the terminal: `vxl host promote` / `vxl host redeploy`
+
+With a key that has the `deploy:request` scope. Both start an ordinary governed deploy as the key's owner, so every gate
+a person meets in the cockpit applies: approvals for exactly this commit, change windows and freezes, change tickets,
+branch policies and the production guard. A key never gets the emergency bypass, and its owner can't approve their own
+key's deploy. Rollbacks stay in the desktop app and cockpit.
+
+```bash
+vxl host promote web --to production                  # what is live in the nearest environment below, same commit
+vxl host promote web --to production --from staging   # name the source
+vxl host redeploy web --env staging                   # the live branch again, so changed variables apply
+vxl host redeploy web --env preview --ref feature/x   # another branch
+vxl host promote web --to production --no-wait --json # return at once
+```
+
+By default the command waits: when approvals are needed it says so once and waits for them with the same
+Idempotency-Key, then follows the release until it is live (exit 0) or fails (exit 1). A refusal exits 3 with the
+reason in plain words. `--change-ticket V19-12` passes a change ticket; `--timeout` (1800 s) bounds the wait.
+
+| Method & path | Body | Response |
+|---|---|---|
+| `POST /api/v1/hosting/apps/{app}/releases` | `{ to, from? }` (promote) or `{ environment, ref? }` (redeploy), optional `changeTicket`; header `Idempotency-Key` (8–200 characters) | `{ ok, data: { kind, environment, ref, commitSha, executionId, releaseId, fromEnvironment, message } }` |
+
+Refusals: `404 environment_not_found` / `source_environment_not_found`, `409 nothing_to_promote`, `nothing_live`,
+`no_branch`, `already_live`, `same_environment`; and from the governed deploy `409 deploy_approval_required` (with
+`approvalRequestId`; approvers are asked in V19 → Deployments → Approvals), `branch_policy_promotion_commit_mismatch`
+(the branch moved on since the source went live), `outside_change_window`, `deployment_freeze_active`,
+`change_ticket_required`. Each carries `message`, one sentence that says what to do next. Send the same Idempotency-Key
+again to pick up the deploy once approved. SDKs: `promoteHostingRelease` / `redeployHostingApp` (TypeScript, Swift),
+`promote_hosting_release` / `redeploy_hosting_app` (Python), `PromoteHostingRelease` / `RedeployHostingApp` (Go).
+
+### Cancel a release in progress
+
+`vxl host cancel <app> <release> [--note "wrong branch"]` cancels a release that is still queued, building,
+downloading its image or starting. The version serving now keeps serving. The server stops the release at its next
+step: a build already running finishes first, and nothing it built starts. Servers need agent 0.21.0; an older agent
+finishes the release and then puts the serving version back. Cancelling never starts, approves or rolls back anything.
+
+| Method & path | Body | Response |
+|---|---|---|
+| `POST /api/v1/hosting/apps/{app}/releases/{id}/cancel` | `{ note? }` (up to 200 characters) | `{ ok, data: { releaseId, state: "cancelled", effect } }` |
+
+Scope `deploy:request` (explicit), owned by a member who can deploy; audited as `hosting.deploy_cancelled` with the key's
+owner. Refusals: `404 app_not_found` / `release_not_found`, `409 not_in_progress` (it already finished) and
+`rollout_changed` (it moved on while you asked). SDKs: `cancelHostingRelease` (TypeScript, Swift),
+`cancel_hosting_release` (Python), `CancelHostingRelease` (Go).
 
 ## Webhook signature verification
 
@@ -1117,6 +1423,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET/POST /api/v1/deployments/{id}/outputs` | `deploy:outputs` | `getDeploymentOutputs()` / `recordDeploymentOutputs()` (and Python/Go/Swift equivalents) |
 | `GET/POST /api/v1/deployments/{id}/annotations` | `deploy:annotate` | `getDeploymentAnnotations()` / `annotateDeployment()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/deployments?tag=` | `deploy:annotate` | `findDeploymentsByTag()` (and Python/Go/Swift equivalents) |
+| `GET/POST /api/v1/deploy-slots`, `DELETE /api/v1/deploy-slots/{id}` | `deploy:slots` | `getDeploySlots()` / `bookDeploySlot()` / `cancelDeploySlot()` (and Python/Go/Swift equivalents) |
 | `POST /api/v1/slo/samples`       | `slo:report`          | `reportSloSamples()` / `report_slo_samples()` / `ReportSloSamples(ctx)`; ≤ 720 hourly samples |
 | `GET /api/v1/environments/{slug}/slo` | `slo:report`      | `getErrorBudget()` / `get_error_budget()` / `GetErrorBudget(ctx)` |
 | `GET /api/v1/slo`                | `slo:report`          | `listErrorBudgets()` / `list_error_budgets()` / `ListErrorBudgets(ctx)`; every SLO environment, worst first |

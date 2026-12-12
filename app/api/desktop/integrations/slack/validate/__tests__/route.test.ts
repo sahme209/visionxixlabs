@@ -4,6 +4,7 @@ vi.mock('@/lib/db',()=>({prisma:{$transaction:mocks.transaction,tenantIntegratio
 vi.mock('@/lib/audit/secureAudit',()=>({record:mocks.audit}));
 vi.mock('@/lib/desktop/resolveRequestDesktopSession',()=>({resolveRequestDesktopSession:mocks.session}));
 vi.mock('@/lib/security/credentialVault',()=>({decryptScopedCredential:mocks.decrypt,encryptScopedCredential:mocks.encrypt}));
+vi.mock('@/lib/security/customerKeyServer',()=>({decryptSecretValue:async(_o:string,t:string,c:unknown)=>mocks.decrypt(t,c),encryptSecretValue:async(_o:string,t:string,c:unknown)=>mocks.encrypt(t,c)}));
 const PROVIDER:string='slack';
 import {POST} from '../route';
 const version=new Date('2026-10-24T19:00:00.000Z');

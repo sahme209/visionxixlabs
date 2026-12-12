@@ -3,7 +3,7 @@ import "server-only";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { decryptScopedCredential, encryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "../tenantAuthorization";
 import { refreshJiraToken } from "./jiraRefreshToken";
 import type { JiraAuthorizationActor } from "./jiraAuthorization";
@@ -73,7 +73,7 @@ export async function refreshStoredJiraConnection(repo: JiraRefreshRepository, i
   await authority(); const before = await load();
   if (before.status !== "active" || before.updatedAt.toISOString() !== revision) throw unavailable();
   const context = connectionCredentialContext({ organizationId: actor.organizationId, provider: "jira", connectionId });
-  const token = tokenSchema.parse(JSON.parse(decryptScopedCredential(before.encryptedCredential, context)));
+  const token = tokenSchema.parse(JSON.parse(await decryptSecretValue(actor.organizationId, before.encryptedCredential, context)));
   if (token.cloudId !== before.externalAccountId) throw unavailable();
   await authority();
   if (token.expiresAt > now()) return Object.freeze({ connectionId, revision, refreshed: false, connectionReadinessVerified: false });
@@ -84,8 +84,8 @@ export async function refreshStoredJiraConnection(repo: JiraRefreshRepository, i
   const claimId = randomUUID();
   // Encryption/base64 + claim metadata can exceed a valid old envelope's bound.
   // Validate BOTH deterministic phase envelopes before locking the active row.
-  let claimCipher = ciphertextSchema.parse(encryptScopedCredential(JSON.stringify({ kind: "jira_refresh_claim", claimId, phase: "reserved", token }), context));
-  const dispatchCipher = ciphertextSchema.parse(encryptScopedCredential(JSON.stringify({ kind: "jira_refresh_claim", claimId, phase: "dispatching", token }), context));
+  let claimCipher = ciphertextSchema.parse(await encryptSecretValue(actor.organizationId, JSON.stringify({ kind: "jira_refresh_claim", claimId, phase: "reserved", token }), context));
+  const dispatchCipher = ciphertextSchema.parse(await encryptSecretValue(actor.organizationId, JSON.stringify({ kind: "jira_refresh_claim", claimId, phase: "dispatching", token }), context));
   claimDispatched = true;
   const claimed = await bounded(repo.tenantIntegrationConnection.updateMany({ where,
    data: { status: "needs_attention", encryptedCredential: claimCipher, updatedAt: claimedAt } }), signal);
@@ -109,7 +109,7 @@ export async function refreshStoredJiraConnection(repo: JiraRefreshRepository, i
   const nextToken = tokenSchema.parse({ accessToken: refreshed.accessToken, refreshToken: refreshed.refreshToken, expiresAt: refreshed.expiresAt, cloudId: token.cloudId });
   const nextScopes = scopesSchema.parse(refreshed.scopes);
   if (nextToken.refreshToken === token.refreshToken || nextScopes.some(scope => !before.scopesJson.includes(scope))) throw unavailable();
-  const nextCipher = ciphertextSchema.parse(encryptScopedCredential(JSON.stringify(nextToken), context));
+  const nextCipher = ciphertextSchema.parse(await encryptSecretValue(actor.organizationId, JSON.stringify(nextToken), context));
   await matchesClaim(); await authority();
   const completedAt = new Date(now()); if (nextToken.expiresAt <= completedAt.getTime()) throw unavailable();
   const saved = await bounded(repo.tenantIntegrationConnection.updateMany({ where: { ...where, status: "needs_attention", updatedAt: claimedAt, encryptedCredential: claimCipher },

@@ -24,6 +24,8 @@ html[data-theme="light"] .ub {
 .ub-dot { display: inline-block; width: 7px; height: 7px; margin-inline-end: 8px; border-radius: 999px; background: #52525b; vertical-align: 1px; }
 .ub-dot[data-tone="green"] { background: var(--ub-green); }
 .ub-dot[data-tone="amber"] { background: var(--ub-amber); }
+.ub-dot[data-tone="red"] { background: #f87171; }
+html[data-theme="light"] .ub-dot[data-tone="red"] { background: #b91c1c; }
 
 .ub-hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 16px; margin-top: 24px; align-items: stretch; }
 @media (max-width: 1000px) { .ub-hero { grid-template-columns: minmax(0, 1fr); } }
@@ -69,6 +71,20 @@ html[data-theme="light"] .ub {
 .ub-preview > span:first-child { max-width: 62ch; }
 .ub-total { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-top: auto; padding: 16px 24px; border-top: 1px solid var(--ub-line); border-radius: 0 0 12px 12px; background: var(--ub-wash); }
 .ub-total b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.ub-receipt { margin-top: 16px; }
+/* Desktop statement: what was paid by card, one quiet row under the balance total. */
+.ub-total:has(+ .ub-card-paid) { border-radius: 0; }
+.ub-card-paid { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; padding: 12px 24px; border: 0; border-top: 1px solid var(--ub-faint); border-radius: 0 0 12px 12px; background: transparent; color: var(--ub-ink2); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.ub-card-paid:hover { background: var(--ub-hover); }
+.ub-card-paid:focus-visible { outline: 2px solid #5a9ff5; outline-offset: -2px; }
+.ub-receipt-group { margin: 8px 24px 0; padding-top: 12px; font-size: 11px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ub-ink3); }
+.ub-receipt-group + .ub-lines > li:first-child { padding-top: 8px; }
+.ub-receipt-empty { padding: 8px 24px 12px; }
+.ub-receipt .ub-total { margin-top: 0; border-radius: 0; }
+.ub-receipt .ub-total-card { margin-top: 12px; }
+.ub-receipt .ub-total-quiet { border-top-color: var(--ub-faint); border-radius: 0 0 12px 12px; }
+.ub-receipt .ub-total-quiet b { font-size: 15px; font-weight: 500; color: var(--ub-ink2); }
+.ub-ledger-row:target { background: var(--ub-hover); }
 
 /* Included: plan and meters */
 .ub-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 16px; }
@@ -142,3 +158,20 @@ button[aria-expanded="true"] .ub-chevron { transform: rotate(45deg); }
 .ub-quad dd { margin: 4px 0 0; font-size: 18px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .ub-quad dd + p { margin: 2px 0 0; font-size: 12px; color: var(--ub-ink3); }
 @media (max-width: 720px) { .ub-quad { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ub-quad > div:nth-child(odd) { border-inline-start: 0; } .ub-quad > div:nth-child(n+3) { border-top: 1px solid var(--ub-faint); } }
+
+/* Who started this month's AI spend (owners and admins, Usage tab). One data colour for the bars. */
+.ub-spend-list { margin-top: 16px; display: grid; gap: 10px; }
+.ub-spend-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; }
+.ub-spend-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ub-ink); }
+.ub-spend-row[data-kind="former"] .ub-spend-who, .ub-spend-row[data-kind="automated"] .ub-spend-who, .ub-spend-row[data-kind="unrecorded"] .ub-spend-who { color: var(--ub-ink2); }
+.ub-spend-amount { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ub-ink); text-align: end; }
+.ub-spend-track { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: var(--ub-track); overflow: hidden; }
+.ub-spend-fill { display: block; height: 100%; border-radius: 999px; background: var(--ub-data); }
+.ub-spend-row[data-kind="unrecorded"] .ub-spend-fill { background: var(--ub-ink3); }
+.ub-spend-meta { grid-column: 1 / -1; font-size: 12px; color: var(--ub-ink3); }
+.ub-spend-bar { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ub-spend-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ub-spend-select { min-height: 32px; padding: 0 10px; border: 1px solid var(--ub-line); border-radius: 6px; background: var(--ub-wash); color: var(--ub-ink); font: inherit; font-size: 13px; }
+.ub-spend-button { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 1px solid var(--ub-rule); border-radius: 6px; background: none; color: var(--ub-ink); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; transition: background-color .12s cubic-bezier(.2, 0, 0, 1); }
+.ub-spend-button:hover { background: var(--ub-hover); }
+.ub-spend-select:focus-visible, .ub-spend-button:focus-visible { outline: 2px solid var(--ub-data); outline-offset: 2px; }

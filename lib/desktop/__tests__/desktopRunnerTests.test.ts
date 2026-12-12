@@ -95,3 +95,30 @@ it("doesn't offer Run tests again on a passed run or one a newer commit replaced
   expect(await screen.findByText("Cancelled")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Run tests again" })).toBeNull();
 });
+
+it("calls a pass after a failure on the same commit flaky and keeps the earlier attempt's log", async () => {
+  m.read.mockResolvedValue({ ok: true, data: job({ status: "succeeded", attempt: 2, steps: [],
+    attempts: [{ attempt: 1, status: "failed", reason: null, exitCode: 1, durationMs: 40_000, finishedAt: "2026-12-06T09:00:00Z", failedStep: "Test", logTail: "expected 2, got 3", rerunBy: "u1" }],
+    flaky: { label: "Flaky: passed on attempt 2 after attempt 1 failed on the same commit", failedStep: "Test" } }) });
+  show();
+  expect(await screen.findByText(/Flaky: passed on attempt 2 after attempt 1 failed/)).toBeTruthy();
+  expect(screen.getByText(/first in “Test”/)).toBeTruthy();
+  expect(screen.getByText(/attempt 2 of 5/)).toBeTruthy();
+  const earlier = screen.getByRole("list", { name: "Earlier attempts" });
+  expect(earlier.textContent).toMatch(/Attempt 1: Failed at “Test” · 40s · exit code 1/);
+  expect(screen.getByLabelText("Attempt 1 log end").textContent).toBe("expected 2, got 3");
+});
+
+it("stops offering Run tests again after five attempts on one commit", async () => {
+  m.read.mockResolvedValue({ ok: true, data: job({ attempt: 5 }) });
+  show();
+  expect(await screen.findByText(/Tested 5 times on this commit/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Run tests again" })).toBeNull();
+});
+
+it("says when the failing step is a known flaky one in this repository", async () => {
+  const line = "“Lint” has flaked 3 times in this repository in the last 30 days (failed, then passed on the same commit). Another try may pass, but it won't fix the test.";
+  m.read.mockResolvedValue({ ok: true, data: job({ stepHistory: { step: "Lint", flakes: 3, windowDays: 30, line } }) });
+  show();
+  expect(await screen.findByText(line)).toBeTruthy();
+});

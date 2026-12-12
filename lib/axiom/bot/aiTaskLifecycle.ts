@@ -83,11 +83,11 @@ export async function completeAiTaskRun(repo:AiTaskRepo,scope:SavedBotTaskScope,
  return change(tx,row,{...next,usageReceiptId,leaseOwner:null,leaseExpiresAt:null},'verified_ai_result_saved',now,artifact,true)});
 }
 export const getAiTaskRun=(repo:AiTaskRepo,scope:SavedBotTaskScope,id:string)=>load(repo,scope,id);
-export type AiTaskFailureReason='current_access_changed'|'stored_task_changed'|'model_unavailable'|'execution_budget_expired'|'receipt_unverified';
+export type AiTaskFailureReason='current_access_changed'|'stored_task_changed'|'model_unavailable'|'execution_budget_expired'|'receipt_unverified'|'ai_credits_needed';
 /** Never release a credit hold here. A dispatched failure is uncertain, not free. */
 export async function failAiTaskRun(repo:AiTaskRepo,scope:SavedBotTaskScope,b:AiTaskWorkerBinding,reason:AiTaskFailureReason,at=new Date()){
  const now=clock(at);
- if(!['current_access_changed','stored_task_changed','model_unavailable','execution_budget_expired','receipt_unverified'].includes(reason))throw new AiTaskConflict();
+ if(!['current_access_changed','stored_task_changed','model_unavailable','execution_budget_expired','receipt_unverified','ai_credits_needed'].includes(reason))throw new AiTaskConflict();
  return repo.$transaction(async tx=>{const row=await load(tx,scope,b.runId);
  if(AI_TASK_TERMINAL.includes(row.status))return row;
  if(!Number.isSafeInteger(b.expectedRevision)||b.expectedRevision<0||row.revision<b.expectedRevision||row.snapshotDigest!==b.snapshotDigest||row.leaseOwner!==b.workerId||!/^worker_[a-f0-9]{32}$/.test(b.workerId)||!['preparing','dispatching','cancel_requested'].includes(row.status))throw new AiTaskConflict();

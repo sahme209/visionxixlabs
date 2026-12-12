@@ -16,6 +16,7 @@ import { readSlackConfig, postSlackMessage } from "@/lib/workforce/domains/slack
 import { mayDeliverTenantNotification } from "@/lib/governance/intelligence/enrolledRefusal";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
 import { withEngineRun } from "@/lib/engine/engineRun.server";
+import { runDigestSweep, type DigestOutcome } from "@/lib/workforce/domains/dailyDigestSweep";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,6 +24,39 @@ export const maxDuration = 120;
 
 const HARD_DEADLINE_MS = 110_000;
 const ACTIVE_WINDOW_DAYS = 30;
+
+/** One workspace: write its digest, then tell its Slack when the outcome calls for it. */
+async function digestWorkspace(organizationId: string): Promise<DigestOutcome> {
+  const counts = await buildDailyDigest(organizationId);
+  await persistDailyDigest(organizationId, counts);
+
+  // Phase 635: fan out to Slack when this workspace has a webhook
+  // configured AND the digest outcome crosses the operator's threshold.
+  // Best-effort: the digest row already landed above.
+  try {
+    const slackConfig = await readSlackConfig(organizationId);
+    if (!slackConfig || !slackConfig.enabled) return { digested: true, slack: "none" };
+    const digest = await readDailyDigest(organizationId);
+    if (!digest) return { digested: true, slack: "none" };
+    const shouldNotify =
+      slackConfig.minOutcome === "active"
+        ? digest.outcome === "active" || digest.outcome === "critical"
+        : digest.outcome === "critical";
+    // Governance F17: while enrolled, only a critical digest is sent.
+    if (!shouldNotify || !(await mayDeliverTenantNotification(organizationId, { outcome: digest.outcome }))) {
+      return { digested: true, slack: "none" };
+    }
+    const title = digest.outcome === "critical"
+      ? "🚨 Workforce digest · critical"
+      : "ℹ️ Workforce digest · active";
+    const sent = await postSlackMessage(slackConfig, digest.narrative, title);
+    return { digested: true, slack: sent.ok ? "sent" : "failed" };
+  } catch (err) {
+    // Never let Slack take down the cron.
+    console.warn("[workforce-daily-digest:slack]", organizationId, "fan-out failed:", err instanceof Error ? err.message : err);
+    return { digested: true, slack: "failed" };
+  }
+}
 
 async function scheduledGET(req: NextRequest) {
   // Sends messages to every workspace's Slack: never run it without the cron secret.
@@ -55,59 +89,15 @@ async function scheduledGET(req: NextRequest) {
     return NextResponse.json({ ok: true, digested: 0, workspaces: 0, digestedAt: new Date().toISOString() });
   }
 
-  let digested = 0;
-  let failed = 0;
-  let slackNotified = 0;
-  let slackFailed = 0;
-  for (const org of activeOrgRows) {
-    if (Date.now() - startedAt > HARD_DEADLINE_MS) break;
-    try {
-      const counts = await buildDailyDigest(org.organizationId);
-      await persistDailyDigest(org.organizationId, counts);
-      digested += 1;
-
-      // Phase 635: fan out to Slack when this workspace has a webhook
-      // configured AND the digest outcome crosses the operator's threshold.
-      // Best-effort — Slack failures log and continue. The digest row
-      // itself already landed above; this is just the notification layer.
-      try {
-        const slackConfig = await readSlackConfig(org.organizationId);
-        if (slackConfig && slackConfig.enabled) {
-          const digest = await readDailyDigest(org.organizationId);
-          if (digest) {
-            const shouldNotify =
-              slackConfig.minOutcome === "active"
-                ? digest.outcome === "active" || digest.outcome === "critical"
-                : digest.outcome === "critical";
-            // Governance F17: while enrolled, only a critical digest is sent.
-            if (shouldNotify && await mayDeliverTenantNotification(org.organizationId, { outcome: digest.outcome })) {
-              const title = digest.outcome === "critical"
-                ? "🚨 Workforce digest · critical"
-                : "ℹ️ Workforce digest · active";
-              const result = await postSlackMessage(slackConfig, digest.narrative, title);
-              if (result.ok) slackNotified += 1;
-              else slackFailed += 1;
-            }
-          }
-        }
-      } catch (err) {
-        // Never let Slack take down the cron.
-        console.warn("[workforce-daily-digest:slack]", org.organizationId, "fan-out failed:", err instanceof Error ? err.message : err);
-        slackFailed += 1;
-      }
-    } catch (err) {
-      console.warn("[workforce-daily-digest]", org.organizationId, "failed:", err instanceof Error ? err.message : err);
-      failed += 1;
-    }
-  }
+  const result = await runDigestSweep(
+    activeOrgRows.map((org) => org.organizationId),
+    digestWorkspace,
+    { budgetMs: HARD_DEADLINE_MS - (Date.now() - startedAt) },
+  );
 
   return NextResponse.json({
     ok: true,
-    workspaces: activeOrgRows.length,
-    digested,
-    failed,
-    slackNotified,
-    slackFailed,
+    ...result,
     durationMs: Date.now() - startedAt,
     digestedAt: new Date().toISOString(),
   });

@@ -1,5 +1,9 @@
 import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTickets/v19/ticketPresentation";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
+import type { CiAttempt } from "../../../lib/ci/ciKernel";
+import type { DecisionItem } from "../../../lib/needsYou/otherDecisions";
+import type { InV19Strip } from "../../../lib/services/inV19";
+import type { WorkspaceHealthScene } from "../../../lib/security/workspaceHealth";
 import type { AppControlPlan, AppControlStep, AppPlaybook, AppRunReport, AppSnapshot } from "../../../lib/axiom/agentRuntime/appControl";
 import type { GatewayLookPhase, PreviewScreenshotView, PreviewTarget, PreviewVisitView } from "../../../lib/preview/previewKernel";
 import type { RetentionViewData } from "../../../lib/audit/retentionShared";
@@ -53,6 +57,7 @@ import type { WorkflowDispatchInput } from "../../../lib/connectors/github/workf
 import { AGENT_TOOL_ACTIVITY_FEATURE, type AgentToolActivity, type AgentMessageIssue } from "../../../lib/desktop/agentMessageStreamProtocol";
 import type { AgentProfileId } from "../../../lib/axiom/agentRuntime/agentProfiles";
 import type {DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
+import type { SideOffer } from "../../../lib/billing/sideOfferCard";
 import { assertDesktopNotAborted } from "./abortSignal";
 import type { ModelPolicy } from "./aiProviderStatus";
 import { isAwsEnrollmentChallenge, isDesktopAwsAccount, isDesktopAwsInventory, type AwsEnrollmentInput, type AwsEnrollmentChallenge, type DesktopAwsAccount, type DesktopAwsInventory } from "./awsEnrollmentContract";
@@ -301,6 +306,8 @@ export interface GatewayRequestToCheckView {
   decidedAt: string; outcome: string | null; outcomeAt: string | null; visits: GatewayLookView[];
 }
 
+export type HandoffView = import("../../../lib/approvalHandoff/handoffKernel").HandoffView;
+
 export interface DeployApprovalRequestView {
   id: string; environmentId: string; repositoryFullName: string; commitSha: string; status: string;
   requiredApprovals: number; approvals: number; createdAt: string; expiresAt: string;
@@ -342,6 +349,7 @@ export interface WatchAttention {
 export interface ChangeWatchView { environmentId: string; environment: string; accounts: string[]; lastSeenAt: string | null; state: "receiving" | "quiet" | "never" }
 /** V19 On-call, as GET /api/desktop/on-call returns it (same shape as the cockpit's On-call page). */
 export type { SecretsOverview, SecretView } from "../../../lib/secrets/secretsViews";
+import type { CoverageView } from "../../../lib/onCall/coverageAttention";
 
 export interface OnCallPageRead {
   id: string; status: "triggered" | "acknowledged" | "resolved" | string; stepIndex: number; triggeredAt: string; nextEscalationAt: string | null;
@@ -374,6 +382,8 @@ export interface OnCallData {
     next: Array<{ userId: string; from: string; until: string }>; overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string; canRelease?: boolean }> }>;
   policies: Array<{ id: string; name: string; severities: string[]; repeatTimes: number; steps: Array<{ afterMinutes: number; target: { kind: "schedule" | "user"; id: string } }> }>;
   pages: OnCallPageRead[]; myPages: OnCallPageRead[];
+  /** Forecast of the next 14 days for critical and high pages (lib/onCall/coverage.ts); null when it couldn't be read. */
+  coverage?: CoverageView | null;
 }
 
 export interface ProductionChangesData {
@@ -443,7 +453,9 @@ export interface GithubPullRepository {
   repository: string;
   ok: boolean;
   error?: string;
-  pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests?: string | null }>;
+  pulls: Array<{ number: number; title: string; author: string; targetBranch: string; headSha: string; draft: boolean; mergeCheck: string | null; tests?: string | null;
+    /** Who has seen the change running in the preview window, as one line (older servers leave it out; null when nobody looked). */
+    look?: { state: "seen" | "different" | "unsure" | "earlier" | "none"; line: string } | null }>;
 }
 
 /** One GitHub pull request as V19 shows it. */
@@ -497,6 +509,14 @@ export interface RunnerTestJob {
   githubDurationMs: number | null;
   githubWorkflow: string | null;
   cancelRequested: boolean;
+  /** Which attempt on this commit (1 to 5). Older servers leave these out. */
+  attempt?: number;
+  /** Earlier attempts on the same commit, oldest first. */
+  attempts?: CiAttempt[];
+  /** Set when this attempt passed after an earlier one failed on the same commit. */
+  flaky?: { label: string; failedStep: string | null } | null;
+  /** For a failure or flaky pass: how often its step flaked in this repository in the last 30 days. null when unreadable; older servers omit it. */
+  stepHistory?: { step: string; flakes: number; windowDays: number; line: string | null } | null;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
@@ -1087,6 +1107,11 @@ export class DesktopClient {
 
   usageSummary(): Promise<ApiResult<DesktopUsageSummary>> {
     return this.get("/api/desktop/usage-summary");
+  }
+
+  /** The side menu's one card, most urgent first (lib/billing/sideOffer.ts); the menu shows the first not dismissed. */
+  sideOffers(): Promise<ApiResult<{ offers: SideOffer[] }>> {
+    return this.get("/api/desktop/side-offer");
   }
 
   /** HMAC-verified webhook delivery history for the paired workspace. */
@@ -1887,6 +1912,18 @@ export class DesktopClient {
     return this.post("/api/desktop/environments/workflow-targets", input);
   }
 
+  listRunnerTargets(environmentId: string): Promise<ApiResult<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null }>; servers: Array<{ id: string; name: string; ready: boolean }>; processPath: string }>> {
+    return this.get(`/api/desktop/environments/runner-targets?environmentId=${encodeURIComponent(environmentId)}`);
+  }
+
+  saveRunnerTarget(input: { environmentId: string; repositoryFullName: string; serverIds: string[]; rolloutWindow?: string | null }): Promise<ApiResult<{ id: string }>> {
+    return this.post("/api/desktop/environments/runner-targets", input);
+  }
+
+  removeRunnerTarget(environmentId: string, repositoryFullName: string): Promise<ApiResult<unknown>> {
+    return this.delete(`/api/desktop/environments/runner-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
+  }
+
   removeWorkflowTarget(environmentId: string, repositoryFullName: string): Promise<ApiResult<unknown>> {
     return this.delete(`/api/desktop/environments/workflow-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
   }
@@ -1908,7 +1945,7 @@ export class DesktopClient {
     return this.delete(`/api/desktop/environments/service-targets?environmentId=${encodeURIComponent(environmentId)}&repositoryFullName=${encodeURIComponent(repositoryFullName)}`);
   }
 
-  triggerAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; stabilityReason?: string; changeTicket?: string; releaseRequestId?: string; idempotencyKey: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; dispatched: boolean; execution: DeploymentExecution | null; trackingAvailable: boolean; policyId: string | null; sourceRef: string; sourceKind: "branch" | "tag"; governanceMode: "policy_enforced" | "emergency_bypass" }>> {
+  triggerAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; stabilityReason?: string; guardFixReason?: string; changeTicket?: string; releaseRequestId?: string; idempotencyKey: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; dispatched: boolean; execution: DeploymentExecution | null; trackingAvailable: boolean; policyId: string | null; sourceRef: string; sourceKind: "branch" | "tag"; governanceMode: "policy_enforced" | "emergency_bypass" }>> {
     const { idempotencyKey, ...body } = input;
     return this.post("/api/desktop/environments/deploy", body, { "Idempotency-Key": idempotencyKey });
   }
@@ -1959,11 +1996,28 @@ export class DesktopClient {
     return this.post(`/api/desktop/deploy-approvals/${encodeURIComponent(id)}/decide`, { decision, ...(note ? { note } : {}), ...(reachDigest ? { reachDigest } : {}) });
   }
 
+  /** Approval hand-offs (lib/approvalHandoff): the Agent approves for you once every condition holds. */
+  listApprovalHandoffs(): Promise<ApiResult<{ on: boolean; isAdmin: boolean; mine: HandoffView[]; byRequest: Record<string, HandoffView> }>> {
+    return this.get("/api/desktop/approval-handoffs");
+  }
+
+  handOffApproval(requestId: string, note: string): Promise<ApiResult<{ handoff: HandoffView }>> {
+    return this.post("/api/desktop/approval-handoffs", { requestId, note });
+  }
+
+  handOffStanding(input: { environmentId: string; repositoryFullName?: string; days: number; maxUses: number; maxFiles: number; allowMigrations: boolean; note: string }): Promise<ApiResult<{ handoff: HandoffView }>> {
+    return this.post("/api/desktop/approval-handoffs", input);
+  }
+
+  takeBackHandoff(id: string): Promise<ApiResult<Record<string, never>>> {
+    return this.delete(`/api/desktop/approval-handoffs/${encodeURIComponent(id)}`);
+  }
+
   requestDeployApproval(input: { environmentId: string; repositoryFullName: string; commitSha: string; reason: string; kind?: "deploy" | "bypass" }): Promise<ApiResult<{ request: { id: string; status: string; requiredApprovals: number; approvals: number; expiresAt: string }; existing: boolean }>> {
     return this.post("/api/desktop/deploy-approvals", input);
   }
 
-  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string; releaseRequestId?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; provenance?: { signer: string; sourceRepository: string; sourceCommit: string; predicateType: string; slsa: boolean }; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; agentsInChange?: string[]; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] } }>> {
+  preflightAwsDeploy(input: { repositoryFullName: string; environmentId: string; sourceRef: string; sourceKind: "branch" | "tag"; pullRequestNumber?: number; promotedFromExecutionId?: string; emergencyBypass?: boolean; bypassReason?: string; changeTicket?: string; releaseRequestId?: string }): Promise<ApiResult<{ evidence?: DeploymentExecutionEvidence; ready: boolean; provenance?: { signer: string; sourceRepository: string; sourceCommit: string; predicateType: string; slsa: boolean }; bypassAgreed?: { soleAdmin: boolean; expiresAt?: string | null }; changeTicketRequired?: "jira" | "servicenow"; blockers?: Array<{ error: string; message?: string; requiredApprovals?: number }>; policyId: string | null; sourceCommitSha: string; pullRequestUrl: string | null; governanceMode: "policy_enforced" | "emergency_bypass"; databaseChanges?: DatabaseChangeEvidence; deployMode?: "image" | "restart" | "workflow"; workflowFile?: string; artifactDigest?: string; sbomChange?: SbomChange; agentsInChange?: string[]; risk?: { level: "low" | "medium" | "high" | "critical"; reasons: string[] }; guard?: GuardReportView }>> {
     return this.post("/api/desktop/environments/deploy/preflight", input);
   }
 
@@ -2268,6 +2322,12 @@ export class DesktopClient {
     return this.post("/api/desktop/branch-policies", input);
   }
 
+  /** Adds the recommended Production rule (default branch, merged PR, passing tests, promoted from
+   * Staging) wherever a GitHub repository and a production environment have none. Owners and admins. */
+  applyRecommendedProductionRules(input: { repositoryId?: string; environmentId?: string } = {}): Promise<ApiResult<{ created: number; promotesFrom: string | null; reason: "no_staging" | "no_repository" | "already_has_rule" | "no_production" | null }>> {
+    return this.post("/api/desktop/branch-policies/recommended", input);
+  }
+
   listWorkspaceMembers(): Promise<ApiResult<{ currentUserId: string; currentRole: string | null; capabilities: string[]; members: WorkspaceMember[]; customRoles?: WorkspaceCustomRole[]; customRolesAvailable?: boolean; pendingInvites?: PendingWorkspaceInvite[] | null }>> {
     return this.get("/api/desktop/workspace-members");
   }
@@ -2352,6 +2412,26 @@ export class DesktopClient {
     return this.get("/api/desktop/watch");
   }
 
+  /** Decisions other V19 services wait on for you (access, change tickets, batch flow changes). A list is null when unreadable. */
+  getOtherDecisions(): Promise<ApiResult<{ access: DecisionItem[] | null; changeTickets: DecisionItem[] | null; batch: DecisionItem[] | null }>> {
+    return this.get("/api/desktop/decisions");
+  }
+
+  /** Which V19 services one repository uses, with the free first step for each it doesn't (read-only). */
+  getInV19(repositoryId: string): Promise<ApiResult<{ strip: InV19Strip }>> {
+    return this.get(`/api/desktop/in-v19?repositoryId=${encodeURIComponent(repositoryId)}`);
+  }
+
+  /** Workspace health (owners and admins): one line per enterprise check, each opening its cockpit page. */
+  getWorkspaceHealth(): Promise<ApiResult<{ scene: WorkspaceHealthScene }>> {
+    return this.get("/api/desktop/workspace-health");
+  }
+
+  /** Production environments with their production guard state and environment-wide rules (guard set up in the cockpit). */
+  getGuard(): Promise<ApiResult<{ environments: GuardEnvironmentView[] }>> {
+    return this.get("/api/desktop/guard");
+  }
+
   /** Roll a V19 Watch service back to its previous release now, as you: the governed rollback, once per live release. */
   rollBackWatchService(serviceId: string): Promise<ApiResult<{ outcome: NonNullable<WatchAttention["outcome"]>; detail: string | null; rollbackExecutionId: string | null }>> {
     return this.post("/api/desktop/watch", { action: "roll_back", serviceId });
@@ -2362,8 +2442,8 @@ export class DesktopClient {
     return this.get("/api/desktop/change-tickets");
   }
 
-  /** Raise (action "create"), approve, reject or withdraw a V19 change ticket. */
-  changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string }>> {
+  /** Raise (action "create"), approve, reject, withdraw or review (an emergency) a V19 change ticket. */
+  changeTicketAction(body: Record<string, unknown>): Promise<ApiResult<{ key?: string; risk?: string; riskReasons?: string[]; state?: string; preApproved?: boolean; changeType?: string; standardMisfit?: string[] }>> {
     return this.post("/api/desktop/change-tickets", body);
   }
 
@@ -2453,6 +2533,31 @@ export class DesktopClient {
   /** This month's recorded AI spend per day, by task, for the Reservoir picture. */
   reservoir(): Promise<ApiResult<{ days: import("../../../lib/billing/reservoir").RvDay[]; truncated: boolean; readAt: string }>> {
     return this.get("/api/desktop/reservoir");
+  }
+
+  /** What differs between two environments for one repository before a promotion (Deployments → Runs → Compare environments). */
+  promotionDiff(fromEnvironmentId: string, toEnvironmentId: string, repository: string): Promise<ApiResult<{ diff: import("../../../lib/promotionDiff/promotionDiffKernel").PromotionDiff }>> {
+    return this.get(`/api/desktop/promotion-diff?from=${encodeURIComponent(fromEnvironmentId)}&to=${encodeURIComponent(toEnvironmentId)}&repository=${encodeURIComponent(repository)}`);
+  }
+
+  /** Live truth: per V19 Watch service, the commit V19 deployed vs the commit the service says it serves (Deployments → Runs → Live truth). */
+  liveTruth(): Promise<ApiResult<{ services: import("../../../lib/watch/liveTruth").LiveTruthRowJson[] }>> {
+    return this.get("/api/desktop/live-truth");
+  }
+
+  /** Read one service's version address now (at most once a minute). */
+  liveTruthCheck(serviceId: string): Promise<ApiResult<{ truth: import("../../../lib/watch/liveTruth").LiveTruthRowJson["truth"] }>> {
+    return this.post("/api/desktop/live-truth", { action: "check", serviceId });
+  }
+
+  /** What rolling back to this deployment won't undo: V19 secrets rotated and V19 flags changed since it went live. */
+  rollbackConfig(executionId: string): Promise<ApiResult<{ report: import("../../../lib/rollbackConfig/rollbackConfigKernel").RollbackConfigReportJson; canRestoreSecrets: boolean; canRestoreFlags: boolean }>> {
+    return this.get(`/api/desktop/rollback-config?executionId=${encodeURIComponent(executionId)}`);
+  }
+
+  /** Ask (as governed requests, with their usual approvals) to put the picked secrets and flags back as they were. */
+  rollbackConfigRestore(executionId: string, items: string[]): Promise<ApiResult<{ outcomes: Array<{ id: string; ok: boolean; status: string; error?: string; detail?: string }> }>> {
+    return this.post("/api/desktop/rollback-config", { action: "restore", executionId, items });
   }
 
   /** Who's deploying right now: every environment's holder, its line and V19 deploys running (Deployments → Runs). */
@@ -2559,8 +2664,13 @@ export class DesktopClient {
     try { return new URL(this.config.apiBase).origin; } catch { return DEFAULT_API_BASE; }
   }
 
-  setIdentityProviderEnforcement(id: string, enforceSso: boolean): Promise<ApiResult<{ enforceSso: boolean }>> {
-    return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`, { enforceSso });
+  setIdentityProviderEnforcement(id: string, enforceSso: boolean, confirm = false): Promise<ApiResult<{ enforceSso: boolean }>> {
+    return this.put(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`, { enforceSso, confirm });
+  }
+
+  /** Who requiring company sign-in would stop now; wouldBeStopped null = sign-ins couldn't be read. */
+  identityProviderEnforcementPreview(id: string): Promise<ApiResult<{ enforceSso: boolean; wouldBeStopped: { email: string; methods: string[] }[] | null; notSeen: string[] }>> {
+    return this.get(`/api/desktop/identity-providers/${encodeURIComponent(id)}/enforcement`);
   }
 
   createIdentityProvider(input: {
@@ -3313,8 +3423,13 @@ export class DesktopClient {
   }
 
   /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
-  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number }>> {
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number; approverCandidates?: Array<{ userId: string; name: string }>; canLetApprove?: boolean }>> {
     return this.get("/api/desktop/setup");
+  }
+
+  /** Let a member who joined as an approver approve Production (owners only). Audited. */
+  letApproveProduction(userId: string): Promise<ApiResult<{ groupName: string; approvers: number; changed: boolean }>> {
+    return this.post("/api/desktop/approvers/production", { userId });
   }
 
   /** Records once that this person finished the sample first deploy (an audit note; nothing is deployed). */
@@ -3482,7 +3597,7 @@ function validOperationUuid(value:string){return typeof value==='string'&&/^[a-f
 
 export type BatchProviderId = "prefect" | "dagster" | "argo_workflows" | "control_m" | "databricks" | "kubernetes_cronjobs";
 export type BatchSchedulerAction = "trigger" | "pause" | "resume";
-export interface BatchSchedulerJob { id: string; name: string; paused: boolean | null; canTrigger: boolean; canPause: boolean; detail: string | null }
+export interface BatchSchedulerJob { id: string; name: string; paused: boolean | null; canTrigger: boolean; canPause: boolean; detail: string | null; /** Newest run seen with the job list: null = none recently; absent = couldn't be read. */ lastRun?: BatchSchedulerRun | null }
 export interface BatchSchedulerRun { id: string; state: string; normalized: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "unknown"; startedAt: string | null; endedAt: string | null }
 export interface BatchEvidenceEntry { id: string; at: string; provider: string; providerLabel: string; jobId: string; action: BatchSchedulerAction; reason: string | null; actor: string | null; status: "requested" | "completed" | "failed" | "refused" | "unknown"; runId: string | null; errorCode: string | null }
 export interface ReleaseSignalsDto {
@@ -3574,3 +3689,9 @@ function repositoryQuery(repository?: string | null, preferred?: string | null):
   if (repository) return `?repository=${encodeURIComponent(repository)}`;
   return preferred ? `?preferred=${encodeURIComponent(preferred)}` : "";
 }
+
+export type GuardRuleStatus = "met" | "broken" | "unknown" | "not_applicable";
+/** The production guard report a deploy readiness check returns when the environment has the guard on. */
+export interface GuardReportView { verdict: "clear" | "blocked" | "unknown"; rules: Array<{ rule: string; status: GuardRuleStatus; why: string; fix: string | null }> }
+/** One production environment and its production guard (`on` false: the guard is off there; report null then). */
+export interface GuardEnvironmentView { environmentId: string; name: string; on: boolean; soakMinutes: number; report: GuardReportView | null }

@@ -61,6 +61,11 @@ export interface LaneClaim {
   /** external_gate only: which outside tool and which gate. */
   provider?: string | null;
   externalGateId?: string | null;
+  /**
+   * The requester's own booked slot on this environment is open now (deploy calendar). Set by the store
+   * from the calendar on every read, never stored: a slot holder waits only behind rollbacks.
+   */
+  inSlot?: boolean;
 }
 
 export interface LaneSettings {
@@ -85,9 +90,12 @@ export function parseLaneSettings(input: { mode?: unknown; maxHoldMinutes?: unkn
   return { ok: true, mode: input.mode, maxHoldMinutes: hold };
 }
 
-/** Open claims in lane order: holders first, then waiting rollbacks, then waiting deploys oldest first. */
+/**
+ * Open claims in lane order: holders first, then waiting rollbacks, then people deploying in their own
+ * booked slot, then everyone else, each oldest first.
+ */
 export function laneOrder<T extends LaneClaim>(claims: readonly T[]): T[] {
-  const rank = (c: LaneClaim) => (isHolding(c) ? 0 : c.isRollback ? 1 : 2);
+  const rank = (c: LaneClaim) => (isHolding(c) ? 0 : c.isRollback ? 1 : c.inSlot ? 2 : 3);
   return claims.filter(isOpen).slice().sort((a, b) =>
     rank(a) - rank(b) || a.requestedAt.getTime() - b.requestedAt.getTime() || a.id.localeCompare(b.id));
 }
@@ -163,23 +171,25 @@ export type V19Admission =
  * turn (their own claim holds "turn"), or when nobody holds the lane and nobody is waiting ahead.
  * Otherwise they join the line once (a second try keeps their place).
  */
-export function admitV19Deploy(claims: readonly LaneClaim[], settings: Pick<LaneSettings, "mode">, who: { userId: string; repositoryFullName: string; isRollback: boolean }): V19Admission {
+export function admitV19Deploy(claims: readonly LaneClaim[], settings: Pick<LaneSettings, "mode">, who: { userId: string; repositoryFullName: string; isRollback: boolean; inSlot?: boolean }): V19Admission {
   if (settings.mode === "off") return { kind: "go", reuseClaimId: null };
   const open = laneOrder(claims);
   const mine = open.find((c) => c.source === "v19_deploy" && c.actorUserId === who.userId && c.repositoryFullName === who.repositoryFullName && (c.state === "turn" || c.state === "waiting"));
   if (mine?.state === "turn") return { kind: "go", reuseClaimId: mine.id };
   const holder = open.find(isHolding) ?? null;
   const waiting = open.filter((c) => c.state === "waiting");
+  // A rollback only waits for rollbacks; someone in their own booked slot waits for rollbacks and other
+  // slot holders; everyone else waits for the whole line.
+  const goesBefore = (c: LaneClaim) => (who.isRollback ? c.isRollback : who.inSlot ? c.isRollback || Boolean(c.inSlot) : true);
   if (!holder && !mine) {
-    // A rollback only waits for rollbacks; everyone else waits for the whole line.
-    const ahead = waiting.filter((c) => !who.isRollback || c.isRollback);
+    const ahead = waiting.filter(goesBefore);
     if (ahead.length === 0) return { kind: "go", reuseClaimId: null };
   }
   if (mine) {
     const idx = waiting.indexOf(mine);
     return { kind: "wait", joinClaimId: mine.id, holder, position: idx + 1, ahead: idx + (holder ? 1 : 0) };
   }
-  const ahead = waiting.filter((c) => !who.isRollback || c.isRollback).length;
+  const ahead = waiting.filter(goesBefore).length;
   return { kind: "wait", joinClaimId: null, holder, position: ahead + 1, ahead: ahead + (holder ? 1 : 0) };
 }
 
@@ -231,9 +241,10 @@ export function holderSentence(holder: Pick<LaneClaim, "state" | "actorLabel" | 
 }
 
 /** The refusal a V19 deploy gets while the lane is busy. */
-export function busyMessage(environmentName: string, admission: Extract<V19Admission, { kind: "wait" }>, now: Date): string {
+export function busyMessage(environmentName: string, admission: Extract<V19Admission, { kind: "wait" }>, now: Date, inSlot = false): string {
   const lead = admission.holder ? `${holderSentence(admission.holder, now)} to ${environmentName}.` : `Others are already in line for ${environmentName}.`;
-  return `${lead} You're ${ordinal(admission.position)} in line. V19 lets you deploy when it's your turn (you then have ${V19_TURN_MINUTES} minutes to start).`;
+  const slot = inSlot ? " You're in your booked slot, so only rollbacks and other slot holders go before you." : "";
+  return `${lead} You're ${ordinal(admission.position)} in line.${slot} V19 lets you deploy when it's your turn (you then have ${V19_TURN_MINUTES} minutes to start).`;
 }
 
 /* ── Board ─────────────────────────────────────────────────────────── */
@@ -260,6 +271,8 @@ export interface LaneBoardEntry {
   isRollback: boolean;
   /** Place in line for waiting claims (1 = next), null for the holder. */
   position: number | null;
+  /** Deploying in their own booked slot (they go ahead of everyone but rollbacks). Missing from older servers. */
+  inSlot?: boolean;
   /** Minutes since they asked (waiting) or started/got their turn (holder). */
   minutes: number;
   mine: boolean;
@@ -288,7 +301,7 @@ export function boardEnvironment(input: { environmentId: string; name: string; s
   const holderClaim = ordered.find(isHolding) ?? null;
   const entry = (c: LaneClaim, position: number | null): LaneBoardEntry => ({
     claimId: c.id, state: c.state, source: c.source, actorLabel: c.actorLabel, repositoryFullName: c.repositoryFullName, ref: c.ref, runId: c.runId, provider: c.provider ?? null, isRollback: c.isRollback,
-    position, minutes: minutesSince(position === null ? (c.startedAt ?? c.turnAt ?? c.requestedAt) : c.requestedAt, now),
+    position, inSlot: Boolean(c.inSlot), minutes: minutesSince(position === null ? (c.startedAt ?? c.turnAt ?? c.requestedAt) : c.requestedAt, now),
     mine: Boolean(viewerUserId && c.actorUserId === viewerUserId),
   });
   const queue = ordered.filter((c) => c.state === "waiting").map((c, i) => entry(c, i + 1));

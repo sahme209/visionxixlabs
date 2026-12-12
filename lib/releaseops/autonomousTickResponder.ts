@@ -19,6 +19,7 @@
  */
 
 import { isMissingTable } from "./releaseListResponder";
+import { shuffleInPlace } from "@/lib/cron/fairOrder";
 
 /* ──────────────────────────────────────────────────────────────────
    Repo contract.
@@ -43,8 +44,15 @@ export interface RecentRow {
 }
 
 export interface AutonomousTickRepo {
-  organization: {
-    findMany(args: { select: { id: boolean }; take?: number }): Promise<OrgRow[]>;
+  /** There is no Organization table: a workspace exists through its
+   *  memberships, so the tick lists distinct workspace ids from there. */
+  orgMembership: {
+    findMany(args: {
+      select: { organizationId: true };
+      distinct: ["organizationId"];
+      orderBy: { organizationId: "asc" };
+      take?: number;
+    }): Promise<Array<{ organizationId: string }>>;
   };
   release: {
     findMany(args: {
@@ -130,6 +138,9 @@ export interface OrgTickReport {
   /** Phase 526 — null when the runner isn't configured or the org's
    *  suggestion table is unavailable. */
   proactiveSuggestionRun: { outcome: "ok" | "skipped" | "error"; reason?: string } | null;
+  /** Set when this workspace's pass stopped on an unexpected error; the
+   *  runs listed before it still count and the tick moves on. */
+  error?: string;
 }
 
 export interface TickReport {
@@ -140,6 +151,8 @@ export interface TickReport {
   okRuns: number;
   errorRuns: number;
   skippedRuns: number;
+  /** Workspaces left for the next tick because the time budget ran out. */
+  deferredOrgs: number;
   perOrg: OrgTickReport[];
 }
 
@@ -168,8 +181,11 @@ export interface TickConfig {
   maxReleasesPerOrg: number;
   /** Max open incidents to scan per org per tick. Default 20. */
   maxIncidentsPerOrg: number;
-  /** Max orgs to process in a single tick. Default 100. */
+  /** Max orgs to list in a single tick. Default 500. */
   maxOrgsPerTick: number;
+  /** Stop starting new workspaces after this many ms (the route has
+   *  300 s; the rest is left for writing the report). Default 240 s. */
+  budgetMs: number;
 }
 
 const DEFAULT_CONFIG: TickConfig = {
@@ -180,7 +196,8 @@ const DEFAULT_CONFIG: TickConfig = {
   proactiveSuggestionMaxAgeHours: 6,
   maxReleasesPerOrg: 10,
   maxIncidentsPerOrg: 20,
-  maxOrgsPerTick: 100,
+  maxOrgsPerTick: 500,
+  budgetMs: 240_000,
 };
 
 /* ──────────────────────────────────────────────────────────────────
@@ -190,21 +207,47 @@ const DEFAULT_CONFIG: TickConfig = {
 export async function runAutonomousTick(
   repo: AutonomousTickRepo,
   runners: EngineRunners,
-  opts: { now?: Date; config?: Partial<TickConfig> } = {},
+  opts: {
+    now?: Date;
+    config?: Partial<TickConfig>;
+    /** Elapsed-time clock for the budget; defaults to Date.now. */
+    clock?: () => number;
+    /** Order randomiser, so a workspace near the end of the list is not
+     *  always the one the budget leaves out. Defaults to Math.random. */
+    random?: () => number;
+  } = {},
 ): Promise<TickReport | TickError> {
   const now = opts.now ?? new Date();
   const config: TickConfig = { ...DEFAULT_CONFIG, ...(opts.config ?? {}) };
+  const clock = opts.clock ?? Date.now;
+  const random = opts.random ?? Math.random;
+  const startedAt = clock();
 
   try {
-    const orgs = await safe(() => repo.organization.findMany({ select: { id: true }, take: config.maxOrgsPerTick }), []);
+    const memberships = await safe(() => repo.orgMembership.findMany({
+      select: { organizationId: true },
+      distinct: ["organizationId"],
+      orderBy: { organizationId: "asc" },
+      take: config.maxOrgsPerTick,
+    }), []);
+    const orgs: OrgRow[] = memberships
+      .map((m) => m.organizationId)
+      .filter((id): id is string => typeof id === "string" && id.length > 0)
+      .map((id) => ({ id }));
+    shuffleInPlace(orgs, random);
 
     const perOrg: OrgTickReport[] = [];
     let totalRuns = 0;
     let okRuns = 0;
     let errorRuns = 0;
     let skippedRuns = 0;
+    let deferredOrgs = 0;
 
     for (const org of orgs) {
+      if (clock() - startedAt >= config.budgetMs) {
+        deferredOrgs += 1;
+        continue;
+      }
       const orgReport: OrgTickReport = {
         organizationId: org.id,
         advisorRuns: [],
@@ -214,6 +257,7 @@ export async function runAutonomousTick(
         proactiveSuggestionRun: null,
       };
 
+      try {
       // 1. Advisor for active releases.
       const releases = await safe(() =>
         repo.release.findMany({
@@ -334,6 +378,14 @@ export async function runAutonomousTick(
           totalRuns += 1;
         }
       }
+      } catch (err) {
+        // One workspace's unexpected read failure must not stop the
+        // others. A missing table still ends the tick (migration_pending).
+        if (isMissingTable(err)) throw err;
+        orgReport.error = err instanceof Error ? err.message : "unknown";
+        errorRuns += 1;
+        totalRuns += 1;
+      }
 
       perOrg.push(orgReport);
     }
@@ -346,6 +398,7 @@ export async function runAutonomousTick(
       okRuns,
       errorRuns,
       skippedRuns,
+      deferredOrgs,
       perOrg,
     };
   } catch (err) {

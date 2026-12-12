@@ -3,19 +3,25 @@ import "server-only";
  * V19 Hosting operations for one app: traffic and uptime, runtime events, scaling, Git auto-deploy, deploy hooks,
  * scheduled jobs and app variables. Composes hostingOps.ts (pure) with Prisma; every change is audited.
  */
+import type { FirewallRuleHits } from "@/lib/hosting/hostingFirewallRules";
 import { randomBytes } from "node:crypto";
+import { BUILD_SKIP_TEXT, NO_BUILD_FILTERS, buildFiltersOf, buildSkip, pushFiles, pushMessage } from "@/lib/hosting/hostingBuildFilters";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { hashToken } from "@/lib/hosting/hostingKernel";
 import {
-  bucketTraffic, describeCron, jobsOf, mergeTopPaths, nextCronRun, pushDecision, pushTouchesRoot, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
+  bucketTraffic, describeCron, jobsOf, mergeTopPaths, nextCronRun, pushDecision, summarizeTraffic, validateJobs, validateScale, validateVariables, validBranch, variablesOf,
   type TopPath, type TrafficPoint,
 } from "@/lib/hosting/hostingOps";
 import { deployOutcome, governedAppDeploy } from "@/lib/hosting/appDeploy";
+import { queueForChecks, startPushDeploy } from "@/lib/hosting/hostingCheckGateStore";
 import { alertSettingsView, recentAlerts } from "@/lib/hosting/hostingAlertsStore";
+import { missedJobs } from "@/lib/hosting/hostingAlerts";
 import { routingView } from "@/lib/hosting/hostingRoutingStore";
 import { logDrainView } from "@/lib/hosting/hostingLogDrainStore";
 import { describeCanaryPolicy, validateCanaryPolicy } from "@/lib/hosting/hostingCanary";
+import { diskOf } from "@/lib/hosting/hostingDisk";
+import { diskBackupsForApp } from "@/lib/hosting/hostingDiskBackupStore";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -60,13 +66,24 @@ export async function appOperations(organizationId: string, appId: string, range
   const point = (s: (typeof samples)[number]): TrafficPoint & { topPaths: TopPath[] } => ({ at: s.at, requests: s.requests, status2xx: s.status2xx, status3xx: s.status3xx, status4xx: s.status4xx, status5xx: s.status5xx, p50Ms: s.p50Ms, p95Ms: s.p95Ms, bytesOut: s.bytesOut, probeOk: s.probeOk, probeMs: s.probeMs, topPaths: Array.isArray(s.topPaths) ? (s.topPaths as unknown as TopPath[]) : [] });
   const jobs = jobsOf(app.jobs);
   const jobTarget = targets.find((t) => t.runJobs) ?? null;
+  // A scheduled run that did not start within 10 minutes of its time (same rule as the job_missed alert).
+  const missed = new Map<string, Date>();
+  if (jobTarget && jobs.length) {
+    const starts = await prisma.hostingJobRun.groupBy({
+      by: ["name"], where: { organizationId, appId: app.id, trigger: "schedule", startedAt: { gt: new Date(now.getTime() - 9 * 86_400_000) } }, _max: { startedAt: true },
+    }).catch(() => null);
+    if (starts) for (const m of missedJobs(jobs, new Map(starts.flatMap((g) => (g._max.startedAt ? [[g.name, g._max.startedAt] as [string, Date]] : []))), now, app.updatedAt)) missed.set(m.name, m.expectedAt);
+  }
   const perEnvironment = targets.map((t) => {
     const series = samples.filter((s) => s.serverId === t.serverId && s.slot === t.slot).map(point);
     const env = envById.get(t.environmentId);
     return {
       targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", tier: env?.tier ?? "dev", slot: t.slot,
       scale: { instances: t.instances, cpuLimit: t.cpuLimit, memoryLimitMb: t.memoryLimitMb },
-      autoDeploy: t.autoDeployBranch ? { branch: t.autoDeployBranch, actsAs: t.autoDeployUserId ? (userById.get(t.autoDeployUserId) ?? "a former member") : null } : null,
+      autoDeploy: t.autoDeployBranch ? {
+        branch: t.autoDeployBranch, actsAs: t.autoDeployUserId ? (userById.get(t.autoDeployUserId) ?? "a former member") : null, waitChecks: t.autoDeployWaitChecks,
+        checks: t.autoDeployCheckState && t.autoDeployCheckNote ? { state: t.autoDeployCheckState, note: t.autoDeployCheckNote, at: t.autoDeployCheckAt, waitingSha: t.autoDeployPendingSha } : null,
+      } : null,
       deployHook: t.deployHookHash ? { branch: t.deployHookBranch, actsAs: t.deployHookUserId ? (userById.get(t.deployHookUserId) ?? "a former member") : null } : null,
       runJobs: t.runJobs,
       gradualRollout: { steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback, describe: describeCanaryPolicy({ steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback }) },
@@ -76,16 +93,17 @@ export async function appOperations(organizationId: string, appId: string, range
   return {
     range, from, to: now, environments: perEnvironment,
     events: events.map((e) => ({ id: e.id, kind: e.kind, detail: e.detail, slot: e.slot, environmentName: envById.get(targets.find((t) => t.slot === e.slot)?.environmentId ?? "")?.name ?? null, at: e.at })),
-    jobs: jobs.map((j) => ({ ...j, describe: describeCron(j.schedule), nextRunAt: jobTarget ? nextCronRun(j.schedule, now) : null })),
+    jobs: jobs.map((j) => ({ ...j, describe: describeCron(j.schedule), nextRunAt: jobTarget ? nextCronRun(j.schedule, now) : null, missedAt: missed.get(j.name) ?? null })),
     jobsRunIn: jobTarget ? (envById.get(jobTarget.environmentId)?.name ?? null) : null,
     jobRuns: runs.map((r) => ({ id: r.id, name: r.name, trigger: r.trigger, status: r.status, exitCode: r.exitCode, logTail: r.logTail, startedAt: r.startedAt, finishedAt: r.finishedAt, createdAt: r.createdAt })),
     variables: variablesOf(app.variables),
     alerts: {
-      settings: alertSettingsView(app.alerts),
+      settings: await alertSettingsView(organizationId, app.id, app.alerts),
       recent: alerts.map((a) => ({ ...a, environmentName: envById.get(targets.find((t) => t.id === a.targetId || t.slot === a.slot)?.environmentId ?? "")?.name ?? null })),
     },
-    routing: routingView(app),
-    logDrain: logDrainView(app.logDrain),
+    routing: { ...routingView(app), domains: [...new Set(targets.flatMap((t) => t.domains))].sort(), firewallHits: await firewallHitsFor(organizationId, app.id, now) },
+    logDrain: await logDrainView(organizationId, app.id, app.logDrain),
+    diskBackups: await diskBackupsForApp(organizationId, app, targets).catch(() => null),
   };
 }
 
@@ -96,6 +114,8 @@ export async function updateScale(ctx: Ctx, appId: string, targetId: unknown, ra
   const parsed = validateScale(raw);
   if (!parsed.ok) return parsed;
   const v = parsed.value;
+  // A persistent disk belongs to one copy at a time.
+  if (v.instances > 1 && diskOf(app.routing)) return { ok: false as const, error: "disk_needs_one_copy" };
   await prisma.hostingTarget.update({ where: { id: target.id }, data: v });
   const limits = [v.cpuLimit !== null ? `${v.cpuLimit} CPU` : null, v.memoryLimitMb !== null ? `${v.memoryLimitMb} MB memory` : null].filter(Boolean).join(", ") || "no limits";
   await audit(ctx, "hosting.app_scaled", app.id, `${app.name} in ${await envName(ctx.organizationId, target.environmentId)}: ${v.instances} ${v.instances === 1 ? "copy" : "copies"}, ${limits} per copy (was ${target.instances})`, { targetId: target.id, ...v, previousInstances: target.instances });
@@ -110,6 +130,8 @@ export async function setGradualRollout(ctx: Ctx, appId: string, targetId: unkno
   const parsed = validateCanaryPolicy(raw);
   if (!parsed.ok) return parsed;
   const v = parsed.value;
+  // Two versions can't share a persistent disk, so an app with one deploys all at once.
+  if (v.canarySteps.length && diskOf(app.routing)) return { ok: false as const, error: "disk_no_gradual_rollouts" };
   await prisma.hostingTarget.update({ where: { id: target.id }, data: v });
   const env = await envName(ctx.organizationId, target.environmentId);
   const before = describeCanaryPolicy({ steps: target.canarySteps, stepMinutes: target.canaryStepMinutes, autoRollback: target.canaryAutoRollback });
@@ -124,9 +146,25 @@ export async function setAutoDeploy(ctx: Ctx, appId: string, targetId: unknown, 
   if (!app || !target) return { ok: false as const, error: "target_not_found" };
   const off = branch === null || branch === "";
   if (!off && !validBranch(branch)) return { ok: false as const, error: "branch_invalid" };
-  await prisma.hostingTarget.update({ where: { id: target.id }, data: off ? { autoDeployBranch: null, autoDeployUserId: null } : { autoDeployBranch: branch as string, autoDeployUserId: ctx.userId } });
+  await prisma.hostingTarget.update({ where: { id: target.id }, data: off ? { autoDeployBranch: null, autoDeployUserId: null, autoDeployPendingSha: null, autoDeployPendingSince: null, autoDeployCheckState: null, autoDeployCheckNote: null } : { autoDeployBranch: branch as string, autoDeployUserId: ctx.userId } });
   const env = await envName(ctx.organizationId, target.environmentId);
   await audit(ctx, off ? "hosting.auto_deploy_off" : "hosting.auto_deploy_on", app.id, off ? `Turned off Git auto-deploy of ${app.name} to ${env}` : `Pushes to ${branch as string} now deploy ${app.name} to ${env}, through every environment rule, as the member who turned it on`, { targetId: target.id, branch: off ? null : branch });
+  return { ok: true as const };
+}
+
+/** Wait for checks: pushes deploy only once the commit's GitHub checks pass. Turning it off lets a waiting commit go now. */
+export async function setAutoDeployWaitChecks(ctx: Ctx, appId: string, targetId: unknown, on: unknown) {
+  if (typeof on !== "boolean") return { ok: false as const, error: "invalid_payload" };
+  const app = await ownedApp(ctx.organizationId, appId);
+  const target = app ? await ownedTarget(ctx.organizationId, app.id, targetId) : null;
+  if (!app || !target) return { ok: false as const, error: "target_not_found" };
+  if (!target.autoDeployBranch) return { ok: false as const, error: "auto_deploy_off" };
+  const waiting = target.autoDeployPendingSha;
+  await prisma.hostingTarget.update({ where: { id: target.id }, data: on ? { autoDeployWaitChecks: true } : { autoDeployWaitChecks: false, autoDeployPendingSha: null, autoDeployPendingSince: null, autoDeployCheckState: null, autoDeployCheckNote: null } });
+  const env = await envName(ctx.organizationId, target.environmentId);
+  await audit(ctx, on ? "hosting.auto_deploy_wait_checks_on" : "hosting.auto_deploy_wait_checks_off", app.id,
+    on ? `Pushes to ${target.autoDeployBranch} now deploy ${app.name} to ${env} only after the commit's GitHub checks pass` : `Pushes to ${target.autoDeployBranch} deploy ${app.name} to ${env} without waiting for checks again${waiting ? `; the waiting commit ${waiting.slice(0, 12)} was dropped (push again or deploy it by hand)` : ""}`,
+    { targetId: target.id, on });
   return { ok: true as const };
 }
 
@@ -219,20 +257,24 @@ export async function handleHostingPushDelivery(eventKind: string, payload: unkn
   if (!orgs.length) return [];
   const targets = await prisma.hostingTarget.findMany({ where: { organizationId: { in: orgs }, repositoryFullName: d.repositoryFullName, autoDeployBranch: d.branch, appId: { not: null }, autoDeployUserId: { not: null } }, take: 20 });
   const results: Array<{ targetId: string; outcome: string }> = [];
-  const roots = new Map((await prisma.hostingApp.findMany({ where: { id: { in: targets.map((t) => t.appId as string) } }, select: { id: true, buildMode: true, rootDirectory: true } })).map((a) => [a.id, a.buildMode === "auto" ? a.rootDirectory : ""]));
+  const apps = new Map((await prisma.hostingApp.findMany({ where: { id: { in: targets.map((t) => t.appId as string) } }, select: { id: true, buildMode: true, rootDirectory: true, routing: true } })).map((a) => [a.id, { root: a.buildMode === "auto" ? a.rootDirectory : "", filters: buildFiltersOf(a.routing) }]));
+  const files = pushFiles(payload);
+  const message = pushMessage(payload);
   for (const t of targets) {
-    const root = roots.get(t.appId as string) ?? "";
-    if (pushTouchesRoot(payload, root) === "no") {
-      await audit({ organizationId: t.organizationId, userId: t.autoDeployUserId }, "hosting.auto_deploy_skipped", t.appId as string, `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) changed nothing in ${root}/, so no deploy to ${await envName(t.organizationId, t.environmentId)}`, { targetId: t.id, commitSha: d.commitSha, rootDirectory: root });
-      results.push({ targetId: t.id, outcome: "unchanged" });
+    const app = apps.get(t.appId as string) ?? { root: "", filters: NO_BUILD_FILTERS };
+    const skip = buildSkip({ files, message, filters: app.filters, rootDirectory: app.root });
+    if (skip) {
+      await audit({ organizationId: t.organizationId, userId: t.autoDeployUserId }, "hosting.auto_deploy_skipped", t.appId as string, `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) wasn't deployed to ${await envName(t.organizationId, t.environmentId)}: ${BUILD_SKIP_TEXT[skip]}`, { targetId: t.id, commitSha: d.commitSha, rootDirectory: app.root, reason: skip });
+      results.push({ targetId: t.id, outcome: skip === "skip_word" ? "skipped_by_commit" : "unchanged" });
       continue;
     }
-    const res = await governedAppDeploy({ organizationId: t.organizationId, userId: t.autoDeployUserId as string, appId: t.appId as string, idempotencyKey: `hosting-push:${t.id}:${d.commitSha}`, input: { environmentId: t.environmentId, ref: d.branch } }).catch(() => null);
-    const outcome = res ? await deployOutcome(res) : { ok: false, error: "deploy_unavailable", status: 503, executionId: null, approvalRequired: false };
-    const env = await envName(t.organizationId, t.environmentId);
-    await audit({ organizationId: t.organizationId, userId: t.autoDeployUserId }, outcome.ok ? "hosting.auto_deploy_started" : "hosting.auto_deploy_refused", t.appId as string,
-      outcome.ok ? `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) started a deploy to ${env}` : `Push to ${d.branch} (${d.commitSha.slice(0, 12)}) did not deploy to ${env}: ${outcome.approvalRequired ? "an approval is required first" : (outcome.error ?? "refused")}`,
-      { targetId: t.id, commitSha: d.commitSha, executionId: outcome.executionId, error: outcome.error });
+    if (t.autoDeployWaitChecks) {
+      // Deploys once the commit's checks pass (webhook or the 5-minute sweep); a newer push replaces it.
+      await queueForChecks(t, d.branch, d.commitSha);
+      results.push({ targetId: t.id, outcome: "waiting_for_checks" });
+      continue;
+    }
+    const outcome = await startPushDeploy(t, d.branch, d.commitSha);
     results.push({ targetId: t.id, outcome: outcome.ok ? "deploying" : (outcome.error ?? "refused") });
   }
   return results;
@@ -249,4 +291,17 @@ export async function runDeployHook(token: string, now = new Date()) {
     outcome.ok ? `Deploy hook started a deploy of ${t.deployHookBranch} to ${await envName(t.organizationId, t.environmentId)}` : `Deploy hook was refused: ${outcome.approvalRequired ? "an approval is required first" : (outcome.error ?? "refused")}`,
     { targetId: t.id, executionId: outcome.executionId, error: outcome.error });
   return outcome;
+}
+
+/**
+ * Requests each firewall rule matched in the last 24 hours, with the last minute it matched. null when the counts
+ * can't be read (never shown as "nothing matched").
+ */
+async function firewallHitsFor(organizationId: string, appId: string, now: Date): Promise<FirewallRuleHits[] | null> {
+  try {
+    const rows = await prisma.hostingFirewallHit.groupBy({ by: ["ruleId"], where: { organizationId, appId, at: { gte: new Date(now.getTime() - 86_400_000) } }, _sum: { count: true }, _max: { at: true } });
+    return rows.map((r) => ({ ruleId: r.ruleId, count: r._sum.count ?? 0, lastAt: r._max.at ? r._max.at.toISOString() : null }));
+  } catch {
+    return null;
+  }
 }

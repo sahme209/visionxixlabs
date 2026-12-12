@@ -4,6 +4,7 @@
  */
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
@@ -11,28 +12,27 @@ import { prisma } from "@/lib/db";
 import { componentLabel, incidentImpactText, incidentStatusText } from "@/lib/status/statusComponents";
 import { incidentDuration, latestUpdateText } from "@/lib/status/statusHistory";
 import { firstPublicUpdateText, incidentOpenedBy } from "@/lib/status/incidentRegisterCsv";
+import { StatusLiveRefresh } from "@/components/status/StatusLiveRefresh";
+import { StatusRecordUnreadable } from "@/components/status/StatusRecordUnreadable";
+import { readStatusRecord } from "@/lib/status/statusRecordRead";
 
 export const dynamic = "force-dynamic";
 
 const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
-async function loadIncident(id: string) {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
-  try {
-    return await prisma.statusIncident.findUnique({ where: { id }, select: { id: true, title: true, impact: true, status: true, components: true, startedAt: true, resolvedAt: true, createdByUserId: true, updates: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, body: true, createdAt: true } } } });
-  } catch {
-    return null;
-  }
-}
+// One read per request, shared by the metadata and the page; a failed read is "unreadable", never "not found".
+const loadIncident = cache((id: string) => readStatusRecord(id, (key) => prisma.statusIncident.findUnique({ where: { id: key }, select: { id: true, title: true, impact: true, status: true, components: true, startedAt: true, resolvedAt: true, createdByUserId: true, updates: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, body: true, createdAt: true } } } })));
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  const i = await loadIncident((await params).id);
-  return { title: i ? `${i.title} · V19 status` : "Incident · V19 status", robots: { index: false } };
+  const read = await loadIncident((await params).id);
+  return { title: read.kind === "found" ? `${read.record.title} · V19 status` : "Incident · V19 status", robots: { index: false } };
 }
 
 export default async function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
-  const i = await loadIncident((await params).id);
-  if (!i) notFound();
+  const read = await loadIncident((await params).id);
+  if (read.kind === "unreadable") return <StatusRecordUnreadable kind="incident" />;
+  if (read.kind === "missing") notFound();
+  const i = read.record;
   const now = new Date();
   const affected = Array.isArray(i.components) ? i.components.filter((c): c is string => typeof c === "string").map(componentLabel) : [];
   const status = incidentStatusText(i.status);
@@ -51,6 +51,10 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           <div><dt className="text-xs text-zinc-400">{i.resolvedAt ? "Lasted" : "Ongoing for"}</dt><dd className="text-white">{incidentDuration(i.startedAt, i.resolvedAt, now)}</dd></div>
         </dl>
         <p className="mt-4 text-sm text-zinc-400">Opened by {incidentOpenedBy(i.createdByUserId) === "Automatic check" ? "an automatic check" : "the V19 team"}{affected.length ? ` · Affected: ${affected.join(", ")}` : ""}{` · ${firstPublicUpdateText(i.startedAt, i.updates)}`}</p>
+        {!i.resolvedAt && (
+          // While it is still open, a tab left on this page picks up new updates by itself.
+          <p className="mt-2 text-xs text-zinc-400"><StatusLiveRefresh generatedAt={now.toISOString()} label={utc(now)} /></p>
+        )}
         {latest && (
           <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.03] px-5 py-4">
             <p className="text-sm text-white">{latest}. Newest updates are listed first.</p>

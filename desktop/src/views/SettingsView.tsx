@@ -1,8 +1,11 @@
 import { cockpitOrigin } from "../lib/cockpitOrigin";
+import { manageMembership, openWorkspaceMemberCockpit } from "../lib/memberCockpit";
 import { UNLABELLED_WORKSPACE } from "../lib/workspaceLabel";
 import { LocalV19AiPanel } from "../components/LocalV19AiPanel";
 import { AgentGuardSetup } from "../components/AgentGuardSetup";
 import { AgentKeyCheck } from "../components/AgentKeyCheck";
+import { ENVIRONMENT_TIER_CHOICES, environmentSlugProblem, slugFromName, tierFromName } from "../../../lib/releaseops/environmentSlug";
+import { parseRolloutWindow, rolloutBatches, rolloutWindowLabel, rolloutWindowText } from "../../../lib/runnerDeploy/rolloutKernel";
 import { humanError, plainError } from "../lib/errorMessages";
 import { useDesktopUsage, type DesktopUsageRead } from "../lib/useDesktopUsage";
 import { DESKTOP_PRODUCT_NAME } from "../lib/desktopMetadata";
@@ -12,7 +15,6 @@ import { SignalProviderConnections } from "../components/SignalProviderConnectio
 import { AiCallLogView } from "./AiCallLogView";
 import { activeFreezeLabel, authorityFor, windowStatusText, type EnvironmentListItem } from "../components/deploy/deployShared";
 import {ProviderLogo,ProviderLogoGroup,type CatalogProvider} from "../components/CatalogIcon";
-import { browserNavigationIntentPath, parseBrowserNavigationIntent } from "../../../lib/desktop/browserNavigationIntent";
 import { Disclosure } from "../components/Disclosure";
 import { connectionStatusLabel, isVerifiedIntegrationStatus } from "../lib/integrationStatusPresentation";
 import {type DesktopUsageSummary} from "../../../lib/desktop/desktopBillingSummary";
@@ -59,9 +61,10 @@ import {
   ArrowUpRight,
   X,
 } from "lucide-react";
-import { normalizeTags, splitTagText } from "../../../lib/releaseops/environmentTags";
+import { normalizeTags, plainTags, splitTagText } from "../../../lib/releaseops/environmentTags";
 import { formatInRuleZone, formToRule, parseChangeWindowRule, ruleToForm, WEEKDAYS, type Weekday } from "../../../lib/releaseops/environmentChangeWindow";
 import { ApiKeysSection, DeploymentChecksSection, TenantsSection } from "../components/WorkspaceAdminSections";
+import { WorkspaceHealthPanel } from "../components/WorkspaceHealthPanel";
 import { inviteExpiryLabel, inviteSentLabel } from "../../../lib/members/pendingInvites";
 import { desktopClient, type ServiceDeploymentTarget, type HostingTargetView, type EnterpriseAiUsageView, type VerifiedDesktopIdentity, type WorkspaceMember, type WorkspaceCustomRole, type PendingWorkspaceInvite } from "../lib/desktopClient";
 import { StatusIconChip } from "../components/StatusBadge";
@@ -415,7 +418,7 @@ export function SettingsView({ identity, initialSection, onClose, onOpenDeployme
           {active === "agents" && <AgentsSection {...preferenceControls} />}
           {active === "models" && <ModelsSection canAdminister={identity.kind === "api_key" || !identity.role || identity.role === "owner" || identity.role === "admin"} />}
           {active === "ai-calls" && <AiCallLogView embedded />}
-          {active === "permissions" && <PermissionsSection identity={identity} />}
+          {active === "permissions" && <PermissionsSection identity={identity} hideOwnEmail={prefs?.hide_email ?? false} />}
             {active === "git" && <GitSection />}
           {active === "environments" && <EnvironmentsSection identity={identity} onOpenDeployments={onOpenDeployments} />}
           {active === "identity" && <IdentityPages identity={identity} />}
@@ -680,29 +683,6 @@ type MembershipRead = { currentUserId: string; currentRole: string | null; capab
 /** Built-in roles a custom role can narrow (owners and admins always keep their full role). */
 const CUSTOM_ROLE_BASES = new Set<WorkspaceMember["role"]>(["operator", "security_reviewer", "finance_viewer", "read_only"]);
 
-function manageMembership(read: MembershipRead | null | undefined) {
-  if (!read?.capabilities?.includes("members:manage")) return undefined;
-  const self = read.members.find(member => member.userId === read.currentUserId);
-  return self?.acceptedAt && self.updatedAt ? self : undefined;
-}
-
-async function openWorkspaceMemberCockpit(organizationId: string, expectedUserId: string, owns: () => boolean) {
-  if (!owns()) return false;
-  const fresh = await desktopClient.listWorkspaceMembers();
-  if (!owns() || !fresh.ok || fresh.data.currentUserId !== expectedUserId) return false;
-  const currentMember = manageMembership(fresh.data);
-  const now = Date.now();
-  const hint = currentMember && parseBrowserNavigationIntent({
-    destination: "members", expectedUserId, organizationId, membershipAcceptedAt: currentMember.acceptedAt,
-    membershipUpdatedAt: currentMember.updatedAt, issuedAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 300_000).toISOString(),
-  }, now);
-  if (!hint || !owns()) return false;
-  // The browser rechecks authentication and the exact workspace and membership.
-  await open(`${cockpitOrigin()}${browserNavigationIntentPath(hint)}`);
-  return true;
-}
-
 function useWorkspaceAccessOverview(identity: VerifiedDesktopIdentity) {
   const paired = identity.kind === "desktop_session";
   const config = paired ? desktopClient.config : null;
@@ -844,9 +824,14 @@ function WorkspaceAccessOverview({ access, onOpenPermissions }: {
 const ROLE_NAMES: Record<NonNullable<VerifiedDesktopIdentity["role"]>, string> = { owner: "Owner", admin: "Admin", operator: "Operator", security_reviewer: "Security reviewer", finance_viewer: "Finance viewer", read_only: "Read only" };
 const roleName = (role: string) => ROLE_NAMES[role as keyof typeof ROLE_NAMES] ?? playbookRoleLabel(role);
 
+/** "Hide email address": only the first two letters and the domain, wherever your own email shows. */
+export function maskEmail(email: string): string {
+  return email.includes("@") ? email.replace(/^(.{2}).*(@.*)$/, "$1••••$2") : email;
+}
+
 function ProfileSection({ identity, prefs, onSave, preferencesLocked, onRequestSignOut }: PreferenceSectionProps & { identity: VerifiedDesktopIdentity; onRequestSignOut: () => void }) {
   const email = identity.email ?? (identity.kind === "api_key" ? "Administrator key, no email" : "Not on your account");
-  const shownEmail = prefs?.hide_email && email.includes("@") ? email.replace(/^(.{2}).*(@.*)$/, "$1••••$2") : email;
+  const shownEmail = prefs?.hide_email ? maskEmail(email) : email;
   const workspaceName = identity.workspaceName?.trim();
   return <div>
     <SectionHeading title="Profile" detail="Who is signed in on this computer. Your name and email come from your V19 account, so the app can't change them." />
@@ -1089,6 +1074,7 @@ function AuditSection({ identity, onOpenAuditLog, openFailed }: { identity: Veri
   const manager = identity.role === "owner" || identity.role === "admin";
   return <section aria-label="Audit" className="space-y-4">
     <SectionHeading title="Audit" detail="Every deploy, approval, rollback and settings change is recorded. Review and export it, download signed evidence for a release, keep it as long as you need, and stream it to your SIEM." />
+    {manager && <WorkspaceHealthPanel />}
     <PageTabs idPrefix="settings-audit" label="Audit pages" tabs={auditPages} current={page} onChange={setPage} className="studio-settings-page-tabs" />
     <PageTabPanel tabsPrefix="settings-audit" id="log" current={page} className="studio-settings-section-panel space-y-4">
       <div className="flex flex-wrap items-start gap-3">
@@ -1120,7 +1106,7 @@ const permissionPages: ReadonlyArray<{ id: PermissionPage; label: string }> = [
   { id: "roles", label: "Roles and what they allow" },
 ];
 
-function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity }) {
+function PermissionsSection({ identity, hideOwnEmail = false }: { identity: VerifiedDesktopIdentity; hideOwnEmail?: boolean }) {
   const context = desktopClient.config;
   const {organizationId, userId} = identity;
   const revision = desktopClient.getContextRevision();
@@ -1317,8 +1303,8 @@ function PermissionsSection({ identity }: { identity: VerifiedDesktopIdentity })
         const locked = !canManage || member.role === "owner" || isCurrentUser || savingUserId === member.userId;
         return <ActionRow
           key={member.userId}
-          title={member.displayName || member.email}
-          detail={`${member.email}${isCurrentUser ? " · You" : ""} · ${ROLE_SUMMARIES[member.role]}${member.customRoleId ? ` Custom role: ${customRoleName(member.customRoleId)} (narrows it).` : ""}`}
+          title={member.displayName || (isCurrentUser && hideOwnEmail ? maskEmail(member.email) : member.email)}
+          detail={`${isCurrentUser && hideOwnEmail ? maskEmail(member.email) : member.email}${isCurrentUser ? " · You" : ""} · ${ROLE_SUMMARIES[member.role]}${member.customRoleId ? ` Custom role: ${customRoleName(member.customRoleId)} (narrows it).` : ""}`}
           action={<div className="flex items-center gap-2">{member.role === "owner"
             ? <span className="rounded-full border border-white/10 px-2.5 py-1 text-[11px] uppercase tracking-wider text-zinc-400">Owner</span>
             : <select data-help-id="settings.workspace.member-role"
@@ -1784,10 +1770,13 @@ export function EnvironmentApprovalsEditor({ environment, onSaved }: { environme
     </div>);
 }
 
-/** Edit key:value tags (tenant:acme, region:eu, ring:1). Saved with a compare-and-set on the tags shown. */
+/**
+ * Edit key:value tags (tenant:acme, region:eu, ring:1). Saved with a compare-and-set on the tags shown.
+ * V19 Code merge rule tags (`merge:…`) aren't shown: they're set in cockpit Integrations → V19 Code and kept as they are.
+ */
 export function EnvironmentTagsEditor({ environment, onSaved }: { environment: EnvironmentListItem; onSaved: () => void }) {
   const authority = useContext(WorkspaceAuthority);
-  const [text, setText] = useState((environment.tags ?? []).join(" "));
+  const [text, setText] = useState(plainTags(environment.tags ?? []).join(" "));
   const [state, setState] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; message: string }>({ kind: "idle" });
   const proposed = splitTagText(text);
   const normalized = normalizeTags(proposed);
@@ -1896,22 +1885,25 @@ function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: ()
   const [tier, setTier] = useState("dev");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
+  // The slug follows the display name until the person types their own.
+  const [slugTouched, setSlugTouched] = useState(false);
+  // The tier follows what the name says ("EU Production" → prod) until the person picks one.
+  const [tierTouched, setTierTouched] = useState(false);
   // An old failure no longer applies once environments change elsewhere (for example the one-click setup).
   useEffect(() => { setError(null); }, [environmentCount]);
 
-  const slugProblem = slug && !ENVIRONMENT_SLUG.test(slug.trim().toLowerCase()) ? SLUG_RULE : null;
+  const slugProblem = environmentSlugProblem(slug);
   async function submit() {
-    setBusy(true); setError(null); setOk(false);
+    setBusy(true); setError(null); setCreated(null);
     try {
       const result = await desktopClient.createEnvironment({ slug, name, tier });
       if (!result.ok) { setError(plainError(result.error)); return; }
       // The service answers an existing slug with the existing environment instead of an error.
       if (!result.data.created) { setError(`An environment with the slug ${result.data.slug} already exists (${result.data.name}). Nothing was changed; choose another slug.`); return; }
-      setOk(true);
-      setSlug(""); setName("");
+      setCreated(`${result.data.name} (${result.data.slug}) was created and is in the list above.`);
+      setSlug(""); setName(""); setSlugTouched(false); setTier("dev"); setTierTouched(false);
       onCreated();
-      setTimeout(() => setOk(false), 1500);
     } finally {
       setBusy(false);
     }
@@ -1921,12 +1913,12 @@ function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: ()
     <Group label="New environment">
       <div className="px-4 py-3 space-y-3">
         <div className="grid grid-cols-3 gap-3">
-          <LabeledInput label="Slug" placeholder="staging" value={slug} onChange={(v) => { setSlug(v); setError(null); }} />
-          <LabeledInput label="Display name" placeholder="Staging" value={name} onChange={(v) => { setName(v); setError(null); }} />
+          <LabeledInput label="Display name" placeholder="Staging" value={name} onChange={(v) => { setName(v); setError(null); setCreated(null); if (!slugTouched) setSlug(slugFromName(v)); if (!tierTouched) setTier(tierFromName(v) ?? "dev"); }} />
+          <LabeledInput label="Slug" placeholder="staging" value={slug} onChange={(v) => { setSlug(v); setSlugTouched(v !== ""); setError(null); setCreated(null); }} />
           <label className="block">
             <span className="mb-1 block text-[12px] text-zinc-500">Tier</span>
-            <select data-help-id="settings.workspace.environment-tier" value={tier} onChange={(event) => setTier(event.target.value)} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
-              {["dev", "test", "qa", "uat", "stage", "preprod", "prod"].map((t) => <option key={t} value={t}>{t}</option>)}
+            <select data-help-id="settings.workspace.environment-tier" value={tier} onChange={(event) => { setTier(event.target.value); setTierTouched(true); }} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
+              {ENVIRONMENT_TIER_CHOICES.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </label>
         </div>
@@ -1934,17 +1926,16 @@ function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: ()
           <button data-help-id="settings.workspace.environment-create" type="button" onClick={() => void submit()} disabled={!authority.canAdminister || busy || !slug || !name || Boolean(slugProblem)} className="btn-primary">
             {busy ? "Creating…" : "Create environment"}
           </button>
-          {ok && <span className="text-[12px] text-emerald-300">Created</span>}
+          {created && <p role="status" className="flex items-center gap-2 text-[12px] text-zinc-300"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-green)]" />{created}</p>}
         </div>
-        {slugProblem && !error && <p className="text-[12px] text-amber-300">{slugProblem}</p>}
+        {slugProblem && !error && <p className="flex items-center gap-2 text-[12px] text-zinc-300"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--status-amber,#d29922)]" />{slugProblem}</p>}
         {error && <SettingsNotice text={error} />}
       </div>
     </Group>
   );
 }
 
-const ENVIRONMENT_SLUG = /^[a-z0-9][a-z0-9-]{0,31}$/;
-const SLUG_RULE = "Slugs use lowercase letters, digits and hyphens, start with a letter or digit, and have at most 32 characters (for example prod-eu).";
+export { slugFromName };
 
 /**
  * V19 Hosting: apps this environment runs on the workspace's own rented servers. Read-only here;
@@ -2140,6 +2131,143 @@ export function WorkflowTargetsEditor({ environmentId, repositories, onChanged, 
   );
 }
 
+/** Repositories this environment deploys with their own `.v19/deploy.json`, run by V19 Runner servers of the workspace, rolling across several when chosen. */
+export function RunnerTargetsEditor({ environmentId, repositories }: { environmentId: string; repositories: string[] }) {
+  const [state, setState] = useState<{ targets: Array<{ id: string; repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null }>; servers: Array<{ id: string; name: string; ready: boolean }> } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [repositoryFullName, setRepositoryFullName] = useState("");
+  // Servers in rollout order: the order they are ticked is the order they deploy in.
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [windowText, setWindowText] = useState("1");
+  const [saved, setSaved] = useState<string | null>(null);
+  const load = useCallback(() => {
+    let live = true;
+    Promise.resolve().then(() => desktopClient.listRunnerTargets(environmentId)).then((r) => { if (live) { if (r.ok) setState(r.data); else setError(humanError(r.error, "Runner targets couldn't be loaded.")); } }, () => { if (live) setError("Runner targets couldn't be loaded."); });
+    return () => { live = false; };
+  }, [environmentId]);
+  useEffect(() => load(), [load]);
+  const parsedWindow = parseRolloutWindow(windowText);
+  const rolloutWindow = parsedWindow.ok ? parsedWindow.window : { kind: "count" as const, size: 1 };
+  const serverName = (id: string) => state?.servers.find((s) => s.id === id)?.name ?? "a removed server";
+  const toggle = (id: string) => setChosen((list) => list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const move = (id: string, by: -1 | 1) => setChosen((list) => {
+    const i = list.indexOf(id); const j = i + by;
+    if (i < 0 || j < 0 || j >= list.length) return list;
+    const next = [...list]; [next[i], next[j]] = [next[j], next[i]]; return next;
+  });
+  async function save() {
+    setBusy(true); setError(null); setSaved(null);
+    try {
+      const r = await desktopClient.saveRunnerTarget({ environmentId, repositoryFullName, serverIds: chosen, rolloutWindow: chosen.length > 1 ? rolloutWindowText(rolloutWindow) : null });
+      if (!r.ok) { setError(humanError(r.error, "The runner target couldn't be saved.")); return; }
+      const off = chosen.filter((id) => state?.servers.find((s) => s.id === id)?.ready === false).map(serverName);
+      const where = chosen.length === 1 ? serverName(chosen[0]) : `${chosen.length} servers, ${rolloutWindowLabel(rolloutWindow, chosen.length).toLowerCase()}`;
+      setSaved(`Saved. The next deploy of ${repositoryFullName.trim()} here runs on ${where}.${off.length ? ` It won't start until jobs are switched on for ${off.join(", ")} under Runners in the cockpit.` : ""}`);
+      setRepositoryFullName(""); setChosen([]); setWindowText("1"); load();
+    } finally { setBusy(false); }
+  }
+  function edit(t: { repositoryFullName: string; serverId: string; serverIds?: string[]; rolloutWindow?: string | null }) {
+    setRepositoryFullName(t.repositoryFullName);
+    setChosen(t.serverIds?.length ? t.serverIds : [t.serverId]);
+    setWindowText(t.rolloutWindow ?? "all");
+    setSaved(null); setError(null);
+  }
+  async function remove(repo: string) {
+    setBusy(true); setError(null); setSaved(null);
+    try {
+      const r = await desktopClient.removeRunnerTarget(environmentId, repo);
+      if (!r.ok) { setError(humanError(r.error, "The runner target couldn't be removed.")); return; }
+      setSaved(`Removed. ${repo} no longer deploys here on a V19 Runner.`);
+      load();
+    } finally { setBusy(false); }
+  }
+  const input = "w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25";
+  const batches = chosen.length > 1 ? rolloutBatches(chosen, rolloutWindow) : [];
+  return (
+    <section aria-labelledby={`runner-targets-${environmentId}`} className="mt-2 space-y-2 border-t border-white/4 pt-3">
+      <h4 id={`runner-targets-${environmentId}`} className="text-[12px] font-medium text-zinc-200">V19 Runner targets (no GitHub Actions)</h4>
+      <p className="text-[12px] text-zinc-500">V19 runs the deploy itself on your servers. After every gate passes, each server&apos;s runner takes the repository&apos;s <span className="font-mono">.v19/deploy.json</span> at the exact approved commit and runs its steps with this environment&apos;s variables and V19 Secrets. With several servers it rolls out in batches: a batch starts only after every server before it succeeded, and a failure stops the rollout before it touches the rest.</p>
+      {state && state.targets.length > 0 && (
+        <ul className="divide-y divide-white/5 rounded-lg border border-white/8">
+          {state.targets.map((t) => {
+            const ids = t.serverIds?.length ? t.serverIds : [t.serverId];
+            const off = ids.filter((id) => state.servers.find((s) => s.id === id)?.ready === false).map(serverName);
+            const w = parseRolloutWindow(t.rolloutWindow);
+            return (
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px] text-zinc-300">
+                <span className="min-w-0 break-all">
+                  <span className="text-zinc-100">{t.repositoryFullName}</span> → {ids.map(serverName).join(" → ")}
+                  {ids.length > 1 && <span className="block text-zinc-500">{rolloutWindowLabel(w.ok ? w.window : { kind: "count", size: 1 }, ids.length)}</span>}
+                  {off.length > 0 && <span className="block text-amber-200/80">Jobs switched off on {off.join(", ")}: deploys here won&apos;t start until they&apos;re on (cockpit → Runners).</span>}
+                </span>
+                <span className="flex gap-1.5">
+                  <button type="button" disabled={busy} onClick={() => edit(t)} className="btn-secondary btn-sm">Change</button>
+                  <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="btn-secondary btn-sm">Remove</button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {state && state.servers.length === 0 ? <p className="text-[12px] text-zinc-500">Add a server under Hosting in the cockpit and switch it on for jobs under Runners first.</p> : (
+        <div className="space-y-2">
+          <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">Repository</span>
+            <input list={`runner-target-repos-${environmentId}`} value={repositoryFullName} onChange={(e) => setRepositoryFullName(e.target.value)} placeholder="owner/repo" className={input} />
+            <datalist id={`runner-target-repos-${environmentId}`}>{repositories.map((r) => <option key={r} value={r} />)}</datalist>
+          </label>
+          <fieldset>
+            <legend className="mb-1 text-[12px] text-zinc-500">Servers, in the order they deploy</legend>
+            <ul className="flex flex-wrap gap-1.5">
+              {(state?.servers ?? []).map((s) => {
+                const at = chosen.indexOf(s.id);
+                return (
+                  <li key={s.id}>
+                    <button type="button" aria-pressed={at >= 0} onClick={() => toggle(s.id)} className={`rounded-full border px-2.5 py-1 text-[12px] ${at >= 0 ? "border-sky-400/50 bg-sky-400/10 text-sky-100" : "border-white/10 text-zinc-400"}`}>
+                      {at >= 0 ? `${at + 1}. ` : ""}{s.name}{s.ready ? "" : " (jobs off)"}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+          {chosen.length > 1 && (
+            <div className="space-y-2 rounded-lg border border-white/8 p-2">
+              <label className="block"><span className="mb-1 block text-[12px] text-zinc-500">Roll out</span>
+                <select value={windowText} onChange={(e) => setWindowText(e.target.value)} className={input}>
+                  <option value="1">One server at a time</option>
+                  {chosen.length > 2 && <option value="2">Two servers at a time</option>}
+                  <option value="25%">25% at a time</option>
+                  <option value="50%">Half at a time</option>
+                  <option value="all">All at once</option>
+                </select>
+              </label>
+              <ol className="space-y-1" aria-label="Batches">
+                {batches.map((batch, i) => (
+                  <li key={i} className="flex flex-wrap items-center gap-1.5 text-[12px] text-zinc-400">
+                    <span className="w-14 shrink-0 text-zinc-500">Batch {i + 1}</span>
+                    {batch.map((id) => (
+                      <span key={id} className="inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5">
+                        {serverName(id)}
+                        <button type="button" aria-label={`Move ${serverName(id)} earlier`} disabled={chosen.indexOf(id) === 0} onClick={() => move(id, -1)} className="text-zinc-500 disabled:opacity-30">↑</button>
+                        <button type="button" aria-label={`Move ${serverName(id)} later`} disabled={chosen.indexOf(id) === chosen.length - 1} onClick={() => move(id, 1)} className="text-zinc-500 disabled:opacity-30">↓</button>
+                      </span>
+                    ))}
+                  </li>
+                ))}
+              </ol>
+              <p className="text-[12px] text-zinc-500">{rolloutWindowLabel(rolloutWindow, chosen.length)}. If a server fails, the servers after it are not touched.</p>
+            </div>
+          )}
+        </div>
+      )}
+      <button type="button" disabled={busy || !repositoryFullName.trim() || chosen.length === 0} onClick={() => void save()} className="btn-primary">{busy ? "Saving…" : "Save runner target"}</button>
+      {saved && <p role="status" className="text-[12px] text-zinc-300">{saved}</p>}
+      {error && <SettingsNotice text={error} />}
+    </section>
+  );
+}
+
 /** Where this environment deploys to (configuration only). Deployments themselves start from the Deployments tab. */
 function DeploymentTargetPanel({ environment, environments, onOpenDeployments }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; onOpenDeployments?: () => void }) {
   const environmentId = environment.id;
@@ -2227,6 +2355,7 @@ function DeploymentTargetPanel({ environment, environments, onOpenDeployments }:
       <HostingTargetsPanel environmentId={environmentId} />
       <ServiceTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} onChanged={() => undefined} />
       <WorkflowTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} otherEnvironments={environments.filter((e) => e.id !== environmentId && !e.archivedTenant).map((e) => ({ id: e.id, name: e.name }))} onChanged={() => undefined} onRepositoryRegistered={(repository) => { setDeployRepositories((current) => current.some((r) => r.id === repository.id) ? current : [...current, repository]); }} />
+      <RunnerTargetsEditor environmentId={environmentId} repositories={deployRepositories.map((r) => r.displayName)} />
       <StartDeploymentsHint onOpenDeployments={onOpenDeployments} />
     </div>
   );
@@ -2323,6 +2452,32 @@ function IdentitySection({ identity }: { identity?: VerifiedDesktopIdentity }) {
   );
 }
 
+type EnforcementPreview = { wouldBeStopped: { email: string; methods: string[] }[] | null; notSeen: string[] };
+
+/** Requiring company sign-in needs a second look when it would stop someone or V19 can't tell. */
+function previewNeedsConfirm(p: EnforcementPreview | "loading" | "unavailable"): boolean {
+  return p === "unavailable" || (typeof p === "object" && (p.wouldBeStopped === null || p.wouldBeStopped.length > 0));
+}
+
+/** Who requiring company sign-in would stop now, from the last 30 days of sign-ins (lib/iam/companySignIn.ts). */
+function EnforcementPreviewNote({ preview }: { preview: EnforcementPreview | "loading" | "unavailable" }) {
+  if (preview === "loading") return <p>Checking who signs in another way…</p>;
+  if (preview === "unavailable" || preview.wouldBeStopped === null) return <p className="text-zinc-300">V19 couldn&apos;t read recent sign-ins, so it can&apos;t say who this would stop.</p>;
+  const stopped = preview.wouldBeStopped;
+  return (
+    <div className="space-y-1">
+      {stopped.length === 0
+        ? <p className="text-zinc-300">Nobody on these domains signed in another way in the last 30 days.</p>
+        : <>
+            <p className="text-zinc-300">{stopped.length === 1 ? "1 person" : `${stopped.length} people`} on these domains signed in another way in the last 30 days. They&apos;d have to use company sign-in from now on:</p>
+            <ul className="space-y-0.5">{stopped.slice(0, 8).map((p) => <li key={p.email} className="break-all">{p.email} · {p.methods.join(", ")}</li>)}</ul>
+            {stopped.length > 8 && <p>and {stopped.length - 8} more (see Members → People in the cockpit).</p>}
+          </>}
+      {preview.notSeen.length > 0 && <p>{preview.notSeen.length === 1 ? "1 person hasn't" : `${preview.notSeen.length} people haven't`} signed in for 30 days, so V19 can&apos;t tell how they sign in.</p>}
+    </div>
+  );
+}
+
 /** The steps that make a company OIDC or SAML connection usable: client (OIDC), domains, test, activate. */
 function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderListItem; onChanged: () => void }) {
   const [clientId, setClientId] = useState(provider.oidcClientId ?? "");
@@ -2330,6 +2485,14 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
   const [testEmail, setTestEmail] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [preview, setPreview] = useState<EnforcementPreview | "loading" | "unavailable">("loading");
+  useEffect(() => {
+    if (provider.status !== "active" || provider.enforceSso) return;
+    let live = true;
+    setPreview("loading");
+    void desktopClient.identityProviderEnforcementPreview(provider.id).then((r) => { if (live) setPreview(r.ok ? r.data : "unavailable"); });
+    return () => { live = false; };
+  }, [provider.id, provider.status, provider.enforceSso]);
   async function run(step: string, fn: () => Promise<{ ok: boolean; error?: string }>, done: string) {
     setBusy(step); setMessage(null);
     try {
@@ -2383,7 +2546,8 @@ function OidcSetupPanel({ provider, onChanged }: { provider: IdentityProviderLis
           <div className="space-y-2">
             <p className="text-zinc-200">5. Require company sign-in {provider.enforceSso ? "(on)" : "(off)"}</p>
             <p>When on, people with an email on a verified domain can only sign in through your identity provider; password, Google, GitHub and GitLab sign-in are refused for them. Turning it on also signs out the desktop apps of members on those domains, and browser sessions that used another method stop working; they sign in again with company sign-in. Workspace owners can still use their usual sign-in, so a broken identity provider can&apos;t lock you out. Only owners can change this.</p>
-            <button type="button" className={button} disabled={busy !== null} onClick={() => void run("enforce", () => desktopClient.setIdentityProviderEnforcement(provider.id, !provider.enforceSso), provider.enforceSso ? "Other sign-in methods are allowed again." : "Company sign-in is now required for your verified domains. Members on those domains sign in again with it.")}>{busy === "enforce" ? "Saving…" : provider.enforceSso ? "Stop requiring company sign-in" : "Require company sign-in"}</button>
+            {!provider.enforceSso && <EnforcementPreviewNote preview={preview} />}
+            <button type="button" className={button} disabled={busy !== null} onClick={() => void run("enforce", () => desktopClient.setIdentityProviderEnforcement(provider.id, !provider.enforceSso, !provider.enforceSso && previewNeedsConfirm(preview)), provider.enforceSso ? "Other sign-in methods are allowed again." : "Company sign-in is now required for your verified domains. Members on those domains sign in again with it.")}>{busy === "enforce" ? "Saving…" : provider.enforceSso ? "Stop requiring company sign-in" : previewNeedsConfirm(preview) ? "Require company sign-in anyway" : "Require company sign-in"}</button>
           </div>
         )}
         {message && <p role="status" className="text-zinc-300">{message}</p>}
@@ -3114,6 +3278,8 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
   const cloudConnections = integrationStatus?.cloud ?? null;
   const github = integrationStatus?.github ?? null;
   const collaboration = integrationStatus?.collaboration ?? null;
+  const cloudConnectedFor = (provider: "aws" | "azure" | "gcp") =>
+    cloudConnections?.some(connection => connection.provider === provider && (connection.status === "connected" || connection.status === "read_only_connected")) ?? false;
   const connectedCloudCount = cloudConnections?.filter(connection => connection.status === "connected").length ?? 0;
   const readOnlyCloudCount = cloudConnections?.filter(connection => connection.status === "read_only_connected").length ?? 0;
   const cloudState = cloudConnections
@@ -3240,7 +3406,7 @@ function IntegrationsSection({ identity }: { identity: VerifiedDesktopIdentity }
         />
       ))}
     </div>
-    <div className="mt-4 grid gap-3"><AwsGuidedConnection identity={identity} /><AzureGuidedConnection identity={identity} /><GcpGuidedConnection identity={identity} /></div>
+    <div className="mt-4 grid gap-3"><AwsGuidedConnection identity={identity} connectedElsewhere={cloudConnectedFor("aws")} /><AzureGuidedConnection identity={identity} /><GcpGuidedConnection identity={identity} connectedElsewhere={cloudConnectedFor("gcp")} /></div>
     <Disclosure className="mt-4 rounded-lg border border-white/10 bg-white/1.5 p-4" buttonClassName="text-sm font-medium text-zinc-200" label={<>Advanced cloud account connections <span className="ml-2 text-xs font-normal text-zinc-500">AWS and Azure · read-only</span></>}>
       <div className="mt-4"><AwsReadOnlyEnrollment identity={identity} /><AzureReadOnlyEnrollment identity={identity} /></div>
     </Disclosure>

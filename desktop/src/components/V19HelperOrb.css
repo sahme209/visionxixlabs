@@ -1,0 +1,51 @@
+/* V19 AI launcher: an instrument dial from the Agent Core family, docked in the top bar so it never
+   covers a page's own buttons. Cool light only, no amber, no glare. */
+.v19-orb {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px 0 3px; flex-shrink: 0;
+  border-radius: 99px; border: 1px solid rgb(156 212 255 / 0.18); background: rgb(156 212 255 / 0.04);
+  color: #e4e4e7; cursor: pointer; transition: background .18s ease, border-color .18s ease;
+}
+.v19-orb-name { font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; }
+.v19-orb-dial {
+  position: relative; display: block; width: 26px; height: 26px; border-radius: 99px;
+  box-shadow: 0 0 0 1px rgb(156 212 255 / 0.16), 0 0 10px rgb(110 180 255 / 0.14);
+}
+/* A faint ring travels out every few seconds so the dial reads as alive, not as a static badge. */
+.v19-orb-dial::after {
+  content: ""; position: absolute; inset: 0; border-radius: 99px; border: 1px solid rgb(156 212 255 / 0.4);
+  opacity: 0; animation: v19-orb-ping 7s ease-out 1.2s infinite; pointer-events: none;
+}
+.v19-orb-dial svg { display: block; }
+.v19-orb-rim { stroke: rgb(255 255 255 / 0.14); stroke-width: 1.5; }
+.v19-orb-ticks line { stroke: rgb(255 255 255 / 0.24); stroke-width: 1.4; stroke-linecap: round; }
+.v19-orb-ticks line[data-major] { stroke: rgb(255 255 255 / 0.5); stroke-width: 1.8; }
+.v19-orb-track { fill: none; stroke: rgb(255 255 255 / 0.1); stroke-width: 1.6; }
+.v19-orb-sweep { transform-origin: 32px 32px; animation: v19-orb-spin 7s linear infinite; }
+.v19-orb-sweep path { fill: none; stroke-width: 3.2; stroke-linecap: round; }
+.v19-orb-spark { fill: #e3f3ff; }
+.v19-orb-echo { stroke: rgb(156 212 255 / 0.35); }
+.v19-orb-inner { fill: none; stroke: rgb(156 212 255 / 0.24); stroke-width: 1.4; stroke-dasharray: 2 4; transform-origin: 32px 32px; animation: v19-orb-spin 18s linear infinite reverse; }
+.v19-orb-rail { stroke: rgb(228 228 231 / 0.55); stroke-width: 2; stroke-linecap: round; }
+.v19-orb-capsule { fill: #050607; stroke: #f4f4f5; stroke-width: 2.4; }
+.v19-orb-light { fill: #9cd4ff; animation: v19-orb-breathe 3.2s ease-in-out infinite; }
+
+.v19-orb:hover, .v19-orb[aria-expanded="true"] { background: rgb(156 212 255 / 0.1); border-color: rgb(156 212 255 / 0.34); }
+.v19-orb:hover .v19-orb-sweep, .v19-orb:focus-visible .v19-orb-sweep, .v19-orb[aria-expanded="true"] .v19-orb-sweep { animation-duration: 2.4s; }
+.v19-orb:focus-visible { outline: 2px solid #e4e4e7; outline-offset: 2px; }
+.v19-orb:active { transform: scale(0.97); }
+
+:root[data-theme="light"] .v19-orb { color: #18181b; border-color: rgb(29 111 184 / 0.25); background: rgb(29 111 184 / 0.04); }
+:root[data-theme="light"] .v19-orb:hover, :root[data-theme="light"] .v19-orb[aria-expanded="true"] { background: rgb(29 111 184 / 0.1); }
+
+/* Narrow windows: the dial alone (the button keeps its name for screen readers). */
+@media (max-width: 760px) { .v19-orb { padding: 0 3px; } .v19-orb-name { display: none; } }
+
+@keyframes v19-orb-spin { to { transform: rotate(360deg); } }
+@keyframes v19-orb-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes v19-orb-ping { 0% { opacity: 0.5; transform: scale(1); } 22% { opacity: 0; transform: scale(1.45); } 100% { opacity: 0; transform: scale(1.45); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .v19-orb-sweep, .v19-orb-inner, .v19-orb-light, .v19-orb-dial::after { animation: none; }
+  .v19-orb-light { opacity: 1; }
+  .v19-orb { transition: none; }
+}

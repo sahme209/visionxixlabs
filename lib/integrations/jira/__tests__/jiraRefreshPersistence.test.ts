@@ -4,6 +4,7 @@ import { connectionCredentialContext } from "../../tenantAuthorization";
 const io = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("../jiraRefreshToken", async original => ({ ...await original<typeof import("../jiraRefreshToken")>(), refreshJiraToken: io.refresh }));
 import { refreshStoredJiraConnection, JiraRefreshPersistenceOutcomeUnknown, type JiraRefreshRepository } from "../jiraRefreshPersistence";
+vi.mock("@/lib/security/customerKeyServer", async () => { const v = await import("@/lib/security/credentialVault"); return { encryptSecretValue: async (_o: string, p: string, c: string) => v.encryptScopedCredential(p, c), decryptSecretValue: async (_o: string, x: string, c: string) => v.decryptScopedCredential(x, c) }; });
 const NOW = Date.parse("2026-10-24T18:00:00.000Z"), cloudId = "12345678-1234-4234-8234-123456789abc";
 const actor = { organizationId: "tenant", userId: "consenter", canManageConnections: true };
 function fixture() {

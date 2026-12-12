@@ -57,6 +57,7 @@ Plan mode, Inspect mode, scheduled routines, watches and helper agents never run
 | Runs started in any 24 hours, per workspace | 40 |
 | A run no server takes | cancelled after 30 minutes |
 | A server that stops reporting | loses the run after 3 minutes |
+| A run still going 5 minutes past its own time limit | closed as timed out by V19, and the server is told to stop it, even if it keeps reporting |
 
 Test jobs come first: a server takes an Agent run only when no test job waits for it. One run at a time per
 server, as for test jobs.

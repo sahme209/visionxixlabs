@@ -5,7 +5,10 @@
  *         traffic?: [{ slot, requests, status2xx..5xx, p50Ms, p95Ms, p99Ms, bytesOut, topPaths, probeOk, probeMs }],
  *         events?: [{ slot, rolloutId?, kind, detail }], jobs?: [{ runId?, slot, name, status, exitCode?, logTail?, startedAt?, finishedAt? }],
  *         analytics?: [{ slot, pageViews, visitors, topPages, referrers, devices, browsers, os }],
- *         databases?: [{ id, status?, reason?, backups?, backup?: { token, ok, file?, error? }, restore?: { token, ok, error? } }] }
+ *         databases?: [{ id, status?, reason?, backups?, backup?: { token, ok, file?, error? }, restore?: { token, ok, error? } }],
+ *         disks?: [{ slot, backups?, backup?: { token, ok, file?, error? }, restore?: { token, ok, error? } }],
+ *         check?: [rolloutId] }
+ * Answers { applied, cancelled }: `cancelled` lists the reported or checked rollouts a member cancelled, so the agent stops them.
  * Log lines are trimmed and secret-looking values removed before they are stored.
  */
 import { NextResponse, type NextRequest } from "next/server";
@@ -15,6 +18,8 @@ import { parseLogBatches, parseMetrics, parseRouteStatus } from "@/lib/hosting/h
 import { parseEvents, parseJobResults, parseTraffic } from "@/lib/hosting/hostingOps";
 import { parseAnalytics } from "@/lib/hosting/hostingAnalytics";
 import { parseDatabaseReports } from "@/lib/hosting/hostingDatabases";
+import { parseDiskReports } from "@/lib/hosting/hostingDiskBackups";
+import { parseCheckList } from "@/lib/hosting/hostingCancel";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,7 +36,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!parsed.ok) return NextResponse.json({ ok: false, error: parsed.error }, { status: 400, headers: noStore });
   try {
     const extra = (body ?? {}) as Record<string, unknown>;
-    const result = await applyAgentReport(server, parsed.facts, parsed.rollouts, { logs: parseLogBatches(extra.logs), metrics: parseMetrics(extra.metrics), routes: parseRouteStatus(extra.routes), traffic: parseTraffic(extra.traffic), events: parseEvents(extra.events), jobs: parseJobResults(extra.jobs), analytics: parseAnalytics(extra.analytics), databases: parseDatabaseReports(extra.databases) });
+    const result = await applyAgentReport(server, parsed.facts, parsed.rollouts, { logs: parseLogBatches(extra.logs), metrics: parseMetrics(extra.metrics), routes: parseRouteStatus(extra.routes), traffic: parseTraffic(extra.traffic), events: parseEvents(extra.events), jobs: parseJobResults(extra.jobs), analytics: parseAnalytics(extra.analytics), databases: parseDatabaseReports(extra.databases), disks: parseDiskReports(extra.disks), check: parseCheckList(extra.check) });
     return NextResponse.json({ ok: true, data: result }, { headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "hosting_unavailable" }, { status: 503, headers: noStore });

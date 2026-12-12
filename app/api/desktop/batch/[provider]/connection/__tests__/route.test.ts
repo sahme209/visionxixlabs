@@ -10,6 +10,10 @@ vi.mock("@/lib/db", () => ({ prisma: {
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: io.session }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: io.audit }));
 vi.mock("@/lib/security/credentialVault", () => ({ encryptScopedCredential: (plain: string, ctx: string) => `enc(${ctx})[${plain.length}]` }));
+vi.mock("@/lib/security/customerKeyServer", async () => {
+  const vault = await import("@/lib/security/credentialVault");
+  return { encryptSecretValue: async (_o: string, v: string, c: string) => vault.encryptScopedCredential(v, c), decryptSecretValue: async (_o: string, v: string, c: string) => vault.decryptScopedCredential(v, c) };
+});
 vi.mock("@/lib/integrations/batch/batchProviders", async (orig) => {
   const real = await orig<typeof import("@/lib/integrations/batch/batchProviders")>();
   const fake = { label: "Prefect", prefix: "prefect", parse: io.parse, client: () => ({}), scheduler: () => ({}), probe: io.probe };

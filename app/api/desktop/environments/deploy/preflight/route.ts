@@ -9,8 +9,14 @@ import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
  * never dispatches a workflow or creates a deployment record.
  */
 
-import { verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { deployWorkflowFit, verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { v19WorkflowInputs, workflowFitMessage } from "@/lib/releaseops/workflowDispatchFit";
+import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployWorkflowTemplate";
+import { workflowVariablesEnabled } from "@/lib/releaseops/deploymentConfigSnapshot";
 import { observeDeploymentExecution } from "@/lib/releaseops/observeDeploymentExecution";
+import { readDeployProcessAt, runnerTargetFor } from "@/lib/runnerDeploy/runnerDeployStore";
+import { deployProcessMessage, runnerServersNotReadyMessage } from "@/lib/runnerDeploy/runnerDeployKernel";
+import { rolloutPlatformMismatch } from "@/lib/runnerDeploy/windowsSteps";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
 import { prisma } from "@/lib/db";
@@ -28,12 +34,16 @@ import { checkSeparation, separationRequiredBeforeApproval } from "@/lib/release
 import { describeAgents } from "@/lib/releaseops/agentAuthorship";
 import { assessDeployRisk, deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
+import { guardGateDecision, guardPolicyFor, type GuardReport } from "@/lib/guard/guardKernel";
+import { guardReport } from "@/lib/guard/guardServer";
 import { decideVersionRule } from "@/lib/releaseops/versionRule";
 import { readReleaseRequestId } from "@/lib/releaseops/releaseRequestLink";
 import { checkReleaseRequestLink } from "@/lib/releaseops/releaseRequestLinkServer";
 import { blockedReleaseFor, blockedReleaseRefusal } from "@/lib/releaseops/blockedReleases";
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
+import { decideSlotGate, slotGateEnabled } from "@/lib/deployCalendar/slotGate";
+import { slotsNearNow } from "@/lib/deployCalendar/calendarStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -94,12 +104,16 @@ export async function POST(request: NextRequest): Promise<Response> {
   const workflowLookup = imageTarget ? { ok: true as const, row: null } : await Promise.resolve().then(() => prisma.workflowDeploymentTarget.findUnique({ where: { environmentId_repositoryFullName: { environmentId, repositoryFullName: repositoryFullName.toLowerCase() } } })).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
   if (!workflowLookup.ok) return NextResponse.json({ ok: false, error: "workflow_targets_unavailable" }, { status: 503 });
   const workflowTarget = workflowLookup.row && workflowLookup.row.organizationId === organizationId ? workflowLookup.row : null;
+  const runnerLookup = imageTarget || workflowTarget ? { ok: true as const, row: null } : await runnerTargetFor(organizationId, environmentId, repositoryFullName).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
+  if (!runnerLookup.ok) return NextResponse.json({ ok: false, error: "runner_targets_unavailable" }, { status: 503 });
+  const runnerTarget = runnerLookup.row;
   if (!environment || environment.organizationId !== organizationId) {
     return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
   }
-  if (!imageTarget && !workflowTarget && (!target || target.organizationId !== organizationId)) {
+  if (!imageTarget && !workflowTarget && !runnerTarget && (!target || target.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
+  if (runnerTarget && !runnerTarget.serverReady) return NextResponse.json({ ok: false, error: "runner_server_not_ready", message: runnerServersNotReadyMessage(runnerTarget.notReady) }, { status: 409 });
   const archived = await archivedTenantOf(organizationId, environment.tags).catch(() => undefined);
   if (archived === undefined) return NextResponse.json({ ok: false, error: "tenants_unavailable" }, { status: 503 });
   if (archived) return NextResponse.json({ ok: false, error: "tenant_archived", tenant: archived }, { status: 409 });
@@ -148,6 +162,9 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
     const present = await workflowFileAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: workflowTarget.workflowFile, installationToken: token.token });
     if (present !== "present") return NextResponse.json({ ok: false, error: present === "missing" ? "workflow_file_missing" : "workflow_file_unavailable", workflowFile: workflowTarget.workflowFile }, { status: present === "missing" ? 409 : 503 });
+    // GitHub refuses the whole run when the file can't take V19's inputs: say so now, not after Deploy.
+    const fit = await deployWorkflowFit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: workflowTarget.workflowFile, installationToken: token.token, sent: v19WorkflowInputs({ environmentSlug: environment.slug, commitSha: reference.data.commitSha, variables: workflowVariablesEnabled(environment.tags) }) }).catch(() => "unknown" as const);
+    if (fit !== "unknown" && fit.length) return NextResponse.json({ ok: false, error: "workflow_inputs_mismatch", message: workflowFitMessage(fit, workflowTarget.workflowFile), workflowFile: workflowTarget.workflowFile, problems: fit }, { status: 409 });
     const digest = await buildOnceDigestFor(organizationId, reference.data.commitSha);
     if (digest.ok) { artifactDigest = digest.digest; artifactSigned = digest.signed; provenance = digest.provenance ?? null; }
     else if (digest.error !== "artifact_digest_required") return NextResponse.json({ ok: false, error: digest.error, commitSha: reference.data.commitSha }, { status: digest.error === "artifact_digest_unavailable" ? 503 : 409 });
@@ -156,6 +173,25 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (emergencyBypass) {
     const promotion = await checkLegacyEcsPromotionRequirement(prisma as unknown as DeploymentPolicyRepo, {organizationId,environmentId,owner:parsed.owner,repo:parsed.repo,sourceRefs:[sourceRef]});
     if (!promotion.ok) return NextResponse.json({ok:false,error:promotion.error}, {status:409});
+  }
+  let runnerSteps: string[] | null = null;
+  if (runnerTarget) {
+    // The same .v19/deploy.json the deploy will run, read at the same commit: a missing or invalid file is said now.
+    const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
+    if (!reference.ok) return NextResponse.json({ ok: false, error: reference.error }, { status: 409 });
+    const process = await readDeployProcessAt(token.token, parsed.owner, parsed.repo, reference.data.commitSha);
+    if (!process.ok) return NextResponse.json({ ok: false, error: process.error.startsWith("deploy_process_invalid") ? "deploy_process_invalid" : process.error, message: deployProcessMessage(process.error) }, { status: process.error === "deploy_process_unreadable" ? 503 : 409 });
+    const mismatch = rolloutPlatformMismatch(process.pipeline.os ?? "linux", runnerTarget.servers);
+    if (mismatch) return NextResponse.json({ ok: false, error: "runner_platform_mismatch", message: mismatch }, { status: 409 });
+    runnerSteps = process.pipeline.steps.map((step) => step.name);
+  }
+  if (!imageTarget && !workflowTarget && !runnerTarget) {
+    // Default target: V19's ECS deploy workflow must be in the repository at this commit (same check as Deploy).
+    const reference = await resolveGitReference({ owner: parsed.owner, repo: parsed.repo, ref: sourceRef, kind: sourceKind, installationToken: token.token });
+    if (reference.ok) {
+      const present = await workflowFileAtCommit({ owner: parsed.owner, repo: parsed.repo, commitSha: reference.data.commitSha, workflowFile: AWS_ECS_DEPLOY_WORKFLOW_FILENAME, installationToken: token.token });
+      if (present === "missing") return NextResponse.json({ ok: false, error: "ecs_workflow_missing", workflowFile: AWS_ECS_DEPLOY_WORKFLOW_FILENAME }, { status: 409 });
+    }
   }
 
   const decision = emergencyBypass
@@ -191,6 +227,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   const blockers: Array<{ error: string; message?: string; requiredApprovals?: number }> = [];
   /** AI coding agents seen in the change, when a separation rule made V19 look. */
   let agentsInChange: string[] = [];
+  /** The production guard's rules for this deploy, when the environment has the guard on. */
+  let guard: GuardReport | null = null;
   // Same version rule and blocked-release checks the deploy applies, bypass or not.
   const versionRule = decideVersionRule(environment.tags, sourceKind, sourceRef);
   if (!versionRule.ok) blockers.push({ error: versionRule.error, message: versionRule.message });
@@ -203,6 +241,15 @@ export async function POST(request: NextRequest): Promise<Response> {
   const block = await blockedReleaseFor(organizationId, repositoryFullName, decision.sourceCommitSha);
   if (block === undefined) blockers.push({ error: "blocked_releases_unavailable" });
   else if (block) blockers.push({ error: "release_blocked", message: blockedReleaseRefusal(decision.sourceCommitSha, block).message });
+  // Same "needs a booked slot" rule the deploy applies (slot-gate:on), skipped by the emergency bypass.
+  if (!emergencyBypass && slotGateEnabled(environment.tags)) {
+    const slots = await slotsNearNow(organizationId, environmentId, new Date());
+    if (!slots) blockers.push({ error: "deploy_slots_unavailable" });
+    else {
+      const slotGate = decideSlotGate({ enabled: true, environmentId, environmentName: environment.name, slots, userId: String(session.userId), now: new Date() });
+      if (!slotGate.ok) blockers.push({ error: slotGate.error, message: slotGate.message });
+    }
+  }
   if (!emergencyBypass) {
     const gates = await commitGates(prisma as unknown as DeploymentCheckGateRepo & RingGateRepo, { organizationId, environmentId, repositoryFullName, commitSha: decision.sourceCommitSha, now: new Date() });
     if (!gates.ok) {
@@ -258,6 +305,12 @@ export async function POST(request: NextRequest): Promise<Response> {
       if (budget === undefined) blockers.push({ error: "slo_storage_unavailable" });
       else if (budget && budget.policy.gate && budget.evaluation.verdict === "exhausted") blockers.push({ error: "error_budget_exhausted", message: `${budget.evaluation.exhausted.join(", ")} spent the whole error budget for the last ${budget.policy.windowDays} days.` });
     }
+    // Production guard: the same rules the deploy applies. A fire alone asks for a fix-forward reason at deploy time.
+    if (environment.tier === "prod" && guardPolicyFor(environment.tags, environment.tier)) {
+      guard = await guardReport(environment, { repositoryFullName, commitSha: decision.sourceCommitSha }).catch(() => null);
+      const verdict = guardGateDecision(guard, "");
+      if (!verdict.ok) blockers.push({ error: verdict.error, message: verdict.message });
+    }
   }
 
   const ticketRule = parseChangeTicketRule(environment.changeTicketRule);
@@ -283,11 +336,13 @@ export async function POST(request: NextRequest): Promise<Response> {
     ok: true,
     data: {
       ...(risk ? { risk: { level: risk.level, reasons: risk.reasons } } : {}),
-      ready: blockers.filter((b) => b.error !== "stability_reason_required").length === 0,
+      ready: blockers.filter((b) => b.error !== "stability_reason_required" && b.error !== "guard_fix_reason_required").length === 0,
+      ...(guard ? { guard } : {}),
       blockers,
       ...(bypassAgreed ? { bypassAgreed } : {}),
       databaseChanges,
-      deployMode: imageTarget ? "image" : workflowTarget ? "workflow" : "restart",
+      deployMode: imageTarget ? "image" : workflowTarget ? "workflow" : runnerTarget ? "runner" : "restart",
+      ...(runnerTarget && runnerSteps ? { runner: { server: runnerTarget.serverName, steps: runnerSteps, ...(runnerTarget.servers.length > 1 ? { servers: runnerTarget.servers.map((server) => server.name), rollout: runnerTarget.rolloutLabel } : {}) } } : {}),
       ...(ticketRule && ticketRule !== "unreadable" ? { changeTicketRequired: ticketRule.provider } : {}),
       ...(workflowTarget ? { workflowFile: workflowTarget.workflowFile } : {}),
       ...(sbomChange ? { sbomChange } : {}),
@@ -295,7 +350,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       ...(artifactDigest ? { artifactDigest } : {}),
       // Where the build came from, from its verified Sigstore attestation (advisory; the signer check already enforced it).
       ...(provenance ? { provenance } : {}),
-      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
+      evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : runnerTarget ? deploymentEvidence("runner_deploy") : deploymentEvidence("service_restart"),
       policyId: decision.policyId,
       sourceCommitSha: decision.sourceCommitSha,
       pullRequestUrl: decision.pullRequestUrl,

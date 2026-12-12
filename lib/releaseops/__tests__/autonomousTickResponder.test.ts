@@ -36,8 +36,11 @@ function makeRepo(): Stub {
     _triageByIncident: new Map(),
     _remediationByIncident: new Map(),
     _policyByOrg: new Map(),
-    organization: {
-      async findMany() { return stub._orgs; },
+    orgMembership: {
+      async findMany({ take }) {
+        const ids = stub._orgs.map((o) => ({ organizationId: o.id }));
+        return take ? ids.slice(0, take) : ids;
+      },
     },
     release: {
       async findMany({ where, take }) {
@@ -98,6 +101,21 @@ describe("runAutonomousTick — empty", () => {
     if (!r.ok) throw new Error("expected ok");
     expect(r.orgCount).toBe(0);
     expect(r.totalRuns).toBe(0);
+  });
+});
+
+describe("runAutonomousTick — workspace listing", () => {
+  it("lists workspaces from memberships; there is no Organization model", async () => {
+    const stub = makeRepo();
+    expect((stub as unknown as { organization?: unknown }).organization).toBeUndefined();
+    let args: unknown = null;
+    stub.orgMembership.findMany = async (a) => { args = a; return [{ organizationId: "o1" }, { organizationId: "" }]; };
+    const { runners, calls } = makeRunners();
+    const r = await runAutonomousTick(stub, runners, { now: NOW });
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.orgCount).toBe(1);
+    expect(calls.policy).toEqual([{ org: "o1" }]);
+    expect(args).toMatchObject({ distinct: ["organizationId"], take: 500 });
   });
 });
 
@@ -405,5 +423,60 @@ describe("runAutonomousTick — proactive suggestions (Phase 526)", () => {
     expect(r.totalRuns).toBe(r.okRuns + r.skippedRuns + r.errorRuns);
     // 1 policy + 1 suggestion run for one org
     expect(r.totalRuns).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("runAutonomousTick — budget and isolation", () => {
+  it("leaves workspaces for the next tick once the time budget is spent", async () => {
+    const stub = makeRepo();
+    for (let i = 0; i < 5; i++) stub._orgs.push({ id: `o${i}` });
+    const { runners, calls } = makeRunners();
+    let t = 0;
+    // Each policy run takes 100 ms of the 250 ms budget.
+    const slow: EngineRunners = {
+      ...runners,
+      async runPolicyProposal(org) { t += 100; return runners.runPolicyProposal(org); },
+    };
+    const r = await runAutonomousTick(stub, slow, {
+      now: NOW,
+      config: { budgetMs: 250 },
+      clock: () => t,
+      random: () => 0.999,
+    });
+    if (!r.ok) throw new Error("expected ok");
+    expect(calls.policy).toHaveLength(3);
+    expect(r.perOrg).toHaveLength(3);
+    expect(r.deferredOrgs).toBe(2);
+  });
+
+  it("one workspace's read failure does not stop the others", async () => {
+    const stub = makeRepo();
+    stub._orgs.push({ id: "o1" });
+    stub._orgs.push({ id: "o2" });
+    stub._releases.push({ id: "rel_b", organizationId: "o2", status: "ready" });
+    const base = stub.release.findMany.bind(stub.release);
+    stub.release = {
+      async findMany(args) {
+        if (args.where.organizationId === "o1") throw new Error("connection reset");
+        return base(args);
+      },
+    };
+    const { runners, calls } = makeRunners();
+    const r = await runAutonomousTick(stub, runners, { now: NOW, random: () => 0.999 });
+    if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
+    const o1 = r.perOrg.find((o) => o.organizationId === "o1");
+    expect(o1?.error).toBe("connection reset");
+    expect(calls.advisor).toContainEqual({ org: "o2", release: "rel_b" });
+    expect(r.totalRuns).toBe(r.okRuns + r.skippedRuns + r.errorRuns);
+  });
+
+  it("visits workspaces in random order", async () => {
+    const stub = makeRepo();
+    for (let i = 0; i < 4; i++) stub._orgs.push({ id: `o${i}` });
+    const { runners } = makeRunners();
+    const r = await runAutonomousTick(stub, runners, { now: NOW, random: () => 0 });
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.perOrg.map((o) => o.organizationId)).not.toEqual(["o0", "o1", "o2", "o3"]);
+    expect([...r.perOrg.map((o) => o.organizationId)].sort()).toEqual(["o0", "o1", "o2", "o3"]);
   });
 });

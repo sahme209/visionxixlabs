@@ -65,8 +65,16 @@ Each secret shows a **version rail**: its kept versions left to right, with ever
 
 Migration `20261206163000_v19_secrets` (adds version columns to `ReleaseSecret` and the `SecretVersion`, `SecretChangeRequest` and `SecretUse` tables) must be applied to production before this ships. Existing secrets start at version 1. Their fingerprint (and so the reuse warning) is recorded on their first change through V19 Secrets.
 
+The 5-minute run (`tickSecrets`) has three independent parts: applying approved requests, rotation reminders (one email per workspace, at most 10 seconds to send) and dropping values past the 30-day restore window. One part failing never stops the others; the run reports failure only when all three fail. Migration `20261208010000_secrets_sweep_indexes` adds the two indexes those cross-workspace reads use (`SecretChangeRequest(status, updatedAt)`, `SecretVersion(retiredAt)`); without it the run still works, just slower.
+
 ## Not built yet
 
 - Dynamic (short-lived) database credentials, as Vault issues them.
 - Syncing values out to Vault or a cloud manager.
 - Reading values from the CLI or SDKs (deliberately: only workloads receive values).
+
+## Your own encryption key (December 8, 2026)
+
+An owner can have this workspace's secret values encrypted with a key in their own AWS KMS instead of V19's keys (Settings → Security → Your own encryption key). Values written before are moved onto it; turning the key off in AWS makes them unreadable to V19 until it is back. Details, limits and the rollout switch `V19_CUSTOMER_KEYS` are in `docs/product/data-security.md` (round 7).
+
+See also [What a rollback won't undo](rollback-config.md): the desktop rollback confirm lists secrets and flags changed since the target release and can ask to put them back.

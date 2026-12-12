@@ -108,9 +108,28 @@ const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 export interface FeedIncident { id: string; title: string; impact: string; status: string; startedAt: Date; updatedAt: Date; updates: { status: string; body: string; createdAt: Date }[] }
 
+/** When an incident last changed: its own record or its newest update, whichever is later. */
+function entryUpdated(i: FeedIncident): Date {
+  return i.updates.reduce((latest, u) => (u.createdAt > latest ? u.createdAt : latest), i.updatedAt);
+}
+
+/**
+ * The newest change to any incident in the feed, or undefined for an empty feed. Atom's feed-level
+ * updated (RFC 4287 §4.2.15) is the latest time the feed changed, which is not the newest-started
+ * incident's time: an older incident resolved after a newer one started is the latest change.
+ */
+export function feedLastModified(incidents: readonly FeedIncident[]): Date | undefined {
+  let latest: Date | undefined;
+  for (const i of incidents) {
+    const at = entryUpdated(i);
+    if (!latest || at > latest) latest = at;
+  }
+  return latest;
+}
+
 /** Atom feed of incidents, newest first, so customers can subscribe in any feed reader. */
 export function incidentFeed(siteUrl: string, incidents: readonly FeedIncident[], now: Date): string {
-  const updated = (incidents[0]?.updatedAt ?? now).toISOString();
+  const updated = (feedLastModified(incidents) ?? now).toISOString();
   const entries = incidents.map((i) => {
     const content = i.updates.map((u) => `${u.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC · ${u.status}: ${u.body}`).join("\n\n");
     return `  <entry>
@@ -118,7 +137,7 @@ export function incidentFeed(siteUrl: string, incidents: readonly FeedIncident[]
     <title>${xml(`${i.title} (${i.impact}, ${i.status})`)}</title>
     <link href="${xml(`${siteUrl}/status/incidents/${encodeURIComponent(i.id)}`)}"/>
     <published>${i.startedAt.toISOString()}</published>
-    <updated>${i.updatedAt.toISOString()}</updated>
+    <updated>${entryUpdated(i).toISOString()}</updated>
     <content type="text">${xml(content)}</content>
   </entry>`;
   }).join("\n");
@@ -242,6 +261,18 @@ export function latestUpdateText(updates: ReadonlyArray<{ createdAt: Date }>, re
   if (!newest) return "No public update posted yet";
   const mins = Math.max(0, Math.round((now.getTime() - newest.getTime()) / 60_000));
   return mins < 1 ? "Latest update just now" : `Latest update ${incidentDuration(newest, now, now)} ago`;
+}
+
+/**
+ * Plain countdown for a maintenance window ("Starts in 5 h 30 min", "Ends in 40 min"). It follows
+ * the stored status, so a window is never called finished before V19 marks it complete; null for
+ * completed or cancelled windows.
+ */
+export function maintenanceTimingText(status: string, scheduledFor: Date, scheduledUntil: Date, now: Date): string | null {
+  const minsTo = (d: Date) => Math.round((d.getTime() - now.getTime()) / 60_000);
+  if (status === "scheduled") return minsTo(scheduledFor) < 1 ? "Starting now" : `Starts in ${incidentDuration(now, scheduledFor, now)}`;
+  if (status === "in_progress") return minsTo(scheduledUntil) < 1 ? "Due to finish now" : `Ends in ${incidentDuration(now, scheduledUntil, now)}`;
+  return null;
 }
 
 export function incidentDuration(startedAt: Date, resolvedAt: Date | null, now: Date): string {

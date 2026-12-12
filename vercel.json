@@ -6,10 +6,6 @@
   },
   "crons": [
     {
-      "path": "/api/cloud-operator/run-recurring",
-      "schedule": "0 6 * * *"
-    },
-    {
       "path": "/api/axiom/scheduler/run",
       "schedule": "0 9 * * *"
     },
@@ -114,10 +110,6 @@
       "schedule": "20 1 * * *"
     },
     {
-      "path": "/api/cron/ai-cost-rollup",
-      "schedule": "25 1 * * *"
-    },
-    {
       "path": "/api/cron/engineer-domain-tick",
       "schedule": "30 1 * * *"
     },
@@ -166,11 +158,19 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/approval-handoffs",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/v19-batch",
       "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/cron/watch",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/live-truth",
       "schedule": "*/5 * * * *"
     },
     {
@@ -184,6 +184,14 @@
     {
       "path": "/api/cron/managed-servers",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/hosted-runners",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/hosting-checks",
+      "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/agents/run",
@@ -222,11 +230,19 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/v19-code-queue",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/v19-flags",
       "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/cron/v19-secrets",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/deploy-processes",
       "schedule": "*/5 * * * *"
     },
     {

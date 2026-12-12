@@ -6,6 +6,9 @@
 #   ./deploy.sh current <stage>       print the commit that stage runs (empty if none)
 #   ./deploy.sh rollback production   start the image that ran before the current one
 #   ./deploy.sh status
+#   ./deploy.sh hosts "<production hosts>" "<staging hosts>" ["<redirect hosts>"]  set the web addresses
+#                                     Caddy answers on (", "-separated); redirect hosts answer 308 to the first
+#                                     production host (e.g. www -> apex); restarts Caddy only when they changed
 # Image tags live in .env (PRODUCTION_TAG, STAGING_TAG) with the previous ones kept beside them.
 # V19_IMAGE=<registry>/<path> (from the release workflow) switches the registry, e.g. to V19 Code's own;
 # it is kept in .env so rollbacks and docker compose use the same one. Default: GitHub's registry.
@@ -80,7 +83,31 @@ case "${1:-}" in
   current)
     stage=${2:?stage required}; case "$stage" in production|staging) ;; *) exit 2;; esac
     get "$(tr a-z A-Z <<<"$stage")_TAG" ;;
+  hosts)
+    re='^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(, [a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$'
+    prod=${2:-}; stg=${3:-}; redir=${4:-}
+    [[ "$prod" =~ $re && "$stg" =~ $re ]] || { echo "hosts must be host names separated by ', '" >&2; exit 2; }
+    [ -z "$redir" ] || [[ "$redir" =~ $re ]] || { echo "redirect hosts must be host names separated by ', '" >&2; exit 2; }
+    for h in ${redir//, / }; do
+      if grep -qxF "$h" <<<"${prod//, /$'\n'}"$'\n'"${stg//, /$'\n'}"; then
+        echo "$h cannot both serve the site and redirect" >&2; exit 2
+      fi
+    done
+    canonical=${prod%%,*}
+    site=sites/redirects.caddy
+    want=""
+    [ -z "$redir" ] || want=$(printf '# Written by deploy.sh hosts: these addresses send every visitor to %s.\n%s {\n\tredir https://%s{uri} 308\n}\n' "$canonical" "$redir" "$canonical")
+    have=$(cat "$site" 2>/dev/null || true)
+    if [ "$(get PRODUCTION_HOSTS)" = "$prod" ] && [ "$(get STAGING_HOSTS)" = "$stg" ] && [ "$have" = "$want" ]; then
+      echo "web addresses unchanged"; exit 0
+    fi
+    put PRODUCTION_HOSTS "$prod"; put STAGING_HOSTS "$stg"
+    mkdir -p sites
+    if [ -n "$want" ]; then printf '%s\n' "$want" > "$site.tmp" && mv "$site.tmp" "$site"; else rm -f "$site"; fi
+    echo "production answers on: $prod; staging on: $stg; redirected to $canonical: ${redir:-none}"
+    # Caddy reads hosts and site files at start; only restart it if it is already running.
+    if [ -n "$(docker compose ps -q caddy 2>/dev/null)" ]; then docker compose up -d --force-recreate caddy; fi ;;
   status)
     grep -E "_TAG=" .env || true; docker compose ps ;;
-  *) sed -n 2,9p "$0"; exit 2 ;;
+  *) sed -n 2,12p "$0"; exit 2 ;;
 esac

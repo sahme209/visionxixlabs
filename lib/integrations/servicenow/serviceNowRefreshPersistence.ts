@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {sha256ContentHash} from '@/lib/tauri/contentHash';
 import {connectionCredentialContext} from '../tenantAuthorization';
-import {decryptScopedCredential,encryptScopedCredential} from '@/lib/security/credentialVault';
+import {decryptSecretValue,encryptSecretValue} from '@/lib/security/customerKeyServer';
 import {withGithubAbort} from '@/lib/connectors/github/boundedGithubRead';
 import {serviceNowStoredConnectionSchema,serviceNowStoredConnectionEnvelopeSchema} from './serviceNowTenantConnection';
 import {refreshServiceNowToken} from './serviceNowRefreshToken';
@@ -30,9 +30,9 @@ export function createServiceNowRefreshPersistence(repo:ServiceNowRefreshReposit
    await current();
    const row=serviceNowStoredConnectionSchema.parse(await withGithubAbort(repo.tenantIntegrationConnection.findUnique({where:{organizationId_provider:{organizationId:actor.organizationId,provider:'servicenow'}},select}),signal));
    if(row.id!==request.connectionId||row.updatedAt.toISOString()!==request.revision||row.organizationId!==actor.organizationId||row.consentedByUserId!==actor.userId||row.status!=='active')fail();
-   const context=connectionCredentialContext({organizationId:actor.organizationId,provider:'servicenow',connectionId:row.id}),envelope=serviceNowStoredConnectionEnvelopeSchema.parse(JSON.parse(decryptScopedCredential(row.encryptedCredential,context)));
+   const context=connectionCredentialContext({organizationId:actor.organizationId,provider:'servicenow',connectionId:row.id}),envelope=serviceNowStoredConnectionEnvelopeSchema.parse(JSON.parse(await decryptSecretValue(actor.organizationId,row.encryptedCredential,context)));
    const token=envelope.token;if(!token?.refreshToken||token.expiresAt>clock()+60000||envelope.registration.organizationId!==actor.organizationId||envelope.registration.instanceOrigin!==row.externalAccountId)fail();
-   const claimRevision=new Date(Math.max(clock(),row.updatedAt.getTime()+1)),claimCipher=encryptScopedCredential(JSON.stringify({kind:'servicenow_refresh_claim_v1',claimId:randomUUID(),originalEncryptedCredential:row.encryptedCredential}),context);
+   const claimRevision=new Date(Math.max(clock(),row.updatedAt.getTime()+1)),claimCipher=await encryptSecretValue(actor.organizationId,JSON.stringify({kind:'servicenow_refresh_claim_v1',claimId:randomUUID(),originalEncryptedCredential:row.encryptedCredential}),context);
    const where={id:row.id,organizationId:actor.organizationId,provider:'servicenow',status:'active',revokedAt:null,consentedByUserId:actor.userId,externalAccountId:row.externalAccountId,updatedAt:row.updatedAt,encryptedCredential:row.encryptedCredential};
    reserved=true;
    await withGithubAbort(repo.$transaction(async tx=>{await member(tx);const result=await withGithubAbort(tx.tenantIntegrationConnection.updateMany({where,data:{status:'needs_attention',encryptedCredential:claimCipher,updatedAt:claimRevision}}),signal);if(result.count!==1)fail();await current()}),signal);
@@ -44,7 +44,9 @@ export function createServiceNowRefreshPersistence(repo:ServiceNowRefreshReposit
    await repo.$transaction(assertClaim);
    const freshToken={accessToken:refreshed.accessToken,refreshToken:refreshed.refreshToken,expiresAt:refreshed.expiresAt,scopes:[...refreshed.scopes]};
    await readServiceNowModels({instanceOrigin:envelope.registration.instanceOrigin,token:freshToken,signal,fetchImpl:ports.fetch,now});
-   await repo.$transaction(async tx=>{await assertClaim(tx);if(freshToken.expiresAt<=clock()+15000)fail();const revision=new Date(Math.max(clock(),claimRevision.getTime()+1)),cipher=encryptScopedCredential(JSON.stringify({...envelope,token:freshToken}),context);const result=await withGithubAbort(tx.tenantIntegrationConnection.updateMany({where:claimWhere,data:{status:'active',encryptedCredential:cipher,scopesJson:[...freshToken.scopes],lastValidatedAt:new Date(clock()),updatedAt:revision}}),signal);if(result.count!==1)fail();await current()});
+   // Sealed before the transaction: sealing may call the workspace's own key.
+   const cipher=await encryptSecretValue(actor.organizationId,JSON.stringify({...envelope,token:freshToken}),context);
+   await repo.$transaction(async tx=>{await assertClaim(tx);if(freshToken.expiresAt<=clock()+15000)fail();const revision=new Date(Math.max(clock(),claimRevision.getTime()+1));const result=await withGithubAbort(tx.tenantIntegrationConnection.updateMany({where:claimWhere,data:{status:'active',encryptedCredential:cipher,scopesJson:[...freshToken.scopes],lastValidatedAt:new Date(clock()),updatedAt:revision}}),signal);if(result.count!==1)fail();await current()});
    return{connectionId:row.id,status:'connected_read_only' as const};
   }catch{throw Error(reserved?'servicenow_refresh_outcome_unknown':'servicenow_refresh_unavailable')}
  };

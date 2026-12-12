@@ -3,16 +3,28 @@ import "server-only";
  * V19 Hosting apps for the cockpit: list, create and configure apps, read one app's deployments, previews,
  * logs, domains and metrics, and turn GitHub pull requests into previews. Composes hostingPlatform.ts with Prisma.
  */
-import { resolve4 } from "node:dns/promises";
+import { effectiveAppVariables, sharedLayerForApp } from "@/lib/hosting/hostingSharedVariablesStore";
+import { commitInfoFor } from "./hostingCommitInfoStore";
+import type { CommitInfo } from "./hostingCommitInfo";
+import { resolve4, resolve6 } from "node:dns/promises";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { resolveDeploymentVariables, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
-import { cleanFacts, domainPointsAt, serverHealth, validateHostingTarget } from "@/lib/hosting/hostingKernel";
+import { domainSetup } from "@/lib/hosting/hostingDomainSetup";
+import { routingOf } from "@/lib/hosting/hostingRouting";
+import { cleanFacts, configPairs, domainPointsAt, serverHealth, validateHostingTarget } from "@/lib/hosting/hostingKernel";
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
-import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, buildsOnServer, type AppInput, type BuildMode, type RouteStatus } from "@/lib/hosting/hostingPlatform";
+import { appSlot, buildImageTag, defaultHost, LOG_WATCH_MS, MAX_APPS_PER_WORKSPACE, previewDecision, previewSlot, buildsOnServer, secretEnvKey, type AppInput, type BuildMode, type RouteStatus } from "@/lib/hosting/hostingPlatform";
+import { releaseAddressEndsAt, releaseAddressSlot, releaseAddressState } from "@/lib/hosting/hostingReleaseAddress";
 import { AUTO_DOCKERFILE } from "@/lib/hosting/zeroConfig";
 import { canaryPercent, describeCanaryPolicy } from "@/lib/hosting/hostingCanary";
 import { canaryView } from "@/lib/hosting/hostingCanaryStore";
+import { explainFailure } from "@/lib/hosting/hostingFailure";
+import { parseBuildStats } from "@/lib/hosting/hostingBuildCache";
+import { variableMatrix } from "@/lib/hosting/hostingVariableMatrix";
+import { previewConfig, variablesOf } from "@/lib/hosting/hostingOps";
+import { buildFiltersOf, buildSkip, pushFiles, pushMessage } from "@/lib/hosting/hostingBuildFilters";
+import { branchDomainOf, branchPreviewSkip, branchPreviewSlot, branchPreviewsOf, branchPushDecision, branchSlotsToRetire } from "@/lib/hosting/hostingBranchPreviews";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -22,12 +34,15 @@ async function audit(ctx: { organizationId: string; userId: string | null }, kin
   await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind, subjectKind: "hosting_app", subjectId, summary, actorUserId: ctx.userId, ...(detailJson ? { detailJson } : {}) }).catch(() => undefined);
 }
 
-async function lookup(domain: string): Promise<string[]> {
-  try { return await Promise.race([resolve4(domain), new Promise<string[]>((_, reject) => setTimeout(() => reject(new Error("timeout")), 2000))]); }
-  catch { return []; }
+/** A domain's answers: [] when it has no such record, null when the lookup didn't finish (timeout, resolver failure). */
+export async function lookupStrict(domain: string, resolve: (d: string) => Promise<string[]>): Promise<string[] | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([resolve(domain), new Promise<string[]>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 2000); })]); }
+  catch (e) { const code = (e as { code?: string }).code; return code === "ENOTFOUND" || code === "ENODATA" ? [] : null; }
+  finally { if (timer) clearTimeout(timer); }
 }
 
-function routeStatusOf(raw: unknown): RouteStatus[] {
+export function routeStatusOf(raw: unknown): RouteStatus[] {
   return Array.isArray(raw) ? (raw as RouteStatus[]).filter((r) => r && typeof r.domain === "string") : [];
 }
 
@@ -38,7 +53,7 @@ export async function hostingOverview(organizationId: string, now = new Date()) 
     prisma.hostingTarget.findMany({ where: { organizationId }, take: 500 }),
     prisma.hostingServer.findMany({ where: { organizationId }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, enrollmentExpiresAt: true } }),
     prisma.environment.findMany({ where: { organizationId }, orderBy: [{ displayOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true, tier: true } }),
-    prisma.hostingRollout.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 400, select: { id: true, appId: true, targetId: true, kind: true, status: true, commitSha: true, branch: true, pullRequestNumber: true, createdAt: true, finishedAt: true, removedAt: true, slot: true, canaryState: true, canarySteps: true, canaryStep: true, canaryStepMinutes: true } }),
+    prisma.hostingRollout.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 400, select: { id: true, appId: true, targetId: true, kind: true, status: true, commitSha: true, branch: true, pullRequestNumber: true, createdAt: true, finishedAt: true, removedAt: true, slot: true, canaryState: true, canarySteps: true, canaryStep: true, canaryStepMinutes: true, reason: true, logTail: true, port: true, healthPath: true, buildMode: true } }),
     prisma.hostingMetricSample.findMany({ where: { organizationId, at: { gt: new Date(now.getTime() - 3600_000) } }, orderBy: { at: "asc" }, take: 3000, select: { serverId: true, at: true, cpuPercent: true, memoryUsedMb: true, memoryTotalMb: true, diskUsedMb: true, diskTotalMb: true } }),
     // Each app's last 24 hours, summed per server slot; the last hour minute by minute for the card's sparkline.
     prisma.hostingSlotSample.groupBy({ by: ["serverId", "slot"], where: { organizationId, at: { gt: new Date(now.getTime() - 86_400_000) } }, _sum: { requests: true, status5xx: true }, _count: { probeOk: true } }).catch(() => []),
@@ -70,10 +85,10 @@ export async function hostingOverview(organizationId: string, now = new Date()) 
       return { targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", tier: env?.tier ?? "dev", serverName: server?.name ?? "", serverHealth: server?.health ?? "revoked",
         url: t.domains[0] ? `https://${t.domains[0]}` : (() => { const h = defaultHost(t.slot, server?.facts.publicIp); return h ? `https://${h}` : null; })(),
         running: running ? { commitSha: running.commitSha, branch: running.branch, at: running.finishedAt ?? running.createdAt } : null,
-        last: last ? { id: last.id, status: last.status, commitSha: last.commitSha, at: last.createdAt } : null,
+        last: last ? { id: last.id, status: last.status, commitSha: last.commitSha, at: last.createdAt, why: last.status === "failed" ? (explainFailure({ reason: last.reason, logTail: last.logTail, port: last.port, healthPath: last.healthPath, buildMode: last.buildMode })?.title ?? null) : null } : null,
         canary: canary ? { rolloutId: canary.id, commitSha: canary.commitSha, percent: canaryPercent(canary.canarySteps, canary.canaryStep), steps: canary.canarySteps, step: canary.canaryStep, byHand: canary.canaryStepMinutes === null } : null };
     }).sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier));
-    const openPreviews = new Set(latest.filter((r) => r.appId === app.id && r.kind === "preview" && !r.removedAt).map((r) => r.pullRequestNumber)).size;
+    const openPreviews = new Set(latest.filter((r) => r.appId === app.id && r.kind === "preview" && r.pullRequestNumber !== null && !r.removedAt).map((r) => r.pullRequestNumber)).size;
     const mine = targets.filter((t) => t.appId === app.id);
     const owns = (x: { serverId: string; slot: string }) => mine.some((t) => t.serverId === x.serverId && t.slot === x.slot);
     const sums = traffic.filter(owns);
@@ -206,7 +221,7 @@ export async function deleteApp(ctx: Ctx, appId: string): Promise<boolean> {
   if (!app) return false;
   await prisma.$transaction([
     prisma.hostingTarget.deleteMany({ where: { appId: app.id, organizationId: ctx.organizationId } }),
-    prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId, kind: { in: ["preview", "upload"] }, removedAt: null }, data: { removedAt: new Date() } }),
+    prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: ctx.organizationId, kind: { in: ["preview", "upload", "snapshot"] }, removedAt: null }, data: { removedAt: new Date() } }),
     prisma.hostingUpload.deleteMany({ where: { appId: app.id, organizationId: ctx.organizationId } }),
     prisma.hostingApp.delete({ where: { id: app.id } }),
   ]);
@@ -230,13 +245,18 @@ export async function appDetail(organizationId: string, appId: string, now = new
   const serverIds = [...new Set([...targets.map((t) => t.serverId), ...rollouts.map((r) => r.serverId), ...(app.previewServerId ? [app.previewServerId] : [])])];
   const executionIds = rollouts.map((r) => r.executionId).filter((id): id is string => Boolean(id));
   const userIds = [...new Set(rollouts.flatMap((r) => [r.triggeredByUserId, r.canaryEndedByUserId]).filter((id): id is string => Boolean(id)))];
-  const [servers, executions, users, samples, variables] = await Promise.all([
+  const [servers, executions, users, samples, variables, commits] = await Promise.all([
     prisma.hostingServer.findMany({ where: { id: { in: serverIds }, organizationId }, select: { id: true, name: true, status: true, facts: true, lastSeenAt: true, routeStatus: true } }),
     executionIds.length ? prisma.deploymentExecution.findMany({ where: { id: { in: executionIds }, organizationId }, select: { id: true, status: true, conclusion: true, rollbackOfExecutionId: true, promotedFromExecutionId: true, artifactDigest: true } }) : Promise.resolve([]),
     userIds.length ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } }) : Promise.resolve([]),
     prisma.hostingMetricSample.findMany({ where: { organizationId, serverId: { in: serverIds }, at: { gt: new Date(now.getTime() - 6 * 3600_000) } }, orderBy: { at: "asc" }, take: 2000, select: { serverId: true, at: true, cpuPercent: true, memoryUsedMb: true, memoryTotalMb: true, diskUsedMb: true, diskTotalMb: true, apps: true } }),
     Promise.all(targets.map(async (t) => ({ environmentId: t.environmentId, list: await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId: t.environmentId }).catch(() => []) }))),
+    // Commit titles from GitHub, best-effort and bounded: the page never waits more than 2.5 seconds for them.
+    commitInfoFor(organizationId, rollouts.filter((r) => r.kind === "release" || r.kind === "preview").map((r) => ({ repo: r.repositoryFullName, sha: r.commitSha, branch: r.branch }))).catch(() => new Map<string, CommitInfo>()),
   ]);
+  // Failed deploys get a plain-words explanation, read from the end of their build and app output (newest 8 only).
+  const failedIds = rollouts.filter((r) => r.status === "failed").slice(0, 8).map((r) => r.id);
+  const failedLines = new Map(await Promise.all(failedIds.map(async (id) => [id, (await prisma.hostingLogChunk.findMany({ where: { organizationId, rolloutId: id, stream: { in: ["build", "app"] } }, orderBy: { id: "desc" }, take: 200, select: { text: true } }).catch(() => [])).reverse().flatMap((c) => c.text.split("\n"))] as const)));
   const envById = new Map(environments.map((e) => [e.id, e]));
   const serverById = new Map(servers.map((s) => [s.id, { ...s, facts: cleanFacts(s.facts), health: serverHealth(s.status, s.lastSeenAt, now) }]));
   const execById = new Map(executions.map((e) => [e.id, e]));
@@ -247,10 +267,17 @@ export async function appDetail(organizationId: string, appId: string, now = new
       image: r.builtImageId ?? (r.buildMode === "dockerfile" ? buildImageTag(r.slot, r.commitSha) : r.image), pullRequestNumber: r.pullRequestNumber, pullRequestTitle: r.pullRequestTitle,
       executionId: r.executionId, rollback: Boolean(execution?.rollbackOfExecutionId), promoted: Boolean(execution?.promotedFromExecutionId), executionStatus: execution?.status ?? null, executionConclusion: execution?.conclusion ?? null,
       triggeredBy: r.triggeredByUserId ? (userById.get(r.triggeredByUserId) ?? null) : null, createdAt: r.createdAt, startedAt: r.startedAt, finishedAt: r.finishedAt, removedAt: r.removedAt,
-      logsWatched: Boolean(r.logsWatchedUntil && r.logsWatchedUntil > now),
-      canary: canaryView(r, r.canaryEndedByUserId ? (userById.get(r.canaryEndedByUserId) ?? "a former member") : null) };
+      logsWatched: Boolean(r.logsWatchedUntil && r.logsWatchedUntil > now), buildStats: parseBuildStats(r.buildStats),
+      commit: commits.get(`${r.repositoryFullName.toLowerCase()}@${r.commitSha}`) ?? null,
+      canary: canaryView(r, r.canaryEndedByUserId ? (userById.get(r.canaryEndedByUserId) ?? "a former member") : null),
+      failure: r.status === "failed" ? explainFailure({ reason: r.reason, logTail: r.logTail, lines: failedLines.get(r.id) ?? [], port: r.port, healthPath: r.healthPath, buildMode: r.buildMode }) : null };
   };
-  const domainChecks = await Promise.all(targets.flatMap((t) => t.domains.map(async (domain) => ({ targetId: t.id, domain, dns: domainPointsAt(await lookup(domain), serverById.get(t.serverId)?.facts.publicIp) }))));
+  const domainChecks = await Promise.all(targets.flatMap((t) => t.domains.map(async (domain) => {
+    const [ipv4, ipv6] = await Promise.all([lookupStrict(domain, resolve4), lookupStrict(domain, resolve6)]);
+    return { targetId: t.id, domain, ipv4, ipv6, dns: domainPointsAt(ipv4 ?? [], serverById.get(t.serverId)?.facts.publicIp) };
+  })));
+  const appRouting = routingOf(app.routing);
+  const redirectTo = new Map(appRouting.domainRedirects.map((r) => [r.from, r.to]));
   const environmentsView = targets.map((t) => {
     const env = envById.get(t.environmentId);
     const server = serverById.get(t.serverId);
@@ -262,11 +289,15 @@ export async function appDetail(organizationId: string, appId: string, now = new
     const host = defaultHost(t.slot, server?.facts.publicIp);
     const domains = [...(host ? [{ domain: host, kind: "default" as const }] : []), ...t.domains.map((d) => ({ domain: d, kind: "custom" as const }))].map((d) => {
       const tls = routes.find((r) => r.domain === d.domain) ?? null;
-      return { ...d, dns: d.kind === "default" ? "points_here" : (domainChecks.find((c) => c.targetId === t.id && c.domain === d.domain)?.dns ?? "unknown_server_ip"), https: tls };
+      const check = d.kind === "custom" ? domainChecks.find((c) => c.targetId === t.id && c.domain === d.domain) : undefined;
+      return { ...d, redirectsTo: d.kind === "custom" ? (redirectTo.get(d.domain) ?? null) : null, dns: d.kind === "default" ? "points_here" : (check?.dns ?? "unknown_server_ip"), https: tls,
+        setup: d.kind === "custom" ? domainSetup({ domain: d.domain, publicIp: server?.facts.publicIp, ipv4: check?.ipv4 ?? null, ipv6: check?.ipv6 ?? null, https: tls, siblings: t.domains }) : null };
     });
     return { targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", environmentSlug: env?.slug ?? "", tier: env?.tier ?? "dev", slot: t.slot,
+      maintenance: appRouting.maintenance.environmentIds.includes(t.environmentId),
       server: server ? { id: server.id, name: server.name, health: server.health, publicIp: server.facts.publicIp ?? null } : null,
-      url: (() => { const d = domains.find((x) => x.kind === "custom") ?? domains[0]; return d ? `https://${d.domain}` : null; })(), domains,
+      // A custom domain is the address only once it reaches this server over HTTPS; until then the default address is.
+      url: (() => { const d = domains.find((x) => x.kind === "custom" && x.setup?.step === "ready" && !x.redirectsTo) ?? domains.find((x) => x.kind === "custom" && x.setup?.step === "ready") ?? domains.find((x) => x.kind === "default") ?? domains[0]; return d ? `https://${d.domain}` : null; })(), domains,
       current: current ? rolloutView(current) : null, canary: canary ? rolloutView(canary) : null, latest: releases[0] ? rolloutView(releases[0]) : null,
       gradualRollout: { steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback, describe: describeCanaryPolicy({ steps: t.canarySteps, stepMinutes: t.canaryStepMinutes, autoRollback: t.canaryAutoRollback }) },
       variables: (variables.find((v) => v.environmentId === t.environmentId)?.list ?? []).map((v) => ({ key: v.key, value: v.value })) };
@@ -278,12 +309,40 @@ export async function appDetail(organizationId: string, appId: string, now = new
     const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
     return { ...rolloutView(r), url: host && !r.removedAt ? `https://${host}` : null, serverName: serverById.get(r.serverId)?.name ?? "" };
   });
+  // Branch previews: newest rollout per branch slot (previews without a pull request).
+  const branchMap = new Map<string, (typeof rollouts)[number]>();
+  for (const r of rollouts) if (r.kind === "preview" && !r.pullRequestNumber && !branchMap.has(r.slot)) branchMap.set(r.slot, r);
+  // A branch with its own domain: what DNS says and whether the server serves it over HTTPS yet.
+  const chosenBranches = branchPreviewsOf(app.routing);
+  const branchPreviews = await Promise.all([...branchMap.values()].slice(0, 20).map(async (r) => {
+    const server = serverById.get(r.serverId);
+    const host = defaultHost(r.slot, server?.facts.publicIp);
+    const domain = !r.removedAt && r.branch ? branchDomainOf(chosenBranches, r.branch) : null;
+    let ownDomain: { domain: string; setup: ReturnType<typeof domainSetup> } | null = null;
+    if (domain) {
+      const [ipv4, ipv6] = await Promise.all([lookupStrict(domain, resolve4), lookupStrict(domain, resolve6)]);
+      const tls = routeStatusOf(server?.routeStatus).find((x) => x.domain === domain) ?? null;
+      ownDomain = { domain, setup: domainSetup({ domain, publicIp: server?.facts.publicIp, ipv4, ipv6, https: tls, siblings: [domain] }) };
+    }
+    const url = r.removedAt ? null : ownDomain?.setup.step === "ready" ? `https://${ownDomain.domain}` : host ? `https://${host}` : null;
+    return { ...rolloutView(r), url, ownDomain, serverName: server?.name ?? "" };
+  }));
   // Folder deployments from `vxl host deploy`: each has its own address until a newer one retires it.
   const uploads = rollouts.filter((r) => r.kind === "upload").slice(0, 20).map((r) => {
     const host = defaultHost(r.slot, serverById.get(r.serverId)?.facts.publicIp);
     return { ...rolloutView(r), url: host && !r.removedAt ? `https://${host}` : null, serverName: serverById.get(r.serverId)?.name ?? "" };
   });
-  const slots = new Set([...targets.map((t) => t.slot), ...previews.filter((p) => !p.removedAt).map((p) => p.slot), ...uploads.filter((u) => !u.removedAt).map((u) => u.slot)]);
+  // Each release's own address: the newest copy of it on the preview server, if it was ever opened.
+  const copyBySlot = new Map<string, (typeof rollouts)[number]>();
+  for (const r of rollouts) if (r.kind === "snapshot" && !copyBySlot.has(r.slot)) copyBySlot.set(r.slot, r);
+  const addressOf = (releaseId: string) => {
+    const slot = releaseAddressSlot(app.slug, releaseId);
+    const copy = copyBySlot.get(slot) ?? null;
+    const state = releaseAddressState(copy);
+    const host = copy ? defaultHost(slot, serverById.get(copy.serverId)?.facts.publicIp) : null;
+    return copy && state ? { state, url: host ? `https://${host}` : null, openedAt: copy.createdAt, endsAt: releaseAddressEndsAt(copy.createdAt), reason: copy.reason } : null;
+  };
+  const slots = new Set([...targets.map((t) => t.slot), ...previews.filter((p) => !p.removedAt).map((p) => p.slot), ...branchPreviews.filter((p) => !p.removedAt).map((p) => p.slot), ...uploads.filter((u) => !u.removedAt).map((u) => u.slot), ...[...copyBySlot.values()].filter((c) => !c.removedAt).map((c) => c.slot)]);
   const metrics = servers.map((s) => {
     const series = samples.filter((m) => m.serverId === s.id);
     return { serverId: s.id, serverName: s.name,
@@ -292,15 +351,30 @@ export async function appDetail(organizationId: string, appId: string, now = new
       apps: [...slots].map((slot) => ({ slot, points: series.map((m) => { const a = (Array.isArray(m.apps) ? m.apps as Array<{ slot: string; cpuPercent: number; memoryMb: number }> : []).find((x) => x.slot === slot); return { at: m.at, cpuPercent: a?.cpuPercent ?? null, memoryMb: a?.memoryMb ?? null }; }) })).filter((a) => a.points.some((p) => p.cpuPercent !== null)) };
   });
   const secretNames = [...new Set(secrets.map((s) => s.name))].sort();
+  const shared = await sharedLayerForApp(organizationId, app.id);
   return {
     app: { id: app.id, name: app.name, slug: app.slug, repositoryFullName: app.repositoryFullName, buildMode: app.buildMode, dockerfilePath: app.dockerfilePath, imageRepository: app.imageRepository, rootDirectory: app.rootDirectory, installCommand: app.installCommand, buildCommand: app.buildCommand, startCommand: app.startCommand, port: app.port, healthPath: app.healthPath, previewsEnabled: app.previewsEnabled, previewServerId: app.previewServerId, secretNames: app.secretNames, createdAt: app.createdAt },
     environments: environmentsView,
-    releases: rollouts.filter((r) => r.kind === "release").map(rolloutView),
+    releases: rollouts.filter((r) => r.kind === "release").map((r) => ({ ...rolloutView(r), address: addressOf(r.id) })),
     previews,
+    branchPreviews,
     uploads,
     metrics,
     availableSecrets: secretNames,
     allEnvironments: environments,
+    // Shared variables linked to this app (Hosting → Shared variables), by name and scope; values show in the matrix.
+    sharedVariables: Object.entries(shared).flatMap(([scope, values]) => Object.keys(values).map((key) => ({ key, scope }))).sort((a, b) => a.key.localeCompare(b.key)),
+    // What each environment gets, variable by variable (names of secrets only, never their values).
+    variableMatrix: variableMatrix({
+      environments: environmentsView.map((e) => {
+        const running = e.current ? rollouts.find((r) => r.id === e.current!.id) : undefined;
+        return { environmentId: e.environmentId, environmentName: e.environmentName, tier: e.tier, variables: e.variables,
+          running: running && Array.isArray(running.config) ? configPairs(running.config).filter(([k]) => !/^(PORT|V19_[A-Z0-9_]*)$/.test(k)) : null };
+      }),
+      appVariables: variablesOf(app.variables),
+      sharedVariables: shared,
+      secrets: app.secretNames.map((n) => ({ key: secretEnvKey(n), environmentIds: secrets.filter((s) => s.name === n).map((s) => s.environmentId) })),
+    }),
   };
 }
 
@@ -321,15 +395,19 @@ export async function watchRolloutLogs(organizationId: string, rolloutId: string
 }
 
 /**
- * Plain variables a preview or folder deployment runs with: those of the app's earliest environment (dev before
- * staging before production). Never secrets.
+ * Plain variables a preview, folder deployment or release address runs with: those of the app's earliest environment
+ * (dev before staging before production), then the app's own variables for all environments, for that environment,
+ * for all previews and (pull requests only) for the preview's branch. Never secrets.
  */
-export async function devVariables(app: { id: string; organizationId: string }): Promise<Array<[string, string]>> {
+export async function devVariables(app: { id: string; organizationId: string }, branch: string | null = null): Promise<Array<[string, string]>> {
   const envIds = (await prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: app.organizationId }, select: { environmentId: true } })).map((t) => t.environmentId);
   const tiers = envIds.length ? await prisma.environment.findMany({ where: { organizationId: app.organizationId, id: { in: envIds } }, select: { id: true, tier: true } }) : [];
   const devEnv = [...tiers].sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier))[0];
-  const variables = devEnv ? await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId: app.organizationId, environmentId: devEnv.id }).catch(() => []) : [];
-  return variables.map((v) => [v.key, v.value] as [string, string]);
+  const [variables, row] = await Promise.all([
+    devEnv ? resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId: app.organizationId, environmentId: devEnv.id }).catch(() => []) : Promise.resolve([]),
+    prisma.hostingApp.findFirst({ where: { id: app.id, organizationId: app.organizationId }, select: { variables: true } }),
+  ]);
+  return previewConfig(variables.map((v) => [v.key, v.value] as [string, string]), await effectiveAppVariables(app.organizationId, app.id, row?.variables), devEnv?.id ?? null, branch);
 }
 
 /**
@@ -363,7 +441,10 @@ export async function handleHostingPreviewDelivery(eventKind: string, payload: u
     if (!server) { results.push({ appId: app.id, outcome: "no_preview_server" }); continue; }
     const existing = await prisma.hostingRollout.findFirst({ where: { appId: app.id, kind: "preview", pullRequestNumber: decision.number, commitSha: decision.commitSha, removedAt: null }, select: { id: true } });
     if (existing) { results.push({ appId: app.id, outcome: "already_building" }); continue; }
-    const config: Array<[string, string]> = [...await devVariables(app), ["V19_PREVIEW", "1"], ["V19_PULL_REQUEST", String(decision.number)]];
+    // The pull request's preview takes over from the branch's own preview, so the branch isn't built twice.
+    const branchSlot = branchPreviewSlot(app.slug, decision.branch);
+    await prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: null, slot: branchSlot, removedAt: null }, data: { removedAt: new Date(), status: "removed", finishedAt: new Date() } }).catch(() => undefined);
+    const config: Array<[string, string]> = [...await devVariables(app, decision.branch), ["V19_PREVIEW", "1"], ["V19_PULL_REQUEST", String(decision.number)]];
     const preview = await prisma.hostingRollout.create({ data: {
       organizationId: app.organizationId, appId: app.id, serverId: server.id, repositoryFullName: app.repositoryFullName, slot, kind: "preview",
       pullRequestNumber: decision.number, pullRequestTitle: decision.title, branch: decision.branch, commitSha: decision.commitSha,
@@ -375,3 +456,76 @@ export async function handleHostingPreviewDelivery(eventKind: string, payload: u
   }
   return results;
 }
+
+/**
+ * Branch previews: a GitHub push to a branch the app chose (Settings → Previews) builds that branch on the preview
+ * server at an address that follows the branch across pushes. Skipped for branches an environment auto-deploys
+ * from and branches with an open pull request (which have that pull request's preview). Deleting the branch
+ * removes it; at most 10 stay live per app and two weeks without a push removes one. Plain variables only, never
+ * V19 secrets, like every preview.
+ */
+export async function handleHostingBranchPreviewDelivery(eventKind: string, payload: unknown): Promise<Array<{ appId: string; outcome: string }>> {
+  if (eventKind !== "push") return [];
+  const d = branchPushDecision(payload);
+  if (d.action === "ignore") return [];
+  const installs = await prisma.gitHubInstallation.findMany({ where: { githubInstallationId: d.installationId, status: "active", revokedAt: null, suspendedAt: null }, select: { organizationId: true }, take: 20 });
+  const orgs = [...new Set(installs.map((i) => i.organizationId))];
+  if (!orgs.length) return [];
+  const apps = await prisma.hostingApp.findMany({ where: { organizationId: { in: orgs }, repositoryFullName: d.repositoryFullName }, take: 20 });
+  const results: Array<{ appId: string; outcome: string }> = [];
+  for (const app of apps) {
+    const slot = branchPreviewSlot(app.slug, d.branch);
+    const live = { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: null, slot, removedAt: null };
+    if (d.action === "remove") {
+      const now = new Date();
+      const removed = await prisma.hostingRollout.updateMany({ where: live, data: { removedAt: now, status: "removed", finishedAt: now } });
+      if (removed.count) await audit({ organizationId: app.organizationId, userId: null }, "hosting.branch_preview_removed", app.id, `Branch ${d.branch} was deleted: removed its preview of ${app.name}`, { branch: d.branch });
+      results.push({ appId: app.id, outcome: removed.count ? "removed" : "no_preview" });
+      continue;
+    }
+    const chosen = branchPreviewsOf(app.routing);
+    const patterns = chosen.branches;
+    if (!patterns.length) { results.push({ appId: app.id, outcome: "not_chosen" }); continue; }
+    if (!app.previewsEnabled) { results.push({ appId: app.id, outcome: "previews_off" }); continue; }
+    if (!buildsOnServer(app.buildMode)) { results.push({ appId: app.id, outcome: "previews_need_server_builds" }); continue; }
+    const [targets, openPull, sameCommit, current] = await Promise.all([
+      prisma.hostingTarget.findMany({ where: { appId: app.id, organizationId: app.organizationId, autoDeployBranch: { not: null } }, select: { autoDeployBranch: true } }),
+      prisma.hostingRollout.findFirst({ where: { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: { not: null }, branch: d.branch, removedAt: null }, select: { id: true } }),
+      prisma.hostingRollout.findFirst({ where: { ...live, commitSha: d.commitSha }, select: { id: true } }),
+      prisma.hostingRollout.findFirst({ where: { ...live, status: { notIn: ["failed", "removed", "superseded"] } }, select: { id: true } }),
+    ]);
+    const skip = branchPreviewSkip({ patterns, branch: d.branch, autoDeployBranches: targets.map((t) => t.autoDeployBranch as string), openPullRequestPreview: Boolean(openPull), sameCommitLive: Boolean(sameCommit) });
+    if (skip) { results.push({ appId: app.id, outcome: skip }); continue; }
+    // A [skip deploy] commit never builds; a push the build filters (or the app's folder) say changed nothing
+    // that matters keeps the branch's preview as it is, once it has one.
+    const filtered = buildSkip({ files: pushFiles(payload), message: pushMessage(payload), filters: buildFiltersOf(app.routing), rootDirectory: app.buildMode === "auto" ? app.rootDirectory : "" });
+    if (filtered === "skip_word") { results.push({ appId: app.id, outcome: "skipped_by_commit" }); continue; }
+    if (current && filtered) { results.push({ appId: app.id, outcome: "unchanged" }); continue; }
+    const server = app.previewServerId ? await prisma.hostingServer.findFirst({ where: { id: app.previewServerId, organizationId: app.organizationId, status: "active" }, select: { id: true } }) : null;
+    if (!server) { results.push({ appId: app.id, outcome: "no_preview_server" }); continue; }
+    const config: Array<[string, string]> = [...await devVariables(app, d.branch), ["V19_PREVIEW", "1"], ["V19_BRANCH", d.branch]];
+    const preview = await prisma.hostingRollout.create({ data: {
+      organizationId: app.organizationId, appId: app.id, serverId: server.id, repositoryFullName: app.repositoryFullName, slot, kind: "preview",
+      pullRequestNumber: null, pullRequestTitle: d.title || null, branch: d.branch, commitSha: d.commitSha,
+      buildMode: "dockerfile", dockerfilePath: rolloutDockerfile(app), image: buildImageTag(slot, d.commitSha), port: app.port, healthPath: app.healthPath, domains: branchDomainOf(chosen, d.branch) ? [branchDomainOf(chosen, d.branch) as string] : [], config,
+    } });
+    await retireBranchPreviews(app, slot).catch(() => undefined);
+    await audit({ organizationId: app.organizationId, userId: null }, "hosting.branch_preview_started", app.id, `Push to ${d.branch} (${d.commitSha.slice(0, 12)}): building its branch preview of ${app.name}`, { branch: d.branch, commitSha: d.commitSha });
+    await reportRolloutToGitHub(app.organizationId, preview.id);
+    results.push({ appId: app.id, outcome: "building" });
+  }
+  return results;
+}
+
+/** Keeps at most 10 live branch previews per app: the branches pushed to longest ago go first. */
+async function retireBranchPreviews(app: { id: string; organizationId: string; name: string }, keepSlot: string) {
+  const rows = await prisma.hostingRollout.findMany({ where: { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: null, removedAt: null }, orderBy: { createdAt: "desc" }, take: 200, select: { slot: true, createdAt: true } });
+  const newest = new Map<string, Date>();
+  for (const r of rows) if (!newest.has(r.slot)) newest.set(r.slot, r.createdAt);
+  const retire = branchSlotsToRetire([...newest.entries()].map(([slot, lastPushAt]) => ({ slot, lastPushAt })), keepSlot);
+  if (!retire.length) return;
+  const now = new Date();
+  await prisma.hostingRollout.updateMany({ where: { appId: app.id, organizationId: app.organizationId, kind: "preview", pullRequestNumber: null, slot: { in: retire }, removedAt: null }, data: { removedAt: now, status: "removed", finishedAt: now } });
+  await audit({ organizationId: app.organizationId, userId: null }, "hosting.branch_preview_removed", app.id, `Removed ${retire.length} branch preview${retire.length === 1 ? "" : "s"} of ${app.name}: at most 10 stay live`, { slots: retire });
+}
+

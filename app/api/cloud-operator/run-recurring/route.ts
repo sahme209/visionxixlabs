@@ -1,9 +1,15 @@
 /**
  * POST /api/cloud-operator/run-recurring
- * Cron-compatible endpoint. Scheduled environment monitoring:
+ * Legacy Cloud Operator monitoring, run by hand with the CRON_SECRET bearer:
  * - daily IAM scan (jobType=iam_scan)
  * - weekly infrastructure discovery (jobType=infra_discovery)
- * Stores results in ExecutionLog. Notifies users if critical findings.
+ * Stores results in ExecutionLog. Emails the lead if critical findings.
+ *
+ * Not on the schedule (removed from vercel.json December 12, 2026). It enrolls every
+ * Cloud Operator lead with AWS linked without asking and emails them, and customers'
+ * scheduled scans now run through /api/axiom/scheduler/run, which they opt into.
+ * It deliberately has no GET: putting it back on the schedule needs GET wired with
+ * withEngineRun, which engineCoverage.test.ts checks.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -17,6 +23,7 @@ import { criticalFindingsEmail } from "@/lib/axiom/emailTemplates";
 import { logAudit } from "@/lib/security/auditLog";
 
 import "@/lib/plugins/aws";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 const SYSTEM_USER_ID = process.env.CONTACT_AGENT_USER_ID || "system-recurring";
 const IAM_SCAN_PLUGIN = "aws:iam-exposure-scan";
@@ -182,7 +189,7 @@ export async function POST(req: NextRequest) {
                 subject: emailContent.subject,
                 html: emailContent.html,
                 text: emailContent.text,
-              });
+              }, resendSendOptions());
               if (!error) {
                 notified++;
                 await logAudit({ leadId: lead.id, action: "recurring_critical_alert_sent", actor: "system", metadata: { criticalCount: critical.length, highCount: high.length } });

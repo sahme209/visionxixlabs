@@ -174,11 +174,15 @@ class VisionXIXLabs:
         """POST /api/v1/deployments/{id}/cancel — stop a running deployment. Scope: deploy:request."""
         return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/cancel", {})
 
-    def retry_deployment(self, deployment_id: str) -> Dict[str, Any]:
+    def retry_deployment(self, deployment_id: str, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
         """POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h).
         Tag an environment ``auto-retry:1`` to ``auto-retry:3`` and V19 does this on its own first; the
-        deployment's ``autoRetries`` counts those re-runs."""
-        return self._post(f"/api/v1/deployments/{quote(deployment_id, safe='')}/retry", {})
+        deployment's ``autoRetries`` counts those re-runs. Pass ``idempotency_key`` (e.g. the CI run id) so a
+        timed-out call sent again gets the first answer back."""
+        return self._post(
+            f"/api/v1/deployments/{quote(deployment_id, safe='')}/retry", {},
+            {"Idempotency-Key": idempotency_key} if idempotency_key else None,
+        )
 
     def report_slo_samples(self, environment: str, samples: List[Dict[str, Any]]) -> Dict[str, Any]:
         """POST /api/v1/slo/samples — hourly {service, hourStart, good, total} counts (up to 720). Scope: slo:report.
@@ -289,9 +293,11 @@ class VisionXIXLabs:
     def annotate_deployment(
         self, deployment_id: str, add_tags: Optional[List[str]] = None, remove_tags: Optional[List[str]] = None,
         note: Optional[str] = None, note_kind: str = "note", note_url: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
     ) -> Dict[str, Any]:
         """POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (``note_kind`` is
-        note, incident, verification or rollback_reason). Notes are append-only. Scope: deploy:annotate."""
+        note, incident, verification or rollback_reason). Notes are append-only. Scope: deploy:annotate.
+        Pass ``idempotency_key`` so a timed-out call sent again doesn't add the note twice."""
         body: Dict[str, Any] = {}
         if add_tags:
             body["addTags"] = add_tags
@@ -299,7 +305,10 @@ class VisionXIXLabs:
             body["removeTags"] = remove_tags
         if note is not None:
             body["note"] = {"text": note, "kind": note_kind, **({"url": note_url} if note_url else {})}
-        return self._execute("POST", f"/api/v1/deployments/{quote(deployment_id, safe='')}/annotations", body)
+        return self._execute(
+            "POST", f"/api/v1/deployments/{quote(deployment_id, safe='')}/annotations", body,
+            {"Idempotency-Key": idempotency_key} if idempotency_key else None,
+        )
 
     def get_deployment_annotations(self, deployment_id: str) -> Dict[str, Any]:
         """GET /api/v1/deployments/{id}/annotations — tags and notes. Scope: deploy:annotate."""
@@ -314,16 +323,46 @@ class VisionXIXLabs:
             q["limit"] = limit
         return self._get(f"/api/v1/deployments?{urlencode(q)}")
 
+    def get_deploy_slots(self, environment: str, minutes: Optional[int] = None) -> Dict[str, Any]:
+        """GET /api/v1/deploy-slots — where this key's owner stands on an environment now (standing.mayDeployNow),
+        the booked slots ahead in the next 7 days and up to three clear times. Scope: deploy:slots."""
+        q: Dict[str, Any] = {"environment": environment}
+        if minutes is not None:
+            q["minutes"] = minutes
+        return self._get(f"/api/v1/deploy-slots?{urlencode(q)}")
+
+    def book_deploy_slot(
+        self, environment: str, title: str, starts_at: str = "now", minutes: Optional[int] = None,
+        ends_at: Optional[str] = None, repository: Optional[str] = None, ref: Optional[str] = None, note: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """POST /api/v1/deploy-slots — book a deploy slot as this key's owner. starts_at is "now", "next" (the first
+        clear time in 14 days) or an ISO 8601 time; minutes defaults to 30. The same title again while the slot is
+        ahead or open returns it (data.reused). Scope: deploy:slots."""
+        body: Dict[str, Any] = {"environment": environment, "title": title, "startsAt": starts_at}
+        if minutes is not None:
+            body["minutes"] = minutes
+        if ends_at is not None:
+            body["endsAt"] = ends_at
+        for key, value in (("repository", repository), ("ref", ref), ("note", note)):
+            if value is not None:
+                body[key] = value
+        return self._post("/api/v1/deploy-slots", body)
+
+    def cancel_deploy_slot(self, slot_id: str) -> Dict[str, Any]:
+        """DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Scope: deploy:slots."""
+        return self._execute("DELETE", f"/api/v1/deploy-slots/{quote(slot_id, safe='')}", None)
+
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,
-        blast_radius_percent: int, **options: Any
+        blast_radius_percent: int, idempotency_key: Optional[str] = None, **options: Any
     ) -> Dict[str, Any]:
         """POST /api/v1/changes — submit a non-code change for the same gates as a deployment.
 
         Required scope: change:submit. ``kind`` is config, feature_flag, policy, database, iam, network,
         infrastructure or other. Optional keyword options: destructive, rollbackPlan, executorIdentity,
         changeTicket, declaredRisk, agentId, emergency, emergencyReason, content (the exact content; required
-        when the target has a config contract). Apply only when decision is "allowed".
+        when the target has a config contract). Apply only when decision is "allowed". Pass a run-stable
+        ``idempotency_key`` so a retry returns the first answer instead of filing the change twice.
         """
         allowed = {"destructive", "rollbackPlan", "executorIdentity", "changeTicket", "declaredRisk", "agentId", "emergency", "emergencyReason", "content"}
         unknown = set(options) - allowed
@@ -331,6 +370,8 @@ class VisionXIXLabs:
             raise ValueError(f"unknown fields: {', '.join(sorted(unknown))}")
         body: Dict[str, Any] = {"environment": environment, "kind": kind, "target": target, "summary": summary,
                                 "contentHash": content_hash, "blastRadiusPercent": blast_radius_percent, **options}
+        if idempotency_key:
+            return self._post("/api/v1/changes", body, {"Idempotency-Key": idempotency_key})
         return self._post("/api/v1/changes", body)
 
     def list_config_contracts(self) -> Dict[str, Any]:
@@ -419,17 +460,18 @@ class VisionXIXLabs:
         """DELETE /api/v1/certificates?name= — archive a certificate. Scope: cert:manage. Audited."""
         return self._execute("DELETE", f"/api/v1/certificates?name={quote(name, safe='')}", None)
 
-    def request_runbook_run(self, key: str, environment: str, reason: str, change_ticket: Optional[str] = None, source: Optional[str] = None) -> Dict[str, Any]:
+    def request_runbook_run(self, key: str, environment: str, reason: str, change_ticket: Optional[str] = None, source: Optional[str] = None, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
         """POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as
         the key's owner. Every runbook gate applies and the run always waits for at least one approval from
         someone other than the key's owner. ``source`` (for example "pagerduty:INC-42") is audited.
-        Scope: runbook:request."""
+        Scope: runbook:request. Pass the alert's id as ``idempotency_key`` so a retried webhook returns the
+        first answer instead of asking for a second run."""
         body: Dict[str, Any] = {"key": key, "environment": environment, "reason": reason}
         if change_ticket is not None:
             body["changeTicket"] = change_ticket
         if source is not None:
             body["source"] = source
-        return self._execute("POST", "/api/v1/runbooks/runs", body)
+        return self._execute("POST", "/api/v1/runbooks/runs", body, {"Idempotency-Key": idempotency_key} if idempotency_key else None)
 
     def list_runbook_runs(self) -> Dict[str, Any]:
         """GET /api/v1/runbooks/runs — the latest 50 runbook runs and their state. Scope: runbook:request."""
@@ -462,6 +504,7 @@ class VisionXIXLabs:
         """POST /api/v1/changes/{id}/outcome — applied, failed or rolled_back. Required scope: change:submit.
 
         "applied" re-checks every gate. Health ``signals`` that regressed halt the change and block later stages.
+        Reporting an outcome already recorded answers it again with ``repeated: True`` and changes nothing.
         """
         body: Dict[str, Any] = {"outcome": outcome}
         if signals is not None:
@@ -488,7 +531,8 @@ class VisionXIXLabs:
         (V19 then decides pass or fail against the check's limit and returns
         recordedStatus, statusReason and monthlyCostDeltaCents), and findings
         ({"critical": n, "high": n, "medium": n, "low": n}) for security scan checks
-        (V19 fails a result over the check's critical or high limit), and coverage
+        (V19 fails a result over the check's critical or high limit), or sarif (the
+        scanner's SARIF 2.1.0 log, up to 4 MB; V19 reads the findings itself), and coverage
         ({"linePercent": 84.2, "branchPercent": 71.0}) for code coverage checks (V19 fails a
         result under the check's minimum or past its allowed drop). Idempotent on idempotencyKey.
         """
@@ -618,14 +662,17 @@ class VisionXIXLabs:
 
     # ------------------------------- V19 Hosting
 
-    def deploy_hosting_folder(self, app: str, archive: bytes, message: Optional[str] = None) -> Dict[str, Any]:
+    def deploy_hosting_folder(self, app: str, archive: bytes, message: Optional[str] = None, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
         """POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at
         most 50 MB) to the app's preview server. Returns {"data": {"id", "url", "status", ...}}. Production still
-        goes through Git and the deploy gates. Scope: deploy:request."""
+        goes through Git and the deploy gates. Scope: deploy:request. Pass idempotency_key (8–200 characters, e.g.
+        the CI run id) so a retried upload of the same folder returns the first deployment instead of a second build."""
         from urllib.parse import quote
         headers = {"Content-Type": "application/gzip"}
         if message:
             headers["X-V19-Message"] = message[:120]
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
         return self._execute("POST", f"/api/v1/hosting/apps/{quote(app, safe='')}/deployments", None, headers, raw_body=archive)
 
     def get_hosting_deployment(self, deployment_id: str, after: Optional[str] = None) -> Dict[str, Any]:
@@ -650,6 +697,130 @@ class VisionXIXLabs:
         if action not in ("advance", "promote", "rollback"):
             raise ValueError("action must be advance, promote or rollback")
         return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/canary", {"environment": environment, "action": action})
+
+    def list_hosting_apps(self) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps — every hosted app with its environments, their address and the release live
+        in each. Scope: hosting:read."""
+        return self._get("/api/v1/hosting/apps")
+
+    def list_hosting_releases(self, app: str, environment: Optional[str] = None, limit: Optional[int] = None) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/releases — releases newest first with where each stands (live,
+        rolling_out, building, failed, replaced, removed, cancelled), commit, who started it and health. Scope: hosting:read."""
+        params: Dict[str, Any] = {}
+        if environment:
+            params["environment"] = environment
+        if limit:
+            params["limit"] = int(limit)
+        query = f"?{urlencode(params)}" if params else ""
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases{query}")
+
+    def get_hosting_release(self, app: str, release_id: str) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/releases/{id} — one release: state, address, health next to the release
+        before, what changed since it (from GitHub) and why it failed, if it did. Scope: hosting:read."""
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases/{quote(release_id, safe='')}")
+
+    def promote_hosting_release(self, app: str, to: str, idempotency_key: str, from_environment: Optional[str] = None,
+                                change_ticket: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/releases — run the release live in one environment (default: the nearest
+        one below `to` that has one) in `to`: the same commit, as a governed deploy acting as the key's owner. Every
+        gate applies and there is no emergency bypass. A 409 deploy_approval_required means people were asked to
+        approve; call again with the same idempotency_key once they have. Scope: deploy:request (explicit)."""
+        body: Dict[str, Any] = {"to": to}
+        if from_environment:
+            body["from"] = from_environment
+        if change_ticket:
+            body["changeTicket"] = change_ticket
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases", body, {"Idempotency-Key": idempotency_key})
+
+    def redeploy_hosting_app(self, app: str, environment: str, idempotency_key: str, ref: Optional[str] = None,
+                             change_ticket: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/releases — deploy the branch live in `environment` again (or `ref`), so
+        changed variables apply. A governed deploy acting as the key's owner; same rules as promote_hosting_release.
+        Scope: deploy:request (explicit)."""
+        body: Dict[str, Any] = {"environment": environment}
+        if ref:
+            body["ref"] = ref
+        if change_ticket:
+            body["changeTicket"] = change_ticket
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases", body, {"Idempotency-Key": idempotency_key})
+
+    def cancel_hosting_release(self, app: str, release_id: str, note: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/releases/{id}/cancel — cancel a release still in progress (queued,
+        building, downloading its image or starting). The version serving now keeps serving; a build already running
+        finishes first and nothing it built starts. Never starts, approves or rolls back anything.
+        Scope: deploy:request (explicit)."""
+        body: Dict[str, Any] = {"note": note} if note else {}
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/releases/{quote(release_id, safe='')}/cancel", body)
+
+    def read_hosting_logs(self, app: str, kind: str = "runtime", environment: Optional[str] = None, level: Optional[str] = None,
+                          status: Optional[str] = None, find: Optional[str] = None, after: Optional[str] = None, lines: Optional[int] = None) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/logs — runtime output (kind="runtime") or logged requests
+        (kind="requests"), oldest first. Pass the previous answer's "cursor" as `after` to get only newer lines
+        (follow). Scope: hosting:read."""
+        if kind not in ("runtime", "requests"):
+            raise ValueError("kind must be runtime or requests")
+        params: Dict[str, Any] = {"kind": kind}
+        for key, value in (("environment", environment), ("level", level), ("status", status), ("find", find), ("after", after), ("lines", lines)):
+            if value:
+                params[key] = value
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/logs?{urlencode(params)}")
+
+    def list_hosting_env(self, app: str) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/env — what each environment of the app starts with, variable by variable:
+        plain values and where they come from, V19 secrets by name only (value None). Scope: hosting:read."""
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/env")
+
+    def list_hosting_domains(self, app: str) -> Dict[str, Any]:
+        """GET /api/v1/hosting/apps/{app}/domains — where each environment's custom domains stand: the step, the exact
+        DNS records to add, change or remove, the www/bare partner worth adding, where a domain redirects (redirectsTo) and
+        HTTPS. Read-only. Scope: hosting:read."""
+        return self._get(f"/api/v1/hosting/apps/{quote(app, safe='')}/domains")
+
+    def set_hosting_variable(self, app: str, key: str, value: str, environment: str, plain: bool = False) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id)
+        or "*" for every environment. A credential-looking name or value is refused unless plain=True (credentials
+        belong in V19 Secrets). Applies from the next deploy. Scope: hosting:variables, key of an owner or admin."""
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/env", {"key": key, "value": value, "environment": environment, "plain": bool(plain)})
+
+    def remove_hosting_variable(self, app: str, key: str, environment: str) -> Dict[str, Any]:
+        """DELETE /api/v1/hosting/apps/{app}/env — remove one app variable from one environment or "*".
+        Scope: hosting:variables, key of an owner or admin."""
+        return self._execute("DELETE", f"/api/v1/hosting/apps/{quote(app, safe='')}/env?{urlencode({'key': key, 'environment': environment})}", None)
+
+    def set_hosting_preview_variable(self, app: str, key: str, value: str, branch: Optional[str] = None, plain: bool = False) -> Dict[str, Any]:
+        """POST /api/v1/hosting/apps/{app}/env — add or change one app variable only previews get: every preview
+        (branch None) or only pull-request previews from that branch. Plain values; the same credential check applies.
+        Scope: hosting:variables, key of an owner or admin."""
+        body: Dict[str, Any] = {"key": key, "value": value, "preview": True, "plain": bool(plain)}
+        if branch:
+            body["branch"] = branch
+        return self._post(f"/api/v1/hosting/apps/{quote(app, safe='')}/env", body)
+
+    def remove_hosting_preview_variable(self, app: str, key: str, branch: Optional[str] = None) -> Dict[str, Any]:
+        """DELETE /api/v1/hosting/apps/{app}/env — remove one preview variable (branch None: the one for every preview).
+        Scope: hosting:variables, key of an owner or admin."""
+        query: Dict[str, str] = {"key": key, "preview": "1"}
+        if branch:
+            query["branch"] = branch
+        return self._execute("DELETE", f"/api/v1/hosting/apps/{quote(app, safe='')}/env?{urlencode(query)}", None)
+
+    def list_hosting_shared_variables(self) -> Dict[str, Any]:
+        """GET /api/v1/hosting/shared-variables — the workspace's shared variables, the apps each is linked to and
+        the apps whose own variable of the same name wins. Scope: hosting:read."""
+        return self._get("/api/v1/hosting/shared-variables")
+
+    def set_hosting_shared_variable(self, key: str, value: str, apps: List[str], environment: str = "*", plain: bool = False) -> Dict[str, Any]:
+        """POST /api/v1/hosting/shared-variables — add or replace one shared variable linked to these apps (slugs).
+        environment: an environment slug, "*" for every environment, or "preview". Scope: hosting:variables, key of
+        an owner or admin. The value is never echoed back."""
+        body: Dict[str, Any] = {"key": key, "value": value, "apps": apps, "environment": environment}
+        if plain:
+            body["plain"] = True
+        return self._execute("POST", "/api/v1/hosting/shared-variables", body)
+
+    def remove_hosting_shared_variable(self, key: str, environment: str = "*") -> Dict[str, Any]:
+        """DELETE /api/v1/hosting/shared-variables — remove one shared variable. Scope: hosting:variables."""
+        return self._execute("DELETE", f"/api/v1/hosting/shared-variables?{urlencode({'key': key, 'environment': environment})}", None)
 
     # ------------------------------- internals
 

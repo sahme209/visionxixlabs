@@ -144,3 +144,14 @@ describe("in-app update rollout line", () => {
     expect(screen.getByText("Stripe this week: invoices paid 9")).toBeTruthy();
   });
 });
+
+describe("RunTheBusiness engine jobs", () => {
+  it("puts a failing scheduled job in Needs attention with a link to it", () => {
+    const job = { path: "/api/cron/webhook-queue", name: "Webhook queue", schedule: "* * * * *", scheduleText: "Every minute", cadence: "every_minute" as const, state: "failing" as const, headline: "The last run failed.", nextStep: "Open the job's logs.", lastRunAt: now, nextRunAt: now, typicalMs: 120, recent: [], failuresInARow: 1 };
+    render(createElement(RunTheBusiness, { data, engine: { jobs: [job], recorded: true } }));
+    const attention = screen.getByRole("region", { name: "Needs attention" });
+    const link = within(attention).getByRole("link", { name: "Webhook queue: The last run failed." });
+    expect(link.getAttribute("href")).toBe("/founder/engine#job-api-cron-webhook-queue");
+    expect(within(attention).getByText("Engine")).toBeTruthy();
+  });
+});

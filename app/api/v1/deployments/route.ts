@@ -16,15 +16,13 @@
  * carrying a tag (newest first, at most 100), to find every deployment of a release or hotfix.
  * Auth: `deploy:annotate`.
  */
-import { emailApprovalRequest } from "@/lib/releaseops/releaseEmailNotificationsServer";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { changeApiAuth, noStore, readJson } from "@/lib/changes/apiAuth";
 import { createApiKeyGithubWriteGuard, hasExplicitDeployScope, resolveApiKeyDeployActor } from "@/lib/desktop/apiKeyDeployAuthority";
 import { runGovernedDeploy } from "@/lib/releaseops/governedDeploy";
-import { APPROVAL_VALID_HOURS, approverGroupFor } from "@/lib/releaseops/deployApprovals";
-import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
+import { requestApiKeyDeployApproval } from "@/lib/releaseops/apiKeyDeployApproval";
 import type { GovernanceEnrollmentMetadataRepo } from "@/lib/governance/intelligence/enrollmentMetadata";
 import type { InstallationRepo } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { normalizeTags, readTags } from "@/lib/releaseops/deploymentAnnotations";
@@ -112,23 +110,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // An approval is needed for this exact commit: ask for it in the owner's name, so the pipeline can
   // wait and retry with the same Idempotency-Key once people approve in the cockpit.
   const refusal = await response.clone().json().catch(() => null) as { error?: string; commitSha?: string; requiredApprovals?: number } | null;
-  if (refusal?.error !== "deploy_approval_required" || !refusal.commitSha || !refusal.requiredApprovals) return response;
-  const approvalRequestId = await requestDeployApproval({ organizationId: auth.organizationId, environmentId: environment.id, repositoryFullName: b.repository, commitSha: refusal.commitSha, requiredApprovals: refusal.requiredApprovals, userId: actor.actor.userId, apiKeyId: auth.apiKeyId, ref: b.ref ?? "main" });
-  return NextResponse.json({ ...refusal, ok: false, approvalRequestId }, { status: 409, headers: noStore });
-}
-
-/** Reuse this owner's open request for the commit, or open one (best-effort: null when it can't). */
-async function requestDeployApproval(i: { organizationId: string; environmentId: string; repositoryFullName: string; commitSha: string; requiredApprovals: number; userId: string; apiKeyId: string; ref: string }): Promise<string | null> {
-  try {
-    const subject = { organizationId: i.organizationId, environmentId: i.environmentId, repositoryFullName: i.repositoryFullName, commitSha: i.commitSha, requestedBy: i.userId, kind: "deploy" };
-    const existing = await prisma.deployApprovalRequest.findFirst({ where: { ...subject, status: "pending", expiresAt: { gt: new Date() } }, select: { id: true } });
-    if (existing) return existing.id;
-    const approverGroupId = await approverGroupFor(i.organizationId, i.environmentId);
-    const created = await prisma.deployApprovalRequest.create({ data: { organizationId: i.organizationId, environmentId: i.environmentId, repositoryFullName: i.repositoryFullName, commitSha: i.commitSha, reason: `Deployment of ${i.repositoryFullName}@${i.ref} requested from CI with API key ${i.apiKeyId}`, requestedBy: i.userId, requiredApprovals: i.requiredApprovals, approverGroupId, expiresAt: new Date(Date.now() + APPROVAL_VALID_HOURS * 3_600_000) }, select: { id: true } });
-    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: i.organizationId, kind: "deploy_approval.requested", subjectKind: "environment", subjectId: i.environmentId, summary: `Requested approval to deploy ${i.repositoryFullName}@${i.commitSha.slice(0, 12)} from CI (API key ${i.apiKeyId})`, actorUserId: i.userId }); } catch { /* best-effort */ }
-    await emailApprovalRequest({ id: created.id, organizationId: i.organizationId, environmentId: i.environmentId, repositoryFullName: i.repositoryFullName, commitSha: i.commitSha, reason: `Deployment of ${i.repositoryFullName}@${i.ref} requested from CI with API key ${i.apiKeyId}`, requestedBy: i.userId, approverGroupId: approverGroupId ?? null }).catch(() => undefined);
-    return created.id;
-  } catch {
-    return null;
+  // The environment needs the owner's own booked slot: say how a pipeline books one by API.
+  if (refusal?.error === "deploy_slot_required") {
+    return NextResponse.json({ ...refusal, ok: false, bookSlot: { method: "POST", path: "/api/v1/deploy-slots", body: { environment: b.environment, title: `${b.repository}@${b.ref ?? "main"}`.slice(0, 120), startsAt: "now" }, scope: "deploy:slots" } }, { status: 409, headers: noStore });
   }
+  if (refusal?.error !== "deploy_approval_required" || !refusal.commitSha || !refusal.requiredApprovals) return response;
+  const approvalRequestId = await requestApiKeyDeployApproval({ organizationId: auth.organizationId, environmentId: environment.id, repositoryFullName: b.repository, commitSha: refusal.commitSha, requiredApprovals: refusal.requiredApprovals, userId: actor.actor.userId, apiKeyId: auth.apiKeyId, ref: b.ref ?? "main" });
+  return NextResponse.json({ ...refusal, ok: false, approvalRequestId }, { status: 409, headers: noStore });
 }

@@ -216,6 +216,25 @@ export function buildOpenWater(input: OwInput): OwScene {
   return { width, height, x0, x1, nowX: tx(now), nowLabel: new Date(now).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, ...(input.timeZone ? { timeZone: input.timeZone } : {}) }), days: dayList, bands, hidden: input.environments.length - shown.length, headline, sub, refusals, refusedTotal, outTotal, details };
 }
 
+/**
+ * Where a slot could start when the picked stretch is an open window that has not ended: the stretch's
+ * own start, or the next quarter hour at least 15 minutes from now when it is already under way. Null
+ * for a closed or frozen stretch, a stretch in the past, or one with no quarter hour left. The booking
+ * form and the server check the slot again; this only chooses what the form starts with.
+ */
+export function owBookable(scene: OwScene, id: string, now: Date): { environmentId: string; startsAt: string } | null {
+  if (!id.startsWith("seg:")) return null;
+  for (const band of scene.bands) {
+    const seg = band.segments.find((x) => x.id === id);
+    if (!seg) continue;
+    if (seg.state !== "open") return null;
+    const soonest = Math.ceil((now.getTime() + OW_STEP_MS) / OW_STEP_MS) * OW_STEP_MS;
+    const start = Math.max(Date.parse(seg.from), soonest);
+    return start < Date.parse(seg.to) ? { environmentId: band.id, startsAt: new Date(start).toISOString() } : null;
+  }
+  return null;
+}
+
 /** The close-up of one mark or stretch of the scene, with every time to the second; null when the id is not on it. */
 export function owCloseUp(scene: OwScene, id: string, now: Date, timeZone?: string): CloseUp | null {
   const d = scene.details[id];

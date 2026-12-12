@@ -6,8 +6,8 @@
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  BUILD_MATCH_LABEL, PREVIEW_SOURCE_LABEL, buildMatch, buildMatchSentence, picturesWords, sameRepository, visitSentence,
-  type BuildMatch, type PreviewTarget, type PreviewVisitView,
+  BUILD_MATCH_LABEL, PREVIEW_SOURCE_LABEL, agoWords, buildMatch, buildMatchSentence, lookEndedAt, lookIsEarlier, lookSummary, picturesWords, sameRepository, visitSentence,
+  type BuildMatch, type LookSummary, type PreviewTarget, type PreviewVisitView,
 } from "../../../../lib/preview/previewKernel";
 import { desktopClient } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
@@ -72,20 +72,50 @@ export function VisitPictures({ visit }: { visit: Pick<PreviewVisitView, "id" | 
     </div>);
 }
 
-export function PreviewEvidence({ visits }: { visits: readonly PreviewVisitView[] }) {
-  if (visits.length === 0) return null;
+const SUMMARY_DOT: Record<LookSummary["state"], string> = { seen: DOT.same, different: DOT.different, unsure: DOT.unknown, earlier: DOT.unknown, none: "bg-zinc-600" };
+
+/**
+ * The looks recorded on one subject, said as one line (who has seen it running, how long ago, and whether it
+ * was the commit under review), with each look one press away. `expectedSha` is the commit under review now:
+ * a look taken before the latest push is shown as a look at an earlier commit, never as a look at this one.
+ * `whenNone` says "Nobody has seen this running yet." instead of showing nothing (only where a look is possible).
+ */
+export function PreviewEvidence({ visits, expectedSha = null, whenNone = false }: { visits: readonly PreviewVisitView[]; expectedSha?: string | null; whenNone?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [, setTick] = useState(0);
+  // "4 min ago" keeps counting while the row is on screen.
+  useEffect(() => {
+    if (visits.length === 0) return;
+    const timer = window.setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, [visits.length]);
+  if (visits.length === 0 && !whenNone) return null;
+  const summary = lookSummary(visits, expectedSha);
   return (
-    <ul aria-label="Looked at before the decision" className="mt-2 space-y-1">
-      {visits.slice(0, 4).map((visit) => (
-        <li key={visit.id} className="flex items-start gap-2 text-[12px] leading-5 text-zinc-400">
-          <span aria-hidden="true" className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${visit.buildChanged ? DOT.different : DOT[visit.match]}`} />
-          <div className="min-w-0 flex-1">
-            <span>{visitSentence(visit)}{visit.refusedCount > 0 ? ` The window refused ${visit.refusedCount} attempt${visit.refusedCount === 1 ? "" : "s"} to leave the registered addresses.` : ""}</span>
-            <VisitPictures visit={visit} />
-          </div>
-        </li>))}
-      {visits.length > 4 && <li className="pl-3.5 text-[12px] text-zinc-500">and {visits.length - 4} more</li>}
-    </ul>);
+    <div className="mt-2">
+      <p data-look-state={summary.state} className="flex items-start gap-2 text-[12px] leading-5 text-zinc-300">
+        <span aria-hidden="true" className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${SUMMARY_DOT[summary.state]}`} />
+        <span className="min-w-0 flex-1">
+          {summary.line}
+          {visits.length > 0 && <>{" "}<button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="text-zinc-400 underline decoration-white/20 underline-offset-2 hover:text-zinc-100">{open ? "Hide" : visits.length === 1 ? "Show the look" : `Show all ${visits.length} looks`}</button></>}
+        </span>
+      </p>
+      {open && (
+        <ul aria-label="Looks recorded here" className="mt-1 space-y-1 pl-3.5">
+          {visits.slice(0, 8).map((visit) => {
+            const earlier = lookIsEarlier(visit, expectedSha);
+            return (
+              <li key={visit.id} className="flex items-start gap-2 text-[12px] leading-5 text-zinc-400">
+                <span aria-hidden="true" className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${earlier ? "bg-zinc-600" : visit.buildChanged ? DOT.different : DOT[visit.match]}`} />
+                <div className="min-w-0 flex-1">
+                  <span>{visitSentence(visit, { earlierCommit: earlier ? visit.commitSha : null })} <span className="text-zinc-500">{agoWords(lookEndedAt(visit))}</span>{visit.refusedCount > 0 ? ` The window refused ${visit.refusedCount} attempt${visit.refusedCount === 1 ? "" : "s"} to leave the registered addresses.` : ""}</span>
+                  <VisitPictures visit={visit} />
+                </div>
+              </li>);
+          })}
+          {visits.length > 8 && <li className="pl-3.5 text-[12px] text-zinc-500">and {visits.length - 8} more</li>}
+        </ul>)}
+    </div>);
 }
 
 /** What a look is for. Exactly one of a deploy approval, a pull request or an Agent gateway request. */
@@ -152,7 +182,7 @@ export function PreviewLook({ subject, data, visits, onRecorded, emptyNote }: {
   useEffect(() => { if (mine) setOwnOutcome(true); else if (session) setOwnOutcome(false); }, [mine, session]);
   useEffect(() => { if (ownOutcome && !mine && outcome?.kind === "recorded") onRecorded(); }, [ownOutcome, mine, outcome, onRecorded]);
 
-  if (!data.enabled) return visits.length ? <PreviewEvidence visits={visits} /> : null;
+  if (!data.enabled) return visits.length ? <PreviewEvidence visits={visits} expectedSha={expectedSha} /> : null;
 
   async function open(target: PreviewTarget) {
     setBusy(true); setProblem(null); clearPreviewOutcome();
@@ -168,7 +198,8 @@ export function PreviewLook({ subject, data, visits, onRecorded, emptyNote }: {
   const pageCount = mine ? new Set(mine.pages.map((page) => page.path)).size : 0;
   return (
     <div className="mt-2">
-      <PreviewEvidence visits={visits} />
+      {/* Where a look is possible and none is recorded, say so once, quietly, beside the button. */}
+      <PreviewEvidence visits={visits} expectedSha={expectedSha} whenNone={!mine && candidates.length > 0} />
       {mine ? (
         <div role="status" className="mt-2 flex flex-wrap items-center gap-3 rounded-md bg-white/4 px-3 py-2">
           <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />

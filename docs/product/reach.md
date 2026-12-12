@@ -58,7 +58,111 @@ Every node says where it comes from:
 - **Recorded** (solid outline): a fact V19 stored.
 - **From an environment label** (outline, no fill): `tenant:acme` says who the environment serves, not a list of accounts.
 - **Inferred** (dashed outline): the code lane only, a guess from file names. V19 does not read or run the code.
-- **Read from the migration text** (dotted outline): the Undo check below. V19 read the SQL the release adds; it did not run it.
+- **Read from the change's own text** (dotted outline): the Kubernetes change review, the dependency change review, the workflow change review and the Undo check below. V19 read the manifests, the lockfiles, the workflow files or the SQL the release changes; it did not apply, install or run them.
+
+## Kubernetes change review (December 8)
+
+When the diff touches YAML that holds Kubernetes objects, the code lane starts with a node that says what the
+change does to the cluster. V19 fetches each manifest at the live commit and at the commit under review
+(GitHub contents, at most 12 files of 200 KB), compares them object by object and reports only what the change
+introduces. Kernel `lib/kubeReview/kubeReviewKernel.ts`, fetch `kubeReviewRead.ts`; full rule list and tags in
+`docs/product/kubernetes-change-review.md`. When no V19 Hosting app runs the repository, the live commit is the
+last pipeline deploy V19 recorded as successful there, so Kubernetes, ECS and other workflow deploys get a code
+lane too.
+
+## Dependency change review (December 8)
+
+When the diff touches a lockfile, the code lane shows what the release will install that it did not before, in
+place of the guessed "Dependencies" area. V19 fetches each lockfile at the live commit and at the commit under
+review (GitHub contents, at most 6 files of 8 MB) and compares them package by package. It reads npm
+(`package-lock.json`, `npm-shrinkwrap.json`, lockfile versions 1 to 3), Cargo (`Cargo.lock`), Go (`go.mod`
+require and replace lines) and pip (`requirements*.txt` pins). Other lockfiles (yarn, pnpm, Poetry, Bundler,
+Composer and so on) are named as "not checked", never as clean.
+
+It reports only what the change introduces:
+
+| Rule | Default | What it means |
+|---|---|---|
+| `checksum-changed` | stop | The same name and version now has a different checksum. A published version should never change. |
+| `git-source` | look | A package starts coming from a Git repository (or a Go module is replaced by another module). |
+| `url-source` | look | A package starts coming from a plain web address. |
+| `file-source` | look | A package starts coming from a local path. |
+| `other-registry` | look | A package starts coming from a registry that is not the public one and not listed on the environment. |
+| `install-script` | look | An npm package that now runs its own script when installed. |
+| `major-bump` | look | A direct dependency moves to a new major version (or a new minor under 1.0). |
+| `downgrade` | look | A package goes back to an older version. |
+| `new-direct` | look | A new direct dependency. |
+
+Environment tags tune it: `dep-block:<rule>`, `dep-warn:<rule>`, `dep-off:<rule>`, and `dep-registry:<host>`
+for each registry the company uses (packages from a listed registry are not flagged). The close-up lists each
+finding with the package, the file and what to do, the first version moves (direct dependencies first) and the
+files it read. The verdict is recorded with the decision and in `reach.csv` (column `dependencies`, for example
+`look: major-bump (1 new, 2 upgraded)`). The most it ever says is "nothing unusual found": it does not install
+anything, look packages up or check for known vulnerabilities. Kernel `lib/depReview/depReviewKernel.ts`, fetch
+`depReviewRead.ts`, tests `lib/depReview/__tests__`.
+
+## Workflow change review (December 9)
+
+A change to a GitHub Actions workflow is a change to what can reach production: the pipeline holds the token,
+the cloud credentials and the secrets. When the diff touches `.github/workflows/*.yml` or `*.yaml`, the code lane
+shows what the change gives those workflows, in place of the guessed "Pipelines" area (which stays when other
+pipeline files, such as a Jenkinsfile, changed too). V19 fetches each workflow at the live commit and at the
+commit under review (GitHub contents, at most 8 files of 512 KB), compares them job by job and reports only what
+the change introduces.
+
+| Rule | Default | What it means |
+|---|---|---|
+| `untrusted-checkout` | stop | A workflow started by `pull_request_target` or `workflow_run` checks out the pull request's own code, so code anyone can propose runs with the repository's secrets and a writable token. |
+| `write-all` | look | A job's token becomes `permissions: write-all`. |
+| `id-token` | look | A job can now ask for cloud credentials (`id-token: write`). |
+| `write-scope` | look | A job's token gains write access to a scope (contents, packages, deployments …). |
+| `permissions-dropped` | look | A permissions block is removed, so the token falls back to the repository default, which V19 cannot see. |
+| `script-injection` | look | A pull request title, branch name, comment or commit message goes straight into a `run:` script or `github-script`. |
+| `risky-trigger` | look | The workflow starts on an event other people can cause (`pull_request_target`, `workflow_run`, `issue_comment` …). |
+| `unpinned-action` | look | A new action or reusable workflow is referenced by a tag or branch, not a full commit hash. |
+| `secrets-inherit` | look | A call to a reusable workflow passes every secret on (`secrets: inherit`). |
+| `new-secret` | look | The workflow reads a secret it did not read before (names only). |
+| `self-hosted-pr` | look | Pull request code runs on a self-hosted runner. |
+
+Environment tags tune it: `wf-block:<rule>`, `wf-warn:<rule>` and `wf-off:<rule>` (for example
+`wf-off:unpinned-action` for a team that does not pin). The close-up lists each finding with the workflow, the job
+and what to do, the scopes the token gains, the new secrets read and the files it read. The verdict is recorded
+with the decision and in `reach.csv` (column `workflows`, for example `look: id-token, unpinned-action`). It
+never runs a workflow, does not read the actions' own code and cannot see the repository's default token
+setting or which cloud roles trust the repository; the most it says is "nothing unusual found". Kernel
+`lib/workflowReview/workflowReviewKernel.ts`, fetch `workflowReviewRead.ts`, tests `lib/workflowReview/__tests__`.
+
+## Dockerfile change review (December 9)
+
+The base image is most of what ships, and a Dockerfile can quietly change it, pull a script from the internet or
+start running the app as root. When the diff touches a `Dockerfile`, `Containerfile`, `Dockerfile.<name>` or
+`<name>.Dockerfile`, the code lane shows what the change brings into the image. The guessed "Infrastructure" area
+stays, because it also covers Terraform, Helm and other files. V19 fetches each Dockerfile at the live commit and
+at the commit under review (GitHub contents, at most 8 files of 256 KB), follows stages (`FROM build`) and build
+argument defaults (`FROM node:${NODE_VERSION}`), and reports only what the change introduces: a tag bump on an
+image that was never pinned is not news, an image that loses its digest is.
+
+| Rule | Default | What it means |
+|---|---|---|
+| `secret-in-image` | stop | `ENV` or `ARG` gives a secret-like name (`*_TOKEN`, `*PASSWORD*`, `API_KEY` …) a written-in value, which stays in the image and its history. Only the name is reported, never the value. |
+| `curl-pipe-shell` | look | A `RUN` downloads a script and pipes it straight into a shell. |
+| `tls-off` | look | Download checks are turned off (`--no-check-certificate`, `curl -k`, `--allow-unauthenticated`, `--trusted-host`, `strict-ssl false` …). |
+| `runs-as-root` | look | The final stage now ends as root, or no longer sets a `USER` (a new Dockerfile without `USER` counts too). |
+| `base-latest` | look | A base image has no fixed version (`latest` or no tag). |
+| `base-unpinned` | look | A base image is named by tag, not digest, where it was pinned before or is new. |
+| `base-registry` | look | The same image name now comes from a different registry. |
+| `base-older` | look | A base image goes back to an older version. |
+| `add-remote` | look | `ADD https://…` without `--checksum`. |
+| `base-major` | look (low) | A base image moves to a new major version. |
+| `new-port` | look (low) | A new `EXPOSE` port (22 is named as SSH). |
+
+Environment tags tune it: `df-block:<rule>`, `df-warn:<rule>` and `df-off:<rule>`. The close-up lists each finding
+with its stage and what to do, the base images that moved (from → to) and who each Dockerfile runs as. The verdict
+is recorded with the decision and in `reach.csv` (column `dockerfiles`, for example `look: base-unpinned,
+runs-as-root`). It never builds the image and does not look inside the base images (their packages, default user
+or known flaws); a base image named by a build argument with no default is said to be not checked. The most it
+says is "nothing unusual found". Kernel `lib/imageReview/imageReviewKernel.ts`, fetch `imageReviewRead.ts`, tests
+`lib/imageReview/__tests__`.
 
 ## Undo check: will Roll back actually work?
 
@@ -117,6 +221,23 @@ the code areas and the secrets as `name@version`. Recording never blocks or chan
 the response, and a records outage loses only the record. The picture then shows "Reach recorded with an
 approval · time · digest".
 
+## Secret and flag changes (December 7)
+
+A V19 Secrets or V19 Flags change that needs approval waits in the same Approvals list as a deploy (it is
+a deploy approval named `change:<kind>:<key>`). Reach now reads it as what it is instead of a repository:
+
+- the change itself: "DATABASE_URL: New value (version 5 → 6)", "Back to version 3 from version 5",
+  "new-checkout: Off → on for 10%, then 50%, 100%, 15 min apart". Never the value.
+- a secret change reaches the secret and only the V19 Hosting apps that receive it in that environment;
+  a flag change reaches that flag, with its state now. Other secrets and flags are left out.
+- the code lane says "Not a code change: V19 applies it itself once approved." There is no compare and
+  no runner result.
+- the beads are the last governed changes to the same secret or flag there (applied, rolled back, halted,
+  failed), so a red dot means the last change to this secret went wrong.
+
+Any other governed change sent to `/api/v1/changes` shows its own summary and the same history.
+Kernel `secretChangeSentence` / `flagChangeSentence` in `lib/reach/reach.ts`; reader `lib/reach/reachRead.ts`.
+
 ## The riskiest approval first (December 7)
 
 The approvals list reads every row's glance in one call (`/api/desktop/reach?glances=…` and
@@ -166,6 +287,12 @@ not a gap, the same rule as looks in the preview window.
 - Hosting, secrets, flags and runners are V19's own products. A workspace that deploys elsewhere sees those
   lanes empty with a reason; customers, code and history still come from approvals, environments and GitHub.
 - Merge approvals on V19 Code show everything except the code lane.
+- The Kubernetes review reads plain manifests and Kustomize files as written; it does not render Helm charts or
+  build Kustomize overlays, and says so for each template it skips.
+- The dependency review reads lockfiles as written: Go's indirect modules only as `go.mod` lists them (not
+  `go.sum`), pip only exact pins, and it does not resolve version ranges or check vulnerabilities.
+- The workflow review reads `.github/workflows` only: composite actions under `.github/actions`, other CI
+  systems and the repository's Actions settings are not read.
 - The row's one line is read without the code compare, so it never mentions code; the full picture does.
 - History covers the last ten V19 Hosting releases of the repository in that environment. Releases made
   outside V19 Hosting are not counted.

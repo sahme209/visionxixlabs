@@ -47,7 +47,7 @@ const PLAN_QUESTIONS: { q: string; a: string }[] = [
   { q: "Do I need a card to start?", a: "No. You can create a workspace and run governed deployments through your own runner without a card." },
   { q: "Can I be charged more than I prepaid?", a: "No. The cost of each AI action is shown before it runs, and an action never costs more than the hold shown before it runs." },
   { q: "Do credits expire, and can I get a refund?", a: `Paid credits never expire (bonus credit from larger packs expires 12 months after payment). Unused prepaid balance is refundable on request within ${AI_RATE_CARD.refundWindowDays} days of purchase.` },
-  { q: "Can I use my own AI provider key?", a: "Yes. Bring your own Anthropic or OpenAI key and V19 charges 10% of the provider's list price, paid from your prepaid balance." },
+  { q: "Can I use my own AI provider key?", a: "Yes. Bring your own Anthropic or OpenAI key. The first $50 of own-key usage each month has no fee; after that V19 charges 10% of the provider's list price, paid from your prepaid balance." },
   { q: "Do companies need a sales call or contract?", a: "No. Annual commitments start at $5,000 a year and are bought with a click on standard click-through terms. Every dollar becomes credit for AI and production services." },
 ];
 
@@ -76,7 +76,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
 
   return (
     <main className="public-pricing-page relative isolate overflow-hidden">
-      {cancellationReturnContext && <p role="status" className="mx-auto mt-6 max-w-[1280px] px-5 text-sm leading-6 text-zinc-400 sm:px-8 lg:px-10">Back from checkout. This page makes no billing changes and the URL does not confirm a payment outcome. <Link href="/control/usage-billing" className="text-orange-300 underline underline-offset-4">Review workspace billing</Link>.</p>}
+      {cancellationReturnContext && <p role="status" className="mx-auto mt-6 max-w-[1280px] px-5 text-sm leading-6 text-zinc-400 sm:px-8 lg:px-10">Back from checkout. This page makes no billing changes and the URL does not confirm a payment outcome. <Link href="/control/usage-billing" className="text-zinc-200 underline underline-offset-4">Review workspace billing</Link>.</p>}
 
       <section className="mx-auto max-w-[1280px] px-5 pb-12 pt-16 sm:px-8 sm:pt-24 lg:px-10 lg:pb-16">
         <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-400">Get started</p>
@@ -103,7 +103,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <li>Free for personal projects too: <Link href="/personal" className="underline underline-offset-4">guard your own deploys and AI agent</Link></li>
           </ul>
           <div className="mt-auto pt-8">
-            <Link href="/auth/signup" className="flex min-h-11 items-center justify-center rounded-lg bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-white">Create a free account</Link>
+            <Link href="/start" className="flex min-h-11 items-center justify-center rounded-lg bg-zinc-100 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-white">Create a free account</Link>
             <p className="mt-2 text-center text-xs text-zinc-400">Then <Link href="/download" className="underline underline-offset-4">download the desktop app</Link> and sign in. Invited teammates join from their invite link.</p>
           </div>
         </article>
@@ -122,7 +122,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
             <li>Cost shown before each action</li>
             <li>Never charged more than you prepaid</li>
             <li>Minimum top-up {usd(AI_RATE_CARD.minimumTopUpCents)}; credits never expire</li>
-            <li>Bring your own Anthropic or OpenAI key: 10% of the provider&apos;s list price</li>
+            <li>Bring your own Anthropic or OpenAI key: the first $50 each month has no fee, then 10% of the provider&apos;s list price</li>
             <li>Moving from Harness or Octopus? <Link href="/switch" className="underline underline-offset-4">6 months of free services and up to $2,500 of credit</Link></li>
             {starterLaneConfigured() && <li>{STARTER.bankActions} free AI actions to start, plus {STARTER.monthlyActions} a month, on {STARTER_LABEL}, while this offer lasts</li>}
           </ul>
@@ -264,7 +264,7 @@ export default async function PlansPage({ searchParams }: { searchParams?: Promi
 
       {ownedBinding && (
         <section aria-label="Owned TEST checkout rehearsal" className="mx-auto max-w-[1280px] px-5 py-12 sm:px-8 lg:px-10">
-          <p className="border-l-2 border-orange-400/70 pl-3 text-xs leading-5 text-zinc-400">Owned TEST checkout rehearsal · synthetic test runtime only · no live billing</p>
+          <p className="border-l-2 border-white/25 pl-3 text-xs leading-5 text-zinc-400">Owned TEST checkout rehearsal · synthetic test runtime only · no live billing</p>
           <PublicPlansCatalog ownedIntentState={ownedIntentState} ownedTestCheckout checkoutEnabled initialSelection={parsePublicPlanSelection(params)} workspace={workspace} />
         </section>
       )}

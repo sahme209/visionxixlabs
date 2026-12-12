@@ -37,3 +37,71 @@ export function redactSecrets(input: string): RedactionResult {
   }
   return { text, redactions };
 }
+
+/**
+ * Personal and health identifiers (PHI/PII minimization). Pure.
+ *
+ * Applied together with `redactSecrets` on every governed path to a model
+ * (`minimizeForModel`), so a regulated customer's patient, payment and identity
+ * numbers are replaced before text leaves V19, whichever provider or key runs
+ * the call. Only strong identifiers are masked: numbers with a fixed shape that
+ * is checked (Luhn for cards, mod-97 for IBANs, valid SSN ranges) or values
+ * that carry an explicit label (MRN, date of birth, member id). Names and
+ * email addresses are kept because commit authors and reviewers appear in
+ * ordinary deploy work. Lowers risk; it is not a guarantee, and V19 does not
+ * claim HIPAA compliance.
+ */
+function luhnValid(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = digits.charCodeAt(digits.length - 1 - i) - 48;
+    if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+function ibanValid(raw: string): boolean {
+  const s = raw.replace(/\s+/g, "").toUpperCase();
+  if (s.length < 15 || s.length > 34) return false;
+  const moved = s.slice(4) + s.slice(0, 4);
+  let rem = 0;
+  for (const ch of moved) {
+    const code = ch.charCodeAt(0);
+    const val = code >= 65 ? String(code - 55) : ch;
+    for (const digit of val) rem = (rem * 10 + (digit.charCodeAt(0) - 48)) % 97;
+  }
+  return rem === 1;
+}
+
+const LABEL_VALUE = String.raw`\s*(?:#|no\.?|number)?\s*[:=#]?\s*`;
+const IDENTIFIER_RULES: ReadonlyArray<{ kind: string; re: RegExp; keep?: boolean; check?: (m: string) => boolean }> = [
+  { kind: "medical_record_number", re: new RegExp(String.raw`(\b(?:MRN|medical\s+record|patient\s+(?:id|identifier|number))${LABEL_VALUE})(?!\[REDACTED)[A-Z0-9][A-Z0-9-]{3,19}\b`, "gi"), keep: true },
+  { kind: "health_plan_id", re: new RegExp(String.raw`(\b(?:member\s+id|subscriber\s+id|policy\s+(?:id|number)|health\s+plan\s+(?:id|number)|medicare\s+(?:id|number)|medicaid\s+(?:id|number))${LABEL_VALUE})(?!\[REDACTED)[A-Z0-9][A-Z0-9-]{4,19}\b`, "gi"), keep: true },
+  { kind: "date_of_birth", re: /(\b(?:DOB|D\.O\.B\.|date\s+of\s+birth|birth\s*date|born\s+on)\s*[:=]?\s*)(?!\[REDACTED)(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|[A-Z][a-z]{2,8}\.?\s+\d{1,2},?\s+\d{4})/gi, keep: true },
+  { kind: "us_ssn", re: /\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g },
+  { kind: "payment_card", re: /\b\d(?:[ -]?\d){12,18}\b/g, check: (m) => { const d = m.replace(/\D/g, ""); return d.length >= 13 && d.length <= 19 && /^[2-6]/.test(d) && luhnValid(d); } },
+  { kind: "iban", re: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g, check: ibanValid },
+];
+
+export function redactSensitiveIdentifiers(input: string): RedactionResult {
+  let text = input;
+  const redactions: Record<string, number> = {};
+  for (const { kind, re, keep, check } of IDENTIFIER_RULES) {
+    text = text.replace(re, (match: string, p1?: string) => {
+      if (check && !check(match)) return match;
+      redactions[kind] = (redactions[kind] ?? 0) + 1;
+      return keep && typeof p1 === "string" ? `${p1}[REDACTED:${kind}]` : `[REDACTED:${kind}]`;
+    });
+  }
+  return { text, redactions };
+}
+
+/** Everything V19 removes before text reaches any model: credentials, then personal and health identifiers. */
+export function minimizeForModel(input: string): RedactionResult {
+  const secrets = redactSecrets(input);
+  const ids = redactSensitiveIdentifiers(secrets.text);
+  const redactions = { ...secrets.redactions };
+  for (const [k, v] of Object.entries(ids.redactions)) redactions[k] = (redactions[k] ?? 0) + v;
+  return { text: ids.text, redactions };
+}

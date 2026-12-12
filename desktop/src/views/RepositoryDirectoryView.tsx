@@ -6,6 +6,7 @@ import { z } from "zod";
 import { DesktopDialog } from "../components/DesktopDialog";
 import { CloneRepositoryPanel } from "../components/CloneRepositoryPanel";
 import { PullRequestsPanel } from "../components/pulls/PullRequestsPanel";
+import { InV19Panel } from "../components/InV19Panel";
 import { desktopClient } from "../lib/desktopClient";
 import { useSearchShortcut } from "../lib/useSearchShortcut";
 import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
@@ -81,14 +82,19 @@ const workflowSyncTime = new Intl.DateTimeFormat(undefined, {
   month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
 });
 
+/** No workflow run to show: a quiet dash, never "Unavailable" (nothing failed to load; there is simply no run). */
+function NoRun() {
+  return <span className="studio-repository-none" title="No workflow run recorded"><span aria-hidden="true">—</span><span className="sr-only">No workflow run</span></span>;
+}
+
 function WorkflowCommit({ workflow, full = false }: { workflow: Repository["lastWorkflow"]; full?: boolean }) {
   const sha = workflow?.commitSha;
-  return sha ? <code className="studio-repository-branch" title={full ? undefined : sha}>{full ? sha : sha.slice(0, 7)}</code> : <>Unavailable</>;
+  return sha ? <code className="studio-repository-branch" title={full ? undefined : sha}>{full ? sha : sha.slice(0, 7)}</code> : <NoRun/>;
 }
 
 function WorkflowSync({ workflow }: { workflow: Repository["lastWorkflow"] }) {
   const sync = workflow?.syncedAtIso;
-  return sync ? <time dateTime={sync}>{workflowSyncTime.format(new Date(sync))}</time> : <>Unavailable</>;
+  return sync ? <time dateTime={sync}>{workflowSyncTime.format(new Date(sync))}</time> : <NoRun/>;
 }
 
 function RecordedWorkflow({workflow, directory = false, signal}: {workflow: Repository["lastWorkflow"]; directory?: boolean; signal?: Repository["signals"]["workflow"]}) {
@@ -404,13 +410,20 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
                 aria-sort={id === "synced" && syncOrder ? (syncOrder === "newest" ? "descending" : "ascending") : undefined}>{title}</th>)}
               <th scope="col"><span className="sr-only">Actions</span></th>
             </tr></thead>
-            <tbody>{visible.map(row => <tr key={row.id}>
+            <tbody>{visible.map(row => <tr key={row.id} className="studio-repository-row" onClick={event => {
+              // A press anywhere on the row opens its details, except on its own controls and links.
+              if ((event.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+              const inspect = event.currentTarget.querySelector<HTMLButtonElement>("button[data-inspect]");
+              if (!inspect) return;
+              inspectorOpener.current = {button: inspect, config: desktopClient.config, revision: desktopClient.getContextRevision()};
+              setInspectedId(row.id);
+            }}>
               <td><div className="studio-repository-name"><GitBranch aria-hidden="true" size={16}/><div>
                 <strong>{row.displayName.split("/").pop() || row.displayName}</strong>
                 <small>{row.displayName}</small>
               </div></div></td>
               {visibleColumns.map(column => <td key={column.id}>{column.cell(row)}</td>)}
-              <td><button type="button" className="btn-secondary" aria-label={`Inspect ${row.displayName}`} onClick={event => {
+              <td><button type="button" data-inspect className="btn-secondary" aria-label={`Inspect ${row.displayName}`} onClick={event => {
                 inspectorOpener.current = {button: event.currentTarget, config: desktopClient.config, revision: desktopClient.getContextRevision()};
                 setInspectedId(row.id);
               }}>Inspect</button></td>
@@ -455,6 +468,7 @@ export function RepositoryDirectoryView({active, canRead, onOpenLocal, onConnect
             : <span>Time unavailable</span>}
         </p>}
       </section>
+      <InV19Panel repositoryId={inspected.id}/>
       <button type="button" className="btn-secondary mt-4" onClick={() => setInspectedId(undefined)}>Close repository details</button>
     </DesktopDialog>}
     </>}

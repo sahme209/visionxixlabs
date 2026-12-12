@@ -43,10 +43,10 @@ import { V19ChangeTickets } from "../components/V19ChangeTickets";
 import { CHANGE_REQUEST_TABS_PREFIX } from "../lib/changeRequestTabs";
 import { DEPLOYMENT_STARTED_EVENT } from "../lib/deploymentEvents";
 import { readRememberedTab, writeRememberedTab } from "../lib/rememberedTab";
-import { subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
+import { peekNavigationIntent, subscribeNavigationIntent, takeNavigationIntent } from "../lib/navigationIntent";
 import { isRunningRun, recentFailedRuns, type NeedsYouCounts } from "../lib/needsYouCounts";
 import { NeedsYouPanel } from "../components/deploy/NeedsYouPanel";
-import { openDeployForChange, openDeploySection } from "../lib/deploymentEvents";
+import { CALENDAR_BOOK_EVENT, openDeployForChange, openDeployForEnvironment, openDeploySection } from "../lib/deploymentEvents";
 import { ExternalLink, ViewShell } from "../components/Primitives";
 import { desktopClient, type DeploymentExecution, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { canRollBackTo } from "../lib/rollbackEligibility";
@@ -57,6 +57,8 @@ import { RunGrid } from "../components/RunGrid";
 import { PipelineRunMap, type PipelineRunFocus } from "../components/PipelineRunMap";
 import { PipelineSpeedPanel } from "../components/PipelineSpeedPanel";
 import { DeployLaneBoard } from "../components/DeployLaneBoard";
+import { PromotionDiffPanel } from "../components/PromotionDiffPanel";
+import { LiveTruthPanel } from "../components/LiveTruthPanel";
 import { createReleaseClosureDrafts, type ReleaseClosureDraft } from "../lib/releaseClosureDrafts";
 import { plainError } from "../lib/errorMessages";
 import { operationKindLabel, operationStatusLabel, playbookRoleLabel, rollbackLabel, runStateLabel, sentenceCase, signalLabel, stepActivationLabel } from "../lib/releaseLabels";
@@ -293,6 +295,15 @@ function friendlyLoadError(code: string): string {
   return KNOWN_LOAD_ERRORS[code] ?? plainError(code, "Deployment requests couldn't be loaded. Try again shortly.");
 }
 
+/** Briefly outline the place a jump landed on, so the person sees where the header button took them. */
+export function markArrival(element: HTMLElement | null | undefined) {
+  if (!element) return;
+  element.classList.remove("arrival-mark");
+  void element.offsetWidth;
+  element.classList.add("arrival-mark");
+  window.setTimeout(() => element.classList.remove("arrival-mark"), 1800);
+}
+
 export function DeploymentRequestsView({ mode: requestedMode, changesNav, onModeChange, active = true, needsYou, ownerEmail, onConnectGithub, onIntakeOpenChange, savedRelease, savedReleaseSection, resumeIntake, onReviewAgentPlans, onRecoverSavedRelease, activityWorkspace, onInspectReleaseBatches, pendingPlaybookAttempts, releaseClosureDrafts, deployArea, planBlockedReason, deployBlockedReason }: {
   /** Opens the GitHub connection (Settings → Integrations). */
   onConnectGithub?: () => void;
@@ -460,6 +471,12 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
   }, [showChanges]);
   /** The panel on screen: the change-request screen always shows the releases panel. */
   const shownTab: DeploymentPageTab | "releases" = mode === "changes" ? "releases" : pageTab;
+  // Deploy → "Book a slot" on an environment that needs one: switch to Calendar, which opens the form.
+  useEffect(() => {
+    const open = () => setPageTab("scheduled");
+    window.addEventListener(CALENDAR_BOOK_EVENT, open);
+    return () => window.removeEventListener(CALENDAR_BOOK_EVENT, open);
+  }, [setPageTab]);
   // The Runs count is what is running right now (not the history length), with a gentle pulse while above zero.
   const runningCount = executions.filter(isRunningRun).length;
   const scheduledCount = scheduledChanges(requests, Date.now()).length;
@@ -471,9 +488,9 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
     { id: "scheduled" as const, label: "Calendar", count: scheduledCount || undefined, countLabel: scheduledCount ? `${scheduledCount} approved ${scheduledCount === 1 ? "change" : "changes"} waiting for a window` : undefined, hint: "Who deploys where and when: booked slots, change windows, freezes and approved changes waiting for their window" },
   ], [deployArea, runningCount, scheduledCount]);
   // Runs splits into its own sub-tabs so the page never turns into one long scroll.
-  type RunsSection = "pipeline" | "lanes" | "speed" | "environments" | "rollouts" | "history";
+  type RunsSection = "pipeline" | "lanes" | "speed" | "environments" | "live" | "compare" | "rollouts" | "history";
   const runsSectionsId = useId();
-  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "lanes", "speed", "environments", "rollouts", "history"], "pipeline"));
+  const [runsSection, setRunsSectionState] = useState<RunsSection>(() => readRememberedTab<RunsSection>(RUNS_SECTION_KEY, ["pipeline", "lanes", "speed", "environments", "live", "compare", "rollouts", "history"], "pipeline"));
   const setRunsSection = useCallback((next: RunsSection) => { setRunsSectionState(next); writeRememberedTab(RUNS_SECTION_KEY, next); }, []);
   /** Set by the sidebar's failed-run count: opens the newest failed run once runs have loaded. */
   const openFailedRunWhenLoaded = useRef(false);
@@ -504,6 +521,9 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
   // Sidebar counts and the command menu can open a specific part of this page.
   useEffect(() => {
     const apply = () => {
+      // Change requests is the app's other face of this screen; the app takes that hint itself.
+      const peek = peekNavigationIntent();
+      if (peek?.view === "deployment-requests" && peek.filter === "change_requests") return;
       const intent = takeNavigationIntent("deployment-requests");
       if (!intent) return;
       if (intent.filter === "run") { openRun(intent.runId); return; }
@@ -935,7 +955,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
             {!showForm && !deployArea && <Plus size={15} aria-hidden="true" />}
             {showForm ? "Cancel plan" : "Plan a release"}
           </button>}
-          {deployArea && mode === "operate" && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { setPageTab("deploy"); requestAnimationFrame(() => { const region = deployRegion.current; region?.scrollIntoView?.({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); }); }} disabled={showForm || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm ? "Finish or cancel the release plan first" : "Open the Deploy tab"} className="btn-primary">
+          {deployArea && mode === "operate" && <button data-help-id="releases.workspace.deploy-jump" type="button" onClick={() => { setPageTab("deploy"); requestAnimationFrame(() => { const region = deployRegion.current; region?.scrollIntoView?.({ block: "start", behavior: "smooth" }); region?.focus({ preventScroll: true }); markArrival(region); }); }} disabled={showForm || Boolean(deployBlockedReason)} aria-describedby={deployBlockedReason ? "release-deploy-blocked" : undefined} title={showForm ? "Finish or cancel the release plan first" : "Open the Deploy tab"} className="btn-primary">
             Deploy
           </button>}
           {(planBlockedReason || deployBlockedReason) && <p role="note" className="basis-full text-right text-xs text-zinc-400">{planBlockedReason && <span id="release-plan-blocked">{planBlockedReason}</span>}{planBlockedReason && deployBlockedReason && " "}{deployBlockedReason && <span id="release-deploy-blocked">{deployBlockedReason}</span>}</p>}
@@ -954,6 +974,8 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
           { id: "lanes", label: "Who's deploying", hint: "Who is deploying to each environment now, who is next in line, and who did what when" },
           { id: "speed", label: "Speed", hint: "Push to result over 7 days: waiting vs running, and runner time V19 can give back" },
           { id: "environments", label: "By environment", hint: "What is deployed to each environment right now" },
+          { id: "live", label: "Live truth", hint: "Is each service really serving the commit V19 deployed? Asked from the service's own version address" },
+          { id: "compare", label: "Compare environments", hint: "Before promoting: commits, migrations, flags, secrets and the change window that differ between two environments" },
           { id: "rollouts", label: "Live rollouts", hint: "Canary and blue-green rollouts in progress: pause, promote or abort" },
           { id: "history", label: "Run history", hint: "What GitHub reported for recent deploy runs, with rollback and evidence" },
         ]} />
@@ -968,6 +990,12 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="environments" current={runsSection}>
           <EnvironmentBoard executions={executions} onSelectRun={openRun} />
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="live" current={runsSection}>
+          {runsSection === "live" && <LiveTruthPanel />}
+        </PageTabPanel>
+        <PageTabPanel tabsPrefix={runsSectionsId} id="compare" current={runsSection}>
+          {runsSection === "compare" && <PromotionDiffPanel executions={executions} />}
         </PageTabPanel>
         <PageTabPanel tabsPrefix={runsSectionsId} id="rollouts" current={runsSection}>
           {runsSection === "rollouts" && <RolloutsSection />}
@@ -1022,7 +1050,7 @@ export function DeploymentRequestsView({ mode: requestedMode, changesNav, onMode
         </PageTabPanel>
       </PageTabPanel>
       <PageTabPanel tabsPrefix={pageTabsId} id="scheduled" current={shownTab}>
-        {shownTab === "scheduled" && <DeployCalendar changeRequests={bookedMarks} footer={<ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
+        {shownTab === "scheduled" && <DeployCalendar changeRequests={bookedMarks} onDeploy={deployArea && !deployBlockedReason ? environmentId => { setPageTab("deploy"); openDeployForEnvironment(environmentId); } : undefined} footer={<ScheduledChanges requests={requests} loading={loading} loadError={Boolean(loadError)}
           onDeploy={deployArea && !deployBlockedReason ? request => { setPageTab("deploy"); openDeployForChange({requestId: request.id, requestTitle: request.title, environment: request.releaseContext.scope.targetEnvironment}); } : undefined} onOpenChanges={() => openChangeRequests("all")} />} />}
       </PageTabPanel>
       <PageTabPanel tabsPrefix={mode === "changes" ? CHANGE_REQUEST_TABS_PREFIX : pageTabsId} id={mode === "changes" ? "change-requests" : "releases"} current={mode === "changes" ? "change-requests" : shownTab}>
@@ -1588,7 +1616,7 @@ function LoadedReleaseSummary({requests, runs, onOpenRun, onOpenTab}: {requests:
       </div>
     </dl>
     {gridItems.length > 0 && <div className="delivery-pulse-card delivery-pulse-runs">
-      <RunGrid label="Last 30 recorded deployment runs, oldest first" title={onOpenRun ? "Recent runs · select one to open it" : "Recent runs"} items={gridItems}/>
+      <RunGrid label={onOpenRun ? "Last 30 recorded deployment runs, oldest first. Select one to open it." : "Last 30 recorded deployment runs, oldest first"} title="Recent runs" items={gridItems}/>
     </div>}
   </div>;
 }

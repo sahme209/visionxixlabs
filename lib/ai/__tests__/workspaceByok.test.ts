@@ -4,6 +4,11 @@ const { generate, stream } = vi.hoisted(() => ({ generate: vi.fn(), stream: vi.f
 vi.mock("ai", () => ({ generateText: generate, streamText: stream, gateway: {} }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
+// No customer key in these tests: provider keys use V19's own keys (customerKey.test.ts covers the other case).
+vi.mock("@/lib/security/customerKeyServer", async () => {
+  const vault = await import("@/lib/security/credentialVault");
+  return { encryptSecretValue: async (_o: string, v: string, c: string) => vault.encryptScopedCredential(v, c), decryptSecretValue: async (_o: string, v: string, c: string) => vault.decryptScopedCredential(v, c) };
+});
 
 import { BYOK, byokEncryptionContext, byokFeeCents, isByokProvider, validByokKey } from "../workspaceByokPolicy";
 import { deleteWorkspaceProviderKey, listWorkspaceProviderKeys, readWorkspaceByokCredentials, saveWorkspaceProviderKey } from "../workspaceByok";

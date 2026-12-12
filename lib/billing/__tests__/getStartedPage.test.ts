@@ -21,7 +21,7 @@ describe("Get started page (/plans)", () => {
     for (const heading of ["Free to explore", "Prepaid credits, no seats", "Annual commitment, self-serve", "Priced per production service, not per person"]) {
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
     }
-    expect(screen.getByRole("link", { name: "Create a free account" }).getAttribute("href")).toBe("/auth/signup");
+    expect(screen.getByRole("link", { name: "Create a free account" }).getAttribute("href")).toBe("/start");
     expect(screen.getByRole("link", { name: "See AI rates" }).getAttribute("href")).toBe("#ai-rates");
     expect(screen.getByRole("link", { name: "See commitments" }).getAttribute("href")).toBe("/auth/signin?callbackUrl=%2Fcontrol%2Fusage-billing");
     expect(screen.getByText("Cost shown before each action")).toBeTruthy();
@@ -75,7 +75,7 @@ describe("Get started page per-level cost ranges", () => {
   it("shows an estimated range for each AI level, labelled as an estimate", async () => {
     await renderPage();
     const table = screen.getByRole("table", { name: /Estimated cost per action by AI level/ });
-    for (const [level, range] of [["Inspect", "$0.01 – $0.31"], ["Engineer", "$0.01 – $0.61"], ["DeepOps", "$0.01 – $0.91"]]) {
+    for (const [level, range] of [["Inspect", "$0.01 – $0.61"], ["Engineer", "$0.01 – $0.61"], ["DeepOps", "$0.01 – $0.91"]]) {
       const row = within(table).getByRole("row", { name: new RegExp(level) });
       expect(row.textContent).toContain(range);
     }

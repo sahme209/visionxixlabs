@@ -6,7 +6,9 @@
 export type NavigationIntent =
   | { view: "tickets"; filter: "assigned_to_me" | "on_call" }
   | { view: "changes"; filter: "review" }
-  | { view: "deployment-requests"; filter: "approvals_waiting" | "failed_runs" | "runs" | "releases" | "scheduled" | "deploy" }
+  | { view: "deployment-requests"; filter: "approvals_waiting" | "failed_runs" | "runs" | "releases" | "scheduled" | "deploy" | "change_requests" }
+  | { view: "settings"; filter: "access" | "audit" }
+  | { view: "airflow-automation"; filter: "v19_batch" }
   | { view: "deployment-requests"; filter: "run"; runId: string }
   | { view: "repository-workspace"; filter: "review_requested" };
 

@@ -137,7 +137,7 @@ export function DesktopSignInView({
           </button>
         </div>
         {state === "waiting" && notice && (
-          <p role="status" className="mt-3 rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-left text-xs leading-5 text-amber-100">{notice}</p>
+          <p role="status" className="mt-3 rounded-xl border border-white/10 bg-white/4 px-4 py-3 text-left text-xs leading-5 text-zinc-200">{notice}</p>
         )}
         {(state === "opening" || state === "waiting" || state === "retrying") && (
           <button type="button" onClick={cancelBrowserSignIn} className="mt-3 w-full rounded-xl px-4 py-2 text-sm font-medium text-zinc-500 transition-colors hover:bg-white/4 hover:text-white">

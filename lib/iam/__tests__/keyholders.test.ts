@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { buildKeyholders, keyholderNeeds, khCloseUp, khRingOf, type KhMember } from "../keyholders";
+import { buildKeyholders, keyholderNeeds, khCloseUp, khRingOf, secondAdminNeeded, type KhMember } from "../keyholders";
 import { renderKeyholders, type KhH } from "../keyholdersRender";
 
 const now = new Date("2026-12-07T12:00:00Z");
@@ -35,10 +35,18 @@ describe("keyholders", () => {
   });
 
   it("asks for a second admin and mentions one already invited", () => {
-    const needs = keyholderNeeds({ now, members: [m("o", "owner", "active", { self: true })], invites: [{ email: "b@acme.test", role: "admin", sentAt: "2026-12-06T12:00:00Z", expiresAt: "2026-12-13T12:00:00Z" }] });
+    const needs = keyholderNeeds({ now, members: [m("o", "owner", "active", { self: true }), m("d", "operator", "active")], invites: [{ email: "b@acme.test", role: "admin", sentAt: "2026-12-06T12:00:00Z", expiresAt: "2026-12-13T12:00:00Z" }] });
     expect(needs[0].kind).toBe("second_admin");
     expect(needs[0].action).toBe("See the invitation");
     expect(needs[0].detail).toMatch(/^1 admin invitation is waiting/);
+  });
+
+  it("doesn't call a one-person workspace a problem: inviting is the next setup step (agrees with the Overview)", () => {
+    expect(keyholderNeeds({ now, members: [m("o", "owner", "active", { self: true })] })).toEqual([]);
+    expect(secondAdminNeeded({ members: 1, managers: 1 })).toBe(false);
+    expect(secondAdminNeeded({ members: 2, managers: 1 })).toBe(true);
+    expect(secondAdminNeeded({ members: 3, managers: 0 })).toBe(true);
+    expect(secondAdminNeeded({ members: 2, managers: 2 })).toBe(false);
   });
 
   it("never flags the viewer themselves", () => {

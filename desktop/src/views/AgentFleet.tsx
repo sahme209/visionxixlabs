@@ -75,6 +75,14 @@ export function AgentFleet(props: AgentChatViewProps) {
     if (dashboard) taskRef.current?.focus();
   }, [dashboard]);
 
+  // Work handed to the Agent from elsewhere (Home's plan hand-off, a skill, local code, Airflow) goes to
+  // the chat on screen, so show that chat rather than leaving the Agents list over it.
+  const handedOver = props.requestedDraft ?? props.requestedSkill ?? props.requestedLocalCode ?? props.requestedAirflow;
+  useEffect(() => {
+    if (handedOver) setDashboard(false);
+  }, [handedOver]);
+
+
   function onDashboardKey(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape") { event.preventDefault(); setDashboard(false); dashboardButton.current?.focus(); }
   }
@@ -109,8 +117,10 @@ export function AgentFleet(props: AgentChatViewProps) {
       <div className="agent-fleet-dashboard-inner">
         <header className="agent-fleet-dashboard-head">
           <h2 id="agent-fleet-heading">Agents</h2>
-          <p>{agents.length} open · {counts.needs_you} need{counts.needs_you === 1 ? "s" : ""} you · {counts.working} working · {counts.idle} idle</p>
+          <p>{agents.length} open agent{agents.length === 1 ? "" : "s"} · {counts.needs_you} need{counts.needs_you === 1 ? "s" : ""} you · {counts.working} working · {counts.idle} idle</p>
         </header>
+        {/* The list is the agents running now, not every chat: say where the rest are, so the count isn't mistaken for missing chats. */}
+        <p className="agent-fleet-history-note">Earlier chats aren't listed here. Open an agent, then Chat options → Search chats.</p>
         <ul className="agent-fleet-list" aria-label="Open agents, the ones that need you first">
           {sortFleet(agents.map(agent => ({ ...agent, status: statusFor(agent.key) }))).map(agent => <li key={agent.key} className="agent-fleet-row" data-selected={agent.key === selected || undefined}>
             <button data-help-id="agent.fleet.open" type="button" disabled={selectedDriving && agent.key !== selected} onClick={() => select(agent.key)} className="agent-fleet-row-main">

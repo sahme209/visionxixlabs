@@ -71,15 +71,20 @@ beforeEach(()=>{
  vi.clearAllMocks();
  requests = [];
  window.localStorage.clear();
+ const eventCallbacks = new Map<number, typeof emitMenuAction>();
  vi.stubGlobal('__TAURI_INTERNALS__', {
    transformCallback(callback: typeof emitMenuAction) {
-     emitMenuAction = callback;
-     return 1;
+     const id = eventCallbacks.size + 1;
+     eventCallbacks.set(id, callback);
+     return id;
    },
-   async invoke(command: string, args: {event?: string}) {
+   async invoke(command: string, args: {event?: string; handler?: number}) {
      if (command === 'plugin:event|listen') {
+       // Only native menu subscriptions matter here; other app-wide listeners (e.g. Agent draft links) are ignored.
+       if (args.event !== 'menu://action') return args.handler ?? 0;
+       emitMenuAction = eventCallbacks.get(args.handler ?? 0)!;
        ports.listen(args.event);
-       return 1;
+       return args.handler ?? 0;
      }
      if (command !== 'plugin:event|unlisten') throw Error('fixture_event_command_forbidden:' + command);
    },

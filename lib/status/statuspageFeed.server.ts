@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
+import { etagMatches, statuspageEtag } from "./statuspageEtag";
 import { prisma } from "@/lib/db";
+import { statusReadProblem } from "@/lib/status/statusReadProblem";
 import { SITE_URL } from "@/lib/seo";
 import { buildPublicStatus } from "./publicStatusBuilder";
+import { STATUSPAGE_SERVICE_DESC_LINK } from "./statuspageOpenApi";
 import {
   STATUSPAGE_LIST_LIMIT,
+  STATUSPAGE_SUMMARY_PATH,
   statuspageEndpoints,
+  statuspageUnavailable,
   type StatusIncidentInput,
+  type StatuspageUnread,
   type StatusMaintenanceInput,
   type StatuspagePath,
 } from "./statuspageFormat";
@@ -28,31 +34,70 @@ export async function loadStatuspageEndpoints() {
   const report = await buildPublicStatus();
   let incidents: StatusIncidentInput[] = [];
   let maintenances: StatusMaintenanceInput[] = [];
+  const unread: StatuspageUnread = {};
   try {
     const [open, recent] = await Promise.all([
       prisma.statusIncident.findMany({ where: { resolvedAt: null }, orderBy: { startedAt: "desc" }, take: 25, select: INCIDENT_SELECT }),
       prisma.statusIncident.findMany({ orderBy: { startedAt: "desc" }, take: STATUSPAGE_LIST_LIMIT, select: INCIDENT_SELECT }),
     ]);
     incidents = [...open, ...recent];
-  } catch { /* the component report still stands on its own */ }
+  } catch {
+    // The component report still stands on its own, but an unread list is never an empty one.
+    unread.incidents = true;
+  }
   try {
     const [live, recent] = await Promise.all([
       prisma.statusMaintenance.findMany({ where: { status: { in: ["scheduled", "in_progress"] } }, orderBy: { scheduledFor: "asc" }, take: 10, select: MAINTENANCE_SELECT }),
       prisma.statusMaintenance.findMany({ where: { status: { not: "cancelled" } }, orderBy: { scheduledFor: "desc" }, take: STATUSPAGE_LIST_LIMIT, select: MAINTENANCE_SELECT }),
     ]);
     maintenances = [...live, ...recent];
-  } catch { /* as above */ }
-  return statuspageEndpoints({ report, incidents, maintenances, siteUrl: SITE_URL });
+  } catch {
+    unread.maintenances = true;
+  }
+  return { endpoints: statuspageEndpoints({ report, incidents, maintenances, siteUrl: SITE_URL, unread }), unread };
 }
 
 export const STATUSPAGE_HEADERS = {
   "cache-control": "public, max-age=60",
   "access-control-allow-origin": "*",
+  link: STATUSPAGE_SERVICE_DESC_LINK,
 } as const;
 
-/** A route handler serving one Statuspage endpoint. */
+const UNAVAILABLE_DETAIL = {
+  incidents: "The incident list could not be read just now, so V19 won't answer with a list that may be missing an open incident. summary.json still reports the component checks. Try again in a minute.",
+  maintenances: "The maintenance list could not be read just now, so V19 won't answer with a list that may be missing a window. summary.json still reports the component checks. Try again in a minute.",
+} as const;
+
+/**
+ * RFC 9457 problem details for a list endpoint whose list could not be read. Never cached and
+ * never a 304: there is no answer to compare a tag against.
+ */
+export function unavailableProblem(path: StatuspagePath, missing: "incidents" | "maintenances") {
+  return statusReadProblem({
+    instance: path,
+    title: missing === "incidents" ? "Incidents could not be read" : "Maintenance could not be read",
+    detail: UNAVAILABLE_DETAIL[missing],
+    headers: { "access-control-expose-headers": "link, retry-after", link: STATUSPAGE_SERVICE_DESC_LINK },
+  });
+}
+
+/**
+ * A route handler serving one Statuspage endpoint. Each answer carries an ETag of its exact
+ * bytes (leaving out only the time of the check); a poller that sends it back in If-None-Match
+ * gets 304 with no body while nothing else changed. The tag is computed from the freshly built
+ * feed on every request, so a 304 is never stale.
+ */
 export function statuspageRoute(path: StatuspagePath) {
-  return async function GET() {
-    return NextResponse.json((await loadStatuspageEndpoints())[path], { headers: STATUSPAGE_HEADERS });
+  return async function GET(request: Request) {
+    const { endpoints, unread } = await loadStatuspageEndpoints();
+    const missing = statuspageUnavailable(path, unread);
+    if (missing) return unavailableProblem(path, missing);
+    const body = JSON.stringify(endpoints[path]);
+    const etag = statuspageEtag(body, endpoints[STATUSPAGE_SUMMARY_PATH].page.updated_at);
+    const headers = { ...STATUSPAGE_HEADERS, etag, "access-control-expose-headers": "etag, link" };
+    if (etagMatches(request.headers.get("if-none-match") ?? null, etag)) {
+      return new NextResponse(null, { status: 304, headers });
+    }
+    return new NextResponse(body, { status: 200, headers: { ...headers, "content-type": "application/json" } });
   };
 }

@@ -8,11 +8,15 @@
  *      text or links that look like a credential are refused. At most 20 tags and 100 notes.
  *
  * Auth: Bearer API key with `deploy:annotate`. Works on any deployment, finished or not.
+ *
+ * POST takes an optional Idempotency-Key header: a CI step that times out and sends the same note again
+ * gets the first answer back instead of a second copy of the note.
  */
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { changeApiAuth, noStore, readJson } from "@/lib/changes/apiAuth";
+import { idempotentRequest } from "@/lib/security/idempotentRequest";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { applyAnnotationChange, parseAnnotationChange, readNotes, readTags } from "@/lib/releaseops/deploymentAnnotations";
 
@@ -47,24 +51,26 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (body instanceof NextResponse) return body;
   const change = parseAnnotationChange(body.value);
   if (!change.ok) return NextResponse.json(change, { status: 422, headers: noStore });
+  return idempotentRequest(req, { organizationId: auth.organizationId, routePath: "POST /api/v1/deployments/{id}/annotations", body: { id, change: change.value }, headers: noStore, keepSuccessOnly: true }, async () => {
   const noteId = randomUUID();
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
       const row = await prisma.deploymentExecution.findFirst({ where: { id, organizationId: auth.organizationId }, select: SELECT });
-      if (!row) return notFound();
+      if (!row) return { status: 404, body: { ok: false, error: "deployment_execution_not_found" } };
       const next = applyAnnotationChange(row, change.value, { id: noteId, at: new Date(), apiKeyId: auth.apiKeyId, userId: null });
-      if (!next.ok) return NextResponse.json(next, { status: 422, headers: noStore });
+      if (!next.ok) return { status: 422, body: next as unknown as Record<string, unknown> };
       // Only write over the version read, so a note added at the same moment isn't lost.
       const written = await prisma.deploymentExecution.updateMany({ where: { id, organizationId: auth.organizationId, updatedAt: row.updatedAt }, data: { tags: next.value.tags, annotations: next.value.notes as unknown as object } });
       if (written.count === 1) {
         const { addTags, removeTags, note } = change.value;
         const parts = [addTags.length ? `tagged ${addTags.join(", ")}` : "", removeTags.length ? `untagged ${removeTags.join(", ")}` : "", note ? `added a ${note.kind.replace("_", " ")} note` : ""].filter(Boolean);
         await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: auth.organizationId, kind: "deployment.annotated", subjectKind: "deployment_execution", subjectId: id, outcome: "ok", summary: `Deployment ${parts.join("; ")}`.slice(0, 500), actorUserId: null, detailJson: { apiKeyId: auth.apiKeyId, addTags, removeTags, noteId: note ? noteId : null, noteKind: note?.kind ?? null } }).catch(() => false);
-        return NextResponse.json({ ok: true, data: { id, tags: next.value.tags, notes: next.value.notes } }, { headers: noStore });
+        return { status: 200, body: { ok: true, data: { id, tags: next.value.tags, notes: next.value.notes } } };
       }
     }
-    return NextResponse.json({ ok: false, error: "annotations_conflict", detail: "Another change to this deployment's tags or notes landed at the same time. Retry." }, { status: 409, headers: noStore });
+    return { status: 409, body: { ok: false, error: "annotations_conflict", detail: "Another change to this deployment's tags or notes landed at the same time. Retry." } };
   } catch {
-    return unavailable();
+    return { status: 503, body: { ok: false, error: "deployments_unavailable" } };
   }
+  });
 }

@@ -13,6 +13,8 @@ import type { ProductUsage } from "./productUsage";
 import type { AiEconomics } from "./aiEconomics";
 import type { FeedbackReview } from "./feedbackReview";
 import type { DependencyBoard } from "./dependencies";
+import type { FeatureAdoption } from "./featureAdoption";
+import type { LeadingFeature } from "./roomToGrow";
 
 export type MoveArea = "activation" | "revenue" | "retention" | "growth" | "product" | "reliability";
 export interface Move {
@@ -47,6 +49,16 @@ export interface MovesInput {
   feedback?: FeedbackReview | null;
   /** Outside dependencies (vendors V19 runs on); optional for older callers. */
   dependencies?: DependencyBoard | null;
+  /** Paying, still-active workspaces whose use clearly fell (last 4 weeks vs the 4 before); optional for older callers. */
+  usageFalling?: number | null;
+  /** Paying, still-active workspaces whose use at least doubled (last 4 weeks vs the 4 before); optional for older callers. */
+  usageRising?: number | null;
+  /** The feature most of those rising workspaces use most; null when feature use was not read or none is shared by two. */
+  usageRisingFeature?: LeadingFeature | null;
+  /** Paying, still-active workspaces that stopped a feature they used regularly; null when feature use was not read. */
+  featureStopped?: number | null;
+  /** Which V19 features workspaces used, last 30 days vs the 30 before; optional for older callers. */
+  adoption?: FeatureAdoption | null;
 }
 export interface Moves { you: Move[]; v19: Move[] }
 
@@ -55,6 +67,8 @@ const AREA_RANK: Record<MoveArea, number> = { revenue: 0, retention: 1, reliabil
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const funnelHref = (q: string) => `/founder/funnel?${q}`;
 const MIN_CHANNEL_SIGNUPS = 5;
+/** Names the feature the rising workspaces lean on, so the offer can start from what they already use. */
+const risingFeatureLine = (f: LeadingFeature | null | undefined) => (f && f.workspaces >= 2 ? ` ${f.label} is the most used feature for ${f.workspaces} of the ${f.of} with feature use recorded, so start the conversation there.` : "");
 
 /** Which channel to put more effort into, and which to question, from channels with enough sign-ups. */
 export function channelAdvice(c: ChannelQuality | null): Move[] {
@@ -114,6 +128,9 @@ export function nextMoves(i: MovesInput): Moves {
     const idle = i.atRisk.length - billing;
     if (idle > 0) you.push({ id: "idle-paying", who: "you", priority: 1, area: "retention", title: `${plural(idle, "paying workspace")} with no activity in 14 days`, detail: "They pay but stopped using V19, the strongest early sign of a cancellation. Reach out before the next invoice.", href: "/founder/outreach", hrefLabel: "Open the drafted notes" });
   }
+  if (i.usageFalling && i.usageFalling > 0) you.push({ id: "usage-falling", who: "you", priority: 2, area: "retention", title: `${plural(i.usageFalling, "paying workspace")} using V19 half as much or less`, detail: "Use in the last 4 weeks fell to half or less of the 4 before, too large a drop to be chance. That often comes before going quiet; ask what changed while they still log in.", href: "/founder/workspaces?filter=usage_falling&sort=paid", hrefLabel: "See them" });
+  if (i.featureStopped && i.featureStopped > 0) you.push({ id: "feature-stopped", who: "you", priority: 3, area: "retention", title: `${plural(i.featureStopped, "paying workspace")} stopped a feature ${i.featureStopped === 1 ? "it" : "they"} used regularly`, detail: "Each used a feature at least 3 times in the 30 days before and not at all in the last 30, while still using V19. Ask what replaced it; Reach out today has a draft naming the feature.", href: "/founder/workspaces?filter=feature_stopped&sort=paid", hrefLabel: "See them" });
+  if (i.usageRising && i.usageRising > 0) you.push({ id: "usage-rising", who: "you", priority: 3, area: "revenue", title: `${plural(i.usageRising, "paying workspace")} at least doubled ${i.usageRising === 1 ? "its" : "their"} use`, detail: `Use in the last 4 weeks was at least twice the 4 before, too large a rise to be chance. A team growing into V19 is the best moment to offer more environments or approvers and to ask for a reference.${risingFeatureLine(i.usageRisingFeature)}`, href: "/founder/workspaces?filter=usage_rising&sort=paid", hrefLabel: "See them" });
   if (i.aiMarginPct !== null && i.aiMarginPct < 0) you.push({ id: "ai-margin", who: "you", priority: 1, area: "revenue", title: `AI is sold below cost (${i.aiMarginPct}% margin)`, detail: "Each AI call loses money at current prices. Review the model mix or the credit price before usage grows.", href: "/founder/ai", hrefLabel: "AI margins" });
   if (i.openIncidents > 0) v19.push({ id: "incidents", who: "v19", priority: 1, area: "reliability", title: `Handling ${plural(i.openIncidents, "open status incident")}`, detail: "The hourly status check opened it and will post updates and resolve it once checks pass again.", href: "/status", hrefLabel: "Status page" });
   const gap = i.topUnanswered.find((t) => t.count >= 3);
@@ -134,7 +151,7 @@ export function nextMoves(i: MovesInput): Moves {
     if (u.prev30.workspaces >= 5 && u.last30.workspaces <= u.prev30.workspaces * 0.7) you.push({ id: "deployers-dropping", who: "you", priority: 2, area: "retention", title: `Workspaces deploying fell from ${u.prev30.workspaces} to ${u.last30.workspaces}`, detail: "Fewer customers ran a deployment this month than last. Those who stopped are the next cancellations; reach out before they do.", href: "/founder/usage", hrefLabel: "Product usage" });
   }
   you.push(...aiMoves(i.ai ?? null), ...feedbackMoves(i.feedback ?? null));
-  you.push(...channelAdvice(i.channels), ...dependencyMoves(i.dependencies ?? null));
+  you.push(...channelAdvice(i.channels), ...dependencyMoves(i.dependencies ?? null), ...adoptionMoves(i.adoption ?? null));
   // Same priority: money and keeping customers come before reliability, setup, product polish and growth.
   const order = (a: Move, b: Move) => a.priority - b.priority || AREA_RANK[a.area] - AREA_RANK[b.area];
   return { you: you.sort(order).slice(0, 8), v19: v19.sort(order).slice(0, 6) };
@@ -193,5 +210,25 @@ export function dependencyMoves(board: DependencyBoard | null): Move[] {
       href: "/founder/dependencies", hrefLabel: "Outside dependencies",
     });
   }
+  return out;
+}
+
+const listNames = (names: readonly string[]) => names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+/**
+ * Feature adoption moves: the feature whose use fell the most (at least 3 workspaces before, at least
+ * half gone), and features no customer touched in 60 days once there are enough active workspaces to
+ * say so. Features whose records could not be read never count as dropped or unused.
+ */
+export function adoptionMoves(a: FeatureAdoption | null): Move[] {
+  if (!a) return [];
+  const out: Move[] = [];
+  const href = "/founder/usage#adoption-heading";
+  const dropped = a.features
+    .filter((f) => f.read && f.prev30 >= 3 && f.last30 <= f.prev30 * 0.5)
+    .sort((x, y) => (y.prev30 - y.last30) - (x.prev30 - x.last30))[0];
+  if (dropped) out.push({ id: `adoption-drop-${dropped.id}`, who: "you", priority: 2, area: "product", title: `${dropped.label} use fell from ${plural(dropped.prev30, "workspace")} to ${dropped.last30}`, detail: `${plural(dropped.stopped.length, "workspace")} used it in the 30 days before and not since. A recent change may have broken or hidden it; ask one of them what happened.`, href, hrefLabel: "See who stopped" });
+  const unused = a.unused;
+  if (a.activeWorkspaces >= 5 && unused.length >= 2) out.push({ id: "adoption-unused", who: "you", priority: 3, area: "product", title: `${plural(unused.length, "feature")} no customer used in 60 days`, detail: `${listNames(unused)}. ${plural(a.activeWorkspaces, "workspace")} were active, so this is not a quiet month. Show them in onboarding or the changelog, or stop building on them until someone asks.`, href, hrefLabel: "Feature adoption" });
   return out;
 }

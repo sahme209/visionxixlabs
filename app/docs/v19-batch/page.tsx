@@ -18,7 +18,7 @@ export default function V19BatchDocsPage() {
   <DocFigure src={`${M}/cockpit-batch-v19.webp`} width={1600} height={1000} alt="Cockpit Batches page on the Run on V19 tab with two flows, Nightly ledger reconciliation and Statement PDFs, and one change waiting for approval" caption="Run on V19 lists your flows, their schedule and last run, and the changes waiting for someone else to approve. Sample data." />
 
   <DocSection id="where" kicker="01" title="Where to find it">
-   <p>Daily use is in the desktop app under <strong>Batches → Run on V19</strong>: runs, approvals, Run now, backfills and changes. The cockpit has the same tab on the <strong>Batches</strong> page (<code>/control/airflow</code>) for setup from a browser. Connections to other schedulers stay in Apps &amp; Skills.</p>
+   <p>Daily use is in the desktop app under <strong>Batches → Run on V19</strong>: runs, approvals, Run now, backfills and changes. In the cockpit it has its own page, <strong>Batch flows</strong> (<code>/control/batch</code>, under Build and run beside Hosting, Runners and Watch), for setup from a browser; Airflow and other schedulers stay under <strong>Batches</strong>. Connections to other schedulers stay in Apps &amp; Skills.</p>
    <p>Tasks run on a <Link href="/docs/hosting" className="underline underline-offset-2">V19 Hosting</Link> server in your workspace, through the same agent that runs Hosting jobs and <Link href="/docs/runners" className="underline underline-offset-2">V19 Runner</Link> test jobs. The server asks V19 for work, so it needs no open inbound port.</p>
   </DocSection>
 
@@ -51,6 +51,7 @@ export default function V19BatchDocsPage() {
 
   <DocSection id="late-runs" kicker="05" title="Late runs and alerts">
    <p>A scheduled or hand-started run that hasn&apos;t finished within the flow&apos;s time limit after its logical time is marked late and alerts once, whether it is still running or finishes late. Backfills of past days have no time limit. Failed runs and late runs email the workspace&apos;s owners and admins and are written to the audit log.</p>
+   <p>They also page whoever is on call through <Link href="/docs/on-call" className="underline underline-offset-2">V19 On-call</Link>: one incident per run, high for production, medium for staging, low elsewhere (one step lower when the run only missed its time limit). The page names the flow, environment, data date and failed tasks, and closes itself when a later run of that flow succeeds for the same or a later date, such as a successful retry. Backfills never page.</p>
   </DocSection>
 
   <DocSection id="evidence" kicker="06" title="Sealed evidence for every run">

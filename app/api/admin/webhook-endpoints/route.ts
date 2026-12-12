@@ -19,6 +19,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin/auth";
 import { prisma } from "@/lib/db";
+import { sealWebhookSecret } from "@/lib/webhooks/webhookSecret";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { randomBytes } from "node:crypto";
@@ -26,6 +27,7 @@ import {
   normalizeEventKinds,
 } from "@/lib/webhooks/webhookEventKinds";
 import { validateWebhookUrl } from "@/lib/webhooks/selectDeliveriesForEvent";
+import { recordV19Access } from "@/lib/security/v19Access";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 
 export const dynamic = "force-dynamic";
@@ -84,13 +86,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, reason: "governance_enrolled_destination_increase" }, { status: 409 });
   }
   const secret = randomBytes(32).toString("hex");
+  let sealedSecret: string;
+  try { sealedSecret = await sealWebhookSecret(body.organizationId, secret); } catch {
+    return NextResponse.json({ ok: false, reason: "secret_encryption_unavailable" }, { status: 503 });
+  }
 
   const row = await prisma.webhookEndpoint.create({
     data: {
       organizationId: body.organizationId,
       name: body.name.trim(),
       url: body.url.trim(),
-      secret,
+      secret: sealedSecret,
       subscribedEvents: subscribedEvents as unknown as object,
       createdBy: session.user.email,
     },
@@ -113,6 +119,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch { /* best-effort */ }
+  await recordV19Access({ organizationId: body.organizationId, by: session.user.email, surface: "webhook_endpoint_created", entityRef: `webhook_endpoint:${row.id}` });
 
   return NextResponse.json({
     ok: true,

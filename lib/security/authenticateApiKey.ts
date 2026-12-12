@@ -341,6 +341,8 @@ export async function authenticateApiKey(input: AuthenticateInput): Promise<Auth
           route: input.route,
           requiredScope: input.requiredScope,
           env: matched.env,
+          // Source address, for "where is this key called from" (lib/security/keySources.ts).
+          ip: input.sourceIp ?? null,
         } as unknown as object,
       },
     }),

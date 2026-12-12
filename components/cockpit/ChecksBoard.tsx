@@ -5,10 +5,11 @@ import { toneFor } from "@/lib/cockpit/statusTone";
 import { shortDigest } from "@/lib/releaseops/artifactDigest";
 import { formatCents, formatDelta } from "@/lib/releaseops/costEstimate";
 import { LIBRARY_CATEGORIES, libraryFor, type LibraryEntry } from "@/lib/releaseops/checkLibrary";
+import { allowLine, findingBlocks, findingWhere, orderFindings, sarifHeadline, type SarifResultView } from "@/lib/releaseops/sarifPresentation";
 import { CHECK_KINDS, CHECK_STAGES, KIND_LABEL, STAGE_LABEL, type CheckKind, type CheckStage } from "@/lib/releaseops/deploymentChecks";
 
 interface Check { key: string; name: string; kind: CheckKind; stage: CheckStage; mode: "blocking" | "advisory"; spec: Record<string, unknown>; enabled: boolean; version: number }
-interface LatestResult { status: string; checkVersion: number; runUrl: string | null; reportedAt: string; monthlyCostCents?: number; previousMonthlyCostCents?: number; statusReason?: string; artifactDigest?: string; environmentSlug?: string; migrations?: { files: number; destructive: number; locking: number; allowed: number; findings: Array<{ file: string; line: number; rule: string; severity: string; advice: string; allowed: boolean }> } }
+interface LatestResult { status: string; checkVersion: number; runUrl: string | null; reportedAt: string; monthlyCostCents?: number; previousMonthlyCostCents?: number; statusReason?: string; artifactDigest?: string; environmentSlug?: string; migrations?: { files: number; destructive: number; locking: number; allowed: number; findings: Array<{ file: string; line: number; rule: string; severity: string; advice: string; allowed: boolean }> }; sarif?: SarifResultView }
 interface Board { canEdit: boolean; latestResults?: Record<string, LatestResult> | null; checks: Check[]; coverage: { stages: Array<{ stage: CheckStage; blocking: number; advisory: number }>; uncovered: CheckStage[] } }
 interface Draft { key: string; name: string; kind: CheckKind; stage: CheckStage; mode: "blocking" | "advisory"; fields: Record<string, string>; enabled: boolean; expectedVersion?: number }
 
@@ -21,7 +22,7 @@ const FIELDS: Record<CheckKind, Array<{ name: string; label: string; placeholder
   manual_checklist: [{ name: "items", label: "Items (one per line)", placeholder: "Status page updated\nOn-call notified", multiline: true }],
   resilience_experiment: [{ name: "tool", label: "Tool", placeholder: "Gremlin, Chaos Mesh, AWS FIS…" }, { name: "experiment", label: "Experiment", placeholder: "Stop one task and confirm recovery" }, { name: "environmentScope", label: "Runs in", placeholder: "non_production", options: ["non_production", "production"] }],
   supply_chain: [{ name: "evidence", label: "Evidence", placeholder: "sbom", options: ["sbom", "slsa_provenance", "sbom_and_provenance"] }, { name: "verifier", label: "Verified by", placeholder: "cosign, slsa-verifier, syft…" }],
-  security_scan: [{ name: "tool", label: "Scanner", placeholder: "Snyk, Trivy, CodeQL…" }, { name: "maxCritical", label: "Max critical findings", placeholder: "0", numeric: true }, { name: "maxHigh", label: "Max high findings", placeholder: "0", numeric: true }],
+  security_scan: [{ name: "tool", label: "Scanner", placeholder: "Snyk, Trivy, CodeQL…" }, { name: "maxCritical", label: "Max critical findings", placeholder: "0", numeric: true }, { name: "maxHigh", label: "Max high findings", placeholder: "0", numeric: true }, { name: "newOnly", label: "With a SARIF report, count only findings the last passing release didn't have", placeholder: "no", options: ["no", "yes"], boolean: true }, { name: "allowed", label: "Allowed findings (optional, one per line: fingerprint, last day, reason)", placeholder: "3f9a0c1e7b2d4a56 2027-01-31 False positive: test fixture, not shipped", multiline: true, optional: true }],
   cost_estimate: [{ name: "tool", label: "Estimated with", placeholder: "infracost", options: ["infracost"] }, { name: "path", label: "Infrastructure code path", placeholder: "infra" }, { name: "maxMonthlyIncreaseUsd", label: "Max monthly increase (USD)", placeholder: "500", numeric: true }],
   artifact_digest: [{ name: "image", label: "Image (registry/repository, no tag; leave empty for a source or file digest)", placeholder: "ghcr.io/acme/web", optional: true }, { name: "signerWorkflow", label: "Require a Sigstore signature by this workflow (optional; applies to every environment, including development)", placeholder: "https://github.com/acme/web/.github/workflows/release.yml@refs/heads/main", optional: true }],
   migration_safety: [{ name: "path", label: "Migrations folder", placeholder: "prisma/migrations" }, { name: "dialect", label: "Database", placeholder: "postgresql", options: ["postgresql", "mysql"] }, { name: "blockLocking", label: "Also fail on statements that lock busy tables", placeholder: "no", options: ["no", "yes"], boolean: true }],
@@ -61,7 +62,7 @@ function summary(c: Check): string {
     case "marketplace_action": return `${s.action}@${String(s.commit).slice(0, 12)}${(s.inputs as string[]).length ? ` · ${(s.inputs as string[]).length} inputs` : ""}`;
     case "resilience_experiment": return `${s.experiment} with ${s.tool} (${String(s.environmentScope).replaceAll("_", " ")})`;
     case "supply_chain": return `${String(s.evidence).replaceAll("_", " ")} verified by ${s.verifier}`;
-    case "security_scan": return `${s.tool} · at most ${s.maxCritical} critical, ${s.maxHigh} high`;
+    case "security_scan": return `${s.tool} · at most ${s.maxCritical} critical, ${s.maxHigh} high${s.newOnly === true ? " new" : ""}${Array.isArray(s.allowed) && s.allowed.length ? ` · ${s.allowed.length} allowed` : ""}`;
     case "artifact_digest": return `Every environment must deploy the same ${s.image ? `${s.image} ` : "build "}digest for a release${s.signerWorkflow ? `, signed by ${String(s.signerWorkflow).replace(/^https:\/\/github\.com\//, "")}` : ""}`;
     case "migration_safety": return `New ${String(s.dialect)} migrations in ${String(s.path)} · fails on unmarked destructive SQL${s.blockLocking ? " and on table-locking statements" : ""}`;
     case "policy_conftest": return `OPA rules in ${String(s.policyPath)} against ${(s.targets as string[]).length} path${(s.targets as string[]).length === 1 ? "" : "s"}${s.namespace ? ` · package ${String(s.namespace)}` : ""} · fails on any deny`;
@@ -118,7 +119,7 @@ export function ChecksBoard() {
                 <p className="text-sm text-zinc-100">{c.name} <span className="font-mono text-xs text-zinc-400">{c.key} · v{c.version}</span></p>
                 <p className="mt-1 text-xs text-zinc-400">{STAGE_LABEL[c.stage]} · {KIND_LABEL[c.kind]} · {c.mode}{c.enabled ? "" : " · disabled"}</p>
                 <p className="mt-1 break-all font-mono text-xs text-zinc-300">{summary(c)}</p>
-                <LatestResultLine check={c} latest={board.latestResults === null ? "unavailable" : board.latestResults?.[c.key]} />
+                <LatestResultLine check={c} latest={board.latestResults === null ? "unavailable" : board.latestResults?.[c.key]} canEdit={board.canEdit} />
                 {c.kind === "manual_checklist" && c.enabled && <ConfirmChecklist check={c} onRecorded={() => void load()} />}
               </div>
               {board.canEdit && <div className="flex gap-3 text-xs">
@@ -188,11 +189,11 @@ function WorkflowPreview({ revision }: { revision: string }) {
     </details>);
 }
 
-function LatestResultLine({ check, latest }: { check: Check; latest: LatestResult | "unavailable" | undefined }) {
+function LatestResultLine({ check, latest, canEdit = false }: { check: Check; latest: LatestResult | "unavailable" | undefined; canEdit?: boolean }) {
   if (latest === "unavailable") return <p className="mt-1 text-xs text-zinc-400">Results could not be read.</p>;
   if (!latest) return <p className="cockpit-empty-line mt-1">No result recorded yet.</p>;
   const when = new Date(latest.reportedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  return <p className="mt-1 text-xs text-zinc-400">Last result: <StatusDot tone={toneFor(latest.status)} label={latest.status} className="text-xs" /> · {when}{latest.checkVersion !== check.version && <> · <span className="text-amber-300">ran version {latest.checkVersion}, current is {check.version}</span></>}{latest.runUrl && <> · <a href={latest.runUrl} className="underline underline-offset-2" target="_blank" rel="noreferrer">CI run</a></>}{latest.monthlyCostCents !== undefined && <><br /><span className="text-zinc-300">Estimated {formatCents(latest.monthlyCostCents)}/month</span>{latest.previousMonthlyCostCents !== undefined && <> · {formatDelta(latest.monthlyCostCents - latest.previousMonthlyCostCents)} from the previous commit</>}</>}{latest.statusReason === "over_cost_limit" && <> · <span className="text-rose-300">over the increase limit, so V19 recorded it as failed</span></>}{latest.statusReason === "cost_missing" && <> · <span className="text-amber-300">no cost was reported, so V19 recorded an error</span></>}{latest.artifactDigest && <><br /><span className="text-zinc-300">Deployed <code>{shortDigest(latest.artifactDigest)}</code>{latest.environmentSlug ? ` to ${latest.environmentSlug}` : ""}</span></>}{latest.statusReason === "digest_changed" && <> · <span className="text-rose-300">a different image than this release used before, so V19 recorded it as failed</span></>}{latest.statusReason === "digest_missing" && <> · <span className="text-amber-300">no image digest was reported, so V19 recorded an error</span></>}{latest.migrations && Array.isArray(latest.migrations.findings) && <><br /><span className="text-zinc-300">{latest.migrations.files} new migration{latest.migrations.files === 1 ? "" : "s"}: {latest.migrations.destructive} destructive, {latest.migrations.locking} locking{latest.migrations.allowed ? `, ${latest.migrations.allowed} allowed by marker` : ""}</span>{latest.migrations.findings.filter((f) => !f.allowed).slice(0, 5).map((f) => <span key={`${f.file}:${f.line}:${f.rule}`} className="block text-zinc-400">{f.file}:{f.line} · {f.rule.replaceAll("_", " ")} · {f.advice}</span>)}</>}{latest.statusReason === "destructive_migration" && <> · <span className="text-rose-300">destructive SQL without an allow marker, so V19 recorded it as failed</span></>}{latest.statusReason === "locking_migration" && <> · <span className="text-rose-300">table-locking SQL, which this check blocks</span></>}{latest.statusReason === "migrations_missing" && <> · <span className="text-amber-300">CI did not send the migrations, so V19 recorded an error</span></>}</p>;
+  return <><p className="mt-1 text-xs text-zinc-400">Last result: <StatusDot tone={toneFor(latest.status)} label={latest.status} className="text-xs" /> · {when}{latest.checkVersion !== check.version && <> · <span className="text-amber-300">ran version {latest.checkVersion}, current is {check.version}</span></>}{latest.runUrl && <> · <a href={latest.runUrl} className="underline underline-offset-2" target="_blank" rel="noreferrer">CI run</a></>}{latest.monthlyCostCents !== undefined && <><br /><span className="text-zinc-300">Estimated {formatCents(latest.monthlyCostCents)}/month</span>{latest.previousMonthlyCostCents !== undefined && <> · {formatDelta(latest.monthlyCostCents - latest.previousMonthlyCostCents)} from the previous commit</>}</>}{latest.statusReason === "over_cost_limit" && <> · <span className="text-rose-300">over the increase limit, so V19 recorded it as failed</span></>}{latest.statusReason === "cost_missing" && <> · <span className="text-amber-300">no cost was reported, so V19 recorded an error</span></>}{latest.artifactDigest && <><br /><span className="text-zinc-300">Deployed <code>{shortDigest(latest.artifactDigest)}</code>{latest.environmentSlug ? ` to ${latest.environmentSlug}` : ""}</span></>}{latest.statusReason === "digest_changed" && <> · <span className="text-rose-300">a different image than this release used before, so V19 recorded it as failed</span></>}{latest.statusReason === "digest_missing" && <> · <span className="text-amber-300">no image digest was reported, so V19 recorded an error</span></>}{latest.migrations && Array.isArray(latest.migrations.findings) && <><br /><span className="text-zinc-300">{latest.migrations.files} new migration{latest.migrations.files === 1 ? "" : "s"}: {latest.migrations.destructive} destructive, {latest.migrations.locking} locking{latest.migrations.allowed ? `, ${latest.migrations.allowed} allowed by marker` : ""}</span>{latest.migrations.findings.filter((f) => !f.allowed).slice(0, 5).map((f) => <span key={`${f.file}:${f.line}:${f.rule}`} className="block text-zinc-400">{f.file}:{f.line} · {f.rule.replaceAll("_", " ")} · {f.advice}</span>)}</>}{latest.statusReason === "destructive_migration" && <> · <span className="text-rose-300">destructive SQL without an allow marker, so V19 recorded it as failed</span></>}{latest.statusReason === "locking_migration" && <> · <span className="text-rose-300">table-locking SQL, which this check blocks</span></>}{latest.statusReason === "migrations_missing" && <> · <span className="text-amber-300">CI did not send the migrations, so V19 recorded an error</span></>}</p>{latest.sarif && <SarifFindings sarif={latest.sarif} status={latest.status} statusReason={latest.statusReason} spec={check.spec} canEdit={canEdit} />}</>;
 }
 
 function ConfirmChecklist({ check, onRecorded }: { check: Check; onRecorded: () => void }) {
@@ -300,4 +301,45 @@ function friendlyIssue(issue: string, kind: keyof typeof FIELDS): string {
   if (!label) return issue;
   if (/too small: expected string to have >=1 characters|required/i.test(message)) return `${label} is required.`;
   return `${label}: ${message}`;
+}
+
+const SEVERITY_CHIP: Record<string, string> = {
+  critical: "border-rose-400/40 bg-rose-500/15 text-rose-200",
+  high: "border-rose-400/30 bg-rose-500/10 text-rose-200",
+  medium: "border-white/15 bg-white/5 text-zinc-200",
+  low: "border-white/10 bg-white/5 text-zinc-300",
+  note: "border-white/10 bg-white/5 text-zinc-400",
+};
+
+/** A SARIF scan: one sentence on whether it blocks, the deciding findings first, and a ready allow line for owners and admins. */
+export function SarifFindings({ sarif, status, statusReason, spec, canEdit }: { sarif: SarifResultView; status: string; statusReason?: string; spec: Record<string, unknown>; canEdit: boolean }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const limits = { maxCritical: typeof spec.maxCritical === "number" ? spec.maxCritical : 0, maxHigh: typeof spec.maxHigh === "number" ? spec.maxHigh : 0 };
+  const headline = sarifHeadline({ status, statusReason, counted: sarif.counted ?? null, limits, newOnly: sarif.newOnly });
+  const findings = orderFindings(sarif.findings);
+  const copy = (fingerprint: string) => {
+    const text = allowLine(fingerprint, new Date());
+    const done = navigator.clipboard?.writeText(text);
+    if (!done) { setCopyFailed(true); return; }
+    void done.then(() => { setCopied(fingerprint); setCopyFailed(false); }, () => setCopyFailed(true));
+  };
+  return (
+    <div className="mt-1 text-xs" data-testid="sarif-findings">
+      {headline && <p className={statusReason === "over_findings_limit" || status === "failed" ? "text-rose-200" : status === "passed" ? "text-zinc-200" : "text-amber-200"}>{headline}</p>}
+      <p className="text-zinc-400">{sarif.summary}</p>
+      {findings.length > 0 && <ul className="mt-1 space-y-1">{findings.map((f) => (
+        <li key={f.fingerprint} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-zinc-300">
+          <span className={`rounded border px-1.5 py-px ${SEVERITY_CHIP[f.severity] ?? SEVERITY_CHIP.note}`}>{f.severity}</span>
+          <span>{f.ruleId}</span>
+          <span className="text-zinc-400">{findingWhere(f)}</span>
+          {f.new === true && <span className="text-zinc-400">new</span>}
+          {f.new === false && <span className="text-zinc-500">seen before</span>}
+          {f.allowed && <span className="text-zinc-500">allowed</span>}
+          {findingBlocks(f) && <span className="text-rose-300">counts toward the limit</span>}
+          <code className="text-zinc-500">{f.fingerprint}</code>
+          {canEdit && findingBlocks(f) && <button type="button" className="underline underline-offset-2" onClick={() => copy(f.fingerprint)}>{copied === f.fingerprint ? "Copied. Paste it into Allowed findings and add your reason" : "Copy allow line"}</button>}
+        </li>))}</ul>}
+      {copyFailed && <p className="mt-1 text-amber-300">Copying didn't work here. Copy the fingerprint by hand.</p>}
+    </div>);
 }

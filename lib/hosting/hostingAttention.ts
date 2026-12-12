@@ -34,8 +34,10 @@ export interface AttentionServer {
 export interface AttentionEnv {
   targetId: string; environmentName: string; tier: string; serverName: string; serverHealth?: string;
   running: { commitSha: string; at: string | Date } | null;
-  last: { id?: string; status: string; commitSha: string; at: string | Date } | null;
+  last: { id?: string; status: string; commitSha: string; at: string | Date; why?: string | null } | null;
   canary?: { rolloutId?: string; commitSha: string; percent: number; steps?: number[]; step?: number; byHand?: boolean } | null;
+  /** Custom domains that need a DNS change from a person (only the app page looks DNS up). */
+  domainsNeedingDns?: Array<{ domain: string; headline: string }>;
 }
 export interface AttentionApp {
   id: string; name: string; environments: AttentionEnv[];
@@ -66,7 +68,9 @@ function ago(since: string | Date | null, now: Date): string {
   return `${Math.round(s / 86400)} d ago`;
 }
 
-export function attentionItems(input: { servers: AttentionServer[]; apps: AttentionApp[] }, now: Date): AttentionItem[] {
+/** `serverHref` says where a server's action opens (the overview scrolls to its card; an app page opens its Server tab). */
+export function attentionItems(input: { servers: AttentionServer[]; apps: AttentionApp[] }, now: Date, opts: { serverHref?: (serverId: string) => string } = {}): AttentionItem[] {
+  const serverHref = opts.serverHref ?? ((id: string) => `#server-${id}`);
   const items: Array<AttentionItem & { tier: string }> = [];
   const placedOn = (serverName: string) => input.apps.flatMap((a) => a.environments.filter((e) => e.serverName === serverName).map((e) => `${a.name} ${e.environmentName}`));
 
@@ -77,19 +81,19 @@ export function attentionItems(input: { servers: AttentionServer[]; apps: Attent
       items.push({ key: `server-offline:${s.id}`, level: placed.length ? "now" : "soon", tier: "prod", since: iso(s.lastSeenAt),
         title: `${s.name} stopped checking in`,
         detail: placed.length ? `${placed.slice(0, 3).join(", ")}${placed.length > 3 ? ` and ${placed.length - 3} more` : ""} run there. Last heard from ${ago(s.lastSeenAt, now)}.` : `Nothing is placed on it. Last heard from ${ago(s.lastSeenAt, now)}.`,
-        action: { kind: "link", label: "See the server", href: `#server-${s.id}` } });
+        action: { kind: "link", label: "See the server", href: serverHref(s.id) } });
     } else if (s.health === "waiting_for_agent") {
       items.push({ key: `server-waiting:${s.id}`, level: "you", tier: "dev", since: null,
         title: `${s.name} is waiting for its install command`,
         detail: s.enrollmentOpen ? "Run the command once on the server; it connects within a minute." : "The install command expired. Get a new one and run it on the server.",
-        action: { kind: "link", label: s.enrollmentOpen ? "See the command" : "Get a new command", href: `#server-${s.id}` } });
+        action: { kind: "link", label: s.enrollmentOpen ? "See the command" : "Get a new command", href: serverHref(s.id) } });
     }
     if (s.load && s.load.diskTotalMb > 0) {
       const used = s.load.diskUsedMb / s.load.diskTotalMb;
       if (used >= DISK_SOON) items.push({ key: `disk:${s.id}`, level: used >= DISK_NOW ? "now" : "soon", tier: "prod", since: null,
         title: `${s.name}'s disk is ${Math.round(used * 100)}% full`,
         detail: "New builds and database backups need space. Old images are cleaned on each deploy; remove unused apps or add disk.",
-        action: { kind: "link", label: "See the server", href: `#server-${s.id}` } });
+        action: { kind: "link", label: "See the server", href: serverHref(s.id) } });
     }
   }
 
@@ -107,8 +111,15 @@ export function attentionItems(input: { servers: AttentionServer[]; apps: Attent
         const prod = env.tier === "prod";
         items.push({ key: `failed:${env.targetId}`, level: prod ? "now" : "soon", tier: env.tier, since: iso(env.last.at),
           title: `Deploy of ${short(env.last.commitSha)} to ${app.name} ${env.environmentName} failed`,
-          detail: env.running ? `${env.environmentName} still serves ${short(env.running.commitSha)}, so users see no change.` : `Nothing is serving ${env.environmentName} yet.`,
+          detail: (env.last.why ? `${env.last.why}. ` : "") + (env.running ? `${env.environmentName} still serves ${short(env.running.commitSha)}, so users see no change.` : `Nothing is serving ${env.environmentName} yet.`),
           action: { kind: "link", label: "See why", href: appHref(app.id, "deployments", env.last.id) } });
+      }
+      const dns = env.domainsNeedingDns ?? [];
+      if (dns.length) {
+        items.push({ key: `dns:${env.targetId}`, level: "you", tier: env.tier, since: null,
+          title: dns.length === 1 ? `${dns[0].domain} needs a DNS change` : `${dns.length} domains on ${app.name} ${env.environmentName} need a DNS change`,
+          detail: dns.length === 1 ? `${dns[0].headline}. Visitors can't reach ${app.name} ${env.environmentName} there until it's done.` : `${dns.map((d) => d.domain).slice(0, 3).join(", ")}${dns.length > 3 ? ` and ${dns.length - 3} more` : ""}. The exact records are on the Domains tab.`,
+          action: { kind: "link", label: dns.length === 1 ? "See the record to change" : "See the records", href: appHref(app.id, "domains") } });
       }
       const c = env.canary;
       if (c?.byHand && c.rolloutId && c.steps?.length) {
@@ -116,7 +127,7 @@ export function attentionItems(input: { servers: AttentionServer[]; apps: Attent
         const last = nextIndex >= c.steps.length;
         items.push({ key: `canary:${c.rolloutId}`, level: "you", tier: env.tier, since: null,
           title: `${short(c.commitSha)} is on ${c.percent}% of ${app.name} ${env.environmentName}, waiting for you`,
-          detail: (last ? "This is the last step. Send it all traffic when the numbers look right, or roll it back from the app." : `Move it to ${c.steps[nextIndex]}% when the numbers look right, or roll it back from the app.`)
+          detail: (last ? "This is the last step. Send it all traffic when the numbers look right, or roll it back on the Deployments tab." : `Move it to ${c.steps[nextIndex]}% when the numbers look right, or roll it back on the Deployments tab.`)
             + (env.serverHealth === "offline" ? ` ${env.serverName} is offline, so a step takes effect when it checks in again.` : ""),
           action: { kind: "canary", label: last ? "Send all traffic" : `Next step: ${c.steps[nextIndex]}%`, appId: app.id, rolloutId: c.rolloutId, step: last ? "promote" : "advance", percent: last ? 100 : c.steps[nextIndex] } });
       }

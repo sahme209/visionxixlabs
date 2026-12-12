@@ -5,7 +5,7 @@ import type { PrismaClient } from "@/lib/prismaClient";
 import { hasDesktopCapability } from "@/lib/desktop/desktopAuthorization";
 import { connectionCredentialContext } from "@/lib/integrations/tenantAuthorization";
 import { visibleTenantConnectionStatus } from "@/lib/integrations/tenantConnectionState";
-import { decryptScopedCredential, encryptScopedCredential } from "@/lib/security/credentialVault";
+import {decryptSecretValue, encryptSecretValue} from "@/lib/security/customerKeyServer";
 import { gitlabProjectCredentialSchema, lockGitLabEvidenceAuthority, lockGitLabRepositoryAuthority, readGitLabRepositoryAccess, readStoredGitLabAuthority, type EvidenceBinding } from "./gitlabScopedEvidence";
 
 const disconnectedCredentialSchema = gitlabProjectCredentialSchema
@@ -40,7 +40,7 @@ export async function registerPendingGitLabReadConnection(
         if ((!isPending && !isRevoked) || current.lastValidatedAt !== null
           || current.updatedAt.getTime() !== input.revision?.getTime()) throw new Error();
         const currentContext = connectionCredentialContext({organizationId, connectionId: current.id, provider: "gitlab"});
-        const previous = setupCredentialSchema.parse(JSON.parse(decryptScopedCredential(current.encryptedCredential, currentContext)));
+        const previous = setupCredentialSchema.parse(JSON.parse(await decryptSecretValue(organizationId, current.encryptedCredential, currentContext)));
         if (previous.repositoryId !== repositoryId || previous.type !== (isRevoked ? "disconnected" : "project")) throw new Error();
       } else if (input.revision !== undefined) throw new Error();
 
@@ -52,7 +52,7 @@ export async function registerPendingGitLabReadConnection(
         type: "project", repositoryId, projectId, token: projectToken, expiresAt,
         owner: repository.remoteOwner, name: repository.remoteName,
       });
-      const encryptedCredential = encryptScopedCredential(
+      const encryptedCredential = await encryptSecretValue(organizationId,
         JSON.stringify(credential), connectionCredentialContext({organizationId, connectionId, provider: "gitlab"}),
       );
       const data = {
@@ -99,7 +99,7 @@ export async function readGitLabSetupState(
     });
     if (!row) return {status: "not_connected" as const};
     const context = connectionCredentialContext({organizationId, connectionId: row.id, provider: "gitlab"});
-    const credential = setupCredentialSchema.parse(JSON.parse(decryptScopedCredential(row.encryptedCredential, context)));
+    const credential = setupCredentialSchema.parse(JSON.parse(await decryptSecretValue(organizationId, row.encryptedCredential, context)));
     if (credential.projectId !== row.externalAccountId) throw new Error("gitlab_setup_unavailable");
     signal.throwIfAborted();
     if (credential.repositoryId !== repositoryId) return {status: "bound_to_other_repository" as const};
@@ -137,9 +137,9 @@ export async function revokeGitLabReadConnection(
         || connection.revokedAt !== null || connection.updatedAt.getTime() !== input.revision.getTime()) throw new Error();
 
       const context = connectionCredentialContext({organizationId, connectionId, provider: "gitlab"});
-      const credential = gitlabProjectCredentialSchema.parse(JSON.parse(decryptScopedCredential(encryptedCredential, context)));
+      const credential = gitlabProjectCredentialSchema.parse(JSON.parse(await decryptSecretValue(organizationId, encryptedCredential, context)));
       if (credential.repositoryId !== repositoryId || credential.projectId !== connection.externalAccountId) throw new Error();
-      const disconnected = encryptScopedCredential(JSON.stringify(disconnectedCredentialSchema.parse({
+      const disconnected = await encryptSecretValue(organizationId, JSON.stringify(disconnectedCredentialSchema.parse({
         type: "disconnected", repositoryId, projectId: credential.projectId,
         owner: repository.remoteOwner, name: repository.remoteName,
       })), context);

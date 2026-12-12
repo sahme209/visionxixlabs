@@ -8,9 +8,11 @@
  * watch window can notify, or start the governed rollback to the last good release.
  *
  * Honesty rules: too little data is "unknown", never "healthy"; an hour with no check run is "not checked" on a status
- * page; latency alone never rolls anything back.
+ * page; built-in latency alone never rolls anything back. Metric checks (metricVerification.ts) compare the team's own
+ * Prometheus, Datadog or CloudWatch metric with the release before; only one the team gave a failing threshold, and
+ * that V19 could read, can make a release failing. An unreadable metric is said, never counted as a pass.
  */
-import { isPrivateAddress } from "@/lib/hosting/hostingAlerts";
+import { isPrivateAddress } from "../hosting/hostingAlerts";
 
 // ---------- settings ----------
 
@@ -143,7 +145,11 @@ export interface ReleaseHealth {
   baselineProbes: ProbeSummary | null;
   traffic: Traffic | null;
   baselineTraffic: Traffic | null;
+  /** The newest result of each metric check for this release; empty without metric checks. */
+  metrics: MetricLine[];
 }
+/** One metric check's newest comparison for a release (see metricVerification.ts). */
+export interface MetricLine { name: string; verdict: "pass" | "degraded" | "failing" | "unknown"; reason: string }
 
 export function p95(values: readonly number[]): number | null {
   if (!values.length) return null;
@@ -164,15 +170,18 @@ const slower = (now: number | null, before: number | null) => now !== null && be
  * (at least 5) and at least twice the earlier rate. Degraded: any failed run, a higher 5xx rate, or p95 at least
  * 1.5x + 100 ms slower than before. Unknown: fewer than two runs and too little traffic.
  */
-export function releaseHealth(input: { probes: readonly ProbeSample[]; baselineProbes: readonly ProbeSample[]; traffic: Traffic | null; baselineTraffic: Traffic | null }): ReleaseHealth {
+export function releaseHealth(input: { probes: readonly ProbeSample[]; baselineProbes: readonly ProbeSample[]; traffic: Traffic | null; baselineTraffic: Traffic | null; metrics?: readonly MetricLine[] }): ReleaseHealth {
   const probes = summarizeProbes(input.probes);
   const baselineProbes = input.baselineProbes.length ? summarizeProbes(input.baselineProbes) : null;
   const traffic = input.traffic && input.traffic.requests > 0 ? input.traffic : null;
   const baselineTraffic = input.baselineTraffic && input.baselineTraffic.requests > 0 ? input.baselineTraffic : null;
   const judgeTraffic = traffic !== null && traffic.requests >= MIN_REQUESTS_TO_JUDGE;
-  const base = { probes, baselineProbes, traffic, baselineTraffic };
-  if (probes.runs < MIN_RUNS_TO_JUDGE && !judgeTraffic) {
-    return { verdict: "unknown", reasons: [probes.runs === 0 ? "No check has run since this release went live." : "Only one check run since this release went live."], ...base };
+  const metrics = [...(input.metrics ?? [])];
+  const judgedMetrics = metrics.filter((m) => m.verdict !== "unknown");
+  const unreadMetrics = metrics.filter((m) => m.verdict === "unknown").map((m) => m.reason);
+  const base = { probes, baselineProbes, traffic, baselineTraffic, metrics };
+  if (probes.runs < MIN_RUNS_TO_JUDGE && !judgeTraffic && !judgedMetrics.length) {
+    return { verdict: "unknown", reasons: [probes.runs === 0 ? "No check has run since this release went live." : "Only one check run since this release went live.", ...unreadMetrics], ...base };
   }
   const reasons: string[] = [];
   let level = 0;
@@ -194,9 +203,14 @@ export function releaseHealth(input: { probes: readonly ProbeSample[]; baselineP
     if (slower(traffic.p95Ms, baselineTraffic?.p95Ms ?? null)) raise(1, `Requests got slower: p95 ${traffic.p95Ms} ms, was ${baselineTraffic!.p95Ms} ms.`);
   }
   if (slower(probes.p95Ms, baselineProbes?.p95Ms ?? null)) raise(1, `Checks got slower: p95 ${probes.p95Ms} ms, was ${baselineProbes!.p95Ms} ms.`);
+  for (const m of judgedMetrics) if (m.verdict === "failing") raise(2, m.reason); else if (m.verdict === "degraded") raise(1, m.reason);
 
   const verdict: WatchVerdict = level === 2 ? "failing" : level === 1 ? "degraded" : "healthy";
-  if (!reasons.length) reasons.push(traffic ? "Checks pass and server errors and latency are in line with the release before." : "Every check run since this release went live passed.");
+  if (!reasons.length) {
+    const metricsOk = judgedMetrics.length ? " Metric checks are in line with before this release." : "";
+    reasons.push(probes.runs >= MIN_RUNS_TO_JUDGE || judgeTraffic ? `${traffic ? "Checks pass and server errors and latency are in line with the release before." : "Every check run since this release went live passed."}${metricsOk}` : metricsOk.trim());
+  }
+  reasons.push(...unreadMetrics);
   return { verdict, reasons, ...base };
 }
 

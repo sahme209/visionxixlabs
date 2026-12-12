@@ -41,3 +41,11 @@ it("keeps worker failure details out of the response", async () => {
   expect(response.status).toBe(500);
   expect(JSON.stringify(await response.json())).not.toContain(marker);
 });
+it("round 43: maintenance still runs when the support jobs fail", async () => {
+  m.process.mockRejectedValue(new Error(marker));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const response = await POST(request());
+  expect(response.status).toBe(500);
+  expect(m.maintenance).toHaveBeenCalledTimes(1);
+  expect(await response.json()).toMatchObject({ maintenance: { completed: 1 } });
+});

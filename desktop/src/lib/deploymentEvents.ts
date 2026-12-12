@@ -47,3 +47,36 @@ export function matchEnvironment<T extends { id: string; slug: string; name: str
   if (!key) return undefined;
   return environments.find((e) => e.id === wanted) ?? environments.find((e) => e.slug.toLowerCase() === key || e.name.toLowerCase() === key);
 }
+
+/**
+ * Fired on window from the deploy calendar ("Deploy now" on your open slot): Deploy opens with that
+ * environment selected. Nothing is dispatched; the person still checks readiness and dispatches.
+ */
+export const DEPLOY_ENVIRONMENT_EVENT = "v19:deploy-environment";
+
+// Like openDeployForChange: Deploy may mount only after this fires (the calendar switches tabs first).
+let pendingEnvironment: string | null = null;
+
+export function openDeployForEnvironment(environmentId: string) {
+  pendingEnvironment = environmentId;
+  try { window.dispatchEvent(new CustomEvent<string>(DEPLOY_ENVIRONMENT_EVENT, { detail: environmentId })); } catch { /* best-effort */ }
+}
+
+/** The environment from the last openDeployForEnvironment, once: Deploy calls it on mount and on the event. */
+export function takePendingDeployEnvironment(): string | null {
+  const id = pendingEnvironment;
+  pendingEnvironment = null;
+  return id;
+}
+
+/** Deploy → Calendar: open the booking form on this environment (an environment that needs a booked slot). */
+export const CALENDAR_BOOK_EVENT = "v19:calendar-book";
+// Like openDeployForEnvironment: the calendar may mount only after this fires (Deployments switches tabs first).
+let pendingBooking: string | null = null;
+export function openCalendarToBook(environmentId: string) {
+  pendingBooking = environmentId;
+  try { window.dispatchEvent(new CustomEvent<string>(CALENDAR_BOOK_EVENT, { detail: environmentId })); } catch { /* best-effort */ }
+}
+export function takePendingCalendarBooking(): string | null {
+  const id = pendingBooking; pendingBooking = null; return id;
+}

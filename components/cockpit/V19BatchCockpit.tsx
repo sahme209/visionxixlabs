@@ -1,5 +1,5 @@
 "use client";
-/** Batches → Run on V19 in the web cockpit: the shared V19 Batch panel over /api/control/batch. */
+/** The cockpit Batch page (/control/batch): the shared V19 Batch panel over /api/control/batch. */
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { V19BatchPanel, type V19BatchApi } from "@/components/shared/V19BatchPanel";

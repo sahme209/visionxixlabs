@@ -27,4 +27,12 @@ describe("overviewNeeds", () => {
     expect(overviewNeeds({ ...none, policyChanges: 1 }).primary?.label).toBe("Review policy changes");
     expect(overviewNeeds({ ...none, firewallWarnings: 1, stabilityElevated: true }).primary?.label).toBe("Review firewall warnings");
   });
+
+  it("says what Members says about who can manage the workspace, so the two pages agree", () => {
+    expect(overviewNeeds({ ...none, people: { members: 1, managers: 1 } }).count).toBe(0);
+    const needs = overviewNeeds({ ...none, people: { members: 4, managers: 1 }, frozen: 1 });
+    expect(needs.rows.map(r => r.id)).toEqual(["people", "frozen"]);
+    expect(needs.count).toBe(1);
+    expect(needs.primary).toEqual({ href: "/control/members#invite-heading", label: "Invite a second admin" });
+  });
 });

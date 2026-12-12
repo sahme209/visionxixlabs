@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { WorkspaceProfileView } from "../WorkspaceProfileView";
 import { workspaceProfile } from "@/lib/founder/workspaceLookup";
+import { FEATURES, workspaceFeatures, type FeatureId, type FeatureUse } from "@/lib/founder/featureAdoption";
 afterEach(cleanup);
 
 const now = new Date();
@@ -54,5 +55,28 @@ describe("WorkspaceProfileView", () => {
     const support = screen.getByRole("region", { name: "Support conversations" });
     expect(within(support).getByRole("link", { name: "Refund" }).getAttribute("href")).toBe("/founder/support/lead_1");
     expect(within(support).getByText(/Passed to you/)).toBeTruthy();
+  });
+  it("lists the features this workspace uses, with change, unused and not-read features", () => {
+    const at = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
+    const uses = Object.fromEntries(FEATURES.map((f) => [f.id, [] as FeatureUse[]])) as Record<FeatureId, FeatureUse[] | null>;
+    uses.secrets = [{ org: "o", at: at(1) }, { org: "o", at: at(2) }, { org: "o", at: at(40) }];
+    uses.flags = [{ org: "o", at: at(45) }];
+    uses.auditor_room = null;
+    render(createElement(WorkspaceProfileView, { p: profile, features: workspaceFeatures(uses, now) }));
+    const card = screen.getByRole("region", { name: "Features in use" });
+    expect(within(card).getByText(/V19 Secrets/).textContent).toContain("2 in 30 days");
+    expect(within(card).getByText("up from 1")).toBeTruthy();
+    expect(within(card).getByText("stopped this month")).toBeTruthy();
+    expect(card.textContent).toContain("Not used in 60 days: Change tickets");
+    expect(card.textContent).toContain("Not read: Auditor Room.");
+    expect(within(card).getByRole("link", { name: "Feature adoption" }).getAttribute("href")).toBe("/founder/usage#adoption-heading");
+    expect(within(card).getByRole("img", { name: "Uses per week, last 8 weeks, oldest first: 0, 0, 1, 0, 0, 0, 0, 2" })).toBeTruthy();
+  });
+  it("says when feature records could not be read, and leaves the card out when not asked", () => {
+    render(createElement(WorkspaceProfileView, { p: profile, features: null }));
+    expect(within(screen.getByRole("region", { name: "Features in use" })).getByText(/could not be read/)).toBeTruthy();
+    cleanup();
+    render(createElement(WorkspaceProfileView, { p: profile }));
+    expect(screen.queryByRole("region", { name: "Features in use" })).toBeNull();
   });
 });

@@ -34,6 +34,7 @@ const COCKPIT_KEYWORDS: Record<string, string> = {
 /** Things to do, not just places to go. Each opens the exact screen where the work starts. */
 const ACTIONS: Array<{key: string; label: string; keywords: string; description: string; intent: NavigationIntent}> = [
   {key: "action-deploy", label: "Start a deploy", keywords: "deploy ship release environment readiness rollout now", description: "Deployments → Deploy: pick an environment and check readiness", intent: {view: "deployment-requests", filter: "deploy"}},
+  {key: "action-rollback", label: "Roll back a deployment", keywords: "rollback roll back revert undo last good version redeploy previous", description: "Deployments → Deploy: pick the environment, then roll back to its last good version", intent: {view: "deployment-requests", filter: "deploy"}},
   {key: "action-change-request", label: "Plan a change request", keywords: "change request plan release window rollback cab owners", description: "Tickets → Change requests: window, owners, validation and rollback plan", intent: {view: "deployment-requests", filter: "releases"}},
   {key: "action-approvals", label: "Review approvals waiting on me", keywords: "approve approval waiting review decide sign off", description: "Deployments → Deploy → Approvals", intent: {view: "deployment-requests", filter: "approvals_waiting"}},
   {key: "action-failed-runs", label: "Open the latest failed run", keywords: "failed failure broken red run error investigate", description: "Deployments → Runs → Run history, opened on the newest failure", intent: {view: "deployment-requests", filter: "failed_runs"}},
@@ -84,6 +85,10 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
   const needle = query.trim().toLowerCase();
   const destinations = COMMANDS.filter(command => matchesWords(`${command.label} ${command.keywords} ${command.description ?? DESCRIPTIONS[command.view]}`, needle));
   const actionHits = ACTIONS.filter(action => matchesWords(`${action.label} ${action.keywords} ${action.description}`, needle));
+  // An action whose own name is what was typed ("rollback" → Roll back a deployment) comes before places to go.
+  const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const namedAction = (action: typeof ACTIONS[number]) => Boolean(needle) && squash(action.label).includes(squash(needle));
+  const leadingActions = actionHits.filter(namedAction), laterActions = actionHits.filter(action => !namedAction(action));
   // Settings sections only when typing, so the empty menu stays short.
   const settingsHits = onOpenSettings && needle ? SETTINGS_SEARCH.filter(entry => matchesWords(`${entry.label} ${entry.group} settings ${entry.keywords}`, needle)).slice(0, 5) : [];
   const releaseHits = onOpenRelease && releases ? releases.filter(release => matchesWords(`${release.title} ${release.environment ?? ""} ${release.status} v${release.version} release`, needle)).slice(0, needle ? 6 : 3) : [];
@@ -95,7 +100,7 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
   const recentDestinations = recentKeys.map(key => destinations.find(command => (command.key ?? command.view) === key)!);
   const otherDestinations = destinations.filter(command => !recentKeys.includes(command.key ?? command.view));
   // What is waiting on this person comes first, and opens the exact filtered list behind it.
-  const waiting = (["deployment-requests", "tickets", "changes"] as const).flatMap(view => needsYouBadges(view, needsYou))
+  const waiting = (["deployment-requests", "tickets", "changes", "airflow-automation", "settings"] as const).flatMap(view => needsYouBadges(view, needsYou))
     .filter(badge => !needle || `${badge.label} needs you review waiting`.toLowerCase().includes(needle));
   type Result = {key: string; group: ResultGroup; label: string; description: string; settings?: SettingsSection; cockpitPath?: string; release?: ReleaseHit; run?: RunHit; view?: CustomerView; intent?: NavigationIntent; shortcut?: string; ariaShortcut?: string; tone?: "amber" | "red"; remember?: boolean};
   const destinationResult = (command: typeof COMMANDS[number], group: ResultGroup): Result => {
@@ -104,9 +109,10 @@ export function WorkspaceCommands({open, onOpenChange, onNavigate, onOpenRelease
   };
   const results: Result[] = [
     ...waiting.map(badge => ({key: `needs-${badge.key}`, group: "Needs you" as const, label: badge.label.charAt(0).toUpperCase() + badge.label.slice(1), description: "Needs you · open the list", view: badge.intent.view, intent: badge.intent, tone: badge.tone})),
+    ...leadingActions.map(action => ({key: action.key, group: "Do" as const, label: action.label, description: action.description, view: action.intent.view, intent: action.intent, remember: true})),
     ...recentDestinations.map(command => destinationResult(command, "Recent")),
     ...otherDestinations.map(command => destinationResult(command, "Go to")),
-    ...actionHits.map(action => ({key: action.key, group: "Do" as const, label: action.label, description: action.description, view: action.intent.view, intent: action.intent, remember: true})),
+    ...laterActions.map(action => ({key: action.key, group: "Do" as const, label: action.label, description: action.description, view: action.intent.view, intent: action.intent, remember: true})),
     ...settingsHits.map(entry => ({key: `settings-${entry.section}`, group: "Settings" as const, label: `Settings: ${entry.label}`, description: `Settings → ${entry.group} → ${entry.label}`, settings: entry.section, remember: true})),
     ...cockpitHits.map(page => ({key: `cockpit-${page.path}`, group: "Web cockpit" as const, label: `${page.title} in the web cockpit`, description: `${page.detail} Opens in your browser.`, cockpitPath: page.path})),
     ...releaseHits.map(release => ({key: `release-${release.id}-${release.version}`, group: "Releases" as const, label: `Open release ${release.title}`, description: `Version ${release.version}${release.environment ? ` · ${release.environment}` : ""} · ${release.status}`, release})),

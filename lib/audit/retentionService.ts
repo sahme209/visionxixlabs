@@ -83,7 +83,9 @@ export function createAuditRetentionService(db: Db, deps: RetentionDeps) {
       db.auditSeal.findMany({ where: { organizationId }, orderBy: { sequence: "asc" }, take: 10_000, select: { id: true, sequence: true, fromCreatedAt: true, toCreatedAt: true, purgedAt: true } }),
       activeHolds(organizationId),
       coverage(organizationId, policy),
-      db.organization.findUnique({ where: { id: organizationId }, select: { createdAt: true } }).catch(() => null),
+      // There is no Organization table: the workspace's history starts with its first membership.
+      // Never call a model that may not exist without a guard; a throw here took the whole panel down.
+      (db.orgMembership?.findFirst?.({ where: { organizationId }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }) ?? Promise.resolve(null)).catch(() => null),
       // Windows in the sealed archive are a copy outside V19 too (lib/audit/sealedArchive.ts).
       (db.sealedArchiveObject?.findMany({ where: { organizationId }, select: { sequence: true }, take: 10_000 }) ?? Promise.resolve([])).catch(() => []),
     ]);
@@ -183,6 +185,8 @@ export function createAuditRetentionService(db: Db, deps: RetentionDeps) {
           const check = await windowIntact(tx, organizationId, seal, key!);
           if (!check.ok) return { ok: false as const };
           const where = { organizationId, createdAt: { gt: seal.fromCreatedAt, lte: seal.toCreatedAt } };
+          // The audit tables refuse UPDATE/DELETE unless this transaction says it is an erase (migration 20261208020000).
+          if (typeof tx.$executeRaw === "function") await tx.$executeRaw`SELECT set_config('v19.audit_erase', 'on', true)`;
           await tx.auditEvent.deleteMany({ where });
           if (seal.version === 2) await tx.secureAuditRecord.deleteMany({ where });
           const claimed = await tx.auditSeal.updateMany({ where: { id: seal.id, purgedAt: null }, data: { purgedAt: at, purgedEventCount: check.events, purgedRecordCount: check.records, purgeSignature: signPurge(seal.sealHash, at, key!) } });

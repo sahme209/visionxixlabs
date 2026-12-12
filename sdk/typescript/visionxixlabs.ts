@@ -93,6 +93,8 @@ export interface CheckResultInput {
   monthlyCostUsd?: number;
   /** Security scan checks only: finding counts. V19 fails the result when they are over the check's critical or high limit. */
   findings?: { critical: number; high: number; medium?: number; low?: number };
+  /** Security scan checks only, instead of findings: the scanner's SARIF 2.1.0 log (up to 4 MB). V19 reads the findings itself. */
+  sarif?: Record<string, unknown>;
   /** Code coverage checks only: coverage in percent. V19 fails the result under the check's minimum or past its allowed drop. */
   coverage?: { linePercent: number; branchPercent?: number };
 }
@@ -185,6 +187,27 @@ export interface AuditStream { name: string; kind: AuditStreamKind; url: string;
 export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
 export interface DeploymentNote { id: string; kind: "note" | "incident" | "verification" | "rollback_reason"; text: string; url: string | null; at: string; apiKeyId: string | null; userId: string | null }
 export interface DeploymentAnnotations { id: string; environmentId?: string; tags: string[]; notes: DeploymentNote[] }
+/** A deploy calendar slot as /api/v1/deploy-slots shows it. A deploy in it may start at `opensAt` (15 minutes early). */
+export interface DeploySlot {
+  id: string; environment: string; title: string; repository: string | null; ref: string | null; note: string | null;
+  startsAt: string; endsAt: string; opensAt: string; bookedBy: string; yours: boolean; openNow: boolean;
+}
+/** Book a slot: an exact time, "now" (the default) or "next" (the first clear time in 14 days); `minutes` defaults to 30. */
+export interface DeploySlotBooking {
+  environment: string; title: string; startsAt?: "now" | "next" | string; endsAt?: string; minutes?: number;
+  repository?: string; ref?: string; note?: string;
+}
+export interface DeploySlotStanding {
+  slotRequired: boolean; mayDeployNow: boolean; message: string;
+  yourOpenSlot: string | null; yourNextSlot: { id: string; opensAt: string } | null;
+}
+export interface DeploySlotsView {
+  environment: { slug: string; name: string; slotRequired: boolean };
+  standing: DeploySlotStanding;
+  slots: DeploySlot[];
+  openings: Array<{ startsAt: string; endsAt: string }>;
+  readAt: string;
+}
 export interface DeploymentAnnotationChange { addTags?: string[]; removeTags?: string[]; note?: { text: string; kind?: DeploymentNote["kind"]; url?: string } }
 export interface TaggedDeployment { id: string; environmentId: string; repositoryFullName: string; sourceRef: string | null; sourceCommitSha: string | null; status: string; conclusion: string | null; tags: string[]; createdAt: string; completedAt: string | null }
 export interface RunbookRunRequest { key: string; environment: string; reason: string; changeTicket?: string; source?: string }
@@ -254,7 +277,7 @@ export interface ChangeHealthSignals {
   minutesSinceDeploy: number; anomalyDetected: boolean;
 }
 
-export type ChangeOutcomeResponse = { ok: true; data: { id: string; status: string; verification?: { verdict: string; reasons: string[] } } };
+export type ChangeOutcomeResponse = { ok: true; data: { id: string; status: string; verification?: { verdict: string; reasons: string[] }; /** True when this outcome was already recorded; nothing changed. */ repeated?: true } };
 
 export interface ObservedChangesInput {
   provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit" | "github_audit";
@@ -485,9 +508,12 @@ export class VisionXIXLabs {
     return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/cancel`, {});
   }
 
-  /** POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h). Scope: deploy:request. */
-  retryDeployment(id: string): Promise<{ ok: true; data: { id: string; action: "retry"; status: string } }> {
-    return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/retry`, {});
+  /**
+   * POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h). Scope: deploy:request.
+   * Pass an `idempotencyKey` (e.g. the CI run id) so a timed-out call sent again gets the first answer back.
+   */
+  retryDeployment(id: string, idempotencyKey?: string): Promise<{ ok: true; data: { id: string; action: "retry"; status: string } }> {
+    return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/retry`, {}, idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /**
@@ -594,10 +620,10 @@ export class VisionXIXLabs {
   /**
    * POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (incident, verification,
    * rollback reason). Notes can't be edited or deleted; text that looks like a credential is refused.
-   * Required scope: deploy:annotate.
+   * Required scope: deploy:annotate. Pass an `idempotencyKey` so a timed-out call sent again doesn't add the note twice.
    */
-  annotateDeployment(id: string, change: DeploymentAnnotationChange): Promise<{ ok: true; data: DeploymentAnnotations }> {
-    return this.execute("POST", `/api/v1/deployments/${encodeURIComponent(id)}/annotations`, JSON.stringify(change));
+  annotateDeployment(id: string, change: DeploymentAnnotationChange, idempotencyKey?: string): Promise<{ ok: true; data: DeploymentAnnotations }> {
+    return this.execute("POST", `/api/v1/deployments/${encodeURIComponent(id)}/annotations`, JSON.stringify(change), idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /** GET /api/v1/deployments/{id}/annotations — a deployment's tags and notes. Required scope: deploy:annotate. */
@@ -614,12 +640,39 @@ export class VisionXIXLabs {
   }
 
   /**
+   * GET /api/v1/deploy-slots — where this key's owner stands on an environment now (may the slot rule
+   * let a deploy through), the booked slots that haven't ended in the next 7 days, and up to three clear
+   * times of `minutes`. Required scope: deploy:slots.
+   */
+  getDeploySlots(environment: string, opts: { minutes?: number } = {}): Promise<{ ok: true; data: DeploySlotsView }> {
+    const q = new URLSearchParams({ environment });
+    if (opts.minutes !== undefined) q.set("minutes", String(opts.minutes));
+    return this.get<{ ok: true; data: DeploySlotsView }>(`/api/v1/deploy-slots?${q.toString()}`);
+  }
+
+  /**
+   * POST /api/v1/deploy-slots — book a deploy slot as this key's owner, checked like a person's booking
+   * (change window, freeze, overlap rule). Booking again with the same title while the slot is still
+   * ahead or open returns it (`reused: true`). Required scope: deploy:slots.
+   */
+  bookDeploySlot(booking: DeploySlotBooking): Promise<{ ok: true; data: { slot: DeploySlot; verdict: "clear" | "warn"; warnings: string[]; reused: boolean } }> {
+    return this.post("/api/v1/deploy-slots", booking as unknown as Record<string, unknown>);
+  }
+
+  /** DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Required scope: deploy:slots. */
+  cancelDeploySlot(id: string): Promise<{ ok: true; data: { id: string; cancelled: true } }> {
+    return this.execute("DELETE", `/api/v1/deploy-slots/${encodeURIComponent(id)}`);
+  }
+
+  /**
    * POST /api/v1/changes — submit a config, flag, policy, database, IAM, network or infrastructure
    * change for the same gates as a deployment, plus risk scoring and a staged blast radius.
    * Apply it only when `decision` is "allowed". Required scope: change:submit.
+   * Pass a run-stable `idempotencyKey` (8–255 characters) so a retry returns the first answer
+   * instead of filing the change twice.
    */
-  submitChange(input: SubmitChangeInput): Promise<SubmitChangeResponse> {
-    return this.post<SubmitChangeResponse>("/api/v1/changes", input as unknown as Record<string, unknown>);
+  submitChange(input: SubmitChangeInput, idempotencyKey?: string): Promise<SubmitChangeResponse> {
+    return this.post<SubmitChangeResponse>("/api/v1/changes", input as unknown as Record<string, unknown>, idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /** GET /api/v1/config-contracts — what each change target's content must look like. Scope: change:submit. */
@@ -717,10 +770,11 @@ export class VisionXIXLabs {
    * POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as the
    * key's owner. Every runbook gate applies, and the run always waits for at least one approval from
    * someone other than the key's owner. `source` (for example "pagerduty:INC-42") is audited.
-   * Scope: runbook:request.
+   * Scope: runbook:request. Pass the alert's id as `idempotencyKey` (8–255 characters) so a retried
+   * webhook returns the first answer instead of asking for a second run.
    */
-  requestRunbookRun(request: RunbookRunRequest): Promise<{ ok: true; data: { id: string; status: string; requiredApprovals: number } }> {
-    return this.execute("POST", "/api/v1/runbooks/runs", JSON.stringify(request));
+  requestRunbookRun(request: RunbookRunRequest, idempotencyKey?: string): Promise<{ ok: true; data: { id: string; status: string; requiredApprovals: number } }> {
+    return this.execute("POST", "/api/v1/runbooks/runs", JSON.stringify(request), idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /** GET /api/v1/runbooks/runs — the latest 50 runbook runs and their state. Scope: runbook:request. */
@@ -867,10 +921,11 @@ export class VisionXIXLabs {
   /**
    * POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at most
    * 50 MB) to the app's preview server at its own HTTPS address. Production still goes through Git and the deploy
-   * gates. Scope: deploy:request.
+   * gates. Scope: deploy:request. Pass an `idempotencyKey` (8–200 characters, e.g. the CI run id) so a retried
+   * upload of the same folder returns the first deployment instead of building it twice.
    */
-  deployHostingFolder(app: string, archive: Uint8Array, message?: string): Promise<{ ok: true; data: HostingFolderDeployment }> {
-    return this.execute("POST", `/api/v1/hosting/apps/${encodeURIComponent(app)}/deployments`, archive, { "Content-Type": "application/gzip", ...(message ? { "X-V19-Message": message.slice(0, 120) } : {}) });
+  deployHostingFolder(app: string, archive: Uint8Array, message?: string, idempotencyKey?: string): Promise<{ ok: true; data: HostingFolderDeployment }> {
+    return this.execute("POST", `/api/v1/hosting/apps/${encodeURIComponent(app)}/deployments`, archive, { "Content-Type": "application/gzip", ...(message ? { "X-V19-Message": message.slice(0, 120) } : {}), ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) });
   }
 
   /** GET /api/v1/hosting/deployments/{id} — status, address and log lines after `after` of one folder deployment. Scope: deploy:request. */
@@ -893,6 +948,131 @@ export class VisionXIXLabs {
    */
   actOnHostingCanary(app: string, environment: string, action: "advance" | "promote" | "rollback"): Promise<{ ok: true; data: { rolloutId: string; state: "running" | "promoted" | "rolled_back"; percent: number } }> {
     return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/canary`, { environment, action });
+  }
+
+  /** GET /api/v1/hosting/apps — every hosted app with its environments, their address and the release live in each. Scope: hosting:read. */
+  listHostingApps(): Promise<{ ok: true; data: { apps: HostingAppSummary[] } }> {
+    return this.get("/api/v1/hosting/apps");
+  }
+
+  /**
+   * GET /api/v1/hosting/apps/{app}/releases — releases newest first: where each stands, its commit and title, who
+   * started it and its health next to the release before. environment is a slug or id; limit 1–50 (20). Scope: hosting:read.
+   */
+  listHostingReleases(app: string, opts: { environment?: string; limit?: number } = {}): Promise<{ ok: true; data: { app: { id: string; name: string; slug: string }; releases: HostingRelease[] } }> {
+    const q = new URLSearchParams();
+    if (opts.environment) q.set("environment", opts.environment);
+    if (opts.limit) q.set("limit", String(opts.limit));
+    const qs = q.toString();
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases${qs ? `?${qs}` : ""}`);
+  }
+
+  /** GET /api/v1/hosting/apps/{app}/releases/{id} — one release: state, address, health, what changed (from GitHub) and why it failed. Scope: hosting:read. */
+  getHostingRelease(app: string, releaseId: string): Promise<{ ok: true; data: { app: { id: string; name: string; slug: string }; release: HostingReleaseDetail } }> {
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases/${encodeURIComponent(releaseId)}`);
+  }
+
+  /**
+   * GET /api/v1/hosting/apps/{app}/logs — runtime output (kind "runtime") or logged requests (kind "requests"), oldest
+   * first. Pass the previous answer's `cursor` as `after` to get only lines stored since (follow). Scope: hosting:read.
+   */
+  readHostingLogs(app: string, opts: { kind?: "runtime" | "requests"; environment?: string; level?: "error" | "warn"; status?: "5xx" | "4xx" | "slow"; find?: string; after?: string; lines?: number } = {}): Promise<{ ok: true; data: HostingLogPage }> {
+    const q = new URLSearchParams({ kind: opts.kind ?? "runtime" });
+    for (const key of ["environment", "level", "status", "find", "after"] as const) { const v = opts[key]; if (v) q.set(key, v); }
+    if (opts.lines) q.set("lines", String(opts.lines));
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/logs?${q}`);
+  }
+
+  /**
+   * GET /api/v1/hosting/apps/{app}/env — what each environment of the app starts with, variable by variable: plain
+   * values and where they come from; V19 secrets by name only (`secret: true`, value null). Scope: hosting:read.
+   */
+  listHostingEnv(app: string): Promise<{ ok: true; data: HostingEnvVariables }> {
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/env`);
+  }
+
+  /**
+   * GET /api/v1/hosting/apps/{app}/domains — where each environment's custom domains stand: the step, the exact DNS
+   * records to add, change or remove (with what the domain answers today), the www/bare partner worth adding and
+   * HTTPS as the server last reported it. Read-only; adding a domain stays in the cockpit. Scope: hosting:read.
+   */
+  listHostingDomains(app: string): Promise<{ ok: true; data: HostingDomains }> {
+    return this.get(`/api/v1/hosting/apps/${encodeURIComponent(app)}/domains`);
+  }
+
+  /**
+   * POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id) or
+   * "*" for every environment. A credential-looking name or value is refused (`looks_like_secret`) unless `plain`
+   * is true; credentials belong in V19 Secrets. Applies from the next deploy; the value is never echoed back.
+   * Scope: hosting:variables, on a key owned by a workspace owner or admin.
+   */
+  setHostingVariable(app: string, input: { key: string; value: string; environment: string; plain?: boolean }): Promise<{ ok: true; data: HostingVariableChange }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/env`, { key: input.key, value: input.value, environment: input.environment, plain: input.plain === true });
+  }
+
+  /**
+   * POST /api/v1/hosting/apps/{app}/releases — promote: run the release live in `from` (default: the nearest
+   * environment below `to` that has one) in `to`, the same commit. A governed deploy acting as the key's owner: every
+   * gate applies and there is no emergency bypass. A 409 `deploy_approval_required` means people were asked to
+   * approve; call again with the same idempotencyKey once they have. Scope: deploy:request (explicit).
+   */
+  promoteHostingRelease(app: string, input: { to: string; from?: string; changeTicket?: string }, idempotencyKey: string): Promise<{ ok: true; data: HostingReleaseStart }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases`, { to: input.to, ...(input.from ? { from: input.from } : {}), ...(input.changeTicket ? { changeTicket: input.changeTicket } : {}) }, { "Idempotency-Key": idempotencyKey });
+  }
+
+  /** POST /api/v1/hosting/apps/{app}/releases — redeploy the branch live in `environment` (or `ref`), e.g. so changed variables apply. Same rules as promoteHostingRelease. Scope: deploy:request (explicit). */
+  redeployHostingApp(app: string, input: { environment: string; ref?: string; changeTicket?: string }, idempotencyKey: string): Promise<{ ok: true; data: HostingReleaseStart }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases`, { environment: input.environment, ...(input.ref ? { ref: input.ref } : {}), ...(input.changeTicket ? { changeTicket: input.changeTicket } : {}) }, { "Idempotency-Key": idempotencyKey });
+  }
+
+  /**
+   * POST /api/v1/hosting/apps/{app}/releases/{id}/cancel — cancel a release still in progress (queued, building,
+   * downloading its image or starting). The version serving now keeps serving; a build already running finishes first
+   * and nothing it built starts. Never starts, approves or rolls back anything. Scope: deploy:request (explicit).
+   */
+  cancelHostingRelease(app: string, releaseId: string, note?: string): Promise<{ ok: true; data: HostingReleaseCancel }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/releases/${encodeURIComponent(releaseId)}/cancel`, note ? { note } : {});
+  }
+
+  /** DELETE /api/v1/hosting/apps/{app}/env — remove one app variable from one environment or "*". Scope: hosting:variables. */
+  removeHostingVariable(app: string, key: string, environment: string): Promise<{ ok: true; data: HostingVariableChange }> {
+    return this.execute("DELETE", `/api/v1/hosting/apps/${encodeURIComponent(app)}/env?key=${encodeURIComponent(key)}&environment=${encodeURIComponent(environment)}`);
+  }
+
+  /**
+   * POST /api/v1/hosting/apps/{app}/env — add or change one app variable only previews get: every preview (no
+   * branch) or only pull-request previews from `branch`. Plain values; a credential-looking one is refused unless
+   * plain is true. Applies from the next preview build. Scope: hosting:variables, key of an owner or admin.
+   */
+  setHostingPreviewVariable(app: string, input: { key: string; value: string; branch?: string; plain?: boolean }): Promise<{ ok: true; data: HostingVariableChange }> {
+    return this.post(`/api/v1/hosting/apps/${encodeURIComponent(app)}/env`, { key: input.key, value: input.value, preview: true, ...(input.branch ? { branch: input.branch } : {}), plain: input.plain === true });
+  }
+
+  /** DELETE /api/v1/hosting/apps/{app}/env — remove one preview variable (no branch: the one for every preview). Scope: hosting:variables. */
+  removeHostingPreviewVariable(app: string, key: string, branch?: string): Promise<{ ok: true; data: HostingVariableChange }> {
+    return this.execute("DELETE", `/api/v1/hosting/apps/${encodeURIComponent(app)}/env?key=${encodeURIComponent(key)}&preview=1${branch ? `&branch=${encodeURIComponent(branch)}` : ""}`);
+  }
+
+  /**
+   * GET /api/v1/hosting/shared-variables — the workspace's shared variables: one plain value linked to many apps,
+   * where it applies, the apps (slugs) that get it and the apps whose own variable of the same name wins. Scope: hosting:read.
+   */
+  listHostingSharedVariables(): Promise<{ ok: true; data: { variables: HostingSharedVariable[] } }> {
+    return this.get("/api/v1/hosting/shared-variables");
+  }
+
+  /**
+   * POST /api/v1/hosting/shared-variables — add or replace one shared variable linked to these apps (slugs).
+   * environment: an environment slug, "*" (default) or "preview". Scope: hosting:variables, key of an owner or admin.
+   * A credential-looking value is refused (`looks_like_secret`) unless plain is true. The value is never echoed back.
+   */
+  setHostingSharedVariable(key: string, value: string, apps: string[], environment = "*", plain = false): Promise<{ ok: true; data: HostingSharedVariableChange }> {
+    return this.post("/api/v1/hosting/shared-variables", { key, value, apps, environment, ...(plain ? { plain: true } : {}) });
+  }
+
+  /** DELETE /api/v1/hosting/shared-variables — remove one shared variable. Scope: hosting:variables. */
+  removeHostingSharedVariable(key: string, environment = "*"): Promise<{ ok: true; data: { key: string; message: string } }> {
+    return this.execute("DELETE", `/api/v1/hosting/shared-variables?key=${encodeURIComponent(key)}&environment=${encodeURIComponent(environment)}`);
   }
 
   /**
@@ -1006,6 +1186,142 @@ export interface HostingCanaryStatus {
       summary: { canary: HostingCanaryVersion; stable: HostingCanaryVersion; minutes: number; servedShare: number | null };
     };
   }>;
+}
+
+/** listHostingApps: one hosted app with its environments and what is live in each. */
+export interface HostingAppSummary {
+  id: string; slug: string; name: string; repository: string;
+  environments: Array<{ id: string; slug: string; name: string; url: string | null; domains: string[]; live: { releaseId: string; commitSha: string; since: string | null } | null }>;
+}
+
+/** Where a release stands: serving its environment, part-way through a gradual rollout, still being built, or not serving. */
+export type HostingReleaseState = "live" | "rolling_out" | "building" | "failed" | "replaced" | "removed" | "cancelled";
+
+/** listHostingReleases: one release. startedBy is a name, never an email address. */
+export interface HostingRelease {
+  id: string;
+  environment: { id: string; slug: string; name: string } | null;
+  state: HostingReleaseState;
+  status: string;
+  commitSha: string;
+  commitTitle: string | null;
+  branch: string | null;
+  startedBy: string | null;
+  rollback: boolean;
+  canaryPercent: number | null;
+  createdAt: string;
+  finishedAt: string | null;
+  reason: string | null;
+  health: { verdict: string; pill: string | null; sentence: string } | null;
+}
+
+/** getHostingRelease: one release in full. changes.verdict "not_known" means GitHub couldn't be asked, never "nothing changed". */
+export interface HostingReleaseDetail extends Omit<HostingRelease, "health"> {
+  url: string | null;
+  health: null | { verdict: string; pill: string | null; sentence: string; errorRate: number | null; previousErrorRate: number | null; serverErrorShare: number | null; previousServerErrorShare: number | null; newIssues: number; previous: { id: string; commitSha: string } | null };
+  changes: null | {
+    verdict: "same" | "forward" | "back" | "diverged" | "first" | "other_repo" | "not_known"; sentence: string;
+    against: { id: string; commitSha: string; createdAt: string } | null;
+    added: Array<{ sha: string; title: string; author: string | null }>; addedCount: number;
+    removed: Array<{ sha: string; title: string; author: string | null }>; removedCount: number;
+    files: { count: number; capped: boolean; additions: number; deletions: number; top: Array<{ name: string; status: string; additions: number; deletions: number }> } | null;
+    compareUrl: string | null;
+  };
+  failure: { title: string; detail: string; evidence: string | null } | null;
+}
+
+/** readHostingLogs: lines oldest first; cursor goes in the next call's `after`; more means there were more than `lines`. */
+export interface HostingLogPage {
+  app: { id: string; name: string; slug: string };
+  kind: "runtime" | "requests";
+  lines: Array<
+    | { id: string; at: string; environment: string; level: "info" | "warn" | "error" | "dropped"; text: string; copy: number }
+    | { id: string; at: string; environment: string; method: string; path: string; status: number; ms: number; bytes: number; kind: string }
+  >;
+  cursor: string | null;
+  more: boolean;
+}
+
+/** listHostingEnv: environments dev first; each variable's value per environment id (null = not set there). */
+export interface HostingEnvVariables {
+  app: { id: string; name: string; slug: string };
+  environments: Array<{ id: string; name: string; slug: string; tier: string }>;
+  variables: Array<{
+    key: string;
+    /** Environment ids that lack it while another environment has it. */
+    missingIn: string[];
+    values: Record<string, { source: "environment" | "shared" | "app_all" | "app_env" | "secret"; secret: boolean; value: string | null } | null>;
+  }>;
+  /** App variables only previews get, on top of the first environment's plain values; per branch for pull-request previews. */
+  previews: { all: Record<string, string>; branches: Array<{ branch: string; variables: Record<string, string> }> };
+}
+
+/** listHostingDomains: environments production first; each custom domain's step and the DNS records it needs. */
+export interface HostingDomains {
+  app: { id: string; name: string; slug: string };
+  environments: Array<{
+    id: string; name: string; slug: string;
+    /** The server's public address the A records point at; null until the server reports it. */
+    serverAddress: string | null;
+    defaultAddress: string | null;
+    domains: Array<{
+      domain: string; kind: "custom";
+      /** Set when the app sends every visit to this domain on to another of its domains (www → apex). */
+      redirectsTo: string | null;
+      step: "waiting_server" | "dns_unknown" | "add_record" | "fix_record" | "remove_ipv6" | "waiting_https" | "https_failed" | "ready";
+      headline: string; detail: string | null; zone: string; partner: string | null;
+      records: Array<{ type: "A" | "AAAA"; name: string; value: string; action: "add" | "change" | "remove"; now: string[] }>;
+      https: { ok: boolean; validTo: string | null; error: string | null } | null;
+    }>;
+  }>;
+  count: { total: number; ready: number; needsYou: number };
+  sentence: string;
+}
+
+/** setHostingVariable / removeHostingVariable: what happened, in one sentence; never the value. */
+/** One shared variable: a plain value kept once for the workspace and linked to many apps. */
+export interface HostingSharedVariable {
+  key: string;
+  value: string;
+  /** "*" (every environment), an environment id, or "preview". */
+  environment: string;
+  environmentName: string;
+  /** App slugs that get it. */
+  apps: string[];
+  /** App slugs whose own variable of the same name wins. */
+  overriddenIn: string[];
+  updatedAt: string;
+}
+export interface HostingSharedVariableChange { key: string; environment: string; environmentName: string; apps: string[]; overriddenIn: string[]; created: boolean; message: string }
+
+export interface HostingVariableChange {
+  app: { id: string; name: string; slug: string };
+  key: string;
+  /** null when it was set for every environment. */
+  environment: { id: string; name: string; slug: string } | null;
+  /** Set when it applies to previews: branch null = every preview. */
+  preview: { branch: string | null } | null;
+  change: "added" | "updated" | "unchanged" | "removed";
+  message: string;
+}
+
+/** cancelHostingRelease: the release is cancelled; `effect` says what happens on the server. */
+export interface HostingReleaseCancel {
+  releaseId: string;
+  state: "cancelled";
+  effect: string;
+}
+
+/** promoteHostingRelease / redeployHostingApp: the governed deploy that started. Follow `releaseId` with getHostingRelease. */
+export interface HostingReleaseStart {
+  kind: "promote" | "redeploy";
+  environment: string;
+  ref: string;
+  commitSha: string | null;
+  executionId: string | null;
+  releaseId: string | null;
+  fromEnvironment: string | null;
+  message: string;
 }
 
 // ------------------------ webhook signature verification ------------------------

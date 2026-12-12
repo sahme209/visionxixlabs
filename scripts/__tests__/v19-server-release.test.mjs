@@ -1,7 +1,7 @@
 // V19-started release to our own server: the wrapper's input checks and its safety rules.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, mkdtempSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, spawn as spawnAsync } from "node:child_process";
@@ -45,7 +45,7 @@ function inputs(env) {
   const out = join(dir, "out");
   writeFileSync(out, "");
   const script = wf.jobs.preflight.steps.find((s) => s.id === "inputs").run;
-  const r = spawnSync("bash", ["-c", script], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, STAGE: "server-staging", COMMIT: SHA, DIGEST: "", EXECUTION: "exec_1", HAS_SERVER: "true", REGISTRY: "ghcr.io", IMAGE: "ghcr.io/sahme209/visionxixlabs", REGISTRY_USER: "v19-bot", ...env }, encoding: "utf8" });
+  const r = spawnSync("bash", ["-c", script], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, STAGE: "server-staging", COMMIT: SHA, DIGEST: "", EXECUTION: "exec_1", HAS_SERVER: "true", REGISTRY: "ghcr.io", IMAGE: "ghcr.io/sahme209/visionxixlabs", REGISTRY_USER: "v19-bot", PRODUCTION_HOSTS: "next.visionxixlabs.com", STAGING_HOSTS: "staging.visionxixlabs.com", REDIRECT_HOSTS: "", ...env }, encoding: "utf8" });
   return { status: r.status, text: r.stdout + r.stderr, out: readFileSync(out, "utf8") };
 }
 
@@ -70,6 +70,80 @@ test("server-preview serves only the hidden copy: it refuses once the production
   assert.match(unknown.text, /Could not resolve/);
   // server-production keeps its own path and is never subject to these checks.
   assert.equal(inputs({ STAGE: "server-production", DIGEST, CUTOVER: "true", HOST: "127.0.0.1", LIVE_DOMAIN: "localhost" }).status, 0);
+});
+
+test("the web addresses are settings: checked in preflight, and the hidden copy refuses once production answers on the live domain", () => {
+  assert.equal(inputs({ PRODUCTION_HOSTS: "next.visionxixlabs.com", STAGING_HOSTS: "staging.visionxixlabs.com" }).status, 0);
+  assert.equal(inputs({ PRODUCTION_HOSTS: "visionxixlabs.com, www.visionxixlabs.com", STAGING_HOSTS: "staging.visionxixlabs.com" }).status, 0);
+  for (const bad of ["", "visionxixlabs.com,www.visionxixlabs.com", "a.com; rm -rf /", "A.com", "x.com'", "-x.com"]) {
+    const r = inputs({ PRODUCTION_HOSTS: bad, STAGING_HOSTS: "staging.visionxixlabs.com" });
+    assert.notEqual(r.status, 0, bad);
+    assert.match(r.text, /host names separated by/);
+  }
+  const preview = (hosts) => inputs({ STAGE: "server-preview", DIGEST, HOST: "203.0.113.7", LIVE_DOMAIN: "localhost", CUTOVER: "false", PRODUCTION_HOSTS: hosts, STAGING_HOSTS: "staging.visionxixlabs.com" });
+  assert.equal(preview("next.visionxixlabs.com").status, 0);
+  const live = preview("next.visionxixlabs.com, localhost");
+  assert.notEqual(live.status, 0);
+  assert.match(live.text, /answers on localhost/);
+  // The deploy job sends the same two variables to the server before any slot starts.
+  const steps = wf.jobs.deploy.steps.map((s) => s.name);
+  const hosts = wf.jobs.deploy.steps.find((s) => /Web addresses/.test(s.name));
+  assert.ok(hosts && steps.indexOf(hosts.name) < steps.findIndex((n) => /^Deploy/.test(n)));
+  assert.match(hosts.run, /deploy\.sh hosts '\$PRODUCTION_HOSTS' '\$STAGING_HOSTS'/);
+  assert.equal(hosts.env.PRODUCTION_HOSTS, wf.jobs.preflight.steps.find((s) => s.id === "inputs").env.PRODUCTION_HOSTS);
+});
+
+test("the server script sets the web addresses, refuses odd ones and leaves Caddy alone when nothing changed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "v19-hosts-"));
+  writeFileSync(join(dir, "deploy.sh"), readFileSync(new URL("deploy/server/deploy.sh", root), "utf8"));
+  mkdirSync(join(dir, "bin"));
+  writeFileSync(join(dir, "bin", "docker"), '#!/bin/sh\necho "$@" >> "$(dirname "$0")/../docker.log"\n', { mode: 0o755 });
+  const run = (...args) => spawnSync("bash", [join(dir, "deploy.sh"), ...args], { env: { PATH: `${join(dir, "bin")}:${process.env.PATH}` }, encoding: "utf8" });
+  writeFileSync(join(dir, ".env"), "PRODUCTION_HOSTS=next.visionxixlabs.com\nSTAGING_HOSTS=staging.visionxixlabs.com\nPRODUCTION_TAG=abc\n");
+  assert.equal(run("hosts", "next.visionxixlabs.com", "staging.visionxixlabs.com").status, 0);
+  assert.match(run("hosts", "next.visionxixlabs.com", "staging.visionxixlabs.com").stdout, /unchanged/);
+  assert.equal(run("hosts", "visionxixlabs.com, www.visionxixlabs.com", "staging.visionxixlabs.com").status, 0);
+  const env = readFileSync(join(dir, ".env"), "utf8");
+  assert.match(env, /^PRODUCTION_HOSTS=visionxixlabs\.com, www\.visionxixlabs\.com$/m);
+  assert.match(env, /^PRODUCTION_TAG=abc$/m);
+  assert.equal(env.match(/PRODUCTION_HOSTS=/g).length, 1);
+  assert.equal(run("hosts", "x.com; reboot", "staging.visionxixlabs.com").status, 2);
+  assert.equal(run("hosts", "", "").status, 2);
+  assert.match(readFileSync(join(dir, ".env"), "utf8"), /^PRODUCTION_HOSTS=visionxixlabs\.com, www\.visionxixlabs\.com$/m);
+});
+
+test("redirect hosts send visitors to the first production host, like Vercel's www -> apex", () => {
+  const dir = mkdtempSync(join(tmpdir(), "v19-redirects-"));
+  writeFileSync(join(dir, "deploy.sh"), readFileSync(new URL("deploy/server/deploy.sh", root), "utf8"));
+  mkdirSync(join(dir, "bin"));
+  writeFileSync(join(dir, "bin", "docker"), '#!/bin/sh\necho "$@" >> "$(dirname "$0")/../docker.log"\n', { mode: 0o755 });
+  const run = (...args) => spawnSync("bash", [join(dir, "deploy.sh"), ...args], { env: { PATH: `${join(dir, "bin")}:${process.env.PATH}` }, encoding: "utf8" });
+  writeFileSync(join(dir, ".env"), "PRODUCTION_HOSTS=next.visionxixlabs.com\nSTAGING_HOSTS=staging.visionxixlabs.com\n");
+  const site = join(dir, "sites", "redirects.caddy");
+  assert.equal(run("hosts", "visionxixlabs.com", "staging.visionxixlabs.com", "www.visionxixlabs.com, next.visionxixlabs.com").status, 0);
+  const caddy = readFileSync(site, "utf8");
+  assert.match(caddy, /^www\.visionxixlabs\.com, next\.visionxixlabs\.com \{$/m);
+  assert.match(caddy, /redir https:\/\/visionxixlabs\.com\{uri\} 308/);
+  assert.match(run("hosts", "visionxixlabs.com", "staging.visionxixlabs.com", "www.visionxixlabs.com, next.visionxixlabs.com").stdout, /unchanged/);
+  // A host can't both serve and redirect, and junk is refused before anything is written.
+  assert.equal(run("hosts", "visionxixlabs.com", "staging.visionxixlabs.com", "visionxixlabs.com").status, 2);
+  assert.equal(run("hosts", "visionxixlabs.com", "staging.visionxixlabs.com", "x.com {\n}").status, 2);
+  assert.equal(readFileSync(site, "utf8"), caddy);
+  // Dropping the redirects removes the file (back to before the cutover).
+  assert.equal(run("hosts", "next.visionxixlabs.com", "staging.visionxixlabs.com").status, 0);
+  assert.equal(existsSync(site), false);
+});
+
+test("the release passes redirect hosts through and warns when the server would have no AI key", () => {
+  const ok = inputs({ STAGE: "server-staging", DIGEST, HOST: "203.0.113.7", PRODUCTION_HOSTS: "next.visionxixlabs.com", STAGING_HOSTS: "staging.visionxixlabs.com", REDIRECT_HOSTS: "www.visionxixlabs.com" });
+  assert.equal(ok.status, 0, ok.text);
+  const both = inputs({ STAGE: "server-staging", DIGEST, HOST: "203.0.113.7", PRODUCTION_HOSTS: "next.visionxixlabs.com", STAGING_HOSTS: "staging.visionxixlabs.com", REDIRECT_HOSTS: "next.visionxixlabs.com" });
+  assert.notEqual(both.status, 0);
+  assert.match(both.text, /also serves the site/);
+  const step = wf.jobs.deploy.steps.find((s) => /Web addresses/.test(s.name));
+  assert.match(step.run, /deploy\.sh hosts '\$PRODUCTION_HOSTS' '\$STAGING_HOSTS' '\$REDIRECT_HOSTS'/);
+  const settings = wf.jobs.deploy.steps.find((s) => /^Settings for/.test(s.name));
+  assert.match(settings.run, /AI_GATEWAY_API_KEY/);
 });
 
 test("bad inputs and a missing server are refused before anything runs", () => {

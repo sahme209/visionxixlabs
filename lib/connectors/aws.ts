@@ -4,6 +4,7 @@
  */
 
 import { STSClient, AssumeRoleCommand, GetCallerIdentityCommand } from "@aws-sdk/client-sts";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import type { ConnectorStatus } from "./types";
 import { ENABLE_CLOUD_CONNECTORS_AWS } from "@/lib/featureFlags";
 
@@ -105,6 +106,7 @@ export async function testBrokerIdentity(): Promise<TestBrokerResult> {
 
   try {
     const client = new STSClient({
+      ...AWS_REQUEST_TIMEOUTS,
       region: broker.region,
       credentials: {
         accessKeyId: broker.accessKeyId,
@@ -181,6 +183,7 @@ export async function validateAWSConnection(
 
   try {
     const brokerClient = new STSClient({
+      ...AWS_REQUEST_TIMEOUTS,
       region,
       credentials: {
         accessKeyId: broker.accessKeyId,
@@ -228,6 +231,7 @@ export async function validateAWSConnection(
     }
 
     const tempClient = new STSClient({
+      ...AWS_REQUEST_TIMEOUTS,
       region,
       credentials: {
         accessKeyId: creds.AccessKeyId,
@@ -282,6 +286,7 @@ export async function assumeRoleForCredentials(
 
   try {
     const brokerClient = new STSClient({
+      ...AWS_REQUEST_TIMEOUTS,
       region,
       credentials: { accessKeyId: broker.accessKeyId, secretAccessKey: broker.secretAccessKey },
     });

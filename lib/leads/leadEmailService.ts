@@ -2,6 +2,7 @@ import { Resend } from "resend";
 import { SUPPORT_EMAIL } from "@/lib/constants/company";
 import type { LeadFormData } from "./leadSchema";
 import type { PricingEstimate } from "./pricingEstimate";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 export function formatEstimate(est: PricingEstimate): string {
   return `$${est.min.toLocaleString()} - $${est.max.toLocaleString()}`;
@@ -104,7 +105,7 @@ export async function sendLeadConfirmationEmail(
     to: data.email,
     subject: "We received your website request – Vision XIX Labs",
     html,
-  });
+  }, resendSendOptions());
   if (result.error) {
     console.error("[LeadEmailService] Confirmation email error:", result.error);
     return false;
@@ -133,7 +134,7 @@ export async function sendLeadInternalNotification(
     to: TEAM_EMAIL,
     subject: `[Lead] ${data.fullName} – ${data.businessName || data.projectType} – Website Request`,
     html,
-  });
+  }, resendSendOptions());
   if (result.error) {
     console.error("[LeadEmailService] Internal notification error:", result.error);
     return false;

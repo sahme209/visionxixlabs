@@ -3,15 +3,17 @@
 import { useState } from "react";
 import { AutoRefresh } from "./AutoRefresh";
 import type { EngineOverview } from "@/lib/engine/engineOverview.server";
-import type { EngineJobState, EngineJobView } from "@/lib/engine/engineStatus";
+import { URGENT, engineJobAnchor, type EngineJobState, type EngineJobView } from "@/lib/engine/engineStatus";
 import type { Cadence } from "@/lib/engine/engineSchedule";
 
 const STATE_TEXT: Record<EngineJobState, string> = {
   failing: "Failing",
   timed_out: "Ran out of time",
   late: "Late",
+  slowing: "Slowing down",
   not_wired: "Never scheduled",
   never_ran: "Waiting for a run",
+  idle: "Idle",
   running: "Running",
   healthy: "Healthy",
 };
@@ -20,8 +22,10 @@ const STATE_DOT: Record<EngineJobState, string> = {
   failing: "bg-rose-400",
   timed_out: "bg-rose-400",
   late: "bg-amber-300",
+  slowing: "bg-amber-300",
   not_wired: "bg-amber-300",
   never_ran: "bg-zinc-600",
+  idle: "bg-zinc-400",
   running: "bg-sky-400",
   healthy: "bg-emerald-400",
 };
@@ -68,12 +72,13 @@ function RunStrip({ job }: { job: EngineJobView }) {
 
 function NeedsYou({ job, now }: { job: EngineJobView; now: number }) {
   return (
-    <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+    <li id={engineJobAnchor(job.path)} className="scroll-mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-2 text-sm font-medium text-zinc-50"><span aria-hidden className={`h-2 w-2 rounded-full ${STATE_DOT[job.state]}`} />{job.name}<span className="text-xs font-normal text-zinc-500">{STATE_TEXT[job.state]}</span></p>
         <RunStrip job={job} />
       </div>
       <p className="mt-2 text-sm text-zinc-200">{job.headline}</p>
+      {job.recovery && <p className="mt-1 text-sm text-zinc-300">{job.recovery}</p>}
       {job.nextStep && <p className="mt-1 text-sm text-zinc-400">{job.nextStep}</p>}
       <p className="mt-2 font-mono text-[11px] text-zinc-500">{job.path} · {job.scheduleText} · next {relative(job.nextRunAt, now, true)}</p>
     </li>
@@ -82,7 +87,7 @@ function NeedsYou({ job, now }: { job: EngineJobView; now: number }) {
 
 function JobRow({ job, now }: { job: EngineJobView; now: number }) {
   return (
-    <li className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_10rem]">
+    <li id={engineJobAnchor(job.path)} className="scroll-mt-4 grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_10rem]">
       <div className="min-w-0">
         <p className="flex items-center gap-2 truncate text-sm text-zinc-100"><span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATE_DOT[job.state]}`} /><span className="truncate">{job.name}</span><span className="sr-only">{STATE_TEXT[job.state]}</span></p>
         <p className="truncate pl-3.5 text-xs text-zinc-500">{job.scheduleText}{job.typicalMs !== null ? ` · usually ${seconds(job.typicalMs)}` : ""}</p>
@@ -96,7 +101,7 @@ function JobRow({ job, now }: { job: EngineJobView; now: number }) {
 export function EngineRoom({ overview }: { overview: EngineOverview }) {
   const now = Date.parse(overview.generatedAt);
   const [show, setShow] = useState<"all" | "attention">("all");
-  const urgent = overview.jobs.filter((j) => j.state === "failing" || j.state === "timed_out" || j.state === "late" || j.state === "not_wired");
+  const urgent = overview.jobs.filter((j) => URGENT.has(j.state));
   const rest = overview.jobs.filter((j) => !urgent.includes(j));
   const groups = CADENCE_ORDER.map((c) => ({ cadence: c, jobs: rest.filter((j) => j.cadence === c) })).filter((g) => g.jobs.length);
   const tone = overview.verdict.tone === "failure" ? "text-rose-300" : overview.verdict.tone === "attention" ? "text-amber-200" : "text-emerald-300";

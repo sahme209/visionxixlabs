@@ -9,7 +9,13 @@ import "../../../lib/closeUp/closeUp.css";
 import { buildRecovery, rcCloseUp, type RecoveryData } from "../../../lib/releaseops/recovery";
 import { renderRecovery, type RcH } from "../../../lib/releaseops/recoveryRender";
 
-export function Recovery({ data }: { data: RecoveryData }) {
+export function Recovery({ data, onOpenIncident, onShowAll }: {
+  data: RecoveryData;
+  /** Opens the incident in the ticket list, from its close-up. */
+  onOpenIncident?: (id: string) => void;
+  /** Opens the ticket list, from the "older incidents" line. */
+  onShowAll?: () => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(960);
   const [now, setNow] = useState(() => new Date());
@@ -28,5 +34,8 @@ export function Recovery({ data }: { data: RecoveryData }) {
   // The card has 16px of padding and a 1px border on each side.
   const scene = useMemo(() => buildRecovery({ data, now, width: width - 34 }), [data, now, width]);
   const closeUp = useMemo(() => (selectedId ? rcCloseUp(scene, selectedId, now) : null), [scene, selectedId, now]);
-  return <div ref={box}>{renderRecovery(createElement as unknown as RcH, scene, { selectedId: closeUp ? selectedId : null, onSelect: setSelectedId, closeUp })}</div>;
+  return <div ref={box}>{renderRecovery(createElement as unknown as RcH, scene, {
+    selectedId: closeUp ? selectedId : null, onSelect: setSelectedId, closeUp, onShowAll,
+    ...(onOpenIncident ? { onOpen: onOpenIncident, openLabel: "Open this incident" } : {}),
+  })}</div>;
 }

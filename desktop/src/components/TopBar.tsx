@@ -11,6 +11,8 @@ import type { DesktopUsageRead } from "../lib/useDesktopUsage";
 import { CUSTOMER_NAVIGATION } from "../lib/customerNavigation";
 import { DESKTOP_VERSION } from "../lib/desktopMetadata";
 import { needsYouBadges } from "../lib/needsYouBadges";
+import { V19HelperOrb } from "./V19HelperOrb";
+import { HELPER_NAME } from "../../../lib/v19Helper/helperKernel";
 
 const VIEW_TITLES: Partial<Record<View, { title: string; subtitle: string }>> = {
   "axiom-bot": { title: "Runbooks", subtitle: "Reusable instructions saved in your workspace" },
@@ -45,7 +47,9 @@ export const WORKSPACE_TABS: readonly TabItem[] = [
 const creditAmount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, splitActive = false, welcome = false, onOpenHelp, onOpenMenu, menuOpen = false, onNavigate, onOpenWelcome, needsYou, onOpenNeedsYou, usage, onOpenUsage, onSignOut }: {
+export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, splitActive = false, welcome = false, onOpenHelp, onOpenMenu, menuOpen = false, onNavigate, onOpenWelcome, needsYou, onOpenNeedsYou, usage, onOpenUsage, onSignOut, helper }: {
+  /** The V19 AI launcher, docked here so it never covers a page's own buttons. */
+  helper?: { open: boolean; pageLabel: string; onToggle: () => void };
   activeView: View; identity: VerifiedDesktopIdentity; onOpenCommands?: () => void; onToggleSplit?: () => void; splitActive?: boolean; welcome?: boolean; onOpenHelp?: () => void;
   onOpenMenu?: () => void; menuOpen?: boolean; onNavigate?: (view: CustomerView) => void; onOpenWelcome?: () => void;
   needsYou?: NeedsYouCounts; onOpenNeedsYou?: (intent: NavigationIntent) => void; usage?: DesktopUsageRead; onOpenUsage?: (button: HTMLButtonElement) => void; onSignOut?: () => void;
@@ -72,7 +76,7 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
   }
 
   // Needs you: what is waiting on this person across every screen, most urgent first.
-  const needs = [...needsYouBadges("deployment-requests", needsYou), ...needsYouBadges("tickets", needsYou), ...needsYouBadges("changes", needsYou)]
+  const needs = (["deployment-requests", "tickets", "changes", "airflow-automation", "settings"] as const).flatMap(view => needsYouBadges(view, needsYou))
     .sort((a, b) => (a.tone === "red" ? 0 : 1) - (b.tone === "red" ? 0 : 1));
   const needsTotal = needs.reduce((sum, badge) => sum + badge.count, 0);
   const needsKnown = !!needsYou && needsYouKnown(needsYou);
@@ -123,6 +127,7 @@ export function TopBar({ activeView, identity, onOpenCommands, onToggleSplit, sp
               <kbd aria-hidden="true">⌘ K</kbd>
             </button>
           )}
+          {helper && <V19HelperOrb name={HELPER_NAME} pageLabel={helper.pageLabel} open={helper.open} onToggle={() => { closeMenus(); helper.onToggle(); }} />}
           {needsKnown && (
             <details ref={needsMenu} className="workspace-access studio-bell" onKeyDown={needsDetails.onKeyDown} onBlur={needsDetails.onBlur}>
               <summary className="workspace-header-button studio-topbar-icon" aria-label={needsSummary} title={needsSummary} data-tone={needsTone}>

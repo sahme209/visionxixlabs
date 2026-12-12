@@ -5,6 +5,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
+import { readDesktopSessions } from "@/lib/security/desktopSessionFacts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,25 +24,8 @@ export async function GET() {
   const context = await authorizedContext();
   if (!context) return NextResponse.json({ ok: false, error: "workspace_owner_required" }, { status: 403 });
 
-  const sessions = await prisma.desktopSessionRecord.findMany({
-    where: {
-      organizationId: context.organizationId,
-      revokedAt: null,
-      expiresAt: { gt: new Date() },
-    },
-    orderBy: { lastSeenAt: "desc" },
-    select: {
-      id: true,
-      userId: true,
-      deviceLabel: true,
-      platform: true,
-      desktopVersion: true,
-      issuedAt: true,
-      expiresAt: true,
-      lastSeenAt: true,
-    },
-  });
-
+  // Who each session belongs to, in words, and whether they are still a member (unknown stays null).
+  const { sessions } = await readDesktopSessions(context.organizationId);
   return NextResponse.json({ ok: true, data: { sessions } });
 }
 

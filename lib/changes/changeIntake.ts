@@ -1,4 +1,5 @@
 import "server-only";
+import { emailApprovalRequest } from "@/lib/releaseops/releaseEmailNotificationsServer";
 
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
@@ -6,7 +7,7 @@ import { resolveApiKeyOwner } from "@/lib/security/apiKeyOwner";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
-import { APPROVAL_VALID_HOURS, approverGroupFor, bypassAgreement, findUsableApproval, markApprovalUsed, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { APPROVAL_VALID_HOURS, approverGroupFor, bypassAgreement, findUsableApproval, markApprovalUsed, releaseUnboundApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 import { changeWindowGate } from "@/lib/releaseops/releaseGates";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
@@ -211,6 +212,8 @@ export async function submitChange(s: ChangeSubmission): Promise<SubmitResult> {
     const approverGroupId = await approverGroupFor(s.organizationId, environment.id).catch(() => null);
     const request = await prisma.deployApprovalRequest.create({ data: { organizationId: s.organizationId, environmentId: environment.id, ...subject, reason: `${s.kind.replace("_", " ")} change to ${s.target} (${risk.level} risk, ${s.blastRadiusPercent}% of the fleet): ${s.summary}`.slice(0, 2000), requestedBy, requiredApprovals: gates.requiredApprovals, approverGroupId, expiresAt: new Date(s.now.getTime() + APPROVAL_VALID_HOURS * 3_600_000) } }).catch(() => null);
     approvalRequestId = request?.id ?? null;
+    // The approvers hear about it the way they hear about a deploy approval (if they subscribed), worded as a change.
+    if (request) await emailApprovalRequest({ id: request.id, organizationId: s.organizationId, environmentId: environment.id, ...subject, reason: request.reason, requestedBy, approverGroupId: approverGroupId ?? null }).catch(() => undefined);
     if (request) await prisma.governedChange.update({ where: { id: created.id }, data: { approvalRequestId: request.id } }).catch(() => undefined);
   }
   if (decision === "blocked") await blocked({ organizationId: s.organizationId, environmentId: environment.id, changeId: created.id, target: s.target, reason: reason!, ...(detail ? { detail } : {}), requestedBy });
@@ -226,13 +229,27 @@ export const OUTCOMES = ["applied", "failed", "rolled_back"] as const;
 export type ChangeOutcome = (typeof OUTCOMES)[number];
 
 export type OutcomeResult =
-  | { ok: true; change: { id: string; status: string; verification?: { verdict: string; reasons: string[] }; /** The approval an applied change claimed (or continued). */ approvalId?: string | null } }
+  | { ok: true; change: { id: string; status: string; verification?: { verdict: string; reasons: string[] }; /** The approval an applied change claimed (or continued). */ approvalId?: string | null; /** This outcome was already recorded; nothing changed. */ repeated?: true } }
   | { ok: false; status: 404 | 409 | 503; error: string; extra?: Record<string, unknown> };
+
+/** The answer to a report of an outcome already recorded on this change, or null when it is new. */
+function repeatedOutcome(change: { id: string; status: string; verification?: unknown }, outcome: ChangeOutcome): Extract<OutcomeResult, { ok: true }>["change"] | null {
+  // An applied change that health signals halted was applied too; reporting "applied" again is the same report.
+  const same = change.status === outcome || (outcome === "applied" && change.status === "halted");
+  if (!same) return null;
+  const v = change.verification as { verdict?: unknown; reasons?: unknown } | null | undefined;
+  const verification = v && typeof v.verdict === "string" && Array.isArray(v.reasons) ? { verdict: v.verdict, reasons: v.reasons.filter((r): r is string => typeof r === "string") } : undefined;
+  return { id: change.id, status: change.status, ...(verification ? { verification } : {}), repeated: true };
+}
 
 /**
  * Record what happened. "applied" re-checks every gate first (a freeze that started after approval wins)
  * and claims the approval. Health signals reported with it are judged at once: a regression halts the
  * change, blocks every later stage and tells subscribed endpoints to roll back.
+ *
+ * Reporting an outcome that is already recorded answers it again and changes nothing (`repeated`), so a
+ * CI step whose response was lost, or a tick that stopped after recording, can report again. An approval
+ * claimed for a write that did not land is given back.
  */
 export async function recordOutcome(input: { organizationId: string; changeId: string; outcome: ChangeOutcome; signals?: RollbackSignals; now: Date; apiKeyId?: string; /** See ChangeSubmission.continuesApprovalId. */ continuesApprovalId?: string }): Promise<OutcomeResult> {
   const change = await prisma.governedChange.findFirst({ where: { id: input.changeId, organizationId: input.organizationId } }).catch(() => undefined);
@@ -240,7 +257,10 @@ export async function recordOutcome(input: { organizationId: string; changeId: s
   if (!change) return { ok: false, status: 404, error: "change_not_found" };
   // Only the key that submitted a change reports what happened to it; another agent can't mark it rolled back or applied.
   if (input.apiKeyId && change.submittedByApiKeyId !== input.apiKeyId) return { ok: false, status: 404, error: "change_not_found" };
+  const repeat = repeatedOutcome(change, input.outcome);
+  if (repeat) return { ok: true, change: repeat };
   let claimedApprovalId: string | null = null;
+  let claimedNow = false;
   if (input.outcome === "applied") {
     if (change.status !== "allowed" && change.status !== "awaiting_approval") return { ok: false, status: 409, error: "change_not_allowed", extra: { status: change.status } };
     const environment = await prisma.environment.findFirst({ where: { id: change.environmentId, organizationId: input.organizationId }, select: { id: true, slug: true, tier: true, tags: true, changeWindowRuleJson: true, changeTicketRule: true } }).catch(() => null);
@@ -255,7 +275,16 @@ export async function recordOutcome(input: { organizationId: string; changeId: s
     if (gates.requiredApprovals > 0) {
       if (!gates.approvalId) return { ok: false, status: 409, error: "deploy_approval_required", extra: { requiredApprovals: gates.requiredApprovals, approvalRequestId: change.approvalRequestId } };
       // A later step of an approved plan reuses the approval its first step already claimed.
-      if (!gates.continued && !(await markApprovalUsed(gates.approvalId, null).catch(() => false))) return { ok: false, status: 409, error: "approval_already_used" };
+      if (!gates.continued) {
+        if (!(await markApprovalUsed(gates.approvalId, null).catch(() => false))) {
+          // A second report of the same outcome racing the first: answer it as the repeat it is.
+          const fresh = await prisma.governedChange.findFirst({ where: { id: change.id, organizationId: input.organizationId } }).catch(() => null);
+          const raced = fresh ? repeatedOutcome(fresh, input.outcome) : null;
+          if (raced) return { ok: true, change: raced };
+          return { ok: false, status: 409, error: "approval_already_used" };
+        }
+        claimedNow = true;
+      }
       claimedApprovalId = gates.approvalId;
     }
   } else if (input.outcome === "rolled_back" ? change.status !== "applied" : change.status !== "applied" && change.status !== "allowed") {
@@ -271,8 +300,19 @@ export async function recordOutcome(input: { organizationId: string; changeId: s
     if (rec.verdict === "recommend_rollback") status = "halted";
   }
   const updated = await prisma.governedChange.updateMany({ where: { id: change.id, organizationId: input.organizationId, status: change.status }, data: { status, ...(input.outcome === "applied" ? { appliedAt: input.now } : {}), outcomeAt: input.now, ...(verification ? { verification } : {}) } }).catch(() => null);
-  if (!updated) return { ok: false, status: 503, error: "changes_unavailable" };
-  if (updated.count !== 1) return { ok: false, status: 409, error: "change_changed_concurrently" };
+  if (!updated || updated.count !== 1) {
+    // The change was not written, so the approval it just claimed was not used: give it back. When the
+    // write failed outright, give it back only once a fresh read shows the change unchanged.
+    if (claimedNow && claimedApprovalId) {
+      const unchanged = updated ? true : await prisma.governedChange.findFirst({ where: { id: change.id, organizationId: input.organizationId }, select: { status: true } }).then((r) => r?.status === change.status, () => false);
+      if (unchanged) await releaseUnboundApprovalClaim(claimedApprovalId).catch(() => undefined);
+    }
+    if (!updated) return { ok: false, status: 503, error: "changes_unavailable" };
+    const after = await prisma.governedChange.findFirst({ where: { id: change.id, organizationId: input.organizationId } }).catch(() => null);
+    const raced = after ? repeatedOutcome(after, input.outcome) : null;
+    if (raced) return { ok: true, change: raced };
+    return { ok: false, status: 409, error: "change_changed_concurrently" };
+  }
   try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: status === "halted" ? "change.halted" : "change.outcome_recorded", subjectKind: "environment", subjectId: change.environmentId, outcome: status === "applied" || status === "rolled_back" ? "ok" : "error", summary: `Change ${change.id} to ${change.target}: ${status.replace("_", " ")}${verification ? ` (${verification.reasons.join("; ") || verification.verdict})` : ""}`, actorUserId: change.requestedBy, detailJson: { changeId: change.id, status, verification: verification ?? null, reportedByApiKeyId: input.apiKeyId ?? null } }); } catch { /* best-effort */ }
   if (status === "halted") {
     try { await dispatchWebhookEvent({ organizationId: input.organizationId, eventKind: "change.halted", data: { changeId: change.id, environmentId: change.environmentId, target: change.target, reasons: verification?.reasons ?? [], rollbackPlan: change.rollbackPlan }, fireImmediately: true }); } catch { /* best-effort */ }

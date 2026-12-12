@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   afterFailedAttempt, backfillTimes, definitionDigest, initialTaskStates, nextScheduledRun, parseDefinition, propagate,
-  attentionItems, retryTaskStates, runEvidence, runStatusOf, slaDueAt, summarizeChange, topologicalLevels, type BatchDefinition,
+  attentionItems, BATCH_MAX_CATCH_UP_RUNS, downstreamToStart, dueScheduleTimes, mergeMissed, flowTriggerCycle, retryTaskStates, runDataDate, runEvidence, runStatusOf, slaDueAt, summarizeChange, topologicalLevels, type BatchDefinition,
 } from "../batchKernel";
 
 const base = {
@@ -73,6 +73,41 @@ describe("DAG rules", () => {
     expect(runStatusOf([{ name: "a", status: "succeeded" }, { name: "b", status: "queued" }])).toBe("running");
     expect(runStatusOf([{ name: "a", status: "succeeded" }])).toBe("succeeded");
     expect(runStatusOf([{ name: "a", status: "succeeded" }, { name: "b", status: "cancelled" }])).toBe("cancelled");
+  });
+});
+
+describe("flows that run after other flows", () => {
+  it("parses after, sorted and deduplicated, and keeps older digests when empty", () => {
+    expect(def({ after: ["ledger", " fx-rates", "ledger"] }).after).toEqual(["fx-rates", "ledger"]);
+    expect(def()).not.toHaveProperty("after");
+    expect(definitionDigest(def({ after: [] }))).toBe(definitionDigest(def()));
+  });
+  it("refuses bad names, too many and itself", () => {
+    expect(parseDefinition({ ...base, after: ["Bad Name"] })).toMatchObject({ ok: false, error: "after_invalid" });
+    expect(parseDefinition({ ...base, after: ["a", "b", "c", "d", "e", "f"] })).toMatchObject({ ok: false, error: "after_invalid" });
+    expect(parseDefinition({ ...base, after: ["nightly-ledger"] })).toMatchObject({ ok: false, error: "after_self" });
+  });
+  it("summarizes a change to the links", () => {
+    expect(summarizeChange(def(), def({ after: ["fx-rates"] }))).toEqual([{ kind: "after", detail: "Runs after nothing → fx-rates" }]);
+  });
+  it("finds loops across flows", () => {
+    expect(flowTriggerCycle({ a: [], b: ["a"], c: ["a", "b"] })).toBeNull();
+    expect(flowTriggerCycle({ a: ["c"], b: ["a"], c: ["b"] })).toEqual(["a", "c", "b", "a"]);
+  });
+  it("starts a downstream flow only once every upstream succeeded for the date", () => {
+    const flows = [
+      { id: "d1", name: "report", status: "active", after: ["ledger", "fx-rates"] },
+      { id: "d2", name: "archive", status: "active", after: ["ledger"] },
+      { id: "d3", name: "paused-one", status: "paused", after: ["ledger"] },
+    ];
+    expect(downstreamToStart("ledger", flows, new Set(["ledger"]))).toEqual(["d2"]);
+    expect(downstreamToStart("ledger", flows, new Set(["ledger", "fx-rates"]))).toEqual(["d1", "d2"]);
+    expect(downstreamToStart("fx-rates", flows, new Set(["fx-rates"]))).toEqual([]);
+  });
+  it("uses a retry's original date as its data date", () => {
+    const d = new Date("2026-12-08T02:00:00Z");
+    expect(runDataDate({ logicalDate: new Date(), retryForDate: d })).toBe(d);
+    expect(runDataDate({ logicalDate: d, retryForDate: null })).toBe(d);
   });
 });
 
@@ -190,5 +225,65 @@ describe("V19 Secrets names in batch flows", () => {
   it("lists secret changes in the change summary", () => {
     const lines = summarizeChange(def(), def({ secrets: ["api_token"] }));
     expect(lines.find((l) => l.kind === "secrets")?.detail).toContain("api_token");
+  });
+});
+
+describe("missed schedule times", () => {
+  const at = (iso: string) => new Date(iso);
+  it("finds the one due time in a normal tick and misses nothing", () => {
+    const due = dueScheduleTimes("0 2 * * *", at("2027-01-02T02:00:00Z"), at("2027-01-02T02:00:30Z"), 1);
+    expect(due.run.map((d) => d.toISOString())).toEqual(["2027-01-02T02:00:00.000Z"]);
+    expect(due.missed).toBeNull();
+  });
+  it("runs only the newest after an outage and keeps the rest as one window", () => {
+    const due = dueScheduleTimes("*/15 * * * *", at("2027-01-02T01:00:00Z"), at("2027-01-02T02:05:00Z"), 1);
+    expect(due.run.map((d) => d.toISOString())).toEqual(["2027-01-02T02:00:00.000Z"]);
+    expect(due.missed).toEqual({ from: at("2027-01-02T01:00:00Z"), to: at("2027-01-02T01:45:00Z"), count: 4, atLeast: false });
+  });
+  it("catches up at most the newest 24, oldest first", () => {
+    const due = dueScheduleTimes("0 * * * *", at("2027-01-01T00:00:00Z"), at("2027-01-02T05:30:00Z"), BATCH_MAX_CATCH_UP_RUNS);
+    expect(due.run).toHaveLength(24);
+    expect(due.run[0].toISOString()).toBe("2027-01-01T06:00:00.000Z");
+    expect(due.run[23].toISOString()).toBe("2027-01-02T05:00:00.000Z");
+    expect(due.missed).toEqual({ from: at("2027-01-01T00:00:00Z"), to: at("2027-01-01T05:00:00Z"), count: 6, atLeast: false });
+  });
+  it("after a pause runs none and lists every skipped time", () => {
+    const due = dueScheduleTimes("0 2 * * *", at("2027-01-01T03:00:00Z"), at("2027-01-04T12:00:00Z"), 0);
+    expect(due.run).toEqual([]);
+    expect(due.missed).toEqual({ from: at("2027-01-02T02:00:00Z"), to: at("2027-01-04T02:00:00Z"), count: 3, atLeast: false });
+  });
+  it("says 'at least' instead of guessing when the gap is longer than the look-back", () => {
+    const due = dueScheduleTimes("0 2 * * *", at("2026-10-01T00:00:00Z"), at("2027-01-04T12:00:00Z"), 1);
+    expect(due.run.map((d) => d.toISOString())).toEqual(["2027-01-04T02:00:00.000Z"]);
+    expect(due.missed?.atLeast).toBe(true);
+    expect(due.missed?.from).toEqual(at("2026-10-01T00:00:00Z"));
+    expect(due.missed?.count).toBe(30);
+  });
+  it("finds nothing before the window starts or for a bad schedule", () => {
+    expect(dueScheduleTimes("0 2 * * *", at("2027-01-02T03:00:00Z"), at("2027-01-02T02:00:00Z"), 1)).toEqual({ run: [], missed: null });
+    expect(dueScheduleTimes("nope", at("2027-01-02T00:00:00Z"), at("2027-01-02T03:00:00Z"), 1)).toEqual({ run: [], missed: null });
+  });
+  it("merges a new window into the held one", () => {
+    const a = { from: at("2027-01-01T00:00:00Z"), to: at("2027-01-01T02:00:00Z"), count: 3, atLeast: false };
+    const b = { from: at("2027-01-02T00:00:00Z"), to: at("2027-01-02T01:00:00Z"), count: 2, atLeast: true };
+    expect(mergeMissed(a, b)).toEqual({ from: a.from, to: b.to, count: 5, atLeast: true });
+    expect(mergeMissed(null, b)).toBe(b);
+    expect(mergeMissed(a, null)).toBe(a);
+  });
+  it("catch-up is part of the approved definition and omitted when it is the default", () => {
+    expect(def().catchUp).toBeUndefined();
+    expect(def({ catchUp: "latest" }).catchUp).toBeUndefined();
+    expect(definitionDigest(def({ catchUp: "latest" }))).toBe(definitionDigest(def()));
+    expect(def({ catchUp: "all" }).catchUp).toBe("all");
+    expect(parseDefinition({ ...base, catchUp: "sometimes" })).toEqual({ ok: false, error: "catch_up_invalid" });
+    expect(summarizeChange(def(), def({ catchUp: "all" }))).toEqual([{ kind: "catch_up", detail: "Missed schedule times: run only the latest → run each (up to 24)" }]);
+  });
+  it("puts missed times in Needs you after failures and before approvals", () => {
+    const items = attentionItems({
+      flows: [{ id: "f1", name: "nightly", status: "paused", serverId: "s1", schedule: "0 2 * * *", missed: { from: at("2027-01-01T02:00:00Z"), to: at("2027-01-03T02:00:00Z"), count: 3, atLeast: false } }],
+      runs: [], changes: [{ id: "c1", flowId: "f1", flowName: "nightly", createdAt: at("2027-01-01T00:00:00Z"), mine: false }], serversOnline: { s1: true },
+    });
+    expect(items.map((i) => i.kind)).toEqual(["missed_runs", "approval"]);
+    expect(items[0].missed).toEqual({ from: "2027-01-01T02:00:00.000Z", to: "2027-01-03T02:00:00.000Z", count: 3, atLeast: false });
   });
 });

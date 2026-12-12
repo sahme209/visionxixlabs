@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReleaseEvidencePack, canonicalize, evidenceDigest, type ReleaseEvidencePackInput } from "../releaseEvidencePack";
+import { buildReleaseEvidencePack, canonicalize, evidenceDigest, guardRecordSummary, packGuardRecord, reachRecordSummary, type ReleaseEvidencePackInput } from "../releaseEvidencePack";
 
 const dep = (over: Record<string, unknown> = {}) => ({ id: "d1", environment: "staging", environmentTier: "staging", sourceRef: "main", triggeredByUserId: "u1", source: "desktop", status: "completed", conclusion: "success", rollbackStatus: "not_started", branchPolicyId: null, pullRequestUrl: null, workflowUrl: "https://github.com/a/b/actions/runs/1", configDigest: "abc", createdAt: "2026-11-26T10:00:00.000Z", completedAt: "2026-11-26T10:05:00.000Z", ...over });
 const input = (over: Partial<ReleaseEvidencePackInput> = {}): ReleaseEvidencePackInput => ({
@@ -20,7 +20,7 @@ describe("release evidence pack", () => {
     const { pack } = buildReleaseEvidencePack(input());
     expect(pack.subject.commitSha).toBe("a".repeat(40));
     expect(pack.deployments.map((d) => d.id)).toEqual(["d1", "d2"]);
-    expect(pack.summary).toEqual({ deployments: 2, successfulDeployments: 2, environmentsReached: ["prod", "staging"], checksPassed: 3, checksFailed: 0, auditEvents: 0, approvals: 1, artifactDigests: 1, supplyChainChecks: 2, previewVisits: 0, previewPictures: 0, reachRecords: 0 });
+    expect(pack.summary).toEqual({ deployments: 2, successfulDeployments: 2, environmentsReached: ["prod", "staging"], checksPassed: 3, checksFailed: 0, auditEvents: 0, approvals: 1, artifactDigests: 1, supplyChainChecks: 2, previewVisits: 0, previewPictures: 0, reachRecords: 0, guardChecks: 0 });
     expect(pack.previewVisits).toEqual([]);
     expect(pack.gaps).toEqual([]);
     // Approvers are part of the evidence, in a stable order.
@@ -119,6 +119,15 @@ describe("what each change touched when its approval was decided (Reach)", () =>
     ...over,
   });
 
+  it("say what the Kubernetes change review found when the approver decided", () => {
+    expect(reachRecordSummary(record({ kubernetes: "stop: data-delete, cluster-admin" }))).toContain("; Kubernetes review stop: data-delete, cluster-admin (the picture they saw)");
+    expect(reachRecordSummary(record({ dependencies: "look: major-bump (1 new, 2 upgraded)" }))).toContain("; dependency review look: major-bump (1 new, 2 upgraded) (the picture they saw)");
+    expect(reachRecordSummary(record({ workflows: "look: id-token" }))).toContain("; workflow review look: id-token (the picture they saw)");
+    expect(reachRecordSummary(record({ dockerfiles: "look: runs-as-root" }))).toContain("; Dockerfile review look: runs-as-root (the picture they saw)");
+    expect(reachRecordSummary(record())).not.toContain("Kubernetes");
+  });
+
+
   it("are part of the pack, counted, in the timeline, and covered by the digest", () => {
     const without = buildReleaseEvidencePack(input());
     const { pack, digest } = buildReleaseEvidencePack(input({ reach: [record({ id: "r2", recordedAt: "2026-12-01T10:00:00.000Z", decision: "reject", seen: "not_opened", by: "lee@acme.com" }), record()] }));
@@ -144,5 +153,54 @@ describe("what each change touched when its approval was decided (Reach)", () =>
     const { body } = buildReleaseEvidencePack(input({ reach: [record()] }));
     expect(body).toContain("DATABASE_URL@v3");
     expect(body).not.toMatch(/postgres:\/\//);
+  });
+});
+
+describe("production guard records (round 6)", () => {
+  const SHA = "a".repeat(40);
+  const subject = { repositoryFullName: "acme/web", commitSha: SHA };
+  const rules = [
+    { rule: "watched", status: "met", why: "web is watched." },
+    { rule: "proven_below", status: "met", why: "Ran in staging for 41 minutes." },
+    { rule: "no_fire", status: "met", why: "Production is healthy." },
+    { rule: "someone_on_call", status: "met", why: "1 on-call rotation with people on it." },
+  ];
+  const row = (over: Record<string, unknown> = {}, detail: Record<string, unknown> = {}) => ({ kind: "guard.release_checked", at: "2026-11-26T10:59:00.000Z", environment: "prod", by: "dana@acme.test", detail: { commitSha: SHA, repositoryFullName: "acme/web", soakMinutes: 30, decision: "clear", rules, ...detail }, ...over });
+
+  it("reads a let-through, a fix forward and a hold from audit rows", () => {
+    expect(packGuardRecord(row(), subject)).toEqual({ at: "2026-11-26T10:59:00.000Z", environment: "prod", by: "dana@acme.test", outcome: "passed", reason: null, refusal: null, soakMinutes: 30, rules });
+    expect(packGuardRecord(row({}, { decision: "fix_forward", reason: "Restores the checkout button after the bad CSS release" }), subject)).toMatchObject({ outcome: "fix_forward", reason: "Restores the checkout button after the bad CSS release" });
+    const held = packGuardRecord(row({ kind: "release.gate_refused" }, { reason: "guard_rules_broken", decision: undefined, rules: [{ rule: "proven_below", status: "broken", why: "Not run below production." }] }), subject);
+    expect(held).toMatchObject({ outcome: "held", refusal: "guard_rules_broken", reason: null });
+  });
+  it("drops rows that are not this repository and commit, other gates' refusals, and malformed rules", () => {
+    expect(packGuardRecord(row({}, { commitSha: "b".repeat(40) }), subject)).toBeNull();
+    expect(packGuardRecord(row({}, { repositoryFullName: "acme/other" }), subject)).toBeNull();
+    expect(packGuardRecord(row({ kind: "release.gate_refused" }, { reason: "change_window_closed" }), subject)).toBeNull();
+    expect(packGuardRecord(row({ detail: "nonsense" }), subject)).toBeNull();
+    expect(packGuardRecord(row({}, { rules: [{ rule: "made_up", status: "met", why: "x" }, { rule: "watched", status: "great", why: "x" }, rules[0]] }), subject)!.rules).toEqual([rules[0]]);
+  });
+  it("are part of the pack, counted, in the timeline and covered by the digest", () => {
+    const record = packGuardRecord(row(), subject)!;
+    const held = packGuardRecord(row({ kind: "release.gate_refused", at: "2026-11-26T10:10:00.000Z" }, { reason: "guard_rules_broken", rules: [{ rule: "proven_below", status: "broken", why: "Ran in staging for 10 of the 30 minutes it needs." }] }), subject)!;
+    const withGuard = buildReleaseEvidencePack(input({ productionGuard: [record, held] }));
+    expect(withGuard.pack.productionGuard.map((g) => g.outcome)).toEqual(["held", "passed"]);
+    expect(withGuard.pack.summary.guardChecks).toBe(2);
+    const timeline = withGuard.pack.timeline.filter((t) => t.kind.startsWith("guard."));
+    expect(timeline.map((t) => t.summary)).toEqual([
+      "Production guard held it from prod (dana@acme.test): proven below production broken",
+      "Production guard let it into prod (dana@acme.test): watched, proven below production for 30 minutes, no fire, someone on call",
+    ]);
+    expect(withGuard.pack.gaps).toEqual([]);
+    expect(withGuard.digest).not.toBe(buildReleaseEvidencePack(input()).digest);
+  });
+  it("names production deploys the guard never let through, only once the guard decided something for the commit", () => {
+    const held = packGuardRecord(row({ kind: "release.gate_refused" }, { reason: "guard_unavailable", rules: [] }), subject)!;
+    expect(guardRecordSummary(held)).toBe("Production guard held it from prod (dana@acme.test): guard_unavailable");
+    expect(buildReleaseEvidencePack(input({ productionGuard: [held] })).pack.gaps).toContain("No production guard check is recorded for the deployment to prod (the guard was off there, or it was an emergency bypass).");
+    expect(buildReleaseEvidencePack(input()).pack.gaps).toEqual([]);
+    // A rollback never passes through the guard, so it is not a gap.
+    const rollbackOnly = input({ productionGuard: [held], deployments: [dep({ id: "r1", environment: "prod", environmentTier: "prod", rollbackOf: "d0", pullRequestUrl: "https://github.com/acme/web/pull/7" }), dep()] });
+    expect(buildReleaseEvidencePack(rollbackOnly).pack.gaps.some((g) => g.startsWith("No production guard check"))).toBe(false);
   });
 });

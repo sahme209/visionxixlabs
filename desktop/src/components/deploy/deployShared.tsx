@@ -65,6 +65,7 @@ const REFUSALS: Record<string, string> = {
   production_bypass_only: "The emergency bypass is only for production environments. Nothing was dispatched.",
   production_bypass_audit_unavailable: "The emergency bypass could not be recorded in the audit log, so nothing was dispatched. Try again shortly.",
   environment_not_found: "This environment no longer exists. Refresh the environment list. Nothing was dispatched.",
+  ecs_workflow_missing: "This repository doesn't have the deploy workflow this environment runs (axiom-deploy-aws-ecs.yml). Check readiness to pick one of the repository's own workflows. Nothing was dispatched.",
   dispatch_failed: "GitHub didn't accept the deployment workflow run. Check the workflow file and the GitHub App's access to the repository, then try again.",
   branch_policy_promotion_artifact_unverified: "This branch must be promoted from an earlier environment, and the build from that environment couldn't be verified. Deploy it there first. Nothing was dispatched.",
   invalid_payload: "The deployment request was incomplete. Update V19 to the latest version and try again. Nothing was dispatched.",

@@ -24,7 +24,7 @@ export function AxiomBotView({identity,active=true,onConnectApps}:{identity?:Ver
   <div className="bot-workspace-context studio-task-heading">
    <div><h1>Runbooks</h1><p>Reusable instructions saved in your workspace.</p></div>
    <div ref={setHeaderActions} className="studio-task-heading-actions">
-   {onConnectApps&&<button type="button" onClick={onConnectApps} className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-zinc-300 hover:bg-white/5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2" aria-describedby="bot-app-access-note">Connect apps</button>}
+   {onConnectApps&&<button type="button" onClick={onConnectApps} className="btn-secondary" aria-describedby="bot-app-access-note">Connect apps</button>}
    </div>
    <span id="bot-app-access-note" className="sr-only">Manage workspace integrations. Runbook actions need their own permissions.</span>
   </div>

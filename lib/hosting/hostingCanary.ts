@@ -107,16 +107,22 @@ export function canaryProblem(stats: CanaryStats): string | null {
   return null;
 }
 
-export interface CanaryRowState { steps: number[]; step: number; stepAt: Date | null; stepMinutes: number | null; autoRollback: boolean; stats: CanaryStats }
+export interface CanaryRowState {
+  steps: number[]; step: number; stepAt: Date | null; stepMinutes: number | null; autoRollback: boolean; stats: CanaryStats;
+  /** A V19 Watch metric check of this canary that came out failing (metricVerification.ts), as a reason; null otherwise. */
+  metricProblem?: string | null;
+}
 export type CanaryDecision = { action: "hold" } | { action: "advance"; step: number } | { action: "promote" } | { action: "rollback"; reason: string };
 
 /** What V19 does next with a running canary that passed its health check. */
 export function canaryDecision(row: CanaryRowState, now: Date): CanaryDecision {
   if (!row.steps.length) return { action: "promote" };
   if (row.autoRollback) {
-    const problem = canaryProblem(row.stats);
+    const problem = canaryProblem(row.stats) ?? row.metricProblem ?? null;
     if (problem) return { action: "rollback", reason: problem };
   }
+  // Without automatic rollback a failing metric still never moves the canary on: a person decides.
+  if (row.metricProblem) return { action: "hold" };
   if (row.stepMinutes === null || !row.stepAt) return { action: "hold" };
   if (now.getTime() - row.stepAt.getTime() < row.stepMinutes * 60_000) return { action: "hold" };
   return row.step + 1 < row.steps.length ? { action: "advance", step: row.step + 1 } : { action: "promote" };

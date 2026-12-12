@@ -18,6 +18,7 @@ import { prisma } from "@/lib/db";
 
 const periodKey = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 const periodStart = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+const nextPeriodStart = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
 
 export interface RebuildUsageSummaryResult {
   periodMonth: string;
@@ -26,16 +27,35 @@ export interface RebuildUsageSummaryResult {
   rowsSkipped: number;
 }
 
+/**
+ * Rebuilds the current month. On the 1st and 2nd (UTC) it first closes
+ * out the previous month, so usage after the last daily run of that
+ * month is still counted in that month's row. The result describes the
+ * current month; previous-month counts are added to the totals.
+ */
 export async function rebuildUsageSummary(now: Date = new Date()): Promise<RebuildUsageSummaryResult> {
-  const period = periodKey(now);
-  const start = periodStart(now);
+  const current = await rebuildMonth(now, now);
+  if (now.getUTCDate() > 2) return current;
+  const previous = await rebuildMonth(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)), now);
+  return {
+    periodMonth: current.periodMonth,
+    workspacesProcessed: current.workspacesProcessed + previous.workspacesProcessed,
+    rowsUpserted: current.rowsUpserted + previous.rowsUpserted,
+    rowsSkipped: current.rowsSkipped + previous.rowsSkipped,
+  };
+}
+
+async function rebuildMonth(inMonth: Date, now: Date): Promise<RebuildUsageSummaryResult> {
+  const period = periodKey(inMonth);
+  const start = periodStart(inMonth);
+  const end = nextPeriodStart(inMonth);
 
   // Find every workspace that produced at least one UsageEvent this month.
   // Aggregating by groupBy on the full event table is cheap with the
   // (organizationId, createdAt) index.
   const orgs = await prisma.usageEvent.groupBy({
     by: ["organizationId"],
-    where: { createdAt: { gte: start } },
+    where: { createdAt: { gte: start, lt: end } },
     _count: { _all: true },
   }).catch(() => [] as Array<{ organizationId: string; _count: { _all: number } }>);
 
@@ -49,7 +69,7 @@ export async function rebuildUsageSummary(now: Date = new Date()): Promise<Rebui
         by: ["eventKind"],
         where: {
           organizationId: org.organizationId,
-          createdAt: { gte: start },
+          createdAt: { gte: start, lt: end },
         },
         _sum: {
           costCents: true,

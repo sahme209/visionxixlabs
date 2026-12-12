@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INCIDENT_AUTOPILOT_ACTOR, planIncidentActions, type OpenIncident } from "../incidentAutopilot";
+import { INCIDENT_AUTOPILOT_ACTOR, opensHeldForUnreadMaintenance, planIncidentActions, previousSampleCounts, type OpenIncident } from "../incidentAutopilot";
 import type { StatusComponent, StatusVerdict } from "../publicStatusBuilder";
 
 const comp = (id: string, verdict: StatusVerdict, informational = false): StatusComponent => ({ id, label: id === "billing_plane" ? "Billing" : id, verdict, detail: `${id} detail.`, informational });
@@ -40,5 +40,40 @@ describe("planIncidentActions", () => {
   it("reopens investigation when a monitored component fails again", () => {
     const [a] = planIncidentActions({ current: [comp("billing_plane", "degraded")], previous: prev({ billing_plane: "operational" }), open: [auto({ status: "monitoring" })] });
     expect(a).toMatchObject({ kind: "update", status: "investigating" });
+  });
+  it("opens nothing for a component inside a maintenance window", () => {
+    expect(planIncidentActions({ current: [comp("billing_plane", "down")], previous: prev({ billing_plane: "down" }), open: [], maintenance: new Set(["billing_plane"]) })).toEqual([]);
+  });
+  it("opens nothing while the maintenance windows can't be read, but still updates and resolves", () => {
+    const input = { current: [comp("billing_plane", "down"), comp("website", "operational")], previous: prev({ billing_plane: "down", website: "operational" }), open: [auto({ id: "i2", components: ["website"], status: "monitoring" })] };
+    const actions = planIncidentActions({ ...input, maintenance: null });
+    expect(actions).toEqual([expect.objectContaining({ kind: "resolve", incidentId: "i2" })]);
+    expect(opensHeldForUnreadMaintenance(input)).toEqual(["billing_plane"]);
+  });
+  it("holds nothing when nothing would have opened", () => {
+    expect(opensHeldForUnreadMaintenance({ current: [comp("billing_plane", "down")], previous: prev({ billing_plane: "operational" }), open: [] })).toEqual([]);
+  });
+});
+
+describe("previousSampleCounts", () => {
+  const now = new Date("2026-12-09T12:00:00Z");
+  const ago = (min: number) => new Date(now.getTime() - min * 60_000);
+  it("counts the sample from the hour before", () => {
+    expect(previousSampleCounts(ago(60), now)).toBe(true);
+    expect(previousSampleCounts(ago(15), now)).toBe(true);
+    expect(previousSampleCounts(ago(120), now)).toBe(true);
+  });
+  it("never counts a sample from hours or days ago as the check just before", () => {
+    expect(previousSampleCounts(ago(121), now)).toBe(false);
+    expect(previousSampleCounts(ago(3 * 24 * 60), now)).toBe(false);
+  });
+  it("never counts a sample taken minutes ago, or one from the future", () => {
+    expect(previousSampleCounts(ago(2), now)).toBe(false);
+    expect(previousSampleCounts(ago(-30), now)).toBe(false);
+  });
+  it("never counts a missing or unreadable time", () => {
+    expect(previousSampleCounts(null, now)).toBe(false);
+    expect(previousSampleCounts("2026-12-09T11:00:00Z", now)).toBe(false);
+    expect(previousSampleCounts(new Date("nope"), now)).toBe(false);
   });
 });

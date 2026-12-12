@@ -12,9 +12,10 @@ import { activeFreezes } from "@/lib/releaseops/deploymentFreeze";
 import { readSoloWorkspaceFacts, soloSelfApprovalDecision, type SoloWorkspaceRepo } from "@/lib/releaseops/soloSelfApproval";
 import {
   BATCH_LEASE_MS, BATCH_MAX_BACKFILL_RUNS, TASK_FINAL, afterFailedAttempt, appendTail, attemptsOf, backfillTimes, definitionDigest,
-  attentionItems, initialTaskStates, nextScheduledRun, parseDefinition, propagate, retryTaskStates, runEvidence, runStatusOf, slaDueAt, summarizeChange,
+  attentionItems, BATCH_MAX_CATCH_UP_RUNS, downstreamToStart, dueScheduleTimes, mergeMissed, type MissedWindow, flowTriggerCycle, initialTaskStates, runDataDate, nextScheduledRun, parseDefinition, propagate, retryTaskStates, runEvidence, runStatusOf, slaDueAt, summarizeChange,
   type AttemptRecord, type BatchDefinition, type RunStatus, type TaskState, type TaskStatus,
 } from "./batchKernel";
+import { resendSendOptions } from "@/lib/email/resendSend";
 
 export interface BatchActor {
   organizationId: string;
@@ -51,7 +52,63 @@ function approvedChangeFor(flowId: string, digest: string) {
   return prisma.batchFlowChange.findFirst({ where: { flowId, definitionDigest: digest, status: "approved" }, orderBy: { decidedAt: "desc" } });
 }
 
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/**
+ * "Runs after" links across the workspace for a proposed definition: every named flow must exist, a flow other flows
+ * run after can't be renamed (their links would silently break), and the links must not form a loop.
+ * Checked when a change is proposed and again, under a workspace lock, when it is approved.
+ */
+async function triggerProblem(db: Tx | typeof prisma, organizationId: string, flowId: string | null, def: BatchDefinition): Promise<{ error: string; detail?: string } | null> {
+  const flows = await db.batchFlow.findMany({ where: { organizationId }, select: { id: true, name: true, definition: true }, take: 500 });
+  const others = flows.filter((f) => f.id !== flowId);
+  const current = flowId ? flows.find((f) => f.id === flowId) : null;
+  if (current && current.name !== def.name) {
+    const users = others.filter((f) => definitionOf(f.definition)?.after?.includes(current.name)).map((f) => f.name);
+    if (users.length) return { error: "flow_name_used_by_trigger", detail: users.join(", ") };
+  }
+  const after = def.after ?? [];
+  const unknown = after.filter((n) => !others.some((f) => f.name === n));
+  if (unknown.length) return { error: "after_unknown_flow", detail: unknown.join(", ") };
+  if (!after.length) return null;
+  const graph: Record<string, string[]> = {};
+  for (const f of others) graph[f.name] = definitionOf(f.definition)?.after ?? [];
+  graph[def.name] = after;
+  const cycle = flowTriggerCycle(graph);
+  return cycle ? { error: "flow_trigger_cycle", detail: cycle.join(" → ") } : null;
+}
+
+/**
+ * An upstream run succeeded: start every active flow that runs after it and whose other upstream flows already
+ * succeeded for the same data date. Each downstream run is for that date (V19_LOGICAL_DATE), on the downstream
+ * flow's current approved version; the unique (flow, trigger, date) key makes this safe to call more than once.
+ */
+async function startDownstream(run: { id: string; organizationId: string; flowId: string; logicalDate: Date; retryForDate: Date | null }, upstreamName: string, now: Date): Promise<void> {
+  const flows = await prisma.batchFlow.findMany({ where: { organizationId: run.organizationId, status: "active" }, take: 500 });
+  const candidates = flows.map((f) => ({ flow: f, def: definitionOf(f.definition) })).filter((x) => x.def?.after?.includes(upstreamName));
+  if (!candidates.length) return;
+  const date = runDataDate(run);
+  const names = [...new Set(candidates.flatMap((c) => c.def!.after ?? []))];
+  const byName = await prisma.batchFlow.findMany({ where: { organizationId: run.organizationId, name: { in: names } }, select: { id: true, name: true } });
+  const done = await prisma.batchRun.findMany({ where: { flowId: { in: byName.map((f) => f.id) }, status: "succeeded", OR: [{ retryForDate: date }, { retryForDate: null, logicalDate: date }] }, select: { flowId: true } });
+  const succeeded = new Set(done.map((d) => byName.find((f) => f.id === d.flowId)?.name).filter(Boolean) as string[]);
+  const ids = downstreamToStart(upstreamName, candidates.map((c) => ({ id: c.flow.id, name: c.flow.name, status: c.flow.status, after: c.def!.after ?? [] })), succeeded);
+  for (const id of ids) {
+    const c = candidates.find((x) => x.flow.id === id)!;
+    const newId = await createRun(c.flow, c.def!, "upstream", date, null, false, run.id);
+    if (newId) await audit(run.organizationId, "batch.run_triggered", c.flow.id, `Started batch flow ${c.flow.name} version ${c.flow.version} after ${c.def!.after!.join(", ")} succeeded for ${date.toISOString()}`, null, { runId: newId, triggeredByRunId: run.id, upstream: c.def!.after, dataDate: date.toISOString(), at: now.toISOString() });
+  }
+}
+
 // ---------- reading ----------
+
+type MissedColumns = { missedFrom: Date | null; missedTo: Date | null; missedCount: number; missedAtLeast: boolean };
+function missedOf(f: MissedColumns): MissedWindow | null {
+  return f.missedCount > 0 && f.missedFrom && f.missedTo ? { from: f.missedFrom, to: f.missedTo, count: f.missedCount, atLeast: f.missedAtLeast } : null;
+}
+function missedColumns(w: MissedWindow | null): MissedColumns {
+  return w && w.count > 0 ? { missedFrom: w.from, missedTo: w.to, missedCount: w.count, missedAtLeast: w.atLeast } : { missedFrom: null, missedTo: null, missedCount: 0, missedAtLeast: false };
+}
 
 export async function batchOverview(actor: BatchActor) {
   const { organizationId } = actor;
@@ -75,12 +132,12 @@ export async function batchOverview(actor: BatchActor) {
       return {
         id: f.id, name: f.name, status: f.status, version: f.version, serverId: f.serverId, environmentId: f.environmentId,
         schedule: def?.schedule ?? null, taskCount: def?.tasks.length ?? 0, slaMinutes: def?.slaMinutes ?? null,
-        nextRunAt: f.status === "active" ? f.nextRunAt : null, definition: def,
+        nextRunAt: f.status === "active" ? f.nextRunAt : null, definition: def, missed: missedOf(f),
         recentRuns: runs, pendingChangeId: changes.find((c) => c.flowId === f.id)?.id ?? null,
       };
     }),
     needsYou: attentionItems({
-      flows: flows.map((f) => ({ id: f.id, name: f.name, status: f.status, serverId: f.serverId, schedule: definitionOf(f.definition)?.schedule ?? null })),
+      flows: flows.map((f) => ({ id: f.id, name: f.name, status: f.status, serverId: f.serverId, schedule: definitionOf(f.definition)?.schedule ?? null, missed: missedOf(f) })),
       runs: recent,
       changes: changes.map((c) => ({ id: c.id, flowId: c.flowId, flowName: flows.find((f) => f.id === c.flowId)?.name ?? "", createdAt: c.createdAt, mine: c.requestedByUserId === actor.userId })),
       // A flow's server that isn't an active server any more counts as offline.
@@ -120,6 +177,8 @@ export async function proposeBatchChange(actor: BatchActor, input: { flowId?: un
   if (!server) return fail("server_not_found", 400);
   if (def.environmentId && !(await prisma.environment.findFirst({ where: { id: def.environmentId, organizationId: actor.organizationId }, select: { id: true } }))) return fail("environment_not_found", 400);
   const digest = definitionDigest(def);
+  const links = await triggerProblem(prisma, actor.organizationId, typeof input.flowId === "string" ? input.flowId : null, def).catch(() => ({ error: "batch_unavailable" }));
+  if (links) return fail(links.error, links.error === "batch_unavailable" ? 503 : 400, (links as { detail?: string }).detail);
   try {
     const out = await prisma.$transaction(async (tx) => {
       let flow = typeof input.flowId === "string" ? await tx.batchFlow.findFirst({ where: { id: input.flowId, organizationId: actor.organizationId } }) : null;
@@ -189,6 +248,10 @@ export async function decideBatchChange(actor: BatchActor, input: { changeId: st
       await tx.batchFlowChange.update({ where: { id: change.id }, data: { status: "superseded", decidedAt: now } });
       return fail("change_stale", 409);
     }
+    // Links across flows are re-checked under one workspace lock, so two approvals can't build a loop between them.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`v19:batch_triggers:${actor.organizationId}`}, 0))`;
+    const links = await triggerProblem(tx, actor.organizationId, flow.id, def);
+    if (links) return fail(links.error, 409, links.detail);
     const version = flow.version + 1;
     const status = flow.status === "paused" ? "paused" : "active";
     await tx.batchFlow.update({ where: { id: flow.id }, data: {
@@ -212,17 +275,62 @@ export async function setBatchFlowPaused(actor: BatchActor, flowId: string, paus
   if (flow.status === "draft") return fail("flow_not_active", 409);
   const def = definitionOf(flow.definition);
   const status = paused ? "paused" : "active";
-  await prisma.batchFlow.update({ where: { id: flow.id }, data: { status, nextRunAt: paused || !def ? null : nextScheduledRun(def, now) } });
-  await audit(actor.organizationId, paused ? "batch.flow_paused" : "batch.flow_resumed", flow.id, `${paused ? "Paused" : "Resumed"} batch flow ${flow.name}`, actor.userId, { surface: actor.surface });
+  if (flow.status === status) return { ok: true, data: { status } };
+  // Times skipped while paused are never run by themselves (the pause was a choice): they wait as "missed" for a
+  // person to run or leave. Counted from when it was paused, or from its last schedule time if that is unknown.
+  const since = flow.pausedAt ?? null;
+  const skipped = !paused && def?.schedule && since ? dueScheduleTimes(def.schedule, new Date(since.getTime() + 1), now, 0).missed : null;
+  const missed = mergeMissed(missedOf(flow), skipped);
+  const moved = await prisma.batchFlow.updateMany({
+    where: { id: flow.id, status: flow.status, missedCount: flow.missedCount },
+    data: paused ? { status, nextRunAt: null, pausedAt: now } : { status, nextRunAt: def ? nextScheduledRun(def, now) : null, pausedAt: null, ...missedColumns(missed) },
+  });
+  if (moved.count !== 1) return fail("batch_unavailable", 503);
+  await audit(actor.organizationId, paused ? "batch.flow_paused" : "batch.flow_resumed", flow.id,
+    `${paused ? "Paused" : "Resumed"} batch flow ${flow.name}${skipped ? ` (${skipped.atLeast ? "at least " : ""}${skipped.count} schedule time${skipped.count === 1 ? "" : "s"} skipped while paused, waiting for a decision)` : ""}`,
+    actor.userId, { surface: actor.surface, ...(skipped ? { skipped: skipped.count, skippedFrom: skipped.from.toISOString(), skippedTo: skipped.to.toISOString() } : {}) });
   return { ok: true, data: { status } };
+}
+
+/**
+ * Decide about a flow's missed schedule times: "run" starts them as backfill runs (newest first up to the backfill
+ * limit, older ones stay missed; same freeze rule as a backfill, no SLA), "leave" drops them. Both are audited.
+ */
+export async function decideMissedRuns(actor: BatchActor, flowId: string, decision: unknown, now = new Date()): Promise<Result<{ runIds: string[]; left: number }>> {
+  if (!isAdmin(actor)) return fail("workspace_admin_required", 403);
+  if (decision !== "run" && decision !== "leave") return fail("invalid_payload", 400);
+  const flow = await prisma.batchFlow.findFirst({ where: { id: flowId, organizationId: actor.organizationId } });
+  if (!flow) return fail("flow_not_found", 404);
+  const held = missedOf(flow);
+  if (!held) return fail("no_missed_runs", 409);
+  const def = definitionOf(flow.definition);
+  if (decision === "leave") {
+    const cleared = await prisma.batchFlow.updateMany({ where: { id: flow.id, missedCount: flow.missedCount, missedTo: flow.missedTo }, data: missedColumns(null) });
+    if (cleared.count !== 1) return fail("batch_unavailable", 503);
+    await audit(actor.organizationId, "batch.missed_runs_left", flow.id, `Left ${held.atLeast ? "at least " : ""}${held.count} missed schedule time${held.count === 1 ? "" : "s"} of batch flow ${flow.name} unrun (${held.from.toISOString()} to ${held.to.toISOString()})`, actor.userId, { count: held.count, from: held.from.toISOString(), to: held.to.toISOString(), surface: actor.surface });
+    return { ok: true, data: { runIds: [], left: 0 } };
+  }
+  if (flow.status !== "active" || !def) return fail("flow_not_active", 409);
+  if (!def.schedule) return fail("flow_has_no_schedule", 409);
+  const freeze = await frozen(actor.organizationId, def.environmentId, now);
+  if (freeze) return fail("environment_frozen", 409, freeze);
+  const due = dueScheduleTimes(def.schedule, held.from, held.to, BATCH_MAX_BACKFILL_RUNS);
+  // What stays missed: the older times beyond the limit (still a lower bound when the held window was).
+  const rest: MissedWindow | null = due.missed ? { ...due.missed, atLeast: due.missed.atLeast || held.atLeast } : null;
+  const claimed = await prisma.batchFlow.updateMany({ where: { id: flow.id, missedCount: flow.missedCount, missedTo: flow.missedTo }, data: missedColumns(rest) });
+  if (claimed.count !== 1) return fail("batch_unavailable", 503);
+  const runIds: string[] = [];
+  for (const t of due.run) { const id = await createRun(flow, def, "backfill", t, actor.userId); if (id) runIds.push(id); }
+  await audit(actor.organizationId, "batch.missed_runs_started", flow.id, `Started ${runIds.length} missed schedule time${runIds.length === 1 ? "" : "s"} of batch flow ${flow.name}${rest ? ` (${rest.count} older still missed)` : ""}`, actor.userId, { runCount: runIds.length, left: rest?.count ?? 0, from: due.run[0]?.toISOString(), to: due.run[due.run.length - 1]?.toISOString(), surface: actor.surface });
+  return { ok: true, data: { runIds, left: rest?.count ?? 0 } };
 }
 
 // ---------- runs ----------
 
-async function createRun(flow: { id: string; organizationId: string; version: number; definitionDigest: string | null }, def: BatchDefinition, trigger: "schedule" | "manual" | "backfill", logicalDate: Date, requestedByUserId: string | null, rethrowUnexpected = false): Promise<string | null> {
+async function createRun(flow: { id: string; organizationId: string; version: number; definitionDigest: string | null }, def: BatchDefinition, trigger: "schedule" | "manual" | "backfill" | "upstream", logicalDate: Date, requestedByUserId: string | null, rethrowUnexpected = false, triggeredByRunId: string | null = null, withSla = trigger !== "backfill"): Promise<string | null> {
   try {
     return await prisma.$transaction(async (tx) => {
-      const run = await tx.batchRun.create({ data: { organizationId: flow.organizationId, flowId: flow.id, version: flow.version, definitionDigest: flow.definitionDigest ?? "", trigger, logicalDate, requestedByUserId, slaDueAt: trigger === "backfill" ? null : slaDueAt(def, logicalDate) } });
+      const run = await tx.batchRun.create({ data: { organizationId: flow.organizationId, flowId: flow.id, version: flow.version, definitionDigest: flow.definitionDigest ?? "", trigger, logicalDate, requestedByUserId, triggeredByRunId, slaDueAt: withSla ? slaDueAt(def, logicalDate) : null } });
       await tx.batchTaskRun.createMany({ data: initialTaskStates(def).map((s) => ({ organizationId: flow.organizationId, runId: run.id, flowId: flow.id, taskName: s.name, status: s.status })) });
       return run.id;
     });
@@ -356,10 +464,13 @@ async function settleRun(runId: string, now: Date, cancelled = false): Promise<v
     trigger: run.trigger, logicalDate: run.logicalDate.toISOString(), status, slaMissed, serverId: servers[0] ?? null,
     tasks: finalTasks.map((t) => ({ name: t.taskName, status: t.status, attempts: attemptsOf(t.attempts) })),
     ...(run.retryOfRunId ? { retryOfRunId: run.retryOfRunId } : {}),
+    ...(run.triggeredByRunId ? { triggeredByRunId: run.triggeredByRunId } : {}),
   });
   const done = await prisma.batchRun.updateMany({ where: { id: runId, status: { in: ["queued", "running"] } }, data: { status, finishedAt: now, slaMissed, evidenceDigest: digest, evidence: record as object } });
   if (done.count !== 1) return;
   if (slaMissed && !run.slaAlertedAt) await markSlaMissed({ ...run, status }, now);
+  // Never let a downstream problem undo or hide this run's result.
+  if (status === "succeeded" && flow) await startDownstream(run, flow.name, now).catch(() => undefined);
   await audit(run.organizationId, "batch.run_finished", run.flowId, `Batch flow ${flow?.name ?? ""} run ${status}${slaMissed ? " (SLA missed)" : ""}`, null, { runId, status, evidenceDigest: digest, version: run.version, trigger: run.trigger, logicalDate: run.logicalDate.toISOString() }, status === "succeeded" ? "ok" : status === "cancelled" ? "skipped" : "error");
   if (status === "failed") await alert(run.organizationId, `Batch flow ${flow?.name ?? ""} failed`, `The ${run.trigger} run for ${run.logicalDate.toISOString()} failed. Failed tasks: ${finalTasks.filter((t) => t.status === "failed").map((t) => t.taskName).join(", ") || "none"}. Open Batches → Run on V19 in the V19 desktop app to read the logs.`);
 }
@@ -469,42 +580,77 @@ async function finishAttempt(task: { id: string; runId: string; flowId: string; 
 // ---------- scheduling, SLA and lost servers ----------
 
 /** Turn due schedule times into runs (once each), and move each flow's next time on. */
-export async function tickSchedules(now = new Date(), organizationId?: string): Promise<number> {
-  const due = await prisma.batchFlow.findMany({ where: { status: "active", nextRunAt: { lte: now }, ...(organizationId ? { organizationId } : {}) }, take: 100 });
+export async function tickSchedules(now = new Date(), organizationId?: string, budget?: SweepBudget): Promise<number> {
+  // Oldest due first, so flows that waited longest are never the ones a short budget leaves for the next tick.
+  const due = await prisma.batchFlow.findMany({ where: { status: "active", nextRunAt: { lte: now }, ...(organizationId ? { organizationId } : {}) }, orderBy: { nextRunAt: "asc" }, take: 100 });
   let created = 0;
   for (const flow of due) {
+    // Out of time: the rest stay due (nextRunAt untouched) and the next tick takes them.
+    if (budget?.spent()) { budget.deferred++; continue; }
     // One flow's bad definition or failed write never stops the other flows' runs.
     try {
       const def = definitionOf(flow.definition);
-      if (!def || !flow.nextRunAt) continue;
-      // Claim this schedule time by moving nextRunAt on first; a parallel tick that loses does nothing.
+      if (!def?.schedule || !flow.nextRunAt) continue;
+      // Every schedule time since nextRunAt is due. Normally that is one; after an outage there can be many: the
+      // flow's catch-up rule runs the newest one (default) or up to 24 newest, and the rest are kept as "missed".
+      const due = dueScheduleTimes(def.schedule, flow.nextRunAt, now, def.catchUp === "all" ? BATCH_MAX_CATCH_UP_RUNS : 1);
+      const held = missedOf(flow);
+      const missed = mergeMissed(held, due.missed);
+      // Claim these schedule times by moving nextRunAt on first; a parallel tick (or a person deciding about the
+      // missed times) that wins makes this one do nothing.
       const next = nextScheduledRun(def, now);
-      const moved = await prisma.batchFlow.updateMany({ where: { id: flow.id, nextRunAt: flow.nextRunAt }, data: { nextRunAt: next } });
+      const moved = await prisma.batchFlow.updateMany({ where: { id: flow.id, nextRunAt: flow.nextRunAt, missedCount: flow.missedCount }, data: { nextRunAt: next, ...missedColumns(missed) } });
       if (moved.count !== 1) continue;
-      // Missed times while V19 was unreachable are not caught up: only the most recent due time runs.
       try {
-        if (await createRun(flow, def, "schedule", flow.nextRunAt, null, true)) created++;
+        // Oldest first; only the newest due time keeps the SLA (an older catch-up time is late by definition).
+        for (const [i, t] of due.run.entries()) if (await createRun(flow, def, "schedule", t, null, true, null, i === due.run.length - 1)) created++;
+        if (due.missed) await audit(flow.organizationId, "batch.schedule_missed", flow.id,
+          `Batch flow ${flow.name} missed ${due.missed.atLeast ? "at least " : ""}${due.missed.count} schedule time${due.missed.count === 1 ? "" : "s"} (${due.missed.from.toISOString()} to ${due.missed.to.toISOString()}) while V19 could not start runs; ${due.run.length} ran${def.catchUp === "all" ? " (catching up)" : " (only the latest)"}`,
+          null, { count: due.missed.count, from: due.missed.from.toISOString(), to: due.missed.to.toISOString(), ran: due.run.length }, "error");
       } catch {
-        // The run couldn't be written (not "already exists"): give the schedule time back so the
-        // next tick creates it, instead of silently skipping this run.
-        await prisma.batchFlow.updateMany({ where: { id: flow.id, nextRunAt: next }, data: { nextRunAt: flow.nextRunAt } }).catch(() => undefined);
+        // A run couldn't be written (not "already exists"): give the schedule times back so the next tick creates
+        // them (runs already written are deduplicated by their logical date), instead of silently skipping them.
+        await prisma.batchFlow.updateMany({ where: { id: flow.id, nextRunAt: next }, data: { nextRunAt: flow.nextRunAt, ...missedColumns(held) } }).catch(() => undefined);
       }
     } catch { /* next tick tries this flow again */ }
   }
   return created;
 }
 
-export async function sweepBatch(now = new Date()): Promise<{ scheduled: number; lost: number; late: number; errors?: number }> {
+/** A sweep's time allowance: past the deadline, items left are counted as deferred and stay due for the next tick. */
+export type SweepBudget = { spent: () => boolean; deferred: number };
+
+/** The cron allows 120 s; stop starting new work at 90 s so the response (and the Engine record) is always written. */
+export const BATCH_SWEEP_BUDGET_MS = 90_000;
+/** Missed-SLA alerts are emails: a few at a time, so a slow mail service can't serialize 100 sends past the deadline. */
+const SLA_ALERTS_AT_ONCE = 5;
+
+export async function sweepBatch(now = new Date(), clock: () => number = Date.now): Promise<{ scheduled: number; lost: number; late: number; errors?: number; deferred?: number }> {
   // Each phase and each item runs on its own: one broken task or run can't stop the minute's sweep,
   // which would leave every later lost runner unrecovered and every later missed SLA unannounced.
+  const deadline = clock() + BATCH_SWEEP_BUDGET_MS;
+  const budget: SweepBudget = { spent: () => clock() >= deadline, deferred: 0 };
   let errors = 0;
-  const scheduled = await tickSchedules(now).catch(() => { errors++; return 0; });
+  const scheduled = await tickSchedules(now, undefined, budget).catch(() => { errors++; return 0; });
   const stale = await prisma.batchTaskRun.findMany({ where: { status: "running", leaseExpiresAt: { lt: now } }, orderBy: { leaseExpiresAt: "asc" }, take: 100 }).catch(() => { errors++; return []; });
-  for (const t of stale) await finishAttempt(t, "failed", null, "runner_lost", now).catch(() => { errors++; });
+  let lost = 0;
+  for (const t of stale) {
+    if (budget.spent()) { budget.deferred++; continue; }
+    lost++;
+    await finishAttempt(t, "failed", null, "runner_lost", now).catch(() => { errors++; });
+  }
   const late = await prisma.batchRun.findMany({ where: { status: { in: ["queued", "running"] }, slaDueAt: { lt: now }, slaAlertedAt: null }, orderBy: { slaDueAt: "asc" }, take: 100 }).catch(() => { errors++; return []; });
-  for (const run of late) await markSlaMissed(run, now).catch(() => { errors++; });
-  const result = { scheduled, lost: stale.length, late: late.length };
-  return errors ? { ...result, errors } : result;
+  let alerted = 0;
+  for (let i = 0; i < late.length; i += SLA_ALERTS_AT_ONCE) {
+    // Unmarked runs keep slaAlertedAt null, so the next tick announces them; nothing is lost by stopping here.
+    if (budget.spent()) { budget.deferred += late.length - i; break; }
+    const batch = late.slice(i, i + SLA_ALERTS_AT_ONCE);
+    alerted += batch.length;
+    const settled = await Promise.allSettled(batch.map((run) => markSlaMissed(run, now)));
+    errors += settled.filter((r) => r.status === "rejected").length;
+  }
+  const result = { scheduled, lost, late: alerted };
+  return { ...result, ...(errors ? { errors } : {}), ...(budget.deferred ? { deferred: budget.deferred } : {}) };
 }
 
 /** Record a missed SLA once per run (audit + email), whether the sweep sees it late or the run finishes late. */
@@ -526,7 +672,7 @@ async function alert(organizationId: string, subject: string, text: string): Pro
     const users = await prisma.user.findMany({ where: { id: { in: members.map((m) => m.userId) } }, select: { email: true }, take: 20 });
     const to = users.map((u) => u.email).filter(Boolean);
     if (!to.length) return;
-    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: `V19 Batch: ${subject}`, text: `${text}\n\nSent by V19 Batch.` });
+    await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to, subject: `V19 Batch: ${subject}`, text: `${text}\n\nSent by V19 Batch.` }, resendSendOptions());
   } catch { /* best-effort */ }
 }
 

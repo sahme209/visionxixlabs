@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
   repoFind: vi.fn(), serverFind: vi.fn(), jobCount: vi.fn(), jobFindFirst: vi.fn(), jobFindMany: vi.fn(), jobCreate: vi.fn(), jobUpdate: vi.fn(), jobUpdateMany: vi.fn(),
-  token: vi.fn(), audit: vi.fn(), recheck: vi.fn(),
+  token: vi.fn(), audit: vi.fn(), recheck: vi.fn(), hostedMachine: vi.fn(), heldCharges: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: m.repoFind }, hostingServer: { findMany: m.serverFind }, ciJob: { count: m.jobCount, findFirst: m.jobFindFirst, findMany: m.jobFindMany, create: m.jobCreate, update: m.jobUpdate, updateMany: m.jobUpdateMany } } }));
+vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: m.repoFind }, hostingServer: { findMany: m.serverFind }, hostedRunnerMachine: { findFirst: m.hostedMachine }, hostedRunCharge: { findMany: m.heldCharges }, ciJob: { count: m.jobCount, findFirst: m.jobFindFirst, findMany: m.jobFindMany, create: m.jobCreate, update: m.jobUpdate, updateMany: m.jobUpdateMany } } }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({ resolveTenantScopedToken: m.token }));
 vi.mock("@/lib/config/env", () => ({ loadAppEnv: () => ({ appUrl: "https://v19.test" }) }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
@@ -32,6 +32,7 @@ function github(routes: Record<string, () => Response>) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  m.hostedMachine.mockResolvedValue(null);
   m.token.mockResolvedValue({ ok: true, token: "t" });
   m.audit.mockResolvedValue(undefined);
   m.recheck.mockResolvedValue(undefined);
@@ -182,6 +183,28 @@ describe("claimCiJob", () => {
     expect(m.jobUpdateMany).toHaveBeenCalledTimes(2);
     expect(m.jobUpdateMany.mock.calls[1]![0].where).toEqual({ id: "job1", status: "queued" });
   });
+  it("a workspace's own server takes any waiting run", async () => {
+    m.hostedMachine.mockResolvedValue(null);
+    m.jobFindFirst.mockResolvedValue(null);
+    await claimCiJob(server);
+    expect(m.jobFindFirst.mock.calls[0]![0].where.id).toBeUndefined();
+    expect(m.heldCharges).not.toHaveBeenCalled();
+  });
+  it("a machine V19 runs takes only runs already paid for from the balance", async () => {
+    m.hostedMachine.mockResolvedValue({ id: "hm1" });
+    m.heldCharges.mockResolvedValue([{ ciJobId: "job7" }]);
+    m.jobFindFirst.mockResolvedValue(null);
+    await claimCiJob(server);
+    expect(m.heldCharges.mock.calls[0]![0].where).toEqual({ organizationId: "org", status: "held" });
+    expect(m.jobFindFirst.mock.calls[0]![0].where.id).toEqual({ in: ["job7"] });
+  });
+  it("a machine V19 runs takes nothing when no run is paid for", async () => {
+    m.hostedMachine.mockResolvedValue({ id: "hm1" });
+    m.heldCharges.mockResolvedValue([]);
+    m.jobFindFirst.mockResolvedValue(null);
+    expect(await claimCiJob(server)).toBeNull();
+    expect(m.jobFindFirst.mock.calls[0]![0].where.id).toEqual({ in: [] });
+  });
 });
 
 describe("reportCiJob", () => {
@@ -226,8 +249,10 @@ describe("running a finished job again", () => {
     const now = new Date("2026-12-06T12:00:00Z");
     expect(await rerunCiJob("org", "job1", "u1", now)).toEqual({ ok: true });
     const update = m.jobUpdateMany.mock.calls[0]![0];
-    expect(update.where).toEqual({ id: "job1", status: "failed" });
-    expect(update.data).toMatchObject({ status: "queued", createdAt: now, claimedAt: null, finishedAt: null, logTail: null, reason: null, cancelRequested: false });
+    expect(update.where).toEqual({ id: "job1", status: "failed", attempt: 1 });
+    expect(update.data).toMatchObject({ status: "queued", createdAt: now, claimedAt: null, finishedAt: null, logTail: null, reason: null, cancelRequested: false, attempt: 2 });
+    // The failed attempt is kept, with the step that failed, so the rerun doesn't erase why.
+    expect(update.data.attempts).toEqual([expect.objectContaining({ attempt: 1, status: "failed", rerunBy: "u1" })]);
     const posted = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.find((c) => String(c[0]).includes("/statuses/"));
     expect(JSON.parse(String(posted![1].body))).toMatchObject({ state: "pending", context: "v19/tests" });
     expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "ci.job_rerun_requested", actorUserId: "u1" }));
@@ -246,6 +271,22 @@ describe("running a finished job again", () => {
     expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "job_passed" });
     m.jobFindFirst.mockResolvedValue(null);
     expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "job_not_found" });
+    expect(m.jobUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps at most four earlier attempts and refuses a sixth run on the same commit", async () => {
+    const earlier = [1, 2, 3].map((n) => ({ attempt: n, status: "failed", reason: null, exitCode: 1, durationMs: 1000, finishedAt: null, failedStep: "Test", logTail: "x", rerunBy: "u0" }));
+    m.jobFindFirst.mockResolvedValue({ ...job, status: "failed", reason: null, attempt: 4, attempts: earlier, steps: [{ name: "Test", status: "failed", durationMs: 5 }], logTail: "boom" });
+    m.serverFind.mockResolvedValue([{ ciScope: "all" }]);
+    m.jobUpdateMany.mockResolvedValue({ count: 1 });
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: true });
+    const data = m.jobUpdateMany.mock.calls[0]![0].data;
+    expect(data.attempt).toBe(5);
+    expect(data.attempts.map((a: { attempt: number }) => a.attempt)).toEqual([1, 2, 3, 4]);
+    expect(data.attempts[3]).toMatchObject({ failedStep: "Test", logTail: "boom" });
+    m.jobUpdateMany.mockClear();
+    m.jobFindFirst.mockResolvedValue({ ...job, status: "failed", reason: null, attempt: 5 });
+    expect(await rerunCiJob("org", "job1", "u1")).toEqual({ ok: false, error: "attempt_limit" });
     expect(m.jobUpdateMany).not.toHaveBeenCalled();
   });
 

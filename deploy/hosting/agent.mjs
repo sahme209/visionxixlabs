@@ -44,6 +44,21 @@
 // Backups: pg_dump (custom format) or a Redis RDB snapshot into the backups volume, keeping the newest N; restores
 // replace the current data from one of them. Deleting a database removes its container, data and backups.
 //
+// Build cache: Docker reuses the layers of earlier builds on this server (steps whose inputs did not change). A
+// zero-config Next.js build also starts from the previous build of the same slot: after a build whose image carries
+// the label v19.build-cache, it is tagged v19-cache/<slot>:latest and the next build of that slot gets it as the
+// V19_BUILD_CACHE build argument (never another slot's). V19 sends a cache generation per app; when it changes
+// ("Clear build cache") the next build of each slot runs every step (nocache) and drops that slot's cache image.
+// Each build reports seconds, steps and steps reused, which the cockpit shows on the deployment.
+//
+// Request logs: each minute, every request the app answered with a server error (up to 30), client errors (up to
+// 10), slow requests (1 s or more, up to 10) and a random sample of the rest (up to 10) are reported with their
+// time, method, path (ids replaced, query removed), status, duration and size. No IP address, header or query is sent.
+//
+// Runtime logs: each minute, what the live version printed (all copies) is reported with Docker's own timestamp and a
+// level read from the text (error, warning, info): up to 60 lines a minute per app environment, errors first, with a
+// count of lines left out. V19 Secrets are masked before sending, and V19 removes secret-looking values again.
+//
 // Zero dependencies: Node's own http client talks to the Docker Engine API over /var/run/docker.sock.
 import http from "node:http";
 import tls from "node:tls";
@@ -52,11 +67,18 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.7.2";
+const VERSION = "0.24.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
 const CADDY = "v19-hosting-caddy";
+// Sign in with V19: Caddy asks this agent (on the private network only, never published) whether a visitor of a
+// protected address has a valid cookie, and sends the hand-off from V19 here to set it.
+const AGENT_HOST = "v19-hosting-agent";
+const ACCESS_PORT = 7419;
+const ACCESS_COOKIE = "__Host-v19access";
+const ACCESS_COOKIE_SECONDS = 12 * 3600;
+const SHARE_MAX_SECONDS = 7 * 86400; // the longest share link V19 makes (lib/hosting/hostingShareLinks.ts)
 // Set by install.sh --runner-only: no proxy on this machine, so nothing to route and no certificates to check.
 const RUNNER_ONLY = process.env.V19_RUNNER_ONLY === "1";
 const DOCKER_SOCKET = "/var/run/docker.sock";
@@ -218,7 +240,7 @@ let CRED = "";
 async function report(rollouts = [], extra = {}) {
   const logs = takeLogs();
   if (!rollouts.length && !logs.length && !Object.keys(extra).length) return;
-  await v19("POST", "/api/hosting/agent/report", { rollouts, ...(logs.length ? { logs } : {}), ...extra }, CRED).catch((e) => log(`report failed: ${e.message}`));
+  return v19("POST", "/api/hosting/agent/report", { rollouts, ...(logs.length ? { logs } : {}), ...extra }, CRED).catch((e) => { log(`report failed: ${e.message}`); return null; });
 }
 setInterval(() => { if (CRED && logBuffer.length) report().catch(() => undefined); }, 1000).unref();
 
@@ -248,16 +270,41 @@ async function pull(image, rolloutId) {
   if (res.status !== 200 || failure) throw new Error(`pull failed: ${failure?.error ?? `status ${res.status}`}`.slice(0, 280));
 }
 
+// Which cache generation each slot last built with (see "Build cache" above).
+const BUILD_CACHE_FILE = path.join(DATA, "build-cache.json");
+function readBuildCache() { try { const v = JSON.parse(fs.readFileSync(BUILD_CACHE_FILE, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } }
+function saveBuildGeneration(slot, generation) {
+  const all = readBuildCache(); all[slot] = generation;
+  try { fs.writeFileSync(BUILD_CACHE_FILE, JSON.stringify(all), { mode: 0o600 }); } catch { /* best-effort */ }
+}
+const cacheImage = (slot) => `v19-cache/${slot}:latest`;
+
 async function build(rollout) {
   const { tag, dockerfile, sourcePath } = rollout.build;
+  const slot = rollout.slot;
+  const generation = Number.isInteger(rollout.build.cacheGeneration) && rollout.build.cacheGeneration >= 0 ? rollout.build.cacheGeneration : 0;
+  const fresh = (readBuildCache()[slot] ?? 0) !== generation;
+  let cacheFrom = null;
+  if (fresh) await docker("DELETE", `/images/${encodeURIComponent(cacheImage(slot))}?noprune=1`).catch(() => null);
+  else if ((await docker("GET", `/images/${encodeURIComponent(cacheImage(slot))}/json`).catch(() => null))?.status === 200) cacheFrom = cacheImage(slot);
   emit(rollout.rolloutId, "build", rollout.kind === "upload" ? `Downloading the uploaded folder (${rollout.commitSha.slice(0, 12)}) from V19` : `Downloading source of commit ${rollout.commitSha.slice(0, 12)} from V19`);
   const tar = await v19("GET", sourcePath, undefined, CRED, { raw: true, timeoutMs: 120_000 });
   emit(rollout.rolloutId, "build", `Building with ${dockerfile} (${Math.max(1, Math.round(tar.length / 1024))} KB of source)`);
-  let imageId = null; let error = null; let lastOutput = "";
-  const query = `t=${encodeURIComponent(tag)}&dockerfile=${encodeURIComponent(dockerfile)}&rm=1&forcerm=1&labels=${encodeURIComponent(JSON.stringify({ "v19.hosting.commit": rollout.commitSha }))}`;
+  emit(rollout.rolloutId, "build", fresh ? "Build cache cleared: running every step and starting the framework cache from nothing" : cacheFrom ? "Reusing layers from earlier builds and the framework cache of the previous build" : "Reusing layers from earlier builds on this server where nothing changed");
+  let imageId = null; let error = null; let lastOutput = ""; let steps = 0; let cachedSteps = 0;
+  const startedAt = Date.now();
+  const query = `t=${encodeURIComponent(tag)}&dockerfile=${encodeURIComponent(dockerfile)}&rm=1&forcerm=1&labels=${encodeURIComponent(JSON.stringify({ "v19.hosting.commit": rollout.commitSha }))}`
+    + (fresh ? "&nocache=1" : "") + (cacheFrom ? `&buildargs=${encodeURIComponent(JSON.stringify({ V19_BUILD_CACHE: cacheFrom }))}` : "");
   const res = await docker("POST", `/build?${query}`, tar, { timeoutMs: BUILD_TIMEOUT_MS, onLine: (line) => {
     let m = null; try { m = JSON.parse(line); } catch { emit(rollout.rolloutId, "build", line); return; }
-    if (m.stream) { emit(rollout.rolloutId, "build", m.stream); const t = m.stream.replace(/\u001b\[[0-9;]*m/g, "").trim(); if (t && !/^(---> |Step \d+\/\d+ :)/.test(t)) lastOutput = t; }
+    if (m.stream) {
+      emit(rollout.rolloutId, "build", m.stream);
+      const t = m.stream.replace(/\u001b\[[0-9;]*m/g, "").trim();
+      const step = /^Step (\d+)\/(\d+) :/.exec(t);
+      if (step) steps = Math.max(steps, Number(step[2]));
+      if (/^---> Using cache$/.test(t)) cachedSteps += 1;
+      if (t && !/^(---> |Step \d+\/\d+ :)/.test(t)) lastOutput = t;
+    }
     if (m.status) emit(rollout.rolloutId, "build", `${m.status}${m.progress ? ` ${m.progress}` : ""}`);
     if (m.aux?.ID) imageId = m.aux.ID;
     if (m.error) { error = m.error; emit(rollout.rolloutId, "build", `ERROR: ${m.error}`); }
@@ -269,8 +316,18 @@ async function build(rollout) {
   }
   if (!imageId) { const inspect = await docker("GET", `/images/${encodeURIComponent(tag)}/json`); imageId = inspect.json?.Id; }
   if (!IMAGE_ID_RE.test(String(imageId))) throw new Error("build finished without an image");
-  emit(rollout.rolloutId, "build", `Built image ${imageId.slice(0, 19)}`);
-  return imageId;
+  const seconds = Math.round((Date.now() - startedAt) / 1000);
+  // Keep this build's framework cache for the next build of the same slot (only images V19 generated carry the label).
+  const labels = (await docker("GET", `/images/${imageId}/json`).catch(() => null))?.json?.Config?.Labels ?? {};
+  let frameworkCache = null;
+  if (labels["v19.build-cache"]) {
+    await docker("POST", `/images/${imageId}/tag?repo=${encodeURIComponent(`v19-cache/${slot}`)}&tag=latest`).catch(() => null);
+    frameworkCache = cacheFrom ? "used" : "started";
+  }
+  saveBuildGeneration(slot, generation);
+  const stats = { seconds, steps, cachedSteps: Math.min(cachedSteps, steps), frameworkCache, fresh };
+  emit(rollout.rolloutId, "build", `Built image ${imageId.slice(0, 19)} in ${seconds} s${steps ? ` (${stats.cachedSteps} of ${steps} steps reused)` : ""}`);
+  return { imageId, stats };
 }
 
 function slotEnv(slot) {
@@ -307,6 +364,27 @@ function resources(limits) {
   return { ...(limits.cpu ? { NanoCpus: Math.round(limits.cpu * 1e9) } : {}), ...(limits.memoryMb ? { Memory: limits.memoryMb * 1048576, MemorySwap: limits.memoryMb * 1048576 } : {}) };
 }
 
+// ---------- persistent disk: a Docker volume per slot whose files survive deploys ----------
+
+const DISK_VOLUME_RE = /^v19-disk-[a-z0-9][a-z0-9-]{0,47}$/;
+const MOUNT_PATH_RE = /^(\/[A-Za-z0-9._-]+)+$/;
+const MOUNT_RESERVED = ["/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/proc", "/run", "/sbin", "/sys", "/usr", "/var/run", "/var/lib/docker"];
+// The disk V19 sent for this release, checked again here: only the slot's own volume, at a plain folder.
+function diskOf(slot, rollout) {
+  const d = rollout?.disk;
+  if (!d || typeof d !== "object" || d.volume !== `v19-disk-${slot}` || !DISK_VOLUME_RE.test(d.volume)) return null;
+  const path = typeof d.mountPath === "string" ? d.mountPath : "";
+  if (path.length > 120 || !MOUNT_PATH_RE.test(path) || path.split("/").some((x) => x === "." || x === "..") || MOUNT_RESERVED.some((r) => path === r || path.startsWith(`${r}/`))) return null;
+  return { volume: d.volume, mountPath: path };
+}
+async function diskMounts(slot, rollout) {
+  const d = diskOf(slot, rollout);
+  if (!d) return {};
+  // Creating a volume that exists is a no-op; the label says whose it is.
+  await docker("POST", "/volumes/create", { Name: d.volume, Labels: { "v19.hosting.disk": slot } }).catch(() => null);
+  return { Mounts: [{ Type: "volume", Source: d.volume, Target: d.mountPath }] };
+}
+
 async function startContainer(slot, rollout, image, index = 0) {
   const limits = limitsOf(rollout);
   const name = copyName(slot, rollout.rolloutId, index, limits.label);
@@ -315,7 +393,7 @@ async function startContainer(slot, rollout, image, index = 0) {
     Image: image,
     Env: envFor(slot, rollout),
     Labels: { "v19.hosting.slot": slot, "v19.hosting.rollout": rollout.rolloutId, "v19.hosting.commit": rollout.commitSha, "v19.hosting.kind": rollout.kind || "release", "v19.hosting.index": String(index), "v19.hosting.limits": limits.label },
-    HostConfig: { NetworkMode: NETWORK, RestartPolicy: { Name: "unless-stopped" }, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } }, ...resources(limits) },
+    HostConfig: { NetworkMode: NETWORK, RestartPolicy: { Name: "unless-stopped" }, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } }, ...resources(limits), ...await diskMounts(slot, rollout) },
   });
   if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`.slice(0, 280));
   const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -387,27 +465,155 @@ function upstreamLines(r) {
 // Routing rules from V19 (redirects, response headers, password protection). Each value is checked again here
 // against the same patterns V19 uses, so nothing can break out of the Caddy configuration.
 const FROM_RE = /^\/[A-Za-z0-9._~\/-]{0,200}(\*)?$/;
+const MAINTENANCE_MESSAGE_RE = /^[\x20-\x21\x23-\x25\x27-\x3b\x3d\x3f-\x5b\x5d-\x5f\x61-\x7a\x7c\x7e]{1,200}$/;
 const TO_RE = /^(?:\/[A-Za-z0-9._~\/%-]{0,300}|https:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/%-]{0,300})?)(\*)?$/;
+const REWRITE_PATH_RE = /^\/[A-Za-z0-9._~\/%-]{0,300}(\*)?$/;
+// Outside sites: a lower-case DNS name with a real top-level domain, never a port, an address or a local name, so a
+// rewrite can't reach this server's own containers or the local network.
+const REWRITE_SITE_RE = /^https:\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})(\/[A-Za-z0-9._~\/%-]{0,300})?(\*)?$/;
+const PRIVATE_SUFFIXES = [".local", ".localhost", ".internal", ".lan", ".home.arpa", ".intranet", ".corp", ".test", ".invalid", ".example"];
+function rewriteOk(x) {
+  if (!x || typeof x.from !== "string" || typeof x.to !== "string" || !FROM_RE.test(x.from) || x.from.includes("//") || x.from.split("/").includes("..")) return false;
+  if (x.to.endsWith("*") && !x.from.endsWith("*")) return false;
+  const site = REWRITE_SITE_RE.exec(x.to);
+  if (site) return !PRIVATE_SUFFIXES.some((s) => site[1] === s.slice(1) || site[1].endsWith(s)) && !(site[2] || "").includes("//") && !(site[2] || "").split("/").includes("..");
+  return REWRITE_PATH_RE.test(x.to) && !x.to.includes("//") && !x.to.split("/").includes("..") && x.from !== x.to;
+}
 const HEADER_NAME_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HEADER_VALUE_RE = /^[\x20-\x21\x23-\x5b\x5d-\x7a\x7c\x7e]{1,512}$/;
 const BCRYPT_RE = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 const IP_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/(?:3[0-2]|[12]?\d))?|[0-9a-f:]{2,39}(?:\/(?:12[0-8]|1[01]\d|\d?\d))?)$/;
+const DOMAIN_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+// Firewall rules (path, methods, User-Agent, one other header; refuse or only count), checked like V19 does.
+const FW_ID_RE = /^r[0-9a-z]{1,10}$/;
+const FW_CONTAINS_RE = /^[A-Za-z0-9 ._\/:;()+,=@-]{1,80}$/;
+const FW_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+const FW_FORBIDDEN_HEADERS = ["authorization", "cookie", "proxy-authorization", "host", "user-agent"];
+// Protection sets: fixed lists, the same as V19's (a test keeps them equal). Only the mode comes from V19.
+const MANAGED_PROBE_PATHS = ["/.env", "/.env.*", "/.git", "/.git/*", "/.svn/*", "/.hg/*", "/.aws/*", "/.ssh/*", "/.DS_Store", "/.htaccess", "/.htpasswd", "/wp-login.php", "/wp-admin/*", "/wp-config.php*", "/xmlrpc.php", "/phpmyadmin*", "/pma/*", "/cgi-bin/*", "/vendor/phpunit/*", "/server-status", "/actuator/*", "/boaform/*", "/HNAP1*"];
+const MANAGED_SCANNER_AGENTS = ["sqlmap", "Nikto", "nikto", "Nmap", "nmap", "masscan", "zgrab", "Nuclei", "nuclei", "WPScan", "wpscan", "DirBuster", "gobuster", "Fuzz Faster U Fool", "Acunetix", "Netsparker", "Nessus", "OpenVAS", "ZmEu"];
+const managedMode = (v) => (v === "log" || v === "deny" ? v : "off");
+// Rate limits: the same checks as V19 (lib/hosting/hostingRateLimits.ts); their ids share the firewall's id space.
+const RL_WINDOWS = [10, 60, 600];
+function cleanRateLimits(list, ruleIds) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (out.length >= 10) break;
+    if (!x || !FW_ID_RE.test(x.id) || x.id === "rmprobes" || x.id === "rmscanners" || ruleIds.includes(x.id) || out.some((o) => o.id === x.id) || (x.action !== "deny" && x.action !== "log")) continue;
+    if (typeof x.path !== "string" || !FROM_RE.test(x.path) || x.path.includes("//") || x.path.split("/").includes("..")) continue;
+    const methods = Array.isArray(x.methods) ? x.methods : [];
+    if (methods.length > FW_METHODS.length || !methods.every((m) => FW_METHODS.includes(m))) continue;
+    if (!Number.isInteger(x.limit) || x.limit < 1 || x.limit > 10_000 || !RL_WINDOWS.includes(x.windowSeconds)) continue;
+    out.push({ id: x.id, action: x.action, path: x.path, methods: [...new Set(methods)], limit: x.limit, windowSeconds: x.windowSeconds });
+  }
+  return out;
+}
+function cleanFirewallRules(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (out.length >= 20) break;
+    if (!x || !FW_ID_RE.test(x.id) || out.some((o) => o.id === x.id) || (x.action !== "deny" && x.action !== "log")) continue;
+    const pathOk = x.path == null || (typeof x.path === "string" && FROM_RE.test(x.path) && !x.path.includes("//") && !x.path.split("/").includes(".."));
+    const methods = Array.isArray(x.methods) ? x.methods : [];
+    const methodsOk = methods.length <= FW_METHODS.length && methods.every((m) => FW_METHODS.includes(m));
+    const uaOk = x.userAgent == null || (typeof x.userAgent === "string" && FW_CONTAINS_RE.test(x.userAgent));
+    const h = x.header;
+    const headerOk = h == null || (typeof h.name === "string" && HEADER_NAME_RE.test(h.name) && !FW_FORBIDDEN_HEADERS.includes(h.name.toLowerCase()) && typeof h.contains === "string" && FW_CONTAINS_RE.test(h.contains));
+    if (!pathOk || !methodsOk || !uaOk || !headerOk || (x.path == null && !methods.length && x.userAgent == null && h == null)) continue;
+    out.push({ id: x.id, action: x.action, path: x.path ?? null, methods: [...new Set(methods)], userAgent: x.userAgent ?? null, header: h ? { name: h.name, contains: h.contains } : null });
+  }
+  return out;
+}
 function cleanRouting(r) {
+  const domainRedirects = Array.isArray(r?.domainRedirects) ? r.domainRedirects.filter((x) => x && DOMAIN_RE.test(x.from) && DOMAIN_RE.test(x.to) && x.from !== x.to && [301, 302, 307, 308].includes(x.status)).slice(0, 10) : [];
   const redirects = Array.isArray(r?.redirects) ? r.redirects.filter((x) => x && FROM_RE.test(x.from) && TO_RE.test(x.to) && [301, 302, 307, 308].includes(x.status) && (!x.to.endsWith("*") || x.from.endsWith("*"))).slice(0, 50) : [];
+  const rewrites = Array.isArray(r?.rewrites) ? r.rewrites.filter(rewriteOk).slice(0, 20) : [];
   const headers = Array.isArray(r?.headers) ? r.headers.filter((x) => x && FROM_RE.test(x.path) && HEADER_NAME_RE.test(x.name) && HEADER_VALUE_RE.test(x.value)).slice(0, 20) : [];
-  const auth = r?.basicAuth && /^[a-z0-9]{1,32}$/.test(r.basicAuth.user) && BCRYPT_RE.test(r.basicAuth.hash) ? { user: r.basicAuth.user, hash: r.basicAuth.hash } : null;
+  const okAccount = (a) => a && typeof a.user === "string" && typeof a.hash === "string" && /^[a-z0-9]{1,32}$/.test(a.user) && BCRYPT_RE.test(a.hash);
+  const second = okAccount(r?.basicAuth?.automation) && r.basicAuth.automation.user !== r.basicAuth.user ? { user: r.basicAuth.automation.user, hash: r.basicAuth.automation.hash } : null;
+  const auth = okAccount(r?.basicAuth) ? { user: r.basicAuth.user, hash: r.basicAuth.hash, automation: second } : null;
   const ips = (list) => Array.isArray(list) ? list.filter((x) => typeof x === "string" && IP_RE.test(x)).slice(0, 100) : [];
-  return { redirects, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps) };
+  const m = r?.maintenance;
+  const maintenance = m && typeof m.message === "string" && MAINTENANCE_MESSAGE_RE.test(m.message) ? { message: m.message, allowIps: ips(m.allowIps).slice(0, 20) } : null;
+  // Sign in with V19. Anything sent but unreadable locks the address (nobody in) rather than opening it.
+  const ma = r?.memberAccess;
+  const memberAccess = ma && typeof ma === "object"
+    ? (typeof ma.appId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(ma.appId) && Number.isInteger(ma.version) && ma.version > 0 && typeof ma.key === "string" && /^[A-Za-z0-9_-]{43}$/.test(ma.key)
+      ? { appId: ma.appId, version: ma.version, key: ma.key } : { locked: true })
+    : null;
+  const urls = { trailingSlash: r?.urls?.trailingSlash === "remove" || r?.urls?.trailingSlash === "add" ? r.urls.trailingSlash : "keep", cleanUrls: r?.urls?.cleanUrls === true };
+  return { urls, domainRedirects, redirects, rewrites, headers, basicAuth: auth, blockIps: ips(r?.firewall?.blockIps), allowIps: ips(r?.firewall?.allowIps), firewallRules: cleanFirewallRules(r?.firewall?.rules), rateLimits: cleanRateLimits(r?.firewall?.rateLimits, cleanFirewallRules(r?.firewall?.rules).map((x) => x.id)), managed: { probes: managedMode(r?.firewall?.managed?.probes), scanners: managedMode(r?.firewall?.managed?.scanners) }, maintenance, memberAccess };
+}
+/** The maintenance page: one line of the owner's words, no scripts, nothing fetched. */
+function maintenancePage(message) {
+  return `<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=robots content=noindex><title>Down for maintenance</title></head><body style='margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#111;color:#eee'><main style='max-width:32rem;padding:2rem;text-align:center'><h1 style='font-size:1.25rem;font-weight:600'>Down for maintenance</h1><p style='color:#aaa;line-height:1.5'>${message}</p></main></body></html>`;
 }
 const escapeRe = (s) => s.replace(/[.+?^$()[\]{}|\\]/g, "\\$&");
 /** Matchers at site level, then one `route` so the firewall answers first and everything runs in the order written. */
-function routingLines(routing) {
+function routingLines(routing, slot = "") {
   const r = cleanRouting(routing);
   const matchers = [];
   const handlers = [];
   if (r.blockIps.length) { matchers.push(`  @v19blocked remote_ip ${r.blockIps.join(" ")}`); handlers.push('    respond @v19blocked "Forbidden" 403'); }
   if (r.allowIps.length) { matchers.push(`  @v19notallowed not remote_ip ${r.allowIps.join(" ")}`); handlers.push('    respond @v19notallowed "Forbidden" 403'); }
-  if (r.basicAuth) handlers.push(`    basic_auth {\n      ${r.basicAuth.user} ${r.basicAuth.hash}\n    }`);
+  // Protection sets go first: one named matcher each, any listed path or any listed scanner name, counted like a rule.
+  if (r.managed.probes !== "off") {
+    matchers.push(`  @v19mprobes path ${MANAGED_PROBE_PATHS.join(" ")}`);
+    handlers.push("    log_append @v19mprobes v19_rule rmprobes");
+    if (r.managed.probes === "deny") handlers.push('    respond @v19mprobes "Forbidden" 403');
+  }
+  if (r.managed.scanners !== "off") {
+    // One line per name: lines for the same header are OR'd (several values on one line are not).
+    matchers.push(`  @v19mscanners {\n${MANAGED_SCANNER_AGENTS.map((a) => `    header User-Agent "*${a}*"`).join("\n")}\n  }`);
+    handlers.push("    log_append @v19mscanners v19_rule rmscanners");
+    if (r.managed.scanners === "deny") handlers.push('    respond @v19mscanners "Forbidden" 403');
+  }
+  // Firewall rules: every condition of a rule must hold. Each match is tagged in the access log (v19_rule) so V19 can
+  // count it; "deny" then answers 403, "log" lets the request through.
+  r.firewallRules.forEach((x, i) => {
+    const conds = [];
+    if (x.path) conds.push(`path ${x.path}`);
+    if (x.methods.length) conds.push(`method ${x.methods.join(" ")}`);
+    if (x.userAgent) conds.push(`header User-Agent "*${x.userAgent}*"`);
+    if (x.header) conds.push(`header ${x.header.name} "*${x.header.contains}*"`);
+    matchers.push(`  @v19fw${i} {\n${conds.map((c) => `    ${c}`).join("\n")}\n  }`);
+    handlers.push(`    log_append @v19fw${i} v19_rule ${x.id}`);
+    if (x.action === "deny") handlers.push(`    respond @v19fw${i} "Forbidden" 403`);
+  });
+  // Rate limits: this agent counts each visitor address per environment and limit (in memory, a fixed window) and
+  // answers 429 with Retry-After over the limit, or 200 to let the request through ("log" only counts).
+  if (SLOT_RE.test(slot)) r.rateLimits.forEach((x, i) => {
+    const conds = [`path ${x.path}`, ...(x.methods.length ? [`method ${x.methods.join(" ")}`] : [])];
+    matchers.push(`  @v19rl${i} {\n${conds.map((c) => `    ${c}`).join("\n")}\n  }`);
+    handlers.push(`    forward_auth @v19rl${i} ${AGENT_HOST}:${ACCESS_PORT} {\n      uri /v19/limit?slot=${slot}&rule=${x.id}\n      header_up X-V19-Client {remote_host}\n    }`);
+  });
+  // Maintenance mode answers before redirects and the password, so nothing of the app is reached; the team's own
+  // addresses still get through to check the work. Retry-After tells crawlers to come back; nothing is cached.
+  if (r.maintenance) {
+    matchers.push(r.maintenance.allowIps.length ? `  @v19maint not remote_ip ${r.maintenance.allowIps.join(" ")}` : "  @v19maint path *");
+    // log_skip: maintenance pages are not visits to the app, so they never count as errors, traffic or alerts.
+    handlers.push('    log_skip @v19maint', '    header @v19maint Retry-After "600"', '    header @v19maint Cache-Control "no-store"', '    header @v19maint Content-Type "text/html; charset=utf-8"', `    respond @v19maint "${maintenancePage(r.maintenance.message)}" 503`);
+  }
+  // A whole domain sent elsewhere (www → apex) goes before the password: the destination asks for it if needed.
+  r.domainRedirects.forEach((x, i) => {
+    matchers.push(`  @v19dr${i} host ${x.from}`);
+    handlers.push(`    redir @v19dr${i} https://${x.to}{uri} ${x.status}`);
+  });
+  // The automation token is a second account beside the people's password, for tests and monitors.
+  const accounts = r.basicAuth ? `{\n      ${r.basicAuth.user} ${r.basicAuth.hash}${r.basicAuth.automation ? `\n      ${r.basicAuth.automation.user} ${r.basicAuth.automation.hash}` : ""}\n    }` : "";
+  if (r.memberAccess && SLOT_RE.test(slot)) {
+    // Sign in with V19: the hand-off back from V19 sets this agent's cookie; a request carrying Basic credentials
+    // (the password or the automation token) is checked by Caddy; every other request asks this agent.
+    matchers.push("  @v19handoff path /.v19/access");
+    handlers.push(`    reverse_proxy @v19handoff ${AGENT_HOST}:${ACCESS_PORT} {\n      header_up X-V19-Slot ${slot}\n    }`);
+    if (r.basicAuth) {
+      matchers.push('  @v19basic header Authorization "Basic *"', '  @v19member not header Authorization "Basic *"');
+      handlers.push(`    basic_auth @v19basic ${accounts}`);
+    }
+    handlers.push(`    forward_auth ${r.basicAuth ? "@v19member " : ""}${AGENT_HOST}:${ACCESS_PORT} {\n      uri /v19/check?slot=${slot}\n    }`);
+  } else if (r.memberAccess) {
+    handlers.push('    respond "Not available" 503');
+  } else if (r.basicAuth) handlers.push(`    basic_auth ${accounts}`);
   r.redirects.forEach((x, i) => {
     if (x.from.endsWith("*")) {
       const re = `^${escapeRe(x.from.slice(0, -1))}(.*)$`;
@@ -415,7 +621,33 @@ function routingLines(routing) {
       handlers.push(`    redir @redir${i} ${x.to.endsWith("*") ? `${x.to.slice(0, -1)}{re.redir${i}.1}` : x.to} ${x.status}`);
     } else handlers.push(`    redir ${x.from} ${x.to} ${x.status}`);
   });
+  // URL style (Vercel's cleanUrls and trailingSlash): one 308 to the page's single address, query kept, after the
+  // owner's own redirects (so those still match the address as typed). Fixed patterns only; nothing from V19 is written into them.
+  if (r.urls.cleanUrls) {
+    const slash = r.urls.trailingSlash === "remove" ? "" : "/";
+    matchers.push("  @v19cleanroot path /index.html", "  @v19cleanidx path_regexp v19ci ^(.+)/index\\.html$", "  @v19cleanhtml path_regexp v19ch ^(.+)\\.html$");
+    handlers.push("    redir @v19cleanroot /{?query} 308", `    redir @v19cleanidx {re.v19ci.1}${slash}{?query} 308`, `    redir @v19cleanhtml {re.v19ch.1}${r.urls.trailingSlash === "add" ? "/" : ""}{?query} 308`);
+  }
+  if (r.urls.trailingSlash === "remove") {
+    matchers.push("  @v19slash path_regexp v19ts ^(.+)/$");
+    handlers.push("    redir @v19slash {re.v19ts.1}{?query} 308");
+  } else if (r.urls.trailingSlash === "add") {
+    matchers.push("  @v19slash path_regexp v19ts ^(.*/[^/.]+)$");
+    handlers.push("    redir @v19slash {re.v19ts.1}/{?query} 308");
+  }
   for (const h of r.headers) handlers.push(`    header ${h.path} >${h.name} "${h.value}"`);
+  // Rewrites last: a path inside the app changes the request and falls through to the app; an outside site is
+  // answered here (the visitor's preview password is never sent on).
+  r.rewrites.forEach((x, i) => {
+    const wild = x.from.endsWith("*");
+    let match = x.from;
+    if (wild) { matchers.push(`  @rw${i} path_regexp rw${i} ^${escapeRe(x.from.slice(0, -1))}(.*)$`); match = `@rw${i}`; }
+    const site = REWRITE_SITE_RE.exec(x.to);
+    const base = site ? (site[2] || "/") : x.to;
+    const target = x.to.endsWith("*") ? `${(site ? base : base.slice(0, -1)).replace(/\*$/, "")}{re.rw${i}.1}` : base;
+    if (!site) { handlers.push(`    rewrite ${match} ${target}`); return; }
+    handlers.push(`    handle ${match} {\n      rewrite * ${target}\n      reverse_proxy https://${site[1]} {\n        header_up Host {upstream_hostport}${r.basicAuth || r.memberAccess ? "\n        header_up -Authorization" : ""}${r.memberAccess ? "\n        header_up -Cookie" : ""}\n      }\n    }`);
+  });
   return handlers.length ? [...matchers, "  route {", ...handlers, "  }"] : matchers;
 }
 let lastCaddyfile = "";
@@ -430,7 +662,7 @@ function routeCaddy() {
     // One site per slot: every healthy copy is an upstream; Caddy's JSON access log feeds V19's traffic charts
     // and records which copy answered (so a gradual rollout's versions can be compared).
     const blocks = [...running.entries()].filter(([, r]) => r.domains.length && r.containers.length).sort(([a], [b]) => a.localeCompare(b)).map(([slot, r]) => [
-      `${r.domains.join(", ")} {`, "  encode zstd gzip", ...routingLines(r.routing),
+      `${r.domains.join(", ")} {`, "  encode zstd gzip", ...routingLines(r.routing, slot),
       `  log {\n    output file /data/v19-access/${slot}.log {\n      roll_size 10MiB\n      roll_keep 2\n    }\n    format json\n  }`,
       "  log_append upstream {http.reverse_proxy.upstream.hostport}",
       upstreamLines(r),
@@ -480,25 +712,242 @@ function valid(slot, r) {
 
 const inflight = new Map(); // slot -> rolloutId
 
+const PRE_DEPLOY_MAX_SECONDS = 30 * 60;
+/**
+ * Run a release's pre-deploy command with the new image, the app's variables and secrets and its private network.
+ * Its output goes to the deploy log as app output. Exit 0 is a pass; anything else (or the time limit) fails the
+ * deploy before the new version starts, so the live one keeps serving.
+ */
+async function runPreDeploy(slot, next, image) {
+  const id = next.rolloutId;
+  const command = typeof next.preDeploy.command === "string" ? next.preDeploy.command : "";
+  const seconds = Math.min(Math.max(Number.isInteger(next.preDeploy.timeoutSeconds) ? next.preDeploy.timeoutSeconds : 600, 60), PRE_DEPLOY_MAX_SECONDS);
+  if (!command.trim() || command.length > 1000) return { ok: false, reason: "pre-deploy command could not start: the command V19 sent is not valid" };
+  const name = `${containerName(slot, id)}-predeploy`;
+  const minutes = `${Math.round(seconds / 60)} minute${Math.round(seconds / 60) === 1 ? "" : "s"}`;
+  emit(id, "deploy", `Running the pre-deploy command before the new version starts (up to ${minutes}): ${command.length > 120 ? `${command.slice(0, 117)}...` : command}`);
+  await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+  try {
+    const created = await docker("POST", `/containers/create?name=${name}`, {
+      Image: image, Env: envFor(slot, next), Cmd: ["sh", "-c", command],
+      Labels: { "v19.hosting.predeploy": slot, "v19.hosting.rollout": id },
+      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limitsOf(next)), ...await diskMounts(slot, next) },
+    });
+    if (created.status !== 201) return { ok: false, reason: `pre-deploy command could not start: ${created.json?.message ?? created.status}`.slice(0, 280) };
+    const started = await docker("POST", `/containers/${created.json.Id}/start`);
+    if (started.status !== 204 && started.status !== 304) return { ok: false, reason: `pre-deploy command could not start: ${started.json?.message ?? started.status}`.slice(0, 280) };
+    const waited = await docker("POST", `/containers/${created.json.Id}/wait`, undefined, { timeoutMs: seconds * 1000 }).catch(() => null);
+    const timedOut = !waited || waited.status !== 200;
+    if (timedOut) await docker("POST", `/containers/${created.json.Id}/kill`).catch(() => null);
+    const tail = await logTail(name);
+    for (const line of tail.split("\n").filter(Boolean).slice(-200)) emit(id, "app", line);
+    if (timedOut) return { ok: false, reason: `pre-deploy command ran past ${minutes}`, tail };
+    const code = waited.json?.StatusCode;
+    if (code !== 0) return { ok: false, reason: `pre-deploy command failed (exit code ${code ?? "unknown"})`, tail };
+    emit(id, "deploy", "Pre-deploy command finished (exit code 0)");
+    return { ok: true };
+  } finally {
+    await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+  }
+}
+
+// Stop (not remove) the slot's live copies so the new version gets the disk alone. Jobs are left alone.
+async function pauseLive(slot, id, disk) {
+  const live = (await slotContainers(slot)).filter((c) => !c.Labels?.["v19.hosting.job"] && c.State === "running");
+  if (!live.length) return [];
+  emit(id, "deploy", `This app keeps files in ${disk.mountPath}, so the current version stops before the new one starts (it doesn't answer for a few seconds)`);
+  for (const c of live) await docker("POST", `/containers/${encodeURIComponent(c.Id)}/stop?t=20`).catch(() => null);
+  return live.map((c) => c.Id);
+}
+async function resumeLive(slot, id, ids) {
+  let back = 0;
+  for (const c of ids) { const r = await docker("POST", `/containers/${encodeURIComponent(c)}/start`).catch(() => null); if (r && (r.status === 204 || r.status === 304)) back++; }
+  emit(id, "deploy", back === ids.length ? "Started the previous version again on the same disk" : `Could not start ${ids.length - back} cop${ids.length - back === 1 ? "y" : "ies"} of the previous version again; V19 brings it back on its next check`);
+  log(`${slot}: previous version started again (${back}/${ids.length})`);
+}
+
+// A deleted disk's files and backups: remove the slot's volumes once no copy uses them (Docker refuses while one does; tried again next poll).
+const disksGone = new Set();
+const DISK_REMOVE_RE = /^v19-disk-[a-z0-9][a-z0-9-]{0,47}(-backups)?$/;
+async function removeDisks(desired) {
+  const inUse = new Set((desired.slots || []).flatMap((s) => [s.current, s.next, s.canary].filter(Boolean).map((r) => diskOf(s.slot, r)?.volume).filter(Boolean)));
+  for (const v of [...inUse]) inUse.add(`${v}-backups`);
+  for (const v of inUse) disksGone.delete(v);
+  for (const v of Array.isArray(desired.removeDisks) ? desired.removeDisks : []) {
+    if (typeof v !== "string" || !DISK_REMOVE_RE.test(v) || inUse.has(v) || disksGone.has(v)) continue;
+    const res = await docker("DELETE", `/volumes/${encodeURIComponent(v)}`).catch(() => null);
+    if (res && (res.status === 204 || res.status === 404)) { disksGone.add(v); if (res.status === 204) log(`${v}: deleted the disk's files`); }
+    else if (res?.status === 409) log(`${v}: still used by a copy; deleting its files on a later check`);
+  }
+}
+
+// ---------- persistent disk backups: compressed copies of a slot's volume, kept on this server ----------
+//
+// V19 sends `desiredDiskBackups` per slot with a disk: the backup owed now (token d<day>/m<ms>, same scheme as databases)
+// and a waiting restore (r<ms>). The work runs in a throwaway container of the HTTPS proxy's own image (it has sh and
+// tar, so nothing new is pulled), with no network, the disk mounted read-only for a backup, and the backups volume
+// `v19-disk-<slot>-backups`. A restore stops the slot's live copies, backs the current files up first, replaces them
+// with the backup's and starts the copies again. Tokens already handled are kept on disk so a restart never repeats one.
+const DISK_BACKUP_FILE_RE = /^[a-z0-9][a-z0-9-]{0,80}\.tar\.gz$/;
+const DISK_TOKEN_RE = /^[mdr]\d{1,14}$/;
+const DISK_TOKENS_FILE = path.join(DATA, "disk-tokens.json");
+const diskBusy = new Set(); // slots with a backup or restore running
+const diskReports = []; // waiting to be reported
+let diskTokens = null;
+let diskBackupsListedAt = 0;
+function diskDone(slot, token) {
+  if (!diskTokens) { try { diskTokens = JSON.parse(fs.readFileSync(DISK_TOKENS_FILE, "utf8")) ?? {}; } catch { diskTokens = {}; } }
+  if (token === undefined) return diskTokens[slot] ?? [];
+  diskTokens[slot] = [...(diskTokens[slot] ?? []), token].slice(-50);
+  try { fs.writeFileSync(DISK_TOKENS_FILE, JSON.stringify(diskTokens), { mode: 0o600 }); } catch { /* best-effort */ }
+}
+const diskStamp = () => new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15).toLowerCase();
+const volumeExists = async (name) => (await docker("GET", `/volumes/${encodeURIComponent(name)}`).catch(() => null))?.status === 200;
+
+// Runs `script` with the disk at /disk (read-only unless rw) and the backups at /backups; returns exit code and output.
+async function diskHelper(slot, script, { rw = false, disk = true, timeoutMs = 60 * 60_000 } = {}) {
+  const proxy = await docker("GET", `/containers/${CADDY}/json`).catch(() => null);
+  const image = proxy?.json?.Image;
+  if (proxy?.status !== 200 || typeof image !== "string") throw new Error("the HTTPS proxy is not on this server, so there is nothing to copy the files with");
+  const name = `v19-disk-helper-${slot}`;
+  await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+  await docker("POST", "/volumes/create", { Name: `v19-disk-${slot}-backups`, Labels: { "v19.hosting.disk-backups": slot } }).catch(() => null);
+  const binds = [...(disk ? [`v19-disk-${slot}:/disk${rw ? "" : ":ro"}`] : []), `v19-disk-${slot}-backups:/backups`];
+  try {
+    const created = await docker("POST", `/containers/create?name=${name}`, {
+      Image: image, Entrypoint: ["sh", "-c"], Cmd: [script], User: "0:0",
+      Labels: { "v19.hosting.disk-helper": slot },
+      HostConfig: { NetworkMode: "none", Binds: binds, LogConfig: { Type: "json-file", Config: { "max-size": "1m", "max-file": "1" } } },
+    });
+    if (created.status !== 201) throw new Error(`could not start the copy: ${created.json?.message ?? created.status}`.slice(0, 280));
+    const started = await docker("POST", `/containers/${created.json.Id}/start`);
+    if (started.status !== 204 && started.status !== 304) throw new Error(`could not start the copy: ${started.json?.message ?? started.status}`.slice(0, 280));
+    const waited = await docker("POST", `/containers/${created.json.Id}/wait`, undefined, { timeoutMs }).catch(() => null);
+    if (!waited || waited.status !== 200) { await docker("POST", `/containers/${created.json.Id}/kill`).catch(() => null); throw new Error(`the copy ran past ${Math.round(timeoutMs / 60_000)} minutes`); }
+    return { code: waited.json?.StatusCode ?? null, output: await logTail(name) };
+  } finally {
+    await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+  }
+}
+
+const LIST_BACKUPS = 'for f in /backups/*.tar.gz; do [ -f "$f" ] && echo "$(stat -c "%s %Y" "$f") $(basename "$f")"; done; true';
+function parseBackupList(output) {
+  return output.split("\n").map((l) => /^(\d+) (\d+) (\S+)$/.exec(l.trim())).filter((m) => m && DISK_BACKUP_FILE_RE.test(m[3]))
+    .map((m) => ({ file: m[3], sizeBytes: Number(m[1]), at: new Date(Number(m[2]) * 1000).toISOString() })).sort((a, b) => b.at.localeCompare(a.at));
+}
+const lastLine = (r) => (r.output.trim().split("\n").pop() || `exit ${r.code}`).slice(0, 280);
+
+async function listDiskBackups(slot) {
+  if (!(await volumeExists(`v19-disk-${slot}-backups`))) return [];
+  const r = await diskHelper(slot, LIST_BACKUPS, { disk: false, timeoutMs: 60_000 });
+  if (r.code !== 0) throw new Error(lastLine(r));
+  return parseBackupList(r.output);
+}
+
+async function backupDisk(slot, keepRaw) {
+  if (!(await volumeExists(`v19-disk-${slot}`))) throw new Error("the disk has no files yet: deploy this environment once with the disk on");
+  const keep = Math.min(Math.max(Number.isInteger(keepRaw) ? keepRaw : 7, 1), 30);
+  const file = `${slot}-${diskStamp()}.tar.gz`;
+  // Newest first by time; everything after `keep` goes. Only our own file names are ever removed.
+  const script = `f=/backups/${file}; tar -czf "$f.part" -C /disk . || { rm -f "$f.part"; echo "could not read every file of the disk"; exit 1; }; mv "$f.part" "$f" && ls -1t /backups/*.tar.gz | tail -n +${keep + 1} | xargs -r rm -f; ${LIST_BACKUPS}`;
+  const r = await diskHelper(slot, script);
+  if (r.code !== 0) throw new Error(lastLine(r));
+  return { file, backups: parseBackupList(r.output) };
+}
+
+async function restoreDisk(slot, file) {
+  if (!DISK_BACKUP_FILE_RE.test(file)) throw new Error("not a backup of this disk");
+  if (!(await volumeExists(`v19-disk-${slot}-backups`))) throw new Error("that backup is no longer on the server");
+  const live = (await slotContainers(slot)).filter((c) => !c.Labels?.["v19.hosting.job"] && c.State === "running");
+  for (const c of live) await docker("POST", `/containers/${encodeURIComponent(c.Id)}/stop?t=20`).catch(() => null);
+  try {
+    const before = `${slot}-${diskStamp()}-before-restore.tar.gz`;
+    // Check the backup reads in full before anything changes, keep the current files, then swap them.
+    const script = `f=/backups/${file}; [ -f "$f" ] || { echo "that backup is no longer on the server"; exit 3; }; tar -tzf "$f" >/dev/null || { echo "the backup file is damaged; nothing was changed"; exit 4; }; tar -czf /backups/${before}.part -C /disk . && mv /backups/${before}.part /backups/${before} || { rm -f /backups/${before}.part; echo "could not back up the current files first; nothing was changed"; exit 5; }; find /disk -mindepth 1 -maxdepth 1 -exec rm -rf {} + && tar -xzf "$f" -C /disk || { echo "restoring stopped part-way; the files before it are in ${before}"; exit 6; }; ${LIST_BACKUPS}`;
+    const r = await diskHelper(slot, script, { rw: true });
+    if (r.code !== 0) throw new Error(lastLine(r));
+    return { backups: parseBackupList(r.output) };
+  } finally {
+    let back = 0;
+    for (const c of live) { const s = await docker("POST", `/containers/${encodeURIComponent(c.Id)}/start`).catch(() => null); if (s && (s.status === 204 || s.status === 304)) back++; }
+    if (live.length) log(`${slot}: started the app again after the disk restore (${back}/${live.length})`);
+  }
+}
+
+async function tendDiskBackups(desired) {
+  const list = Array.isArray(desired.diskBackups) ? desired.diskBackups.filter((d) => d && typeof d.slot === "string" && SLOT_RE.test(d.slot)) : [];
+  for (const d of list) {
+    if (diskBusy.has(d.slot)) continue;
+    const done = diskDone(d.slot);
+    const restore = d.restore && typeof d.restore.token === "string" && DISK_TOKEN_RE.test(d.restore.token) && typeof d.restore.file === "string" && DISK_BACKUP_FILE_RE.test(d.restore.file) ? d.restore : null;
+    if (restore && !done.includes(restore.token)) {
+      if (inflight.has(d.slot)) continue; // a deploy or check is running; restore once it is done
+      diskDone(d.slot, restore.token);
+      diskBusy.add(d.slot); inflight.set(d.slot, "disk-restore");
+      log(`${d.slot}: restoring the disk from ${restore.file}`);
+      restoreDisk(d.slot, restore.file)
+        .then((r) => diskReports.push({ slot: d.slot, restore: { token: restore.token, ok: true }, backups: r.backups }), (e) => diskReports.push({ slot: d.slot, restore: { token: restore.token, ok: false, error: e.message } }))
+        .finally(() => { diskBusy.delete(d.slot); if (inflight.get(d.slot) === "disk-restore") inflight.delete(d.slot); });
+      continue;
+    }
+    const token = d.backup?.token;
+    if (typeof token === "string" && DISK_TOKEN_RE.test(token) && !done.includes(token)) {
+      diskDone(d.slot, token);
+      diskBusy.add(d.slot);
+      log(`${d.slot}: backing up the disk`);
+      backupDisk(d.slot, d.backup.keep)
+        .then((b) => diskReports.push({ slot: d.slot, backup: { token, ok: true, file: b.file }, backups: b.backups }), (e) => diskReports.push({ slot: d.slot, backup: { token, ok: false, error: e.message } }))
+        .finally(() => diskBusy.delete(d.slot));
+    }
+  }
+  // Every 10 minutes, the backups really on disk.
+  if (list.length && Date.now() - diskBackupsListedAt > 10 * 60_000) {
+    diskBackupsListedAt = Date.now();
+    for (const d of list) {
+      if (diskBusy.has(d.slot)) continue;
+      const backups = await listDiskBackups(d.slot).catch(() => null); // unreadable is not "none"
+      if (backups) diskReports.push({ slot: d.slot, backups });
+    }
+  }
+}
+
 async function apply(slot, next) {
   const id = next.rolloutId;
   const fail = async (reason, tail) => { emit(id, "deploy", `Failed: ${reason}. The previous version keeps serving.`); log(`${slot}: failed (${reason})`); await report([{ rolloutId: id, status: "failed", reason, ...(tail ? { logTail: tail } : {}) }]); };
+  // A member can cancel a deploy in V19 while it runs: V19 answers each report (and a `check`) with the cancelled ids.
+  // The agent stops at the next step; a build already running finishes first and nothing it built starts.
+  const cancelled = async (answer) => {
+    if (!Array.isArray(answer?.cancelled) || !answer.cancelled.includes(id)) return false;
+    emit(id, "deploy", "Cancelled in V19; stopping here. The previous version keeps serving."); log(`${slot}: ${id} cancelled`);
+    return true;
+  };
   let image = next.image;
   let builtImageId;
   if (next.build) {
-    await report([{ rolloutId: id, status: "building" }]);
-    try { builtImageId = await build(next); image = builtImageId; } catch (e) { return fail(e.message); }
-    await report([{ rolloutId: id, status: "pulling", builtImageId }]);
+    if (await cancelled(await report([{ rolloutId: id, status: "building" }]))) return;
+    let buildStats;
+    try { ({ imageId: builtImageId, stats: buildStats } = await build({ ...next, slot })); image = builtImageId; } catch (e) { return fail(e.message); }
+    if (await cancelled(await report([{ rolloutId: id, status: "pulling", builtImageId, buildStats }]))) return;
   } else {
-    await report([{ rolloutId: id, status: "pulling" }]);
+    if (await cancelled(await report([{ rolloutId: id, status: "pulling" }]))) return;
     try { await pull(image, id); } catch (e) { return fail(e.message); }
   }
-  await report([{ rolloutId: id, status: "starting" }]);
-  const count = instancesOf(next), limits = limitsOf(next);
-  emit(id, "deploy", `Starting ${count === 1 ? "the new version" : `${count} copies of the new version`} next to the current one (port ${next.port}${limits.cpu ? `, ${limits.cpu} CPU` : ""}${limits.memoryMb ? `, ${limits.memoryMb} MB memory` : ""} each)`);
+  if (await cancelled(await report([{ rolloutId: id, status: "starting" }]))) return;
+  // The pre-deploy command (migrations): once, in a throwaway container of the new version, before any copy starts.
+  if (next.preDeploy) {
+    const outcome = await runPreDeploy(slot, next, image);
+    if (!outcome.ok) return fail(outcome.reason, outcome.tail);
+    if (await cancelled(await report([], { check: [id] }))) return;
+  }
+  const disk = diskOf(slot, next);
+  const count = disk ? 1 : instancesOf(next), limits = limitsOf(next);
+  // A persistent disk belongs to one copy at a time: the live version stops first and starts again if the new one fails.
+  const paused = disk ? await pauseLive(slot, id, disk) : [];
+  const resume = async () => { if (paused.length) await resumeLive(slot, id, paused); };
+  emit(id, "deploy", `Starting ${count === 1 ? "the new version" : `${count} copies of the new version`}${disk ? ` with the disk at ${disk.mountPath}` : " next to the current one"} (port ${next.port}${limits.cpu ? `, ${limits.cpu} CPU` : ""}${limits.memoryMb ? `, ${limits.memoryMb} MB memory` : ""} each)`);
   const names = [];
   try { for (let i = 0; i < count; i++) names.push(await startContainer(slot, next, image, i)); }
-  catch (e) { for (const n of names) await removeContainer(n); return fail(e.message); }
+  catch (e) { for (const n of names) await removeContainer(n); await resume(); return fail(e.message); }
   emit(id, "deploy", `Waiting for ${next.healthPath} to answer${count > 1 ? " on every copy" : ""}`);
   const results = await Promise.all(names.map((n) => healthy(n, next)));
   const bad = results.findIndex((h) => !h.ok);
@@ -506,10 +955,13 @@ async function apply(slot, next) {
     const tail = await logTail(names[bad]);
     emit(id, "app", tail);
     for (const n of names) await removeContainer(n);
+    await resume();
     return fail(count > 1 ? `copy ${bad + 1}: ${results[bad].reason}` : results[bad].reason, tail);
   }
+  // Last chance before any traffic moves: a deploy cancelled while its copies started stops here.
+  if (await cancelled(await report([], { check: [id] }))) { for (const n of names) await removeContainer(n); await resume(); return; }
   const live = running.get(slot);
-  if (next.canaryPercent && live && live.containers.length) {
+  if (next.canaryPercent && !disk && live && live.containers.length) {
     // Gradual rollout: the new copies join the live ones and get a share of requests; nothing is stopped yet.
     emit(id, "deploy", `Health check passed (HTTP ${results[0].status}); sending ${next.canaryPercent}% of traffic to the new version, ${100 - next.canaryPercent}% stays on the live one`);
     const old = live.canary;
@@ -583,6 +1035,9 @@ async function reconcile(slot, current) {
     return;
   }
   // Start what is missing, health-checked, before anything is taken away: the app keeps serving throughout.
+  // With a persistent disk the old copy goes first, so two copies never write to the disk at once.
+  const diskFirst = Boolean(diskOf(slot, current)) && start.length > 0;
+  if (diskFirst) for (const c of extra) await removeContainer(c.id);
   const image = current.image;
   if (!copies.length) { try { await pull(image); } catch (e) { log(`${slot}: could not get the current image again: ${e.message}`); return; } }
   for (const i of start) {
@@ -594,7 +1049,7 @@ async function reconcile(slot, current) {
   }
   setLive(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId, routing: current.routing });
   await routeCaddy().catch((e) => log(`routing failed: ${e.message}`));
-  for (const c of extra) await removeContainer(c.id);
+  if (!diskFirst) for (const c of extra) await removeContainer(c.id);
   const before = lastScale.get(slot);
   const [prevCount, prevLimits] = before ? before.split("|") : [String(copies.filter((c) => c.up).length), copies[0]?.limits ?? NO_LIMITS];
   if (before !== undefined || copies.length) {
@@ -750,8 +1205,8 @@ function readAccess(slot) {
       if (!j || typeof j.status !== "number") continue;
       const h = j.request?.headers || {};
       const first = (k) => (Array.isArray(h[k]) ? String(h[k][0] ?? "") : "");
-      out.push({ status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri),
-        ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || ""), upstream: String(j.upstream || "").split(":")[0] });
+      out.push({ at: Number.isFinite(Number(j.ts)) ? Math.round(Number(j.ts) * 1000) : Date.now(), status: j.status, ms: Number(j.duration) * 1000, size: Number(j.size) || 0, method: String(j.request?.method || "GET").toUpperCase(), path: normalPath(j.request?.uri),
+        ua: first("User-Agent").slice(0, 400), accept: first("Accept").slice(0, 200), referer: first("Referer").slice(0, 500), host: String(j.request?.host || "").toLowerCase().split(":")[0], ip: String(j.request?.client_ip || j.request?.remote_ip || ""), upstream: String(j.upstream || "").split(":")[0], rule: typeof j.v19_rule === "string" && FW_ID_RE.test(j.v19_rule) ? j.v19_rule : null });
     } catch { /* partial line */ }
   }
   return out;
@@ -812,6 +1267,69 @@ function analyticsOf(slot, lines) {
   return { slot, pageViews, visitors, topPages: top(pages, "path", 20), referrers: top(refs, "host", 20), devices: Object.fromEntries(devices), browsers: Object.fromEntries(browsers), os: Object.fromEntries(oses) };
 }
 
+// Which requests of this minute go into the request log: all errors and slow ones (capped), plus a small sample.
+const LOG_CAPS = { error: 30, client: 10, slow: 10, sample: 10 };
+const SLOW_MS = 1000;
+function requestLog(lines) {
+  const picked = { error: [], client: [], slow: [], sample: [] };
+  let rest = 0;
+  for (const l of lines) {
+    const kind = l.status >= 500 ? "error" : l.status >= 400 ? "client" : Number.isFinite(l.ms) && l.ms >= SLOW_MS ? "slow" : "sample";
+    if (kind !== "sample") { if (picked[kind].length < LOG_CAPS[kind]) picked[kind].push(l); continue; }
+    // Reservoir sampling: every ordinary request has the same chance of being kept.
+    rest++;
+    if (picked.sample.length < LOG_CAPS.sample) picked.sample.push(l);
+    else { const i = Math.floor(Math.random() * rest); if (i < LOG_CAPS.sample) picked.sample[i] = l; }
+  }
+  return Object.entries(picked).flatMap(([kind, list]) => list.map((l) => ({ at: l.at, method: l.method, path: l.path, status: l.status, ms: Number.isFinite(l.ms) ? Math.round(l.ms) : null, bytes: l.size, kind })));
+}
+
+// What the live version printed this minute, for the runtime log: Docker's timestamp per line, errors kept first.
+const RUNTIME_CAP = 60;
+const runtimeSince = new Map(); // rolloutId|container -> ms of the newest line already reported
+const slotMask = new Map(); // slot -> masks the current version's V19 Secrets
+function levelOf(text, stderr) {
+  if (/\b(fatal|panic|error|exception|unhandled|uncaught|traceback)\b/i.test(text) || /"level":\s*"?(error|fatal|50|60)\b/i.test(text)) return "error";
+  if (/\bwarn(ing)?\b/i.test(text) || /"level":\s*"?(warn|40)\b/i.test(text)) return "warn";
+  return stderr && /\b(err|failed|denied|refused|timeout)\b/i.test(text) ? "warn" : "info";
+}
+function frames(buf) {
+  const out = [];
+  for (let i = 0; i + 8 <= buf.length;) {
+    const size = buf.readUInt32BE(i + 4);
+    if (buf[i] > 2 || i + 8 + size > buf.length) { out.push({ text: buf.subarray(i).toString("utf8"), stderr: false }); break; }
+    out.push({ text: buf.subarray(i + 8, i + 8 + size).toString("utf8"), stderr: buf[i] === 2 }); i += 8 + size;
+  }
+  return out;
+}
+async function runtimeLog(slot, r) {
+  const lines = [];
+  const mask = slotMask.get(slot) ?? ((l) => l);
+  for (const [copy, name] of r.containers.entries()) {
+    const key = `${r.rolloutId}|${name}`;
+    const since = runtimeSince.get(key) ?? Date.now() - 60_000;
+    const res = await docker("GET", `/containers/${name}/logs?stdout=1&stderr=1&timestamps=1&since=${(since / 1000).toFixed(3)}&tail=2000`, undefined, { raw: true }).catch(() => null);
+    if (!res || res.status >= 300) continue;
+    let newest = since;
+    for (const f of frames(res.body)) {
+      for (const line of f.text.replace(/\r/g, "").split("\n")) {
+        const m = /^(\d{4}-\d{2}-\d{2}T[0-9:.]+Z) (.*)$/.exec(line);
+        if (!m || !m[2].trim()) continue;
+        const at = Date.parse(m[1]);
+        if (!(at > since)) continue;
+        newest = Math.max(newest, at);
+        const text = mask(m[2]).slice(0, 1000);
+        lines.push({ at, level: levelOf(text, f.stderr), text, copy: copy + 1 });
+      }
+    }
+    runtimeSince.set(key, newest);
+  }
+  if (runtimeSince.size > 500) for (const k of [...runtimeSince.keys()].slice(0, runtimeSince.size - 500)) runtimeSince.delete(k);
+  const rank = { error: 0, warn: 1, info: 2 };
+  const kept = lines.length <= RUNTIME_CAP ? lines : [...lines].sort((a, b) => rank[a.level] - rank[b.level] || a.at - b.at).slice(0, RUNTIME_CAP);
+  return { rolloutId: r.rolloutId, lines: kept.sort((a, b) => a.at - b.at), dropped: lines.length - kept.length };
+}
+
 async function traffic() {
   const out = [];
   analyticsOut.length = 0;
@@ -846,7 +1364,10 @@ async function traffic() {
       const cp = await probe(slot, { containers: r.canary.containers, port: r.canary.port, healthPath: r.canary.healthPath });
       versions = [{ rolloutId: r.rolloutId, role: "stable", ...stat(r.containers), probeOk: p.ok }, { rolloutId: r.canary.rolloutId, role: "canary", ...stat(r.canary.containers), probeOk: cp.ok }];
     }
-    out.push({ slot, ...(versions ? { versions } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, probeOk: p.ok, probeMs: p.ms });
+    const firewallHits = {};
+    for (const l of lines) if (l.rule) firewallHits[l.rule] = (firewallHits[l.rule] ?? 0) + 1;
+    for (const [id, n] of takeLimitHits(slot)) firewallHits[id] = (firewallHits[id] ?? 0) + n;
+    out.push({ slot, ...(versions ? { versions } : {}), ...(Object.keys(firewallHits).length ? { firewallHits } : {}), requests: lines.length, status2xx: count(200, 300), status3xx: count(300, 400), status4xx: count(400, 500), status5xx: count(500, 600), p50Ms: pct(ms, 0.5), p95Ms: pct(ms, 0.95), p99Ms: pct(ms, 0.99), bytesOut: lines.reduce((a, l) => a + l.size, 0), topPaths, requestLog: requestLog(lines), runtimeLog: r.containers.length ? await runtimeLog(slot, r).catch(() => undefined) : undefined, probeOk: p.ok, probeMs: p.ms });
   }
   return out;
 }
@@ -908,7 +1429,7 @@ async function runJob(slot, current, job, runId) {
     const created = await docker("POST", `/containers/create?name=${name}`, {
       Image: current.image, Env: envFor(slot, current), Cmd: ["sh", "-c", job.command],
       Labels: { "v19.hosting.job": slot, "v19.hosting.job-name": job.name },
-      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limits) },
+      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limits), ...await diskMounts(slot, current) },
     });
     if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`);
     const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -1394,12 +1915,150 @@ async function batchTick() {
 }
 setInterval(() => { batchTick().catch((e) => log(`batch tasks: ${e.message}`)); }, 10_000).unref();
 
+// ---------- sign in with V19 ----------
+//
+// Tokens are "<base64url JSON>.<base64url HMAC-SHA256>" with the app's key (V19 derives it per app and version and
+// sends it with the routing; lib/hosting/hostingMemberAccess.ts has the same rules). "h" is V19's 2-minute hand-off,
+// "c" this server's 12-hour cookie, "s" a share link (up to 7 days, lib/hosting/hostingShareLinks.ts); all name the
+// app, slot, address and version, so a cookie works only where it was set and stops when V19 signs everyone out.
+// A cookie made from a share link never outlives the link.
+
+function signAccess(key, payload) {
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  return `${body}.${crypto.createHmac("sha256", key).update(body).digest("base64url")}`;
+}
+function openAccess(key, token, want, nowSeconds) {
+  if (typeof token !== "string" || token.length > 1000) return false;
+  const [body, sig, extra] = token.split(".");
+  if (!body || !sig || extra !== undefined) return false;
+  const expected = Buffer.from(crypto.createHmac("sha256", key).update(body).digest("base64url"));
+  const got = Buffer.from(sig);
+  if (expected.length !== got.length || !crypto.timingSafeEqual(expected, got)) return false;
+  let p;
+  try { p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")); } catch { return false; }
+  return p && p.t === want.t && p.a === want.a && p.s === want.s && p.h === want.h && p.v === want.v && typeof p.e === "number" && p.e > nowSeconds;
+}
+/** The expiry of a token whose signature was already checked. */
+function accessExpiry(token) {
+  try { const e = JSON.parse(Buffer.from(String(token).split(".")[0], "base64url").toString("utf8")).e; return Number.isInteger(e) ? e : 0; } catch { return 0; }
+}
+function accessCookie(header) {
+  for (const part of String(header || "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === ACCESS_COOKIE) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+function safeNext(raw) {
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.length > 2000 || /[\\\x00-\x20\x7f]/.test(raw) || raw.startsWith("/.v19/")) return "/";
+  return raw;
+}
+/** The slot's sign-in settings and the address asked for, or why there is nothing to check against. */
+function accessContext(slot, hostHeader) {
+  const live = SLOT_RE.test(slot || "") ? running.get(slot) : undefined;
+  const ma = live ? cleanRouting(live.routing).memberAccess : null;
+  if (!live || !ma) return { error: 403 };
+  if (ma.locked) return { error: 503 };
+  const host = String(hostHeader || "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+  if (!live.domains.includes(host)) return { error: 403 };
+  return { ma, host };
+}
+// ---------- rate limits ----------
+//
+// A fixed window per environment (slot), limit and visitor address, the same rule as countRequest in
+// lib/hosting/hostingRateLimits.ts. Kept in memory only, so a restart starts every window again. At most
+// RL_MAX_KEYS addresses are tracked; when that is full and nothing has expired, new addresses are let through
+// uncounted rather than refused.
+const RL_MAX_KEYS = 100_000;
+const rlCounters = new Map();
+const rlHits = new Map();
+function countRequest(counters, key, limit, windowSeconds, nowMs) {
+  const c = counters.get(key);
+  const windowMs = windowSeconds * 1000;
+  if (!c || nowMs - c.start >= windowMs) {
+    counters.set(key, { start: nowMs, n: 1 });
+    return { over: 1 > limit, retryAfter: windowSeconds };
+  }
+  c.n++;
+  return { over: c.n > limit, retryAfter: Math.max(1, Math.ceil((c.start + windowMs - nowMs) / 1000)) };
+}
+function pruneLimits(nowMs) {
+  for (const [k, c] of rlCounters) if (nowMs - c.start >= 600_000) rlCounters.delete(k);
+}
+setInterval(() => pruneLimits(Date.now()), 60_000).unref();
+function takeLimitHits(slot) {
+  const out = [];
+  for (const [k, n] of rlHits) if (k.startsWith(`${slot}|`)) { out.push([k.slice(slot.length + 1), n]); rlHits.delete(k); }
+  return out;
+}
+function handleLimit(url, req, res) {
+  const slot = url.searchParams.get("slot") || "";
+  const id = url.searchParams.get("rule") || "";
+  const live = SLOT_RE.test(slot) && FW_ID_RE.test(id) ? running.get(slot) : undefined;
+  const rule = live ? cleanRouting(live.routing).rateLimits.find((x) => x.id === id) : undefined;
+  if (!rule) return accessReply(res, 200); // a limit that was just removed lets the request through
+  const ip = String(req.headers["x-v19-client"] || "").trim().slice(0, 64);
+  if (!ip) return accessReply(res, 200);
+  const now = Date.now();
+  const key = `${slot}|${id}|${ip}`;
+  if (!rlCounters.has(key) && rlCounters.size >= RL_MAX_KEYS) { pruneLimits(now); if (rlCounters.size >= RL_MAX_KEYS) return accessReply(res, 200); }
+  const c = countRequest(rlCounters, key, rule.limit, rule.windowSeconds, now);
+  if (!c.over) return accessReply(res, 200);
+  const hk = `${slot}|${id}`;
+  rlHits.set(hk, (rlHits.get(hk) ?? 0) + 1);
+  if (rule.action === "log") return accessReply(res, 200);
+  return accessReply(res, 429, { "Retry-After": String(c.retryAfter) }, "Too many requests. Try again shortly.");
+}
+
+const accessReply = (res, status, headers = {}, body = "") => { res.writeHead(status, { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8", ...headers }); res.end(body); };
+function handleAccess(req, res) {
+  const url = new URL(req.url || "/", "http://agent");
+  const now = Math.floor(Date.now() / 1000);
+  if (req.method === "GET" && url.pathname === "/v19/limit") return handleLimit(url, req, res);
+  if (req.method === "GET" && url.pathname === "/v19/check") {
+    const slot = url.searchParams.get("slot") || "";
+    const c = accessContext(slot, req.headers["x-forwarded-host"] || req.headers.host);
+    if (c.error) return accessReply(res, c.error, {}, c.error === 503 ? "Signing in with V19 isn't available on this server right now." : "Forbidden");
+    const want = { t: "c", a: c.ma.appId, s: slot, h: c.host, v: c.ma.version };
+    if (openAccess(c.ma.key, accessCookie(req.headers.cookie), want, now)) return accessReply(res, 200);
+    const method = String(req.headers["x-forwarded-method"] || "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD") return accessReply(res, 401, {}, "Sign in with V19 first.");
+    const next = safeNext(String(req.headers["x-forwarded-uri"] || "/"));
+    const to = `${V19_URL}/api/hosting/access?app=${encodeURIComponent(c.ma.appId)}&slot=${encodeURIComponent(slot)}&host=${encodeURIComponent(c.host)}&next=${encodeURIComponent(next)}`;
+    return accessReply(res, 302, { Location: to }, "Sign in with V19");
+  }
+  if (req.method === "GET" && url.pathname === "/.v19/access") {
+    const slot = String(req.headers["x-v19-slot"] || "");
+    const c = accessContext(slot, req.headers["x-forwarded-host"] || req.headers.host);
+    if (c.error) return accessReply(res, c.error, {}, "Forbidden");
+    const want = { t: "h", a: c.ma.appId, s: slot, h: c.host, v: c.ma.version };
+    const t = url.searchParams.get("t");
+    let seconds = ACCESS_COOKIE_SECONDS;
+    if (!openAccess(c.ma.key, t, want, now)) {
+      const shareEnds = openAccess(c.ma.key, t, { ...want, t: "s" }, now) ? accessExpiry(t) : 0;
+      if (!shareEnds || shareEnds - now > SHARE_MAX_SECONDS + 60) return accessReply(res, 403, {}, "This link has expired or was stopped. Ask whoever shared it for a new one, or open the address again.");
+      seconds = Math.min(ACCESS_COOKIE_SECONDS, shareEnds - now);
+    }
+    const cookie = signAccess(c.ma.key, { ...want, t: "c", e: now + seconds });
+    return accessReply(res, 303, { Location: safeNext(url.searchParams.get("next")), "Set-Cookie": `${ACCESS_COOKIE}=${cookie}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`, "Referrer-Policy": "no-referrer" });
+  }
+  return accessReply(res, 404, {}, "Not found");
+}
+function startAccessServer() {
+  const server = http.createServer((req, res) => { try { handleAccess(req, res); } catch { accessReply(res, 500, {}, "Error"); } });
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 10_000;
+  server.on("error", (e) => log(`sign-in check stopped: ${e.message}`));
+  server.listen(ACCESS_PORT, "0.0.0.0", () => log(`sign-in check listening on ${ACCESS_PORT} (private network only)`));
+}
+
 // ---------- main loop ----------
 
 async function loop() {
   if (!fs.existsSync(DOCKER_SOCKET)) throw new Error("Docker socket not mounted at /var/run/docker.sock");
   fs.mkdirSync(path.join(DATA, "env"), { recursive: true, mode: 0o700 });
   fs.mkdirSync(ACCESS_DIR, { recursive: true });
+  if (!RUNNER_ONLY) startAccessServer();
   CRED = await credential();
   let lastFacts = 0; // clock minute of the last facts, metrics and traffic sample
   for (;;) {
@@ -1423,7 +2082,9 @@ async function loop() {
           log(`${slot}: removed (preview closed)`);
         }
       }
+      await removeDisks(desired).catch((e) => log(`disks: ${e.message}`));
       await tendDatabases(desired).catch((e) => log(`databases: ${e.message}`));
+      await tendDiskBackups(desired).catch((e) => log(`disk backups: ${e.message}`));
       const now = new Date();
       for (const s of desired.slots) {
         // A canary V19 rolled back or a newer deploy replaced stops taking traffic before anything else happens.
@@ -1445,6 +2106,7 @@ async function loop() {
             (async () => { await reconcile(s.slot, s.current); await tendCanary(s.slot, s); await tidy(s.slot, s); })()
               .catch((e) => log(`${s.slot}: ${e.message}`)).finally(() => { if (inflight.get(s.slot) === "reconcile") inflight.delete(s.slot); });
           }
+          slotMask.set(s.slot, masker(secretPairs(s.current.secrets)));
           if (s.current.watchLogs) await streamAppLogs(s.slot, s.current).catch(() => undefined);
           scheduleJobs(s, now);
         }
@@ -1468,6 +2130,7 @@ async function loop() {
       }
       if (events.length) extra.events = events.splice(0, 50);
       if (dbReports.length) extra.databases = dbReports.splice(0, 40);
+      if (diskReports.length) extra.disks = diskReports.splice(0, 40);
       if (Date.now() - lastTlsCheck > 5 * 60_000) {
         const domains = [...new Set([...running.values()].flatMap((r) => r.domains))];
         extra.routes = await Promise.all(domains.map(checkTls));

@@ -89,15 +89,15 @@ export default function SwitchPage() {
             </li>
           ))}
         </ol>
+        <p className="mt-6 max-w-[72ch] text-sm leading-6 text-zinc-400"><strong className="font-medium text-zinc-200">What the importer reads today.</strong> Harness NextGen pipeline YAML (deployment and approval stages, step groups, parallel stages) and Octopus deployment processes as Config-as-Code OCL or API JSON (steps, manual interventions, lifecycle phases). It also reads a GitHub Actions workflow, .gitlab-ci.yml or Jenkinsfile to set up the same environments. Custom plugins and scripts are listed for you to set up by hand.</p>
       </section>
 
       <section aria-labelledby="switch-procurement" className="mx-auto max-w-[1080px] px-5 pb-24 sm:px-8">
         <h2 id="switch-procurement" className="text-xl font-medium tracking-tight text-zinc-100">Built for how companies buy</h2>
-        <ul className="mt-6 grid gap-x-10 gap-y-4 text-sm leading-6 text-zinc-400 md:grid-cols-2">
-          <li><strong className="font-medium text-zinc-200">Pay by invoice.</strong> After 3 months of payments, add credit now and pay a 30-day invoice, up to {usd(CREDIT_INVOICE.maxOutstandingCents)} at a time.</li>
+        <ul className="mt-6 grid gap-x-10 gap-y-4 text-sm leading-6 text-zinc-400 md:grid-cols-3">
+          <li><strong className="font-medium text-zinc-200">Pay by invoice.</strong> From your first purchase, get an invoice with your purchase order number and the credit lands when it is paid. After 3 months of payments, add credit now and pay a 30-day invoice, up to {usd(CREDIT_INVOICE.maxOutstandingCents)} at a time.</li>
           <li><strong className="font-medium text-zinc-200">Your own AI contract.</strong> Use your Anthropic or OpenAI key and pay V19 {Math.round(BYOK.feeRate * 100)}% of the provider&apos;s list price.</li>
           <li><strong className="font-medium text-zinc-200">Annual commitments.</strong> Prepay $5,000, $25,000 or $100,000 a year with bonus credit, by click-through terms. No contract to negotiate.</li>
-          <li><strong className="font-medium text-zinc-200">What the importer reads today.</strong> Harness NextGen pipeline YAML (deployment and approval stages, step groups, parallel stages) and Octopus deployment processes as Config-as-Code OCL or API JSON (steps, manual interventions, lifecycle phases). It also reads a GitHub Actions workflow, .gitlab-ci.yml or Jenkinsfile to set up the same environments. Custom plugins and scripts are listed for you to set up by hand.</li>
         </ul>
       </section>
     </main>

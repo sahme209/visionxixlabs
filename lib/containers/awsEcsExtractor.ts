@@ -27,6 +27,7 @@ import {
 import { loadAppEnv } from "@/lib/config/env";
 import { getAwsConfig } from "@/lib/cloud/aws/awsConfig";
 import { resolveAwsCredentials } from "@/lib/cloud/aws/awsCredentialResolver";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import type {
   ContainerCluster,
   ContainerWorkload,
@@ -56,7 +57,7 @@ export async function extractAwsEcsClusters(): Promise<AwsEcsExtraction> {
   const resolved = await resolveAwsCredentials({ sessionLabel: "ecs" });
   if (resolved.mode !== "ok") return blocked(start, resolved.reason);
   const region = resolved.region;
-  const ecs = new ECSClient({ region, credentials: resolved.credentials });
+  const ecs = new ECSClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials: resolved.credentials });
   const limitations: string[] = [];
 
   // 1. List + describe clusters.

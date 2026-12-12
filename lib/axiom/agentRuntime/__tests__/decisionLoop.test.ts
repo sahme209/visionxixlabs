@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../governedAiCall", () => ({ resolveGovernedAiCall: mocks.resolveGovernedAiCall }));
 vi.mock("../agentIdentityPolicy", () => ({ readWorkspaceAgentIdentity: mocks.readWorkspaceAgentIdentity }));
 
-import { resolveAgentEffortProfile, runDecisionLoop } from "../decisionLoop";
+import { LAST_STEP_INSTRUCTION, resolveAgentEffortProfile, runDecisionLoop } from "../decisionLoop";
 import { AccountedDecisionMalformed } from "@/lib/ai/accountedDecisionMalformed";
 
 function governed(extractImpl: (text: string, schemaHint: string, correlationId: string) => Promise<unknown>) {
@@ -49,6 +49,78 @@ describe("runDecisionLoop", () => {
       expect(executeReadOnlyTool).not.toHaveBeenCalled();
     },
   );
+
+  describe("parallel repository reads", () => {
+    const repoTools = ["read_github_file", "list_github_files", "search_github_code", "read_github_checks", "list_environments"];
+    beforeEach(() => mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: repoTools }));
+
+    it("runs a read and its alsoRead reads at the same time in one model step", async () => {
+      const extract = vi.fn()
+        .mockResolvedValueOnce({ action: "call_tool", message: "Read the files", toolName: "read_github_file", args: { path: "a.ts" },
+          alsoRead: [{ toolName: "read_github_file", args: { path: "b.ts" } }, { toolName: "list_github_files", args: { path: "src" } }] })
+        .mockResolvedValueOnce({ action: "respond", message: "Done." });
+      mocks.resolveGovernedAiCall.mockResolvedValue(governed(extract));
+      let running = 0, peak = 0;
+      const executeReadOnlyTool = vi.fn(async (_name: string, args: Record<string, unknown>) => {
+        running++; peak = Math.max(peak, running); await new Promise(resolve => setTimeout(resolve, 5)); running--;
+        return { ok: true as const, result: { read: args.path } };
+      });
+      const activity: unknown[] = [];
+      const result = await runDecisionLoop({
+        organizationId: "o", userId: "actor", correlationId: "parallel", transcript: [], operationMode: "inspect",
+        executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck,
+        streaming: { abortSignal: new AbortController().signal, onActivity: (event: unknown) => activity.push(event) } as never,
+      });
+      expect(result).toMatchObject({ kind: "final", message: "Done." });
+      expect(extract).toHaveBeenCalledTimes(2);
+      expect(executeReadOnlyTool.mock.calls.map(call => call[1])).toEqual([{ path: "a.ts" }, { path: "b.ts" }, { path: "src" }]);
+      expect(peak).toBe(3);
+      const secondPrompt = extract.mock.calls[1][0] as string;
+      expect(secondPrompt).toContain('read_github_file result: {"read":"a.ts"}');
+      expect(secondPrompt).toContain('read_github_file result: {"read":"b.ts"}');
+      expect(secondPrompt).toContain('list_github_files result: {"read":"src"}');
+      expect(activity.filter(event => (event as { state: string }).state === "completed")).toHaveLength(3);
+      // Released desktop apps accept one running tool at a time, in step order; anything else ends the stream.
+      let open: string | undefined, step = 0;
+      for (const event of activity as { step: number; toolName: string; state: string }[]) {
+        if (event.state === "running") { expect(open).toBeUndefined(); expect(event.step).toBe(step + 1); step = event.step; open = event.toolName; }
+        else { expect(event.step).toBe(step); expect(event.toolName).toBe(open); open = undefined; }
+      }
+      expect(open).toBeUndefined();
+    });
+
+    it("keeps at most three extra reads and drops ones that are not plain repository reads or not allowed", async () => {
+      mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: ["read_github_file", "list_github_files"] });
+      const extract = vi.fn()
+        .mockResolvedValueOnce({ action: "call_tool", message: "Read", toolName: "read_github_file", args: { path: "0" },
+          alsoRead: [
+            { toolName: "commit_github_file", args: { path: "x" } },
+            { toolName: "search_github_code", args: { query: "not allowed" } },
+            { toolName: "read_github_file", args: { path: "1" } },
+            { toolName: "read_github_file", args: { path: "2" } },
+            { toolName: "list_github_files", args: { path: "3" } },
+            { toolName: "read_github_file", args: { path: "4" } },
+          ] })
+        .mockResolvedValueOnce({ action: "respond", message: "Done." });
+      mocks.resolveGovernedAiCall.mockResolvedValue(governed(extract));
+      const executeReadOnlyTool = vi.fn(noopReadOnly);
+      await runDecisionLoop({ organizationId: "o", userId: "actor", correlationId: "parallel-cap", transcript: [], operationMode: "inspect", executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck });
+      const names = executeReadOnlyTool.mock.calls.map(call => (call as unknown[])[0]);
+      expect(names).not.toContain("commit_github_file");
+      expect(names).not.toContain("search_github_code");
+      expect(executeReadOnlyTool).toHaveBeenCalledTimes(4);
+    });
+
+    it("ignores alsoRead when the main tool is not a repository read", async () => {
+      const extract = vi.fn()
+        .mockResolvedValueOnce({ action: "call_tool", message: "List", toolName: "list_environments", args: {}, alsoRead: [{ toolName: "read_github_file", args: { path: "a" } }] })
+        .mockResolvedValueOnce({ action: "respond", message: "Done." });
+      mocks.resolveGovernedAiCall.mockResolvedValue(governed(extract));
+      const executeReadOnlyTool = vi.fn(noopReadOnly);
+      await runDecisionLoop({ organizationId: "o", userId: "actor", correlationId: "parallel-ignored", transcript: [], operationMode: "inspect", executeReadOnlyTool, isProdEnvironmentTarget: noopProdCheck });
+      expect(executeReadOnlyTool.mock.calls).toEqual([["list_environments", {}]]);
+    });
+  });
 
   it("reads an exact workspace environment and its recorded outcomes when policy allows both tools", async () => {
     const tools = ["list_environments", "list_deployment_executions"];
@@ -343,12 +415,35 @@ describe("runDecisionLoop", () => {
     expect(executeReadOnlyTool).not.toHaveBeenCalled();
   });
 
-  it("errors out after too many iterations rather than looping forever", async () => {
+  it("stops after the step budget rather than looping forever, and offers to continue from the checks it ran", async () => {
     mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({
       action: "call_tool", message: "Checking again.", toolName: "list_environments", args: {},
     })));
     const result = await runDecisionLoop({
       organizationId: "o", userId: "actor", correlationId: "c", transcript: [{ role: "user", content: "loop forever" }],
+      executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck,
+    });
+    expect(result).toMatchObject({ kind: "final", continuable: true });
+    expect(result.kind === "final" && result.message).toContain("ran out of steps for this request after 4 checks");
+  });
+
+  it("still errors after the step budget when no check succeeded", async () => {
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({
+      action: "call_tool", message: "Checking again.", toolName: "list_environments", args: {},
+    })));
+    const result = await runDecisionLoop({
+      organizationId: "o", userId: "actor", correlationId: "c", transcript: [{ role: "user", content: "loop forever" }],
+      executeReadOnlyTool: async () => ({ ok: false as const, error: "unavailable" }), isProdEnvironmentTarget: noopProdCheck,
+    });
+    expect(result).toEqual({ kind: "error", error: "max_iterations_exceeded" });
+  });
+
+  it("keeps the step-budget error for unattended routine runs", async () => {
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async () => ({
+      action: "call_tool", message: "Checking again.", toolName: "list_environments", args: {},
+    })));
+    const result = await runDecisionLoop({
+      organizationId: "o", userId: "actor", correlationId: "c", transcript: [{ role: "user", content: "watch" }], operationMode: "inspect", routineRun: true,
       executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck,
     });
     expect(result).toEqual({ kind: "error", error: "max_iterations_exceeded" });
@@ -361,15 +456,15 @@ describe("runDecisionLoop", () => {
       organizationId: "o", userId: "actor", correlationId: "inspect", transcript: [{ role: "user", content: "inspect" }], operationMode: "inspect",
       executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck,
     });
-    expect(inspect).toEqual({ kind: "error", error: "max_iterations_exceeded" });
-    expect(extract).toHaveBeenCalledTimes(2);
+    expect(inspect).toMatchObject({ kind: "final", continuable: true });
+    expect(extract).toHaveBeenCalledTimes(4);
 
     extract.mockClear();
     const deepops = await runDecisionLoop({
       organizationId: "o", userId: "actor", correlationId: "deepops", transcript: [{ role: "user", content: "investigate" }], operationMode: "deepops",
       executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck,
     });
-    expect(deepops).toEqual({ kind: "error", error: "max_iterations_exceeded" });
+    expect(deepops).toMatchObject({ kind: "final", continuable: true });
     expect(extract).toHaveBeenCalledTimes(6);
     expect(mocks.resolveGovernedAiCall).toHaveBeenCalledWith("o", undefined, "actor", undefined);
   });
@@ -390,7 +485,7 @@ describe("runDecisionLoop", () => {
     mocks.resolveGovernedAiCall.mockResolvedValue(governed(extract));
     await runDecisionLoop({ organizationId: "o", userId: "actor", correlationId: "bounded", transcript: [], operationMode: "inspect", maxDecisionSteps: 6,
       executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
-    expect(extract).toHaveBeenCalledTimes(2);
+    expect(extract).toHaveBeenCalledTimes(4);
   });
 
   it.each([0, -1, 1.5, 13, NaN, Infinity, "1", null])("rejects invalid model-call limits before admission: %s", async limit => {
@@ -401,7 +496,7 @@ describe("runDecisionLoop", () => {
   });
 
   it("maps legacy modes to conservative effort budgets", () => {
-    expect(resolveAgentEffortProfile("ask")).toEqual({ label: "Inspect", maxDecisionIterations: 2 });
+    expect(resolveAgentEffortProfile("ask")).toEqual({ label: "Inspect", maxDecisionIterations: 4 });
     expect(resolveAgentEffortProfile("agent")).toEqual({ label: "Engineer", maxDecisionIterations: 4 });
     expect(resolveAgentEffortProfile("deepops")).toEqual({ label: "DeepOps", maxDecisionIterations: 6 });
   });
@@ -964,6 +1059,17 @@ describe("runDecisionLoop Build mode", () => {
     expect(result.kind === "final" && result.message).toContain("Switch this chat to Build mode");
   });
 
+  it("tells the model on the last allowed step to answer from what it found instead of calling another tool", async () => {
+    const prompts: string[] = [];
+    mocks.readWorkspaceAgentIdentity.mockResolvedValue({ enabled: true, allowedTools: ["list_environments"] });
+    mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return prompts.length === 1 ? { action: "call_tool", toolName: "list_environments", args: {}, message: "Checking environments." } : { action: "respond", message: "Development has no deploy target yet." }; }));
+    const result = await runDecisionLoop({ organizationId: "o", userId: "u", correlationId: "c", transcript: [{ role: "user", content: "Why did my deploy fail?" }], operationMode: "inspect", maxDecisionSteps: 2, executeReadOnlyTool: noopReadOnly, isProdEnvironmentTarget: noopProdCheck });
+    expect(result).toMatchObject({ kind: "final" });
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).not.toContain(LAST_STEP_INSTRUCTION.trim());
+    expect(prompts[1]).toContain(LAST_STEP_INSTRUCTION.trim());
+  });
+
   it("plans before building: Plan mode reads, never writes, and asks for sign-off", async () => {
     const prompts: string[] = [];
     mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return { action: "call_tool", toolName: "create_github_branch", args: { repositoryFullName: "o/r", baseBranch: "main", newBranchName: "v19/x" }, message: "Branch" }; }));
@@ -1095,6 +1201,42 @@ describe("runDecisionLoop Build mode", () => {
       const result = await runDecisionLoop({ ...base, operationMode: "build", executeReadOnlyTool, executeDevWrite: vi.fn() });
       expect(result).toMatchObject({ kind: "error", error: "agent_tool_not_allowed" });
       expect(executeReadOnlyTool).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("approval hand-off offer", () => {
+    const handoffIdentity = (approvalHandoffs: boolean) => ({ ...identity(true), approvalHandoffs });
+    const offerArgs = { query: "payments production" };
+    const ask = () => { let call = 0; const prompts: string[] = []; mocks.resolveGovernedAiCall.mockResolvedValue(governed(async text => { prompts.push(text); return ++call === 1 ? { action: "call_tool", toolName: "offer_approval_handoff", args: offerArgs, message: "Offer it" } : { action: "respond", message: "Check the card." }; })); return prompts; };
+    const base = { organizationId: "o", userId: "u", correlationId: "c", agentProfile: "coding" as const, transcript: [{ role: "user" as const, content: "Approve the payments deploy for me once it's ready" }], isProdEnvironmentTarget: noopProdCheck };
+
+    it("offers the tool without a tool tick when hand-offs are switched on, and only reads", async () => {
+      mocks.readWorkspaceAgentIdentity.mockResolvedValue(handoffIdentity(true));
+      const prompts = ask();
+      const executeReadOnlyTool = vi.fn(async () => ({ ok: true as const, result: { kind: "approval_handoff_offer" } }));
+      const executeDevWrite = vi.fn();
+      const result = await runDecisionLoop({ ...base, operationMode: "build", executeReadOnlyTool, executeDevWrite });
+      expect(prompts[0]).toContain("- offer_approval_handoff (");
+      expect(executeReadOnlyTool).toHaveBeenCalledWith("offer_approval_handoff", offerArgs);
+      expect(executeDevWrite).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ kind: "final", message: "Check the card." });
+    });
+    it("does not offer it while hand-offs are switched off", async () => {
+      mocks.readWorkspaceAgentIdentity.mockResolvedValue(handoffIdentity(false));
+      const prompts = ask();
+      const executeReadOnlyTool = vi.fn();
+      const result = await runDecisionLoop({ ...base, operationMode: "build", executeReadOnlyTool, executeDevWrite: vi.fn() });
+      expect(prompts[0]).not.toContain("offer_approval_handoff");
+      expect(executeReadOnlyTool).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ kind: "error", error: "agent_tool_not_allowed" });
+    });
+    it("is never offered to routine runs", async () => {
+      mocks.readWorkspaceAgentIdentity.mockResolvedValue(handoffIdentity(true));
+      const prompts = ask();
+      const executeReadOnlyTool = vi.fn();
+      await runDecisionLoop({ ...base, routineRun: true, executeReadOnlyTool });
+      expect(prompts[0]).not.toContain("offer_approval_handoff");
+      expect(executeReadOnlyTool).not.toHaveBeenCalledWith("offer_approval_handoff", expect.anything());
     });
   });
 

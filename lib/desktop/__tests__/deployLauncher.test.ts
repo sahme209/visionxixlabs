@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 const m = vi.hoisted(() => ({
   toDecide: vi.fn(), mine: vi.fn(), decide: vi.fn(), fanOut: vi.fn(), preflight: vi.fn(), deploy: vi.fn(), observe: vi.fn(),
-  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(), changeRequests: vi.fn(), preview: vi.fn(), gateway: vi.fn(),
+  envs: vi.fn(), execs: vi.fn(), repos: vi.fn(), checks: vi.fn(), changeRequests: vi.fn(), preview: vi.fn(), gateway: vi.fn(), calendar: vi.fn(), guard: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -14,7 +14,7 @@ vi.mock("../../../desktop/src/lib/desktopClient", async (orig) => {
   return { ...actual, desktopClient: Object.assign(Object.create(Object.getPrototypeOf(actual.desktopClient)), actual.desktopClient, {
     listDeployApprovalsToDecide: m.toDecide, listMyDeployApprovals: m.mine, decideDeployApproval: m.decide, fanOutStatus: m.fanOut,
     preflightAwsDeploy: m.preflight, triggerAwsDeploy: m.deploy, observeDeploymentExecution: m.observe, listEnvironments: m.envs,
-    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks, deploymentRequests: m.changeRequests, getPreview: m.preview, listGatewayRequestsToDecide: m.gateway,
+    listDeploymentExecutions: m.execs, listRepositories: m.repos, listBlockingDeploymentChecks: m.checks, deploymentRequests: m.changeRequests, getPreview: m.preview, listGatewayRequestsToDecide: m.gateway, deployCalendar: m.calendar, getGuard: m.guard,
   }) };
 });
 import { DeployApprovalsPanel } from "../../../desktop/src/components/deploy/DeployApprovalsPanel";
@@ -22,10 +22,10 @@ import { FanOutPanel } from "../../../desktop/src/components/deploy/FanOutPanel"
 import { EnvironmentDeployPanel } from "../../../desktop/src/components/deploy/EnvironmentDeployPanel";
 import { DeployLauncher } from "../../../desktop/src/components/deploy/DeployLauncher";
 import { StartDeploymentsHint } from "../../../desktop/src/views/SettingsView";
-import { openDeployForChange } from "../../../desktop/src/lib/deploymentEvents";
+import { openDeployForChange, openDeployForEnvironment } from "../../../desktop/src/lib/deploymentEvents";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); m.preview.mockResolvedValue({ ok: false, error: "preview_unavailable" }); m.gateway.mockResolvedValue({ ok: true, data: { requests: [] } }); });
+beforeEach(() => { m.changeRequests.mockResolvedValue({ ok: true, data: [] }); m.preview.mockResolvedValue({ ok: false, error: "preview_unavailable" }); m.gateway.mockResolvedValue({ ok: true, data: { requests: [] } }); m.calendar.mockResolvedValue({ ok: false, error: "deploy_calendar_unavailable" }); m.guard.mockResolvedValue({ ok: false, error: "guard_unavailable" }); });
 const C = "a".repeat(40);
 const env = (id: string, name: string, tier: string, over: Record<string, unknown> = {}) => ({ id, slug: id, name, tier, displayOrder: 1, hasApprovalPolicy: false, tags: [] as string[], ...over });
 const environments = [env("stage", "Staging", "stage"), env("prod", "Production", "prod")];
@@ -163,10 +163,46 @@ describe("See it running in the approvals list", () => {
     render(createElement(DeployApprovalsPanel, { environments }));
     const group = await screen.findByRole("region", { name: "Agent changes to check" });
     expect(within(group).getByText(/That is its own report\. Looked at once after the agent reported its result\./)).toBeTruthy();
-    expect(within(group).getByText(/Dana looked at staging\.acme\.com/)).toBeTruthy();
+    expect(within(group).getByText(/^Seen running by Dana, /)).toBeTruthy();
     expect(within(group).getByRole("button", { name: "See it running" })).toBeTruthy();
     // No registered address for production and nobody looked: nothing to show, so it is not listed.
     expect(within(group).queryByText(/infra-bot/)).toBeNull();
+  });
+
+  it("puts the agent change that did not succeed first, then the one nobody has seen", async () => {
+    const hourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+    const row = (id: string, agentName: string, over: Record<string, unknown>) => ({ id, agentName, environment: "staging", environmentId: "stage", target: "acme/web", summary: "", decidedAt: hourAgo, outcome: "succeeded", outcomeAt: hourAgo, visits: [], ...over });
+    m.gateway.mockResolvedValue({ ok: true, data: { requests: [], toCheck: [row("a", "seen-bot", { visits: [look] }), row("b", "unseen-bot", {}), row("c", "failed-bot", { outcome: "failed", visits: [look] })] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    const group = await screen.findByRole("region", { name: "Agent changes to check" });
+    const text = group.textContent ?? "";
+    expect(text.indexOf("failed-bot")).toBeGreaterThan(-1);
+    expect(text.indexOf("failed-bot")).toBeLessThan(text.indexOf("unseen-bot"));
+    expect(text.indexOf("unseen-bot")).toBeLessThan(text.indexOf("seen-bot", text.indexOf("unseen-bot") + 8));
+    expect(within(group).getByText("Nobody has seen this running yet.")).toBeTruthy();
+  });
+
+  it("makes your own look the reason for your decision in one press", async () => {
+    const gw = { id: "g1", agentName: "release-bot", actionKind: "deploy", environment: "staging", environmentId: "stage", target: "acme/web", summary: "Deploy 1.4", riskLevel: "medium", awaitingSecondApprover: false, createdAt: new Date().toISOString(), expiresAt: "2099-01-01T00:00:00Z", visits: [{ ...look, gatewayRequestId: "g1", byYou: true, byName: "You", phase: "before_decision" }] };
+    m.gateway.mockResolvedValue({ ok: true, data: { requests: [gw], toCheck: [] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    const approve = await screen.findByRole("button", { name: "Approve" });
+    expect((approve as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Use your look as the reason" }));
+    expect((screen.getByLabelText("Reason for your decision") as HTMLInputElement).value).toBe("Saw it running on staging.acme.com");
+    expect((approve as HTMLButtonElement).disabled).toBe(false);
+    // Once it is the reason, the offer goes away; nothing was decided by pressing it.
+    expect(screen.queryByRole("button", { name: "Use your look as the reason" })).toBeNull();
+  });
+
+  it("offers your own look at this commit as a ready reason on a deploy approval", async () => {
+    const q = request({});
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [q] } });
+    m.preview.mockResolvedValue({ ok: true, data: { enabled: true, canManage: false, targets: [address], visits: [{ ...look, approvalId: q.id, gatewayRequestId: null, byYou: true, commitSha: q.commitSha, liveCommitSha: q.commitSha, match: "same" }] } });
+    render(createElement(DeployApprovalsPanel, { environments }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Saw it running on staging.acme.com, serving this commit" }));
+    expect((screen.getByLabelText("Reason") as HTMLInputElement).value).toBe("Saw it running on staging.acme.com, serving this commit");
   });
 
   it("shows no such group when the workspace has no address for what the agent changed", async () => {
@@ -230,6 +266,18 @@ describe("deploying one environment", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "Check readiness" }) as HTMLButtonElement).disabled).toBe(false));
   });
 
+  it("checks readiness on its own once the form names a repository and ref, so Dispatch is ready without an extra press", async () => {
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [{ id: "1", displayName: "acme/web", provider: "github" }] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    m.preflight.mockResolvedValue({ ok: true, data: { sourceCommitSha: C, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [] } });
+    render(createElement(EnvironmentDeployPanel, { environment: environments[0], environments, identity, executions: [], onDeployed: vi.fn() }));
+    await waitFor(() => expect(m.preflight).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await waitFor(() => expect((screen.getByRole("button", { name: "Dispatch workflow" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(m.preflight).toHaveBeenCalledTimes(1); // once per form state, never a loop
+  });
+
   it("offers Promote from an earlier deployment and points approvers to Deployments → Approvals (AP01d)", async () => {
     m.repos.mockResolvedValue({ ok: true, data: { repositories: [{ id: "1", displayName: "acme/web", provider: "github" }] } });
     m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
@@ -289,6 +337,39 @@ describe("Deploy area", () => {
     expect(await screen.findByText(/“qa-eu” isn't one of your environments/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.queryByText(/isn't one of your environments/)).toBeNull();
+  });
+
+  it("Deploy now from the calendar selects that environment and says whose slot it is, without refusing", async () => {
+    m.envs.mockResolvedValue({ ok: true, data: { environments } });
+    m.execs.mockResolvedValue({ ok: true, data: { executions: [] } });
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    const at = new Date("2026-12-03T12:00:00Z");
+    m.calendar.mockResolvedValue({ ok: true, data: { meId: "u", slots: [
+      { id: "s1", environmentId: "prod", title: "card-portal v3.2", startsAt: "2026-12-03T11:30:00Z", endsAt: "2026-12-03T13:00:00Z", bookedBy: "Dana Park", bookedByUserId: "u2", status: "booked", createdAt: "2026-12-02T00:00:00Z" },
+    ] } });
+    render(createElement(DeployLauncher, { identity, now: at }));
+    expect((await screen.findByRole("radio", { name: /Staging/ })).getAttribute("aria-checked")).toBe("true");
+    openDeployForEnvironment("prod");
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Production/ }).getAttribute("aria-checked")).toBe("true"));
+    expect(screen.getByRole("radio", { name: /Production/ }).textContent).toContain("Booked");
+    const line = await screen.findByTestId("deploy-slot-line");
+    expect(line.textContent).toContain("Dana Park has this environment booked for card-portal v3.2");
+    expect(line.textContent).toContain("You can still deploy");
+  });
+
+  it("Deploy now still lands on the environment when Deploy opens only after the calendar asked for it", async () => {
+    m.envs.mockResolvedValue({ ok: true, data: { environments } });
+    m.execs.mockResolvedValue({ ok: true, data: { executions: [] } });
+    m.repos.mockResolvedValue({ ok: true, data: { repositories: [] } });
+    m.checks.mockResolvedValue({ ok: true, data: { checks: [] } });
+    m.toDecide.mockResolvedValue({ ok: true, data: { requests: [] } });
+    m.mine.mockResolvedValue({ ok: true, data: { requests: [] } });
+    openDeployForEnvironment("prod");
+    render(createElement(DeployLauncher, { identity }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Production/ }).getAttribute("aria-checked")).toBe("true"));
   });
 
   it("Settings points to the Deployments tab instead of starting deployments", () => {

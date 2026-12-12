@@ -23,7 +23,11 @@ type Page = {
   cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
   events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
 };
-type Data = { canManage: boolean; me: string; pagingEnabled: boolean; now: string; members: Member[]; schedules: Schedule[]; policies: Policy[]; pages: Page[]; myPages: Page[] };
+type NoiseCounts = { pages: number; answered: number; closedUnanswered: number; open: number; escalated: number; medianMinutesToAnswer: number | null };
+type Noise = { days: number; total: NoiseCounts; sources: Array<NoiseCounts & { source: string; label: string; noisy: boolean; advice?: Array<{ text: string; href: string }> }>; repeats: Array<{ title: string; source: string; pages: number; answered: number }>; line: string };
+type CoverageGap = { kind: "no_policy" | "nobody" | "late"; from: string; until: string; lateMinutes: number | null; formerMemberIds: string[] };
+type Coverage = { days: number; clear: boolean; line: string; bySeverity: Array<{ severities: string[]; policyName: string | null; nobodyHours: number; lateHours: number; gaps: CoverageGap[] }> };
+type Data = { canManage: boolean; me: string; pagingEnabled: boolean; now: string; members: Member[]; schedules: Schedule[]; policies: Policy[]; pages: Page[]; myPages: Page[]; noise?: Noise | null; coverage?: Coverage | null };
 
 const errorText = (code?: string) => ON_CALL_ERRORS[code ?? ""] ?? "That didn't save. Try again.";
 
@@ -36,7 +40,7 @@ async function post(body: Record<string, unknown>): Promise<string | null> {
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 const EVENT_WORDS: Record<string, string> = { triggered: "Page started", notified: "Paged", escalated: "Escalated", nobody_on_call: "Nobody on call", acknowledged: "Acknowledged", resolved: "Closed" };
 
-export function OnCallPanel({ initialPageId }: { initialPageId?: string }) {
+export function OnCallPanel({ initialPageId, initialTab }: { initialPageId?: string; initialTab?: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -59,12 +63,78 @@ export function OnCallPanel({ initialPageId }: { initialPageId?: string }) {
     { id: "schedules", label: "Schedules", content: <SchedulesSection data={data} name={name} onDone={after} /> },
     { id: "escalation", label: "Escalation", content: <EscalationSection data={data} name={name} onDone={after} /> },
     { id: "history", label: "History", content: <PageList pages={data.pages.filter((p) => p.status === "resolved")} name={name} empty="No closed pages yet." onDone={after} /> },
+    { id: "noise", label: "Noise", content: <NoiseSection noise={data.noise} /> },
   ];
   return (
     <div className="mt-6">
       {!data.pagingEnabled && <p className="mb-4 rounded-md border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-zinc-300">Paging is switched off on this server. Schedules and escalation still save; nobody is paged until it's switched back on.</p>}
       {notice && <p role="status" className="mb-4 text-sm text-zinc-300">{notice}</p>}
-      <SectionTabs label="On-call sections" items={items} initialId={initialPageId ? "now" : undefined} />
+      <SectionTabs label="On-call sections" items={items} initialId={initialPageId ? "now" : initialTab} />
+    </div>
+  );
+}
+
+const SOURCE_LABELS: Record<string, string> = { production_guard: "Production guard", failed_deployment: "Failed deployments", v19_batch: "V19 Batch", reported: "Reported by a person" };
+
+/** Alert noise over the last 30 days, every incident source: what paged, what was answered, what closed on its own. */
+function NoiseSection({ noise }: { noise: Noise | null | undefined }) {
+  if (!noise) return <p role="status" className="mt-2 text-sm text-zinc-400">The noise report couldn't be read just now. The pages above are unaffected; refresh to try again.</p>;
+  return (
+    <div className="space-y-6">
+      <section aria-labelledby="oncall-noise">
+        <h2 id="oncall-noise" className="text-sm font-medium text-zinc-100">Pages in the last {noise.days} days</h2>
+        <p className="mt-2 max-w-3xl text-sm text-zinc-300">{noise.line}</p>
+        <p className="mt-1 max-w-3xl text-xs text-zinc-500">A page that closed on its own before anyone answered means the signal cleared by itself. A source where that is most pages is worth a look: either the alert is too tight or nobody was really on call. This report only describes; it never mutes or changes a policy.</p>
+      </section>
+      {noise.sources.length > 0 && (
+        <section aria-labelledby="oncall-noise-sources">
+          <h3 id="oncall-noise-sources" className="text-xs font-medium uppercase tracking-wide text-zinc-400">By where the incident came from</h3>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-sm">
+              <thead className="text-xs text-zinc-400">
+                <tr><th scope="col" className="py-2 pr-4 font-normal">Source</th><th scope="col" className="py-2 pr-4 font-normal">Pages</th><th scope="col" className="py-2 pr-4 font-normal">Answered</th><th scope="col" className="py-2 pr-4 font-normal">Closed unanswered</th><th scope="col" className="py-2 pr-4 font-normal">Escalated</th><th scope="col" className="py-2 font-normal">Median time to answer</th></tr>
+              </thead>
+              <tbody className="tabular-nums text-zinc-200">
+                {noise.sources.map((s) => (
+                  <tr key={s.source} className="border-t border-white/10">
+                    <th scope="row" className="py-2 pr-4 font-normal">{s.label}{s.noisy && <span className="ml-2 rounded border border-white/15 px-1.5 py-0.5 text-xs text-zinc-300">mostly unanswered</span>}</th>
+                    <td className="py-2 pr-4">{s.pages}</td><td className="py-2 pr-4">{s.answered}</td><td className="py-2 pr-4">{s.closedUnanswered}</td><td className="py-2 pr-4">{s.escalated}</td>
+                    <td className="py-2">{s.medianMinutesToAnswer === null ? "—" : `${s.medianMinutesToAnswer} min`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      {noise.sources.some((s) => s.advice?.length) && (
+        <section aria-labelledby="oncall-noise-advice">
+          <h3 id="oncall-noise-advice" className="text-xs font-medium uppercase tracking-wide text-zinc-400">Worth a look</h3>
+          <ul className="mt-2 space-y-2 text-sm">
+            {noise.sources.flatMap((s) => (s.advice ?? []).map((a, i) => (
+              <li key={`${s.source}:${i}`} className="rounded-md border border-white/10 px-3 py-2">
+                <p className="text-xs text-zinc-400">{s.label}</p>
+                <p className="mt-0.5 text-zinc-200">{a.text}</p>
+                <Link href={a.href} className="mt-1 inline-block text-xs text-zinc-300 underline underline-offset-2 hover:text-zinc-100">Open</Link>
+              </li>
+            )))}
+          </ul>
+          <p className="mt-2 text-xs text-zinc-500">Suggestions only, from what the pages show. V19 changes nothing until you do.</p>
+        </section>
+      )}
+      {noise.repeats.length > 0 && (
+        <section aria-labelledby="oncall-noise-repeats">
+          <h3 id="oncall-noise-repeats" className="text-xs font-medium uppercase tracking-wide text-zinc-400">Paged again and again</h3>
+          <ul className="mt-2 space-y-2 text-sm">
+            {noise.repeats.map((r) => (
+              <li key={`${r.source}:${r.title}`} className="rounded-md border border-white/10 px-3 py-2">
+                <p className="text-zinc-100">{r.title}</p>
+                <p className="mt-0.5 text-xs text-zinc-400">{SOURCE_LABELS[r.source] ?? r.source} · paged {r.pages} times · answered {r.answered}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
@@ -268,11 +338,43 @@ function OverrideForm({ data, schedule, onDone }: { data: Data; schedule: Schedu
   );
 }
 
+const GAP_WORDS: Record<CoverageGap["kind"], string> = { no_policy: "No escalation policy pages for these.", nobody: "a page would reach nobody", late: "the first step reaches nobody" };
+
+/** Who critical and high pages would reach over the next days, as the schedules stand now (a forecast, not a promise). */
+function CoverageBlock({ coverage, timeZone }: { coverage: Coverage | null | undefined; timeZone: string }) {
+  if (coverage === undefined) return null;
+  if (!coverage) return <p className="cockpit-unread">Who would be paged over the next days could not be worked out right now.</p>;
+  const rows = coverage.bySeverity.filter((s) => s.gaps.length);
+  return (
+    <section aria-labelledby="oncall-coverage" className="rounded-lg border border-white/10 px-4 py-3">
+      <h3 id="oncall-coverage" className="text-xs font-medium uppercase tracking-wide text-zinc-400">Next {coverage.days} days</h3>
+      <p className="mt-1 text-xs leading-5 text-zinc-300">{coverage.line}</p>
+      {rows.map((r) => (
+        <div key={r.severities.join("-")} className="mt-2">
+          <p className="text-xs text-zinc-400">{r.severities.map((x) => severityLabel(x)).join(" and ")}{r.policyName ? ` · ${r.policyName}` : ""}</p>
+          <ul className="mt-1 space-y-1 text-xs text-zinc-400">
+            {r.gaps.slice(0, 6).map((g) => (
+              <li key={`${g.kind}-${g.from}`}>
+                <span aria-hidden="true" className={`mr-2 inline-block h-1.5 w-1.5 rounded-full ${g.kind === "late" ? "bg-zinc-400" : "bg-rose-400"}`} />
+                {g.kind === "no_policy" ? GAP_WORDS.no_policy : `${formatOnCallWindow(g.from, timeZone)} to ${formatOnCallWindow(g.until, timeZone)}: ${g.kind === "late" ? `${GAP_WORDS.late}, the step ${describeStepDelay(g.lateMinutes ?? 0).toLowerCase()} reaches someone` : GAP_WORDS.nobody}`}
+                {g.formerMemberIds.length > 0 && " (the shift belongs to someone no longer in the workspace)"}
+              </li>
+            ))}
+          </ul>
+          {r.gaps.length > 6 && <p className="mt-1 text-xs text-zinc-500">And {r.gaps.length - 6} more.</p>}
+        </div>
+      ))}
+      {!coverage.clear && <p className="mt-2 text-xs text-zinc-500">Fix it with a schedule change, an override or a second step in Escalation. V19 changes nothing on its own.</p>}
+    </section>
+  );
+}
+
 function SchedulesSection({ data, name, onDone }: Named & { data: Data }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-4">
+      <CoverageBlock coverage={data.coverage} timeZone={data.schedules[0]?.timeZone ?? "UTC"} />
       {data.schedules.map((s) => (
         <section key={s.id} aria-label={s.name} className="rounded-lg border border-white/10 px-4 py-3">
           <div className="flex flex-wrap items-start justify-between gap-2">

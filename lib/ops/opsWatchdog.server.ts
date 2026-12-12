@@ -20,6 +20,7 @@ import { supportOverview, type SupportOverview } from "@/lib/founder/supportOver
 import { readSupportOverview } from "@/lib/founder/founderSupport";
 import { readCustomers } from "@/lib/founder/founderWorkspace";
 import { HEALTH_SNAPSHOT_ACTION, healthAlert, healthChanges, healthWatchDue, readHealthSnapshot, snapshotOf } from "@/lib/founder/healthWatch";
+import { alertEngineJobs, type EngineAlertResult } from "@/lib/engine/engineAlerts.server";
 import { OPS_CHECK_LABEL, OPS_WATCHDOG_LIMITS, describeRepair, planOpsRepairs, shouldAlert, wasEscalated, type OpsCheck, type OpsFacts, type OpsRepair } from "./opsWatchdog";
 
 
@@ -36,34 +37,55 @@ const SUPPORT_SOURCES = ["support_email", "support_chat", "contact"];
 export interface OpsWatchdogRun {
   skipped?: true;
   repairs: Array<{ check: OpsCheck; action: OpsRepair["action"]; ok: boolean; detail: string }>;
+  /** Checks skipped this run because their facts could not be read (retried next hour). */
+  unread?: OpsCheck[];
   /** Unusual activity found this run (alerted at most once a day per metric). */
   anomalies?: Array<{ metric: OpsMetric; detail: string; alerted: boolean }>;
   /** The founder's weekly report: sent on Monday from 14:00 UTC, at most once a week. */
   weeklyReport?: "sent" | "not_due" | "no_recipient" | "failed";
   /** Daily paying-customer health watch: how many slipped to "At risk" this run, or why it didn't run. */
   customerHealth?: { newlyAtRisk: number; alerted: boolean } | "not_due" | "unavailable" | "failed";
+  /** Scheduled jobs failing again and again or not running on time: emailed at most once a day per job. */
+  engine?: EngineAlertResult | "failed";
 }
 
 export function opsWatchdogEnabled(): boolean {
   return (process.env.OPS_WATCHDOG ?? "").trim().toLowerCase() !== "off";
 }
 
-async function gatherFacts(now: Date): Promise<OpsFacts> {
+/**
+ * Reads each fact on its own: one failed read only skips the check it feeds (listed in
+ * `unread`), so the other repairs, alerts and reports still run.
+ */
+export async function gatherOpsFacts(now: Date): Promise<OpsFacts> {
   const since = new Date(now.getTime() - OPS_WATCHDOG_LIMITS.failedLookbackDays * 86_400_000);
-  const [running, oldestDue, failed, lastSample, lastNotices] = await Promise.all([
+  const [running, oldestDue, failed, lastSample, lastNotices] = await Promise.allSettled([
     prisma.agentJob.findMany({ where: { status: "running", type: "CONTACT_RESOLUTION" }, select: { id: true, attempts: true, updatedAt: true }, take: 200 }),
     prisma.agentJob.findFirst({ where: { status: "pending", type: "CONTACT_RESOLUTION", attempts: { lt: OPS_WATCHDOG_LIMITS.supportMaxAttempts }, runAt: { lte: now } }, orderBy: { runAt: "asc" }, select: { runAt: true } }),
     prisma.agentJob.findMany({ where: { status: "failed", type: "CONTACT_RESOLUTION", updatedAt: { gte: since } }, select: { id: true, leadId: true, updatedAt: true, result: true }, take: 50 }),
     prisma.statusSample.findFirst({ orderBy: { takenAt: "desc" }, select: { takenAt: true } }),
     prisma.auditLog.findFirst({ where: { action: CUSTOMER_NOTICES_HEARTBEAT }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
   ]);
+  const unread: OpsCheck[] = [];
+  const read = <T,>(r: PromiseSettledResult<T>, check: OpsCheck): T | undefined => {
+    if (r.status === "fulfilled") return r.value;
+    unread.push(check);
+    console.error(`[ops-watchdog] could not read facts for ${check}:`, r.reason);
+    return undefined;
+  };
+  const runningRows = read(running, "support_jobs_stuck") ?? [];
+  const oldestDueRow = read(oldestDue, "support_backlog");
+  const failedRows = read(failed, "support_jobs_failed") ?? [];
+  const sampleRow = read(lastSample, "status_sampling");
+  const noticesRow = read(lastNotices, "customer_notices");
   return {
     now,
-    runningSupportJobs: running,
-    oldestDueSupportJobAt: oldestDue?.runAt ?? null,
-    failedSupportJobs: failed.map((j) => ({ id: j.id, leadId: j.leadId, updatedAt: j.updatedAt, escalated: wasEscalated(j.result) })),
-    lastStatusSampleAt: lastSample?.takenAt ?? null,
-    lastCustomerNoticesRunAt: lastNotices?.createdAt ?? null,
+    runningSupportJobs: runningRows,
+    oldestDueSupportJobAt: oldestDueRow?.runAt ?? null,
+    failedSupportJobs: failedRows.map((j) => ({ id: j.id, leadId: j.leadId, updatedAt: j.updatedAt, escalated: wasEscalated(j.result) })),
+    lastStatusSampleAt: sampleRow?.takenAt ?? null,
+    lastCustomerNoticesRunAt: noticesRow?.createdAt ?? null,
+    ...(unread.length ? { unread } : {}),
   };
 }
 
@@ -105,9 +127,11 @@ async function carryOut(r: OpsRepair, now: Date): Promise<void> {
       if (errors.length) throw new Error(`${errors.length} of ${r.jobs.length} escalation(s) failed: ${errors[0]}`);
       return;
     }
-    case "take_status_sample":
-      await takeStatusSample();
+    case "take_status_sample": {
+      const sample = await takeStatusSample();
+      if (!sample.recorded) throw new Error("status sample could not be saved");
       return;
+    }
     case "run_customer_notices": {
       const out = await runCustomerNotices("watchdog");
       if (!out.ok) throw new Error("customer notices did not complete");
@@ -131,7 +155,8 @@ async function alertFounder(check: OpsCheck, error: string, now: Date): Promise<
 
 export async function runOpsWatchdog(now = new Date()): Promise<OpsWatchdogRun> {
   if (!opsWatchdogEnabled()) return { skipped: true, repairs: [] };
-  const plan = planOpsRepairs(await gatherFacts(now));
+  const facts = await gatherOpsFacts(now);
+  const plan = planOpsRepairs(facts);
   const repairs: OpsWatchdogRun["repairs"] = [];
   for (const r of plan) {
     const detail = describeRepair(r);
@@ -151,7 +176,9 @@ export async function runOpsWatchdog(now = new Date()): Promise<OpsWatchdogRun> 
   try { customerHealth = await checkCustomerHealth(now); } catch { /* best-effort */ }
   let weeklyReport: OpsWatchdogRun["weeklyReport"] = "failed";
   try { weeklyReport = await sendWeeklyReport(now); } catch { /* best-effort: retried next hour */ }
-  return { repairs, anomalies, customerHealth, weeklyReport };
+  let engine: OpsWatchdogRun["engine"] = "failed";
+  try { engine = await alertEngineJobs(now); } catch { /* best-effort: retried next hour */ }
+  return { repairs, ...(facts.unread?.length ? { unread: [...facts.unread] } : {}), anomalies, customerHealth, weeklyReport, engine };
 }
 
 /** Counts the last 15 days of each metric in rolling 24-hour windows. */

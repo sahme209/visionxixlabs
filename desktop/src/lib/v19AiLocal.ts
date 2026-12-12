@@ -66,3 +66,33 @@ export const LOCAL_V19_AI_SAMPLE = [
   "Linked change ticket: none. Rollback plan attached: yes.",
   "Scheduled: Tue 10:00 UTC.",
 ].join("\n");
+
+/**
+ * The on-every-screen helper's call: one chat turn on the local `v19-ai` model,
+ * held to the helper's JSON schema. Returns the raw reply text; the caller checks it
+ * with parseHelperReply before showing anything. Nothing leaves this device.
+ */
+export async function askLocalV19AiHelper(prompt: { system: string; user: string }, schema: unknown, status?: LocalV19AiStatus): Promise<{ ok: true; content: string } | { ok: false; notReady: boolean; message: string }> {
+  const current = status ?? await localV19AiStatus();
+  if (current.state !== "ready") return { ok: false, notReady: true, message: "V19 AI is not set up on this device yet." };
+  try {
+    const reply = await invoke<{ content?: unknown }>("local_model_chat", { request: { model: current.model, system: prompt.system, user: prompt.user, schema } });
+    if (typeof reply?.content !== "string") return { ok: false, notReady: false, message: "V19 AI did not answer." };
+    return { ok: true, content: reply.content };
+  } catch (error) {
+    return { ok: false, notReady: false, message: typeof error === "string" ? error : "V19 AI did not answer." };
+  }
+}
+
+/**
+ * One-click setup: asks the local Ollama server to download V19's own model (about 2.7 GB, once)
+ * and name it `v19-ai`. The native side only ever pulls that one model from the loopback server.
+ */
+export async function installLocalV19Ai(): Promise<{ ok: true; status: LocalV19AiStatus } | { ok: false; message: string }> {
+  try {
+    const status = await invoke<{ running: boolean; slotModel: string | null }>("local_model_install");
+    return { ok: true, status: !status.running ? { state: "not_running" } : status.slotModel ? { state: "ready", model: status.slotModel } : { state: "slot_missing" } };
+  } catch (error) {
+    return { ok: false, message: typeof error === "string" ? error : "The V19 AI download did not finish. Try again." };
+  }
+}

@@ -77,6 +77,8 @@ export type ApiKeyScope =
   | "deploy:outputs"
   // Deployment tags and notes: label deployments, add append-only notes, find deployments by tag
   | "deploy:annotate"
+  // Deploy calendar: a pipeline books, reads and cancels deploy slots as the key's owner
+  | "deploy:slots"
   | "deploy:*"
   // Service-level objectives: monitoring reports hourly good/total request counts per service
   | "slo:report"
@@ -100,6 +102,11 @@ export type ApiKeyScope =
   // V19 Flags: request flag changes (each passes the environment's gates) and report release health signals
   | "flags:flip"
   | "flags:*"
+  // V19 Hosting from the terminal: apps, releases, release health, what changed and logs (read-only; never variable values)
+  | "hosting:read"
+  // V19 Hosting from the terminal: add, change or remove one app variable (vxl host env add, rm). Keys of owners and
+  // admins only; never a V19 secret; applies from the next deploy; audited without the value.
+  | "hosting:variables"
   // Usage export for FinOps tools: AI usage records and monthly totals (read-only; no prompts or identities)
   | "usage:read"
   // Catch-all (Enterprise only — admin route must verify before granting)
@@ -120,13 +127,15 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "scim:provision", "scim:*",
   "audit:read", "audit:streams", "audit:*",
   "change:record", "change:submit", "change:observe", "change:contracts", "change:*",
-  "deploy:request", "deploy:outputs", "deploy:annotate", "deploy:*",
+  "deploy:request", "deploy:outputs", "deploy:annotate", "deploy:slots", "deploy:*",
   "slo:report", "slo:manage", "slo:*",
   "cert:read", "cert:manage", "cert:*",
   "badge:manage",
   "runbook:request", "runbook:*",
   "secrets:read",
   "usage:read",
+  "hosting:read",
+  "hosting:variables",
   "flags:read", "flags:flip", "flags:*",
   "*",
 ]);

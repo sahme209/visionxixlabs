@@ -1,13 +1,14 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ check: vi.fn(), merge: vi.fn(), audit: vi.fn(async () => true), repo: vi.fn(), policies: vi.fn(), findRequest: vi.fn(), createRequest: vi.fn(), getPull: vi.fn(), repos: vi.fn(), jobs: vi.fn(), listPulls: vi.fn(), statuses: vi.fn() }));
+const m = vi.hoisted(() => ({ check: vi.fn(), merge: vi.fn(), audit: vi.fn(async () => true), repo: vi.fn(), policies: vi.fn(), findRequest: vi.fn(), createRequest: vi.fn(), getPull: vi.fn(), repos: vi.fn(), jobs: vi.fn(), listPulls: vi.fn(), statuses: vi.fn(), looks: vi.fn(async () => new Map()) }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: { repository: { findFirst: m.repo, findMany: m.repos }, ciJob: { findMany: m.jobs }, branchEnvironmentPolicy: { findMany: m.policies }, deployApprovalRequest: { findFirst: m.findRequest, create: m.createRequest } } }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("@/lib/releaseops/deployApprovals", () => ({ requiredApprovalsFor: async () => 0, approverGroupFor: async () => null }));
 vi.mock("@/lib/governance/intelligence/enrollmentMetadata", () => ({ assertNoGovernanceEnrollmentForMutation: async () => undefined }));
 vi.mock("../resolveTenantScopedToken", () => ({ resolveTenantScopedToken: async () => ({ ok: true, token: "t" }) }));
+vi.mock("@/lib/preview/previewStore", () => ({ listPreviewVisitsForPulls: m.looks }));
 vi.mock("../githubWriteClient", () => ({ mergePullRequest: m.merge }));
 vi.mock("../githubMergeCheckClient", () => ({ createGithubMergeCheckClient: () => ({ getPullRequest: m.getPull, listOpenPullRequests: m.listPulls, readStatuses: m.statuses }) }));
 vi.mock("../githubMergeCheckRun", () => ({ checkGithubPullRequest: m.check, githubMergeSubject: (o: string, n: string) => `github:${o}/${n}` }));
@@ -82,6 +83,34 @@ describe("listGithubPullsForV19", () => {
     expect(repositories[0]!.pulls.map((pull) => [pull.number, pull.tests, pull.mergeCheck])).toEqual([[7, "failed", "pending"], [8, null, "pending"]]);
     expect(m.jobs).toHaveBeenCalledTimes(1);
     expect(m.jobs.mock.calls[0]![0].where).toEqual({ organizationId: "org", commitSha: { in: ["a".repeat(40), "b".repeat(40)] } });
+  });
+
+  it("says who has seen each change running, as the viewer reads it, and nothing where nobody looked", async () => {
+    m.repos.mockResolvedValue([{ remoteOwner: "Acme", remoteName: "Web" }]);
+    m.listPulls.mockResolvedValue([{ number: 7, title: "A", authorLogin: "dana", targetBranch: "main", headSha: "a".repeat(40), draft: false }, { number: 8, title: "B", authorLogin: "sam", targetBranch: "main", headSha: "b".repeat(40), draft: false }, { number: 9, title: "C", authorLogin: "lee", targetBranch: "main", headSha: "c".repeat(40), draft: false }]);
+    m.statuses.mockResolvedValue([]);
+    m.jobs.mockResolvedValue([]);
+    const look = (over: Record<string, unknown>) => ({ id: "v", actor: "person", byName: "Dana", byYou: false, host: "pr.acme.com", commitSha: "a".repeat(40), match: "same", buildChanged: false, startedAt: new Date(Date.now() - 5 * 60_000).toISOString(), seconds: 60, ...over });
+    m.looks.mockResolvedValue(new Map([
+      ["acme/web#7", [look({ byYou: true })]],
+      ["acme/web#8", [look({ commitSha: "e".repeat(40) })]],
+    ]));
+    const { repositories } = await listGithubPullsForV19("org", { viewerId: "u1" });
+    expect(m.looks).toHaveBeenCalledWith("org", [{ repository: "Acme/Web", number: 7, headSha: "a".repeat(40) }, { repository: "Acme/Web", number: 8, headSha: "b".repeat(40) }, { repository: "Acme/Web", number: 9, headSha: "c".repeat(40) }], "u1");
+    const [seen, earlier, none] = repositories[0]!.pulls.map((pull) => pull.look);
+    expect(seen).toEqual({ state: "seen", line: expect.stringMatching(/^You saw this commit running, \d+ min ago\.$/) });
+    expect(earlier).toMatchObject({ state: "earlier", line: expect.stringMatching(/^Only seen at an earlier commit, by Dana, \d+ min ago\.$/) });
+    expect(none).toBeNull();
+  });
+
+  it("still lists pull requests when the looks can't be read", async () => {
+    m.repos.mockResolvedValue([{ remoteOwner: "acme", remoteName: "web" }]);
+    m.listPulls.mockResolvedValue([{ number: 7, title: "A", authorLogin: "dana", targetBranch: "main", headSha: "a".repeat(40), draft: false }]);
+    m.statuses.mockResolvedValue([]);
+    m.jobs.mockResolvedValue([]);
+    m.looks.mockRejectedValue(new Error("db"));
+    const { repositories } = await listGithubPullsForV19("org");
+    expect(repositories[0]!.pulls[0]!.look).toBeNull();
   });
 
   it("still lists pull requests when the test read fails", async () => {

@@ -32,6 +32,7 @@ import {subscribeNavigationIntent, takeNavigationIntent} from "../lib/navigation
 import {orderActionFirst, ticketStage} from "../../../lib/ui/actionFirst";
 import "./TicketsDirectoryView.css";
 import { runStateLabel } from "../lib/releaseLabels";
+import {orderForOnCall, shortRecordId, shortTicketReference, ticketAge} from "../../../lib/desktop/ticketListPresentation";
 
 const key = (record: TicketRecord) => `${record.kind}:${record.id}`;
 const changeDraftKey = (source: {provider: string; id: string; reference: string}) => JSON.stringify([source.provider, source.id, source.reference]);
@@ -94,8 +95,10 @@ function inFilter(record: TicketRecord, filter: Filter, userId?:string) {
     : ["pending", "in_progress", "approved"].includes(record.status);
 }
 
-export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpenSavedDraft, onPrepareRemediation, onParkedDraftsChange, active = true, subTabs, onShowTickets}: {
+export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpenSavedDraft, onPrepareRemediation, onParkedDraftsChange, active = true, subTabs, onShowTickets, requestedIncident}: {
   active?: boolean;
+  /** An incident to select once the list has loaded (Recovery → "Open this incident"); each nonce is used once. */
+  requestedIncident?: {id: string; nonce: number};
   /** Called when "Assigned to me" opens this list, so the Tickets page shows the Tickets sub-tab. */
   onShowTickets?: () => void;
   /** Page sub-tabs (Tickets / Production changes), shown under the heading. */
@@ -105,7 +108,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   onOpenReleases: () => void;
   onOpenSavedDraft?: (release: SavedReleaseLink) => void;
   onParkedDraftsChange?: (hasDrafts: boolean) => void;
-  onPrepareRemediation?: (incident: Extract<TicketRecord, {kind: "incident"}>, release: IncidentRelease["release"]) => void;
+  onPrepareRemediation?: (incident: Extract<TicketRecord, {kind: "incident"}>, release: IncidentRelease["release"], linkedTo?: IncidentRelease["linkedTo"]) => void;
 }) {
   const canRead = identity.kind === "desktop_session" && Boolean(identity.userId) && identity.capabilities.includes("workspace:read");
   const canReport = canRead && canReportDeploymentIncident(identity.role);
@@ -226,8 +229,22 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
     && ticketSearchText(record).includes(needle));
   const tabCounts = Object.fromEntries(ticketTabs.map(tab => [tab, filtered.filter(record => ticketTab(record) === tab).length])) as Record<TicketTab, number>;
   // Action first inside the selected tab: mine and urgent work, then the rest; recorded (newest-first) order within each stage.
-  const visible = orderActionFirst(filtered.filter(record => ticketTab(record) === pageTab), record => ticketStage(record, identity.userId));
+  const visible = orderActionFirst(orderForOnCall(filtered.filter(record => ticketTab(record) === pageTab)), record => ticketStage(record, identity.userId));
+  const listNow = Date.now();
   const loadedIncidents = (data?.records ?? []).flatMap(record => record.kind === "incident" ? [record] : []);
+  // Select a requested incident once it is loaded, clearing anything that would hide it.
+  const handledRequest = useRef(0);
+  useEffect(() => {
+    if (!requestedIncident || !data || handledRequest.current === requestedIncident.nonce) return;
+    handledRequest.current = requestedIncident.nonce;
+    const record = data.records.find(row => row.kind === "incident" && row.id === requestedIncident.id);
+    if (!record) return;
+    setQuery(""); setClassification(""); setOwnerFilter(""); setFacets(emptyTicketFacets); setFilter("all");
+    setPageTab(ticketTab(record));
+    focusDetails.current = true;
+    setSelected(key(record));
+  }, [requestedIncident, data, setPageTab]);
+
   const recovery = loadedIncidents.length ? incidentRecoveryMetrics(loadedIncidents) : null;
   const severityMix = incidentSeverities.map(severity => ({severity, count: (data?.records ?? []).filter(record => record.kind === "incident" && record.severity === severity
     && inFilter(record,filter,identity.userId) && matchesTicketFacets(record,facets) && ticketSearchText(record).includes(needle)).length})).filter(part => part.count > 0);
@@ -369,7 +386,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
   const releaseLinks = record ? record.kind === "change" ?
     <><span>{record.relatedReleases}</span>{changeReleaseLinks}</> :
     <>
-      <span>{record.releaseId}</span>
+      {(!canReadLinkedReleases || tab === "Linked items") && <span className="studio-ticket-reference" title={record.releaseId}>{shortRecordId(record.releaseId)}</span>}
       {canReadLinkedReleases &&
         <IncidentReleaseLink key={JSON.stringify([record.id, record.releaseId, revision, tab])}
           incident={record} identity={identity} revision={revision} active={active && canRead} include={tab === "Evidence" ? (canReadSources ? "sources" : "evidence") : tab === "Linked items" ? "recovery" : undefined}
@@ -380,10 +397,10 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
     && canReadLinkedReleases && onPrepareRemediation && (
     <IncidentReleaseLink key={JSON.stringify([record.id, record.releaseId, revision])}
       incident={record} identity={identity} revision={revision} active={active && canRead} actionRef={remediationAction}
-      label="Prepare remediation plan" onOpen={release => {
+      label="Prepare remediation plan" onOpen={(release, linkedTo) => {
         setSelected(key(record));
         ticketReturn.current = {ticket: key(record), releaseId: release.id};
-        onPrepareRemediation(record, release);
+        onPrepareRemediation(record, release, linkedTo);
       }} />
   );
   const evidenceHistory = record?.kind === "incident" && updateEvidence?.workspaceId === identity.organizationId &&
@@ -579,7 +596,9 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         : source.limited ? <p key={name} role="status">Only the latest loaded {label.toLowerCase()} are shown.</p> : null;
     })}
     {selectionUnavailable && <p role="status">The selected ticket could not be verified in the loaded records. Refresh or select another ticket.</p>}
-    {showNoRows && !selectionUnavailable && (data.records.length ? <p role="status" className="craft-empty-line">No loaded tickets match.</p> : <CraftEmpty figure="tickets" title="No tickets yet">Deployment incidents and change tickets your team records appear here.</CraftEmpty>)}
+    {showNoRows && !selectionUnavailable && (data.records.length ? (filter === "mine" && !query && !classification && !activeFacetCount
+      ? <p role="status" className="craft-empty-line">Nothing is assigned to you. My work lists open incidents assigned to you. <button type="button" className="studio-ticket-section-link" onClick={() => setFilter("all")}>Show all tickets</button></p>
+      : <p role="status" className="craft-empty-line">No loaded tickets match.</p>) : <CraftEmpty figure="tickets" title="No tickets yet">Deployment incidents and change tickets your team records appear here.</CraftEmpty>)}
     {(recovery || severityMix.length > 0) && <dl className="delivery-pulse-cards studio-ticket-pulse" aria-label="Recovery from loaded incidents">
       {recovery && <div className="delivery-pulse-card" data-tone={recovery.open ? "red" : "green"}>
         <dt><span aria-hidden="true" className="delivery-pulse-dot" data-tone={recovery.open ? "red" : "green"}/>Open incidents</dt>
@@ -636,7 +655,10 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         <p id={`${panelId}-instructions`} className="sr-only">Use the Up and Down arrow keys to select a ticket. Press Enter to focus its details.</p>
         {visible.map((row, index) => {
           const context = row.kind === "incident" ? row.releaseContext : undefined;
-          const scope = [context?.environment, context?.application].filter(Boolean).join(" · ");
+          const scope = context?.environment ?? context?.application ?? "";
+          const ageAt = row.kind === "incident" ? row.reportedAt : row.observedAt;
+          const age = ticketAge(ageAt, listNow);
+          const owner = row.kind === "change" ? stateLabel(row.status) : row.owner?.state === "assigned" ? row.owner.displayName : row.owner ? "Unassigned" : stateLabel(row.status);
           return (
             <button key={key(row)} id={`${panelId}-row-${index}`} type="button" aria-controls={record ? panelId : undefined}
               tabIndex={row === tabbableRow ? 0 : -1} aria-current={row === record ? "true" : undefined}
@@ -649,11 +671,15 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
                 }
               }}>
               <span className="studio-ticket-list-meta">
-                <small className="studio-ticket-reference" title={ticketReference(row)}>{ticketReference(row)}</small>
                 <span className="studio-ticket-chip" data-ticket-priority={row.kind === "change" ? row.priority : row.severity}>{row.kind === "change" ? row.priority : row.severity}</span>
+                {age && <small className="studio-ticket-age" title={ageAt ? timeLabel(ageAt) : undefined}>{age}</small>}
               </span>
-              <span>{row.title || "Untitled record"}</span>
-              <small>{scope || (row.kind === "incident" ? "Deployment incident" : stateLabel(row.type))} · {stateLabel(row.status)}</small>
+              <span className="studio-ticket-row-title">{row.title || "Untitled record"}</span>
+              <small className="studio-ticket-row-facts">
+                <span>{scope || (row.kind === "incident" ? "Deployment incident" : stateLabel(row.type))}</span>
+                <span>{owner}</span>
+                <span className="studio-ticket-reference" title={ticketReference(row)}>{shortTicketReference(row)}</span>
+              </small>
             </button>
           );
         })}
@@ -668,7 +694,7 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
         document.getElementById(`${panelId}-row-${index}`)?.focus();
       }}>
         <header className="studio-ticket-detail-heading">
-          <p className="studio-ticket-state studio-ticket-reference">{ticketReference(record)}</p>
+          <p className="studio-ticket-state studio-ticket-reference" title={ticketReference(record)}>{shortTicketReference(record)}</p>
           <div className="studio-ticket-detail-chips">
             <span className="studio-ticket-chip" data-ticket-priority={record.kind === "incident" ? record.severity : record.priority}>
               {record.kind === "incident" ? `Severity: ${record.severity}` : `Priority: ${record.priority}`}
@@ -708,10 +734,8 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
                 <div><dt>Linked release records</dt><dd className="studio-ticket-release-value">{releaseLinks}</dd></div>
                 <div><dt>Last synced</dt><dd>{timeLabel(record.observedAt)}</dd></div>
               </> : <>
-                {record.releaseContext !== undefined && <>
-                  <div><dt>Application</dt><dd>{record.releaseContext?.application ?? "Unavailable"}</dd></div>
-                  <div><dt>Environment</dt><dd>{record.releaseContext?.environment ?? "Unavailable"}</dd></div>
-                </>}
+                {record.releaseContext?.environment && <div><dt>Environment</dt><dd>{record.releaseContext.environment}</dd></div>}
+                {record.releaseContext?.application && <div><dt>Application</dt><dd>{record.releaseContext.application}</dd></div>}
                 {record.owner && <div><dt>Owner</dt><dd className="studio-ticket-release-value">
                   {record.owner.state === "assigned" ? record.owner.displayName :
                     record.owner.state === "unassigned" ? "Unassigned" : "Recorded owner unavailable"}
@@ -726,10 +750,9 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
                         searchField.current?.focus();
                       }}/>}
                 </dd></div>}
-                <div><dt>Response target</dt><dd>
-                  {record.responseTarget ? <ResponseTarget target={record.responseTarget} ticking={active && record.status === "open"}/> :
-                    "No triage target recorded"}
-                </dd></div>
+                {record.responseTarget && <div><dt>Response target</dt><dd>
+                  <ResponseTarget target={record.responseTarget} ticking={active && record.status === "open"}/>
+                </dd></div>}
               </>}
             </dl>
             {record.kind === "incident" && <IncidentLifecycle reportedAt={record.reportedAt} mitigatedAt={record.mitigatedAt} resolvedAt={record.resolvedAt} closedWithoutFix={record.status === "wont_fix"}/>}
@@ -772,7 +795,6 @@ export function TicketsDirectoryView({identity, revision, onOpenReleases, onOpen
               <div className="space-y-4">
                 {record.releaseId && <section className="studio-ticket-summary studio-ticket-linked-release" aria-label="Linked release">
                   <h3>Linked release</h3>
-                  <p className="studio-ticket-linked-release-id">{record.releaseId}</p>
                   {canReadLinkedReleases
                     ? <IncidentReleaseLink key={JSON.stringify(["linked-card", record.id, record.releaseId, revision])}
                         incident={record} identity={identity} revision={revision} active={active && canRead}
@@ -1037,7 +1059,7 @@ function IncidentReleaseLink({incident, identity, revision, active, actionRef, o
   include?: "evidence" | "recovery" | "sources";
   collectionAttempts?: Map<string, IncidentCollectionRequest>;
   label: string;
-  onOpen?: (release: IncidentRelease["release"]) => void;
+  onOpen?: (release: IncidentRelease["release"], linkedTo: IncidentRelease["linkedTo"]) => void;
 }) {
   const [status, setStatus] = useState<"idle" | "reading" | "unavailable">("idle");
   const [details, setDetails] = useState<IncidentRelease>();
@@ -1064,7 +1086,7 @@ function IncidentReleaseLink({incident, identity, revision, active, actionRef, o
       return;
     }
     setStatus("idle");
-    if (onOpen) onOpen(result.release);
+    if (onOpen) onOpen(result.release, result.linkedTo);
     else setDetails(result);
   }
 
@@ -1077,13 +1099,17 @@ function IncidentReleaseLink({incident, identity, revision, active, actionRef, o
     {status === "unavailable" && <p role="status">The current linked release could not be verified. Refresh the ticket and try again.</p>}
     {details && <div className="min-w-0 space-y-1">
       <div role="status">
-        <p>{details.release.tag ?? "Untagged release"} · {stateLabel(details.release.status)}</p>
+        {details.linkedTo === "deployment"
+          ? <p>Deployment run · {details.release.tag ?? "unknown branch or tag"} · {stateLabel(details.release.status)}</p>
+          : <p>{details.release.tag ?? "Untagged release"} · {stateLabel(details.release.status)}</p>}
         <p>Recorded commit {details.release.commit ? <code className="break-all">{details.release.commit}</code> : "unavailable"}</p>
         {(include === "evidence" || include === "sources") && <SavedIncidentEvidence evidence={details.evidence}/>}
       </div>
-      <ExternalLink className="studio-ticket-release-action" href={`${cockpitOrigin()}/control/releases/${encodeURIComponent(details.release.id)}`}>
-        Open release record in browser
-      </ExternalLink>
+      {details.linkedTo === "deployment"
+        ? <p className="text-xs text-zinc-400">This incident was opened for a V19 deploy that failed. That run has no release record; see it in Deployments → Runs.</p>
+        : <ExternalLink className="studio-ticket-release-action" href={`${cockpitOrigin()}/control/releases/${encodeURIComponent(details.release.id)}`}>
+          Open release record in browser
+        </ExternalLink>}
       {include === "sources" && <>
         <IncidentSourceLinks sources={details.sources}/>
         {identity.userId && incident.revision && collectionAttempts && canChangeIncidentStatus(identity.role) && <IncidentCollectionForm

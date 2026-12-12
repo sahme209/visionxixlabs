@@ -1092,6 +1092,29 @@ export async function getRepositoryHardeningFacts(input: { owner: string; repo: 
   } };
 }
 
+/** One commit's message and author, as GitHub reports them. Read-only. */
+export interface CommitSummary { sha: string; message: string; author: string | null }
+type RawCommit = { sha?: unknown; commit?: { message?: unknown; author?: { name?: unknown } | null } | null; author?: { login?: unknown } | null };
+function commitSummary(c: RawCommit): CommitSummary | null {
+  if (typeof c.sha !== "string" || !/^[0-9a-f]{40}$/.test(c.sha) || typeof c.commit?.message !== "string") return null;
+  const login = typeof c.author?.login === "string" ? c.author.login : null;
+  const name = typeof c.commit.author?.name === "string" ? c.commit.author.name : null;
+  return { sha: c.sha, message: c.commit.message.slice(0, 2000), author: (login ?? name)?.slice(0, 80) ?? null };
+}
+
+/**
+ * Messages and authors of up to 100 commits: the newest reachable from `ref` (a branch), or exactly `ref` when it
+ * is a commit. Bounded (2 MB, the caller's signal); never writes.
+ */
+export async function listCommitSummaries(input: { owner: string; repo: string; ref: string; installationToken: string; signal: AbortSignal; single?: boolean }): Promise<GithubWriteResult<CommitSummary[]>> {
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/commits`;
+  const path = input.single ? `${base}/${encodeURIComponent(input.ref)}` : `${base}?sha=${encodeURIComponent(input.ref)}&per_page=100`;
+  const r = await gh<RawCommit | RawCommit[]>(path, input.installationToken, { bounded: { signal: input.signal, maxBytes: 2_000_000 } });
+  if (!r.ok) return { ok: false, error: `commits_unavailable: ${r.error}` };
+  const list = Array.isArray(r.data) ? r.data : [r.data];
+  return { ok: true, data: list.map(commitSummary).filter((c): c is CommitSummary => c !== null) };
+}
+
 /** GitHub's own verification of a commit's signature (GPG, SSH or S/MIME). */
 export async function getCommitSignature(input: { owner: string; repo: string; commitSha: string; installationToken: string }): Promise<GithubWriteResult<{ verified: boolean; reason: string }>> {
   const r = await gh<{ commit?: { verification?: { verified?: boolean; reason?: string } } }>(
@@ -1344,4 +1367,35 @@ export async function rewindBranch(input: RewindBranchInput): Promise<GithubWrit
   const moved = await gh<unknown>(`${base}/git/refs/heads/${branch}`, input.installationToken, { method: "PATCH", beforeWrite: input.beforeWrite, body: { sha: newSha, force: false } });
   if (!moved.ok) return moved;
   return { ok: true, data: { fromSha: head, toSha, newSha, files } };
+}
+
+export interface CommitCompare {
+  /** GitHub's word for how `head` relates to `base`: ahead, behind, diverged or identical. */
+  status: "ahead" | "behind" | "diverged" | "identical";
+  aheadBy: number;
+  behindBy: number;
+  /** Commits in `head` that are not in `base`, oldest first (GitHub returns at most 250). */
+  commits: CommitSummary[];
+  /** Files that differ between the two commits (GitHub returns at most 300). */
+  files: Array<{ filename: string; status: string; additions: number; deletions: number }>;
+}
+
+/**
+ * How two commits of one repository differ: GitHub's compare of `base...head`. Read-only and bounded (6 MB, the
+ * caller's signal). Patches are dropped right away; only names and line counts are kept.
+ */
+export async function compareCommits(input: { owner: string; repo: string; base: string; head: string; installationToken: string; signal: AbortSignal }): Promise<GithubWriteResult<CommitCompare>> {
+  if (!/^[0-9a-f]{40}$/.test(input.base) || !/^[0-9a-f]{40}$/.test(input.head)) return { ok: false, error: "compare_invalid_commit" };
+  type Raw = { status?: unknown; ahead_by?: unknown; behind_by?: unknown; commits?: unknown; files?: unknown };
+  const r = await gh<Raw>(`/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}/compare/${input.base}...${input.head}?per_page=100`, input.installationToken, { bounded: { signal: input.signal, maxBytes: 6_000_000 } });
+  if (!r.ok) return { ok: false, error: `compare_unavailable: ${r.error}` };
+  const d = r.data;
+  if (d.status !== "ahead" && d.status !== "behind" && d.status !== "diverged" && d.status !== "identical") return { ok: false, error: "compare_unavailable: bad_status" };
+  const count = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0);
+  const commits = (Array.isArray(d.commits) ? d.commits : []).map((c) => commitSummary(c as RawCommit)).filter((c): c is CommitSummary => c !== null);
+  const files = (Array.isArray(d.files) ? d.files : []).flatMap((f) => {
+    const x = f as { filename?: unknown; status?: unknown; additions?: unknown; deletions?: unknown };
+    return typeof x.filename === "string" ? [{ filename: x.filename.slice(0, 300), status: typeof x.status === "string" ? x.status.slice(0, 20) : "modified", additions: count(x.additions), deletions: count(x.deletions) }] : [];
+  });
+  return { ok: true, data: { status: d.status, aheadBy: count(d.ahead_by), behindBy: count(d.behind_by), commits, files } };
 }

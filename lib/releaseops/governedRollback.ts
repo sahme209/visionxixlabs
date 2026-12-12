@@ -32,12 +32,15 @@ import { dispatchWorkflow, resolveGitReference } from "@/lib/connectors/github/g
 import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/workflowDispatchOutcome";
 import { AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsImageDeployWorkflowTemplate";
 import { verifyImageWorkflowAtCommit, workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { explainWorkflowDispatchFailure } from "@/lib/releaseops/workflowDispatchFit";
 import { pinnedImage } from "@/lib/releaseops/serviceTargets";
 import { findUsableApproval, markApprovalUsed, releaseApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecutionResponder";
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 import { hostingTargetFor, startHostedRollout } from "@/lib/hosting/hostingStore";
+import { runnerTargetFor, startRunnerDeploy } from "@/lib/runnerDeploy/runnerDeployStore";
+import { deployPipeline, readStoredPipeline } from "@/lib/runnerDeploy/runnerDeployKernel";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { encodeWorkflowVariables, recordDeploymentConfigSnapshot, resolveDeploymentVariables, snapshotVariables, workflowVariablesEnabled, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import type { ResolvedVariable } from "@/lib/releaseops/scopedVariables";
@@ -76,7 +79,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
   if (chosen === undefined) return refuse("deployments_unavailable", 503);
   if (!chosen || chosen.organizationId !== organizationId) return refuse("rollback_target_not_found", 404);
   if (chosen.status !== "completed" || chosen.conclusion !== "success") return refuse("rollback_target_not_successful", 409);
-  if (chosen.deployMode !== "image" && chosen.deployMode !== "workflow" && chosen.deployMode !== "hosted") return refuse("rollback_target_not_pinned", 409);
+  if (chosen.deployMode !== "image" && chosen.deployMode !== "workflow" && chosen.deployMode !== "hosted" && chosen.deployMode !== "runner") return refuse("rollback_target_not_pinned", 409);
   const commitSha = chosen.sourceCommitSha ?? "";
   const digest = chosen.artifactDigest ?? null;
   const sourceRef = chosen.sourceRef ?? "";
@@ -133,12 +136,20 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
     image: chosen.deployMode === "image" ? await prisma.serviceDeploymentTarget.findUnique({ where: key }) : null,
     workflow: chosen.deployMode === "workflow" ? await prisma.workflowDeploymentTarget.findUnique({ where: key }) : null,
     hosted: chosen.deployMode === "hosted" ? await hostingTargetFor(organizationId, environmentId, repositoryFullName) : null,
+    runner: chosen.deployMode === "runner" ? await runnerTargetFor(organizationId, environmentId, repositoryFullName) : null,
+    runnerJob: chosen.deployMode === "runner" ? await prisma.runnerDeployJob.findFirst({ where: { executionId: chosen.id }, orderBy: [{ batch: "asc" }, { createdAt: "asc" }], select: { pipeline: true, organizationId: true } }) : null,
   })).catch(() => ({ ok: false as const }));
   if (!lookup.ok) return refuse("deployment_targets_unavailable", 503);
   const imageTarget = lookup.image && lookup.image.organizationId === organizationId ? lookup.image : null;
   const workflowTarget = lookup.workflow && lookup.workflow.organizationId === organizationId ? lookup.workflow : null;
   const hostedTarget = lookup.hosted ?? null;
-  if (!imageTarget && !workflowTarget && !hostedTarget) return refuse("deployment_target_not_configured", 409);
+  const runnerTarget = lookup.runner ?? null;
+  if (!imageTarget && !workflowTarget && !hostedTarget && !runnerTarget) return refuse("deployment_target_not_configured", 409);
+  if (runnerTarget && !runnerTarget.serverReady) return refuse("runner_server_not_ready", 409);
+  // A runner rollback runs exactly the steps and settings the chosen deployment ran, recorded when it was sent:
+  // never today's .v19/deploy.json. Without that record there is nothing exact to restore.
+  const recordedRunner = runnerTarget && lookup.runnerJob && lookup.runnerJob.organizationId === organizationId ? readStoredPipeline(lookup.runnerJob.pipeline) : null;
+  if (runnerTarget && !recordedRunner?.ok) return refuse("rollback_target_not_pinned", 409);
   if (hostedTarget && hostedTarget.serverStatus !== "active") return refuse("hosting_server_not_connected", 409);
   // A server-built app rolls back to the exact image the server built for that deployment (sha256 image ID).
   const hostedImage = hostedTarget ? (hostedTarget.buildMode === "dockerfile" ? (digest && DIGEST_RE.test(digest) ? digest : null) : pinnedImage(hostedTarget.imageRepository, digest ?? "")) : null;
@@ -179,7 +190,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
   // workflow-variables:on: a rollback restores the configuration the chosen deployment ran with, when it
   // was recorded, so code and variables go back together; otherwise today's variables are passed.
   let workflowVariables: { resolved: ResolvedVariable[]; json: string } | null = null;
-  if ((workflowTarget && workflowVariablesEnabled(environment.tags)) || hostedTarget) {
+  if ((workflowTarget && workflowVariablesEnabled(environment.tags)) || hostedTarget || runnerTarget) {
     const recorded = snapshotVariables(chosen.configSnapshot);
     const resolved = recorded ?? await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId }).catch(() => null);
     if (!resolved) return refuse("workflow_variables_unavailable", 503);
@@ -204,7 +215,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
     const status = reservation.error === "deployment_already_in_progress" || reservation.error === "idempotency_key_conflict" ? 409 : 503;
     return refuse(reservation.error, status);
   }
-  const evidence = deploymentEvidence(imageTarget ? "image_deploy" : hostedTarget ? "hosted_deploy" : "workflow_deploy", digest);
+  const evidence = deploymentEvidence(imageTarget ? "image_deploy" : hostedTarget ? "hosted_deploy" : runnerTarget ? "runner_deploy" : "workflow_deploy", digest);
   if (reservation.reused) {
     await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     return NextResponse.json({ ok: true, data: { dispatched: true, rollback: true, rolledBackTo: chosen.id, evidence, execution: serializeDeploymentExecution(reservation.reservation), replayed: true } });
@@ -224,6 +235,24 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
     return refuse("deploy_approval_already_used", 409);
   }
   await recordDeploymentConfigSnapshot(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId, executionId: reservation.reservation.id, ...(workflowVariables ? { resolved: workflowVariables.resolved } : {}) });
+
+  if (runnerTarget && recordedRunner?.ok) {
+    // The V19 Runner runs the earlier commit with the exact process and settings that deployment ran.
+    const rebuilt = deployPipeline(recordedRunner.pipeline, [], { environmentSlug: environment.slug, commitSha, executionId: reservation.reservation.id, repositoryFullName, rollbackOf: chosen.id });
+    const jobId = await startRunnerDeploy({ organizationId, executionId: reservation.reservation.id, target: runnerTarget, owner: repo.owner, name: repo.repo, commitSha, pipeline: rebuilt.pipeline, skippedVariables: [], rollbackOf: chosen.id, triggeredByUserId: actorUserId });
+    if (!jobId) {
+      await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+      await abandonLaneClaim(organizationId, environmentId, laneClaimId);
+      if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
+      return refuse("runner_deploys_unavailable", 503);
+    }
+    const summary = `Rolled ${repositoryFullName} in ${environment.slug} back to deployment ${chosen.id} (${commitSha}) on the V19 Runner ${runnerTarget.serverName}${runnerTarget.servers.length > 1 ? ` (${runnerTarget.rolloutLabel.charAt(0).toLowerCase()}${runnerTarget.rolloutLabel.slice(1)})` : ""}, with the exact steps and settings it ran, replacing ${latest.id}.`;
+    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.rollback_triggered", subjectKind: "environment", subjectId: environmentId, summary, actorUserId, detailJson: { rollbackExecutionId: reservation.reservation.id, rolledBackTo: chosen.id, replaced: latest.id, commitSha, repositoryFullName, runner: true, runnerJobId: jobId } }); } catch { /* best-effort */ }
+    try { await dispatchWebhookEvent({ organizationId, eventKind: "deployment.rolled_back", data: { environmentId, repositoryFullName, executionId: reservation.reservation.id, rolledBackTo: chosen.id, replaced: latest.id, commitSha, digest }, fireImmediately: true }); } catch { /* best-effort */ }
+    let execution = null;
+    try { execution = serializeDeploymentExecution({ ...reservation.reservation, status: "queued", updatedAt: new Date() }); } catch { /* recorded; shown on the next read */ }
+    return NextResponse.json({ ok: true, data: { dispatched: true, rollback: true, rolledBackTo: chosen.id, replaced: latest.id, evidence, execution, trackingAvailable: true, runnerJobId: jobId } });
+  }
 
   if (hostedTarget) {
     // The hosting server's agent runs the earlier image again; no workflow is involved.
@@ -271,7 +300,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
     await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
     await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
-    return refuse("dispatch_failed", 502, { hint: dispatchResult.error });
+    return refuse("dispatch_failed", 502, { hint: dispatchResult.error, message: explainWorkflowDispatchFailure(dispatchResult.error, imageTarget ? AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME : workflowTarget!.workflowFile) });
   }
 
   let execution = null;

@@ -411,7 +411,7 @@ function JobList({ graph, selected, focusJob, onSelect, onSelectJob }: { graph: 
     for (const j of n.jobs) {
       const current = selected === n.id && (focusJob === j.id || (focusJob === null && n.jobs.length === 1));
       const sub = jobWaiting(j) ?? (j.status === "running" && j.currentStep ? `Now: ${j.currentStep}` : j.failedStep ? `Failed at: ${j.failedStep}` : null);
-      rows.push(<li key={`j${j.id}`} data-nested={nested}><button type="button" aria-current={current ? "true" : undefined} onClick={() => (current ? onSelect(null) : onSelectJob(n.id, j.id))}><Icon status={j.status} /><span className="title">{shortJobName(n, j)}{sub ? <small data-failed={j.failedStep ? "true" : undefined}>{sub}</small> : null}</span></button></li>);
+      rows.push(<li key={`j${n.id}:${j.id}`} data-nested={nested}><button type="button" aria-current={current ? "true" : undefined} onClick={() => (current ? onSelect(null) : onSelectJob(n.id, j.id))}><Icon status={j.status} /><span className="title">{shortJobName(n, j)}{sub ? <small data-failed={j.failedStep ? "true" : undefined}>{sub}</small> : null}</span></button></li>);
     }
   }
   return (

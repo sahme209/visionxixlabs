@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ after: () => { throw new Error("outside request"); } }));
 vi.mock("@/lib/db", () => ({ prisma: { externalDeployGate: { findUnique: m.findUnique, create: m.create, updateMany: m.updateMany, update: m.update, findMany: m.findMany } } }));
+vi.mock("@/lib/security/customerKeyServer", async () => { const v = await import("@/lib/security/credentialVault"); return { encryptSecretValue: async (_o: string, p: string, c: string) => v.encryptScopedCredential(p, c), decryptSecretValue: async (_o: string, x: string, c: string) => v.decryptScopedCredential(x, c) }; });
 vi.mock("@/lib/security/credentialVault", () => ({
   encryptScopedCredential: (plain: string, ctx: string) => `enc|${ctx}|${plain}`,
   decryptScopedCredential: (enc: string, ctx: string) => { const [, c, ...rest] = enc.split("|"); if (c !== ctx) throw new Error("context"); return rest.join("|"); },
@@ -78,6 +79,23 @@ describe("settleGate", () => {
     const fetchImpl = vi.fn();
     expect(await settleGate(gateRow() as never, now, fetchImpl)).toBe("waiting");
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("production guard round 3: holds while the guard holds, says why on the gate and audits the hold once", async () => {
+    m.getRequest.mockResolvedValue({ status: "approved", mayProceed: false, reason: "production_guard_holds", guard: { message: "Watch says web is failing.", rules: [] } });
+    const fetchImpl = vi.fn();
+    expect(await settleGate(gateRow() as never, now, fetchImpl)).toBe("waiting");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(m.updateMany.mock.calls.at(-1)![0].data).toMatchObject({ lastError: "production_guard_holds" });
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "guard.external_held", summary: expect.stringContaining("Watch says web is failing.") }));
+    m.audit.mockClear();
+    expect(await settleGate(gateRow({ lastError: "production_guard_holds" }) as never, now, fetchImpl)).toBe("waiting");
+    expect(m.audit).not.toHaveBeenCalled();
+    // Refused (Watch or on-call missing): the deployment is told no at once.
+    m.getRequest.mockResolvedValue({ status: "approved", mayProceed: false, reason: "production_guard_refuses" });
+    const sent = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    expect(await settleGate(gateRow() as never, now, sent)).toBe("reported");
+    expect(JSON.parse(sent.mock.calls[0][1].body).result).toBe("failed");
   });
 
   it("reports an approval to Azure with the job token and records it", async () => {

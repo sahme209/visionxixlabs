@@ -30,6 +30,11 @@ and each pipeline step with the time the runner reported for it. Runners report 
 when it started, so steps are listed with durations and the close-up says so. "Open the run" goes to the
 run's own page with the log. See `docs/product/close-up.md`.
 
+On a run that failed, timed out or was stopped, people whose role may apply changes get "Run tests again"
+instead: the same run is queued again and shows up waiting on top. It is not offered when a newer commit
+replaced the run or its pipeline is missing, and the server still decides: a refusal (no runner takes
+it, tests already passed) is shown in words under the picture.
+
 ## Where it lives
 
 - **Cockpit, Runners** (`/control/runners`), above the runner list. Hidden when no runner is switched on

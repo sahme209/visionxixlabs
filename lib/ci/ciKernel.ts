@@ -46,9 +46,11 @@ export interface CiPipeline {
    * isn't reviewed yet) and only secrets shared by every environment: tests never receive production values.
    */
   secrets?: string[];
+  /** Only deploy processes say "windows" (lib/runnerDeploy/windowsSteps.ts): steps then run as PowerShell on a Windows runner, no container. Absent means Linux. */
+  os?: "windows";
 }
 
-export type CiPipelineError = "pipeline_not_json" | "pipeline_invalid_image" | "pipeline_no_steps" | "pipeline_too_many_steps" | "pipeline_invalid_step" | "pipeline_invalid_env" | "pipeline_invalid_timeout" | "pipeline_invalid_packages" | "pipeline_invalid_secrets";
+export type CiPipelineError = "pipeline_invalid_os" | "pipeline_not_json" | "pipeline_invalid_image" | "pipeline_no_steps" | "pipeline_too_many_steps" | "pipeline_invalid_step" | "pipeline_invalid_env" | "pipeline_invalid_timeout" | "pipeline_invalid_packages" | "pipeline_invalid_secrets";
 
 function minutes(value: unknown, fallback: number): number | null {
   if (value === undefined) return fallback;
@@ -63,6 +65,7 @@ export function parsePipeline(text: string): { ok: true; pipeline: CiPipeline } 
   const input = raw as Record<string, unknown>;
   const image = input.image === undefined ? CI_DEFAULT_IMAGE : input.image;
   if (typeof image !== "string" || !IMAGE_RE.test(image)) return { ok: false, error: "pipeline_invalid_image" };
+  if (input.os !== undefined && input.os !== "linux" && input.os !== "windows") return { ok: false, error: "pipeline_invalid_os" };
   const timeoutMinutes = minutes(input.timeoutMinutes, CI_DEFAULT_TIMEOUT_MINUTES);
   if (timeoutMinutes === null) return { ok: false, error: "pipeline_invalid_timeout" };
   const env: Record<string, string> = {};
@@ -104,7 +107,7 @@ export function parsePipeline(text: string): { ok: true; pipeline: CiPipeline } 
       if (!secrets.includes(secretName)) secrets.push(secretName);
     }
   }
-  return { ok: true, pipeline: { image, timeoutMinutes, env, packages, steps, ...(secrets.length ? { secrets } : {}) } };
+  return { ok: true, pipeline: { image, timeoutMinutes, env, packages, steps, ...(secrets.length ? { secrets } : {}), ...(input.os === "windows" ? { os: "windows" as const } : {}) } };
 }
 
 export interface CiTarget { owner: string; name: string; commitSha: string; ref: string; prNumber: number | null; event: "pull_request" | "push" }
@@ -335,18 +338,91 @@ export function runnerTestsBadge(status: string | null | undefined): { label: st
   }
 }
 
-export type CiRerunRefusal = "job_not_finished" | "job_passed" | "job_superseded" | "pipeline_invalid";
+export type CiRerunRefusal = "job_not_finished" | "job_passed" | "job_superseded" | "pipeline_invalid" | "attempt_limit";
+
+/** One commit is tested at most this many times. More reruns would hide a real failure behind luck. */
+export const CI_MAX_ATTEMPTS = 5;
+/** How much of an earlier attempt's log is kept: enough to read why it failed, not the whole run. */
+export const CI_ATTEMPT_LOG_BYTES = 16 * 1024;
+
+/** An earlier attempt of the same job on the same commit, kept when someone runs the tests again. */
+export type CiAttempt = {
+  attempt: number;
+  status: CiJobStatus;
+  reason: string | null;
+  exitCode: number | null;
+  durationMs: number | null;
+  finishedAt: string | null;
+  /** The first step that failed or timed out, by name. */
+  failedStep: string | null;
+  logTail: string | null;
+  rerunBy: string;
+};
+
+/** The name of the first step that failed or timed out, from the runner's own step report. */
+export function failedStepName(steps: unknown): string | null {
+  if (!Array.isArray(steps)) return null;
+  const step = steps.find((s) => (s as { status?: unknown })?.status === "failed" || (s as { status?: unknown })?.status === "timed_out") as { name?: unknown } | undefined;
+  return typeof step?.name === "string" ? step.name.slice(0, 200) : null;
+}
+
+/** The kept end of a log: its last `CI_ATTEMPT_LOG_BYTES` bytes, cut on a line break when there is one. */
+export function attemptLogTail(log: string | null): string | null {
+  if (!log) return null;
+  const bytes = new TextEncoder().encode(log);
+  if (bytes.length <= CI_ATTEMPT_LOG_BYTES) return log;
+  const cut = new TextDecoder().decode(bytes.slice(bytes.length - CI_ATTEMPT_LOG_BYTES)).replace(/^\uFFFD+/, "");
+  const nl = cut.indexOf("\n");
+  return nl >= 0 && nl < 512 ? cut.slice(nl + 1) : cut;
+}
+
+/** Reads the stored attempts back, dropping anything malformed. Oldest first. */
+export function parseAttempts(value: unknown): CiAttempt[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((a) => {
+    const x = a as Partial<CiAttempt> | null;
+    if (!x || typeof x.attempt !== "number" || typeof x.status !== "string" || !CI_FINAL.includes(x.status as CiJobStatus)) return [];
+    return [{ attempt: x.attempt, status: x.status as CiJobStatus, reason: x.reason ?? null, exitCode: x.exitCode ?? null, durationMs: x.durationMs ?? null,
+      finishedAt: x.finishedAt ?? null, failedStep: x.failedStep ?? null, logTail: x.logTail ?? null, rerunBy: typeof x.rerunBy === "string" ? x.rerunBy : "" }];
+  });
+}
+
+/** The record kept for the attempt that is being replaced by a rerun. */
+export function attemptRecord(job: { attempt?: number | null; status: string; reason: string | null; exitCode: number | null; durationMs: number | null; finishedAt: Date | null; steps: unknown; logTail: string | null }, rerunBy: string): CiAttempt {
+  return {
+    attempt: job.attempt ?? 1, status: job.status as CiJobStatus, reason: job.reason, exitCode: job.exitCode, durationMs: job.durationMs,
+    finishedAt: job.finishedAt ? job.finishedAt.toISOString() : null, failedStep: failedStepName(job.steps), logTail: attemptLogTail(job.logTail), rerunBy,
+  };
+}
+
+/**
+ * Whether the tests on this commit are flaky: the latest attempt passed, but an earlier attempt on the very same
+ * commit failed or timed out. Nothing changed in the code between them, so the result depended on luck.
+ * null when there is nothing to say.
+ */
+export function flakyVerdict(job: { status: string; attempt?: number | null; attempts?: unknown }): { label: string; failedStep: string | null } | null {
+  if (job.status !== "succeeded") return null;
+  const failures = parseAttempts(job.attempts).filter((a) => a.status === "failed" || a.status === "timed_out");
+  if (!failures.length) return null;
+  const first = failures[0]!;
+  const step = failures.map((a) => a.failedStep).find(Boolean) ?? null;
+  return {
+    label: `Flaky: passed on attempt ${job.attempt ?? failures.length + 1} after ${failures.length === 1 ? `attempt ${first.attempt}` : `${failures.length} attempts`} failed on the same commit`,
+    failedStep: step,
+  };
+}
 
 /**
  * Whether a finished job may run again on the same commit: only a failed, timed-out or cancelled one, never one V19
  * stopped because a newer commit arrived (test that commit instead), and never one whose .v19/ci.json was invalid
  * (running it again can't help; fix the file in a new commit). null when it may.
  */
-export function ciRerunRefusal(job: { status: string; reason: string | null; pipeline: unknown }): CiRerunRefusal | null {
+export function ciRerunRefusal(job: { status: string; reason: string | null; pipeline: unknown; attempt?: number | null }): CiRerunRefusal | null {
   if (job.status === "queued" || job.status === "running") return "job_not_finished";
   if (job.status === "succeeded") return "job_passed";
   if (job.reason === CI_SUPERSEDED_REASON) return "job_superseded";
   const steps = (job.pipeline as { steps?: unknown } | null)?.steps;
   if (!Array.isArray(steps) || steps.length === 0) return "pipeline_invalid";
+  if ((job.attempt ?? 1) >= CI_MAX_ATTEMPTS) return "attempt_limit";
   return null;
 }

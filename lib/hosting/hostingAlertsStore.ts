@@ -8,12 +8,14 @@ import { createHmac, randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { Resend } from "resend";
 import { prisma } from "@/lib/db";
-import { decryptField, encryptField } from "@/lib/security/fieldEncryption";
+import { openHostingDestination, sealHostingDestination } from "@/lib/hosting/hostingDestinationSecret";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
-  applyAlertInput, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, NOTICE_QUIET_MS, renderAlert, ruleEnabled, storedSettingsOf,
+  applyAlertInput, deployLiveSummary, failingJobs, jobFailedSummary, jobMissedSummary, missedJobs, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, NOTICE_QUIET_MS, renderAlert, ruleEnabled, storedSettingsOf,
   webhookUrlOk, WINDOW_SAMPLES, type AlertKind, type AlertState, type RenderedAlert, type StoredAlertSettings,
 } from "@/lib/hosting/hostingAlerts";
+import { resendSendOptions } from "@/lib/email/resendSend";
+import { jobsOf } from "@/lib/hosting/hostingOps";
 
 const MAX_EMAILS = 20;
 const SEND_TIMEOUT_MS = 5000;
@@ -24,20 +26,17 @@ function origin(): string {
   return "https://visionxixlabs.com";
 }
 
-function dec(v: string | null): string | null {
-  if (!v) return null;
-  try { return decryptField(v); } catch { return null; }
-}
-
 /** Settings with destinations decrypted, for delivery only. */
-function plainSettings(raw: unknown): StoredAlertSettings {
+async function plainSettings(organizationId: string, appId: string, raw: unknown): Promise<StoredAlertSettings> {
   const s = storedSettingsOf(raw);
-  return { ...s, slackUrl: dec(s.slackUrl), webhookUrl: dec(s.webhookUrl), webhookSecret: dec(s.webhookSecret) };
+  const open = (key: "slackUrl" | "webhookUrl" | "webhookSecret") => openHostingDestination(organizationId, appId, "alerts", key, s[key]);
+  const [slackUrl, webhookUrl, webhookSecret] = await Promise.all([open("slackUrl"), open("webhookUrl"), open("webhookSecret")]);
+  return { ...s, slackUrl, webhookUrl, webhookSecret };
 }
 
 /** What the cockpit may see: no URLs or secrets, only hints. */
-export function alertSettingsView(raw: unknown) {
-  const s = plainSettings(raw);
+export async function alertSettingsView(organizationId: string, appId: string, raw: unknown) {
+  const s = await plainSettings(organizationId, appId, raw);
   return { email: s.email, environments: s.environments, rules: s.rules, slack: destinationHint(s.slackUrl), webhook: destinationHint(s.webhookUrl) };
 }
 
@@ -67,7 +66,7 @@ const send: Delivery = async (to, message) => {
   if (to.email) {
     const key = process.env.RESEND_API_KEY;
     if (!key?.startsWith("re_")) return false;
-    const r = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: to.email, subject: message.subject, text: message.text, html: message.html }).catch(() => null);
+    const r = await new Resend(key).emails.send({ from: process.env.RESEND_FROM_EMAIL || "V19 <onboarding@resend.dev>", to: to.email, subject: message.subject, text: message.text, html: message.html }, resendSendOptions()).catch(() => null);
     return Boolean(r && !r.error);
   }
   if (to.slackUrl) return withTimeout(to.slackUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message.slack) });
@@ -119,15 +118,15 @@ async function scopeFor(organizationId: string, serverId: string, slot: string):
     prisma.environment.findFirst({ where: { id: target.environmentId, organizationId }, select: { name: true, tier: true } }),
   ]);
   if (!app) return null;
-  const settings = plainSettings(app.alerts);
+  const settings = await plainSettings(organizationId, app.id, app.alerts);
   if (!environmentWatched(settings.environments, String(env?.tier ?? "dev"))) return null;
   return { organizationId, appId: app.id, appName: app.name, targetId: target.id, slot, environmentName: env?.name ?? "An environment", settings };
 }
 
-const appUrl = (appId: string, rolloutId?: string) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : "tab=observability"}`;
+const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : kind === "usage_limit" ? "tab=usage" : kind === "job_failed" || kind === "job_missed" ? "tab=jobs" : "tab=observability"}`;
 
 async function announce(scope: Scope, alert: { id: string; kind: AlertKind; startedAt: Date }, state: AlertState, summary: string, rolloutId?: string) {
-  const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId), at: new Date() });
+  const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId, alert.kind), at: new Date() });
   const delivered = await deliver(scope.organizationId, scope.settings, message);
   await prisma.hostingAlert.update({ where: { id: alert.id }, data: { delivered: { push: delivered.map((d) => (state === "resolved" ? `resolved:${d}` : d)) } } }).catch(() => undefined);
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
@@ -195,6 +194,77 @@ export async function alertOnFailedDeploy(organizationId: string, serverId: stri
   } catch { /* best-effort */ }
 }
 
+/**
+ * A release went live and serves all traffic (rule deploySucceeded, off by default). Each release is its own
+ * event, so it is never kept quiet by an earlier one. Callers call it once per rollout (after the status move that
+ * only one report can make); a gradual rollout tells this once, when it is promoted.
+ */
+export async function alertOnLiveDeploy(organizationId: string, serverId: string, slot: string, rollout: { id: string; commitSha: string; branch: string | null; executionId: string | null }, gradual: boolean, now = new Date()): Promise<void> {
+  try {
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope || !ruleEnabled(scope.settings.rules, "deploy_succeeded")) return;
+    const execution = rollout.executionId ? await prisma.deploymentExecution.findFirst({ where: { id: rollout.executionId, organizationId }, select: { rollbackOfExecutionId: true } }).catch(() => null) : null;
+    const summary = deployLiveSummary({ commitSha: rollout.commitSha, branch: rollout.branch, gradual, rollback: Boolean(execution?.rollbackOfExecutionId) });
+    const alert = await prisma.hostingAlert.create({ data: { organizationId, appId: scope.appId, targetId: scope.targetId, slot, kind: "deploy_succeeded", state: "notice", summary, startedAt: now, resolvedAt: now } });
+    await announce(scope, { id: alert.id, kind: "deploy_succeeded", startedAt: alert.startedAt }, "notice", summary, rollout.id);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * A job run in an environment finished (rule jobFailed, on by default). A failure fires one alert per environment
+ * (later failures while it is open add nothing); it resolves once the latest finished run of every job there
+ * succeeded. Runs of the last 14 days count; a job removed since then stops counting after that.
+ */
+export async function alertOnJobRun(organizationId: string, serverId: string, slot: string, run: { name: string; status: string; exitCode: number | null; trigger: string }, now = new Date()): Promise<void> {
+  try {
+    if (run.status !== "failed" && run.status !== "succeeded") return;
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope || !ruleEnabled(scope.settings.rules, "job_failed")) return;
+    if (run.status === "failed") { await fire(scope, "job_failed", jobFailedSummary(run), now); return; }
+    const runs = await prisma.hostingJobRun.findMany({
+      where: { organizationId, appId: scope.appId, slot, finishedAt: { gt: new Date(now.getTime() - 14 * 86_400_000) }, status: { in: ["failed", "succeeded"] } },
+      orderBy: { finishedAt: "desc" }, take: 500, select: { name: true, status: true, finishedAt: true },
+    });
+    if (!failingJobs(runs).length) await resolve(scope, "job_failed", `Job ${run.name} succeeded and every job's latest run succeeds again.`, now);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * Every 5 minutes (/api/cron/hosting-checks): for each app whose scheduled jobs run in an environment (rule jobMissed,
+ * on by default), fires one alert per environment when a job's latest due run did not start within 10 minutes, and
+ * resolves it once every job started on time again. A run due before the app's last save is never judged.
+ * Returns how many apps were looked at and how many have a missed job now.
+ */
+export async function checkMissedJobs(now = new Date()): Promise<{ looked: number; missed: number }> {
+  let looked = 0, missed = 0;
+  const apps = await prisma.hostingApp.findMany({ select: { id: true, organizationId: true, jobs: true, updatedAt: true }, orderBy: { id: "asc" }, take: 2000 });
+  for (const app of apps) {
+    try {
+      const jobs = jobsOf(app.jobs);
+      if (!jobs.length) continue;
+      const target = await prisma.hostingTarget.findFirst({ where: { organizationId: app.organizationId, appId: app.id, runJobs: true }, select: { serverId: true, slot: true } });
+      if (!target) continue;
+      const scope = await scopeFor(app.organizationId, target.serverId, target.slot);
+      if (!scope || !ruleEnabled(scope.settings.rules, "job_missed")) continue;
+      looked += 1;
+      const starts = await prisma.hostingJobRun.groupBy({
+        by: ["name"], where: { organizationId: app.organizationId, appId: app.id, trigger: "schedule", startedAt: { gt: new Date(now.getTime() - 9 * 86_400_000) } }, _max: { startedAt: true },
+      });
+      const last = new Map(starts.flatMap((g) => (g._max.startedAt ? [[g.name, g._max.startedAt] as [string, Date]] : [])));
+      const late = missedJobs(jobs, last, now, app.updatedAt);
+      if (late.length) {
+        missed += 1;
+        const server = await prisma.hostingServer.findFirst({ where: { id: target.serverId, organizationId: app.organizationId }, select: { lastSeenAt: true } });
+        const silent = server?.lastSeenAt ? Math.floor((now.getTime() - server.lastSeenAt.getTime()) / 60_000) : null;
+        await fire(scope, "job_missed", jobMissedSummary(late, silent), now);
+      } else {
+        await resolve(scope, "job_missed", "Every scheduled job started on time again.", now);
+      }
+    } catch { /* best-effort: one app never stops the others */ }
+  }
+  return { looked, missed };
+}
+
 /** V19 rolled a gradual rollout back on its own: the new version was worse than the live one. */
 export async function alertOnCanaryRollback(organizationId: string, serverId: string, slot: string, commitSha: string, reason: string, now = new Date(), rolloutId?: string): Promise<void> {
   try {
@@ -202,6 +272,53 @@ export async function alertOnCanaryRollback(organizationId: string, serverId: st
     if (!scope) return;
     await notice(scope, "canary_rolled_back", `Commit ${commitSha.slice(0, 7)} was rolled back during its gradual rollout: ${reason}. All traffic is back on the live version.`, now, rolloutId);
   } catch { /* best-effort */ }
+}
+
+/** An error the app never printed before, or one marked resolved came back (hostingErrorGroupStore decides which). */
+export async function alertOnNewError(organizationId: string, serverId: string, slot: string, summary: string, now = new Date()): Promise<void> {
+  try {
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope) return;
+    await notice(scope, "new_error", summary, now);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * A release looks clearly worse than the one before it, half an hour after it went live. Told once per release:
+ * any such notice for this environment since the release went live means it was already told.
+ */
+export async function alertOnWorseRelease(organizationId: string, serverId: string, slot: string, summary: string, liveFrom: Date, rolloutId: string, now = new Date()): Promise<void> {
+  try {
+    const scope = await scopeFor(organizationId, serverId, slot);
+    if (!scope) return;
+    const told = await prisma.hostingAlert.findFirst({ where: { appId: scope.appId, slot, kind: "release_worse", startedAt: { gte: liveFrom } }, select: { id: true } });
+    if (told) return;
+    await notice(scope, "release_worse", summary, now, rolloutId);
+  } catch { /* best-effort */ }
+}
+
+/**
+ * The app's monthly usage reached a step of its limit (hostingUsageLimitsStore decides which, once per step per
+ * month). Usage is the whole app's, so it is told whatever the environments setting says, and kept on the app's
+ * most production-like environment for the list.
+ */
+export async function alertOnUsageLimit(organizationId: string, appId: string, summary: string, now = new Date()): Promise<boolean> {
+  try {
+    const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId }, select: { id: true, name: true, alerts: true } });
+    if (!app) return false;
+    const targets = await prisma.hostingTarget.findMany({ where: { appId, organizationId }, select: { id: true, slot: true, environmentId: true }, orderBy: { createdAt: "asc" } });
+    if (!targets.length) return false;
+    const envs = await prisma.environment.findMany({ where: { id: { in: targets.map((t) => t.environmentId) }, organizationId }, select: { id: true, tier: true } });
+    // Kept on the most production-like environment: production first, development last.
+    const order = ["prod", "production", "preprod", "stage", "staging", "uat", "qa", "test", "dev"];
+    const rank = (envId: string) => { const i = order.indexOf(String(envs.find((e) => e.id === envId)?.tier ?? "").toLowerCase()); return i < 0 ? order.length : i; };
+    const t = [...targets].sort((a, b) => rank(a.environmentId) - rank(b.environmentId))[0]!;
+    const scope: Scope = { organizationId, appId, appName: app.name, targetId: t.id, slot: t.slot, environmentName: "Usage", settings: await plainSettings(organizationId, app.id, app.alerts) };
+    if (!ruleEnabled(scope.settings.rules, "usage_limit")) return false;
+    const alert = await prisma.hostingAlert.create({ data: { organizationId, appId, targetId: t.id, slot: t.slot, kind: "usage_limit", state: "notice", summary, startedAt: now, resolvedAt: now } });
+    await announce(scope, { id: alert.id, kind: "usage_limit", startedAt: alert.startedAt }, "notice", summary);
+    return true;
+  } catch { return false; }
 }
 
 // ---------- cockpit ----------
@@ -217,7 +334,7 @@ export async function saveAlertSettings(ctx: Ctx, appId: string, raw: Record<str
   if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, alerts: true } });
   if (!app) return { ok: false, error: "app_not_found" };
-  const current = plainSettings(app.alerts);
+  const current = await plainSettings(ctx.organizationId, app.id, app.alerts);
   const applied = applyAlertInput(current, raw);
   if (!applied.ok) return applied;
   const next = applied.settings;
@@ -225,9 +342,9 @@ export async function saveAlertSettings(ctx: Ctx, appId: string, raw: Record<str
   if (applied.newWebhookSecret) { secret = `v19whs_${randomBytes(24).toString("base64url")}`; next.webhookSecret = secret; }
   const stored = {
     ...next,
-    slackUrl: next.slackUrl ? encryptField(next.slackUrl) : null,
-    webhookUrl: next.webhookUrl ? encryptField(next.webhookUrl) : null,
-    webhookSecret: next.webhookSecret ? encryptField(next.webhookSecret) : null,
+    slackUrl: next.slackUrl ? await sealHostingDestination(ctx.organizationId, app.id, "alerts", "slackUrl", next.slackUrl) : null,
+    webhookUrl: next.webhookUrl ? await sealHostingDestination(ctx.organizationId, app.id, "alerts", "webhookUrl", next.webhookUrl) : null,
+    webhookSecret: next.webhookSecret ? await sealHostingDestination(ctx.organizationId, app.id, "alerts", "webhookSecret", next.webhookSecret) : null,
   };
   await prisma.hostingApp.update({ where: { id: app.id }, data: { alerts: { ...stored, rules: { ...stored.rules } } as object } });
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
@@ -242,7 +359,7 @@ export async function sendTestAlert(ctx: Ctx, appId: string): Promise<{ ok: true
   if (!ID_RE.test(appId)) return { ok: false, error: "app_not_found" };
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId }, select: { id: true, name: true, alerts: true } });
   if (!app) return { ok: false, error: "app_not_found" };
-  const settings = plainSettings(app.alerts);
+  const settings = await plainSettings(ctx.organizationId, app.id, app.alerts);
   if (!settings.email && !settings.slackUrl && !settings.webhookUrl) return { ok: false, error: "no_alert_destinations" };
   const message = renderAlert({ id: `test_${randomBytes(6).toString("hex")}`, kind: "down", state: "firing", appName: app.name, environmentName: "Production", summary: "This is a test alert from V19 Hosting. Nothing is wrong.", url: appUrl(app.id), at: new Date(), test: true });
   const delivered = await deliver(ctx.organizationId, settings, message);

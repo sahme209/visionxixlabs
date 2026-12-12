@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 
 const io = vi.hoisted(() => ({ members: vi.fn(), usage: vi.fn(), settled: vi.fn(), pending: vi.fn(), purchases: vi.fn(), quota: vi.fn(), plan: vi.fn(), holds: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -210,7 +210,8 @@ it("distinguishes requested checkout amounts, verified payment, refund and net A
   ].map(row => ({ deliveredAICreditsCents: 2000, createdAt, ...row }));
   io.purchases.mockImplementation(async query => query.select?.id ? rows : rows.filter(row => ["paid", "partially_refunded"].includes(row.status)).map(row => ({ ...row, validFor: "permanent", deliveredSeats: 0, deliveredConnectors: 0 })));
   render(await Page({}));
-  const detail = (label: string) => screen.getByText(label).parentElement!.nextElementSibling!.textContent;
+  const ledger = within(screen.getByRole("region", { name: "Credit transactions" }));
+  const detail = (label: string) => ledger.getByText(label).parentElement!.nextElementSibling!.textContent;
   expect(detail("pending topup")).toBe("Checkout amount $10.00 · Payment confirmation pending");
   expect(detail("failed topup")).toBe("Checkout amount $20.00 · No credits applied");
   expect(detail("expired topup")).toBe("Checkout amount $30.00 · No credits applied");
@@ -219,4 +220,12 @@ it("distinguishes requested checkout amounts, verified payment, refund and net A
   expect(detail("refunded topup")).toBe("Paid $10.00 · Refunded $10.00 · Credits $0.00");
   expect(detail("unverified topup")).toBe("Payment confirmation unavailable");
   expect(value("Applied paid top-ups")).toBe("$35.00");
+  // The receipt counts only confirmed card payments, net of refunds, and withholds its total when one can't be confirmed.
+  const receipt = within(screen.getByRole("region", { name: /receipt$/ }));
+  expect(receipt.queryByText("pending topup")).toBeNull();
+  expect(receipt.queryByText("failed topup")).toBeNull();
+  expect(receipt.getByText("paid topup").closest("li")!.textContent).toContain("$40");
+  expect(receipt.getByText("partial topup").closest("li")!.textContent).toContain("$7.50");
+  expect(receipt.getByText("unverified topup").closest("li")!.textContent).toContain("payment confirmation unavailable");
+  expect(receipt.getByText("Paid by card", { selector: ".ub-total span" }).nextElementSibling!.textContent).toBe("Unavailable");
 });

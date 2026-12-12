@@ -137,6 +137,9 @@ type CheckResultInput struct {
 	// Findings is for security scan checks only; V19 fails a result over the check's critical or high limit.
 	Findings *FindingCounts `json:"findings,omitempty"`
 
+	// Sarif is for security scan checks only, instead of Findings: the scanner's SARIF 2.1.0 log (up to 4 MB). V19 reads the findings itself.
+	Sarif json.RawMessage `json:"sarif,omitempty"`
+
 	// Coverage is for code coverage checks only; V19 fails a result under the check's minimum or past its allowed drop.
 	Coverage *CoverageReport `json:"coverage,omitempty"`
 }
@@ -491,7 +494,13 @@ func (c *Client) CancelDeployment(ctx context.Context, id string) error {
 // RetryDeployment re-runs a failed deployment's failed jobs (same commit, within 24 hours).
 // Required scope: deploy:request.
 func (c *Client) RetryDeployment(ctx context.Context, id string) error {
-	return c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/retry", map[string]any{}, nil)
+	return c.RetryDeploymentIdempotent(ctx, id, "")
+}
+
+// RetryDeploymentIdempotent is RetryDeployment with an Idempotency-Key (for example the CI run id):
+// a timed-out call sent again gets the first answer back. An empty key sends none.
+func (c *Client) RetryDeploymentIdempotent(ctx context.Context, id string, idempotencyKey string) error {
+	return c.doWithHeaders(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/retry", map[string]any{}, nil, idempotencyHeader(idempotencyKey))
 }
 
 // SloSample is one hour of request counts for one service. HourStart is RFC 3339, on the hour.
@@ -869,10 +878,16 @@ type TaggedDeployment struct {
 // AnnotateDeployment adds or removes tags and appends a note. Notes are append-only; text that looks like
 // a credential is refused. Required scope: deploy:annotate.
 func (c *Client) AnnotateDeployment(ctx context.Context, id string, change DeploymentAnnotationChange) (*DeploymentAnnotations, error) {
+	return c.AnnotateDeploymentIdempotent(ctx, id, change, "")
+}
+
+// AnnotateDeploymentIdempotent is AnnotateDeployment with an Idempotency-Key: a timed-out call sent
+// again doesn't add the note twice. An empty key sends none.
+func (c *Client) AnnotateDeploymentIdempotent(ctx context.Context, id string, change DeploymentAnnotationChange, idempotencyKey string) (*DeploymentAnnotations, error) {
 	var out struct {
 		Data DeploymentAnnotations `json:"data"`
 	}
-	if err := c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/annotations", change, &out); err != nil {
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/annotations", change, &out, idempotencyHeader(idempotencyKey)); err != nil {
 		return nil, err
 	}
 	return &out.Data, nil
@@ -906,6 +921,103 @@ func (c *Client) FindDeploymentsByTag(ctx context.Context, tag, environment stri
 		return nil, err
 	}
 	return out.Data, nil
+}
+
+// DeploySlot is a deploy calendar slot as /api/v1/deploy-slots shows it. A deploy in it may start at
+// OpensAt (15 minutes before StartsAt).
+type DeploySlot struct {
+	ID          string  `json:"id"`
+	Environment string  `json:"environment"`
+	Title       string  `json:"title"`
+	Repository  *string `json:"repository"`
+	Ref         *string `json:"ref"`
+	Note        *string `json:"note"`
+	StartsAt    string  `json:"startsAt"`
+	EndsAt      string  `json:"endsAt"`
+	OpensAt     string  `json:"opensAt"`
+	BookedBy    string  `json:"bookedBy"`
+	Yours       bool    `json:"yours"`
+	OpenNow     bool    `json:"openNow"`
+}
+
+// DeploySlotBooking books a slot. StartsAt is "now" (empty means now), "next" (the first clear time in
+// 14 days) or an RFC 3339 time; give Minutes (default 30) or EndsAt.
+type DeploySlotBooking struct {
+	Environment string `json:"environment"`
+	Title       string `json:"title"`
+	StartsAt    string `json:"startsAt,omitempty"`
+	EndsAt      string `json:"endsAt,omitempty"`
+	Minutes     int    `json:"minutes,omitempty"`
+	Repository  string `json:"repository,omitempty"`
+	Ref         string `json:"ref,omitempty"`
+	Note        string `json:"note,omitempty"`
+}
+
+// DeploySlotsView is where the key's owner stands on one environment, the slots ahead and clear times.
+type DeploySlotsView struct {
+	Environment struct {
+		Slug         string `json:"slug"`
+		Name         string `json:"name"`
+		SlotRequired bool   `json:"slotRequired"`
+	} `json:"environment"`
+	Standing struct {
+		SlotRequired bool    `json:"slotRequired"`
+		MayDeployNow bool    `json:"mayDeployNow"`
+		Message      string  `json:"message"`
+		YourOpenSlot *string `json:"yourOpenSlot"`
+		YourNextSlot *struct {
+			ID      string `json:"id"`
+			OpensAt string `json:"opensAt"`
+		} `json:"yourNextSlot"`
+	} `json:"standing"`
+	Slots    []DeploySlot `json:"slots"`
+	Openings []struct {
+		StartsAt string `json:"startsAt"`
+		EndsAt   string `json:"endsAt"`
+	} `json:"openings"`
+	ReadAt string `json:"readAt"`
+}
+
+// DeploySlotBooked is the result of BookDeploySlot. Reused is true when an earlier booking with the same
+// title on that environment was returned instead of a new one.
+type DeploySlotBooked struct {
+	Slot     DeploySlot `json:"slot"`
+	Verdict  string     `json:"verdict"`
+	Warnings []string   `json:"warnings"`
+	Reused   bool       `json:"reused"`
+}
+
+// GetDeploySlots reads where this key's owner stands on an environment now, the booked slots in the
+// next 7 days and up to three clear times of minutes (0 means 30). Required scope: deploy:slots.
+func (c *Client) GetDeploySlots(ctx context.Context, environment string, minutes int) (*DeploySlotsView, error) {
+	q := url.Values{"environment": {environment}}
+	if minutes > 0 {
+		q.Set("minutes", strconv.Itoa(minutes))
+	}
+	var out struct {
+		Data DeploySlotsView `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/deploy-slots?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// BookDeploySlot books a deploy slot as this key's owner, checked like a person's booking (change
+// window, freeze, overlap rule). Required scope: deploy:slots.
+func (c *Client) BookDeploySlot(ctx context.Context, in DeploySlotBooking) (*DeploySlotBooked, error) {
+	var out struct {
+		Data DeploySlotBooked `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/deploy-slots", in, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// CancelDeploySlot cancels a slot this key's owner booked, before it ends. Required scope: deploy:slots.
+func (c *Client) CancelDeploySlot(ctx context.Context, id string) error {
+	return c.do(ctx, "DELETE", "/api/v1/deploy-slots/"+url.PathEscape(id), nil, nil)
 }
 
 // AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
@@ -1291,6 +1403,18 @@ func (c *Client) RequestRunbookRun(ctx context.Context, req RunbookRunRequest) (
 	return &out.Data, nil
 }
 
+// RequestRunbookRunIdempotent is RequestRunbookRun with an Idempotency-Key (for example the
+// alert's id): a retried webhook returns the first answer instead of asking for a second run.
+func (c *Client) RequestRunbookRunIdempotent(ctx context.Context, req RunbookRunRequest, idempotencyKey string) (*RunbookRunStarted, error) {
+	var out struct {
+		Data RunbookRunStarted `json:"data"`
+	}
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/runbooks/runs", req, &out, map[string]string{"Idempotency-Key": idempotencyKey}); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 // ListRunbookRuns lists the latest 50 runbook runs. Required scope: runbook:request.
 func (c *Client) ListRunbookRuns(ctx context.Context) ([]RunbookRun, error) {
 	var out struct {
@@ -1394,6 +1518,16 @@ func (c *Client) SubmitChange(ctx context.Context, in SubmitChangeInput) (*Submi
 	return &out, nil
 }
 
+// SubmitChangeIdempotent is SubmitChange with a run-stable Idempotency-Key: a retry returns
+// the first answer instead of filing the change twice.
+func (c *Client) SubmitChangeIdempotent(ctx context.Context, in SubmitChangeInput, idempotencyKey string) (*SubmitChangeResponse, error) {
+	var out SubmitChangeResponse
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/changes", in, &out, map[string]string{"Idempotency-Key": idempotencyKey}); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ChangeHealthSignals compares health now with before the change; a regression halts it.
 type ChangeHealthSignals struct {
 	P95LatencyNowMs    float64 `json:"p95LatencyNowMs"`
@@ -1416,6 +1550,8 @@ type ChangeOutcomeResponse struct {
 			Verdict string   `json:"verdict"`
 			Reasons []string `json:"reasons"`
 		} `json:"verification,omitempty"`
+		// Repeated is true when this outcome was already recorded; nothing changed.
+		Repeated bool `json:"repeated,omitempty"`
 	} `json:"data"`
 }
 
@@ -1696,7 +1832,16 @@ type HostingDeploymentLog struct {
 // DeployHostingFolder deploys a folder (a gzip'd tar without a top folder, at most 50 MB) to the app's preview
 // server at its own HTTPS address. Production still goes through Git and the deploy gates. Scope: deploy:request.
 func (c *Client) DeployHostingFolder(ctx context.Context, app string, archive []byte, message string) (*HostingFolderDeployment, error) {
+	return c.DeployHostingFolderIdempotent(ctx, app, archive, message, "")
+}
+
+// DeployHostingFolderIdempotent is DeployHostingFolder with an Idempotency-Key (8–200 characters, for example
+// the CI run id): a retried upload of the same folder returns the first deployment instead of building it twice.
+func (c *Client) DeployHostingFolderIdempotent(ctx context.Context, app string, archive []byte, message string, idempotencyKey string) (*HostingFolderDeployment, error) {
 	headers := map[string]string{"Content-Type": "application/gzip"}
+	if idempotencyKey != "" {
+		headers["Idempotency-Key"] = idempotencyKey
+	}
 	if message != "" {
 		if len(message) > 120 {
 			message = message[:120]
@@ -1803,6 +1948,517 @@ func (c *Client) ActOnHostingCanary(ctx context.Context, app, environment, actio
 		return nil, err
 	}
 	return &out.Data, nil
+}
+
+// HostingEnvironmentSummary is one environment of a hosted app: its address and the release live there (nil when none).
+type HostingEnvironmentSummary struct {
+	ID      string   `json:"id"`
+	Slug    string   `json:"slug"`
+	Name    string   `json:"name"`
+	URL     *string  `json:"url"`
+	Domains []string `json:"domains"`
+	Live    *struct {
+		ReleaseID string  `json:"releaseId"`
+		CommitSha string  `json:"commitSha"`
+		Since     *string `json:"since"`
+	} `json:"live"`
+}
+
+// HostingAppSummary is one hosted app with its environments (ListHostingApps).
+type HostingAppSummary struct {
+	ID           string                      `json:"id"`
+	Slug         string                      `json:"slug"`
+	Name         string                      `json:"name"`
+	Repository   string                      `json:"repository"`
+	Environments []HostingEnvironmentSummary `json:"environments"`
+}
+
+// ListHostingApps returns every hosted app with its environments, their address and the release live in each.
+// Scope: hosting:read.
+func (c *Client) ListHostingApps(ctx context.Context) ([]HostingAppSummary, error) {
+	var out struct {
+		Data struct {
+			Apps []HostingAppSummary `json:"apps"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Apps, nil
+}
+
+// HostingReleaseHealth is a release's health next to the release before it (Verdict, a short Pill to flag, a Sentence).
+type HostingReleaseHealth struct {
+	Verdict  string  `json:"verdict"`
+	Pill     *string `json:"pill"`
+	Sentence string  `json:"sentence"`
+}
+
+// HostingRelease is one release of an app. State is live, rolling_out, building, failed, replaced, removed or cancelled.
+// StartedBy is a name, never an email address.
+type HostingRelease struct {
+	ID          string `json:"id"`
+	Environment *struct {
+		ID   string `json:"id"`
+		Slug string `json:"slug"`
+		Name string `json:"name"`
+	} `json:"environment"`
+	State         string                `json:"state"`
+	Status        string                `json:"status"`
+	CommitSha     string                `json:"commitSha"`
+	CommitTitle   *string               `json:"commitTitle"`
+	Branch        *string               `json:"branch"`
+	StartedBy     *string               `json:"startedBy"`
+	Rollback      bool                  `json:"rollback"`
+	CanaryPercent *int                  `json:"canaryPercent"`
+	CreatedAt     string                `json:"createdAt"`
+	FinishedAt    *string               `json:"finishedAt"`
+	Reason        *string               `json:"reason"`
+	Health        *HostingReleaseHealth `json:"health"`
+}
+
+// ListHostingReleases returns an app's releases, newest first, in one environment (slug or id) or all ("").
+// limit 1-50; 0 means 20. Scope: hosting:read.
+func (c *Client) ListHostingReleases(ctx context.Context, app, environment string, limit int) ([]HostingRelease, error) {
+	q := url.Values{}
+	if environment != "" {
+		q.Set("environment", environment)
+	}
+	if limit > 0 {
+		q.Set("limit", strconv.Itoa(limit))
+	}
+	path := "/api/v1/hosting/apps/" + url.PathEscape(app) + "/releases"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	var out struct {
+		Data struct {
+			Releases []HostingRelease `json:"releases"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Releases, nil
+}
+
+// HostingReleaseDetail is one release in full (GetHostingRelease). Changes and Failure are left as raw JSON maps:
+// Changes.verdict "not_known" means GitHub couldn't be asked, never that nothing changed.
+type HostingReleaseDetail struct {
+	HostingRelease
+	URL     *string        `json:"url"`
+	Changes map[string]any `json:"changes"`
+	Failure *struct {
+		Title    string  `json:"title"`
+		Detail   string  `json:"detail"`
+		Evidence *string `json:"evidence"`
+	} `json:"failure"`
+}
+
+// GetHostingRelease returns one release: state, address, health, what changed since the release before (from
+// GitHub) and why it failed. Scope: hosting:read.
+func (c *Client) GetHostingRelease(ctx context.Context, app, releaseID string) (*HostingReleaseDetail, error) {
+	var out struct {
+		Data struct {
+			Release HostingReleaseDetail `json:"release"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/releases/"+url.PathEscape(releaseID), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data.Release, nil
+}
+
+// HostingLogQuery selects log lines: Kind "runtime" (default) or "requests"; Level error|warn (runtime);
+// Status 5xx|4xx|slow (requests); After is the previous page's Cursor, to follow new lines.
+type HostingLogQuery struct {
+	Kind        string
+	Environment string
+	Level       string
+	Status      string
+	Find        string
+	After       string
+	Lines       int
+}
+
+// HostingLogLine is one runtime line (Level, Text, Copy) or one request (Method, Path, Status, Ms, Bytes, Kind).
+type HostingLogLine struct {
+	ID          string `json:"id"`
+	At          string `json:"at"`
+	Environment string `json:"environment"`
+	Level       string `json:"level,omitempty"`
+	Text        string `json:"text,omitempty"`
+	Copy        int    `json:"copy,omitempty"`
+	Method      string `json:"method,omitempty"`
+	Path        string `json:"path,omitempty"`
+	Status      int    `json:"status,omitempty"`
+	Ms          int    `json:"ms,omitempty"`
+	Bytes       int    `json:"bytes,omitempty"`
+	Kind        string `json:"kind,omitempty"`
+}
+
+// HostingLogPage is lines oldest first; pass Cursor as the next query's After. More means there were more lines.
+type HostingLogPage struct {
+	Kind   string           `json:"kind"`
+	Lines  []HostingLogLine `json:"lines"`
+	Cursor *string          `json:"cursor"`
+	More   bool             `json:"more"`
+}
+
+// ReadHostingLogs returns an app's runtime output or logged requests, oldest first. Scope: hosting:read.
+func (c *Client) ReadHostingLogs(ctx context.Context, app string, query HostingLogQuery) (*HostingLogPage, error) {
+	kind := query.Kind
+	if kind == "" {
+		kind = "runtime"
+	}
+	q := url.Values{"kind": {kind}}
+	for key, v := range map[string]string{"environment": query.Environment, "level": query.Level, "status": query.Status, "find": query.Find, "after": query.After} {
+		if v != "" {
+			q.Set(key, v)
+		}
+	}
+	if query.Lines > 0 {
+		q.Set("lines", strconv.Itoa(query.Lines))
+	}
+	var out struct {
+		Data HostingLogPage `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/logs?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// HostingEnvCell is one variable in one environment. Value is nil for a V19 secret (never sent).
+type HostingEnvCell struct {
+	Source string  `json:"source"`
+	Secret bool    `json:"secret"`
+	Value  *string `json:"value"`
+}
+
+// HostingEnvVariables is what each environment of an app starts with; Values is keyed by environment id (nil = not set there).
+type HostingEnvVariables struct {
+	App struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	} `json:"app"`
+	Environments []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Tier string `json:"tier"`
+	} `json:"environments"`
+	Variables []struct {
+		Key       string                     `json:"key"`
+		MissingIn []string                   `json:"missingIn"`
+		Values    map[string]*HostingEnvCell `json:"values"`
+	} `json:"variables"`
+	// Previews are the app variables only previews get, on top of the first environment's plain values.
+	Previews struct {
+		All      map[string]string `json:"all"`
+		Branches []struct {
+			Branch    string            `json:"branch"`
+			Variables map[string]string `json:"variables"`
+		} `json:"branches"`
+	} `json:"previews"`
+}
+
+// ListHostingEnv returns an app's variables per environment: plain values, secrets by name only. Scope: hosting:read.
+func (c *Client) ListHostingEnv(ctx context.Context, app string) (*HostingEnvVariables, error) {
+	var out struct {
+		Data HostingEnvVariables `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// HostingDomains is what ListHostingDomains returns: each environment's custom domains and the DNS records they need.
+type HostingDomains struct {
+	App struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	} `json:"app"`
+	Environments []struct {
+		ID             string  `json:"id"`
+		Name           string  `json:"name"`
+		Slug           string  `json:"slug"`
+		ServerAddress  *string `json:"serverAddress"`
+		DefaultAddress *string `json:"defaultAddress"`
+		Domains        []struct {
+			Domain   string  `json:"domain"`
+			Kind     string  `json:"kind"`
+			Step     string  `json:"step"`
+			Headline string  `json:"headline"`
+			Detail   *string `json:"detail"`
+			Zone     string  `json:"zone"`
+			Partner  *string `json:"partner"`
+			// RedirectsTo is set when every visit to this domain is sent on to another of the app's domains.
+			RedirectsTo *string `json:"redirectsTo"`
+			Records     []struct {
+				Type   string   `json:"type"`
+				Name   string   `json:"name"`
+				Value  string   `json:"value"`
+				Action string   `json:"action"`
+				Now    []string `json:"now"`
+			} `json:"records"`
+			HTTPS *struct {
+				OK      bool    `json:"ok"`
+				ValidTo *string `json:"validTo"`
+				Error   *string `json:"error"`
+			} `json:"https"`
+		} `json:"domains"`
+	} `json:"environments"`
+	Count struct {
+		Total    int `json:"total"`
+		Ready    int `json:"ready"`
+		NeedsYou int `json:"needsYou"`
+	} `json:"count"`
+	Sentence string `json:"sentence"`
+}
+
+// ListHostingDomains returns where each environment's custom domains stand and the exact DNS records to add, change
+// or remove. Read-only. Scope: hosting:read.
+func (c *Client) ListHostingDomains(ctx context.Context, app string) (*HostingDomains, error) {
+	var out struct {
+		Data HostingDomains `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/domains", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// HostingVariableChange is what SetHostingVariable and RemoveHostingVariable report; never the value.
+type HostingVariableChange struct {
+	App struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	} `json:"app"`
+	Key         string `json:"key"`
+	Environment *struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	} `json:"environment"`
+	// Preview is set when the variable applies to previews (Branch nil: every preview).
+	Preview *struct {
+		Branch *string `json:"branch"`
+	} `json:"preview"`
+	Change  string `json:"change"`
+	Message string `json:"message"`
+}
+
+// SetHostingVariable adds or changes one app variable in one environment (slug, name or id) or "*" for every
+// environment. A credential-looking name or value is refused unless plain is true. Applies from the next deploy.
+// Scope: hosting:variables, on a key owned by a workspace owner or admin.
+func (c *Client) SetHostingVariable(ctx context.Context, app, key, value, environment string, plain bool) (*HostingVariableChange, error) {
+	var out struct {
+		Data HostingVariableChange `json:"data"`
+	}
+	body := map[string]any{"key": key, "value": value, "environment": environment, "plain": plain}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// RemoveHostingVariable removes one app variable from one environment or "*". Scope: hosting:variables.
+func (c *Client) RemoveHostingVariable(ctx context.Context, app, key, environment string) (*HostingVariableChange, error) {
+	var out struct {
+		Data HostingVariableChange `json:"data"`
+	}
+	q := url.Values{"key": {key}, "environment": {environment}}
+	if err := c.do(ctx, "DELETE", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// SetHostingPreviewVariable adds or changes one app variable only previews get: every preview when branch is "",
+// otherwise only pull-request previews from that branch. Plain values; the same credential check applies.
+// Scope: hosting:variables, on a key owned by a workspace owner or admin.
+func (c *Client) SetHostingPreviewVariable(ctx context.Context, app, key, value, branch string, plain bool) (*HostingVariableChange, error) {
+	var out struct {
+		Data HostingVariableChange `json:"data"`
+	}
+	body := map[string]any{"key": key, "value": value, "preview": true, "plain": plain}
+	if branch != "" {
+		body["branch"] = branch
+	}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// RemoveHostingPreviewVariable removes one preview variable (branch "" = the one for every preview).
+// Scope: hosting:variables.
+func (c *Client) RemoveHostingPreviewVariable(ctx context.Context, app, key, branch string) (*HostingVariableChange, error) {
+	var out struct {
+		Data HostingVariableChange `json:"data"`
+	}
+	q := url.Values{"key": {key}, "preview": {"1"}}
+	if branch != "" {
+		q.Set("branch", branch)
+	}
+	if err := c.do(ctx, "DELETE", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/env?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// HostingSharedVariable is one shared variable: a plain value kept once for the workspace and linked to many apps.
+// Environment is "*" (every environment), an environment id, or "preview". Apps and OverriddenIn are app slugs.
+type HostingSharedVariable struct {
+	Key             string   `json:"key"`
+	Value           string   `json:"value"`
+	Environment     string   `json:"environment"`
+	EnvironmentName string   `json:"environmentName"`
+	Apps            []string `json:"apps"`
+	OverriddenIn    []string `json:"overriddenIn"`
+	UpdatedAt       string   `json:"updatedAt"`
+}
+
+// HostingSharedVariableChange is what SetHostingSharedVariable returns (never the value).
+type HostingSharedVariableChange struct {
+	Key             string   `json:"key"`
+	Environment     string   `json:"environment"`
+	EnvironmentName string   `json:"environmentName"`
+	Apps            []string `json:"apps"`
+	OverriddenIn    []string `json:"overriddenIn"`
+	Created         bool     `json:"created"`
+	Message         string   `json:"message"`
+}
+
+// ListHostingSharedVariables calls GET /api/v1/hosting/shared-variables. Scope: hosting:read.
+func (c *Client) ListHostingSharedVariables(ctx context.Context) ([]HostingSharedVariable, error) {
+	var out struct {
+		Data struct {
+			Variables []HostingSharedVariable `json:"variables"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/hosting/shared-variables", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Variables, nil
+}
+
+// SetHostingSharedVariable calls POST /api/v1/hosting/shared-variables: add or replace one shared variable linked to
+// these app slugs. environment is an environment slug, "*" or "preview". Scope: hosting:variables, key of an owner or
+// admin. A credential-looking value is refused (looks_like_secret) unless plain is true.
+func (c *Client) SetHostingSharedVariable(ctx context.Context, key, value string, apps []string, environment string, plain bool) (*HostingSharedVariableChange, error) {
+	if environment == "" {
+		environment = "*"
+	}
+	body := map[string]any{"key": key, "value": value, "apps": apps, "environment": environment}
+	if plain {
+		body["plain"] = true
+	}
+	var out struct {
+		Data HostingSharedVariableChange `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/shared-variables", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// RemoveHostingSharedVariable calls DELETE /api/v1/hosting/shared-variables. Scope: hosting:variables.
+func (c *Client) RemoveHostingSharedVariable(ctx context.Context, key, environment string) error {
+	if environment == "" {
+		environment = "*"
+	}
+	q := url.Values{"key": {key}, "environment": {environment}}
+	return c.do(ctx, "DELETE", "/api/v1/hosting/shared-variables?"+q.Encode(), nil, nil)
+}
+
+// HostingReleaseStart is the governed deploy PromoteHostingRelease and RedeployHostingApp started. Follow ReleaseID
+// with GetHostingRelease.
+type HostingReleaseStart struct {
+	Kind            string  `json:"kind"`
+	Environment     string  `json:"environment"`
+	Ref             string  `json:"ref"`
+	CommitSha       *string `json:"commitSha"`
+	ExecutionID     *string `json:"executionId"`
+	ReleaseID       *string `json:"releaseId"`
+	FromEnvironment *string `json:"fromEnvironment"`
+	Message         string  `json:"message"`
+}
+
+func (c *Client) startHostingRelease(ctx context.Context, app string, body map[string]any, idempotencyKey string) (*HostingReleaseStart, error) {
+	var out struct {
+		Data HostingReleaseStart `json:"data"`
+	}
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/releases", body, &out, map[string]string{"Idempotency-Key": idempotencyKey}); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// PromoteHostingRelease runs the release live in from (empty: the nearest environment below to that has one) in to,
+// the same commit, as a governed deploy acting as the key's owner. Every gate applies; no emergency bypass. An error
+// with code deploy_approval_required means people were asked to approve: call again with the same idempotencyKey
+// once they have. Scope: deploy:request (explicit).
+func (c *Client) PromoteHostingRelease(ctx context.Context, app, to, from, changeTicket, idempotencyKey string) (*HostingReleaseStart, error) {
+	body := map[string]any{"to": to}
+	if from != "" {
+		body["from"] = from
+	}
+	if changeTicket != "" {
+		body["changeTicket"] = changeTicket
+	}
+	return c.startHostingRelease(ctx, app, body, idempotencyKey)
+}
+
+// RedeployHostingApp deploys the branch live in environment again (or ref), e.g. so changed variables apply. Same
+// rules as PromoteHostingRelease. Scope: deploy:request (explicit).
+func (c *Client) RedeployHostingApp(ctx context.Context, app, environment, ref, changeTicket, idempotencyKey string) (*HostingReleaseStart, error) {
+	body := map[string]any{"environment": environment}
+	if ref != "" {
+		body["ref"] = ref
+	}
+	if changeTicket != "" {
+		body["changeTicket"] = changeTicket
+	}
+	return c.startHostingRelease(ctx, app, body, idempotencyKey)
+}
+
+// HostingReleaseCancel is the answer to CancelHostingRelease: the release is cancelled; Effect says what happens on
+// the server.
+type HostingReleaseCancel struct {
+	ReleaseID string `json:"releaseId"`
+	State     string `json:"state"`
+	Effect    string `json:"effect"`
+}
+
+// CancelHostingRelease cancels a release still in progress (queued, building, downloading its image or starting).
+// The version serving now keeps serving; a build already running finishes first and nothing it built starts. It never
+// starts, approves or rolls back anything. Scope: deploy:request (explicit).
+func (c *Client) CancelHostingRelease(ctx context.Context, app, releaseID, note string) (*HostingReleaseCancel, error) {
+	body := map[string]any{}
+	if note != "" {
+		body["note"] = note
+	}
+	var out struct {
+		Data HostingReleaseCancel `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/releases/"+url.PathEscape(releaseID)+"/cancel", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// idempotencyHeader returns the Idempotency-Key header, or nil for an empty key.
+func idempotencyHeader(key string) map[string]string {
+	if key == "" {
+		return nil
+	}
+	return map[string]string{"Idempotency-Key": key}
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {

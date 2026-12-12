@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostedBootScript, hostedLaunchToken, admitRun, chargeForRun, chargeForSeconds, estimateRun, HOSTED_RUNNERS, HOSTED_SPEEDS, hostedRunnersLive, hostedSpeed, limitMeter, machineMargin, machineStep, moneyLabel, mostARunCanCost, rateLabel, validMonthlyLimit } from "../hostedRunners";
+import { awsCostCents, holdRefusal, settledCents, hostedBootScript, hostedLaunchToken, admitRun, chargeForRun, chargeForSeconds, estimateRun, HOSTED_RUNNERS, HOSTED_SPEEDS, hostedRunnersLive, hostedSpeed, limitMeter, machineMargin, machineStep, moneyLabel, mostARunCanCost, rateLabel, validMonthlyLimit } from "../hostedRunners";
 
 const standard = hostedSpeed("standard"), fast = hostedSpeed("fast");
 const pipeline = { steps: [{ timeoutMinutes: 10 }, { timeoutMinutes: 10 }, { timeoutMinutes: 20 }] };
@@ -158,5 +158,46 @@ describe("hosted runners: boot script", () => {
   it("gives one launch token per workspace and generation", () => {
     expect(hostedLaunchToken("org_1", 3)).toBe("v19hr-org_1-3");
     expect(hostedLaunchToken("o".repeat(100), 1).length).toBe(64);
+  });
+});
+
+describe("hosted runners: what a finished run is charged", () => {
+  const run = (cents: number) => ({ cents, seconds: 60, reason: "tests_finished" as const, sentence: "" });
+
+  it("never more than the hold", () => {
+    expect(settledCents(run(10), 48, 0)).toBe(10);
+    expect(settledCents(run(60), 48, 500)).toBe(48);
+  });
+
+  it("a run taken before it was admitted is charged only from what the limit has left", () => {
+    expect(settledCents(run(10), null, 4)).toBe(4);
+    expect(settledCents(run(10), null, 0)).toBe(0);
+    expect(settledCents(run(10), null, 100)).toBe(10);
+  });
+
+  it("refuses to start when the balance can't be read", () => {
+    expect(admitRun({ enabled: true, monthlyLimitCents: 2000, spentThisMonthCents: 0, heldCents: 0, balanceCents: null, mostCents: 48 })).toMatchObject({ ok: false, refusal: "billing_not_connected" });
+  });
+});
+
+describe("hosted runners: paid from the balance", () => {
+  it("leaves the balance check to the hold when the hold is taken from it", () => {
+    expect(admitRun({ enabled: true, monthlyLimitCents: 2000, spentThisMonthCents: 0, heldCents: 0, balanceCents: "checked_by_hold", mostCents: 48 })).toEqual({ ok: true, holdCents: 48 });
+    // the monthly limit still comes first
+    expect(admitRun({ enabled: true, monthlyLimitCents: 2000, spentThisMonthCents: 1990, heldCents: 0, balanceCents: "checked_by_hold", mostCents: 48 }).ok).toBe(false);
+  });
+
+  it("says why the balance refused a hold, with the next step", () => {
+    expect(holdRefusal("ai_credit_pool_exhausted", 48)).toMatchObject({ refusal: "balance_too_low", sentence: expect.stringContaining("48¢"), fix: expect.stringContaining("own server for free") });
+    expect(holdRefusal("ai_workspace_budget_exceeded", 48).refusal).toBe("workspace_budget_reached");
+    expect(holdRefusal("ai_credit_invoice_overdue", 48).refusal).toBe("invoice_overdue");
+    expect(holdRefusal("ai_credit_reservation_unavailable", 48).refusal).toBe("billing_not_connected");
+    expect(holdRefusal("idempotency_key_conflict", 48).refusal).toBe("billing_not_connected");
+  });
+
+  it("records V19's own machine cost beside the charge, rounded up", () => {
+    expect(awsCostCents(standard, 3600)).toBe(17);
+    expect(awsCostCents(fast, 461)).toBe(5);
+    expect(awsCostCents(standard, 0)).toBe(0);
   });
 });

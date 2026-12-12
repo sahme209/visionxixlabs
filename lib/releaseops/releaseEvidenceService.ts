@@ -6,11 +6,13 @@ import "server-only";
  */
 import { prisma } from "@/lib/db";
 import { approvalsOf } from "./deployApprovals";
-import { buildReleaseEvidencePack, evidenceBody, type ReleaseEvidencePack } from "./releaseEvidencePack";
+import { buildReleaseEvidencePack, evidenceBody, packGuardRecord, type ReleaseEvidencePack } from "./releaseEvidencePack";
 import { signEvidenceDigest, type EvidenceSignature } from "./evidencePackSigning";
 import { MAX_PICTURES_IN_ZIP, evidencePackZip, verificationSteps, type PackAttachment } from "./evidencePackFiles";
 import { listPreviewVisitsForCommit, readPreviewScreenshot } from "@/lib/preview/previewStore";
 import { listReachForEvidence } from "@/lib/reach/reachStore";
+import { readReleaseServices } from "./releaseServicesRead";
+import { readWatchVerification } from "./watchVerificationRead";
 
 export const EVIDENCE_REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 export const EVIDENCE_SHA = /^[0-9a-fA-F]{40}$/;
@@ -22,23 +24,29 @@ export async function assembleReleaseEvidence(organizationId: string, repository
   const executions = await prisma.deploymentExecution.findMany({
     where: { organizationId, repositoryFullName, sourceCommitSha: { in: [commitSha, commit] } },
     orderBy: { createdAt: "asc" }, take: 500,
-    select: { id: true, environmentId: true, sourceRef: true, triggeredByUserId: true, source: true, status: true, conclusion: true, rollbackStatus: true, branchPolicyId: true, pullRequestUrl: true, workflowUrl: true, configDigest: true, createdAt: true, completedAt: true, changeTicket: true, artifactDigest: true },
+    select: { id: true, environmentId: true, sourceRef: true, triggeredByUserId: true, source: true, status: true, conclusion: true, rollbackStatus: true, branchPolicyId: true, pullRequestUrl: true, workflowUrl: true, configDigest: true, createdAt: true, completedAt: true, changeTicket: true, artifactDigest: true, rollbackOfExecutionId: true },
   });
   const approvalRows = await prisma.deployApprovalRequest.findMany({
     where: { organizationId, repositoryFullName, commitSha: { in: [commitSha, commit] } }, orderBy: { createdAt: "asc" }, take: 500,
     select: { id: true, environmentId: true, requestedBy: true, reason: true, requiredApprovals: true, approvals: true, status: true, decidedNote: true, createdAt: true, usedAt: true, usedByExecutionId: true, approverGroupId: true },
   });
+  // What the production guard decided for this commit (guard.release_checked, and the guard's refusals). Not caught:
+  // an unreadable list would otherwise read as "no guard check recorded" inside the signed pack.
+  const guardRows = await prisma.auditEvent.findMany({
+    where: { organizationId, subjectKind: "environment", kind: { in: ["guard.release_checked", "release.gate_refused"] }, detailJson: { path: ["commitSha"], equals: commitSha } },
+    orderBy: { createdAt: "asc" }, take: 200, select: { kind: true, subjectId: true, actorUserId: true, createdAt: true, detailJson: true },
+  });
   // People and groups by name, so an auditor doesn't need V19 to read the pack.
   const groupIds = [...new Set(approvalRows.map((a) => a.approverGroupId).filter((g): g is string => !!g))];
   const groups = groupIds.length ? await prisma.approverGroup.findMany({ where: { organizationId, id: { in: groupIds } }, select: { id: true, name: true } }) : [];
-  const personIds = [...new Set(approvalRows.flatMap((a) => [a.requestedBy, ...approvalsOf(a.approvals).map((x) => x.userId)]))];
+  const personIds = [...new Set([...approvalRows.flatMap((a) => [a.requestedBy, ...approvalsOf(a.approvals).map((x) => x.userId)]), ...guardRows.flatMap((g) => (g.actorUserId ? [g.actorUserId] : []))])];
   const persons = personIds.length ? await prisma.user.findMany({ where: { id: { in: personIds } }, select: { id: true, email: true } }) : [];
   const emailOf = (id: string) => persons.find((p) => p.id === id)?.email ?? null;
   const ticketKeys = [...new Set(executions.map((e) => e.changeTicket).filter((t): t is string => !!t))];
   const ticketRows = ticketKeys.length ? await prisma.changeTicketRecord.findMany({ where: { organizationId, ticketKey: { in: ticketKeys } }, orderBy: { createdAt: "asc" }, take: 500, select: { provider: true, ticketKey: true, state: true, environmentSlug: true, commitSha: true, approvedBy: true, ticketUrl: true, windowStart: true, windowEnd: true, createdAt: true, sourceUpdatedAt: true, recordedByApiKeyId: true } }) : [];
   const keyIds = [...new Set(ticketRows.map((t) => t.recordedByApiKeyId).filter((k): k is string => !!k))];
   const keys = keyIds.length ? await prisma.apiKey.findMany({ where: { organizationId, id: { in: keyIds } }, select: { id: true, name: true, prefix: true, createdBy: true } }) : [];
-  const envIds = [...new Set([...executions.map((e) => e.environmentId), ...approvalRows.map((a) => a.environmentId)])];
+  const envIds = [...new Set([...executions.map((e) => e.environmentId), ...approvalRows.map((a) => a.environmentId), ...guardRows.map((g) => g.subjectId)])];
   const [environments, results, events, latestSeal] = await Promise.all([
     envIds.length ? prisma.environment.findMany({ where: { organizationId, id: { in: envIds } }, select: { id: true, name: true, tier: true } }) : Promise.resolve([]),
     prisma.deploymentCheckResult.findMany({ where: { organizationId, releaseRef: { in: [commitSha, commit] } }, orderBy: { reportedAt: "asc" }, take: 1000, select: { checkKey: true, checkVersion: true, stage: true, status: true, environmentSlug: true, runUrl: true, reportedAt: true, artifactDigest: true, statusReason: true } }),
@@ -46,9 +54,12 @@ export async function assembleReleaseEvidence(organizationId: string, repository
     prisma.auditSeal.findFirst({ where: { organizationId }, orderBy: { sequence: "desc" }, select: { sequence: true, sealHash: true, toCreatedAt: true, signature: true, signatureKeyId: true } }).catch(() => null),
   ]);
   const envById = new Map(environments.map((e) => [e.id, e]));
-  const [previewVisits, reach] = await Promise.all([
+  // V19's own services' environments may be ones no deployment row named (a Watch service elsewhere), so names fall back to the id.
+  const [previewVisits, reach, v19Services, watchVerification] = await Promise.all([
     listPreviewVisitsForCommit(organizationId, repositoryFullName, [...new Set([commitSha, commit])]).catch(() => []),
     listReachForEvidence(organizationId, approvalRows.map((a) => a.id)).catch(() => []),
+    readReleaseServices(organizationId, repositoryFullName, [...new Set([commitSha, commit])], executions, (id) => envById.get(id)?.name ?? (id || "an environment"), (id) => emailOf(id) ?? id),
+    readWatchVerification(organizationId, [...new Set([commitSha, commit])], executions, (id) => envById.get(id)?.name ?? (id || "an environment")),
   ]);
   const { digest, pack } = buildReleaseEvidencePack({
     organizationId, repositoryFullName, commitSha, generatedAt: now.toISOString(),
@@ -62,6 +73,7 @@ export async function assembleReleaseEvidence(organizationId: string, repository
       sourceRef: e.sourceRef, triggeredByUserId: e.triggeredByUserId, source: e.source, status: e.status, conclusion: e.conclusion, rollbackStatus: e.rollbackStatus,
       branchPolicyId: e.branchPolicyId, pullRequestUrl: e.pullRequestUrl, workflowUrl: e.workflowUrl, configDigest: e.configDigest, changeTicket: e.changeTicket ?? null,
       createdAt: e.createdAt.toISOString(), completedAt: e.completedAt ? e.completedAt.toISOString() : null, artifactDigest: e.artifactDigest ?? null,
+      ...(e.rollbackOfExecutionId ? { rollbackOf: e.rollbackOfExecutionId } : {}),
     })),
     checkResults: results.map((r) => ({ checkKey: r.checkKey, checkVersion: r.checkVersion, stage: r.stage, status: r.status, environment: r.environmentSlug, runUrl: r.runUrl, reportedAt: r.reportedAt.toISOString(), artifactDigest: r.artifactDigest ?? null, statusReason: r.statusReason ?? null })),
     changeTickets: ticketRows.map((t) => ({ provider: t.provider, ticketKey: t.ticketKey, state: t.state, environment: t.environmentSlug, commitSha: t.commitSha, approvedBy: t.approvedBy, ticketUrl: t.ticketUrl, windowStart: t.windowStart?.toISOString() ?? null, windowEnd: t.windowEnd?.toISOString() ?? null, recordedAt: t.createdAt.toISOString(), sourceUpdatedAt: t.sourceUpdatedAt?.toISOString() ?? null, recordedByApiKey: (() => { const k = keys.find((x) => x.id === t.recordedByApiKeyId); return k ? `${k.name} (${k.prefix}…, created by ${emailOf(k.createdBy) ?? k.createdBy})` : t.recordedByApiKeyId; })() })),
@@ -73,6 +85,12 @@ export async function assembleReleaseEvidence(organizationId: string, repository
     })),
     auditEvents: events.map((e) => ({ kind: e.kind, subjectId: e.subjectId, outcome: e.outcome, summary: e.summary, actorUserId: e.actorUserId, createdAt: e.createdAt.toISOString() })),
     reach,
+    productionGuard: guardRows.flatMap((g) => {
+      const record = packGuardRecord({ kind: g.kind, at: g.createdAt.toISOString(), detail: g.detailJson, environment: envById.get(g.subjectId)?.name ?? g.subjectId, by: g.actorUserId ? emailOf(g.actorUserId) ?? g.actorUserId : null }, { repositoryFullName, commitSha });
+      return record ? [record] : [];
+    }),
+    v19Services,
+    watchVerification,
     previewVisits: previewVisits.map((v) => ({
       id: v.id, actor: v.actor, by: v.byEmail ?? v.byName, host: v.host, approvalId: v.approvalId, startedAt: v.startedAt, endedAt: v.endedAt, seconds: v.seconds,
       liveCommitSha: v.liveCommitSha, buildMatch: v.match, buildChanged: v.buildChanged, pages: v.pages, refused: v.refused, answeredStatus: v.probe ? v.probe.status : null,

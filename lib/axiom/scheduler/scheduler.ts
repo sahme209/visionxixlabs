@@ -15,7 +15,18 @@ import type { ScheduleFrequency } from "../enums";
 
 const MAX_CONSECUTIVE_FAILURES = 3;
 
-export async function processScheduledRuns(): Promise<SchedulerResult> {
+/**
+ * Time the run may spend starting cloud scans. Each scan runs to the end once it starts; after this no new
+ * schedule is claimed, so the ones left keep their due time and the next run picks them up (reported as
+ * `deferred`). Well inside the route's 300 s limit so a slow last scan can still finish and record.
+ */
+export const SCHEDULER_BUDGET_MS = 150_000;
+
+export async function processScheduledRuns(
+  opts: { clock?: () => number; budgetMs?: number } = {},
+): Promise<SchedulerResult> {
+  const clock = opts.clock ?? Date.now;
+  const deadline = clock() + (opts.budgetMs ?? SCHEDULER_BUDGET_MS);
   const now = new Date();
 
   const dueSchedules = await prisma.axiomScheduledRun.findMany({
@@ -45,15 +56,26 @@ export async function processScheduledRuns(): Promise<SchedulerResult> {
     succeeded: 0,
     failed: 0,
     skipped: 0,
+    deferred: 0,
     notifications: [],
   };
 
   for (const schedule of dueSchedules) {
+    // Out of time: leave it unclaimed so it stays due for the next run.
+    if (clock() >= deadline) {
+      result.deferred++;
+      continue;
+    }
     // The relation uses an account ID, not a composite tenant key. Never let
     // a corrupt/historical cross-tenant link become system execution authority.
     if (schedule.organizationId !== schedule.cloudAccount.organizationId) {
       result.skipped++;
-      await incrementFailures(schedule.id);
+      try {
+        await incrementFailures(schedule.id);
+      } catch (e) {
+        // One bad row must not stop the schedules after it.
+        console.error(`[axiom scheduler] Could not mark schedule ${schedule.id}:`, e);
+      }
       continue;
     }
     // Claim before external work. A lost claim never grants dispatch authority.

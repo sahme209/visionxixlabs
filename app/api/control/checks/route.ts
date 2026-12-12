@@ -22,6 +22,16 @@ async function member() {
 }
 const select = { key: true, name: true, kind: true, stage: true, mode: true, spec: true, enabled: true, version: true, updatedAt: true } as const;
 
+/** A SARIF scan's one-line summary and the first findings it was decided on (never the stored fingerprint list). */
+function sarifOf(detail: unknown): { sarif?: { summary: string; counted: { critical: number; high: number } | null; newOnly: boolean; noBaseline: boolean; findings: never[] } } {
+  const sarif = detail && typeof detail === "object" ? (detail as { sarif?: { summary?: unknown; findings?: unknown; counted?: { critical?: unknown; high?: unknown }; newOnly?: unknown; noBaseline?: unknown } }).sarif : undefined;
+  if (!sarif || typeof sarif.summary !== "string") return {};
+  const c = sarif.counted;
+  const counted = c && typeof c.critical === "number" && typeof c.high === "number" ? { critical: c.critical, high: c.high } : null;
+  // Stored with the deciding findings first, so the first ten are the ones that matter.
+  return { sarif: { summary: sarif.summary, counted, newOnly: sarif.newOnly === true, noBaseline: sarif.noBaseline === true, findings: (Array.isArray(sarif.findings) ? sarif.findings.slice(0, 10) : []) as never[] } };
+}
+
 /** GET: the workspace's checks and per-stage coverage. Members can read. */
 export async function GET(): Promise<NextResponse> {
   const ctx = await member();
@@ -32,11 +42,11 @@ export async function GET(): Promise<NextResponse> {
     const checks = [...rows].sort((a, b) => order(a.stage) - order(b.stage));
     // Latest reported result per check; optional evidence, so a read failure only hides it.
     const results = await (async () => prisma.deploymentCheckResult.findMany({ where: { organizationId: ctx.organizationId }, orderBy: { reportedAt: "desc" }, take: 500, select: { checkKey: true, checkVersion: true, status: true, runUrl: true, reportedAt: true, releaseRef: true, monthlyCostCents: true, statusReason: true, artifactDigest: true, environmentSlug: true, detail: true } }))().catch(() => null);
-    const latest: Record<string, { status: string; checkVersion: number; runUrl: string | null; reportedAt: string; monthlyCostCents?: number; previousMonthlyCostCents?: number; statusReason?: string; artifactDigest?: string; environmentSlug?: string; migrations?: { files: number; destructive: number; locking: number; allowed: number; findings: Array<{ file: string; line: number; rule: string; severity: string; advice: string; allowed: boolean }> } }> = {};
+    const latest: Record<string, { status: string; checkVersion: number; runUrl: string | null; reportedAt: string; monthlyCostCents?: number; previousMonthlyCostCents?: number; statusReason?: string; artifactDigest?: string; environmentSlug?: string; migrations?: { files: number; destructive: number; locking: number; allowed: number; findings: Array<{ file: string; line: number; rule: string; severity: string; advice: string; allowed: boolean }> }; sarif?: { summary: string; counted: { critical: number; high: number } | null; newOnly: boolean; noBaseline: boolean; findings: Array<{ tool: string; ruleId: string; severity: string; path: string | null; line: number | null; fingerprint: string; new: boolean | null; allowed: boolean }> } }> = {};
     for (const r of results ?? []) {
       const seen = latest[r.checkKey];
       if (!seen) {
-        latest[r.checkKey] = { status: r.status, checkVersion: r.checkVersion, runUrl: r.runUrl, reportedAt: r.reportedAt.toISOString(), ...(r.monthlyCostCents !== null && r.monthlyCostCents !== undefined ? { monthlyCostCents: r.monthlyCostCents } : {}), ...(r.statusReason ? { statusReason: r.statusReason } : {}), ...(r.artifactDigest ? { artifactDigest: r.artifactDigest } : {}), ...(r.environmentSlug ? { environmentSlug: r.environmentSlug } : {}), ...(r.detail && typeof r.detail === "object" && Array.isArray((r.detail as { findings?: unknown }).findings) ? { migrations: r.detail as never } : {}) };
+        latest[r.checkKey] = { status: r.status, checkVersion: r.checkVersion, runUrl: r.runUrl, reportedAt: r.reportedAt.toISOString(), ...(r.monthlyCostCents !== null && r.monthlyCostCents !== undefined ? { monthlyCostCents: r.monthlyCostCents } : {}), ...(r.statusReason ? { statusReason: r.statusReason } : {}), ...(r.artifactDigest ? { artifactDigest: r.artifactDigest } : {}), ...(r.environmentSlug ? { environmentSlug: r.environmentSlug } : {}), ...(r.detail && typeof r.detail === "object" && Array.isArray((r.detail as { findings?: unknown }).findings) ? { migrations: r.detail as never } : {}), ...sarifOf(r.detail) };
         continue;
       }
       // Cost estimates: the previous estimate for a different commit, so the board can show the change.

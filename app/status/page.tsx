@@ -9,14 +9,17 @@
 import { PhoneCollapse } from "@/components/marketing/PhoneCollapse";
 import "@/components/marketing/phone-collapse.css";
 import { StatusSubscribe } from "@/components/status/StatusSubscribe";
+import { StatusLiveRefresh } from "@/components/status/StatusLiveRefresh";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
-import { buildPublicStatus, componentsByUrgency, statusHeadline, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
+import { buildPublicStatus, componentsByUrgency, statusHeadline, statusTabTitle, type StatusVerdict } from "@/lib/status/publicStatusBuilder";
+import { cache } from "react";
 import { prisma } from "@/lib/db";
-import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, uptimeSummary, uptimeWindows, uptimeWindowsText, formatUtcDay, type DayBar, type DayState } from "@/lib/status/statusHistory";
+import { componentDailyBars, DAY_STATE_LABEL, dayElapsedHours, incidentDuration, maintenanceTimingText, uptimeSummary, uptimeWindows, uptimeWindowsText, formatUtcDay, type DayBar, type DayState } from "@/lib/status/statusHistory";
 import { loadStatusHistory } from "@/lib/status/statusHistory.server";
+import { PAST_INCIDENTS_UNREAD, unreadStatusNote, unreadStatusParts } from "@/lib/status/statusPageReads";
 import { componentLabel, incidentImpactText, incidentStatusText, STATUS_COMPONENT_IDS } from "@/lib/status/statusComponents";
 import { STATUSPAGE_PATHS, STATUSPAGE_SUMMARY_PATH } from "@/lib/status/statuspageFormat";
 import { MAINTENANCE_CALENDAR_PATH } from "@/lib/status/maintenanceCalendar";
@@ -30,9 +33,24 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Status — V19 | Vision XIX Labs",
-  description: "Live V19 status: each component, measured 90-day uptime, incidents and scheduled maintenance. Measured, not promised: there is no uptime commitment.",
+// One status read per request, shared by the tab title and the page.
+const loadReport = cache(() => buildPublicStatus());
+
+const STATUS_DESCRIPTION = "Live V19 status: each component, measured 90-day uptime, incidents and scheduled maintenance. Measured, not promised: there is no uptime commitment.";
+
+/** The tab title leads with the live headline, and an open tab refreshes every minute, so a background tab stays truthful. */
+export async function generateMetadata(): Promise<Metadata> {
+  let title = "Status — V19 | Vision XIX Labs";
+  try {
+    title = statusTabTitle(await loadReport());
+  } catch {
+    // Fall back to the plain title; the page itself says when the status could not be read.
+  }
+  return { ...STATUS_METADATA, title };
+}
+
+const STATUS_METADATA: Metadata = {
+  description: STATUS_DESCRIPTION,
   // Lets feed readers, calendar apps and status aggregators find the machine-readable versions.
   alternates: { types: { "application/atom+xml": "/status/feed.xml", "application/json": STATUSPAGE_SUMMARY_PATH, "text/calendar": MAINTENANCE_CALENDAR_PATH } },
 };
@@ -72,23 +90,25 @@ const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`
 
 interface MaintenanceView { id: string; title: string; body: string; status: string; components: string[]; scheduledFor: Date; scheduledUntil: Date }
 
-/** Upcoming and in-progress maintenance windows; empty when the store can't be read. */
-async function loadMaintenance(): Promise<MaintenanceView[]> {
+/** Upcoming and in-progress maintenance windows; null when the store can't be read (never shown as "none"). */
+async function loadMaintenance(): Promise<MaintenanceView[] | null> {
   try {
     const rows = await prisma.statusMaintenance.findMany({ where: { status: { in: ["scheduled", "in_progress"] } }, orderBy: { scheduledFor: "asc" }, take: 10, select: { id: true, title: true, body: true, status: true, components: true, scheduledFor: true, scheduledUntil: true } });
     return rows.map((r) => ({ ...r, components: Array.isArray(r.components) ? r.components.filter((c): c is string => typeof c === "string") : [] }));
   } catch {
-    return [];
+    return null;
   }
 }
 
-function MaintenanceCard({ m, labels }: { m: MaintenanceView; labels: ReadonlyMap<string, string> }) {
+function MaintenanceCard({ m, labels, now }: { m: MaintenanceView; labels: ReadonlyMap<string, string>; now: Date }) {
   const affected = m.components.map((c) => labels.get(c) ?? c);
+  const timing = maintenanceTimingText(m.status, m.scheduledFor, m.scheduledUntil, now);
   return (
     <article id={`maintenance-${m.id}`} className="rounded-2xl border border-white/8 bg-white/2 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-[15px] font-medium text-white"><Link href={`/status/maintenance/${encodeURIComponent(m.id)}`} className="hover:underline underline-offset-4">{m.title}</Link></h3>
         <span className="rounded-full border border-white/15 px-2.5 py-0.5 text-xs text-zinc-300">{m.status === "in_progress" ? "In progress" : "Scheduled"}</span>
+        {timing && <span className="ml-auto text-sm font-medium tabular-nums text-white">{timing}</span>}
       </div>
       <p className="mt-1 text-xs text-zinc-400">{utc(m.scheduledFor)} to {utc(m.scheduledUntil)}{affected.length ? ` · affects ${affected.join(", ")}` : ""}</p>
       <p className="mt-3 text-sm leading-6 text-zinc-300">{m.body}</p>
@@ -132,9 +152,11 @@ function Bars({ bars, label, now, height = "h-9" }: { bars: readonly DayBar[]; l
 const pct = (p: number | null) => (p === null ? "no data" : `${p}%`);
 
 export default async function StatusPage() {
-  const report = await buildPublicStatus();
+  const report = await loadReport();
   const now = new Date();
-  const [history, maintenance] = await Promise.all([loadStatusHistory(now), loadMaintenance()]);
+  const [history, maintenanceRead] = await Promise.all([loadStatusHistory(now), loadMaintenance()]);
+  const unreadNote = unreadStatusNote(unreadStatusParts({ incidents: history, maintenance: maintenanceRead }));
+  const maintenance = maintenanceRead ?? [];
   const inMaintenance = new Set(maintenance.filter((m) => m.status === "in_progress").flatMap((m) => m.components));
   const summary = history ? uptimeSummary(history.bars, now) : null;
   const open = history?.incidents.filter((i) => i.status !== "resolved") ?? [];
@@ -160,11 +182,15 @@ export default async function StatusPage() {
             </h1>
             {headline.note && <p className="mt-2 text-sm text-zinc-300">{headline.note}</p>}
             <p className="text-xs text-zinc-400 mt-3 tabular-nums">
-              Last checked <time dateTime={report.generatedAt}>{utc(new Date(report.generatedAt))}</time> · refreshed every minute
+              <StatusLiveRefresh generatedAt={report.generatedAt} label={utc(new Date(report.generatedAt))} />
             </p>
           </div>
           <a href="#status-subscribe" className="public-feature-action ml-auto !mt-0 hidden shrink-0 sm:inline-flex">Get incident updates</a>
         </div>
+
+        {unreadNote && (
+          <p role="status" className="mb-12 rounded-2xl border border-zinc-500/30 bg-zinc-500/4 p-4 text-sm leading-6 text-zinc-300">{unreadNote}</p>
+        )}
 
         {open.length > 0 && (
           <section aria-labelledby="status-open" className="mb-12">
@@ -176,7 +202,7 @@ export default async function StatusPage() {
         {maintenance.length > 0 && (
           <section aria-labelledby="status-maintenance" className="mb-12">
             <h2 id="status-maintenance" className="text-xl font-medium mb-4">Scheduled maintenance</h2>
-            <div className="space-y-3">{maintenance.map((m) => <MaintenanceCard key={m.id} m={m} labels={labels} />)}</div>
+            <div className="space-y-3">{maintenance.map((m) => <MaintenanceCard key={m.id} m={m} labels={labels} now={now} />)}</div>
             <p className="mt-3 text-xs text-zinc-400">Windows start and finish on their own at the times shown. Checks keep running during maintenance, so anything they measure still shows in Components below. <a href={MAINTENANCE_CALENDAR_PATH} className="underline underline-offset-4 hover:text-white">Add these to your calendar</a>.</p>
           </section>
         )}
@@ -245,7 +271,7 @@ export default async function StatusPage() {
         <section aria-labelledby="status-past" className="mt-12 mb-12">
           <h2 id="status-past" className="scroll-mt-24 text-xl font-medium mb-4">Past incidents</h2>
           <p className="-mt-2 mb-4 text-xs text-zinc-400"><a href="/status/incidents.csv" download className="underline underline-offset-4 hover:text-white">Download every incident from the last 12 months (CSV)</a>, with impact, components, start and resolve times, duration, how soon the first public update went out and whether a check or a person opened it.</p>
-          {past.length ? <PhoneCollapse total={past.length} noun="past incidents" limit={3}><div className="phone-collapse-items space-y-3">{past.map((i) => <IncidentCard key={i.id} i={i} labels={labels} now={now} />)}</div></PhoneCollapse> : <p className="text-sm text-zinc-400">No incidents were published in the last 90 days.</p>}
+          {past.length ? <PhoneCollapse total={past.length} noun="past incidents" limit={3}><div className="phone-collapse-items space-y-3">{past.map((i) => <IncidentCard key={i.id} i={i} labels={labels} now={now} />)}</div></PhoneCollapse> : <p className="text-sm text-zinc-400">{history ? "No incidents were published in the last 90 days." : PAST_INCIDENTS_UNREAD}</p>}
           {firstUpdateMedian ? <p className="mt-4 text-xs text-zinc-400">Median time from the start of an incident to its first public update in the last 90 days: {incidentDuration(new Date(0), new Date(firstUpdateMedian.minutes * 60_000), new Date(0))}, across {firstUpdateMedian.counted} incident{firstUpdateMedian.counted === 1 ? "" : "s"} with an update.</p> : null}
           <p className="mt-4 text-xs text-zinc-400">Each incident has its own page with the full timeline. Subscribe below to hear about new ones.</p>
         </section>

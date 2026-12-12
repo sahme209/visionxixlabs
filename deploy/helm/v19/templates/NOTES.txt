@@ -1,0 +1,13 @@
+V19 is installing in namespace {{ .Release.Namespace }}.
+
+  Watch the upgrade check and migrations:  kubectl logs -n {{ .Release.Namespace }} job/{{ include "v19.fullname" . }}-migrate-{{ .Release.Revision }} -c migrate
+  Health (operators, with the cron secret): curl -H "Authorization: Bearer $CRON_SECRET" {{ .Values.app.publicUrl }}/api/self-hosted/health
+{{- if .Values.postgresql.enabled }}
+
+  The bundled PostgreSQL is for trials only (one pod, no replication). Use your own highly available
+  PostgreSQL for real use.
+{{- end }}
+{{- if eq .Values.upgrade.mode "maintenance" }}
+
+  Maintenance mode: migrations run only when nothing else is connected. Scale the app to 0 first.
+{{- end }}

@@ -9,6 +9,9 @@
  *         emergency?, emergencyReason?, content? (the exact content, up to 1 MiB; required when the target has
  *         a config contract, and its sha256 must equal contentHash) }
  * A change that breaks its target's config contract is blocked with reason "contract_violation".
+ * Header: Idempotency-Key (optional, 8–255 characters). Retrying with the same key and body returns the first
+ * answer (header X-VXL-Idempotent-Replay: true) instead of filing a second change and asking approvers twice.
+ * Server errors (5xx) are not kept, so a retry after one runs again.
  * Response 201: { id, decision: allowed | awaiting_approval | blocked, risk, riskReasons, requiredApprovals, stage, reason?, detail?, approvalRequestId? }
  *
  * GET /api/v1/changes?environment=&status=&limit= — recent changes, newest first.
@@ -23,6 +26,9 @@ import { prisma } from "@/lib/db";
 import { changeApiAuth, noStore, readJson } from "@/lib/changes/apiAuth";
 import { submitChange } from "@/lib/changes/changeIntake";
 import { RISK_LEVELS, SUBMITTABLE_KINDS } from "@/lib/changes/changeRisk";
+import { idempotentRequest } from "@/lib/security/idempotentRequest";
+
+const ROUTE_PATH = "POST /api/v1/changes";
 
 export const dynamic = "force-dynamic";
 
@@ -53,14 +59,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const parsed = bodySchema.safeParse(body.value);
   if (!parsed.success) return NextResponse.json({ ok: false, error: "invalid_payload", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, { status: 422, headers: noStore });
   const b = parsed.data;
-  const result = await submitChange({
-    organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, environmentSlug: b.environment, kind: b.kind, target: b.target, summary: b.summary,
-    contentHash: b.contentHash, blastRadiusPercent: b.blastRadiusPercent, destructive: b.destructive ?? false, rollbackPlan: b.rollbackPlan ?? null,
-    executorIdentity: b.executorIdentity ?? null, changeTicket: b.changeTicket ?? null, ...(b.declaredRisk ? { declaredRisk: b.declaredRisk } : {}),
-    agentId: b.agentId ?? null, emergency: b.emergency ?? false, emergencyReason: b.emergencyReason ?? null, ...(b.content !== undefined ? { content: b.content } : {}), now: new Date(),
+
+  // Optional idempotency: a CI job that times out and retries must not file the change twice.
+  return idempotentRequest(req, { organizationId: auth.organizationId, routePath: ROUTE_PATH, body: b, headers: noStore }, async () => {
+    const result = await submitChange({
+      organizationId: auth.organizationId, apiKeyId: auth.apiKeyId, environmentSlug: b.environment, kind: b.kind, target: b.target, summary: b.summary,
+      contentHash: b.contentHash, blastRadiusPercent: b.blastRadiusPercent, destructive: b.destructive ?? false, rollbackPlan: b.rollbackPlan ?? null,
+      executorIdentity: b.executorIdentity ?? null, changeTicket: b.changeTicket ?? null, ...(b.declaredRisk ? { declaredRisk: b.declaredRisk } : {}),
+      agentId: b.agentId ?? null, emergency: b.emergency ?? false, emergencyReason: b.emergencyReason ?? null, ...(b.content !== undefined ? { content: b.content } : {}), now: new Date(),
+    });
+    return result.ok
+      ? { status: result.status, body: { ok: true, data: result.change } }
+      : { status: result.status, body: { ok: false, error: result.error, ...(result.detail ? { detail: result.detail } : {}), ...(result.extra ?? {}) } };
   });
-  if (!result.ok) return NextResponse.json({ ok: false, error: result.error, ...(result.detail ? { detail: result.detail } : {}), ...(result.extra ?? {}) }, { status: result.status, headers: noStore });
-  return NextResponse.json({ ok: true, data: result.change }, { status: result.status, headers: noStore });
 }
 
 const STATUSES = new Set(["allowed", "awaiting_approval", "blocked", "applied", "failed", "rolled_back", "halted"]);

@@ -23,7 +23,11 @@ export const FIT_STEP_MS = 5 * 60_000;
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 
-export interface CalendarEnvironment { id: string; name: string; tier?: string; changeWindowRuleJson: unknown; laneMode?: string }
+export interface CalendarEnvironment {
+  id: string; name: string; tier?: string; changeWindowRuleJson: unknown; laneMode?: string;
+  /** "Needs a booked slot" (slot-gate:on): deploys here go out only inside the deployer's own open slot. */
+  slotRequired?: boolean;
+}
 export interface CalendarSlot {
   id: string; environmentId: string; title: string;
   repositoryFullName?: string | null; ref?: string | null; note?: string | null;
@@ -196,6 +200,7 @@ export const CALENDAR_ERRORS: Record<string, string> = {
   slot_gate_closed: "The environment is closed at that time, so the release gate would turn the deploy away. Choose a time inside its change window.",
   slot_frozen: "The environment is frozen at that time. Choose a time after the freeze.",
   slot_rule_unreadable: "This environment's change window rule can't be read. An owner or admin can fix it in Settings → Environments.",
+  slot_no_opening: "There's no clear time for a slot that long on this environment in the next 14 days. Try a shorter slot or book an exact time.",
   slot_overlaps: "Another slot is booked on this environment then, and this workspace doesn't allow overlapping slots.",
   slot_not_found: "That slot no longer exists.",
   slot_not_yours: "Only the person who booked a slot, or an owner or admin, can cancel it.",
@@ -205,6 +210,9 @@ export const CALENDAR_ERRORS: Record<string, string> = {
   feed_not_found: "That subscription link no longer exists.",
   calendar_policy_invalid: "Choose one option for each rule.",
   deploy_calendar_unavailable: "The deploy calendar couldn't be read just now. Try again in a moment.",
+  slot_rule_invalid: "Choose an environment and whether it needs a booked slot.",
+  deploy_slot_required: "This environment takes deploys only inside your own booked slot. Book one in Deployments → Calendar.",
+  deploy_slots_unavailable: "V19 couldn't read the deploy calendar to check your slot, so the deploy didn't go. Try again in a moment.",
 };
 
 /* ── Planned against what happened ────────────────────────────────── */
@@ -315,4 +323,48 @@ export function freezeSpans(environments: readonly CalendarEnvironment[], from: 
     }
   }
   return out;
+}
+
+/* ── Openings: times the gate would let a deploy through ──────────── */
+
+const QUARTER = 15 * MINUTE;
+const ceilQuarter = (t: number) => Math.ceil(t / QUARTER) * QUARTER;
+
+/**
+ * The next times a slot of `minutes` on this environment would be clear: inside the change window the
+ * whole time, outside every freeze, and clear of other booked slots. Found with the same checkSlot the
+ * booking uses, so a suggestion is never one the booking would warn about or refuse. Spread out (each at
+ * least three hours after the one before) so the choices aren't four neighbouring quarter hours.
+ */
+export function suggestOpenings(input: { environment: CalendarEnvironment; minutes: number; from: Date; slots: readonly CalendarSlot[]; policy: CalendarPolicy; limit?: number; days?: number }): Array<{ startsAt: string; endsAt: string }> {
+  const len = Math.max(SLOT_MIN_MINUTES, Math.min(SLOT_MAX_MINUTES, Math.floor(input.minutes))) * MINUTE;
+  const limit = Math.max(1, Math.min(8, input.limit ?? 4));
+  const stop = input.from.getTime() + Math.max(1, Math.min(BOOK_AHEAD_DAYS, input.days ?? 14)) * DAY;
+  const gap = Math.max(len, 3 * 60 * MINUTE);
+  const out: Array<{ startsAt: string; endsAt: string }> = [];
+  let t = ceilQuarter(input.from.getTime() + MINUTE);
+  for (let guard = 0; guard < 4000 && t < stop && out.length < limit; guard++) {
+    const check = checkSlot({ environment: input.environment, startsAt: new Date(t), endsAt: new Date(t + len), slots: input.slots, policy: { ...input.policy, overlap: "refuse" } });
+    const f = check.fit;
+    let next = t + QUARTER;
+    if (check.verdict === "clear") {
+      out.push({ startsAt: new Date(t).toISOString(), endsAt: new Date(t + len).toISOString() });
+      next = ceilQuarter(t + gap);
+    } else if (f.kind === "unreadable") break;
+    else if (f.kind === "closed_at_start") { if (!f.nextOpen) break; next = ceilQuarter(Date.parse(f.nextOpen)); }
+    else if (f.kind === "frozen_at_start") next = ceilQuarter(Date.parse(f.endsAt));
+    else if (f.kind === "closes_during" || f.kind === "frozen_during") next = ceilQuarter(Date.parse(f.at));
+    else if (check.overlaps.length > 0) next = ceilQuarter(Math.max(...check.overlaps.map((s) => Date.parse(s.endsAt))));
+    t = Math.max(next, t + QUARTER);
+  }
+  return out;
+}
+
+/** "Today 14:00", "Tomorrow 09:30", or the day and time further out. */
+export function dayAndTime(iso: string, now: Date, timeZone?: string): string {
+  const day = (d: Date) => d.toLocaleDateString("en-GB", timeZone ? { timeZone } : {});
+  const at = new Date(iso);
+  if (day(at) === day(now)) return `Today ${clockTime(iso, timeZone)}`;
+  if (day(at) === day(new Date(now.getTime() + DAY))) return `Tomorrow ${clockTime(iso, timeZone)}`;
+  return calendarTime(iso, timeZone);
 }

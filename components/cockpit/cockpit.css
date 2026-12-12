@@ -755,3 +755,64 @@ a.cockpit-card-link:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 
   .cockpit-desktop > .cockpit-desktop-downloads { grid-row: 3; }
   .cockpit-desktop p { max-width: none; }
 }
+
+/* Round 107: Governance with many environments. Six gates or more wrap into rows, so the Agent decisions card
+   moves under the path as one line instead of standing beside it with an empty middle. The gates use the
+   whole width from 1000px, the last row widens to the full width, and no arrow starts a row. */
+.cockpit-gates-body:has(> .cockpit-gates-path > li:nth-child(6)) { grid-template-columns: minmax(0, 1fr); }
+.cockpit-gates-body:has(> .cockpit-gates-path > li:nth-child(6)) > .cockpit-gates-agents { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.cockpit-gates-body:has(> .cockpit-gates-path > li:nth-child(6)) > .cockpit-gates-agents > .cockpit-gates-agents-value { font-size: 20px; }
+.cockpit-gates-body:has(> .cockpit-gates-path > li:nth-child(6)) > .cockpit-gates-agents > .cockpit-pulse-bar { flex: 0 1 240px; }
+.cockpit-gates-body:has(> .cockpit-gates-path > li:nth-child(6)) > .cockpit-gates-agents > .cockpit-gates-agents-links { margin: 0 0 0 auto; padding-top: 0; }
+@media (min-width: 1000px) {
+  .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) { --c: var(--cols-mid, 5); display: flex; flex-wrap: wrap; }
+  .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) > .cockpit-gate { flex: 1 1 calc((100% - (var(--c) - 1) * 28px) / var(--c) - 1px); }
+  .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) > .cockpit-gate + .cockpit-gate::before, .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) > .cockpit-gate + .cockpit-gate::after { display: block; }
+  .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) > .cockpit-gate[data-row-start-mid]::before, .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) > .cockpit-gate[data-row-start-mid]::after { display: none; }
+}
+@media (min-width: 1700px) {
+  .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) { --c: var(--cols, 6); }
+  .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) > .cockpit-gate[data-row-start-mid]:not([data-row-start])::before, .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) > .cockpit-gate[data-row-start-mid]:not([data-row-start])::after { display: block; }
+  .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) > .cockpit-gate[data-row-start]::before, .cockpit-gates-path[aria-label]:has(> li:nth-child(6)) > .cockpit-gate[data-row-start]::after { display: none; }
+}
+
+/* Round 108: API keys as one list. New key opens the form under the header, every one-time secret shows where
+   the click was (Copy focused), a key just made or rotated is marked, and Rotate/Revoke stay on the right. */
+.cockpit-keys-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.cockpit-keys-count { margin-inline-start: 8px; font-size: 12px; font-weight: 400; color: #a1a1aa; }
+.cockpit-keys-form { margin-top: 12px; padding: 16px; border: 1px solid rgb(255 255 255 / .1); border-radius: 12px; background: rgb(255 255 255 / .02); animation: cockpit-pop-in .18s ease-out; }
+.cockpit-keys-form-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.cockpit-keys-scopes { margin-top: 12px; column-gap: 32px; }
+.cockpit-keys-scopes > div { break-inside: avoid; padding-bottom: 16px; }
+/* Two columns, filled top to bottom: the four groups (4 + 12 | 11 + 5 permissions) end level. */
+@media (min-width: 900px) { .cockpit-keys-scopes { columns: 2; } }
+.cockpit-keys-preset { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .1); border-radius: 999px; font-size: 12px; color: #d4d4d8; transition: background-color .12s ease, border-color .12s ease; }
+.cockpit-keys-preset:hover { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .18); }
+.cockpit-key-row { padding: 12px 0; }
+.cockpit-key-row-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 16px; }
+.cockpit-key-row-actions { display: flex; gap: 8px; }
+.cockpit-key-row[data-state="revoked"], .cockpit-key-row[data-state="expired"] { opacity: .6; }
+.cockpit-key-row[data-fresh] { margin-inline: -12px; padding-inline: 12px; border-radius: 12px; background: rgb(255 255 255 / .04); animation: cockpit-fade-in .24s ease-out; }
+.cockpit-key-new { margin-inline-start: 8px; padding: 1px 7px; border-radius: 999px; background: #fafafa; font-size: 12px; font-weight: 600; color: #111; vertical-align: 1px; }
+.cockpit-key-secret { margin-top: 12px; padding: 12px 16px; border: 1px solid rgb(255 255 255 / .14); border-radius: 12px; background: rgb(255 255 255 / .04); animation: cockpit-pop-in .18s ease-out; }
+@media (max-width: 640px) { .cockpit-key-row-main { grid-template-columns: minmax(0, 1fr); } }
+
+/* Round 109: a new environment is made where the environments are. The form opens under the Environment
+   approvals heading (three fields in one row), the slug and tier follow the name, and the made row is marked. */
+.cockpit-envnew-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+.cockpit-envnew-line { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: #d4d4d8; }
+.cockpit-envnew-line > span[aria-hidden] { width: 8px; height: 8px; flex: none; border-radius: 999px; background: #d29922; }
+.cockpit-envnew-line > span[data-tone="green"] { background: #3fb950; }
+.cockpit-envnew-created { animation: cockpit-fade-in .24s ease-out; }
+.cockpit-envnew-note { margin-top: 12px; font-size: 12px; color: #a1a1aa; }
+.cockpit-env-row[data-fresh] { margin-inline: -12px; padding-inline: 12px; border-radius: 12px; background: rgb(255 255 255 / .04); animation: cockpit-fade-in .24s ease-out; }
+@media (max-width: 640px) { .cockpit-envnew-fields { grid-template-columns: minmax(0, 1fr); } }
+/* Each environment is one line: name and slug on the left, then tier, approvals and change ticket in fixed
+   columns so every row's controls start at the same place. Notes under a control stay in its column. */
+.cockpit-env-controls { display: grid; grid-template-columns: 64px 208px 232px 20px; align-items: start; gap: 12px; flex: none; }
+.cockpit-env-controls > .cockpit-env-tier { justify-self: start; margin-top: 6px; }
+.cockpit-env-controls > div { align-items: stretch; }
+.cockpit-env-controls > div > label, .cockpit-env-controls select { width: 100%; }
+.cockpit-env-controls > div > p { max-width: none; text-align: left; }
+.cockpit-env-controls > :last-child:not(div) { margin-top: 8px; }
+@media (max-width: 900px) { .cockpit-env-row { flex-wrap: wrap; } .cockpit-env-controls { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr) 20px; width: 100%; } }

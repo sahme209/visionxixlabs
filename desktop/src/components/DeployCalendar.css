@@ -24,3 +24,28 @@
 :root[data-theme="light"] .dc-form input, :root[data-theme="light"] .dc-form select { background: #fff; color: #18181b; border-color: rgba(0, 0, 0, 0.15); }
 :root[data-theme="light"] .dc-check p, :root[data-theme="light"] .dc-record li, :root[data-theme="light"] .dc-form label { color: #3f3f46; }
 :root[data-theme="light"] .dc-link code { color: #18181b; background: rgba(0, 0, 0, 0.05); }
+/* Right now: the few calendar facts that matter in the next hours, most urgent first, each with its one action. */
+.dc-now { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; overflow: hidden; }
+.dc-now li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-left: 2px solid transparent; font-size: 13px; line-height: 1.5; color: #e4e4e7; }
+.dc-now li + li { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.dc-now li[data-tone="failed"] { border-left-color: #fb7185; }
+.dc-now li[data-tone="attention"] { border-left-color: #fcd34d; }
+.dc-now li[data-tone="running"] { border-left-color: #38bdf8; }
+.dc-you { display: inline-block; margin-right: 8px; padding: 0 6px; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; font-size: 12px; color: #f4f4f5; }
+.dc-now p { margin: 0; }
+.dc-now button { flex: none; }
+.dc-now-empty { margin: 0; font-size: 12px; color: #a1a1aa; }
+.dc-openings { display: grid; gap: 6px; }
+.dc-openings > span { font-size: 12px; color: #d4d4d8; }
+.dc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dc-chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.16); background: transparent; color: #e4e4e7; cursor: pointer; }
+.dc-chip:hover { border-color: rgba(255, 255, 255, 0.35); }
+.dc-chip[aria-pressed="true"] { background: #f4f4f5; color: #09090b; border-color: #f4f4f5; }
+.dc-chip:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.5); outline-offset: 2px; }
+:root[data-theme="light"] .dc-now { border-color: rgba(0, 0, 0, 0.1); }
+:root[data-theme="light"] .dc-now li { color: #27272a; }
+:root[data-theme="light"] .dc-now li + li { border-top-color: rgba(0, 0, 0, 0.06); }
+:root[data-theme="light"] .dc-you { color: #18181b; border-color: rgba(0, 0, 0, 0.2); }
+:root[data-theme="light"] .dc-chip { color: #27272a; border-color: rgba(0, 0, 0, 0.18); }
+:root[data-theme="light"] .dc-chip[aria-pressed="true"] { background: #18181b; color: #fff; border-color: #18181b; }
+:root[data-theme="light"] .dc-openings > span { color: #3f3f46; }

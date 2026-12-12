@@ -128,7 +128,9 @@ public struct VisionXIXLabs {
     }
 
     /// POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24 hours).
-    public func retryDeployment(id: String) async throws -> DeploymentControlResponse {
+    /// Pass `idempotencyKey` (e.g. the CI run id) so a timed-out call sent again gets the first answer back.
+    public func retryDeployment(id: String, idempotencyKey: String? = nil) async throws -> DeploymentControlResponse {
+        if let idempotencyKey { return try await post("/api/v1/deployments/\(id)/retry", body: [:], extraHeaders: ["Idempotency-Key": idempotencyKey]) }
         return try await post("/api/v1/deployments/\(id)/retry", body: [:])
     }
 
@@ -208,7 +210,8 @@ public struct VisionXIXLabs {
     }
 
     /// POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (`noteKind`: note, incident, verification, rollback_reason). Notes are append-only. Scope: `deploy:annotate`.
-    public func annotateDeployment(id: String, addTags: [String] = [], removeTags: [String] = [], note: String? = nil, noteKind: String = "note", noteURL: String? = nil) async throws -> DeploymentAnnotationsResponse {
+    /// Pass `idempotencyKey` so a timed-out call sent again doesn't add the note twice.
+    public func annotateDeployment(id: String, addTags: [String] = [], removeTags: [String] = [], note: String? = nil, noteKind: String = "note", noteURL: String? = nil, idempotencyKey: String? = nil) async throws -> DeploymentAnnotationsResponse {
         var body: [String: Any] = [:]
         if !addTags.isEmpty { body["addTags"] = addTags }
         if !removeTags.isEmpty { body["removeTags"] = removeTags }
@@ -217,6 +220,7 @@ public struct VisionXIXLabs {
             if let noteURL { n["url"] = noteURL }
             body["note"] = n
         }
+        if let idempotencyKey { return try await post("/api/v1/deployments/\(id)/annotations", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey]) }
         return try await post("/api/v1/deployments/\(id)/annotations", body: body)
     }
 
@@ -233,10 +237,40 @@ public struct VisionXIXLabs {
         return try await get("/api/v1/deployments", query: query)
     }
 
+    /// GET /api/v1/deploy-slots — where this key's owner stands on an environment now (`standing.mayDeployNow`),
+    /// the booked slots in the next 7 days and up to three clear times. Scope: `deploy:slots`.
+    public func getDeploySlots(environment: String, minutes: Int? = nil) async throws -> DeploySlotsResponse {
+        var query = ["environment": environment]
+        if let minutes { query["minutes"] = String(minutes) }
+        return try await get("/api/v1/deploy-slots", query: query)
+    }
+
+    /// POST /api/v1/deploy-slots — book a deploy slot as this key's owner. `startsAt` is "now", "next" (the first
+    /// clear time in 14 days) or an ISO 8601 time; give `minutes` (default 30) or `endsAt`. The same title again
+    /// while the slot is ahead or open returns it (`reused`). Scope: `deploy:slots`.
+    public func bookDeploySlot(environment: String, title: String, startsAt: String = "now", minutes: Int? = nil, endsAt: String? = nil, repository: String? = nil, ref: String? = nil, note: String? = nil) async throws -> DeploySlotBookedResponse {
+        var body: [String: Any] = ["environment": environment, "title": title, "startsAt": startsAt]
+        if let minutes { body["minutes"] = minutes }
+        if let endsAt { body["endsAt"] = endsAt }
+        if let repository { body["repository"] = repository }
+        if let ref { body["ref"] = ref }
+        if let note { body["note"] = note }
+        return try await post("/api/v1/deploy-slots", body: body)
+    }
+
+    /// DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Scope: `deploy:slots`.
+    public func cancelDeploySlot(id: String) async throws -> DeploySlotCancelledResponse {
+        var req = URLRequest(url: baseUrl.appendingPathComponent("/api/v1/deploy-slots/\(id)"))
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
     /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
     /// Apply it only when `decision` is "allowed".
-    public func submitChange(environment: String, kind: String, target: String, summary: String, contentHash: String, blastRadiusPercent: Int, destructive: Bool? = nil, rollbackPlan: String? = nil, executorIdentity: String? = nil, changeTicket: String? = nil, declaredRisk: String? = nil, agentId: String? = nil, emergency: Bool? = nil, emergencyReason: String? = nil, content: String? = nil) async throws -> SubmitChangeResponse {
+    public func submitChange(environment: String, kind: String, target: String, summary: String, contentHash: String, blastRadiusPercent: Int, destructive: Bool? = nil, rollbackPlan: String? = nil, executorIdentity: String? = nil, changeTicket: String? = nil, declaredRisk: String? = nil, agentId: String? = nil, emergency: Bool? = nil, emergencyReason: String? = nil, content: String? = nil, idempotencyKey: String? = nil) async throws -> SubmitChangeResponse {
         var body: [String: Any] = ["environment": environment, "kind": kind, "target": target, "summary": summary, "contentHash": contentHash, "blastRadiusPercent": blastRadiusPercent]
         if let destructive { body["destructive"] = destructive }
         if let rollbackPlan { body["rollbackPlan"] = rollbackPlan }
@@ -247,6 +281,7 @@ public struct VisionXIXLabs {
         if let emergency { body["emergency"] = emergency }
         if let emergencyReason { body["emergencyReason"] = emergencyReason }
         if let content { body["content"] = content }
+        if let idempotencyKey { return try await post("/api/v1/changes", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey]) }
         return try await post("/api/v1/changes", body: body)
     }
 
@@ -371,10 +406,11 @@ public struct VisionXIXLabs {
     }
 
     /// POST /api/v1/runbooks/runs — ask to run an executable runbook from an alert, ITSM or a script, as the key's owner. Every runbook gate applies and the run always waits for at least one approval from someone other than the key's owner. `source` (for example "pagerduty:INC-42") is audited. Scope: `runbook:request`.
-    public func requestRunbookRun(key: String, environment: String, reason: String, changeTicket: String? = nil, source: String? = nil) async throws -> RunbookRunStartedResponse {
+    public func requestRunbookRun(key: String, environment: String, reason: String, changeTicket: String? = nil, source: String? = nil, idempotencyKey: String? = nil) async throws -> RunbookRunStartedResponse {
         var body: [String: Any] = ["key": key, "environment": environment, "reason": reason]
         if let changeTicket { body["changeTicket"] = changeTicket }
         if let source { body["source"] = source }
+        if let idempotencyKey { return try await post("/api/v1/runbooks/runs", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey]) }
         return try await post("/api/v1/runbooks/runs", body: body)
     }
 
@@ -441,12 +477,14 @@ public struct VisionXIXLabs {
 
     /// POST /api/v1/checks/results — report one deployment check run from CI as evidence.
     /// Required scope: `checks:report`. Idempotent on `idempotencyKey`.
-    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil, coverageLinePercent: Double? = nil) async throws -> CheckResultResponse {
+    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil, sarif: [String: Any]? = nil, coverageLinePercent: Double? = nil) async throws -> CheckResultResponse {
         var body: [String: Any] = ["checkKey": checkKey, "checkVersion": checkVersion, "stage": stage, "status": status, "idempotencyKey": idempotencyKey]
         if let durationMs { body["durationMs"] = durationMs }
         if let runUrl { body["runUrl"] = runUrl }
         if let monthlyCostUsd { body["monthlyCostUsd"] = monthlyCostUsd }
         if let findings { body["findings"] = ["critical": findings.critical, "high": findings.high] }
+        // Security scan checks only, instead of findings: the scanner's SARIF 2.1.0 log. V19 reads the findings itself.
+        if let sarif { body["sarif"] = sarif }
         if let coverageLinePercent { body["coverage"] = ["linePercent": coverageLinePercent] }
         return try await post("/api/v1/checks/results", body: body)
     }
@@ -576,8 +614,9 @@ public struct VisionXIXLabs {
     // MARK: - V19 Hosting
 
     /// POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at most
-    /// 50 MB) to the app's preview server at its own HTTPS address. Scope: deploy:request.
-    public func deployHostingFolder(app: String, archive: Data, message: String? = nil) async throws -> HostingFolderDeploymentResponse {
+    /// 50 MB) to the app's preview server at its own HTTPS address. Scope: deploy:request. Pass an `idempotencyKey`
+    /// (8–200 characters, e.g. the CI run id) so a retried upload of the same folder returns the first deployment.
+    public func deployHostingFolder(app: String, archive: Data, message: String? = nil, idempotencyKey: String? = nil) async throws -> HostingFolderDeploymentResponse {
         let escaped = app.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_"))) ?? app
         var req = URLRequest(url: URL(string: "\(baseUrl.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/v1/hosting/apps/\(escaped)/deployments")!)
         req.httpMethod = "POST"
@@ -585,6 +624,7 @@ public struct VisionXIXLabs {
         req.setValue("application/gzip", forHTTPHeaderField: "Content-Type")
         req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
         if let message, !message.isEmpty { req.setValue(String(message.prefix(120)), forHTTPHeaderField: "X-V19-Message") }
+        if let idempotencyKey, !idempotencyKey.isEmpty { req.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key") }
         req.httpBody = archive
         return try await execute(req)
     }
@@ -605,6 +645,129 @@ public struct VisionXIXLabs {
     /// gradual rollout. Audited. Scope: deploy:request (explicit).
     public func actOnHostingCanary(app: String, environment: String, action: String) async throws -> HostingCanaryActionResponse {
         return try await post("/api/v1/hosting/apps/\(app)/canary", body: ["environment": environment, "action": action])
+    }
+
+    /// GET /api/v1/hosting/apps — every hosted app with its environments, their address and the release live in each. Scope: `hosting:read`.
+    public func listHostingApps() async throws -> HostingAppsResponse {
+        try await get("/api/v1/hosting/apps")
+    }
+
+    /// GET /api/v1/hosting/apps/{app}/releases — releases newest first: state (live, rolling_out, building, failed, replaced, removed), commit, who started it and health. Scope: `hosting:read`.
+    public func listHostingReleases(app: String, environment: String? = nil, limit: Int? = nil) async throws -> HostingReleasesResponse {
+        var query: [String: String] = [:]
+        if let environment { query["environment"] = environment }
+        if let limit { query["limit"] = String(limit) }
+        return try await get("/api/v1/hosting/apps/\(app)/releases", query: query)
+    }
+
+    /// GET /api/v1/hosting/apps/{app}/releases/{id} — one release: state, address, health, what changed (from GitHub) and why it failed. Scope: `hosting:read`.
+    public func getHostingRelease(app: String, releaseId: String) async throws -> HostingReleaseDetailResponse {
+        try await get("/api/v1/hosting/apps/\(app)/releases/\(releaseId)")
+    }
+
+    /// GET /api/v1/hosting/apps/{app}/logs — runtime output (kind "runtime") or logged requests (kind "requests"), oldest first. Pass the previous page's `cursor` as `after` to follow new lines. Scope: `hosting:read`.
+    public func readHostingLogs(app: String, kind: String = "runtime", environment: String? = nil, level: String? = nil, status: String? = nil, find: String? = nil, after: String? = nil, lines: Int? = nil) async throws -> HostingLogsResponse {
+        var query: [String: String] = ["kind": kind]
+        if let environment { query["environment"] = environment }
+        if let level { query["level"] = level }
+        if let status { query["status"] = status }
+        if let find { query["find"] = find }
+        if let after { query["after"] = after }
+        if let lines { query["lines"] = String(lines) }
+        return try await get("/api/v1/hosting/apps/\(app)/logs", query: query)
+    }
+
+    /// GET /api/v1/hosting/apps/{app}/env — what each environment of the app starts with: plain values and where they come from; V19 secrets by name only (`secret` true, `value` nil). Scope: `hosting:read`.
+    public func listHostingEnv(app: String) async throws -> HostingEnvResponse {
+        try await get("/api/v1/hosting/apps/\(app)/env")
+    }
+
+    /// GET /api/v1/hosting/apps/{app}/domains — where each environment's custom domains stand: the step, the exact DNS records to add, change or remove, the www/bare partner worth adding and HTTPS. Read-only. Scope: `hosting:read`.
+    public func listHostingDomains(app: String) async throws -> HostingDomainsResponse {
+        try await get("/api/v1/hosting/apps/\(app)/domains")
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/env — add or change one app variable in one environment (slug, name or id) or "*" for every environment. A credential-looking name or value is refused unless `plain` is true (credentials belong in V19 Secrets). Applies from the next deploy. Scope: `hosting:variables`, key of an owner or admin.
+    public func setHostingVariable(app: String, key: String, value: String, environment: String, plain: Bool = false) async throws -> HostingVariableChangeResponse {
+        try await post("/api/v1/hosting/apps/\(app)/env", body: ["key": key, "value": value, "environment": environment, "plain": plain])
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/releases — promote: run the release live in `from` (nil: the nearest environment below `to` that has one) in `to`, the same commit, as a governed deploy acting as the key's owner. Every gate applies; no emergency bypass. A 409 `deploy_approval_required` means people were asked to approve: call again with the same `idempotencyKey` once they have. Scope: `deploy:request` (explicit).
+    public func promoteHostingRelease(app: String, to: String, from: String? = nil, changeTicket: String? = nil, idempotencyKey: String) async throws -> HostingReleaseStartResponse {
+        var body: [String: Any] = ["to": to]
+        if let from { body["from"] = from }
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        return try await post("/api/v1/hosting/apps/\(app)/releases", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/releases/{id}/cancel — cancel a release still in progress (queued, building, downloading its image or starting). The version serving now keeps serving; a build already running finishes first and nothing it built starts. Never starts, approves or rolls back anything. Scope: `deploy:request` (explicit).
+    public func cancelHostingRelease(app: String, releaseId: String, note: String? = nil) async throws -> HostingReleaseCancelResponse {
+        var body: [String: Any] = [:]
+        if let note { body["note"] = note }
+        return try await post("/api/v1/hosting/apps/\(app)/releases/\(releaseId)/cancel", body: body)
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/releases — redeploy the branch live in `environment` (or `ref`), e.g. so changed variables apply. Same rules as `promoteHostingRelease`. Scope: `deploy:request` (explicit).
+    public func redeployHostingApp(app: String, environment: String, ref: String? = nil, changeTicket: String? = nil, idempotencyKey: String) async throws -> HostingReleaseStartResponse {
+        var body: [String: Any] = ["environment": environment]
+        if let ref { body["ref"] = ref }
+        if let changeTicket { body["changeTicket"] = changeTicket }
+        return try await post("/api/v1/hosting/apps/\(app)/releases", body: body, extraHeaders: ["Idempotency-Key": idempotencyKey])
+    }
+
+    /// DELETE /api/v1/hosting/apps/{app}/env?key=&environment= — remove one app variable from one environment or "*". Scope: `hosting:variables`.
+    public func removeHostingVariable(app: String, key: String, environment: String) async throws -> HostingVariableChangeResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/hosting/apps/\(app)/env"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "environment", value: environment)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
+    /// POST /api/v1/hosting/apps/{app}/env — add or change one app variable only previews get: every preview (`branch` nil) or only pull-request previews from `branch`. Plain values; the same credential check applies. Scope: `hosting:variables`, key of an owner or admin.
+    public func setHostingPreviewVariable(app: String, key: String, value: String, branch: String? = nil, plain: Bool = false) async throws -> HostingVariableChangeResponse {
+        var body: [String: Any] = ["key": key, "value": value, "preview": true, "plain": plain]
+        if let branch { body["branch"] = branch }
+        return try await post("/api/v1/hosting/apps/\(app)/env", body: body)
+    }
+
+    /// DELETE /api/v1/hosting/apps/{app}/env — remove one preview variable (`branch` nil: the one for every preview). Scope: `hosting:variables`.
+    public func removeHostingPreviewVariable(app: String, key: String, branch: String? = nil) async throws -> HostingVariableChangeResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/hosting/apps/\(app)/env"), resolvingAgainstBaseURL: false)
+        var items = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "preview", value: "1")]
+        if let branch { items.append(URLQueryItem(name: "branch", value: branch)) }
+        components?.queryItems = items
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
+    /// GET /api/v1/hosting/shared-variables — the workspace's shared variables: one plain value linked to many apps. Scope: `hosting:read`.
+    public func listHostingSharedVariables() async throws -> HostingSharedVariablesResponse {
+        try await get("/api/v1/hosting/shared-variables")
+    }
+
+    /// POST /api/v1/hosting/shared-variables — add or replace one shared variable linked to these app slugs. `environment`: a slug, "*" or "preview". Scope: `hosting:variables`, key of an owner or admin.
+    public func setHostingSharedVariable(key: String, value: String, apps: [String], environment: String = "*", plain: Bool = false) async throws -> HostingSharedVariableChangeResponse {
+        try await post("/api/v1/hosting/shared-variables", body: ["key": key, "value": value, "apps": apps, "environment": environment, "plain": plain])
+    }
+
+    /// DELETE /api/v1/hosting/shared-variables — remove one shared variable. Scope: `hosting:variables`.
+    public func removeHostingSharedVariable(key: String, environment: String = "*") async throws -> HostingSharedVariableRemovedResponse {
+        var components = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/hosting/shared-variables"), resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "environment", value: environment)]
+        guard let url = components?.url else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
     }
 
     /// GET /api/v1/flags — every V19 flag with what each environment serves and any change in flight. To read flag values in an app, use the OpenFeature OFREP provider. Scope: `flags:read`.
@@ -914,6 +1077,33 @@ public struct TaggedDeploymentsResponse: Decodable {
     public let data: [Deployment]
 }
 
+public struct DeploySlot: Decodable {
+    public let id: String; public let environment: String; public let title: String; public let repository: String?; public let ref: String?; public let note: String?
+    public let startsAt: String; public let endsAt: String; public let opensAt: String; public let bookedBy: String; public let yours: Bool; public let openNow: Bool
+}
+
+public struct DeploySlotsResponse: Decodable {
+    public struct Environment: Decodable { public let slug: String; public let name: String; public let slotRequired: Bool }
+    public struct NextSlot: Decodable { public let id: String; public let opensAt: String }
+    public struct Standing: Decodable { public let slotRequired: Bool; public let mayDeployNow: Bool; public let message: String; public let yourOpenSlot: String?; public let yourNextSlot: NextSlot? }
+    public struct Opening: Decodable { public let startsAt: String; public let endsAt: String }
+    public struct Data: Decodable { public let environment: Environment; public let standing: Standing; public let slots: [DeploySlot]; public let openings: [Opening]; public let readAt: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploySlotBookedResponse: Decodable {
+    public struct Data: Decodable { public let slot: DeploySlot; public let verdict: String; public let warnings: [String]; public let reused: Bool }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeploySlotCancelledResponse: Decodable {
+    public struct Data: Decodable { public let id: String; public let cancelled: Bool }
+    public let ok: Bool
+    public let data: Data
+}
+
 public struct CertificatesResponse: Decodable {
     public struct Certificate: Decodable { public let name: String; public let source: String; public let host: String?; public let port: Int?; public let environment: String?; public let warnDays: Int; public let subject: String; public let issuer: String; public let sans: [String]; public let fingerprint256: String; public let notAfter: String; public let chainComplete: Bool; public let trusted: Bool?; public let level: String; public let daysLeft: Int; public let lastError: String? }
     public let ok: Bool
@@ -1116,6 +1306,171 @@ public struct HostingCanaryActionResponse: Decodable {
     public let data: Result
 }
 
+public struct HostingAppsResponse: Decodable {
+    public struct Live: Decodable { public let releaseId: String; public let commitSha: String; public let since: String? }
+    public struct Environment: Decodable { public let id: String; public let slug: String; public let name: String; public let url: String?; public let domains: [String]; public let live: Live? }
+    public struct App: Decodable { public let id: String; public let slug: String; public let name: String; public let repository: String; public let environments: [Environment] }
+    public struct Payload: Decodable { public let apps: [App] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+/// One release. `state` is live, rolling_out, building, failed, replaced or removed; `startedBy` is a name, never an email address.
+public struct HostingRelease: Decodable {
+    public struct Named: Decodable { public let id: String; public let slug: String; public let name: String }
+    public struct Health: Decodable { public let verdict: String; public let pill: String?; public let sentence: String }
+    public let id: String
+    public let environment: Named?
+    public let state: String
+    public let status: String
+    public let commitSha: String
+    public let commitTitle: String?
+    public let branch: String?
+    public let startedBy: String?
+    public let rollback: Bool
+    public let canaryPercent: Int?
+    public let createdAt: String
+    public let finishedAt: String?
+    public let reason: String?
+    public let health: Health?
+}
+
+public struct HostingReleasesResponse: Decodable {
+    public struct Payload: Decodable { public let releases: [HostingRelease] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+/// One release in full. `changes.verdict` "not_known" means GitHub couldn't be asked, never that nothing changed.
+public struct HostingReleaseDetailResponse: Decodable {
+    public struct Commit: Decodable { public let sha: String; public let title: String; public let author: String? }
+    public struct Changes: Decodable { public let verdict: String; public let sentence: String; public let added: [Commit]; public let addedCount: Int; public let removed: [Commit]; public let removedCount: Int; public let compareUrl: String? }
+    public struct Failure: Decodable { public let title: String; public let detail: String; public let evidence: String? }
+    public struct Release: Decodable {
+        public let id: String
+        public let environment: HostingRelease.Named?
+        public let state: String
+        public let commitSha: String
+        public let commitTitle: String?
+        public let startedBy: String?
+        public let createdAt: String
+        public let url: String?
+        public let health: HostingRelease.Health?
+        public let changes: Changes?
+        public let failure: Failure?
+    }
+    public struct Payload: Decodable { public let release: Release }
+    public let ok: Bool
+    public let data: Payload
+}
+
+/// Log lines oldest first: runtime lines carry level/text, request lines method/path/status/ms. Pass `cursor` as the next call's `after`.
+public struct HostingLogsResponse: Decodable {
+    public struct Line: Decodable {
+        public let id: String
+        public let at: String
+        public let environment: String
+        public let level: String?
+        public let text: String?
+        public let method: String?
+        public let path: String?
+        public let status: Int?
+        public let ms: Int?
+    }
+    public struct Payload: Decodable { public let kind: String; public let lines: [Line]; public let cursor: String?; public let more: Bool }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingEnvResponse: Decodable {
+    public struct Cell: Decodable { public let source: String; public let secret: Bool; public let value: String? }
+    public struct Environment: Decodable { public let id: String; public let name: String; public let slug: String; public let tier: String }
+    public struct Variable: Decodable { public let key: String; public let missingIn: [String]; public let values: [String: Cell?] }
+    public struct App: Decodable { public let id: String; public let name: String; public let slug: String }
+    public struct PreviewBranch: Decodable { public let branch: String; public let variables: [String: String] }
+    /// App variables only previews get, on top of the first environment's plain values.
+    public struct Previews: Decodable { public let all: [String: String]; public let branches: [PreviewBranch] }
+    public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let variables: [Variable]; public let previews: Previews? }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingDomainsResponse: Decodable {
+    public struct Record: Decodable { public let type: String; public let name: String; public let value: String; public let action: String; public let now: [String] }
+    public struct Https: Decodable { public let ok: Bool; public let validTo: String?; public let error: String? }
+    public struct Domain: Decodable {
+        public let domain: String
+        public let kind: String
+        public let step: String
+        public let headline: String
+        public let detail: String?
+        public let zone: String
+        public let records: [Record]
+        public let partner: String?
+        /// Set when every visit to this domain is sent on to another of the app's domains (www → apex).
+        public let redirectsTo: String?
+        public let https: Https?
+    }
+    public struct Environment: Decodable { public let id: String; public let name: String; public let slug: String; public let serverAddress: String?; public let defaultAddress: String?; public let domains: [Domain] }
+    public struct Count: Decodable { public let total: Int; public let ready: Int; public let needsYou: Int }
+    public struct App: Decodable { public let id: String; public let name: String; public let slug: String }
+    public struct Payload: Decodable { public let app: App; public let environments: [Environment]; public let count: Count; public let sentence: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingSharedVariablesResponse: Decodable {
+    public struct Variable: Decodable { public let key: String; public let value: String; public let environment: String; public let environmentName: String; public let apps: [String]; public let overriddenIn: [String]; public let updatedAt: String }
+    public struct Payload: Decodable { public let variables: [Variable] }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingSharedVariableChangeResponse: Decodable {
+    public struct Payload: Decodable { public let key: String; public let environment: String; public let environmentName: String; public let apps: [String]; public let overriddenIn: [String]; public let created: Bool; public let message: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingSharedVariableRemovedResponse: Decodable {
+    public struct Payload: Decodable { public let key: String; public let message: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingVariableChangeResponse: Decodable {
+    public struct Place: Decodable { public let id: String; public let name: String; public let slug: String }
+    public struct Preview: Decodable { public let branch: String? }
+    public struct Payload: Decodable { public let app: Place; public let key: String; public let environment: Place?; public let preview: Preview?; public let change: String; public let message: String }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingReleaseCancelResponse: Decodable {
+    public struct Payload: Decodable {
+        public let releaseId: String
+        public let state: String
+        public let effect: String
+    }
+    public let ok: Bool
+    public let data: Payload
+}
+
+public struct HostingReleaseStartResponse: Decodable {
+    public struct Payload: Decodable {
+        public let kind: String
+        public let environment: String
+        public let ref: String
+        public let commitSha: String?
+        public let executionId: String?
+        public let releaseId: String?
+        public let fromEnvironment: String?
+        public let message: String
+    }
+    public let ok: Bool
+    public let data: Payload
+}
+
 public struct DeploymentStatusResponse: Decodable {
     public let ok: Bool
     public let data: DeploymentStatus
@@ -1151,7 +1506,13 @@ public struct SubmitChangeResponse: Decodable {
 
 public struct ChangeOutcomeResponse: Decodable {
     public struct Verification: Decodable { public let verdict: String; public let reasons: [String] }
-    public struct Outcome: Decodable { public let id: String; public let status: String; public let verification: Verification? }
+    public struct Outcome: Decodable {
+        public let id: String
+        public let status: String
+        public let verification: Verification?
+        /// True when this outcome was already recorded; nothing changed.
+        public let repeated: Bool?
+    }
     public let ok: Bool
     public let data: Outcome?
 }

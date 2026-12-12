@@ -157,6 +157,18 @@ export default function SsoSetupPage() {
         />
       </DocSection>
 
+      <DocSection id="health" title="Keep company sign-in working" kicker="10">
+        <p className="text-zinc-400">Owners and admins see <strong>Company sign-in health</strong> in Control → Settings → Security, just above Company sign-in (SSO). It stays hidden while everything is in order and names only what needs you:</p>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-zinc-400">
+          <li><strong>Off until it is tested again.</strong> Changing an OpenID Connect client secret switches the connection off until a test sign-in passes, and &quot;Require company sign-in&quot; doesn&apos;t apply meanwhile. Run Test in browser, then Activate.</li>
+          <li><strong>SAML metadata V19 can&apos;t read.</strong> Every SAML sign-in is refused. Download the metadata again and paste it.</li>
+          <li><strong>SAML signing certificate ending.</strong> Named 30 days ahead and red within 7 days or once it has ended. V19 trusts only the certificates in the metadata it holds, so when your identity provider switches to a new one, paste the metadata again. V19 trusts every certificate listed, so pasting it while both are listed keeps sign-in working through the switch. The latest-ending certificate counts; one whose date can&apos;t be read is never judged.</li>
+          <li><strong>Required on domains that aren&apos;t verified.</strong> &quot;Require company sign-in&quot; only covers verified domains.</li>
+          <li><strong>Set up but never turned on</strong> for a week or more.</li>
+        </ul>
+        <p className="mt-3 text-zinc-400">The panel only reads; you fix each item in the desktop app under Settings → Identity. If the connections can&apos;t be read, the panel is hidden rather than shown as fine.</p>
+      </DocSection>
+
       <DocFooterNav />
       <DocFeedback />
     </>

@@ -210,7 +210,7 @@ export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
     id: "hosting_alerts",
     title: "Hosting alerts",
     surface: "cockpit",
-    purpose: "Choose when V19 alerts about a hosting app (environment down, error rate above a percentage over 5 minutes, p95 latency above some milliseconds, crashes, failed deploys), for which environments, and whether by email. Slack and webhook addresses are secrets: never fill them; say where the person creates a Slack incoming webhook (Slack app settings → Incoming Webhooks) and that they paste it into the form.",
+    purpose: "Choose when V19 alerts about a hosting app (environment down, error rate above a percentage over 5 minutes, p95 latency above some milliseconds, crashes, failed deploys, a new kind of error in what the app prints), for which environments, and whether by email. Slack and webhook addresses are secrets: never fill them; say where the person creates a Slack incoming webhook (Slack app settings → Incoming Webhooks) and that they paste it into the form.",
     example: "Tell us if production is down or slower than 800 ms, not for dev",
     fields: [
       { name: "down", label: "Environment goes down", kind: "boolean" },
@@ -218,6 +218,13 @@ export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
       { name: "p95Ms", label: "p95 slower than (ms)", kind: "number", min: 10, max: 600000 },
       { name: "crashes", label: "A copy crashes", kind: "boolean" },
       { name: "deployFailed", label: "A deploy fails", kind: "boolean" },
+      { name: "newErrors", label: "A new kind of error appears", kind: "boolean" },
+      { name: "releaseWorse", label: "A release looks worse than the one before", kind: "boolean" },
+      { name: "deploySucceeded", label: "A deploy goes live", kind: "boolean" },
+      { name: "jobFailed", label: "A job fails", kind: "boolean" },
+      { name: "jobMissed", label: "A job does not start", kind: "boolean" },
+      { name: "monthlyRequests", label: "Monthly request limit (heads-up only)", kind: "number", min: 1000, max: 1000000000000 },
+      { name: "monthlyGb", label: "Monthly data sent limit, GB (heads-up only)", kind: "number", decimal: true, min: 0.1, max: 1000000 },
       { name: "environments", label: "Environments", kind: "select", options: ["all", "not_dev", "production"] },
       { name: "email", label: "Email", kind: "boolean" },
       { name: "slackUrl", label: "Slack webhook", kind: "secret" },
@@ -229,13 +236,17 @@ export const SETUP_TASKS: Readonly<Record<SetupTaskId, SetupTask>> = {
     budget: { inputTokens: 3500, outputTokens: 1800 },
     title: "Routing and protection",
     surface: "cockpit",
-    purpose: "Add redirects (exact paths, or a path ending in * to match everything under it; a * at the end of the destination keeps the rest of the path; destinations are paths or https:// addresses; 308/301 permanent, 307/302 temporary), response headers (path, name, value; /* is every path; common security headers are fine), firewall addresses or ranges to block or to allow only, and what password protection covers. New redirects, headers and addresses are added to the existing ones. The password is a secret: never fill it.",
+    purpose: "Add redirects (exact paths, or a path ending in * to match everything under it; a * at the end of the destination keeps the rest of the path; destinations are paths or https:// addresses; 308/301 permanent, 307/302 temporary), rewrites (serve another path of the app or a public https:// site under the same address; the address bar does not change; a * at the end keeps the rest of the path), response headers (path, name, value; /* is every path; common security headers are fine), firewall addresses or ranges to block or to allow only, and what password protection covers. New redirects, rewrites, headers and addresses are added to the existing ones. The password is a secret: never fill it.",
     example: "Send /blog/* to /news/* permanently and add HSTS on every page",
     fields: [
       { name: "redirects", label: "Redirects", kind: "rows", maxItems: 50, columns: [
         { name: "from", label: "From", kind: "text", required: true, pattern: ROUTE_PATH },
         { name: "to", label: "To", kind: "text", required: true, maxLength: 500, pattern: /^(\/|https:\/\/)[^\s]{0,499}$/ },
         { name: "status", label: "Status", kind: "select", options: ["308", "301", "307", "302"] },
+      ] },
+      { name: "rewrites", label: "Rewrites", kind: "rows", maxItems: 20, columns: [
+        { name: "from", label: "From", kind: "text", required: true, pattern: ROUTE_PATH },
+        { name: "to", label: "Serve", kind: "text", required: true, maxLength: 500, pattern: /^(\/|https:\/\/)[^\s]{0,499}$/ },
       ] },
       { name: "headers", label: "Response headers", kind: "rows", maxItems: 20, columns: [
         { name: "path", label: "Path", kind: "text", pattern: ROUTE_PATH },

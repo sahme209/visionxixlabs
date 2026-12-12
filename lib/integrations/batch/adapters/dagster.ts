@@ -1,5 +1,5 @@
 import { call, isRecord, isoTime, type SchedulerTransport } from "../schedulerHttp";
-import { guarded, RUN_LIMIT, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
+import { guarded, RECENT_RUN_LIMIT, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
 
 /**
  * Dagster (Dagster+ or self-hosted). Fixed GraphQL documents only: callers
@@ -19,6 +19,11 @@ export const DAGSTER_DOCUMENTS = Object.freeze({
 });
 
 type Ref = { location: string; repository: string; job: string };
+
+function toRun(r: Record<string, unknown>): SchedulerRun {
+  const status = typeof r.status === "string" ? r.status : "UNKNOWN";
+  return { id: String(r.runId).slice(0, 64), state: status, normalized: STATES[status] ?? "unknown", startedAt: typeof r.startTime === "number" ? isoTime(r.startTime * 1000) : null, endedAt: typeof r.endTime === "number" ? isoTime(r.endTime * 1000) : null };
+}
 type Found = Ref & { description: string | null; schedules: Array<{ name: string; id: string; status: string }> };
 
 export class DagsterScheduler implements SchedulerAdapter {
@@ -59,25 +64,41 @@ export class DagsterScheduler implements SchedulerAdapter {
     return found;
   }
 
+  private async results(filter: Record<string, unknown>, limit: number): Promise<Record<string, unknown>[]> {
+    const data = await this.gql("runs", { filter, limit });
+    const results = isRecord(data.runsOrError) && Array.isArray(data.runsOrError.results) ? data.runsOrError.results : null;
+    if (!results) throw new Error("dagster_run_response_invalid");
+    return results.filter(isRecord).filter((r) => typeof r.runId === "string");
+  }
+
   async listJobs(): Promise<SchedulerJob[]> {
-    return (await this.inventory()).map((j) => {
+    const jobs: SchedulerJob[] = (await this.inventory()).map((j) => {
       const one = j.schedules.length === 1 ? j.schedules[0] : null;
       return { id: `${j.location}::${j.repository}::${j.job}`, name: j.job, paused: one ? one.status !== "RUNNING" : null, canTrigger: true, canPause: Boolean(one), detail: j.description ?? (j.schedules.length ? `${j.schedules.length} schedule${j.schedules.length === 1 ? "" : "s"}` : "No schedule") };
+    });
+    return withLatestRuns(jobs, async () => {
+      const ids = new Set(jobs.map((j) => j.id));
+      const byName = new Map<string, string[]>();
+      for (const j of jobs) byName.set(j.name, [...(byName.get(j.name) ?? []), j.id]);
+      // Dagster returns newest first. When it doesn't say which repository a run came
+      // from, the run is only matched if exactly one job carries that name.
+      return (await this.results({}, RECENT_RUN_LIMIT)).flatMap((r) => {
+        const origin = isRecord(r.repositoryOrigin) ? r.repositoryOrigin : {};
+        const name = typeof r.jobName === "string" ? r.jobName : "";
+        const id = typeof origin.repositoryName === "string" ? `${origin.repositoryLocationName}::${origin.repositoryName}::${name}` : byName.get(name)?.length === 1 ? byName.get(name)![0] : null;
+        return id && ids.has(id) ? [{ jobId: id, run: toRun(r) }] : [];
+      });
     });
   }
 
   async listRuns(jobId: string): Promise<SchedulerRun[]> {
     const ref = DagsterScheduler.parseId(jobId);
-    const data = await this.gql("runs", { filter: { pipelineName: ref.job }, limit: RUN_LIMIT });
-    const results = isRecord(data.runsOrError) && Array.isArray(data.runsOrError.results) ? data.runsOrError.results : null;
-    if (!results) throw new Error("dagster_run_response_invalid");
-    return results.filter(isRecord).flatMap((r) => {
+    return (await this.results({ pipelineName: ref.job }, RUN_LIMIT)).flatMap((r) => {
       const origin = isRecord(r.repositoryOrigin) ? r.repositoryOrigin : {};
-      if (typeof r.runId !== "string" || r.jobName !== ref.job) return [];
+      if (r.jobName !== ref.job) return [];
       // The same job name can exist in two repositories; keep only this one when Dagster says which.
       if (typeof origin.repositoryName === "string" && (origin.repositoryName !== ref.repository || origin.repositoryLocationName !== ref.location)) return [];
-      const status = typeof r.status === "string" ? r.status : "UNKNOWN";
-      return [{ id: r.runId.slice(0, 64), state: status, normalized: STATES[status] ?? "unknown", startedAt: typeof r.startTime === "number" ? isoTime(r.startTime * 1000) : null, endedAt: typeof r.endTime === "number" ? isoTime(r.endTime * 1000) : null }];
+      return [toRun(r)];
     });
   }
 

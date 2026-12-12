@@ -427,6 +427,70 @@ class TestRunbookCommand(unittest.TestCase):
             vxl_cli.build_parser().parse_args(["runbook"])
 
 
+class _FakeSlotClient:
+    def __init__(self, standings: Optional[List[Dict[str, Any]]] = None) -> None:
+        self.calls: List[Any] = []
+        self.standings = standings or []
+
+    def book_deploy_slot(self, environment: str, title: str, **options: Any) -> Dict[str, Any]:
+        self.calls.append(("book", environment, title, options))
+        return {"ok": True, "data": {"slot": {"id": "slot1", "title": title, "startsAt": "2026-12-09T10:30:00Z", "endsAt": "2026-12-09T11:00:00Z", "opensAt": "2026-12-09T10:15:00Z"}, "verdict": "warn", "warnings": ["It overlaps Sam's slot on this environment."], "reused": False}}
+
+    def get_deploy_slots(self, environment: str, minutes: Optional[int] = None) -> Dict[str, Any]:
+        self.calls.append(("get", environment, minutes))
+        standing = self.standings.pop(0) if self.standings else {"mayDeployNow": True, "message": "open"}
+        return {"ok": True, "data": {"standing": standing, "slots": [], "openings": [{"startsAt": "2026-12-09T12:00:00Z"}]}}
+
+    def cancel_deploy_slot(self, slot_id: str) -> Dict[str, Any]:
+        self.calls.append(("cancel", slot_id))
+        return {"ok": True, "data": {"id": slot_id, "cancelled": True}}
+
+
+class TestSlotCommand(unittest.TestCase):
+    def run_cli(self, argv: List[str], client: _FakeSlotClient) -> str:
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=client), patch("sys.stdout", out), patch("sys.stderr", StringIO()):
+            try:
+                vxl_cli.dispatch(vxl_cli.build_parser().parse_args(argv))
+            except SystemExit as e:
+                self.last_exit = e.code
+        return out.getvalue()
+
+    def test_books_the_next_clear_time_and_prints_warnings(self) -> None:
+        client = _FakeSlotClient()
+        out = self.run_cli(["slot", "book", "--env", "production", "--title", "api@3f2a91c", "--at", "next", "--minutes", "20"], client)
+        self.assertEqual(client.calls[0], ("book", "production", "api@3f2a91c", {"starts_at": "next", "minutes": 20, "repository": None, "ref": None, "note": None}))
+        self.assertIn("Booked production", out)
+        self.assertIn("It overlaps Sam's slot", out)
+
+    def test_prints_only_the_id_for_a_later_step(self) -> None:
+        self.assertEqual(self.run_cli(["slot", "book", "--env", "production", "--title", "x", "--id-only"], _FakeSlotClient()).strip(), "slot1")
+
+    def test_status_exits_by_the_slot_rule(self) -> None:
+        self.last_exit = None
+        self.run_cli(["slot", "status", "--env", "production"], _FakeSlotClient([{"mayDeployNow": False, "message": "no slot"}]))
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_COMMAND_FAILED)
+        self.run_cli(["slot", "status", "--env", "production"], _FakeSlotClient([{"mayDeployNow": True, "message": "open"}]))
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_OK)
+
+    def test_waits_until_the_slot_opens_and_gives_up_at_the_timeout(self) -> None:
+        client = _FakeSlotClient([{"mayDeployNow": False, "message": "opens at 10:15"}, {"mayDeployNow": True, "message": "Your slot is open"}])
+        with patch.object(vxl_cli.time, "sleep") as sleep:
+            out = self.run_cli(["slot", "wait", "--env", "production", "--every", "5"], client)
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_OK)
+        self.assertIn("Your slot is open", out)
+        sleep.assert_called_once_with(5)
+        never = _FakeSlotClient([{"mayDeployNow": False, "message": "no"}] * 3)
+        with patch.object(vxl_cli.time, "sleep"), patch.object(vxl_cli.time, "monotonic", side_effect=[0, 0, 100]):
+            self.run_cli(["slot", "wait", "--env", "production", "--timeout", "1", "--every", "30"], never)
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_COMMAND_FAILED)
+
+    def test_cancels_by_id(self) -> None:
+        client = _FakeSlotClient()
+        self.assertIn("Cancelled slot1", self.run_cli(["slot", "cancel", "slot1"], client))
+        self.assertEqual(client.calls, [("cancel", "slot1")])
+
+
 class _FakeDeployClient:
     def __init__(self, statuses: List[Dict[str, Any]]) -> None:
         self.statuses = statuses
@@ -1034,3 +1098,388 @@ class HostDeployPackTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             vxl_cli.cmd_host_canary(args)
         self.assertNotEqual(raised.exception.code, 0)
+
+    def test_host_read_commands_parse(self) -> None:
+        parse = vxl_cli.build_parser().parse_args
+        self.assertEqual(parse(["host", "apps"]).host_cmd, "apps")
+        ls = parse(["host", "ls", "web", "--env", "production", "--limit", "5"])
+        self.assertEqual((ls.app, ls.env, ls.limit), ("web", "production", 5))
+        ins = parse(["host", "inspect", "web", "rel_1"])
+        self.assertEqual((ins.app, ins.release), ("web", "rel_1"))
+        logs = parse(["host", "logs", "web", "-f", "--requests", "--errors", "--find", "checkout"])
+        self.assertEqual((logs.app, logs.follow, logs.requests, logs.errors, logs.find, logs.lines), ("web", True, True, True, "checkout", 100))
+
+    def test_ago(self) -> None:
+        now = 1_800_000_000.0
+        iso = lambda secs: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - secs))  # noqa: E731
+        self.assertEqual(vxl_cli._ago(iso(30), now), "30s ago")
+        self.assertEqual(vxl_cli._ago(iso(600), now), "10m ago")
+        self.assertEqual(vxl_cli._ago(iso(7200), now), "2h ago")
+        self.assertEqual(vxl_cli._ago(iso(3 * 86400), now), "3d ago")
+        self.assertEqual(vxl_cli._ago(None, now), "-")
+        self.assertEqual(vxl_cli._ago("not a time", now), "-")
+
+    def test_log_line_formats(self) -> None:
+        with patch.object(vxl_cli, "_color_enabled", return_value=False):
+            runtime = vxl_cli._log_line("runtime", {"at": "2026-12-08T10:00:01.000Z", "environment": "Production", "level": "error", "text": "boom", "copy": 1})
+            self.assertEqual(runtime, "2026-12-08 10:00:01  Production  ERROR  boom")
+            req = vxl_cli._log_line("requests", {"at": "2026-12-08T10:00:01.000Z", "environment": "Staging", "method": "GET", "path": "/cart", "status": 502, "ms": 31})
+            self.assertEqual(req, "2026-12-08 10:00:01  Staging  GET /cart  502  31 ms")
+
+    def test_host_logs_follow_asks_after_the_cursor(self) -> None:
+        calls: List[Optional[str]] = []
+        answers = [
+            {"data": {"lines": [{"id": "5", "at": "2026-12-08T10:00:00Z", "environment": "Production", "level": "info", "text": "started"}], "cursor": "9"}},
+            {"data": {"lines": [{"id": "10", "at": "2026-12-08T09:59:00Z", "environment": "Production", "level": "error", "text": "late minute"}], "cursor": "10"}},
+            {"data": {"lines": [], "cursor": "10"}},
+        ]
+
+        class FakeClient:
+            def read_hosting_logs(self, app: str, kind: str, environment: Any, level: Any, status: Any, find: Any, after: Any, lines: Any) -> Dict[str, Any]:
+                calls.append(after)
+                return answers[len(calls) - 1]
+
+        sleeps = {"n": 0}
+
+        def fake_sleep(_secs: float) -> None:
+            sleeps["n"] += 1
+            if sleeps["n"] > 2:
+                raise KeyboardInterrupt
+
+        args = vxl_cli.build_parser().parse_args(["host", "logs", "web", "--follow"])
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli.time, "sleep", fake_sleep), \
+                patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out), patch("sys.stderr", StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                vxl_cli.cmd_host_logs(args)
+        self.assertEqual(raised.exception.code, 0)
+        self.assertEqual(calls, [None, "9", "10"])
+        self.assertIn("started", out.getvalue())
+        self.assertIn("late minute", out.getvalue())
+
+    def test_host_ls_prints_state_and_health(self) -> None:
+        class FakeClient:
+            def list_hosting_releases(self, app: str, env: Any, limit: Any) -> Dict[str, Any]:
+                return {"data": {"releases": [
+                    {"id": "r2", "environment": {"name": "Production"}, "state": "rolling_out", "canaryPercent": 10, "commitSha": "abcdef1234", "commitTitle": "Faster cart", "createdAt": None, "health": {"pill": "2 new errors"}},
+                    {"id": "r1", "environment": {"name": "Production"}, "state": "live", "commitSha": "1234567890", "commitTitle": None, "createdAt": None, "rollback": True, "startedBy": "Dana", "health": None},
+                ]}}
+
+        args = vxl_cli.build_parser().parse_args(["host", "ls", "web"])
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_ls(args)
+        lines = out.getvalue().splitlines()
+        self.assertIn("rolling out 10%", lines[0])
+        self.assertIn("abcdef1", lines[0])
+        self.assertIn("Faster cart", lines[0])
+        self.assertIn("[2 new errors]", lines[0])
+        self.assertIn("live", lines[1])
+        self.assertIn("rollback · Dana", lines[1])
+
+    _ENV_DATA = {"data": {
+        "app": {"id": "a1", "name": "Web", "slug": "web"},
+        "environments": [{"id": "e-dev", "name": "Development", "slug": "development", "tier": "dev"}, {"id": "e-prod", "name": "Production", "slug": "production", "tier": "prod"}],
+        "variables": [
+            {"key": "API_URL", "missingIn": [], "values": {"e-dev": {"source": "environment", "secret": False, "value": "http://localhost:4000"}, "e-prod": {"source": "environment", "secret": False, "value": "https://api.acme.test"}}},
+            {"key": "GREETING", "missingIn": ["e-prod"], "values": {"e-dev": {"source": "app_env", "secret": False, "value": 'say "hi"\nthere'}, "e-prod": None}},
+            {"key": "V19_SECRET_STRIPE", "missingIn": [], "values": {"e-dev": {"source": "secret", "secret": True, "value": None}, "e-prod": {"source": "secret", "secret": True, "value": None}}},
+        ],
+    }}
+
+    def test_host_env_parse_and_pick(self) -> None:
+        p = vxl_cli.build_parser()
+        a = p.parse_args(["host", "env", "pull", "web", "--env", "production", "--file", "-"])
+        self.assertEqual((a.host_cmd, a.host_env_cmd, a.app, a.env, a.file, a.yes), ("env", "pull", "web", "production", "-", False))
+        self.assertEqual(p.parse_args(["host", "env", "pull", "web"]).file, ".env.local")
+        envs = self._ENV_DATA["data"]["environments"]
+        self.assertEqual(vxl_cli._pick_env(envs, None)["slug"], "development")
+        self.assertEqual(vxl_cli._pick_env(envs, "PRODUCTION")["id"], "e-prod")
+        self.assertIsNone(vxl_cli._pick_env(envs, "staging"))
+
+    def test_env_file_text_never_writes_secret_values(self) -> None:
+        d = self._ENV_DATA["data"]
+        text = vxl_cli.env_file_text(d["app"], d["environments"][0], d["variables"])
+        self.assertIn("API_URL=http://localhost:4000\n", text)
+        self.assertIn('GREETING="say \\"hi\\"\\nthere"\n', text)
+        self.assertIn("# V19_SECRET_STRIPE=\n", text)
+        self.assertNotIn("\nV19_SECRET_STRIPE=", text)
+        prod = vxl_cli.env_file_text(d["app"], d["environments"][1], d["variables"])
+        self.assertIn("API_URL=https://api.acme.test", prod)
+        self.assertNotIn("GREETING", prod)
+
+    def test_host_env_pull_refuses_to_overwrite(self) -> None:
+        import tempfile
+        data = self._ENV_DATA
+
+        class FakeClient:
+            def list_hosting_env(self, app: str) -> Dict[str, Any]:
+                return data
+
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, ".env.local")
+            args = vxl_cli.build_parser().parse_args(["host", "env", "pull", "web", "--file", path])
+            out = StringIO()
+            with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stdout", out):
+                vxl_cli.cmd_host_env_pull(args)
+            self.assertIn("Wrote 2 variables from Development", out.getvalue())
+            with open(path, encoding="utf-8") as fh:
+                self.assertIn("API_URL=http://localhost:4000", fh.read())
+            with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+                vxl_cli.cmd_host_env_pull(args)
+
+    def test_host_env_ls_hides_secrets_and_flags_gaps(self) -> None:
+        data = self._ENV_DATA
+
+        class FakeClient:
+            def list_hosting_env(self, app: str) -> Dict[str, Any]:
+                return data
+
+        args = vxl_cli.build_parser().parse_args(["host", "env", "ls", "web", "--env", "production"])
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_env_ls(args)
+        text = out.getvalue()
+        self.assertIn("Production", text)
+        self.assertIn("https://api.acme.test", text)
+        self.assertIn("missing here", text)
+        self.assertIn("(secret, not shown)", text)
+        self.assertNotIn("Development", text)
+
+    def test_host_promote_waits_for_approval_then_follows_to_live(self) -> None:
+        calls: list = []
+        states = iter(["building", "live"])
+
+        class FakeClient:
+            def __init__(self) -> None:
+                self.attempts = 0
+
+            def promote_hosting_release(self, app: str, to: str, key: str, from_environment: Any = None, change_ticket: Any = None) -> Dict[str, Any]:
+                calls.append(("promote", app, to, key, from_environment))
+                self.attempts += 1
+                if self.attempts == 1:
+                    raise VXLApiError(409, "deploy_approval_required", "refused", server_message="Production needs 1 approval for bbbbbbb.")
+                return {"ok": True, "data": {"kind": "promote", "environment": "Production", "releaseId": "rel_new", "message": "Promoting main (bbbbbbb) from Staging to Production."}}
+
+            def get_hosting_release(self, app: str, release_id: str) -> Dict[str, Any]:
+                return {"ok": True, "data": {"release": {"id": release_id, "state": next(states), "url": "https://web.example.com"}}}
+
+        client = FakeClient()
+        parse = vxl_cli.build_parser().parse_args
+        out, err = StringIO(), StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=client), patch.object(vxl_cli, "_color_enabled", return_value=False), \
+                patch.object(vxl_cli.time, "sleep", lambda _s: None), patch("sys.stdout", out), patch("sys.stderr", err), self.assertRaises(SystemExit) as done:
+            vxl_cli.dispatch(parse(["host", "promote", "web", "--to", "production", "--idempotency-key", "vxl-host-key-1"]))
+        self.assertEqual(done.exception.code, vxl_cli.EXIT_OK)
+        # The same key is sent again after approval, so V19 picks up the same request.
+        self.assertEqual([c[3] for c in calls], ["vxl-host-key-1", "vxl-host-key-1"])
+        self.assertIn("Production needs 1 approval", err.getvalue())
+        self.assertIn("Live in Production at https://web.example.com", out.getvalue())
+
+    def test_host_redeploy_refusal_exits_3_and_no_wait_returns(self) -> None:
+        class FakeClient:
+            def redeploy_hosting_app(self, app: str, environment: str, key: str, ref: Any = None, change_ticket: Any = None) -> Dict[str, Any]:
+                if environment == "production":
+                    raise VXLApiError(409, "deployment_freeze_active", "refused", server_message="Deploys to Production are frozen right now.")
+                return {"ok": True, "data": {"kind": "redeploy", "environment": "Staging", "releaseId": "rel_1", "message": "Deploying main to Staging."}}
+
+        parse = vxl_cli.build_parser().parse_args
+        err = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", err), patch("sys.stdout", StringIO()), self.assertRaises(SystemExit) as refused:
+            vxl_cli.dispatch(parse(["host", "redeploy", "web", "--env", "production"]))
+        self.assertEqual(refused.exception.code, vxl_cli.EXIT_API_ERROR)
+        self.assertIn("frozen", err.getvalue())
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out), self.assertRaises(SystemExit) as done:
+            vxl_cli.dispatch(parse(["host", "redeploy", "web", "--env", "staging", "--no-wait"]))
+        self.assertEqual(done.exception.code, vxl_cli.EXIT_OK)
+        self.assertIn("Deploying main to Staging.", out.getvalue())
+
+    def test_host_cancel_sends_note_and_refusal_exits_3(self) -> None:
+        calls: List[Any] = []
+
+        class FakeClient:
+            def cancel_hosting_release(self, app: str, release_id: str, note: Any = None) -> Dict[str, Any]:
+                calls.append((app, release_id, note))
+                if release_id == "rel_done":
+                    raise VXLApiError(409, "not_in_progress", "refused", server_message="That release already finished, so there is nothing to cancel.")
+                return {"ok": True, "data": {"releaseId": release_id, "state": "cancelled", "effect": "It stops before its next step."}}
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.dispatch(parse(["host", "cancel", "web", "rel_1", "--note", "  wrong branch "]))
+        self.assertEqual(calls[-1], ("web", "rel_1", "wrong branch"))
+        self.assertIn("Cancelled rel_1. The previous version keeps serving.", out.getvalue())
+        self.assertIn("It stops before its next step.", out.getvalue())
+        err = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", err), patch("sys.stdout", StringIO()), self.assertRaises(SystemExit) as refused:
+            vxl_cli.dispatch(parse(["host", "cancel", "web", "rel_done"]))
+        self.assertEqual(refused.exception.code, vxl_cli.EXIT_API_ERROR)
+        self.assertEqual(calls[-1], ("web", "rel_done", None))
+        self.assertIn("nothing to cancel", err.getvalue())
+
+    def test_host_domains_prints_records_and_waits_until_ready(self) -> None:
+        def page(step: str) -> Dict[str, Any]:
+            dom = {"domain": "app.acme.test", "kind": "custom", "step": step, "zone": "acme.test", "partner": None,
+                   "headline": "Add an A record at your DNS provider" if step == "add_record" else "Ready",
+                   "detail": "app.acme.test has no address yet.", "https": {"ok": True, "validTo": "2027-03-01T00:00:00Z", "error": None} if step == "ready" else None,
+                   "records": [{"type": "A", "name": "app", "value": "203.0.113.7", "action": "add", "now": []}] if step == "add_record" else []}
+            return {"ok": True, "data": {"app": {"id": "a1", "name": "Web", "slug": "web"}, "environments": [
+                {"id": "env-prod", "name": "Production", "slug": "production", "serverAddress": "203.0.113.7", "defaultAddress": "https://web.203-0-113-7.sslip.io", "domains": [dom]}],
+                "count": {"total": 1, "ready": int(step == "ready"), "needsYou": int(step == "add_record")}, "sentence": "1 of 1 custom domain ready." if step == "ready" else "0 of 1 custom domain ready."}}
+
+        steps = iter(["add_record", "ready"])
+
+        class FakeClient:
+            def list_hosting_domains(self, app: str) -> Dict[str, Any]:
+                return page(next(steps))
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_domains(parse(["host", "domains", "web"]))
+        text = out.getvalue()
+        self.assertIn("In the DNS settings for acme.test:", text)
+        self.assertIn("Add  A  app  203.0.113.7", text)
+        self.assertIn("needs you", text)
+        self.assertNotIn("Sends every visit on to", text)
+
+        class Redirecting:
+            def list_hosting_domains(self, app: str) -> Dict[str, Any]:
+                data = page("ready")
+                data["data"]["environments"][0]["domains"][0]["redirectsTo"] = "acme.test"
+                return data
+
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=Redirecting()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_domains(parse(["host", "domains", "web"]))
+        self.assertIn("Sends every visit on to https://acme.test (domain redirect).", out.getvalue())
+
+        steps = iter(["add_record", "ready"])
+        out, err = StringIO(), StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), \
+                patch.object(vxl_cli.time, "sleep", lambda _s: None), patch("sys.stdout", out), patch("sys.stderr", err):
+            vxl_cli.cmd_host_domains(parse(["host", "domains", "web", "--wait", "5"]))
+        self.assertIn("Not ready yet", err.getvalue())
+        self.assertIn("HTTPS valid until 2027-03-01", out.getvalue())
+
+        class NeverReady:
+            def list_hosting_domains(self, app: str) -> Dict[str, Any]:
+                return page("add_record")
+
+        with patch.object(vxl_cli, "make_client", return_value=NeverReady()), patch("sys.stdout", StringIO()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit) as late:
+            vxl_cli.cmd_host_domains(parse(["host", "domains", "web", "--wait", "0.0001", "--poll-seconds", "0"]))
+        self.assertEqual(late.exception.code, 2)
+        with patch.object(vxl_cli, "make_client", return_value=NeverReady()), patch("sys.stdout", StringIO()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit) as bad:
+            vxl_cli.cmd_host_domains(parse(["host", "domains", "web", "--env", "nope"]))
+        self.assertEqual(bad.exception.code, 1)
+
+    def test_host_env_preview_variables(self) -> None:
+        calls: list = []
+        data = {"ok": True, "data": dict(self._ENV_DATA["data"], previews={"all": {"API_URL": "https://preview-api.acme.test"}, "branches": [{"branch": "feature/checkout", "variables": {"FEATURE_CHECKOUT_V2": "on"}}]})}
+
+        class FakeClient:
+            def list_hosting_env(self, app: str) -> Dict[str, Any]:
+                return data
+
+            def set_hosting_preview_variable(self, app: str, key: str, value: str, branch: Any = None, plain: bool = False) -> Dict[str, Any]:
+                calls.append(("set", app, key, value, branch, plain))
+                return {"ok": True, "data": {"change": "added", "preview": {"branch": branch}, "message": f"Added {key} in previews of {branch}. It applies from the next deploy."}}
+
+            def remove_hosting_preview_variable(self, app: str, key: str, branch: Any = None) -> Dict[str, Any]:
+                calls.append(("rm", app, key, branch))
+                return {"ok": True, "data": {"change": "removed", "message": f"Removed {key} in every preview. It applies from the next deploy."}}
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "FEATURE_CHECKOUT_V2", "on", "--branch", "feature/checkout"]))
+            vxl_cli.cmd_host_env_rm(parse(["host", "env", "rm", "web", "API_URL", "--preview"]))
+            vxl_cli.cmd_host_env_ls(parse(["host", "env", "ls", "web"]))
+        self.assertEqual(calls, [("set", "web", "FEATURE_CHECKOUT_V2", "on", "feature/checkout", False), ("rm", "web", "API_URL", None)])
+        text = out.getvalue()
+        self.assertIn("Added FEATURE_CHECKOUT_V2 in previews of feature/checkout", text)
+        self.assertIn("Previews", text)
+        self.assertIn("https://preview-api.acme.test", text)
+        self.assertIn("previews of feature/checkout", text)
+
+        # A preview of the branch starts from the first environment's plain values, then all previews, then the branch.
+        d = data["data"]
+        preview = vxl_cli.preview_env_file_text(d["app"], d["environments"][0], d["variables"], d["previews"], "feature/checkout")
+        self.assertIn("API_URL=https://preview-api.acme.test\n", preview)
+        self.assertIn("FEATURE_CHECKOUT_V2=on\n", preview)
+        self.assertIn('GREETING="say \\"hi\\"\\nthere"\n', preview)
+        self.assertNotIn("V19_SECRET_STRIPE", preview)
+        other = vxl_cli.preview_env_file_text(d["app"], d["environments"][0], d["variables"], d["previews"], "main")
+        self.assertNotIn("FEATURE_CHECKOUT_V2", other)
+
+        # --env and --preview together are refused.
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+            vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "A", "1", "--env", "dev", "--preview"]))
+        self.assertEqual(len(calls), 2)
+
+    def test_host_shared_variables(self) -> None:
+        calls: list = []
+
+        class FakeClient:
+            def list_hosting_shared_variables(self) -> Dict[str, Any]:
+                return {"ok": True, "data": {"variables": [{"key": "ANALYTICS_ID", "value": "UA-1", "environment": "*", "environmentName": "all environments", "apps": ["web", "api"], "overriddenIn": ["api"]}]}}
+
+            def set_hosting_shared_variable(self, key: str, value: str, apps: Any, environment: str = "*", plain: bool = False) -> Dict[str, Any]:
+                calls.append(("set", key, value, apps, environment, plain))
+                return {"ok": True, "data": {"message": f"Added shared variable {key} (all environments) to 2 apps; it reaches them on their next deploy", "overriddenIn": []}}
+
+            def remove_hosting_shared_variable(self, key: str, environment: str = "*") -> Dict[str, Any]:
+                calls.append(("rm", key, environment))
+                return {"ok": True, "data": {"message": f"Removed shared variable {key}"}}
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_shared_add(parse(["host", "shared", "add", "ANALYTICS_ID", "UA-1", "--apps", "web, api"]))
+            vxl_cli.cmd_host_shared_rm(parse(["host", "shared", "rm", "API_URL", "--preview"]))
+            vxl_cli.cmd_host_shared_ls(parse(["host", "shared", "ls"]))
+        self.assertEqual(calls, [("set", "ANALYTICS_ID", "UA-1", ["web", "api"], "*", False), ("rm", "API_URL", "preview")])
+        text = out.getvalue()
+        self.assertIn("Added shared variable ANALYTICS_ID", text)
+        self.assertIn("apps: web, api", text)
+        self.assertIn("its own value wins in: api", text)
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+            vxl_cli.cmd_host_shared_add(parse(["host", "shared", "add", "A", "1", "--apps", "web", "--env", "dev", "--preview"]))
+        self.assertEqual(len(calls), 2)
+
+    def test_host_env_add_and_rm(self) -> None:
+        calls: list = []
+
+        class FakeClient:
+            def set_hosting_variable(self, app: str, key: str, value: str, environment: str, plain: bool = False) -> Dict[str, Any]:
+                calls.append(("set", app, key, value, environment, plain))
+                return {"ok": True, "data": {"change": "added", "message": f"Added {key} in Production. It applies from the next deploy."}}
+
+            def remove_hosting_variable(self, app: str, key: str, environment: str) -> Dict[str, Any]:
+                calls.append(("rm", app, key, environment))
+                return {"ok": True, "data": {"change": "removed", "message": f"Removed {key} in every environment. It applies from the next deploy."}}
+
+        parse = vxl_cli.build_parser().parse_args
+        out = StringIO()
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch.object(vxl_cli, "_color_enabled", return_value=False), patch("sys.stdout", out):
+            vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "FEATURE_X", "on", "--env", "production"]))
+            vxl_cli.cmd_host_env_rm(parse(["host", "env", "rm", "web", "FEATURE_X", "--all"]))
+        self.assertEqual(calls[0], ("set", "web", "FEATURE_X", "on", "production", False))
+        self.assertEqual(calls[1], ("rm", "web", "FEATURE_X", "*"))
+        self.assertIn("Added FEATURE_X in Production", out.getvalue())
+        self.assertNotIn(" on", out.getvalue().replace("in Production", ""))
+
+        # No value on the command line: read from a pipe, so it stays out of shell history.
+        stdin = StringIO("from-pipe\n")
+        with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stdin", stdin), patch("sys.stdout", StringIO()):
+            vxl_cli.cmd_host_env_add(parse(["host", "env", "add", "web", "TOKEN_NAME", "--all", "--plain"]))
+        self.assertEqual(calls[2], ("set", "web", "TOKEN_NAME", "from-pipe", "*", True))
+
+        # Where is required, and only one of --env and --all.
+        for argv in (["host", "env", "add", "web", "A", "1"], ["host", "env", "rm", "web", "A", "--env", "dev", "--all"]):
+            with patch.object(vxl_cli, "make_client", return_value=FakeClient()), patch("sys.stderr", StringIO()), self.assertRaises(SystemExit):
+                fn = vxl_cli.cmd_host_env_add if argv[2] == "add" else vxl_cli.cmd_host_env_rm
+                fn(parse(argv))
+        self.assertEqual(len(calls), 3)

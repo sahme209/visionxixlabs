@@ -6,16 +6,17 @@ import "server-only";
  */
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
-import { alertOnCanaryRollback } from "@/lib/hosting/hostingAlertsStore";
+import { alertOnCanaryRollback, alertOnLiveDeploy } from "@/lib/hosting/hostingAlertsStore";
 import { appendCanaryMinute, canaryDecision, canaryPercent, canaryStatsOf, canaryStepEndsAt, summarizeCanary, type VersionMinute } from "@/lib/hosting/hostingCanary";
 import { isLiveCanary } from "@/lib/hosting/hostingKernel";
 import type { SlotTraffic } from "@/lib/hosting/hostingOps";
+import { canaryMetricRollbackReason } from "@/lib/watch/watchMetricsServer";
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The fields a canary decision needs; rows from readDesiredState carry them. */
 export interface CanaryRow {
-  id: string; slot: string; status: string; commitSha: string; organizationId: string; appId: string | null; environmentId: string | null; serverId?: string;
+  id: string; slot: string; status: string; commitSha: string; organizationId: string; appId: string | null; environmentId: string | null; serverId?: string; branch?: string | null; executionId?: string | null;
   canaryState: string | null; canarySteps: number[]; canaryStep: number; canaryStepAt: Date | null; canaryStepMinutes: number | null; canaryAutoRollback: boolean; canaryStats: unknown;
 }
 
@@ -44,7 +45,10 @@ async function move(row: CanaryRow, to: { step: number } | { promote: true } | {
   const who = actorUserId ? "" : " (automatic)";
   const detail = { slot: row.slot, rolloutId: row.id, commitSha: row.commitSha, step: row.canaryStep, steps: row.canarySteps, summary: summarizeCanary(canaryStatsOf(row.canaryStats)) };
   if ("step" in to) await audit(row.organizationId, row.appId, "hosting.canary_advanced", `${app} in ${env}: commit ${commit} now serves ${canaryPercent(row.canarySteps, to.step)}% of traffic${who}`, actorUserId, { ...detail, toStep: to.step });
-  else if ("promote" in to) await audit(row.organizationId, row.appId, "hosting.canary_promoted", `${app} in ${env}: commit ${commit} now serves all traffic; the previous version stops${who}`, actorUserId, detail);
+  else if ("promote" in to) {
+    await audit(row.organizationId, row.appId, "hosting.canary_promoted", `${app} in ${env}: commit ${commit} now serves all traffic; the previous version stops${who}`, actorUserId, detail);
+    if (row.serverId) await alertOnLiveDeploy(row.organizationId, row.serverId, row.slot, { id: row.id, commitSha: row.commitSha, branch: row.branch ?? null, executionId: row.executionId ?? null }, true, now);
+  }
   else {
     await audit(row.organizationId, row.appId, "hosting.canary_rolled_back", actorUserId ? `${app} in ${env}: commit ${commit} was rolled back by hand during its gradual rollout. All traffic is back on the live version.` : `${app} in ${env}: V19 rolled commit ${commit} back during its gradual rollout because ${to.rollback}. All traffic is back on the live version.`, actorUserId, { ...detail, reason: to.rollback });
     if (!actorUserId && row.serverId) await alertOnCanaryRollback(row.organizationId, row.serverId, row.slot, row.commitSha, to.rollback, now, row.id);
@@ -54,13 +58,16 @@ async function move(row: CanaryRow, to: { step: number } | { promote: true } | {
 
 /**
  * Called each time a server asks what to run: steps that ran their time move on, the last one promotes, and
- * a canary that is clearly worse than the live version is rolled back (when automatic rollback is on).
+ * a canary that is clearly worse than the live version, or whose V19 Watch metric check failed, is rolled back
+ * (when automatic rollback is on; without it a failing metric holds the canary where it is).
  * Rows are updated in place so the answer to the server already reflects the change.
  */
 export async function tendCanaries(rows: CanaryRow[], now = new Date()): Promise<void> {
   for (const row of rows) {
     if (!isLiveCanary(row)) continue;
-    const decision = canaryDecision({ steps: row.canarySteps, step: row.canaryStep, stepAt: row.canaryStepAt, stepMinutes: row.canaryStepMinutes, autoRollback: row.canaryAutoRollback, stats: canaryStatsOf(row.canaryStats) }, now);
+    // A V19 Watch metric check of this canary that came out failing rolls it back too (when automatic rollback is on).
+    const metricProblem = await canaryMetricRollbackReason(row.id);
+    const decision = canaryDecision({ steps: row.canarySteps, step: row.canaryStep, stepAt: row.canaryStepAt, stepMinutes: row.canaryStepMinutes, autoRollback: row.canaryAutoRollback, stats: canaryStatsOf(row.canaryStats), metricProblem }, now);
     if (decision.action === "hold") continue;
     if (decision.action === "advance") {
       if (await move(row, { step: decision.step }, null, now)) { row.canaryStep = decision.step; row.canaryStepAt = now; }
@@ -80,7 +87,8 @@ export async function retireCanary(row: CanaryRow, now = new Date()): Promise<vo
 
 /** A canary with no live version beside it already serves everything: record it as promoted. */
 export async function promoteOrphan(row: CanaryRow, now = new Date()): Promise<void> {
-  await prisma.hostingRollout.updateMany({ where: { id: row.id, status: "healthy", canaryState: "running" }, data: { canaryState: "promoted", canaryEndedAt: now } }).catch(() => undefined);
+  const moved = await prisma.hostingRollout.updateMany({ where: { id: row.id, status: "healthy", canaryState: "running" }, data: { canaryState: "promoted", canaryEndedAt: now } }).catch(() => ({ count: 0 }));
+  if (moved.count === 1 && row.serverId) await alertOnLiveDeploy(row.organizationId, row.serverId, row.slot, { id: row.id, commitSha: row.commitSha, branch: row.branch ?? null, executionId: row.executionId ?? null }, false, now);
 }
 
 /**

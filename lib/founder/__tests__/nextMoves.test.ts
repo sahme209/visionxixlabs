@@ -1,6 +1,7 @@
 import { productUsage } from "../productUsage";
 import { describe, expect, it } from "vitest";
-import { aiMoves, channelAdvice, dependencyMoves, feedbackMoves, nextMoves, type MovesInput } from "../nextMoves";
+import { adoptionMoves, aiMoves, channelAdvice, dependencyMoves, feedbackMoves, nextMoves, type MovesInput } from "../nextMoves";
+import { FEATURES, featureAdoption, type FeatureId, type FeatureUse } from "../featureAdoption";
 import { dependencyBoard, type Dependency } from "../dependencies";
 import { aiEconomics } from "../aiEconomics";
 import { feedbackReview } from "../feedbackReview";
@@ -31,6 +32,21 @@ describe("nextMoves", () => {
     const m = nextMoves(base({ atRisk: [{ label: "W1", reason: "Payment past due" }, { label: "W2", reason: "Paid plan, no activity in 14 days" }] }));
     expect(m.v19.map((x) => x.id)).toEqual(["billing-notices"]);
     expect(m.you.find((x) => x.id === "idle-paying")?.href).toBe("/founder/outreach");
+  });
+  it("sends the founder to paying workspaces whose use clearly fell, and stays quiet when none or unread", () => {
+    const m = nextMoves(base({ usageFalling: 2 }));
+    expect(m.you.find((x) => x.id === "usage-falling")).toMatchObject({ title: "2 paying workspaces using V19 half as much or less", href: "/founder/workspaces?filter=usage_falling&sort=paid", area: "retention" });
+    expect(nextMoves(base({ usageFalling: 0 })).you.some((x) => x.id === "usage-falling")).toBe(false);
+    expect(nextMoves(base({ usageFalling: null })).you.some((x) => x.id === "usage-falling")).toBe(false);
+    expect(nextMoves(base({ usageRising: 1 })).you.find((x) => x.id === "usage-rising")).toMatchObject({ title: "1 paying workspace at least doubled its use", href: "/founder/workspaces?filter=usage_rising&sort=paid", area: "revenue", priority: 3 });
+    expect(nextMoves(base({ usageRising: 0 })).you.some((x) => x.id === "usage-rising")).toBe(false);
+    const named = nextMoves(base({ usageRising: 3, usageRisingFeature: { label: "V19 Flags", workspaces: 2, of: 3 } })).you.find((x) => x.id === "usage-rising");
+    expect(named?.detail).toContain("V19 Flags is the most used feature for 2 of the 3 with feature use recorded, so start the conversation there.");
+    for (const f of [null, undefined, { label: "V19 Flags", workspaces: 1, of: 3 }]) expect(nextMoves(base({ usageRising: 3, usageRisingFeature: f })).you.find((x) => x.id === "usage-rising")?.detail).not.toContain("most used feature");
+    expect(nextMoves(base({ featureStopped: 2 })).you.find((x) => x.id === "feature-stopped")).toMatchObject({ title: "2 paying workspaces stopped a feature they used regularly", href: "/founder/workspaces?filter=feature_stopped&sort=paid", area: "retention", priority: 3 });
+    expect(nextMoves(base({ featureStopped: 1 })).you.find((x) => x.id === "feature-stopped")?.title).toBe("1 paying workspace stopped a feature it used regularly");
+    expect(nextMoves(base({ featureStopped: 0 })).you.some((x) => x.id === "feature-stopped")).toBe(false);
+    expect(nextMoves(base({ featureStopped: null })).you.some((x) => x.id === "feature-stopped")).toBe(false);
   });
   it("flags falling revenue, AI sold below cost, open incidents, repeated questions, bad pages and slowing sign-ups", () => {
     const old = Array.from({ length: 10 }, (_, i) => ws(`o${i}`, { createdAt: ago(35 + i) }));
@@ -154,5 +170,34 @@ describe("dependencyMoves", () => {
     expect(m[1].title).toBe("X: check ends in 6 days");
     expect(dependencyMoves(dependencyBoard([dep({ id: "risk", stage: "planned", risk: "high" })], now, "2026-12-07"))).toEqual([]);
     expect(dependencyMoves(null)).toEqual([]);
+  });
+});
+
+describe("adoptionMoves", () => {
+  const empty = () => Object.fromEntries(FEATURES.map((f) => [f.id, [] as FeatureUse[]])) as Record<FeatureId, FeatureUse[] | null>;
+  const orgs = (n: number, p = "w") => Array.from({ length: n }, (_, k) => `org_${p}${k}xxxxxx`);
+  const uses = (list: string[], days: number) => list.map((org) => ({ org, at: ago(days) }));
+  it("names the feature whose use fell the most and the features nobody used", () => {
+    const u = empty();
+    u.flags = [...uses(orgs(5), 40), ...uses(orgs(1), 3)];
+    u.secrets = [...uses(orgs(3), 40), ...uses(orgs(2), 3)];
+    u.change_tickets = uses(orgs(6), 3);
+    const a = featureAdoption({ uses: u, deployingOrgs: orgs(6) }, NOW);
+    const m = adoptionMoves(a);
+    expect(m.map((x) => x.id)).toEqual(["adoption-drop-flags", "adoption-unused"]);
+    expect(m[0].title).toBe("V19 Flags use fell from 5 workspaces to 1");
+    expect(m[0].detail).toContain("4 workspaces used it");
+    expect(m[0].href).toBe("/founder/usage#adoption-heading");
+    expect(m[1].priority).toBe(3);
+    expect(m[1].title).toBe(`${FEATURES.length - 3} features no customer used in 60 days`);
+    expect(m[1].detail).toContain("6 workspaces were active");
+    expect(nextMoves(base({ adoption: a })).you.map((x) => x.id)).toEqual(expect.arrayContaining(["adoption-drop-flags", "adoption-unused"]));
+  });
+  it("stays quiet with too few workspaces, small drops or features it could not read", () => {
+    const u = empty();
+    u.flags = null;
+    u.secrets = [...uses(orgs(2), 40)];
+    expect(adoptionMoves(featureAdoption({ uses: u, deployingOrgs: orgs(3) }, NOW))).toEqual([]);
+    expect(adoptionMoves(null)).toEqual([]);
   });
 });

@@ -2647,6 +2647,43 @@ model DeployApprovalRequest {
   @@index([organizationId, environmentId, repositoryFullName, commitSha], map: "DeployApprovalRequest_target_idx")
 }
 
+/// An approver handed a deploy approval to the V19 Agent ("approve it for me when it's ready").
+/// The Agent approves on their behalf, as their one approval, once every condition holds
+/// (lib/approvalHandoff/handoffKernel.ts). scope request = one waiting request; standing = future
+/// deploy requests to one environment (optionally one repository) within limits.
+model ApprovalHandoff {
+  id                 String    @id
+  organizationId     String
+  grantedBy          String
+  /// request | standing
+  scope              String
+  requestId          String?
+  environmentId      String
+  repositoryFullName String?
+  /// The approver's own reason; it leads the recorded approval note.
+  note               String    @db.Text
+  /// Request hand-offs: what the change reached when it was handed over (Reach picture), to spot new risk.
+  seenReach          Json?
+  /// Standing hand-offs: { maxFiles, allowMigrations }.
+  limits             Json      @default("{}")
+  maxUses            Int       @default(1)
+  uses               Int       @default(0)
+  /// active | used | ended | revoked | expired
+  status             String    @default("active")
+  endedReason        String?   @db.Text
+  endedAt            DateTime?
+  revokedBy          String?
+  lastCheckAt        DateTime?
+  /// { headline, conditions[] } as last checked.
+  lastCheck          Json?
+  expiresAt          DateTime
+  createdAt          DateTime  @default(now())
+
+  @@index([organizationId, status])
+  @@index([status, expiresAt])
+  @@index([organizationId, requestId])
+}
+
 /// A workspace's own incident webhook (PagerDuty or Opsgenie). Deliveries go to
 /// /api/webhooks/incidents/{provider}/{id} and are verified with this endpoint's secret.
 model WorkspaceIncidentWebhook {
@@ -2828,6 +2865,9 @@ model WorkspaceAgentIdentity {
   /// Background model: an approved gateway model the admin chose for background goal
   /// steps, usually a cheaper one. Null means the same model as the Agent.
   backgroundModel String?
+  /// Approval hand-offs: approvers may hand a deploy approval to the Agent, which approves it on their
+  /// behalf once every condition holds (lib/approvalHandoff). Off until an owner or admin switches it on.
+  approvalHandoffs Boolean @default(false)
   updatedBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -3877,6 +3917,10 @@ model CiJob {
   githubDurationMs Int?
   githubWorkflow   String?
   githubComparedAt DateTime?
+  /// Which attempt this is on the same commit: 1, then +1 each time a person runs the tests again (at most 5).
+  attempt          Int       @default(1)
+  /// Earlier attempts on this commit, oldest first (lib/ci/ciKernel.ts CiAttempt): result, failed step, log end, who asked again.
+  attempts         Json?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -3915,6 +3959,73 @@ model AgentSandboxRun {
 
   @@index([organizationId, status, createdAt])
   @@index([organizationId, requestedByUserId, status])
+  @@index([status, leaseExpiresAt])
+}
+
+/// An environment's V19 Runner deploy target for one repository (lib/runnerDeploy): a governed deploy there runs
+/// `.v19/deploy.json` at the approved commit on this server's runner. Set in desktop Environments → Deploy targets.
+model RunnerDeployTarget {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  environmentId      String
+  /// owner/name, lowercase.
+  repositoryFullName String
+  /// The first server; with `serverIds` empty it is the only one.
+  serverId           String
+  /// Every server the deploy goes to, in rollout order (first = serverId). Empty = only serverId.
+  serverIds          String[] @default([])
+  /// Rolling window (lib/runnerDeploy/rolloutKernel.ts): null = all at once, "1".."20" servers or "10%".."100%".
+  rolloutWindow      String?
+  createdByUserId    String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([environmentId, repositoryFullName])
+  @@index([organizationId])
+}
+
+/// One governed deploy run by a V19 Runner (lib/runnerDeploy). Created only after every gate passed, in the same
+/// transaction that queues its DeploymentExecution. `pipeline` is the exact process the runner received.
+model RunnerDeployJob {
+  id                String    @id @default(cuid())
+  organizationId    String
+  /// One deploy to N servers is N jobs with the same execution, one per server.
+  executionId       String
+  targetId          String
+  serverId          String
+  /// Rollout batch, from 0. A later batch waits as "held" until every job of the batches before it succeeded.
+  batch             Int       @default(0)
+  /// When the job became claimable (its batch was released); null = at creation.
+  queuedAt          DateTime?
+  environmentId     String
+  owner             String
+  name              String
+  commitSha         String
+  /// held | queued | running | succeeded | failed | cancelled | timed_out
+  status            String    @default("queued")
+  /// A CiPipeline (lib/ci/ciKernel.ts): `.v19/deploy.json` at the commit plus the environment's variables.
+  pipeline          Json
+  /// Variable names left out because they are not valid environment names.
+  skippedVariables  String[]  @default([])
+  /// Set when this deploy is a rollback: the execution whose commit it redeploys.
+  rollbackOf        String?
+  claimedAt         DateTime?
+  leaseExpiresAt    DateTime?
+  finishedAt        DateTime?
+  durationMs        Int?
+  exitCode          Int?
+  steps             Json?
+  logTail           String?
+  reason            String?
+  failedStep        String?
+  cancelRequested   Boolean   @default(false)
+  triggeredByUserId String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([executionId, serverId])
+  @@index([organizationId, createdAt])
+  @@index([serverId, status, createdAt])
   @@index([status, leaseExpiresAt])
 }
 
@@ -3991,6 +4102,8 @@ model HostingApp {
   installCommand     String?
   buildCommand       String?
   startCommand       String?
+  /// Bumped by "Clear build cache": the server's next build of each environment starts from nothing.
+  buildCacheGeneration Int    @default(0)
   /// Redirects and response headers the HTTPS proxy applies: { redirects: [{ from, to, permanent }], headers: [{ path, name, value }] }.
   routing            Json?
   /// bcrypt hash of the password that protects every preview of this app; null leaves previews open.
@@ -4063,6 +4176,15 @@ model HostingTarget {
   /// Git auto-deploy: a push to this branch deploys it here, through every gate, as autoDeployUserId (checked again each time).
   autoDeployBranch   String?
   autoDeployUserId   String?
+  /// Wait for checks: a push is deployed only once the commit's GitHub checks pass (failed = not deployed).
+  autoDeployWaitChecks   Boolean   @default(false)
+  /// The pushed commit waiting on its checks (a newer push replaces it) and since when.
+  autoDeployPendingSha   String?
+  autoDeployPendingSince DateTime?
+  /// Last word on the newest waiting commit: waiting | deployed | held | gave_up | refused, with a plain sentence.
+  autoDeployCheckState   String?
+  autoDeployCheckNote    String?
+  autoDeployCheckAt      DateTime?
   /// Deploy hook: SHA-256 of the secret URL token; a POST deploys this environment's branch as deployHookUserId.
   deployHookHash     String?  @unique
   deployHookUserId   String?
@@ -4078,6 +4200,7 @@ model HostingTarget {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
+  @@index([autoDeployPendingSha])
   @@unique([environmentId, repositoryFullName])
   @@unique([serverId, slot])
   @@index([organizationId])
@@ -4108,6 +4231,131 @@ model HostingSlotSample {
   @@index([serverId, slot, at])
   @@index([organizationId, slot, at])
   @@index([at])
+}
+
+/// How many requests one V19 Hosting firewall rule matched on one slot in one minute (refused or only counted).
+/// No address, path or header is kept. Kept 7 days.
+model HostingFirewallHit {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  appId          String
+  slot           String
+  ruleId         String
+  at             DateTime @default(now())
+  count          Int
+
+  @@index([organizationId, appId, at])
+  @@index([at])
+}
+
+/// One request from a slot's request log: every server error and slow request (capped per minute) and a sample of
+/// the rest. Path has ids replaced and no query; no IP address or header is kept. Kept 3 days.
+model HostingRequestSample {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  serverId       String
+  slot           String
+  at             DateTime
+  method         String
+  path           String
+  status         Int
+  ms             Int?
+  bytes          Int      @default(0)
+  /// error (5xx) | client (4xx) | slow (1 s or more) | sample
+  kind           String
+
+  @@index([organizationId, slot, at])
+  @@index([serverId, at])
+  @@index([at])
+}
+
+/// One slot's traffic on one UTC day, kept 400 days so the Usage tab can go past the 7 days of per-minute samples.
+/// What an app's live version printed (V19 Hosting runtime logs): up to 60 lines a minute per slot, errors first,
+/// with Docker's timestamp and a level read from the text. Secret-looking values are removed before storing. Kept 3 days.
+model HostingRuntimeLog {
+  id             BigInt   @id @default(autoincrement())
+  organizationId String
+  serverId       String
+  slot           String
+  /// The release that printed it (null for the marker line that counts lines left out).
+  rolloutId      String?
+  at             DateTime
+  /// error | warn | info | dropped
+  level          String
+  text           String
+  /// Which copy of the app printed it (1-based).
+  copy           Int      @default(1)
+  /// The issue an error line belongs to (HostingErrorGroup.fingerprint); null for other lines and stack frames.
+  fingerprint    String?
+
+  @@index([organizationId, slot, at])
+  @@index([organizationId, fingerprint, at])
+  @@index([serverId, at])
+  @@index([at])
+}
+
+/// One kind of error an app environment printed (same error, different ids = one issue). Kept 30 days after it was last seen.
+model HostingErrorGroup {
+  id             String    @id @default(cuid())
+  organizationId String
+  appId          String?
+  slot           String
+  /// 16 hex characters from hostingErrorGroups.fingerprint.
+  fingerprint    String
+  title          String
+  /// The first line seen, secrets already masked.
+  sample         String
+  /// Lines kept (at most 60 a minute per environment, errors first), so "at least".
+  count          Int       @default(0)
+  firstSeenAt    DateTime
+  lastSeenAt     DateTime
+  firstRolloutId String?
+  lastRolloutId  String?
+  /// open | resolved | ignored
+  status         String    @default("open")
+  statusAt       DateTime?
+  statusBy       String?
+
+  @@unique([organizationId, slot, fingerprint])
+  @@index([organizationId, appId, lastSeenAt])
+  @@index([lastSeenAt])
+}
+
+/// A plain variable kept once for the workspace and linked to many V19 Hosting apps (Hosting → Shared variables).
+/// An app's own variable of the same name and scope wins. Never a secret.
+model HostingSharedVariable {
+  id             String   @id @default(cuid())
+  organizationId String
+  key            String
+  value          String
+  /// "*" (every environment), an environment id, or "preview" (every preview).
+  scope          String   @default("*")
+  /// The apps that get it.
+  appIds         String[] @default([])
+  createdByUserId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, key, scope])
+  @@index([organizationId])
+}
+
+model HostingUsageDay {
+  id             String   @id @default(cuid())
+  organizationId String
+  appId          String?
+  slot           String
+  /// Midnight UTC of the day.
+  day            DateTime
+  requests       Int      @default(0)
+  bytesOut       Float    @default(0)
+  status4xx      Int      @default(0)
+  status5xx      Int      @default(0)
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, slot, day])
+  @@index([organizationId, appId, day])
+  @@index([day])
 }
 
 /// Something that happened to a running app: crashed, out of memory, restarted by Docker, recovered, down, up, scaled.
@@ -4225,6 +4473,8 @@ model HostingRollout {
   /// pending | building | pulling | starting | healthy | failed | superseded | removed
   status             String    @default("pending")
   reason             String?
+  /// What the build on the server took: { seconds, steps, cachedSteps, frameworkCache: used|started|null, fresh } (dockerfile builds only).
+  buildStats         Json?
   /// Last log lines the agent reported (bounded, secret-looking values removed).
   logTail            String?
   startedAt          DateTime?
@@ -4296,6 +4546,30 @@ model HostingDatabase {
   @@index([serverId])
 }
 
+/// Backups of a V19 Hosting app's persistent disk in one environment on one server (the volume v19-disk-<slot>).
+/// Made when the server first gets the environment's disk; the backups themselves stay on that server.
+model HostingDiskState {
+  id                String    @id @default(cuid())
+  organizationId    String
+  appId             String
+  serverId          String
+  slot              String
+  /// [{ file, sizeBytes, at }] newest first, as the agent last reported them.
+  backups           Json?
+  lastBackupAt      DateTime?
+  lastBackupError   String?
+  backupRequestedAt DateTime?
+  /// { file, requestedAt, byUserId } while a restore waits; {} once the agent reported it.
+  restoreRequest    Json?
+  lastRestoreAt     DateTime?
+  lastRestoreError  String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([serverId, slot])
+  @@index([organizationId, appId])
+}
+
 /// Web analytics for one slot and clock minute, from the HTTPS proxy's access log (no script, no cookies).
 model HostingAnalyticsSample {
   id             String   @id @default(cuid())
@@ -4319,6 +4593,46 @@ model HostingAnalyticsSample {
 
   @@index([organizationId, slot, at])
   @@index([serverId, at])
+}
+
+/// Custom analytics event sent by an app's own page with v19.track(name, props) from the /v19/speed.js script.
+/// Nothing about the visitor is kept: only the event name, page path, device class and up to 8 short properties.
+/// Pruned after 30 days.
+model HostingEventSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  appId          String
+  environmentId  String
+  at             DateTime @default(now())
+  name           String
+  path           String
+  /// desktop | mobile
+  device         String
+  /// { key: string | number | boolean }, at most 8 keys
+  props          Json
+
+  @@index([organizationId, appId, environmentId, at])
+  @@index([at])
+}
+
+/// Speed Insights: one Core Web Vitals measurement from a real visitor's browser (the /v19/speed.js script).
+/// Nothing about the visitor is kept: no IP, cookie, user agent or id. Pruned after 30 days.
+model HostingVitalSample {
+  id             String   @id @default(cuid())
+  organizationId String
+  appId          String
+  environmentId  String
+  at             DateTime @default(now())
+  /// Route-like path: no query or fragment, ids folded to ":id".
+  path           String
+  /// LCP | INP | CLS | FCP | TTFB (milliseconds, CLS unitless)
+  metric         String
+  value          Float
+  /// desktop | mobile
+  device         String
+
+  @@index([organizationId, appId, environmentId, at])
+  @@index([at])
 }
 
 /// Credential-free observation record for a real deployment dispatched
@@ -5920,6 +6234,8 @@ model DeploymentIncident {
   assignment      DeploymentIncidentAssignment?
 
   @@index([organizationId, status])
+  /// Cross-workspace open-incident reads (V19 Batch pages each minute).
+  @@index([status])
   @@index([organizationId, releaseId])
   @@index([organizationId, severity])
 }
@@ -6044,6 +6360,8 @@ model InboundWebhookDelivery {
   @@unique([provider, deliveryId])
   @@index([organizationId, receivedAt])
   @@index([organizationId, provider, eventKind])
+  // Daily cross-workspace protection-drift read (provider + event kind over the last 90 days).
+  @@index([provider, eventKind, receivedAt], map: "InboundWebhookDelivery_provider_kind_received_idx")
 }
 
 /// TAURI intake is tenant-scoped; raw secrets are prohibited from payloadJson.
@@ -6795,6 +7113,55 @@ model ExternalDeployGate {
   @@index([state, nextAttemptAt])
   @@index([gatewayRequestId])
   @@index([organizationId, createdAt])
+}
+
+/// A Kubernetes cluster that runs the V19 Kubernetes agent (outbound only, read-only). Created by its first report.
+model KubeCluster {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// The cluster's name as the agent reports it (Helm value clusterName).
+  name           String
+  /// V19 environment name or slug the agent names; null when it names none.
+  environment    String?
+  apiKeyId       String
+  agentVersion   String
+  namespaces     String[]  @default([])
+  /// Kinds the agent could not list (missing permissions).
+  unreadable     String[]  @default([])
+  truncated      Boolean   @default(false)
+  lastReportAt   DateTime
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([organizationId, lastReportAt])
+}
+
+/// One object the agent saw in a cluster, as of its last report. Secrets are never stored; plain env and
+/// ConfigMap values are sealed to SHA-256 fingerprints.
+model KubeLiveObject {
+  id             String   @id @default(cuid())
+  organizationId String
+  clusterId      String
+  apiVersion     String
+  kind           String
+  /// "" for cluster-scoped objects.
+  namespace      String
+  name           String
+  generation     Int?
+  labels         Json
+  spec           Json?
+  status         Json
+  revision       String?
+  warnings       Json
+  /// healthy | progressing | degraded | unknown
+  health         String
+  healthReason   String
+  firstSeenAt    DateTime @default(now())
+  observedAt     DateTime
+
+  @@unique([clusterId, kind, namespace, name])
+  @@index([organizationId, clusterId])
 }
 
 /// A workspace's link to another CI/CD system that V19 acts in to release held deployments
@@ -7963,6 +8330,8 @@ model SecretVersion {
 
   @@unique([organizationId, name, environmentId, version], map: "SecretVersion_scope_version_key")
   @@index([organizationId, name], map: "SecretVersion_org_name_idx")
+  // The 5-minute secrets run drops values retired past the rollback window, across workspaces.
+  @@index([retiredAt], map: "SecretVersion_retired_idx")
 }
 
 /// V19 Secrets: a request to change a secret (new value, roll back to an earlier version, or delete). It passes
@@ -7994,6 +8363,8 @@ model SecretChangeRequest {
   completedAt       DateTime?
 
   @@index([organizationId, status], map: "SecretChangeRequest_org_status_idx")
+  // The 5-minute secrets run reads open requests across workspaces.
+  @@index([status, updatedAt], map: "SecretChangeRequest_status_updated_idx")
   @@index([organizationId, name], map: "SecretChangeRequest_org_name_idx")
 }
 
@@ -8222,6 +8593,14 @@ model BatchFlow {
   serverId        String?
   environmentId   String?
   nextRunAt       DateTime?
+  /// When the flow was last paused (resuming records the schedule times it skipped meanwhile as missed).
+  pausedAt        DateTime?
+  /// Schedule times nobody has decided about yet (missed during an outage or a pause): oldest, newest, how many.
+  missedFrom      DateTime?
+  missedTo        DateTime?
+  missedCount     Int       @default(0)
+  /// The count is a lower bound (V19 only looks back 31 days).
+  missedAtLeast   Boolean   @default(false)
   createdByUserId String
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -8262,7 +8641,7 @@ model BatchRun {
   flowId           String
   version          Int
   definitionDigest String
-  /// schedule | manual | backfill | retry
+  /// schedule | manual | backfill | retry | upstream
   trigger          String
   /// The schedule time this run is for (UTC). Manual and retry runs use their start time (a retry's data date is retryForDate).
   logicalDate      DateTime
@@ -8270,6 +8649,8 @@ model BatchRun {
   retryOfRunId     String?   @unique
   /// Retry from failure: the data date of the run being retried, passed to tasks as V19_LOGICAL_DATE.
   retryForDate     DateTime?
+  /// Runs after other flows: the upstream run whose success started this run (trigger "upstream").
+  triggeredByRunId String?
   /// queued | running | succeeded | failed | cancelled
   status           String    @default("queued")
   requestedByUserId String?
@@ -8288,6 +8669,9 @@ model BatchRun {
   @@index([flowId, status])
   // The batch sweep reads unfinished runs past their SLA.
   @@index([status, slaDueAt])
+  /// The every-minute On-call batch page sweep reads failed runs and SLA alerts across workspaces.
+  @@index([status, finishedAt])
+  @@index([slaAlertedAt])
 }
 
 /// One task of one run. Retries reuse the row; every attempt is kept in `attempts`.
@@ -8343,6 +8727,44 @@ model WatchService {
   @@index([organizationId])
 }
 
+/// Live truth: the version address of a V19 Watch service, which says which commit the running service serves.
+model LiveTruthSource {
+  id              String   @id @default(cuid())
+  organizationId  String
+  serviceId       String   @unique
+  /// HTTPS, public address only, redirects not followed.
+  versionUrl      String
+  /// Read the commit from this response header (lower case) instead of the body.
+  headerName      String?
+  lastReadAt      DateTime?
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([lastReadAt])
+}
+
+/// One reading of a Live truth version address, with the release V19 said was live at that moment.
+model LiveTruthReading {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  serviceId          String
+  at                 DateTime @default(now())
+  servedSha          String?
+  /// null when a commit was read; timeout | connection_failed | blocked_address | invalid_url | unexpected_status | no_commit_found | more_than_one_commit
+  failure            String?
+  claimedExecutionId String?
+  claimedSha         String?
+  /// matches | serving_previous | serving_other | not_known
+  verdict            String
+
+  @@index([serviceId, at])
+  @@index([organizationId, at])
+  /// The 5-minute run prunes readings past 30 days across every workspace.
+  @@index([at])
+}
+
 /// One HTTP check of a watched service (HTTPS, public address only, redirects not followed).
 model WatchCheck {
   id              String    @id @default(cuid())
@@ -8382,6 +8804,63 @@ model WatchSample {
 
   @@index([checkId, at])
   @@index([serviceId, at])
+  @@index([organizationId, at])
+}
+
+/// A V19 Watch metric check: a query V19 runs against the workspace's own Prometheus, Datadog or CloudWatch connection
+/// during a gradual rollout and the soak window, comparing the metric since the change with just before it.
+model WatchMetricCheck {
+  id             String    @id @default(cuid())
+  organizationId String
+  serviceId      String
+  name           String
+  /// prometheus | datadog | aws_cloudwatch (the workspace's release-signal connection is used)
+  provider       String
+  query          String    @db.Text
+  /// lower_is_better | higher_is_better
+  direction      String    @default("lower_is_better")
+  warnPercent    Int       @default(20)
+  failPercent    Int       @default(50)
+  /// Changes smaller than this (in the metric's unit) never count.
+  minChange      Float     @default(0)
+  enabled        Boolean   @default(true)
+  lastRunAt      DateTime?
+  /// pass | degraded | failing | unknown
+  lastVerdict    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, serviceId])
+  @@index([enabled, lastRunAt])
+}
+
+/// One comparison by a Watch metric check, for a release (executionId) or a V19 Hosting canary (canaryRolloutId).
+model WatchMetricResult {
+  id              String   @id @default(cuid())
+  organizationId  String
+  serviceId       String
+  checkId         String
+  executionId     String?
+  canaryRolloutId String?
+  at              DateTime @default(now())
+  /// pass | degraded | failing | unknown
+  verdict         String
+  current         Float?
+  baseline        Float?
+  changePercent   Float?
+  reason          String   @db.Text
+  /// What was compared, as it was at the time (the check may be edited or deleted later). Null on rows from before these were kept.
+  checkName       String?
+  provider        String?
+  query           String?  @db.Text
+  direction       String?
+  currentFrom     DateTime?
+  currentTo       DateTime?
+  baselineFrom    DateTime?
+  baselineTo      DateTime?
+
+  @@index([serviceId, executionId, at])
+  @@index([canaryRolloutId, at])
   @@index([organizationId, at])
 }
 
@@ -8742,12 +9221,49 @@ model V19ChangeTicket {
   /// { outcome, closedAt, deploymentId, incidentIds, summary } once closed.
   closure            Json?
   closedAt           DateTime?
+  /// normal | standard | emergency (lib/changeTickets/v19/changeTypes.ts).
+  changeType         String    @default("normal")
+  /// Why an emergency couldn't wait.
+  emergencyReason    String?   @db.Text
+  /// The standard change (V19StandardChange) it was raised from and pre-approved by.
+  standardChangeId   String?
+  /// { userId, at, note }: the after-the-fact review of an emergency, by someone other than the requester.
+  review             Json?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   @@unique([organizationId, number])
   @@index([organizationId, state, windowStart])
   @@index([organizationId, environmentId, windowStart])
+  /// The hourly sweep reads open tickets across workspaces (lib/changeTickets/v19/ticketHttp.ts).
+  @@index([state, windowStart])
+  /// Overdue emergency review reminders read across workspaces.
+  @@index([changeType, windowStart])
+}
+
+/// A standard (pre-approved) change for V19 change tickets: a routine change an owner or admin proposed
+/// and a second owner or admin approved. A ticket raised from it is approved at once when it fits.
+model V19StandardChange {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  name               String
+  description        String?   @db.Text
+  environmentId      String
+  /// When set, only changes to this repository fit.
+  repositoryFullName String?
+  maxMinutes         Int
+  rollbackPlan       String?   @db.Text
+  /// proposed | active | retired
+  state              String    @default("proposed")
+  proposedBy         String
+  approvedBy         String?
+  approvedAt         DateTime?
+  retiredBy          String?
+  retiredAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([organizationId, state])
 }
 
 /// Deploy calendar (docs/product/deploy-calendar.md): a slot a person books to deploy to one environment.
@@ -8857,4 +9373,335 @@ model EngineJobRun {
 
   @@index([job, startedAt])
   @@index([startedAt])
+}
+
+/// An owner's request to delete a workspace and all of its data (data security round 4). Nothing is
+/// removed for 7 days and any owner can cancel. Kept after the data is gone as the receipt: row counts
+/// per table, never workspace content. Keyed by workspaceId (not organizationId) so the deletion
+/// itself never removes it.
+model WorkspaceDeletion {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  workspaceName    String?
+  requestedBy      String
+  requestedEmail   String
+  /// Set when this is a "delete my account" request: after the personal workspace, the person's
+  /// own rows and sign-in account are removed too (round 6).
+  accountUserId    String?
+  /// Owners' verified emails at request time: they get the receipt after the memberships are gone.
+  notifyEmails     String[]  @default([])
+  requestedAt      DateTime  @default(now())
+  scheduledFor     DateTime
+  /// scheduled | cancelled | deleting | completed | incomplete
+  status           String
+  cancelledAt      DateTime?
+  cancelledBy      String?
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  /// One run at a time works on a deletion.
+  leaseUntil       DateTime?
+  passes           Int       @default(0)
+  /// Rows removed so far, per table.
+  removed          Json?
+  /// Tables whose delete failed in the last pass, with a short reason.
+  failed           Json?
+  receipt          Json?
+  receiptDigest    String?
+  receiptSignature String?
+  updatedAt        DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([status, scheduledFor])
+  @@index([accountUserId, status])
+}
+
+/// Customer-managed key (data security round 7): the workspace's V19 Secrets values are encrypted with a data
+/// key that only the customer's own AWS KMS key can unwrap. Only the wrapped copy is stored.
+model WorkspaceCustomerKey {
+  organizationId String    @id
+  provider       String    @default("aws_kms")
+  region         String
+  roleArn        String
+  keyArn         String
+  /// Base64 CiphertextBlob from KMS GenerateDataKey; useless without the customer's key.
+  wrappedDataKey String
+  /// First 8 hex of sha256(wrappedDataKey); written into every v4 envelope.
+  dataKeyId      String
+  status         String    @default("active")
+  lastUsedAt     DateTime?
+  lastError      String?
+  lastErrorAt    DateTime?
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+/// Data security round 27: each call V19 made to a workspace's own AWS KMS key, as V19 saw it (90 days).
+/// awsRequestId matches the requestID of the same call in the customer's CloudTrail.
+model WorkspaceCustomerKeyUse {
+  id             String   @id @default(cuid())
+  organizationId String
+  operation      String
+  outcome        String
+  error          String?
+  awsRequestId   String?
+  keyArn         String
+  at             DateTime @default(now())
+
+  @@index([organizationId, at])
+}
+
+/// V19 Code merge queue: pull requests waiting to be tested together with the ones ahead and merged in order.
+model CodeMergeQueueEntry {
+  id               String    @id
+  organizationId   String
+  /// The V19 Code repository (Repository.id).
+  repositoryId     String
+  baseRef          String
+  number           Int
+  title            String
+  /// The pull request's head when added; a new push takes it out of the queue.
+  headSha          String
+  /// merge | squash | rebase
+  style            String
+  deleteBranch     Boolean   @default(false)
+  /// queued | testing | passed | merged | failed | removed
+  state            String    @default("queued")
+  testBranch       String?
+  testSha          String?
+  testedOnEntryId  String?
+  /// Fingerprint of the files it was tested on (the base, or the test branch ahead). The base must hold exactly these when it merges.
+  testedOnTree     String?
+  testStartedAt    DateTime?
+  /// failed or removed: the reason code; passed without checks: "no_checks".
+  reason           String?
+  /// Check names that failed or never finished.
+  reasonContexts   String[]  @default([])
+  queuedByUserId   String
+  queuedByName     String
+  mergedSha        String?
+  /// Merge attempts refused by the server after the test passed (it may still be computing mergeability).
+  mergeAttempts    Int       @default(0)
+  enqueuedAt       DateTime  @default(now())
+  finishedAt       DateTime?
+  updatedAt        DateTime  @updatedAt
+
+  @@index([organizationId, repositoryId, state])
+  @@index([state, updatedAt])
+}
+
+/// A deploy process: the ordered steps a deploy runs (lib/deployProcess/processKernel.ts). The steps live in
+/// immutable DeployProcessVersion rows; currentVersion names the one in use (0 = no version yet).
+model DeployProcess {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  slug               String
+  name               String
+  description        String?
+  /// owner/name of the repository that deploys with this process, when there is one.
+  repositoryFullName String?
+  /// The lifecycle new releases of this process follow (DeployLifecycle.id).
+  lifecycleId        String?
+  currentVersion     Int       @default(0)
+  createdByUserId    String
+  archivedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+}
+
+/// The order a release moves through environments and the proof each phase needs. phases: LifecyclePhase[].
+model DeployLifecycle {
+  id              String    @id @default(cuid())
+  organizationId  String
+  slug            String
+  name            String
+  phases          Json
+  digest          String
+  createdByUserId String
+  archivedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+}
+
+/// A release of a deploy process: an immutable pin of process version, commit and lifecycle. Never changed.
+model DeployRelease {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  processId          String
+  /// The person's label, unique per process (compared lower-case).
+  version            String
+  versionKey         String
+  processVersion     Int
+  processDigest      String
+  repositoryFullName String
+  sourceRef          String
+  sourceKind         String
+  commitSha          String
+  lifecycleId        String
+  lifecycleDigest    String
+  /// The lifecycle's phases as they were when the release was made.
+  lifecyclePhases    Json
+  /// environmentId → digest of variable names and value hashes (never values).
+  variablesDigests   Json
+  notes              String?
+  /// sha256 of the canonical snapshot.
+  digest             String
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+
+  @@unique([processId, versionKey])
+  @@index([organizationId, processId])
+}
+
+/// One deploy of a release into one environment, part by part (one V19 Runner job each), pausing at manual interventions.
+model DeployReleaseRun {
+  id              String    @id @default(cuid())
+  organizationId  String
+  releaseId       String
+  environmentId   String
+  /// running | waiting | succeeded | failed | cancelled
+  status          String
+  part            Int       @default(0)
+  /// RunPart[] plus each part's compiled pipeline, fixed when the run starts.
+  parts           Json
+  /// DeploymentExecution id per started part.
+  executionIds    String[]  @default([])
+  variableDrift   String
+  startedByUserId String
+  reason          String?
+  /// Who answered each pause: [{ part, decision, userId, note, at }].
+  decisions       Json      @default("[]")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  completedAt     DateTime?
+
+  @@index([organizationId, releaseId])
+  @@index([status])
+}
+
+/// One saved version of a deploy process. Never changed after it is written.
+model DeployProcessVersion {
+  id              String   @id @default(cuid())
+  organizationId  String
+  processId       String
+  version         Int
+  /// { steps: ProcessStep[] }
+  definition      Json
+  /// sha256 of the canonical definition.
+  digest          String
+  note            String?
+  createdByUserId String
+  /// The approved change that produced it, when production had to approve.
+  changeRequestId String?
+  createdAt       DateTime @default(now())
+
+  @@unique([processId, version])
+  @@index([organizationId])
+}
+
+/// A new process version that changes what runs in a production environment: it waits for that environment's
+/// approval (one GovernedChange per such environment, kind deploy_process) before it becomes the current version.
+model DeployProcessChange {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  processId          String
+  baseVersion        Int
+  definition         Json
+  digest             String
+  note               String?
+  requestedBy        String
+  /// awaiting_approval | applied | blocked | superseded | withdrawn
+  status             String    @default("awaiting_approval")
+  /// Production environments whose plan changes; changeIds[i] / approvalRequestIds[i] belong to environmentIds[i] ("" = not yet).
+  environmentIds     String[]  @default([])
+  changeIds          String[]  @default([])
+  approvalRequestIds String[]  @default([])
+  /// [{ environmentSlug, concerns: string[] }]
+  concerns           Json?
+  blockedReason      String?
+  blockedDetail      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  completedAt        DateTime?
+
+  @@index([organizationId, processId])
+  @@index([status])
+}
+
+/// A workspace's own step template, one row per immutable version (lib/deployProcess/stepTemplates.ts).
+model DeployStepTemplate {
+  id              String   @id @default(cuid())
+  organizationId  String
+  templateId      String
+  version         Int
+  definition      Json
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  @@unique([organizationId, templateId, version])
+  @@index([organizationId])
+}
+
+/// V19-hosted runners (lib/ci/hostedRunners.ts): one workspace's switch, speed and monthly limit.
+/// Off by default; nothing is offered while V19_HOSTED_RUNNERS is off.
+model HostedRunnerSetting {
+  organizationId    String   @id
+  enabled           Boolean  @default(false)
+  /// standard | fast
+  speed             String   @default("standard")
+  monthlyLimitCents Int      @default(2000)
+  updatedByUserId   String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+/// The AWS machine V19 started for one workspace's test runs. Never shared between workspaces.
+model HostedRunnerMachine {
+  id              String    @id @default(cuid())
+  organizationId  String
+  speed           String
+  /// Bumped on each launch so AWS idempotency never starts two machines for one launch.
+  generation      Int
+  instanceId      String?
+  /// The HostingServer row its agent enrolls as (runner-only, test jobs on).
+  hostingServerId String?
+  startedAt       DateTime  @default(now())
+  /// Last time a run was waiting or running for it; idle time counts from here.
+  lastBusyAt      DateTime  @default(now())
+  removedAt       DateTime?
+  /// Why it was removed: idle | max_age | switched_off | launch_failed
+  removedReason   String?
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, generation])
+  @@index([removedAt])
+}
+
+/// One test run on a V19-hosted machine: its hold before it ran and its charge after.
+model HostedRunCharge {
+  ciJobId        String    @id
+  organizationId String
+  speed          String
+  /// held | refused | charged | free
+  status         String
+  holdCents      Int?
+  cents          Int       @default(0)
+  seconds        Int       @default(0)
+  /// lib/ci/hostedRunners.ts ChargeReason, or the AdmitRefusal while refused.
+  reason         String?
+  sentence       String?
+  createdAt      DateTime  @default(now())
+  settledAt      DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
 }

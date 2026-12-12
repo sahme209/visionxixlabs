@@ -1,4 +1,5 @@
 import {ChevronDown,FileText,History,Plus,Search} from 'lucide-react';
+import {botSendStatus} from "../lib/botSendStatus";
 import { RUNBOOK_TEMPLATES, runbookTemplate } from "../../../lib/desktop/runbookTemplates";
 import { parseRunbookLibrary, RUNBOOK_LIBRARY_MAX_BYTES, type LibraryRunbook } from "../../../lib/desktop/runbookLibraryFile";
 import {BotConnectedActionsPanel} from './BotConnectedActionsPanel';
@@ -40,6 +41,12 @@ export function lastRunLabel(run:SavedBotTaskLastRunDto|null,currentVersion:numb
  if(!run)return "No recorded runs";
  const version=run.taskVersion===currentVersion?"this version":`version ${run.taskVersion}`;
  return `Last run: ${runFamilyLabel[run.family]} · ${run.status.replaceAll("_"," ")} · ${version} · ${new Date(run.recordedAt).toLocaleDateString(undefined,{day:"numeric",month:"short"})}`;
+}
+
+/** The inspector slides in, so focus alone can land before layout settles: bring the asked-for section to the top of the panel on the next frame. */
+function revealInInspector(element:Element|null|undefined){
+ if(!element)return;
+ requestAnimationFrame(()=>element.scrollIntoView?.({block:"start",behavior:"auto"}));
 }
 
 export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,recoveryIdentity,observationIdentity,ownerKey,draft,onDraftChange,active=true,canManageActions=false}:Props){
@@ -91,7 +98,8 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
    if(focusDraftContext.current){
     focusDraftContext.current=false;
     const context=inspector.current?.querySelector<HTMLTextAreaElement>('[data-help-id="bot.composer.context"]');
-    if(context&&!context.disabled){context.focus();return}
+    if(context&&!context.disabled){context.focus();revealInInspector(context);return}
+    if(context){revealInInspector(context);return}
    }
    const historyTarget=requestedHistory.current;
    requestedHistory.current=null;
@@ -101,7 +109,8 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
     if(record){
      record.open=true;
      record.querySelector<HTMLElement>("summary")?.focus();
-    }else historyHeading.current?.focus();
+     revealInInspector(record);
+    }else{historyHeading.current?.focus();revealInInspector(historyHeading.current)}
     return;
    }
    inspector.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus();
@@ -162,6 +171,9 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
   }catch{/* unknown stays unknown */}finally{if(lastRunRead.current===controller)lastRunRead.current=null}
  }
  useEffect(()=>()=>lastRunRead.current?.abort(),[]);
+ // A send that just settled is a recorded run: refresh that task's "Last run" line instead of leaving "No recorded runs".
+ const settledRunKey=ai.run&&["completed","needs_input","failed","canceled"].includes(ai.run.status)?`${ai.run.id}:${ai.run.status}`:"";
+ useEffect(()=>{if(settledRunKey&&selected)void loadLastRuns([selected.id])},[settledRunKey,selected?.id]);// eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{if(active&&listState==="idle"&&!busy)void loadList()},[active,listState,busy]);
  function replaceEditor(task:SavedBotTaskDto|null){
   setSelectedEvidence(null);setInspectorTab("Details");setSelected(task);setCandidate(false);setEditorGeneration(value=>value+1);setHistory(undefined);setHistoryError(undefined);setConflict(false);setPending(undefined);setConfirmOpen(undefined);requestKey.current=crypto.randomUUID();
@@ -324,7 +336,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
     {selected&&<button type="button" aria-label="Open runbook history" disabled={historyLocked}
      aria-controls={`bot-task-inspector-${ownerKey}`} onClick={event=>openVersionHistory(event.currentTarget)}>History</button>}
    </nav>
-   <footer className="shrink-0 bot-task-footer px-4 py-3 lg:px-8"><div className="mx-auto max-w-3xl">{selectedEvidence&&<section aria-label="Selected AI evidence" className="mb-3 rounded-lg border border-white/10 p-3 text-xs text-zinc-400"><div className="flex items-start justify-between gap-3"><span>{selectedEvidence.repositoryFullName} #{selectedEvidence.pullRequestNumber} · recorded {new Date(selectedEvidence.observedAt).toLocaleString()}</span><button data-help-id="bot.workspace.evidence-clear" type="button" className="underline" disabled={locked} onClick={()=>setSelectedEvidence(null)}>Clear selected evidence</button></div><p className="mt-2">Recorded snapshot; source may have changed. Send shares this evidence with your approved AI provider. No tools or changes.</p></section>}<BotTaskComposer key={`${ownerKey}:${editorGeneration}`} ownerKey={ownerKey} draft={draft} onDraftChange={onDraftChange} onSave={value=>void save(value)} onSend={value=>void send(value)} sendDisabled={!ai.canSend||Boolean(selected&&(ai.blockedTaskIds?.includes(selected.id)||ai.blockedTaskId===selected.id))||Boolean(busy)||conflict||preparingSend} statusText={ai.sending?"Sending…":preparingSend?"Saving exact instruction…":ai.enabled?"Instruction ready":"Draft"} editingDisabled={locked} saveDisabled={Boolean(busy)||conflict} onCandidateChange={setCandidate} detailsTarget={detailsTarget}/></div></footer>
+   <footer className="shrink-0 bot-task-footer px-4 py-3 lg:px-8"><div className="mx-auto max-w-3xl">{selectedEvidence&&<section aria-label="Selected AI evidence" className="mb-3 rounded-lg border border-white/10 p-3 text-xs text-zinc-400"><div className="flex items-start justify-between gap-3"><span>{selectedEvidence.repositoryFullName} #{selectedEvidence.pullRequestNumber} · recorded {new Date(selectedEvidence.observedAt).toLocaleString()}</span><button data-help-id="bot.workspace.evidence-clear" type="button" className="underline" disabled={locked} onClick={()=>setSelectedEvidence(null)}>Clear selected evidence</button></div><p className="mt-2">Recorded snapshot; source may have changed. Send shares this evidence with your approved AI provider. No tools or changes.</p></section>}<BotTaskComposer key={`${ownerKey}:${editorGeneration}`} ownerKey={ownerKey} draft={draft} onDraftChange={onDraftChange} onSave={value=>void save(value)} onSend={value=>void send(value)} sendDisabled={!ai.canSend||Boolean(selected&&(ai.blockedTaskIds?.includes(selected.id)||ai.blockedTaskId===selected.id))||Boolean(busy)||conflict||preparingSend} statusText={botSendStatus({sending:ai.sending,preparingSend,loading:ai.loading,enabled:ai.enabled,uncertain:ai.uncertain,unconfirmed:ai.run?.status==='outcome_unknown',checking:ai.checking,hasModel:ai.models.some(item=>item.key===ai.modelKey&&!item.unavailableReason),blocked:Boolean(selected&&(ai.blockedTaskIds?.includes(selected.id)||ai.blockedTaskId===selected.id)),conflict,busy:Boolean(busy)})} editingDisabled={locked} saveDisabled={Boolean(busy)||conflict} onCandidateChange={setCandidate} detailsTarget={detailsTarget}/></div></footer>
    <section aria-label="Bot task activity" className="studio-task-activity">
     <div className="mx-auto w-full max-w-3xl space-y-4">
      {actionsOpen&&<BotAppActionLauncher saved={Boolean(selected)} dirty={dirty} disabled={locked} onOpen={action=>{if(action==='slack'||action==='teams'||action==='linear'){setConnectedProvider(action);return}if(action==='jira'){setJiraOpen(jiraScope);return}inspectorOpener.current=null;setInspectorTab(action==='report'?'Library':'Details');setInspectorOpen(true);setTasksOpen(false)}}/>}
@@ -334,7 +346,7 @@ export function SavedBotTaskWorkspace({headerActionsTarget,draftBlockedReason,re
      {!ai.error&&(ai.loading||!ai.enabled)&&<p className="text-xs leading-5 text-zinc-500">{ai.loading?"Checking AI task availability. Your draft stays editable.":"AI task execution is not enabled on this service. Save a draft to keep working without sending."}</p>}
      {selected&&(ai.blockedTaskIds?.includes(selected.id)||ai.blockedTaskId===selected.id)&&<p role="status" className="text-sm leading-6 text-zinc-400">This task has an unconfirmed earlier call. Review Recent AI task activity, or start a new draft for distinct work. The original will not be sent again.</p>}
      <BotAiTaskActivity ai={ai} taskId={selected?.id} onOpenTask={requestOpen} onNewTask={opener=>requestOpen("new",opener)}/>
-     {selected&&<section aria-label="Saved AI task activity" className="space-y-2"><button data-help-id="bot.workspace.activity-recent" type="button" className="text-xs text-zinc-400 underline" disabled={ai.checking||ai.sending||ai.uncertain||preparingSend} onClick={()=>void ai.loadRecent(selected.id)}>Recent AI task activity</button>{ai.recent?.filter(item=>item.taskId===selected.id).map(item=><button data-help-id="bot.workspace.activity-row" key={item.id} type="button" className="block text-left text-xs text-zinc-400 underline" disabled={ai.checking||ai.sending||ai.uncertain} onClick={()=>void ai.openRecordedRun(item)}>Version {item.taskVersion} · {item.status.replaceAll("_"," ")} · {new Date(item.createdAt).toLocaleString()}</button>)}</section>}
+     {selected&&<section aria-label="Saved AI task activity" className="space-y-2"><button data-help-id="bot.workspace.activity-recent" type="button" className="text-xs text-zinc-400 underline" disabled={ai.checking||ai.sending||(ai.uncertain&&ai.run?.status!=='outcome_unknown')||preparingSend} onClick={()=>void ai.loadRecent(selected.id)}>Recent AI task activity</button>{ai.recent?.filter(item=>item.taskId===selected.id).map(item=><button data-help-id="bot.workspace.activity-row" key={item.id} type="button" className="block text-left text-xs text-zinc-400 underline" disabled={ai.checking||ai.sending||ai.uncertain} onClick={()=>void ai.openRecordedRun(item)}>Version {item.taskVersion} · {item.status.replaceAll("_"," ")} · {new Date(item.createdAt).toLocaleString()}</button>)}</section>}
      {confirmOpen&&<aside role="alert" ref={replacePrompt} tabIndex={-1} className="studio-task-replace-prompt rounded-lg border border-white/10 p-4 text-sm text-zinc-300"><p>{confirmOpen==="new"?"Starting a new draft clears unsaved text in this editor.":"Opening the saved version replaces unsaved text in this editor."} Your saved history is preserved.</p><div className="mt-3 flex flex-wrap gap-3"><button data-help-id="bot.workspace.replace-keep-editing" type="button" className="btn-secondary" onClick={cancelReplace}>Keep editing</button><button data-help-id="bot.workspace.replace-confirm" type="button" className="btn-secondary" onClick={()=>{const id=confirmOpen;replaceOpener.current=null;setConfirmOpen(undefined);void openSaved(id)}}>{confirmOpen==="new"?"Start new draft":"Open saved draft"}</button></div></aside>}
      {busy&&busy!=="history"&&<p role="status" className="text-sm text-zinc-400">{busy==="save"?"Saving task draft…":busy==="open"?"Opening saved draft…":"Loading runbooks…"}</p>}
      {note&&<p role="status" className="text-sm text-zinc-300">{note}</p>}

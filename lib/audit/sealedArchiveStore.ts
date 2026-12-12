@@ -152,18 +152,28 @@ async function maybeRemind(organizationId: string, activeUntil: Date, now: Date)
   return true;
 }
 
-export interface ArchiveRunResult { workspaces: number; archived: number; refused: number; failed: number; reminded: number; notConfigured: boolean }
+export interface ArchiveRunResult { workspaces: number; archived: number; refused: number; failed: number; reminded: number; deferred: number; notConfigured: boolean }
+
+/** The hourly run stops starting new workspaces after this, inside the route's 300 s limit; the rest go next hour. */
+export const SEALED_ARCHIVE_RUN_BUDGET_MS = 240_000;
 
 /** Hourly: archives due windows for every workspace with a paid year, and sends renewal reminders. */
-export async function runSealedArchive(store: ArchiveStore | null, now = new Date()): Promise<ArchiveRunResult> {
-  const out: ArchiveRunResult = { workspaces: 0, archived: 0, refused: 0, failed: 0, reminded: 0, notConfigured: store === null };
+export async function runSealedArchive(store: ArchiveStore | null, now = new Date(), clock: () => number = Date.now): Promise<ArchiveRunResult> {
+  const startedAt = clock();
+  const out: ArchiveRunResult = { workspaces: 0, archived: 0, refused: 0, failed: 0, reminded: 0, deferred: 0, notConfigured: store === null };
   const since = new Date(now.getTime() - (SEALED_ARCHIVE.periodDays * 3) * DAY_MS);
   const orgs = await prisma.addOnPurchase.findMany({ where: { sku: SEALED_ARCHIVE.sku, status: "paid", appliedAt: { gte: since } }, select: { organizationId: true }, distinct: ["organizationId"], take: 1_000 });
-  for (const { organizationId } of orgs) {
-    const { state, activeUntil } = await sealedArchiveStatus(organizationId, now);
-    if (state !== "active") continue;
+  // Random order, so a run cut short by its time budget leaves different workspaces for the next hour.
+  const queue = orgs.map((o) => o.organizationId);
+  for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; }
+  for (const organizationId of queue) {
+    if (clock() - startedAt > SEALED_ARCHIVE_RUN_BUDGET_MS) { out.deferred += 1; continue; }
+    // One workspace whose status can't be read is counted and skipped; the others still archive.
+    let status: { state: ArchiveState; activeUntil: Date | null };
+    try { status = await sealedArchiveStatus(organizationId, now); } catch { out.failed += 1; continue; }
+    if (status.state !== "active") continue;
     out.workspaces += 1;
-    try { if (activeUntil && await maybeRemind(organizationId, activeUntil, now)) out.reminded += 1; } catch { /* next run */ }
+    try { if (status.activeUntil && await maybeRemind(organizationId, status.activeUntil, now)) out.reminded += 1; } catch { /* next run */ }
     if (!store) continue;
     try {
       const r = await archiveOrganization(organizationId, store, now);

@@ -10,10 +10,18 @@
  *   out_of_memory   a copy went over its memory limit (a notice)
  *   deploy_failed   a deploy to the environment failed (a notice)
  *   canary_rolled_back  V19 rolled a gradual rollout back on its own because the new version was worse (a notice)
+ *   new_error       an error the app printed that it never printed before, or one marked resolved came back (a notice)
+ *   release_worse   30 minutes after going live, a release prints clearly more errors or 5xx than the one before (a notice)
+ *   job_failed        a scheduled or manual job run failed; resolved once the latest run of every job succeeded
+ *   job_missed        a scheduled job did not start within 10 minutes of its time; resolved once every job starts on time
+ *   deploy_succeeded  a release went live in the environment (a notice; off by default; after a gradual rollout, when it serves all traffic)
+ *   usage_limit     the app's requests or data sent this month reached 50%, 75% or 100% of the limit set (a notice, once per step per month)
  */
 
-export type AlertKind = "down" | "error_rate" | "slow" | "crashed" | "out_of_memory" | "deploy_failed" | "canary_rolled_back";
-export const ALERT_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow", "crashed", "out_of_memory", "deploy_failed", "canary_rolled_back"];
+import { previousCronRun } from "./hostingOps";
+
+export type AlertKind = "down" | "error_rate" | "slow" | "crashed" | "out_of_memory" | "deploy_failed" | "canary_rolled_back" | "new_error" | "release_worse" | "usage_limit" | "deploy_succeeded" | "job_failed" | "job_missed";
+export const ALERT_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow", "crashed", "out_of_memory", "deploy_failed", "canary_rolled_back", "new_error", "release_worse", "usage_limit", "deploy_succeeded", "job_failed", "job_missed"];
 export const CONDITION_KINDS: readonly AlertKind[] = ["down", "error_rate", "slow"];
 export type AlertState = "firing" | "resolved" | "notice";
 export type AlertEnvironments = "all" | "not_dev" | "production";
@@ -22,10 +30,22 @@ export interface AlertRules {
   down: boolean;
   crashes: boolean;
   deployFailed: boolean;
+  /** A new kind of error shows up in what the app prints, or a resolved one comes back. */
+  newErrors: boolean;
+  /** A release is clearly worse than the one before it, half an hour after going live. */
+  releaseWorse: boolean;
+  /** A release went live (all traffic). Off by default: good news, for teams that want every deploy in a channel. */
+  deploySucceeded: boolean;
+  jobFailed: boolean;
+  jobMissed: boolean;
   /** Percent of requests that are 5xx over 5 minutes; null turns the rule off. */
   errorRatePct: number | null;
   /** Milliseconds; null turns the rule off. */
   p95Ms: number | null;
+  /** Requests a calendar month (UTC), all environments and previews together; null means no limit. A heads-up only. */
+  monthlyRequests: number | null;
+  /** GB (1024³ bytes) sent a calendar month (UTC); null means no limit. A heads-up only. */
+  monthlyGb: number | null;
 }
 
 /** As stored on HostingApp.alerts. Destination URLs and the signing secret are encrypted by the store. */
@@ -38,7 +58,7 @@ export interface StoredAlertSettings {
   rules: AlertRules;
 }
 
-export const DEFAULT_RULES: AlertRules = { down: true, crashes: true, deployFailed: true, errorRatePct: 5, p95Ms: null };
+export const DEFAULT_RULES: AlertRules = { down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, deploySucceeded: false, jobFailed: true, jobMissed: true, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null };
 export const DEFAULT_SETTINGS: StoredAlertSettings = { email: true, slackUrl: null, webhookUrl: null, webhookSecret: null, environments: "all", rules: DEFAULT_RULES };
 
 /** Requests needed in the 5-minute window before error-rate and latency rules judge anything. */
@@ -69,8 +89,15 @@ export function storedSettingsOf(raw: unknown): StoredAlertSettings {
       down: bool(rules.down, DEFAULT_RULES.down),
       crashes: bool(rules.crashes, DEFAULT_RULES.crashes),
       deployFailed: bool(rules.deployFailed, DEFAULT_RULES.deployFailed),
+      newErrors: bool(rules.newErrors, DEFAULT_RULES.newErrors),
+      releaseWorse: bool(rules.releaseWorse, DEFAULT_RULES.releaseWorse),
+      deploySucceeded: bool(rules.deploySucceeded, DEFAULT_RULES.deploySucceeded),
+      jobFailed: bool(rules.jobFailed, DEFAULT_RULES.jobFailed),
+      jobMissed: bool(rules.jobMissed, DEFAULT_RULES.jobMissed),
       errorRatePct: num(rules.errorRatePct, DEFAULT_RULES.errorRatePct),
       p95Ms: num(rules.p95Ms, DEFAULT_RULES.p95Ms),
+      monthlyRequests: num(rules.monthlyRequests, DEFAULT_RULES.monthlyRequests),
+      monthlyGb: num(rules.monthlyGb, DEFAULT_RULES.monthlyGb),
     },
   };
 }
@@ -148,7 +175,7 @@ export function applyAlertInput(current: StoredAlertSettings, raw: Record<string
   if (raw.rotateWebhookSecret === true && next.webhookUrl) newWebhookSecret = true;
   const rules = raw.rules && typeof raw.rules === "object" ? (raw.rules as Record<string, unknown>) : null;
   if (rules) {
-    for (const k of ["down", "crashes", "deployFailed"] as const) if (rules[k] !== undefined) next.rules[k] = Boolean(rules[k]);
+    for (const k of ["down", "crashes", "deployFailed", "newErrors", "releaseWorse", "deploySucceeded", "jobFailed", "jobMissed"] as const) if (rules[k] !== undefined) next.rules[k] = Boolean(rules[k]);
     if (rules.errorRatePct !== undefined) {
       const v = rules.errorRatePct;
       if (v === null || v === "") next.rules.errorRatePct = null;
@@ -159,6 +186,18 @@ export function applyAlertInput(current: StoredAlertSettings, raw: Record<string
       const v = rules.p95Ms;
       if (v === null || v === "") next.rules.p95Ms = null;
       else if (typeof v === "number" && Number.isInteger(v) && v >= 50 && v <= 60_000) next.rules.p95Ms = v;
+      else return { ok: false, error: "invalid_threshold" };
+    }
+    if (rules.monthlyRequests !== undefined) {
+      const v = rules.monthlyRequests;
+      if (v === null || v === "") next.rules.monthlyRequests = null;
+      else if (typeof v === "number" && Number.isInteger(v) && v >= 1000 && v <= 1e12) next.rules.monthlyRequests = v;
+      else return { ok: false, error: "invalid_threshold" };
+    }
+    if (rules.monthlyGb !== undefined) {
+      const v = rules.monthlyGb;
+      if (v === null || v === "") next.rules.monthlyGb = null;
+      else if (typeof v === "number" && Number.isFinite(v) && v >= 0.1 && v <= 1e6) next.rules.monthlyGb = Math.round(v * 10) / 10;
       else return { ok: false, error: "invalid_threshold" };
     }
   }
@@ -173,6 +212,60 @@ export function environmentWatched(setting: AlertEnvironments, tier: string): bo
   return tier !== "dev";
 }
 
+// ---------- jobs ----------
+
+export interface JobRunFact { name: string; status: string; finishedAt: Date | null }
+
+/** Names of jobs whose latest finished run failed, sorted. Runs still going don't count either way. */
+export function failingJobs(runs: JobRunFact[]): string[] {
+  const latest = new Map<string, JobRunFact>();
+  for (const r of runs) {
+    if (!r.finishedAt || (r.status !== "failed" && r.status !== "succeeded")) continue;
+    const seen = latest.get(r.name);
+    if (!seen || seen.finishedAt!.getTime() < r.finishedAt.getTime()) latest.set(r.name, r);
+  }
+  return [...latest.values()].filter((r) => r.status === "failed").map((r) => r.name).sort();
+}
+
+/** "Job nightly-report failed (exit 1, scheduled run)." Never the job's output: it can hold anything. */
+export function jobFailedSummary(input: { name: string; exitCode: number | null; trigger: string }): string {
+  const how = input.trigger === "manual" ? "run by hand" : "scheduled run";
+  return `Job ${input.name} failed (${input.exitCode === null ? "no exit code" : `exit ${input.exitCode}`}, ${how}). Its log is on the Jobs tab.`;
+}
+
+/** How long after its time a scheduled run may start before it counts as missed. */
+export const JOB_MISSED_GRACE_MS = 10 * 60_000;
+
+export interface MissedJob { name: string; expectedAt: Date }
+
+/**
+ * Scheduled jobs whose latest due run (at least JOB_MISSED_GRACE_MS ago) has not started. `lastScheduledStart` is
+ * the newest start of a scheduled run per job. A due time at or before `notBefore` (the app's last save, when a
+ * schedule may have been added or changed) is never counted, so a new or edited job is only judged by later runs.
+ */
+export function missedJobs(jobs: ReadonlyArray<{ name: string; schedule: string }>, lastScheduledStart: ReadonlyMap<string, Date>, now: Date, notBefore: Date): MissedJob[] {
+  const out: MissedJob[] = [];
+  for (const job of jobs) {
+    const due = previousCronRun(job.schedule, new Date(now.getTime() - JOB_MISSED_GRACE_MS));
+    if (!due || due.getTime() <= notBefore.getTime()) continue;
+    const started = lastScheduledStart.get(job.name);
+    // The agent starts a run during its minute; a minute of slack covers clocks a little apart.
+    if (started && started.getTime() >= due.getTime() - 60_000) continue;
+    out.push({ name: job.name, expectedAt: due });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const hhmm = (d: Date) => `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
+
+/** "Job nightly-report did not start at 03:00 UTC." plus how long the server has been silent, when it has. */
+export function jobMissedSummary(missed: MissedJob[], serverSilentMinutes: number | null): string {
+  const first = missed[0];
+  const more = missed.length > 1 ? ` (and ${missed.length - 1} more job${missed.length > 2 ? "s" : ""})` : "";
+  const silent = serverSilentMinutes !== null && serverSilentMinutes >= 5 ? ` Its server last checked in ${serverSilentMinutes >= 120 ? `${Math.round(serverSilentMinutes / 60)} hours` : `${serverSilentMinutes} minutes`} ago.` : "";
+  return `Job ${first.name} did not start at ${hhmm(first.expectedAt)}${more}.${silent} The Jobs tab shows its runs.`;
+}
+
 export function ruleEnabled(rules: AlertRules, kind: AlertKind): boolean {
   switch (kind) {
     case "down": return rules.down;
@@ -180,6 +273,12 @@ export function ruleEnabled(rules: AlertRules, kind: AlertKind): boolean {
     case "deploy_failed": case "canary_rolled_back": return rules.deployFailed;
     case "error_rate": return rules.errorRatePct !== null;
     case "slow": return rules.p95Ms !== null;
+    case "new_error": return rules.newErrors;
+    case "release_worse": return rules.releaseWorse;
+    case "deploy_succeeded": return rules.deploySucceeded;
+    case "job_failed": return rules.jobFailed;
+    case "job_missed": return rules.jobMissed;
+    case "usage_limit": return rules.monthlyRequests !== null || rules.monthlyGb !== null;
   }
 }
 
@@ -227,7 +326,7 @@ function fmt(n: number): string { return n >= 10 ? n.toFixed(0) : n.toFixed(1).r
 // ---------- messages ----------
 
 export const KIND_TITLE: Record<AlertKind, string> = {
-  down: "is down", error_rate: "has a high error rate", slow: "is responding slowly", crashed: "crashed", out_of_memory: "ran out of memory", deploy_failed: "deploy failed", canary_rolled_back: "rollout was rolled back",
+  down: "is down", error_rate: "has a high error rate", slow: "is responding slowly", crashed: "crashed", out_of_memory: "ran out of memory", deploy_failed: "deploy failed", canary_rolled_back: "rollout was rolled back", new_error: "has a new error", release_worse: "release looks worse than the one before", usage_limit: "is nearing or past its monthly limit", deploy_succeeded: "deployed", job_failed: "job failed", job_missed: "job did not start",
 };
 
 export interface RenderedAlert { subject: string; text: string; html: string; slack: { text: string }; webhook: Record<string, unknown> }
@@ -241,10 +340,17 @@ export function renderAlert(input: { id: string; kind: AlertKind; state: AlertSt
   const subject = `${input.test ? "[Test] " : ""}${head}`;
   const text = `${subject}\n\n${input.summary}\n\nOpen in V19: ${input.url}\n\nYou get this because alerts are on for ${input.appName} in V19 Hosting. Change them under the app's Settings tab.`;
   const html = `<p style="font:600 15px system-ui,sans-serif;margin:0 0 8px">${esc(subject)}</p><p style="font:14px system-ui,sans-serif;margin:0 0 12px">${esc(input.summary)}</p><p style="font:14px system-ui,sans-serif"><a href="${esc(input.url)}">Open in V19</a></p><p style="font:12px system-ui,sans-serif;color:#71717a">You get this because alerts are on for ${esc(input.appName)} in V19 Hosting. Change them under the app's Settings tab.</p>`;
-  const icon = input.state === "resolved" ? ":large_green_circle:" : input.state === "firing" ? ":red_circle:" : ":warning:";
+  const icon = input.state === "resolved" || input.kind === "deploy_succeeded" ? (input.kind === "deploy_succeeded" ? ":white_check_mark:" : ":large_green_circle:") : input.state === "firing" ? ":red_circle:" : ":warning:";
   return {
     subject, text, html,
     slack: { text: `${icon} *${slackEsc(subject)}*\n${slackEsc(input.summary)}\n<${input.url}|Open in V19>` },
     webhook: { type: "hosting.alert", id: input.id, kind: input.kind, state: input.state, app: input.appName, environment: input.environmentName, summary: input.summary, url: input.url, at: input.at.toISOString(), test: Boolean(input.test) },
   };
+}
+
+/** What a "deploy went live" notice says. Commit and branch only; never who (no email addresses) or any value. */
+export function deployLiveSummary(input: { commitSha: string; branch: string | null; gradual?: boolean; rollback?: boolean }): string {
+  const commit = `Commit ${input.commitSha.slice(0, 7)}${input.branch ? ` from ${input.branch}` : ""}`;
+  if (input.rollback) return `${commit} is live again after a rollback. It serves all traffic.`;
+  return input.gradual ? `${commit} finished its gradual rollout and now serves all traffic.` : `${commit} is live and serves all traffic. The previous version stopped.`;
 }

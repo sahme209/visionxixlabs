@@ -17,15 +17,29 @@ import { insertRestartReview, restartReviewReadiness } from "./restartReviewStor
 
 const TERMINAL_STATES = new Set(["success", "failed"]);
 const validDate = (value: unknown): value is Date => value instanceof Date && Number.isFinite(value.getTime());
+/** Stop starting new workspaces after this long, inside the route's 300 s limit; the rest run next hour. */
+export const AIRFLOW_TICK_BUDGET_MS = 240_000;
+/** Deployments started by an automation are followed for this long after it succeeded, newest first. */
+export const AIRFLOW_RECONCILE_WINDOW_DAYS = 14;
+export const AIRFLOW_RECONCILE_MAX = 100;
 
-export async function runAirflowAutomationTick(now = new Date()): Promise<{ organizations: number; rules: number; proposals: number; actions: number; errors: number }> {
-  const organizations = await prisma.airflowAutomation.groupBy({ by: ["organizationId"], where: { enabled: true } });
-  const totals = { organizations: organizations.length, rules: 0, proposals: 0, actions: 0, errors: 0 };
+function shuffled<T>(items: T[]): T[] {
+  const out = items.slice();
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+
+export async function runAirflowAutomationTick(now = new Date(), clock: () => number = Date.now): Promise<{ organizations: number; rules: number; proposals: number; actions: number; errors: number; deferred: number }> {
+  // Random order, so a run cut short by the time budget does not always leave the same workspaces for later.
+  const organizations = shuffled(await prisma.airflowAutomation.groupBy({ by: ["organizationId"], where: { enabled: true } }));
+  const totals = { organizations: organizations.length, rules: 0, proposals: 0, actions: 0, errors: 0, deferred: 0 };
+  const startedAt = clock();
   const recordOutcome = (result: Awaited<ReturnType<typeof executeAirflowAutomation>>) => {
     if (result.ok) totals.actions += 1;
     else if (result.error !== "airflow_execution_not_actionable" && result.error !== "airflow_automation_disabled") totals.errors += 1;
   };
   for (const group of organizations) {
+    if (clock() - startedAt > AIRFLOW_TICK_BUDGET_MS) { totals.deferred += 1; continue; }
     try {
       const { client, connectionId, baseUrl, connectionUpdatedAt } = await loadAirflowClient(group.organizationId);
       const rules = await prisma.airflowAutomation.findMany({ where: { organizationId: group.organizationId, enabled: true }, orderBy: { createdAt: "asc" } });
@@ -111,31 +125,47 @@ export async function runAirflowAutomationTick(now = new Date()): Promise<{ orga
         } catch { totals.errors += 1; }
       }
       const retries = await prisma.airflowAutomationExecution.findMany({ where: { organizationId: group.organizationId, status: "failed", nextRetryAt: { lte: now }, automation: { enabled: true } }, select: { id: true, decidedByUserId: true } });
-      for (const retry of retries) recordOutcome(await executeAirflowAutomation(retry.id, retry.decidedByUserId ?? undefined));
-      await reconcileDeployments(group.organizationId);
+      // One retry throwing must not skip the other retries or the deployment follow-up.
+      for (const retry of retries) {
+        try { recordOutcome(await executeAirflowAutomation(retry.id, retry.decidedByUserId ?? undefined)); } catch { totals.errors += 1; }
+      }
+      totals.errors += await reconcileDeployments(group.organizationId, now);
     } catch { totals.errors += 1; }
   }
   return totals;
 }
 
-async function reconcileDeployments(organizationId: string): Promise<void> {
-  const linked = await prisma.airflowAutomationExecution.findMany({ where: { organizationId, deploymentExecutionId: { not: null }, status: "succeeded" }, select: { id: true, deploymentExecutionId: true } });
+/** Returns how many linked deployments could not be followed this time. */
+async function reconcileDeployments(organizationId: string, now: Date): Promise<number> {
+  // Succeeded executions keep their status after the deployment finishes, so without a window this read
+  // grew with every automation that ever deployed and re-read finished deployments every hour.
+  const linked = await prisma.airflowAutomationExecution.findMany({
+    where: { organizationId, deploymentExecutionId: { not: null }, status: "succeeded", completedAt: { gte: new Date(now.getTime() - AIRFLOW_RECONCILE_WINDOW_DAYS * 86_400_000) } },
+    orderBy: { completedAt: "desc" }, take: AIRFLOW_RECONCILE_MAX,
+    select: { id: true, deploymentExecutionId: true },
+  });
+  let failed = 0;
   for (const item of linked) {
-    const deployment = await prisma.deploymentExecution.findFirst({ where: { id: item.deploymentExecutionId!, organizationId } });
-    if (!deployment?.workflowRunId || deployment.status === "completed") {
-      if (deployment?.status === "completed") await prisma.airflowAutomationExecution.update({ where: { id: item.id }, data: { rollbackStatus: deployment.rollbackStatus, status: deployment.rollbackStatus === "succeeded" ? "rolled_back" : deployment.conclusion === "success" ? "succeeded" : "failed" } });
-      continue;
-    }
-    const repository = parseRepositoryFullName(deployment.repositoryFullName);
-    if (!repository) continue;
-    const token = await resolveTenantScopedToken(organizationId, repository);
-    if (!token.ok) continue;
-    const observed = await getWorkflowRun({ owner: repository.owner, repo: repository.repo, workflowRunId: deployment.workflowRunId, installationToken: token.token });
-    if (!observed.ok) continue;
-    const committedAt = boundCommitTime({ sourceCommitSha: deployment.sourceCommitSha, observedHeadSha: observed.data.headSha, observedHeadCommitAt: observed.data.headCommitAt, runCreatedAt: observed.data.createdAt });
-    await prisma.deploymentExecution.update({ where: { id: deployment.id }, data: { status: observed.data.status, conclusion: observed.data.conclusion, rollbackStatus: observed.data.rollback, workflowUrl: observed.data.htmlUrl, lastObservedAt: new Date(), completedAt: observed.data.status === "completed" ? new Date(observed.data.updatedAt) : null, ...(committedAt ? { sourceCommittedAt: committedAt } : {}) } });
-    if (observed.data.status === "completed") await prisma.airflowAutomationExecution.update({ where: { id: item.id }, data: { rollbackStatus: observed.data.rollback, status: observed.data.rollback === "succeeded" ? "rolled_back" : observed.data.conclusion === "success" ? "succeeded" : "failed", completedAt: new Date(observed.data.updatedAt) } });
+    try { await reconcileOne(organizationId, item); } catch { failed += 1; }
   }
+  return failed;
+}
+
+async function reconcileOne(organizationId: string, item: { id: string; deploymentExecutionId: string | null }): Promise<void> {
+  const deployment = await prisma.deploymentExecution.findFirst({ where: { id: item.deploymentExecutionId!, organizationId } });
+  if (!deployment?.workflowRunId || deployment.status === "completed") {
+    if (deployment?.status === "completed") await prisma.airflowAutomationExecution.update({ where: { id: item.id }, data: { rollbackStatus: deployment.rollbackStatus, status: deployment.rollbackStatus === "succeeded" ? "rolled_back" : deployment.conclusion === "success" ? "succeeded" : "failed" } });
+    return;
+  }
+  const repository = parseRepositoryFullName(deployment.repositoryFullName);
+  if (!repository) return;
+  const token = await resolveTenantScopedToken(organizationId, repository);
+  if (!token.ok) return;
+  const observed = await getWorkflowRun({ owner: repository.owner, repo: repository.repo, workflowRunId: deployment.workflowRunId, installationToken: token.token });
+  if (!observed.ok) return;
+  const committedAt = boundCommitTime({ sourceCommitSha: deployment.sourceCommitSha, observedHeadSha: observed.data.headSha, observedHeadCommitAt: observed.data.headCommitAt, runCreatedAt: observed.data.createdAt });
+  await prisma.deploymentExecution.update({ where: { id: deployment.id }, data: { status: observed.data.status, conclusion: observed.data.conclusion, rollbackStatus: observed.data.rollback, workflowUrl: observed.data.htmlUrl, lastObservedAt: new Date(), completedAt: observed.data.status === "completed" ? new Date(observed.data.updatedAt) : null, ...(committedAt ? { sourceCommittedAt: committedAt } : {}) } });
+  if (observed.data.status === "completed") await prisma.airflowAutomationExecution.update({ where: { id: item.id }, data: { rollbackStatus: observed.data.rollback, status: observed.data.rollback === "succeeded" ? "rolled_back" : observed.data.conclusion === "success" ? "succeeded" : "failed", completedAt: new Date(observed.data.updatedAt) } });
 }
 
 async function persistRun(organizationId: string, connectionId: string, run: { dagId: string; dagRunId: string; state: string; logicalDate: string | null; startedAt: string | null; endedAt: string | null }): Promise<void> {

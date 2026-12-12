@@ -19,6 +19,7 @@ import { prisma } from "@/lib/db";
 import { record as recordAudit } from "@/lib/audit/secureAudit";
 import { id as idFactory } from "@/lib/domain/ids";
 import { signWebhookPayload } from "@/lib/security/webhookSignatureValidator";
+import { isSealedWebhookSecret, openWebhookSecret, sealWebhookSecret } from "@/lib/webhooks/webhookSecret";
 import { classifyDeliveryOutcome } from "./classifyDeliveryOutcome";
 import { computeWebhookRetry } from "./computeWebhookRetry";
 import { buildWebhookHeaders, serializeEnvelope, type WebhookEnvelope } from "./buildWebhookPayload";
@@ -156,16 +157,21 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
   const urlCheck = await checkWebhookDestination(endpoint.url);
   let outcomeInput: Parameters<typeof classifyDeliveryOutcome>[0];
 
+  const secret = await signingSecret(endpoint.organizationId, endpoint.secret);
   if (!urlCheck.ok) {
     outcomeInput = { httpStatus: null, invalidUrl: true };
   } else if (endpoint.revokedAt !== null) {
+    outcomeInput = { httpStatus: null, endpointDisabled: true };
+  } else if (secret === null) {
+    // The stored signing secret could not be decrypted: never sign with anything else.
     outcomeInput = { httpStatus: null, endpointDisabled: true };
   } else {
     // Discord, Google Chat and Slack incoming-webhook addresses get a readable message in their
     // own format; every other address gets the canonical signed envelope.
     const chat = chatDestination(endpoint.url);
     const body = chat ? chatMessageBody(chat, envelope) : serializeEnvelope(envelope);
-    const signatureHex = signWebhookPayload(endpoint.secret, body, envelope.timestampSec);
+    const signatureHex = signWebhookPayload(secret, body, envelope.timestampSec);
+    await encryptLegacySecret(endpoint.id, endpoint.secret, endpoint.organizationId);
     const headers = buildWebhookHeaders({
       signatureHex,
       timestampSec: envelope.timestampSec,
@@ -300,3 +306,26 @@ export async function deliverWebhookDelivery(deliveryId: string): Promise<Delive
     finalDeadletter,
   };
 }
+
+/**
+ * Signing secrets older than round 19 are plain text or `enc:v1:` (the single field key, not bound to
+ * the workspace). The first delivery rewrites them sealed (`sealWebhookSecret`, bound to the workspace
+ * and under its own key when it has one). The write only lands if the row still holds the same value
+ * (compare-and-swap), and the sealed copy is checked to open to the same secret first.
+ * Best-effort: a failed rewrite never affects the delivery.
+ */
+export async function encryptLegacySecret(endpointId: string, stored: string, organizationId: string): Promise<boolean> {
+  if (isSealedWebhookSecret(stored)) return false;
+  try {
+    const plain = await openWebhookSecret(organizationId, stored);
+    const sealed = await sealWebhookSecret(organizationId, plain);
+    if (!isSealedWebhookSecret(sealed) || await openWebhookSecret(organizationId, sealed) !== plain) return false;
+    const res = await prisma.webhookEndpoint.updateMany({ where: { id: endpointId, organizationId, secret: stored }, data: { secret: sealed } });
+    return res.count === 1;
+  } catch { return false; }
+}
+
+async function signingSecret(organizationId: string, stored: string): Promise<string | null> {
+  try { return await openWebhookSecret(organizationId, stored); } catch { return null; }
+}
+

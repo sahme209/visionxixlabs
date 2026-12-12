@@ -64,6 +64,8 @@ export type AuditAction =
   | "autonomy.change"
   | "members.invite"
   | "members.remove"
+  // Tidied up what someone who left still held (hand-offs, Agent goals/routines, deploy slots, API keys)
+  | "members.left_behind_tidied"
   // Audit data
   | "audit.export"
   // Auditor Room (paid add-on): opened, viewed by the auditor, closed
@@ -81,6 +83,10 @@ export type AuditAction =
   | "managed_server.stopped"
   | "managed_server.deleted"
   | "managed_server.cancelled"
+  | "hosted_runner.setting_changed"
+  | "hosted_runner.machine_started"
+  | "hosted_runner.machine_removed"
+  | "hosted_runner.run_charged"
   // Copilot
   | "copilot.query"
   | "copilot.blocked"
@@ -105,6 +111,7 @@ export type AuditAction =
   // Billing — Phase 382.
   | "billing.usage_recorded"
   | "billing.credit_invoice_issued"
+  | "billing.prepay_invoice_issued"
   // Harness / Octopus importer.
   | "environment.imported"
   | "environment.approvals_changed"
@@ -165,6 +172,10 @@ export type AuditAction =
   // Outbound webhook delivery — Phase 395.
   | "workforce.webhook_endpoint_created"
   | "workforce.webhook_endpoint_revoked"
+  // V19 staff reached into a customer workspace (lib/security/v19Access.ts).
+  | "v19_access.workspace_viewed"
+  | "v19_access.api_key_minted"
+  | "v19_access.webhook_endpoint_changed"
   | "workforce.webhook_event_dispatched"
   | "workforce.webhook_delivered"
   | "workforce.webhook_retry_scheduled"

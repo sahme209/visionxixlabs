@@ -25,8 +25,11 @@ WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000
 # Prisma's schema tools (used by the database setup step) need OpenSSL.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
-RUN groupadd --system v19 && useradd --system --gid v19 --home /app v19
+# Fixed user and group 10019, so Kubernetes can run it as non-root with a read-only root filesystem
+# (runAsUser: 10019); /tmp and /app/.next/cache are the only places it writes.
+RUN groupadd --system --gid 10019 v19 && useradd --system --uid 10019 --gid v19 --home /app v19
 COPY --from=build --chown=v19:v19 /app /app
 USER v19
 EXPOSE 3000
-CMD ["npx", "next", "start", "-p", "3000"]
+ENV HOME=/tmp
+CMD ["node", "node_modules/next/dist/bin/next", "start"]

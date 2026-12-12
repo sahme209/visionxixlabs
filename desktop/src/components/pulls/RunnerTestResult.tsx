@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleCheck, CircleDashed, CircleMinus, CircleX, LoaderCircle } from "lucide-react";
-import { CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "../../../../lib/ci/ciKernel";
+import { CI_MAX_ATTEMPTS, CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "../../../../lib/ci/ciKernel";
 import { desktopClient, type RunnerTestJob } from "../../lib/desktopClient";
 import { Notice } from "../Notice";
 
@@ -25,6 +25,7 @@ const RERUN_ERRORS: Record<string, string> = {
   job_passed: "These tests already passed on this commit.",
   job_superseded: "A newer commit replaced this one. Its tests are the ones that count.",
   pipeline_invalid: "The commit's .v19/ci.json is invalid. Fix it in a new commit; running again won't help.",
+  attempt_limit: `This commit has been tested ${CI_MAX_ATTEMPTS} times. Fix the test or push a new commit; another try won't tell you more.`,
   no_runner: "No server takes this job: none has test jobs switched on, or they only test the newest commit on main. An admin changes this under Runners in the web cockpit.",
 };
 
@@ -117,7 +118,10 @@ export function RunnerTestResult({ repository, commitSha, focusOnLoad = false }:
   const speed = job.status === "succeeded" ? speedComparison(job.durationMs, job.githubDurationMs) : null;
   const failedOut = job.status === "failed" || job.status === "timed_out";
   const logOpen = showLog ?? failedOut;
-  const canRerun = failedOut || (job.status === "cancelled" && job.reason !== CI_SUPERSEDED_REASON);
+  const attempt = job.attempt ?? 1;
+  const earlier = job.attempts ?? [];
+  const atLimit = attempt >= CI_MAX_ATTEMPTS;
+  const canRerun = !atLimit && (failedOut || (job.status === "cancelled" && job.reason !== CI_SUPERSEDED_REASON));
 
   return (
     <section id={RUNNER_TESTS_ANCHOR} tabIndex={-1} aria-label="Tests on V19 Runner" className="rounded-lg border border-white/10 p-3 outline-none">
@@ -132,9 +136,18 @@ export function RunnerTestResult({ repository, commitSha, focusOnLoad = false }:
       </div>
       <p className="mt-1 text-xs text-zinc-400">
         Commit <span className="font-mono text-zinc-300">{job.commitSha.slice(0, 7)}</span>
+        {attempt > 1 ? ` · attempt ${attempt} of ${CI_MAX_ATTEMPTS}` : ""}
         {job.durationMs ? ` · took ${formatDuration(job.durationMs)}` : ""}
         {reason ? ` · ${reason}` : ""}
       </p>
+      {job.flaky && (
+        <p className="mt-1 flex items-start gap-2 text-xs text-zinc-200">
+          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-300" aria-hidden="true" />
+          <span>{job.flaky.label}{job.flaky.failedStep ? `, first in “${job.flaky.failedStep}”` : ""}. The merge check counts this pass, but the test itself may fail again.</span>
+        </p>
+      )}
+      {job.stepHistory?.line && <p className="mt-1 text-xs text-zinc-300">{job.stepHistory.line}</p>}
+      {atLimit && failedOut && <p className="mt-1 text-xs text-zinc-300">Tested {CI_MAX_ATTEMPTS} times on this commit. Fix the test or push a new commit.</p>}
       {split && <p className="text-xs text-zinc-400">{split}</p>}
       {speed && <p className={`text-xs ${speed.faster ? "text-emerald-300" : "text-zinc-300"}`}>{speed.label}</p>}
       {job.statusPosted === "not_posted" && <p className="mt-1 text-xs text-zinc-400">GitHub didn&apos;t accept the v19/tests result. Approve the V19 App&apos;s “Commit statuses” permission on GitHub so it shows there too.</p>}
@@ -159,6 +172,27 @@ export function RunnerTestResult({ repository, commitSha, focusOnLoad = false }:
           <button type="button" className="btn-secondary btn-quiet" aria-expanded={logOpen} onClick={() => setShowLog(!logOpen)}>{logOpen ? "Hide log" : "Show log"}</button>
           {logOpen && <pre ref={(el) => { if (el) el.scrollTop = el.scrollHeight; }} aria-label="Test log (last 200 KB)" className="mt-2 max-h-[50vh] overflow-auto rounded-md border border-white/8 bg-black p-3 text-[12px] leading-5 text-zinc-200">{job.logTail || "No output yet."}</pre>}
         </div>
+      )}
+      {earlier.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-xs text-zinc-300">Earlier attempts on this commit ({earlier.length})</summary>
+          <ol aria-label="Earlier attempts" className="mt-2 space-y-2">
+            {[...earlier].reverse().map((a) => {
+              const word = STATUS[a.status]?.label ?? a.status;
+              return (
+                <li key={a.attempt} className="rounded-md border border-white/8 px-3 py-2 text-xs">
+                  <p className="flex items-center gap-2 text-zinc-200"><StepIcon status={a.status} />Attempt {a.attempt}: {word}{a.failedStep ? ` at “${a.failedStep}”` : ""}{a.durationMs ? ` · ${formatDuration(a.durationMs)}` : ""}{a.exitCode !== null && a.exitCode !== 0 ? ` · exit code ${a.exitCode}` : ""}</p>
+                  {a.logTail && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-zinc-400">Log end</summary>
+                      <pre aria-label={`Attempt ${a.attempt} log end`} className="mt-1 max-h-64 overflow-auto rounded border border-white/8 bg-black p-2 text-[12px] leading-5 text-zinc-200">{a.logTail}</pre>
+                    </details>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </details>
       )}
     </section>
   );

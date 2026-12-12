@@ -7,7 +7,7 @@ import { useState } from "react";
  * Shown to a signed-out invitee. They can sign in, or create an account for the invited email
  * right here without installing the desktop app first. The email is fixed to the invitation.
  */
-export function InviteSignup({ token, email, workspaceLabel, role }: { token: string; email: string; workspaceLabel: string; role: string }) {
+export function InviteSignup({ token, email, workspaceLabel, role, roleDescription, inviterName }: { token: string; email: string; workspaceLabel: string; role: string; roleDescription?: string; inviterName?: string | null }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [accepted, setAccepted] = useState(false);
@@ -35,7 +35,8 @@ export function InviteSignup({ token, email, workspaceLabel, role }: { token: st
   return (
     <div className="mx-auto max-w-md px-4 py-16">
       <h1 className="text-xl font-medium text-zinc-100">Join {workspaceLabel}</h1>
-      <p className="mt-2 text-sm leading-6 text-zinc-400">You&apos;ve been invited as <span className="text-zinc-200">{role}</span>. The invitation is for <span className="text-zinc-200">{email}</span>.</p>
+      <p className="mt-2 text-sm leading-6 text-zinc-400">{inviterName ? <><span className="text-zinc-200">{inviterName}</span> invited you</> : "You've been invited"} as <span className="text-zinc-200">{role}</span>. The invitation is for <span className="text-zinc-200">{email}</span>.</p>
+      {roleDescription && <p className="mt-1 text-xs leading-5 text-zinc-500">{roleDescription}</p>}
       <Link href={signInHref} className="mt-6 inline-flex min-h-10 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-950 hover:bg-white">I already have an account: sign in</Link>
       {state.kind === "sent" ? (
         <p role="status" className="mt-8 rounded-lg border border-white/10 bg-white/5 p-4 text-sm leading-6 text-zinc-200">Check {email} for a verification link. After you verify, sign in and you&apos;ll come back here to join.</p>

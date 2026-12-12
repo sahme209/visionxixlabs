@@ -217,6 +217,16 @@ it("reads canonical release facts for the selected incident under pipeline read 
   expect(document.activeElement).toBe(button);
 });
 
+it("shows a failed deployment run, without a release-record link, when the incident links a run", async () => {
+  m.releases.mockResolvedValue({...linkedRecord,linkedTo:"deployment",release:{...linkedRecord.release,tag:"main"}});
+  show(scopedIdentity);
+  fireEvent.click(await screen.findByRole("button", {name: "View linked release"}));
+  expect(await screen.findByText("Deployment run · main · failed")).toBeTruthy();
+  expect(screen.getByText(/see it in Deployments → Runs/)).toBeTruthy();
+  expect(screen.queryByRole("link",{name:"Open release record in browser"})).toBeNull();
+  expect(screen.queryByText(/could not be verified/)).toBeNull();
+});
+
 it("keeps an incident readable when the linked release is unavailable", async () => {
   m.releases.mockResolvedValue({...linkedRecord,actorId:"foreign"});
   show(scopedIdentity);
@@ -383,19 +393,19 @@ it("links Overview evidence to the exact selected incident and keeps the read ex
     expect.any(AbortSignal), "same-id", "evidence");
 });
 
-it("shows recorded references and searches a change ticket by its ID when it has no provider reference", async () => {
+it("shows short references and searches a change ticket by its full ID when it has no provider reference", async () => {
   m.read.mockResolvedValue({...data, records: [data.records[0], {...data.records[1], id: "internal-change", reference: ""}]});
   show();
   const rows = within(await screen.findByRole("navigation", {name: "Select a ticket"}));
-  expect(rows.getByRole("button", {name: /same-id.*Fixture incident/})).toBeTruthy();
-  expect(rows.getByRole("button", {name: /internal-change.*Fixture change/})).toBeTruthy();
+  expect(rows.getByRole("button", {name: /Fixture incident.*INC-SAMEID/})).toBeTruthy();
+  expect(rows.getByRole("button", {name: /Fixture change.*CHG-INTERN/})).toBeTruthy();
   fireEvent.change(screen.getByRole("searchbox", {name: "Search tickets"}), {target: {value: "internal-change"}});
   expect(screen.getByRole("heading", {name: "Fixture change"})).toBeTruthy();
   expect(rows.getAllByRole("button")).toHaveLength(1);
   expect(m.read).toHaveBeenCalledOnce();
 });
 
-it("searches the saved release context and shows unavailable catalog values without filtering the case out", async () => {
+it("searches the saved release context and leaves out catalog values it could not read without filtering the case out", async () => {
   m.read.mockResolvedValue({...data, records: [
     {...data.records[0], releaseContext: {application: "Inventory service", environment: "Staging"}},
     {...data.records[0], id: "other-incident", title: "Other incident", releaseContext: {application: "Payments", environment: null}},
@@ -406,13 +416,15 @@ it("searches the saved release context and shows unavailable catalog values with
   const search = screen.getByRole("searchbox", {name: "Search tickets"});
   fireEvent.change(search, {target: {value: "staging"}});
   expect(rows.getAllByRole("button")).toHaveLength(1);
-  expect(rows.getByRole("button", {name: /Fixture incident.*Staging · Inventory service/})).toBeTruthy();
+  expect(rows.getByRole("button", {name: /Fixture incident.*Staging/})).toBeTruthy();
   const details = within(screen.getByRole("article", {name: "Selected ticket details"}));
   expect(details.getByText("Inventory service")).toBeTruthy();
   expect(details.getByText("Staging")).toBeTruthy();
   fireEvent.change(search, {target: {value: "payments"}});
   expect(details.getByRole("heading", {name: "Other incident"})).toBeTruthy();
-  expect(details.getByText("Unavailable")).toBeTruthy();
+  expect(details.getByText("Payments")).toBeTruthy();
+  expect(details.queryByText("Environment")).toBeNull();
+  expect(details.queryByText("Unavailable")).toBeNull();
   expect(m.read).toHaveBeenCalledOnce();
 });
 
@@ -936,4 +948,23 @@ it("summarises recovery from loaded incidents without a new read", async () => {
   expect(metrics.textContent).toContain("Median time to mitigate30m");
   expect(metrics.textContent).toContain("2h");
   expect(m.read).toHaveBeenCalledOnce();
+});
+
+it("explains an empty My work and offers the way back to all tickets", async () => {
+  m.read.mockResolvedValue({...data,assignmentAvailable:true});
+  show();
+  fireEvent.click(await screen.findByRole("button",{name:/^My work/}));
+  expect(screen.getByText(/Nothing is assigned to you\. My work lists open incidents assigned to you\./)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:"Show all tickets"}));
+  expect(screen.getByRole("button",{name:"All tickets"}).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("selects an incident asked for from Recovery, clearing a search that would hide it", async () => {
+  const view = show();
+  fireEvent.change(await screen.findByRole("searchbox", {name: "Search tickets"}), {target: {value: "nothing matches this"}});
+  expect(screen.queryByRole("article", {name: "Selected ticket details"})).toBeNull();
+  view.rerender(createElement(TicketsDirectoryView, {identity, revision: 1, onOpenReleases: vi.fn(), requestedIncident: {id: "same-id", nonce: 1}}));
+  const details = await screen.findByRole("article", {name: "Selected ticket details"});
+  expect(within(details).getByRole("heading", {name: "Fixture incident"})).toBeTruthy();
+  expect((screen.getByRole("searchbox", {name: "Search tickets"}) as HTMLInputElement).value).toBe("");
 });

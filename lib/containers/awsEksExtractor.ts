@@ -29,6 +29,7 @@ import { loadAppEnv } from "@/lib/config/env";
 import { getAwsConfig } from "@/lib/cloud/aws/awsConfig";
 import { resolveAwsCredentials } from "@/lib/cloud/aws/awsCredentialResolver";
 import type { ContainerCluster } from "./containerOrchestrationModel";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 const DEFAULT_TIMEOUT_MS = 8_000;
 
@@ -59,7 +60,7 @@ export async function extractAwsEksClusters(): Promise<AwsEksExtraction> {
   const resolved = await resolveAwsCredentials({ sessionLabel: "eks" });
   if (resolved.mode !== "ok") return blocked(start, resolved.reason);
   const region = resolved.region;
-  const eks = new EKSClient({ region, credentials: resolved.credentials });
+  const eks = new EKSClient({ ...AWS_REQUEST_TIMEOUTS, region, credentials: resolved.credentials });
   const limitations: string[] = [];
 
   // 1. List clusters.

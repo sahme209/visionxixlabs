@@ -4,6 +4,7 @@ vi.mock('@/lib/security/credentialVault',()=>({decryptScopedCredential:io.decryp
 vi.mock('../serviceNowRefreshToken',()=>({refreshServiceNowToken:io.refresh}));
 vi.mock('../serviceNowReadAccess',()=>({readServiceNowModels:io.probe}));
 import {createServiceNowRefreshPersistence} from '../serviceNowRefreshPersistence';
+vi.mock("@/lib/security/customerKeyServer", async () => { const v = await import("@/lib/security/credentialVault"); return { encryptSecretValue: async (_o: string, p: string, c: string) => v.encryptScopedCredential(p, c), decryptSecretValue: async (_o: string, x: string, c: string) => v.decryptScopedCredential(x, c) }; });
 const now=Date.parse('2030-01-01T00:00:00Z'),actor={organizationId:'org',userId:'owner',canManageConnections:true as const};
 const registration={organizationId:'org',registrationId:'registration',revision:new Date(now-10000).toISOString(),instanceOrigin:'https://tenant.service-now.com',clientId:'1'.repeat(32),clientSecret:'synthetic-secret',redirectUri:'https://visionxixlabs.com/api/integrations/servicenow/callback',scope:'axiom.change_management'};
 const initial={id:'connection',organizationId:'org',provider:'servicenow',status:'active',revokedAt:null,consentedByUserId:'owner',externalAccountId:registration.instanceOrigin,updatedAt:new Date(now-1000),encryptedCredential:'original-cipher'};

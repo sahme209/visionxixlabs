@@ -6,7 +6,7 @@ import { redactSecrets } from "@/lib/ai/contextRedaction";
 import { appendTail, CI_LEASE_MS, cleanStepReports, parsePipeline, type CiPipeline } from "@/lib/ci/ciKernel";
 import { ciGithubHeaders, ciGithubToken, readCiPipelineAt, type CiReport } from "@/lib/ci/ciJobs";
 import {
-  isSandboxRunId, SANDBOX_FINAL, SANDBOX_QUEUE_EXPIRY_MS, sandboxAdmission, sandboxBaseFrom, sandboxRequest, sandboxRowId, sandboxRunId, sandboxRunView,
+  isSandboxRunId, SANDBOX_FINAL, SANDBOX_MAX_TIMEOUT_MINUTES, SANDBOX_QUEUE_EXPIRY_MS, sandboxAdmission, sandboxBaseFrom, sandboxRequest, sandboxRowId, sandboxRunId, sandboxRunView,
   sandboxWaitSeconds, type SandboxStatus,
 } from "./sandboxKernel";
 
@@ -141,25 +141,51 @@ export async function reportSandboxRun(server: Server, runId: string, report: Ci
     await finish(run.id, server.organizationId, { status: finalStatus, exitCode, reason: run.cancelRequested && finalStatus === "cancelled" ? "cancelled_by_person" : reason }, now);
     return { ok: true, cancel: false };
   }
+  // The run's own time limit holds on the server too: a runner that keeps reporting past it is
+  // told to stop, and the run is closed as timed out instead of having its lease renewed forever.
+  const limitMinutes = parsed.ok ? Math.min(parsed.pipeline.timeoutMinutes, SANDBOX_MAX_TIMEOUT_MINUTES) : SANDBOX_MAX_TIMEOUT_MINUTES;
+  if (pastTimeLimit(run.claimedAt, limitMinutes, now)) {
+    await prisma.agentSandboxRun.update({ where: { id: run.id }, data: progress });
+    await finish(run.id, server.organizationId, { status: "timed_out", exitCode: null, reason: "ran_past_its_time_limit" }, now);
+    return { ok: true, cancel: true };
+  }
   await prisma.agentSandboxRun.update({ where: { id: run.id }, data: { leaseExpiresAt: new Date(now.getTime() + CI_LEASE_MS), ...progress } });
   return { ok: true, cancel: run.cancelRequested };
 }
 
-async function finish(id: string, organizationId: string, outcome: { status: SandboxStatus; exitCode: number | null; reason: string | null }, now: Date): Promise<void> {
+/** Closes a run once; true only when this call closed it. */
+async function finish(id: string, organizationId: string, outcome: { status: SandboxStatus; exitCode: number | null; reason: string | null }, now: Date): Promise<boolean> {
   const run = await prisma.agentSandboxRun.findFirst({ where: { id, organizationId } });
-  if (!run || SANDBOX_FINAL.includes(run.status as SandboxStatus)) return;
+  if (!run || SANDBOX_FINAL.includes(run.status as SandboxStatus)) return false;
   const durationMs = now.getTime() - run.createdAt.getTime();
   const done = await prisma.agentSandboxRun.updateMany({ where: { id, status: run.status }, data: { status: outcome.status, exitCode: outcome.exitCode, reason: outcome.reason, finishedAt: now, durationMs, leaseExpiresAt: null } });
   if (done.count === 1) await audit(organizationId, null, "agent_sandbox.run_finished", id, `Agent sandbox run on ${run.owner}/${run.name}@${run.commitSha.slice(0, 12)}: ${outcome.status}${outcome.reason ? ` (${outcome.reason})` : ""}`, { status: outcome.status, durationMs, exitCode: outcome.exitCode }, outcome.status === "succeeded" ? "ok" : "blocked");
+  return done.count === 1;
 }
 
-/** 5-minute cron: a silent runner loses its run; a run no server takes in 30 minutes is cancelled. */
+/** Grace after a run's own time limit before the server closes it: the runner stops it first. */
+export const SANDBOX_LIMIT_GRACE_MS = 5 * 60_000;
+
+function pastTimeLimit(claimedAt: Date | null, limitMinutes: number, now: Date): boolean {
+  return claimedAt !== null && now.getTime() > claimedAt.getTime() + limitMinutes * 60_000 + SANDBOX_LIMIT_GRACE_MS;
+}
+
+/**
+ * 5-minute cron: a silent runner loses its run; a run still going past the longest time limit
+ * (even with a runner that keeps reporting) is closed; a run no server takes in 30 minutes is
+ * cancelled. Each run is closed on its own, so one that fails to close never holds up the rest.
+ */
 export async function sweepSandboxRuns(now = new Date()): Promise<{ timedOut: number; expired: number }> {
+  const overdue = new Date(now.getTime() - SANDBOX_MAX_TIMEOUT_MINUTES * 60_000 - SANDBOX_LIMIT_GRACE_MS);
   const stale = await prisma.agentSandboxRun.findMany({ where: { status: "running", leaseExpiresAt: { lt: now } }, take: 50, select: { id: true, organizationId: true } });
+  const long = await prisma.agentSandboxRun.findMany({ where: { status: "running", claimedAt: { lt: overdue }, leaseExpiresAt: { gte: now } }, take: 50, select: { id: true, organizationId: true } });
   const old = await prisma.agentSandboxRun.findMany({ where: { status: "queued", createdAt: { lt: new Date(now.getTime() - SANDBOX_QUEUE_EXPIRY_MS) } }, take: 50, select: { id: true, organizationId: true } });
-  for (const run of stale) await finish(run.id, run.organizationId, { status: "timed_out", exitCode: null, reason: "runner_stopped_reporting" }, now);
-  for (const run of old) await finish(run.id, run.organizationId, { status: "cancelled", exitCode: null, reason: "no_runner_available" }, now);
-  return { timedOut: stale.length, expired: old.length };
+  const close = async (runs: Array<{ id: string; organizationId: string }>, outcome: { status: SandboxStatus; exitCode: null; reason: string }) =>
+    (await Promise.allSettled(runs.map((run) => finish(run.id, run.organizationId, outcome, now)))).filter((r) => r.status === "fulfilled" && r.value).length;
+  const timedOut = (await close(stale, { status: "timed_out", exitCode: null, reason: "runner_stopped_reporting" }))
+    + (await close(long, { status: "timed_out", exitCode: null, reason: "ran_past_its_time_limit" }));
+  const expired = await close(old, { status: "cancelled", exitCode: null, reason: "no_runner_available" });
+  return { timedOut, expired };
 }
 
 /** A person cancels a run in the cockpit: waiting stops at once, running stops at the runner's next report. */

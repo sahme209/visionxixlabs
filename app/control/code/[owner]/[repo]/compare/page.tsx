@@ -1,3 +1,4 @@
+import { TRIAL_RULE_LABEL } from "@/lib/integrations/forgejo/ruleTrials";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, GitCommitHorizontal, GitPullRequest, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -9,6 +10,8 @@ import { codeCommitPath, codeComparePath, codePullPath, codePullsPath } from "@/
 import { loadCompare, MAX_COMPARE_DIFFS } from "@/lib/integrations/forgejo/forgejoCode";
 import { describePullRisk, FLAG_LABEL, RISK_LABEL } from "@/lib/integrations/forgejo/pullRisk";
 import { codePageContext, SEGMENT } from "../../../codeAccess";
+import { MESSAGE_RULE_TEXT } from "@/lib/integrations/forgejo/commitRules";
+import { nameRuleFindings, TITLE_RULE_TEXT } from "@/lib/integrations/forgejo/nameRules";
 
 export const dynamic = "force-dynamic";
 
@@ -33,11 +36,23 @@ export default async function CodeComparePage({ params, searchParams }: { params
   const lastCommit = commits[commits.length - 1];
   const defaultTitle = commits.length === 1 ? lastCommit.title : head.replace(/^(feature|fix|chore|feat|bugfix|hotfix)\//, "").replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
   const needs = [
-    plan.review ? "an approval on the latest commit from someone other than the author" : null,
+    plan.review ? (plan.approvals > 1 ? `${plan.approvals} approvals on the latest commit from people who didn't write it` : "an approval on the latest commit from someone other than the author") : null,
+    plan.commitMessage ? `every commit message ${MESSAGE_RULE_TEXT[plan.commitMessage]}` : null,
+    plan.authorDomains.length > 0 ? `commits authored at ${plan.authorDomains.join(", ")}` : null,
+    plan.titleRules.length > 0 ? `a title that ${plan.titleRules.map((rule) => TITLE_RULE_TEXT[rule]).join(" and ")}` : null,
+    plan.branchPatterns.length > 0 ? `a branch named like ${plan.branchPatterns.map((list) => list.join(" or ")).join("; and ")}` : null,
+    plan.deployFirst.length > 0 ? `a successful deploy to ${plan.deployFirst.join(", ")} first` : null,
+    plan.fileRules ? `file rules (${plan.fileRules})` : null,
+    plan.secrets ? "no commit adding a credential" : null,
+    plan.dependencies ? "no lockfile change the dependency policy blocks" : null,
     plan.codeOwners ? "approval from the code owners of changed files" : null,
+    plan.conversations ? "every review conversation resolved" : null,
+    plan.upToDate ? "the branch up to date with its target (the merge queue counts)" : null,
     plan.changeTicket ? "a change ticket (CHG, INC or REQ number)" : null,
     plan.tests ? (plan.checkNames.length > 0 ? `passing checks: ${plan.checkNames.join(", ")}` : "passing checks on the latest commit") : null,
   ].filter((item): item is string => item !== null);
+  // A branch can't be renamed once the pull request is open, so say it before it is opened.
+  const branchMisses = nameRuleFindings(plan.branchPatterns.map((branches) => ({ title: null, branches })), { title: "", headBranch: head }).branchMisses;
 
   return (
     <div className="space-y-4">
@@ -69,6 +84,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="min-w-0 space-y-4">
+            {bothBranches && branchMisses.length > 0 && <p role="note" className="rounded-xl border border-rose-400/25 bg-rose-400/[0.05] px-4 py-3 text-[13px] text-rose-100">The branch <span className="font-mono">{head}</span> doesn&apos;t match {branchMisses.map((list) => list.join(" or ")).join("; nor ")}, so V19&apos;s merge check won&apos;t pass. A branch can&apos;t be renamed on an open pull request: push your changes under a matching name first.</p>}
             {bothBranches && <OpenPullForm repository={repository} base={base} head={head} defaultTitle={defaultTitle} needsTicket={plan.changeTicket} pullHrefPrefix={`${codePullsPath(owner, repo)}/`} />}
             <section>
               <h2 className="mb-2 text-[13px] font-medium text-zinc-200">Commits</h2>
@@ -121,6 +137,7 @@ export default async function CodeComparePage({ params, searchParams }: { params
                 <>
                   <p className="mt-2 text-[12px] text-zinc-400">{base} feeds {plan.environments.join(", ")}. V19&apos;s merge check will need:</p>
                   <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-zinc-300">{needs.map((item) => <li key={item}>{item}</li>)}</ul>
+                  {plan.trial.length > 0 && <p className="mt-2 text-[12px] text-zinc-400">On trial, shown but not blocking: {plan.trial.map((rule) => TRIAL_RULE_LABEL[rule]).join(", ")}.</p>}
                 </>
               )}
             </section>}

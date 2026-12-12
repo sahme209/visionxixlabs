@@ -36,11 +36,15 @@ import type { RingGateRepo } from "@/lib/releaseops/ringGate";
 import { changeWindowGate, commitGates } from "@/lib/releaseops/releaseGates";
 import { readStabilityWarning, type StabilityRepo } from "@/lib/releaseops/stabilityWarning";
 import { readErrorBudget } from "@/lib/slo/sloSampleStore";
+import { guardCheckedSummary, guardEvidence, guardGateDecision, guardPolicyFor } from "@/lib/guard/guardKernel";
+import { guardReport } from "@/lib/guard/guardServer";
 import { assessDeployRisk, deployApprovalsRequired, type DeployRiskAssessment } from "@/lib/releaseops/deployRisk";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { bypassAgreement, findUsableApproval, markApprovalUsed, releaseApprovalClaim } from "@/lib/releaseops/deployApprovals";
 import { buildOnceDigestFor } from "@/lib/releaseops/buildOnceDigest";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
+import { decideSlotGate, slotGateEnabled } from "@/lib/deployCalendar/slotGate";
+import { slotsNearNow } from "@/lib/deployCalendar/calendarStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
 import { PREVIEW_CLOSED_TAG } from "@/lib/releaseops/previewEnvironments";
 import { decideVersionRule } from "@/lib/releaseops/versionRule";
@@ -51,9 +55,9 @@ import { decideRepoHardeningGate, repoHardeningEnabled } from "@/lib/releaseops/
 import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
-async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string): Promise<NextResponse> {
+async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string, detail?: Record<string, unknown>): Promise<NextResponse> {
   try {
-    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.gate_refused", subjectKind: "environment", subjectId: environmentId, outcome: "rejected", summary: `Deployment of ${repositoryFullName} refused at a release gate: ${body.error}`, actorUserId: actorUserId ?? null, detailJson: { reason: body.error, repositoryFullName } });
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.gate_refused", subjectKind: "environment", subjectId: environmentId, outcome: "rejected", summary: `Deployment of ${repositoryFullName} refused at a release gate: ${body.error}`, actorUserId: actorUserId ?? null, detailJson: { ...(detail ?? {}), reason: body.error, repositoryFullName } });
   } catch { /* best-effort */ }
   try {
     await dispatchWebhookEvent({ organizationId, eventKind: "deployment.blocked", data: { environmentId, repositoryFullName, reason: body.error, ...(typeof body.nextOpen === "object" && body.nextOpen ? { nextOpen: body.nextOpen } : {}), ...(typeof body.freezeReason === "string" ? { freezeReason: body.freezeReason } : {}) }, fireImmediately: true });
@@ -65,6 +69,7 @@ import { isDefiniteWorkflowDispatchRejection } from "@/lib/connectors/github/wor
 import { AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsImageDeployWorkflowTemplate";
 import { pinnedImage } from "@/lib/releaseops/serviceTargets";
 import { workflowFileAtCommit } from "@/lib/releaseops/imageWorkflowVerification";
+import { explainWorkflowDispatchFailure } from "@/lib/releaseops/workflowDispatchFit";
 import { AWS_ECS_DEPLOY_WORKFLOW_FILENAME } from "@/lib/releaseops/awsEcsDeployWorkflowTemplate";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { readReleaseRequestId } from "@/lib/releaseops/releaseRequestLink";
@@ -73,6 +78,10 @@ import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecuti
 import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type DeploymentPolicyRepo } from "@/lib/releaseops/deploymentPolicyGuard";
 import { checkSeparation } from "@/lib/releaseops/independentApprovalGate";
 import { describeAgents } from "@/lib/releaseops/agentAuthorship";
+import { runnerTargetFor, readDeployProcessAt, startRunnerDeploy } from "@/lib/runnerDeploy/runnerDeployStore";
+import { DEPLOY_PROCESS_PATH, deployPipeline, deployProcessMessage, runnerServersNotReadyMessage } from "@/lib/runnerDeploy/runnerDeployKernel";
+import { rolloutPlatformMismatch } from "@/lib/runnerDeploy/windowsSteps";
+import type { CiPipeline } from "@/lib/ci/ciKernel";
 import {
   releaseDeploymentDispatch,
   reserveDeploymentDispatch,
@@ -97,7 +106,20 @@ export type GithubWriteGuard = (() => Promise<void>) & {
   resolveToken(repository: { owner: string; repo: string }): Promise<{ ok: true; token: string } | { ok: false; error: string }>;
 };
 
-export async function runGovernedDeploy(request: NextRequest, session: GovernedDeployActor, writeGuard: (profile: "deployment_dispatch" | "production_bypass_dispatch") => GithubWriteGuard): Promise<NextResponse> {
+/**
+ * Internal only (never read from the request body): a deploy process release hands its compiled steps for this
+ * environment and the commit it pinned. The steps replace `.v19/deploy.json`; every gate still runs.
+ */
+export interface ProcessReleaseDeploy {
+  runnerPipeline: CiPipeline;
+  releaseId: string;
+  releaseVersion: string;
+  segment: number;
+  /** The commit the release pinned: the ref must still point at it. */
+  commitSha: string;
+}
+
+export async function runGovernedDeploy(request: NextRequest, session: GovernedDeployActor, writeGuard: (profile: "deployment_dispatch" | "production_bypass_dispatch") => GithubWriteGuard, opts: { processRelease?: ProcessReleaseDeploy } = {}): Promise<NextResponse> {
   const body = (await request.json().catch(() => null)) as {
     repositoryFullName?: unknown;
     environmentId?: unknown;
@@ -108,6 +130,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     emergencyBypass?: unknown;
     bypassReason?: unknown;
     stabilityReason?: unknown;
+    guardFixReason?: unknown;
     changeTicket?: unknown;
     releaseRequestId?: unknown;
   } | null;
@@ -176,6 +199,16 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     const windowGate = changeWindowGate(environment.changeWindowRuleJson, new Date());
     if (!windowGate.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, windowGate, 409, String(session.userId));
   }
+  // Deploy calendar (slot-gate:on): this environment takes deploys only inside the deployer's own booked
+  // slot. Off by default; the emergency bypass skips it like change windows; unreadable slots fail closed.
+  let deploySlotId: string | null = null;
+  if (!emergencyBypass && slotGateEnabled(environment.tags)) {
+    const slots = await slotsNearNow(organizationId, environmentId, new Date());
+    if (!slots) return NextResponse.json({ ok: false, error: "deploy_slots_unavailable" }, { status: 503 });
+    const slotGate = decideSlotGate({ enabled: true, environmentId, environmentName: environment.name, slots, userId: String(session.userId), now: new Date() });
+    if (!slotGate.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, { ...slotGate }, 409, String(session.userId));
+    deploySlotId = slotGate.slotId;
+  }
   // Stability early warning: while recent changes fail far more often than usual, a production
   // deployment needs a stated reason. Advisory slowdown: if it cannot be read, nothing is blocked.
   const stabilityReason = typeof body?.stabilityReason === "string" ? body.stabilityReason.trim().slice(0, 500) : "";
@@ -215,8 +248,13 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   if (!hostingLookup.ok) return NextResponse.json({ ok: false, error: "hosting_targets_unavailable" }, { status: 503 });
   const hostedTarget = hostingLookup.row;
   if (hostedTarget && hostedTarget.serverStatus !== "active") return NextResponse.json({ ok: false, error: "hosting_server_not_connected", message: "This environment's hosting server has no connected agent. Install the agent on the server, or reconnect it, before deploying." }, { status: 409 });
-  const defaultTarget = imageTarget || workflowTarget || hostedTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
-  if (!imageTarget && !workflowTarget && !hostedTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
+  // Otherwise a V19 Runner target runs the repository's own .v19/deploy.json on a workspace server.
+  const runnerLookup = imageTarget || workflowTarget || hostedTarget ? { ok: true as const, row: null } : await runnerTargetFor(organizationId, environmentId, repositoryFullName).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
+  if (!runnerLookup.ok) return NextResponse.json({ ok: false, error: "runner_targets_unavailable" }, { status: 503 });
+  const runnerTarget = runnerLookup.row;
+  if (runnerTarget && !runnerTarget.serverReady) return NextResponse.json({ ok: false, error: "runner_server_not_ready", message: `${runnerServersNotReadyMessage(runnerTarget.notReady)} Nothing was deployed.` }, { status: 409 });
+  const defaultTarget = imageTarget || workflowTarget || hostedTarget || runnerTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
+  if (!imageTarget && !workflowTarget && !hostedTarget && !runnerTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
   }
   const target = defaultTarget;
@@ -347,6 +385,30 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   const block = await blockedReleaseFor(organizationId, repositoryFullName, policy.sourceCommitSha);
   if (block === undefined) return NextResponse.json({ ok: false, error: "blocked_releases_unavailable" }, { status: 503 });
   if (block) return gateRefusal(organizationId, environmentId, repositoryFullName, blockedReleaseRefusal(policy.sourceCommitSha, block), 409, String(session.userId));
+  // The environment's default target runs V19's ECS deploy workflow. Say plainly when the repository
+  // doesn't have it at this commit, before a place in line or a reservation, so Deploy can offer to
+  // point the environment at a workflow the repository does have (GitHub's own 404 says much less).
+  if (!imageTarget && !workflowTarget && !hostedTarget) {
+    const present = await workflowFileAtCommit({ owner: repo.owner, repo: repo.repo, commitSha: policy.sourceCommitSha, workflowFile: AWS_ECS_DEPLOY_WORKFLOW_FILENAME, installationToken: tokenResult.token });
+    if (present === "missing") return NextResponse.json({ ok: false, error: "ecs_workflow_missing", workflowFile: AWS_ECS_DEPLOY_WORKFLOW_FILENAME }, { status: 409 });
+  }
+
+  // Production guard (guard:strict): the release is watched, proven below production for the soak time, production
+  // is not already on fire (a stated fix may go out) and someone is on call. Anything unreadable holds the deploy.
+  // An audited emergency bypass skips it, as it skips the other gates; rollbacks never pass through here.
+  const guardPolicy = !emergencyBypass && environment.tier === "prod" ? guardPolicyFor(environment.tags, environment.tier) : null;
+  if (guardPolicy) {
+    const guardFixReason = typeof body?.guardFixReason === "string" ? body.guardFixReason.trim().slice(0, 500) : "";
+    const report = await guardReport(environment, { repositoryFullName, commitSha: policy.sourceCommitSha }).catch(() => null);
+    const decision = guardGateDecision(report, guardFixReason);
+    // What the guard saw is kept with the commit, so the release evidence pack can show it (round 6).
+    const evidence = guardEvidence(report, guardPolicy.soakMinutes, policy.sourceCommitSha);
+    if (!decision.ok) return gateRefusal(organizationId, environmentId, repositoryFullName, { error: decision.error, message: decision.message, guardRules: decision.rules }, decision.error === "guard_unavailable" ? 503 : 409, String(session.userId), { ...evidence });
+    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "guard.release_checked", subjectKind: "environment", subjectId: environmentId, summary: guardCheckedSummary(environment.slug, repositoryFullName, policy.sourceCommitSha, decision.fixForward), actorUserId: String(session.userId), detailJson: { ...evidence, repositoryFullName, decision: decision.fixForward ? "fix_forward" : "clear", ...(decision.fixForward ? { reason: guardFixReason } : {}) } }); } catch { /* best-effort */ }
+    if (decision.fixForward) {
+      try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "guard.fix_forward", subjectKind: "environment", subjectId: environmentId, summary: `Fix forward into unhealthy ${environment.slug}: ${repositoryFullName}@${policy.sourceCommitSha.slice(0, 12)}. Reason: ${guardFixReason}`, actorUserId: String(session.userId), detailJson: { repositoryFullName, commitSha: policy.sourceCommitSha, reason: guardFixReason } }); } catch { /* best-effort */ }
+    }
+  }
 
   // Blocking deployment checks for earlier stages must have passed in CI for this exact commit.
   // An audited emergency bypass skips them, as it skips branch policy.
@@ -451,11 +513,27 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     }
   }
 
+  // A runner deploy runs the repository's own .v19/deploy.json, read at the exact approved commit before anything
+  // is reserved: a missing or invalid file refuses the deploy and leaves nothing to release.
+  let runnerProcess: CiPipeline | null = null;
+  const processRelease = opts.processRelease ?? null;
+  if (processRelease) {
+    if (!runnerTarget) return NextResponse.json({ ok: false, error: "deploy_process_needs_runner_target", message: "A deploy process release runs on a V19 Runner: set one for this repository and environment in Settings → Environments." }, { status: 409 });
+    if (policy.sourceCommitSha !== processRelease.commitSha) return NextResponse.json({ ok: false, error: "release_commit_moved", message: `${sourceRef} now points at ${policy.sourceCommitSha.slice(0, 12)}, not the commit release ${processRelease.releaseVersion} pinned (${processRelease.commitSha.slice(0, 12)}). Create a new release.` }, { status: 409 });
+    runnerProcess = processRelease.runnerPipeline;
+  } else if (runnerTarget) {
+    const process = await readDeployProcessAt(tokenResult.token, repo.owner, repo.repo, policy.sourceCommitSha).catch(() => ({ ok: false as const, error: "deploy_process_unreadable" as const }));
+    if (!process.ok) return NextResponse.json({ ok: false, error: process.error.startsWith("deploy_process_invalid") ? "deploy_process_invalid" : process.error, message: deployProcessMessage(process.error) }, { status: process.error === "deploy_process_unreadable" ? 502 : 409 });
+    const mismatch = rolloutPlatformMismatch(process.pipeline.os ?? "linux", runnerTarget.servers);
+    if (mismatch) return NextResponse.json({ ok: false, error: "runner_platform_mismatch", message: mismatch }, { status: 409 });
+    runnerProcess = process.pipeline;
+  }
+
   // workflow-variables:on hands the environment's resolved variables to the workflow as one JSON input,
   // v19_variables. Resolved before reserving, so a failure leaves nothing to release.
   let workflowVariables: { resolved: ResolvedVariable[]; json: string } | null = null;
   // Hosted apps always receive the environment's plain variables as their container settings.
-  if ((workflowTarget && workflowVariablesEnabled(environment.tags)) || hostedTarget) {
+  if ((workflowTarget && workflowVariablesEnabled(environment.tags)) || hostedTarget || runnerTarget) {
     const resolved = await resolveDeploymentVariables(prisma as unknown as ConfigSnapshotRepo, { organizationId, environmentId }).catch(() => null);
     if (!resolved) return NextResponse.json({ ok: false, error: "workflow_variables_unavailable" }, { status: 503 });
     const json = encodeWorkflowVariables(resolved);
@@ -497,7 +575,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       ok: true,
       data: {
         dispatched: true,
-          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : hostedTarget ? deploymentEvidence("hosted_deploy", artifactDigest, artifactSigned) : deploymentEvidence("service_restart"),
+          evidence: imageTarget ? deploymentEvidence("image_deploy", artifactDigest, artifactSigned) : workflowTarget ? deploymentEvidence("workflow_deploy", artifactDigest, artifactSigned) : hostedTarget ? deploymentEvidence("hosted_deploy", artifactDigest, artifactSigned) : runnerTarget ? deploymentEvidence("runner_deploy") : deploymentEvidence("service_restart"),
         execution: serializeDeploymentExecution(reservation.reservation),
         trackingAvailable: Boolean(reservation.reservation.workflowRunId),
         policyId: reservation.reservation.branchPolicyId,
@@ -554,8 +632,9 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     try {
       await appendAuditEvent(prisma as unknown as AuditEventRepo, {
         organizationId, kind: "release.deploy_triggered", subjectKind: "environment", subjectId: environmentId,
-        summary: `Sent ${repositoryFullName}@${sourceRef} (${artifactDigest ?? `commit ${policy.sourceCommitSha.slice(0, 12)}, built on the server`}) to hosting slot ${hostedTarget.slot} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}`,
+        summary: `Sent ${repositoryFullName}@${sourceRef} (${artifactDigest ?? `commit ${policy.sourceCommitSha.slice(0, 12)}, built on the server`}) to hosting slot ${hostedTarget.slot} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}${deploySlotId ? ". In the deployer's booked slot" : ""}`,
         actorUserId: String(session.userId),
+        ...(deploySlotId ? { detailJson: { deploySlotId } } : {}),
       });
     } catch { /* best-effort */ }
     if (emergencyBypass) {
@@ -572,6 +651,51 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
         evidence: deploymentEvidence("hosted_deploy", artifactDigest, artifactSigned),
         execution: hostedExecution,
         trackingAvailable: true,
+        policyId: policy.policyId,
+        sourceRef,
+        sourceKind,
+        governanceMode: emergencyBypass ? "emergency_bypass" : "policy_enforced",
+      },
+    });
+  }
+
+  if (runnerTarget && runnerProcess) {
+    // Gates passed and the deploy is reserved: hand the exact commit and its deploy steps to the server's V19 Runner.
+    const built = deployPipeline(runnerProcess, workflowVariables ? workflowVariables.resolved.map((v) => [v.key, v.value] as const) : [], { environmentSlug: environment.slug, commitSha: policy.sourceCommitSha, executionId: reservation.reservation.id, repositoryFullName });
+    const jobId = await startRunnerDeploy({
+      organizationId, executionId: reservation.reservation.id, target: runnerTarget, owner: repo.owner, name: repo.repo, commitSha: policy.sourceCommitSha,
+      pipeline: built.pipeline, skippedVariables: built.skipped, triggeredByUserId: String(session.userId),
+    });
+    if (!jobId) {
+      await releaseDeploymentDispatch(reservationRepo, organizationId, reservation.reservation.id);
+      await abandonLaneClaim(organizationId, environmentId, laneClaimId);
+      if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
+      if (bypassApprovalId) await releaseApprovalClaim(bypassApprovalId, reservation.reservation.id).catch(() => undefined);
+      return NextResponse.json({ ok: false, error: "runner_deploys_unavailable" }, { status: 503 });
+    }
+    try {
+      await appendAuditEvent(prisma as unknown as AuditEventRepo, {
+        organizationId, kind: "release.deploy_triggered", subjectKind: "environment", subjectId: environmentId,
+        summary: `Sent ${repositoryFullName}@${sourceRef} (commit ${policy.sourceCommitSha.slice(0, 12)}, ${built.pipeline.steps.length} step${built.pipeline.steps.length === 1 ? "" : "s"} from ${processRelease ? `deploy process release ${processRelease.releaseVersion}${processRelease.segment ? `, part ${processRelease.segment + 1}` : ""}` : DEPLOY_PROCESS_PATH}) to the V19 Runner on ${runnerTarget.serverName}${runnerTarget.servers.length > 1 ? ` (${runnerTarget.rolloutLabel.charAt(0).toLowerCase()}${runnerTarget.rolloutLabel.slice(1)})` : ""} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${built.skipped.length ? `. Variables left out (not valid environment names): ${built.skipped.slice(0, 10).join(", ")}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}${deploySlotId ? ". In the deployer's booked slot" : ""}`,
+        actorUserId: String(session.userId),
+        detailJson: { runnerJobId: jobId, serverId: runnerTarget.serverId, serverIds: runnerTarget.servers.map((server) => server.id), rolloutWindow: runnerTarget.rolloutWindow, ...(processRelease ? { processRelease: { releaseId: processRelease.releaseId, segment: processRelease.segment } } : {}), steps: built.pipeline.steps.map((step) => step.name), image: built.pipeline.image, ...(deploySlotId ? { deploySlotId } : {}) },
+      });
+    } catch { /* best-effort */ }
+    if (emergencyBypass) {
+      try {
+        await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.production_bypass_used", subjectKind: "environment", subjectId: environmentId, summary: `Emergency production bypass for ${repositoryFullName}@${sourceRef} (${policy.sourceCommitSha}). Reason: ${bypassReason}`, actorUserId: String(session.userId) });
+      } catch { /* best-effort */ }
+    }
+    let runnerExecution = null;
+    try { runnerExecution = serializeDeploymentExecution({ ...reservation.reservation, status: "queued", updatedAt: new Date() }); } catch { /* recorded; shown on the next read */ }
+    return NextResponse.json({
+      ok: true,
+      data: {
+        dispatched: true,
+        evidence: deploymentEvidence("runner_deploy"),
+        execution: runnerExecution,
+        trackingAvailable: true,
+        runnerJobId: jobId,
         policyId: policy.policyId,
         sourceRef,
         sourceKind,
@@ -615,7 +739,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     await abandonLaneClaim(organizationId, environmentId, laneClaimId);
     if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
     if (bypassApprovalId) await releaseApprovalClaim(bypassApprovalId, reservation.reservation.id).catch(() => undefined);
-    return NextResponse.json({ ok: false, error: "dispatch_failed", hint: dispatchResult.error }, { status: 502 });
+    return NextResponse.json({ ok: false, error: "dispatch_failed", hint: dispatchResult.error, message: explainWorkflowDispatchFailure(dispatchResult.error, workflowTarget ? workflowTarget.workflowFile : imageTarget ? AWS_ECS_IMAGE_DEPLOY_WORKFLOW_FILENAME : AWS_ECS_DEPLOY_WORKFLOW_FILENAME) }, { status: 502 });
   }
 
   let execution = null;
@@ -648,9 +772,9 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
       kind: "release.deploy_triggered",
       subjectKind: "environment",
       subjectId: environmentId,
-      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from ${viaLabel(session)} for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}${deployRisk ? `. Risk ${deployRisk.level}${deployRisk.reasons.length ? ` (${deployRisk.reasons.join("; ")})` : ""}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}`,
+      summary: `Dispatched ${workflowTarget ? `.github/workflows/${workflowTarget.workflowFile}` : "AWS ECS deploy"} from ${viaLabel(session)} for ${repositoryFullName}@${sourceRef} → ${workflowTarget ? environment.slug : imageTarget ? `${imageTarget.ecsCluster}/${imageTarget.ecsService} (${imageTarget.region})` : `${target!.ecsCluster}/${target!.ecsService} (${target!.region})`}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${execution ? " with live observation" : " without durable observation"}${stabilityAcknowledged ? `. Deployed during a stability warning. Reason: ${stabilityReason}` : ""}${deployRisk ? `. Risk ${deployRisk.level}${deployRisk.reasons.length ? ` (${deployRisk.reasons.join("; ")})` : ""}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}${deploySlotId ? ". In the deployer's booked slot" : ""}`,
       actorUserId: String(session.userId),
-      ...(deployRisk || releaseRequestId ? { detailJson: { ...(deployRisk ? { risk: { level: deployRisk.level, score: deployRisk.score, reasons: deployRisk.reasons } } : {}), ...(releaseRequestId ? { releaseRequestId } : {}) } } : {}),
+      ...(deployRisk || releaseRequestId || deploySlotId ? { detailJson: { ...(deployRisk ? { risk: { level: deployRisk.level, score: deployRisk.score, reasons: deployRisk.reasons } } : {}), ...(releaseRequestId ? { releaseRequestId } : {}), ...(deploySlotId ? { deploySlotId } : {}) } } : {}),
     });
   } catch { /* best-effort */ }
 

@@ -14,12 +14,13 @@ import { PageTabPanel, PageTabs } from "./PageTabs";
 import { BlastField } from "./BlastField";
 import { FlagsSection } from "./FlagsSection";
 import { GroundTruth } from "./GroundTruth";
+import { ChangesLookBack } from "./ChangesLookBack";
 import { ACKNOWLEDGE_NOTE_MIN, CHANGE_PROVIDER_LABEL, GOVERNED_CHANGE_STATUS_LABEL, changesErrorText, needsReview } from "../../../lib/changes/changesShared";
 import { changeKindLabel } from "../lib/releaseLabels";
 import { refusalText } from "../../../lib/changes/blastField";
 
 export type ProductionChangesSection = Section;
-type Section = "review" | "seen" | "governed" | "flags" | "watches";
+type Section = "review" | "seen" | "governed" | "flags" | "watches" | "lookback";
 const RISK_TONE: Record<string, "red" | "amber" | undefined> = { critical: "red", high: "amber" };
 const when = (iso: string) => new Date(iso).toLocaleString();
 
@@ -71,6 +72,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
     { id: "governed", label: "Governed changes", count: data?.changes.length, hint: "Config, flag, firewall and database changes your automation submitted" },
     { id: "flags", label: "Flags", count: flagCount, hint: "Turn V19 flags on or off per environment through the same approvals and freezes" },
     { id: "watches", label: "Watched accounts", count: data?.watches?.length, hint: "Whether each watched cloud account is sending its audit log" },
+    { id: "lookback", label: "Look back 90 days", hint: "Check the last 90 days of a cloud audit log for changes your pipeline didn't make, before or after you watch it" },
   ];
 
   return <section aria-label="Production changes" className="studio-tickets studio-production-changes">
@@ -99,6 +101,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
       {data.counts.watchedEnvironments === 0 && <p role="status" className="mt-3 text-xs text-zinc-400">
         No environment watches a cloud account yet, so changes made outside V19 can't be seen. An owner or admin sets up a watch once in the cockpit.{" "}
         <button type="button" className="underline underline-offset-4 hover:text-zinc-200" onClick={() => void openCockpitPage("/control/changes")}>Set up a change watch</button>
+        {" "}Meanwhile you can{" "}<button type="button" className="underline underline-offset-4 hover:text-zinc-200" onClick={() => setSection("lookback")}>look back at the last 90 days</button> without connecting anything.
       </p>}
       {quietWatches.length > 0 && <p role="status" className="changes-brief-note">
         {quietWatches.length === 1 ? "One watched account has" : `${quietWatches.length} watched accounts have`} sent nothing recently. A silent watch looks just like a safe account.{" "}
@@ -113,7 +116,9 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
 
       <PageTabPanel tabsPrefix="production-changes" id="review" current={section}>
         {toReview.length === 0
-          ? <p role="status" className="text-xs text-zinc-400">Nothing to review. Every change seen in your audit logs is explained by a V19 deploy or governed change, or has been reviewed.</p>
+          ? <p role="status" className="text-xs text-zinc-400">{data.counts.watchedEnvironments === 0 && data.observed.length === 0
+            ? "Nothing to review yet, because no cloud audit log is being read. Changes appear here once a change watch is set up."
+            : "Nothing to review. Every change seen in your audit logs is explained by a V19 deploy or governed change, or has been reviewed."}</p>
           : <ul className="space-y-2" aria-label="Unexplained changes to review">{toReview.map(o => <li key={o.id} className="rounded-lg border border-white/10 p-3 text-xs">
             <ObservedLine change={o} />
             {data.canAcknowledge
@@ -146,6 +151,10 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
 
       <PageTabPanel tabsPrefix="production-changes" id="flags" current={section}>
         <FlagsSection active={active && section === "flags"} onCount={setFlagCount} />
+      </PageTabPanel>
+
+      <PageTabPanel tabsPrefix="production-changes" id="lookback" current={section}>
+        <ChangesLookBack onSetUpWatch={() => void openCockpitPage("/control/changes")} />
       </PageTabPanel>
 
       <PageTabPanel tabsPrefix="production-changes" id="watches" current={section}>

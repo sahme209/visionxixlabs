@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { desktopClient, type DeploymentExecution } from "../../lib/desktopClient";
 import { plainError } from "../../lib/errorMessages";
+import { RollbackConfigNote, restoreSummary } from "./RollbackConfigNote";
 
 /**
  * Per-deployment controls shared by the Deployments tab's run list and its Deploy area: cancel a
@@ -67,13 +68,20 @@ export function RollbackControl({ execution, onDone, label = "Roll back to this"
   const [stage, setStage] = useState<"idle" | "confirm" | "running">("idle");
   const [message, setMessage] = useState<string>();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [restore, setRestore] = useState<string[]>([]);
   const run = async () => {
     setStage("running");
     setMessage(undefined);
     const result = await desktopClient.rollbackDeployment({ executionId: execution.id, idempotencyKey });
     setStage("idle");
     if (result.ok) {
-      setMessage("Rollback started. It runs the same commit and artifact as this deployment.");
+      let note = "Rollback started. It runs the same commit and artifact as this deployment.";
+      // Secrets and flags the rollback leaves as they are now, put back only when the person ticked them.
+      if (restore.length) {
+        const r = await desktopClient.rollbackConfigRestore(execution.id, restore);
+        note += r.ok ? ` ${restoreSummary(r.data.outcomes)}` : " Asking to restore the ticked secrets and flags failed; do it from Secrets or Flags.";
+      }
+      setMessage(note);
       onDone();
     } else {
       setMessage(ROLLBACK_MESSAGES[result.error] ?? `Rollback refused: ${plainError(result.error)}`);
@@ -82,12 +90,15 @@ export function RollbackControl({ execution, onDone, label = "Roll back to this"
   return (
     <div className="flex flex-col items-end gap-1 text-right">
       {stage === "confirm" ? (
-        <span className="flex gap-1.5">
-          <button type="button" onClick={() => void run()} className="btn-secondary btn-sm">
-            Redeploy {execution.sourceCommitSha?.slice(0, 7)}
-          </button>
-          <button type="button" onClick={() => setStage("idle")} className="px-1.5 py-0.5 text-[12px] text-zinc-400 hover:text-white">Cancel</button>
-        </span>
+        <>
+          <RollbackConfigNote executionId={execution.id} onChoice={(c) => setRestore(c.items)} />
+          <span className="flex gap-1.5">
+            <button type="button" onClick={() => void run()} className="btn-secondary btn-sm">
+              Redeploy {execution.sourceCommitSha?.slice(0, 7)}{restore.length ? ` and restore ${restore.length}` : ""}
+            </button>
+            <button type="button" onClick={() => setStage("idle")} className="px-1.5 py-0.5 text-[12px] text-zinc-400 hover:text-white">Cancel</button>
+          </span>
+        </>
       ) : (
         <button type="button" disabled={stage === "running"} onClick={() => setStage("confirm")} className="text-[12px] font-medium text-zinc-300 hover:text-white disabled:opacity-50">
           {stage === "running" ? "Rolling back…" : label}

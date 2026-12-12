@@ -15,9 +15,15 @@
  */
 import { buildCloseUp, closeUpMoment, type CloseUp, type CloseUpFact, type CloseUpStepInput, type CloseUpTone } from "../closeUp/closeUp";
 import { UNDO_KIND_LABEL, UNDO_VERDICT_LABEL, type UndoReport } from "../undoCheck/undoKernel";
+import { KUBE_RULES, KUBE_VERDICT_LABEL, type KubeReviewReport } from "../kubeReview/kubeReviewRules";
+import { DEP_RULES, DEP_VERDICT_LABEL, type DepReviewReport } from "../depReview/depReviewRules";
+import { WF_RULES, WF_VERDICT_LABEL, type WfReviewReport } from "../workflowReview/workflowReviewRules";
+import { DF_RULES, DF_VERDICT_LABEL, type DfReviewReport } from "../imageReview/imageReviewRules";
 
 export type ReachSource = "recorded" | "label" | "inferred" | "read";
-export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request";
+/** secret_change / flag_change / change: a governed change V19 applies itself (no commit, no diff). */
+export type ReachSubjectKind = "deploy" | "merge" | "bypass" | "agent_request" | "secret_change" | "flag_change" | "change";
+export const CHANGE_KINDS: ReadonlySet<ReachSubjectKind> = new Set<ReachSubjectKind>(["secret_change", "flag_change", "change"]);
 
 export interface ReachData {
   subject: {
@@ -26,17 +32,19 @@ export interface ReachData {
     repository: string | null;
     /** Full commit the approval covers; null for agent requests. */
     commit: string | null;
-    /** What the agent said it would do (agent requests only). Its own words. */
+    /** What the agent said it would do (agent requests, its own words), or what a governed change does. */
     summary?: string | null;
+    /** The secret name, flag key or target a governed change acts on. */
+    target?: string | null;
     requestedAt: string;
   };
   environment: { id: string; name: string; tier: string } | null;
   apps: Array<{ id: string; name: string; domains: string[]; instances: number; liveCommit: string | null; liveSince: string | null; server: string | null; gradual: boolean }>;
   /** From the environment's labels: tenant:, customer:, region:, ring:. */
   customers: Array<{ key: string; value: string }>;
-  secrets: Array<{ name: string; version: number; shared: boolean; rotatedAt: string | null; rotateEveryDays: number | null; lastUsedAt: string | null; lastUsedBy: string | null }>;
+  secrets: Array<{ name: string; version: number; shared: boolean; rotatedAt: string | null; rotateEveryDays: number | null; lastUsedAt: string | null; lastUsedBy: string | null; /** What this change does to it (secret changes only). */ changing?: string | null }>;
   /** Flags serving something other than off in this environment right now. */
-  flags: Array<{ key: string; name: string; enabled: boolean; rolloutPercent: number; updatedAt: string }>;
+  flags: Array<{ key: string; name: string; enabled: boolean; rolloutPercent: number; updatedAt: string; /** What this change does to it (flag changes only). */ changing?: string | null }>;
   runners: Array<{ kind: "server" | "tests"; name: string; state: string; at: string | null; detail: string | null }>;
   /** File-name reading of the diff from the live commit to the commit under review. */
   code: {
@@ -48,6 +56,14 @@ export interface ReachData {
     note: string | null;
     /** Undo check: what Roll back would and would not undo, read from the migration SQL. Absent when no migration changed. */
     undo?: UndoReport;
+    /** Kubernetes change review: what the manifests in the diff do to the cluster. Absent when no manifest changed. */
+    kube?: KubeReviewReport;
+    /** Dependency change review: what the lockfiles in the diff will install that they did not before. Absent when no lockfile changed. */
+    deps?: DepReviewReport;
+    /** Workflow change review: what the change gives its GitHub Actions workflows (token scopes, triggers, secrets). */
+    workflows?: WfReviewReport;
+    /** Dockerfile change review: what the change brings into its images (base images, root, secrets, downloads). */
+    dockerfiles?: DfReviewReport;
   };
   /** The last times this repository (or, for agent requests, this target) shipped to this environment, newest first. */
   history: Array<{
@@ -105,7 +121,9 @@ const OUTCOME_WORD: Record<ReachData["history"][number]["outcome"], string> = {
   clean: "went out cleanly", incident: "had an incident", rolled_back: "was rolled back", failed: "failed to go out", health_failed: "failed its health check", running: "is going out now", unknown: "outcome not recorded",
 };
 const BAD = new Set(["incident", "rolled_back", "failed", "health_failed"]);
-const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request" };
+const SUBJECT_WORD: Record<ReachSubjectKind, string> = { deploy: "Deploy", merge: "Merge", bypass: "Emergency bypass", agent_request: "Agent request", secret_change: "Secret change", flag_change: "Flag change", change: "Governed change" };
+/** What one entry of the history row is: a release of code, or an earlier change to the same target. */
+const thing = (data: Pick<ReachData, "subject">) => (CHANGE_KINDS.has(data.subject.kind) ? "change" : "release");
 
 const short = (sha: string | null | undefined) => (sha ? sha.slice(0, 7) : "");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -142,13 +160,14 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
     case "secrets": return data.secrets.map((s) => {
       const overdue = s.rotateEveryDays !== null && s.rotatedAt !== null && Date.parse(data.readAt) - Date.parse(s.rotatedAt) > s.rotateEveryDays * 86_400_000;
       return {
-        id: `secret:${s.name}`, label: s.name, source: "recorded", tone: overdue ? "wait" : "none",
+        id: `secret:${s.name}`, label: s.name, source: "recorded", tone: s.changing || overdue ? "wait" : "none",
         detail: {
-          title: s.name, kicker: "Secret", tone: overdue ? "wait" : "none",
-          steps: [{ at: s.rotatedAt, label: `Version ${s.version} set` }, ...(s.lastUsedAt ? [{ at: s.lastUsedAt, label: "Last handed to a workload", by: s.lastUsedBy ?? undefined }] : [])],
+          title: s.name, kicker: s.changing ? "Secret this change sets" : "Secret", tone: s.changing || overdue ? "wait" : "none",
+          steps: [...(s.version > 0 ? [{ at: s.rotatedAt, label: `Version ${s.version} set` }] : []), ...(s.lastUsedAt ? [{ at: s.lastUsedAt, label: "Last handed to a workload", by: s.lastUsedBy ?? undefined }] : []), ...(s.changing ? [{ at: data.subject.requestedAt, label: s.changing, tone: "wait" as const }] : [])],
           facts: [
+            s.changing ? { label: "This change", value: s.changing } : null,
             { label: "Scope", value: s.shared ? "Shared by every environment" : `Only ${env}` },
-            { label: "Version", value: String(s.version) },
+            { label: "Version", value: s.version > 0 ? String(s.version) : "None yet: this change creates it" },
             s.rotateEveryDays !== null ? { label: "Rotate every", value: `${s.rotateEveryDays} days${overdue ? " (overdue)" : ""}` } : null,
             { label: "Value", value: "Never shown. V19 records names and versions only." },
           ],
@@ -156,11 +175,15 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
       };
     });
     case "flags": return data.flags.map((f) => ({
-      id: `flag:${f.key}`, label: f.enabled && f.rolloutPercent > 0 && f.rolloutPercent < 100 ? `${f.key} ${f.rolloutPercent}%` : f.key, source: "recorded", tone: "none",
+      id: `flag:${f.key}`, label: f.enabled && f.rolloutPercent > 0 && f.rolloutPercent < 100 ? `${f.key} ${f.rolloutPercent}%` : f.key, source: "recorded", tone: f.changing ? "wait" : "none",
       detail: {
-        title: f.name || f.key, kicker: "Flag", tone: "none",
-        steps: [{ at: f.updatedAt, label: f.enabled ? `On in ${env}${f.rolloutPercent < 100 ? ` for ${f.rolloutPercent}%` : ""}` : `Off in ${env}` }],
-        facts: [{ label: "Key", value: f.key, mono: true }, { label: "Why it is here", value: "It serves something in this environment now. Whether this change reads it is not known." }, { label: "Source", value: "Recorded by V19 Flags" }],
+        title: f.name || f.key, kicker: f.changing ? "Flag this change sets" : "Flag", tone: f.changing ? "wait" : "none",
+        steps: [{ at: f.updatedAt, label: f.enabled ? `On in ${env}${f.rolloutPercent < 100 ? ` for ${f.rolloutPercent}%` : ""}` : `Off in ${env}` }, ...(f.changing ? [{ at: data.subject.requestedAt, label: f.changing, tone: "wait" as const }] : [])],
+        facts: [
+          { label: "Key", value: f.key, mono: true },
+          f.changing ? { label: "This change", value: f.changing } : { label: "Why it is here", value: "It serves something in this environment now. Whether this change reads it is not known." },
+          { label: "Source", value: "Recorded by V19 Flags" },
+        ],
       },
     }));
     case "runners": return data.runners.map((r, i) => ({
@@ -171,7 +194,7 @@ function laneItems(data: ReachData, lane: RhLane): LaneItem[] {
         facts: [r.detail ? { label: "Detail", value: r.detail } : null, { label: "Source", value: r.kind === "tests" ? "Recorded by V19 Runner" : "Recorded by V19 Hosting" }],
       },
     }));
-    case "code": return data.code.state === "read" ? [...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs").map((a): LaneItem => ({
+    case "code": return data.code.state === "read" ? [...(data.code.kube ? [kubeItem(data, data.code.kube)] : []), ...(data.code.deps ? [depsItem(data, data.code.deps)] : []), ...(data.code.workflows ? [workflowsItem(data, data.code.workflows)] : []), ...(data.code.dockerfiles ? [dockerfilesItem(data, data.code.dockerfiles)] : []), ...(data.code.undo ? [undoItem(data, data.code.undo)] : []), ...data.code.areas.filter((a) => a.area !== "tests" && a.area !== "docs" && !(a.area === "dependencies" && data.code.deps && data.code.deps.verdict !== "not_checked") && !(a.area === "ci_cd" && workflowsCover(data.code.workflows, a.files))).map((a): LaneItem => ({
       id: `code:${a.area}`, label: AREA_WORD[a.area] ?? a.area, source: "inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none",
       detail: {
         title: AREA_WORD[a.area] ?? a.area, kicker: "Code, inferred", tone: SENSITIVE_AREAS.has(a.area) ? "wait" : "none", steps: [],
@@ -211,6 +234,132 @@ function undoItem(data: ReachData, undo: UndoReport): LaneItem {
   };
 }
 
+const KUBE_TONE: Record<KubeReviewReport["verdict"], RhTone> = { stop: "bad", look: "wait", routine: "ok", not_checked: "wait" };
+
+/** The Kubernetes change review as a node in the code lane: its verdict, each finding with the object and the fix, and what was not read. */
+function kubeItem(data: ReachData, kube: KubeReviewReport): LaneItem {
+  const tone = KUBE_TONE[kube.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = kube.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${KUBE_RULES[f.rule].label}${f.action === "block" ? " (policy: stop)" : ""}`, note: `${f.why} ${f.fix} (${f.file.split("/").slice(-2).join("/")})`,
+    tone: f.action === "block" ? "bad" as const : "wait" as const,
+  }));
+  if (kube.findings.length > 8) steps.push({ at: null, label: `${kube.findings.length - 8} more not shown` });
+  const objects = kube.objects.slice(0, 6).map((o) => `${o.change} ${o.kind} ${o.namespace ? `${o.namespace}/` : ""}${o.name}`).join(", ");
+  return {
+    id: "code:kube", label: KUBE_VERDICT_LABEL[kube.verdict], source: "read", tone,
+    detail: {
+      title: KUBE_VERDICT_LABEL[kube.verdict], kicker: "Kubernetes change review", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: kube.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        objects ? { label: "Objects", value: `${objects}${kube.objects.length > 6 ? `, and ${kube.objects.length - 6} more` : ""}` } : null,
+        kube.policy.off.length || kube.policy.changed.length || kube.policy.registries.length ? { label: "Environment policy", value: [kube.policy.off.length ? `off: ${kube.policy.off.join(", ")}` : null, ...kube.policy.changed.map((c) => `${c.rule}: ${c.action}`), kube.policy.registries.length ? `registries: ${kube.policy.registries.join(", ")}` : null].filter(Boolean).join("; ") } : null,
+        ...kube.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").slice(-2).join("/"), value: f.note as string })),
+        { label: "How V19 knows", value: "It read the manifests at both commits and compared them object by object. It did not apply or render them, and never read secret values." },
+      ],
+    },
+  };
+}
+
+const DEP_TONE: Record<DepReviewReport["verdict"], RhTone> = { stop: "bad", look: "wait", routine: "ok", not_checked: "wait" };
+const CHANGE_WORD: Record<DepReviewReport["changes"][number]["change"], string> = { added: "new", removed: "removed", upgraded: "up", downgraded: "down", changed: "changed" };
+
+/** The dependency change review as a node in the code lane: its verdict, each finding with the package and the fix, the version changes and what was not read. */
+function depsItem(data: ReachData, deps: DepReviewReport): LaneItem {
+  const tone = DEP_TONE[deps.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = deps.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${DEP_RULES[f.rule].label}${f.action === "block" ? " (policy: stop)" : ""}`, note: `${f.why} ${f.fix} (${f.file.split("/").slice(-2).join("/")})`,
+    tone: f.action === "block" ? "bad" as const : "wait" as const,
+  }));
+  if (deps.findings.length > 8) steps.push({ at: null, label: `${deps.findings.length - 8} more not shown` });
+  const total = deps.counts.added + deps.counts.removed + deps.counts.upgraded + deps.counts.downgraded;
+  const listed = deps.changes.slice(0, 8)
+    .map((c) => `${c.name} ${c.from && c.to ? `${c.from} → ${c.to}` : c.to ?? c.from} (${CHANGE_WORD[c.change]}${c.direct ? ", direct" : ""})`).join(", ");
+  const read = deps.files.filter((f) => f.state === "read");
+  return {
+    id: "code:deps", label: DEP_VERDICT_LABEL[deps.verdict], source: "read", tone,
+    detail: {
+      title: DEP_VERDICT_LABEL[deps.verdict], kicker: "Dependency change review", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: deps.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        listed ? { label: "Versions", value: `${listed}${total > 8 ? `, and ${total - 8} more` : ""}` } : null,
+        read.length ? { label: "Read", value: read.map((f) => `${f.path.split("/").slice(-2).join("/")} (${f.packages} packages)`).join(", ") } : null,
+        deps.policy.off.length || deps.policy.changed.length || deps.policy.registries.length ? { label: "Environment policy", value: [deps.policy.off.length ? `off: ${deps.policy.off.join(", ")}` : null, ...deps.policy.changed.map((c) => `${c.rule}: ${c.action}`), deps.policy.registries.length ? `registries: ${deps.policy.registries.join(", ")}` : null].filter(Boolean).join("; ") } : null,
+        ...deps.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").slice(-2).join("/"), value: f.note as string })),
+        { label: "How V19 knows", value: "It read the lockfiles at both commits and compared them package by package. It installed nothing, looked nothing up and did not check for known vulnerabilities." },
+      ],
+    },
+  };
+}
+
+const WF_TONE: Record<WfReviewReport["verdict"], RhTone> = { stop: "bad", look: "wait", routine: "ok", not_checked: "wait" };
+
+/** The inferred "Pipelines" area is left out when the workflow review read every pipeline file it counted. */
+function workflowsCover(wf: WfReviewReport | undefined, files: number): boolean {
+  return !!wf && wf.verdict !== "not_checked" && wf.files.filter((f) => f.state === "read").length >= files;
+}
+
+/** The workflow change review as a node in the code lane: its verdict, each finding with the job and the fix, and what was not read. */
+function workflowsItem(data: ReachData, wf: WfReviewReport): LaneItem {
+  const tone = WF_TONE[wf.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = wf.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${WF_RULES[f.rule].label}${f.action === "block" ? " (policy: stop)" : ""}`, note: `${f.why} ${f.fix} (${f.file.split("/").pop()})`,
+    tone: f.action === "block" ? "bad" as const : "wait" as const,
+  }));
+  if (wf.findings.length > 8) steps.push({ at: null, label: `${wf.findings.length - 8} more not shown` });
+  const read = wf.files.filter((f) => f.state === "read");
+  return {
+    id: "code:workflows", label: WF_VERDICT_LABEL[wf.verdict], source: "read", tone,
+    detail: {
+      title: WF_VERDICT_LABEL[wf.verdict], kicker: "Workflow change review", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: wf.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        wf.gained.length ? { label: "Token gains", value: wf.gained.slice(0, 8).join(", ") + (wf.gained.length > 8 ? `, and ${wf.gained.length - 8} more` : "") } : null,
+        wf.newSecrets.length ? { label: "New secrets read", value: wf.newSecrets.slice(0, 8).join(", ") } : null,
+        read.length ? { label: "Read", value: read.map((f) => `${f.path.split("/").pop()} (${f.change}${f.change === "removed" ? "" : `, ${plural(f.jobs, "job")}`})`).join(", ") } : null,
+        wf.policy.off.length || wf.policy.changed.length ? { label: "Environment policy", value: [wf.policy.off.length ? `off: ${wf.policy.off.join(", ")}` : null, ...wf.policy.changed.map((c) => `${c.rule}: ${c.action}`)].filter(Boolean).join("; ") } : null,
+        ...wf.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").pop() as string, value: f.note as string })),
+        { label: "How V19 knows", value: "It read the workflow files at both commits and compared them job by job. It ran nothing, did not read the actions' own code and cannot see the repository's default token setting." },
+      ],
+    },
+  };
+}
+
+const DF_TONE: Record<DfReviewReport["verdict"], RhTone> = { stop: "bad", look: "wait", routine: "ok", not_checked: "wait" };
+const DF_USER_WORDS = { root: "root", non_root: "its own user", not_set: "the base image's user (not set here)" } as const;
+
+/** The Dockerfile change review as a node in the code lane: its verdict, each finding with the fix, base images that moved, and what was not read. */
+function dockerfilesItem(data: ReachData, df: DfReviewReport): LaneItem {
+  const tone = DF_TONE[df.verdict];
+  const closeTone: CloseUpTone = tone === "bad" ? "bad" : tone === "ok" ? "ok" : "wait";
+  const steps: CloseUpStepInput[] = df.findings.slice(0, 8).map((f) => ({
+    at: null, label: `${DF_RULES[f.rule].label}${f.action === "block" ? " (policy: stop)" : ""}`, note: `${f.why} ${f.fix}${f.stage ? ` (${f.stage})` : ""}`,
+    tone: f.action === "block" ? "bad" as const : "wait" as const,
+  }));
+  if (df.findings.length > 8) steps.push({ at: null, label: `${df.findings.length - 8} more not shown` });
+  const read = df.files.filter((f) => f.state === "read" && f.change !== "removed");
+  return {
+    id: "code:dockerfiles", label: DF_VERDICT_LABEL[df.verdict], source: "read", tone,
+    detail: {
+      title: DF_VERDICT_LABEL[df.verdict], kicker: "Dockerfile change review", tone: closeTone, steps,
+      facts: [
+        { label: "In short", value: df.sentence },
+        { label: "Compared", value: `${short(data.code.base)} → ${short(data.subject.commit)}`, mono: true },
+        df.bases.length ? { label: "Base images", value: df.bases.slice(0, 6).map((b) => `${b.from ?? "none"} → ${b.to ?? "removed"}`).join("; ") + (df.bases.length > 6 ? `, and ${df.bases.length - 6} more` : ""), mono: true } : null,
+        read.length ? { label: "Runs as", value: read.map((f) => `${f.path.split("/").pop()}: ${f.user ? DF_USER_WORDS[f.user] : "not known"}`).join(", ") } : null,
+        df.policy.off.length || df.policy.changed.length ? { label: "Environment policy", value: [df.policy.off.length ? `off: ${df.policy.off.join(", ")}` : null, ...df.policy.changed.map((c) => `${c.rule}: ${c.action}`)].filter(Boolean).join("; ") } : null,
+        ...df.files.filter((f) => f.note).slice(0, 4).map((f) => ({ label: f.path.split("/").pop() as string, value: f.note as string })),
+        { label: "How V19 knows", value: "It read the Dockerfiles at both commits and compared them line by line. It built nothing, did not look inside the base images and never copies a secret's value." },
+      ],
+    },
+  };
+}
+
 export function buildReach(input: { data: ReachData; width: number }): RhScene {
   const { data } = input;
   const width = Math.max(520, Math.round(input.width));
@@ -232,7 +381,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
     }
     const empty = lane.key === "code"
       ? data.code.state === "read" ? (shown === 0 ? (data.code.files > 0 ? "Only tests and docs changed." : "No file changed since the live commit.") : null)
-        : data.code.state === "not_applicable" ? "No commit to compare." : data.code.note ?? "The diff could not be read."
+        : data.code.state === "not_applicable" ? data.code.note ?? "No commit to compare." : data.code.note ?? "The diff could not be read."
       : shown === 0 ? lane.empty : null;
     rows.push({ lane: lane.key, label: lane.label, y, count: items.length, hidden: items.length - shown, empty });
     y += ROW;
@@ -254,13 +403,14 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
     data.apps.length ? plural(data.apps.length, "app") : null,
     data.customers.filter((c) => c.key === "tenant" || c.key === "customer").length ? plural(data.customers.filter((c) => c.key === "tenant" || c.key === "customer").length, "customer") : null,
     data.secrets.length ? plural(data.secrets.length, "secret") : null,
-    data.flags.length ? plural(data.flags.length, "live flag") : null,
+    data.flags.length ? plural(data.flags.length, data.flags.every((f) => f.enabled) ? "live flag" : "flag") : null,
   ].filter(Boolean) as string[];
   const headline = parts.length ? `Reaches ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]} in ${env}` : `Nothing on record in ${env} is tied to this yet`;
   const sensitive = data.code.state === "read" ? data.code.areas.filter((a) => SENSITIVE_AREAS.has(a.area)).map((a) => (AREA_WORD[a.area] ?? a.area).toLowerCase()) : [];
   const sub = data.code.state === "read"
-    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
-    : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}` : data.code.note ?? "";
+    ? `${plural(data.code.files, "file")} changed since ${short(data.code.base)}${sensitive.length ? `, touching ${sensitive.join(", ")}` : ""}.${data.code.kube && data.code.kube.verdict !== "routine" ? ` ${data.code.kube.sentence}` : ""}${data.code.deps && (data.code.deps.verdict === "stop" || data.code.deps.verdict === "look") ? ` ${data.code.deps.sentence}` : ""}${data.code.workflows && (data.code.workflows.verdict === "stop" || data.code.workflows.verdict === "look") ? ` ${data.code.workflows.sentence}` : ""}${data.code.dockerfiles && (data.code.dockerfiles.verdict === "stop" || data.code.dockerfiles.verdict === "look") ? ` ${data.code.dockerfiles.sentence}` : ""}${data.code.undo ? ` ${data.code.undo.sentence}` : data.code.rollback === "needs_plan" ? " A clean rollback may not be possible." : ""}`
+    : data.subject.kind === "agent_request" ? `The agent's own words: ${clip(data.subject.summary ?? "", 140)}`
+      : CHANGE_KINDS.has(data.subject.kind) && data.subject.summary ? `What changes: ${clip(data.subject.summary, 160)}` : data.code.note ?? "";
   const bad = history.filter((h) => BAD.has(h.outcome));
   const historyLine = history.length === 0
     ? "First time on record here."
@@ -270,7 +420,7 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
       history.filter((h) => h.outcome === "health_failed").length ? plural(history.filter((h) => h.outcome === "health_failed").length, "failed health check") : null,
       history.filter((h) => h.outcome === "failed").length ? plural(history.filter((h) => h.outcome === "failed").length, "failed rollout") : null,
     ].filter(Boolean).join(", ")}.`;
-  const title = data.subject.repository ? clip(data.subject.repository.replace(/^(github|forgejo):/, "").split("/").pop() ?? data.subject.repository, 22) : "Agent request";
+  const title = data.subject.repository ? clip(data.subject.repository.replace(/^(github|forgejo):/, "").split("/").pop() ?? data.subject.repository, 22) : data.subject.target ? clip(data.subject.target, 22) : "Agent request";
   return {
     width, height,
     origin: { x: 0, y: originY, title, sub: `${SUBJECT_WORD[data.subject.kind]}${data.subject.commit ? ` · ${short(data.subject.commit)}` : ""}` },
@@ -283,7 +433,8 @@ export function buildReach(input: { data: ReachData; width: number }): RhScene {
 }
 
 function historyDetail(data: ReachData, h: ReachData["history"][number]): RhDetail {
-  const steps: CloseUpStepInput[] = [{ at: h.at, label: h.commit ? `Shipped ${short(h.commit)}` : "Shipped", by: h.by ?? undefined }];
+  const change = thing(data) === "change";
+  const steps: CloseUpStepInput[] = [{ at: h.at, label: change ? "Applied" : h.commit ? `Shipped ${short(h.commit)}` : "Shipped", by: h.by ?? undefined }];
   for (const i of h.incidents) {
     steps.push({ at: i.reportedAt, label: `Incident: ${i.title}`, note: `Severity ${i.severity}`, tone: "bad" });
     if (i.resolvedAt) steps.push({ at: i.resolvedAt, label: "Incident resolved", tone: "ok" });
@@ -291,11 +442,11 @@ function historyDetail(data: ReachData, h: ReachData["history"][number]): RhDeta
   if (h.rolledBackAt) steps.push({ at: h.rolledBackAt, label: "Rolled back", tone: "bad" });
   if (h.healthFailure) steps.push({ at: null, label: `Health check failed: ${h.healthFailure}`, tone: "bad" });
   return {
-    title: `${short(h.commit) || "A release"} ${OUTCOME_WORD[h.outcome]}`, kicker: "Last time", tone: BAD.has(h.outcome) ? "bad" : h.outcome === "clean" ? "ok" : "none", steps,
+    title: `${short(h.commit) || (change ? "An earlier change" : "A release")} ${OUTCOME_WORD[h.outcome]}`, kicker: "Last time", tone: BAD.has(h.outcome) ? "bad" : h.outcome === "clean" ? "ok" : "none", steps,
     facts: [
       data.environment ? { label: "Environment", value: data.environment.name } : null,
       h.note ? { label: "Note", value: h.note } : null,
-      { label: "Source", value: "Recorded by V19 (rollouts, incidents on releases, Watch)" },
+      { label: "Source", value: change ? "Recorded by V19 (governed changes to the same target here)" : "Recorded by V19 (rollouts, incidents on releases, Watch)" },
     ],
   };
 }
@@ -326,8 +477,8 @@ export function reachGlance(data: Omit<ReachData, "digest" | "readAt"> & Partial
   const last = data.history[0];
   const open = data.history.flatMap((h) => h.incidents).filter((i) => !i.resolvedAt && i.status !== "resolved" && i.status !== "closed");
   const anyBad = data.history.some((h) => BAD.has(h.outcome));
-  if (open.length) return { headline: scene.headline, history: scene.history, tone: "bad", why: `An incident from an earlier release here is still open: ${clip(open[0].title, 80)}.` };
-  if (last && BAD.has(last.outcome)) return { headline: scene.headline, history: scene.history, tone: "bad", why: `The last release here ${OUTCOME_WORD[last.outcome]}.` };
+  if (open.length) return { headline: scene.headline, history: scene.history, tone: "bad", why: `An incident from an earlier ${thing(data)} here is still open: ${clip(open[0].title, 80)}.` };
+  if (last && BAD.has(last.outcome)) return { headline: scene.headline, history: scene.history, tone: "bad", why: `The last ${thing(data)} here ${OUTCOME_WORD[last.outcome]}.` };
   if (data.code.state === "read" && data.code.rollback === "needs_plan") return { headline: scene.headline, history: scene.history, tone: "wait", why: "A clean rollback may not be possible." };
   if (anyBad) return { headline: scene.headline, history: scene.history, tone: "wait", why: null };
   return { headline: scene.headline, history: scene.history, tone: data.history.length ? "ok" : "none", why: null };
@@ -342,13 +493,14 @@ export function reachChanges(before: ReachData, after: ReachData, max = 4): stri
   const out: string[] = [];
   const pastIds = new Set(before.history.map((h) => h.id));
   const fresh = after.history.filter((h) => !pastIds.has(h.id));
-  if (fresh.length) out.push(`${fresh.length === 1 ? "A release" : `${fresh.length} releases`} went out here since you looked${BAD.has(fresh[0].outcome) ? `, and the newest ${OUTCOME_WORD[fresh[0].outcome]}` : ""}.`);
+  const noun = thing(after);
+  if (fresh.length) out.push(`${fresh.length === 1 ? `A ${noun}` : `${fresh.length} ${noun}s`} went out here since you looked${BAD.has(fresh[0].outcome) ? `, and the newest ${OUTCOME_WORD[fresh[0].outcome]}` : ""}.`);
   for (const h of after.history) {
     const was = before.history.find((x) => x.id === h.id);
     if (!was) continue;
     const newIncident = h.incidents.find((i) => !was.incidents.some((j) => j.reportedAt === i.reportedAt && j.title === i.title));
-    if (newIncident) out.push(`A new incident on ${h.commit ? short(h.commit) : "an earlier release"}: ${clip(newIncident.title, 80)}.`);
-    else if (was.outcome !== h.outcome) out.push(`${h.commit ? short(h.commit) : "An earlier release"} now ${OUTCOME_WORD[h.outcome]}.`);
+    if (newIncident) out.push(`A new incident on ${h.commit ? short(h.commit) : `an earlier ${noun}`}: ${clip(newIncident.title, 80)}.`);
+    else if (was.outcome !== h.outcome) out.push(`${h.commit ? short(h.commit) : `An earlier ${noun}`} now ${OUTCOME_WORD[h.outcome]}.`);
   }
   for (const app of after.apps) {
     const was = before.apps.find((a) => a.id === app.id);
@@ -388,4 +540,20 @@ export function reachRecordSentence(record: { decision: string; seen: "same" | "
   const nothing = record.reached?.match(/^Nothing on record in (.+) is tied to this yet$/);
   const at = !record.reached ? "" : nothing ? ` At the time nothing on record in ${nothing[1]} was tied to it.` : ` At the time it ${record.reached.replace(/^Reaches /, "reached ")}.`;
   return `${record.by ?? "An approver"} ${verb} ${how}.${at}`;
+}
+
+/** What a governed secret change does, in plain words: "New value (version 4 → 5)", "Back to version 3", "Removed". Never the value. */
+export function secretChangeSentence(input: { action: string; rollbackToVersion: number | null; currentVersion: number | null }): string {
+  if (input.action === "delete") return input.currentVersion ? `Removed (version ${input.currentVersion} stops being handed out)` : "Removed";
+  if (input.action === "rollback") return `Back to version ${input.rollbackToVersion ?? "an earlier one"}${input.currentVersion ? ` from version ${input.currentVersion}` : ""}`;
+  return input.currentVersion ? `New value (version ${input.currentVersion} → ${input.currentVersion + 1})` : "First value (version 1)";
+}
+
+/** What a governed flag change does: "Off → on for 10%, then 50%, 100%, 15 min apart", "On → off". */
+export function flagChangeSentence(input: { enabled: boolean; steps: readonly number[]; stepMinutes: number; currentlyOn: boolean; currentPercent: number }): string {
+  const from = input.currentlyOn ? `On${input.currentPercent < 100 ? ` for ${input.currentPercent}%` : ""}` : "Off";
+  if (!input.enabled) return `${from} → off`;
+  const steps = input.steps.filter((n) => n > 0);
+  if (steps.length <= 1) return `${from} → on for ${steps[0] ?? 100}%`;
+  return `${from} → on for ${steps[0]}%, then ${steps.slice(1).map((n) => `${n}%`).join(", ")}, ${input.stepMinutes} min apart`;
 }

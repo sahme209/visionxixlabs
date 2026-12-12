@@ -15,6 +15,8 @@ import { processScheduledRuns } from "@/lib/axiom/scheduler";
 import { cronBearerMatches } from "@/lib/cron/cronAuth";
 import { withEngineRun } from "@/lib/engine/engineRun.server";
 
+export const maxDuration = 300;
+
 export async function POST(req: NextRequest) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -29,6 +31,7 @@ export async function POST(req: NextRequest) {
       succeeded: result.succeeded,
       failed: result.failed,
       skipped: result.skipped,
+      deferred: result.deferred,
       notificationsSent: result.notifications.length,
     });
   } catch (e) {

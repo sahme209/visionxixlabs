@@ -1,4 +1,5 @@
 import "server-only";
+import { hostedRunnersLive } from "./hostedRunners";
 
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/prismaClient";
@@ -9,7 +10,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import {
   appendTail, CI_CONTEXT, CI_FINAL, CI_LEASE_MS, CI_PIPELINE_PATH, CI_QUEUE_EXPIRY_MS, CI_SUPERSEDED_REASON, ciScopeOf, ciStatusFor, ciTarget, cleanStepReports,
-  ciRerunRefusal, parsePipeline, someRunnerTakes, supersededJobs, supersededMainJobs, type CiJobStatus, type CiRerunRefusal, type CiPipeline, type CiScope, type CiTarget,
+  attemptRecord, CI_MAX_ATTEMPTS, ciRerunRefusal, parseAttempts, parsePipeline, someRunnerTakes, supersededJobs, supersededMainJobs, type CiJobStatus, type CiRerunRefusal, type CiPipeline, type CiScope, type CiTarget,
   githubYardstick,
 } from "./ciKernel";
 
@@ -39,7 +40,9 @@ export async function readCiPipelineAt(token: string, owner: string, name: strin
   if (!res.ok) return { ok: false, error: "github_api_failed" };
   const text = await res.text();
   if (text.length > 64 * 1024) return { ok: false, error: "pipeline_too_large" };
-  return parsePipeline(text);
+  const parsed = parsePipeline(text);
+  // Test jobs run in the Linux test container; "os": "windows" is for deploy processes only.
+  return parsed.ok && parsed.pipeline.os ? { ok: false, error: "pipeline_invalid_os" } : parsed;
 }
 
 /** Post `v19/tests` on the commit. Returns whether GitHub accepted it (the App may not have Commit statuses yet). */
@@ -109,6 +112,11 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
   for (const repository of repositories) {
     const runners = await prisma.hostingServer.findMany({ where: { organizationId: repository.organizationId, status: "active", ciEnabled: true }, select: { ciScope: true }, take: 40 });
     const scopes = runners.map((runner) => ciScopeOf(runner.ciScope));
+    // V19-hosted runners take every run once switched on; their machine only exists while there is work.
+    if (hostedRunnersLive()) {
+      const hosted = await prisma.hostedRunnerSetting.findUnique({ where: { organizationId: repository.organizationId }, select: { enabled: true } }).catch(() => null);
+      if (hosted?.enabled) scopes.push("all");
+    }
     // No runner would take this event (for example a pull request when the only runner tests main): leave GitHub to it.
     if (!someRunnerTakes(scopes, target.event)) continue;
     const token = await ciGithubToken(repository.organizationId, target.owner, target.name);
@@ -139,8 +147,9 @@ export async function enqueueCiForDelivery(eventKind: string, payload: unknown, 
  */
 export async function claimCiJob(server: Server, now = new Date()): Promise<{ jobId: string; commitSha: string; repository: string; pipeline: CiPipeline; secrets: Array<[string, string]> } | null> {
   if (server.status !== "active" || !server.ciEnabled) return null;
+  const where = { ...claimable(server), ...(await paidForOnly(server)) };
   for (let attempt = 0; attempt < 3; attempt++) {
-    const job = await prisma.ciJob.findFirst({ where: claimable(server), orderBy: [{ event: "desc" }, { createdAt: "asc" }], select: { id: true, owner: true, name: true, commitSha: true, pipeline: true, event: true } });
+    const job = await prisma.ciJob.findFirst({ where, orderBy: [{ event: "desc" }, { createdAt: "asc" }], select: { id: true, owner: true, name: true, commitSha: true, pipeline: true, event: true } });
     if (!job) return null;
     const won = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "running", serverId: server.id, claimedAt: now, leaseExpiresAt: new Date(now.getTime() + CI_LEASE_MS) } });
     if (won.count !== 1) continue;
@@ -159,6 +168,17 @@ export async function claimCiJob(server: Server, now = new Date()): Promise<{ jo
   return null;
 }
 
+/**
+ * A machine V19 runs for the workspace (V19-hosted runners) takes only runs whose cost is already held
+ * from the workspace's balance, so nothing it runs goes unpaid. The workspace's own servers take anything.
+ */
+async function paidForOnly(server: Server): Promise<{ id?: { in: string[] } }> {
+  const hosted = await prisma.hostedRunnerMachine.findFirst({ where: { hostingServerId: server.id }, select: { id: true } }).catch(() => null);
+  if (!hosted) return {};
+  const held = await prisma.hostedRunCharge.findMany({ where: { organizationId: server.organizationId, status: "held" }, select: { ciJobId: true }, take: 200 });
+  return { id: { in: held.map((h) => h.ciJobId) } };
+}
+
 /** The waiting jobs this runner may take: all of its workspace's, or only default-branch pushes. */
 function claimable(server: Server) {
   return { organizationId: server.organizationId, status: "queued", cancelRequested: false, ...(ciScopeOf(server.ciScope) === "newest_main" ? { event: "push" } : {}) };
@@ -170,7 +190,7 @@ function claimable(server: Server) {
  */
 export async function waitingCiJobs(server: Server): Promise<number> {
   if (server.status !== "active" || !server.ciEnabled) return 0;
-  return prisma.ciJob.count({ where: claimable(server) });
+  return prisma.ciJob.count({ where: { ...claimable(server), ...(await paidForOnly(server)) } });
 }
 
 async function runningJob(server: Server, jobId: string) {
@@ -232,14 +252,20 @@ export async function sweepCiJobs(now = new Date()): Promise<{ timedOut: number;
   const stale = await prisma.ciJob.findMany({ where: { status: "running", leaseExpiresAt: { lt: now } }, take: 50 });
   const old = await prisma.ciJob.findMany({ where: { status: "queued", createdAt: { lt: new Date(now.getTime() - CI_QUEUE_EXPIRY_MS) } }, take: 50 });
   let timedOut = 0, expired = 0;
+  // Each job is closed on its own: one that fails to close is picked up again next tick and never
+  // holds up the rest.
   for (const job of stale) {
-    const durationMs = now.getTime() - job.createdAt.getTime();
-    const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "running" }, data: { status: "timed_out", reason: "runner_stopped_reporting", finishedAt: now, durationMs, leaseExpiresAt: null } });
-    if (done.count === 1) { timedOut++; await afterFinal(job, "timed_out", durationMs, "the runner stopped reporting"); }
+    try {
+      const durationMs = now.getTime() - job.createdAt.getTime();
+      const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "running" }, data: { status: "timed_out", reason: "runner_stopped_reporting", finishedAt: now, durationMs, leaseExpiresAt: null } });
+      if (done.count === 1) { timedOut++; await afterFinal(job, "timed_out", durationMs, "the runner stopped reporting"); }
+    } catch { /* next tick */ }
   }
   for (const job of old) {
-    const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "cancelled", reason: "no_runner_available", finishedAt: now } });
-    if (done.count === 1) { expired++; await afterFinal(job, "cancelled", null, "no V19 runner picked it up within 6 hours"); }
+    try {
+      const done = await prisma.ciJob.updateMany({ where: { id: job.id, status: "queued" }, data: { status: "cancelled", reason: "no_runner_available", finishedAt: now } });
+      if (done.count === 1) { expired++; await afterFinal(job, "cancelled", null, "no V19 runner picked it up within 6 hours"); }
+    } catch { /* next tick */ }
   }
   return { timedOut, expired };
 }
@@ -271,9 +297,14 @@ export async function rerunCiJob(organizationId: string, jobId: string, userId: 
   // Only a server that would take this kind of job counts: a main-only runner never picks up a pull request.
   const runners = await prisma.hostingServer.findMany({ where: { organizationId, status: "active", ciEnabled: true }, select: { ciScope: true }, take: 40 });
   if (!someRunnerTakes(runners.map((runner) => ciScopeOf(runner.ciScope)), job.event === "pull_request" ? "pull_request" : "push")) return { ok: false, error: "no_runner" };
+  // Keep the attempt that is being replaced, so why it failed is still there after the rerun (and a later pass
+  // on the same commit can be called flaky). At most CI_MAX_ATTEMPTS - 1 earlier attempts exist.
+  const attempt = job.attempt ?? 1;
+  const attempts = [...parseAttempts(job.attempts), attemptRecord(job, userId)].slice(-(CI_MAX_ATTEMPTS - 1));
   const reset = await prisma.ciJob.updateMany({
-    where: { id: job.id, status: job.status },
+    where: { id: job.id, status: job.status, attempt },
     data: {
+      attempt: attempt + 1, attempts: attempts as unknown as Prisma.InputJsonValue,
       status: "queued", createdAt: now, serverId: null, claimedAt: null, leaseExpiresAt: null, finishedAt: null, durationMs: null, exitCode: null,
       steps: Prisma.DbNull, logTail: null, reason: null, cancelRequested: false, githubDurationMs: null, githubWorkflow: null, githubComparedAt: null,
     },
@@ -281,7 +312,7 @@ export async function rerunCiJob(organizationId: string, jobId: string, userId: 
   if (reset.count !== 1) return { ok: false, error: "job_not_finished" };
   const posted = await postCiStatus(job, "queued", null, null).catch(() => "not_posted" as const);
   await prisma.ciJob.update({ where: { id: job.id }, data: { statusPosted: posted } }).catch(() => undefined);
-  await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "ci.job_rerun_requested", subjectKind: "ci_job", subjectId: job.id, summary: `Asked V19 Runner to test ${job.owner}/${job.name}@${job.commitSha.slice(0, 12)} again (was ${job.status})`, actorUserId: userId, detailJson: { previousStatus: job.status, previousReason: job.reason } }).catch(() => undefined);
+  await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "ci.job_rerun_requested", subjectKind: "ci_job", subjectId: job.id, summary: `Asked V19 Runner to test ${job.owner}/${job.name}@${job.commitSha.slice(0, 12)} again (was ${job.status}; attempt ${attempt + 1} of ${CI_MAX_ATTEMPTS})`, actorUserId: userId, detailJson: { previousStatus: job.status, previousReason: job.reason, attempt: attempt + 1 } }).catch(() => undefined);
   const { recheckGithubCommit } = await import("@/lib/connectors/github/githubMergeCheckRun");
   await recheckGithubCommit(organizationId, `github:${job.owner}/${job.name}`, job.commitSha).catch(() => undefined);
   return { ok: true };

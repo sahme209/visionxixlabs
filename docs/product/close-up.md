@@ -25,10 +25,10 @@ step by step, to the second.
 
 | Picture | Marks that open | Steps |
 | --- | --- | --- |
-| Borrowed time | each loan | asked, approved, given back or taken back, review |
-| Open water | each deploy, refusal, booked change and each open, closed or frozen stretch | deploy started and finished; refusal with reason; everything inside a window, in order (the last 12 when there are more) |
+| Borrowed time | each loan | asked, approved, given back or taken back, review; button: your next step (give back, cancel, review, decide, end) |
+| Open water | each deploy, refusal, booked change and each open, closed or frozen stretch | deploy started and finished; refusal with reason; everything inside a window, in order (the last 12 when there are more); Book a slot here on an open window that has not ended (desktop calendar) |
 | Reservoir | each day | first AI call, busiest hour, last AI call (UTC) |
-| Runway | each test run | asked, taken by a runner, finished; each step with its reported time |
+| Runway | each test run | asked, taken by a runner, finished; each step with its reported time; Run tests again on a failed, timed-out or stopped run (roles that may apply changes) |
 | Recovery | each incident | reported, owner set, every written update, mitigated, resolved; Work on this incident opens its actions in the list when it is not closed |
 | Cover | each repository and environment pair | each rule created and last changed; the nine controls, required or not; Add a rule here opens the form for that pair (owners and admins) |
 | Ground truth | each change seen in the cloud and each deployment or governed change on the rail | asked in V19, applied or refused, seen in the cloud and by which identity, reviewed or review still owed; a loose change keeps its Review this change button |

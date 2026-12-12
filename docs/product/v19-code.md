@@ -430,3 +430,256 @@ were refused.
 - **Checked against a live server.** Tag create and duplicate refusal, release draft and publish,
   a release on a brand-new tag, delete, generated notes, branch from a tag and per-commit line
   counts were run against Gitea 1.25.5 before merge.
+
+## Stacked pull requests (December 8, 2026)
+
+GitHub has no built-in way to land a stack of pull requests (each built on the one below it): after
+the bottom one is squash-merged, the next one still lists the bottom one's commits in its diff, and
+deleting the merged branch can close the pull requests that targeted it. V19 Code handles the
+stack itself.
+
+- **Seeing the stack.** A stack is a chain of open pull requests where each one targets the branch
+  of the one below it, in the same repository (`lib/integrations/forgejo/pullStacks.ts`, pure).
+  A branch two open pull requests come from is ambiguous, so nothing stacks on it; fork branches and
+  loops never count; V19 reads at most 100 open pull requests. The pull request list shows
+  *Stack 2/3* on each member, and the pull request page has a *Stack* card: the chain bottom first,
+  the one you're on marked, and what merging does. One that builds on another says it merges into
+  that branch, not into the branch the stack lands on.
+- **Landing it.** When a pull request is merged from V19, every open pull request that targets its
+  branch is pointed at the merged one's target and brought up to date by merging that target into
+  its branch (the server's *update branch*, never a force-push), so its diff shows only its own
+  change again. V19 merges without deleting the branch, moves the pull requests above, and only then
+  deletes it when asked, so none is closed because its target went away. A pull request that
+  conflicts after moving is reported and gets a comment asking for the branch to be updated by hand;
+  one V19 couldn't move keeps its target and the branch is kept. If V19 can't read every open pull
+  request, it keeps the branch and says why. Each moved pull request gets a comment that approvals
+  on its earlier commit no longer count (the merge check already works per commit). The merge result
+  says all of this in one sentence, and the step is recorded as `forgejo.pull_restacked` with each
+  outcome.
+- **Checked against a live server.** On Gitea 1.25.5: a squash merge without deleting leaves the
+  child's diff polluted; pointing it at `main` and updating it with `style=merge` gives a diff of the
+  child's own files only; deleting a base branch while a pull request targets it is what V19 avoids.
+
+## Merge queue (December 9, 2026)
+
+On a busy branch, pull requests that each pass on their own can still break `main` together, and
+re-running every pull request's checks against the latest `main` before each merge is slow. V19 Code
+has a merge queue that tests each pull request together with `main` and everything ahead of it, and
+merges them in order. Forgejo and Gitea have no merge queue of their own.
+
+- **Adding.** On a pull request whose V19 merge check passes and that has no conflicts, *Add to merge
+  queue* sits next to the merge button (`POST /api/dashboard/forgejo-code/merge-queue`, a role that may
+  apply changes). The merge style and *Delete branch* go with it, and it is tied to the exact head
+  commit. While queued, the page shows *In the merge queue · N of M* with what is happening and
+  *Take out of the queue* (`DELETE` on the same route), plus a *Merge queue* card with the queue for
+  that target branch; the list shows *Queued N/M*.
+- **Testing (speculative).** Each entry gets its own branch `v19-queue/<base>/pr-<n>`: the pull
+  request's head with what it's tested on merged into it (the base, or the test branch of the entry
+  ahead), so entry 2 is tested together with entry 1 while entry 1 is still running. Up to 5 are
+  tested at once, one new test is started per run. The merge is done by the server's own *update
+  branch* on a short-lived helper pull request that V19 closes straight away (hidden from V19's list);
+  the API has no plain "merge these two" call. The pull request's own branch is never changed, so
+  approvals keep counting. The repository's CI must run on pushes to `v19-queue/**`.
+- **Checks.** With branch protection requiring status checks on the base, exactly those must pass on
+  the test commit (`v19/merge-check` is ignored there; it describes the pull request). Without
+  required checks, every check that reports must pass; if none reports within 10 minutes the test
+  counts as passed without checks, and the merge comment says only a clean merge was proven. A
+  required check that never reports fails the test after an hour.
+- **Merging.** Only the first entry merges, through the same path as *Merge* in V19
+  (`mergePullFromV19`: the merge check runs again and the server's branch protection applies), as the
+  person who added it. Before merging, V19 checks `main` still holds exactly the files the test was
+  built on (a fingerprint of the root folder's entries; the API reports the commit's own hash as its
+  tree's, so tree hashes can't be compared). If someone pushed to `main` or merged outside the queue,
+  it is tested again instead. After a merge the entries behind keep their tests only if `main` now
+  holds exactly the files the merged test held. A merge the server refuses is tried on the next two
+  runs (right after a merge, the server is still working out whether the next one can merge) before
+  it counts as refused; a merge check that no longer passes fails at once.
+- **Leaving.** A new push, closing, merging outside the queue, failing checks, a time-out, a conflict
+  with the ones ahead or a refused merge takes the entry out with a comment on the pull request, and
+  everything tested on top of it goes back to waiting and is rebuilt without it. A failed test branch
+  is kept until the pull request is added again so people can look at what ran.
+- **Running.** The cron `/api/cron/v19-code-queue` runs every minute (`V19_CODE_QUEUE=off` pauses it;
+  nothing is taken out), and adding a pull request runs the queue at once. Each step is guarded by a
+  compare-and-swap on the entry's state, and a test claimed but never set up goes back to waiting
+  after 5 minutes. A merge claimed by a run that was cut off before writing its outcome is released
+  after 5 minutes and tried again (the base and head are checked again first; a pull request that did
+  merge shows as closed and leaves the queue, so nothing merges twice). Workspaces are visited in a
+  fresh random order each run; the ones a run has no time for are reported as `deferred`. While
+  paused, the Engine page shows the job as idle. Pure rules in `lib/integrations/forgejo/mergeQueue.ts`, the server side in
+  `mergeQueueServer.ts`, table `CodeMergeQueueEntry` (migration `20261209020000_code_merge_queue`,
+  one active entry per pull request). Audit `forgejo.merge_queue_added|removed|failed|merged`.
+- **Checked against a live server.** On Gitea 1.25.5 with branch protection requiring `ci/test`, four
+  pull requests were queued: the second was tested on the first's test branch while the first ran,
+  the first three merged in order (the third without a new test, since `main` matched what it was
+  tested on), and the fourth, which changes the same line as the third, left the queue as
+  conflicting. Two server facts it found: *update branch* on a branch that is already up to date
+  answers with an error (V19 checks first and skips it), and a merge right after another one can be
+  refused for a moment (V19 tries again).
+
+## Signed commits and linear history (December 9, 2026)
+
+V19 reads two rules from the server and applies them before it merges a pull request (from the pull request page or the merge queue):
+
+- **Signed commits.** When branch protection on the target branch requires signed commits, every commit of the pull request must be verified as signed by the server (`verification` on `GET /pulls/{n}/commits`). V19 lists each commit with Verified, Not signed, Not verified or Not known and its signer on the pull request page ("Signatures and history"). A signature V19 couldn't read is never a pass, and only the first 50 commits are listed, so a longer pull request into such a branch waits. Refused merges say `unsigned_commits` with the commits named.
+- **The server's own signing key.** A branch that requires signed commits only takes merges the server can sign. Without a key (`GET /repos/{o}/{r}/signing-key.gpg` answers 404) the server refuses every merge into it ("wont sign: nokey"); V19 says so up front (`server_cannot_sign`) instead of a bare refusal.
+- **Linear history.** A repository that doesn't allow merge commits keeps a linear history. V19 offers only the merge styles the repository allows (`allow_merge_commits`, `allow_rebase`, `allow_squash_merge`), and for a pull request that contains merge commits in such a repository only Squash (a rebase can't keep them). Other styles are refused with `merge_style_not_allowed`.
+- **Stacked pull requests.** After a merge, pull requests built on it move to its target. In a linear repository they are rebased (`POST /pulls/{n}/update?style=rebase`, when the server allows it), otherwise merged. When the target requires signed commits V19 only uses an update the server signs: the merge commit of an update by merge is signed with the server's key, but rebased commits come out unsigned, so in a linear repository (or without a server key) V19 moves the pull request and leaves its branch for the author to rebase and sign, and says so.
+
+Branch protection V19 can't read (a token without admin rights) adds no V19 rule; the server still applies its own protection. Seen on a throwaway Gitea 1.25.5 server: signatures read and verified per commit, an unsigned commit refused by V19 and by the server, every merge refused without a server key and accepted with one (the squash commit on main verified with the server's key), merge commits refused in a linear repository, and rebase versus merge updates (rebased commits unsigned, the update's merge commit signed). Rules in `lib/integrations/forgejo/historyRules.ts` (pure), read by `loadHistory` in `forgejoCode.ts`. Tests: `lib/integrations/forgejo/__tests__/historyRules.test.ts` and the merge cases in `forgejoCode.test.ts`. Demo step `18w`. No migration.
+
+## Who signed each commit (December 9, 2026)
+
+Gitea and Forgejo mark a commit Verified when its signing key belongs to any account on the server, even when the commit names someone else as its committer. GitHub calls that Unverified. V19 does too, and shows it on every commit.
+
+- **Badges on the commits list and the commit page.** Each commit shows Verified (the signer is the committer, or the server's own key signed a commit it wrote), Signed by someone else (a valid key that isn't the committer's, red), or Unverified with the reason in plain words ("signed with a key that no account on this server has added", "the signature doesn't match the commit; it may have been changed after signing"). An unsigned commit shows nothing, like GitHub. The commit page writes the explanation next to the badge.
+- **Signer versus committer.** The signer is the committer when the key's account is the account the committer email belongs to, or the key's email is the committer email. With nothing to compare (the server names no identities) the server's own Verified stands.
+- **The server's own key.** Merges, edits and branch updates the server writes are committed as the person who asked but signed with the server key. V19 reads the server's public key (`GET /repos/{o}/{r}/signing-key.gpg`), takes the key IDs of its key and subkeys from the OpenPGP packets (`lib/integrations/forgejo/openpgpKeyIds.ts`, checked against gpg's own IDs) and matches the ID at the end of the signature check. When that key can't be read a signature by someone other than the committer is shown as Signed (who signed it is not known), never Verified.
+- **Signed commits required.** On a branch that requires signed commits, a commit signed by someone else blocks the merge like an unsigned one (`unsigned_commits`, "signed by someone other than its committer"), and a signature V19 can't attribute is "signature not known", never a pass. The pull request's "Signatures and history" card names it Signed by someone else.
+- **When the server can't check.** If the commit list with signatures fails, the list is shown without badges and says so, never as unsigned.
+
+Seen on a throwaway Gitea 1.25 server with its own signing key: an unsigned commit (no badge), a commit signed with the committer's uploaded key (Verified), a key no account has (Unverified), the committer's key on a commit naming another email (Gitea: verified; V19: Signed by someone else), and a merge plus a file edit made through the API (signed by the server key, committed as the user: Verified, server's own key). Rules in `historyRules.ts` (`signatureState`, `signerIsCommitter`, `withServerKey`, `signatureBadge`). Tests: `lib/integrations/forgejo/__tests__/commitSignatures.test.ts` and the commit list case in `forgejoHistory.test.ts`. Demo step `18w2`. V19 Code (Forgejo/Gitea) only. No migration.
+
+## Try rules before enforcing them (December 9, 2026)
+
+GitHub rulesets have an "Evaluate" mode, on GitHub Enterprise only: the rules run and report what they would have blocked, but nothing is blocked. V19 Code has it for every workspace, per environment and per rule, so a team can switch on a strict rule, see who it would have stopped, and enforce it once it stops only what it should.
+
+- **Which rules.** V19's own merge rules that an environment has set up: approvals needed (above 1), resolve conversations, commit messages and authors, pull request title and branch name, deploy before merging, file rules, block credentials, dependency review, and up to date before merging. Review by someone who didn't write the change, tests, change tickets and code owners come from the shared deploy rules that also gate deploys, so they are always enforced.
+- **Where it is set.** Owners and admins, in cockpit Integrations → V19 Code → "Try rules before enforcing them" (`components/cockpit/ForgejoRuleTrials.tsx`, `/api/dashboard/forgejo-connection/rule-trials`): Put on trial / Enforce per rule and environment. Stored as the environment tag `merge:trial:<rule>` (a rule tag, kept by the desktop tag editor and environments as code), audited `forgejo.rule_trial_on|off`. Only a rule the environment has set up can go on trial (`rule_not_set_up`).
+- **What a trial does.** The merge check still reads the rule's evidence and works it out (`decideMergeCheck` decides twice: everything, and the enforced rules only). Only the enforced result is posted as `v19/merge-check` and used by merges from V19, the merge queue and merge when ready; what the trial rules would have added is reported as `trial` on the verdict. A rule on trial in one environment still blocks when another environment covering the same branch enforces it. An approval count on trial isn't asked for by V19 merge approvals either.
+- **Where it shows.** The pull request checklist marks those lines with a Trial pill ("would wait", "would fail", or just Trial when it passes) and they never hold the merge; the compare plan leaves them out of what merging needs and lists them as "On trial, shown but not blocking". A merge from V19 that a trial rule would have stopped says so in its comment and records `trialRules` on `forgejo.pull_merged`.
+- **Insights.** The merge check cron records each pull request head a trial rule would have held (`forgejo.rule_trial_held`, once per head and set of rules). The cockpit counts, per rule on trial, the distinct pull requests held and the merges through V19 it would have stopped in the last 30 days (newest 2,000 records each, said when capped). An unreadable count is said, never shown as nothing.
+
+Seen on a throwaway Gitea 1.25.5 server: a pull request 2 commits behind main, approved in V19, got `v19/merge-check` success with up to date on trial, and the checklist showed Up to date waiting with the Trial mark; with the rule enforced the next check was pending on `branch_behind`. Rules in `lib/integrations/forgejo/ruleTrials.ts` (pure), server in `ruleTrialServer.ts`. Tests: `lib/integrations/forgejo/__tests__/ruleTrials.test.ts`. Demo step `18x1`. V19 Code (Forgejo/Gitea) only; never claimed for GitHub repositories. No migration.
+
+## Exceptions to merge rules (December 9, 2026)
+
+GitHub rulesets let named people bypass a rule (on Enterprise, a "bypass request" asks someone else first). V19 Code does it per pull request and per rule, always approved by a second person, and the exception is written down.
+
+- **Switch.** Owners and admins switch it on per environment in cockpit Integrations → V19 Code → "Exceptions to merge rules" (`components/cockpit/ForgejoMergeExceptions.tsx`, `/api/dashboard/forgejo-connection/merge-exceptions`), stored as the rule tag `merge:exceptions`, audited `forgejo.merge_exceptions_on|off`. Switching it off withdraws every open request.
+- **Which rules.** Shape rules only: resolve conversations, commit messages and authors, pull request title and branch name, deploy before merging, file rules, dependency review, up to date before merging. Review by someone who didn't write the change, the approvals count, tests, change tickets, code owners and block credentials can never be excepted (a found credential has its own one-finding allowance).
+- **Asking.** On the pull request page, a person who may merge sees "Ask for an exception" when an excepted-capable rule holds the merge. They tick the rules and write a reason (20–500 characters). `requestMergeException` (`forgejoMergeExceptions.ts`) checks the head is still current and that each rule is enforced by an environment that allows exceptions (`rule_not_enforced`, `exceptions_not_allowed`), then files one approval request per environment (`DeployApprovalRequest` kind `exception`, one approver, the environment's approver group, valid 24 hours), audited `forgejo.merge_exception_requested`. Asking again for the same rules returns the open request.
+- **Approving.** It appears in the existing approval queues (cockpit Deploy approvals, desktop Deployments → Approvals and Needs you) under "Exceptions to merge rules". The approver can't be the person who asked, even in a one-person workspace, and can't have written a commit in the pull request (`approver_wrote_change`; `change_writers_unverifiable` when the commits can't be read). Audited `forgejo.merge_exception_approved|rejected`.
+- **What it does.** `decideMergeCheck` decides a third time with the excepted rules switched off for that environment. It counts only for the exact head commit it was asked for, only while the environment still allows exceptions, the approver rule is unchanged and the approver still qualifies; a new push needs a new exception. Another environment enforcing the same rule without allowing exceptions still blocks. Checklist lines read "Exception approved"; the merge comment names the exception and `forgejo.pull_merged` records `exceptedRules` and `exceptedReasons`; the exception is then marked used.
+
+Rules in `lib/integrations/forgejo/mergeExceptions.ts` and `exceptionReason.ts` (pure), server in `forgejoMergeExceptions.ts` and `mergeExceptionsServer.ts`. Tests: `lib/integrations/forgejo/__tests__/mergeExceptions.test.ts`, `forgejoMergeExceptions.test.ts`. Demo step `18x0`. V19 Code (Forgejo/Gitea) only; never claimed for GitHub repositories. No migration.
+
+## Require branches to be up to date before merging (December 9, 2026)
+
+GitHub's strict required status checks: a pull request merges only when its branch already holds the target branch's latest commit, so its checks and approvals were given on exactly what lands. Gitea's own `block_on_outdated_branch` is all-or-nothing per branch and knows nothing of V19's merge queue, so V19 enforces it per environment.
+
+- **The rule.** Owners and admins switch it on per environment in cockpit Integrations → V19 Code → "Require branches to be up to date" (`components/cockpit/ForgejoUpToDateRule.tsx`, `/api/dashboard/forgejo-connection/up-to-date-rule`, tag `merge:up-to-date`, audit `forgejo.up_to_date_rule_on|off`). It applies to pull requests into any branch with a deploy rule for that environment.
+- **How V19 tells.** It asks the server which commits of the target branch the head doesn't have (`GET /compare/{head}...{target}`, `loadFreshnessEvidence` in `upToDateEvidenceServer.ts`). Behind → `v19/merge-check` waits on `branch_behind` and names how many commits; a comparison that fails or comes back odd → `freshness_unverifiable`, which fails. It is shown in the pull request checklist (Up to date) and the compare plan (`upToDate`), and enforced on every merge from V19.
+- **The merge queue counts.** Like GitHub, a pull request in the merge queue (or set to merge when ready through it) on the same head and target is up to date: the queue tests it on top of the latest target and merges only when that target still holds exactly what it tested. "Add to merge queue" is offered when being behind is the only thing missing.
+- **Update branch.** The pull request page shows how far behind the branch is and, for people who may merge, Update branch (`POST /api/dashboard/forgejo-code/update-branch`, `updatePullFromV19`): the server merges the target into the branch, or rebases it in a repository that keeps linear history (the same choice V19 makes when it restacks). When the target requires signed commits only an update the server signs is used (a merge, with the server's own key); otherwise V19 says to update on your machine and push signed commits. Refused when the head moved since the page loaded (`head_changed`) or the branch is already up to date (`already_up_to_date`; the server answers an error then). The new head needs fresh approvals, which the confirmation says. Audited `forgejo.branch_updated` and commented on the pull request.
+
+Seen on a throwaway Gitea 1.25.5 server: a pull request three commits behind main read as behind by 3 (the commits named), the merge check waited on `branch_behind`; Update branch by merge gave a new head that was 0 behind and the rule then passed; updating an up-to-date branch is refused by the server. Rules in `lib/integrations/forgejo/upToDateRule.ts` (pure). Tests: `lib/integrations/forgejo/__tests__/upToDateRule.test.ts`. Demo step `18x2`. V19 Code (Forgejo/Gitea) only; never claimed for GitHub repositories. No migration.
+
+## Resolve every conversation before merging (December 9, 2026)
+
+GitHub can require every review conversation to be resolved before a pull request merges. Gitea and Forgejo have no such branch protection setting, so V19 enforces it itself.
+
+- **Where it is set.** Per environment, by owners and admins: cockpit Integrations → V19 Code → "Resolve conversations before merging" lists every environment a V19 Code repository deploys to (from its deploy rules) with Switch on / Switch off. It is stored as the environment tag `merge:conversations-resolved` and audited `forgejo.conversation_rule_on|off`. It applies to pull requests into any branch with a deploy rule for that environment.
+- **What it checks.** Every conversation on the pull request's diff lines (comments on the same line while it read the same) must be resolved, either on the server's page or in V19; the latest V19 resolve or reopen wins over the server's mark. Conversations on earlier commits count too.
+- **Where it is enforced.** In `v19/merge-check` (reason `conversations_unresolved`, pending) every 5 minutes and on "Check now", on the pull request page's merge checklist (Conversations), on the compare page's list of what the branch needs, and again when V19 merges (from the page or the merge queue), so a pull request with an open conversation is refused `merge_check_not_passing`. With `v19/merge-check` required in the server's branch protection, the server refuses it too.
+- **Never a pass by default.** When V19 can't read every conversation (a request fails, a full page of 50 reviews, more than 30 reviews with comments, a review without an id, or more than 1,000 V19 resolve records), the check fails with `conversations_unverifiable` instead of passing.
+
+Rules in `lib/integrations/forgejo/conversationRule.ts` (pure) and `mergeCheck.ts`; evidence read by `loadConversationEvidence` in `conversationEvidenceServer.ts`; setting in `conversationRuleServer.ts` and `/api/dashboard/forgejo-connection/conversation-rule`. Tests: `lib/integrations/forgejo/__tests__/conversationRule.test.ts`. Demo step `18x`. V19 Code (Forgejo/Gitea) only; never claim it for GitHub repositories, where GitHub's own setting applies. No migration.
+
+## Merge when ready (December 9, 2026)
+
+GitHub's auto-merge merges a pull request once its requirements pass. Gitea and Forgejo have "merge when checks succeed", but it only knows the server's own status checks. V19's merge when ready waits for every V19 rule as well: approvals in V19, change tickets, code owners, separation of duties, conversations, history rules and the server's checks.
+
+- **Switching it on.** On a V19 Code pull request page that isn't ready yet, a person who may merge presses **Merge when ready** with the merge style and branch deletion they chose (and, where the merge queue is available, optionally "through the merge queue"). V19 refuses at once what waiting can't fix: a closed pull request, a head that moved since the page loaded, or a merge style or unsigned commits the history rules refuse. At most 50 pull requests per workspace wait at once. Recorded as `forgejo.auto_merge_on` and as a comment on the pull request.
+- **While it waits.** The one-minute merge queue run (`/api/cron/v19-code-queue`) looks at each waiting pull request: V19's merge check on the current head, conflicts and draft state. The page shows "Merge when ready · on", what it is still waiting on in plain words, who switched it on and the days left, with Switch off; the list shows "Merges when ready". Anything V19 can't read means wait, never merge.
+- **When it's ready.** V19 merges it as the person who switched it on through `mergePullFromV19`, which checks everything again on that exact commit (audit `forgejo.auto_merge_merged`), or adds it to the back of the merge queue when they chose that (`forgejo.merge_queue_added` with `byAutoMerge`). If the merge check changes its mind at that moment (an approval went stale), it goes back to waiting. A merge the server refuses is tried again on the next two runs; history refusals switch it off at once.
+- **What switches it off.** A new push (the person switched it on for the commits they had looked at; switch it on again once the new ones are reviewed), closing the pull request, merging it another way, adding it to the merge queue by hand, two weeks without becoming ready, a refused merge, or a person pressing Switch off. Each is a comment on the pull request (except close and merge elsewhere) and `forgejo.auto_merge_off` with the reason; the page then says how it last ended.
+
+Stored as a `CodeMergeQueueEntry` in the state `waiting` (`reason` `via_queue` when it should join the queue, `reasonContexts` = what it waits on; endings stored as `auto:<how>` so the queue's own history leaves them out). Rules in `lib/integrations/forgejo/autoMerge.ts` (pure), server in `mergeQueueServer.ts` (`enableAutoMerge`, `disableAutoMerge`, `tickWaiting`), route `POST|DELETE /api/dashboard/forgejo-code/auto-merge` (a role that may apply changes). Tests: `lib/integrations/forgejo/__tests__/autoMerge.test.ts`. Demo step `18y`. `V19_CODE_QUEUE=off` pauses it with the queue. V19 Code (Forgejo/Gitea) only; never claim it for GitHub repositories. No migration.
+
+## Review and commit rules (December 9, 2026)
+
+GitHub can require a number of approving reviews and, with rulesets, restrict what commit messages say and which email addresses author commits. Gitea and Forgejo can require a number of approvals in branch protection, but they have no rule on commit messages or commit authors. V19 adds all three, per environment, and enforces them in its own merge check.
+
+- **Where they are set.** Owners and admins open cockpit Integrations → V19 Code → "Review and commit rules", which lists every environment a V19 Code repository deploys to (from its deploy rules). Change opens three fields: approvals needed (1 to 6), what every commit message must do (say anything, name a ticket, or follow Conventional Commits) and up to 5 email domains for commit authors and committers. Stored as environment tags `merge:approvals:<n>`, `merge:commit-message:ticket|conventional` and `merge:author-domain:<domain>`; each change is audited `forgejo.commit_rules_changed` with the rules before and after. They apply to pull requests into any branch with a deploy rule for that environment; when a branch feeds several environments the strictest count applies.
+- **Approvals.** That many approvals on the latest commit from people who didn't write or commit any of it (separation of duties as before; V19's own account never counts). The check waits with `approvals_short` and says "has 1 of 2". An approval given in V19 needs the same number of approvers: a merge approval request asks for at least that count, and an approval with fewer doesn't count.
+- **Commit messages.** "Names a ticket" accepts a CHG, INC or REQ number, or a key like ABC-123, anywhere in the message (UTF-8, SHA-256 and similar standard names don't count). "Conventional Commits" checks the first line, like `fix: …` or `feat(api)!: …`. A breaking commit fails the check with `commit_message_rule` and is named by its short hash.
+- **Commit authors.** Every commit's author and committer email must be at one of the domains, exactly (a subdomain is a different domain). A breaking commit fails with `commit_author_domain`, named with its email. A hidden or no-reply email fails.
+- **Merge commits are left out** of both commit rules: the server makes them when a branch is updated from its base (also by V19's stacks and merge queue), and their message and committer come from whoever pressed Update. Their changes already passed into the base. Squash and rebase commits made by the merge itself are not part of the pull request and are not checked.
+- **Never a pass by default.** The commits are read with the pull request's commit list (up to 250). When V19 can't read every commit, the commit rules fail with `commits_unverifiable`.
+- **Where it shows.** `v19/merge-check`, the pull request page's merge checklist (Review with the count, Commit messages and Commit authors with the commits that break them), the compare page's list of what the branch will need, and every merge from V19 (page, merge queue and merge when ready), which runs the same check.
+
+Rules in `lib/integrations/forgejo/commitRules.ts` (pure) and `mergeCheck.ts`; commits read by `listCommitContributors` (`commitFacts`); setting in `commitRulesServer.ts`, `/api/dashboard/forgejo-connection/commit-rules` and `components/cockpit/ForgejoCommitRules.tsx`. Tests: `lib/integrations/forgejo/__tests__/commitRules.test.ts`, `commitRulesServer.test.ts` and the merge approval count cases in `forgejoMergeApprovals.test.ts`. Demo step `18z`. V19 Code (Forgejo/Gitea) only: `loadMergeRules` gives GitHub repositories deploying to the same environment none of the V19 Code-only rules (this also stops the conversation rule from failing GitHub pull requests that V19 can't read conversations for); never claim these rules for GitHub repositories. No migration.
+
+## Pull request title and branch name rules (December 12, 2026)
+
+GitHub rulesets can require pull request branch names to match patterns and (with metadata restrictions) commit messages to follow a format. Gitea and Forgejo have neither for pull requests. V19 Code checks both, per environment, in its own merge check.
+
+- **Where it is set.** Owners and admins open cockpit Integrations → V19 Code → "Pull request title and branch name" (`components/cockpit/ForgejoNameRules.tsx`, `/api/dashboard/forgejo-connection/name-rules`). Change offers what the title must do (say anything, name a ticket, or follow Conventional Commits) and up to 5 branch name patterns. Stored as environment tags `merge:pull-title:ticket|conventional` and `merge:branch-name:<pattern>` (rule tags, kept by the desktop tag editor and environments as code); each change is audited `forgejo.name_rules_changed` with the rules before and after.
+- **Titles.** "Names a ticket" accepts a CHG, INC or REQ number, or a key like ABC-123, anywhere in the title; "Conventional Commits" wants `fix: …` or `feat(scope)!: …`. Same rules as commit messages. A title that breaks it fails the check with `pull_title_rule`; editing the title is enough, the next check (within 5 minutes, or Check now) passes.
+- **Branch names.** `*` matches within one part of the name, `**` across slashes, `?` one character: `feature/*`, `fix/**`, `release/v?.*`. Patterns use letters, digits and `. _ / * ? -`, up to 80 characters, with at least one fixed character; `..`, `//` and a leading or trailing `/` are refused. A branch that matches none fails with `branch_name_rule` and names the patterns. When several environments name patterns, the branch must match one pattern of each. A branch can't be renamed on an open pull request, so the checklist says to push it under a matching name and open a new one; the compare page warns before the pull request is opened.
+- **Never a pass by default.** When V19 doesn't know the pull request's branch name, the check fails with `branch_name_unverifiable`.
+- **Trials and exceptions.** Both rules form the family "Pull request title and branch name", which can be put on trial and, where exceptions are allowed, excepted for one pull request with a second person's approval.
+- **Where it shows.** `v19/merge-check`, the pull request page's merge checklist (Title, Branch name), the compare page, and every merge from V19 (page, merge queue and merge when ready).
+
+Rules in `lib/integrations/forgejo/nameRules.ts` (pure) and `mergeCheck.ts`; setting in `nameRulesServer.ts`. Tests: `lib/integrations/forgejo/__tests__/nameRules.test.ts`. Demo step `18z1`. V19 Code (Forgejo/Gitea) only; never claim it for GitHub repositories. No migration.
+
+## Deploy before merging (December 9, 2026)
+
+GitHub can require a pull request's head commit to have deployed successfully to chosen environments before it merges, but it reads only GitHub's own deployment records. Gitea and Forgejo can't require it at all. V19 can, from its own records of what actually went out.
+
+- **Where it is set.** Owners and admins open cockpit Integrations → V19 Code → "Deploy before merging", which lists every environment a V19 Code repository deploys to. Change offers the workspace's other environments and "Its pull request preview on V19 Hosting"; up to 3 may be ticked. Stored as environment tags `merge:deployed:<slug>` and `merge:deployed:preview`; each change is audited `forgejo.deploy_rule_changed` with the targets before and after. An environment can't require a deploy to itself, and a slug that doesn't name an environment of the workspace is refused.
+- **What counts.** For an environment: a V19 governed deploy of that repository and exact head commit that completed with success there (rollbacks don't count), or a V19 Hosting release of it that became healthy there, even if a later release has replaced it since. For the preview: the pull request's own V19 Hosting preview, healthy on that exact commit now. A new push needs its own deploy.
+- **Waiting and failing.** A target not yet deployed makes the check wait with `deployment_missing` and names it ("the latest commit hasn't deployed to Staging yet"), so merge when ready and the merge queue wait for it. When V19 can't read its records, or the tag names an environment that no longer exists, the check fails with `deployments_unverifiable`; it never passes by default.
+- **Where it shows.** `v19/merge-check`, the pull request page's merge checklist (Deploys), the compare page's list of what the branch will need, and every merge from V19 (page, merge queue and merge when ready).
+
+Rules in `lib/integrations/forgejo/deployRule.ts` (pure) and `mergeCheck.ts`; evidence read by `deployEvidenceServer.ts` (`loadDeploymentEvidence`); setting in `deployRuleServer.ts`, `/api/dashboard/forgejo-connection/deploy-rule` and `components/cockpit/ForgejoDeployRule.tsx`. Tests: `lib/integrations/forgejo/__tests__/deployRule.test.ts`, `deployRuleServer.test.ts`, `loadMergeRules.test.ts`. Demo step `18z2`. V19 Code (Forgejo/Gitea) only; never claim it for GitHub repositories. No migration.
+
+## File rules: protected paths, blocked file types, a size limit (December 9, 2026)
+
+GitHub's rulesets can refuse pushes that touch chosen paths, add chosen file types or add files over a size. Gitea and Forgejo have none of these. V19 adds them to pull requests on V19 Code, checked on every changed file.
+
+- **Where it is set.** Owners and admins open cockpit Integrations → V19 Code → "File rules", which lists every environment a V19 Code repository deploys to. Change takes up to 10 protected paths (CODEOWNERS-style globs: `infra/prod/`, `.github/workflows/`, `**/*.pem`; up to 80 characters; a pattern that matches every file, or one with `..`, is refused), up to 10 blocked file types (`exe`, `zip`, `tar.gz`) and the largest file in KB (1 to 102,400). Stored as environment tags `merge:path-block:<pattern>`, `merge:ext-block:<ext>` and `merge:max-file-kb:<n>`; each change is audited `forgejo.file_rules_changed` with the settings before and after.
+- **What is checked.** A protected path may not be changed, added, deleted or renamed away from. A blocked type may not be added or changed (deleting one is fine). An added or changed file may not be larger than the limit, measured at the head commit. When the branch deploys to several environments, the rules combine: every path and type, the smallest size.
+- **Failing.** A broken rule fails the check (`file_path_protected`, `file_type_blocked`, `file_too_large`) and names the files ("changes a protected path (infra/prod/main.tf)"). More than 300 changed files, a file V19 can't find at the head commit, more than 60 folder reads for sizes, or any failed read fails with `files_unverifiable`; it never passes by default. To change a protected path on purpose, an owner or admin changes the rule first, and that change is in the audit log.
+- **How sizes are read.** Gitea's raw file endpoint answers HEAD with 405 and its contents endpoint returns the whole file, so V19 reads the head commit's folder trees (`/git/trees/<sha>`, one folder at a time, cached per check), which carry each file's size. Proven live on a throwaway Gitea 1.25: added, deleted and renamed files, a 300,000-byte file reported as 293 KB.
+- **Where it shows.** `v19/merge-check`, the pull request page's merge checklist (Files), the compare page's list of what the branch will need, and every merge from V19 (page, merge queue and merge when ready).
+- **Tag editors keep them.** The desktop tag editor (Settings → Environments) and environments as code leave every `merge:` tag out and keep it as stored, so editing tags or applying a file never removes a merge rule. Before this, an environment with a merge rule couldn't have its tags edited in the desktop app at all.
+
+Rules in `lib/integrations/forgejo/fileRules.ts` (pure) and `mergeCheck.ts`; changed files read by `listChangedFileFacts` in `forgejoMergeCheckClient.ts`; setting in `fileRulesServer.ts`, `/api/dashboard/forgejo-connection/file-rules` and `components/cockpit/ForgejoFileRules.tsx`. Tests: `lib/integrations/forgejo/__tests__/fileRules.test.ts`, `fileRulesServer.test.ts`. Demo step `18z3`. V19 Code (Forgejo/Gitea) only; never claim it for GitHub repositories. No migration.
+
+## Release tags only through V19 (December 9, 2026)
+
+GitHub's tag rulesets decide who may create, move or delete tags that match a pattern. Release tags are what V19 deploys and what auditors trace a release to, so V19 Code goes one step further: release tags can only be made through V19, and only on merged code.
+
+- **Where it is set.** Owners and admins open cockpit Integrations → V19 Code → "Release tags only through V19" and type up to 5 patterns per environment, such as `v*` or `release-*` (tags `merge:release-tags:<pattern>`). Patterns use `*` (any run of characters, `/` included) and `?` (one character) and match the whole tag name, case-sensitive, exactly as the server matches them; regular expressions, braces and brackets are refused. One audit event, `forgejo.release_tag_rule_changed`, carries the patterns before and after.
+- **The server enforces it.** For every V19 Code repository that deploys to that environment, V19 adds a tag protection rule on the server for each pattern that lets V19's own account alone create or delete those tags (`forgejo.tag_protection_added`). The server then refuses everyone else, for `git push` and the API, site admins included. Removing a pattern removes V19's own rule for it (`forgejo.tag_protection_removed`) unless another environment still asks for it. V19 never changes or removes a rule someone else made on the server: the panel says when the server also lets other people or teams create those tags, or protects them without V19's account (then V19 can't make them either). Every few minutes the V19 merge check run puts back a rule the server lost; it never removes one.
+- **V19 only tags merged code.** V19's tag and release forms make a matching tag only on a commit that is already on the repository's default branch (`release_tag_unmerged` otherwise: merge first, then tag). A release on an existing tag doesn't make a tag and isn't checked. When V19 can't read the rule or compare the commit with the default branch, it makes no new tag at all (`release_tags_unverifiable`). The tag's audit event names the pattern it matched, so every release tag has a person and a time behind it.
+- **Proven live** on a throwaway Gitea 1.25: saving `v*` added the server rule (shown as "Only V19 can create or delete v* tags"); V19 tagged `v3.0.0` on `main` and published a release on a new `v3.2.0` from `main`; it refused `v3.1.0` as a tag and as a release on an unmerged branch; it still tagged `try-feature-2` on that branch; a repository admin's `git push` of `v9.9.9` was refused by the server ("Tag v9.9.9 is protected"); removing the pattern removed V19's rule. Server facts found on the way: a site admin isn't exempt from a tag rule that doesn't list them, a rule must name at least one user or team, and `/…/` patterns are regular expressions.
+
+Rules in `lib/integrations/forgejo/releaseTagRule.ts` (pure); server rules, setting and sync in `releaseTagRuleServer.ts` (`listTagProtections`, `createTagProtection`, `deleteTagProtection`, `selfLogin` in `forgejoCodeClient.ts`); tag and release checks in `forgejoReleases.ts`; `/api/dashboard/forgejo-connection/release-tag-rule` and `components/cockpit/ForgejoReleaseTagRule.tsx`; the new release page names the patterns. Tests: `lib/integrations/forgejo/__tests__/releaseTagRule.test.ts`, `releaseTagRuleServer.test.ts` and the release tag cases in `forgejoReleases.test.ts`. Demo step `18z6`. V19 Code (Forgejo/Gitea) only; never claim it for GitHub repositories. No migration.
+
+## Dependency review before merging (December 9, 2026)
+
+GitHub's dependency review shows what a pull request changes in its lockfiles, and only fails a merge through an Actions workflow someone has to add. Gitea and Forgejo have no dependency review at all. V19 Code enforces it before merging, with no workflow, using the same review V19 already runs on deploy approvals.
+
+- **Where it is set.** Owners and admins open cockpit Integrations → V19 Code → "Dependency review before merging" and switch it on per environment (tag `merge:deps-review`). Under each environment that has it on they choose what every dependency rule does: Blocks the merge, Worth a look or Off (tags `dep-block|warn|off:<rule>`). By default only "Same version, different bytes" blocks. Registries the company uses are the existing `dep-registry:<host>` tags. One audit event, `forgejo.dependency_rule_changed`, carries the setting before and after. The same `dep-*` tags set the dependency review on that environment's deploy approvals, so one policy covers merging and deploying.
+- **What is read.** Every npm (`package-lock.json`, `npm-shrinkwrap.json`), Cargo (`Cargo.lock`), Go (`go.mod`) and pip (`requirements*.txt`) lockfile the pull request changes, at its merge base (the commit it branched from) and at its head commit, through the server's raw file endpoint, up to 6 lockfiles of 8 MB each. Comparing with the merge base, not the target branch's tip, means work merged to the target since the branch started is never counted as this pull request's change. Proven live on a throwaway Gitea 1.25: with `main` moved on after the branch was cut, a pull request upgrading `next` 15 → 16 and adding a package from a Git repository failed with "Installs from a Git repository: lib 1.0.0 (package-lock.json)" under `dep-block:git-source`, while the major upgrade and new direct dependency were listed as worth a look.
+- **Failing.** A finding whose rule blocks there fails the check (`dependency_blocked`) with its rule, package, version and file. A lockfile V19 could not fetch, too large, not valid UTF-8 or that it could not parse, another kind of lockfile (yarn.lock, pnpm-lock.yaml, poetry.lock …; proven live with a yarn.lock), more than 6 lockfiles, 350 or more changed files, a head that moved or no merge base fails with `dependencies_unverifiable`; it never passes by default. Several environments combine to the strictest action per rule, and a registry counts as the company's only when every one of them lists it.
+- **Where it shows.** `v19/merge-check`, the pull request page's merge checklist (Dependencies) and Dependencies card (what blocks, what is worth a look and why, the package changes), the compare page's list of what the branch will need, and every merge from V19 (page, merge queue and merge when ready). With the rule off, the Dependencies card still shows a pull request's lockfile changes with the default policy, for information. Results are kept in memory per merge base, head and policy, except after a failed read.
+- **Limits, said plainly.** V19 reads lockfiles, never installs anything and never looks packages up. It does not check for known vulnerabilities (that is still the scanners' job, and the cloud test environment can't reach the OSV database to prove one), and it never says a change's dependencies are safe.
+
+Rules in `lib/integrations/forgejo/dependencyRule.ts` (pure, on top of `lib/depReview`) and `mergeCheck.ts`; lockfiles read by `dependencyEvidenceServer.ts` (`readRawFile` and the pull request's `merge_base` in `forgejoCodeClient.ts`); setting in `dependencyRuleServer.ts`, `/api/dashboard/forgejo-connection/dependency-rule` and `components/cockpit/ForgejoDependencyRule.tsx`. Tests: `lib/integrations/forgejo/__tests__/dependencyRule.test.ts`, `dependencyEvidenceServer.test.ts`. Demo step `18z5`. V19 Code (Forgejo/Gitea) only; never claim it for GitHub repositories. No migration.
+
+## Secret protection: block credentials in pull requests (December 9, 2026)
+
+GitHub's push protection refuses a push that carries a credential in a known format. Gitea and Forgejo have nothing like it. V19 adds it to pull requests on V19 Code, checked on every commit before merging.
+
+- **Where it is set.** Owners and admins open cockpit Integrations → V19 Code → "Block credentials in pull requests" and switch it on per environment (tag `merge:secrets-block`, audited `forgejo.secret_rule_on|off`). It applies to pull requests into every branch with a deploy rule for that environment.
+- **What is looked for.** Provider formats precise enough to block on: AWS access keys, private keys, GitHub, GitLab, Slack, npm, PyPI and Hugging Face tokens, Slack webhook addresses, Stripe live keys, Google API keys, OpenAI and Anthropic keys, SendGrid keys and Azure storage account keys (`lib/integrations/forgejo/secretPatterns.ts`). Documentation samples and placeholders (`…EXAMPLE`, `your_token`, `xxxxxxxx`) are skipped. The looser "password in code" pattern only raises the pull request's risk and never blocks.
+- **Every commit, not just the final diff.** V19 reads each commit's diff (merge commits left out, like the commit rules). A credential added in one commit and removed in a later one still fails, because the earlier commit carries it into the branch's history; the fix is to rewrite the branch without it and revoke it. Proven live on a throwaway Gitea 1.25: a token added then replaced by an environment variable two commits later was flagged at its first commit, and an `AKIA…EXAMPLE` line was not.
+- **Failing.** A credential fails the check (`secret_in_change`) with its kind, file, line and commit ("GitHub token in src/config.ts:1 (commit 6e2603a)"). 50 or more commits, a commit diff over 3 MB, more than 24 MB of diffs in one check, or any failed read fails with `secrets_unverifiable`; it never passes by default.
+- **Allowing one.** On the pull request's Secrets card an owner or admin can press Allow it… on one finding and give a 10–300 character reason (a test value, a key already revoked). The allowance covers that credential on that pull request only, is recorded as `forgejo.secret_allowed` with kind, place, fingerprint and reason, and is shown on the card with who allowed it and why.
+- **What V19 keeps.** Never the credential: only its kind, place and a fingerprint (the first 16 hex characters of its SHA-256; for a private key, of its file). Each commit's findings are kept in memory by commit hash, because a commit's diff never changes.
+- **Where it shows.** `v19/merge-check`, the pull request page's merge checklist (Secrets) and Secrets card, the compare page's list of what the branch will need, and every merge from V19 (page, merge queue and merge when ready). It never says a change has no secrets: only that no commit adds one in a format V19 looks for.
+
+Rules in `lib/integrations/forgejo/secretRule.ts` and `secretPatterns.ts` (pure) and `mergeCheck.ts`; commits read and allowances recorded by `secretEvidenceServer.ts`; setting in `secretRuleServer.ts`, `/api/dashboard/forgejo-connection/secret-rule` and `components/cockpit/ForgejoSecretRule.tsx`; allowance route `/api/dashboard/forgejo-code/secret-allow`. Tests: `lib/integrations/forgejo/__tests__/secretRule.test.ts`, `secretEvidenceServer.test.ts`, `app/api/dashboard/forgejo-code/__tests__/secretAllowRoute.test.ts`. Demo step `18z4`. V19 Code (Forgejo/Gitea) only; never claim it for GitHub repositories, where GitHub's own push protection applies. No migration.

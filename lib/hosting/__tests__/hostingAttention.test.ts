@@ -30,6 +30,19 @@ describe("attentionItems", () => {
     expect(items[0].action).toEqual({ kind: "link", label: "See why", href: "/control/hosting/apps/app1?tab=deployments&rollout=r8" });
   });
 
+  it("puts the plain-words cause of a failed deploy first", () => {
+    const items = attentionItems({ servers: [server()], apps: [app({ environments: [env({ last: { id: "r8", status: "failed", commitSha: "ccccccc3333", at: now, why: "The app listens on port 3000, but V19 sends traffic to 8080" } })] })] }, now);
+    expect(items[0].detail).toBe("The app listens on port 3000, but V19 sends traffic to 8080. Production still serves aaaaaaa, so users see no change.");
+  });
+
+  it("lists a custom domain that needs a DNS change as waiting on you, with the Domains tab", () => {
+    const one = attentionItems({ servers: [server()], apps: [app({ environments: [env({ domainsNeedingDns: [{ domain: "shop.example.com", headline: "Add an A record at your DNS provider" }] })] })] }, now);
+    expect(one[0]).toMatchObject({ level: "you", title: "shop.example.com needs a DNS change", action: { href: "/control/hosting/apps/app1?tab=domains" } });
+    expect(one[0].detail).toBe("Add an A record at your DNS provider. Visitors can't reach web Production there until it's done.");
+    const two = attentionItems({ servers: [server()], apps: [app({ environments: [env({ domainsNeedingDns: [{ domain: "a.example.com", headline: "x" }, { domain: "b.example.com", headline: "y" }] })] })] }, now);
+    expect(two[0].title).toBe("2 domains on web Production need a DNS change");
+  });
+
   it("lists a hand-moved gradual rollout as waiting on you with the next step, and the last step as send all traffic", () => {
     const step0 = attentionItems({ servers: [server()], apps: [app({ environments: [env({ canary: { rolloutId: "c1", commitSha: "ddddddd4444", percent: 20, steps: [20, 60], step: 0, byHand: true } })] })] }, now);
     expect(step0[0]).toMatchObject({ level: "you", title: "ddddddd is on 20% of web Production, waiting for you", action: { kind: "canary", step: "advance", percent: 60, label: "Next step: 60%" } });
@@ -49,6 +62,11 @@ describe("attentionItems", () => {
     expect(busy[0].detail).toBe("web Production run there. Last heard from 3 h ago.");
     const empty = attentionItems({ servers: [server({ health: "offline" })], apps: [] }, now);
     expect(empty[0].level).toBe("soon");
+  });
+
+  it("lets an app page point a server's action at its own Server tab", () => {
+    const items = attentionItems({ servers: [server({ health: "offline" })], apps: [app()] }, now, { serverHref: () => "/control/hosting/apps/app1?tab=metrics" });
+    expect(items[0].action).toMatchObject({ kind: "link", href: "/control/hosting/apps/app1?tab=metrics" });
   });
 
   it("asks for the install command on a server that never checked in", () => {

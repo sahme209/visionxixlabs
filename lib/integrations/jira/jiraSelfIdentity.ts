@@ -17,7 +17,7 @@ export interface JiraSelfIdentityPorts{
  /** Trusted server composition only; no browser actor, credential, URL or scopes. */
  readActor?:()=>Promise<unknown>;
  readConnection?:(organizationId:string)=>Promise<unknown>;
- decrypt?:(encrypted:string,context:string)=>string;
+ decrypt?:(encrypted:string,context:string,organizationId:string)=>string|Promise<string>;
  fetch?:typeof fetch;
  now?:()=>number;
 }
@@ -35,7 +35,7 @@ export async function readJiraSelfIdentity(rawBinding:JiraSelfIdentityBinding,ca
   const currentActor=async()=>{signal.throwIfAborted();const actor=actorSchema.parse(await withGithubAbort(ports.readActor!(),signal));if(actor.organizationId!==b.organizationId||actor.userId!==b.actorUserId||actor.sessionId!==b.sessionId)throw Error();signal.throwIfAborted()};
   const read=async()=>{await currentActor();const row=rowSchema.parse(await withGithubAbort(ports.readConnection!(b.organizationId),signal));if(row.id!==b.connectionId||row.organizationId!==b.organizationId||row.consentedByUserId!==b.actorUserId||row.updatedAt.toISOString()!==b.connectionRevision||row.lastValidatedAt.getTime()>time()||time()-row.lastValidatedAt.getTime()>86400000||new Set(row.scopesJson).size!==row.scopesJson.length||!row.scopesJson.includes('read:jira-work'))throw Error();return row};
   const row=await read();if(!row.scopesJson.includes('read:me'))throw new ProfilePermissionRequired();
-  const credential=credentialSchema.parse(JSON.parse(ports.decrypt(row.encryptedCredential,connectionCredentialContext({organizationId:b.organizationId,provider:'jira',connectionId:b.connectionId}))));
+  const credential=credentialSchema.parse(JSON.parse(await ports.decrypt(row.encryptedCredential,connectionCredentialContext({organizationId:b.organizationId,provider:'jira',connectionId:b.connectionId}),b.organizationId)));
   if(credential.cloudId!==row.externalAccountId||credential.expiresAt<=time()+15000)throw Error();
   // Hash explicit ISO timestamps: canonical object hashing must not erase Dates.
   const stamp=(r:z.infer<typeof rowSchema>)=>sha256ContentHash({...r,updatedAt:r.updatedAt.toISOString(),lastValidatedAt:r.lastValidatedAt.toISOString()});

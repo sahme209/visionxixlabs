@@ -19,7 +19,9 @@ export const APPROVAL_VALID_HOURS = 24;
 export const BYPASS_VALID_MINUTES = 60;
 export const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
-export interface Approval { userId: string; at: string; note?: string; /** The requester approved their own request as the only member of the workspace. */ self?: boolean }
+export interface Approval { userId: string; at: string; note?: string; /** The requester approved their own request as the only member of the workspace. */ self?: boolean;
+  /** The V19 Agent recorded this approval on behalf of `userId`, under their approval hand-off (lib/approvalHandoff). Still that one person's approval. */
+  byAgent?: boolean; handoffId?: string; conditions?: string[] }
 
 export function approvalsOf(raw: unknown): Approval[] {
   return Array.isArray(raw) ? raw.filter((a): a is Approval => !!a && typeof a === "object" && typeof (a as Approval).userId === "string" && typeof (a as Approval).at === "string") : [];
@@ -131,6 +133,16 @@ export async function markApprovalUsed(id: string, executionId: string | null): 
 /** Give a claimed approval back when the provider definitely rejected the dispatch. */
 export async function releaseApprovalClaim(id: string, executionId: string): Promise<void> {
   await prisma.deployApprovalRequest.updateMany({ where: { id, status: "used", usedByExecutionId: executionId }, data: { status: "approved", usedAt: null, usedByExecutionId: null } });
+}
+
+/** Give back an approval claimed with no deployment (a governed change or merge) when its write did not land. */
+export async function releaseUnboundApprovalClaim(id: string): Promise<void> {
+  await prisma.deployApprovalRequest.updateMany({ where: { id, status: "used", usedByExecutionId: null }, data: { status: "approved", usedAt: null } });
+}
+
+/** Record which deployment used an approval that was claimed before the deployment existed (Agent deploys). */
+export async function bindApprovalClaim(id: string, executionId: string): Promise<void> {
+  await prisma.deployApprovalRequest.updateMany({ where: { id, status: "used", usedByExecutionId: null }, data: { usedByExecutionId: executionId } });
 }
 
 /**

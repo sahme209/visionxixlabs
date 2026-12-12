@@ -21,6 +21,7 @@ import { CHECK_STAGES } from "@/lib/releaseops/deploymentChecks";
 import { evaluateCostResult, toCents } from "@/lib/releaseops/costEstimate";
 import { DIGEST_PATTERN, evaluateDigestResult } from "@/lib/releaseops/artifactDigest";
 import { evaluateSecurityScan } from "@/lib/releaseops/securityScanResult";
+import { SARIF_MAX_BYTES, evaluateSarifScan, parseAllowed, parseSarif, sarifSummary } from "@/lib/releaseops/sarifScan";
 import { evaluateCoverage } from "@/lib/releaseops/coverageResult";
 import { evaluateMigrationResult } from "@/lib/releaseops/migrationRisk";
 
@@ -50,6 +51,8 @@ const resultSchema = z.object({
   /** Security scan checks only: finding counts by severity. V19 applies the check's critical and high limits itself. */
   findings: z.object({ critical: z.number().int().min(0).max(1_000_000), high: z.number().int().min(0).max(1_000_000), medium: z.number().int().min(0).max(1_000_000).optional(), low: z.number().int().min(0).max(1_000_000).optional() }).strict().optional(),
   /** Code coverage checks only: the coverage CI measured, in percent. V19 applies the check's minimum and allowed drop itself. */
+  /** Security scan checks only: the scanner's SARIF 2.1.0 log. V19 reads the findings and applies the limits itself; it keeps rule, file, line and a fingerprint, never snippets. */
+  sarif: z.unknown().optional(),
   coverage: z.object({ linePercent: z.number().finite().min(0).max(100), branchPercent: z.number().finite().min(0).max(100).optional() }).strict().optional(),
 }).strict();
 
@@ -67,7 +70,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ ok: false, error: auth.reason, ...(auth.requiredScope ? { requiredScope: auth.requiredScope } : {}) }, { status: auth.httpStatus, headers });
   }
   const text = await req.text();
-  if (text.length > 512 * 1024) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
+  // A SARIF log may be up to 4 MB; everything else stays under the earlier limits (checked per kind below).
+  if (text.length > SARIF_MAX_BYTES + 64 * 1024) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
   let raw: unknown; try { raw = JSON.parse(text); } catch { return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400, headers: noStore }); }
   const parsed = resultSchema.safeParse(raw);
   if (!parsed.success) return NextResponse.json({ ok: false, error: "invalid_payload", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, { status: 422, headers: noStore });
@@ -79,17 +83,34 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const env = await prisma.environment.findFirst({ where: { organizationId: auth.organizationId, slug: r.environmentSlug }, select: { id: true } });
       if (!env) return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 422, headers: noStore });
     }
-    const { monthlyCostUsd, artifactDigest, migrationFiles, findings, coverage, attestationBundle, sbom, ...reported } = r;
+    const { monthlyCostUsd, artifactDigest, migrationFiles, findings, coverage, attestationBundle, sbom, sarif, ...reported } = r;
+    if (sarif !== undefined && check.kind !== "security_scan") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["sarif: only for security scan checks"] }, { status: 422, headers: noStore });
+    if (sarif !== undefined && findings !== undefined) return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["sarif: send either sarif or findings, not both"] }, { status: 422, headers: noStore });
+    if (sarif === undefined && text.length > 512 * 1024) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
     if (sbom !== undefined && check.kind !== "artifact_digest") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["sbom: only for build-once artifact checks"] }, { status: 422, headers: noStore });
     const sbomComponents = sbom === undefined ? null : normalizeSbom(sbom);
     if (sbom !== undefined && !sbomComponents) return NextResponse.json({ ok: false, error: "invalid_payload", issues: [`sbom: a list of { name, version, purl? }, an SPDX or a CycloneDX JSON document, at most ${MAX_SBOM_COMPONENTS} components`] }, { status: 422, headers: noStore });
     if (attestationBundle !== undefined && check.kind !== "artifact_digest") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["attestationBundle: only for build-once artifact checks"] }, { status: 422, headers: noStore });
     if (migrationFiles !== undefined && check.kind !== "migration_safety") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["migrationFiles: only for migration safety checks"] }, { status: 422, headers: noStore });
-    if (check.kind !== "migration_safety" && text.length > (check.kind === "artifact_digest" ? 512 * 1024 : 8 * 1024)) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
+    if (check.kind !== "migration_safety" && sarif === undefined && text.length > (check.kind === "artifact_digest" ? 512 * 1024 : 8 * 1024)) return NextResponse.json({ ok: false, error: "payload_too_large" }, { status: 413, headers: noStore });
     let recorded: { status: "passed" | "failed" | "error"; monthlyCostCents: number | null; statusReason: string | null; artifactDigest?: string | null; detail?: Prisma.InputJsonValue } = { status: r.status, monthlyCostCents: null, statusReason: null };
     let migrationSummary: { destructive: number; locking: number; allowed: number } | null = null;
     if (findings !== undefined && check.kind !== "security_scan") return NextResponse.json({ ok: false, error: "invalid_payload", issues: ["findings: only for security scan checks"] }, { status: 422, headers: noStore });
-    if (check.kind === "security_scan") {
+    let sarifDetail: { summary: string; counted: Record<string, number>; newOnly: boolean; noBaseline: boolean; allowed: number; expiredAllowances: number; findings: unknown[] } | null = null;
+    if (check.kind === "security_scan" && sarif !== undefined) {
+      const sarifLog = parseSarif(sarif);
+      if (!sarifLog.ok) return NextResponse.json({ ok: false, error: "invalid_payload", issues: [`sarif: ${sarifLog.detail}`] }, { status: 422, headers: noStore });
+      const spec = check.spec as { maxCritical?: unknown; maxHigh?: unknown; newOnly?: unknown; allowed?: unknown } | null;
+      const newOnly = spec?.newOnly === true;
+      // The baseline is the latest passing SARIF result of this check on a different release, so a rerun of the same commit can't move it.
+      const previous = newOnly ? await prisma.deploymentCheckResult.findFirst({ where: { organizationId: auth.organizationId, checkKey: r.checkKey, status: "passed", NOT: { releaseRef: r.releaseRef ?? "" } }, orderBy: { reportedAt: "desc" }, select: { detail: true } }) : null;
+      const priorFingerprints = (previous?.detail as { sarif?: { fingerprints?: unknown } } | null)?.sarif?.fingerprints;
+      const baselineFingerprints = Array.isArray(priorFingerprints) ? priorFingerprints.filter((f): f is string => typeof f === "string") : null;
+      const limits = { maxCritical: Number(spec?.maxCritical ?? 0), maxHigh: Number(spec?.maxHigh ?? 0) };
+      const decision = evaluateSarifScan({ reportedStatus: r.status, parsed: sarifLog, ...limits, newOnly, baselineFingerprints, allowed: parseAllowed(Array.isArray(spec?.allowed) ? spec.allowed.filter((a): a is string => typeof a === "string") : []), now: new Date() });
+      sarifDetail = { summary: sarifSummary(decision, limits), counted: decision.counted, newOnly: decision.newOnly, noBaseline: decision.noBaseline, allowed: decision.allowed, expiredAllowances: decision.expiredAllowances, findings: decision.findings };
+      recorded = { status: decision.status, monthlyCostCents: null, statusReason: decision.reason, detail: { findings: decision.total, sarif: { tools: sarifLog.tools, truncated: sarifLog.truncated, ...sarifDetail, fingerprints: decision.fingerprints } } as unknown as Prisma.InputJsonValue };
+    } else if (check.kind === "security_scan") {
       const spec = check.spec as { maxCritical?: unknown; maxHigh?: unknown } | null;
       const decision = evaluateSecurityScan({ reportedStatus: r.status, findings: findings ?? null, maxCritical: Number(spec?.maxCritical ?? 0), maxHigh: Number(spec?.maxHigh ?? 0) });
       recorded = { status: decision.status, monthlyCostCents: null, statusReason: decision.reason, ...(findings ? { detail: { findings } as unknown as Prisma.InputJsonValue } : {}) };
@@ -173,7 +194,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       }
       throw err;
     }
-    return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}), ...(check.kind === "artifact_digest" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "security_scan" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "code_coverage" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, coverageDropPercent: coverageDrop } : {}), ...(check.kind === "migration_safety" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, migrations: migrationSummary, findings: (recorded.detail as { findings: unknown[] }).findings } : {}) }, { status: 201, headers: noStore });
+    return NextResponse.json({ ok: true, recorded: true, currentVersion: check.version, stale: r.checkVersion !== check.version, ...(check.kind === "cost_estimate" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, monthlyCostDeltaCents: deltaCents } : {}), ...(check.kind === "artifact_digest" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason } : {}), ...(check.kind === "security_scan" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, ...(sarifDetail ? { sarif: sarifDetail } : {}) } : {}), ...(check.kind === "code_coverage" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, coverageDropPercent: coverageDrop } : {}), ...(check.kind === "migration_safety" ? { recordedStatus: recorded.status, statusReason: recorded.statusReason, migrations: migrationSummary, findings: (recorded.detail as { findings: unknown[] }).findings } : {}) }, { status: 201, headers: noStore });
   } catch {
     return NextResponse.json({ ok: false, error: "results_unavailable" }, { status: 503, headers: noStore });
   }

@@ -650,6 +650,32 @@ html[data-theme="light"] #studio-workspace-content .approval-path-kind[data-dang
 #studio-workspace-content .aq-confirm { display: grid; gap: 8px; margin-top: 8px; padding: 12px; border: 1px solid var(--craft-line-strong); border-radius: 12px; background: var(--craft-surface); box-shadow: var(--craft-edge); animation: aq-in var(--craft-base) var(--craft-ease); }
 #studio-workspace-content .aq-confirm-what { margin: 0; font-size: 13px; line-height: 19px; color: var(--craft-ink); }
 #studio-workspace-content .aq-confirm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Approval hand-offs (ApprovalHandoffs.tsx): what the Agent checks before approving for you. */
+#studio-workspace-content .aq-handed { display: grid; gap: 4px; }
+#studio-workspace-content .aq-handed .aq-note { display: flex; align-items: flex-start; gap: 6px; }
+#studio-workspace-content .aho { display: grid; }
+#studio-workspace-content .aho-list { margin: 0; padding: 0; list-style: none; }
+#studio-workspace-content .aho-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: start; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--craft-line); }
+#studio-workspace-content .aho-row[data-status]:not([data-status="active"]) { opacity: 0.72; }
+#studio-workspace-content .aho-icon { margin-top: 3px; color: var(--craft-ink-3); }
+#studio-workspace-content .aho-body { min-width: 0; display: grid; gap: 3px; }
+#studio-workspace-content .aho-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 13px; line-height: 20px; font-weight: 550; color: var(--craft-ink); }
+#studio-workspace-content .aho-line { margin: 0; font-size: 12px; line-height: 18px; color: var(--craft-ink-2); }
+#studio-workspace-content .aho-note { margin: 0; font-size: 12px; line-height: 18px; color: var(--craft-ink-3); overflow-wrap: anywhere; }
+#studio-workspace-content .aho-more { cursor: pointer; font-size: 12px; color: var(--craft-ink-3); }
+#studio-workspace-content .aho-more:hover { color: var(--craft-ink); }
+#studio-workspace-content .aho-conditions { display: grid; gap: 3px; margin: 6px 0 0; padding: 0; list-style: none; }
+#studio-workspace-content .aho-conditions li { display: grid; grid-template-columns: 14px 190px minmax(0, 1fr); gap: 8px; font-size: 12px; line-height: 18px; color: var(--craft-ink-2); }
+#studio-workspace-content .aho-conditions li[data-status="met"] .aho-mark { color: #4ade80; }
+#studio-workspace-content .aho-conditions li[data-status="wait"] .aho-mark, #studio-workspace-content .aho-conditions li[data-status="not_known"] .aho-mark { color: var(--status-blue); }
+#studio-workspace-content .aho-conditions li[data-status="back"] .aho-mark { color: #fca5a5; }
+#studio-workspace-content .aho-cond-title { color: var(--craft-ink); }
+#studio-workspace-content .aho-cond-why { color: var(--craft-ink-3); overflow-wrap: anywhere; }
+#studio-workspace-content .aho-new { justify-self: start; margin: 12px 16px; }
+#studio-workspace-content .aho-form { display: grid; gap: 10px; margin: 12px 16px; padding: 12px; border: 1px solid var(--craft-line-strong); border-radius: 12px; background: var(--craft-surface); box-shadow: var(--craft-edge); }
+#studio-workspace-content .aho-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 12px; }
+#studio-workspace-content .aho-fields label { display: grid; gap: 4px; font-size: 12px; color: var(--craft-ink-3); }
+#studio-workspace-content .aho-fields .aho-check { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; color: var(--craft-ink-2); }
 #studio-workspace-content .aq-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
 #studio-workspace-content .aq-reasons > button { padding: 2px 10px; border: 1px solid var(--craft-line); border-radius: 999px; font-size: 12px; line-height: 18px; color: var(--craft-ink-2); transition: border-color var(--craft-fast) var(--craft-ease), color var(--craft-fast) var(--craft-ease); }
 #studio-workspace-content .aq-reasons > button:hover { border-color: var(--craft-line-strong); color: var(--craft-ink); }
@@ -1150,6 +1176,14 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
   .settings-profile-facts > div { border-bottom-width: 1px; }
   .settings-profile-facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+/* Deploy calendar slot on the Deploy screen (deploy/DeployLauncher.tsx): one line, colour only on its edge. */
+#studio-workspace-content .deploy-slot-line, .deploy-slot-line { margin-bottom: 0; border-left: 2px solid var(--craft-line-strong, rgba(255, 255, 255, 0.18)); padding: 2px 0 2px 10px; font-size: 12px; line-height: 1.55; color: var(--craft-ink, #d4d4d8); }
+.deploy-slot-line[data-tone="running"] { border-left-color: #38bdf8; }
+.deploy-slot-line[data-tone="attention"] { border-left-color: #fcd34d; }
+.deploy-slot-line[data-tone="guarded"] { border-left-color: #4ade80; }
+.deploy-slot-line[data-tone="failed"] { border-left-color: #f87171; }
+/* Deploy calendar round 3: the one action when the environment needs a booked slot. */
+.deploy-slot-line .deploy-slot-book { margin-left: 10px; vertical-align: baseline; }
 
 /* Round 99: connection feedback sits on the row that was pressed. */
 .integration-row-note {
@@ -1161,4 +1195,108 @@ html[data-theme="light"] #studio-workspace-content .studio-task-composer .bot-pr
   font-size: 12px;
   line-height: 18px;
   color: var(--craft-ink-2, #c4c4c8);
+}
+
+/* Round 100: a key that was just made is marked in the list for a moment. */
+.api-key-row[data-fresh] {
+  box-shadow: inset 2px 0 0 var(--status-green, #3fb950);
+  animation: api-key-fresh 2.4s ease-out 1;
+}
+@keyframes api-key-fresh {
+  from { background: color-mix(in srgb, var(--status-green, #3fb950) 10%, transparent); }
+  to { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .api-key-row[data-fresh] { animation: none; } }
+
+/* ── Tickets list for the person on call (round 102) ──
+   The list never scrolls sideways: rows, chips and references fit the column or ellipsize, so
+   nothing is clipped on the left and the selected card is the same width as the rest. Each row
+   reads severity + age, then what broke (two lines at most), then where · who owns it · short ref. */
+.studio-tickets .studio-tickets-workbench nav { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.studio-tickets .studio-tickets-workbench nav button {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 96px;
+  grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; overflow-wrap: normal;
+}
+.studio-tickets .studio-ticket-list-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.studio-tickets .studio-ticket-list-meta .studio-ticket-chip { min-width: 72px; justify-content: flex-start; }
+.studio-tickets .studio-ticket-age { flex: none; color: var(--craft-ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.studio-tickets .studio-ticket-row-title {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  min-width: 0; color: var(--craft-ink); font-size: 13px; line-height: 18px; font-weight: 500;
+}
+.studio-tickets .studio-ticket-row-facts {
+  display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap;
+  color: var(--craft-ink-3); font-size: 12px; line-height: 16px;
+}
+.studio-tickets .studio-ticket-row-facts > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.studio-tickets .studio-ticket-row-facts > span:first-child { flex: 0 1 auto; color: var(--craft-ink-2); }
+.studio-tickets .studio-ticket-row-facts > span:nth-child(2) { flex: 0 1 auto; }
+.studio-tickets .studio-ticket-row-facts > span + span::before { content: "·"; margin-right: 6px; color: var(--craft-ink-3); }
+.studio-tickets .studio-ticket-row-facts > .studio-ticket-reference { flex: none; margin-left: auto; font-size: 12px; }
+.studio-tickets .studio-ticket-row-facts > .studio-ticket-reference::before { content: none; }
+
+/* Round 103 (Mac 0.1.43 visual pass) ──
+   Home "Go to": the tiles take the spare height (round 37), so their content sits centred as one unit
+   (icon badge left, name and where it leads right) instead of an icon at the top and words at the
+   bottom with a hole between. Deployments: the Recent runs card title fits one line. Apps & Skills:
+   the access line uses the full width, and connector cards keep one-line names and two summary
+   lines so every card is the same height. */
+@media (min-width: 1201px) {
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button {
+    display: grid; grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center;
+    column-gap: 12px; row-gap: 2px; justify-content: stretch;
+  }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button svg {
+    grid-column: 1; grid-row: 1 / span 2; align-self: center; box-sizing: border-box; width: 36px; height: 36px; margin: 0; padding: 9px;
+    border: 1px solid var(--craft-line); border-radius: 12px; background: color-mix(in srgb, var(--craft-ink) 4%, transparent);
+  }
+  #studio-workspace-content .studio-home-side-column > .studio-home-actions:last-child button[data-hint]::after { grid-column: 2; }
+}
+#studio-workspace-content .delivery-pulse-runs .run-grid-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#studio-workspace-content p.studio-catalog-access { max-width: none; }
+.connector-card-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connector-card-byline { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; }
+.connector-card-byline small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connector-card-byline .connector-badge { flex: none; white-space: nowrap; }
+.connector-card-summary { min-height: 3em; }
+/* Round 103: when the window is too narrow for the side column, Recent runs becomes one low strip (title, squares, counts) instead of a tall half-empty card. */
+@media (min-width: 1001px) and (max-width: 1180px) {
+  #studio-workspace-content .delivery-pulse-runs .run-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 24px; }
+  #studio-workspace-content .delivery-pulse-runs .run-grid-title { margin: 0; }
+  #studio-workspace-content .delivery-pulse-runs .run-grid figcaption { margin: 0; justify-content: flex-end; }
+}
+/* Round 103: the Apps & Skills connector preview shows 12 cards; 4 or 3 columns fill every row instead of leaving a lone last card. */
+@media (min-width: 1201px) { #studio-workspace-content .connector-grid:has(> li:nth-child(12):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 801px) and (max-width: 1200px) { #studio-workspace-content .connector-grid:has(> li:nth-child(12):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Round 104: when the ticket list column is narrow, the short reference takes its own line so environment and owner read in full instead of "Deskt… · Un…". */
+@media (max-width: 1100px) {
+  .studio-tickets .studio-ticket-row-facts { flex-wrap: wrap; row-gap: 2px; overflow: hidden; }
+  .studio-tickets .studio-ticket-row-facts > .studio-ticket-reference { flex-basis: 100%; margin-left: 0; }
+}
+/* Round 105: one control height and one icon size per toolbar row. Search fields sat 2–4px taller than the
+   selects and buttons beside them with a larger magnifier, so the row's tops and icons didn't line up. */
+#studio-workspace-content :is(.studio-tickets-controls > .studio-ticket-search, .studio-repository-toolbar > label) { box-sizing: border-box; height: 32px; min-height: 32px; padding-block: 0; }
+#studio-workspace-content :is(.studio-tickets-controls > .studio-ticket-search, .studio-repository-toolbar > label) > svg { width: 14px; height: 14px; flex: none; }
+#studio-workspace-content :is(.studio-repository-select select, .studio-repository-toolbar .studio-repository-columns > summary) { box-sizing: border-box; height: 32px; min-height: 32px; }
+
+/* Round 106: a long release path fills every row. The gates wrap at the balanced column count (--cols-mid,
+   --cols from balancedColumns) and the last row's gates widen to the full width, so 13 environments read as
+   5 + 5 + 3 with no empty slots and no single gate left alone on a row. The track arrow now also shows on
+   laptops, except before the first gate of a row. Same for Runs → By environment. */
+#studio-workspace-content .release-path { --c: var(--cols-mid, 5); display: flex; flex-wrap: wrap; gap: 12px 28px; }
+#studio-workspace-content .release-path-gate { flex: 1 1 calc((100% - (var(--c) - 1) * 28px) / var(--c) - 1px); min-width: 0; max-width: none; }
+#studio-workspace-content .environment-flow { --c: var(--cols-mid, 5); display: flex; flex-wrap: wrap; gap: 8px 0; }
+#studio-workspace-content .environment-flow > li { display: flex; flex: 1 1 calc((100% - (var(--c) - 1) * 28px) / var(--c) + 27px); min-width: 0; }
+#studio-workspace-content .environment-flow > li:first-child { flex-basis: calc((100% - (var(--c) - 1) * 28px) / var(--c) - 1px); }
+@media (max-width: 1499px) {
+  #studio-workspace-content .release-path-gate + .release-path-gate::before, #studio-workspace-content .release-path-gate + .release-path-gate::after { display: block; }
+  #studio-workspace-content .release-path-gate[data-row-start-mid]::before, #studio-workspace-content .release-path-gate[data-row-start-mid]::after { display: none; }
+  #studio-workspace-content .environment-flow { gap: 8px 0; }
+  #studio-workspace-content .environment-flow > li > .environment-flow-arrow { display: inline; }
+  #studio-workspace-content .environment-flow > li:first-child > .environment-flow-arrow, #studio-workspace-content .environment-flow > li[data-row-start-mid] > .environment-flow-arrow { display: none; }
+  #studio-workspace-content .environment-flow > li[data-row-start-mid] { flex-basis: calc((100% - (var(--c) - 1) * 28px) / var(--c) - 1px); }
+}
+@media (min-width: 1500px) {
+  #studio-workspace-content .release-path, #studio-workspace-content .environment-flow { --c: var(--cols, 6); }
+  #studio-workspace-content .environment-flow > li[data-row-start] { flex-basis: calc((100% - (var(--c) - 1) * 28px) / var(--c) - 1px); }
 }

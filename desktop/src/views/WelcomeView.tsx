@@ -9,13 +9,18 @@ function auditOutcomeTone(outcome: string): {tone: StatusTone; shape: StatusShap
   if (outcome === "skipped") return {tone: "neutral", shape: "dot"};
   return null;
 }
+/** The audit outcome in words: "Done", "Refused", never a raw "ok". */
+export function auditOutcomeWords(outcome: string): string {
+  const words: Record<string, string> = { ok: "Done", rejected: "Refused", error: "Failed", skipped: "Skipped", unknown: "Outcome not recorded" };
+  return words[outcome] ?? (outcome ? outcome.charAt(0).toUpperCase() + outcome.slice(1).replaceAll("_", " ") : "Outcome not recorded");
+}
 import { ArrowRight, Box, ChevronRight, FileText, GitBranch, History, Layers, ListChecks, Play, ShieldCheck, Sparkles, SquareStack, Users } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { z } from "zod";
 import { HOME_DRAFT_MAX_LENGTH, type HomePlanningContext, type HomePlanningIntent } from "../lib/agentDraftRequest";
 import { desktopClient, type DeploymentOutcomeSummaryDto } from "../lib/desktopClient";
 import { HomePlanRunner } from "../components/home/HomePlanRunner";
-import { environmentFromText, goalFromText, repositoryFromText, sourceFromText, type PlanTarget } from "../lib/homePlan";
+import { environmentCandidates, environmentMentioned, goalFromText, repositoryFromText, sourceFromText, type PlanTarget } from "../lib/homePlan";
 import { SetupChecklist, type SetupDestination } from "../components/home/SetupChecklist";
 import { FirstReceipt } from "../components/home/FirstReceipt";
 import { WorkspaceUseCard } from "../components/home/WorkspaceUseCard";
@@ -72,7 +77,7 @@ interface WelcomeViewProps {
   /** Set when this person can't deploy or roll back: the plan's deploy and rollback steps show it. */
   deployBlockedReason?: string;
   /** Sends a plan's goal and progress to the Agent, which answers right away. */
-  onHandOff?: (text: string) => void;
+  onHandOff?: (text: string, repository?: string) => void;
   /** The Gravity picture of what is waiting on this person; renders nothing when nothing is. */
   needsYouArea?: ReactNode;
 }
@@ -138,7 +143,7 @@ function HomeReleaseAudit({config, active}: {config: typeof desktopClient.config
         : fullTimestamp;
       return <li key={event.id}>
         {(() => { const t = auditOutcomeTone(event.outcome); return t ? <StatusIconChip tone={t.tone} shape={t.shape} size={12}/> : <History aria-hidden size={15}/>; })()}
-        <div><p>{humanizeDeploymentActivity(event.summary)}</p><small>{event.outcome === "unknown" ? "Outcome unavailable" : `Outcome: ${event.outcome}`}</small></div>
+        <div><p>{humanizeDeploymentActivity(event.summary)}</p><small>{auditOutcomeWords(event.outcome)}</small></div>
         <ReadableTime dateTime={event.createdAtIso} fullText={fullTimestamp} displayText={timestamp}/>
       </li>;
     })}</ul> : <p className="studio-home-audit-caption" role="status">{
@@ -249,8 +254,21 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
       // What the goal names wins; the chips fill in what it doesn't name.
       const repositoryChoice = repositoryFromText(text, loaded.repositories ?? []) ?? (loaded.repositories?.includes(repository) ? repository : undefined)
         ?? (loaded.repositories?.length === 1 ? loaded.repositories[0] : undefined);
-      const environmentChoice = environmentFromText(text, loaded.environments ?? []) ?? loaded.environments?.find(item => item.id === environmentId);
+      const candidates = environmentCandidates(text, loaded.environments ?? []);
+      const chipEnvironment = loaded.environments?.find(item => item.id === environmentId);
+      // The goal decides when it names one environment. When it fits several, the chip settles it if the chip
+      // holds one of them; a goal that names an environment never runs against a different chip choice.
+      const environmentChoice = candidates.length === 1 ? candidates[0]
+        : candidates.length > 1 ? candidates.find(item => item.id === chipEnvironment?.id)
+          : environmentMentioned(text, loaded.environments ?? []) ? undefined : chipEnvironment;
       const missing = [!repositoryChoice && "repository", !environmentChoice && "environment"].filter(Boolean);
+      if (!environmentChoice && loaded.environments?.length && (candidates.length > 1 || environmentMentioned(text, loaded.environments))) {
+        setPlanNote(candidates.length > 1
+          ? `Your goal fits ${candidates.length} environments: ${candidates.map(item => item.name).join(", ")}. Choose one with the Environment chip, then Create plan again.`
+          : "Your goal names an environment this workspace doesn't have. Choose the environment with the Environment chip, or use its exact name in the goal.");
+        if (repositoryChoice) setRepository(repositoryChoice);
+        return;
+      }
       if (!repositoryChoice || !environmentChoice) {
         const unavailable = (!repositoryChoice && !loaded.repositories?.length) || (!environmentChoice && !loaded.environments?.length);
         setPlanNote(unavailable
@@ -471,8 +489,8 @@ function StudioWelcomeView({ active = true, workspace, onOpenSetup, askWorkspace
             </button>
           </li>;
         })}</ul>
-      </div> : releases === undefined ? <div className="mt-3"><SkeletonRows rows={3} label="Loading recent releases…"/></div> : <p role="status" className="mt-3 text-sm text-zinc-400">{
-        releases === null ? "Recent releases are unavailable." : activityFilter !== "all" ? "No loaded releases in this state." : "No saved releases in this workspace."
+      </div> : releases === undefined ? <div className="mt-3"><SkeletonRows rows={3} label="Loading recent releases…"/></div> : <p role="status" className="studio-home-empty-note">{
+        releases === null ? "Recent releases are unavailable." : activityFilter !== "all" ? "No loaded releases in this state." : "No saved releases yet. Deploy runs are listed in Deployments → Runs."
       }</p>}
     </section>
     {canLoadContext && <HomeReleaseAudit active={active} config={releaseConfig}/>}

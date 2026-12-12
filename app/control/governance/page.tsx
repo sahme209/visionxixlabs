@@ -1,13 +1,21 @@
 import { SectionTabs } from "@/components/cockpit/SectionTabs";
 import { GovernanceGates } from "@/components/cockpit/GovernanceGates";
+import { NewEnvironment } from "@/components/cockpit/NewEnvironment";
 import { restartWorkflowSourceFromArgs } from "@/lib/tauri/agentRestartWorkflowSource";
 import { StatusDot } from "@/components/cockpit/StatusDot";
 import { EnvironmentApprovalSelect } from "@/components/cockpit/EnvironmentApprovalSelect";
 import { DeployApprovalQueue, type QueueItem } from "@/components/cockpit/DeployApprovalQueue";
+import { ApprovalHandoffPanel } from "@/components/cockpit/ApprovalHandoffPanel";
 import type { QueueFacts, QueuePull } from "@/lib/releaseops/approvalQueue";
 import { approvalUrgency, githubPullReviewPath, sortByUrgency, summarizeApproval, waitedFor } from "@/lib/releaseops/approvalQueueKernel";
 import { Reach } from "@/components/cockpit/Reach";
 import { ApproverGroupsPanel } from "@/components/cockpit/ApproverGroupsPanel";
+import { ApproverCoverage } from "@/components/cockpit/ApproverCoverage";
+import { ApprovalWaits } from "@/components/cockpit/ApprovalWaits";
+import { approverCoverage } from "@/lib/releaseops/approverCoverage";
+import { readApproverCoverageFacts } from "@/lib/releaseops/approverCoverageFacts";
+import { approvalWaits } from "@/lib/releaseops/approvalWaits";
+import { readApprovalWaitsFacts } from "@/lib/releaseops/approvalWaitsFacts";
 import { ChangeTicketRuleSelect } from "@/components/cockpit/ChangeTicketRuleSelect";
 import { githubPullRequestReviewFromArgs } from "@/lib/tauri/agentGithubPullRequestReview";
 import { githubBranchReviewFromArgs } from "@/lib/tauri/agentGithubBranchReview";
@@ -66,6 +74,12 @@ export default async function GovernancePage() {
   // Looks at the release in the desktop preview window, recorded on the approval they were made for.
   const previewVisits = deployApprovals.length ? await listPreviewVisits(organizationId, String(context.userId), 200).catch(() => []) : [];
   const approverGroups = await Promise.resolve().then(() => prisma.approverGroup.findMany({ where: { organizationId }, orderBy: { slug: "asc" }, take: 50, select: { id: true, slug: true, name: true, memberUserIds: true } })).catch(() => [] as Array<{ id: string; slug: string; name: string; memberUserIds: string[] }>);
+  // Approver coverage (owners and admins): can each approval rule be met by the people here now? Unread → hidden.
+  const coverageFacts = canManage ? await readApproverCoverageFacts(organizationId) : null;
+  const coverageScene = coverageFacts ? approverCoverage(coverageFacts, new Date()) : null;
+  // Approval waits (owners and admins): lapsed, long-waiting and slow approvals, one person carrying them. Unread → hidden.
+  const waitsFacts = canManage ? await readApprovalWaitsFacts(organizationId) : null;
+  const waitsScene = waitsFacts ? approvalWaits(waitsFacts, new Date()) : null;
   const groupById = (id: string | null) => (id ? approverGroups.find((g) => g.id === id) : undefined);
   const userId = String(context.userId);
   // People who can be put in a group: accepted workspace members, shown by name or email.
@@ -190,6 +204,8 @@ export default async function GovernancePage() {
         <p className="mt-4 text-xs leading-5 text-zinc-600">Approvals are bound to the exact action, expire after 24 hours, require a separate authorized reviewer, and are claimed once before backend execution.</p>
       </section>
       </> }, { id: "approvers", label: "Approvers", content: <>
+      {coverageScene ? <ApproverCoverage scene={coverageScene} /> : null}
+      {waitsScene ? <ApprovalWaits scene={waitsScene} /> : null}
       <section aria-labelledby="approver-groups-heading" className="border-t border-white/8 py-6">
         <h2 id="approver-groups-heading" className="text-base font-medium">Approver groups</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">A named set of people, such as a change advisory board. When an environment uses a group, only its members can approve deployments there, whatever their role. An approval stops counting if its approver leaves the group or the workspace. Owners and admins create groups and add people; only owners remove people or delete a group.</p>
@@ -205,10 +221,9 @@ export default async function GovernancePage() {
       </section>
       </> }, { id: "rules", label: "Environment rules", content: <>
       <section aria-labelledby="environment-approvals-heading" className="border-t border-white/8 py-6">
-        <h2 id="environment-approvals-heading" className="scroll-mt-28 text-base font-medium">Environment approvals</h2>
-        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many people, other than the person who asked, must approve a deployment to each environment (up to 5), and who may approve: owners and admins, or a named approver group such as a change advisory board. The person deploying requests approval from the desktop app; approve it on the Approvals tab. Owners and admins can add or raise a rule; only owners can lower or remove one. Every change is in the audit log.</p>
-        {environments.length === 0 ? <p className="cockpit-empty mt-3">No environments are configured. Add them in the desktop app under Settings → Environments, or import them from Harness, Octopus or Jenkins under Import; their policy posture appears here once they exist.</p> : (
-          <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">{environments.map((environment) => <div key={environment.id} className="flex items-center justify-between gap-4 py-4"><div><p className="text-sm">{environment.name}</p><p className="mt-1 font-mono text-[12px] text-zinc-500">{environment.slug}</p></div><div className="flex flex-col items-end gap-1"><span className="rounded-full bg-white/5 px-2 py-0.5 text-[12px] text-zinc-300">{environment.tier}</span><EnvironmentApprovalSelect environmentId={environment.id} environmentName={environment.name} level={approvalLevel(environment.approvalPolicyId)} canEdit={canManage} isOwner={isOwner} ownersAndAdmins={ownersAndAdmins} groups={approverGroups.map((g) => ({ slug: g.slug, name: g.name, size: g.memberUserIds.length }))} group={groupById(environment.approverGroupId ?? null)?.slug ?? null} /><ChangeTicketRuleSelect environmentId={environment.id} environmentName={environment.name} provider={(() => { const r = environment.changeTicketRule as { provider?: string; verify?: string } | null; return r?.provider ? (r.verify === "servicenow" ? "servicenow-verified" : r.provider) : null; })()} canEdit={canManage} isOwner={isOwner} />{environment.tier === "prod" && !approvalLevel(environment.approvalPolicyId) && <StatusDot tone="attention" label="Production without an approval rule" />}</div></div>)}</div>
+        <NewEnvironment canManage={canManage} environmentCount={environments.length} heading={<h2 id="environment-approvals-heading" className="scroll-mt-28 text-base font-medium">Environment approvals</h2>} intro={<p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">How many people, other than the person who asked, must approve a deployment to each environment (up to 5), and who may approve: owners and admins, or a named approver group such as a change advisory board. The person deploying requests approval from the desktop app; approve it on the Approvals tab. Owners and admins can add or raise a rule; only owners can lower or remove one. Every change is in the audit log.</p>} />
+        {environments.length === 0 ? <p className="cockpit-empty mt-3">{canManage ? "No environments yet. Create the first one above, or import them from Harness, Octopus or Jenkins under Import." : "No environments yet. An owner or admin creates them here or in the desktop app under Settings → Environments."}</p> : (
+          <div className="mt-4 divide-y divide-white/[0.07] border-y border-white/[0.07]">{environments.map((environment) => <div key={environment.id} data-env-slug={environment.slug} className="cockpit-env-row flex items-center justify-between gap-4 py-4"><div><p className="text-sm">{environment.name}</p><p className="mt-1 font-mono text-[12px] text-zinc-500">{environment.slug}</p></div><div className="cockpit-env-controls"><span className="cockpit-env-tier rounded-full bg-white/5 px-2 py-0.5 text-[12px] text-zinc-300">{environment.tier}</span><EnvironmentApprovalSelect environmentId={environment.id} environmentName={environment.name} level={approvalLevel(environment.approvalPolicyId)} canEdit={canManage} isOwner={isOwner} ownersAndAdmins={ownersAndAdmins} groups={approverGroups.map((g) => ({ slug: g.slug, name: g.name, size: g.memberUserIds.length }))} group={groupById(environment.approverGroupId ?? null)?.slug ?? null} /><ChangeTicketRuleSelect environmentId={environment.id} environmentName={environment.name} provider={(() => { const r = environment.changeTicketRule as { provider?: string; verify?: string } | null; return r?.provider ? (r.verify === "servicenow" ? "servicenow-verified" : r.provider) : null; })()} canEdit={canManage} isOwner={isOwner} />{environment.tier === "prod" && !approvalLevel(environment.approvalPolicyId) && <StatusDot tone="attention" label="Production without an approval rule" />}</div></div>)}</div>
         )}
       </section>
       <section aria-labelledby="branch-rules-heading" className="border-t border-white/8 py-6">
@@ -240,6 +255,10 @@ export default async function GovernancePage() {
         <h2 id="preview-window-heading" className="scroll-mt-28 text-base font-medium">Preview window</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">A window in the desktop app that shows a release running before someone approves it. It opens only this workspace&apos;s registered addresses, keeps no sign-ins, downloads nothing, and records each look on the approval. It is not a browser.</p>
         <PreviewWindowPanel organizationId={organizationId} />
+      </section> }, { id: "handoffs", label: "Agent hand-offs", content: <section aria-labelledby="agent-handoffs-heading" className="border-t border-white/8 py-6">
+        <h2 id="agent-handoffs-heading" className="scroll-mt-28 text-base font-medium">Agent hand-offs</h2>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">An approver who would otherwise sit and wait hands their approval of a deploy to the V19 Agent. It approves for them once every condition holds and records it as approved by the Agent on their behalf. It counts as that person&apos;s approval, never a second person&apos;s.</p>
+        <ApprovalHandoffPanel />
       </section> }, { id: "calendar", label: "Deploy calendar", content: <section aria-labelledby="deploy-calendar-heading" className="border-t border-white/8 py-6">
         <h2 id="deploy-calendar-heading" className="scroll-mt-28 text-base font-medium">Deploy calendar</h2>
         <p className="mt-2 max-w-2xl text-xs leading-5 text-zinc-400">People book when they plan to deploy in the desktop app, Deployments → Calendar. V19 checks every slot against the release gate&apos;s change windows and freezes and against the other slots, and afterwards records whether the deploy went out on time, late or not at all. A slot never lets a deploy past the gate.</p>

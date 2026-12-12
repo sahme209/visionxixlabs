@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent_draft_link;
 mod managed_policy;
 mod server_origin;
 mod cloud;
@@ -60,8 +61,10 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(agent_draft_link::PendingAgentDraft::default())
         .invoke_handler(tauri::generate_handler![
             get_system_info,
+            agent_draft_link::take_agent_draft_link,
             managed_policy::get_managed_policy,
             ticket_export::export_ticket_csv,
             application_focus::computer_observation_focus_subscribe,
@@ -82,6 +85,7 @@ fn main() {
             http::desktop_http_stream_ack,
             local_model::local_model_status,
             local_model::local_model_chat,
+            local_model::local_model_install,
             secure::read_secure_value,
             secure::write_secure_value,
             secure::delete_secure_value,
@@ -130,6 +134,19 @@ fn main() {
         .setup(|app| {
             // Opt-in crash reporter: a local note only; the web side decides whether it is sent.
             crash_report::install(app.handle());
+
+            // "Open in the desktop Agent" links from the cockpit helper. The
+            // text only lands in the Agent composer; it is never sent here.
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    agent_draft_link::accept_urls(&handle, &event.urls());
+                });
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    agent_draft_link::accept_urls(app.handle(), &urls);
+                }
+            }
 
             // Keep the normal app viewport intact in local test builds too.
             // Developers can open the inspector explicitly when needed.

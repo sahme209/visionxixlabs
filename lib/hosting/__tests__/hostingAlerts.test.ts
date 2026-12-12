@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyAlertInput, DEFAULT_SETTINGS, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, renderAlert, ruleEnabled, slackUrlOk, storedSettingsOf, webhookUrlOk,
+  missedJobs, jobMissedSummary, JOB_MISSED_GRACE_MS,
+  applyAlertInput, failingJobs, jobFailedSummary, DEFAULT_SETTINGS, deployLiveSummary, destinationHint, environmentWatched, evaluateSamples, isPrivateAddress, renderAlert, ruleEnabled, slackUrlOk, storedSettingsOf, webhookUrlOk,
   type AlertSample,
 } from "../hostingAlerts";
 
@@ -11,8 +12,14 @@ describe("storedSettingsOf", () => {
   it("defaults to email on, sensible rules and all environments", () => {
     const s = storedSettingsOf(null);
     expect(s.email).toBe(true);
-    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, errorRatePct: 5, p95Ms: null });
+    expect(s.rules).toEqual({ down: true, crashes: true, deployFailed: true, newErrors: true, releaseWorse: true, deploySucceeded: false, jobFailed: true, jobMissed: true, errorRatePct: 5, p95Ms: null, monthlyRequests: null, monthlyGb: null });
     expect(s.environments).toBe("all");
+  });
+  it("turns new-error alerts on for settings saved before they existed, and keeps them off once turned off", () => {
+    expect(storedSettingsOf({ rules: { down: false } }).rules.newErrors).toBe(true);
+    expect(storedSettingsOf({ rules: { newErrors: false } }).rules.newErrors).toBe(false);
+    const r = applyAlertInput(storedSettingsOf(null), { rules: { newErrors: false } });
+    expect(r.ok && r.settings.rules.newErrors).toBe(false);
   });
   it("keeps an explicit null threshold (rule off) and ignores junk", () => {
     const s = storedSettingsOf({ email: false, environments: "weird", rules: { errorRatePct: null, p95Ms: -3, down: "yes" } });
@@ -87,6 +94,11 @@ describe("environments and rules", () => {
   it("maps kinds to rules", () => {
     expect(ruleEnabled({ ...rules, crashes: false }, "out_of_memory")).toBe(false);
     expect(ruleEnabled({ ...rules, p95Ms: null }, "slow")).toBe(false);
+    expect(ruleEnabled(rules, "new_error")).toBe(true);
+    expect(ruleEnabled({ ...rules, newErrors: false }, "new_error")).toBe(false);
+    expect(ruleEnabled(rules, "release_worse")).toBe(true);
+    expect(ruleEnabled({ ...rules, releaseWorse: false }, "release_worse")).toBe(false);
+    expect(storedSettingsOf({ rules: { newErrors: false } }).rules.releaseWorse).toBe(true);
   });
 });
 
@@ -139,5 +151,103 @@ describe("renderAlert", () => {
     expect(renderAlert({ ...base, state: "resolved" }).subject).toBe("Resolved: Acme <Web> Production is healthy again");
     expect(renderAlert({ ...base, kind: "deploy_failed", state: "notice" }).subject).toBe("Acme <Web>: Production deploy failed");
     expect(renderAlert({ ...base, state: "firing", test: true }).subject.startsWith("[Test] ")).toBe(true);
+  });
+});
+
+describe("a deploy goes live", () => {
+  it("is off by default and switches on like the other rules", () => {
+    expect(storedSettingsOf(null).rules.deploySucceeded).toBe(false);
+    expect(ruleEnabled(storedSettingsOf(null).rules, "deploy_succeeded")).toBe(false);
+    const r = applyAlertInput(storedSettingsOf(null), { rules: { deploySucceeded: true } });
+    expect(r.ok && r.settings.rules.deploySucceeded).toBe(true);
+    expect(r.ok && ruleEnabled(r.settings.rules, "deploy_succeeded")).toBe(true);
+    expect(storedSettingsOf({ rules: { deploySucceeded: true } }).rules.deploySucceeded).toBe(true);
+  });
+  it("says the commit, the branch and how it went live", () => {
+    expect(deployLiveSummary({ commitSha: "abcdef1234", branch: "main" })).toBe("Commit abcdef1 from main is live and serves all traffic. The previous version stopped.");
+    expect(deployLiveSummary({ commitSha: "abcdef1234", branch: null, gradual: true })).toBe("Commit abcdef1 finished its gradual rollout and now serves all traffic.");
+    expect(deployLiveSummary({ commitSha: "abcdef1234", branch: "main", rollback: true })).toBe("Commit abcdef1 from main is live again after a rollback. It serves all traffic.");
+  });
+  it("reads as good news everywhere", () => {
+    const m = renderAlert({ id: "a1", kind: "deploy_succeeded", state: "notice", appName: "Shop", environmentName: "Production", summary: "Commit abcdef1 is live.", url: "https://x/y", at: new Date("2026-12-09T10:00:00Z") });
+    expect(m.subject).toBe("Shop: Production deployed");
+    expect(m.slack.text.startsWith(":white_check_mark:")).toBe(true);
+    expect(m.webhook).toMatchObject({ type: "hosting.alert", kind: "deploy_succeeded", state: "notice" });
+  });
+});
+
+describe("a job fails", () => {
+  const at = (m: number) => new Date(Date.UTC(2026, 11, 9, 10, m));
+  it("is on by default and can be switched off", () => {
+    expect(storedSettingsOf(null).rules.jobFailed).toBe(true);
+    expect(ruleEnabled({ ...storedSettingsOf(null).rules, jobFailed: false }, "job_failed")).toBe(false);
+    expect(ruleEnabled(storedSettingsOf(null).rules, "job_failed")).toBe(true);
+  });
+  it("lists jobs whose latest finished run failed", () => {
+    expect(failingJobs([
+      { name: "report", status: "failed", finishedAt: at(1) },
+      { name: "report", status: "succeeded", finishedAt: at(5) },
+      { name: "cleanup", status: "succeeded", finishedAt: at(1) },
+      { name: "cleanup", status: "failed", finishedAt: at(6) },
+      { name: "sync", status: "failed", finishedAt: at(2) },
+    ])).toEqual(["cleanup", "sync"]);
+  });
+  it("ignores runs still going or without an end", () => {
+    expect(failingJobs([
+      { name: "report", status: "failed", finishedAt: at(1) },
+      { name: "report", status: "running", finishedAt: null },
+      { name: "x", status: "requested", finishedAt: at(3) },
+    ])).toEqual(["report"]);
+    expect(failingJobs([])).toEqual([]);
+  });
+  it("names the job, exit code and how it ran, never its output", () => {
+    expect(jobFailedSummary({ name: "nightly-report", exitCode: 1, trigger: "schedule" })).toBe("Job nightly-report failed (exit 1, scheduled run). Its log is on the Jobs tab.");
+    expect(jobFailedSummary({ name: "seed", exitCode: null, trigger: "manual" })).toBe("Job seed failed (no exit code, run by hand). Its log is on the Jobs tab.");
+  });
+  it("renders with the job failed title", () => {
+    const m = renderAlert({ id: "a1", kind: "job_failed", state: "firing", appName: "web", environmentName: "Production", summary: "Job x failed (exit 2, scheduled run).", url: "https://v19.test/x", at: at(0) });
+    expect(m.subject).toContain("job failed");
+    expect(m.webhook.kind).toBe("job_failed");
+  });
+  it("saves the switch", () => {
+    const r = applyAlertInput(storedSettingsOf(null), { rules: { jobFailed: false } });
+    expect(r.ok && r.settings.rules.jobFailed).toBe(false);
+  });
+});
+
+describe("a job does not start", () => {
+  const saved = new Date("2026-12-01T00:00:00Z");
+  const nightly = { name: "nightly", schedule: "0 3 * * *" };
+  it("counts a due run with no start after the grace period", () => {
+    const now = new Date("2026-12-09T03:11:00Z");
+    const last = new Map([["nightly", new Date("2026-12-08T03:00:04Z")]]);
+    expect(missedJobs([nightly], last, now, saved)).toEqual([{ name: "nightly", expectedAt: new Date("2026-12-09T03:00:00Z") }]);
+  });
+  it("waits the grace period before judging", () => {
+    const last = new Map([["nightly", new Date("2026-12-08T03:00:04Z")]]);
+    expect(JOB_MISSED_GRACE_MS).toBe(600_000);
+    expect(missedJobs([nightly], last, new Date("2026-12-09T03:09:00Z"), saved)).toEqual([]);
+  });
+  it("is satisfied by a start at or after its time, with a minute of clock slack", () => {
+    const now = new Date("2026-12-09T03:30:00Z");
+    expect(missedJobs([nightly], new Map([["nightly", new Date("2026-12-09T03:00:20Z")]]), now, saved)).toEqual([]);
+    expect(missedJobs([nightly], new Map([["nightly", new Date("2026-12-09T02:59:30Z")]]), now, saved)).toEqual([]);
+  });
+  it("never judges a run due before the app was last saved", () => {
+    const now = new Date("2026-12-09T03:30:00Z");
+    expect(missedJobs([nightly], new Map(), now, new Date("2026-12-09T03:05:00Z"))).toEqual([]);
+    expect(missedJobs([nightly], new Map(), now, saved).map((m) => m.name)).toEqual(["nightly"]);
+  });
+  it("checks every job and sorts them by name", () => {
+    const now = new Date("2026-12-09T12:20:00Z");
+    const jobs = [{ name: "warm", schedule: "*/5 * * * *" }, { name: "beta", schedule: "0 * * * *" }];
+    const last = new Map([["warm", new Date("2026-12-09T12:10:01Z")]]);
+    expect(missedJobs(jobs, last, now, saved)).toEqual([{ name: "beta", expectedAt: new Date("2026-12-09T12:00:00Z") }]);
+  });
+  it("says which job, when, and how long the server has been silent", () => {
+    const one = [{ name: "nightly", expectedAt: new Date("2026-12-09T03:00:00Z") }];
+    expect(jobMissedSummary(one, 1)).toBe("Job nightly did not start at 03:00 UTC. The Jobs tab shows its runs.");
+    expect(jobMissedSummary(one, 42)).toBe("Job nightly did not start at 03:00 UTC. Its server last checked in 42 minutes ago. The Jobs tab shows its runs.");
+    expect(jobMissedSummary([...one, { name: "x", expectedAt: one[0].expectedAt }, { name: "y", expectedAt: one[0].expectedAt }], 180)).toBe("Job nightly did not start at 03:00 UTC (and 2 more jobs). Its server last checked in 3 hours ago. The Jobs tab shows its runs.");
   });
 });

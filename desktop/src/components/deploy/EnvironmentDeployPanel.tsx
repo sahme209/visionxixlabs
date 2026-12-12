@@ -10,12 +10,13 @@ import { useEffect, useRef, useState } from "react";
 import { Rocket } from "lucide-react";
 import { announceDeploymentStarted } from "../../lib/deploymentEvents";
 import { open } from "@tauri-apps/plugin-shell";
-import { desktopClient, type DeploymentExecution, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
+import { desktopClient, type DeploymentExecution, type GuardReportView, type GuardRuleStatus, type VerifiedDesktopIdentity } from "../../lib/desktopClient";
 import { humanError } from "../../lib/errorMessages";
 import { deploymentObservationState } from "../../lib/deploymentObservationState";
 import { findRollbackTarget, rollbackCommitMatches, type RollbackTarget } from "../../../../lib/releaseops/rollbackTarget";
 import { isScheduledDeployDue, nextOpeningAfterRefusal } from "../../../../lib/releaseops/scheduledDeploy";
 import { ReleaseHealthPanel } from "../ReleaseHealthPanel";
+import { DeployFix, RegisterRepositoryInline, deployFixFor } from "./DeployFixes";
 import { DeploymentWorkflowEvidence } from "../DeploymentWorkflowEvidence";
 import { RollbackControl, RunControl } from "./RunControls";
 import { viewerRestriction } from "../../lib/viewerAccess";
@@ -100,13 +101,27 @@ export function EnvironmentDeployStatus({ environmentId, executions, onChanged, 
     </div>);
 }
 
+/**
+ * The repository the Deploy form starts on: the one last deployed to this
+ * environment, else the one last deployed anywhere, else the first registered.
+ * Starting on an alphabetically-first repository made people deploy the wrong one.
+ */
+export function defaultDeployRepository(registered: string[], executions: Array<{ environmentId: string; repositoryFullName: string; createdAt?: string | null }>, environmentId: string): string {
+  const known = new Map(registered.map((name) => [name.toLowerCase(), name]));
+  const newestFirst = [...executions].sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+  const pick = (list: typeof executions) => list.map((item) => known.get(item.repositoryFullName.toLowerCase())).find(Boolean);
+  return pick(newestFirst.filter((item) => item.environmentId === environmentId)) ?? pick(newestFirst) ?? registered[0] ?? "";
+}
+
 export function EnvironmentDeployPanel({ environment, environments, identity, executions, onDeployed, linkReleaseRequestId, prefillChangeTicket }: { environment: EnvironmentListItem; environments: EnvironmentListItem[]; identity: VerifiedDesktopIdentity; executions: DeploymentExecution[]; onDeployed: () => void; /** A change request to link, from Deploy in window. Applied once it is among the open requests. */ linkReleaseRequestId?: string; /** A V19 change ticket to deploy under, from Tickets → Change requests. */ prefillChangeTicket?: string }) {
   const deployAuthority = authorityFor(identity);
   const environmentId = environment.id;
   const remembered = deployFormMemory.get(environmentId);
   const [deployRepo, setDeployRepo] = useState(remembered?.repo ?? "");
   const deployOperationRef = useRef<{ fingerprint: string; key: string } | null>(null);
-  const [deployRepositories, setDeployRepositories] = useState<Array<{ id: string; displayName: string; provider: string }>>([]);
+  const [deployRepositories, setDeployRepositories] = useState<Array<{ id: string; displayName: string; provider: string; defaultBranch?: string }>>([]);
+  const [repositoriesLoaded, setRepositoriesLoaded] = useState(false);
+  const [repositoriesVersion, setRepositoriesVersion] = useState(0);
   const [sourceRef, setSourceRef] = useState(remembered?.sourceRef ?? "main");
   const [sourceKind, setSourceKind] = useState<"branch" | "tag">(remembered?.sourceKind ?? "branch");
   const [pullRequestNumber, setPullRequestNumber] = useState("");
@@ -114,10 +129,17 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   useEffect(() => { deployFormMemory.set(environmentId, { repo: deployRepo, sourceRef, sourceKind, promotedFrom: promotedFromExecutionId }); }, [environmentId, deployRepo, sourceRef, sourceKind, promotedFromExecutionId]);
   const successfulExecutions = executions.filter((item) => item.environmentId !== environmentId && item.status === "completed" && item.conclusion === "success" && Boolean(item.sourceCommitSha));
   const environmentExecutions = executions.filter((item) => item.environmentId === environmentId);
+  const environmentExecutionsRef = useRef(executions);
+  environmentExecutionsRef.current = executions;
+  /** True once the person picked a repository (or one was remembered), so a later history load never overrides it. */
+  const repoChosenRef = useRef(Boolean(remembered?.repo));
   const [emergencyBypass, setEmergencyBypass] = useState(false);
   const [bypassReason, setBypassReason] = useState("");
   const [stabilityRequired, setStabilityRequired] = useState(false);
   const [stabilityReason, setStabilityReason] = useState("");
+  /** The production guard found production unhealthy: only a stated fix (fix forward) or a rollback goes out. */
+  const [guardFixRequired, setGuardFixRequired] = useState(false);
+  const [guardFixReason, setGuardFixReason] = useState("");
   const [changeTicket, setChangeTicket] = useState(prefillChangeTicket ?? "");
   const [ticketRequired, setTicketRequired] = useState<string | null>(prefillChangeTicket ? "v19" : null);
   /** The release request (Deployments) this deploy carries out, if any; recorded on the deployment. */
@@ -137,6 +159,8 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   const [rollbackPrepared, setRollbackPrepared] = useState(false);
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [readinessError, setReadinessError] = useState<string | null>(null);
+  /** The refusal code behind readinessError, so Deploy can offer the fix in place. */
+  const [readinessCode, setReadinessCode] = useState<string | null>(null);
   const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [deploying, setDeploying] = useState(false);
   /** A deployment held until the change window opens. Lives only while the app is open; every gate is checked again when it is sent. */
@@ -154,14 +178,25 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   useEffect(() => {
     let live = true;
     Promise.resolve().then(() => desktopClient.listBlockingDeploymentChecks()).then((r) => { if (live) setBlockingChecks(r.ok ? r.data.checks : "unavailable"); }, () => { if (live) setBlockingChecks("unavailable"); });
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    let live = true;
     void Promise.resolve().then(() => desktopClient.listRepositories()).then((repositories) => {
       if (!live || !repositories.ok) return;
       const github = repositories.data.repositories.filter((repository) => repository.provider === "github");
       setDeployRepositories(github);
-      setDeployRepo((current) => current || github[0]?.displayName || "");
+      setRepositoriesLoaded(true);
+      setDeployRepo((current) => current || defaultDeployRepository(github.map((repository) => repository.displayName), environmentExecutionsRef.current, environmentId));
     }, () => undefined);
     return () => { live = false; };
-  }, []);
+  }, [repositoriesVersion]);
+  // Deploy history can arrive after the repository list: move the untouched default to the repository last deployed here.
+  useEffect(() => {
+    if (repoChosenRef.current || deployRepositories.length === 0) return;
+    const better = defaultDeployRepository(deployRepositories.map((repository) => repository.displayName), executions, environmentId);
+    if (better) setDeployRepo(better);
+  }, [executions, deployRepositories, environmentId]);
 
   const bypassReasonShort = emergencyBypass && bypassReason.trim().length < BYPASS_REASON_MIN_LENGTH;
   const parsedPr = () => (pullRequestNumber.trim() ? Number(pullRequestNumber) : undefined);
@@ -213,10 +248,12 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
         ...common(),
         ...(emergencyBypass ? { emergencyBypass: true, bypassReason } : {}),
         ...(stabilityRequired && stabilityReason.trim() ? { stabilityReason: stabilityReason.trim() } : {}),
+        ...(guardFixRequired && guardFixReason.trim() ? { guardFixReason: guardFixReason.trim() } : {}),
         idempotencyKey: deployOperationRef.current.key,
       });
       if (!result.ok && result.error.startsWith("change_ticket_")) setTicketRequired((current) => current ?? "a");
       if (!result.ok && result.error === "stability_warning_active") setStabilityRequired(true);
+      if (!result.ok && result.error === "guard_fix_reason_required") setGuardFixRequired(true);
       setNextWindowOpen(result.ok ? null : nextOpeningAfterRefusal(result.error, environment.changeWindowRule ?? null, new Date()));
       setApprovalNeeded(!result.ok && result.error === "deploy_approval_required");
       setBypassAgreementNeeded(!result.ok && result.error === "bypass_second_person_required");
@@ -243,13 +280,14 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
 
   async function checkReadiness() {
     // A fresh check replaces the last refusal (for example a certificate that has since been fixed).
-    setCheckingReadiness(true); setReadinessError(null); setReadiness(null); setDeployError(null);
+    setCheckingReadiness(true); setReadinessError(null); setReadinessCode(null); setReadiness(null); setDeployError(null);
     try {
       const pr = parsedPr();
       if (pr !== undefined && (!Number.isInteger(pr) || pr <= 0)) { setReadinessError("Pull request number must be a positive whole number."); return; }
       const result = await desktopClient.preflightAwsDeploy({ ...common(), ...(emergencyBypass ? { emergencyBypass: true, bypassReason } : {}) });
-      if (!result.ok) { setReadinessError(humanError(result.error, "This deployment isn't ready, and V19 couldn't say why. Try again shortly.")); return; }
+      if (!result.ok) { setReadinessCode(result.error); setReadinessError(humanError(result.error, "This deployment isn't ready, and V19 couldn't say why. Try again shortly.")); return; }
       setReadiness(result.data);
+      if ((result.data.blockers ?? []).some((b) => b.error === "guard_fix_reason_required")) setGuardFixRequired(true);
       // Readiness is the latest word on the bypass agreement: show the request only while it's still missing.
       if (emergencyBypass) setBypassAgreementNeeded((result.data.blockers ?? []).some((b) => b.error === "bypass_second_person_required"));
       setTicketRequired(result.data.changeTicketRequired ?? (prefillChangeTicket ? "v19" : null));
@@ -259,6 +297,19 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
     }
   }
 
+  // New era flow: readiness is checked as soon as the form names something to deploy, so the
+  // primary Dispatch is ready where the person looks. A check is a read (preflight) and runs once
+  // per form state; any edit clears the result and the next pause checks again.
+  const autoCheckKey = JSON.stringify({ deployFormKey, bypassReason, releaseRequestId });
+  const autoCheckedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!deployAuthority.canDeploy || !deployRepo.includes("/") || !sourceRef.trim() || bypassReasonShort) return;
+    if (readiness || checkingReadiness || deploying || autoCheckedRef.current === autoCheckKey) return;
+    const timer = window.setTimeout(() => { autoCheckedRef.current = autoCheckKey; void checkReadiness(); }, 700);
+    return () => window.clearTimeout(timer);
+    // checkReadiness reads the current form; the key above changes with every field it sends.
+  }, [autoCheckKey, readiness, checkingReadiness, deploying, deployAuthority.canDeploy, bypassReasonShort]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const rollbackTarget = deployRepo ? findRollbackTarget(environmentExecutions, environmentId, deployRepo) : null;
   const prepareRollback = (ref: string, kind: "branch" | "tag") => { setSourceRef(ref); setSourceKind(kind); setPullRequestNumber(""); setPromotedFromExecutionId(""); setReadiness(null); setRollbackPrepared(true); };
   const latestHere = environmentExecutions.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -266,12 +317,13 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
   return (
     <div className="space-y-3 px-4 py-3" aria-label={`Deploy to ${environment.name}`}>
       {!deployAuthority.canDeploy && <p id={`deploy-blocked-${environment.id}`} role="note" className="rounded-md border border-white/10 px-3 py-2 text-[12px] text-zinc-300">{viewerRestriction(identity.role, "deploy") ?? "Your role can't start deployments. An owner, admin or someone with deploy rights can."}</p>}
-      <details className="text-[12px] text-zinc-500"><summary className="cursor-pointer">Check readiness first: V19 checks every gate before anything runs.</summary><p className="mt-1">It then starts this environment's deploy for the repository: your own workflow if one is set for it, an image target if one is set, otherwise the bundled AWS ECS workflow. Check readiness shows which one will run. Targets, policies and approvals are set in Settings → Environments.</p></details>
+      <details className="text-[12px] text-zinc-500"><summary className="cursor-pointer">V19 checks readiness as you fill this in: every gate is checked before anything runs.</summary><p className="mt-1">It then starts this environment's deploy for the repository: your own workflow if one is set for it, an image target if one is set, otherwise the bundled AWS ECS workflow. The readiness check shows which one will run. Targets, policies and approvals are set in Settings → Environments.</p></details>
+      {repositoriesLoaded && deployRepositories.length === 0 && <RegisterRepositoryInline onRegistered={(name) => { repoChosenRef.current = true; setDeployRepo(name); setRepositoriesVersion((n) => n + 1); }} />}
       <div className="grid grid-cols-2 items-end gap-3 xl:grid-cols-[1.4fr_1fr_0.65fr_0.65fr]">
         <label className="block">
           <span className="mb-1 block text-[12px] text-zinc-500">Repository</span>
-          <select data-help-id="deployments.deploy.repository" value={deployRepo} onChange={(event) => { setDeployRepo(event.target.value); setReadiness(null); }} className={field}>
-            {deployRepositories.length === 0 && <option value="">Register a GitHub repository first</option>}
+          <select data-help-id="deployments.deploy.repository" value={deployRepo} onChange={(event) => { repoChosenRef.current = true; setDeployRepo(event.target.value); setReadiness(null); }} className={field}>
+            {deployRepositories.length === 0 && <option value="">No repository registered yet</option>}
             {deployRepositories.map((repository) => <option key={repository.id} value={repository.displayName}>{repository.displayName}</option>)}
           </select>
         </label>
@@ -328,10 +380,11 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {ticketRequired && <label className="block text-xs text-zinc-400">{ticketRequired === "v19" ? "V19 change ticket (for example V19-12)" : ticketRequired === "servicenow" ? "ServiceNow change number (for example CHG0012345)" : ticketRequired === "jira" ? "Jira change ticket (for example OPS-123)" : "Change ticket"}. {ticketRequired === "v19" ? "It must be approved in Tickets → Change requests for this environment, and you can't be one of its approvers." : "It must be approved in your change system for this environment."}
         <input data-help-id="deployments.deploy.change-ticket" value={changeTicket} onChange={(event) => setChangeTicket(event.target.value)} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs text-zinc-200 outline-hidden" />
       </label>}
+      {guardFixRequired && <textarea aria-label="What this deploy fixes" value={guardFixReason} onChange={(event) => setGuardFixReason(event.target.value)} placeholder="Production is unhealthy, so only a fix goes out. Say what this deploy fixes (at least 20 characters). It is recorded in the audit log. To undo the last release instead, use Roll back." className="min-h-16 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
       {stabilityRequired && <textarea aria-label="Reason to deploy during the stability warning" value={stabilityReason} onChange={(event) => setStabilityReason(event.target.value)} placeholder="Why this production deployment should go out now (at least 10 characters). It is recorded in the audit log." className="min-h-16 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200 outline-hidden" />}
       <div className="flex flex-wrap gap-2">
         <button data-help-id="deployments.deploy.readiness" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void checkReadiness()} disabled={!deployAuthority.canDeploy || checkingReadiness || deploying || !deployRepo || !sourceRef.trim() || bypassReasonShort} className="btn-secondary">
-          {checkingReadiness ? "Checking…" : "Check readiness"}
+          {checkingReadiness ? "Checking…" : readiness || readinessError ? "Check again" : "Check readiness"}
         </button>
         <button data-help-id="deployments.deploy.dispatch" type="button" aria-describedby={deployAuthority.canDeploy ? undefined : `deploy-blocked-${environment.id}`} onClick={() => void triggerDeploy()} disabled={!deployAuthority.canDeploy || deploying || !deployRepo.includes("/") || !sourceRef.trim() || !readiness || bypassReasonShort} title={readiness ? "Dispatch the policy-checked workflow" : "Check readiness before dispatch"} className="btn-primary">
           <Rocket aria-hidden="true" className="h-3.5 w-3.5" />{deploying ? "Dispatching…" : "Dispatch workflow"}
@@ -345,10 +398,18 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       {readiness?.sbomChange && <SbomChangeNote change={readiness.sbomChange} />}
       {readiness?.agentsInChange && readiness.agentsInChange.length > 0 && <p aria-label="AI coding agents in this change" className="text-[12px] text-zinc-300">Written with AI coding agents: <span className="font-medium">{readiness.agentsInChange.join(", ")}</span>. This environment&apos;s deploy rule asks for an approval from someone who didn&apos;t direct or write the change.</p>}
       {readinessError && <Notice>{readinessError}</Notice>}
+      {(() => {
+        // A refusal Deploy can fix in place: the readiness refusal first, else the first blocker it knows.
+        const kind = deployFixFor(readinessCode, environment) ?? (readiness?.blockers ?? []).map((b) => deployFixFor(b.error, environment)).find(Boolean) ?? null;
+        if (!kind || !deployRepo) return null;
+        const chosen = deployRepositories.find((repository) => repository.displayName === deployRepo);
+        return <DeployFix kind={kind} environment={environment} environments={environments} repositoryFullName={deployRepo} repositoryId={chosen?.id ?? null} defaultBranch={chosen?.defaultBranch || "main"} missing={readinessCode === "ecs_workflow_missing" || readinessCode === "workflow_file_missing"} onFixed={() => void checkReadiness()} />;
+      })()}
       {readiness?.risk && <p aria-label="Deployment risk" className={`text-[12px] ${readiness.risk.level === "critical" || readiness.risk.level === "high" ? "text-amber-200" : "text-zinc-400"}`}>Risk: <span className="font-medium capitalize">{readiness.risk.level}</span>{readiness.risk.reasons.length > 0 ? ` (${readiness.risk.reasons.join("; ")})` : ""}</p>}
+      {readiness?.guard && <GuardRulesNote report={readiness.guard} />}
       {readiness?.blockers && readiness.blockers.length > 0 && (
         <ul aria-label="What still blocks this deployment" className="space-y-1 rounded-lg border border-white/10 bg-white/4 px-3 py-2 text-[12px] text-amber-200">
-          {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? (b.message ?? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.`) : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.message ?? humanError(b.error, "This deployment is blocked by a workspace rule.")}</li>)}
+          {readiness.blockers.map((b) => <li key={b.error}>{b.error === "deploy_approval_required" ? (b.message ?? `Needs ${b.requiredApprovals ?? 1} approval${(b.requiredApprovals ?? 1) === 1 ? "" : "s"} from owners or admins other than you. Request approval below.`) : b.error === "stability_reason_required" ? "Recent releases are failing more than usual; you'll be asked for a reason when you deploy." : b.error === "guard_fix_reason_required" ? "Production is unhealthy. Roll back, or say what this deploy fixes when you dispatch it." : b.message ?? humanError(b.error, "This deployment is blocked by a workspace rule.")}</li>)}
         </ul>
       )}
       {readiness && (
@@ -386,6 +447,26 @@ export function EnvironmentDeployPanel({ environment, environments, identity, ex
       )}
       {!scheduledDeploy && nextWindowOpen && !deploying && deployAuthority.canDeploy && <button type="button" onClick={() => { setScheduledDeploy({ at: nextWindowOpen, form: deployFormKey }); setDeployError(null); }} className="btn-secondary btn-sm self-start">Deploy when the window opens ({new Date(nextWindowOpen).toUTCString().replace(":00 GMT", " UTC")})</button>}
       {scheduledDeploy && <p role="status" className="text-[12px] text-zinc-300">Scheduled for {new Date(scheduledDeploy.at).toUTCString().replace(":00 GMT", " UTC")}. Keep V19 open and signed in: it sends this deployment then, and every gate (policy, checks, rings, window, approvals) is checked again. <button type="button" onClick={() => setScheduledDeploy(null)} className="underline underline-offset-2">Cancel</button></p>}
+    </div>
+  );
+}
+
+const GUARD_DOT: Record<GuardRuleStatus, string> = { met: "bg-emerald-400", broken: "bg-rose-400", unknown: "bg-zinc-500", not_applicable: "bg-zinc-600" };
+const GUARD_TITLE: Record<string, string> = { watched: "Every release is watched", proven_below: "Proven below production first", no_fire: "Never deploy into a fire", someone_on_call: "Someone is on call" };
+
+/** The production guard's four rules for this deploy (environment tagged guard:strict), each with what holds it up. */
+function GuardRulesNote({ report }: { report: GuardReportView }) {
+  return (
+    <div aria-label="Production guard" className="space-y-1 rounded-lg border border-white/10 px-3 py-2 text-[12px]">
+      <p className="font-medium text-zinc-200">Production guard{report.verdict === "clear" ? ": every rule holds" : ""}</p>
+      <ul className="space-y-1">
+        {report.rules.map((r) => (
+          <li key={r.rule} className="text-zinc-400">
+            <span className="inline-flex items-center gap-2 text-zinc-200"><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${GUARD_DOT[r.status]}`} />{GUARD_TITLE[r.rule] ?? r.rule}</span>
+            <span className="block pl-3.5">{r.why}{r.fix ? ` ${r.fix}` : ""}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

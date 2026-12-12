@@ -2,7 +2,8 @@ import { DESKTOP_PRODUCT_NAME } from "./lib/desktopMetadata";
 import { useNeedsYouCounts } from "./lib/needsYouCounts";
 import { Gravity } from "./components/Gravity";
 import { useNeedsYouAlerts } from "./lib/needsYouAlerts";
-import { setNavigationIntent, type NavigationIntent } from "./lib/navigationIntent";
+import { useAgentDraftLinks } from "./lib/useAgentDraftLinks";
+import { peekNavigationIntent, setNavigationIntent, takeNavigationIntent, type NavigationIntent } from "./lib/navigationIntent";
 import { agentDraftText, type AgentDraftRequest, type HomePlanningContext, type HomePlanningIntent } from "./lib/agentDraftRequest";
 import type { LocalEditRequest } from "./lib/localEditReview";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -12,6 +13,8 @@ import { Sidebar } from "./components/Sidebar";
 import { useDesktopUsage } from "./lib/useDesktopUsage";
 import { createReleaseClosureDrafts } from "./lib/releaseClosureDrafts";
 import { TopBar } from "./components/TopBar";
+import { DESKTOP_HELPER_PAGES, V19Helper } from "./components/V19Helper";
+import { helperPageFor } from "../../lib/v19Helper/helperKernel";
 import { WorkspaceViewBoundary } from "./components/WorkspaceViewBoundary";
 import { OfflineBanner } from "./components/OfflineBanner";
 import { setCrashReportView } from "./lib/crashReporter";
@@ -277,6 +280,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   const [welcomeVisible, setWelcomeVisible] = useState(true);
   const [splitWorkspace, setSplitWorkspace] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
+  const [helperOpen, setHelperOpen] = useState(false);
   const [releaseIntakeOpen, setReleaseIntakeOpen] = useState(false);
   const [releaseEntry, setReleaseEntry] = useState<{
     release?: SavedReleaseLink;
@@ -349,7 +353,14 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     if (view === "docs") setDocsVisited(true);
     settingsUsageOpener.current = usageOpener ? { button: usageOpener, context: verifiedConfig, revision: contextRevision, identityKey } : null;
     if (usageOpener) setSettingsUsageRequest(value => value + 1);
-    setSettingsDestination(usageOpener ? "plan" : undefined);
+    // "Needs you" can open a Settings section (Privileged access) or Change requests; those hints are App state, not the view's.
+    const hint = peekNavigationIntent();
+    const settingsHint = view === "settings" && hint?.view === "settings" ? takeNavigationIntent("settings") : null;
+    setSettingsDestination(usageOpener ? "plan" : settingsHint?.filter);
+    if (view === "deployment-requests" && hint?.view === "deployment-requests" && hint.filter === "change_requests") {
+      takeNavigationIntent("deployment-requests", "change_requests");
+      setReleaseMode("changes");
+    }
     setActiveView(view);
   }, [activeView, welcomeVisible, verifiedConfig, contextRevision, identityKey, releaseIntakeOpen]);
   const navigate = useCallback((view: CustomerView, planner?: AgentDraftRequest, planRelease?: SavedReleaseLink, usageOpener?: HTMLButtonElement) => {
@@ -364,6 +375,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
   }, [activeView, releaseIntakeOpen, verifiedConfig, contextRevision, identityKey, performNavigate]);
   // A macOS / Windows banner when a new approval or failed deploy arrives while V19 is in the background.
   useNeedsYouAlerts(needsYou, `${identity.organizationId}:${identity.userId ?? identity.kind}`, intent => { setNavigationIntent(intent); navigate(intent.view); });
+  // Cockpit helper "Open in the desktop Agent" links: fill the composer only, never send.
+  useAgentDraftLinks(booted && verifiedConfig === desktopClient.config, text => offerAgentDraft(text));
   const ownsReleaseNavigation = releaseIntakeOpen && activeView === "deployment-requests"
     && pendingReleaseNavigation?.config === desktopClient.config
     && pendingReleaseNavigation.revision === contextRevision
@@ -399,9 +412,9 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
     }));
   }
 
-  function offerAgentDraft(text: string, send = false) {
+  function offerAgentDraft(text: string, send = false, repository?: string) {
     if (verifiedConfig !== desktopClient.config || contextRevision !== desktopClient.getContextRevision()) return;
-    navigate("agent", { context: verifiedConfig, revision: contextRevision, identityKey, text, ...(send ? { send: true } : {}) });
+    navigate("agent", { context: verifiedConfig, revision: contextRevision, identityKey, text, ...(send ? { send: true } : {}), ...(repository ? { repository } : {}) });
   }
 
   function closeAgentPlan() {
@@ -415,11 +428,11 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
 
   function reviewPlan(intent: HomePlanningIntent, draft: string, context?: HomePlanningContext) {
     const text = agentDraftText(intent, draft, context);
-    if (text && welcomeVisible) offerAgentDraft(text, true);
+    if (text && welcomeVisible) offerAgentDraft(text, true, context?.repository);
   }
 
-  function handOffPlan(text: string) {
-    if (welcomeVisible && text.trim()) offerAgentDraft(text.slice(0, 8000), true);
+  function handOffPlan(text: string, repository?: string) {
+    if (welcomeVisible && text.trim()) offerAgentDraft(text.slice(0, 8000), true, repository);
   }
 
   function selectSavedRelease(release: SavedReleaseLink, origin?: "home" | "agent" | "airflow-automation" | "tickets", section?: "evidence" | "logs" | "review") {
@@ -517,6 +530,7 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
         onOpenSettings={section => { navigate("settings"); setSettingsDestination(section); }} onOpenDocs={() => navigate("docs")} onOpenCommands={() => setCommandsOpen(true)} />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopBar onOpenHelp={() => navigate("docs")} welcome={welcomeVisible} splitActive={splitVisible} onToggleSplit={workspaceVisible ? () => {setRepositoryVisited(true); setLocalEditorVisited(true); setSplitWorkspace(value => !value);} : undefined} activeView={activeView === "deployment-requests" && releaseMode === "changes" ? "tickets" : activeView} identity={identity} onOpenCommands={() => setCommandsOpen(true)}
+          helper={settingsOpen ? undefined : { open: helperOpen, pageLabel: helperPageFor(welcomeVisible ? "home" : activeView, DESKTOP_HELPER_PAGES).label, onToggle: () => setHelperOpen(value => !value) }}
           onOpenMenu={() => setMenuOpen(true)} menuOpen={menuOpen} onNavigate={navigate} onOpenWelcome={openWelcome} needsYou={needsYou} onOpenNeedsYou={openNeedsYou} onSignOut={() => void onSignOut()}
           usage={canReadUsage ? desktopUsage : undefined} onOpenUsage={button => {
             if (!desktopUsage.loading && !desktopUsage.usage?.billingSnapshot?.allowance.available) desktopUsage.refresh();
@@ -581,13 +595,15 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
               onOpenChangeRequests={() => { navigate("deployment-requests"); setReleaseMode("changes"); }}
               requestedSection={ticketsSectionRequest}
               onOpenSavedDraft={release => {if (ticketsActive) selectSavedRelease(release, "tickets");}}
-              onPrepareRemediation={(incident, release) => {
+              onPrepareRemediation={(incident, release, linkedTo) => {
                 if (!ticketsActive || desktopClient.config !== verifiedConfig || desktopClient.getContextRevision() !== contextRevision) return;
                 const text = [
                   "Draft a remediation plan for review. Separate recorded facts from hypotheses, and identify the required evidence, approvals, validation and recovery. Keep the plan read-only.",
                   `Incident: ${JSON.stringify(incident.id)} · ${incident.severity} · ${incident.status}`,
-                  `Linked release record: ${JSON.stringify(release.id)} · ${release.status}`,
-                  `Recorded tag: ${release.tag ? JSON.stringify(release.tag) : "unavailable"}`,
+                  linkedTo === "deployment"
+                    ? `Linked deployment run (failed V19 deploy, no release record): ${JSON.stringify(release.id)} · ${release.status}`
+                    : `Linked release record: ${JSON.stringify(release.id)} · ${release.status}`,
+                  `Recorded ${linkedTo === "deployment" ? "branch or tag" : "tag"}: ${release.tag ? JSON.stringify(release.tag) : "unavailable"}`,
                   `Recorded commit: ${release.commit ?? "unavailable"}`,
                 ].join("\n\n");
                 const owner = {context: verifiedConfig, revision: contextRevision, identityKey};
@@ -660,6 +676,8 @@ function AuthenticatedWorkspace({ identity, verifiedConfig, onSignOut }: {
           </div>
         </DesktopDialog>
       ) : <WorkspaceCommands open={commandsOpen} onOpenChange={setCommandsOpen} onNavigate={navigate} needsYou={needsYou} onOpenSettings={section => { navigate("settings"); setSettingsDestination(section); }} onOpenRelease={identity.kind === "desktop_session" && identity.capabilities.includes("workspace:read") ? release => selectSavedRelease(release) : undefined} />}
+      {!settingsOpen && <V19Helper open={helperOpen} onClose={() => setHelperOpen(false)} currentView={welcomeVisible ? "home" : activeView} onOpenPage={id => { if (id === "home") openWelcome(); else navigate(id as CustomerView); }}
+        onAskAgent={text => offerAgentDraft(text)} onOpenModels={() => { navigate("settings"); setSettingsDestination("models"); }} />}
     </div>
   );
 }

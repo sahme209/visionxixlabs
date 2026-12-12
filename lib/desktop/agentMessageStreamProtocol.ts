@@ -37,6 +37,7 @@ export const AGENT_TOOL_ACTIVITY_LABELS: Readonly<Record<string, string>> = {
   list_agent_routines: "Checking your routines",
   create_agent_routine: "Setting up a routine",
   manage_agent_routine: "Updating a routine",
+  offer_approval_handoff: "Checking the deploy approval to hand over",
   list_agent_goals: "Checking your background goals",
   start_agent_goal: "Starting a background goal",
   manage_agent_goal: "Updating a background goal",

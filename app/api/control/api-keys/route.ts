@@ -3,6 +3,7 @@
  * comes from the session, never the request body.
  *   GET  — list this workspace's keys (never the secret).
  *   POST — mint a key under the self-service policy; the secret is shown once.
+ *   Each active key carries `scopeUse` (permissions its calls needed) and `sources` (where it was called from).
  */
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { NextResponse, type NextRequest } from "next/server";
@@ -13,6 +14,10 @@ import { mintApiKeyRecord } from "@/lib/security/mintApiKeyRecord";
 import { decideSelfServiceMint } from "@/lib/security/selfServiceApiKeyPolicy";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { parseAllowedCidrs } from "@/lib/security/ipAllowlist";
+import { keyScopeUse } from "@/lib/security/keyScopeUse";
+import { readKeyScopeCalls } from "@/lib/security/keyScopeUseFacts";
+import { keySources, keySourcesLine } from "@/lib/security/keySources";
+import { readKeySourceCalls } from "@/lib/security/keySourcesFacts";
 
 export const dynamic = "force-dynamic";
 const noStore = { headers: { "Cache-Control": "no-store" } } as const;
@@ -30,7 +35,17 @@ export async function GET() {
   if (who instanceof NextResponse) return who;
   const rows = await prisma.apiKey.findMany({ where: { organizationId: who.organizationId }, orderBy: { createdAt: "desc" }, take: 100,
     select: { id: true, name: true, prefix: true, env: true, scopes: true, createdBy: true, lastUsedAt: true, useCount: true, expiresAt: true, revokedAt: true, rotatedAt: true, createdAt: true, allowedCidrs: true } });
-  return NextResponse.json({ ok: true, apiKeys: rows }, noStore);
+  // Which permissions each active key's calls needed (90 days). null = couldn't read: nothing is called unused.
+  // And where each was called from (30 days). null = couldn't read: no allow list is suggested.
+  const [calls, sourceCalls] = await Promise.all([readKeyScopeCalls(who.organizationId), readKeySourceCalls(who.organizationId)]);
+  const now = Date.now();
+  const apiKeys = rows.map((k) => {
+    const active = !k.revokedAt && !(k.expiresAt && k.expiresAt.getTime() <= now);
+    const scopeUse = calls && active ? keyScopeUse({ scopes: Array.isArray(k.scopes) ? k.scopes.map(String) : [], createdAt: k.createdAt.toISOString(), calls: calls.get(k.id) ?? [], now }) : null;
+    const sources = sourceCalls && active ? keySources({ allowedCidrs: k.allowedCidrs ?? [], calls: sourceCalls.get(k.id) ?? [], now }) : null;
+    return { ...k, scopeUse, sources: sources ? { ...sources, line: keySourcesLine(sources) } : null };
+  });
+  return NextResponse.json({ ok: true, apiKeys, scopeUseKnown: calls !== null, sourcesKnown: sourceCalls !== null }, noStore);
 }
 
 export async function POST(req: NextRequest) {

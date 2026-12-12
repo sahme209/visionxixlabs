@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { decryptScopedCredential } from "@/lib/security/credentialVault";
+import { decryptSecretValue } from "@/lib/security/customerKeyServer";
 import { connectionCredentialContext } from "../tenantAuthorization";
 import type { JiraAuthorizationActor } from "./jiraAuthorization";
 import { readJiraAccessibleSites, selectJiraSite, type JiraSite } from "./jiraOAuth";
@@ -76,7 +76,7 @@ async function inspect<T>(repo: JiraSiteSelectionRepository, input: JiraSiteSele
     };
     await authority();
     const before = await load();
-    const plaintext = decryptScopedCredential(before.encryptedCredential, connectionCredentialContext({ organizationId: actor.organizationId, provider: "jira", connectionId }));
+    const plaintext = await decryptSecretValue(actor.organizationId, before.encryptedCredential, connectionCredentialContext({ organizationId: actor.organizationId, provider: "jira", connectionId }));
     if (plaintext.length > 262_144) throw unavailable();
     const token = tokenSchema.parse(JSON.parse(plaintext));
     if (token.expiresAt <= now()) throw unavailable();

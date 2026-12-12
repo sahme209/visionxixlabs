@@ -1,6 +1,6 @@
 # Preview window: look at a release before you approve it
 
-Last reviewed: 2026-12-06
+Last reviewed: 2026-12-08
 
 ## Why it exists
 
@@ -82,6 +82,25 @@ One visit per look, stored as `PreviewVisit` and written to the audit log (`prev
 A visit with no finished page load is not recorded, because nothing was seen.
 
 A visit is evidence only. An approval never requires one, and looking never approves. Changing the setting is audited as `preview.setting_changed`.
+
+## How the looks are shown
+
+Wherever looks are listed (an approval, a pull request, an agent's request) V19 says them as **one line first**, with each look one press away:
+
+- "Seen running by Dana and you, 4 min ago, serving this commit." Only people whose look saw the commit under review are named there.
+- "Looked at by Dana, 4 min ago, but V19 cannot say the address was serving this commit." (or "but the address was not serving this commit") when no look could confirm the commit.
+- "Nobody has seen the latest commit running. The 1 look was at an earlier commit." on a pull request that was pushed to after the look. A look taken before the latest push is listed as "at the earlier commit abc1234" and is never counted as a look at the current commit.
+- "Nobody has seen this running yet." beside See it running, only where there is an address to open. It is a fact, not a warning: nothing requires a look.
+
+The line is worked out from the recorded looks each time it is shown (`lookSummary` in `lib/preview/previewKernel.ts`), so a new push or a new look changes it at once.
+
+**Your look as your reason.** Every decision needs a short reason. When you have looked yourself, at the commit under review, on an address that was not serving something else, the approval offers "Saw it running on staging.acme.com, serving this commit" as a ready reason (a chip on a deploy or merge approval, "Use your look as the reason" on an agent's request). Pressing it fills the reason box and nothing else: you still press Approve or Reject, and the reason is recorded like any typed one. It is never offered for someone else's look, the Agent's check, a look at an earlier commit, or an address that was serving a different commit.
+
+**Agent changes to check** lists what needs eyes first: a result the agent reported as not succeeded, then changes nobody has seen running, then the rest.
+
+**In the cockpit.** Governance → Preview window → "What has been seen running" lists the workspace's looks by what they were for, newest first: one line per approval, pull request or Agent gateway request (for example "Pull request #7 in acme/web" and under it "Seen running by Lee, 3 min ago, serving this commit."), with every look, its pages and its pictures one press away (`groupLooksBySubject`). A pull request there is compared with the newest commit anyone looked at, so a look before a later push is counted as an earlier one. The dot is green when a look saw the commit, amber only when the address was serving something else, and grey when V19 cannot know. The Agent gateway page says each request's looks the same way, and each look keeps when it happened against the decision (before it, after it was approved, after the agent reported). A look at an agent's request records that someone opened that environment's address, never what the agent changed.
+
+**On the pull request lists.** Desktop Repositories → Pull requests and cockpit Code (GitHub) carry the same fact in a few words under each open pull request someone has looked at (`LookSummary.short`: "Dana and you saw this commit running, 4 min ago.", "Dana looked 5 min ago, but it was serving another commit.", "Lee looked 5 min ago, but V19 can't say which commit it was serving.", "Only seen at an earlier commit, by Dana, 2 h ago."), people first so a row reads at a glance, coloured by `lookTone`: green only for a look at its current head, amber only when the address was serving something else, grey otherwise. The looks for the whole list come from one query (`listPreviewVisitsForPulls`, the same rows the pull request page counts) and are summarised for the reader on the server, so "you" means the person reading. A pull request nobody has looked at shows nothing on the list: "Nobody has seen this running yet." stays on the pull request page, beside the button to look. If the looks can't be read, the list still shows without them.
 
 ## Pictures of the pages
 

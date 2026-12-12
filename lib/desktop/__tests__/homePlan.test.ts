@@ -7,10 +7,12 @@ const client = vi.hoisted(() => ({
   config: { apiBase: "https://fixture.test" },
   createReleaseResolutionDraft: vi.fn(), preflightAwsDeploy: vi.fn(), requestDeployApproval: vi.fn(), triggerAwsDeploy: vi.fn(),
   listDeploymentExecutions: vi.fn(), rollbackDeployment: vi.fn(), observeDeploymentExecution: vi.fn(),
+  rollbackConfig: vi.fn(), rollbackConfigRestore: vi.fn(),
 }));
 vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: client }));
-import { environmentFromText, goalFromText, handoffText, needsChangeRequest, planSteps, repositoryFromText, runStatusText, sourceFromText, type PlanTarget } from "../../../desktop/src/lib/homePlan";
+import { environmentCandidates, environmentFromText, environmentMentioned, goalFromText, handoffText, needsChangeRequest, planSteps, repositoryFromText, runStatusText, sourceFromText, type PlanTarget } from "../../../desktop/src/lib/homePlan";
 import { HomePlanRunner } from "../../../desktop/src/components/home/HomePlanRunner";
+import { takeNavigationIntent } from "../../../desktop/src/lib/navigationIntent";
 
 const environments = [
   { id: "e1", slug: "dev", name: "Development", tier: "dev" },
@@ -28,6 +30,28 @@ describe("reading a goal", () => {
     expect(environmentFromText("ship it somewhere", environments)).toBeUndefined();
     expect(environmentFromText("prod", [...environments, { id: "e4", slug: "prod-eu", name: "Prod EU", tier: "production" }])?.id).toBe("e3");
     expect(environmentFromText("production", [{ id: "a", slug: "a", name: "A", tier: "production" }, { id: "b", slug: "b", name: "B", tier: "production" }])).toBeUndefined();
+  });
+  it("reads a name at the end of a sentence", () => {
+    expect(environmentFromText("Deploy main to Development.", environments)?.id).toBe("e1");
+    expect(environmentFromText("Roll back acme/web in staging.", environments)?.id).toBe("e2");
+    expect(repositoryFromText("Ship acme/web.", ["acme/payments-api", "acme/web"])).toBe("acme/web");
+  });
+  it("knows when a goal names an environment it can't pick out, so the plan won't use another one", () => {
+    const twoProd = [{ id: "a", slug: "a", name: "A", tier: "production" }, { id: "b", slug: "b", name: "B", tier: "production" }];
+    expect(environmentMentioned("deploy to production", twoProd)).toBe(true);
+    expect(environmentMentioned("deploy to b", twoProd)).toBe(true);
+    expect(environmentMentioned("ship it somewhere", environments)).toBe(false);
+  });
+  it("prefers the environment whose whole name was typed, as on the Mac (Development · dev beside V19 development)", () => {
+    const mac = [
+      { id: "d", slug: "dev", name: "Development", tier: "dev" },
+      { id: "v", slug: "development", name: "V19 development", tier: "dev" },
+      { id: "p", slug: "prod", name: "Production", tier: "production" },
+    ];
+    expect(environmentFromText("Deploy main to Development.", mac)?.id).toBe("d");
+    expect(environmentFromText("Deploy main to V19 development", mac)?.id).toBe("v");
+    expect(environmentCandidates("deploy to dev", mac).map((e) => e.id)).toEqual(["d"]);
+    expect(environmentCandidates("ship to the sandbox", mac).map((e) => e.id)).toEqual(["d", "v"]);
   });
   it("finds the repository by full or short name", () => {
     expect(repositoryFromText("roll back payments-api in staging", ["acme/payments-api", "acme/web"])).toBe("acme/payments-api");
@@ -76,20 +100,23 @@ describe("plan steps", () => {
 });
 
 describe("running a plan", () => {
-  beforeEach(() => { Object.values(client).forEach((value) => { if (typeof value === "function") value.mockReset(); }); });
+  beforeEach(() => {
+    Object.values(client).forEach((value) => { if (typeof value === "function") value.mockReset(); });
+    client.rollbackConfig.mockResolvedValue({ ok: true, data: { canRestoreSecrets: true, canRestoreFlags: true, report: { verdict: "code_only", headline: "No V19 secret or flag changed since then", variables: "current", items: [], unchangedSecrets: 0, unchangedFlags: 0 } } });
+  });
   afterEach(cleanup);
   const target: PlanTarget = { goal: "ship", text: "Ship the checkout fix to production", repository: "acme/web", environment: production, sourceRef: "main", sourceKind: "branch" };
   const step = (name: RegExp) => screen.getByRole("listitem", { name });
 
   it("runs each step for real, in order, through the server's gates", async () => {
-    const onHandOff = vi.fn(), onOpenRelease = vi.fn();
+    const onHandOff = vi.fn(), onOpenRelease = vi.fn(), onOpenDeployments = vi.fn();
     client.createReleaseResolutionDraft.mockResolvedValue({ ok: true, data: { id: "rr_1", title: "Ship the checkout fix to production", status: "draft", version: 1, correlationId: "c", submittedAt: null, replayed: false } });
     client.preflightAwsDeploy.mockResolvedValueOnce({ ok: true, data: { ready: false, sourceCommitSha: sha, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [{ error: "deploy_approval_required" }], risk: { level: "medium", reasons: [] } } })
       .mockResolvedValueOnce({ ok: true, data: { ready: true, sourceCommitSha: sha, policyId: null, pullRequestUrl: null, governanceMode: "policy_enforced", blockers: [] } });
     client.requestDeployApproval.mockResolvedValue({ ok: true, data: { request: { id: "ap_1", status: "pending", requiredApprovals: 1, approvals: 0, expiresAt: "2026-12-06T00:00:00Z" }, existing: false } });
     client.triggerAwsDeploy.mockResolvedValue({ ok: true, data: { dispatched: true, execution: { id: "x1", status: "in_progress", conclusion: null }, trackingAvailable: true, policyId: null, sourceRef: "main", sourceKind: "branch", governanceMode: "policy_enforced" } });
     client.observeDeploymentExecution.mockResolvedValue({ ok: true, data: { id: "x1", status: "completed", conclusion: "success" } });
-    render(createElement(HomePlanRunner, { target, onOpenDeployments: vi.fn(), onHandOff, onOpenRelease, onClose: vi.fn() }));
+    render(createElement(HomePlanRunner, { target, onOpenDeployments, onHandOff, onOpenRelease, onClose: vi.fn() }));
     expect(screen.getByText("0 of 6 done")).toBeTruthy();
     expect(within(step(/Deploy to Production/)).getByRole<HTMLButtonElement>("button", { name: "Deploy now" }).disabled).toBe(true);
 
@@ -113,6 +140,10 @@ describe("running a plan", () => {
     await screen.findByText("Finished successfully.");
     expect(client.triggerAwsDeploy).toHaveBeenCalledWith(expect.objectContaining({ repositoryFullName: "acme/web", environmentId: "e3", sourceRef: "main", idempotencyKey: expect.any(String) }));
     expect(screen.getByText("5 of 6 done")).toBeTruthy();
+    // "Open in Deployments" opens this plan's own run, not whichever run is newest.
+    fireEvent.click(within(step(/Watch/)).getByRole("button", { name: "Open in Deployments" }));
+    expect(onOpenDeployments).toHaveBeenCalledTimes(1);
+    expect(takeNavigationIntent("deployment-requests")).toEqual({ view: "deployment-requests", filter: "run", runId: "x1" });
 
     fireEvent.click(screen.getByRole("button", { name: "Hand off" }));
     expect(onHandOff.mock.calls[0][0]).toContain("- Deploy to Production: Started branch main in Production.");
@@ -147,6 +178,28 @@ describe("running a plan", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm: redeploy a1b2c3d" }));
     await screen.findByText(/V19 can't follow this run from here/);
     expect(client.rollbackDeployment).toHaveBeenCalledWith({ executionId: "good", idempotencyKey: expect.any(String) });
+  });
+
+  it("lists what the rollback won't undo and files the ticked restores after it starts", async () => {
+    const run = (over: Record<string, unknown>) => ({ id: "d", environmentId: "e1", repositoryFullName: "acme/web", sourceRef: "v1.2.0", sourceKind: "tag", sourceCommitSha: sha, status: "completed", conclusion: "success", createdAt: "2026-12-01T10:00:00Z", ...over });
+    client.listDeploymentExecutions.mockResolvedValue({ ok: true, data: { executions: [run({ id: "now", sourceRef: "v1.3.0", sourceCommitSha: "f".repeat(40), createdAt: "2026-12-04T10:00:00Z" }), run({ id: "good" })] } });
+    client.rollbackDeployment.mockResolvedValue({ ok: true, data: { dispatched: true, rollback: true, rolledBackTo: sha, execution: null, trackingAvailable: false } });
+    const served = (enabled: boolean) => ({ enabled, onVariant: "on", offVariant: "off", rolloutPercent: 100 });
+    client.rollbackConfig.mockResolvedValue({ ok: true, data: { canRestoreSecrets: false, canRestoreFlags: true, report: {
+      verdict: "config_changed", headline: "1 flag changed since then", variables: "current", unchangedSecrets: 0, unchangedFlags: 0,
+      items: [{ kind: "flag", id: "flag:checkout", key: "checkout", name: "Checkout", state: "changed", then: served(false), now: served(true), restorable: true, why: "Turned on since then." }],
+    } } });
+    client.rollbackConfigRestore.mockResolvedValue({ ok: true, data: { outcomes: [{ id: "flag:checkout", ok: true, status: "awaiting_approval" }] } });
+    render(createElement(HomePlanRunner, { target: { ...target, goal: "rollback", environment: environments[0], text: "Roll back web in dev" }, onOpenDeployments: vi.fn(), onHandOff: vi.fn(), onClose: vi.fn() }));
+    fireEvent.click(screen.getByRole("button", { name: "Find version" }));
+    await screen.findByText(/Last good version: a1b2c3d/);
+    fireEvent.click(screen.getByRole("button", { name: "Roll back to a1b2c3d" }));
+    await screen.findByText(/1 flag changed since then/);
+    expect(client.rollbackConfig).toHaveBeenCalledWith("good");
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm: redeploy a1b2c3d and restore 1" }));
+    await waitFor(() => expect(client.rollbackConfigRestore).toHaveBeenCalledWith("good", ["flag:checkout"]));
+    expect(client.rollbackDeployment).toHaveBeenCalledTimes(1);
+    await screen.findByText(/Asked to restore 1 of 1/);
   });
 
   it("refuses honestly when there is nothing to roll back to", async () => {
