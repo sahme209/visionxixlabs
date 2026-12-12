@@ -8,12 +8,14 @@
  *
  * Layout, top to bottom: what needs a person now (broken connections, unfinished sign-ins, team
  * requests, each with its one button), the connectors in use with when V19 last confirmed them, then
- * everything else to add. Rule changes show at once and roll back if the server refuses.
+ * everything else to add. Rule changes show at once and roll back if the server refuses. Each connected
+ * server's details list its tools with a three-way switch (On follows the connector's rule, Ask makes
+ * every call wait for a person, Off stops the Agent calling it).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  CONNECTOR_CATEGORIES, CONNECTOR_MODE_OPTIONS, CONNECTOR_STATE_LABEL, CONNECTOR_STATUS_HELP, CONNECTOR_STATUS_LABEL, connectorErrorText,
-  type ConnectorModeId, type ConnectorStateId, type ConnectorStatusId,
+  CONNECTOR_CATEGORIES, CONNECTOR_MODE_OPTIONS, CONNECTOR_STATE_LABEL, CONNECTOR_STATUS_HELP, CONNECTOR_STATUS_LABEL, TOOL_RULE_OPTIONS, connectorErrorText,
+  type ConnectorModeId, type ConnectorStateId, type ConnectorStatusId, type ToolRuleId, type ToolView,
 } from "@/lib/integrations/connectorMarketplace/connectorLabels";
 import { checkedAgo, connectorAttention, type AttentionItem } from "@/lib/integrations/connectorMarketplace/connectorAttention";
 
@@ -22,15 +24,20 @@ type LastCheck = { at: string | null; outcome: string | null; detail: string | n
 type Connector = {
   id: string; name: string; publisher: string; category: string; status: ConnectorStatusId; auth: string; summary: string; connection: Connection;
   state: ConnectorStateId; mode: ConnectorModeId; serverId: string | null; toolCount: number; readOnlyToolCount: number;
-  lastCheck?: LastCheck; request: { at: string; note: string | null; byYou: boolean } | null;
+  lastCheck?: LastCheck; tools?: ToolView[]; request: { at: string; note: string | null; byYou: boolean } | null;
 };
-type Custom = { id: string; key: string; title: string; host: string; state: ConnectorStateId; mode: ConnectorModeId; toolCount: number; readOnlyToolCount: number; lastCheck?: LastCheck };
+type Custom = { id: string; key: string; title: string; host: string; state: ConnectorStateId; mode: ConnectorModeId; toolCount: number; readOnlyToolCount: number; lastCheck?: LastCheck; tools?: ToolView[] };
 type Board = { connectors: Connector[]; custom: Custom[]; canManage: boolean };
 type Reply = { ok: true; data: Record<string, unknown> } | { ok: false; error: string; message?: string };
 
 const ENDPOINT = "/api/control/connectors";
 const TONE_DOT: Record<AttentionItem["tone"], string> = { urgent: "bg-red-400", waiting: "bg-zinc-300", info: "bg-zinc-600" };
 const DOT: Record<string, string> = { connected: "bg-emerald-400", needs_reconnect: "bg-red-400", pending_sign_in: "bg-amber-400", blocked: "bg-zinc-500", not_connected: "bg-zinc-600", other: "bg-zinc-600" };
+/** " · 2 ask · 1 off" when an admin changed some tools, else nothing. */
+function ruleNote(tools: readonly ToolView[] = []): string {
+  const ask = tools.filter((t) => t.rule === "ask").length, off = tools.filter((t) => t.rule === "off").length;
+  return `${ask ? ` · ${ask} ask` : ""}${off ? ` · ${off} off` : ""}`;
+}
 const field = "mt-1 block w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm text-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-300";
 
 async function call(body?: object): Promise<Reply> {
@@ -89,6 +96,30 @@ export function AgentConnectorsPanel() {
     void act(`mode:${key}`, { action: "set_mode", key, mode }, `${name}: ${CONNECTOR_MODE_OPTIONS.find((m) => m.id === mode)?.label}.`);
   }
 
+  /** One tool's rule, shown at once; the reload after the call puts back the server's answer. */
+  function setToolRule(serverId: string, tool: string, rule: ToolRuleId, name: string) {
+    const patch = (tools?: ToolView[]) => tools?.map((t) => (t.name === tool ? { ...t, rule } : t));
+    setBoard((b) => b && { ...b, connectors: b.connectors.map((c) => (c.serverId === serverId ? { ...c, tools: patch(c.tools) } : c)), custom: b.custom.map((c) => (c.id === serverId ? { ...c, tools: patch(c.tools) } : c)) });
+    void act(`tool:${serverId}:${tool}`, { action: "tool_rule", serverId, tool, rule }, `${name} · ${tool}: ${TOOL_RULE_OPTIONS.find((o) => o.id === rule)?.label}.`);
+  }
+
+  function toolList(serverId: string, name: string, tools: readonly ToolView[] = []) {
+    if (!tools.length) return null;
+    return <div>
+      <p className="text-xs text-zinc-400">Tools · <span className="text-zinc-500">On follows the rule above, Ask waits for a person every time, Off stops the Agent calling it.</span></p>
+      <ul aria-label={`${name} tools`} className="mt-2 grid gap-1 sm:grid-cols-2">{tools.map((t) => <li key={t.name} className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-white/[0.03]">
+        <code className={`min-w-0 flex-1 truncate text-[12px] ${t.rule === "off" ? "text-zinc-500 line-through" : "text-zinc-200"}`} title={t.name}>{t.name}</code>
+        {t.readOnly && <span className="text-[11px] text-zinc-500">reads</span>}
+        {canManage
+          ? <span role="radiogroup" aria-label={`${t.name} rule`} className="inline-flex overflow-hidden rounded-md border border-white/10">{TOOL_RULE_OPTIONS.map((o) =>
+            <button key={o.id} type="button" role="radio" aria-checked={t.rule === o.id} title={o.help} disabled={busy !== null && busy.startsWith(`tool:${serverId}:${t.name}`)}
+              onClick={() => { if (t.rule !== o.id) setToolRule(serverId, t.name, o.id, name); }}
+              className={`px-2 py-0.5 text-[11px] ${t.rule === o.id ? "bg-white/15 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"}`}>{o.label}</button>)}</span>
+          : <span className="text-[11px] text-zinc-400" title={TOOL_RULE_OPTIONS.find((o) => o.id === t.rule)?.help}>{TOOL_RULE_OPTIONS.find((o) => o.id === t.rule)?.label}</span>}
+      </li>)}</ul>
+    </div>;
+  }
+
   function watchSignIn(id: string) {
     if (poll.current) window.clearInterval(poll.current);
     const started = Date.now();
@@ -143,6 +174,7 @@ export function AgentConnectorsPanel() {
       {conn.kind === "via" && <p className="text-xs text-zinc-400">{c.name} has no official server of its own yet. {via?.state === "connected" ? `Turn on the ${c.name} actions in ${via.name} and the Agent can use them.` : `Connect ${via?.name ?? conn.via} first, then turn on the ${c.name} actions there.`}</p>}
       {conn.kind === "local" && <p className="text-xs text-zinc-400">Runs on a person's own computer ({conn.packageType}: <code>{conn.package}</code>), so the cloud Agent can't use it yet.</p>}
       {conn.kind === "native" && <p className="text-xs text-zinc-400">Built into V19. Set it up under <a className="underline underline-offset-2" href={conn.destination === "apps" ? "/control/plugins" : "/control/integrations"}>{conn.destination === "apps" ? "Apps & Skills" : "Integrations"}</a>.</p>}
+      {conn.kind === "remote" && c.state === "connected" && c.serverId && toolList(c.serverId, c.name, c.tools)}
       {conn.kind === "remote" && canManage && c.state !== "blocked" && <div className="flex flex-wrap items-end gap-2">
         <button type="button" className="cockpit-btn cockpit-btn-primary" disabled={busy !== null} onClick={() => void connect(c)}>{busy === c.id ? "Connecting…" : c.state === "connected" ? "Check again" : c.state === "not_connected" ? `Connect ${c.name}` : "Connect again"}</button>
         {c.serverId && c.state !== "not_connected" && <button type="button" className="cockpit-btn" disabled={busy !== null} onClick={() => void act(`dis:${c.id}`, { action: "disconnect", serverId: c.serverId }, `${c.name} disconnected and its saved sign-in deleted.`)}>Disconnect</button>}
@@ -183,7 +215,7 @@ export function AgentConnectorsPanel() {
           </div>
         </div>
         {c.state === "connected"
-          ? <p className="text-xs text-zinc-400">{c.toolCount} tools · {c.readOnlyToolCount} read-only{fresh ? ` · ${fresh}` : ""}</p>
+          ? <p className="text-xs text-zinc-400">{c.toolCount} tools · {c.readOnlyToolCount} read-only{ruleNote(c.tools)}{fresh ? ` · ${fresh}` : ""}</p>
           : <p className="line-clamp-2 text-xs leading-5 text-zinc-400">{c.summary}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-2 text-xs text-zinc-300"><span aria-hidden className={`h-2 w-2 rounded-full ${DOT[st.tone] ?? DOT.other}`} />{st.label}{c.request && c.state !== "connected" ? " · Requested" : ""}</span>
@@ -248,14 +280,14 @@ export function AgentConnectorsPanel() {
 
     {board && board.custom.length > 0 && <section aria-labelledby="connectors-custom" className="mt-6">
       <h3 id="connectors-custom" className="text-sm font-medium">Added by address</h3>
-      <ul className={grid}>{board.custom.map((s) => { const fresh = s.state === "connected" ? checkedAgo(s.lastCheck?.at, now) : null; return <li key={s.id} id={`connector-custom-${s.id}`} className="flex min-w-0 flex-col gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-4">
+      <ul className={grid}>{board.custom.flatMap((s) => { const fresh = s.state === "connected" ? checkedAgo(s.lastCheck?.at, now) : null; const isOpen = open === `custom-${s.id}`; return [<li key={s.id} id={`connector-custom-${s.id}`} data-open={isOpen} className="flex min-w-0 flex-col gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-4 data-[open=true]:border-white/25">
         <div className="min-w-0"><h4 className="truncate text-[13px] font-medium text-zinc-100">{s.title}</h4><p className="truncate text-xs text-zinc-500">{s.host}</p></div>
-        <p className="text-xs text-zinc-400">{s.toolCount} tools · {s.readOnlyToolCount} read-only{fresh ? ` · ${fresh}` : ""}</p>
+        <p className="text-xs text-zinc-400">{s.toolCount} tools · {s.readOnlyToolCount} read-only{ruleNote(s.tools)}{fresh ? ` · ${fresh}` : ""}</p>
         <div className="mt-auto flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-2 text-xs text-zinc-300"><span aria-hidden className={`h-2 w-2 rounded-full ${DOT[s.state] ?? DOT.other}`} />{CONNECTOR_STATE_LABEL[s.state]}</span>
-          <span className="ml-auto flex items-center gap-2">{modeSelect(s.key, s.mode, s.title)}{canManage && <button type="button" className="cockpit-btn cockpit-btn-sm" disabled={busy !== null} onClick={() => void act(`dis:${s.id}`, { action: "disconnect", serverId: s.id }, `${s.title} removed.`)}>Remove</button>}</span>
+          <span className="ml-auto flex items-center gap-2">{modeSelect(s.key, s.mode, s.title)}{(s.tools?.length ?? 0) > 0 && <button type="button" className="cockpit-btn cockpit-btn-sm" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${s.title} tools`} onClick={() => toggle(`custom-${s.id}`)}>{isOpen ? "Hide" : "Tools"}</button>}{canManage && <button type="button" className="cockpit-btn cockpit-btn-sm" disabled={busy !== null} onClick={() => void act(`dis:${s.id}`, { action: "disconnect", serverId: s.id }, `${s.title} removed.`)}>Remove</button>}</span>
         </div>
-      </li>; })}</ul>
+      </li>, isOpen ? <li key={`${s.id}-tools`} className="col-span-full rounded-lg border border-white/8 bg-white/[0.02] p-4 text-[13px]">{toolList(s.id, s.title, s.tools)}</li> : null]; })}</ul>
     </section>}
 
     {board && others.length > 0 && <section aria-labelledby="connectors-more" className="mt-6">

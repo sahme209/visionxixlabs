@@ -1,5 +1,5 @@
 /**
- * Settings → Plan & usage as a live statement, the same picture as the cockpit's Usage & billing:
+ * Settings → Usage & billing as a live statement, the same picture as the cockpit's Usage & billing:
  * the AI balance on the left, "This month so far" on the right. Here every statement line opens
  * to what is behind it (the Reservoir picture for AI, the free allowance for production services,
  * each paid service with its end date), and "Add credit" opens in place: pick an amount, pay on

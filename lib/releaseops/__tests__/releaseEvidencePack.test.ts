@@ -125,6 +125,7 @@ describe("what each change touched when its approval was decided (Reach)", () =>
     expect(reachRecordSummary(record({ workflows: "look: id-token" }))).toContain("; workflow review look: id-token (the picture they saw)");
     expect(reachRecordSummary(record({ dockerfiles: "look: runs-as-root" }))).toContain("; Dockerfile review look: runs-as-root (the picture they saw)");
     expect(reachRecordSummary(record({ terraform: "stop: secret-in-code" }))).toContain("; Terraform review stop: secret-in-code (the picture they saw)");
+    expect(reachRecordSummary(record({ commits: "4 commits; tickets PAY-12" }))).toContain("; 4 commits; tickets PAY-12");
     expect(reachRecordSummary(record())).not.toContain("Kubernetes");
   });
 

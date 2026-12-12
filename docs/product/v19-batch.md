@@ -1,6 +1,6 @@
 # V19 Batch — run governed batch jobs on V19 itself
 
-_Last reviewed 2026-12-06._
+_Last reviewed 2026-12-12._
 
 V19 Batch is V19's own job orchestrator. It sits beside the schedulers V19 connects to (Airflow, Control-M,
 Dagster, Prefect, Argo and others, which keep working as before) as the **Run on V19** option: for teams that
@@ -35,9 +35,42 @@ A flow is one DAG, written as a form (desktop Batches → Run on V19, or the coc
 }
 ```
 
-Limits: 30 tasks, 20 env values (no credential-named keys: secrets are a later round), commands up to 4,000
-characters, timeouts up to 6 hours, up to 5 retries, schedules are 5-field cron in UTC (the same parser as Hosting
-jobs). Cycles, unknown dependencies and duplicate names are refused.
+Limits: 30 tasks, 20 env values (no credential-named keys: credentials come from V19 Secrets listed by name under
+`secrets`), commands up to 4,000 characters, timeouts up to 6 hours, up to 5 retries, schedules are 5-field cron (the
+same parser as Hosting jobs) in UTC or in the IANA zone named by `timezone`. Cycles, unknown dependencies and duplicate
+names are refused.
+
+### Shaping each task (December 12)
+
+Every new field is omitted when it has its default, so definitions written before keep their digest.
+
+- **`timezone`** (flow): the schedule is read on that zone's wall clock (`scheduleMatcher` in the kernel, one
+  `Intl` lookup per quarter hour). Spring forward: a time in the skipped hour does not run that day. Fall back: a
+  time in the repeated hour runs once (the first), unless the schedule runs every hour, which keeps every real hour.
+  `UTC`/`Etc/UTC` normalize to omitted. Backfills, missed-time scans and pauses use the same zone.
+- **`params`** (flow): up to 10 UPPER_CASE run settings with defaults (credential-like names refused). Run now
+  (and the API) may give values for declared names only (`params_unknown` otherwise), so a run is still the approved
+  version. Only values that differ from the default are stored (`BatchRun.params`), audited in `batch.run_started`,
+  sealed in the run record (`params`) and kept by a retry. Tasks read `V19_PARAM_<NAME>`.
+- **`image`, `serverId`** (task): a task's own container image and its own server of the workspace. Each task row is
+  stamped with its target server when the run is created (`BatchTaskRun.targetServerId`); a server claims only its
+  own tasks, and rows from before (no target) run on the flow's server. Proposals check every named server
+  (`task_server_not_found`, by task name). Needs you lists the flow when any of its servers stops checking in.
+- **`waitFor: { everySeconds, timeoutMinutes }`** (task): the command is a check. Exit 0 = ready; anything else is
+  "not yet" (attempt status `not_yet`), checked again after `everySeconds` (15–3,600) while the window from the first
+  try (≤ 24 h) is open; then the task fails with reason `wait_timed_out`. Never counts against retries (a waiting task
+  must have 0 retries). Of a run of "not yet" checks only the first and latest are kept in `attempts`.
+- **`runWhen`** (task, needs at least one upstream task): `all_done` = clean-up, runs once every upstream task is
+  final whatever happened; `any_failed` = runs only if one failed, else `skipped`. A task whose upstream was skipped
+  (and none failed) is skipped too. Neither changes the run's result: a run with a failed task is failed.
+- **Values passed between tasks**: a task prints `##v19-output name=value` (lowercase name, ≤ 10 per task, ≤ 500
+  characters, last one wins, read from its final successful attempt only). Every task downstream of it, directly or
+  not, gets `V19_OUT_<TASK>_<NAME>`. Stored in `BatchTaskRun.outputs`, sealed per task in the run record, carried
+  over by Retry failed tasks.
+
+Migration `20261212100000_batch_task_servers_outputs_params` adds `BatchRun.params`, `BatchTaskRun.targetServerId`
+(indexed with status) and `BatchTaskRun.outputs`. No agent change: the agent already runs whatever image and env a
+claimed task names. Docker proof 33/33 on two real servers: `docs/recovery/2026-12-12/v19-batch-last-phase-e2e/`.
 
 ## Governed changes
 
@@ -133,6 +166,6 @@ jobs). Cycles, unknown dependencies and duplicate names are refused.
 
 ## What it is not (yet)
 
-Honest limits today: one server per flow (no fan-out across machines), no sensors on outside events (files, tables,
-webhooks), cross-flow links only on success for the same data date, no per-task images, missed schedule times only looked back
-31 days. These are the natural next rounds.
+Honest limits today: a task runs on one named server (no pool that picks a free machine), waiting for data is a
+check command (no built-in watcher per storage kind), cross-flow links only on success for the same data date, missed
+schedule times only looked back 31 days.

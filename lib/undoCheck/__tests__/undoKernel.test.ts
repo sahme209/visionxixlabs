@@ -77,7 +77,7 @@ describe("Undo check", () => {
 
   it("never counts what it could not read as harmless", () => {
     const r = checkUndo({ files: [
-      { path: "db/migrate/20261207_drop.rb", patch: "+remove_column :users, :ref" },
+      { path: "db/migrate/20261207_backfill.rb", patch: "+Backfill.new.call" },
       { path: "prisma/migrations/2/migration.sql", patch: null },
     ], base: BASE })!;
     expect(r.verdict).toBe("not_checked");
@@ -91,7 +91,7 @@ describe("Undo check", () => {
   it("adds the unread parts to a serious verdict instead of hiding them", () => {
     const r = checkUndo({ files: [
       { path: "migrations/4.sql", patch: patch("UPDATE a SET b = 1;") },
-      { path: "migrations/5.py", patch: "+op.drop_column('a','c')" },
+      { path: "migrations/5.py", patch: "+run_backfill()" },
     ], base: null })!;
     expect(r.verdict).toBe("data_stays_changed");
     expect(r.sentence).toBe("Rolling back to the live commit brings back the code, not the data: rewrites rows in a. Rolling back the code leaves them as changed. V19 could not read 1 part; check by hand.");

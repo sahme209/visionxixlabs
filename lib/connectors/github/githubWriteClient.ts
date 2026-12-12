@@ -16,6 +16,7 @@ import "server-only";
 
 import { readBoundedGithubBody, withGithubAbort, type GithubReadBudget } from "./boundedGithubRead";
 import type { RepoHardeningFacts } from "@/lib/releaseops/repoHardeningGate";
+import { commitListDigest, compareDigest, pullDigest, pullListDigest, DIGEST_LIMITS, type CommitSummary as AgentCommitSummary, type CompareDigest, type PullDigest, type PullSummary } from "./repositoryReadDigests";
 
 const GITHUB_API = "https://api.github.com";
 
@@ -1398,4 +1399,53 @@ export async function compareCommits(input: { owner: string; repo: string; base:
     return typeof x.filename === "string" ? [{ filename: x.filename.slice(0, 300), status: typeof x.status === "string" ? x.status.slice(0, 20) : "modified", additions: count(x.additions), deletions: count(x.deletions) }] : [];
   });
   return { ok: true, data: { status: d.status, aheadBy: count(d.ahead_by), behindBy: count(d.behind_by), commits, files } };
+}
+
+/** Open pull requests of a repository, most recently updated first. Read only. */
+export async function listOpenPullsForAgent(input: { owner: string; repo: string; installationToken: string }): Promise<GithubWriteResult<{ pullRequests: PullSummary[]; more: boolean }>> {
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
+  const pulls = await gh<unknown>(`${base}/pulls?state=open&sort=updated&direction=desc&per_page=${DIGEST_LIMITS.pulls + 1}`, input.installationToken);
+  if (!pulls.ok) return pulls;
+  return { ok: true, data: pullListDigest(pulls.data) };
+}
+
+/**
+ * One pull request as a reviewer sees it: what it says, the files it changes with their diffs,
+ * the reviews and the comments. A part GitHub would not return is named in `unread`, never
+ * shown as empty. Read only.
+ */
+export async function readPullForAgent(input: { owner: string; repo: string; number: number; installationToken: string }): Promise<GithubWriteResult<PullDigest>> {
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
+  const pull = await gh<unknown>(`${base}/pulls/${input.number}`, input.installationToken);
+  if (!pull.ok) return pull;
+  const part = async (path: string): Promise<unknown | null> => {
+    const result = await gh<unknown>(path, input.installationToken);
+    return result.ok && Array.isArray(result.data) ? result.data : null;
+  };
+  const [files, reviews, reviewComments, comments] = await Promise.all([
+    part(`${base}/pulls/${input.number}/files?per_page=${DIGEST_LIMITS.files + 1}`),
+    part(`${base}/pulls/${input.number}/reviews?per_page=100`),
+    part(`${base}/pulls/${input.number}/comments?per_page=100`),
+    part(`${base}/issues/${input.number}/comments?per_page=100`),
+  ]);
+  const digest = pullDigest({ pull: pull.data, files, reviews, reviewComments, comments });
+  if (!digest) return { ok: false, error: "pull_request_not_found" };
+  return { ok: true, data: digest };
+}
+
+/** The newest commits on a branch, tag or commit, optionally only those touching one path. Read only. */
+export async function readCommitHistoryForAgent(input: { owner: string; repo: string; ref: string; path?: string; installationToken: string }): Promise<GithubWriteResult<{ commits: AgentCommitSummary[]; more: boolean }>> {
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
+  const query = `sha=${encodeURIComponent(input.ref)}${input.path ? `&path=${encodeURIComponent(input.path)}` : ""}&per_page=${DIGEST_LIMITS.commits + 1}`;
+  const commits = await gh<unknown>(`${base}/commits?${query}`, input.installationToken);
+  if (!commits.ok) return commits;
+  return { ok: true, data: commitListDigest(commits.data) };
+}
+
+/** What `head` has that `base` does not: its commits and the files they change, with diffs. Read only. */
+export async function compareRefsForAgent(input: { owner: string; repo: string; base: string; head: string; installationToken: string }): Promise<GithubWriteResult<CompareDigest>> {
+  const base = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
+  const compare = await gh<unknown>(`${base}/compare/${encodeURIComponent(input.base)}...${encodeURIComponent(input.head)}?per_page=${DIGEST_LIMITS.commits}`, input.installationToken);
+  if (!compare.ok) return compare;
+  return { ok: true, data: compareDigest(compare.data) };
 }

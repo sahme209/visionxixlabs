@@ -16,6 +16,7 @@ import {
 } from "@/lib/hosting/hostingAlerts";
 import { resendSendOptions } from "@/lib/email/resendSend";
 import { jobsOf } from "@/lib/hosting/hostingOps";
+import { diskLevel, diskLowSummary, diskOkSummary, type ServerStorage } from "@/lib/hosting/hostingStorage";
 
 const MAX_EMAILS = 20;
 const SEND_TIMEOUT_MS = 5000;
@@ -42,7 +43,7 @@ export async function alertSettingsView(organizationId: string, appId: string, r
 
 // ---------- delivery ----------
 
-type Delivery = (to: { email?: string; slackUrl?: string; webhookUrl?: string; webhookSecret?: string }, message: RenderedAlert) => Promise<boolean>;
+type Delivery = (to: { email?: string; slackUrl?: string; webhookUrl?: string; webhookSecret?: string; userAgent?: string }, message: RenderedAlert) => Promise<boolean>;
 
 async function withTimeout(url: string, init: RequestInit): Promise<boolean> {
   const ctrl = new AbortController();
@@ -75,7 +76,7 @@ const send: Delivery = async (to, message) => {
     const body = JSON.stringify(message.webhook);
     const ts = Math.floor(Date.now() / 1000).toString();
     const sig = createHmac("sha256", to.webhookSecret).update(`${ts}.${body}`).digest("hex");
-    return withTimeout(to.webhookUrl, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "V19-Hosting-Alerts", "X-V19-Timestamp": ts, "X-V19-Signature": `sha256=${sig}` }, body });
+    return withTimeout(to.webhookUrl, { method: "POST", headers: { "Content-Type": "application/json", "User-Agent": to.userAgent ?? "V19-Hosting-Alerts", "X-V19-Timestamp": ts, "X-V19-Signature": `sha256=${sig}` }, body });
   }
   return false;
 };
@@ -91,7 +92,10 @@ async function adminEmails(organizationId: string): Promise<string[]> {
   return users.map((u) => u.email).filter(Boolean);
 }
 
-async function deliver(organizationId: string, settings: StoredAlertSettings, message: RenderedAlert): Promise<string[]> {
+/** Destinations an alert goes to. V19 Watch outage alerts use the same delivery (email to owners and admins, Slack, signed webhook). */
+export type AlertDestinations = Pick<StoredAlertSettings, "email" | "slackUrl" | "webhookUrl" | "webhookSecret">;
+
+export async function deliverAlert(organizationId: string, settings: AlertDestinations, message: RenderedAlert, userAgent?: string): Promise<string[]> {
   const out: string[] = [];
   const fn = deliveryOverride ?? send;
   if (settings.email) {
@@ -101,7 +105,7 @@ async function deliver(organizationId: string, settings: StoredAlertSettings, me
     if (emails.length) out.push(ok === emails.length ? `email:${ok}` : `email:${ok}/${emails.length}`);
   }
   if (settings.slackUrl) out.push((await fn({ slackUrl: settings.slackUrl }, message).catch(() => false)) ? "slack" : "slack:failed");
-  if (settings.webhookUrl && settings.webhookSecret) out.push((await fn({ webhookUrl: settings.webhookUrl, webhookSecret: settings.webhookSecret }, message).catch(() => false)) ? "webhook" : "webhook:failed");
+  if (settings.webhookUrl && settings.webhookSecret) out.push((await fn({ webhookUrl: settings.webhookUrl, webhookSecret: settings.webhookSecret, ...(userAgent ? { userAgent } : {}) }, message).catch(() => false)) ? "webhook" : "webhook:failed");
   return out;
 }
 
@@ -123,11 +127,11 @@ async function scopeFor(organizationId: string, serverId: string, slot: string):
   return { organizationId, appId: app.id, appName: app.name, targetId: target.id, slot, environmentName: env?.name ?? "An environment", settings };
 }
 
-const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : kind === "usage_limit" ? "tab=usage" : kind === "job_failed" || kind === "job_missed" ? "tab=jobs" : "tab=observability"}`;
+const appUrl = (appId: string, rolloutId?: string, kind?: AlertKind) => `${origin()}/control/hosting/apps/${appId}?${rolloutId ? `tab=deployments&rollout=${encodeURIComponent(rolloutId)}` : kind === "new_error" ? "tab=logs&logs=errors" : kind === "usage_limit" ? "tab=usage" : kind === "job_failed" || kind === "job_missed" ? "tab=jobs" : kind === "disk_low" ? "tab=settings" : "tab=observability"}`;
 
 async function announce(scope: Scope, alert: { id: string; kind: AlertKind; startedAt: Date }, state: AlertState, summary: string, rolloutId?: string) {
   const message = renderAlert({ id: alert.id, kind: alert.kind, state, appName: scope.appName, environmentName: scope.environmentName, summary, url: appUrl(scope.appId, rolloutId, alert.kind), at: new Date() });
-  const delivered = await deliver(scope.organizationId, scope.settings, message);
+  const delivered = await deliverAlert(scope.organizationId, scope.settings, message);
   await prisma.hostingAlert.update({ where: { id: alert.id }, data: { delivered: { push: delivered.map((d) => (state === "resolved" ? `resolved:${d}` : d)) } } }).catch(() => undefined);
   await appendAuditEvent(prisma as unknown as AuditEventRepo, {
     organizationId: scope.organizationId, kind: `hosting.alert_${state}`, subjectKind: "hosting_app", subjectId: scope.appId, outcome: state === "resolved" ? "success" : "error",
@@ -174,6 +178,39 @@ export async function alertOnTraffic(organizationId: string, serverId: string, s
       for (const r of result.resolve) await resolve(scope, r.kind, r.summary, now);
     } catch { /* best-effort */ }
   }
+}
+
+/**
+ * After a server sent its disk use: "Disk space is running low" fires once per app with an environment on that
+ * server (on its first environment there that the app's alerts watch), when the disk is 90% full or has under 2 GB free, and resolves under 85%
+ * with 3 GB free (hostingStorage.ts). It names what uses the space and never deletes anything.
+ */
+export async function alertOnServerDisk(organizationId: string, server: { id: string; name: string }, disk: { usedMb: number; totalMb: number }, storage: ServerStorage | null, now = new Date()): Promise<void> {
+  try {
+    const level = diskLevel(disk.usedMb, disk.totalMb);
+    if (!level || level === "between") return;
+    const targets = await prisma.hostingTarget.findMany({ where: { organizationId, serverId: server.id, appId: { not: null } }, orderBy: { createdAt: "asc" }, select: { slot: true, appId: true } });
+    const slotsByApp = new Map<string, string[]>();
+    for (const t of targets) if (t.appId) slotsByApp.set(t.appId, [...(slotsByApp.get(t.appId) ?? []), t.slot]);
+    if (level === "ok") {
+      const open = await prisma.hostingAlert.findMany({ where: { organizationId, kind: "disk_low", state: "firing", slot: { in: targets.map((t) => t.slot) } }, select: { slot: true } });
+      for (const o of open) {
+        const scope = await scopeFor(organizationId, server.id, o.slot);
+        if (scope) await resolve(scope, "disk_low", diskOkSummary(server.name, disk.usedMb, disk.totalMb), now);
+      }
+      return;
+    }
+    // One alert per app: on its first environment on this server that the app's alerts watch.
+    for (const slots of slotsByApp.values()) {
+      for (const slot of slots) {
+        const scope = await scopeFor(organizationId, server.id, slot);
+        if (!scope) continue;
+        const already = await prisma.hostingAlert.findFirst({ where: { appId: scope.appId, kind: "disk_low", state: "firing", slot: { in: slots } }, select: { id: true } });
+        if (!already && ruleEnabled(scope.settings.rules, "disk_low")) await fire(scope, "disk_low", diskLowSummary(server.name, disk.usedMb, disk.totalMb, storage), now);
+        break;
+      }
+    }
+  } catch { /* best-effort */ }
 }
 
 /** A runtime event from the agent (crash, out of memory). */
@@ -362,7 +399,7 @@ export async function sendTestAlert(ctx: Ctx, appId: string): Promise<{ ok: true
   const settings = await plainSettings(ctx.organizationId, app.id, app.alerts);
   if (!settings.email && !settings.slackUrl && !settings.webhookUrl) return { ok: false, error: "no_alert_destinations" };
   const message = renderAlert({ id: `test_${randomBytes(6).toString("hex")}`, kind: "down", state: "firing", appName: app.name, environmentName: "Production", summary: "This is a test alert from V19 Hosting. Nothing is wrong.", url: appUrl(app.id), at: new Date(), test: true });
-  const delivered = await deliver(ctx.organizationId, settings, message);
+  const delivered = await deliverAlert(ctx.organizationId, settings, message);
   await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: ctx.organizationId, kind: "hosting.alert_test", subjectKind: "hosting_app", subjectId: app.id, actorUserId: ctx.userId, summary: `Test alert for ${app.name}: ${delivered.join(", ") || "nothing delivered"}`, detailJson: { delivered } }).catch(() => undefined);
   return { ok: true, delivered };
 }

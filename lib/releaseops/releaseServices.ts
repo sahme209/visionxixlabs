@@ -14,6 +14,7 @@
  * service is not set up here (the work may happen in an outside tool V19 can't see), or V19 could not tell.
  * Nothing here is ever invented and an outside tool is never described as missing or wrong.
  */
+import { incidentSource, type NoiseSource } from "@/lib/onCall/pageNoise";
 
 export type ServiceKey = "runner" | "secrets" | "flags" | "watch" | "on_call";
 /** recorded = V19 has records for this release; none = set up but nothing for this release; not_set_up = not used in this workspace or repository; unknown = V19 could not tell. */
@@ -32,7 +33,7 @@ export interface PackFlagFlip {
 }
 export interface PackWatchRecord { executionId: string; service: string; environment: string; checks: number; failed: number; firstAt: string; lastAt: string }
 export interface PackIncident {
-  id: string; executionId: string; environment: string; source: "production_guard" | "failed_deployment" | "reported";
+  id: string; executionId: string; environment: string; source: NoiseSource;
   severity: string; status: string; title: string; openedAt: string; paged: boolean; acknowledgedAt: string | null;
 }
 export interface ServiceLine { service: ServiceKey; name: string; state: ServiceState; line: string }
@@ -188,5 +189,5 @@ export function flipsDuringRelease<F extends { environmentId: string; startedAt:
 
 /** Which incident source an id came from; matches the On-call noise report's prefixes. */
 export function incidentSourceOf(id: string): PackIncident["source"] {
-  return id.startsWith("grdinc_") ? "production_guard" : id.startsWith("depinc_") ? "failed_deployment" : "reported";
+  return incidentSource(id);
 }

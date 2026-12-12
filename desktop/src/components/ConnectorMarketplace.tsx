@@ -12,11 +12,11 @@ import { open } from "@tauri-apps/plugin-shell";
 import { Plus, Search, X } from "lucide-react";
 import {
   desktopClient,
-  type ConnectorMarketplaceData, type ConnectorMode, type ConnectorState, type MarketplaceConnector, type MarketplaceCustomServer,
+  type ConnectorMarketplaceData, type ConnectorMode, type ConnectorState, type ConnectorToolView, type MarketplaceConnector, type MarketplaceCustomServer,
 } from "../lib/desktopClient";
 import "./ConnectorMarketplace.css";
 import {
-  CONNECTOR_CATEGORIES, CONNECTOR_MODE_OPTIONS, CONNECTOR_STATE_LABEL, CONNECTOR_STATUS_HELP, CONNECTOR_STATUS_LABEL, connectorErrorText,
+  CONNECTOR_CATEGORIES, CONNECTOR_MODE_OPTIONS, CONNECTOR_STATE_LABEL, CONNECTOR_STATUS_HELP, CONNECTOR_STATUS_LABEL, TOOL_RULE_OPTIONS, connectorErrorText, toolRuleSummary,
 } from "../../../lib/integrations/connectorMarketplace/connectorLabels";
 import { checkedAgo, connectorAttention, type AttentionItem } from "../../../lib/integrations/connectorMarketplace/connectorAttention";
 
@@ -168,6 +168,26 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
     </label>;
   }
 
+  /** Per-tool switch: shown at once, the reload after the call puts back the server's answer. */
+  function toolRules(serverId: string, name: string, tools: readonly ConnectorToolView[] = []) {
+    if (!tools.length) return null;
+    const setRule = (tool: string, rule: ConnectorToolView["rule"]) => {
+      const patch = (list?: ConnectorToolView[]) => list?.map((t) => (t.name === tool ? { ...t, rule } : t));
+      setData((d) => d && { ...d, connectors: d.connectors.map((c) => (c.serverId === serverId ? { ...c, tools: patch(c.tools) } : c)), custom: d.custom.map((c) => (c.id === serverId ? { ...c, tools: patch(c.tools) } : c)) });
+      void act(`tool:${serverId}:${tool}`, { action: "tool_rule", serverId, tool, rule }, `${name} · ${tool}: ${TOOL_RULE_OPTIONS.find((o) => o.id === rule)?.label}.`);
+    };
+    return <div className="connector-tools">
+      <p className="connector-help"><strong>{toolRuleSummary(tools)}</strong> · On follows the rule above, Ask waits for a person every time, Off stops the Agent calling it.</p>
+      <ul aria-label={`${name} tools`}>{tools.map((t) => <li key={t.name} data-rule={t.rule}>
+        <code title={t.name}>{t.name}</code>
+        {t.readOnly && <small>reads</small>}
+        {canManage
+          ? <span role="radiogroup" aria-label={`${t.name} rule`} className="connector-tool-switch">{TOOL_RULE_OPTIONS.map((o) => <button key={o.id} type="button" role="radio" aria-checked={t.rule === o.id} title={o.help} onClick={() => { if (t.rule !== o.id) setRule(t.name, o.id); }}>{o.label}</button>)}</span>
+          : <small title={TOOL_RULE_OPTIONS.find((o) => o.id === t.rule)?.help}>{TOOL_RULE_OPTIONS.find((o) => o.id === t.rule)?.label}</small>}
+      </li>)}</ul>
+    </div>;
+  }
+
   function detail(c: MarketplaceConnector) {
     const conn = c.connection; const host = hostOf(c); const via = conn.kind === "via" ? byId.get(conn.via) : null;
     return <section className="connector-detail" aria-label={`${c.name} details`}>
@@ -186,6 +206,7 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
       {conn.kind === "via" && <p className="connector-help">{c.name} has no official server of its own yet. {via?.state === "connected" ? `${via.name} is connected: turn on the ${c.name} actions in ${via.name}, and the Agent can use them.` : `Connect ${via?.name ?? conn.via}, then turn on the ${c.name} actions there.`} {via && via.state !== "connected" && <button type="button" className="connector-link" onClick={() => select({ kind: "catalog", id: via.id })}>Open {via.name}</button>}</p>}
       {conn.kind === "local" && <p className="connector-help">Runs on a person's own computer ({conn.packageType}: <code>{conn.package}</code>). The cloud Agent can't use it yet. {conn.repositoryUrl && <button type="button" className="connector-link" onClick={() => void open(conn.repositoryUrl as string).catch(() => setNotice("The link couldn't be opened."))}>Review the source ↗</button>}</p>}
       {(conn.kind === "remote" || conn.kind === "via") && modeControl(c.id, c.mode, c.name)}
+      {conn.kind === "remote" && c.state === "connected" && c.serverId && toolRules(c.serverId, c.name, c.tools)}
       {conn.kind === "remote" && canManage && c.state !== "blocked" && <div className="connector-actions">
         <button type="button" className="btn-primary" disabled={busy !== null} onClick={() => void connect(c)}>{busy === c.id ? "Connecting…" : c.state === "connected" ? "Check again" : c.state === "not_connected" ? `Connect ${c.name}` : "Connect again"}</button>
         <button type="button" className="connector-link" onClick={() => setShowToken((v) => !v)} aria-expanded={showToken}>{showToken ? "Hide API token" : "Use an API token instead"}</button>
@@ -210,6 +231,7 @@ export function ConnectorMarketplace({ query, compact = false, onShowAll, onOpen
       <header><div><h3>{s.title}</h3><p>{s.host} · added by your workspace</p></div><button type="button" className="connector-close" aria-label="Close details" onClick={() => select(null)}><X size={14} aria-hidden /></button></header>
       <dl className="connector-facts"><div><dt>Status</dt><dd><span className="connector-dot" data-state={s.state} aria-hidden />{STATE_LABEL[s.state]}</dd></div><div><dt>Tools</dt><dd>{s.toolCount} ({s.readOnlyToolCount} read-only)</dd></div></dl>
       {modeControl(s.key, s.mode, s.title)}
+      {s.state === "connected" && toolRules(s.id, s.title, s.tools)}
       {canManage && <div className="connector-actions"><button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void act(`dis:${s.id}`, { action: "disconnect", serverId: s.id }, `${s.title} removed.`)}>Remove</button></div>}
     </section>;
   }

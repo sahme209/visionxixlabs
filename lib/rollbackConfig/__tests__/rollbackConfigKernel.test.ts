@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flagStateAt, oneStepRestorable, pickRestorable, restoreReason, rollbackConfig, sameServed, type RollbackConfigInput, type RollbackConfigItem, restoreSummary, rollbackItemTitle, restoreWhoCan, ROLLBACK_ITEM_STATE_LABEL, rollbackMigrations, migrationLines, migrationsNeedAttention } from "../rollbackConfigKernel";
+import { flagStateAt, oneStepRestorable, pickRestorable, restoreReason, rollbackConfig, sameServed, type RollbackConfigInput, type RollbackConfigItem, restoreSummary, rollbackItemTitle, restoreWhoCan, ROLLBACK_ITEM_STATE_LABEL, rollbackMigrations, migrationLines, migrationsNeedAttention, rollbackLeavesLine, servingNoteFor } from "../rollbackConfigKernel";
 
 const LIVE = new Date("2026-12-01T10:00:00Z");
 const at = (h: number) => new Date(LIVE.getTime() + h * 3_600_000);
@@ -175,5 +175,34 @@ describe("database migrations since the target", () => {
     const r = rollbackMigrations({ target: T, now: T, compare: null });
     expect(r).toMatchObject({ state: "read", undo: null });
     expect(r.sentence).toContain("last deployed here");
+  });
+});
+
+describe("the line for a rollback nobody confirmed on a screen", () => {
+  const rotated = { secretReads: [{ name: "db_password", environmentId: "env1", version: 3, fingerprint: "fp_a" }], secretsNow: [{ name: "db_password", environmentId: "env1", version: 4, fingerprint: "fp_b" }], secretsKept: [] };
+  const flag = { key: "new-checkout", name: "New checkout", current: on100, changes: [{ startedAt: at(1), completedAt: at(1), previousState: off }] };
+
+  it("names the secrets and flags the rollback leaves, by name only", () => {
+    const line = rollbackLeavesLine(rollbackConfig(input({ ...rotated, flags: [flag] })))!;
+    expect(line).toBe("The rollback redeploys the code only; it leaves secret db_password and flag new-checkout as they are now.");
+    expect(line).not.toMatch(/fp_|\bsafe\b/);
+  });
+
+  it("adds the database part only when it needs attention or is not known", () => {
+    const report = rollbackConfig(input());
+    expect(rollbackLeavesLine(report)).toBeNull();
+    report.migrations = rollbackMigrations({ target: SHA, now: "b".repeat(40), compare: { ok: true, behindBy: 0, truncated: false, files: [{ path: "db/migrate/1_drop.rb", status: "added", patch: "+class X < ActiveRecord::Migration[7.1]\n+  def change\n+    remove_column :users, :email\n+  end\n+end" }] } });
+    expect(rollbackLeavesLine(report)).toContain("Database: Roll back to 3f2a91c will not undo this: drops column email from users.");
+    report.migrations = rollbackMigrations({ target: SHA, now: "b".repeat(40), compare: { ok: true, behindBy: 0, truncated: false, files: [] } });
+    expect(rollbackLeavesLine(report)).toBeNull();
+    report.migrations = rollbackMigrations({ target: SHA, now: null, compare: null });
+    expect(rollbackLeavesLine(report)).toContain("Database: V19 has no record of what runs here now");
+  });
+
+  it("speaks about what is serving only on a mismatch", () => {
+    expect(servingNoteFor(null)).toBeNull();
+    expect(servingNoteFor({ service: "api", verdict: "matches", sentence: "x" })).toBeNull();
+    expect(servingNoteFor({ service: "api", verdict: "not_known", sentence: "x" })).toBeNull();
+    expect(servingNoteFor({ service: "api", verdict: "serving_previous", sentence: "V19 deployed A, but the service still answers B." })).toBe("api: V19 deployed A, but the service still answers B. This note starts from what V19 deployed, so it may not match what is really running.");
   });
 });

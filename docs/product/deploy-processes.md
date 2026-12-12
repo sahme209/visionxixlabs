@@ -201,3 +201,8 @@ waits for an owner or admin (`verification_degraded|not_watched|unknown`), who a
 A held next part (approval, freeze, gate) also waits for a person (`verified_next_part_held`). Audit
 `deploy_release.verifying|verified|verification_failed|verification_asked`. Removing a verify step from a production
 plan is listed as less safe. It reads V19 Watch, so the service must be watched there; it never rolls back by itself.
+
+
+## Pauses show what the release touches (December 12)
+
+A run waiting at a manual intervention shows Reach for that release in that environment: the apps, secrets and flags it reaches, the commits and tickets since what ran before the run, the change reviews and the last times there. Continue or Stop records that picture beside the answer. See `docs/product/reach.md`.
