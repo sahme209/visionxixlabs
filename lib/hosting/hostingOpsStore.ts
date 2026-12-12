@@ -20,6 +20,7 @@ import { missedJobs } from "@/lib/hosting/hostingAlerts";
 import { routingView } from "@/lib/hosting/hostingRoutingStore";
 import { logDrainView } from "@/lib/hosting/hostingLogDrainStore";
 import { describeCanaryPolicy, validateCanaryPolicy } from "@/lib/hosting/hostingCanary";
+import { diskOf } from "@/lib/hosting/hostingDisk";
 
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -111,6 +112,8 @@ export async function updateScale(ctx: Ctx, appId: string, targetId: unknown, ra
   const parsed = validateScale(raw);
   if (!parsed.ok) return parsed;
   const v = parsed.value;
+  // A persistent disk belongs to one copy at a time.
+  if (v.instances > 1 && diskOf(app.routing)) return { ok: false as const, error: "disk_needs_one_copy" };
   await prisma.hostingTarget.update({ where: { id: target.id }, data: v });
   const limits = [v.cpuLimit !== null ? `${v.cpuLimit} CPU` : null, v.memoryLimitMb !== null ? `${v.memoryLimitMb} MB memory` : null].filter(Boolean).join(", ") || "no limits";
   await audit(ctx, "hosting.app_scaled", app.id, `${app.name} in ${await envName(ctx.organizationId, target.environmentId)}: ${v.instances} ${v.instances === 1 ? "copy" : "copies"}, ${limits} per copy (was ${target.instances})`, { targetId: target.id, ...v, previousInstances: target.instances });
@@ -125,6 +128,8 @@ export async function setGradualRollout(ctx: Ctx, appId: string, targetId: unkno
   const parsed = validateCanaryPolicy(raw);
   if (!parsed.ok) return parsed;
   const v = parsed.value;
+  // Two versions can't share a persistent disk, so an app with one deploys all at once.
+  if (v.canarySteps.length && diskOf(app.routing)) return { ok: false as const, error: "disk_no_gradual_rollouts" };
   await prisma.hostingTarget.update({ where: { id: target.id }, data: v });
   const env = await envName(ctx.organizationId, target.environmentId);
   const before = describeCanaryPolicy({ steps: target.canarySteps, stepMinutes: target.canaryStepMinutes, autoRollback: target.canaryAutoRollback });

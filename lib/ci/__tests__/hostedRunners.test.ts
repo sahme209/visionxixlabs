@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostedBootScript, hostedLaunchToken, admitRun, chargeForRun, chargeForSeconds, estimateRun, HOSTED_RUNNERS, HOSTED_SPEEDS, hostedRunnersLive, hostedSpeed, limitMeter, machineMargin, machineStep, moneyLabel, mostARunCanCost, rateLabel, validMonthlyLimit } from "../hostedRunners";
+import { settledCents, hostedBootScript, hostedLaunchToken, admitRun, chargeForRun, chargeForSeconds, estimateRun, HOSTED_RUNNERS, HOSTED_SPEEDS, hostedRunnersLive, hostedSpeed, limitMeter, machineMargin, machineStep, moneyLabel, mostARunCanCost, rateLabel, validMonthlyLimit } from "../hostedRunners";
 
 const standard = hostedSpeed("standard"), fast = hostedSpeed("fast");
 const pipeline = { steps: [{ timeoutMinutes: 10 }, { timeoutMinutes: 10 }, { timeoutMinutes: 20 }] };
@@ -158,5 +158,24 @@ describe("hosted runners: boot script", () => {
   it("gives one launch token per workspace and generation", () => {
     expect(hostedLaunchToken("org_1", 3)).toBe("v19hr-org_1-3");
     expect(hostedLaunchToken("o".repeat(100), 1).length).toBe(64);
+  });
+});
+
+describe("hosted runners: what a finished run is charged", () => {
+  const run = (cents: number) => ({ cents, seconds: 60, reason: "tests_finished" as const, sentence: "" });
+
+  it("never more than the hold", () => {
+    expect(settledCents(run(10), 48, 0)).toBe(10);
+    expect(settledCents(run(60), 48, 500)).toBe(48);
+  });
+
+  it("a run taken before it was admitted is charged only from what the limit has left", () => {
+    expect(settledCents(run(10), null, 4)).toBe(4);
+    expect(settledCents(run(10), null, 0)).toBe(0);
+    expect(settledCents(run(10), null, 100)).toBe(10);
+  });
+
+  it("refuses to start when the balance can't be read", () => {
+    expect(admitRun({ enabled: true, monthlyLimitCents: 2000, spentThisMonthCents: 0, heldCents: 0, balanceCents: null, mostCents: 48 })).toMatchObject({ ok: false, refusal: "billing_not_connected" });
   });
 });

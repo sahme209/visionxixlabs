@@ -39,7 +39,9 @@ export async function readCiPipelineAt(token: string, owner: string, name: strin
   if (!res.ok) return { ok: false, error: "github_api_failed" };
   const text = await res.text();
   if (text.length > 64 * 1024) return { ok: false, error: "pipeline_too_large" };
-  return parsePipeline(text);
+  const parsed = parsePipeline(text);
+  // Test jobs run in the Linux test container; "os": "windows" is for deploy processes only.
+  return parsed.ok && parsed.pipeline.os ? { ok: false, error: "pipeline_invalid_os" } : parsed;
 }
 
 /** Post `v19/tests` on the commit. Returns whether GitHub accepted it (the App may not have Commit statuses yet). */

@@ -1,0 +1,93 @@
+name: Windows runner
+
+# The V19 Runner for Windows, end to end on a free GitHub Windows Server 2022 machine: IIS installed, the runner
+# enrolled against a stand-in for V19's runner endpoints (deploy/runner-windows/test/mock-v19.mjs), and seven
+# deploys built by V19's own kernels: two real IIS site + app pool + Windows service deploys (create, then
+# upgrade), a site whose check fails and a service that crashes (both must switch back by themselves), a cancel,
+# a time limit and a Linux process the runner must refuse. Then the server itself is checked.
+
+on:
+  pull_request:
+    paths:
+      - "deploy/runner-windows/**"
+      - "lib/runnerDeploy/**"
+      - "lib/ci/ciKernel.ts"
+      - ".github/workflows/windows-runner.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/runner-windows/**"
+      - "lib/runnerDeploy/**"
+      - "lib/ci/ciKernel.ts"
+      - ".github/workflows/windows-runner.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-runner-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install IIS
+        shell: powershell
+        run: |
+          Install-WindowsFeature -Name Web-Server -IncludeManagementTools | Format-List Success, RestartNeeded
+          Import-Module WebAdministration
+          Get-Website | Format-Table Name, State, PhysicalPath
+
+      - name: Build the deploys with V19's kernels
+        working-directory: deploy/runner-windows/test
+        run: node --experimental-strip-types --import ./alias-loader.mjs build-jobs.mjs "$env:RUNNER_TEMP\jobs.json"
+
+      - name: Pack the commit's source
+        run: tar -czf "$env:RUNNER_TEMP\source.tar.gz" -C deploy/runner-windows/test fixture
+
+      - name: Run the runner against the stand-in V19
+        shell: powershell
+        run: |
+          $mock = Start-Process node -ArgumentList 'deploy/runner-windows/test/mock-v19.mjs', '8787', "$env:RUNNER_TEMP\jobs.json", "$env:RUNNER_TEMP\source.tar.gz", "$env:RUNNER_TEMP\results.json" -PassThru -NoNewWindow
+          Start-Sleep -Seconds 2
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File deploy/runner-windows/v19-runner.ps1 -Url http://127.0.0.1:8787 -EnrollmentToken v19he_test_enrollment_token -DataDir "$env:RUNNER_TEMP\v19runner" -ExitWhenIdle
+          $rc = $LASTEXITCODE
+          Stop-Process -Id $mock.Id -Force
+          exit $rc
+
+      - name: Check what the runner reported
+        working-directory: deploy/runner-windows/test
+        run: node --experimental-strip-types --import ./alias-loader.mjs verify.mjs "$env:RUNNER_TEMP\results.json"
+
+      - name: Check the server itself
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module WebAdministration
+          $site = (Get-Item 'IIS:\Sites\v19-test').physicalPath
+          if ($site -notlike '*\releases\exsecond') { throw "site v19-test is on $site, expected the exsecond release (the failed exbadsite release must have been switched back)" }
+          $pool = Get-Item 'IIS:\AppPools\v19-test'
+          if ($pool.managedRuntimeVersion -ne '' -or $pool.processModel.identityType -ne 'ApplicationPoolIdentity') { throw "app pool settings: runtime '$($pool.managedRuntimeVersion)', identity $($pool.processModel.identityType)" }
+          $svc = Get-CimInstance Win32_Service -Filter "Name='V19TestService'"
+          if ($svc.State -ne 'Running' -or $svc.PathName -notlike '*\releases\exsecond\*') { throw "service is $($svc.State) on $($svc.PathName), expected Running on the exsecond release" }
+          if ($svc.StartName -ne 'NT AUTHORITY\LocalService') { throw "service runs as $($svc.StartName)" }
+          $answer = (Invoke-WebRequest http://localhost:9090/ -UseBasicParsing).Content
+          if ($answer -notlike '*exsecond*') { throw "service answers $answer" }
+          $cred = Get-Acl "$env:RUNNER_TEMP\v19runner\credential"
+          if ($cred.AreAccessRulesProtected -ne $true -or @($cred.Access | Where-Object { $_.IdentityReference -notin 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators' }).Count) { throw "credential file is readable by more than SYSTEM and Administrators" }
+          Write-Host "site on $site; service $($svc.State) on $($svc.PathName) as $($svc.StartName); credential locked down"
+
+      - name: Show the reports
+        if: failure()
+        shell: powershell
+        run: if (Test-Path "$env:RUNNER_TEMP\results.json") { Get-Content "$env:RUNNER_TEMP\results.json" -Raw }

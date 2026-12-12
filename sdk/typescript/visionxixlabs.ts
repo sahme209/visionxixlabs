@@ -277,7 +277,7 @@ export interface ChangeHealthSignals {
   minutesSinceDeploy: number; anomalyDetected: boolean;
 }
 
-export type ChangeOutcomeResponse = { ok: true; data: { id: string; status: string; verification?: { verdict: string; reasons: string[] } } };
+export type ChangeOutcomeResponse = { ok: true; data: { id: string; status: string; verification?: { verdict: string; reasons: string[] }; /** True when this outcome was already recorded; nothing changed. */ repeated?: true } };
 
 export interface ObservedChangesInput {
   provider: "aws_cloudtrail" | "azure_activity" | "gcp_audit" | "kubernetes_audit" | "launchdarkly_audit" | "cloudflare_audit" | "github_audit";

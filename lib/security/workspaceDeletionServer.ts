@@ -24,7 +24,7 @@ type Db = any;
 const db = prisma as unknown as Db;
 
 /** Audit tables refuse deletes unless the transaction marks itself as an erase (migration 20261208020000). */
-const AUDIT_TABLES = new Set(["AuditEvent", "AuditSeal", "SecureAuditRecord", "ChangeTicketRecord"]);
+const AUDIT_TABLES = new Set(["AuditEvent", "AuditSeal", "SecureAuditRecord", "ChangeTicketRecord", "DeployRelease"]);
 const LEASE_MS = 10 * 60_000;
 const OPEN = ["scheduled", "deleting"];
 

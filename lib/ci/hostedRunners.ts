@@ -60,6 +60,9 @@ export const HOSTED_RUNNERS = {
   estimateRuns: 10,
 } as const;
 
+/** Memory the test container may use on each speed: what the machine has, minus room for the system (measured on our own runner). */
+export const HOSTED_CI_MEMORY_MB: Record<HostedSpeed, number> = { standard: 14_336, fast: 30_000 };
+
 export const isHostedSpeed = (v: unknown): v is HostedSpeed => v === "standard" || v === "fast";
 export const hostedSpeed = (speed: HostedSpeed): HostedSpeedDef => HOSTED_SPEEDS.find((s) => s.speed === speed)!;
 
@@ -154,7 +157,7 @@ export function validMonthlyLimit(cents: unknown): cents is number {
   return typeof cents === "number" && Number.isSafeInteger(cents) && cents >= HOSTED_RUNNERS.minMonthlyLimitCents && cents <= HOSTED_RUNNERS.maxMonthlyLimitCents;
 }
 
-export type AdmitRefusal = "hosted_runners_off" | "monthly_limit_reached" | "balance_too_low";
+export type AdmitRefusal = "hosted_runners_off" | "monthly_limit_reached" | "balance_too_low" | "billing_not_connected";
 export type AdmitResult = { ok: true; holdCents: number } | { ok: false; refusal: AdmitRefusal; sentence: string; fix: string };
 
 /**
@@ -162,7 +165,7 @@ export type AdmitResult = { ok: true; holdCents: number } | { ok: false; refusal
  * prepaid balance are never passed, even when several runs go at once. Held money a run doesn't
  * use is released the moment it ends.
  */
-export function admitRun(input: { enabled: boolean; monthlyLimitCents: number; spentThisMonthCents: number; heldCents: number; balanceCents: number; mostCents: number }): AdmitResult {
+export function admitRun(input: { enabled: boolean; monthlyLimitCents: number; spentThisMonthCents: number; heldCents: number; balanceCents: number | null; mostCents: number }): AdmitResult {
   if (!input.enabled) return { ok: false, refusal: "hosted_runners_off", sentence: "V19-hosted runners are off for this workspace.", fix: "Switch them on in Runners." };
   const committed = Math.max(0, input.spentThisMonthCents) + Math.max(0, input.heldCents);
   if (committed + input.mostCents > input.monthlyLimitCents) {
@@ -172,6 +175,8 @@ export function admitRun(input: { enabled: boolean; monthlyLimitCents: number; s
       fix: "Raise the monthly limit, or wait for next month.",
     };
   }
+  // Never run on a balance V19 can't read: nothing starts that might not be paid for.
+  if (input.balanceCents === null) return { ok: false, refusal: "billing_not_connected", sentence: "V19 can't read this workspace's balance right now, so the run waits.", fix: "Try again in a few minutes." };
   if (Math.max(0, input.balanceCents) - Math.max(0, input.heldCents) < input.mostCents) {
     return { ok: false, refusal: "balance_too_low", sentence: `This run could cost up to ${moneyLabel(input.mostCents)} and the workspace balance doesn't cover it.`, fix: "Add credit." };
   }
@@ -233,3 +238,16 @@ export function hostedBootScript(installCommand: string): string {
 
 /** AWS idempotency: one launch per workspace and generation, so a retried cron never starts two machines. */
 export const hostedLaunchToken = (organizationId: string, generation: number) => `v19hr-${organizationId}-${generation}`.slice(0, 64);
+
+/**
+ * What a run is actually charged when it ends. Never more than its hold, and never more than the
+ * monthly limit has left: a run the machine took before V19 admitted it (it can happen in the minute
+ * between a push and the next check) is charged only from what is left, and V19 carries the rest.
+ */
+export function settledCents(charge: RunCharge, holdCents: number | null, limitLeftCents: number): number {
+  const cap = Math.max(0, limitLeftCents) + Math.max(0, holdCents ?? 0);
+  return Math.max(0, Math.min(charge.cents, holdCents ?? charge.cents, cap));
+}
+
+/** The name of the server row a workspace's hosted machine enrolls as. One per workspace. */
+export const HOSTED_SERVER_NAME = "v19-hosted-runner";

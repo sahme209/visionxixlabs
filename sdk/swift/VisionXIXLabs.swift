@@ -1506,7 +1506,13 @@ public struct SubmitChangeResponse: Decodable {
 
 public struct ChangeOutcomeResponse: Decodable {
     public struct Verification: Decodable { public let verdict: String; public let reasons: [String] }
-    public struct Outcome: Decodable { public let id: String; public let status: String; public let verification: Verification? }
+    public struct Outcome: Decodable {
+        public let id: String
+        public let status: String
+        public let verification: Verification?
+        /// True when this outcome was already recorded; nothing changed.
+        public let repeated: Bool?
+    }
     public let ok: Bool
     public let data: Outcome?
 }

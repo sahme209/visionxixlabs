@@ -10,8 +10,8 @@ release may go out, and the tooling refuses anything that breaks them. V19 now s
 
 The V19 production standard, for a production environment with the guard on (`guard:strict`):
 
-1. **Every release is watched.** No release goes out unless a V19 Watch check watches it and will tell someone or
-   roll back when it fails.
+1. **Every release is watched.** No release goes out unless a V19 Watch check (an address check, or since round 18 a
+   metric or log check) watches it and will tell someone or roll back when it fails.
 2. **Proven below production first.** The exact commit already ran successfully in a lower environment for the soak
    time (default 30 minutes, `guard-soak:<10..1440>`), and Watch there is not failing it.
 3. **Never deploy into a fire.** While production is failing in Watch, burning its error budget at a paging rate, or
@@ -276,3 +276,17 @@ gate (`reportFor` with the default soak, or the current policy plus the hold) an
 `GET /api/control/guard`), changes nothing and is not audited. A preview that can't be built is `null` and the panel
 says so; it is a reading of the current facts, never a promise about a later deploy. No migration.
 
+
+## Round 18: metric checks count as watching
+
+Rounds 14 to 17 of V19 Watch added metric and log checks that compare each release with the one before it, down to
+V19 Hosting checks that need no setup. The guard's first rule still only counted address (HTTPS) checks, so a service
+watched only by metric checks held every deploy as "no check switched on". Now `guardServer` also counts the service's
+enabled `WatchMetricCheck` rows (`enabledMetricChecks`; before that table exists there are none, any other read failure
+makes Watch unknown and holds, as before), and either kind makes a service watched. The rule says what watches the
+release ("API is watched by 2 address checks and 1 metric check and will act on a failing release.", `watchedBy`), and
+when every unwatched service is linked to a V19 Hosting app the fix is the one press: "In Watch, press Add V19 Hosting
+checks: they need no setup." The other rules, the preview, Needs you and evidence packs read the same rule, so they
+follow. A metric check only runs while a release is new (a canary, or inside the service's window), so it watches
+releases, not the service between them; a failing comparison still makes Watch Failing, which the "never deploy into a
+fire" rule already reads. No migration.
