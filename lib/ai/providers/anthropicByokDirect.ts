@@ -4,6 +4,7 @@ import { assertOnlineAIDispatch } from "@/lib/ai/installationDispatchMode";
 import { denyIsolatedExternalIO } from "@/lib/billing/isolatedApplication/runtime";
 import { redact } from "@/lib/security/redaction";
 import type { AgentImage } from "@/lib/ai/agentImages";
+import { anthropicCachePlan } from "@/lib/ai/anthropicByokCachePlan";
 import { ANTHROPIC_BYOK_OUTPUT_TOKENS, directAnthropicModel, type AnthropicUsage } from "@/lib/ai/anthropicByokPricing";
 
 export type AnthropicByokResult = Readonly<{
@@ -27,7 +28,7 @@ export class AnthropicByokCallFailed extends Error {
 /**
  * One Messages call on the workspace's own Anthropic key, straight to
  * api.anthropic.com. No retries (each step has exactly one admitted attempt),
- * no tools, bounded output. Text deltas go to onText for the live draft.
+ * no tools, bounded output, prompt caching on (5-minute). Text deltas go to onText for the live draft.
  */
 export async function sendAnthropicByokMessage(input: {
   apiKey: string;
@@ -45,7 +46,8 @@ export async function sendAnthropicByokMessage(input: {
   const client = new Anthropic({ apiKey: input.apiKey, maxRetries: 0, timeout: 120_000 });
   const prompt = redact(input.prompt);
   const content: Anthropic.ContentBlockParam[] = [
-    { type: "text", text: prompt },
+    // Cut and marked so each step reads the framing and earlier conversation from Anthropic's cache.
+    ...anthropicCachePlan(prompt).map(block => ({ type: "text" as const, text: block.text, ...(block.cache ? { cache_control: { type: "ephemeral" as const } } : {}) })),
     ...(input.images ?? []).map(image => ({ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType, data: image.data } })),
   ];
   let raw = "";
