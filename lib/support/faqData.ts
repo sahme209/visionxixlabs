@@ -8,15 +8,15 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
     items: [
       {
         q: "What is V19?",
-        a: "A downloadable deployment-operations workspace for intake, readiness, approvals, plan review, guided execution, validation, evidence, and closure. Connector and execution availability is shown in the installed release.",
+        a: "Change safety for regulated teams. V19 is one system for every production change: it runs the deploy, keeps the change ticket, asks a second person to approve, ties that approval to exactly the commit that shipped, and keeps the evidence your auditors ask for. You use it in the V19 desktop app, with setup and admin pages in the web cockpit.",
       },
       {
         q: "What is the main workflow?",
-        a: "A user selects a repository, branch, and environment, then asks the Agent for an outcome. Read-only tools can run inline. Any GitHub write or deployment stops at an explicit proposal, risk check, and admin approval before the real action runs.",
+        a: "Connect GitHub, pick a repository and an environment, and start a deploy or a merge. V19 shows what changes and how risky it is, asks someone other than you to approve it, then runs it with a staged rollout that halts on its own if things go wrong. The Agent can do the same work for you, and it never approves its own changes.",
       },
       {
         q: "Does V19 replace my existing tooling?",
-        a: "No. The released path uses your GitHub repository, GitHub Actions workflow, AWS role, ECS target, and optional Airflow installation. V19 adds selection, governance, approval, and evidence around those systems.",
+        a: "It replaces the tools you stitched together around a release: the deploy tool (such as Harness or Octopus Deploy), the change-ticket queue, the approval rules in CI and the folder of audit evidence. Your code stays on GitHub and your cloud stays yours. You can also move gradually: V19 can gate deploys that still run in Azure DevOps, GitLab, Harness or Octopus.",
       },
     ],
   },
@@ -25,7 +25,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
     items: [
       {
         q: "Which production deployment path is released?",
-        a: "AWS ECS deployment is released through the tenant's own GitHub Actions workflow. GitHub Actions uses OIDC to assume the configured AWS role, waits for ECS steady state, and rolls back to the previous task definition if stabilization fails.",
+        a: "V19 deploys through your own GitHub Actions workflows. For AWS ECS, the workflow signs in to your AWS role with short-lived credentials, waits until the service is healthy, and rolls back to the previous version if it isn't. Deploys that run in Azure DevOps, GitLab, Harness or Octopus can wait on a V19 approval before they go.",
       },
       {
         q: "What permissions does V19 need?",
@@ -33,7 +33,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
       },
       {
         q: "Are credentials stored?",
-        a: "The released AWS deployment path stores no long-lived AWS access key in V19. GitHub Actions obtains short-lived AWS credentials through OIDC. Provider tokens and desktop sessions remain tenant-scoped and are handled by the service, not entered into chat.",
+        a: "The released AWS deployment path stores no long-lived AWS access key in V19. GitHub Actions obtains short-lived AWS credentials through OIDC. Provider tokens and desktop sessions belong to your workspace only, and you never paste them into chat.",
       },
       {
         q: "How do I revoke access?",
@@ -46,7 +46,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
     items: [
       {
         q: "Can the Agent change a repository by itself?",
-        a: "No. Repository reads can execute inline, but branch creation, file commits, and pull-request creation become persisted action proposals. An authorized workspace admin must approve the proposal before the write function runs.",
+        a: "Only where your admin allows it. With Build mode on, the Agent can write freely on its own development branches. Anything that reaches production, and any change to your CI or deploy files, waits for a person to approve it. The Agent can never approve its own work.",
       },
       {
         q: "What is recorded?",
@@ -58,7 +58,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
       },
       {
         q: "Does the Agent remember repository context?",
-        a: "The desktop app keeps repository, branch, environment, and conversation context visible and click-selectable. Treat persistent cross-conversation memory as release-dependent; the installed app is the authority for what is available.",
+        a: "Yes. Each conversation keeps the repository, branch and environment you picked, and the Agent can keep notes for your workspace between conversations.",
       },
     ],
   },
@@ -71,11 +71,11 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
       },
       {
         q: "What if an execution fails?",
-        a: "Rollback availability depends on the active adapter, prerequisites, and verified recovery evidence. When automatic rollback is unavailable, the app must keep the failure visible and require an explicit manual recovery path.",
+        a: "A staged rollout halts on its own when health checks fail, and the deploy rolls back where your target supports it (AWS ECS does). If a rollback can't run automatically, V19 keeps the failure on screen so a person can deploy the last good version.",
       },
       {
         q: "Can an admin bypass production controls?",
-        a: "The product is designed around explicit authority and evidence. Any emergency or direct-production path must be separately permissioned, visibly labeled, and audited; availability depends on the installed release and workspace policy.",
+        a: "Not by default. An owner can turn on an emergency path ahead of time for when V19 itself can't be reached. Every use is recorded, alerts your team and shows up for review. See /docs/break-glass.",
       },
     ],
   },
@@ -92,7 +92,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
       },
       {
         q: "What happens after an ECS dispatch?",
-        a: "The tenant workflow captures the previous task definition, performs the deployment, waits on ECS steady-state validation, and automatically restores the previous task definition if the new service does not stabilize.",
+        a: "Your workflow records the previous task definition, performs the deployment, waits on ECS steady-state validation, and automatically restores the previous task definition if the new service does not stabilize.",
       },
     ],
   },
@@ -101,15 +101,15 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
     items: [
       {
         q: "Is there a desktop app?",
-        a: "Yes. The downloadable Tauri desktop app is the product interface. The download page is the authority for currently published, signed platform builds.",
+        a: "Yes. The signed V19 desktop app for macOS, Windows and Linux is where daily work happens. Get it from /download.",
       },
       {
         q: "What does the desktop app do that the web doesn't?",
-        a: "The public website explains and demonstrates the product. Signed-in workspace pages in the browser live under /control (members, governance, agent gateway, trust tools, usage and settings). Operational work such as deployments happens in the desktop app with desktop-session authentication.",
+        a: "Daily work (deploys, approvals, tickets, the Agent) lives in the desktop app. Setup, admin and audit pages (members, approval rules, integrations, billing, evidence for auditors) live in the web cockpit, and the desktop app links straight to them.",
       },
       {
         q: "Where do I download?",
-        a: "Visit /download for OS-detected install links and the full platform roadmap.",
+        a: "Visit /download. It picks the right installer for your computer.",
       },
     ],
   },
@@ -126,7 +126,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
       },
       {
         q: "Which identity options are available?",
-        a: "Enterprise identity configuration exists, but a configured provider remains pending until a real OIDC or SAML client and sign-in path are verified. A logo or saved provider record does not mean enterprise sign-in is active.",
+        a: "Email, Google and GitHub sign-in, plus company single sign-on with SAML or OIDC (Okta, Microsoft Entra, Google Workspace and others). With SSO, V19 picks the connection from the work email and gives roles only from your rules. See /docs/sso-setup.",
       },
     ],
   },

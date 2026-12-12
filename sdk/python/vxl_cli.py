@@ -31,6 +31,8 @@ Usage:
     vxl host canary promote --app web --env production
     vxl slot book --env production --title api@3f2a91c --at next --id-only
     vxl slot wait --env production --timeout 30   # exit 0 once this key's owner's slot is open
+    vxl lane wait --env production --run "$CI_RUN_ID" --repository acme/api   # exit 0 once it's this run's turn
+    vxl lane done --env production --run "$CI_RUN_ID" --result succeeded
 
 Every subcommand accepts `--json` to emit machine-readable output for
 piping into jq / scripts. Exit codes are stable:
@@ -1358,6 +1360,56 @@ def cmd_slot_cancel(args: argparse.Namespace) -> None:
     print(f"Cancelled {args.id}.")
 
 
+def cmd_lane_wait(args: argparse.Namespace) -> None:
+    """Take this run's turn on an environment that runs one deploy at a time (POST /api/v1/lanes), asking
+    again every --every seconds to keep its place, for at most --timeout minutes. Exits 0 once the lane is
+    this run's (or the lane is off), 1 on timeout. Deploy, then run ``vxl lane done``. Scope: deploy:lanes.
+    """
+    client = make_client(args.api_key, args.base_url)
+    deadline = time.monotonic() + args.timeout * 60
+    last = ""
+    while True:
+        view = handle_api_call(lambda: client.claim_deploy_lane(args.env, args.run, args.repository, ref=args.ref, commit=args.commit, rollback=args.rollback)).get("data") or {}
+        if view.get("status") == "go":
+            if args.json:
+                emit_json(view)
+            else:
+                print(view.get("message", ""))
+            sys.exit(EXIT_OK)
+        message = view.get("message", "")
+        if message != last:
+            print(message, file=sys.stderr)
+            last = message
+        if time.monotonic() + args.every > deadline:
+            print(f"Stopped waiting after {args.timeout} minutes. Run vxl lane done to give the place back.", file=sys.stderr)
+            sys.exit(EXIT_COMMAND_FAILED)
+        time.sleep(args.every)
+
+
+def cmd_lane_done(args: argparse.Namespace) -> None:
+    """This run is done: its hold ends (or it leaves the line) and the next deploy goes
+    (POST /api/v1/lanes/finished). Run it whether the deploy passed or failed. Scope: deploy:lanes."""
+    client = make_client(args.api_key, args.base_url)
+    data = handle_api_call(lambda: client.finish_deploy_lane(args.env, args.run, result=args.result))
+    if args.json:
+        emit_json(data)
+        return
+    ended = (data.get("data") or {}).get("ended", 0)
+    print(f"{args.env} is free for the next deploy." if ended else f"Run {args.run} held no place on {args.env}.")
+
+
+def cmd_lane_status(args: argparse.Namespace) -> None:
+    """Who holds an environment now and who waits, in order (GET /api/v1/lanes). Scope: deploy:lanes."""
+    client = make_client(args.api_key, args.base_url)
+    view = handle_api_call(lambda: client.get_deploy_lane(args.env)).get("data") or {}
+    if args.json:
+        emit_json(view)
+        return
+    print(view.get("sentence", ""))
+    for i, w in enumerate(view.get("waiting") or [], start=1):
+        print(f"  {i}. {w.get('actor')}  {w.get('repository')}{'@' + w['ref'] if w.get('ref') else ''}  waiting {w.get('minutes')} min{'  (yours)' if w.get('yours') else ''}")
+
+
 def cmd_deploy_token(args: argparse.Namespace) -> None:
     """Print a 10-minute OIDC token for cloud credential exchange (POST /api/v1/deploy-credentials/token).
 
@@ -2384,6 +2436,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_slot_cancel = p_slot_sub.add_parser("cancel", help="Cancel a slot this key's owner booked.")
     p_slot_cancel.add_argument("id", help="The slot id from vxl slot book.")
 
+    p_lane = sub.add_parser("lane", help="Wait this run's turn on an environment that runs one deploy at a time (needs deploy:lanes).")
+    p_lane_sub = p_lane.add_subparsers(dest="lane_cmd", required=True)
+    p_lane_wait = p_lane_sub.add_parser("wait", help="Take this run's turn, waiting in line. Exits 0 when it may deploy, 1 on timeout.")
+    p_lane_wait.add_argument("--env", required=True, help="Environment slug, e.g. production.")
+    p_lane_wait.add_argument("--run", required=True, help="This run's key, the same on every retry, e.g. $CI_PIPELINE_ID or $BUILD_TAG.")
+    p_lane_wait.add_argument("--repository", required=True, help="What is deploying, e.g. acme/api.")
+    p_lane_wait.add_argument("--ref", default=None, help="Branch, tag or version.")
+    p_lane_wait.add_argument("--commit", default=None, help="Commit id.")
+    p_lane_wait.add_argument("--rollback", action="store_true", help="A rollback: waits only behind other rollbacks.")
+    p_lane_wait.add_argument("--timeout", type=int, default=60, help="Minutes to wait at most (default 60).")
+    p_lane_wait.add_argument("--every", type=int, default=15, help="Seconds between asks (default 15).")
+    p_lane_done = p_lane_sub.add_parser("done", help="This run is done; the next deploy goes.")
+    p_lane_done.add_argument("--env", required=True, help="Environment slug.")
+    p_lane_done.add_argument("--run", required=True, help="The same run key as vxl lane wait.")
+    p_lane_done.add_argument("--result", choices=["succeeded", "failed", "cancelled"], default=None, help="Shown in the timeline.")
+    p_lane_status = p_lane_sub.add_parser("status", help="Who holds an environment now and who waits.")
+    p_lane_status.add_argument("--env", required=True, help="Environment slug.")
+
     p_runbook = sub.add_parser("runbook", help="Ask to run a runbook, e.g. from an alert (needs runbook:request). A person always approves.")
     p_runbook_sub = p_runbook.add_subparsers(dest="runbook_cmd", required=True)
     p_runbook_run = p_runbook_sub.add_parser("run", help="Ask to run a runbook in one environment. Exits 3 when a gate refuses.")
@@ -2478,6 +2548,8 @@ def dispatch(args: argparse.Namespace) -> None:
             return {"add": cmd_host_shared_add, "rm": cmd_host_shared_rm}.get(args.host_shared_cmd, cmd_host_shared_ls)(args)
     if args.cmd == "deploy-token":
         return cmd_deploy_token(args)
+    if args.cmd == "lane":
+        return {"wait": cmd_lane_wait, "done": cmd_lane_done, "status": cmd_lane_status}[args.lane_cmd](args)
     if args.cmd == "slot":
         return {"book": cmd_slot_book, "status": cmd_slot_status, "wait": cmd_slot_wait, "cancel": cmd_slot_cancel}[args.slot_cmd](args)
     if args.cmd == "runbook":

@@ -9,10 +9,11 @@
 import "server-only";
 import { checkMcpServer, type McpCheckResult } from "@/lib/integrations/mcp/mcpConnectionCheck";
 import { CONNECTOR_CATALOG, findConnector, type ConnectorCatalogEntry } from "./catalog";
+import type { ConnectorActivity } from "./connectorActivity";
 import { DEFAULT_CONNECTOR_MODE, approvedAfterCheck, connectorPolicyKey, defaultModeFor, isConnectorMode, isToolRule, toolRuleOf, type ConnectorMode, type ToolRule } from "./connectorPolicy";
 import {
-  authorizationHeader, connectorOAuthRedirectUrl, finishConnectorOAuth, hashState, normalizeToken, openCredential,
-  sealCredential, startConnectorOAuth, type StoredCredential,
+  authorizationHeader, connectorOAuthRedirectUrl, finishConnectorOAuth, hashState, normalizeToken, oauthNeedsRefresh, openCredential,
+  refreshConnectorOAuth, sealCredential, startConnectorOAuth, type StoredCredential,
 } from "./connectorCredentials";
 
 export const MAX_CONNECTED_SERVERS = 50;
@@ -23,7 +24,7 @@ export interface ServerRow {
   lastCheckAt: Date | null; lastCheckOutcome: string | null; lastCheckDetail: string | null;
   toolNames: string[]; allowedTools: string[]; readOnlyTools: string[]; askTools?: string[]; createdAt: Date;
 }
-export interface PolicyRow { connectorKey: string; mode: string; requestedByUserId: string | null; requestedAt: Date | null; requestNote: string | null }
+export interface PolicyRow { connectorKey: string; mode: string; requestedByUserId: string | null; requestedAt: Date | null; requestNote: string | null; requestDeclinedAt?: Date | null; requestDeclineNote?: string | null }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export interface ConnectorRepo {
@@ -45,7 +46,10 @@ export interface ConnectorRepo {
 
 export type AuditFn = (kind: "connector.connect" | "connector.disconnect" | "connector.policy_update" | "connector.request", entityRef: string, detail: Record<string, unknown>, outcome?: "success" | "failure") => Promise<void>;
 export interface ActorContext { organizationId: string; userId: string; canManage: boolean }
-export interface ServiceDeps { check?: typeof checkMcpServer; startOAuth?: typeof startConnectorOAuth; finishOAuth?: typeof finishConnectorOAuth; redirectUrl?: string; audit: AuditFn }
+export interface ServiceDeps { check?: typeof checkMcpServer; startOAuth?: typeof startConnectorOAuth; finishOAuth?: typeof finishConnectorOAuth; refreshOAuth?: typeof refreshConnectorOAuth; redirectUrl?: string; audit: AuditFn;
+  /** Emails one member of the workspace (the person who asked for a connector). Best-effort. */
+  notify?: (organizationId: string, userId: string, subject: string, text: string) => Promise<void>;
+}
 
 const serverSelect = {
   id: true, organizationId: true, registryName: true, title: true, remoteUrl: true, transport: true, enabled: true, catalogId: true, authKind: true,
@@ -63,9 +67,13 @@ export interface ConnectorView {
   state: ConnectorState; mode: ConnectorMode; serverId: string | null; toolCount: number; readOnlyToolCount: number;
   lastCheck: { at: string | null; outcome: string | null; detail: string | null } | null;
   tools: ToolView[];
+  /** What the Agent did through it in the last 7 days; null when nothing ran. */
+  activity: ConnectorActivity | null;
   request: { at: string; note: string | null; byYou: boolean } | null;
+  /** The last request an admin declined, while nobody has asked again. */
+  declined: { at: string; note: string | null; byYou: boolean } | null;
 }
-export interface CustomServerView { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorView["lastCheck"]; tools: ToolView[] }
+export interface CustomServerView { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorView["lastCheck"]; tools: ToolView[]; activity: ConnectorActivity | null }
 
 function rowState(row: ServerRow | undefined, mode: ConnectorMode): ConnectorState {
   if (mode === "blocked") return "blocked";
@@ -78,7 +86,7 @@ const lastCheck = (row: ServerRow | undefined) => row ? { at: row.lastCheckAt?.t
 const policyMode = (p: PolicyRow | undefined, fallback: ConnectorMode = DEFAULT_CONNECTOR_MODE): ConnectorMode => (p && isConnectorMode(p.mode) ? p.mode : fallback);
 
 /** The full marketplace for one workspace: every catalog entry with its state, plus custom servers. */
-export async function listWorkspaceConnectors(repo: ConnectorRepo, ctx: ActorContext): Promise<{ connectors: ConnectorView[]; custom: CustomServerView[] }> {
+export async function listWorkspaceConnectors(repo: ConnectorRepo, ctx: ActorContext, activity: ReadonlyMap<string, ConnectorActivity> = new Map()): Promise<{ connectors: ConnectorView[]; custom: CustomServerView[] }> {
   const [rows, policies] = await Promise.all([
     repo.workspaceMcpServer.findMany({ where: { organizationId: ctx.organizationId }, select: serverSelect, take: MAX_CONNECTED_SERVERS, orderBy: { createdAt: "asc" } }),
     repo.workspaceConnectorPolicy.findMany({ where: { organizationId: ctx.organizationId }, take: 500 }),
@@ -89,14 +97,15 @@ export async function listWorkspaceConnectors(repo: ConnectorRepo, ctx: ActorCon
     const row = byCatalog.get(entry.id), policy = byKey.get(entry.id), mode = policyMode(policy);
     return {
       id: entry.id, name: entry.name, publisher: entry.publisher, category: entry.category, status: entry.status, auth: entry.auth, summary: entry.summary, connection: entry.connection,
-      state: rowState(row, mode), mode, serverId: row?.id ?? null, toolCount: row?.toolNames.length ?? 0, readOnlyToolCount: row?.readOnlyTools.length ?? 0, lastCheck: lastCheck(row), tools: toolViews(row),
+      state: rowState(row, mode), mode, serverId: row?.id ?? null, toolCount: row?.toolNames.length ?? 0, readOnlyToolCount: row?.readOnlyTools.length ?? 0, lastCheck: lastCheck(row), tools: toolViews(row), activity: row ? activity.get(row.registryName) ?? null : null,
       request: policy?.requestedAt ? { at: policy.requestedAt.toISOString(), note: policy.requestNote, byYou: policy.requestedByUserId === ctx.userId } : null,
+      declined: !policy?.requestedAt && policy?.requestDeclinedAt ? { at: policy.requestDeclinedAt.toISOString(), note: policy.requestDeclineNote ?? null, byYou: policy.requestedByUserId === ctx.userId } : null,
     };
   });
   const custom = rows.filter((r) => !r.catalogId).map((r): CustomServerView => {
     const key = connectorPolicyKey(r), mode = policyMode(byKey.get(key), defaultModeFor(r));
     let host = ""; try { host = new URL(r.remoteUrl).host; } catch { /* stored URLs are validated on write */ }
-    return { id: r.id, key, title: r.title, host, state: rowState(r, mode), mode, toolCount: r.toolNames.length, readOnlyToolCount: r.readOnlyTools.length, authKind: r.authKind, lastCheck: lastCheck(r), tools: toolViews(r) };
+    return { id: r.id, key, title: r.title, host, state: rowState(r, mode), mode, toolCount: r.toolNames.length, readOnlyToolCount: r.readOnlyTools.length, authKind: r.authKind, lastCheck: lastCheck(r), tools: toolViews(r), activity: activity.get(r.registryName) ?? null };
   });
   return { connectors, custom };
 }
@@ -127,6 +136,33 @@ async function storeCheck(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow
 }
 
 /**
+ * Checks a server again with the sign-in already saved for it (refreshing an OAuth token that is about to
+ * expire) and stores the result, keeping the admin's per-tool rules. Used by "Check again" and by the
+ * scheduled re-check. Returns null when the server has no saved sign-in to check with.
+ */
+export async function recheckServer(repo: ConnectorRepo, organizationId: string, row: ServerRow, deps: Pick<ServiceDeps, "check" | "refreshOAuth" | "redirectUrl">): Promise<McpCheckResult | null> {
+  const check = deps.check ?? checkMcpServer;
+  const ctx: ActorContext = { organizationId, userId: "system", canManage: true };
+  let credential = await openCredential(organizationId, row.id, row.credentialCiphertext);
+  if (row.credentialCiphertext && !credential) return null;
+  if (credential && oauthNeedsRefresh(credential)) {
+    const refreshed = await (deps.refreshOAuth ?? refreshConnectorOAuth)({ serverUrl: row.remoteUrl, redirectUrl: deps.redirectUrl ?? connectorOAuthRedirectUrl(), credential });
+    if (!refreshed) {
+      const expired: McpCheckResult = { outcome: "needs_credentials", detail: "The sign-in expired and couldn't be renewed.", serverName: null, tools: row.toolNames };
+      await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: expired.outcome, lastCheckDetail: expired.detail, enabled: false } });
+      return expired;
+    }
+    credential = refreshed;
+  }
+  const authorization = credential ? authorizationHeader(credential) : null;
+  if (credential && !authorization) return null;
+  const result = await check(row.remoteUrl, authorization ? { authorization } : {});
+  if (result.outcome === "ok") await storeCheck(repo, ctx, row, result, credential, row.authKind);
+  else await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId }, data: { lastCheckAt: new Date(), lastCheckOutcome: result.outcome, lastCheckDetail: result.detail.slice(0, 300), enabled: false } });
+  return result;
+}
+
+/**
  * Connects one server. `needsCredential` is set for catalog services that sign in with an account: some
  * of them list their tools to anyone but refuse every call without one, so a check that passes without
  * a credential must not count as connected for them.
@@ -145,6 +181,16 @@ async function connectRow(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow
     await storeCheck(repo, ctx, row, result, credential, "token");
     await deps.audit("connector.connect", `workspace_mcp_server:${row.id}`, { ...auditRef, method: "token", tools: result.tools.length });
     return { ok: true, status: "connected", serverId: row.id, tools: result.tools.length, readOnlyTools: result.readOnlyTools?.length ?? 0 };
+  }
+  // "Check again" on a server with a saved sign-in: check with it before asking for a new one.
+  if (row.credentialCiphertext && row.lastCheckOutcome !== "pending_sign_in") {
+    const again = await recheckServer(repo, ctx.organizationId, row, deps);
+    if (again?.outcome === "ok") {
+      await deps.audit("connector.connect", `workspace_mcp_server:${row.id}`, { ...auditRef, method: "saved_sign_in", tools: again.tools.length });
+      return { ok: true, status: "connected", serverId: row.id, tools: again.tools.length, readOnlyTools: again.readOnlyTools?.length ?? 0 };
+    }
+    // Refresh the row so the steps below see the stored outcome, then fall through to a new sign-in.
+    row = (await repo.workspaceMcpServer.findFirst({ where: { id: row.id, organizationId: ctx.organizationId }, select: serverSelect })) ?? row;
   }
   const first = await check(row.remoteUrl);
   if (first.outcome === "ok" && !needsCredential) {
@@ -183,7 +229,9 @@ export async function connectCatalogConnector(repo: ConnectorRepo, ctx: ActorCon
     if ((await repo.workspaceMcpServer.count({ where: { organizationId: ctx.organizationId } })) >= MAX_CONNECTED_SERVERS) return { ok: false, error: "connector_limit_reached" };
     row = await repo.workspaceMcpServer.create({ data: { organizationId: ctx.organizationId, registryName: `catalog/${entry.id}`, title: entry.name, version: null, remoteUrl: entry.connection.url, transport: "streamable-http", enabled: false, catalogId: entry.id, authKind: entry.auth, addedByUserId: ctx.userId }, select: serverSelect });
   }
-  return connectRow(repo, ctx, row, input.token, deps, { connector: entry.id }, entry.auth !== "none");
+  const result = await connectRow(repo, ctx, row, input.token, deps, { connector: entry.id }, entry.auth !== "none");
+  if (result.ok && result.status === "connected") await fulfilRequest(repo, ctx.organizationId, entry, deps).catch(() => {});
+  return result;
 }
 
 function customRegistryName(url: URL): string {
@@ -268,10 +316,47 @@ export async function requestConnector(repo: ConnectorRepo, ctx: ActorContext, i
   await repo.workspaceConnectorPolicy.upsert({
     where: { organizationId_connectorKey: { organizationId: ctx.organizationId, connectorKey: entry.id } },
     create: { organizationId: ctx.organizationId, connectorKey: entry.id, mode: DEFAULT_CONNECTOR_MODE, requestedByUserId: ctx.userId, requestedAt: new Date(), requestNote: note },
-    update: { requestedByUserId: ctx.userId, requestedAt: new Date(), requestNote: note },
+    update: { requestedByUserId: ctx.userId, requestedAt: new Date(), requestNote: note, requestDeclinedAt: null, requestDeclineNote: null },
   });
   await deps.audit("connector.request", `connector:${entry.id}`, { connector: entry.id, hasNote: note !== null });
   return { ok: true };
+}
+
+const cleanNote = (value: unknown) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 280) || null : null);
+
+/** An owner or admin declines a member's open request, with an optional note the requester sees and gets by email. */
+export async function declineRequest(repo: ConnectorRepo, ctx: ActorContext, input: { connectorId: string; note?: unknown }, deps: ServiceDeps): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!ctx.canManage) return { ok: false, error: "workspace_admin_required" };
+  const entry = findConnector(input.connectorId);
+  if (!entry) return { ok: false, error: "connector_unknown" };
+  const policy = await repo.workspaceConnectorPolicy.findFirst({ where: { organizationId: ctx.organizationId, connectorKey: entry.id } });
+  if (!policy?.requestedAt) return { ok: false, error: "request_not_found" };
+  const note = cleanNote(input.note);
+  await repo.workspaceConnectorPolicy.upsert({
+    where: { organizationId_connectorKey: { organizationId: ctx.organizationId, connectorKey: entry.id } },
+    create: { organizationId: ctx.organizationId, connectorKey: entry.id, mode: policy.mode },
+    update: { requestedAt: null, requestNote: null, requestDeclinedAt: new Date(), requestDeclineNote: note, updatedByUserId: ctx.userId },
+  });
+  await deps.audit("connector.request", `connector:${entry.id}`, { connector: entry.id, decision: "declined", hasNote: note !== null });
+  if (policy.requestedByUserId && deps.notify) {
+    await deps.notify(ctx.organizationId, policy.requestedByUserId, `Your request for ${entry.name} was declined`, `An owner or admin declined your request to connect ${entry.name} for the V19 Agent.${note ? `\n\nTheir note: ${note}` : ""}\n\nYou can ask again from Apps & Skills → Connectors.`).catch(() => {});
+  }
+  return { ok: true };
+}
+
+/** After an admin connects a requested connector: close the request and tell the person who asked. */
+async function fulfilRequest(repo: ConnectorRepo, organizationId: string, entry: ConnectorCatalogEntry, deps: Pick<ServiceDeps, "audit" | "notify">): Promise<void> {
+  const policy = await repo.workspaceConnectorPolicy.findFirst({ where: { organizationId, connectorKey: entry.id } });
+  if (!policy?.requestedAt) return;
+  await repo.workspaceConnectorPolicy.upsert({
+    where: { organizationId_connectorKey: { organizationId, connectorKey: entry.id } },
+    create: { organizationId, connectorKey: entry.id, mode: policy.mode },
+    update: { requestedAt: null, requestNote: null, requestDeclinedAt: null, requestDeclineNote: null },
+  });
+  await deps.audit("connector.request", `connector:${entry.id}`, { connector: entry.id, decision: "connected" });
+  if (policy.requestedByUserId && deps.notify) {
+    await deps.notify(organizationId, policy.requestedByUserId, `${entry.name} is connected`, `An owner or admin connected ${entry.name}, which you asked for. The V19 Agent can use it within the rule they set.`).catch(() => {});
+  }
 }
 
 /** Completes a browser sign-in. Found only by the hash of its unguessable state; expires after 10 minutes. */
@@ -292,5 +377,9 @@ export async function completeOAuthCallback(repo: ConnectorRepo, input: { state:
   const result = await (deps.check ?? checkMcpServer)(row.remoteUrl, { authorization: authorizationHeader(finished.credential) ?? undefined });
   await storeCheck(repo, ctx, row, result, finished.credential, "oauth");
   await deps.audit(row.organizationId, row.id, { step: "sign_in_finished", outcome: result.outcome, tools: result.tools.length }, result.outcome === "ok" ? "success" : "failure");
+  const entry = row.catalogId ? findConnector(row.catalogId) : undefined, orgId = row.organizationId;
+  if (result.outcome === "ok" && entry) {
+    await fulfilRequest(repo, orgId, entry, { notify: deps.notify, audit: async (_kind, _ref, detail) => deps.audit(orgId, row.id, { step: "request_closed", ...detail }, "success") }).catch(() => {});
+  }
   return result.outcome === "ok" ? { ok: true, title: row.title } : { ok: false, error: `check_${result.outcome}` };
 }
