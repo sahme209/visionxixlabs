@@ -16,6 +16,7 @@ import "server-only";
 
 import { readBoundedGithubBody, withGithubAbort, type GithubReadBudget } from "./boundedGithubRead";
 import type { RepoHardeningFacts } from "@/lib/releaseops/repoHardeningGate";
+import { jobLogTail } from "./jobLogTail";
 import { commitListDigest, compareDigest, pullDigest, pullListDigest, DIGEST_LIMITS, type CommitSummary as AgentCommitSummary, type CompareDigest, type PullDigest, type PullSummary } from "./repositoryReadDigests";
 
 const GITHUB_API = "https://api.github.com";
@@ -1223,6 +1224,10 @@ export interface CheckRunDigest {
   summary: string | null;
   details: string | null;
   annotations: Array<{ path: string; line: number | null; level: string; message: string }>;
+  /** For a failed GitHub Actions job: the log lines around its errors (or its end). */
+  logTail?: string;
+  /** Why no log is shown for a failed GitHub Actions job, or that the log was cut. */
+  logNote?: string;
 }
 
 export interface RefChecksDigest {
@@ -1237,6 +1242,32 @@ export interface RefChecksDigest {
 const CHECK_TEXT_LIMIT = 1500;
 const MAX_FAILED_RUNS_WITH_ANNOTATIONS = 3;
 const MAX_ANNOTATIONS_PER_RUN = 10;
+const MAX_FAILED_JOB_LOGS = 2;
+/** Only the end of a job log is kept while reading, so a huge log never fills memory. */
+const JOB_LOG_KEEP_BYTES = 256 * 1024;
+
+/**
+ * The end of a GitHub Actions job log (GitHub redirects to a short-lived download address; the
+ * token is not sent there). Read only. Returns null with a reason when the log cannot be read.
+ */
+async function readJobLogEnd(path: string, token: string): Promise<{ text: string } | { error: string }> {
+  try {
+    const response = await fetch(`${GITHUB_API}${path}`, { method: "GET", redirect: "follow", headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" } });
+    if (!response.ok || !response.body) return { error: response.status === 403 || response.status === 404 ? "log_not_readable" : `log_unavailable_${response.status}` };
+    const reader = response.body.getReader();
+    let kept = new Uint8Array(0);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const joined = new Uint8Array(kept.length + value.length);
+      joined.set(kept); joined.set(value, kept.length);
+      kept = joined.length > JOB_LOG_KEEP_BYTES ? joined.slice(joined.length - JOB_LOG_KEEP_BYTES) : joined;
+    }
+    return { text: new TextDecoder("utf-8").decode(kept) };
+  } catch {
+    return { error: "log_unavailable" };
+  }
+}
 const clip = (value: unknown, limit: number): string | null =>
   typeof value === "string" && value.trim() ? (value.length > limit ? `${value.slice(0, limit)}…` : value) : null;
 const isFailedConclusion = (run: { status: string; conclusion: string | null }) =>
@@ -1260,7 +1291,7 @@ export async function readChecksForRef(input: {
   const sha = typeof commit.data.sha === "string" ? commit.data.sha : null;
   if (!sha) return { ok: false, error: "ref_not_found" };
   const [runs, status] = await Promise.all([
-    gh<{ total_count?: number; check_runs: Array<{ id: number; name?: string; status: string; conclusion: string | null; html_url: string | null; output?: { title?: string | null; summary?: string | null; text?: string | null; annotations_count?: number } | null }> }>(
+    gh<{ total_count?: number; check_runs: Array<{ id: number; name?: string; status: string; conclusion: string | null; html_url: string | null; app?: { slug?: string } | null; output?: { title?: string | null; summary?: string | null; text?: string | null; annotations_count?: number } | null }> }>(
       `${base}/commits/${sha}/check-runs?per_page=100&filter=latest`, input.installationToken),
     gh<{ state: "success" | "pending" | "failure"; total_count: number; statuses: Array<{ state: string; context?: string; description?: string | null; target_url: string | null }> }>(
       `${base}/commits/${sha}/status`, input.installationToken),
@@ -1284,6 +1315,17 @@ export async function readChecksForRef(input: {
     })));
   }));
 
+  const failedJobs = runs.data.check_runs
+    .filter((run) => isFailedConclusion(run) && run.app?.slug === "github-actions")
+    .slice(0, MAX_FAILED_JOB_LOGS);
+  const logsByRun = new Map<number, { logTail?: string; logNote?: string }>();
+  await Promise.all(failedJobs.map(async (run) => {
+    const log = await readJobLogEnd(`${base}/actions/jobs/${run.id}/logs`, input.installationToken);
+    if ("error" in log) { logsByRun.set(run.id, { logNote: log.error === "log_not_readable" ? "V19 can't read this job's log. The GitHub app needs Actions: read." : "The job log could not be read just now." }); return; }
+    const tail = jobLogTail(log.text);
+    logsByRun.set(run.id, tail.text ? { logTail: tail.text, ...(tail.cut ? { logNote: "Only the part around the errors (or the end) is shown." } : {}) } : { logNote: "The job log is empty." });
+  }));
+
   const checks: CheckRunDigest[] = runs.data.check_runs.map((run) => {
     const failed = isFailedConclusion(run);
     return {
@@ -1295,6 +1337,7 @@ export async function readChecksForRef(input: {
       summary: failed ? clip(run.output?.summary, CHECK_TEXT_LIMIT) : null,
       details: failed ? clip(run.output?.text, CHECK_TEXT_LIMIT) : null,
       annotations: annotationsByRun.get(run.id) ?? [],
+      ...(logsByRun.get(run.id) ?? {}),
     };
   });
   // Failures first so the most useful evidence survives any truncation by the caller.
