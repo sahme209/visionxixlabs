@@ -27,6 +27,7 @@ import { combineFileRules, fileRuleFindings, hasFileRules, type FileEvidence, ty
 import { openSecretFindings, secretPlace, type SecretEvidence } from "./secretRule";
 import { decideDependencies, type DependencyEvidence } from "./dependencyRule";
 import { decideFreshness, type FreshnessEvidence } from "./upToDateRule";
+import { hasNameRules, nameRuleFindings, TITLE_RULE_MUST, type TitleRule } from "./nameRules";
 import { enforcedRule, rulesOfReasons, trialReasons, type TrialRule } from "./ruleTrials";
 import { exceptedFor, exceptedReasons } from "./mergeExceptions";
 
@@ -52,6 +53,10 @@ export interface MergeCheckRule {
   commitMessage?: CommitMessageRule | null;
   /** Every non-merge commit's author and committer email is at one of these domains (tags `merge:author-domain:<domain>`). */
   authorDomains?: readonly string[];
+  /** The pull request title follows this rule (environment tag `merge:pull-title:<rule>`). */
+  titleRule?: TitleRule | null;
+  /** The pull request's branch name matches one of these patterns (tags `merge:branch-name:<pattern>`). */
+  branchPatterns?: readonly string[];
   /** Environment slugs (or `preview`) the head commit must have deployed to first (tags `merge:deployed:<slug>`). */
   requiredDeployments?: readonly string[];
   /** Display names of those environment slugs, for messages. */
@@ -109,6 +114,8 @@ export interface MergeCheckStatus {
 
 export interface MergeCheckInput {
   targetBranch: string;
+  /** The pull request's own branch, for the branch name rule. Unknown never passes that rule. */
+  headBranch?: string | null;
   headSha: string;
   authorLogin: string;
   title: string;
@@ -162,6 +169,9 @@ export type MergeCheckReason =
   | "commit_message_rule"
   | "commit_author_domain"
   | "commits_unverifiable"
+  | "pull_title_rule"
+  | "branch_name_rule"
+  | "branch_name_unverifiable"
   | "deployment_missing"
   | "deployments_unverifiable"
   | "file_path_protected"
@@ -194,6 +204,8 @@ export interface MergeCheckVerdict {
   commitsBreakingMessageRule?: string[];
   /** "short-sha email" of commits by authors outside the allowed domains (at most 20). */
   commitsOutsideDomains?: string[];
+  /** Branch name patterns the pull request's branch matches none of (one environment's list each). */
+  branchPatternsMissed?: string[][];
   /** Targets (environment slugs or `preview`) the head commit still has to deploy to. */
   deploymentsMissing?: string[];
   /** Changed files under a protected path (at most 20). */
@@ -351,6 +363,16 @@ function decideRules(input: MergeCheckInput): MergeCheckVerdict {
     }
   }
 
+  const nameSettings = rules.map((rule) => ({ title: rule.titleRule ?? null, branches: [...(rule.branchPatterns ?? [])] }));
+  let titleBreaks: TitleRule[] = [];
+  let branchPatternsMissed: string[][] | undefined;
+  if (nameSettings.some(hasNameRules)) {
+    const findings = nameRuleFindings(nameSettings, { title: input.title, headBranch: input.headBranch });
+    if (findings.titleBreaks.length > 0) { failures.push("pull_title_rule"); titleBreaks = findings.titleBreaks; }
+    if (findings.branchUnknown) failures.push("branch_name_unverifiable");
+    else if (findings.branchMisses.length > 0) { failures.push("branch_name_rule"); branchPatternsMissed = findings.branchMisses; }
+  }
+
   const deployTargets = [...new Set(rules.flatMap((rule) => rule.requiredDeployments ?? []))];
   const deployNames = Object.assign({}, ...rules.map((rule) => rule.deployTargetNames ?? {})) as Record<string, string>;
   let deploymentsMissing: string[] | undefined;
@@ -416,6 +438,7 @@ function decideRules(input: MergeCheckInput): MergeCheckVerdict {
     ...(approvals ? { approvals } : {}),
     ...(commitsBreakingMessageRule ? { commitsBreakingMessageRule } : {}),
     ...(commitsOutsideDomains ? { commitsOutsideDomains } : {}),
+    ...(branchPatternsMissed ? { branchPatternsMissed } : {}),
     ...(deploymentsMissing ? { deploymentsMissing } : {}),
     ...(filesProtected ? { filesProtected } : {}),
     ...(filesBlockedType ? { filesBlockedType } : {}),
@@ -432,6 +455,10 @@ function decideRules(input: MergeCheckInput): MergeCheckVerdict {
     ? `has ${approvals.counted} of ${approvals.required} approvals from people who didn't write it`
     : reason === "commit_message_rule" && messageRule
       ? `${commitsBreakingMessageRule?.length ?? 0} commit(s) break the rule that every commit message ${MESSAGE_RULE_TEXT[messageRule]}`
+      : reason === "pull_title_rule" && titleBreaks.length > 0
+        ? `the title must ${titleBreaks.map((rule) => TITLE_RULE_MUST[rule]).join(" and ")}`
+      : reason === "branch_name_rule" && branchPatternsMissed
+        ? `branch ${input.headBranch} doesn't match ${branchPatternsMissed.map((list) => list.join(" or ")).join(", nor ")}`
       : reason === "deployment_missing" && deploymentsMissing
         ? `the latest commit hasn't deployed to ${deploymentsMissing.map((target) => targetLabel(target, deployNames)).join(", ")} yet`
         : reason === "file_path_protected" && filesProtected
@@ -485,6 +512,9 @@ export const REASON_TEXT: Record<MergeCheckReason, string> = {
   commit_message_rule: "a commit message doesn't follow the rule",
   commit_author_domain: "a commit's author or committer email is outside the allowed domains",
   commits_unverifiable: "V19 couldn't read every commit to check the commit rules",
+  pull_title_rule: "the pull request title doesn't follow the rule",
+  branch_name_rule: "the pull request's branch name doesn't match the allowed patterns",
+  branch_name_unverifiable: "V19 doesn't know the pull request's branch name to check it",
   deployment_missing: "the latest commit hasn't deployed where the rule says yet",
   deployments_unverifiable: "V19 couldn't read where the latest commit deployed",
   file_path_protected: "changes a protected path",

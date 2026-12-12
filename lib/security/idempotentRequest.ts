@@ -10,6 +10,9 @@
  *
  * `body` is the parsed request; it is hashed as JSON to spot a key reused with
  * another request.
+ *
+ * `keepSuccessOnly`: also give the key back after a 4xx, for routes whose refusals
+ * change nothing and may pass later (a change window opening, a write that lost a race).
  */
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -20,7 +23,7 @@ export type RouteAnswer = { status: number; body: Record<string, unknown> };
 
 export async function idempotentRequest(
   req: NextRequest,
-  input: { organizationId: string; routePath: string; body: unknown; headers?: Record<string, string> },
+  input: { organizationId: string; routePath: string; body: unknown; headers?: Record<string, string>; keepSuccessOnly?: boolean },
   run: () => Promise<RouteAnswer>,
 ): Promise<NextResponse> {
   const headers = input.headers ?? {};
@@ -55,7 +58,7 @@ export async function idempotentRequest(
     throw err;
   }
   if (slot) {
-    if (answer.status >= 500) await releaseIdempotencySlot(slot);
+    if (answer.status >= 500 || (input.keepSuccessOnly && answer.status >= 400)) await releaseIdempotencySlot(slot);
     else {
       await completeIdempotencySlot({
         recordId: slot,

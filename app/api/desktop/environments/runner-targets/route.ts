@@ -1,12 +1,13 @@
 /**
  * GET    /api/desktop/environments/runner-targets?environmentId=...
- * POST   /api/desktop/environments/runner-targets  { environmentId, repositoryFullName, serverId }
+ * POST   /api/desktop/environments/runner-targets  { environmentId, repositoryFullName, serverId | serverIds, rolloutWindow? }
  * DELETE /api/desktop/environments/runner-targets?environmentId=...&repositoryFullName=...
  *
  * Per-repository targets that deploy by running the repository's own `.v19/deploy.json` on a V19 Runner server
  * of this workspace (lib/runnerDeploy). Admins (policy:manage) change them; every change is audited. A repository
  * that already has an image, workflow or hosting target there is refused: those win, and a target that would
- * never be used must not look set.
+ * never be used must not look set. A target can name up to 20 servers in rollout order with a rolling window
+ * ("all", a count, or "N%"; lib/runnerDeploy/rolloutKernel.ts): each batch must succeed before the next starts.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveRequestDesktopSession } from "@/lib/desktop/resolveRequestDesktopSession";
@@ -15,6 +16,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { REPOSITORY_RE } from "@/lib/releaseops/serviceTargets";
 import { withUnenrolledConfigurationMutation } from "@/lib/desktop/configurationMutationRefusal";
 import { DEPLOY_PROCESS_PATH } from "@/lib/runnerDeploy/runnerDeployKernel";
+import { parseRolloutWindow, ROLLOUT_MAX_SERVERS, rolloutWindowLabel, rolloutWindowText } from "@/lib/runnerDeploy/rolloutKernel";
 
 type Session = NonNullable<Awaited<ReturnType<typeof resolveRequestDesktopSession>>>;
 function guarded<T>(request: NextRequest, session: Session, mutate: (tx: typeof prisma) => Promise<T>): Promise<T> {
@@ -58,12 +60,20 @@ export async function POST(request: NextRequest): Promise<Response> {
   const env = await ownedEnvironment(organizationId, typeof body?.environmentId === "string" ? body.environmentId : "");
   if (!env) return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
   const repositoryFullName = typeof body?.repositoryFullName === "string" ? body.repositoryFullName.trim().toLowerCase() : "";
-  const serverId = typeof body?.serverId === "string" ? body.serverId : "";
+  const rawIds: unknown[] = Array.isArray(body?.serverIds) ? body.serverIds : typeof body?.serverId === "string" ? [body.serverId] : [];
   if (!REPOSITORY_RE.test(repositoryFullName)) return NextResponse.json({ ok: false, error: "invalid_repository" }, { status: 422 });
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(serverId)) return NextResponse.json({ ok: false, error: "invalid_server" }, { status: 422 });
+  if (rawIds.length === 0 || rawIds.length > ROLLOUT_MAX_SERVERS || rawIds.some((id) => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) || new Set(rawIds).size !== rawIds.length) {
+    return NextResponse.json({ ok: false, error: "invalid_server", message: `Choose 1 to ${ROLLOUT_MAX_SERVERS} servers, each once.` }, { status: 422 });
+  }
+  const serverIds = rawIds as string[];
+  const window = parseRolloutWindow(body?.rolloutWindow);
+  if (!window.ok) return NextResponse.json({ ok: false, error: window.error, message: "A rolling window is all servers at once, a number of servers, or a percentage from 10% to 100%." }, { status: 422 });
   try {
-    const server = await prisma.hostingServer.findFirst({ where: { id: serverId, organizationId }, select: { id: true, name: true, status: true } });
-    if (!server || server.status === "revoked") return NextResponse.json({ ok: false, error: "server_not_found" }, { status: 404 });
+    const found = await prisma.hostingServer.findMany({ where: { id: { in: serverIds }, organizationId }, select: { id: true, name: true, status: true } });
+    const byId = new Map(found.filter((server) => server.status !== "revoked").map((server) => [server.id, server]));
+    if (serverIds.some((id) => !byId.has(id))) return NextResponse.json({ ok: false, error: "server_not_found" }, { status: 404 });
+    const servers = serverIds.map((id) => byId.get(id)!);
+    const rolloutWindow = servers.length > 1 ? rolloutWindowText(window.window) : null;
     const key = { environmentId_repositoryFullName: { environmentId: env.id, repositoryFullName } };
     const [service, workflow, hosting] = await Promise.all([
       prisma.serviceDeploymentTarget.findUnique({ where: key, select: { id: true } }),
@@ -74,10 +84,11 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (other) return NextResponse.json({ ok: false, error: "other_target_wins", message: `${repositoryFullName} already deploys to ${env.name} through ${other}, which would be used instead. Remove it first.` }, { status: 409 });
     const row = await guarded(request, session, (tx) => tx.runnerDeployTarget.upsert({
       where: key,
-      create: { organizationId, environmentId: env.id, repositoryFullName, serverId: server.id, createdByUserId: String(session.userId) },
-      update: { serverId: server.id },
+      create: { organizationId, environmentId: env.id, repositoryFullName, serverId: servers[0].id, serverIds, rolloutWindow, createdByUserId: String(session.userId) },
+      update: { serverId: servers[0].id, serverIds, rolloutWindow },
     }));
-    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "environment.runner_target_set", subjectKind: "environment", subjectId: env.id, summary: `Set ${repositoryFullName} in ${env.name} to deploy with ${DEPLOY_PROCESS_PATH} on the V19 Runner ${server.name}`, actorUserId: String(session.userId), detailJson: { repositoryFullName, serverId: server.id } }).catch(() => undefined);
+    const where = servers.length === 1 ? `the V19 Runner ${servers[0].name}` : `${servers.length} V19 Runner servers (${servers.map((server) => server.name).join(", ")}): ${rolloutWindowLabel(window.window, servers.length).toLowerCase()}`;
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "environment.runner_target_set", subjectKind: "environment", subjectId: env.id, summary: `Set ${repositoryFullName} in ${env.name} to deploy with ${DEPLOY_PROCESS_PATH} on ${where}`, actorUserId: String(session.userId), detailJson: { repositoryFullName, serverId: servers[0].id, serverIds, rolloutWindow } }).catch(() => undefined);
     return NextResponse.json({ ok: true, data: row });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

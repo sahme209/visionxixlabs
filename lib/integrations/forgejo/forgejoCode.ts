@@ -79,6 +79,7 @@ function toCheckPull(pull: CodePull): ForgejoOpenPullRequest {
     authorEmail: pull.authorEmail,
     open: pull.state === "open",
     headSha: pull.headSha,
+    headBranch: pull.headRef,
     targetBranch: pull.baseRef,
     labels: pull.labels.map((label) => label.name),
   };

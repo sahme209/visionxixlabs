@@ -92,4 +92,15 @@ describe("automation log", () => {
       ["A maintenance window starts within the hour, but its notice couldn't be sent, so subscribers and webhooks may not have been told. V19 won't send it again by itself, because some may already have it.", true],
     ]);
   });
+
+  it("describes a status check with failed parts as failed", () => {
+    const s = automationSummary([
+      { action: "status_sample_step_failed", createdAt: ago(1), metadata: { steps: ["autopilot"], recorded: true } },
+      { action: "status_sample_step_failed", createdAt: ago(2), metadata: { steps: ["previous", "follow_ups"], recorded: true } },
+    ], now);
+    expect(s.entries.map((e) => [e.text, e.failed])).toEqual([
+      ["The hourly status check ran, but the incident autopilot failed, so status page incidents weren't opened, updated or resolved. The next hourly check tries again.", true],
+      ["The hourly status check ran, but couldn't read the check before it, so no incident was opened or resolved; the \"it's fixed\" emails to customers V19 Support had told about a problem couldn't be sent. The next hourly check tries again.", true],
+    ]);
+  });
 });

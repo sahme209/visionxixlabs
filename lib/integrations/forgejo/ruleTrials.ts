@@ -23,18 +23,20 @@ import { conversationRuleOn } from "./conversationRule";
 import { dependencyRuleFromTags } from "./dependencyRule";
 import { deployTargetsFromTags } from "./deployRule";
 import { fileRulesFromTags, hasFileRules } from "./fileRules";
+import { hasNameRules, nameRulesFromTags } from "./nameRules";
 import { secretRuleFromTags } from "./secretRule";
 import { upToDateRuleOn } from "./upToDateRule";
 
 export const TRIAL_TAG_PREFIX = "merge:trial:" as const;
 
-export const TRIAL_RULES = ["approvals", "conversations", "commits", "deployed", "files", "secrets", "dependencies", "up-to-date"] as const;
+export const TRIAL_RULES = ["approvals", "conversations", "commits", "names", "deployed", "files", "secrets", "dependencies", "up-to-date"] as const;
 export type TrialRule = (typeof TRIAL_RULES)[number];
 
 export const TRIAL_RULE_LABEL: Record<TrialRule, string> = {
   approvals: "Approvals needed",
   conversations: "Resolve conversations",
   commits: "Commit messages and authors",
+  names: "Pull request title and branch name",
   deployed: "Deploy before merging",
   files: "File rules",
   secrets: "Block credentials",
@@ -50,6 +52,9 @@ export const REASON_TRIAL_RULE: Partial<Record<MergeCheckReason, TrialRule>> = {
   commit_message_rule: "commits",
   commit_author_domain: "commits",
   commits_unverifiable: "commits",
+  pull_title_rule: "names",
+  branch_name_rule: "names",
+  branch_name_unverifiable: "names",
   deployment_missing: "deployed",
   deployments_unverifiable: "deployed",
   file_path_protected: "files",
@@ -90,6 +95,7 @@ export function configuredTrialRules(tags: readonly string[] | null | undefined)
     approvals: commit.approvals > 1,
     conversations: conversationRuleOn(list),
     commits: commit.message !== null || commit.domains.length > 0,
+    names: hasNameRules(nameRulesFromTags(list)),
     deployed: deployTargetsFromTags(list).length > 0,
     files: hasFileRules(fileRulesFromTags(list)),
     secrets: secretRuleFromTags(list),
@@ -112,6 +118,7 @@ export function enforcedRule(rule: MergeCheckRule, alsoOff: readonly TrialRule[]
     ...(trial.has("approvals") ? { requiredApprovals: 1 } : {}),
     ...(trial.has("conversations") ? { requireResolvedConversations: false } : {}),
     ...(trial.has("commits") ? { commitMessage: null, authorDomains: [] } : {}),
+    ...(trial.has("names") ? { titleRule: null, branchPatterns: [] } : {}),
     ...(trial.has("deployed") ? { requiredDeployments: [] } : {}),
     ...(trial.has("files") ? { fileRules: null } : {}),
     ...(trial.has("secrets") ? { blockSecrets: false } : {}),
@@ -132,6 +139,7 @@ export function configuredOn(rule: MergeCheckRule, name: TrialRule): boolean {
     case "approvals": return (rule.requiredApprovals ?? 1) > 1;
     case "conversations": return Boolean(rule.requireResolvedConversations);
     case "commits": return Boolean(rule.commitMessage) || (rule.authorDomains ?? []).length > 0;
+    case "names": return Boolean(rule.titleRule) || (rule.branchPatterns ?? []).length > 0;
     case "deployed": return (rule.requiredDeployments ?? []).length > 0;
     case "files": return Boolean(rule.fileRules) && hasFileRules(rule.fileRules!);
     case "secrets": return Boolean(rule.blockSecrets);

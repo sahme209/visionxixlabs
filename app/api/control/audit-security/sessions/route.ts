@@ -5,6 +5,7 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { isAdminOrOwner } from "@/lib/auth/platformAdmin";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { prisma } from "@/lib/db";
+import { readDesktopSessions } from "@/lib/security/desktopSessionFacts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,36 +24,9 @@ export async function GET() {
   const context = await authorizedContext();
   if (!context) return NextResponse.json({ ok: false, error: "workspace_owner_required" }, { status: 403 });
 
-  const sessions = await prisma.desktopSessionRecord.findMany({
-    where: {
-      organizationId: context.organizationId,
-      revokedAt: null,
-      expiresAt: { gt: new Date() },
-    },
-    orderBy: { lastSeenAt: "desc" },
-    select: {
-      id: true,
-      userId: true,
-      deviceLabel: true,
-      platform: true,
-      desktopVersion: true,
-      issuedAt: true,
-      expiresAt: true,
-      lastSeenAt: true,
-    },
-  });
-
-  // Who each session belongs to, in words, and whether they are still a member. Best-effort: an unreadable
-  // name or membership stays null (unknown) and is never shown as "left".
-  const userIds = [...new Set(sessions.map((s) => s.userId))];
-  const [users, memberships] = await Promise.all([
-    Promise.resolve().then(() => prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } })).catch(() => null),
-    Promise.resolve().then(() => prisma.orgMembership.findMany({ where: { organizationId: context.organizationId, userId: { in: userIds }, acceptedAt: { not: null } }, select: { userId: true } })).catch(() => null),
-  ]);
-  const nameOf = new Map((users ?? []).map((u) => [u.id, u.name?.trim() || u.email]));
-  const members = memberships ? new Set(memberships.map((m) => m.userId)) : null;
-
-  return NextResponse.json({ ok: true, data: { sessions: sessions.map((s) => ({ ...s, person: nameOf.get(s.userId) ?? null, member: members ? members.has(s.userId) : null })) } });
+  // Who each session belongs to, in words, and whether they are still a member (unknown stays null).
+  const { sessions } = await readDesktopSessions(context.organizationId);
+  return NextResponse.json({ ok: true, data: { sessions } });
 }
 
 export async function DELETE(request: NextRequest) {

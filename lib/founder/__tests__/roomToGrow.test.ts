@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { customerList, type CustomerRow } from "../customerList";
-import { roomToGrow } from "../roomToGrow";
+import { leadingFeature, roomToGrow } from "../roomToGrow";
 
 const NOW = new Date("2026-12-09T00:00:00.000Z");
 const active = "2026-12-08T00:00:00.000Z";
@@ -44,6 +44,29 @@ describe("roomToGrow", () => {
     const g = roomToGrow(many, NOW, 3);
     expect(g.free.workspaces).toBe(8);
     expect(g.free.top.map((a) => a.organizationId)).toEqual(["org_f7", "org_f6", "org_f5"]);
+  });
+  it("names each account's most used feature only when one was read and used", () => {
+    const g = roomToGrow([
+      free("org_free_flags", { activity: { recent: 40, prior: 0 }, topFeature: { label: "V19 Flags", last30: 12 } }),
+      free("org_free_none", { activity: { recent: 30, prior: 0 } }),
+      free("org_free_zero", { activity: { recent: 20, prior: 0 }, topFeature: { label: "Preview window", last30: 0 } }),
+      row("org_rise_runner", { activity: { recent: 60, prior: 20 }, topFeature: { label: "V19 Runner", last30: 9 } }),
+    ], NOW);
+    expect(g.free.top.map((a) => a.topFeature)).toEqual([{ label: "V19 Flags", last30: 12 }, undefined, undefined]);
+    expect(g.rising.top[0].topFeature).toEqual({ label: "V19 Runner", last30: 9 });
+    expect(g.leadingFeature).toBeUndefined();
+  });
+  it("names the feature most growing workspaces share, across both groups and beyond the shown top", () => {
+    const flags = { label: "V19 Flags", last30: 5 };
+    const many = Array.from({ length: 7 }, (_, i) => free(`org_f${i}`, { activity: { recent: 30 + i, prior: 0 }, ...(i < 6 ? { topFeature: i % 3 === 0 ? { label: "Preview window", last30: 4 } : flags } : {}) }));
+    const g = roomToGrow([...many, row("org_rise_flags", { activity: { recent: 60, prior: 20 }, topFeature: flags })], NOW, 2);
+    expect(g.leadingFeature).toEqual({ label: "V19 Flags", workspaces: 5, of: 7 });
+  });
+  it("needs two workspaces sharing a feature and breaks ties by name", () => {
+    const a = (id: string, label?: string) => ({ organizationId: id, recent: 1, prior: 0, paid12mCents: 0, ...(label ? { topFeature: { label, last30: 3 } } : {}) });
+    expect(leadingFeature([a("1", "V19 Flags"), a("2", "Preview window"), a("3")])).toBeUndefined();
+    expect(leadingFeature([a("1", "V19 Runner"), a("2", "V19 Flags"), a("3", "V19 Runner"), a("4", "V19 Flags")])).toEqual({ label: "V19 Flags", workspaces: 2, of: 4 });
+    expect(leadingFeature([])).toBeUndefined();
   });
   it("matches the list filters", () => {
     expect(customerList(rows, "usage_rising", "paid", 200, NOW).rows.map((r) => r.organizationId)).toEqual(["org_rise_big", "org_rise_small"]);

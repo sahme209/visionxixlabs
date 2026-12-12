@@ -14,7 +14,7 @@ export const API_KEY_SCOPE_LABELS = [
   { id: "audit:read", label: "Read the audit log (Splunk, Microsoft Sentinel, Datadog and other SIEM tools)" },
   { id: "audit:streams", label: "Stream the audit log to Splunk, Datadog or an HTTPS endpoint (owners and admins)" },
   { id: "change:submit", label: "Submit non-code changes (config, flags, policy, database, IAM) through the gates" },
-  { id: "change:observe", label: "Deliver cloud and cluster audit records for bypass detection (CloudTrail, Azure, GCP, Kubernetes)" },
+  { id: "change:observe", label: "Deliver cloud and cluster audit records for bypass detection, and live status from the V19 Kubernetes agent" },
   { id: "change:contracts", label: "Set config contracts for change targets (owners and admins)" },
   { id: "deploy:request", label: "Request governed deployments from CI or scripts (every gate still applies)" },
   { id: "deploy:outputs", label: "Report deployment outputs and read the previous stage's" },

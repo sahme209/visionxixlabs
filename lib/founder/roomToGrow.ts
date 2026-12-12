@@ -13,6 +13,8 @@ export interface GrowAccount {
   recent: number;
   prior: number;
   paid12mCents: number;
+  /** The feature this workspace used most in the last 30 days, when feature use was read. */
+  topFeature?: { label: string; last30: number };
 }
 export interface RoomToGrow {
   /** Paying, use clearly rising: largest payers first. */
@@ -20,11 +22,32 @@ export interface RoomToGrow {
   /** Not paying, in steady use: most active first. */
   free: { workspaces: number; top: GrowAccount[] };
   headline: string;
+  /**
+   * The feature that is the most used one for the largest number of these workspaces (rising and free together),
+   * out of those whose feature use was read. Left out when fewer than 2 workspaces share it.
+   */
+  leadingFeature?: { label: string; workspaces: number; of: number };
+}
+
+/** Counts each growing workspace's own most used feature and names the one most of them share. */
+export function leadingFeature(accounts: readonly GrowAccount[]): RoomToGrow["leadingFeature"] {
+  const counts = new Map<string, number>();
+  let of = 0;
+  for (const a of accounts) {
+    if (!a.topFeature) continue;
+    of += 1;
+    counts.set(a.topFeature.label, (counts.get(a.topFeature.label) ?? 0) + 1);
+  }
+  const [best] = [...counts].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+  return best && best[1] >= 2 ? { label: best[0], workspaces: best[1], of } : undefined;
 }
 
 const paid = (r: CustomerRow) => Math.max(0, Number.isFinite(r.paid12mCents) ? r.paid12mCents : 0);
 const events = (v: number | undefined) => (Number.isFinite(v) && (v as number) > 0 ? Math.floor(v as number) : 0);
-const account = (r: CustomerRow): GrowAccount => ({ organizationId: r.organizationId, recent: events(r.activity?.recent), prior: events(r.activity?.prior), paid12mCents: paid(r) });
+const account = (r: CustomerRow): GrowAccount => ({
+  organizationId: r.organizationId, recent: events(r.activity?.recent), prior: events(r.activity?.prior), paid12mCents: paid(r),
+  ...(r.topFeature && r.topFeature.last30 > 0 ? { topFeature: { label: r.topFeature.label, last30: r.topFeature.last30 } } : {}),
+});
 const usd = (cents: number) => `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 const ws = (n: number, kind: string) => `${n} ${kind} workspace${n === 1 ? "" : "s"}`;
 
@@ -40,5 +63,6 @@ export function roomToGrow(rows: readonly CustomerRow[], now: Date, top = 5): Ro
   const headline = parts.length === 0
     ? "No paying workspace clearly grew its use, and no free workspace is in steady use, right now."
     : `${parts.join("; ")}.`.replace(/^./, (c) => c.toUpperCase());
-  return { rising: { workspaces: rising.length, paid12mCents: risingCents, top: rising.slice(0, top) }, free: { workspaces: free.length, top: free.slice(0, top) }, headline };
+  const leading = leadingFeature([...rising, ...free]);
+  return { rising: { workspaces: rising.length, paid12mCents: risingCents, top: rising.slice(0, top) }, free: { workspaces: free.length, top: free.slice(0, top) }, headline, ...(leading ? { leadingFeature: leading } : {}) };
 }

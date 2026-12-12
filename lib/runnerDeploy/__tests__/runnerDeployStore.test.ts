@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   jobFindFirst: vi.fn(), jobFindMany: vi.fn(), jobUpdate: vi.fn(), jobUpdateMany: vi.fn(), jobCount: vi.fn(), jobCreate: vi.fn(),
   execFindFirst: vi.fn(), execUpdateMany: vi.fn(),
-  targetFind: vi.fn(), serverFind: vi.fn(),
+  targetFind: vi.fn(), serverFind: vi.fn(), serverFindMany: vi.fn(),
   audit: vi.fn(), announce: vi.fn(), incident: vi.fn(), secrets: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
@@ -12,7 +12,7 @@ vi.mock("@/lib/db", () => {
     runnerDeployJob: { findFirst: m.jobFindFirst, findMany: m.jobFindMany, update: m.jobUpdate, updateMany: m.jobUpdateMany, count: m.jobCount, create: m.jobCreate },
     deploymentExecution: { findFirst: m.execFindFirst, updateMany: m.execUpdateMany },
     runnerDeployTarget: { findUnique: m.targetFind },
-    hostingServer: { findUnique: m.serverFind },
+    hostingServer: { findUnique: m.serverFind, findMany: m.serverFindMany },
     $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma),
   };
   return { prisma };
@@ -45,6 +45,15 @@ beforeEach(() => {
   m.execUpdateMany.mockResolvedValue({ count: 1 });
   m.execFindFirst.mockResolvedValue(execution);
   m.secrets.mockResolvedValue({ values: [["deploy-key", "s3cret"]] });
+  m.serverFindMany.mockResolvedValue([]);
+  // One-server rollouts: the rollout's jobs are the job last read, with the writes made to it since.
+  let applied: Record<string, unknown> = {};
+  m.jobUpdateMany.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => { applied = { ...applied, ...data }; return { count: 1 }; });
+  m.jobFindMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => {
+    if (!where?.executionId) return [];
+    const last = await m.jobFindFirst.mock.results.at(-1)?.value;
+    return last ? [{ batch: 0, reason: null, failedStep: null, finishedAt: null, exitCode: null, ...last, ...applied }] : [];
+  });
 });
 
 const auditKinds = () => m.audit.mock.calls.map((c) => (c[1] as { kind: string }).kind);
@@ -52,11 +61,12 @@ const auditKinds = () => m.audit.mock.calls.map((c) => (c[1] as { kind: string }
 describe("runnerTargetFor", () => {
   it("returns the target with whether its server takes deploys, only inside the workspace", async () => {
     m.targetFind.mockResolvedValue({ id: "t1", organizationId: "org", serverId: "srv", environmentId: "env-prod", repositoryFullName: "acme/web" });
-    m.serverFind.mockResolvedValue({ organizationId: "org", status: "active", ciEnabled: false, name: "box-1" });
-    expect(await runnerTargetFor("org", "env-prod", "Acme/Web")).toMatchObject({ id: "t1", serverName: "box-1", serverReady: false });
+    m.serverFindMany.mockResolvedValue([{ id: "srv", status: "active", ciEnabled: false, name: "box-1" }]);
+    expect(await runnerTargetFor("org", "env-prod", "Acme/Web")).toMatchObject({ id: "t1", serverName: "box-1", serverReady: false, notReady: ["box-1"] });
+    expect(m.serverFindMany.mock.calls[0]![0].where).toEqual({ id: { in: ["srv"] }, organizationId: "org" });
     expect(m.targetFind.mock.calls[0]![0].where).toEqual({ environmentId_repositoryFullName: { environmentId: "env-prod", repositoryFullName: "acme/web" } });
     expect(await runnerTargetFor("other", "env-prod", "acme/web")).toBeNull();
-    m.serverFind.mockResolvedValue({ organizationId: "other", status: "active", ciEnabled: true, name: "x" });
+    m.serverFindMany.mockResolvedValue([]);
     expect(await runnerTargetFor("org", "env-prod", "acme/web")).toBeNull();
   });
   it("finds no target before the migration, but never hides a real read failure", async () => {
@@ -80,7 +90,7 @@ describe("readDeployProcessAt", () => {
 });
 
 describe("startRunnerDeploy", () => {
-  const input = { organizationId: "org", executionId: "exec1", target: { id: "t1", serverId: "srv", environmentId: "env-prod" }, owner: "acme", name: "web", commitSha: sha, pipeline, skippedVariables: [], triggeredByUserId: "u1" };
+  const input = { organizationId: "org", executionId: "exec1", target: { id: "t1", environmentId: "env-prod", servers: [{ id: "srv", name: "box-1" }], window: { kind: "all" as const } }, owner: "acme", name: "web", commitSha: sha, pipeline, skippedVariables: [], triggeredByUserId: "u1" };
   it("moves the reservation to queued and creates the job together", async () => {
     m.jobCreate.mockResolvedValue({ id: "cjob12345678" });
     expect(await startRunnerDeploy(input)).toBe("dpl_cjob12345678");

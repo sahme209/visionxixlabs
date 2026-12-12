@@ -14,6 +14,7 @@ import { createForgejoCodeClient } from "./forgejoCodeClient";
 import { conversationRuleOn } from "./conversationRule";
 import { loadConversationEvidence } from "./conversationEvidenceServer";
 import { loadDeploymentEvidence } from "./deployEvidenceServer";
+import { nameRulesFromTags } from "./nameRules";
 import { commitRulesFromTags } from "./commitRules";
 import { fileRulesFromTags } from "./fileRules";
 import { secretRuleFromTags } from "./secretRule";
@@ -71,6 +72,7 @@ export async function loadMergeRules(organizationId: string, repositoryId: strin
   return policies.map((policy) => {
     const tags = policy.environment.tags ?? [];
     const commitRules = commitRulesFromTags(tags);
+    const nameRules = nameRulesFromTags(tags);
     const requiredDeployments = deployTargetsFromTags(tags);
     return {
       branchPattern: policy.branchPattern,
@@ -84,6 +86,8 @@ export async function loadMergeRules(organizationId: string, repositoryId: strin
         requiredApprovals: commitRules.approvals,
         commitMessage: commitRules.message,
         authorDomains: commitRules.domains,
+        titleRule: nameRules.title,
+        branchPatterns: nameRules.branches,
         requiredDeployments,
         deployTargetNames: Object.fromEntries(requiredDeployments.filter((target) => names[target]).map((target) => [target, names[target]])),
         fileRules: fileRulesFromTags(tags),

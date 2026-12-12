@@ -1,6 +1,6 @@
 /**
  * Workspace health at the top of cockpit Audit & security (owners and admins): one line per enterprise
- * check (company sign-in, privileged access, approvers, audit trail, webhooks, people who left, security
+ * check (company sign-in, privileged access, custom roles, approvers, audit trail, webhooks, API keys, desktop sessions, people who left, security
  * alerts), most urgent first, each one press from its own page. Rules in lib/security/workspaceHealth.ts;
  * facts read by workspaceHealthFacts.ts. Read-only.
  */
