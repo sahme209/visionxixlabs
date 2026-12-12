@@ -36,7 +36,7 @@ describe("platform deploy workflow templates", () => {
     expect(doc.permissions.contents).toBe("read");
     for (const uses of r.yaml.match(/uses: \S+/g) ?? []) expect(uses).toMatch(/@[0-9a-f]{40}$/);
     const secrets = r.yaml.match(/secrets\.[A-Z0-9_]+/g) ?? [];
-    expect(secrets.every((s) => ["secrets.KUBE_CONFIG", "secrets.SSH_PRIVATE_KEY", "secrets.SSH_KNOWN_HOSTS", "secrets.V19_OUTPUTS_KEY", "secrets.V19_SECRETS_KEY", "secrets.V19_GITOPS_TOKEN", "secrets.V19_ARGOCD_TOKEN", "secrets.SERVERLESS_ACCESS_KEY", "secrets.CF_USERNAME", "secrets.CF_PASSWORD"].includes(s))).toBe(true);
+    expect(secrets.every((s) => ["secrets.KUBE_CONFIG", "secrets.SSH_PRIVATE_KEY", "secrets.SSH_KNOWN_HOSTS", "secrets.V19_OUTPUTS_KEY", "secrets.V19_PLAN_KEY", "secrets.V19_SECRETS_KEY", "secrets.V19_GITOPS_TOKEN", "secrets.V19_ARGOCD_TOKEN", "secrets.SERVERLESS_ACCESS_KEY", "secrets.CF_USERNAME", "secrets.CF_PASSWORD"].includes(s))).toBe(true);
     if (["helm", "kustomize", "k8s_service_ingress", "ssh_vm", "gitops_image", "cloud_foundry"].includes(target)) expect(doc.permissions["id-token"]).toBeUndefined();
     else expect(doc.permissions["id-token"]).toBe("write");
     if (doc.on.workflow_dispatch.inputs.artifact) expect(r.yaml).toContain('[[ "$ARTIFACT" =~');
@@ -159,6 +159,59 @@ esac
       expect(() => run({ PLAN_CODE: "1" })).toThrow();
       execFileSync("bash", ["-e", "-c", step("Report Terraform outputs")], { cwd: join(dir, "repo"), env: env({ EXECUTION: "cmexec1", V19_OUTPUTS_KEY: "k" }), stdio: "ignore" });
       expect(JSON.parse(readFileSync(join(dir, "body.json"), "utf8"))).toEqual({ outputs: { vpc_id: "vpc-123", subnets: "[\"a\",\"b\"]" } });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it("Terraform with V19_PLAN_KEY: sends the plan, waits for V19's approval of that plan and applies only that plan file", () => {
+    const r = platformDeployWorkflow({ target: "terraform", name: "network", path: "infra/network" });
+    if (!r.ok) throw new Error(r.error);
+    const steps = parse(r.yaml).jobs.deploy.steps as Array<{ name: string; run?: string; env?: Record<string, string> }>;
+    const plan = steps.find((x) => x.name.startsWith("Plan and apply"))!;
+    expect(plan.env).toMatchObject({ V19_PLAN_KEY: "${{ secrets.V19_PLAN_KEY }}", EXECUTION: "${{ inputs.v19_execution }}" });
+    const dir = mkdtempSync(join(tmpdir(), "v19-tfgate-"));
+    try {
+      mkdirSync(join(dir, "bin")); mkdirSync(join(dir, "repo", "infra", "network"), { recursive: true });
+      // Fake terraform: show -json prints the plan; with CHANGE=1 the second show differs (the file was swapped).
+      writeFileSync(join(dir, "bin", "terraform"), `#!/bin/bash
+echo "$*" >> "${dir}/tf.log"
+case "$1" in
+  plan) exit 2;;
+  workspace) echo blue;;
+  show) if [ "$2" = "-json" ]; then n=$(cat "${dir}/shows" 2>/dev/null || echo 0); echo $((n+1)) > "${dir}/shows"; if [ "\${CHANGE:-0}" = 1 ] && [ "$n" -ge 1 ]; then echo '{"x":2}'; else echo '{"x":1}'; fi; else echo "+ aws_vpc.main"; fi;;
+esac
+`, { mode: 0o755 });
+      // Fake V19: the plan upload answers a digest; the gate answers $DECISION.
+      writeFileSync(join(dir, "bin", "curl"), `#!/bin/bash
+echo "$*" >> "${dir}/curl.log"
+for a in "$@"; do case "$a" in @*) cp "\${a#@}" "${dir}/last-body.json";; esac; done
+case "$*" in
+  *terraform/plans*) echo '{"ok":true,"digest":"${"d".repeat(64)}"}';;
+  *gates/terraform*) printf '{"decision":"%s","message":"m","retryAfterSeconds":0}\\n' "$DECISION";;
+esac
+`, { mode: 0o755 });
+      const run = (extra: Record<string, string>) => {
+        rmSync(join(dir, "shows"), { force: true }); rmSync(join(dir, "tf.log"), { force: true });
+        execFileSync("bash", ["-e", "-c", plan.run!], { cwd: join(dir, "repo"), stdio: "ignore", env: {
+          PATH: `${join(dir, "bin")}:${process.env.PATH}`, NAME: "network", DIR: "infra/network", DEPLOY_COMMIT: "b".repeat(40), DEPLOY_ENVIRONMENT: "prod",
+          GITHUB_REPOSITORY: "acme/infra", GITHUB_STEP_SUMMARY: join(dir, "summary"), RUNNER_TEMP: dir, V19_URL: "https://v19.test", V19_PLAN_KEY: "k", EXECUTION: "cmexec1", V19_APPROVAL_WAIT_MINUTES: "1", ...extra,
+        } as unknown as NodeJS.ProcessEnv });
+      };
+      const applied = () => readFileSync(join(dir, "tf.log"), "utf8").includes("apply -input=false -lock-timeout=5m v19.tfplan");
+      run({ DECISION: "approved" });
+      expect(applied()).toBe(true);
+      const calls = readFileSync(join(dir, "curl.log"), "utf8");
+      expect(calls).toContain("https://v19.test/api/v1/terraform/plans");
+      expect(calls).toContain("https://v19.test/api/v1/gates/terraform");
+      expect(JSON.parse(readFileSync(join(dir, "last-body.json"), "utf8"))).toEqual({ repository: "acme/infra", commit: "b".repeat(40), root: "infra/network", workspace: "blue", environment: "prod", planDigest: "d".repeat(64), execution: "cmexec1" });
+      expect(readFileSync(join(dir, "summary"), "utf8")).toContain("V19 approved plan dddddddddddd");
+      // Refused: nothing applies.
+      expect(() => run({ DECISION: "refused" })).toThrow();
+      expect(applied()).toBe(false);
+      // Approved, but the plan file changed after it was sent: nothing applies.
+      expect(() => run({ DECISION: "approved", CHANGE: "1" })).toThrow();
+      expect(applied()).toBe(false);
+      // No environment: V19 can't approve a plan for no environment.
+      expect(() => run({ DECISION: "approved", DEPLOY_ENVIRONMENT: "" })).toThrow();
+      expect(applied()).toBe(false);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
   it("GitOps: commits the checked image to the GitOps branch, waits for Argo CD on that exact commit and reverts by itself", () => {

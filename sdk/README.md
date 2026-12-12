@@ -144,6 +144,13 @@ CI posts `{repository, commit, root, workspace?, environment?, tool?: "terraform
 replaced}`. Use `deploy/terraform/v19-plan/plan.sh`. V19 keeps addresses, actions and changed attribute names, never
 a value; limits 8 MB and 10,000 resources. Setup: `docs/product/terraform-plan-review.md`. No SDK method is needed.
 
+## Approve the exact Terraform plan: `/api/v1/gates/terraform`
+
+After sending the plan, CI posts `{repository, commit, root?, workspace?, environment, planDigest, execution?}`
+(`planDigest` = the `digest` the plan upload answered) with a `governance:request` key until the answer's `decision`
+is `approved` (apply exactly that plan file) or `refused` (don't). Use `deploy/terraform/v19-plan/approve.sh`, or the
+V19 Terraform deploy template with a `V19_PLAN_KEY` secret. No SDK method is needed.
+
 ## Tell V19 an outside deploy finished: `/api/v1/gates/finished`
 
 Only needed when the gated V19 environment has one deploy at a time on. The pipeline's last step

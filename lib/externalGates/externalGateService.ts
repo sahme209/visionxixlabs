@@ -11,6 +11,7 @@ import {
 } from "./azureDevOpsCheck";
 import { GITLAB_GATE_LIFETIME_MS, GITLAB_TERMINAL, gitlabApprovalRequest, gitlabExternalKey, gitlabOrigin, parseGitlabDeploymentEvent, type GitlabCallback } from "./gitlabDeployment";
 import { checkWebhookDestination } from "@/lib/webhooks/selectDeliveriesForEvent";
+import { parseTfApplyQuestion, tfApplyExternalKey } from "@/lib/tfPlan/tfApplyGate";
 import { abandonExternalGateClaims, externalGateLaneTurn, finishExternalGateClaims, markExternalGateStarted } from "@/lib/deployLanes/laneStore";
 import {
   APPROVAL_GATE_LIFETIME_MS, harnessDecisionRequest, harnessExternalKey, httpsOrigin, octopusExternalKey, octopusListRequest, octopusResponsibleRequest, octopusSubmitRequest,
@@ -27,7 +28,7 @@ import {
  */
 
 const PROVIDER = "azure_devops" as const;
-const PROVIDER_LABEL: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab", harness: "Harness", octopus: "Octopus Deploy", kubernetes: "Kubernetes" };
+const PROVIDER_LABEL: Record<string, string> = { azure_devops: "Azure DevOps", gitlab: "GitLab", harness: "Harness", octopus: "Octopus Deploy", kubernetes: "Kubernetes", terraform: "Terraform" };
 const MAX_ATTEMPTS = 12;
 const LEASE_MS = 2 * 60_000;
 
@@ -42,7 +43,8 @@ export { connectionVaultContext };
 /** Sends the decision to the provider. "unreadable" when the stored callback or token can't be used. */
 async function sendReport(gate: GateRow, result: GateResult, reason: string, fetchImpl: typeof fetch): Promise<{ error: string | null } | "unreadable"> {
   // Kubernetes asks V19 from inside the cluster; there is nothing to send, the next question reads the answer.
-  if (gate.provider === "kubernetes") return { error: null };
+  // Terraform CI asks the same way (POST /api/v1/gates/terraform).
+  if (gate.provider === "kubernetes" || gate.provider === "terraform") return { error: null };
   let url: string; let init: RequestInit;
   try {
     const plain = decryptScopedCredential(gate.callbackEncrypted, vaultContext(gate.organizationId, gate.externalKey, gate.provider));
@@ -179,7 +181,9 @@ export async function settleGate(gate: GateRow, now = new Date(), fetchImpl: typ
   const view = await getGatewayRequest({ organizationId: gate.organizationId, apiKeyId: gate.apiKeyId }, gate.gatewayRequestId);
   const result: GateResult | "wait" = view ? gateResultFor(view) : "failed";
   // Approved: with one deploy at a time on its environment, it also waits for its turn in the lane.
-  const lane = result === "succeeded" ? await externalGateLaneTurn(gate, now) : null;
+  // Not for a Terraform apply: it runs inside a V19 deploy (or CI) that already holds or never needed the lane,
+  // and waiting for the lane here would wait on itself.
+  const lane = result === "succeeded" && gate.provider !== "terraform" ? await externalGateLaneTurn(gate, now) : null;
   if (result === "wait" || lane?.kind === "wait") {
     // Held by the production guard: say why on the gate, and audit it once when the hold starts.
     const guardHeld = view?.reason === "production_guard_holds";
@@ -490,6 +494,11 @@ export async function finishExternalRun(provider: string, caller: GatewayCaller,
     const p = parseKubernetesWaiting(body);
     if (!p.ok) return { ok: false as const, error: p.error, status: 400 };
     match = { externalKey: { startsWith: `${kubernetesWorkloadKey(p.value)}@${p.value.revision}#` } };
+  } else if (provider === "terraform") {
+    // The same body CI asked with: records whether the approved plan applied (no lane hold to end).
+    const p = parseTfApplyQuestion(body);
+    if (!p.ok) return { ok: false as const, error: p.error, status: 400 };
+    match = { externalKey: tfApplyExternalKey(caller.organizationId, p.value) };
   } else {
     return { ok: false as const, error: "unknown_provider", status: 404 };
   }

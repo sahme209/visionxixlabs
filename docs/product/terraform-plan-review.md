@@ -75,3 +75,40 @@ Migration `20261212140000_terraform_plan_reviews`.
 
 Approving the exact plan and applying only that plan through V19, policy as code over plans, cost estimates and
 scheduled drift checks are the next rounds. Until then the plan is evidence for the person deciding, not a gate.
+
+## Approve the exact plan, then apply only that plan (gap 2)
+
+HCP Terraform, Spacelift and env0 hold a run until someone confirms its plan. V19 does the same where the decision is
+already made, under the environment's own rules: approvers, separation of duties, freezes, change windows, the
+production guard.
+
+1. CI plans to a file (`terraform plan -out=v19.tfplan`) and sends it (`POST /api/v1/terraform/plans`, answered with
+   the plan's `digest`).
+2. CI asks `POST /api/v1/gates/terraform` with `{repository, commit, root?, workspace?, environment, planDigest,
+   execution?}` (key scope `governance:request`) every few seconds. The first question opens one Agent gateway
+   request of kind "Infrastructure change" (high risk, held by freezes, two people in production) whose summary is the
+   plan in plain words: what it creates, changes, replaces and destroys, the plan rules' verdict, and "Approving lets
+   CI apply this plan only". A plan the environment's `tf-block` rules stop is refused at once
+   (`terraform_plan_stop`, audit `terraform_gate.plan_stopped`); nobody can approve it.
+3. The answer is `{decision: "waiting" | "approved" | "refused", reason, message, retryAfterSeconds}`. 404
+   `plan_not_found` when V19 has no plan with that digest for that repository, commit, folder, workspace and
+   environment (a plan sent without an environment counts too).
+4. Before applying, CI turns the plan file into JSON again and checks it is byte for byte what it sent, then runs
+   `terraform apply v19.tfplan` and nothing else.
+
+One gate per workspace, folder, workspace, environment and plan (`ExternalDeployGate` provider `terraform`, key
+`<org>:<repo>/<root>#<workspace>@<env>:<digest>`, open for a day). A new plan has a new digest and asks again, so an
+approval never carries over to a different plan. The apply gate never waits on the deploy lane: it runs inside a
+V19 deploy or a pipeline that already holds the environment. `POST /api/v1/gates/finished` with
+`{"provider": "terraform", ...the same body}` records whether the approved plan applied (`external_gate.finished`).
+
+Where it runs: the V19 Terraform deploy template (`lib/releaseops/platformDeployTemplates.ts`) does all four steps
+when the repository has a `V19_PLAN_KEY` secret (`change:observe` + `governance:request`); without it it says so and
+applies as before. Any other pipeline uses `deploy/terraform/v19-plan/approve.sh <folder> <plan file>` (exit 0 =
+apply that file now). Code: kernel `lib/tfPlan/tfApplyGate.ts`, IO `lib/tfPlan/tfApplyGateService.ts`, route
+`app/api/v1/gates/terraform/route.ts`.
+
+Honest limits: V19 never runs Terraform. It records which plan a person approved; it can't see what CI applies. The
+template and `approve.sh` check the plan file before applying; a pipeline that calls `terraform apply` some other way
+is not covered. Only seen running in automated tests with a stand-in Terraform; never claim a customer apply until
+one is observed. No migration.
