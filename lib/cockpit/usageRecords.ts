@@ -33,7 +33,7 @@ export async function readUsageRecords(repo: UsageRecordsRepo, organizationId: s
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: offset, take: 51,
     select: { id: true, createdAt: true, provider: true, model: true, billingStatus: true, inputTokens: true, outputTokens: true, billedCents: true },
   });
-  return { month, offset, hasMore: rows.length > 50 && offset < 10000, rows: rows.slice(0, 50).map(row => ({ id: row.id, createdAt: row.createdAt.toISOString(), provider: row.provider, model: row.model, status: row.billingStatus, inputTokens: row.inputTokens, outputTokens: row.outputTokens, settledCents: row.billingStatus === 'settled' ? row.billedCents : null })) };
+  return { month, offset, hasMore: rows.length > 50 && offset < 10000, rows: rows.slice(0, 50).map(row => ({ id: row.id, createdAt: row.createdAt.toISOString(), ...usageLabel(row.provider, row.model), status: row.billingStatus, inputTokens: row.inputTokens, outputTokens: row.outputTokens, settledCents: row.billingStatus === 'settled' ? row.billedCents : null })) };
 }
 /** Quote every cell and neutralize formulas before opening in a spreadsheet. */
 export function usageCsv(page: UsageRecordsPage): string {
@@ -43,4 +43,10 @@ export function usageCsv(page: UsageRecordsPage): string {
     return `"${text.replaceAll('"', '""')}"`;
   };
   return [['Date (UTC)', 'Provider', 'Model', 'Status', 'Input tokens', 'Output tokens', 'Settled USD cents'], ...page.rows.map(row => [row.createdAt, row.provider, row.model, row.status, row.inputTokens, row.outputTokens, row.settledCents])].map(row => row.map(cell).join(',')).join('\r\n');
+}
+
+/** V19-hosted test runs share the balance with AI usage; name them for what they are. */
+export function usageLabel(provider: string | null, model: string | null): { provider: string | null; model: string | null } {
+  if (provider !== 'v19_hosted_runner') return { provider, model };
+  return { provider: 'V19-hosted runner', model: model === 'fast' ? 'Test run, Fast (8 CPUs)' : 'Test run, Standard (4 CPUs)' };
 }

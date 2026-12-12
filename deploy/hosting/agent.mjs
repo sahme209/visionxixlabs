@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.23.0";
+const VERSION = "0.24.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -766,16 +766,148 @@ async function resumeLive(slot, id, ids) {
   log(`${slot}: previous version started again (${back}/${ids.length})`);
 }
 
-// A deleted disk's files: remove the slot's volume once no copy uses it (Docker refuses while one does; tried again next poll).
+// A deleted disk's files and backups: remove the slot's volumes once no copy uses them (Docker refuses while one does; tried again next poll).
 const disksGone = new Set();
+const DISK_REMOVE_RE = /^v19-disk-[a-z0-9][a-z0-9-]{0,47}(-backups)?$/;
 async function removeDisks(desired) {
   const inUse = new Set((desired.slots || []).flatMap((s) => [s.current, s.next, s.canary].filter(Boolean).map((r) => diskOf(s.slot, r)?.volume).filter(Boolean)));
+  for (const v of [...inUse]) inUse.add(`${v}-backups`);
   for (const v of inUse) disksGone.delete(v);
   for (const v of Array.isArray(desired.removeDisks) ? desired.removeDisks : []) {
-    if (typeof v !== "string" || !DISK_VOLUME_RE.test(v) || inUse.has(v) || disksGone.has(v)) continue;
+    if (typeof v !== "string" || !DISK_REMOVE_RE.test(v) || inUse.has(v) || disksGone.has(v)) continue;
     const res = await docker("DELETE", `/volumes/${encodeURIComponent(v)}`).catch(() => null);
     if (res && (res.status === 204 || res.status === 404)) { disksGone.add(v); if (res.status === 204) log(`${v}: deleted the disk's files`); }
     else if (res?.status === 409) log(`${v}: still used by a copy; deleting its files on a later check`);
+  }
+}
+
+// ---------- persistent disk backups: compressed copies of a slot's volume, kept on this server ----------
+//
+// V19 sends `desiredDiskBackups` per slot with a disk: the backup owed now (token d<day>/m<ms>, same scheme as databases)
+// and a waiting restore (r<ms>). The work runs in a throwaway container of the HTTPS proxy's own image (it has sh and
+// tar, so nothing new is pulled), with no network, the disk mounted read-only for a backup, and the backups volume
+// `v19-disk-<slot>-backups`. A restore stops the slot's live copies, backs the current files up first, replaces them
+// with the backup's and starts the copies again. Tokens already handled are kept on disk so a restart never repeats one.
+const DISK_BACKUP_FILE_RE = /^[a-z0-9][a-z0-9-]{0,80}\.tar\.gz$/;
+const DISK_TOKEN_RE = /^[mdr]\d{1,14}$/;
+const DISK_TOKENS_FILE = path.join(DATA, "disk-tokens.json");
+const diskBusy = new Set(); // slots with a backup or restore running
+const diskReports = []; // waiting to be reported
+let diskTokens = null;
+let diskBackupsListedAt = 0;
+function diskDone(slot, token) {
+  if (!diskTokens) { try { diskTokens = JSON.parse(fs.readFileSync(DISK_TOKENS_FILE, "utf8")) ?? {}; } catch { diskTokens = {}; } }
+  if (token === undefined) return diskTokens[slot] ?? [];
+  diskTokens[slot] = [...(diskTokens[slot] ?? []), token].slice(-50);
+  try { fs.writeFileSync(DISK_TOKENS_FILE, JSON.stringify(diskTokens), { mode: 0o600 }); } catch { /* best-effort */ }
+}
+const diskStamp = () => new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15).toLowerCase();
+const volumeExists = async (name) => (await docker("GET", `/volumes/${encodeURIComponent(name)}`).catch(() => null))?.status === 200;
+
+// Runs `script` with the disk at /disk (read-only unless rw) and the backups at /backups; returns exit code and output.
+async function diskHelper(slot, script, { rw = false, disk = true, timeoutMs = 60 * 60_000 } = {}) {
+  const proxy = await docker("GET", `/containers/${CADDY}/json`).catch(() => null);
+  const image = proxy?.json?.Image;
+  if (proxy?.status !== 200 || typeof image !== "string") throw new Error("the HTTPS proxy is not on this server, so there is nothing to copy the files with");
+  const name = `v19-disk-helper-${slot}`;
+  await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+  await docker("POST", "/volumes/create", { Name: `v19-disk-${slot}-backups`, Labels: { "v19.hosting.disk-backups": slot } }).catch(() => null);
+  const binds = [...(disk ? [`v19-disk-${slot}:/disk${rw ? "" : ":ro"}`] : []), `v19-disk-${slot}-backups:/backups`];
+  try {
+    const created = await docker("POST", `/containers/create?name=${name}`, {
+      Image: image, Entrypoint: ["sh", "-c"], Cmd: [script], User: "0:0",
+      Labels: { "v19.hosting.disk-helper": slot },
+      HostConfig: { NetworkMode: "none", Binds: binds, LogConfig: { Type: "json-file", Config: { "max-size": "1m", "max-file": "1" } } },
+    });
+    if (created.status !== 201) throw new Error(`could not start the copy: ${created.json?.message ?? created.status}`.slice(0, 280));
+    const started = await docker("POST", `/containers/${created.json.Id}/start`);
+    if (started.status !== 204 && started.status !== 304) throw new Error(`could not start the copy: ${started.json?.message ?? started.status}`.slice(0, 280));
+    const waited = await docker("POST", `/containers/${created.json.Id}/wait`, undefined, { timeoutMs }).catch(() => null);
+    if (!waited || waited.status !== 200) { await docker("POST", `/containers/${created.json.Id}/kill`).catch(() => null); throw new Error(`the copy ran past ${Math.round(timeoutMs / 60_000)} minutes`); }
+    return { code: waited.json?.StatusCode ?? null, output: await logTail(name) };
+  } finally {
+    await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+  }
+}
+
+const LIST_BACKUPS = 'for f in /backups/*.tar.gz; do [ -f "$f" ] && echo "$(stat -c "%s %Y" "$f") $(basename "$f")"; done; true';
+function parseBackupList(output) {
+  return output.split("\n").map((l) => /^(\d+) (\d+) (\S+)$/.exec(l.trim())).filter((m) => m && DISK_BACKUP_FILE_RE.test(m[3]))
+    .map((m) => ({ file: m[3], sizeBytes: Number(m[1]), at: new Date(Number(m[2]) * 1000).toISOString() })).sort((a, b) => b.at.localeCompare(a.at));
+}
+const lastLine = (r) => (r.output.trim().split("\n").pop() || `exit ${r.code}`).slice(0, 280);
+
+async function listDiskBackups(slot) {
+  if (!(await volumeExists(`v19-disk-${slot}-backups`))) return [];
+  const r = await diskHelper(slot, LIST_BACKUPS, { disk: false, timeoutMs: 60_000 });
+  if (r.code !== 0) throw new Error(lastLine(r));
+  return parseBackupList(r.output);
+}
+
+async function backupDisk(slot, keepRaw) {
+  if (!(await volumeExists(`v19-disk-${slot}`))) throw new Error("the disk has no files yet: deploy this environment once with the disk on");
+  const keep = Math.min(Math.max(Number.isInteger(keepRaw) ? keepRaw : 7, 1), 30);
+  const file = `${slot}-${diskStamp()}.tar.gz`;
+  // Newest first by time; everything after `keep` goes. Only our own file names are ever removed.
+  const script = `f=/backups/${file}; tar -czf "$f.part" -C /disk . || { rm -f "$f.part"; echo "could not read every file of the disk"; exit 1; }; mv "$f.part" "$f" && ls -1t /backups/*.tar.gz | tail -n +${keep + 1} | xargs -r rm -f; ${LIST_BACKUPS}`;
+  const r = await diskHelper(slot, script);
+  if (r.code !== 0) throw new Error(lastLine(r));
+  return { file, backups: parseBackupList(r.output) };
+}
+
+async function restoreDisk(slot, file) {
+  if (!DISK_BACKUP_FILE_RE.test(file)) throw new Error("not a backup of this disk");
+  if (!(await volumeExists(`v19-disk-${slot}-backups`))) throw new Error("that backup is no longer on the server");
+  const live = (await slotContainers(slot)).filter((c) => !c.Labels?.["v19.hosting.job"] && c.State === "running");
+  for (const c of live) await docker("POST", `/containers/${encodeURIComponent(c.Id)}/stop?t=20`).catch(() => null);
+  try {
+    const before = `${slot}-${diskStamp()}-before-restore.tar.gz`;
+    // Check the backup reads in full before anything changes, keep the current files, then swap them.
+    const script = `f=/backups/${file}; [ -f "$f" ] || { echo "that backup is no longer on the server"; exit 3; }; tar -tzf "$f" >/dev/null || { echo "the backup file is damaged; nothing was changed"; exit 4; }; tar -czf /backups/${before}.part -C /disk . && mv /backups/${before}.part /backups/${before} || { rm -f /backups/${before}.part; echo "could not back up the current files first; nothing was changed"; exit 5; }; find /disk -mindepth 1 -maxdepth 1 -exec rm -rf {} + && tar -xzf "$f" -C /disk || { echo "restoring stopped part-way; the files before it are in ${before}"; exit 6; }; ${LIST_BACKUPS}`;
+    const r = await diskHelper(slot, script, { rw: true });
+    if (r.code !== 0) throw new Error(lastLine(r));
+    return { backups: parseBackupList(r.output) };
+  } finally {
+    let back = 0;
+    for (const c of live) { const s = await docker("POST", `/containers/${encodeURIComponent(c.Id)}/start`).catch(() => null); if (s && (s.status === 204 || s.status === 304)) back++; }
+    if (live.length) log(`${slot}: started the app again after the disk restore (${back}/${live.length})`);
+  }
+}
+
+async function tendDiskBackups(desired) {
+  const list = Array.isArray(desired.diskBackups) ? desired.diskBackups.filter((d) => d && typeof d.slot === "string" && SLOT_RE.test(d.slot)) : [];
+  for (const d of list) {
+    if (diskBusy.has(d.slot)) continue;
+    const done = diskDone(d.slot);
+    const restore = d.restore && typeof d.restore.token === "string" && DISK_TOKEN_RE.test(d.restore.token) && typeof d.restore.file === "string" && DISK_BACKUP_FILE_RE.test(d.restore.file) ? d.restore : null;
+    if (restore && !done.includes(restore.token)) {
+      if (inflight.has(d.slot)) continue; // a deploy or check is running; restore once it is done
+      diskDone(d.slot, restore.token);
+      diskBusy.add(d.slot); inflight.set(d.slot, "disk-restore");
+      log(`${d.slot}: restoring the disk from ${restore.file}`);
+      restoreDisk(d.slot, restore.file)
+        .then((r) => diskReports.push({ slot: d.slot, restore: { token: restore.token, ok: true }, backups: r.backups }), (e) => diskReports.push({ slot: d.slot, restore: { token: restore.token, ok: false, error: e.message } }))
+        .finally(() => { diskBusy.delete(d.slot); if (inflight.get(d.slot) === "disk-restore") inflight.delete(d.slot); });
+      continue;
+    }
+    const token = d.backup?.token;
+    if (typeof token === "string" && DISK_TOKEN_RE.test(token) && !done.includes(token)) {
+      diskDone(d.slot, token);
+      diskBusy.add(d.slot);
+      log(`${d.slot}: backing up the disk`);
+      backupDisk(d.slot, d.backup.keep)
+        .then((b) => diskReports.push({ slot: d.slot, backup: { token, ok: true, file: b.file }, backups: b.backups }), (e) => diskReports.push({ slot: d.slot, backup: { token, ok: false, error: e.message } }))
+        .finally(() => diskBusy.delete(d.slot));
+    }
+  }
+  // Every 10 minutes, the backups really on disk.
+  if (list.length && Date.now() - diskBackupsListedAt > 10 * 60_000) {
+    diskBackupsListedAt = Date.now();
+    for (const d of list) {
+      if (diskBusy.has(d.slot)) continue;
+      const backups = await listDiskBackups(d.slot).catch(() => null); // unreadable is not "none"
+      if (backups) diskReports.push({ slot: d.slot, backups });
+    }
   }
 }
 
@@ -1952,6 +2084,7 @@ async function loop() {
       }
       await removeDisks(desired).catch((e) => log(`disks: ${e.message}`));
       await tendDatabases(desired).catch((e) => log(`databases: ${e.message}`));
+      await tendDiskBackups(desired).catch((e) => log(`disk backups: ${e.message}`));
       const now = new Date();
       for (const s of desired.slots) {
         // A canary V19 rolled back or a newer deploy replaced stops taking traffic before anything else happens.
@@ -1997,6 +2130,7 @@ async function loop() {
       }
       if (events.length) extra.events = events.splice(0, 50);
       if (dbReports.length) extra.databases = dbReports.splice(0, 40);
+      if (diskReports.length) extra.disks = diskReports.splice(0, 40);
       if (Date.now() - lastTlsCheck > 5 * 60_000) {
         const domains = [...new Set([...running.values()].flatMap((r) => r.domains))];
         extra.routes = await Promise.all(domains.map(checkTls));

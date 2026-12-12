@@ -92,6 +92,8 @@ export const ACCOUNT_USER_TABLES: readonly string[] = [
   "MultiCloudReadinessReport",
   "TerraformExecutionJob",
   "EnterpriseAdmin",
+  // The person's own Cloud Operator sign-up record (email, linked account); its scores and schedules go with it.
+  "Lead",
 ];
 
 /** Receipt keys for account rows, so they never collide with workspace table names. */

@@ -20,6 +20,7 @@ export type ActivityKind =
   | "recovery_sent"
   | "passkey_added"
   | "passkey_removed"
+  | "locked_everywhere"
   | "unlocked"
   | "opened"
   | "locked_prompt";
@@ -61,7 +62,10 @@ export interface AccessActivity {
   hours: HourBucket[];
   lastUnlock: { at: Date; method: "passkey" | "recovery"; network: string } | null;
   rowsRead: number;
+  /** Refusals or lock changes were cut: the picture is missing things that matter. */
   truncated: boolean;
+  /** Only the owner's own older visits were cut: counts of allowed visits are a floor. */
+  visitsTruncated: boolean;
 }
 
 const HOUR = 3_600_000;
@@ -130,21 +134,24 @@ export function classifyRow(row: ActivityRow): ActivityEvent | null {
       if (outcome === "ok") return { ...base, kind: "passkey_added", urgent: false, text: `Passkey${str(m.label) ? ` "${str(m.label)}"` : ""} was added.` };
       return { ...base, kind: "check_failed", urgent: true, text: `Adding a passkey failed: ${checkError(m.error)}.` };
     case "back_office.passkey_removed":
-      return { ...base, kind: "passkey_removed", urgent: false, text: "A passkey was removed." };
+      return { ...base, kind: "passkey_removed", urgent: false, text: m.othersLocked === true ? "A passkey was removed and every other browser was locked." : "A passkey was removed." };
+    case "back_office.locked_everywhere":
+      if (outcome !== "ok") return { ...base, kind: "check_failed", urgent: true, text: "Lock every browser could not be saved; older unlocks may still work until they run out." };
+      return { ...base, kind: "locked_everywhere", urgent: false, text: `Every browser was locked${email ? ` by ${email}` : ""}.` };
     default:
       return null;
   }
 }
 
 const REFUSAL_KINDS = new Set<ActivityKind>(["someone_else", "check_failed", "rate_limited"]);
-const CHANGE_KINDS = new Set<ActivityKind>(["passkey_added", "passkey_removed", "recovery_used", "recovery_sent"]);
+const CHANGE_KINDS = new Set<ActivityKind>(["passkey_added", "passkey_removed", "locked_everywhere", "recovery_used", "recovery_sent"]);
 const REASON_WORD: Partial<Record<ActivityKind, string>> = {
   someone_else: "someone else signed in",
   check_failed: "failed check",
   rate_limited: "too many tries",
 };
 
-export function summarizeAccessActivity(rows: ActivityRow[], nowMs: number, opts: { truncated?: boolean } = {}): AccessActivity {
+export function summarizeAccessActivity(rows: ActivityRow[], nowMs: number, opts: { truncated?: boolean; visitsTruncated?: boolean } = {}): AccessActivity {
   const events = rows
     .map(classifyRow)
     .filter((e): e is ActivityEvent => e !== null)
@@ -197,5 +204,5 @@ export function summarizeAccessActivity(rows: ActivityRow[], nowMs: number, opts
     headline = headline.charAt(0).toUpperCase() + headline.slice(1);
   }
 
-  return { tone, headline, needsALook, lockChanges, networks, hours, lastUnlock, rowsRead: rows.length, truncated: opts.truncated === true };
+  return { tone, headline, needsALook, lockChanges, networks, hours, lastUnlock, rowsRead: rows.length, truncated: opts.truncated === true, visitsTruncated: opts.visitsTruncated === true };
 }

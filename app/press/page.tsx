@@ -29,18 +29,19 @@ export default function PressPage() {
           <section className="rounded-2xl border border-white/8 p-7">
             <h2 className="text-lg font-medium">Approved description</h2>
             <p className="mt-3 text-sm leading-7 text-zinc-400">
-              V19 is a desktop-first deployment-governance workspace that
-              turns plain-English requests into risk-checked, approval-gated,
-              auditable repository and deployment actions.
+              V19 is one system for every production change: deploys, approvals,
+              change tickets and the audit record in one place, with a desktop
+              app for the team and a web cockpit for admins. Production changes
+              wait for a person&apos;s approval, and each one is recorded.
             </p>
           </section>
           <section className="rounded-2xl border border-white/8 p-7">
             <h2 className="text-lg font-medium">Product boundary</h2>
             <p className="mt-3 text-sm leading-7 text-zinc-400">
-              Do not describe V19 as an autonomous multi-cloud operator. The
-              released production path is approval-gated GitHub and AWS ECS
-              delivery, with additional integrations identified by their actual
-              connection status.
+              Do not describe V19 as autonomous, certified or audited. Code stays
+              on GitHub or GitLab and deploy jobs run on the customer&apos;s own CI;
+              V19 decides whether a change may ship and records what happened.
+              Integrations are described by their actual connection status.
             </p>
           </section>
           <section className="rounded-2xl border border-white/8 p-7">
