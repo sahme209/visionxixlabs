@@ -46,9 +46,13 @@ Paying from the balance (`lib/ci/hostedRunnerBilling.ts`): the hold is the same 
 
 Audit: `hosted_runner.machine_started`, `hosted_runner.machine_removed`, `hosted_runner.run_charged`. Migration `20261212090000_hosted_runners` (three new tables, additive) must be applied to production before or with the deploy that includes it.
 
+## The Runners page (December 12)
+
+Runners → Tests on V19's machines (`components/cockpit/runners/HostedRunnersPanel.tsx`, `GET/POST /api/control/hosted-runners`): the switch, the speed with its rate on the button, the monthly limit ($5 to $5,000) with a meter of used and held, and the last 20 runs with their charge sentence. Owners and admins change it (audit `hosted_runner.setting_changed` with the previous values); members see it. While `hostedRunnersLive()` is false the section is not shown and saving is refused (`hosted_runners_not_offered`). Demo step `18r6`.
+
 ## Not built yet
 
-- The Runners page: the switch, the price before a run (shown when a run waits for a runner, built with the purchase thread's offer rules), the monthly limit meter, the charge on each finished run.
+- The price before a run where a run waits for a runner (the waiting run's own line and the side menu card).
 - A dependency cache, so the two-minute install is not paid on every new machine.
 - An AWS account sized for customers. Our own account has a $20 monthly limit and cannot carry this.
 - Seen running only in tests: no hosted machine has ever been started. Do not describe it as live.
