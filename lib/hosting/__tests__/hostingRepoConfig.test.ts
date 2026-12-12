@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyRepoConfig, fromFileLabel, parseRepoConfig } from "../hostingRepoConfig";
-import { autoBuildContext, detectBuild, labelled, type AutoBuildSettings } from "../zeroConfig";
+import { applyRepoConfig, deployFromLabel, deployLabelValue, fromFileLabel, parseRepoConfig } from "../hostingRepoConfig";
+import { autoBuildContext, detectBuild, labelled, withDeployLabel, type AutoBuildSettings } from "../zeroConfig";
 import { createTar, readTar } from "../tarStrip";
 import { explainFailure } from "../hostingFailure";
 
@@ -30,7 +30,7 @@ describe("parseRepoConfig", () => {
   it("names settings that live elsewhere, and unknown ones, instead of ignoring them", () => {
     expect(parseRepoConfig('{"redirects":[]}')).toEqual({ ok: false, problem: 'can\'t set "redirects". Set redirects in the app\'s Settings → Redirects and headers.' });
     expect(parseRepoConfig('{"env":{"A":"1"}}')).toEqual({ ok: false, problem: expect.stringContaining("V19 Secrets") });
-    expect(parseRepoConfig('{"buildComand":"npm run build"}')).toEqual({ ok: false, problem: 'has a setting V19 doesn\'t know: "buildComand". It can set installCommand, buildCommand and startCommand.' });
+    expect(parseRepoConfig('{"buildComand":"npm run build"}')).toEqual({ ok: false, problem: 'has a setting V19 doesn\'t know: "buildComand". It can set installCommand, buildCommand, startCommand, preDeployCommand, preDeployTimeoutMinutes and healthCheckPath.' });
   });
 });
 
@@ -93,5 +93,57 @@ describe("v19.json in an Automatic build", () => {
     expect(e.cause).toBe("repo_config_invalid");
     expect(e.title).toBe("v19.json in the repository isn't valid");
     expect(e.detail).toContain('v19.json has a setting V19 doesn\'t know: "buildComand"');
+  });
+});
+
+describe("v19.json deploy settings (pre-deploy command and health check path)", () => {
+  it("reads preDeployCommand, its timeout and healthCheckPath", () => {
+    expect(parseRepoConfig('{"preDeployCommand":" npx prisma migrate deploy ","preDeployTimeoutMinutes":5,"healthCheckPath":"/healthz"}'))
+      .toEqual({ ok: true, config: { deploy: { preDeploy: { command: "npx prisma migrate deploy", timeoutMinutes: 5 }, healthCheckPath: "/healthz" } } });
+    expect(parseRepoConfig('{"preDeployCommand":"x"}')).toEqual({ ok: true, config: { deploy: { preDeploy: { command: "x", timeoutMinutes: 10 } } } });
+    expect(parseRepoConfig('{"preDeployCommand":null}')).toEqual({ ok: true, config: { deploy: { preDeploy: null } } });
+  });
+  it("refuses bad values in one sentence", () => {
+    expect(parseRepoConfig('{"preDeployCommand":""}')).toEqual({ ok: false, problem: expect.stringMatching(/^preDeployCommand must be/) });
+    expect(parseRepoConfig(JSON.stringify({ preDeployCommand: "x".repeat(1001) })).ok).toBe(false);
+    expect(parseRepoConfig(JSON.stringify({ preDeployCommand: "a\u0007b" })).ok).toBe(false);
+    expect(parseRepoConfig('{"preDeployTimeoutMinutes":5}')).toEqual({ ok: false, problem: "preDeployTimeoutMinutes needs a preDeployCommand next to it." });
+    expect(parseRepoConfig('{"preDeployCommand":"x","preDeployTimeoutMinutes":31}').ok).toBe(false);
+    expect(parseRepoConfig('{"preDeployCommand":"x","preDeployTimeoutMinutes":2.5}').ok).toBe(false);
+    expect(parseRepoConfig('{"healthCheckPath":"healthz"}')).toEqual({ ok: false, problem: expect.stringMatching(/^healthCheckPath must be a path/) });
+    expect(parseRepoConfig('{"healthCheckPath":"/a b"}').ok).toBe(false);
+  });
+  it("keeps the disk, scaling and domains in Settings and says why", () => {
+    expect(parseRepoConfig('{"disk":{"mountPath":"/data"}}')).toEqual({ ok: false, problem: expect.stringContaining("can't be undone") });
+    expect(parseRepoConfig('{"instances":3}')).toEqual({ ok: false, problem: expect.stringContaining("Scaling tab") });
+    expect(parseRepoConfig('{"releaseCommand":"x"}')).toEqual({ ok: false, problem: 'can\'t set "releaseCommand". Use preDeployCommand.' });
+  });
+  it("round-trips through the image label and ignores a damaged label as a whole", () => {
+    const deploy = { preDeploy: { command: "echo héllo && npm run migrate", timeoutMinutes: 7 }, healthCheckPath: "/up" };
+    const value = deployLabelValue(deploy);
+    expect(value).toMatch(/^[A-Za-z0-9+/=]+$/);
+    expect(deployFromLabel(value)).toEqual(deploy);
+    expect(deployFromLabel(deployLabelValue({ preDeploy: null }))).toEqual({ preDeploy: null });
+    expect(deployFromLabel("not base64!")).toBeNull();
+    expect(deployFromLabel(btoa(JSON.stringify({ v: 1, healthCheckPath: "../x" })))).toBeNull();
+    expect(deployFromLabel(btoa(JSON.stringify({ v: 2 })))).toBeNull();
+    expect(deployFromLabel(btoa(JSON.stringify({ v: 1, preDeploy: { command: "x", timeoutMinutes: 99 } })))).toBeNull();
+  });
+  it("labels the build summary and puts the label on the final image", () => {
+    const d = detect({ "package.json": next, "v19.json": '{"buildCommand":"npm run b","preDeployCommand":"npm run migrate","healthCheckPath":"/healthz"}' });
+    expect(d.summary).toBe("Next.js 15 · npm · Node 22 · build command, pre-deploy command and health check path from v19.json");
+    expect(d.deploy).toEqual({ preDeploy: { command: "npm run migrate", timeoutMinutes: 10 }, healthCheckPath: "/healthz" });
+    const file = withDeployLabel(labelled(d), d.deploy);
+    const last = file.trim().split("\n").pop()!;
+    expect(last).toBe(`LABEL v19.deploy="${deployLabelValue(d.deploy!)}"`);
+    expect(withDeployLabel("FROM x\n", undefined)).toBe("FROM x\n");
+  });
+  it("applies the deploy settings to an app's own Dockerfile too", () => {
+    const d = detect({ Dockerfile: "FROM node:22\nCMD node x", "v19.json": '{"healthCheckPath":"/ok"}' });
+    expect(d.summary).toBe("Dockerfile in the repository root · health check path from v19.json");
+    expect(d.fromFile).toEqual(["healthCheckPath"]);
+    const ctx = autoBuildContext(createTar([{ name: "Dockerfile", content: "FROM node:22\nCMD node x" }, { name: "v19.json", content: '{"healthCheckPath":"/ok"}' }]), base);
+    const generated = readTar(ctx.tar, () => true).files.get(".v19/Dockerfile")!;
+    expect(generated).toContain("CMD node x\nLABEL v19.deploy=");
   });
 });

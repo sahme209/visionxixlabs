@@ -235,6 +235,8 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     const needsBuild = row.buildMode === "dockerfile" && !row.builtImageId;
     return {
       rolloutId: r.id, kind: row.kind, commitSha: r.commitSha, port: r.port, healthPath: r.healthPath,
+      // Automatic builds carry v19.json's deploy settings in the image; only they may steer a deploy (agent 0.25.0).
+      ...(row.buildMode === "dockerfile" && row.dockerfilePath === AUTO_DOCKERFILE ? { repoConfig: true } : {}),
       image: row.builtImageId ?? r.image,
       ...(needsBuild ? { build: { tag: buildImageTag(r.slot, r.commitSha), dockerfile: row.dockerfilePath ?? "Dockerfile", sourcePath: `/api/hosting/agent/source?rollout=${encodeURIComponent(r.id)}`, cacheGeneration: (row.appId ? cacheGenerationByApp.get(row.appId) : undefined) ?? 0 } } : {}),
       domains: [...new Set([...(host ? [host] : []), ...r.domains])],
@@ -464,6 +466,8 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
     if (!row) continue;
     // A build finished: remember the exact image even if the rollout later fails its health check.
     if (report.builtImageId && !row.builtImageId) await prisma.hostingRollout.updateMany({ where: { id: row.id }, data: { builtImageId: report.builtImageId, ...(report.buildStats ? { buildStats: report.buildStats as unknown as object } : {}) } }).catch(() => undefined);
+    // v19.json's health check path for this commit (Automatic builds only), so probes and explanations use it.
+    if (report.healthPath && report.healthPath !== row.healthPath && row.dockerfilePath === AUTO_DOCKERFILE && !["healthy", "failed", "superseded", "removed", "cancelled"].includes(row.status)) await prisma.hostingRollout.updateMany({ where: { id: row.id }, data: { healthPath: report.healthPath } }).catch(() => undefined);
     if (!canMove(row.status as RolloutStatus, report.status)) continue;
     const terminal = report.status === "healthy" || report.status === "failed";
     const moved = await prisma.hostingRollout.updateMany({

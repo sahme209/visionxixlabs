@@ -99,7 +99,8 @@ export function redactLogTail(text: string): string {
   return joined.length > MAX_LOG_TAIL_CHARS ? joined.slice(joined.length - MAX_LOG_TAIL_CHARS) : joined;
 }
 
-export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string; builtImageId?: string; buildStats?: BuildStats }
+/** `healthPath`: the path v19.json in the commit set, reported when the release starts (Automatic builds only). */
+export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string; builtImageId?: string; buildStats?: BuildStats; healthPath?: string }
 export const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts | null; rollouts: RolloutReport[] } | { ok: false; error: "invalid_report" } {
   if (!raw || typeof raw !== "object") return { ok: false, error: "invalid_report" };
@@ -118,6 +119,7 @@ export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts |
       ...(typeof x.logTail === "string" ? { logTail: redactLogTail(x.logTail) } : {}),
       ...(typeof x.builtImageId === "string" && IMAGE_ID_RE.test(x.builtImageId) ? { builtImageId: x.builtImageId } : {}),
       ...(() => { const stats = parseBuildStats(x.buildStats); return stats ? { buildStats: stats } : {}; })(),
+      ...(typeof x.healthPath === "string" && x.healthPath.length <= 200 && /^\/[A-Za-z0-9._~\/-]*$/.test(x.healthPath) ? { healthPath: x.healthPath } : {}),
     });
   }
   return { ok: true, facts: r.facts === undefined ? null : cleanFacts(r.facts), rollouts };

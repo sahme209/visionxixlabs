@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.24.0";
+const VERSION = "0.25.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -911,8 +911,57 @@ async function tendDiskBackups(desired) {
   }
 }
 
+// ---------- v19.json deploy settings ----------
+// An Automatic build carries v19.json's deploy settings in its image as the label v19.deploy (base64 JSON, made by
+// zeroConfig.ts). V19 sends `repoConfig: true` only for Automatic builds, so a pulled image's own labels never steer a
+// deploy. The file wins over Settings for its commit: preDeploy null runs none, a command runs that command (releases
+// only; previews never run one, whatever the label says), healthCheckPath replaces the path to wait for. A label that
+// doesn't read cleanly is ignored as a whole, so it never half-applies.
+const DEPLOY_LABEL = "v19.deploy";
+const HEALTH_PATH_RE = /^\/[A-Za-z0-9._~\/-]*$/;
+const PRE_DEPLOY_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+function deployFromLabel(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9+/=]{1,4000}$/.test(value)) return null;
+  let o;
+  try { o = JSON.parse(Buffer.from(value, "base64").toString("utf8")); } catch { return null; }
+  if (!o || typeof o !== "object" || Array.isArray(o) || o.v !== 1) return null;
+  const out = {};
+  if ("preDeploy" in o) {
+    const p = o.preDeploy;
+    if (p === null) out.preDeploy = null;
+    else {
+      if (!p || typeof p.command !== "string" || !p.command.trim() || p.command.length > 1000 || PRE_DEPLOY_CONTROL.test(p.command)) return null;
+      if (!Number.isInteger(p.timeoutMinutes) || p.timeoutMinutes < 1 || p.timeoutMinutes > 30) return null;
+      out.preDeploy = { command: p.command, timeoutSeconds: p.timeoutMinutes * 60 };
+    }
+  }
+  if ("healthCheckPath" in o) {
+    if (typeof o.healthCheckPath !== "string" || o.healthCheckPath.length > 200 || !HEALTH_PATH_RE.test(o.healthCheckPath)) return null;
+    out.healthPath = o.healthCheckPath;
+  }
+  return out;
+}
+
+/** The rollout with v19.json's deploy settings from the image applied; `changed` lists what the file set. */
+async function withFileSettings(next, image) {
+  if (!next.repoConfig) return { next, changed: [] };
+  const labels = (await docker("GET", `/images/${encodeURIComponent(image)}/json`).catch(() => null))?.json?.Config?.Labels ?? {};
+  if (!labels[DEPLOY_LABEL]) return { next, changed: [] };
+  const file = deployFromLabel(labels[DEPLOY_LABEL]);
+  if (!file) { emit(next.rolloutId, "deploy", "The v19.json deploy settings in this build could not be read; using the app's Settings"); return { next, changed: [] }; }
+  const out = { ...next }, changed = [];
+  if ("preDeploy" in file && (next.kind || "release") === "release") {
+    if (file.preDeploy) out.preDeploy = file.preDeploy; else delete out.preDeploy;
+    changed.push(file.preDeploy ? "pre-deploy command" : "no pre-deploy command");
+  }
+  if (file.healthPath) { out.healthPath = file.healthPath; changed.push(`health check path ${file.healthPath}`); }
+  return { next: out, changed };
+}
+
 async function apply(slot, next) {
   const id = next.rolloutId;
+  const origHealthPath = next.healthPath;
   const fail = async (reason, tail) => { emit(id, "deploy", `Failed: ${reason}. The previous version keeps serving.`); log(`${slot}: failed (${reason})`); await report([{ rolloutId: id, status: "failed", reason, ...(tail ? { logTail: tail } : {}) }]); };
   // A member can cancel a deploy in V19 while it runs: V19 answers each report (and a `check`) with the cancelled ids.
   // The agent stops at the next step; a build already running finishes first and nothing it built starts.
@@ -932,7 +981,10 @@ async function apply(slot, next) {
     if (await cancelled(await report([{ rolloutId: id, status: "pulling" }]))) return;
     try { await pull(image, id); } catch (e) { return fail(e.message); }
   }
-  if (await cancelled(await report([{ rolloutId: id, status: "starting" }]))) return;
+  const fileSettings = await withFileSettings(next, image);
+  next = fileSettings.next;
+  if (fileSettings.changed.length) emit(id, "deploy", `From v19.json in this commit: ${fileSettings.changed.join(", ")}`);
+  if (await cancelled(await report([{ rolloutId: id, status: "starting", ...(next.healthPath !== origHealthPath ? { healthPath: next.healthPath } : {}) }]))) return;
   // The pre-deploy command (migrations): once, in a throwaway container of the new version, before any copy starts.
   if (next.preDeploy) {
     const outcome = await runPreDeploy(slot, next, image);
