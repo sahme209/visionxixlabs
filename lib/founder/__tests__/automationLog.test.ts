@@ -103,4 +103,13 @@ describe("automation log", () => {
       ["The hourly status check ran, but couldn't read the check before it, so no incident was opened or resolved; the \"it's fixed\" emails to customers V19 Support had told about a problem couldn't be sent. The next hourly check tries again.", true],
     ]);
   });
+  it("describes a failed automatic incident write and a failed notice as failures", () => {
+    const s = automationSummary([
+      { action: "status_incident_auto_action_failed", createdAt: ago(1), metadata: { kind: "open", step: "write" } },
+      { action: "status_incident_auto_action_failed", createdAt: ago(2), metadata: { kind: "resolve", step: "notify" } },
+    ], now);
+    expect(s.entries[0]?.text).toContain("Couldn't open a status page incident");
+    expect(s.entries[1]?.text).toContain("may not have gone out");
+    expect(s.entries.every((e) => e.failed)).toBe(true);
+  });
 });

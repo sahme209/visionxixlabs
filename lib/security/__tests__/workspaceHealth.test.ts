@@ -3,7 +3,7 @@ import { AREAS, workspaceHealth, type WhsInput, type WhsScene } from "../workspa
 
 const ok = (headline = "Fine"): WhsScene => ({ tone: "ok", headline, needs: [] });
 const all = (over: Partial<WhsInput> = {}): WhsInput => ({
-  sign_in: ok(), privileged_access: ok(), approvers: ok(), audit_trail: ok(), webhooks: ok(), api_keys: ok(), left_behind: ok(),
+  sign_in: ok(), privileged_access: ok(), custom_roles: ok(), approvers: ok(), audit_trail: ok(), webhooks: ok(), api_keys: ok(), desktop_sessions: ok(), left_behind: ok(),
   security_alerts: { total: 0, high: 0 }, ...over,
 });
 
@@ -50,6 +50,15 @@ describe("workspaceHealth", () => {
     const low = workspaceHealth(all({ security_alerts: { total: 1, high: 0 } }));
     expect(low.lines[0]).toMatchObject({ tone: "wait", headline: "1 security alert not checked yet" });
     expect(low.headline).toBe("1 area worth a look");
+  });
+
+  it("links custom roles and desktop sessions to their health cards when they need a look", () => {
+    const wait: WhsScene = { tone: "wait", headline: "x", needs: [{ tone: "wait" }] };
+    const s = workspaceHealth(all({ custom_roles: wait, desktop_sessions: wait }));
+    expect(s.lines.find((l) => l.id === "custom_roles")).toMatchObject({ label: "Custom roles", href: "/control/members#custom-role-health" });
+    expect(s.lines.find((l) => l.id === "desktop_sessions")).toMatchObject({ label: "Desktop sessions", href: "#organization-sessions-heading" });
+    const clear = workspaceHealth(all());
+    expect(clear.lines.find((l) => l.id === "desktop_sessions")!.href).toBe("#organization-sessions-heading");
   });
 
   it("plural headline for several areas", () => {

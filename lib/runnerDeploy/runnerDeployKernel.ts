@@ -10,6 +10,7 @@
  * No runtime imports beyond the CI kernel: everything here is a decision.
  */
 import { CI_MAX_TIMEOUT_MINUTES, parsePipeline, type CiPipeline } from "@/lib/ci/ciKernel";
+import { expandWindowsProcess, linuxProcessHasKinds } from "./windowsSteps";
 
 export const DEPLOY_PROCESS_PATH = ".v19/deploy.json";
 export const RUNNER_DEPLOY_ID_PREFIX = "dpl_";
@@ -37,7 +38,20 @@ export type DeployProcessError = "deploy_process_missing" | "deploy_process_unre
 export function parseDeployProcess(text: string | null): { ok: true; pipeline: CiPipeline } | { ok: false; error: DeployProcessError } {
   if (text === null) return { ok: false, error: "deploy_process_missing" };
   if (text.length > 64 * 1024) return { ok: false, error: "deploy_process_too_large" };
-  const parsed = parsePipeline(text);
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return { ok: false, error: "deploy_process_invalid:pipeline_not_json" }; }
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const input = raw as Record<string, unknown>;
+    if (input.os === "windows") {
+      // Windows: typed steps (IIS, services, checks) become PowerShell calls checked here, before anything runs.
+      const expanded = expandWindowsProcess(input);
+      if (!expanded.ok) return { ok: false, error: `deploy_process_invalid:${expanded.error}` };
+      raw = expanded.raw;
+    } else if (linuxProcessHasKinds(input)) {
+      return { ok: false, error: "deploy_process_invalid:step_kind_needs_windows" };
+    }
+  }
+  const parsed = parsePipeline(JSON.stringify(raw));
   return parsed.ok ? parsed : { ok: false, error: `deploy_process_invalid:${parsed.error}` };
 }
 
@@ -46,7 +60,9 @@ export function deployProcessMessage(error: DeployProcessError): string {
   if (error === "deploy_process_missing") return `This commit has no ${DEPLOY_PROCESS_PATH}. Add one that lists the deploy steps, then deploy again.`;
   if (error === "deploy_process_unreadable") return `V19 could not read ${DEPLOY_PROCESS_PATH} at this commit from GitHub. Nothing was deployed; try again.`;
   if (error === "deploy_process_too_large") return `${DEPLOY_PROCESS_PATH} is larger than 64 KB.`;
-  return `${DEPLOY_PROCESS_PATH} at this commit is not valid (${error.slice("deploy_process_invalid:".length).replace(/^pipeline_/, "").replace(/_/g, " ")}).`;
+  const why = error.slice("deploy_process_invalid:".length);
+  if (why === "step_kind_needs_windows") return `${DEPLOY_PROCESS_PATH} has typed steps ("kind"), which run on a Windows runner only. Add "os": "windows", or write the step as "run".`;
+  return `${DEPLOY_PROCESS_PATH} at this commit is not valid (${why.replace(/^pipeline_/, "").replace(/_/g, " ")}).`;
 }
 
 export interface DeployContext { environmentSlug: string; commitSha: string; executionId: string; repositoryFullName: string; rollbackOf?: string | null }

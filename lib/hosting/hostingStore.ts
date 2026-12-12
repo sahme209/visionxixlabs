@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
 import { preDeployFor, preDeployOf } from "@/lib/hosting/hostingPreDeploy";
+import { diskFor, diskOf, disksToRemove, instancesWithDisk } from "@/lib/hosting/hostingDisk";
 import { memberAccessKey, memberAccessSecret, memberSignInOf } from "@/lib/hosting/hostingMemberAccess";
 import { alertOnEvent, alertOnFailedDeploy, alertOnJobRun, alertOnLiveDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
 import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
@@ -213,6 +214,9 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   const cacheGenerationByApp = new Map(routedApps.map((a) => [a.id, a.buildCacheGeneration]));
   // The pre-deploy command follows the app's current setting; only a release about to start receives it.
   const preDeployByApp = new Map(routedApps.map((a) => [a.id, preDeployOf(a.routing)]));
+  // The persistent disk: mounted into releases (and their pre-deploy command and jobs) of the slot's own volume.
+  const diskByApp = new Map(routedApps.map((a) => [a.id, diskOf(a.routing)]));
+  const removeDisks = disksToRemove(routedApps.map((a) => ({ routing: a.routing, slots: targets.filter((t) => t.appId === a.id).map((t) => t.slot) })), now);
   const tierById = new Map(envTiers.map((e) => [e.id, e.tier]));
   const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }, domains: string[]) => {
     const app = row.appId ? routingByApp.get(row.appId) : undefined;
@@ -236,18 +240,25 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
       secrets: [...await secretsFor(server.organizationId, { id: r.id, slot: r.slot, appId: row.appId, environmentId: row.environmentId }).catch(() => []), ...databaseEnv(row)],
       watchLogs: watched,
       routing: routingFor(row, r.domains),
-      ...scaleFor(r.slot, row.kind),
+      ...scaleFor(r.slot, row.kind, row.appId),
       ...preDeployView(role, row),
+      ...diskView(r.slot, row),
     };
   };
   const preDeployView = (role: "current" | "next" | "canary", row: { appId: string | null; kind: string }) => {
     const p = role === "next" && row.appId ? preDeployFor(preDeployByApp.get(row.appId) ?? null, row.kind) : null;
     return p ? { preDeploy: p } : {};
   };
+  const diskView = (slot: string, row: { appId: string | null; kind: string }) => {
+    const d = row.appId ? diskFor(diskByApp.get(row.appId) ?? null, slot, row.kind) : null;
+    return d ? { disk: d } : {};
+  };
+  const hasDisk = (row: { appId: string | null; kind: string } | null) => Boolean(row?.appId && row.kind === "release" && diskByApp.get(row.appId));
   // Scaling applies to releases; a preview always runs one copy without limits. Jobs run only where asked.
-  const scaleFor = (slot: string, kind: string) => {
+  // With a persistent disk a release runs one copy, whatever was set.
+  const scaleFor = (slot: string, kind: string, appId: string | null) => {
     const t = kind === "release" ? targetBySlot.get(slot) : undefined;
-    const instances = Math.min(Math.max(t?.instances ?? 1, 1), 10);
+    const instances = instancesWithDisk(t?.instances ?? 1, kind === "release" && appId ? diskByApp.get(appId) ?? null : null);
     return { instances, limits: { cpu: t?.cpuLimit ?? null, memoryMb: t?.memoryLimitMb ?? null, label: limitsLabel(t?.cpuLimit ?? null, t?.memoryLimitMb ?? null) } };
   };
   const slotsView = [];
@@ -262,11 +273,12 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     const nextRow = s.next ? byId.get(s.next.id)! : null;
     const canary = canaryRow ? { ...(await view(s.canary, "canary"))!, canaryPercent: canaryPercent(canaryRow.canarySteps, canaryRow.canaryStep) } : null;
     const nextView = await view(s.next, "next");
-    const next = nextView && nextRow?.canaryState === "running" && nextRow.canarySteps.length && s.current ? { ...nextView, canaryPercent: canaryPercent(nextRow.canarySteps, 0) } : nextView;
+    // Two versions can't share a persistent disk: with one, a release replaces the live version all at once.
+    const next = nextView && nextRow?.canaryState === "running" && nextRow.canarySteps.length && s.current && !hasDisk(nextRow) ? { ...nextView, canaryPercent: canaryPercent(nextRow.canarySteps, 0) } : nextView;
     slotsView.push({ slot: s.slot, current: await view(s.current, "current"), canary, next, jobs, jobRequests: requested });
   }
   if (dbState.databases.some((d) => d.backup.token || d.restore) || dbState.removeDatabases.length) fast = true;
-  return { slots: slotsView, remove, ...dbState, pollSeconds: fast ? 3 : 15 };
+  return { slots: slotsView, remove, ...(removeDisks.length ? { removeDisks } : {}), ...dbState, pollSeconds: fast ? 3 : 15 };
 }
 
 async function storeLogs(server: HostingServerRow, batches: LogBatch[]): Promise<void> {

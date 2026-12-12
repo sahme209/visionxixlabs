@@ -14,6 +14,7 @@ import {
   DEPLOY_PROCESS_PATH, firstFailedStep, outputsFromLog, isRunnerDeployJobId, pastRunnerDeployLimit, parseDeployProcess, readStoredPipeline, RUNNER_DEPLOY_FINAL, RUNNER_DEPLOY_QUEUE_EXPIRY_MS,
   runnerDeployExecutionOutcome, runnerDeployJobId, runnerDeployRowId, runnerDeploySummary, serverPipeline, type DeployProcessError, type RunnerDeployStatus,
 } from "./runnerDeployKernel";
+import { serverPlatform } from "./windowsSteps";
 import { focusServer, parseRolloutWindow, ROLLOUT_HELD, ROLLOUT_MAX_SERVERS, ROLLOUT_STOPPED_REASON, rolloutBatches, rolloutOverallStatus, rolloutSentence, rolloutStep, rolloutWindowLabel, type RolloutWindow } from "./rolloutKernel";
 
 /**
@@ -23,7 +24,7 @@ import { focusServer, parseRolloutWindow, ROLLOUT_HELD, ROLLOUT_MAX_SERVERS, ROL
  */
 
 const GITHUB = "https://api.github.com";
-type Server = { id: string; organizationId: string; status: string; ciEnabled?: boolean };
+type Server = { id: string; organizationId: string; status: string; ciEnabled?: boolean; facts?: unknown };
 
 const audit = (organizationId: string, actorUserId: string | null, kind: string, subjectId: string, summary: string, detailJson?: Record<string, unknown>, outcome?: "ok" | "error" | "blocked") =>
   appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind, subjectKind: "deployment_execution", subjectId, summary, actorUserId, ...(outcome ? { outcome } : {}), ...(detailJson ? { detailJson } : {}) }).catch(() => undefined);
@@ -50,9 +51,9 @@ export async function runnerTargetFor(organizationId: string, environmentId: str
     .catch((error: unknown) => { if (tableMissing(error)) return null; throw error; });
   if (!row || row.organizationId !== organizationId) return null;
   const ids = targetServerIds(row);
-  const found = await prisma.hostingServer.findMany({ where: { id: { in: ids }, organizationId }, select: { id: true, status: true, ciEnabled: true, name: true } });
+  const found = await prisma.hostingServer.findMany({ where: { id: { in: ids }, organizationId }, select: { id: true, status: true, ciEnabled: true, name: true, facts: true } });
   const byId = new Map(found.map((server) => [server.id, server]));
-  const servers = ids.flatMap((id) => { const server = byId.get(id); return server ? [{ id, name: server.name, ready: server.status === "active" && server.ciEnabled === true }] : []; });
+  const servers = ids.flatMap((id) => { const server = byId.get(id); return server ? [{ id, name: server.name, ready: server.status === "active" && server.ciEnabled === true, platform: serverPlatform(server.facts) }] : []; });
   if (servers.length === 0) return null;
   const parsedWindow = parseRolloutWindow(row.rolloutWindow);
   const window: RolloutWindow = parsedWindow.ok ? parsedWindow.window : { kind: "count", size: 1 };
@@ -135,6 +136,11 @@ export async function claimRunnerDeploy(server: Server, now = new Date()): Promi
     const parsed = readStoredPipeline(job.pipeline);
     if (!parsed.ok) {
       await finishRunnerDeploy(job.id, server.organizationId, { status: "failed", exitCode: null, reason: "pipeline_invalid" }, now);
+      continue;
+    }
+    // A Windows process never runs in a Linux container, nor a Linux one in PowerShell: the server says which it is.
+    if ((parsed.pipeline.os ?? "linux") !== serverPlatform(server.facts)) {
+      await finishRunnerDeploy(job.id, server.organizationId, { status: "failed", exitCode: null, reason: "runner_platform_mismatch" }, now);
       continue;
     }
     await prisma.deploymentExecution.updateMany({ where: { id: job.executionId, organizationId: server.organizationId, status: "queued" }, data: { status: "in_progress", lastObservedAt: now } }).catch(() => undefined);

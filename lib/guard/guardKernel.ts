@@ -90,7 +90,11 @@ export interface GuardFacts {
   /** The repository being deployed; null for the environment-wide view (no deploy in hand). */
   repositoryFullName: string | null;
   /** Watch services on this environment. */
-  watch: Array<{ service: string; repositoryFullName: string; enabledChecks: number; rollbackMode: string; verdict: WatchVerdictLike }> | null;
+  /**
+   * `enabledChecks` counts address (HTTPS) checks; `enabledMetricChecks` counts metric and log checks, which judge each
+   * release against the one before it (round 18). Either kind makes a service watched.
+   */
+  watch: Array<{ service: string; repositoryFullName: string; enabledChecks: number; enabledMetricChecks?: number; hostingLinked?: boolean; rollbackMode: string; verdict: WatchVerdictLike }> | null;
   /** Successful deployments of the commit to non-production environments; undefined when no commit is in hand. */
   proof?: Array<{ environment: string; completedAt: Date; watchVerdict: WatchVerdictLike | null }> | null;
   /** Error budget burn on this environment; "none" when it has no SLO. */
@@ -120,11 +124,20 @@ function watchedRule(f: GuardFacts): RuleState {
   if (!relevant.length) {
     return { rule, status: "broken", why: f.repositoryFullName ? `No V19 Watch service watches ${f.repositoryFullName} here.` : "No V19 Watch service watches this environment.", fix: "Add a Watch service with an HTTPS check in Watch, set to tell you or roll back." };
   }
-  const blind = relevant.filter((w) => w.enabledChecks === 0);
-  if (blind.length) return { rule, status: "broken", why: `${list(blind.map((w) => w.service))} ${blind.length === 1 ? "has" : "have"} no check switched on.`, fix: "Add or switch on an HTTPS check for it in Watch." };
+  const blind = relevant.filter((w) => w.enabledChecks + (w.enabledMetricChecks ?? 0) === 0);
+  if (blind.length) return { rule, status: "broken", why: `${list(blind.map((w) => w.service))} ${blind.length === 1 ? "has" : "have"} no check switched on.`, fix: blind.every((w) => w.hostingLinked) ? "In Watch, press Add V19 Hosting checks: they need no setup." : "Add or switch on an HTTPS check or a metric check for it in Watch." };
   const silent = relevant.filter((w) => w.rollbackMode === "off");
   if (silent.length) return { rule, status: "broken", why: `${list(silent.map((w) => w.service))} only shows a verdict; a failing release would tell nobody.`, fix: "In Watch, set it to tell you when a release fails, or to roll back." };
-  return { rule, status: "met", why: `${list(relevant.map((w) => w.service))} ${relevant.length === 1 ? "is" : "are"} watched and will act on a failing release.`, fix: null };
+  return { rule, status: "met", why: `${list(relevant.map((w) => w.service))} ${relevant.length === 1 ? "is" : "are"} watched by ${watchedBy(relevant)} and will act on a failing release.`, fix: null };
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** "2 address checks and 1 metric check": what watches the release, in plain words. */
+export function watchedBy(services: ReadonlyArray<{ enabledChecks: number; enabledMetricChecks?: number }>): string {
+  const address = services.reduce((n, w) => n + w.enabledChecks, 0);
+  const metric = services.reduce((n, w) => n + (w.enabledMetricChecks ?? 0), 0);
+  return list([...(address ? [plural(address, "address check")] : []), ...(metric ? [plural(metric, "metric check")] : [])]);
 }
 
 function provenRule(f: GuardFacts): RuleState {

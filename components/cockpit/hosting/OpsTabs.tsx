@@ -11,6 +11,7 @@ import { DEFAULT_URL_STYLE, describeUrlStyle, type TrailingSlash, type UrlStyle 
 import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
+import { MAX_MOUNT_PATH_LENGTH, checkMountPath, describeDisk } from "@/lib/hosting/hostingDisk";
 import { DEFAULT_PRE_DEPLOY_MINUTES, MAX_PRE_DEPLOY_LENGTH, MAX_PRE_DEPLOY_MINUTES, describePreDeploy, validatePreDeploy } from "@/lib/hosting/hostingPreDeploy";
 import { NO_BUILD_FILTERS, describeBuildFilters, validateBuildFilters, type BuildFilters } from "@/lib/hosting/hostingBuildFilters";
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
@@ -55,6 +56,8 @@ export interface RoutingView {
   branchDomains?: Array<{ branch: string; domain: string }>;
   buildFilters?: BuildFilters;
   preDeploy?: { command: string; timeoutMinutes: number } | null;
+  disk?: { mountPath: string } | null;
+  diskDeleteRequestedAt?: string | null;
 }
 export interface AlertSettingsView {
   email: boolean; environments: "all" | "not_dev" | "production"; slack: string | null; webhook: string | null;
@@ -456,6 +459,52 @@ export function PreDeployPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAc
             </div>
           </form>
         )}
+      </div>
+    </Panel>
+  );
+}
+
+export function DiskPanel({ ops, act, busy, appName }: { ops: Ops | null; act: OpsAction; busy: boolean; appName: string }) {
+  const saved = ops?.routing?.disk ?? null;
+  const [path, setPath] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  if (!ops) return null;
+  const check = path !== null && path.trim() ? checkMountPath(path) : null;
+  const blocked = ops.environments.filter((e) => e.scale.instances > 1 || (e.gradualRollout?.steps.length ?? 0) > 0).map((e) => e.environmentName);
+  const deleting = ops.routing?.diskDeleteRequestedAt ?? null;
+  return (
+    <Panel title="Persistent disk" note="A folder whose files survive deploys, restarts and rollbacks: uploads, a SQLite database, caches. Each environment gets its own." actions={ops.canEdit && path === null ? <button type="button" className="hosting-btn" onClick={() => setPath(saved?.mountPath ?? "/data")}>{saved ? "Edit" : "Add a disk"}</button> : undefined}>
+      <div data-fix="disk">
+        <p className="text-sm text-zinc-300">This app {describeDisk(saved)}.</p>
+        <p className="mt-1 text-xs text-zinc-400">Releases, the pre-deploy command and jobs see the disk; previews and folder uploads never do. With a disk an environment runs one copy and deploys all at once: the current version stops, the new one starts on the same files, and if it fails its health check the previous version starts again. The files live on the server&apos;s own disk and are not backed up by V19.</p>
+        {deleting && !saved && <p className="mt-2 text-xs text-zinc-300">Files deleted on request ({new Date(deleting).toLocaleString()}). Each server removes them once no copy uses them.</p>}
+        {path !== null && (
+          <form className="mt-3 grid gap-3" onSubmit={(e) => { e.preventDefault(); const mountPath = path.trim() && check?.ok ? check.value : ""; if (path.trim() && !check?.ok) return; void act({ action: "disk", mountPath }, mountPath ? `Saved. The next deploy of each environment mounts it at ${mountPath}.` : "Disk switched off. The files stay on the server until you delete them.").then((r) => { if (r.ok) setPath(null); }); }}>
+            <label className="text-xs text-zinc-400">Folder inside the app (empty switches the disk off and keeps the files)
+              <input id="disk-mount-path" className="hosting-input hosting-mono" disabled={busy} maxLength={MAX_MOUNT_PATH_LENGTH} value={path} placeholder="/data" onChange={(e) => setPath(e.target.value)} />
+            </label>
+            <p className="text-xs text-zinc-400">Pick a folder your image doesn&apos;t ship files in: whatever the image has there is hidden by the disk.</p>
+            {path.trim() && !saved && blocked.length > 0 && <p className="text-xs text-amber-200" role="alert">{blocked.join(", ")} {blocked.length === 1 ? "runs" : "run"} more than one copy or rolls out gradually. Set one copy and all-at-once releases in Scaling first.</p>}
+            {check && !check.ok && <p className="text-xs text-amber-200" role="alert">{errorText(check.error)}</p>}
+            <div className="flex gap-2">
+              <button type="submit" className="hosting-btn" disabled={busy || (Boolean(path.trim()) && !check?.ok)}>Save</button>
+              <button type="button" className="hosting-btn hosting-btn-quiet" disabled={busy} onClick={() => setPath(null)}>Cancel</button>
+            </div>
+          </form>
+        )}
+        {ops.canEdit && !saved && path === null && (confirm === null ? (
+          <button type="button" className="hosting-btn hosting-btn-quiet mt-3 text-xs" disabled={busy} onClick={() => setConfirm("")}>Delete the disk&apos;s files…</button>
+        ) : (
+          <form className="mt-3 grid gap-2" onSubmit={(e) => { e.preventDefault(); void act({ action: "disk_delete", confirm }, "Deleting the files. Each server removes them once no copy uses them.").then((r) => { if (r.ok) setConfirm(null); }); }}>
+            <label className="text-xs text-zinc-400">This deletes the files of every environment and can&apos;t be undone. Type <span className="hosting-mono">{appName}</span> to confirm.
+              <input id="disk-delete-confirm" className="hosting-input hosting-mono" disabled={busy} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            </label>
+            <div className="flex gap-2">
+              <button type="submit" className="hosting-btn" disabled={busy || confirm.trim() !== appName}>Delete the files</button>
+              <button type="button" className="hosting-btn hosting-btn-quiet" disabled={busy} onClick={() => setConfirm(null)}>Cancel</button>
+            </div>
+          </form>
+        ))}
       </div>
     </Panel>
   );

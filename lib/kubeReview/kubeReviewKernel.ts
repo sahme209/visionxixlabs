@@ -67,6 +67,13 @@ function parseFile(path: string, text: string): { objects: Parsed[] } | { note: 
   return { objects };
 }
 
+/** Every object a manifest file holds (kind, namespace, name and body), or why it could not be read. */
+export function parseManifestObjects(path: string, text: string): { objects: Array<{ kind: string; namespace: string | null; name: string; body: Record<string, unknown> }> } | { note: string } {
+  const parsed = parseFile(path, text);
+  if ("note" in parsed) return parsed;
+  return { objects: parsed.objects.map((o) => ({ kind: o.ref.kind, namespace: o.ref.namespace, name: o.ref.name, body: o.body })) };
+}
+
 /** The pod spec inside a workload, or null. */
 function podSpec(o: Parsed): Obj | null {
   const b = o.body;

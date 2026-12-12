@@ -121,6 +121,15 @@ message, retryAfterSeconds}`; it asks again while waiting. Flagger's confirm web
 `/api/v1/gates/flagger` and get 200 (approved), 423 (waiting) or 403 (refused). Ready-made manifests are in
 `deploy/kubernetes/v19-gate/`; setup and limits: `docs/product/kubernetes-gates.md`. No SDK method is needed.
 
+## Live status and drift from inside a cluster: `/api/v1/kubernetes/agent/report`
+
+The V19 Kubernetes agent (Helm chart in `deploy/kubernetes/v19-agent/`) posts `{cluster, environment?,
+agentVersion, namespaces, objects[{apiVersion, kind, namespace, name, generation, labels, spec, status, revision?,
+warnings}], truncated?, unreadable?}` every 30 seconds with a `change:observe` key and gets
+`{ok, clusterId, objects, intervalSeconds}`. Secrets are refused (`secrets_not_accepted`); plain env values and
+ConfigMap values are sealed to SHA-256 fingerprints. Limits: 1,500 objects and 8 MB per report. Health and drift
+are shown in cockpit Watch; setup and limits: `docs/product/kubernetes-live-status.md`. No SDK method is needed.
+
 ## Tell V19 an outside deploy finished: `/api/v1/gates/finished`
 
 Only needed when the gated V19 environment has one deploy at a time on. The pipeline's last step
