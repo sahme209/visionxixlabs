@@ -1,2 +1,4 @@
 # Fake test fixture value (base64 "supersecret") in a commit already replaced by an obviously fake one; PR 1786.
 56a71ed8eb5f813c2247756fe4af13aebdafda51:lib/kubeReview/__tests__/kubeRender.test.ts:generic-api-key:25
+# List of allowed GitHub secret names (no values) in a template test; PR 1838.
+3c58d80a7941d6903c101e9f278fb2a3ccb9fb59:lib/releaseops/__tests__/platformDeployTemplates.test.ts:generic-api-key:39
