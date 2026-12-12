@@ -4,6 +4,7 @@
  * read only for owners and admins, the people who can buy.
  */
 import "server-only";
+import { hostedRunnersLive, hostedSpeed, rateLabel } from "@/lib/ci/hostedRunners";
 import { prisma } from "@/lib/db";
 import { readCurrentAIAllowance } from "@/lib/billing/currentAIAllowance";
 import { creditPacksOnSale } from "@/lib/billing/desktopStatementRead";
@@ -57,7 +58,10 @@ export async function readSideOffers(organizationId: string, opts: { canManage: 
     ]);
     const waitingRepos = [...new Set([...queued, ...dropped].map((j) => `${j.owner}/${j.name}`))];
     const managedOffered = checkoutOpen && managedServersLive(process.env, now) && managedAwsConfig() !== null;
-    return { waitingRepos, ciServers, servers, managedOffered };
+    const hostedLive = hostedRunnersLive(process.env, now);
+    const hostedOn = hostedLive ? Boolean((await prisma.hostedRunnerSetting.findUnique({ where: { organizationId }, select: { enabled: true } }))?.enabled) : false;
+    const hosted = { offered: hostedLive, on: hostedOn, rate: rateLabel(hostedSpeed("standard")) };
+    return { waitingRepos, ciServers, servers, managedOffered, hosted };
   })().catch(() => null) : null;
 
   const facts: SideOfferFacts = {
