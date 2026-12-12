@@ -14,7 +14,8 @@ import { diskFor, diskOf, disksToRemove, instancesWithDisk } from "@/lib/hosting
 import { applyDiskReports, desiredDiskBackups } from "@/lib/hosting/hostingDiskBackupStore";
 import type { DiskReport } from "@/lib/hosting/hostingDiskBackups";
 import { memberAccessKey, memberAccessSecret, memberSignInOf } from "@/lib/hosting/hostingMemberAccess";
-import { alertOnEvent, alertOnFailedDeploy, alertOnJobRun, alertOnLiveDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
+import { alertOnEvent, alertOnFailedDeploy, alertOnJobRun, alertOnLiveDeploy, alertOnServerDisk, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
+import { parseStorage } from "@/lib/hosting/hostingStorage";
 import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
 import { checkUsageLimits } from "@/lib/hosting/hostingUsageLimitsStore";
 import { reportRolloutToGitHub } from "@/lib/hosting/hostingGitHubStore";
@@ -443,7 +444,11 @@ export async function applyAgentReport(server: HostingServerRow, facts: ServerFa
   await prisma.hostingServer.update({ where: { id: server.id }, data: { lastSeenAt: now, ...(facts ? { facts: facts as object } : {}), ...(extra.routes ? { routeStatus: extra.routes as object[] } : {}) } }).catch(() => undefined);
   await storeLogs(server, extra.logs ?? []).catch(() => undefined);
   const drained = forwardLogs(server.organizationId, extra.logs ?? [], now);
-  if (extra.metrics) await storeMetrics(server, extra.metrics, now).catch(() => undefined);
+  if (extra.metrics) {
+    await storeMetrics(server, extra.metrics, now).catch(() => undefined);
+    const storage = facts?.storage ?? parseStorage((server.facts as { storage?: unknown } | null)?.storage);
+    await alertOnServerDisk(server.organizationId, { id: server.id, name: server.name }, { usedMb: extra.metrics.diskUsedMb, totalMb: extra.metrics.diskTotalMb }, storage);
+  }
   if (extra.traffic?.length) {
     await storeTraffic(server, extra.traffic, now).catch(() => undefined);
     await recordCanaryTraffic(server.id, server.organizationId, extra.traffic, now).catch(() => undefined);

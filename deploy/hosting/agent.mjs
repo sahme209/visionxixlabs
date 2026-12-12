@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.25.0";
+const VERSION = "0.26.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -178,6 +178,35 @@ async function facts() {
     memoryMb: info?.json?.MemTotal ? Math.round(info.json.MemTotal / 1048576) : undefined,
     diskFreeMb: d?.freeMb,
     uptimeSeconds: Math.round(os.uptime()),
+    ...(lastStorage ? { storage: lastStorage } : {}),
+  };
+}
+
+// What uses the disk, from Docker's own count, every 10 minutes (counting can take a while on a busy server): V19's
+// volumes only (app disks, databases and their backups), all images and how much no container uses, and the build
+// cache. Read-only; nothing is deleted here. An unreadable count keeps the last one, which carries its own time.
+const STORAGE_EVERY_MS = 10 * 60_000;
+const V19_VOLUME_RE = /^v19-(disk|db)-[a-z0-9][a-z0-9-]{0,80}$/;
+let lastStorage = null, storageReadAt = 0;
+async function readStorage() {
+  if (Date.now() - storageReadAt < STORAGE_EVERY_MS) return;
+  storageReadAt = Date.now();
+  const res = await docker("GET", "/system/df", undefined, { timeoutMs: 120_000 }).catch(() => null);
+  const j = res?.status === 200 ? res.json : null;
+  if (!j) return;
+  const mb = (b) => Math.max(0, Math.round((Number(b) || 0) / 1048576));
+  const images = Array.isArray(j.Images) ? j.Images : [];
+  const volumes = (Array.isArray(j.Volumes) ? j.Volumes : [])
+    .filter((v) => typeof v?.Name === "string" && V19_VOLUME_RE.test(v.Name))
+    .slice(0, 200)
+    .map((v) => ({ name: v.Name, sizeMb: mb(v.UsageData?.Size > 0 ? v.UsageData.Size : 0) }));
+  lastStorage = {
+    at: new Date().toISOString(),
+    volumes,
+    // Layers shared between images count once (LayersSize); an unused image frees only its own layers.
+    imagesMb: mb(Number(j.LayersSize) > 0 ? j.LayersSize : images.reduce((a, i) => a + (Number(i.Size) || 0), 0)),
+    imagesUnusedMb: mb(images.filter((i) => i.Containers === 0).reduce((a, i) => a + Math.max(0, (Number(i.Size) || 0) - (Number(i.SharedSize) > 0 ? Number(i.SharedSize) : 0)), 0)),
+    buildCacheMb: mb((Array.isArray(j.BuildCache) ? j.BuildCache : []).filter((c) => !c.Shared).reduce((a, c) => a + (Number(c.Size) || 0), 0)),
   };
 }
 
@@ -2175,6 +2204,7 @@ async function loop() {
       // Once per clock minute, so every minute of traffic lands in its own sample (no gaps in the charts).
       const thisMinute = Math.floor(Date.now() / 60_000);
       if (thisMinute !== lastFacts) {
+        await readStorage().catch(() => undefined);
         extra.facts = await facts(); extra.metrics = await metrics(); lastFacts = thisMinute;
         await inspectCopies().catch(() => undefined);
         extra.traffic = await traffic().catch(() => []);

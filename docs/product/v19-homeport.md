@@ -1121,3 +1121,11 @@ Like Render's daily disk snapshots: each environment's persistent disk is copied
 - **Agent 0.25.0**: after the build or pull, `withFileSettings` reads the label; a damaged label is ignored as a whole and said in the log. `preDeploy` from the file applies to releases only (previews never run one); `healthCheckPath` replaces the path waited for. The log says "From v19.json in this commit: …".
 - **Kept in Settings, said by name**: `disk`, `instances`/`scaling`, `domains` (and `releaseCommand`/`preDeploy`/`healthPath` point at the right key). A disk changes what the server keeps and deleting it can't be undone, so it stays reviewed and audited.
 - No migration. Demo step 19z35. Tests in `lib/hosting/__tests__/hostingRepoConfig.test.ts`; the agent's reader was checked against the TypeScript writer, and the label against a real `docker build`.
+
+## Server disk space and a low-space alert (December 12, upgrade round BE)
+
+- **Agent 0.26.0**: `readStorage` asks Docker's `GET /system/df` every 10 minutes (120 s limit) and sends `facts.storage = { at, volumes: [{ name, sizeMb }], imagesMb (LayersSize), imagesUnusedMb (own layers of images no container uses), buildCacheMb (not shared) }`. Only volumes named `v19-disk-…` / `v19-db-…` (and their `-backups`) are listed. An unreadable count keeps the last one, which carries its own time.
+- **Rules** (`lib/hosting/hostingStorage.ts`, pure): `parseStorage` (also used by `cleanFacts`), `volumeOwner`, `storageTotals`, `biggestUses`, `slotDiskUsage`, `diskLevel` (low at ≥90% or <2 GB free, ok under 85% with ≥3 GB free, in between keeps the state).
+- **Alert**: new kind `disk_low`, rule `diskLow` (on by default, Settings → Alerts). `alertOnServerDisk` runs after each metrics report: one firing alert per app, on its first environment on that server its alerts watch; resolves on every app when the disk is back to ok. Summary names the biggest uses. Nothing is deleted.
+- **Cockpit**: the server card lists what uses the disk and when it was counted, with a plain warning when it is low; Needs you's disk item names the biggest uses.
+- No migration. Demo step 19z36. Tests in `lib/hosting/__tests__/hostingStorage.test.ts`; the agent's count was checked against real Docker (a 5 MB file in a `v19-disk-…` volume read as 5 MB, a foreign volume left out).
