@@ -61,13 +61,14 @@
 //
 // Zero dependencies: Node's own http client talks to the Docker Engine API over /var/run/docker.sock.
 import http from "node:http";
+import https from "node:https";
 import tls from "node:tls";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.29.0";
+const VERSION = "0.30.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -983,6 +984,86 @@ async function restoreDisk(slot, file) {
     let back = 0;
     for (const c of live) { const s = await docker("POST", `/containers/${encodeURIComponent(c.Id)}/start`).catch(() => null); if (s && (s.status === 204 || s.status === 304)) back++; }
     if (live.length) log(`${slot}: started the app again after the disk restore (${back}/${live.length})`);
+  }
+}
+
+// ---------- off-server backups: copy a backup file to the workspace's own S3 bucket ----------
+// V19 sends `offsiteUploads` [{ copyId, source: disk|database, name, file, url }]: a 15-minute presigned PUT for one
+// object in the customer's bucket. The file is read straight out of the backups volume through Docker's archive
+// endpoint (nothing is pulled, no AWS key ever reaches this server) and streamed to the address. Reported as `offsite`.
+const offsiteBusy = new Set();
+const OFFSITE_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/;
+function offsiteUrlOk(raw) {
+  try { const u = new URL(raw); return u.protocol === "https:" && (u.hostname === "amazonaws.com" || u.hostname.endsWith(".amazonaws.com")) && !u.username && !u.password; } catch { return false; }
+}
+function dockerStream(apiPath, timeoutMs = 60 * 60_000) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ socketPath: DOCKER_SOCKET, path: `/v1.43${apiPath}`, method: "GET", timeout: timeoutMs }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); reject(new Error(res.statusCode === 404 ? "that backup is no longer on the server" : `could not read the backup (${res.statusCode})`)); return; }
+      resolve(res);
+    });
+    req.on("timeout", () => req.destroy(new Error("reading the backup timed out")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+// Docker hands one file as a tar: a 512-byte header (size in octal at 124), then the bytes.
+async function uploadFromTar(stream, url) {
+  const it = stream[Symbol.asyncIterator]();
+  let buf = Buffer.alloc(0);
+  while (buf.length < 512) { const n = await it.next(); if (n.done) throw new Error("the backup could not be read"); buf = Buffer.concat([buf, n.value]); }
+  const header = buf.subarray(0, 512);
+  const type = String.fromCharCode(header[156]);
+  if (type !== "0" && type !== "\0") throw new Error("the backup is not a plain file");
+  const size = parseInt(header.subarray(124, 136).toString("latin1").replace(/\0/g, "").trim(), 8);
+  if (!Number.isSafeInteger(size) || size < 0 || size > 5 * 1024 ** 3) throw new Error("the backup is larger than 5 GB, more than one upload allows");
+  return await new Promise((resolve, reject) => {
+    const req = https.request(url, { method: "PUT", headers: { "Content-Length": size }, timeout: 60 * 60_000 }, (res) => {
+      let body = ""; res.on("data", (c) => { if (body.length < 2000) body += c; });
+      res.on("end", () => res.statusCode === 200 ? resolve(size) : reject(new Error(`the bucket refused the copy (${res.statusCode}${/<Code>([A-Za-z]+)<\/Code>/.exec(body)?.[1] ? ` ${/<Code>([A-Za-z]+)<\/Code>/.exec(body)[1]}` : ""})`)));
+    });
+    req.on("timeout", () => req.destroy(new Error("the copy timed out")));
+    req.on("error", (e) => reject(new Error(`could not reach the bucket: ${e.message}`.slice(0, 200))));
+    (async () => {
+      let left = size;
+      const write = (chunk) => new Promise((ok) => { if (!req.write(chunk)) req.once("drain", ok); else ok(); });
+      let rest = buf.subarray(512);
+      while (left > 0) {
+        if (!rest.length) { const n = await it.next(); if (n.done) throw new Error("the backup ended early"); rest = n.value; }
+        const part = rest.subarray(0, Math.min(left, rest.length));
+        rest = rest.subarray(part.length); left -= part.length;
+        await write(part);
+      }
+      req.end();
+      stream.destroy();
+    })().catch((e) => { req.destroy(e); stream.destroy(); });
+  });
+}
+async function uploadBackup(u) {
+  if (u.source === "database") return uploadFromTar(await dockerStream(`/containers/${dbName(u.name)}/archive?path=${encodeURIComponent(`/backups/${u.file}`)}`), u.url);
+  // A disk's backups live in a volume: a helper container that never starts gives the archive endpoint a way in.
+  const proxy = await docker("GET", `/containers/${CADDY}/json`).catch(() => null);
+  const image = proxy?.json?.Image;
+  if (proxy?.status !== 200 || typeof image !== "string") throw new Error("the HTTPS proxy is not on this server, so there is nothing to read the backup with");
+  const name = `v19-offsite-${u.name}`.slice(0, 120);
+  await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+  const created = await docker("POST", `/containers/create?name=${name}`, { Image: image, Entrypoint: ["true"], Labels: { "v19.hosting.offsite": u.name }, HostConfig: { NetworkMode: "none", Binds: [`v19-disk-${u.name}-backups:/backups:ro`] } });
+  if (created.status !== 201) throw new Error(`could not open the backups: ${created.json?.message ?? created.status}`.slice(0, 200));
+  try { return await uploadFromTar(await dockerStream(`/containers/${created.json.Id}/archive?path=${encodeURIComponent(`/backups/${u.file}`)}`), u.url); }
+  finally { await docker("DELETE", `/containers/${created.json.Id}?force=1`).catch(() => null); }
+}
+function tendOffsite(desired) {
+  const list = Array.isArray(desired.offsiteUploads) ? desired.offsiteUploads : [];
+  for (const u of list.slice(0, 4)) {
+    if (!u || typeof u.copyId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(u.copyId) || offsiteBusy.has(u.copyId)) continue;
+    const nameOk = u.source === "disk" ? SLOT_RE.test(u.name) : u.source === "database" ? DB_SLUG_RE.test(u.name) : false;
+    if (!nameOk || typeof u.file !== "string" || !OFFSITE_FILE_RE.test(u.file) || typeof u.url !== "string" || !offsiteUrlOk(u.url)) continue;
+    offsiteBusy.add(u.copyId);
+    log(`${u.name}: copying backup ${u.file} to the workspace's bucket`);
+    uploadBackup(u)
+      .then((size) => { log(`${u.name}: copied ${u.file} off the server (${Math.round(size / 1024)} KB)`); return report([], { offsite: [{ copyId: u.copyId, ok: true, sizeBytes: size }] }); })
+      .catch((e) => { log(`${u.name}: could not copy ${u.file}: ${e.message}`); return report([], { offsite: [{ copyId: u.copyId, ok: false, error: String(e.message).slice(0, 200) }] }); })
+      .finally(() => setTimeout(() => offsiteBusy.delete(u.copyId), 60_000).unref());
   }
 }
 
@@ -2290,6 +2371,7 @@ async function loop() {
       await tendDatabases(desired).catch((e) => log(`databases: ${e.message}`));
       await tendNetworks(desired.networks).catch((e) => log(`networks: ${e.message}`));
       await tendDiskBackups(desired).catch((e) => log(`disk backups: ${e.message}`));
+      tendOffsite(desired);
       const now = new Date();
       workerSlots = new Set(desired.slots.filter((s) => [s.current, s.next, s.canary].some((r) => r?.worker === true)).map((s) => s.slot));
       for (const s of desired.slots) {
