@@ -186,6 +186,10 @@
       "schedule": "*/10 * * * *"
     },
     {
+      "path": "/api/cron/hosted-runners",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/hosting-checks",
       "schedule": "*/5 * * * *"
     },

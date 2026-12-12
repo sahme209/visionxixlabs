@@ -67,6 +67,8 @@ describe("roomToGrow", () => {
     expect(leadingFeature([a("1", "V19 Flags"), a("2", "Preview window"), a("3")])).toBeUndefined();
     expect(leadingFeature([a("1", "V19 Runner"), a("2", "V19 Flags"), a("3", "V19 Runner"), a("4", "V19 Flags")])).toEqual({ label: "V19 Flags", workspaces: 2, of: 4 });
     expect(leadingFeature([])).toBeUndefined();
+    // Rows carrying a top feature with no uses in the window do not count toward it.
+    expect(leadingFeature([{ topFeature: { label: "V19 Flags", last30: 0 } }, { topFeature: { label: "V19 Flags", last30: 0 } }])).toBeUndefined();
   });
   it("matches the list filters", () => {
     expect(customerList(rows, "usage_rising", "paid", 200, NOW).rows.map((r) => r.organizationId)).toEqual(["org_rise_big", "org_rise_small"]);

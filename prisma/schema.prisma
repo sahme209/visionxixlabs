@@ -4546,6 +4546,30 @@ model HostingDatabase {
   @@index([serverId])
 }
 
+/// Backups of a V19 Hosting app's persistent disk in one environment on one server (the volume v19-disk-<slot>).
+/// Made when the server first gets the environment's disk; the backups themselves stay on that server.
+model HostingDiskState {
+  id                String    @id @default(cuid())
+  organizationId    String
+  appId             String
+  serverId          String
+  slot              String
+  /// [{ file, sizeBytes, at }] newest first, as the agent last reported them.
+  backups           Json?
+  lastBackupAt      DateTime?
+  lastBackupError   String?
+  backupRequestedAt DateTime?
+  /// { file, requestedAt, byUserId } while a restore waits; {} once the agent reported it.
+  restoreRequest    Json?
+  lastRestoreAt     DateTime?
+  lastRestoreError  String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([serverId, slot])
+  @@index([organizationId, appId])
+}
+
 /// Web analytics for one slot and clock minute, from the HTTPS proxy's access log (no script, no cookies).
 model HostingAnalyticsSample {
   id             String   @id @default(cuid())
@@ -9622,4 +9646,62 @@ model DeployStepTemplate {
 
   @@unique([organizationId, templateId, version])
   @@index([organizationId])
+}
+
+/// V19-hosted runners (lib/ci/hostedRunners.ts): one workspace's switch, speed and monthly limit.
+/// Off by default; nothing is offered while V19_HOSTED_RUNNERS is off.
+model HostedRunnerSetting {
+  organizationId    String   @id
+  enabled           Boolean  @default(false)
+  /// standard | fast
+  speed             String   @default("standard")
+  monthlyLimitCents Int      @default(2000)
+  updatedByUserId   String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+/// The AWS machine V19 started for one workspace's test runs. Never shared between workspaces.
+model HostedRunnerMachine {
+  id              String    @id @default(cuid())
+  organizationId  String
+  speed           String
+  /// Bumped on each launch so AWS idempotency never starts two machines for one launch.
+  generation      Int
+  instanceId      String?
+  /// The HostingServer row its agent enrolls as (runner-only, test jobs on).
+  hostingServerId String?
+  startedAt       DateTime  @default(now())
+  /// Last time a run was waiting or running for it; idle time counts from here.
+  lastBusyAt      DateTime  @default(now())
+  removedAt       DateTime?
+  /// Why it was removed: idle | max_age | switched_off | launch_failed
+  removedReason   String?
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, generation])
+  @@index([removedAt])
+}
+
+/// One test run on a V19-hosted machine: its hold before it ran and its charge after.
+model HostedRunCharge {
+  ciJobId        String    @id
+  organizationId String
+  speed          String
+  /// held | refused | charged | free
+  status         String
+  holdCents      Int?
+  cents          Int       @default(0)
+  seconds        Int       @default(0)
+  /// lib/ci/hostedRunners.ts ChargeReason, or the AdmitRefusal while refused.
+  reason         String?
+  sentence       String?
+  createdAt      DateTime  @default(now())
+  settledAt      DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
 }

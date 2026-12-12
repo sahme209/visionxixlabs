@@ -11,7 +11,8 @@ import { DEFAULT_URL_STYLE, describeUrlStyle, type TrailingSlash, type UrlStyle 
 import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
-import { MAX_MOUNT_PATH_LENGTH, checkMountPath, describeDisk } from "@/lib/hosting/hostingDisk";
+import { DEFAULT_DISK_BACKUPS, MAX_DISK_BACKUPS_KEPT, MAX_MOUNT_PATH_LENGTH, checkMountPath, describeDisk, type DiskBackups } from "@/lib/hosting/hostingDisk";
+import { bytesLabel } from "@/lib/hosting/hostingDatabases";
 import { DEFAULT_PRE_DEPLOY_MINUTES, MAX_PRE_DEPLOY_LENGTH, MAX_PRE_DEPLOY_MINUTES, describePreDeploy, validatePreDeploy } from "@/lib/hosting/hostingPreDeploy";
 import { NO_BUILD_FILTERS, describeBuildFilters, validateBuildFilters, type BuildFilters } from "@/lib/hosting/hostingBuildFilters";
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
@@ -41,8 +42,16 @@ export interface Ops {
   alerts: { settings: AlertSettingsView; recent: AlertRow[] };
   routing?: RoutingView;
   logDrain?: LogDrainView;
+  /** Per environment, the disk's backups on its server (null when the app has no disk). */
+  diskBackups?: DiskBackupEnv[] | null;
 }
 export interface LogDrainView { url: string | null; streams: Array<"build" | "deploy" | "app">; lastOk: boolean | null; lastError: string | null; lastAt: string | null }
+export interface DiskBackupEnv {
+  targetId: string; known: boolean; backups: Array<{ file: string; sizeBytes: number; at: string }>;
+  lastBackupAt: string | null; lastBackupError: string | null; backupRequested: boolean;
+  restoring: string | null; lastRestoreAt: string | null; lastRestoreError: string | null;
+}
+
 export interface RoutingView {
   redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>;
   domainRedirects?: Array<{ from: string; to: string; status: number }>; domains?: string[]; headers: Array<{ path: string; name: string; value: string }>;
@@ -56,7 +65,7 @@ export interface RoutingView {
   branchDomains?: Array<{ branch: string; domain: string }>;
   buildFilters?: BuildFilters;
   preDeploy?: { command: string; timeoutMinutes: number } | null;
-  disk?: { mountPath: string } | null;
+  disk?: { mountPath: string; backups?: DiskBackups } | null;
   diskDeleteRequestedAt?: string | null;
 }
 export interface AlertSettingsView {
@@ -465,38 +474,51 @@ export function PreDeployPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAc
 }
 
 export function DiskPanel({ ops, act, busy, appName }: { ops: Ops | null; act: OpsAction; busy: boolean; appName: string }) {
-  const saved = ops?.routing?.disk ?? null;
+  const stored = ops?.routing?.disk ?? null;
+  const saved = stored ? { mountPath: stored.mountPath, backups: stored.backups ?? DEFAULT_DISK_BACKUPS } : null;
   const [path, setPath] = useState<string | null>(null);
+  const [plan, setPlan] = useState<DiskBackups>(DEFAULT_DISK_BACKUPS);
   const [confirm, setConfirm] = useState<string | null>(null);
   if (!ops) return null;
   const check = path !== null && path.trim() ? checkMountPath(path) : null;
   const blocked = ops.environments.filter((e) => e.scale.instances > 1 || (e.gradualRollout?.steps.length ?? 0) > 0).map((e) => e.environmentName);
   const deleting = ops.routing?.diskDeleteRequestedAt ?? null;
+  const planValid = Number.isInteger(plan.hourUtc) && plan.hourUtc >= 0 && plan.hourUtc <= 23 && Number.isInteger(plan.keep) && plan.keep >= 1 && plan.keep <= MAX_DISK_BACKUPS_KEPT;
   return (
-    <Panel title="Persistent disk" note="A folder whose files survive deploys, restarts and rollbacks: uploads, a SQLite database, caches. Each environment gets its own." actions={ops.canEdit && path === null ? <button type="button" className="hosting-btn" onClick={() => setPath(saved?.mountPath ?? "/data")}>{saved ? "Edit" : "Add a disk"}</button> : undefined}>
+    <Panel title="Persistent disk" note="A folder whose files survive deploys, restarts and rollbacks: uploads, a SQLite database, caches. Each environment gets its own." actions={ops.canEdit && path === null ? <button type="button" className="hosting-btn" onClick={() => { setPath(saved?.mountPath ?? "/data"); setPlan(saved?.backups ?? DEFAULT_DISK_BACKUPS); }}>{saved ? "Edit" : "Add a disk"}</button> : undefined}>
       <div data-fix="disk">
         <p className="text-sm text-zinc-300">This app {describeDisk(saved)}.</p>
-        <p className="mt-1 text-xs text-zinc-400">Releases, the pre-deploy command and jobs see the disk; previews and folder uploads never do. With a disk an environment runs one copy and deploys all at once: the current version stops, the new one starts on the same files, and if it fails its health check the previous version starts again. The files live on the server&apos;s own disk and are not backed up by V19.</p>
-        {deleting && !saved && <p className="mt-2 text-xs text-zinc-300">Files deleted on request ({new Date(deleting).toLocaleString()}). Each server removes them once no copy uses them.</p>}
+        <p className="mt-1 text-xs text-zinc-400">Releases, the pre-deploy command and jobs see the disk; previews and folder uploads never do. With a disk an environment runs one copy and deploys all at once: the current version stops, the new one starts on the same files, and if it fails its health check the previous version starts again.</p>
+        {saved && <p className="mt-1 text-xs text-zinc-400">Backups are compressed copies of the folder kept on the same server, so they help after a bad deploy or a deleted file, not if the server itself is lost. They are taken while the app runs: keep a SQLite database&apos;s own backup too (for example from a job).</p>}
+        {deleting && !saved && <p className="mt-2 text-xs text-zinc-300">Files and their backups deleted on request ({new Date(deleting).toLocaleString()}). Each server removes them once no copy uses them.</p>}
         {path !== null && (
-          <form className="mt-3 grid gap-3" onSubmit={(e) => { e.preventDefault(); const mountPath = path.trim() && check?.ok ? check.value : ""; if (path.trim() && !check?.ok) return; void act({ action: "disk", mountPath }, mountPath ? `Saved. The next deploy of each environment mounts it at ${mountPath}.` : "Disk switched off. The files stay on the server until you delete them.").then((r) => { if (r.ok) setPath(null); }); }}>
+          <form className="mt-3 grid gap-3" onSubmit={(e) => { e.preventDefault(); const mountPath = path.trim() && check?.ok ? check.value : ""; if (path.trim() && (!check?.ok || !planValid)) return; void act({ action: "disk", mountPath, ...(mountPath ? { backupsEnabled: plan.enabled, backupHourUtc: plan.hourUtc, backupKeep: plan.keep } : {}) }, mountPath ? `Saved. The next deploy of each environment mounts it at ${mountPath}.` : "Disk switched off. The files and backups stay on the server until you delete them.").then((r) => { if (r.ok) setPath(null); }); }}>
             <label className="text-xs text-zinc-400">Folder inside the app (empty switches the disk off and keeps the files)
               <input id="disk-mount-path" className="hosting-input hosting-mono" disabled={busy} maxLength={MAX_MOUNT_PATH_LENGTH} value={path} placeholder="/data" onChange={(e) => setPath(e.target.value)} />
             </label>
             <p className="text-xs text-zinc-400">Pick a folder your image doesn&apos;t ship files in: whatever the image has there is hidden by the disk.</p>
+            {path.trim() && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="flex items-center gap-2 text-sm text-zinc-200"><input id="disk-backups-enabled" type="checkbox" disabled={busy} checked={plan.enabled} onChange={(e) => setPlan({ ...plan, enabled: e.target.checked })} />Daily backups</label>
+                <label className="hosting-field">Hour (UTC)<input id="disk-backup-hour" type="number" min={0} max={23} className="hosting-input" disabled={busy || !plan.enabled} value={plan.hourUtc} onChange={(e) => setPlan({ ...plan, hourUtc: Number(e.target.value) })} /></label>
+                <label className="hosting-field">Backups to keep<input id="disk-backup-keep" type="number" min={1} max={MAX_DISK_BACKUPS_KEPT} className="hosting-input" disabled={busy} value={plan.keep} onChange={(e) => setPlan({ ...plan, keep: Number(e.target.value) })} /></label>
+              </div>
+            )}
             {path.trim() && !saved && blocked.length > 0 && <p className="text-xs text-amber-200" role="alert">{blocked.join(", ")} {blocked.length === 1 ? "runs" : "run"} more than one copy or rolls out gradually. Set one copy and all-at-once releases in Scaling first.</p>}
             {check && !check.ok && <p className="text-xs text-amber-200" role="alert">{errorText(check.error)}</p>}
+            {path.trim() && !planValid && <p className="text-xs text-amber-200" role="alert">The hour is 0 to 23 and between 1 and {MAX_DISK_BACKUPS_KEPT} backups are kept.</p>}
             <div className="flex gap-2">
-              <button type="submit" className="hosting-btn" disabled={busy || (Boolean(path.trim()) && !check?.ok)}>Save</button>
+              <button type="submit" className="hosting-btn" disabled={busy || (Boolean(path.trim()) && (!check?.ok || !planValid))}>Save</button>
               <button type="button" className="hosting-btn hosting-btn-quiet" disabled={busy} onClick={() => setPath(null)}>Cancel</button>
             </div>
           </form>
         )}
+        {saved && ops.diskBackups && <DiskBackupList ops={ops} act={act} busy={busy} />}
         {ops.canEdit && !saved && path === null && (confirm === null ? (
           <button type="button" className="hosting-btn hosting-btn-quiet mt-3 text-xs" disabled={busy} onClick={() => setConfirm("")}>Delete the disk&apos;s files…</button>
         ) : (
-          <form className="mt-3 grid gap-2" onSubmit={(e) => { e.preventDefault(); void act({ action: "disk_delete", confirm }, "Deleting the files. Each server removes them once no copy uses them.").then((r) => { if (r.ok) setConfirm(null); }); }}>
-            <label className="text-xs text-zinc-400">This deletes the files of every environment and can&apos;t be undone. Type <span className="hosting-mono">{appName}</span> to confirm.
+          <form className="mt-3 grid gap-2" onSubmit={(e) => { e.preventDefault(); void act({ action: "disk_delete", confirm }, "Deleting the files and their backups. Each server removes them once no copy uses them.").then((r) => { if (r.ok) setConfirm(null); }); }}>
+            <label className="text-xs text-zinc-400">This deletes the files and backups of every environment and can&apos;t be undone. Type <span className="hosting-mono">{appName}</span> to confirm.
               <input id="disk-delete-confirm" className="hosting-input hosting-mono" disabled={busy} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
             </label>
             <div className="flex gap-2">
@@ -507,6 +529,47 @@ export function DiskPanel({ ops, act, busy, appName }: { ops: Ops | null; act: O
         ))}
       </div>
     </Panel>
+  );
+}
+
+/** Each environment's disk backups: when the last one ran, Back up now, and Restore per backup. */
+function DiskBackupList({ ops, act, busy }: { ops: Ops; act: OpsAction; busy: boolean }) {
+  return (
+    <ul className="mt-3 grid gap-3" data-fix="disk-backups">
+      {ops.environments.map((env) => {
+        const b = ops.diskBackups?.find((x) => x.targetId === env.targetId);
+        if (!b) return null;
+        return (
+          <li key={env.targetId} className="hosting-raised p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium text-zinc-100">{env.environmentName}</span>
+              <StatusDot tone={b.lastBackupError ? "warn" : b.lastBackupAt ? "ok" : "idle"} />
+              <span className="text-xs text-zinc-400">
+                {!b.known ? "Backups start once the server has this environment's disk (after its next deploy)." : b.lastBackupAt ? `Last backup ${timeAgo(b.lastBackupAt)}` : "No backup yet"}
+                {b.lastBackupError && <span className="text-amber-200"> · last attempt failed: {b.lastBackupError}</span>}
+                {b.restoring && <span className="text-amber-200"> · restoring {b.restoring}…</span>}
+                {b.lastRestoreError && !b.restoring && <span className="text-amber-200"> · restore failed: {b.lastRestoreError}</span>}
+                {b.lastRestoreAt && !b.restoring && !b.lastRestoreError && <span> · restored {timeAgo(b.lastRestoreAt)}</span>}
+              </span>
+              {ops.canEdit && b.known && <button type="button" className="hosting-btn ml-auto text-xs" disabled={busy || b.backupRequested} onClick={() => void act({ action: "disk_backup", targetId: env.targetId }, `Backup of ${env.environmentName} asked for. It starts at the server's next check.`)}>{b.backupRequested ? "Backing up…" : "Back up now"}</button>}
+            </div>
+            {b.backups.length > 0 && (
+              <table className="hosting-table mt-2">
+                <thead><tr><th scope="col">Backup</th><th scope="col" className="num">Size</th><th scope="col">Taken</th><th scope="col"><span className="sr-only">Restore</span></th></tr></thead>
+                <tbody>
+                  {b.backups.map((f) => (
+                    <tr key={f.file}>
+                      <td className="hosting-mono">{f.file}</td><td className="num">{bytesLabel(f.sizeBytes)}</td><td>{timeAgo(f.at)}</td>
+                      <td className="text-right">{ops.canEdit && <button type="button" className="hosting-btn hosting-btn-quiet text-xs" disabled={busy || Boolean(b.restoring)} onClick={() => { if (window.confirm(`Restore the disk of ${env.environmentName} from ${f.file}? The app stops while it runs; its current files are backed up first, then replaced.`)) void act({ action: "disk_restore", targetId: env.targetId, file: f.file }, "Restore asked for. The app stops for the time it takes and starts again on the restored files."); }}>Restore</button>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

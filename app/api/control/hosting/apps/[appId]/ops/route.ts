@@ -24,6 +24,10 @@
  *   share_link          { rolloutId, hours: 1 | 24 | 168, path? } -> a link that opens one protected address without
  *                         an account until it ends (needs sign in with V19 on) (members who may deploy)
  *   clear_build_cache   {}  the next build of each environment runs every step (owners and admins)
+ *   disk                { mountPath, backupsEnabled?, backupHourUtc?, backupKeep? }  persistent disk and its daily backups (owners and admins)
+ *   disk_delete         { confirm }  delete the disk's files and backups, the app's name typed (owners and admins)
+ *   disk_backup         { targetId }  back the disk up at the server's next check (owners and admins)
+ *   disk_restore        { targetId, file }  current files backed up, then replaced by the backup's (owners and admins)
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
@@ -32,6 +36,7 @@ import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { resolveCockpitDeployActor } from "@/lib/hosting/cockpitDeployAuthority";
 import { saveAlertSettings, sendTestAlert } from "@/lib/hosting/hostingAlertsStore";
 import { createAutomationToken, removeAutomationToken, saveRouting, setBranchPreviews, setBuildFilters, setMemberSignIn, setPreDeploy, setDisk, deleteDiskData } from "@/lib/hosting/hostingRoutingStore";
+import { requestDiskBackup, requestDiskRestore } from "@/lib/hosting/hostingDiskBackupStore";
 import { openReleaseAddress } from "@/lib/hosting/hostingReleaseAddressStore";
 import { createShareLink } from "@/lib/hosting/hostingShareLinkStore";
 import { clearBuildCache } from "@/lib/hosting/hostingBuildCacheStore";
@@ -65,7 +70,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 type Result = { ok: true; url?: string | null; endsAt?: string; reused?: boolean; runId?: string; webhookSecret?: string; delivered?: string[]; secret?: string; drainDelivered?: boolean; drainError?: string | null } | { ok: false; error: string; key?: string; index?: number };
-const STATUS: Record<string, number> = { member_sign_in_off: 409, member_sign_in_unavailable: 503, no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409, auto_deploy_off: 409, routing_changed: 409, no_automation_token: 409, share_address_not_found: 404, share_not_protected: 409, share_hours_invalid: 400 };
+const STATUS: Record<string, number> = { member_sign_in_off: 409, member_sign_in_unavailable: 503, no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409, auto_deploy_off: 409, routing_changed: 409, no_automation_token: 409, share_address_not_found: 404, share_not_protected: 409, share_hours_invalid: 400, disk_off: 409, disk_not_on_server_yet: 409, backup_not_found: 404, restore_in_progress: 409 };
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ appId: string }> }) {
   if (!isSameOriginRequest(request)) return fail("cross_origin_refused", 403);
@@ -95,7 +100,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "automation_token_create": result = await createAutomationToken(ctx, appId); break;
       case "automation_token_remove": result = await removeAutomationToken(ctx, appId); break;
       case "build_filters": result = await setBuildFilters(ctx, appId, { include: body.include, ignore: body.ignore }); break;
-      case "disk": result = await setDisk(ctx, appId, { mountPath: body.mountPath }); break;
+      case "disk": result = await setDisk(ctx, appId, { mountPath: body.mountPath, backupsEnabled: body.backupsEnabled, backupHourUtc: body.backupHourUtc, backupKeep: body.backupKeep }); break;
+      case "disk_backup": result = await requestDiskBackup(ctx, appId, body.targetId); break;
+      case "disk_restore": result = await requestDiskRestore(ctx, appId, body.targetId, body.file); break;
       case "disk_delete": result = await deleteDiskData(ctx, appId, body.confirm); break;
       case "pre_deploy": result = await setPreDeploy(ctx, appId, { command: body.command, timeoutMinutes: body.timeoutMinutes }); break;
       case "branch_previews": result = await setBranchPreviews(ctx, appId, body.branches, body.domains); break;

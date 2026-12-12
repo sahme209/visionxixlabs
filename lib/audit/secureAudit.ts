@@ -83,6 +83,10 @@ export type AuditAction =
   | "managed_server.stopped"
   | "managed_server.deleted"
   | "managed_server.cancelled"
+  | "hosted_runner.setting_changed"
+  | "hosted_runner.machine_started"
+  | "hosted_runner.machine_removed"
+  | "hosted_runner.run_charged"
   // Copilot
   | "copilot.query"
   | "copilot.blocked"
