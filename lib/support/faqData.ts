@@ -33,7 +33,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
       },
       {
         q: "Are credentials stored?",
-        a: "The released AWS deployment path stores no long-lived AWS access key in V19. GitHub Actions obtains short-lived AWS credentials through OIDC. Provider tokens and desktop sessions remain tenant-scoped and are handled by the service, not entered into chat.",
+        a: "The released AWS deployment path stores no long-lived AWS access key in V19. GitHub Actions obtains short-lived AWS credentials through OIDC. Provider tokens and desktop sessions belong to your workspace only, and you never paste them into chat.",
       },
       {
         q: "How do I revoke access?",
@@ -92,7 +92,7 @@ export const FAQ_GROUPS: ReadonlyArray<{ title: string; items: ReadonlyArray<{ q
       },
       {
         q: "What happens after an ECS dispatch?",
-        a: "The tenant workflow captures the previous task definition, performs the deployment, waits on ECS steady-state validation, and automatically restores the previous task definition if the new service does not stabilize.",
+        a: "Your workflow records the previous task definition, performs the deployment, waits on ECS steady-state validation, and automatically restores the previous task definition if the new service does not stabilize.",
       },
     ],
   },
