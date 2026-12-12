@@ -67,6 +67,13 @@ A rollback redeploys the older code against today's database. Every migration th
 - **Live truth.** Everything in the note starts from what V19 deployed. When the environment's Watch service has a version address and it answers a commit other than the one V19 deployed last, the note says so in one line ("api: V19 deployed 3f2a91c, but the service answers 9b1c2d3 … This note starts from what V19 deployed, so it may not match what is really running."). A match, no version address or an unreadable reading adds nothing (`servingNoteFor`, `servingNow` in `lib/watch/liveTruthStore.ts`).
 - **Migrations written as code** are now read too (Rails, Django, Alembic, Knex, Sequelize, TypeORM, Laravel, EF Core, Ecto, Go, Liquibase): see [the Undo check](reach.md#migrations-written-as-code-december-12-2026).
 
+## Infrastructure that stays destroyed (round 5, December 12, 2026)
+
+The database line now also names infrastructure the releases since the target destroyed: a Terraform database,
+bucket or volume taken out of the files, one renamed without a `moved` block, or a Kubernetes volume, namespace
+or CRD removed from the manifests. A rollback re-creates them empty at best. Read from the text only; see
+`docs/product/reach.md` (Infrastructure a roll back can't bring back).
+
 ## What it can't do, and why
 
 - **Put a partial flag rollout back in one request.** A V19 Flags change always ends at everyone or off; holding at 25% again is a new staged rollout a person starts on the Flags page, which the note links to in words. It is listed with what it was, never hidden.

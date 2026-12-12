@@ -175,6 +175,33 @@ describe("commitFiles", () => {
     } finally { fetchMock.mockReset(); }
   });
 
+  it("deletes and renames files in the same atomic commit without a blob for the deleted path", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { object: { type: "commit", sha: "parent" } }))
+      .mockResolvedValueOnce(jsonResponse(200, { tree: { sha: "base-tree" } }))
+      .mockResolvedValueOnce(jsonResponse(200, { type: "file", path: "src/old.ts", sha: "old-blob", encoding: "base64", content: Buffer.from("x").toString("base64"), html_url: "https://github.test/old" }))
+      .mockResolvedValueOnce(jsonResponse(404, { message: "Not Found" }))
+      .mockResolvedValueOnce(jsonResponse(201, { sha: "blob-new" }))
+      .mockResolvedValueOnce(jsonResponse(201, { sha: "new-tree" }))
+      .mockResolvedValueOnce(jsonResponse(201, { sha: "new-commit", html_url: "https://github.test/commit" }))
+      .mockResolvedValueOnce(jsonResponse(200, { ref: "refs/heads/axiom/change" }));
+    const result = await commitFiles({ beforeWrite:async()=>{}, owner: "acme", repo: "widgets", branch: "axiom/change", message: "Rename old to new", installationToken: "t",
+      files: [{ path: "src/old.ts", content: "", expectedSha: "old-blob", delete: true }, { path: "src/new.ts", content: "x", expectedSha: null }] });
+    expect(result).toMatchObject({ ok: true, data: { sha: "new-commit", fileCount: 2 } });
+    const posts = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit).method === "POST");
+    expect(posts.filter(([url]) => String(url).endsWith("/git/blobs"))).toHaveLength(1);
+    const tree = JSON.parse(String((posts.find(([url]) => String(url).endsWith("/git/trees"))![1] as RequestInit).body));
+    expect(tree.tree).toEqual([{ path: "src/old.ts", mode: "100644", type: "blob", sha: null }, { path: "src/new.ts", mode: "100644", type: "blob", sha: "blob-new" }]);
+  });
+
+  it("refuses to delete a file that was not there when reviewed, and a delete that carries contents", async () => {
+    const base = { beforeWrite:async()=>{}, owner: "acme", repo: "widgets", branch: "axiom/change", message: "m", installationToken: "t" };
+    expect(await commitFiles({ ...base, files: [{ path: "src/gone.ts", content: "", expectedSha: null, delete: true }] })).toEqual({ ok: false, error: "invalid_multi_file_commit" });
+    expect(await commitFiles({ ...base, files: [{ path: "src/a.ts", content: "data", expectedSha: "s", delete: true }] })).toEqual({ ok: false, error: "invalid_multi_file_commit" });
+    expect(await commitFiles({ ...base, files: [{ path: "src/a.ts", content: "data", expectedSha: "s" }] })).toEqual({ ok: false, error: "invalid_multi_file_commit" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("creates blobs and advances the branch once for an atomic multi-file commit", async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse(200, { object: { type: "commit", sha: "parent" } }))

@@ -1,0 +1,36 @@
+# Example: plan on every pull request and push, and send the plan to V19 for each environment.
+# Add a repository secret V19_API_KEY (a V19 key with change:observe) and, if V19 is not at visionxixlabs.com,
+# a repository variable V19_URL. Credentials for your providers and backend stay in your own setup.
+name: V19 Terraform plan
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        environment: [staging, prod]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Plan
+        working-directory: infra
+        run: |
+          terraform init -input=false -backend-config=${{ matrix.environment }}.tfbackend
+          terraform plan -input=false -lock=false -out=v19.tfplan -var-file=${{ matrix.environment }}.tfvars
+      - name: Send the plan to V19
+        env:
+          V19_URL: ${{ vars.V19_URL || 'https://visionxixlabs.com' }}
+          V19_API_KEY: ${{ secrets.V19_API_KEY }}
+          V19_ENVIRONMENT: ${{ matrix.environment }}
+          V19_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash deploy/terraform/v19-plan/plan.sh infra v19.tfplan

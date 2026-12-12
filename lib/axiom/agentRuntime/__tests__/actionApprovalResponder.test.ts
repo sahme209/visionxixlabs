@@ -155,6 +155,27 @@ describe("executeApprovedAction", () => {
     }));
   });
 
+  it("commit_github_files passes a reviewed delete through, and refuses a delete of a file that was not there", async () => {
+    mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" });
+    mocks.getRepositoryDefaultBranch.mockResolvedValue({ ok: true, data: "main" });
+    mocks.commitFiles.mockResolvedValue({ ok: true, data: { sha: "c", htmlUrl: "u", fileCount: 1 } });
+    const ok = await executeApprovedAction(repo, "org-1", "commit_github_files", {
+      repositoryFullName: "acme/widgets", branch: "v19/cleanup", message: "Remove dead file",
+      files: [{ path: "src/dead.ts", content: "", delete: true }],
+      _review: { kind: "github_files", files: [{ path: "src/dead.ts", baseSha: "dead-sha", baseContent: "old", htmlUrl: null }] },
+    });
+    expect(ok.ok).toBe(true);
+    expect(mocks.commitFiles).toHaveBeenCalledWith(expect.objectContaining({ files: [{ path: "src/dead.ts", content: "", expectedSha: "dead-sha", delete: true }] }));
+    mocks.commitFiles.mockClear();
+    const missing = await executeApprovedAction(repo, "org-1", "commit_github_files", {
+      repositoryFullName: "acme/widgets", branch: "v19/cleanup", message: "Remove",
+      files: [{ path: "src/gone.ts", content: "", delete: true }],
+      _review: { kind: "github_files", files: [{ path: "src/gone.ts", baseSha: null, baseContent: "", htmlUrl: null }] },
+    });
+    expect(missing).toEqual({ ok: false, error: "invalid_payload" });
+    expect(mocks.commitFiles).not.toHaveBeenCalled();
+  });
+
   it("open_github_pull_request surfaces a GitHub failure as an error, not a thrown exception", async () => {
     mocks.createPullRequest.mockResolvedValue({ ok: false, error: "pull_request_create_failed: github_422" });
     const result = await executeApprovedAction(repo, "org-1", "open_github_pull_request", { repositoryFullName: "acme/widgets", head: "fix", base: "main", title: "Fix" });

@@ -246,6 +246,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/agent-connector-checks",
+      "schedule": "23 * * * *"
+    },
+    {
       "path": "/api/cron/deploy-processes",
       "schedule": "*/5 * * * *"
     },

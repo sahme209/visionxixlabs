@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { findWorkspaces, readCustomers } from "@/lib/founder/founderWorkspace";
-import { customerList, parseFilter, parseSort, withStoppedFeatures } from "@/lib/founder/customerList";
+import { customerList, parseFilter, parseSort, withStoppedFeatures, withTags } from "@/lib/founder/customerList";
+import { readAccountTags } from "@/lib/founder/founderAccountTags";
+import { normalizeTag, tagCounts } from "@/lib/founder/accountNotes";
 import { readFeaturesByWorkspace } from "@/lib/founder/founderFeatureAdoption";
 import { CustomerListView } from "@/components/founder/CustomerList";
 import { RevenueAtRiskView } from "@/components/founder/RevenueAtRisk";
@@ -16,13 +18,15 @@ import { BTN_PRIMARY, BTN_SECONDARY } from "@/components/founder/buttons";
 export const dynamic = "force-dynamic";
 
 /** Every workspace, or find one by part of its id or a member's email. The layout has already checked the founder. */
-export default async function FounderWorkspacesPage({ searchParams }: { searchParams: Promise<{ q?: string; filter?: string; sort?: string }> }) {
+export default async function FounderWorkspacesPage({ searchParams }: { searchParams: Promise<{ q?: string; filter?: string; sort?: string; tag?: string }> }) {
   const sp = await searchParams;
   const raw = sp.q ?? "";
   const query = parseLookupQuery(raw);
   const matches = query ? await findWorkspaces(query) : null;
-  const [rows, health, features] = raw ? [null, null, null] : await Promise.all([readCustomers(), readHealthHistory(), readFeaturesByWorkspace().catch(() => null)]);
-  const customers = rows && features ? withStoppedFeatures(rows, features) : rows;
+  const [rows, health, features, notes] = raw ? [null, null, null, null] : await Promise.all([readCustomers(), readHealthHistory(), readFeaturesByWorkspace().catch(() => null), readAccountTags()]);
+  const withFeatures = rows && features ? withStoppedFeatures(rows, features) : rows;
+  const customers = withFeatures && notes ? withTags(withFeatures, notes.accounts) : withFeatures;
+  const tag = sp.tag ? normalizeTag(sp.tag) : null;
   const now = new Date();
   return (
     <div className="max-w-5xl space-y-4 pb-10">
@@ -50,7 +54,7 @@ export default async function FounderWorkspacesPage({ searchParams }: { searchPa
           </li>
         ))}</ul>
       ))}
-      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <><div className="grid gap-4 lg:grid-cols-2"><RevenueAtRiskView data={customers && revenueAtRisk(customers, now, 5, features !== null)} /><RoomToGrowView data={customers && roomToGrow(customers, now)} /></div><HealthHistoryView data={health} /><CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort), 200, now, features !== null)} /></>}
+      {raw ? <p className="text-sm"><Link href="/founder/workspaces" className="text-zinc-400 hover:text-white">← All workspaces</Link></p> : <><div className="grid gap-4 lg:grid-cols-2"><RevenueAtRiskView data={customers && revenueAtRisk(customers, now, 5, features !== null)} /><RoomToGrowView data={customers && roomToGrow(customers, now)} /></div><HealthHistoryView data={health} /><CustomerListView list={customers && customerList(customers, parseFilter(sp.filter), parseSort(sp.sort), 200, now, features !== null, { tag, tags: notes ? tagCounts(notes) : null })} /></>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import 'server-only';
+import { commitFileCountOk } from "@/lib/connectors/github/fileDeletes";
 import {createAgentGithubMultifileDrain} from '@/lib/governance/intelligence/agentGithubMultifileDrain';
 import {createAgentGithubOutboundDrain} from '@/lib/governance/intelligence/agentGithubOutboundDrain';
 import type {ReleaseOperationPlanRepo} from '@/lib/agent/workflows/releaseOperationPlanStore';
@@ -42,7 +43,7 @@ const CONNECTOR_PRE_DISPATCH=new Set(['invalid_mcp_call','mcp_arguments_refused'
 const schemas={
  create_github_branch:z.object({...common,baseBranch:reference,newBranchName:reference}),
  commit_github_file:z.object({...common,branch:reference,path,content,message}),
- commit_github_files:z.object({...common,branch:reference,files:z.array(z.object({path,content})).min(2).max(20),message}),
+ commit_github_files:z.object({...common,branch:reference,files:z.array(z.object({path,content,delete:z.literal(true).optional()})).min(1).max(20).refine(commitFileCountOk),message}),
  open_github_pull_request:z.object({...common,head:reference,base:reference,title:message,body:z.string().max(100000).optional()}),
 };
 export function validateAgentActionExecutionInput(saved:Awaited<ReturnType<Store['inspectForExecution']>>){
@@ -58,7 +59,7 @@ export function validateAgentActionExecutionInput(saved:Awaited<ReturnType<Store
  if(saved.toolName==='commit_github_file'&&!githubFileReviewFromArgs(args))throw Error('agent_execution_review_unavailable');
  if(saved.toolName==='commit_github_files'){
   const review=githubFilesReviewFromArgs(args),files=args.files as Array<{path:string}>;
-  if(!review||review.files.length!==files.length||new Set(files.map(f=>f.path)).size!==files.length||files.some((f,i)=>f.path!==review.files[i].path))throw Error('agent_execution_review_unavailable');
+  if(!review||review.files.length!==files.length||new Set(files.map(f=>f.path)).size!==files.length||files.some((f,i)=>f.path!==review.files[i].path||((f as {delete?:unknown}).delete===true&&(review.files[i].baseSha===null||(f as {content?:unknown}).content!==''))))throw Error('agent_execution_review_unavailable');
  }
  return args;
 }

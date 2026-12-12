@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
-  ctx: vi.fn(), live: vi.fn(), money: vi.fn(), audit: vi.fn(), sameOrigin: vi.fn(),
+  ctx: vi.fn(), live: vi.fn(), money: vi.fn(), start: vi.fn(), past: vi.fn(), audit: vi.fn(), sameOrigin: vi.fn(),
   setting: { findUnique: vi.fn(), upsert: vi.fn() }, charge: { findMany: vi.fn() }, job: { findMany: vi.fn() },
 }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.ctx }));
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: m.sameOrigin }));
 vi.mock("@/lib/audit/secureAudit", () => ({ record: m.audit }));
-vi.mock("@/lib/ci/hostedRunnerStore", () => ({ hostedMoney: m.money }));
+vi.mock("@/lib/ci/hostedRunnerStore", () => ({ hostedMoney: m.money, startHostedRun: m.start, pastRunSeconds: m.past, isHostedMode: (v: unknown) => v === "ask" || v === "auto" }));
+vi.mock("@/lib/ci/hostedRunnerBilling", () => ({ balanceBilling: {} }));
 vi.mock("@/lib/db", () => ({ prisma: { hostedRunnerSetting: m.setting, hostedRunCharge: m.charge, ciJob: m.job } }));
 vi.mock("@/lib/ci/hostedRunners", async (orig) => ({ ...(await orig<typeof import("@/lib/ci/hostedRunners")>()), hostedRunnersLive: m.live }));
 
@@ -25,6 +26,7 @@ beforeEach(() => {
   m.setting.findUnique.mockResolvedValue(null);
   m.charge.findMany.mockResolvedValue([]);
   m.job.findMany.mockResolvedValue([]);
+  m.past.mockResolvedValue([]);
 });
 
 describe("GET /api/control/hosted-runners", () => {
@@ -76,5 +78,51 @@ describe("POST /api/control/hosted-runners", () => {
     expect((await post({ enabled: true, speed: "fast", monthlyLimitCents: 5000 })).status).toBe(200);
     expect(m.setting.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { enabled: true, speed: "fast", monthlyLimitCents: 5000, updatedByUserId: "u" } }));
     expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "hosted_runner.setting_changed", detail: expect.objectContaining({ before: { enabled: false, speed: "standard", monthlyLimitCents: 2000 } }) }));
+  });
+});
+
+describe("starting a waiting run", () => {
+  const pipeline = { steps: [{ name: "test", run: "npm test", timeoutMinutes: 10 }] };
+
+  it("lists waiting runs with the price on the button, ceiling when there is no history", async () => {
+    m.ctx.mockResolvedValue(admin);
+    m.setting.findUnique.mockResolvedValue({ enabled: true, speed: "standard", monthlyLimitCents: 2000, mode: "ask" });
+    m.job.findMany.mockResolvedValueOnce([{ id: "j1", owner: "acme", name: "api", pipeline }]).mockResolvedValue([]);
+    const body = await (await GET()).json();
+    expect(body.data.mode).toBe("ask");
+    expect(body.data.waiting).toHaveLength(1);
+    expect(body.data.waiting[0]).toMatchObject({ ciJobId: "j1", repository: "acme/api" });
+    expect(body.data.waiting[0].label).toMatch(/^Start on V19's machine, at most /);
+  });
+
+  it("leaves out runs already held", async () => {
+    m.ctx.mockResolvedValue(admin);
+    m.setting.findUnique.mockResolvedValue({ enabled: true, speed: "standard", monthlyLimitCents: 2000, mode: "ask" });
+    m.job.findMany.mockResolvedValueOnce([{ id: "j1", owner: "acme", name: "api", pipeline }]).mockResolvedValue([]);
+    m.charge.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ciJobId: "j1" }]).mockResolvedValue([]);
+    expect((await (await GET()).json()).data.waiting).toEqual([]);
+  });
+
+  it("starts a run for an admin and refuses members", async () => {
+    m.ctx.mockResolvedValue(admin);
+    m.start.mockResolvedValue({ ok: true, holdCents: 60, sentence: "s" });
+    const res = await post({ action: "start", ciJobId: "j1" });
+    expect(res.status).toBe(200);
+    expect(m.start).toHaveBeenCalledWith("org", "j1", "u", {});
+    m.ctx.mockResolvedValue(member);
+    expect((await post({ action: "start", ciJobId: "j1" })).status).toBe(403);
+  });
+
+  it("passes a refusal through with its sentence and fix", async () => {
+    m.ctx.mockResolvedValue(admin);
+    m.start.mockResolvedValue({ ok: false, refusal: "balance_too_low", sentence: "Not enough credit.", fix: "Add credit." });
+    const res = await post({ action: "start", ciJobId: "j1" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ ok: false, error: "balance_too_low", fix: "Add credit." });
+  });
+
+  it("refuses an unknown mode", async () => {
+    m.ctx.mockResolvedValue(admin);
+    expect((await post({ enabled: true, speed: "standard", monthlyLimitCents: 2000, mode: "sometimes" })).status).toBe(400);
   });
 });
