@@ -5,6 +5,7 @@ import "server-only";
  * KUBE_MAX_FILES files, each capped at KUBE_MAX_BYTES; all in parallel with a short timeout. A file that
  * cannot be fetched is passed on as unreadable so the review says "not checked" instead of guessing.
  */
+import { withRenderedSources, sourceForPath, type RenderedSource } from "./kubeRender";
 import { KUBE_MAX_BYTES, KUBE_MAX_FILES, kubeCandidates, parseManifestObjects, reviewKubernetes, type KubeInputFile, type KubeReviewReport } from "./kubeReviewKernel";
 import type { ReviewFileReader } from "@/lib/reach/reviewFiles";
 
@@ -31,11 +32,14 @@ async function fileAt(token: string, owner: string, repo: string, path: string, 
 }
 
 /** Null when the change touches no YAML that could be a Kubernetes manifest, or none of it holds an object. */
-export async function readKubeReview(input: { token: string; owner: string; repo: string; base: string; head: string; files: readonly KubeChangedFile[]; tags: readonly string[]; readFile?: ReviewFileReader }): Promise<KubeReviewReport | null> {
+export async function readKubeReview(input: { token: string; owner: string; repo: string; base: string; head: string; files: readonly KubeChangedFile[]; tags: readonly string[]; renders?: { base: readonly RenderedSource[]; head: readonly RenderedSource[] }; readFile?: ReviewFileReader }): Promise<KubeReviewReport | null> {
   const at = (path: string, ref: string) => input.readFile ? input.readFile(path, ref, KUBE_MAX_BYTES) : fileAt(input.token, input.owner, input.repo, path, ref);
-  const candidates = kubeCandidates(input.files);
-  if (!candidates.length) return null;
-  const fetched: KubeInputFile[] = await Promise.all(candidates.slice(0, KUBE_MAX_FILES).map(async (f): Promise<KubeInputFile> => {
+  // Files inside a folder CI rendered at the head are reviewed through the render, not one by one.
+  const { keep, rendered } = withRenderedSources(input.files, input.renders?.head ?? [], input.renders?.base ?? []);
+  const candidates = kubeCandidates(keep);
+  if (!candidates.length && !rendered.length) return null;
+  const room = Math.max(0, KUBE_MAX_FILES - rendered.length);
+  const fetched: KubeInputFile[] = await Promise.all(candidates.slice(0, room).map(async (f): Promise<KubeInputFile> => {
     const [before, after] = await Promise.all([
       f.status === "added" ? Promise.resolve({ text: null }) : at(f.previousPath ?? f.path, input.base),
       f.status === "removed" ? Promise.resolve({ text: null }) : at(f.path, input.head),
@@ -44,8 +48,8 @@ export async function readKubeReview(input: { token: string; owner: string; repo
     if ("error" in after) return { path: f.path, before: null, after: null, unreadable: after.error };
     return { path: f.path, before: before.text, after: after.text };
   }));
-  const rest: KubeInputFile[] = candidates.slice(KUBE_MAX_FILES).map((f) => ({ path: f.path, before: null, after: null }));
-  return reviewKubernetes({ files: [...fetched, ...rest], tags: input.tags });
+  const rest: KubeInputFile[] = candidates.slice(room).map((f) => ({ path: f.path, before: null, after: null }));
+  return reviewKubernetes({ files: [...rendered, ...fetched, ...rest], tags: input.tags });
 }
 
 /** Files the live-status drift reads at one approved commit. */
@@ -58,7 +62,7 @@ export interface ManifestObjectAt { kind: string; namespace: string | null; name
  * then up to KUBE_MAX_APPROVED_FILES manifest files. `complete` is false when any file was a Helm template,
  * could not be fetched or parsed, or was left out; the caller must then not call an unmatched object "not approved".
  */
-export async function readManifestsAt(input: { token: string; owner: string; repo: string; commit: string }): Promise<{ objects: ManifestObjectAt[]; complete: boolean } | { error: string }> {
+export async function readManifestsAt(input: { token: string; owner: string; repo: string; commit: string; renders?: readonly RenderedSource[] }): Promise<{ objects: ManifestObjectAt[]; complete: boolean } | { error: string }> {
   let paths: string[]; let treeTruncated = false;
   try {
     const res = await fetch(`https://api.github.com/repos/${input.owner}/${input.repo}/git/trees/${encodeURIComponent(input.commit)}?recursive=1`, {
@@ -73,9 +77,17 @@ export async function readManifestsAt(input: { token: string; owner: string; rep
     return { error: "GitHub did not answer in time." };
   }
   let complete = !treeTruncated;
-  const candidates = kubeCandidates(paths.map((path) => ({ path })));
-  if (candidates.length > KUBE_MAX_APPROVED_FILES) complete = false;
+  const renders = input.renders ?? [];
   const objects: ManifestObjectAt[] = [];
+  // A folder CI rendered at this commit is read from the render; its template files are not fetched.
+  for (const r of renders) {
+    const parsed = parseManifestObjects(r.source, r.manifests);
+    if ("note" in parsed) { complete = false; continue; }
+    for (const o of parsed.objects) objects.push({ ...o, file: `${r.source} (rendered by ${r.renderer} in CI)` });
+  }
+  const sources = renders.map((r) => r.source);
+  const candidates = kubeCandidates(paths.filter((path) => sourceForPath(sources, path) === null).map((path) => ({ path })));
+  if (candidates.length > KUBE_MAX_APPROVED_FILES) complete = false;
   const read = await Promise.all(candidates.slice(0, KUBE_MAX_APPROVED_FILES).map(async (f) => ({ path: f.path, got: await fileAt(input.token, input.owner, input.repo, f.path, input.commit) })));
   for (const { path, got } of read) {
     if ("error" in got || got.text === null) { complete = false; continue; }
