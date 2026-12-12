@@ -124,6 +124,15 @@ A check that is down tells people at any time, not only after a release.
 - Audit `watch.incident_posted|incident_updated|incident_resolved|incident_emailed`.
 - Migration `20261212140000_v19_watch_page_incidents` must be applied to production with the deploy. Without it pages show no incidents (missing table reads as none), and posting answers `incidents_not_installed`.
 
+## Heartbeat checks for scheduled jobs (last phase, 2026-12-12)
+
+- `WatchHeartbeat` + `WatchHeartbeatPing` (pure rules `lib/watch/watchHeartbeats.ts`, IO `watchHeartbeatStore.ts`). Up to 10 per service; schedule 1 min–30 days, grace 1–1,440 min. Cockpit Watch → service → Scheduled jobs (`components/cockpit/watch/Heartbeats.tsx`, `POST /api/control/watch` `save_heartbeat|rotate_heartbeat|delete_heartbeat`).
+- Jobs call `GET|POST|HEAD /api/watch/heartbeat/<token>` (`?status=ok|fail|start`), no sign-in. Only the token's SHA-256 is stored; the address is shown once (and on New address, which stops the old one). Unknown tokens answer 404 and store nothing; pings within 5 s of the last are answered but not stored.
+- States: waiting (no ping yet, still in time), up, late (no good ping within schedule + grace), failed (failure reported after the last good ping). One alert per bad stretch (late → failed is the same stretch) and one on recovery, through the workspace's Watch alert destinations (`deliverWatchMessage`, respects the service mute). The state moves with compare-and-swap so a ping and the sweep never alert twice.
+- The Watch cron sweeps every 5 minutes (`sweepHeartbeats`), so a late alert can arrive up to 5 minutes after the deadline. Pings kept 30 days. Unreadable heartbeats are said, never shown as none.
+- Audit `watch.heartbeat_created|updated|rotated|deleted|late|failed|recovered`.
+- Migration `20261212150000_v19_watch_heartbeats` must be applied to production with the deploy. Without it the board says heartbeats couldn't be loaded, adding one answers `heartbeats_not_installed`, pings answer 503, and everything else in Watch keeps working.
+
 ## Honest limits
 
 - Checks run from V19's own servers in one US region; a regional network problem can look like an outage.

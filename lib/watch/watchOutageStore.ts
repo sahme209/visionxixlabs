@@ -110,6 +110,18 @@ export async function muteService(ctx: Ctx, serviceId: string, minutes: number, 
   return { ok: true, alertsMutedUntil: until };
 }
 
+/**
+ * Deliver another Watch alert (heartbeats) through the workspace's destinations, respecting the service's mute.
+ * Returns where it went ("muted" when quiet, "failed" when delivery threw). Never throws.
+ */
+export async function deliverWatchMessage(organizationId: string, serviceId: string, message: Parameters<typeof deliverAlert>[2], now = new Date()): Promise<string[]> {
+  try {
+    const [settings, mute] = await Promise.all([plainSettings(organizationId), prisma.watchAlertMute.findUnique({ where: { serviceId }, select: { until: true } }).catch(() => null)]);
+    if (muted(mute?.until, now)) return ["muted"];
+    return await tell(organizationId, settings, message);
+  } catch { return ["failed"]; }
+}
+
 // ---------- opening and closing ----------
 
 interface CheckRow { id: string; organizationId: string; serviceId: string; name: string; url: string }
