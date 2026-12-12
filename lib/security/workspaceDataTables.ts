@@ -25,7 +25,7 @@ export const WORKSPACE_DATA_TABLES: readonly string[] = [
   "BotPullRequestEvidenceRun", "BotTaskArtifact", "BotTaskDraft", "BotTaskDraftEvent", "BotTaskRun",
   "BotTaskRunEvent", "BranchEnvironmentPolicy", "BranchProtectionSnapshot", "Certificate", "ChangeTicket",
   "ChangeTicketRecord", "ChatApprovalChannel", "ChatIdentityLink", "ChatLinkCode", "ChatTenantBinding",
-  "CherryPickException", "CiJob", "CloudAccount", "CloudAccountCredential", "CloudAccountEnrollmentAttempt", "CodeMergeQueueEntry",
+  "CherryPickException", "CiJob", "CloudAccount", "CloudAccountCredential", "CloudAccountEnrollmentAttempt", "CodeMergeQueueEntry", "CodeReaction", "CodeSavedReply",
   "CodingTask", "Component", "ConfigContract", "ConfigVariable", "ConnectorSetupSession", "CreditInvoice",
   "DeployApprovalRequest", "DeployCalendarFeed", "DeployCalendarPolicy", "DeployLaneClaim",
   "DeployLaneEvent", "DeploySlot", "DeploymentBadge", "DeploymentCheck", "DeploymentCheckResult",
