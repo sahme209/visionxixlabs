@@ -41,7 +41,7 @@ export interface Ops {
   range: Range; from: string; to: string; environments: OpsEnv[];
   events: Array<{ id: string; kind: string; detail: string; slot: string; environmentName: string | null; at: string }>;
   jobs: Array<{ name: string; schedule: string; command: string; describe: string; nextRunAt: string | null; missedAt?: string | null }>; jobsRunIn: string | null;
-  jobRuns: Array<{ id: string; name: string; trigger: string; status: string; exitCode: number | null; logTail: string | null; startedAt: string | null; finishedAt: string | null; createdAt: string }>;
+  jobRuns: Array<{ id: string; name: string; trigger: string; command?: string | null; status: string; exitCode: number | null; logTail: string | null; startedAt: string | null; finishedAt: string | null; createdAt: string }>;
   variables: Record<string, Record<string, string>>; canEdit: boolean;
   alerts: { settings: AlertSettingsView; recent: AlertRow[] };
   routing?: RoutingView;
@@ -434,6 +434,7 @@ export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; b
           {ops.environments.map((e) => <button key={e.targetId} type="button" aria-pressed={e.runJobs} disabled={!ops.canEdit || busy} onClick={() => void act({ action: "run_jobs", targetId: e.targetId }, `Jobs now run in ${e.environmentName}.`)}>{e.environmentName}</button>)}
         </div>
       </Panel>
+      <OneOffPanel ops={ops} act={act} busy={busy} />
       <Panel title="Recent runs">
         {ops.jobRuns.length === 0 ? <p className="cockpit-empty-line">No runs yet.</p> : (
           <ul className="divide-y divide-white/[0.07]">
@@ -442,7 +443,7 @@ export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; b
                 <button type="button" className="flex w-full flex-wrap items-center gap-3 text-left" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
                   <StatusPill label={s.label} tone={s.tone} live={r.status === "running"} />
                   <span className="hosting-mono text-zinc-100">{r.name}</span>
-                  <span className="text-xs text-zinc-400">{r.trigger === "manual" ? "run by hand" : "on schedule"}{r.exitCode !== null ? ` · exit ${r.exitCode}` : ""}{d ? ` · ${d}` : ""}</span>
+                  <span className="text-xs text-zinc-400">{r.trigger === "one_off" ? `one-off: ${r.command ?? ""}` : r.trigger === "manual" ? "run by hand" : "on schedule"}{r.exitCode !== null ? ` · exit ${r.exitCode}` : ""}{d ? ` · ${d}` : ""}</span>
                   <span className="ml-auto text-xs text-zinc-500">{timeAgo(r.startedAt ?? r.createdAt)}</span>
                 </button>
                 {open === r.id && <pre className="hosting-terminal hosting-mono mt-2 max-h-72 overflow-auto p-3 text-xs text-zinc-200">{r.logTail || "No output."}</pre>}
@@ -452,6 +453,24 @@ export function JobsTab({ ops, act, busy }: { ops: Ops | null; act: OpsAction; b
         )}
       </Panel>
     </div>
+  );
+}
+
+// ---------- One-off commands ----------
+function OneOffPanel({ ops, act, busy }: { ops: Ops; act: OpsAction; busy: boolean }) {
+  const [targetId, setTargetId] = useState(ops.environments[0]?.targetId ?? "");
+  const [command, setCommand] = useState("");
+  const env = ops.environments.find((e) => e.targetId === targetId);
+  return (
+    <Panel title="Run a command once" note="Runs in a fresh container of the live version, with its variables and network, then stops. Recorded in Activity.">
+      <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (!command.trim() || !targetId) return; void act({ action: "run_one_off", targetId, command }, `The command will start in ${env?.environmentName ?? "that environment"} within a few seconds.`).then(() => setCommand("")); }}>
+        <div className="hosting-segment" role="group" aria-label="Environment to run in">
+          {ops.environments.map((e) => <button key={e.targetId} type="button" aria-pressed={e.targetId === targetId} onClick={() => setTargetId(e.targetId)}>{e.environmentName}</button>)}
+        </div>
+        <label className="hosting-field">Command<textarea className="hosting-input hosting-mono" rows={2} maxLength={2000} value={command} placeholder="npx prisma migrate deploy" onChange={(e) => setCommand(e.target.value)} /></label>
+        <div><button type="submit" className="hosting-btn hosting-btn-primary" disabled={busy || !command.trim() || !targetId}>Run once</button></div>
+      </form>
+    </Panel>
   );
 }
 

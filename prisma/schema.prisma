@@ -4433,8 +4433,10 @@ model HostingJobRun {
   appId             String
   slot              String
   name              String
-  /// schedule | manual
+  /// schedule | manual | one_off
   trigger           String
+  /// A one-off command run once in the live version (trigger one_off); null for named jobs.
+  command           String?
   /// requested | running | succeeded | failed
   status            String
   exitCode          Int?

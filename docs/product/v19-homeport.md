@@ -1160,3 +1160,10 @@ Like Render's private network and Railway's `*.railway.internal`, with environme
 - **Where**: `autoscaleServer` (`hostingAutoscaleStore.ts`) runs in `readDesiredState` when the server checks in (each environment at most once a minute), from `HostingMetricSample.apps` (CPU and memory per environment) and `HostingSlotSample` (requests, p95); it updates `instances` with compare-and-swap and audits `hosting.autoscaled` with the reason. A manual scale stays inside the range. No agent change (the agent already follows `instances`).
 - Like Render's autoscaling (CPU/memory) and Heroku's (response time). Not claimed: scale to zero, scaling across servers.
 - Migration `20261212110000_hosting_autoscale` must be applied to production with the deploy. Demo step 19z39. Tests in `lib/hosting/__tests__/hostingAutoscale.test.ts`.
+
+## One-off commands (December 12, upgrade round BI)
+
+- **What**: Jobs → "Run a command once" runs a command once in a fresh container of the live version of one environment (its image, variables, network and disk mounts), like Render one-off jobs or `heroku run` without a shell. Not claimed: an interactive shell.
+- **Rules** (`lib/hosting/hostingOneOff.ts`, pure): command required, at most 2,000 characters, no null bytes; name `one-off-<id>`; the label is the first line, at most 120 characters.
+- **Where**: `requestOneOff` (`hostingOpsStore.ts`, ops action `run_one_off`, members who may deploy) stores a `HostingJobRun` with trigger `one_off` and `command`; refused `nothing_running` without a healthy release and `too_many_one_offs` past 3 waiting per environment. `readDesiredState` sends it as a job request carrying its command; agent 0.29.0 runs it once with the job runner (same timeout and log tail). Audit `hosting.one_off_requested`.
+- Migration `20261212120000_hosting_one_off` must be applied to production with the deploy. Demo step 19z40. Tests in `lib/hosting/__tests__/hostingOneOff.test.ts`.

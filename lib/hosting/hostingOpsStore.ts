@@ -1,4 +1,5 @@
 import "server-only";
+import { ONE_OFF_MAX_PENDING, oneOffLabel, oneOffName, validateOneOffCommand } from "@/lib/hosting/hostingOneOff";
 /**
  * V19 Hosting operations for one app: traffic and uptime, runtime events, scaling, Git auto-deploy, deploy hooks,
  * scheduled jobs and app variables. Composes hostingOps.ts (pure) with Prisma; every change is audited.
@@ -99,7 +100,7 @@ export async function appOperations(organizationId: string, appId: string, range
     events: events.map((e) => ({ id: e.id, kind: e.kind, detail: e.detail, slot: e.slot, environmentName: envById.get(targets.find((t) => t.slot === e.slot)?.environmentId ?? "")?.name ?? null, at: e.at })),
     jobs: jobs.map((j) => ({ ...j, describe: describeCron(j.schedule), nextRunAt: jobTarget ? nextCronRun(j.schedule, now) : null, missedAt: missed.get(j.name) ?? null })),
     jobsRunIn: jobTarget ? (envById.get(jobTarget.environmentId)?.name ?? null) : null,
-    jobRuns: runs.map((r) => ({ id: r.id, name: r.name, trigger: r.trigger, status: r.status, exitCode: r.exitCode, logTail: r.logTail, startedAt: r.startedAt, finishedAt: r.finishedAt, createdAt: r.createdAt })),
+    jobRuns: runs.map((r) => ({ id: r.id, name: r.name, trigger: r.trigger, command: r.command ? oneOffLabel(r.command) : null, status: r.status, exitCode: r.exitCode, logTail: r.logTail, startedAt: r.startedAt, finishedAt: r.finishedAt, createdAt: r.createdAt })),
     variables: variablesOf(app.variables),
     alerts: {
       settings: await alertSettingsView(organizationId, app.id, app.alerts),
@@ -253,6 +254,24 @@ export async function requestJobRun(ctx: Ctx, appId: string, name: unknown) {
   if (pending) return { ok: false as const, error: "job_already_running" };
   const run = await prisma.hostingJobRun.create({ data: { organizationId: ctx.organizationId, serverId: target.serverId, appId: app.id, slot: target.slot, name: job.name, trigger: "manual", status: "requested", requestedByUserId: ctx.userId } });
   await audit(ctx, "hosting.job_run_requested", app.id, `Asked to run job ${job.name} of ${app.name} now (${job.command.slice(0, 80)})`, { runId: run.id, name: job.name });
+  return { ok: true as const, runId: run.id };
+}
+
+/** Run a command once in the live version of one environment (members who may deploy). */
+export async function requestOneOff(ctx: Ctx, appId: string, targetId: unknown, rawCommand: unknown, now = new Date()) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  if (!app) return { ok: false as const, error: "app_not_found" };
+  const target = await ownedTarget(ctx.organizationId, app.id, targetId);
+  if (!target) return { ok: false as const, error: "target_not_found" };
+  const checked = validateOneOffCommand(rawCommand);
+  if (!checked.ok) return checked;
+  const healthy = await prisma.hostingRollout.findFirst({ where: { targetId: target.id, kind: "release", status: "healthy", removedAt: null }, select: { id: true } });
+  if (!healthy) return { ok: false as const, error: "nothing_running" };
+  const pending = await prisma.hostingJobRun.count({ where: { appId: app.id, slot: target.slot, trigger: "one_off", status: { in: ["requested", "running"] } } });
+  if (pending >= ONE_OFF_MAX_PENDING) return { ok: false as const, error: "too_many_one_offs" };
+  const name = oneOffName(now, ctx.userId);
+  const run = await prisma.hostingJobRun.create({ data: { organizationId: ctx.organizationId, serverId: target.serverId, appId: app.id, slot: target.slot, name, trigger: "one_off", command: checked.command, status: "requested", requestedByUserId: ctx.userId } });
+  await audit(ctx, "hosting.one_off_requested", app.id, `Asked to run a one-off command in ${app.name} (${await envName(ctx.organizationId, target.environmentId)}): ${oneOffLabel(checked.command)}`, { runId: run.id, targetId: target.id });
   return { ok: true as const, runId: run.id };
 }
 
