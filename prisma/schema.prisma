@@ -9476,6 +9476,8 @@ model DeployProcess {
   description        String?
   /// owner/name of the repository that deploys with this process, when there is one.
   repositoryFullName String?
+  /// The lifecycle new releases of this process follow (DeployLifecycle.id).
+  lifecycleId        String?
   currentVersion     Int       @default(0)
   createdByUserId    String
   archivedAt         DateTime?
@@ -9484,6 +9486,79 @@ model DeployProcess {
 
   @@unique([organizationId, slug])
   @@index([organizationId])
+}
+
+/// The order a release moves through environments and the proof each phase needs. phases: LifecyclePhase[].
+model DeployLifecycle {
+  id              String    @id @default(cuid())
+  organizationId  String
+  slug            String
+  name            String
+  phases          Json
+  digest          String
+  createdByUserId String
+  archivedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+}
+
+/// A release of a deploy process: an immutable pin of process version, commit and lifecycle. Never changed.
+model DeployRelease {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  processId          String
+  /// The person's label, unique per process (compared lower-case).
+  version            String
+  versionKey         String
+  processVersion     Int
+  processDigest      String
+  repositoryFullName String
+  sourceRef          String
+  sourceKind         String
+  commitSha          String
+  lifecycleId        String
+  lifecycleDigest    String
+  /// The lifecycle's phases as they were when the release was made.
+  lifecyclePhases    Json
+  /// environmentId → digest of variable names and value hashes (never values).
+  variablesDigests   Json
+  notes              String?
+  /// sha256 of the canonical snapshot.
+  digest             String
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+
+  @@unique([processId, versionKey])
+  @@index([organizationId, processId])
+}
+
+/// One deploy of a release into one environment, part by part (one V19 Runner job each), pausing at manual interventions.
+model DeployReleaseRun {
+  id              String    @id @default(cuid())
+  organizationId  String
+  releaseId       String
+  environmentId   String
+  /// running | waiting | succeeded | failed | cancelled
+  status          String
+  part            Int       @default(0)
+  /// RunPart[] plus each part's compiled pipeline, fixed when the run starts.
+  parts           Json
+  /// DeploymentExecution id per started part.
+  executionIds    String[]  @default([])
+  variableDrift   String
+  startedByUserId String
+  reason          String?
+  /// Who answered each pause: [{ part, decision, userId, note, at }].
+  decisions       Json      @default("[]")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  completedAt     DateTime?
+
+  @@index([organizationId, releaseId])
+  @@index([status])
 }
 
 /// One saved version of a deploy process. Never changed after it is written.

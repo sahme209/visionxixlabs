@@ -15,6 +15,8 @@ export interface CockpitReviewQueue {
   settingsChanges?: number;
   /** V19 Batch flow definition changes waiting for someone other than their author. */
   batchChanges?: number;
+  /** Deploy process release runs paused at a manual intervention, waiting for a person to continue or stop them. */
+  releasePauses?: number;
   /** V19 change tickets and proposed standard changes waiting for an approver. */
   changeTickets?: number;
   /** Privileged access requests waiting for a decision. */
@@ -51,6 +53,8 @@ export function reviewQueueItems(queue: CockpitReviewQueue | undefined): Cockpit
     rows.push({ key: "securityAlerts", count: queue.securityAlerts, href: SECURITY_ALERTS_HREF, label: `${plural(queue.securityAlerts, "security alert to check", "security alerts to check")}${high}` });
   }
   if (queue.deployApprovals) rows.push({ key: "deployApprovals", count: queue.deployApprovals, href: "/control/governance", label: plural(queue.deployApprovals, "deploy approval waiting", "deploy approvals waiting") });
+  // A release run holding mid-deploy: steps before it already ran, so it comes right after deploy approvals.
+  if (queue.releasePauses) rows.push({ key: "releasePauses", count: queue.releasePauses, href: "/control/processes?tab=releases", label: plural(queue.releasePauses, "release paused for a person", "releases paused for a person") });
   if (queue.settingsChanges) rows.push({ key: "settingsChanges", count: queue.settingsChanges, href: "/control/governance", label: plural(queue.settingsChanges, "secret or flag change to approve", "secret or flag changes to approve") });
   if (queue.accessRequests) rows.push({ key: "accessRequests", count: queue.accessRequests, href: "/control/access?tab=decide", label: plural(queue.accessRequests, "access request to decide", "access requests to decide") });
   if (queue.changeTickets) rows.push({ key: "changeTickets", count: queue.changeTickets, href: "/control/tickets", label: plural(queue.changeTickets, "change ticket to approve", "change tickets to approve") });
