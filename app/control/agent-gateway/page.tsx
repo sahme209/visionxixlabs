@@ -22,7 +22,7 @@ import { ALWAYS_ENFORCED, firewallPosture, type FirewallFinding } from "@/lib/ag
 import { passportLine } from "@/lib/agentGateway/changePassport";
 import { LANE_LABEL } from "@/lib/agentGateway/reviewTriage";
 import { listPreviewVisitsForGatewayRequests } from "@/lib/preview/previewStore";
-import { GATEWAY_LOOK_PHASE_LABEL, agoWords, gatewayLookPhase, lookEndedAt, lookSummary, visitSentence } from "@/lib/preview/previewKernel";
+import { GATEWAY_LOOK_PHASE_LABEL, agoWords, gatewayLookPhase, lookEndedAt, lookNoteLine, lookSummary, visitSentence } from "@/lib/preview/previewKernel";
 import { listFallbackRules } from "@/lib/governance/outageFallbackService";
 import { EmergencyChangeReview, OutageFallbackPanel } from "@/components/governance/OutageFallbackPanel";
 import { listExternalGates, listGateConnections } from "@/lib/externalGates/externalGateService";
@@ -97,7 +97,7 @@ export default async function AgentGatewayPage() {
       <details className="mt-2 text-xs text-zinc-400">
         <summary className="cursor-pointer list-none"><span data-look-state={lookSummary(looks.get(r.id) ?? [], null).state}>{lookSummary(looks.get(r.id) ?? [], null).line}</span> <span className="text-zinc-500 underline decoration-white/20 underline-offset-2">{(looks.get(r.id) ?? []).length === 1 ? "Show the look" : `Show all ${(looks.get(r.id) ?? []).length} looks`}</span></summary>
         <ul aria-label="Seen running" className="mt-1 space-y-0.5">
-          {(looks.get(r.id) ?? []).map((visit) => <li key={visit.id}>Seen running {GATEWAY_LOOK_PHASE_LABEL[gatewayLookPhase(visit.startedAt, r)]}, {agoWords(lookEndedAt(visit))}: {visitSentence(visit)}</li>)}
+          {(looks.get(r.id) ?? []).map((visit) => <li key={visit.id}>Seen running {GATEWAY_LOOK_PHASE_LABEL[gatewayLookPhase(visit.startedAt, r)]}, {agoWords(lookEndedAt(visit))}: {visitSentence(visit)}{visit.note ? ` ${lookNoteLine(visit)}` : ""}</li>)}
         </ul>
       </details>
     )}

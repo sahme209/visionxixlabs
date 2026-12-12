@@ -2165,6 +2165,11 @@ export class DesktopClient {
     return this.post(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}/screenshots`, picture);
   }
 
+  /** Say (or change, or clear with null) what you checked during your own look, within a day of it. */
+  savePreviewNote(visitId: string, note: string | null): Promise<ApiResult<{ visit: PreviewVisitView }>> {
+    return this.patch(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}`, { note });
+  }
+
   /** One picture kept with a preview visit. */
   getPreviewScreenshot(visitId: string, position: number): Promise<ApiResult<{ dataBase64: string; sha256: string; path: string }>> {
     return this.get(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}/screenshots/${position}`);
