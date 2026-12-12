@@ -508,9 +508,12 @@ export class VisionXIXLabs {
     return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/cancel`, {});
   }
 
-  /** POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h). Scope: deploy:request. */
-  retryDeployment(id: string): Promise<{ ok: true; data: { id: string; action: "retry"; status: string } }> {
-    return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/retry`, {});
+  /**
+   * POST /api/v1/deployments/{id}/retry — re-run a failed deployment's failed jobs (same commit, within 24h). Scope: deploy:request.
+   * Pass an `idempotencyKey` (e.g. the CI run id) so a timed-out call sent again gets the first answer back.
+   */
+  retryDeployment(id: string, idempotencyKey?: string): Promise<{ ok: true; data: { id: string; action: "retry"; status: string } }> {
+    return this.post(`/api/v1/deployments/${encodeURIComponent(id)}/retry`, {}, idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /**
@@ -617,10 +620,10 @@ export class VisionXIXLabs {
   /**
    * POST /api/v1/deployments/{id}/annotations — add or remove tags and append a note (incident, verification,
    * rollback reason). Notes can't be edited or deleted; text that looks like a credential is refused.
-   * Required scope: deploy:annotate.
+   * Required scope: deploy:annotate. Pass an `idempotencyKey` so a timed-out call sent again doesn't add the note twice.
    */
-  annotateDeployment(id: string, change: DeploymentAnnotationChange): Promise<{ ok: true; data: DeploymentAnnotations }> {
-    return this.execute("POST", `/api/v1/deployments/${encodeURIComponent(id)}/annotations`, JSON.stringify(change));
+  annotateDeployment(id: string, change: DeploymentAnnotationChange, idempotencyKey?: string): Promise<{ ok: true; data: DeploymentAnnotations }> {
+    return this.execute("POST", `/api/v1/deployments/${encodeURIComponent(id)}/annotations`, JSON.stringify(change), idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /** GET /api/v1/deployments/{id}/annotations — a deployment's tags and notes. Required scope: deploy:annotate. */

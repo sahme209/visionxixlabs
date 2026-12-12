@@ -494,7 +494,13 @@ func (c *Client) CancelDeployment(ctx context.Context, id string) error {
 // RetryDeployment re-runs a failed deployment's failed jobs (same commit, within 24 hours).
 // Required scope: deploy:request.
 func (c *Client) RetryDeployment(ctx context.Context, id string) error {
-	return c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/retry", map[string]any{}, nil)
+	return c.RetryDeploymentIdempotent(ctx, id, "")
+}
+
+// RetryDeploymentIdempotent is RetryDeployment with an Idempotency-Key (for example the CI run id):
+// a timed-out call sent again gets the first answer back. An empty key sends none.
+func (c *Client) RetryDeploymentIdempotent(ctx context.Context, id string, idempotencyKey string) error {
+	return c.doWithHeaders(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/retry", map[string]any{}, nil, idempotencyHeader(idempotencyKey))
 }
 
 // SloSample is one hour of request counts for one service. HourStart is RFC 3339, on the hour.
@@ -872,10 +878,16 @@ type TaggedDeployment struct {
 // AnnotateDeployment adds or removes tags and appends a note. Notes are append-only; text that looks like
 // a credential is refused. Required scope: deploy:annotate.
 func (c *Client) AnnotateDeployment(ctx context.Context, id string, change DeploymentAnnotationChange) (*DeploymentAnnotations, error) {
+	return c.AnnotateDeploymentIdempotent(ctx, id, change, "")
+}
+
+// AnnotateDeploymentIdempotent is AnnotateDeployment with an Idempotency-Key: a timed-out call sent
+// again doesn't add the note twice. An empty key sends none.
+func (c *Client) AnnotateDeploymentIdempotent(ctx context.Context, id string, change DeploymentAnnotationChange, idempotencyKey string) (*DeploymentAnnotations, error) {
 	var out struct {
 		Data DeploymentAnnotations `json:"data"`
 	}
-	if err := c.do(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/annotations", change, &out); err != nil {
+	if err := c.doWithHeaders(ctx, "POST", "/api/v1/deployments/"+url.PathEscape(id)+"/annotations", change, &out, idempotencyHeader(idempotencyKey)); err != nil {
 		return nil, err
 	}
 	return &out.Data, nil
@@ -2437,6 +2449,14 @@ func (c *Client) CancelHostingRelease(ctx context.Context, app, releaseID, note 
 		return nil, err
 	}
 	return &out.Data, nil
+}
+
+// idempotencyHeader returns the Idempotency-Key header, or nil for an empty key.
+func idempotencyHeader(key string) map[string]string {
+	if key == "" {
+		return nil
+	}
+	return map[string]string{"Idempotency-Key": key}
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
