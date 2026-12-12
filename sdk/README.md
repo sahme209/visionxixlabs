@@ -130,6 +130,13 @@ warnings}], truncated?, unreadable?}` every 30 seconds with a `change:observe` k
 ConfigMap values are sealed to SHA-256 fingerprints. Limits: 1,500 objects and 8 MB per report. Health and drift
 are shown in cockpit Watch; setup and limits: `docs/product/kubernetes-live-status.md`. No SDK method is needed.
 
+## Rendered Helm charts and Kustomize builds: `/api/v1/kubernetes/rendered`
+
+CI posts `{repository, commit, source, renderer: "helm"|"kustomize", manifests}` with a `change:observe` key and gets
+`{ok, id, objects, digest, sealedSecretValues, replaced}`. Use `deploy/kubernetes/v19-render/render.sh`. Secret
+values are sealed before storing; limits 2 MB and 2,000 objects. Setup: `docs/product/kubernetes-change-review.md`.
+No SDK method is needed.
+
 ## Tell V19 an outside deploy finished: `/api/v1/gates/finished`
 
 Only needed when the gated V19 environment has one deploy at a time on. The pipeline's last step
@@ -1457,7 +1464,7 @@ Every subcommand supports `--json` for piping into `jq`.
 | `GET /api/v1/audit/retention` | `audit:read` | `getAuditRetention()` (and Python/Go/Swift equivalents) |
 | `GET /api/v1/compliance/evidence-schedules` | `audit:read` | `listEvidenceSchedules()` / `getEvidenceDelivery()` (and Python/Go equivalents; Swift `listEvidenceSchedules`) |
 | `GET/POST /api/v1/runbooks/runs` | `runbook:request` | `listRunbookRuns()` / `requestRunbookRun()` (and Python/Go/Swift equivalents); always waits for a person's approval |
-| `GET /api/v1/flags`, `POST /api/v1/flags/flips`, `POST /api/v1/flags/signals` | `flags:read` (list), `flags:flip` (change, signals) | `listFlags()` / `requestFlagChange()` / `reportFlagHealth()` (and Python/Go/Swift equivalents) |
+| `GET /api/v1/flags`, `POST /api/v1/flags/flips`, `POST /api/v1/flags/signals` | `flags:read` (list), `flags:flip` (change, signals) | `listFlags()` / `requestFlagChange()` / `reportFlagHealth()` (and Python/Go/Swift equivalents); `POST /flags/flips` takes an optional `Idempotency-Key` (`RequestFlagChangeIdempotent` in Go) |
 | `POST /ofrep/v1/evaluate/flags[/{key}]` | `flags:read` | `V19FlagsProvider` (TypeScript) or any OpenFeature OFREP provider |
 | `GET /api/v1/usage` | `usage:read` | `getUsage()` / `get_usage()` / `GetUsage(ctx)` / Swift `getUsageRecords()` |
 | `GET/PUT/DELETE /api/v1/badges` | `badge:manage` (writes need an owner or admin key) | `listBadges()` / `setBadge()` / `revokeBadge()` (and Python/Go/Swift equivalents) |

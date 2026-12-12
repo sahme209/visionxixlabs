@@ -11,7 +11,7 @@ import { decryptSecretValue, encryptSecretValue } from "@/lib/security/customerK
 import {
   SECRET_ROLLBACK_DAYS, SECRET_SUBMITTER, SECRET_USE_LOOKBACK_DAYS, checkReason, checkRotateEveryDays, consumersOf, describeSecretChange,
   governingEnvironment, reminderDue, rotationComplete, rotationState, secretChangeContent, secretFingerprintContext, secretPendingContext,
-  secretTarget, secretsEnabled, valuesReusedAcrossTiers,
+  secretTarget, secretsEnabled, unusedDays, valuesReusedAcrossTiers,
   type ConsumerKind, type ConsumerState, type SecretAction,
 } from "./secretsKernel";
 import type { SecretConsumerView, SecretRequestView, SecretView, SecretsOverview } from "./secretsViews";
@@ -78,6 +78,7 @@ export async function readSecrets(ctx: SecretsCaller, now = new Date()): Promise
         versions: mine.slice(0, 20).map((v) => ({ version: v.version, fingerprint: v.fingerprint, source: v.source, changeId: v.changeId, createdAt: v.createdAt.toISOString(), retiredAt: v.retiredAt?.toISOString() ?? null, restorable: v.version !== r.version && !!v.ciphertext, current: v.version === r.version })),
         consumers: consumers.slice(0, 20).map(consumerView), rotationComplete: rotationComplete(consumers),
         pending: pending ? requestView(pending, envs) : null, reusedInNonProduction: reused.has(r.name) && tierOf(r.environmentId) === "prod",
+        unusedDays: unusedDays({ createdAt: r.createdAt, lastReadAt: r.lastReadAt, recentConsumers: consumers.length }, now),
       };
     });
     // A request to create a secret that doesn't exist yet still shows as pending.

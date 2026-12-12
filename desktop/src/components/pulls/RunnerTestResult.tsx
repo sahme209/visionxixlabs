@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleCheck, CircleDashed, CircleMinus, CircleX, LoaderCircle } from "lucide-react";
 import { CI_MAX_ATTEMPTS, CI_SUPERSEDED_REASON, ciReasonLabel, formatDuration, speedComparison, waitAndRun, waitAndRunLabel } from "../../../../lib/ci/ciKernel";
+import { failedTestLabel } from "../../../../lib/ci/failedTests";
 import { desktopClient, type RunnerTestJob } from "../../lib/desktopClient";
 import { Notice } from "../Notice";
 
@@ -146,7 +147,26 @@ export function RunnerTestResult({ repository, commitSha, focusOnLoad = false }:
           <span>{job.flaky.label}{job.flaky.failedStep ? `, first in “${job.flaky.failedStep}”` : ""}. The merge check counts this pass, but the test itself may fail again.</span>
         </p>
       )}
+      {job.failedTests && job.failedTests.tests.length > 0 && (
+        <div className="mt-2 rounded-md border border-white/8 px-3 py-2">
+          <p className="text-xs text-zinc-200">{job.failedTests.attempt ? `Attempt ${job.failedTests.attempt} failed in these tests. ` : ""}{job.failedTests.summary}</p>
+          <ul aria-label="Failing tests" className="mt-1 space-y-0.5">
+            {job.failedTests.tests.map((test) => (
+              <li key={`${test.file ?? ""}:${test.name ?? ""}`} className="flex items-start gap-2 text-xs text-zinc-300">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-300" aria-hidden="true" />
+                <span className="min-w-0 break-words font-mono">{failedTestLabel(test)}</span>
+              </li>
+            ))}
+          </ul>
+          {job.failedTests.more > 0 && <p className="mt-1 text-xs text-zinc-400">And {job.failedTests.more} more in the log.</p>}
+        </div>
+      )}
       {job.stepHistory?.line && <p className="mt-1 text-xs text-zinc-300">{job.stepHistory.line}</p>}
+      {job.slowSteps && job.slowSteps.length > 0 && (
+        <ul aria-label="Steps slower than usual" className="mt-1 space-y-0.5">
+          {job.slowSteps.slice(0, 3).map((step) => <li key={step.step} className="text-xs text-zinc-300">{step.line}</li>)}
+        </ul>
+      )}
       {atLimit && failedOut && <p className="mt-1 text-xs text-zinc-300">Tested {CI_MAX_ATTEMPTS} times on this commit. Fix the test or push a new commit.</p>}
       {split && <p className="text-xs text-zinc-400">{split}</p>}
       {speed && <p className={`text-xs ${speed.faster ? "text-emerald-300" : "text-zinc-300"}`}>{speed.label}</p>}

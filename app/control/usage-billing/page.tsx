@@ -45,6 +45,7 @@ import { workspaceAIUsageBudgetsEnabled } from "@/lib/billing/workspaceAIUsageBu
 import { buildReservoir } from "@/lib/billing/reservoir";
 import { buildMonthStatement } from "@/lib/billing/monthStatement";
 import { buildMonthReceipt } from "@/lib/billing/monthReceipt";
+import { readMonthReceipt } from "@/lib/billing/monthReceiptRead";
 import { BalanceCard, MeterCard, StatementCard, ReceiptCard } from "@/components/billing/UsageBillingOverview";
 import "@/components/billing/usageBilling.css";
 
@@ -91,9 +92,11 @@ function creditTransactionSummary(transaction: CreditTransaction) {
   return details.join(" · ");
 }
 
+const NEWEST_PAYMENTS = 12;
+const ALL_PAYMENTS = 200;
 const BILLING_TABS = new Set(["overview", "usage", "credits", "invoices"]);
 
-export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[]; spendMonth?: string | string[] }> }) {
+export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[]; spendMonth?: string | string[]; receiptMonth?: string | string[]; payments?: string | string[] }> }) {
   const params = await searchParams;
   // Billing emails link straight to a tab (?tab=invoices opens the billing portal section).
   const requestedTab = typeof params?.tab === "string" && BILLING_TABS.has(params.tab) ? params.tab : undefined;
@@ -119,6 +122,10 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   let members = 0;
   let usage = { calls: 0, inputTokens: 0, outputTokens: 0, billedCents: 0, pendingCalls: 0 };
   let transactions: CreditTransaction[] = [];
+  // Credit transactions shows the newest 12; "Show all payments" lists up to 200.
+  const allPayments = params?.payments === "all";
+  const paymentsShown = allPayments ? ALL_PAYMENTS : NEWEST_PAYMENTS;
+  let morePayments = false;
   let monthPurchases: Array<{ id: string; sku: string; pricePaidCents: number; refundedAmountCents: number | null; status: string; appliedAt: Date | null; createdAt: Date }> = [];
   const isolated = isolatedRuntimeRequested();
   const showWorkspaceBudget = !isolated && workspaceAIUsageBudgetsEnabled() && isTenantAdmin(context.roles);
@@ -155,12 +162,14 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       prisma.usageEvent.aggregate({ where: { organizationId, eventKind: "ai_invocation", createdAt: { gte: period.start } }, _count: { _all: true }, _sum: { inputTokens: true, outputTokens: true } }),
       prisma.usageEvent.aggregate({ where: { organizationId, eventKind: "ai_invocation", billingStatus: "settled", createdAt: { gte: period.start } }, _sum: { billedCents: true } }),
       prisma.usageEvent.count({ where: { organizationId, eventKind: "ai_invocation", billingStatus: "pending", createdAt: { gte: period.start } } }),
-      prisma.addOnPurchase.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 12, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, deliveredAICreditsCents: true, reversedAICreditsCents: true, status: true, appliedAt: true, createdAt: true } }),
+      prisma.addOnPurchase.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: paymentsShown + 1, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, deliveredAICreditsCents: true, reversedAICreditsCents: true, status: true, appliedAt: true, createdAt: true } }),
       prisma.addOnPurchase.findMany({ where: { organizationId, createdAt: { gte: period.start } }, orderBy: { createdAt: "asc" }, take: 200, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, status: true, appliedAt: true, createdAt: true } }),
     ]);
     members = memberCount;
     usage = { calls: usageAggregate._count._all, inputTokens: usageAggregate._sum.inputTokens ?? 0, outputTokens: usageAggregate._sum.outputTokens ?? 0, billedCents: settledAggregate._sum.billedCents ?? 0, pendingCalls };
-    transactions = recentTransactions;
+    // One more than shown is read only to learn whether older payments exist.
+    morePayments = recentTransactions.length > paymentsShown;
+    transactions = recentTransactions.slice(0, paymentsShown);
     monthPurchases = purchasesThisMonth;
   } catch {
     unavailable = true;
@@ -195,7 +204,9 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     members: unavailable ? null : members,
   });
   const listed = new Set(transactions.map((transaction) => transaction.id));
-  const receipt = buildMonthReceipt({
+  // The receipt is this month's unless the reader picked one of the 12 before it.
+  const pickedReceiptMonth = spendMonth(typeof params?.receiptMonth === "string" ? params.receiptMonth : null, now) ?? spendMonth(null, now)!;
+  const receipt = !pickedReceiptMonth.current && !isolated ? await readMonthReceipt(organizationId, pickedReceiptMonth) : buildMonthReceipt({
     purchases: unavailable ? null : monthPurchases.map((p) => ({ id: p.id, name: findAddOn(p.sku)?.displayName ?? p.sku.replaceAll("_", " "), status: p.status, pricePaidCents: p.pricePaidCents, refundedAmountCents: p.refundedAmountCents, createdAt: p.createdAt, onInvoice: p.sku === CREDIT_INVOICE.sku, confirmed: hasAppliedCreditPayment(p) })),
     aiSettledCents: unavailable ? null : usage.billedCents,
     servicesChargedCents: isolated ? undefined : services ? services.chargedCents : null,
@@ -243,12 +254,15 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       <div><dt>Applied paid top-ups</dt><dd>{allowance.available ? money(allowance.addOnCents) : "Unavailable"}</dd></div>
     </dl>
 
-    <ReceiptCard receipt={receipt} month={monthName} />
+    <ReceiptCard receipt={receipt} month={isolated ? spendMonth(null, now)! : pickedReceiptMonth} choices={isolated ? [] : spendMonthChoices(now)} canDownload={!isolated && context.roles.some((role) => role === "owner" || role === "admin")} />
     <section className="ub-card ub-ledger" aria-labelledby="transactions-heading">
       <header><div><h2 id="transactions-heading" className="ub-title">Credit transactions</h2><p className="ub-note mt-1">Checkout amounts and confirmed payments are shown separately.</p></div>{canManage && <Link href="/control/plans" className="cockpit-btn cockpit-btn-quiet cockpit-btn-sm">Review plans</Link>}</header>
       {unavailable ? <p className="ub-note">Credit transactions are unavailable.</p> : transactions.length === 0 ? <p className="cockpit-empty-line">No credit transactions recorded.</p> : transactions.map((transaction) => (
         <div key={transaction.id} id={`tx-${transaction.id}`} className="ub-ledger-row"><div><p>{findAddOn(transaction.sku)?.displayName ?? transaction.sku.replaceAll("_", " ")}</p><p><time dateTime={transaction.createdAt.toISOString()}>{ledgerWhen(transaction.createdAt, now)}</time> · <span className="ub-dot" data-tone={ledgerState(transaction.status, transaction.sku === CREDIT_INVOICE.sku).tone} aria-hidden="true" />{ledgerState(transaction.status, transaction.sku === CREDIT_INVOICE.sku).label}</p></div><p>{creditTransactionSummary(transaction)}</p></div>
       ))}
+      {!unavailable && (morePayments || allPayments) && <p className="ub-note ub-ledger-more">{allPayments
+        ? <>{morePayments ? `Showing the newest ${ALL_PAYMENTS} payments. ` : `All ${transactions.length} ${transactions.length === 1 ? "payment" : "payments"}. `}<Link href="/control/usage-billing#transactions-heading" className="ub-link">Show only the newest {NEWEST_PAYMENTS}</Link></>
+        : <>Showing the newest {NEWEST_PAYMENTS}. <Link href="/control/usage-billing?payments=all#transactions-heading" className="ub-link">Show all payments</Link></>}</p>}
     </section>
   </div>);
 

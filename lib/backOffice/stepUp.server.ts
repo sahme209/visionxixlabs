@@ -16,8 +16,9 @@ import { prisma } from "@/lib/db";
 import { allowAttempt } from "@/lib/security/durableRateLimit";
 import { sendSupportEmail } from "@/lib/supportAgent/tools.server";
 import { checkSecondStep } from "@/lib/auth/mfaSignIn";
-import { backOfficeSigningKey, mintStepUpToken, stepUpMinutes, type StepUpMethod } from "./backOfficeKernel";
+import { backOfficeSigningKey, mintStepUpToken, safeEqual, stepUpMinutes, type StepUpMethod } from "./backOfficeKernel";
 import { sha256, verifyAssertion, verifyRegistration, type AssertionInput, type RegistrationInput } from "./passkeyKernel";
+import { raiseUnlockFloor } from "./unlockFloor.server";
 import { alertOwner, auditBackOffice, passkeyRelyingParty, type RequestFacts } from "./backOfficeGate.server";
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -35,6 +36,7 @@ export type StepUpError =
   | "authenticator_code_required"
   | "recovery_off"
   | "email_failed"
+  | "lock_failed"
   | "not_found";
 
 export type Outcome<T = object> = ({ ok: true } & T) | { ok: false; error: StepUpError };
@@ -53,10 +55,10 @@ export async function activePasskeys(email: string) {
 }
 
 /** Mints the step-up cookie value after a passkey or recovery check. */
-export function stepUpToken(email: string, method: StepUpMethod, facts: RequestFacts): string | null {
+export function stepUpToken(email: string, method: StepUpMethod, facts: RequestFacts, nowMs = Date.now()): string | null {
   const key = backOfficeSigningKey(process.env);
   if (!key) return null;
-  return mintStepUpToken(key, { email, userAgent: facts.userAgent, method, nowMs: Date.now(), minutes: stepUpMinutes(process.env) });
+  return mintStepUpToken(key, { email, userAgent: facts.userAgent, method, nowMs, minutes: stepUpMinutes(process.env) });
 }
 
 async function storeChallenge(email: string, kind: string, value: string, ttlMs: number) {
@@ -173,12 +175,15 @@ export async function finishRecovery(email: string, code: string, authenticatorC
   const open = await prisma.backOfficeChallenge.findFirst({ where: { email, kind: "recovery_code", usedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: "desc" } });
   if (!open || open.attempts >= CODE_MAX_ATTEMPTS) return { ok: false, error: "challenge_expired" };
   await prisma.backOfficeChallenge.update({ where: { id: open.id }, data: { attempts: { increment: 1 } } });
-  if (clean.length !== 8 || !(await consumeChallenge(email, "recovery_code", clean))) {
+  const wrongCode = async (): Promise<Outcome<{ token: string }>> => {
     await auditBackOffice("step_up", facts, { outcome: "refused", method: "recovery", email, error: "code_invalid" });
     await alertOwner("step_up_failed", `A wrong back office recovery code was entered for ${email}.`, facts);
     return { ok: false, error: "code_invalid" };
-  }
+  };
+  if (clean.length !== 8 || !safeEqual(open.valueHash, valueHash(clean))) return wrongCode();
   // Once a passkey exists, recovery also needs the authenticator app when two-step sign-in is on.
+  // It is checked before the emailed code is spent, so a missing or mistyped authenticator code
+  // doesn't cost the owner the email code (tries on one code stay capped at five).
   if (hasPasskey) {
     const user = await prisma.user.findUnique({ where: { email }, select: { id: true, mfaTotpSecret: true, mfaEnabledAt: true, mfaLastStep: true, mfaRecoveryHashes: true } });
     if (user?.mfaEnabledAt) {
@@ -189,6 +194,7 @@ export async function finishRecovery(email: string, code: string, authenticatorC
       }
     }
   }
+  if (!(await consumeChallenge(email, "recovery_code", clean))) return wrongCode();
   const token = stepUpToken(email, "recovery", facts);
   if (!token) return { ok: false, error: "not_configured" };
   await auditBackOffice("step_up", facts, { outcome: "ok", method: "recovery", email, hadPasskey: hasPasskey });
@@ -196,10 +202,31 @@ export async function finishRecovery(email: string, code: string, authenticatorC
   return { ok: true, token };
 }
 
-export async function removePasskey(email: string, id: string, facts: RequestFacts): Promise<Outcome> {
+/**
+ * Removes a passkey and ends every unlock made so far, so a browser unlocked with the removed
+ * passkey is locked at once. `keep` is the unlock of the browser doing the removing: it gets a
+ * fresh one (minted a second ahead, so it sits above the new floor) and stays unlocked.
+ */
+export async function removePasskey(email: string, id: string, keep: StepUpMethod, facts: RequestFacts): Promise<Outcome<{ token: string | null }>> {
   const r = await prisma.backOfficePasskey.updateMany({ where: { id, email, revokedAt: null }, data: { revokedAt: new Date() } });
   if (r.count !== 1) return { ok: false, error: "not_found" };
-  await auditBackOffice("passkey_removed", facts, { outcome: "ok", email, passkeyId: id });
-  await alertOwner("passkey_removed", `A passkey was removed for ${email}.`, facts);
+  const nowMs = Date.now();
+  let othersLocked = true;
+  try { await raiseUnlockFloor(email, nowMs); } catch { othersLocked = false; }
+  await auditBackOffice("passkey_removed", facts, { outcome: "ok", email, passkeyId: id, othersLocked });
+  await alertOwner("passkey_removed", `A passkey was removed for ${email}.${othersLocked ? " Every other browser was locked." : " Other browsers could not be locked; use Lock every browser."}`, facts);
+  return { ok: true, token: othersLocked ? stepUpToken(email, keep, facts, nowMs + 1000) : null };
+}
+
+/** "Lock every browser": ends every unlock for this owner, this browser included. */
+export async function lockEverywhere(email: string, facts: RequestFacts): Promise<Outcome> {
+  try {
+    await raiseUnlockFloor(email);
+  } catch {
+    await auditBackOffice("locked_everywhere", facts, { outcome: "refused", email, reason: "not_saved" });
+    return { ok: false, error: "lock_failed" };
+  }
+  await auditBackOffice("locked_everywhere", facts, { outcome: "ok", email });
+  await alertOwner("locked_everywhere", `Every browser was locked out of the back office for ${email}. The next visit needs the passkey again.`, facts);
   return { ok: true };
 }

@@ -4,6 +4,8 @@ import { DeploymentFreezePanel } from "@/components/cockpit/DeploymentFreezePane
 import { FirstDeployChecklist } from "@/components/cockpit/FirstDeployChecklist";
 import { firstDeploySteps, showFirstDeploySteps } from "@/lib/onboarding/firstDeploySteps";
 import { readFirstDeploy, readFirstDeployFacts } from "@/lib/onboarding/firstDeployFacts.server";
+import { readMemberStart } from "@/lib/onboarding/memberStart.server";
+import { MemberStartCard } from "@/components/cockpit/MemberStartCard";
 import { showFirstReceipt } from "@/lib/onboarding/firstReceipt";
 import { FirstReceiptCard } from "@/components/cockpit/FirstReceiptCard";
 import { sampleDeployDone } from "@/lib/onboarding/sampleDeployRecord";
@@ -25,6 +27,8 @@ import { deploymentOutcomeLabel } from "@/lib/releaseops/deploymentOutcomeLabel"
 import { OverviewPulse } from "@/components/cockpit/OverviewPulse";
 import { Gravity } from "@/components/cockpit/Gravity";
 import { readReviewWaits } from "@/lib/cockpit/reviewWaits";
+import { readYourRecord } from "@/lib/cockpit/yourRecord.server";
+import { yourRecordView } from "@/lib/cockpit/yourRecord";
 
 type Overview = {
   pendingActions: number;
@@ -94,7 +98,7 @@ export default async function ControlOverviewPage() {
   if (!context.isAuthenticated || !context.organizationId) redirect("/auth/signin?callbackUrl=/control");
   if (!context.roles.length) return <p role="alert" className="text-sm text-zinc-300">A current workspace membership is required. Refresh to verify access.</p>;
   const organizationId = String(context.organizationId);
-  const [overview, billing, allowance, attention, stability, deployments, sampleDone, setupFacts, firstDeploy, waits] = await Promise.all([
+  const [overview, billing, allowance, attention, stability, deployments, sampleDone, setupFacts, firstDeploy, waits, record] = await Promise.all([
     readOverview(organizationId),
     readBillingPlanWithAvailability(organizationId).catch(() => null),
     withIsolatedWorkspaceScope(context, "read", () => readCurrentAIAllowance(prisma, organizationId)).catch(() => ({ available: false } as const)),
@@ -105,7 +109,9 @@ export default async function ControlOverviewPage() {
     readFirstDeployFacts(organizationId, context.userId ? String(context.userId) : null),
     readFirstDeploy(organizationId),
     readReviewWaits(organizationId).catch(() => null),
+    readYourRecord(organizationId),
   ]);
+  const recordView = record ? yourRecordView(record) : null;
   const plan = billing?.available ? billing.plan : null;
   // Same plan name as Usage & billing, so the two pages never disagree (for example "14-day trial" beside "Free · no plan").
   const planName = plan ? (PUBLIC_PLAN_CATALOG.find(entry => entry.id === (plan.publicPlanId ?? publicPlanIdFor(plan.tier, plan.status)))?.name ?? "Unavailable") : "Unavailable";
@@ -113,6 +119,12 @@ export default async function ControlOverviewPage() {
   const money = (cents: number) => new Intl.NumberFormat("en-US", {style:"currency",currency:"USD"}).format(cents / 100);
   // Shown only when every input was read; a failed read never shows steps as undone.
   const onboarding = setupFacts ? firstDeploySteps(setupFacts) : null;
+  // Invited members (operator, approver, auditor) cannot act on the owner steps; they get their own first card.
+  const managesSetup = context.roles.some((role) => role === "owner" || role === "admin");
+  const memberStart = managesSetup ? null : await readMemberStart({
+    organizationId, userId: context.userId ? String(context.userId) : null, role: String(context.roles[0] ?? ""),
+    setup: onboarding ? { done: onboarding.filter((s) => s.done).length, total: onboarding.length } : null,
+  }).catch(() => null);
 
   return (
     <div className="w-full min-w-0">
@@ -162,7 +174,9 @@ export default async function ControlOverviewPage() {
         );
         const waiting = waits && waits.items.length > 0 && <div className="mt-5"><Gravity items={waits.items} unread={waits.unread} readAt={new Date().toISOString()} /></div>;
         const setup = <>
-          {onboarding && showFirstDeploySteps(onboarding) && <FirstDeployChecklist steps={onboarding} sampleDone={sampleDone} />}
+          {memberStart
+            ? <MemberStartCard start={memberStart} workspace={organizationId} />
+            : onboarding && showFirstDeploySteps(onboarding) && <FirstDeployChecklist steps={onboarding} sampleDone={sampleDone} />}
           {showFirstReceipt(firstDeploy, new Date()) && <div className="mt-6"><FirstReceiptCard deploy={firstDeploy} /></div>}
         </>;
         // Something waiting on a person comes before setup; otherwise the next setup step leads.
@@ -183,6 +197,13 @@ export default async function ControlOverviewPage() {
         <section aria-labelledby="recent-deployments-heading" className="cockpit-card mt-4">
           <div className="flex items-center justify-between gap-3"><h2 id="recent-deployments-heading" className="cockpit-card-title">Recent deployments</h2><Link href="/control/insights" className="cockpit-link">Delivery insights</Link></div>
           {deployments.rows.length === 0 ? <p className="mt-3 text-sm text-zinc-300">No deployment has been recorded yet. Deploy from the desktop app; each run appears here with its outcome. To see how it works first, <Link href="/control/first-deploy" className="underline underline-offset-4">try the sample deploy</Link>.</p> : <RecentDeploymentsPanel deployments={deployments.rows} environments={deployments.environments} />}
+        </section>
+      )}
+      {recordView && (
+        <section aria-labelledby="your-record-heading" className="cockpit-card mt-4">
+          <div className="flex items-center justify-between gap-3"><h2 id="your-record-heading" className="cockpit-card-title">Your record</h2><Link href="/control/audit-security#workspace-export-heading" className="cockpit-link">Download it</Link></div>
+          <p className="cockpit-card-value tabular-nums">{recordView.headline}</p>
+          <p className="mt-1 text-xs leading-5 text-zinc-400">{recordView.parts.join(" · ")}{recordView.sinceText ? `, since ${recordView.sinceText}` : ""}. This is the evidence an auditor asks for: who approved what, the exact commit, and what changed outside the pipeline. It is yours, and you can download all of it at any time.</p>
         </section>
       )}
       <DeploymentFreezePanel />

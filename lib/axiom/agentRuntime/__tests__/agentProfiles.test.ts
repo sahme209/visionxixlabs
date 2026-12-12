@@ -16,3 +16,12 @@ it("keeps every review profile capability read-only", () => {
 it.each([null, 1, {}, "constructor", "__proto__", "unknown"])("refuses non-catalog profile %j", value => {
   expect(resolveAgentProfile(value)).toBeNull();
 });
+
+it("offers pull request and history reads wherever repository file reads are allowed, and nowhere else", () => {
+  const general = resolveAgentProfile()!;
+  expect(profileToolNames(general, ["read_github_file", "list_environments"])).toEqual(["read_github_file", "list_environments", "read_github_pull_request", "read_github_history"]);
+  expect(profileToolNames(general, ["list_environments"])).toEqual(["list_environments"]);
+  expect(profileToolNames(general, ["read_github_file", "read_github_history"])).toEqual(["read_github_file", "read_github_history", "read_github_pull_request"]);
+  expect(profileToolNames(resolveAgentProfile("automation")!, ["read_github_file"])).toEqual([]);
+  expect(profileToolNames(resolveAgentProfile("code_review")!, ["read_github_file"])).toContain("read_github_pull_request");
+});

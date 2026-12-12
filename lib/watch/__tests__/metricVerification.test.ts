@@ -15,7 +15,7 @@ describe("validateMetricCheck", () => {
   });
   it("refuses bad input with a named error", () => {
     expect(validateMetricCheck({ name: "", provider: "prometheus", query: "x" })).toEqual({ ok: false, error: "name_invalid" });
-    expect(validateMetricCheck({ name: "a", provider: "newrelic", query: "x" })).toEqual({ ok: false, error: "provider_invalid" });
+    expect(validateMetricCheck({ name: "a", provider: "honeycomb", query: "x" })).toEqual({ ok: false, error: "provider_invalid" });
     expect(validateMetricCheck({ name: "a", provider: "datadog", query: "x".repeat(1001) })).toEqual({ ok: false, error: "query_invalid" });
     expect(validateMetricCheck({ name: "a", provider: "aws_cloudwatch", query: "AVG(x)" })).toEqual({ ok: false, error: "query_invalid" });
     expect(validateMetricCheck({ name: "a", provider: "datadog", query: "x", direction: "up" })).toEqual({ ok: false, error: "direction_invalid" });
@@ -191,5 +191,23 @@ describe("log checks", () => {
   });
   it("says counts are a minute", () => {
     expect(compareMetric({ ...check, name: "Checkout errors", provider: "datadog_logs" }, flat(3), flat(1)).reason).toBe("Checkout errors: 3 a minute, was 1 a minute before this release went live, 200% worse (fails at 50%).");
+  });
+});
+
+describe("New Relic and Dynatrace checks (round 19)", () => {
+  it("reads an optional account ID and one NRQL SELECT", async () => {
+    const { parseNrqlCheck } = await import("../metricVerification");
+    expect(parseNrqlCheck("SELECT count(*) FROM Transaction")).toEqual({ accountId: null, nrql: "SELECT count(*) FROM Transaction" });
+    expect(parseNrqlCheck("1234567 | select average(duration) FROM Transaction")).toEqual({ accountId: 1234567, nrql: "select average(duration) FROM Transaction" });
+  });
+  it("refuses clauses V19 adds itself or that split the series", async () => {
+    const { parseNrqlCheck } = await import("../metricVerification");
+    for (const q of ["SELECT count(*) FROM X SINCE 1 hour ago", "SELECT count(*) FROM X TIMESERIES", "SELECT count(*) FROM X FACET appName", "SELECT count(*) FROM X COMPARE WITH 1 week ago", "SELECT count(*) FROM X LIMIT 5", "FROM X SELECT count(*)", "SELECT 1; SELECT 2", "0 | SELECT count(*) FROM X"]) expect(parseNrqlCheck(q)).toBeNull();
+  });
+  it("validates both providers like the others", async () => {
+    const { validateMetricCheck } = await import("../metricVerification");
+    expect(validateMetricCheck({ name: "Errors", provider: "newrelic", query: "SELECT count(*) FROM TransactionError" }).ok).toBe(true);
+    expect(validateMetricCheck({ name: "Errors", provider: "newrelic", query: "SELECT count(*) FROM X FACET host" })).toEqual({ ok: false, error: "query_invalid" });
+    expect(validateMetricCheck({ name: "Latency", provider: "dynatrace", query: "builtin:service.response.time:avg" }).ok).toBe(true);
   });
 });

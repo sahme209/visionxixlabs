@@ -14,7 +14,7 @@ const show=()=>{
  m.readingOverview=true;
  const view=render(createElement(SettingsView,{identity:identity as never}));
  m.readingOverview=false;
- fireEvent.click(screen.getByRole('tab',{name:'Team & security'}));fireEvent.click(screen.getByRole('tab',{name:'Permissions'}));
+ fireEvent.click(screen.getByRole('tab',{name:'Team & security'}));fireEvent.click(screen.getByRole('tab',{name:'Members'}));
  return view;
 };
 beforeEach(()=>{localStorage.clear();vi.clearAllMocks();m.context={};m.list.mockResolvedValue(result());m.subscribe.mockReturnValue(()=>{});});afterEach(cleanup);

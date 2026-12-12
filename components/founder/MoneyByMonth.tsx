@@ -1,33 +1,40 @@
 import { SOURCES, SOURCE_TEXT, type MonthlyMoney } from "@/lib/founder/monthlyMoney";
 import type { RevenueMovement } from "@/lib/founder/revenueMovement";
+import type { SaasMetrics } from "@/lib/founder/saasMetrics";
 import { BTN_SECONDARY } from "./buttons";
+import { KeyMetrics } from "./KeyMetrics";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 const pct = (n: number) => `${n > 0 ? "+" : ""}${n}%`;
 
 /** Money by calendar month: what came in, refunds, net, and who paid. Read-only. */
-export function MoneyByMonth({ data, currentMonth }: { data: { money: MonthlyMoney; movement?: RevenueMovement; testMode: boolean; capped: boolean } | null; currentMonth: string }) {
+export function MoneyByMonth({ data, currentMonth, children }: { children?: React.ReactNode; data: { money: MonthlyMoney; movement?: RevenueMovement; saas?: SaasMetrics; testMode: boolean; capped: boolean } | null; currentMonth: string }) {
   return (
     <div className="space-y-5 pb-10">
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Money by month</h1>
-          <p className="mt-1 max-w-3xl text-sm text-zinc-400">Everything customers paid V19 in each of the last 12 calendar months (UTC), what was refunded, and how many workspaces paid. Read-only.</p>
+          <p className="mt-1 max-w-3xl text-sm text-zinc-400">The key SaaS numbers, failed payments and what became of them, and everything customers paid V19 in each of the last 12 calendar months (UTC). Read-only.</p>
         </div>
         {data && <a href="/api/founder/money-csv" className={`ml-auto ${BTN_SECONDARY}`}>Download CSV</a>}
       </div>
       {data === null ? (
-        <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">Payments could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
-      ) : <Body money={data.money} movement={data.movement} testMode={data.testMode} capped={data.capped} currentMonth={currentMonth} />}
+        <>
+          <p role="status" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-zinc-100">Payments could not be read right now. Nothing is shown rather than a guess; reload to try again.</p>
+          {children}
+        </>
+      ) : <Body money={data.money} movement={data.movement} saas={data.saas} testMode={data.testMode} capped={data.capped} currentMonth={currentMonth}>{children}</Body>}
     </div>
   );
 }
 
-function Body({ money: m, movement, testMode, capped, currentMonth }: { money: MonthlyMoney; movement?: RevenueMovement; testMode: boolean; capped: boolean; currentMonth: string }) {
+function Body({ money: m, movement, saas, testMode, capped, currentMonth, children }: { children?: React.ReactNode; money: MonthlyMoney; movement?: RevenueMovement; saas?: SaasMetrics; testMode: boolean; capped: boolean; currentMonth: string }) {
   const max = Math.max(1, ...m.months.map((r) => r.netCents));
   return (
     <>
       {testMode && <p role="note" className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-sm text-zinc-200"><span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300" />Stripe is in test mode, so these are test payments, not real money.</p>}
+      {saas && <KeyMetrics data={saas} />}
+      {children}
       <section aria-labelledby="money-total-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <h2 id="money-total-heading" className="text-base font-medium text-zinc-50">Last 12 months</h2>
         <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">

@@ -8,6 +8,8 @@ vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.ctx }));
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: () => true }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
 vi.mock("server-only", () => ({}));
+const scope = vi.hoisted(() => ({ refusal: vi.fn(async (..._a: unknown[]): Promise<null | { status: 403 | 503; error: string; message: string }> => null) }));
+vi.mock("@/lib/iam/environmentScopeServer", () => ({ environmentScopeRefusal: scope.refusal }));
 vi.mock("@/lib/db", () => {
   const tx = { $executeRaw: async () => 0, deployApprovalRequest: { findFirst: m.row, update: m.update }, environment: { findFirst: m.env }, approverGroup: { findFirst: m.group }, user: { findUnique: async (a: { where: { id: string } }) => ({ email: `${a.where.id}@pharma.test`, name: null }) } };
   return { prisma: { deployApprovalRequest: { findFirst: m.row }, $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx) } };
@@ -97,4 +99,17 @@ it("separation of duties: where the deploy rule requires an independent approver
   await decide("reject");
   expect(m.wroteChange).not.toHaveBeenCalled();
   m.independentRequired.mockResolvedValue({ independentApprover: false, agentChanges: false });
+});
+
+it("a custom role limited to other environments can't approve or reject here", async () => {
+  m.ctx.mockResolvedValue({ isAuthenticated: true, organizationId: "o", userId: "b1", roles: ["member"] });
+  scope.refusal.mockResolvedValue({ status: 403, error: "environment_outside_role", message: "Your role doesn't cover this environment." });
+  for (const d of ["approve", "reject"]) {
+    const res = await decide(d);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: "environment_outside_role" });
+  }
+  expect(scope.refusal).toHaveBeenCalledWith("o", "b1", "e");
+  expect(m.update).not.toHaveBeenCalled();
+  scope.refusal.mockResolvedValue(null);
 });

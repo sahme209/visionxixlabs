@@ -39,6 +39,160 @@ const INTENTS: readonly Intent[] = [
         },
   },
   {
+    id: "password",
+    test: /\b(change|reset|forgot|forgotten|new|update|lost)\b.*\bpassword\b|\bpassword\b.*\b(change|reset|forgot|update)\b/i,
+    answer: () => ({
+      answer: "There's no password form inside V19: you change it with a reset link. Sign out, choose Forgot password? on the sign-in page and enter your email. V19 sends a link that works once and expires in an hour, and you choose the new password there. If you sign in with Google, GitHub or company sign-in, change it with that provider instead.",
+      href: "/docs/settings#security", title: "Understand the Security tab",
+    }),
+  },
+  {
+    id: "two_step",
+    test: /\b(two[- ]?(step|factor)|2fa|mfa|multi[- ]?factor|authenticator( app)?|totp)\b/i,
+    answer: surface => ({
+      answer: `${surface === "desktop" ? "That's in the cockpit in your browser: " : ""}Settings & sessions → Security → Two-step sign-in → Set up two-step sign-in. You scan a code with an authenticator app such as 1Password, Google Authenticator or Microsoft Authenticator, and keep the recovery codes it gives you. It covers password sign-ins; Google, GitHub and company sign-in use your provider's own protection. Owners can also require it for everyone who signs in with a password.`,
+      href: "/docs/settings#security", title: "Understand the Security tab", ...(surface === "cockpit" ? { open: "/control/settings" } : {}),
+    }),
+  },
+  {
+    id: "delete_workspace",
+    test: /\b(delete|close|shut down)\b.*\b(this|my|our|the|a)\s+workspace\b/i,
+    answer: surface => ({
+      answer: `${surface === "desktop" ? "That's in the cockpit in your browser: " : ""}Settings & sessions → Security → Delete this workspace (workspace owners only). Type the workspace ID to schedule it. Every owner is emailed, nothing is removed for 7 days and any owner can cancel until then. Cancel a paid plan first, and your personal workspace can't be deleted this way (delete your account instead). Afterwards the owners get a signed receipt of what was removed.`,
+      href: "/docs/settings#security", title: "Understand the Security tab", ...(surface === "cockpit" ? { open: "/control/settings" } : {}),
+    }),
+  },
+  {
+    id: "delete_account",
+    test: /\b(delete|remove|close|erase)\b.*\b(my )?(account|profile)\b|\bleave v19\b/i,
+    answer: surface => ({
+      answer: `${surface === "desktop" ? "That's in the cockpit in your browser: " : ""}Settings & sessions → Security → Delete my account. Type your sign-in email to schedule it. You're emailed a link to cancel, and nothing is removed for 7 days. If you're the only owner of a shared workspace other people still use, make someone else an owner first. What you did in shared workspaces stays with those workspaces, and you get a signed receipt.`,
+      href: "/docs/settings#security", title: "Understand the Security tab", ...(surface === "cockpit" ? { open: "/control/settings" } : {}),
+    }),
+  },
+  {
+    id: "cancel_plan",
+    test: /\bcancel\b.*\b(plan|subscription|billing|v19)\b|\b(downgrade|unsubscribe)\b.*\b(plan|subscription)?|\bstop (paying|billing|the subscription)\b/i,
+    answer: surface => ({
+      answer: `${surface === "desktop" ? "That's in the cockpit in your browser: " : ""}Usage & billing → Invoices → Secure billing portal, where owners and admins manage the subscription and payment details. V19 itself is free to explore, so cancelling a paid plan doesn't remove your workspace, and paid credits never expire.`,
+      href: "/docs/usage-billing#invoices", title: "Invoices and payment details", ...(surface === "cockpit" ? { open: "/control/usage-billing" } : {}),
+    }),
+  },
+  {
+    id: "sso",
+    test: /\b(sso|single sign[- ]?on|saml|oidc|okta|entra|azure ad|google workspace|company sign[- ]?in|identity provider|scim)\b/i,
+    answer: surface => ({
+      answer: `Company sign-in works with Microsoft Entra ID, Okta, Google Workspace and other OIDC or SAML providers. In your provider, register V19 as an app; then in the cockpit add the connection with your issuer, your email domains and a role rule for each group, and prove you own each domain with a DNS record. Nobody can sign in that way until all four steps pass. The Set up company sign-in guide has the steps for each provider.`,
+      href: "/docs/members#sso", title: "Company sign-in", ...(surface === "cockpit" ? { open: "/control/settings" } : {}),
+    }),
+  },
+  {
+    id: "secrets",
+    test: /\b(add|create|store|save|keep|rotate|change|update|restore|delete|where)\b.*\bsecrets?\b|\bsecrets?\b.*\b(add|rotate|store|version)\b|\bv19 secrets\b/i,
+    answer: surface => ({
+      answer: surface === "desktop"
+        ? "Secrets live in the cockpit under Secrets, and Deployments → Deploy → Secrets here shows their versions, rotation and which workloads still run an old value. Each new value becomes a numbered version you can restore within 30 days, and a change to production goes through the same approvals as a deploy. Never paste a secret value into this chat."
+        : "Open Secrets. A secret belongs to one environment or to all of them; each new value becomes a numbered version you can restore within 30 days, and you can set Rotate every N days to get an email when one is due. A change to production goes through the same approvals as a deploy. Never paste a secret value into this chat.",
+      href: "/docs/secrets#change", title: "Add, rotate, restore or delete", open: surface === "desktop" ? "deployment-requests" : "/control/secrets",
+    }),
+  },
+  {
+    id: "flags",
+    test: /\bfeature flags?\b|\b(add|create|new|turn (on|off)|flip|roll ?out)\b.*\bflags?\b|\bflags?\b.*\b(add|create|turn on|roll ?out)\b|\bv19 flags\b/i,
+    answer: surface => ({
+      answer: `Create flags in the cockpit under Flags, then turn them on or off in the desktop app under Changes → Flags. You choose the environment and the steps, for example 10%, then 50%, then 100%. In production each step is a governed change, so approvals, freezes and change windows apply, and if V19 Watch sees the service failing the flag turns itself back off.`,
+      href: "/docs/flags#change", title: "Turn a flag on, in steps", open: surface === "desktop" ? "changes" : "/control/flags",
+    }),
+  },
+  {
+    id: "runner",
+    test: /\bv19 runner\b|\b(run|running)\b.*\btests?\b.*\b(v19|runner|own server|my server)\b|\brunners?\b.*\b(set ?up|add|turn on)\b/i,
+    answer: surface => ({
+      answer: `Add a server under Hosting → Add server (add --runner-only to the install command for a machine that only runs tests). Then in Runners set the CPUs and memory and choose Run test jobs here; owners and admins can do this. Finally add .v19/ci.json to the repository and push a commit, and its tests run on your server.${surface === "desktop" ? " Hosting and Runners are in the cockpit." : ""}`,
+      href: "/docs/runners#set-up", title: "Set up V19 Runner", ...(surface === "cockpit" ? { open: "/control/runners" } : {}),
+    }),
+  },
+  {
+    id: "custom_domain",
+    test: /\b(custom|own|my|our)\b.*\bdomains?\b|\b(add|point|connect|use)\b.*\bdomains?\b|\bdomains?\b.*\b(https|certificate|dns)\b/i,
+    answer: surface => ({
+      answer: `Every V19 Hosting app gets a working HTTPS address right away. For your own domain, point an A record at the server's public IP. The app's Domains tab${surface === "desktop" ? " in the cockpit's Hosting" : ""} shows whether the domain points there yet and, once the certificate is issued, who issued it and when it expires.`,
+      href: "/docs/hosting#domains", title: "Domains and HTTPS", ...(surface === "cockpit" ? { open: "/control/hosting" } : {}),
+    }),
+  },
+  {
+    id: "byok",
+    test: /\bbyok\b|\bbring (my|our|your) own key\b|\b(own|my|our)\b.*\b(anthropic|openai|claude|ai|provider|model)\b.*\bkey\b|\b(anthropic|openai)\b.*\b(api )?key\b/i,
+    answer: surface => ({
+      answer: `${surface === "desktop" ? "That's in the cockpit: " : ""}AI & Agents → Bring your own key. Add your company's Anthropic or OpenAI key; it's stored encrypted and never shown again, and your provider bills you directly. The first $50 of own-key usage each month has no V19 fee; after that V19 charges 10% of the provider's list price from your prepaid balance.`,
+      href: "/docs/offline-ai#free-local-model", title: "Free starter AI on this device", ...(surface === "cockpit" ? { open: "/control/ai-agents" } : {}),
+    }),
+  },
+  {
+    id: "desktop_update",
+    test: /\b(update|upgrade)\b.*\b(desktop|app|v19)\b|\b(new|latest) version\b/i,
+    answer: () => ({
+      answer: "From version 0.1.34 the desktop app updates itself. It checks shortly after it starts and every six hours; when an update is ready, a notice at the top of the window offers Update and restart. Nothing installs until you choose it, and V19 reopens where you left off. If you installed from the Microsoft Store, the Store keeps it updated.",
+      href: "/docs/desktop-install#updates", title: "Desktop updates",
+    }),
+  },
+  {
+    id: "deploy_slot",
+    test: /\b(book|reserve|schedule)\b.*\b(slot|deploy|deployment|time)\b|\bdeploy calendar\b|\bslots?\b.*\bdeploy/i,
+    answer: surface => ({
+      answer: `Open Deployments → Calendar${surface === "cockpit" ? " in the desktop app" : ""} and book a slot: environment, what, start and length. V19 checks it against the change windows, freezes and other bookings as you type and offers clear times. A slot is a plan, not a permission; only an environment that requires a booked slot holds deploys outside one.`,
+      href: "/docs/change-requests#scheduled", title: "Deploy calendar", ...(surface === "desktop" ? { open: "deployment-requests" } : {}),
+    }),
+  },
+  {
+    id: "who_approves",
+    test: /\bwho (can|may|should|is allowed to|has to) approve\b|\bwho approves\b|\b(can|may) i approve\b|\bapprove my own\b/i,
+    answer: () => ({
+      answer: "Owners, admins, operators and security reviewers can record an approval. Nobody can approve their own request: someone else must. The person who asked can always cancel it.",
+      href: "/docs/governance-approvals#who", title: "Who can approve",
+    }),
+  },
+  {
+    id: "deploy_failed",
+    test: /\b(deploy|deployment|release|run)\b.*\b(failed|fails|failing|broke|broken|stuck|hanging|not finishing)\b|\bwhy did (my|the) (deploy|deployment|release)\b/i,
+    answer: surface => ({
+      answer: `Open Deployments → Runs${surface === "cockpit" ? " in the desktop app" : ""}: it follows running and recent deployments, and the failed-run count in the sidebar opens the newest failed one so you can see where it stopped. If production needs to be back now, Deployments → Deploy shows the last good version with Prepare rollback to this version; a rollback still goes through checks and approvals.`,
+      href: "/docs/rollback#rollback-last-good", title: "Roll back to the last good version", ...(surface === "desktop" ? { open: "deployment-requests" } : { open: "/control/runs" }),
+    }),
+  },
+  {
+    id: "api_key",
+    test: /\b(get|create|make|new|generate|add)\b.*\bapi keys?\b|\bapi keys?\b.*\b(create|get|where)\b/i,
+    answer: surface => ({
+      answer: `${surface === "desktop" ? "In the cockpit, open" : "Open"} API keys and choose New key. Name it, pick its permissions and when it expires (7 to 90 days); Start from fills in a common set such as a coding agent or a CI pipeline. The key is shown once, so copy it then, and never paste it into a chat.`,
+      href: "/docs/api-keys#create", title: "Create a key", ...(surface === "cockpit" ? { open: "/control/api-keys" } : {}),
+    }),
+  },
+  {
+    id: "agent_gateway",
+    test: /\bagent gateway\b|\b(govern|connect|guard|control)\b.*\b(claude code|cursor|copilot|codex|coding agents?|ai agents?)\b/i,
+    answer: surface => ({
+      answer: `The Agent gateway puts your own coding agents, like Claude Code, Cursor or Copilot, under V19's approvals. Create an API key with governance:read and governance:request, then add V19 to the agent as an MCP server. Before a consequential action the agent asks V19: low-risk work goes ahead, deploys, merges and other risky changes wait for a person, and reading production secrets is refused. It's a cooperative check, not a sandbox.`,
+      href: "/docs/agent-gateway#connect", title: "Connect your coding agent", ...(surface === "cockpit" ? { open: "/control/agent-gateway" } : {}),
+    }),
+  },
+  {
+    id: "insights",
+    test: /\bdora\b|\b(delivery|deploy(ment)?) (metrics|insights|stats|frequency)\b|\blead time\b|\b(mttr|time to (recover|restore))\b|\bhow often (do )?we (ship|deploy)\b/i,
+    answer: surface => ({
+      answer: `${surface === "desktop" ? "In the cockpit, " : ""}Insights shows how often the workspace ships and how quickly it recovers: runs per week, success rate and median time over the last 30 days, open incidents and the median time to mitigate and resolve over 90 days, plus lead time from commit to a successful deploy per repository. Figures come only from recorded runs and incidents.`,
+      href: "/docs/workspaces#insights", title: "Delivery insights for the workspace", ...(surface === "cockpit" ? { open: "/control/insights" } : {}),
+    }),
+  },
+  {
+    id: "host_app",
+    test: /\bhost\b.*\b(app|site|website|service|api)\b|\bv19 hosting\b|\b(new|create|add)\b.*\bhosting\b/i,
+    answer: surface => ({
+      answer: `V19 Hosting runs your apps on a server you rent. ${surface === "desktop" ? "In the cockpit, open" : "Open"} Hosting, add a server and run the one install command it shows on it. Then choose New app, pick a GitHub repository and how it's built (V19 can recognise the framework, no Dockerfile needed), and Create and deploy starts the first deploy. Each app gets an HTTPS address right away.`,
+      href: "/docs/hosting#apps", title: "Create an app", ...(surface === "cockpit" ? { open: "/control/hosting" } : {}),
+    }),
+  },
+  {
     id: "rollback",
     test: /\broll(ing)? ?back\b|\brevert\b.*\b(deploy|release)\b|\bundo\b.*\b(deploy|release)\b/i,
     answer: surface => ({
@@ -72,7 +226,7 @@ const INTENTS: readonly Intent[] = [
     test: /\b(add|invite)\b.*\b(teammate|team ?mate|member|person|people|colleague|user|someone)\b/i,
     answer: surface => surface === "desktop"
       ? {
-          answer: "Owners and admins invite people from Settings → Permissions: enter their email, choose a role (Operator by default) and choose Send invitation. V19 emails the link, and you can copy it to send yourself.",
+          answer: "Owners and admins invite people from Settings → Members: enter their email, choose a role (Operator by default) and choose Send invitation. V19 emails the link, and you can copy it to send yourself.",
           href: "/docs/members#invite", title: "Invite a teammate", open: "settings",
         }
       : {
@@ -113,7 +267,7 @@ const INTENTS: readonly Intent[] = [
   },
   {
     id: "agent",
-    test: /\bwhat('s| is| does)\b.*\b(the )?(v19 )?agent\b|\bhow does the agent work\b/i,
+    test: /\bwhat('s| is| does)\b.*\b(the )?(v19 )?agent\b(?! gateway)|\bhow (does|do i use|can i use|to use) the (v19 )?agent\b/i,
     answer: surface => ({
       answer: `The V19 Agent is the AI you work with in the desktop app's Agent tab: it reads code and files, researches and prepares changes on its own branches. Anything that changes a real system, like a deploy or a merge, goes through your workspace's approvals, and it can't approve its own request.${surface === "cockpit" ? " Admins choose its models and switches under AI & Agents." : ""}`,
       href: "/docs/agent-gateway", title: "Agent gateway", open: surface === "desktop" ? "agent" : "/control/ai-agents",

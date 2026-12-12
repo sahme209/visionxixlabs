@@ -27,6 +27,7 @@ import { trialRulesFromTags } from "./ruleTrials";
 import { recordTrialHolds } from "./ruleTrialServer";
 import { deployTargetsFromTags, PREVIEW_TARGET } from "./deployRule";
 import { syncTagProtection } from "./releaseTagRuleServer";
+import { autoRequestRecentPulls } from "./reviewRequestServer";
 
 /**
  * Runs the V19 merge check for every repository the workspace registered on
@@ -143,6 +144,8 @@ export async function runForgejoMergeChecksForOrganization(
       results.push({ repository: name, ok: true, outcomes });
       // Rules on trial: remember each head they would have held, for the trial insights.
       await recordTrialHolds(organizationId, repository.id, name, outcomes);
+      // Pull requests opened in the last 15 minutes: ask their code owners for a review, once (best-effort).
+      await autoRequestRecentPulls({ organizationId, registered: { id: repository.id, owner: repository.remoteOwner, name: repository.remoteName }, codeClient, checkClient: client }).catch(() => 0);
       for (const outcome of outcomes.filter((item) => item.result === "posted")) {
         await appendAuditEvent(prisma as unknown as AuditEventRepo, {
           organizationId,

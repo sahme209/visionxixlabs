@@ -15,6 +15,21 @@ Living doc (December 8, 2026). Goal: a new company workspace reaches a Productio
    - `branch_policy_promotion_required` → pick the Staging deployment under *Promote from an earlier deployment*.
 4. **Add an approver.** Done once someone *other than the person looking* can approve Production: the members of Production's approver group when it names one, otherwise accepted owners and admins (`lib/onboarding/productionApprovers.ts`, the same pool `decideDeployApproval` uses). The person deploying never counts. "Invite an approver" opens the invite with the **Approver** role template (`security_reviewer`: approves, cannot deploy, change settings or manage people), not Admin; on desktop it goes through the strict browser hand-off with `template=approver` (`lib/desktop/browserNavigationIntent.ts`, `desktop/src/lib/memberCockpit.ts`). Pending owner, admin and approver invitations show as waiting. Once the approver has accepted, the step offers an owner **Let <name> approve Production** (`POST /api/control/approvers/production`, `POST /api/desktop/approvers/production`, owners only, the desktop one inside the Governance configuration wrapper). It adds them to Production's group, or, when Production has none, creates **Production approvers** from today's owners and admins plus them and points every prod-tier environment without a group at it, so nobody who could approve loses that. It takes the same per-slug locks as `/api/control/approver-groups` and is audited the same way (`approver_group.created|updated` with before/after, `environment.approvals_changed` with `approverGroupFrom/To`). Approval requests already waiting were asked under the old rule and must be asked again (`approver_rule_changed`). In a company workspace the step stays open until someone else can approve; the owner alone can still approve their own deploys under the solo self-approval rule.
 
+## People who are invited (operators, approvers, auditors)
+
+The four steps are for owners and admins. A person invited with the Operator, Approver or Auditor template cannot act on them, so they get their own first screen instead: on desktop Home (`desktop/src/components/home/MemberStartCard.tsx`) and as the first card on cockpit Overview (`components/cockpit/MemberStartCard.tsx`), both from `memberStart()` in `lib/onboarding/memberStart.ts` (pure) and `readMemberStart()` in `memberStart.server.ts`. `GET /api/desktop/setup` returns it as `member` (null for owners, admins and roles without a template).
+
+It says, in order: the job they were given ("You joined as an Approver"), where they stand on Production, whether the workspace is still being set up and who finishes it, what the role can and cannot do (the same lines as the role templates on Members, which a test keeps true against the capability matrix), and one place to start (Approvals, Deploy or the audit log).
+
+Rules:
+
+- An approver is told plainly whether they are in Production's approver pool. When they are not, it names the owner who can add them (the owner sees **Let <name> approve Production** on their own checklist).
+- An operator is never told they approve. An auditor is told nothing about Production approvals.
+- Anything that could not be read is left out, never guessed: an unreadable approver pool means no Production line.
+- It grants nothing. The server checks the role exactly as before.
+- Hide puts it away for that workspace on that device.
+
+
    The invitee still verifies their email and still gets their own "Personal workspace". The invite link can be handed out directly when email isn't configured, so it does not prove the invitee owns the address. The personal workspace is recreated on every sign-in (`ensurePersonalWorkspaceMembership`), so removing it for invitees is not a small, safe change. Both are left as they are on purpose.
 
 ## Rules that do not change

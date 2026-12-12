@@ -61,6 +61,8 @@ const REFUSALS: Record<string, string> = {
   github_not_connected: "Connect the V19 GitHub App to this workspace (Settings → Integrations → GitHub) before deploying. Nothing was dispatched.",
   deployment_target_not_configured: "This environment has no deployment target yet. Add one under Settings → Environments. Nothing was dispatched.",
   production_bypass_forbidden: "Only owners and admins can use the emergency production bypass. Nothing was dispatched.",
+  environment_outside_role: "Your role doesn't cover this environment. Ask an owner or admin to add it to your role. Nothing was dispatched.",
+  role_scope_unavailable: "V19 couldn't read which environments your role covers. Nothing was dispatched; try again in a minute.",
   production_bypass_reason_required: `Enter a reason of at least ${BYPASS_REASON_MIN_LENGTH} characters for the emergency bypass. Nothing was dispatched.`,
   production_bypass_only: "The emergency bypass is only for production environments. Nothing was dispatched.",
   production_bypass_audit_unavailable: "The emergency bypass could not be recorded in the audit log, so nothing was dispatched. Try again shortly.",

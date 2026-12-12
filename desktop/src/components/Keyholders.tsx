@@ -1,5 +1,5 @@
 /**
- * Desktop wrapper for Keyholders in Settings → Permissions: who holds which keys, as rings around the
+ * Desktop wrapper for Keyholders in Settings → Members: who holds which keys, as rings around the
  * centre of power, with the ranked "needs you" list beside it. Layout (lib/iam/keyholders.ts) and
  * drawing (keyholdersRender.ts) are shared with the cockpit; this owns the clock, the width and the open
  * dot. Steps that only the cockpit can take (access reviews, allowed domains) open the cockpit page.

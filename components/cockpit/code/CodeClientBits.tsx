@@ -6,6 +6,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { GitBranch, GitMerge, GitPullRequest, Sparkles, Check, Copy, Plus, FilePen, ListOrdered, Clock } from "lucide-react";
 import { hasChangeTicket } from "@/lib/integrations/forgejo/mergeCheck";
 import { MAX_RANGE_LINES, suggestionTemplate } from "@/lib/integrations/forgejo/suggestions";
+import { SavedReplies } from "./CodeCollabBits";
 
 /**
  * Interactive parts of the V19 Code pages. They talk to
@@ -325,7 +326,7 @@ export function CommentForm({ repository, number }: { repository: string; number
       <label htmlFor={`comment-${number}`} className="text-xs font-medium text-zinc-300">Add a comment</label>
       <textarea id={`comment-${number}`} value={text} onChange={(event) => setText(event.target.value)} rows={4} maxLength={20000} placeholder="Leave a comment. Markdown works." className="mt-2 w-full resize-y rounded-lg border border-white/10 bg-black/30 p-2 text-[13px] text-zinc-100 placeholder:text-zinc-600" />
       <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="text-[12px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p>
+        <div className="flex items-center gap-2"><SavedReplies text={text} onInsert={(body) => setText((current) => (current.trim() ? `${current}\n\n${body}` : body))} /><p className="text-[12px] text-zinc-500">Posted by V19 with your name at the top, and recorded in the audit trail.</p></div>
         <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
       </div>
       {state.kind === "error" && <p role="alert" className="mt-2 text-xs text-amber-200">{state.text}</p>}
@@ -468,6 +469,7 @@ function LineCommentBox({ target, path, side, line, lineText, colSpan, onClose }
         <div className="mt-2 flex items-center gap-2">
           <button type="button" disabled={state.kind === "busy" || text.trim().length === 0} onClick={() => void send()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50">{state.kind === "busy" ? "Posting…" : "Comment"}</button>
           <button type="button" onClick={() => { setState({ kind: "idle" }); onClose(); }} className="cockpit-btn cockpit-btn-sm">Cancel</button>
+          <SavedReplies text={text} onInsert={(body) => setText((current) => (current.trim() ? `${current}\n\n${body}` : body))} />
           {side === "new" && lineText !== null && !text.includes("suggestion\n") && (
             <button type="button" disabled={rangeText === null} onClick={() => { if (rangeText) setText((current) => `${current.trim() ? `${current.trimEnd()}\n\n` : ""}${suggestionTemplate(rangeText.join("\n"))}`); }} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 px-2.5 py-1 text-xs text-emerald-100 hover:bg-emerald-400/10 disabled:opacity-50" title={rangeText === null ? "Some of these lines aren't in the diff, so they can't be suggested here." : "Propose new text for these lines. The author can apply it in one click."}>
               <FilePen aria-hidden className="h-3.5 w-3.5" />Suggest a change

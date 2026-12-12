@@ -18,9 +18,11 @@ import { prisma } from "@/lib/db";
 import { previewImpact } from "@/lib/impact/impactKernel";
 import { checkUndo, type UndoInputFile } from "@/lib/undoCheck/undoKernel";
 import { readKubeReview } from "@/lib/kubeReview/kubeReviewRead";
+import { readRenders } from "@/lib/kubeReview/kubeRenderStore";
 import type { KubeReviewReport } from "@/lib/kubeReview/kubeReviewKernel";
 import { readWorkflowReview } from "@/lib/workflowReview/workflowReviewRead";
 import { readDockerfileReview } from "@/lib/imageReview/imageReviewRead";
+import { readTerraformReview } from "@/lib/tfReview/tfReviewRead";
 import { readDepReview } from "@/lib/depReview/depReviewRead";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { flagChangeSentence, secretChangeSentence, type ReachData, type ReachSubjectKind } from "./reach";
@@ -203,8 +205,12 @@ export async function readReach(organizationId: string, ref: ReachSubjectRef, no
         const undo = checkUndo({ files: read.files, base });
         // Kubernetes, dependency and workflow change reviews run side by side; each fails on its own.
         const reviewInput = { token: read.token, owner: read.owner, repo: read.repo, base, head: subject.commit, files: read.files, tags: environment?.tags ?? [] };
-        const [kube, deps, workflows, dockerfiles] = await Promise.all([readKubeReview(reviewInput).catch(() => null), readDepReview(reviewInput).catch(() => null), readWorkflowReview(reviewInput).catch(() => null), readDockerfileReview(reviewInput).catch(() => null)]);
-        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(undo ? { undo } : {}), ...(kube ? { kube } : {}), ...(deps ? { deps } : {}), ...(workflows ? { workflows } : {}), ...(dockerfiles ? { dockerfiles } : {}) };
+        const renders = { base: await readRenders(organizationId, repository, base), head: await readRenders(organizationId, repository, subject.commit) };
+        // A review that throws is named in the picture, so its missing node is never read as "nothing found".
+        const reviewsFailed: string[] = [];
+        const guarded = <T,>(name: string, run: Promise<T | null>): Promise<T | null> => run.catch(() => { reviewsFailed.push(name); return null; });
+        const [kube, deps, workflows, dockerfiles, terraform] = await Promise.all([guarded("Kubernetes review", readKubeReview({ ...reviewInput, renders })), guarded("dependency review", readDepReview(reviewInput)), guarded("workflow review", readWorkflowReview(reviewInput)), guarded("Dockerfile review", readDockerfileReview(reviewInput)), guarded("Terraform review", readTerraformReview(reviewInput))]);
+        code = { state: "read", base, files: p.files, areas: p.areas, rollback: p.rollback, note: null, ...(undo ? { undo } : {}), ...(kube ? { kube } : {}), ...(deps ? { deps } : {}), ...(workflows ? { workflows } : {}), ...(dockerfiles ? { dockerfiles } : {}), ...(terraform ? { terraform } : {}), ...(reviewsFailed.length ? { reviewsFailed } : {}) };
       }
       else code = { state: "unavailable", base, files: 0, areas: [], rollback: null, note: read.note };
     }
@@ -257,7 +263,8 @@ export async function reviewKubernetesChange(organizationId: string, input: { re
   if (base.toLowerCase().startsWith(input.head.toLowerCase()) || input.head.toLowerCase().startsWith(base.toLowerCase())) return { note: "The cluster already runs this commit." };
   const read = await changedFiles(organizationId, repository, base, input.head);
   if (!("files" in read)) return { note: read.note };
-  const report = await readKubeReview({ token: read.token, owner: read.owner, repo: read.repo, base, head: input.head, files: read.files, tags: input.tags });
+  const renders = { base: await readRenders(organizationId, repository, base), head: await readRenders(organizationId, repository, input.head) };
+  const report = await readKubeReview({ token: read.token, owner: read.owner, repo: read.repo, base, head: input.head, files: read.files, tags: input.tags, renders });
   if (!report) return { note: "No Kubernetes manifests changed between the two commits." };
   return { report, base };
 }
