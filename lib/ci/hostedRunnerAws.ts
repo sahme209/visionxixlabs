@@ -1,6 +1,7 @@
 import "server-only";
 import type { HostedSpeedDef } from "./hostedRunners";
 import type { ManagedAwsConfig } from "@/lib/hosting/managedServerAws";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 
 /**
  * Machines for V19-hosted runners, on V19's own AWS account (the same settings as V19-run servers,
@@ -22,8 +23,8 @@ export async function awsHostedMachines(cfg: ManagedAwsConfig): Promise<HostedMa
   const ec2 = await import("@aws-sdk/client-ec2");
   const ssm = await import("@aws-sdk/client-ssm");
   const credentials = { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey };
-  const client = new ec2.EC2Client({ region: cfg.region, credentials });
-  const params = new ssm.SSMClient({ region: cfg.region, credentials });
+  const client = new ec2.EC2Client({ ...AWS_REQUEST_TIMEOUTS, region: cfg.region, credentials });
+  const params = new ssm.SSMClient({ ...AWS_REQUEST_TIMEOUTS, region: cfg.region, credentials });
   return {
     async launch({ speed, userData, clientToken, tags }) {
       const ami = (await params.send(new ssm.GetParameterCommand({ Name: UBUNTU_ARM_AMI_PARAMETER }))).Parameter?.Value;
