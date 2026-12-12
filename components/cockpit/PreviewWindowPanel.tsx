@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  PREVIEW_MAX_ADDED_HOSTS, PREVIEW_MAX_SCREENSHOTS, PREVIEW_POLICY_ERROR_LABEL, PREVIEW_SOURCE_LABEL, agoWords, cleanPreviewHost, groupLooksBySubject, lookEndedAt, lookTone, picturesWords, visitSentence,
+  PREVIEW_MAX_ADDED_HOSTS, PREVIEW_MAX_SCREENSHOTS, PREVIEW_POLICY_ERROR_LABEL, PREVIEW_SOURCE_LABEL, agoWords, cleanPreviewHost, groupLooksBySubject, lookEndedAt, lookNoteLine, lookTone, picturesWords, visitSentence,
   type PreviewPolicy, type PreviewPolicyError, type PreviewTarget, type PreviewVisitView,
 } from "@/lib/preview/previewKernel";
 
@@ -128,6 +128,7 @@ export function PreviewWindowPanel({ organizationId }: { organizationId: string 
                 <span aria-hidden="true" className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${visit.buildChanged ? DOT.different : DOT[visit.match]}`} />
                 <div className="min-w-0">
                   <p className="text-sm leading-5">{visitSentence(visit)}</p>
+                  {visit.note && <p className="mt-0.5 text-sm leading-5 text-zinc-300">{lookNoteLine(visit)}</p>}
                   <p className="mt-0.5 text-xs text-zinc-400">{agoWords(lookEndedAt(visit))} ({when(visit.startedAt)}){visit.commitSha ? <> · at <span className="font-mono">{visit.commitSha.slice(0, 12)}</span></> : ""}{visit.refusedCount ? ` · ${visit.refusedCount} refused` : ""} · {[...new Set(visit.pages.map((page) => page.path))].slice(0, 5).join(", ")}{visit.screenshots.length ? ` · ${picturesWords(visit.screenshots.length)}` : ""}</p>
                   {visit.screenshots.length > 0 && (
                     <ul aria-label={`Pictures from this visit to ${visit.host}`} className="mt-2 flex flex-wrap gap-2">

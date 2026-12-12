@@ -239,11 +239,12 @@ export function consumeByokDirectAdmission(capability: GovernedExtractAdmission,
   const { scope, reservationId } = admission;
   let recorded = false;
   return Object.freeze({
-    async record(result: { messageId: string; gatewayModel: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; listCostCents: number }): Promise<void> {
+    async record(result: { messageId: string; gatewayModel: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; listCostCents: number; listCostMicroUsd?: number }): Promise<void> {
       if (recorded) deny();
       recorded = true;
       const counts = [result.inputTokens, result.outputTokens, result.cacheReadTokens, result.listCostCents];
       if (!/^msg_[A-Za-z0-9_-]{1,200}$/.test(result.messageId) || !result.gatewayModel || !counts.every(n => Number.isSafeInteger(n) && n >= 0)) deny();
+      if (result.listCostMicroUsd !== undefined && !(Number.isSafeInteger(result.listCostMicroUsd) && result.listCostMicroUsd >= 0)) deny();
       await prisma.$transaction(async tx => {
         const holds = await tx.$queryRawUnsafe<Array<{ id: string; organizationId: string; status: string; usageEventId: string | null }>>('SELECT id,"organizationId",status,"usageEventId" FROM "AIUsageReservation" WHERE id=$1 AND "organizationId"=$2 FOR UPDATE', reservationId, scope.organizationId);
         const hold = holds[0];
@@ -255,7 +256,7 @@ export function consumeByokDirectAdmission(capability: GovernedExtractAdmission,
           inputTokens: result.inputTokens, outputTokens: result.outputTokens, cachedReadTokens: result.cacheReadTokens,
           costCents: 0, billedCents: 0, billingStatus: "pending",
           triggeredBy: scope.userId, correlationId: scope.correlationId,
-          metadata: { task: "extract_structured_data", costSource: "anthropic_byok_direct", listCostCents: result.listCostCents },
+          metadata: { task: "extract_structured_data", costSource: "anthropic_byok_direct", listCostCents: result.listCostCents, ...(result.listCostMicroUsd !== undefined ? { listCostMicroUsd: result.listCostMicroUsd } : {}) },
         } });
         const linked = await tx.aIUsageReservation.updateMany({ where: { id: reservationId, organizationId: scope.organizationId, status: "dispatch_unknown", usageEventId: null }, data: { status: "pending_settlement", usageEventId: event.id } });
         if (linked.count !== 1) deny();

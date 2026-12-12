@@ -57,7 +57,7 @@ export const DATA_PROTECTION_SECTIONS: ReadonlyArray<DataProtectionSection> = [
       {
         id: "data-ai-minimized",
         title: "Identifiers are taken out first",
-        body: "Credentials, US Social Security numbers, card numbers (checked with the Luhn rule), IBANs and labelled medical record numbers, patient ids, dates of birth and health plan member ids are replaced with a marker. This lowers the chance of sending such data to a model provider. It is not a guarantee, so don't paste patient records into a chat.",
+        body: "Credentials, US Social Security numbers, card numbers (checked with the Luhn rule), IBANs and labelled medical record numbers, patient ids, dates of birth and health plan member ids are replaced with a marker. The same step runs in front of every call V19 makes to a model: the Agent, the summaries and explanations around a release, the in-app helper and support replies. This lowers the chance of sending such data to a model provider. It is not a guarantee, so don't paste patient records into a chat.",
       },
       {
         id: "data-ai-choice",
@@ -76,7 +76,7 @@ export const DATA_PROTECTION_SECTIONS: ReadonlyArray<DataProtectionSection> = [
       {
         id: "data-access-log",
         title: "You see when we open your workspace",
-        body: "When someone at V19 opens your workspace's account summary, creates an API key for it, or adds or removes a webhook endpoint, it is written to your own audit log. Owners and admins see it in Audit & security under V19 access to your data, for the last 90 days.",
+        body: "When someone at V19 opens your workspace's account summary, creates an API key for it, adds or removes a webhook endpoint, looks at an endpoint's delivery history or a pipeline run's timings and cost, or looks at or changes your run budget, it is written to your own audit log. Owners and admins see it in Audit & security under V19 access to your data, for the last 90 days.",
       },
       {
         id: "data-access-limit",

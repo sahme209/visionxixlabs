@@ -100,7 +100,9 @@ A third argument `sha256:...` makes `deploy.sh` refuse any image with a differen
 - Production DNS changes only with Samir's explicit yes, after 7 clean days of the hidden copy.
 - The web addresses each slot answers on are the repository variables `V19_SERVER_PRODUCTION_HOSTS`
   and `V19_SERVER_STAGING_HOSTS` (defaults `next.` and `staging.`); every release writes them to the
-  server's `.env` and restarts Caddy only when they changed. The whole switch is in [CUTOVER.md](CUTOVER.md).
+  server's `.env` and restarts Caddy only when they changed. `V19_SERVER_REDIRECT_HOSTS` (empty by
+  default) lists addresses that answer a 308 to the first production host (`www.` → apex, as Vercel
+  does), written to `sites/redirects.caddy`. The whole switch is in [CUTOVER.md](CUTOVER.md).
 - Lower the DNS TTL to 5 minutes a day before the cutover so going back to Vercel takes minutes.
 
 ## V19 AI on this server (our own model, $0)
