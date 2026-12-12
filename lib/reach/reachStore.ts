@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { readReach, type ReachSubjectRef } from "./reachRead";
 import { reachGlance, type ReachData } from "./reach";
+import { tfPlanCountsWords } from "@/lib/tfPlan/tfPlanRules";
 import type { PackReachRecord } from "@/lib/releaseops/releaseEvidencePack";
 
 const DIGEST = /^[a-f0-9]{64}$/;
@@ -91,6 +92,7 @@ export async function listReachForEvidence(organizationId: string, approvalIds: 
       workflows: workflowsLine(data),
       dockerfiles: dockerfilesLine(data),
       terraform: terraformLine(data),
+      terraformPlan: terraformPlanLine(data),
       commits: commitsLine(data),
     };
   });
@@ -136,6 +138,14 @@ function terraformLine(data: Partial<ReachData> | null): string | null {
   if (!tf || typeof tf.verdict !== "string") return null;
   const rules = [...new Set((Array.isArray(tf.findings) ? tf.findings : []).map((f) => f.rule))];
   return `${tf.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}`;
+}
+
+/** "look: data-replaced, drift-found (2 to create, 1 to replace)" from a recorded snapshot's Terraform plan review, or null. */
+function terraformPlanLine(data: Partial<ReachData> | null): string | null {
+  const plan = data?.code?.tfPlan;
+  if (!plan || typeof plan.verdict !== "string") return null;
+  const rules = [...new Set((Array.isArray(plan.findings) ? plan.findings : []).map((f) => f.rule))];
+  return `${plan.verdict}${rules.length ? `: ${rules.join(", ")}` : ""}${plan.counts ? ` (${tfPlanCountsWords(plan.counts)})` : ""}`;
 }
 
 /** "4 commits; tickets PAY-12, #88" from a recorded snapshot's commit list, or null when none was listed. */

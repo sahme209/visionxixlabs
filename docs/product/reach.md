@@ -58,7 +58,7 @@ Every node says where it comes from:
 - **Recorded** (solid outline): a fact V19 stored.
 - **From an environment label** (outline, no fill): `tenant:acme` says who the environment serves, not a list of accounts.
 - **Inferred** (dashed outline): the code lane only, a guess from file names. V19 does not read or run the code.
-- **Read from the change's own text** (dotted outline): the Kubernetes change review, the dependency change review, the workflow change review, the Dockerfile change review, the Terraform change review and the Undo check below. V19 read the manifests, the lockfiles, the workflow files, the Dockerfiles, the Terraform files or the SQL the release changes; it did not apply, install, build, plan or run them.
+- **Read from the change's own text** (dotted outline): the Kubernetes change review, the dependency change review, the workflow change review, the Dockerfile change review, the Terraform change review, the Terraform plan review and the Undo check below. V19 read the manifests, the lockfiles, the workflow files, the Dockerfiles, the Terraform files or the SQL the release changes; it did not apply, install, build, plan or run them.
 
 ## Kubernetes change review (December 8)
 
@@ -210,6 +210,14 @@ the pause shows the same "What this touches" picture, subject kind `release_paus
 release's commit with what ran in that environment before the run started, never with what the run's own
 earlier parts already deployed. Continue or Stop records the reach beside the answer (`ApprovalReach`
 `subjectKind` `release_pause`, decision approve or reject), with whether the person opened the picture.
+
+## Terraform plan review (December 12)
+
+When CI sends the plan for the commit under review (`deploy/terraform/v19-plan/plan.sh`, `POST
+/api/v1/terraform/plans`), the code lane also shows what Terraform or OpenTofu itself says it will do there:
+"Plan: policy says stop" when it destroys or replaces a resource that holds data, the counts, drift, an errored or
+targeted plan, and rules read from the plan's real values. Only plans for this environment count. Details:
+`terraform-plan-review.md`.
 
 ## When a review could not run
 
