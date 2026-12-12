@@ -5,7 +5,7 @@ import {
   CALENDAR_ERRORS, OUTCOME_WORD, agendaHeadline, checkSentences, reconcile, reconciliationSummary, upcomingSlots,
   type CalendarPolicy,
 } from "@/lib/deployCalendar/calendarKernel";
-import { POLICY_WORDS, slotWhen, type DeployCalendarData } from "@/lib/deployCalendar/calendarPresentation";
+import { POLICY_WORDS, deployVia, slotWhen, unplannedLine, type DeployCalendarData } from "@/lib/deployCalendar/calendarPresentation";
 
 type Link = { id: string; person: string; createdAt: string; lastReadAt: string | null };
 const ERRORS: Record<string, string> = { ...CALENDAR_ERRORS, cross_origin_refused: "Open the cockpit from its own address and try again." };
@@ -80,7 +80,7 @@ export function DeployCalendarPanel() {
       {!data.canManage && <p className="text-xs text-zinc-400">Owners and admins change these rules. You can book and cancel your own slots in the desktop app, Deployments → Calendar.</p>}
       <fieldset className="mt-4" disabled={!data.canManage || busy}>
         <legend className="text-sm font-medium text-zinc-100">Deploys need a booked slot</legend>
-        <p className="mt-1 text-xs text-zinc-400">Ticked, an environment takes a deploy only from someone whose own slot on it is open (from 15 minutes before it starts until it ends), and people deploying in their slot go first in a one-at-a-time line, after rollbacks. Rollbacks and the audited emergency bypass are never held. Unticked, a slot is a plan and never refuses a deploy. Turning it off raises a security alert.</p>
+        <p className="mt-1 text-xs text-zinc-400">Ticked, an environment takes a deploy only from someone whose own slot on it is open (from 15 minutes before it starts until it ends), and people deploying in their slot go first in a one-at-a-time line, after rollbacks. Runs V19 doesn&apos;t start itself are held the same way until a slot covers them: a GitHub Actions run held by the V19 App, and an agent&apos;s or outside tool&apos;s deploy (Azure DevOps, GitLab, Harness, Octopus Deploy) on the Agent gateway, go on when an open slot names their repository or belongs to the person who approved them. They wait; they are never failed for it. Rollbacks and the audited emergency bypass are never held. Unticked, a slot is a plan and never refuses a deploy. Turning it off raises a security alert.</p>
         <div className="mt-2 grid gap-2">
           {data.environments.map((e) => (
             <label key={e.id} className="flex items-start gap-2 text-sm text-zinc-300">
@@ -113,9 +113,21 @@ export function DeployCalendarPanel() {
         <p className="mt-1 text-xs text-zinc-400">{reconciliationSummary(record, now.getTime() - 7 * DAY, now.getTime() + 1)}</p>
         <ul className="mt-2 grid gap-1 text-xs text-zinc-300">
           {record.slots.filter((x) => x.outcome !== "upcoming" && Date.parse(x.slot.startsAt) >= now.getTime() - 7 * DAY && Date.parse(x.slot.startsAt) <= now.getTime()).reverse().slice(0, 30).map((x) => (
-            <li key={x.slot.id}>{OUTCOME_WORD[x.outcome]} · {x.slot.title} · {data.environments.find((e) => e.id === x.slot.environmentId)?.name ?? "A removed environment"} · {slotWhen(x.slot)}</li>
+            <li key={x.slot.id}>{OUTCOME_WORD[x.outcome]} · {x.slot.title} · {data.environments.find((e) => e.id === x.slot.environmentId)?.name ?? "A removed environment"} · {slotWhen(x.slot)}{deployVia(x.deploy)}</li>
           ))}
         </ul>
+        {(() => {
+          const unplanned = record.unplanned.filter((d) => Date.parse(d.startedAt ?? d.at) >= now.getTime() - 7 * DAY).reverse();
+          if (unplanned.length === 0) return null;
+          return (
+            <details className="mt-3 text-xs text-zinc-300" data-testid="dc-unplanned">
+              <summary className="cursor-pointer text-zinc-200">{unplanned.length} {unplanned.length === 1 ? "deploy" : "deploys"} went out without a slot</summary>
+              <ul className="mt-2 grid gap-1">
+                {unplanned.slice(0, 50).map((d) => <li key={d.id}>{unplannedLine(d, data.environments.find((e) => e.id === d.environmentId)?.name ?? "A removed environment")}</li>)}
+              </ul>
+            </details>
+          );
+        })()}
       </>}
 
       {data.canManage && <>

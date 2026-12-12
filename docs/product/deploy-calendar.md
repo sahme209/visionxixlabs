@@ -1,6 +1,6 @@
 # Deploy calendar
 
-Last reviewed: 2026-12-06
+Last reviewed: 2026-12-12
 
 ## Why buyers want it
 
@@ -18,7 +18,7 @@ A month grid of free-text events solves none of these, because it doesn't know t
 - **The calendar is the gate.** Each slot is checked with `evaluateChangeWindow`, the decision the release gate makes. A slot where the environment is closed or frozen can't be booked, and the person sees when it next opens. A slot the window closes on part-way, or that a freeze starts in, is booked with that sentence under it.
 - **Re-checked every time it is read.** Nothing is stored as a flag. If an admin adds a freeze or changes the window after a slot was booked, the slot shows "Gate would refuse" at once, in the desktop app, the cockpit and the picture.
 - **Collisions before they happen.** Overlapping slots on one environment are shown to both people (with "you take turns" when one deploy at a time is on). Owners and admins can refuse overlaps instead.
-- **Planned and what happened.** After each slot V19 matches the first successful V19 deploy run to that environment (and repository, when the slot names one) sent from 15 minutes before the slot to its end (on time) or up to 2 hours after (late, with by how much). Otherwise the slot didn't happen. Deploys that match no slot are listed as "went out without a slot".
+- **Planned and what happened.** After each slot V19 matches the first successful deploy (V19's own runs, and since round 5 GitHub Actions, outside-tool and Agent gateway deploys it saw) to that environment (and repository, when the slot names one) sent from 15 minutes before the slot to its end (on time) or up to 2 hours after (late, with by how much). Otherwise the slot didn't happen. Deploys that match no slot are listed as "went out without a slot".
 - **In your own calendar.** Each person makes a private subscription link (iCalendar) for Google Calendar, Outlook or Apple Calendar: every booked slot and freeze, refreshed about every 15 minutes. Only the SHA-256 of the link is stored. It stops when the person stops it, makes a new one or leaves the workspace, or when an admin stops it or turns subscriptions off. With "busy" detail, subscribed calendars show only "Deploy booked · Production" and "Freeze · Production".
 - **Right now first.** The top of the calendar lists the few things that matter in the next hours, most urgent first, each with its one action: your slot the gate would now refuse ("Find a new time"), your slot that ended without a deploy (it still counts as late for 2 hours) and your open slot ("Deploy now"), whose slot is open on which environment, slots starting within 2 hours, and freezes now or within a day. Times are relative and move on with the clock between reads. Pure rule: `calendarNow` in `lib/deployCalendar/calendarNow.ts`.
 - **Pick a clear time.** The booking form offers up to four clear times for the chosen environment and length, at least 3 hours apart, found with the same `checkSlot` the booking uses (`suggestOpenings`), so a suggestion never brings a warning or refusal. Typing a time still works and is still checked live.
@@ -59,6 +59,7 @@ Harness and Octopus Deploy both have deployment freezes (Octopus also recurring 
 - An owner or admin ticks **Deploys need a booked slot** for an environment in cockpit Governance → Deploy calendar. It is stored as the environment tag `slot-gate:on` (no migration); audit `deploy_calendar.slot_rule_on|slot_rule_off`, and turning it off raises the security alert `slot_rule_off`.
 - On such an environment a V19 deploy (`runGovernedDeploy`, after the change-window gate) needs the deployer's own booked slot to be open: from 15 minutes before its start to its end (`decideSlotGate` in `lib/deployCalendar/slotGate.ts`). Otherwise it is refused `deploy_slot_required` (409, through `gateRefusal`, so `release.gate_refused` and the `deployment.blocked` webhook), with a sentence saying whether your slot hasn't opened yet, who holds the time now, or that you have none. Unreadable slots refuse `deploy_slots_unavailable` (503), never let it through. Rollbacks and the audited emergency bypass are never held. The desktop preflight shows the same blocker.
 - A deploy let through records `deploySlotId` on `release.deploy_triggered`.
+- Runs V19 doesn't start itself (GitHub Actions, the Agent gateway, outside tools) are held by the same rule since round 5, below.
 - Desktop Deploy shows "Slot needed" on the environment and a red line with **Book a slot**, which opens Calendar with the booking form on that environment.
 - With one deploy at a time on, a claim whose person is in their open slot (`inSlot`, worked out on each read, never stored) goes ahead of claims without one; rollbacks still go first. The board says "in their booked slot".
 
@@ -83,7 +84,43 @@ The slot reads "Dana (API key github-actions)" on the calendar, and bookings and
 with the key. SDKs in TypeScript, Python, Go and Swift; the release-agent key preset includes the scope.
 No migration.
 
+## Round 5: every way into an environment
+
+Until now the slot rule and the record saw only deploys V19 starts itself. A GitHub Actions run or an
+outside tool's run could reach an environment that "needs a booked slot" without one, and never showed
+in planned and what happened. Both are closed.
+
+**The slot rule holds runs V19 doesn't start.** Such a run has no deployer of its own, so a slot covers
+it when it is open and either names the run's repository, or belongs to a person who answers for the run
+and names no other repository (`runSlotOpen`, `decideRunSlotGate` in `slotGate.ts`; server
+`runSlotGate` in `calendarStore.ts`). It is held at three places:
+
+| Way in | Where it is held | Who answers for it |
+|---|---|---|
+| GitHub Actions run, cleared by V19 (one deploy at a time on, no approval rule) | The deploy lane passes it over (`slotHeld`, set on each read): it keeps its place, gets no turn and is not cleared; the next in line goes. The board says "waiting for a booked slot" and the timeline says it once. | Nobody: only a slot naming the repository. |
+| GitHub Actions run a person approves on the run map | `decidePipelineGate` refuses the approval `deploy_slot_required` (409) before telling GitHub; audit `deploy_calendar.run_held`. Rejecting is never held. | The approver. |
+| An agent's or pipeline's deploy on the Agent gateway, and the Azure DevOps, GitLab, Harness and Octopus Deploy gates built on it | `getGatewayRequest` answers `mayProceed: false`, reason `deploy_slot_holds`, each time it is asked. Outside gates keep waiting (`lastError`, audit `deploy_calendar.external_held` once); Kubernetes gates say so. | The approvers, then the API key's owner (the person `/api/v1/deploy-slots` books as). |
+
+A run is never failed for it: it waits and goes on by itself once a covering slot is open. Unreadable
+slots hold the run. A GitHub run in a slot that names its repository goes ahead in line like a person in
+their slot. Nothing changes on an environment without the rule.
+
+**Planned and what happened reads every way out.** `readCalendar` adds (best-effort, `mergeDeploys`
+drops a second record of the same deploy: same environment and repository within ten minutes):
+
+- GitHub Actions runs and outside tools' runs that held a deploy lane and finished well (`DeployLaneClaim`
+  with its "finished" event read by `runFinishedWell`; a failed or cancelled run is not a deploy);
+- deploys asked on the Agent gateway and reported `succeeded`.
+
+Each says how it went out ("through GitHub Actions"). The cockpit now also lists the deploys that went
+out without a slot. No migration.
+
+Honest limit: V19 can only list a run it heard of. A GitHub run shows when the V19 App is that
+environment's protection rule and one deploy at a time is on, or when it asked the Agent gateway; a
+pipeline that touches neither is not seen.
+
 ## Not yet
 
 - Booking from the Agent.
-- Matching deploys that run only in GitHub Actions or an outside tool: planned and what happened reads V19 deploy runs today.
+- Repeating slots, changing a slot in place and handing it to a teammate.
+- Reminders and webhooks for slots.

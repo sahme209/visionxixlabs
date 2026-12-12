@@ -42,6 +42,8 @@ vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDes
 vi.mock("@/lib/desktop/currentGithubWriteAuthority", () => ({
   createCurrentGithubWriteGuard: () => Object.assign(m.guard, { resolveToken: m.resolveToken }),
 }));
+const scope = vi.hoisted(() => ({ refusal: vi.fn(async (..._a: unknown[]): Promise<null | { status: 403 | 503; error: string; message: string }> => null) }));
+vi.mock("@/lib/iam/environmentScopeServer", () => ({ environmentScopeRefusal: scope.refusal }));
 vi.mock("@/lib/db", () => ({
   prisma: {
     blockedRelease: { findUnique: m.blockedRelease },
@@ -152,6 +154,14 @@ describe("POST /api/desktop/environments/rollback", () => {
     m.dispatchWorkflow.mockClear();
     await post();
     expect(JSON.parse((m.dispatchWorkflow.mock.calls[0][0] as { inputs: Record<string, string> }).inputs.v19_variables)).toEqual({ API_URL: "https://new.example" });
+  });
+
+  it("refuses to roll back in an environment the person's custom role doesn't cover", async () => {
+    scope.refusal.mockResolvedValueOnce({ status: 403, error: "environment_outside_role", message: "Your role doesn't cover this environment." });
+    const { status, json } = await post();
+    expect(status).toBe(403);
+    expect(json.error).toBe("environment_outside_role");
+    expect(m.dispatchWorkflow).not.toHaveBeenCalled();
   });
 
   it("refuses to roll back to a commit that has since been blocked", async () => {

@@ -53,6 +53,7 @@ import { decideSecretScanGate, secretScanGateEnabled } from "@/lib/releaseops/se
 import { certGateEnabled, decideCertificateGate } from "@/lib/certificates/certificateInventory";
 import { decideRepoHardeningGate, repoHardeningEnabled } from "@/lib/releaseops/repoHardeningGate";
 import { BYPASS_REASON_MIN_LENGTH } from "@/lib/releaseops/bypassReason";
+import { environmentScopeRefusal } from "@/lib/iam/environmentScopeServer";
 
 /** Refuse a deployment at a release gate and tell subscribed endpoints (best-effort; never changes the refusal). */
 async function gateRefusal(organizationId: string, environmentId: string, repositoryFullName: string, body: { error: string } & Record<string, unknown>, status: number, actorUserId?: string, detail?: Record<string, unknown>): Promise<NextResponse> {
@@ -165,6 +166,12 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   const environment = await prisma.environment.findUnique({ where: { id: environmentId } });
   if (!environment || environment.organizationId !== organizationId) {
     return NextResponse.json({ ok: false, error: "environment_not_found" }, { status: 404 });
+  }
+  // A custom role limited to chosen environments covers deploys, emergency bypasses included.
+  const outsideRole = await environmentScopeRefusal(organizationId, String(session.userId), environmentId);
+  if (outsideRole) {
+    const body = { error: outsideRole.error, message: outsideRole.message };
+    return outsideRole.status === 503 ? NextResponse.json({ ok: false, ...body }, { status: 503 }) : gateRefusal(organizationId, environmentId, repositoryFullName, body, 403, String(session.userId));
   }
   // A retired (archived) tenant's environments take no new deployments, not even an emergency bypass.
   const archived = await archivedTenantOf(organizationId, environment.tags).catch(() => undefined);
