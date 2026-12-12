@@ -13,31 +13,31 @@ const ON: LaneSettings = { mode: "one_at_a_time", maxHoldMinutes: 60, needsAppro
 
 describe("admitPipeline", () => {
   it("lets a run go when the lane is off or free", () => {
-    expect(admitPipeline([], { mode: "off" }, { runKey: "r1", isRollback: false })).toEqual({ kind: "go", reuseClaimId: null, alreadyHolding: false });
-    expect(admitPipeline([], ON, { runKey: "r1", isRollback: false })).toEqual({ kind: "go", reuseClaimId: null, alreadyHolding: false });
+    expect(admitPipeline([], { mode: "off" }, { runKey: "r1", repositoryFullName: "acme/web", isRollback: false })).toEqual({ kind: "go", reuseClaimId: null, alreadyHolding: false });
+    expect(admitPipeline([], ON, { runKey: "r1", repositoryFullName: "acme/web", isRollback: false })).toEqual({ kind: "go", reuseClaimId: null, alreadyHolding: false });
   });
 
   it("puts a run behind the holder and keeps its place when it asks again", () => {
     const holder = claim({ id: "h", source: "v19_deploy", runId: null, state: "active", startedAt: at(0) });
-    const first = admitPipeline([holder], ON, { runKey: "r1", isRollback: false });
+    const first = admitPipeline([holder], ON, { runKey: "r1", repositoryFullName: "acme/web", isRollback: false });
     expect(first).toMatchObject({ kind: "wait", joinClaimId: null, position: 1, ahead: 1 });
     const mine = claim({ id: "mine", runId: "r1", requestedAt: at(1) });
     const other = claim({ id: "other", runId: "r2", requestedAt: at(2) });
-    expect(admitPipeline([holder, mine, other], ON, { runKey: "r1", isRollback: false })).toMatchObject({ kind: "wait", joinClaimId: "mine", position: 1 });
-    expect(admitPipeline([holder, mine, other], ON, { runKey: "r2", isRollback: false })).toMatchObject({ kind: "wait", joinClaimId: "other", position: 2, ahead: 2 });
+    expect(admitPipeline([holder, mine, other], ON, { runKey: "r1", repositoryFullName: "acme/web", isRollback: false })).toMatchObject({ kind: "wait", joinClaimId: "mine", position: 1 });
+    expect(admitPipeline([holder, mine, other], ON, { runKey: "r2", repositoryFullName: "acme/web", isRollback: false })).toMatchObject({ kind: "wait", joinClaimId: "other", position: 2, ahead: 2 });
   });
 
   it("takes its turn, and a retry while holding changes nothing", () => {
     const turn = claim({ id: "t", runId: "r1", state: "turn", turnAt: at(3) });
-    expect(admitPipeline([turn], ON, { runKey: "r1", isRollback: false })).toEqual({ kind: "go", reuseClaimId: "t", alreadyHolding: false });
+    expect(admitPipeline([turn], ON, { runKey: "r1", repositoryFullName: "acme/web", isRollback: false })).toEqual({ kind: "go", reuseClaimId: "t", alreadyHolding: false });
     const active = { ...turn, state: "active" as const, startedAt: at(4) };
-    expect(admitPipeline([active], ON, { runKey: "r1", isRollback: false })).toEqual({ kind: "go", reuseClaimId: "t", alreadyHolding: true });
+    expect(admitPipeline([active], ON, { runKey: "r1", repositoryFullName: "acme/web", isRollback: false })).toEqual({ kind: "go", reuseClaimId: "t", alreadyHolding: true });
   });
 
   it("puts a rollback ahead of ordinary deploys", () => {
     const holder = claim({ id: "h", state: "active", startedAt: at(0), runId: "x" });
     const waiting = claim({ id: "w", runId: "y", requestedAt: at(1) });
-    expect(admitPipeline([holder, waiting], ON, { runKey: "rb", isRollback: true })).toMatchObject({ kind: "wait", position: 1 });
+    expect(admitPipeline([holder, waiting], ON, { runKey: "rb", repositoryFullName: "acme/web", isRollback: true })).toMatchObject({ kind: "wait", position: 1 });
   });
 });
 
