@@ -70,6 +70,12 @@ export type WebhookEventKind =
   // Deploy lanes: one deploy at a time per environment (lib/deployLanes)
   | "deploy_lane.turn"
   | "deploy_lane.conflict"
+  // Deploy calendar: a booked slot was made, changed, cancelled, opened or passed with no deploy (lib/deployCalendar/slotSignals)
+  | "deploy_slot.booked"
+  | "deploy_slot.changed"
+  | "deploy_slot.cancelled"
+  | "deploy_slot.opening"
+  | "deploy_slot.missed"
   | "deployment.retried"
   // A deployment finished: succeeded (with the environments that promote from it) or failed
   | "deployment.succeeded"
@@ -152,6 +158,11 @@ export const WEBHOOK_EVENT_KINDS: ReadonlyArray<WebhookEventKind> = [
   "deployment.cancelled",
   "deploy_lane.turn",
   "deploy_lane.conflict",
+  "deploy_slot.booked",
+  "deploy_slot.changed",
+  "deploy_slot.cancelled",
+  "deploy_slot.opening",
+  "deploy_slot.missed",
   "deployment.retried",
   "deployment.error_budget_burn",
   "deployment.watch_failing",

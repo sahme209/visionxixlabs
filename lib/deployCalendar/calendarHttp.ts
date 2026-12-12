@@ -8,7 +8,7 @@ import { NextResponse } from "next/server";
 import { SITE_URL } from "@/lib/seo";
 import { parsePolicyChange } from "./calendarKernel";
 import { FEED_PATH } from "./calendarFeed";
-import { bookSlot, cancelSlot, createFeedLink, listFeedLinks, readCalendar, revokeFeedLink, savePolicy, setSlotRule } from "./calendarStore";
+import { bookSlot, cancelSlot, changeSlot, freeSlot, handOverSlot, createFeedLink, listFeedLinks, readCalendar, revokeFeedLink, savePolicy, setSlotRule } from "./calendarStore";
 
 export interface CalendarCaller { organizationId: string; userId: string; canManage: boolean }
 
@@ -25,14 +25,40 @@ export async function calendarResponse(caller: CalendarCaller): Promise<NextResp
 
 export async function bookSlotResponse(caller: CalendarCaller, body: unknown): Promise<NextResponse> {
   const r = await bookSlot({ organizationId: caller.organizationId, userId: caller.userId, body });
-  return r.ok ? send(201, { ok: true, data: { slot: r.slot, verdict: r.check.verdict } }) : send(r.status, { ok: false, error: r.error });
+  if (!r.ok) return send(r.status, { ok: false, error: r.error });
+  return send(201, { ok: true, data: { slot: r.slot, verdict: r.check.verdict, ...(r.series ? { series: { id: r.series.id, every: r.series.every, booked: r.series.slots.length, skipped: r.series.skipped, beyond: r.series.beyond, warned: r.series.warned } } : {}) } });
 }
 
 export async function cancelSlotResponse(caller: CalendarCaller, body: unknown): Promise<NextResponse> {
   const b = obj(body);
   if (typeof b.slotId !== "string" || !ID.test(b.slotId)) return send(404, { ok: false, error: "slot_not_found" });
-  const r = await cancelSlot({ organizationId: caller.organizationId, userId: caller.userId, canManage: caller.canManage, slotId: b.slotId });
-  return r.ok ? send(200, { ok: true, data: { cancelled: true } }) : send(r.status, { ok: false, error: r.error });
+  const r = await cancelSlot({ organizationId: caller.organizationId, userId: caller.userId, canManage: caller.canManage, slotId: b.slotId, series: b.series === true });
+  return r.ok ? send(200, { ok: true, data: { cancelled: true, count: r.cancelled } }) : send(r.status, { ok: false, error: r.error });
+}
+
+/** { slotId, title?, repositoryFullName?, ref?, note?, startsAt?, endsAt? }: change a booked slot in place. */
+export async function changeSlotResponse(caller: CalendarCaller, body: unknown): Promise<NextResponse> {
+  const b = obj(body);
+  if (typeof b.slotId !== "string" || !ID.test(b.slotId)) return send(404, { ok: false, error: "slot_not_found" });
+  const r = await changeSlot({ organizationId: caller.organizationId, userId: caller.userId, canManage: caller.canManage, slotId: b.slotId, body });
+  return r.ok ? send(200, { ok: true, data: { slot: r.slot, verdict: r.check?.verdict ?? null, changed: r.changed } }) : send(r.status, { ok: false, error: r.error });
+}
+
+/** { slotId, toUserId }: hand a slot to a teammate. */
+export async function handOverSlotResponse(caller: CalendarCaller, body: unknown): Promise<NextResponse> {
+  const b = obj(body);
+  if (typeof b.slotId !== "string" || !ID.test(b.slotId)) return send(404, { ok: false, error: "slot_not_found" });
+  if (typeof b.toUserId !== "string" || !ID.test(b.toUserId)) return send(404, { ok: false, error: "slot_person_not_found" });
+  const r = await handOverSlot({ organizationId: caller.organizationId, userId: caller.userId, canManage: caller.canManage, slotId: b.slotId, toUserId: b.toUserId });
+  return r.ok ? send(200, { ok: true, data: { slot: r.slot } }) : send(r.status, { ok: false, error: r.error });
+}
+
+/** { slotId }: end an open slot now. */
+export async function freeSlotResponse(caller: CalendarCaller, body: unknown): Promise<NextResponse> {
+  const b = obj(body);
+  if (typeof b.slotId !== "string" || !ID.test(b.slotId)) return send(404, { ok: false, error: "slot_not_found" });
+  const r = await freeSlot({ organizationId: caller.organizationId, userId: caller.userId, canManage: caller.canManage, slotId: b.slotId });
+  return r.ok ? send(200, { ok: true, data: { slot: r.slot, freedMinutes: Math.round(r.freedMs / 60_000) } }) : send(r.status, { ok: false, error: r.error });
 }
 
 export async function policyResponse(caller: CalendarCaller, body: unknown): Promise<NextResponse> {
