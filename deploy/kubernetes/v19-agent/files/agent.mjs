@@ -3,10 +3,11 @@
 // It never reads Secrets (it has no permission to), and it replaces plain env values and ConfigMap values with
 // SHA-256 fingerprints before anything leaves the cluster. No dependencies: Node 22 only.
 import { readFileSync } from "node:fs";
-import { request } from "node:https";
+import { request, createServer } from "node:https";
 import { createHash } from "node:crypto";
+import { decideAdmission } from "./admission.mjs";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const SA = "/var/run/secrets/kubernetes.io/serviceaccount";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/$/, "");
 const API_KEY = process.env.V19_API_KEY || "";
@@ -16,6 +17,16 @@ const NAMESPACES = (process.env.V19_NAMESPACES || "").split(",").map((s) => s.tr
 const SKIP_NAMESPACES = new Set(["kube-system", "kube-public", "kube-node-lease"]);
 const MAX_OBJECTS = 1500;
 const EVENT_WINDOW_MS = 60 * 60_000;
+// Admission guard (gap 2): off unless the chart turns it on. Rules live in admission.mjs, which V19's tests also run.
+const ADMISSION_MODE = ["warn", "enforce"].includes(process.env.V19_ADMISSION) ? process.env.V19_ADMISSION : "off";
+const ADMISSION_SETTINGS = {
+  mode: ADMISSION_MODE,
+  whenUnknown: process.env.V19_ADMISSION_WHEN_UNKNOWN === "deny" ? "deny" : "allow",
+  exemptUsers: (process.env.V19_ADMISSION_EXEMPT || "").split(",").map((s) => s.trim()).filter(Boolean),
+  maxPolicyAgeMs: 15 * 60_000,
+};
+let admissionPolicy = null;
+const admissionRecords = [];
 
 const KINDS = [
   { kind: "Deployment", group: "apps", version: "v1", plural: "deployments" },
@@ -142,11 +153,35 @@ async function collect() {
 
 async function report() {
   const { objects, unreadable, truncated } = await collect();
-  const body = JSON.stringify({ cluster: CLUSTER, environment: ENVIRONMENT || null, agentVersion: VERSION, namespaces: NAMESPACES, objects, truncated, unreadable });
+  const admissions = admissionRecords.splice(0, 50);
+  const body = JSON.stringify({ cluster: CLUSTER, environment: ENVIRONMENT || null, agentVersion: VERSION, namespaces: NAMESPACES, objects, truncated, unreadable, admission: ADMISSION_MODE !== "off", admissions });
   const res = await fetch(`${V19_URL}/api/v1/kubernetes/agent/report`, { method: "POST", headers: { Authorization: `Bearer ${API_KEY}`, "Content-Type": "application/json", "User-Agent": `v19-kubernetes-agent/${VERSION}` }, body, signal: AbortSignal.timeout(30_000) });
   const answer = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`V19 answered ${res.status} ${answer.error ?? ""}`.trim());
+  if (!res.ok) { admissionRecords.unshift(...admissions); admissionRecords.splice(200); throw new Error(`V19 answered ${res.status} ${answer.error ?? ""}`.trim()); }
+  // A report without a policy leaves the last one in place; it goes stale after 15 minutes and is then "not known".
+  if (answer.admission && typeof answer.admission === "object") admissionPolicy = answer.admission;
   return answer;
+}
+
+// The API server calls this for workloads in guarded namespaces (ValidatingWebhookConfiguration in the chart).
+if (ADMISSION_MODE !== "off") {
+  const tls = { cert: readFileSync("/v19-tls/tls.crt"), key: readFileSync("/v19-tls/tls.key") };
+  createServer(tls, (req, res) => {
+    let raw = ""; let size = 0;
+    req.on("data", (c) => { size += c.length; if (size <= 3_000_000) raw += c; });
+    req.on("end", () => {
+      let review = null;
+      try { review = JSON.parse(raw); } catch { /* answered below */ }
+      const uid = review?.request?.uid ?? "";
+      let out;
+      try { out = review?.request ? decideAdmission(review.request, admissionPolicy, ADMISSION_SETTINGS, Date.now()) : { allowed: true, message: null, warnings: [], record: null }; }
+      catch { out = { allowed: ADMISSION_SETTINGS.whenUnknown !== "deny", message: "V19 admission guard could not read this request.", warnings: [], record: null }; }
+      if (out.record) { admissionRecords.push(out.record); admissionRecords.splice(0, Math.max(0, admissionRecords.length - 200)); }
+      const response = { uid, allowed: out.allowed, ...(out.warnings.length ? { warnings: out.warnings } : {}), ...(out.allowed ? {} : { status: { code: 403, message: out.message } }) };
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ apiVersion: "admission.k8s.io/v1", kind: "AdmissionReview", response }));
+    });
+  }).listen(8443, () => console.log(`v19-agent: admission guard listening (${ADMISSION_MODE})`));
 }
 
 let delay = 30_000; let failures = 0;

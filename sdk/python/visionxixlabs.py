@@ -352,6 +352,38 @@ class VisionXIXLabs:
         """DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Scope: deploy:slots."""
         return self._execute("DELETE", f"/api/v1/deploy-slots/{quote(slot_id, safe='')}", None)
 
+    def raise_change_ticket(
+        self, environment: str, title: str, starts_at: str = "now", minutes: Optional[int] = None, ends_at: Optional[str] = None,
+        summary: Optional[str] = None, repository: Optional[str] = None, commit: Optional[str] = None,
+        rollback_plan: Optional[str] = None, test_plan: Optional[str] = None, change_type: Optional[str] = None,
+        standard_change: Optional[str] = None, emergency_reason: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """POST /api/v1/v19-change-tickets — raise a V19 change ticket as this key's owner (they can't approve it).
+        starts_at is "now", "next" (the first free slot in 14 days) or an ISO 8601 time; minutes defaults to 60.
+        The same title again while it is still open returns it (data.reused). Scope: change:tickets."""
+        body: Dict[str, Any] = {"environment": environment, "title": title, "startsAt": starts_at}
+        for key, value in (("minutes", minutes), ("endsAt", ends_at), ("summary", summary), ("repository", repository), ("commit", commit),
+                           ("rollbackPlan", rollback_plan), ("testPlan", test_plan), ("changeType", change_type),
+                           ("standardChange", standard_change), ("emergencyReason", emergency_reason)):
+            if value is not None:
+                body[key] = value
+        return self._post("/api/v1/v19-change-tickets", body)
+
+    def get_change_ticket(self, key: str) -> Dict[str, Any]:
+        """GET /api/v1/v19-change-tickets?key= — one ticket and its standing (data.ticket.standing.mayDeployNow). Scope: change:tickets."""
+        return self._get(f"/api/v1/v19-change-tickets?{urlencode({'key': key})}")
+
+    def list_change_tickets(self, environment: str) -> Dict[str, Any]:
+        """GET /api/v1/v19-change-tickets?environment= — this key owner's open tickets there. Scope: change:tickets."""
+        return self._get(f"/api/v1/v19-change-tickets?{urlencode({'environment': environment})}")
+
+    def withdraw_change_ticket(self, key: str, note: Optional[str] = None) -> Dict[str, Any]:
+        """DELETE /api/v1/v19-change-tickets?key= — withdraw this key owner's own ticket before it closes. Scope: change:tickets."""
+        q: Dict[str, Any] = {"key": key}
+        if note:
+            q["note"] = note
+        return self._execute("DELETE", f"/api/v1/v19-change-tickets?{urlencode(q)}", None)
+
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,
         blast_radius_percent: int, idempotency_key: Optional[str] = None, **options: Any

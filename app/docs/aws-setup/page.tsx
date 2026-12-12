@@ -16,7 +16,7 @@ export default function AwsSetupPage() {
       />
 
       <Callout variant="safe" title="No AWS access key in V19">
-        The released deployment path does not ask the desktop app to store an AWS access key. The tenant-owned workflow exchanges its GitHub OIDC identity for short-lived AWS credentials.
+        The released deployment path does not ask the desktop app to store an AWS access key. The deploy workflow in your own repository exchanges its GitHub OIDC identity for short-lived AWS credentials.
       </Callout>
 
       <DocFigure src="/docs/desktop/apps-and-skills.webp" alt="The Apps and Skills view listing cloud connections" caption="Apps & Skills lists AWS, Azure and Google Cloud connections with their recorded state. Sample data." width={1600} height={1067} />

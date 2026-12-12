@@ -21,6 +21,8 @@ import { mintApiKeyRecord } from "@/lib/security/mintApiKeyRecord";
 import { normalizeScopes } from "@/lib/security/apiKeyScope";
 import { recordV19Access } from "@/lib/security/v19Access";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
+import { checkKeyAgainstPolicy } from "@/lib/security/apiKeyWorkspacePolicy";
+import { readApiKeyWorkspacePolicy } from "@/lib/security/apiKeyWorkspacePolicyServer";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +62,13 @@ export async function POST(req: NextRequest) {
     const d = new Date(body.expiresAt);
     if (Number.isFinite(d.getTime())) expiresAt = d;
   }
+
+  // The workspace's own key policy binds V19 staff too: no key outlives it, and live keys made here have no IP ranges.
+  const policy = await readApiKeyWorkspacePolicy(body.organizationId);
+  if (!policy) return NextResponse.json({ ok: false, reason: "api_key_policy_unavailable" }, { status: 503 });
+  const days = expiresAt ? Math.ceil((expiresAt.getTime() - Date.now()) / 86_400_000) : null;
+  const allowed = checkKeyAgainstPolicy(policy, { days, env, cidrs: [] });
+  if (!allowed.ok) return NextResponse.json({ ok: false, reason: allowed.error }, { status: 400 });
 
   // Governance M04: platform admins also cannot add a credential to an enrolled workspace.
   if (!await workspaceUnenrolled(body.organizationId)) {

@@ -29,7 +29,7 @@ spec:
       serviceAccountName: {{ include "v19.serviceAccountName" . }}
       automountServiceAccountToken: false
       {{- include "v19.imagePullSecrets" . | nindent 6 }}
-      securityContext: {{- include "v19.podSecurity" (dict "uid" 10019) | nindent 8 }}
+      securityContext: {{- include "v19.podSecurity" (dict "uid" 10019 "openshift" .Values.openshift.enabled) | nindent 8 }}
       terminationGracePeriodSeconds: 40
       {{- if .Values.app.topologySpread }}
       topologySpreadConstraints:

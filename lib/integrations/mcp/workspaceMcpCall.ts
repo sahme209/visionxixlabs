@@ -7,7 +7,7 @@
  * - the call goes only to the stored https address, after the host resolves to public addresses,
  *   with no cookies or credentials, no redirects, 20 seconds and 1 MB at most;
  * - only text content comes back, truncated to 8,000 characters and labelled untrusted;
- * - the connector's admin mode decides whether the call runs now, needs a person's approval first
+ * - the connector's admin mode, and any per-tool "Ask" rule, decides whether the call runs now, needs a person's approval first
  *   (request_connector_action), or is blocked (connectorPolicy.ts);
  * - a connector's saved sign-in (token or OAuth, refreshed when it expires) is sent only to its own
  *   stored address, and every call is written to the audit log before it is made.
@@ -29,7 +29,7 @@ const SECRET = /(?:-----BEGIN|authorization\s*:|bearer\s+|(?:sk|rk|pk)_(?:live|t
 
 export interface McpServerRow {
   id?: string; registryName: string; title: string; remoteUrl: string; transport: string; enabled: boolean; toolNames: string[]; allowedTools: string[];
-  catalogId?: string | null; authKind?: string; credentialCiphertext?: string | null; readOnlyTools?: string[];
+  catalogId?: string | null; authKind?: string; credentialCiphertext?: string | null; readOnlyTools?: string[]; askTools?: string[];
 }
 export interface WorkspaceMcpRepo {
   workspaceMcpServer: {
@@ -40,7 +40,7 @@ export interface WorkspaceMcpRepo {
 }
 export type McpCallResult = { ok: true; result: { kind: "third_party_tool_output"; untrusted: true; server: string; tool: string; text: string; truncated: boolean } } | { ok: false; error: string };
 
-const select = { id: true, registryName: true, title: true, remoteUrl: true, transport: true, enabled: true, toolNames: true, allowedTools: true, catalogId: true, authKind: true, credentialCiphertext: true, readOnlyTools: true } as const;
+const select = { id: true, registryName: true, title: true, remoteUrl: true, transport: true, enabled: true, toolNames: true, allowedTools: true, catalogId: true, authKind: true, credentialCiphertext: true, readOnlyTools: true, askTools: true } as const;
 
 async function modesFor(repo: WorkspaceMcpRepo, organizationId: string): Promise<Map<string, ConnectorMode>> {
   if (!repo.workspaceConnectorPolicy) return new Map();
@@ -57,7 +57,7 @@ export async function listAgentMcpTools(repo: WorkspaceMcpRepo, organizationId: 
       const mode = modeOf(modes, r);
       if (mode === "blocked") return [];
       const tools = r.allowedTools.filter((t) => r.toolNames.includes(t));
-      const needsApproval = tools.filter((tool) => decideToolCall({ mode, tool, readOnlyTools: r.readOnlyTools ?? [] }) === "needs_approval");
+      const needsApproval = tools.filter((tool) => decideToolCall({ mode, tool, readOnlyTools: r.readOnlyTools ?? [], askTools: r.askTools }) === "needs_approval");
       return tools.length ? [{ server: r.registryName, title: r.title, mode: CONNECTOR_MODE_LABELS[mode].label, tools, needsApproval }] : [];
     }) } };
   } catch { return { ok: false, error: "mcp_servers_unavailable" }; }
@@ -116,7 +116,7 @@ export async function callWorkspaceMcpTool(repo: WorkspaceMcpRepo, organizationI
   } catch { return { ok: false, error: "mcp_servers_unavailable" }; }
   if (!row || !row.enabled) return { ok: false, error: "mcp_server_not_enabled" };
   if (!row.allowedTools.includes(tool) || !row.toolNames.includes(tool)) return { ok: false, error: "mcp_tool_not_approved" };
-  const decision = decideToolCall({ mode: modeOf(modes, row), tool, readOnlyTools: row.readOnlyTools ?? [] });
+  const decision = decideToolCall({ mode: modeOf(modes, row), tool, readOnlyTools: row.readOnlyTools ?? [], askTools: row.askTools });
   if (decision === "blocked") return { ok: false, error: "connector_blocked_by_admin" };
   if (decision === "needs_approval" && !deps.approved) return { ok: false, error: "connector_call_needs_approval: call request_connector_action with the same server, tool and arguments so a person can approve it" };
   if (row.transport !== "streamable-http") return { ok: false, error: "mcp_transport_unsupported" };

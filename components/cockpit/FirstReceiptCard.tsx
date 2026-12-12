@@ -1,3 +1,4 @@
+import { timeToFirstDeployLine } from "@/lib/onboarding/timeToFirstDeploy";
 import { EVIDENCE_PACK_CONTENTS, evidencePackHref, releaseRecordHref, type FirstDeploy } from "@/lib/onboarding/firstReceipt";
 
 /**
@@ -9,6 +10,7 @@ export function FirstReceiptCard({ deploy, headingLevel = 2 }: { deploy: FirstDe
   const json = evidencePackHref(deploy, "json");
   const record = releaseRecordHref(deploy);
   if (!zip || !json || !record) return null;
+  const took = timeToFirstDeployLine(deploy.signedUpAt, deploy.at);
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const when = new Date(deploy.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   return (
@@ -20,6 +22,7 @@ export function FirstReceiptCard({ deploy, headingLevel = 2 }: { deploy: FirstDe
             {deploy.repository}{deploy.environment ? ` to ${deploy.environment}` : ""}
           </Heading>
           <p className="mt-1 font-mono text-xs text-zinc-400">{deploy.commit!.slice(0, 12)} · {deploy.outcome} · {when}</p>
+          {took && <p className="mt-1 text-xs text-zinc-300">{took}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={zip} className="cockpit-btn cockpit-btn-primary">Download its receipt</a>

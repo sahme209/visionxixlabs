@@ -58,9 +58,39 @@ export function readOnlyToolNames(tools: Array<{ name: string; annotations?: Too
 
 export type ToolCallDecision = "run" | "needs_approval" | "blocked";
 
+/**
+ * A per-tool rule an owner or admin sets on top of the connector's mode:
+ * - "on":  the tool follows the connector's mode;
+ * - "ask": every call to this tool waits for a person, whatever the mode;
+ * - "off": the Agent can't call this tool (it is left out of allowedTools, and stays out after a re-check).
+ */
+export type ToolRule = "on" | "ask" | "off";
+export const TOOL_RULES: readonly ToolRule[] = ["on", "ask", "off"];
+export const TOOL_RULE_LABELS: Record<ToolRule, string> = { on: "On", ask: "Ask", off: "Off" };
+export function isToolRule(value: unknown): value is ToolRule {
+  return typeof value === "string" && (TOOL_RULES as readonly string[]).includes(value);
+}
+
+/** The rule for one tool on a stored server row. */
+export function toolRuleOf(row: { allowedTools: readonly string[]; askTools?: readonly string[] | null }, tool: string): ToolRule {
+  if (!row.allowedTools.includes(tool)) return "off";
+  return row.askTools?.includes(tool) ? "ask" : "on";
+}
+
+/**
+ * The tools approved for the Agent after a fresh check: every tool the server lists now, except ones an
+ * admin switched off before (they were listed but not approved). A tool that is new since the last check
+ * starts on, like the rest of the connector.
+ */
+export function approvedAfterCheck(previous: { toolNames: readonly string[]; allowedTools: readonly string[] } | null, tools: readonly string[]): string[] {
+  const off = new Set(previous ? previous.toolNames.filter((t) => !previous.allowedTools.includes(t)) : []);
+  return tools.filter((t) => !off.has(t));
+}
+
 /** What happens when the Agent calls one approved tool on a connector in this mode. */
-export function decideToolCall(input: { mode: ConnectorMode; tool: string; readOnlyTools: readonly string[] }): ToolCallDecision {
+export function decideToolCall(input: { mode: ConnectorMode; tool: string; readOnlyTools: readonly string[]; askTools?: readonly string[] | null }): ToolCallDecision {
   if (input.mode === "blocked") return "blocked";
+  if (input.askTools?.includes(input.tool)) return "needs_approval";
   if (input.mode === "allowed") return "run";
   if (input.mode === "reads") return input.readOnlyTools.includes(input.tool) ? "run" : "needs_approval";
   return "needs_approval";

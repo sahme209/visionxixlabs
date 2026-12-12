@@ -213,6 +213,7 @@ export function PreviewLook({ subject, data, visits, onRecorded, emptyNote }: {
   const [choosing, setChoosing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [phone, setPhone] = useState(false);
   const [, setTick] = useState(0);
   const key = subjectKey(subject);
   const mine = session && sessionKey(session) === key ? session : null;
@@ -235,7 +236,7 @@ export function PreviewLook({ subject, data, visits, onRecorded, emptyNote }: {
   async function open(target: PreviewTarget) {
     setBusy(true); setProblem(null); clearPreviewOutcome();
     const result = await openPreview({
-      target, allowedHosts: data.targets.map((t) => t.host), keepPictures: data.screenshots === true,
+      target, allowedHosts: data.targets.map((t) => t.host), keepPictures: data.screenshots === true, size: phone ? "phone" : "desktop",
       ...(subject.kind === "approval" ? { approvalId: subject.id } : subject.kind === "pull_request" ? { pullRequest: { repository: subject.repository, number: subject.number } } : { gatewayRequestId: subject.id }),
     });
     if (!result.ok) setProblem(result.reason); else setChoosing(false);
@@ -252,7 +253,7 @@ export function PreviewLook({ subject, data, visits, onRecorded, emptyNote }: {
         <div role="status" className="mt-2 flex flex-wrap items-center gap-3 rounded-md bg-white/4 px-3 py-2">
           <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
           <p className="min-w-0 flex-1 text-[12px] leading-5 text-zinc-300">
-            Preview window open on <span className="font-mono">{mine.host}</span> · {clock(elapsed)} · {mine.loaded ? `${pageCount} page${pageCount === 1 ? "" : "s"}` : "loading"}
+            Preview window open on <span className="font-mono">{mine.host}</span>{mine.size === "phone" ? " at phone size" : ""} · {clock(elapsed)} · {mine.loaded ? `${pageCount} page${pageCount === 1 ? "" : "s"}` : "loading"}
             {mine.refused.length > 0 ? ` · ${mine.refused.length} refused` : ""}
             {mine.keepPictures ? ` · ${mine.pictures === 0 ? "a picture of each page is kept" : `${picturesWords(mine.pictures)} kept`}` : ""}
           </p>
@@ -261,6 +262,11 @@ export function PreviewLook({ subject, data, visits, onRecorded, emptyNote }: {
       ) : candidates.length > 0 ? (
         <div className="mt-2">
           <button type="button" data-help-id="deployments.approvals.preview-open" aria-expanded={choosing} disabled={busy || Boolean(session)} title={session ? "Finish the preview that is open first" : undefined} onClick={() => { setProblem(null); if (candidates.length === 1) void open(candidates[0]!); else setChoosing((value) => !value); }} className="btn-secondary btn-sm">See it running</button>
+          {/* The same governed window at a phone's width: a narrow window, not a real phone. */}
+          <label className="ml-3 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
+            <input type="checkbox" data-help-id="deployments.approvals.preview-phone" checked={phone} disabled={busy || Boolean(session)} onChange={(event) => setPhone(event.target.checked)} />
+            Phone size
+          </label>
           {choosing && (
             <ul aria-label="Registered addresses for this change" className="mt-2 divide-y divide-white/6 rounded-md bg-white/4">
               {candidates.slice(0, 8).map((target) => {

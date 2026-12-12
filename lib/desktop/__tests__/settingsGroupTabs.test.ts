@@ -21,7 +21,7 @@ it("renders four group tabs with Account selected and its sections as sub-tabs",
   expect(groups().getAllByRole("tab").map(tab=>tab.textContent)).toEqual(["Account","Team & security","AI","Delivery"]);
   expect(selected("Account")).toBe("true");
   const sub=within(screen.getByRole("tablist",{name:"Account sections"}));
-  expect(sub.getAllByRole("tab").map(tab=>tab.textContent)).toEqual(["General","Profile","Appearance","Plan & usage"]);
+  expect(sub.getAllByRole("tab").map(tab=>tab.textContent)).toEqual(["General","Profile","Appearance","Usage & billing"]);
   expect(selected("General")).toBe("true");
   expect(screen.queryByRole("tab",{name:"Models"})).toBeNull();
 });

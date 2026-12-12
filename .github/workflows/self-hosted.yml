@@ -176,6 +176,13 @@ jobs:
             kind load image-archive "$RUNNER_TEMP/img.tar" --name v19
           done
           helm lint . --set app.publicUrl=http://v19.local --set postgresql.enabled=true --set postgresql.password=x
+          # OpenShift (no fixed user/group, Route) and Prometheus (ServiceMonitor, rules) render as intended.
+          helm template t . --set app.publicUrl=http://v19.local --set postgresql.enabled=true --set postgresql.password=x \
+            --set openshift.enabled=true --set openshift.route.enabled=true \
+            --set metrics.enabled=true --set metrics.serviceMonitor.enabled=true --set metrics.rules.enabled=true > /tmp/os.yaml
+          ! grep -E 'runAsUser|runAsGroup|fsGroup' /tmp/os.yaml
+          for k in Route ServiceMonitor PrometheusRule; do grep -q "^kind: $k$" /tmp/os.yaml; done
+          grep -q 'value: "on"' /tmp/os.yaml
           cat > /tmp/ci-values.yaml <<EOF
           image: { repository: v19-self-hosted, tag: local, pullPolicy: Never }
           app: { publicUrl: "http://v19.local", replicas: 2 }

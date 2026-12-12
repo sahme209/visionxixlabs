@@ -3,6 +3,7 @@
  * stage, gets the number of days it has been there, what V19 is doing about it on its own (activation
  * reminders), and what the founder could do next. Workspaces appear by the end of their id only.
  */
+import { medianTimeToFirstDeploy } from "@/lib/onboarding/timeToFirstDeploy";
 import { CHANNEL_LABEL, type SignupChannel } from "@/lib/growth/firstTouch";
 import { reminderTiming, type ActivationNudgeKind } from "@/lib/onboarding/activationNudges";
 import { workspaceLabel } from "./business";
@@ -66,6 +67,8 @@ export interface FunnelReport {
   /** Workspaces whose owner has no recorded sign-up channel (not measured, or declined measurement). */
   unrecordedChannel: number;
   accounts: FunnelAccount[];
+  /** Median time from sign-up to the first deployment, over the workspaces that deployed; null with none. */
+  timeToFirstDeploy: { ms: number; workspaces: number } | null;
 }
 
 const days = (from: string, now: Date) => Math.max(0, Math.floor((now.getTime() - Date.parse(from)) / DAY));
@@ -151,6 +154,7 @@ export function funnelReport(facts: readonly WorkspaceFacts[], now: Date, opts: 
     unrecordedChannel: facts.filter((f) => !f.channel).length,
     channels: [...byChannel.entries()].map(([channel, n]) => ({ channel, label: CHANNEL_LABEL[channel], count: n })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
     accounts,
+    timeToFirstDeploy: medianTimeToFirstDeploy(facts.map((f) => ({ signedUpAt: f.createdAt, firstDeployAt: f.firstDeployAt }))),
   };
 }
 
