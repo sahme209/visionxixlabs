@@ -7540,6 +7540,8 @@ model WorkspaceMcpServer {
   oauthStateHash   String?   @unique
   /// Tools the server marks read-only; "Reads only" mode runs only these without approval.
   readOnlyTools    String[]  @default([])
+  /// Approved tools an owner or admin set to "Ask": every call waits for a person, whatever the mode.
+  askTools         String[]  @default([])
   addedByUserId    String
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
