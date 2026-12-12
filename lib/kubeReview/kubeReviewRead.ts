@@ -6,6 +6,7 @@ import "server-only";
  * cannot be fetched is passed on as unreadable so the review says "not checked" instead of guessing.
  */
 import { KUBE_MAX_BYTES, KUBE_MAX_FILES, kubeCandidates, parseManifestObjects, reviewKubernetes, type KubeInputFile, type KubeReviewReport } from "./kubeReviewKernel";
+import type { ReviewFileReader } from "@/lib/reach/reviewFiles";
 
 export interface KubeChangedFile { path: string; status?: string | null; previousPath?: string | null }
 
@@ -30,13 +31,14 @@ async function fileAt(token: string, owner: string, repo: string, path: string, 
 }
 
 /** Null when the change touches no YAML that could be a Kubernetes manifest, or none of it holds an object. */
-export async function readKubeReview(input: { token: string; owner: string; repo: string; base: string; head: string; files: readonly KubeChangedFile[]; tags: readonly string[] }): Promise<KubeReviewReport | null> {
+export async function readKubeReview(input: { token: string; owner: string; repo: string; base: string; head: string; files: readonly KubeChangedFile[]; tags: readonly string[]; readFile?: ReviewFileReader }): Promise<KubeReviewReport | null> {
+  const at = (path: string, ref: string) => input.readFile ? input.readFile(path, ref, KUBE_MAX_BYTES) : fileAt(input.token, input.owner, input.repo, path, ref);
   const candidates = kubeCandidates(input.files);
   if (!candidates.length) return null;
   const fetched: KubeInputFile[] = await Promise.all(candidates.slice(0, KUBE_MAX_FILES).map(async (f): Promise<KubeInputFile> => {
     const [before, after] = await Promise.all([
-      f.status === "added" ? Promise.resolve({ text: null }) : fileAt(input.token, input.owner, input.repo, f.previousPath ?? f.path, input.base),
-      f.status === "removed" ? Promise.resolve({ text: null }) : fileAt(input.token, input.owner, input.repo, f.path, input.head),
+      f.status === "added" ? Promise.resolve({ text: null }) : at(f.previousPath ?? f.path, input.base),
+      f.status === "removed" ? Promise.resolve({ text: null }) : at(f.path, input.head),
     ]);
     if ("error" in before) return { path: f.path, before: null, after: null, unreadable: before.error };
     if ("error" in after) return { path: f.path, before: null, after: null, unreadable: after.error };

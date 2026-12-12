@@ -194,7 +194,7 @@ export function checkUndo(input: { files: UndoInputFile[]; base: string | null }
   const files: UndoFile[] = []; const all: UndoFinding[] = [];
   for (const f of migrations) {
     if (!f.path.toLowerCase().endsWith(".sql")) { files.push({ path: f.path, state: "not_checked", note: "A migration written as code. V19 reads SQL migrations only, so check this one by hand.", edited: false, statements: 0 }); continue; }
-    if (f.patch === null || f.patch === undefined) { files.push({ path: f.path, state: "not_checked", note: "GitHub did not include this file's text (it may be too large), so V19 could not read it.", edited: false, statements: 0 }); continue; }
+    if (f.patch === null || f.patch === undefined) { files.push({ path: f.path, state: "not_checked", note: "V19 did not get this file's text (it may be too large), so it could not read it.", edited: false, statements: 0 }); continue; }
     const { text, edited } = addedText(f.patch);
     const statements = splitStatements(text);
     let count = 0;

@@ -34,6 +34,11 @@ vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({
   parseRepositoryFullName: (s: string) => { const [owner, repo] = s.split("/"); return owner && repo ? { owner, repo } : null; },
 }));
 
+const forgejoCred = vi.hoisted(() => vi.fn());
+const forgejoClient = vi.hoisted(() => ({ compare: vi.fn(), getCommit: vi.fn(), readRawFile: vi.fn() }));
+vi.mock("@/lib/integrations/forgejo/forgejoConnection", () => ({ loadForgejoCredential: forgejoCred }));
+vi.mock("@/lib/integrations/forgejo/forgejoCodeClient", () => ({ createForgejoCodeClient: () => forgejoClient }));
+
 import { readReach } from "../reachRead";
 import { recordReachDecision } from "../reachStore";
 
@@ -309,3 +314,42 @@ describe("readReach for a governed secret or flag change", () => {
   });
 });
 
+
+describe("readReach: V19 Code (Forgejo) changes", () => {
+  beforeEach(() => {
+    db.deployApprovalRequest.findFirst.mockResolvedValue({ id: "apr_f", kind: "merge", environmentId: "env_prod", repositoryFullName: "forgejo:acme/web", commitSha: HEAD, createdAt: T("2026-12-06T10:00:00Z") });
+    forgejoCred.mockResolvedValue({ baseUrl: "https://code.example.com", token: "t" });
+  });
+
+  it("lists the files commit by commit and runs the same reviews on V19 Code", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("GitHub must not be asked"); }));
+    forgejoClient.compare.mockResolvedValue({ totalCommits: 2, commits: [{ sha: "1".repeat(40) }, { sha: "2".repeat(40) }] });
+    forgejoClient.getCommit.mockImplementation(async (sha: string) => sha.startsWith("1")
+      ? { parents: [LIVE], files: [{ path: "infra/network.tf", status: "modified" }, { path: "db/migrations/002_drop.sql", status: "added" }] }
+      : { parents: ["1".repeat(40)], files: [{ path: "src/app.ts", status: "modified" }] });
+    const rule = (cidr: string) => `resource "aws_security_group_rule" "in" {\n  type = "ingress"\n  cidr_blocks = ["${cidr}"]\n}\n`;
+    forgejoClient.readRawFile.mockImplementation(async (ref: string, path: string) => {
+      if (path.endsWith(".sql")) return ref === HEAD ? { text: "ALTER TABLE users DROP COLUMN phone;\n" } : "missing";
+      return { text: rule(ref === LIVE ? "10.0.0.0/8" : "0.0.0.0/0") };
+    });
+    const data = await readReach("org_1", { kind: "approval", id: "apr_f" });
+    expect(data!.code).toMatchObject({ state: "read", base: LIVE, files: 3 });
+    expect(data!.code.terraform).toMatchObject({ verdict: "look" });
+    expect(data!.code.undo).toBeDefined();
+    expect(data!.apps.map((a) => a.id)).toEqual(["tgt_web"]);
+  });
+
+  it("says why when V19 Code isn't connected, and never asks GitHub", async () => {
+    forgejoCred.mockResolvedValue(null);
+    const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
+    const data = await readReach("org_1", { kind: "approval", id: "apr_f" });
+    expect(data!.code).toMatchObject({ state: "unavailable", note: "V19 Code isn't connected, so the changed files could not be listed." });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not guess a file list past the commit limit", async () => {
+    forgejoClient.compare.mockResolvedValue({ totalCommits: 41, commits: [] });
+    const data = await readReach("org_1", { kind: "approval", id: "apr_f" });
+    expect(data!.code.note).toMatch(/More than 40 commits/);
+  });
+});

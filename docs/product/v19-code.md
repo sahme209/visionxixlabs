@@ -683,3 +683,11 @@ GitHub's push protection refuses a push that carries a credential in a known for
 - **Where it shows.** `v19/merge-check`, the pull request page's merge checklist (Secrets) and Secrets card, the compare page's list of what the branch will need, and every merge from V19 (page, merge queue and merge when ready). It never says a change has no secrets: only that no commit adds one in a format V19 looks for.
 
 Rules in `lib/integrations/forgejo/secretRule.ts` and `secretPatterns.ts` (pure) and `mergeCheck.ts`; commits read and allowances recorded by `secretEvidenceServer.ts`; setting in `secretRuleServer.ts`, `/api/dashboard/forgejo-connection/secret-rule` and `components/cockpit/ForgejoSecretRule.tsx`; allowance route `/api/dashboard/forgejo-code/secret-allow`. Tests: `lib/integrations/forgejo/__tests__/secretRule.test.ts`, `secretEvidenceServer.test.ts`, `app/api/dashboard/forgejo-code/__tests__/secretAllowRoute.test.ts`. Demo step `18z4`. V19 Code (Forgejo/Gitea) only; never claim it for GitHub repositories, where GitHub's own push protection applies. No migration.
+
+## Reach on V19 Code changes (December 12)
+
+A merge or deploy approval for a V19 Code repository shows the same "What this touches" picture as a GitHub
+one, code lane included: the files between the live commit and the commit under review (read commit by
+commit, up to 40 commits) and the Kubernetes, dependency, workflow, Dockerfile, Terraform and Undo reviews,
+reading files from the V19 Code server itself. Past 40 commits Reach lists no files and points to the pull
+request. See `docs/product/reach.md`.

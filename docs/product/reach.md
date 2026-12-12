@@ -236,8 +236,8 @@ that already exists is flagged too, because databases that ran it will not run t
 the approver, never a block.
 
 An empty lane says it found nothing on record ("No V19 secret is handed to it here"), never that nothing
-is affected. When the diff cannot be read the code lane says why (GitHub not connected, no live commit yet,
-V19 Code repositories not compared here yet). A flag is shown because it is live where the change lands;
+is affected. When the diff cannot be read the code lane says why (GitHub or V19 Code not connected, no live
+commit yet, too many commits on V19 Code). A flag is shown because it is live where the change lands;
 whether the change reads it is not known, and its close-up says so. Secret values are never read: names,
 versions and fingerprints only.
 
@@ -324,7 +324,12 @@ not a gap, the same rule as looks in the preview window.
 
 - Hosting, secrets, flags and runners are V19's own products. A workspace that deploys elsewhere sees those
   lanes empty with a reason; customers, code and history still come from approvals, environments and GitHub.
-- Merge approvals on V19 Code show everything except the code lane.
+- V19 Code (Forgejo) changes (December 12) get the full code lane: V19 Code's compare lists commits, not files,
+  so Reach reads up to 40 commits one by one (`lib/reach/reachForgejo.ts`, pure rules in `forgejoFiles.ts`:
+  first status wins, added-then-removed files dropped, merge commits left out) and gives every change review a
+  reader on the same server (`ReviewFileReader`). Past 40 commits it lists no files and says the pull request
+  does. SQL migrations get a line-by-line patch built from both commits for the Undo check (not a real diff:
+  an edited migration reads as edited, which is what the check needs).
 - The Kubernetes review reads plain manifests and Kustomize files as written; it does not render Helm charts or
   build Kustomize overlays, and says so for each template it skips.
 - The dependency review reads lockfiles as written: Go's indirect modules only as `go.mod` lists them (not
