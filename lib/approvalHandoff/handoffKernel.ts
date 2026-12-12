@@ -227,11 +227,19 @@ export interface RiskPicture {
   apps: ReadonlyArray<{ id: string; name: string; liveCommit: string | null }>;
   customers: ReadonlyArray<{ key: string; value: string }>;
   secrets: ReadonlyArray<{ name: string }>;
-  code: { state: "read" | "unavailable" | "not_applicable"; files: number; rollback: "likely_clean" | "needs_plan" | null };
+  code: {
+    state: "read" | "unavailable" | "not_applicable"; files: number; rollback: "likely_clean" | "needs_plan" | null;
+    /** Reach's change reviews and their verdicts ("stop" | "look" | "routine" | "not_checked"). Absent in pictures kept before the reviews counted. */
+    reviews?: ReadonlyArray<{ name: string; verdict: string }>;
+    /** Reviews V19 tried and could not run this time. */
+    reviewsFailed?: ReadonlyArray<string>;
+  };
   history: ReadonlyArray<{ id: string; outcome: string; incidents: ReadonlyArray<{ title: string; reportedAt: string }> }>;
 }
 
 const BAD = new Set(["incident", "rolled_back", "failed", "health_failed"]);
+const REVIEW_WORD: Record<string, string> = { stop: "policy says stop", look: "worth a look", not_checked: "not checked" };
+const reviewRank = (verdict: string) => (verdict === "stop" ? 3 : verdict === "look" ? 2 : verdict === "not_checked" ? 1 : 0);
 const short = (sha: string | null) => (sha ? sha.slice(0, 7) : "nothing");
 
 /**
@@ -264,6 +272,14 @@ export function newRiskSince(seen: RiskPicture, now: RiskPicture): string[] {
   if (newSecrets.length) out.push(`It now gets ${plural(newSecrets.length, "more secret")}.`);
   if (seen.code.rollback !== "needs_plan" && now.code.rollback === "needs_plan") out.push("Its database change now needs a rollback plan.");
   if (seen.code.state === "read" && now.code.state === "read" && now.code.files > seen.code.files) out.push(`The diff grew from ${plural(seen.code.files, "file")} to ${plural(now.code.files, "file")}.`);
+  // A change review that got worse (or appeared at "look" or "stop") is new risk. A picture kept before reviews counted compares nothing.
+  if (seen.code.reviews) {
+    for (const r of now.code.reviews ?? []) {
+      const was = seen.code.reviews.find((x) => x.name === r.name);
+      if (reviewRank(r.verdict) > Math.max(reviewRank(was?.verdict ?? "routine"), 1)) out.push(`The ${r.name} review now says: ${REVIEW_WORD[r.verdict] ?? r.verdict}.`);
+    }
+  }
+  if (now.code.reviewsFailed?.length) out.push(`V19 could not run the ${now.code.reviewsFailed[0]} this time.`);
   // Dedupe: an app line and a history line can describe the same release.
   return [...new Set(out)];
 }
@@ -274,6 +290,8 @@ export function overStandingLimits(now: RiskPicture, limits: StandingLimits): st
   if (now.code.state === "unavailable") out.push("V19 couldn't read the diff, so it can't check your size limit.");
   else if (now.code.state === "read" && now.code.files > limits.maxFiles) out.push(`The diff is ${plural(now.code.files, "file")}, over your limit of ${limits.maxFiles}.`);
   if (!limits.allowMigrations && now.code.rollback === "needs_plan") out.push("It changes the database in a way Roll back can't undo cleanly.");
+  for (const r of now.code.reviews ?? []) if (r.verdict === "stop") out.push(`The ${r.name} review says the policy says stop.`);
+  if (now.code.reviewsFailed?.length) out.push(`V19 could not run the ${now.code.reviewsFailed[0]}, so it can't say what the change brings.`);
   const last = now.history[0];
   if (last && BAD.has(last.outcome)) out.push(`The last release here ${last.outcome.replace("_", " ")}.`);
   return out;

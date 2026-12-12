@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2, CircleDashed, Download, FlaskConical, ExternalLink, FileDiff, FileSignature, GitCommitHorizontal, GitMerge, GitPullRequest, Layers, ListOrdered, GitPullRequestClosed, MessageSquare, Package, Rocket, ShieldAlert, ShieldCheck, Sparkles, Users, XCircle } from "lucide-react";
-import { DeployApprovalButtons } from "@/components/cockpit/DeployApprovalButtons";
+import { PullApprovalDecision } from "@/components/cockpit/pulls/PullApprovalDecision";
 import { AiSummaryPanel, AllowSecretButton, AskApprovalButton, AskExceptionForm, CommentForm, MergeBox, UpdateBranchButton } from "@/components/cockpit/code/CodeClientBits";
 import { askableExceptionRules, EXCEPTION_RULE_LABEL, exceptionRuleNames } from "@/lib/integrations/forgejo/mergeExceptions";
 import { listExceptionsFor, type ExceptionView } from "@/lib/integrations/forgejo/forgejoMergeExceptions";
@@ -476,7 +476,7 @@ export default async function CodePullPage({ params, searchParams }: { params: P
                   {pendingApprovals.map((approval) => (
                     <li key={approval.id} className="space-y-1.5 text-[12px]">
                       <p><Pill tone="amber">Waiting</Pill> <span className="text-zinc-300">{approval.environment}</span> <span className="text-zinc-500">· asked by {approval.requestedBy} · {approval.approvals.length}/{approval.requiredApprovals}</span></p>
-                      <DeployApprovalButtons id={approval.id} isRequester={approval.requestedByMe} kind="merge" />
+                      {approval.requestedByMe ? <p className="text-zinc-500">You asked for this approval, so someone else has to decide it.</p> : <PullApprovalDecision approvalId={approval.id} />}
                     </li>
                   ))}
                 </ul>

@@ -44,13 +44,16 @@ export async function readAnthropicByokHealthFacts(organizationId: string, keyUp
       select: { occurredAt: true, detail: true },
     }),
   ]);
-  let providerListCents30d = 0;
+  // Added up in millionths of a dollar: a cached step often costs under a cent.
+  let listMicroUsd = 0;
   let v19FeeCents30d = 0;
+  const amount = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
   for (const row of recent) {
     v19FeeCents30d += row.billedCents;
-    const list = (row.metadata as { listCostCents?: unknown } | null)?.listCostCents;
-    if (typeof list === "number" && Number.isFinite(list) && list >= 0) providerListCents30d += list;
+    const meta = row.metadata as { listCostCents?: unknown; listCostMicroUsd?: unknown } | null;
+    listMicroUsd += amount(meta?.listCostMicroUsd) ?? (amount(meta?.listCostCents) ?? 0) * 10_000;
   }
+  const providerListCents30d = Math.round(listMicroUsd / 10_000);
   const kind = (rejection?.detail as { kind?: unknown } | null)?.kind;
   return {
     keyUpdatedAt,

@@ -8,7 +8,7 @@ import "server-only";
 import { generateText, streamText, transcribe, Output, gateway as gatewayTools, isStepCount, type TextStreamPart, type ToolSet } from "ai";
 import { consumeSmallSonnetDispatch } from "@/lib/billing/smallSonnetRequest";
 import { boundedAIOutputTokens } from "@/lib/billing/requestReservationCents";
-import { redact } from "@/lib/security/redaction";
+import { safeForModel } from "@/lib/ai/modelInput";
 import {
   AIProviderError,
   type AIClassifyResponse,
@@ -129,7 +129,7 @@ export class VercelGatewayProvider implements AIProvider {
         ? consumeCodingProviderDispatchForRequest(options.codingDispatch, { ...payload, model, maxTokens: options.maxTokens, temperature: options.temperature, organizationId: options.organizationId, correlationId: options.correlationId }, Date.now())
         : undefined;
       const bounded = options?.smallAgentDispatch
-        ? consumeSmallSonnetDispatch(options.smallAgentDispatch, { ...options, model, prompt: redact(prompt), system: options.system === undefined ? undefined : redact(options.system) })
+        ? consumeSmallSonnetDispatch(options.smallAgentDispatch, { ...options, model, prompt: safeForModel(prompt), system: options.system === undefined ? undefined : safeForModel(options.system) })
         : undefined;
       assertOnlineAIDispatch();
       const result = await generateText({
@@ -242,7 +242,7 @@ export class VercelGatewayProvider implements AIProvider {
         throw new AIProviderError({ provider: this.name, kind: "bad_response", message: "images are not admitted on this dispatch" });
       }
       const bounded = options?.smallAgentDispatch
-        ? consumeSmallSonnetDispatch(options.smallAgentDispatch, { ...options, model, prompt: redact(prompt), system: options.system === undefined ? undefined : redact(options.system) })
+        ? consumeSmallSonnetDispatch(options.smallAgentDispatch, { ...options, model, prompt: safeForModel(prompt), system: options.system === undefined ? undefined : safeForModel(options.system) })
         : undefined;
       assertOnlineAIDispatch();
       const result = streamText({
@@ -319,7 +319,7 @@ export class VercelGatewayProvider implements AIProvider {
     const startedAt = Date.now();
     const correlationTag = options.correlationId ? `correlation:${options.correlationId}`.slice(0, 64) : "request:unattributed";
     try {
-      const prompt = boundedAIInput(`Search the web for current, reliable information about: ${redact(query)}`).prompt;
+      const prompt = boundedAIInput(`Search the web for current, reliable information about: ${safeForModel(query)}`).prompt;
       const result = await generateText({
         model,
         system: "Call web_search exactly once. Use the request as the objective and give two or three short keyword queries. Do not answer from memory.",

@@ -43,8 +43,8 @@ export default async function SupportConfirmationPage({ searchParams }: { search
       <div className="w-full rounded-3xl border border-white/10 bg-[#1a1a18] p-7 sm:p-12">
         {state.badgeAvailable
           ? <CheckCircleIcon aria-hidden="true" className="h-10 w-10 text-emerald-300" />
-          : <ClockIcon aria-hidden="true" className="h-10 w-10 text-orange-300" />}
-        <p className="mt-8 text-[11px] uppercase tracking-[0.2em] text-orange-300">Founding Supporters</p>
+          : <ClockIcon aria-hidden="true" className="h-10 w-10 text-zinc-300" />}
+        <p className="mt-8 text-[11px] uppercase tracking-[0.2em] text-zinc-300">Founding Supporters</p>
         <h1 className="mt-3 text-4xl font-medium tracking-tighter text-zinc-50 sm:text-5xl">{state.title}</h1>
         <p className="mt-5 max-w-xl text-base leading-7 text-zinc-400">{state.detail}</p>
         {state.badgeAvailable && !badgeHref && (
@@ -57,7 +57,7 @@ export default async function SupportConfirmationPage({ searchParams }: { search
         )}
         <div className="mt-10 border-t border-white/8 pt-6 text-sm text-zinc-400">
           {purchase && <p>Reference: {purchase.id}</p>}
-          <p className="mt-2">Questions? <a href="mailto:support@visionxixlabs.com" className="text-orange-300 underline underline-offset-2">support@visionxixlabs.com</a></p>
+          <p className="mt-2">Questions? <a href="mailto:support@visionxixlabs.com" className="text-zinc-300 underline underline-offset-2">support@visionxixlabs.com</a></p>
           <Link href="/support#join" className="mt-5 inline-block text-zinc-300 underline underline-offset-2 hover:text-white">Return to the Founding Supporters page</Link>
         </div>
       </div>

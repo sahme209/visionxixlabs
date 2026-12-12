@@ -16,7 +16,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { currentContext } from "@/lib/auth/currentContext";
 import { isSameOriginRequest } from "@/lib/auth/requestOrigin";
 import { changeImpact, environmentsToApprove, planForEnvironment, readDefinition, validateProcess } from "@/lib/deployProcess/processKernel";
-import { createProcess, environmentFacts, listProcesses, readProcess, restoreVersion, saveProcessVersion, saveWorkspaceTemplate, templateLibrary, withdrawProcessChange } from "@/lib/deployProcess/processStore";
+import { createProcess, credentialIssues, environmentFacts, listProcesses, readProcess, restoreVersion, saveProcessVersion, saveWorkspaceTemplate, templateLibrary, withdrawProcessChange } from "@/lib/deployProcess/processStore";
 import type { StepTemplate } from "@/lib/deployProcess/stepTemplates";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +67,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       // Target roles and rolling batches show once V19 Runner deploy targets exist (round 2).
       const impact = changeImpact(current, definition, environments);
       return ok({
-        issues: validateProcess(definition, environments),
+        issues: [...validateProcess(definition, environments), ...credentialIssues(definition)],
         plans: environments.map((e) => planForEnvironment(definition, e, { skip })),
         impact,
         needsApproval: environmentsToApprove(impact).map((i) => i.environment.slug),
