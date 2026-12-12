@@ -1152,3 +1152,11 @@ Like Render's private network and Railway's `*.railway.internal`, with environme
 - **Checked on real Docker** (the agent's own functions): same-environment app reached `api.internal` across two copies; another environment and a preview could not resolve it or the app's container name; Caddy and the agent reached it; the database was reachable only from its environment and left the shared network once empty; an unused environment network was removed.
 - **Cockpit**: Settings → Private network shows the address. Only apps on the same server share a network.
 - No migration. Demo step 19z38. Tests in `lib/hosting/__tests__/hostingNetwork.test.ts`.
+
+## Autoscaling (December 12, upgrade round BH)
+
+- **What**: per environment, `HostingTarget.autoscale` `{min, max, cpuPercent, memoryPercent, p95Ms, requestsPerCopy}` (at least one target; memory needs a memory limit; a worker can't use traffic targets; never with a persistent disk). Cockpit Scaling → Autoscaling; ops action `autoscale`, audit `hosting.autoscale_changed`.
+- **Rules** (`lib/hosting/hostingAutoscale.ts`, pure): clamp into range first; up when a signal is over target in each of the last 3 minutes, to `ceil(copies × worst ratio)` (at least one more, at most max), 3-minute cooldown; down one copy when every signal stayed under 60% of target for 10 minutes judged with one copy fewer, 10-minute cooldown; minutes without numbers never count as quiet; nothing during a deploy or gradual rollout.
+- **Where**: `autoscaleServer` (`hostingAutoscaleStore.ts`) runs in `readDesiredState` when the server checks in (each environment at most once a minute), from `HostingMetricSample.apps` (CPU and memory per environment) and `HostingSlotSample` (requests, p95); it updates `instances` with compare-and-swap and audits `hosting.autoscaled` with the reason. A manual scale stays inside the range. No agent change (the agent already follows `instances`).
+- Like Render's autoscaling (CPU/memory) and Heroku's (response time). Not claimed: scale to zero, scaling across servers.
+- Migration `20261212110000_hosting_autoscale` must be applied to production with the deploy. Demo step 19z39. Tests in `lib/hosting/__tests__/hostingAutoscale.test.ts`.

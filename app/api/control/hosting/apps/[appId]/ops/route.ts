@@ -42,7 +42,7 @@ import { openReleaseAddress } from "@/lib/hosting/hostingReleaseAddressStore";
 import { createShareLink } from "@/lib/hosting/hostingShareLinkStore";
 import { clearBuildCache } from "@/lib/hosting/hostingBuildCacheStore";
 import { saveLogDrain, testLogDrain } from "@/lib/hosting/hostingLogDrainStore";
-import { appOperations, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setAutoDeployWaitChecks, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
+import { appOperations, setAutoscale, setGradualRollout, createDeployHook, deleteDeployHook, RANGES, requestJobRun, setAutoDeploy, setAutoDeployWaitChecks, setJobs, setRunJobs, setVariables, updateScale, type Range } from "@/lib/hosting/hostingOpsStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -71,7 +71,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 type Result = { ok: true; url?: string | null; endsAt?: string; reused?: boolean; runId?: string; webhookSecret?: string; delivered?: string[]; secret?: string; drainDelivered?: boolean; drainError?: string | null } | { ok: false; error: string; key?: string; index?: number };
-const STATUS: Record<string, number> = { member_sign_in_off: 409, member_sign_in_unavailable: 503, no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409, auto_deploy_off: 409, routing_changed: 409, no_automation_token: 409, share_address_not_found: 404, share_not_protected: 409, share_hours_invalid: 400, disk_off: 409, disk_not_on_server_yet: 409, backup_not_found: 404, restore_in_progress: 409, worker_no_address: 409, worker_has_domains: 409, worker_previews_on: 409, worker_branch_previews_on: 409, worker_no_gradual_rollouts: 409, worker_canary_running: 409, worker_no_previews: 409 };
+const STATUS: Record<string, number> = { member_sign_in_off: 409, member_sign_in_unavailable: 503, no_alert_destinations: 409, no_log_drain: 409, target_not_found: 404, app_not_found: 404, job_not_found: 404, jobs_not_placed: 409, nothing_running: 409, job_already_running: 409, release_not_found: 404, release_never_ran: 409, no_preview_server: 409, release_cannot_be_copied: 409, auto_deploy_off: 409, routing_changed: 409, no_automation_token: 409, share_address_not_found: 404, share_not_protected: 409, share_hours_invalid: 400, disk_off: 409, disk_not_on_server_yet: 409, backup_not_found: 404, restore_in_progress: 409, worker_no_address: 409, worker_has_domains: 409, worker_previews_on: 409, worker_branch_previews_on: 409, worker_no_gradual_rollouts: 409, worker_canary_running: 409, worker_no_previews: 409, autoscale_disk: 409, autoscale_worker_no_traffic: 409, autoscale_memory_needs_limit: 409 };
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ appId: string }> }) {
   if (!isSameOriginRequest(request)) return fail("cross_origin_refused", 403);
@@ -87,6 +87,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     let result: Result;
     switch (body.action) {
       case "scale": result = await updateScale(ctx, appId, body.targetId, body); break;
+      case "autoscale": result = await setAutoscale(ctx, appId, body.targetId, body); break;
       case "gradual_rollout": result = await setGradualRollout(ctx, appId, body.targetId, body); break;
       case "auto_deploy": result = await setAutoDeploy(ctx, appId, body.targetId, body.branch ?? null); break;
       case "auto_deploy_wait_checks": result = await setAutoDeployWaitChecks(ctx, appId, body.targetId, body.on); break;

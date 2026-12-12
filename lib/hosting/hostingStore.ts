@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
 import { preDeployFor, preDeployOf } from "@/lib/hosting/hostingPreDeploy";
+import { autoscaleServer } from "@/lib/hosting/hostingAutoscaleStore";
 import { diskFor, diskOf, disksToRemove, instancesWithDisk } from "@/lib/hosting/hostingDisk";
 import { networkFor, privateHost, serverNetworks } from "@/lib/hosting/hostingNetwork";
 import { isWorkerRelease, workerOf } from "@/lib/hosting/hostingWorker";
@@ -164,7 +165,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   // A branch preview nobody pushed to for two weeks stops.
   await expireIdleBranchPreviews(server, now).catch(() => undefined);
   const [targets, previewRows] = await Promise.all([
-    prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId }, select: { slot: true, appId: true, environmentId: true, instances: true, cpuLimit: true, memoryLimitMb: true, runJobs: true } }),
+    prisma.hostingTarget.findMany({ where: { serverId: server.id, organizationId: server.organizationId }, select: { id: true, slot: true, appId: true, environmentId: true, instances: true, cpuLimit: true, memoryLimitMb: true, runJobs: true, autoscale: true, autoscaledAt: true } }),
     prisma.hostingRollout.findMany({ where: { serverId: server.id, organizationId: server.organizationId, kind: { in: ["preview", "upload", "snapshot"] }, createdAt: { gt: new Date(now.getTime() - 30 * 86_400_000) } }, select: { slot: true, removedAt: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 500 }),
   ]);
   // A preview, folder-deploy or release-address slot is live while its newest rollout was not removed; removed ones are cleaned off the server for 7 days.
@@ -221,6 +222,13 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   const preDeployByApp = new Map(routedApps.map((a) => [a.id, preDeployOf(a.routing)]));
   // The persistent disk: mounted into releases (and their pre-deploy command and jobs) of the slot's own volume.
   const diskByApp = new Map(routedApps.map((a) => [a.id, diskOf(a.routing)]));
+  // Autoscaling: a release with autoscale on moves its copy count from its own load; never during a deploy or with a disk.
+  {
+    const busySlots = new Set(state.filter((x) => x.next || x.canary).map((x) => x.slot));
+    const diskApps = new Set([...diskByApp.entries()].filter(([, d]) => d).map(([id]) => id));
+    const scaled = await autoscaleServer(server, targets, { busySlots, diskApps }, now).catch(() => new Map<string, number>());
+    for (const t of targets) { const n = scaled.get(t.id); if (n !== undefined) t.instances = n; }
+  }
   // Background workers: releases run without any address or routing, healthy once they keep running (agent 0.27.0).
   const workerByApp = new Map(routedApps.map((a) => [a.id, workerOf(a.routing)]));
   // Private networking: each environment its own network, previews their own; a release answers to <app>.internal there.

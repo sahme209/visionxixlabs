@@ -20,6 +20,7 @@ import { NO_BUILD_FILTERS, describeBuildFilters, validateBuildFilters, type Buil
 import { errorText, StatusDot, StatusPill, timeAgo, type Tone } from "./hostingUi";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
 import type { SetupRow, SetupValues } from "@/lib/setupAssist/setupAssist";
+import { describeAutoscale, type Autoscale } from "@/lib/hosting/hostingAutoscale";
 
 const rowsOf = (v: unknown): SetupRow[] => (Array.isArray(v) ? v.filter((r): r is SetupRow => !!r && typeof r === "object" && !Array.isArray(r)) : []);
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : typeof v === "number" ? String(v) : fallback);
@@ -31,6 +32,7 @@ interface TopPath { path: string; method: string; count: number; errors: number;
 export interface OpsEnv {
   targetId: string; environmentId: string; environmentName: string; tier: string; slot: string;
   scale: { instances: number; cpuLimit: number | null; memoryLimitMb: number | null };
+  autoscale?: Autoscale | null; autoscaledAt?: string | null;
   gradualRollout?: { steps: number[]; stepMinutes: number | null; autoRollback: boolean; describe: string };
   autoDeploy: { branch: string; actsAs: string | null; waitChecks: boolean; checks: { state: string; note: string; at: string | null; waitingSha: string | null } | null } | null; deployHook: { branch: string | null; actsAs: string | null } | null; runJobs: boolean;
   traffic: { summary: Summary; points: TrafficPoint[]; topPaths: TopPath[]; lastSampleAt: string | null };
@@ -298,7 +300,7 @@ export function ScalingTab({ ops, act, busy, after }: { ops: Ops | null; act: Op
   return (
     <div className="space-y-4">
       {ops.canEdit && <SetupAssist task="hosting_scale" onApply={applyAgent} options={{ environment: ops.environments.map((e) => ({ value: e.targetId, label: `${e.environmentName} (${e.tier}), ${e.scale.instances} running` })) }} />}
-      {ops.environments.map((env) => { const p = preset?.targetId === env.targetId ? preset : null; return <Fragment key={env.targetId}><ScaleCard key={`${env.targetId}:${env.scale.instances}:${env.scale.cpuLimit}:${env.scale.memoryLimitMb}:${p?.version ?? 0}`} env={env} preset={p} act={act} busy={busy} canEdit={ops.canEdit} />{after?.(env, ops.canEdit)}</Fragment>; })}
+      {ops.environments.map((env) => { const p = preset?.targetId === env.targetId ? preset : null; return <Fragment key={env.targetId}><ScaleCard key={`${env.targetId}:${env.scale.instances}:${env.scale.cpuLimit}:${env.scale.memoryLimitMb}:${p?.version ?? 0}`} env={env} preset={p} act={act} busy={busy} canEdit={ops.canEdit} /><AutoscaleCard key={`as:${env.targetId}:${JSON.stringify(env.autoscale ?? null)}`} env={env} act={act} busy={busy} canEdit={ops.canEdit} />{after?.(env, ops.canEdit)}</Fragment>; })}
       <p className="text-xs text-zinc-500">Each copy runs as its own container behind the environment&apos;s HTTPS proxy, which spreads requests across them and skips a copy that stops answering. A new deploy starts every copy and checks each one&apos;s health before any traffic moves, all at once or step by step with gradual rollout. Pull-request previews always run one copy.</p>
     </div>
   );
@@ -326,6 +328,40 @@ function ScaleCard({ env, preset, act, busy, canEdit }: { env: OpsEnv; preset?: 
         {canEdit && <button type="button" className="hosting-btn hosting-btn-primary" disabled={busy || !changed} onClick={() => void act({ action: "scale", targetId: env.targetId, instances: n, cpuLimit: cpu.trim() || null, memoryLimitMb: mem.trim() || null }, `${env.environmentName} now runs ${n} ${n === 1 ? "copy" : "copies"}. The server applies it within a minute, health-checking each new copy first.`)}>Apply</button>}
       </div>
       {env.scale.memoryLimitMb !== null && <p className="mt-3 text-xs text-zinc-400">A copy that goes over its memory limit is stopped and restarted; it shows as &quot;Out of memory&quot; under Observability.</p>}
+    </Panel>
+  );
+}
+
+function AutoscaleCard({ env, act, busy, canEdit }: { env: OpsEnv; act: OpsAction; busy: boolean; canEdit: boolean }) {
+  const a = env.autoscale ?? null;
+  const str = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
+  const [on, setOn] = useState(Boolean(a));
+  const [min, setMin] = useState(str(a?.min ?? 1));
+  const [max, setMax] = useState(str(a?.max ?? Math.max(3, env.scale.instances)));
+  const [cpu, setCpu] = useState(str(a ? a.cpuPercent : 70));
+  const [mem, setMem] = useState(str(a?.memoryPercent));
+  const [p95, setP95] = useState(str(a?.p95Ms));
+  const [rpm, setRpm] = useState(str(a?.requestsPerCopy));
+  const num = (v: string) => (v.trim() === "" ? null : Number(v));
+  const save = () => void act(on
+    ? { action: "autoscale", targetId: env.targetId, on: true, min: num(min), max: num(max), cpuPercent: num(cpu), memoryPercent: num(mem), p95Ms: num(p95), requestsPerCopy: num(rpm) }
+    : { action: "autoscale", targetId: env.targetId, on: false },
+    on ? `${env.environmentName} now scales between ${min} and ${max} copies from its own load.` : `${env.environmentName} keeps a fixed number of copies.`);
+  return (
+    <Panel title={`Autoscaling · ${env.environmentName}`} note={a ? `${describeAutoscale(a)}${env.autoscaledAt ? ` · last change ${new Date(env.autoscaledAt).toLocaleString()}` : ""}` : "Off: a fixed number of copies"}>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={on} disabled={!canEdit} onChange={(e) => setOn(e.target.checked)} /> Add and remove copies from the load the server measures</label>
+      {on && (
+        <div className="mt-3 flex flex-wrap items-end gap-4">
+          <label className="hosting-field">Fewest copies<input className="hosting-input w-20" inputMode="numeric" disabled={!canEdit} value={min} onChange={(e) => setMin(e.target.value)} /></label>
+          <label className="hosting-field">Most copies<input className="hosting-input w-20" inputMode="numeric" disabled={!canEdit} value={max} onChange={(e) => setMax(e.target.value)} /></label>
+          <label className="hosting-field">CPU target (%)<input className="hosting-input w-24" inputMode="numeric" placeholder="not used" disabled={!canEdit} value={cpu} onChange={(e) => setCpu(e.target.value)} /></label>
+          <label className="hosting-field">Memory target (%)<input className="hosting-input w-24" inputMode="numeric" placeholder="not used" disabled={!canEdit} value={mem} onChange={(e) => setMem(e.target.value)} /></label>
+          <label className="hosting-field">p95 target (ms)<input className="hosting-input w-24" inputMode="numeric" placeholder="not used" disabled={!canEdit} value={p95} onChange={(e) => setP95(e.target.value)} /></label>
+          <label className="hosting-field">Requests a minute per copy<input className="hosting-input w-28" inputMode="numeric" placeholder="not used" disabled={!canEdit} value={rpm} onChange={(e) => setRpm(e.target.value)} /></label>
+        </div>
+      )}
+      {canEdit && <button type="button" className="hosting-btn hosting-btn-primary mt-3" disabled={busy} onClick={save}>Save autoscaling</button>}
+      <p className="mt-3 text-xs text-zinc-400">V19 adds copies after 3 minutes over a target and removes one at a time after 10 quiet minutes. It never changes copies during a deploy or gradual rollout, or for an app with a persistent disk. Memory targets need a memory limit per copy.</p>
     </Panel>
   );
 }
