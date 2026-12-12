@@ -7091,6 +7091,55 @@ model ExternalDeployGate {
   @@index([organizationId, createdAt])
 }
 
+/// A Kubernetes cluster that runs the V19 Kubernetes agent (outbound only, read-only). Created by its first report.
+model KubeCluster {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// The cluster's name as the agent reports it (Helm value clusterName).
+  name           String
+  /// V19 environment name or slug the agent names; null when it names none.
+  environment    String?
+  apiKeyId       String
+  agentVersion   String
+  namespaces     String[]  @default([])
+  /// Kinds the agent could not list (missing permissions).
+  unreadable     String[]  @default([])
+  truncated      Boolean   @default(false)
+  lastReportAt   DateTime
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([organizationId, lastReportAt])
+}
+
+/// One object the agent saw in a cluster, as of its last report. Secrets are never stored; plain env and
+/// ConfigMap values are sealed to SHA-256 fingerprints.
+model KubeLiveObject {
+  id             String   @id @default(cuid())
+  organizationId String
+  clusterId      String
+  apiVersion     String
+  kind           String
+  /// "" for cluster-scoped objects.
+  namespace      String
+  name           String
+  generation     Int?
+  labels         Json
+  spec           Json?
+  status         Json
+  revision       String?
+  warnings       Json
+  /// healthy | progressing | degraded | unknown
+  health         String
+  healthReason   String
+  firstSeenAt    DateTime @default(now())
+  observedAt     DateTime
+
+  @@unique([clusterId, kind, namespace, name])
+  @@index([organizationId, clusterId])
+}
+
 /// A workspace's link to another CI/CD system that V19 acts in to release held deployments
 /// (GitLab: a bot user that is the protected environment's approver).
 model ExternalGateConnection {

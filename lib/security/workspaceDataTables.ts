@@ -34,7 +34,7 @@ export const WORKSPACE_DATA_TABLES: readonly string[] = [
   "DurableAgentWorkflow", "DurableAgentWorkflowEvent", "EcsReleaseReviewCheckpoint",
   "EcsReleaseReviewDecision", "EcsReleaseReviewPacket", "EngineerApprovalDecision",
   "EngineerApprovalSnapshot", "EnterpriseWorkspace", "Environment", "EvidenceDelivery", "EvidenceSchedule",
-  "ExternalDeployGate", "ExternalGateConnection", "FeedDeployTrigger", "FeedbackRecord",
+  "ExternalDeployGate", "ExternalGateConnection", "KubeCluster", "KubeLiveObject", "FeedDeployTrigger", "FeedbackRecord",
   "GcpGuidedAuthorization", "GitHubInstallation", "GovernedChange", "HelpQueryRecord", "HostingAlert",
   "HostingAnalyticsSample", "HostingApp", "HostingDatabase", "HostingErrorGroup", "HostingEvent", "HostingJobRun",
   "HostingFirewallHit", "HostingLogChunk", "HostingMetricSample", "HostingRequestSample", "HostingRollout", "HostingRuntimeLog", "HostingServer", "HostingSharedVariable", "HostingSlotSample",
