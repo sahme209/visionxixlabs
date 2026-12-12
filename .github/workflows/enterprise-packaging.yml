@@ -104,6 +104,22 @@ jobs:
           New-ItemProperty -Path $key -Name UpdateNotices -Value 0 -PropertyType DWord -Force | Out-Null
           New-ItemProperty -Path $key -Name CompanySignIn -Value 1 -PropertyType DWord -Force | Out-Null
           Get-ItemProperty $key | Format-List ManagedBy, AllowedWorkspaceIds, UpdateNotices, CompanySignIn
+      - name: Computer check passes with Group Policy alone and flags two sources
+        shell: pwsh
+        run: |
+          $out = & ./public/enterprise/v19-check-windows.ps1; $code = $LASTEXITCODE
+          $out
+          if ($code -ne 0 -or -not ($out -match 'RESULT: OK')) { throw "check should pass with Group Policy values alone (exit $code)" }
+          & ./public/enterprise/v19-policy-windows.ps1 -ManagedBy 'Example Corp IT'
+          $out = & ./public/enterprise/v19-check-windows.ps1; $code = $LASTEXITCODE
+          $out
+          if ($code -ne 1 -or -not ($out -match 'two settings sources')) { throw "check should flag two sources (exit $code)" }
+          Remove-Item (Join-Path $env:ProgramData 'VisionXIXLabs\V19\policy.json')
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\VisionXIXLabs\V19' -Name AutoUpdate -Value 1 -PropertyType DWord -Force | Out-Null
+          $out = & ./public/enterprise/v19-check-windows.ps1; $code = $LASTEXITCODE
+          $out
+          if ($code -ne 1 -or -not ($out -match "does not know the value 'AutoUpdate'")) { throw "check should flag an unknown value (exit $code)" }
+          Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\VisionXIXLabs\V19' -Name AutoUpdate
       - name: Policy script writes a valid policy file
         shell: pwsh
         run: |
@@ -187,6 +203,16 @@ jobs:
           sudo mkdir -p "/Library/Managed Preferences"
           sudo cp managed.plist "/Library/Managed Preferences/com.visionxixlabs.axiom.plist"
           plutil -p "/Library/Managed Preferences/com.visionxixlabs.axiom.plist" | grep -q '"companySignIn" => true'
+      - name: Computer check passes with the profile alone and flags two sources
+        run: |
+          set -euo pipefail
+          code=0; bash public/enterprise/v19-check.sh > check.txt || code=$?; cat check.txt
+          [ "$code" -eq 0 ]; grep -q 'RESULT: OK' check.txt; grep -q 'configuration profile: settings found' check.txt
+          sudo bash public/enterprise/v19-policy-macos.sh "Example Corp IT"
+          code=0; bash public/enterprise/v19-check.sh > check.txt || code=$?; cat check.txt
+          [ "$code" -eq 1 ]; grep -q 'two settings sources' check.txt
+          sudo rm "/Library/Application Support/VisionXIXLabs/V19/policy.json"
+          bash public/enterprise/v19-check.sh --jamf | grep -q '<result>OK: V19 '
       - name: Policy script runs as a Jamf policy would
         run: |
           set -euo pipefail
