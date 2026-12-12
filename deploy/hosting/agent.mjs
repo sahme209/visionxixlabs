@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.22.0";
+const VERSION = "0.23.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -364,6 +364,27 @@ function resources(limits) {
   return { ...(limits.cpu ? { NanoCpus: Math.round(limits.cpu * 1e9) } : {}), ...(limits.memoryMb ? { Memory: limits.memoryMb * 1048576, MemorySwap: limits.memoryMb * 1048576 } : {}) };
 }
 
+// ---------- persistent disk: a Docker volume per slot whose files survive deploys ----------
+
+const DISK_VOLUME_RE = /^v19-disk-[a-z0-9][a-z0-9-]{0,47}$/;
+const MOUNT_PATH_RE = /^(\/[A-Za-z0-9._-]+)+$/;
+const MOUNT_RESERVED = ["/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/proc", "/run", "/sbin", "/sys", "/usr", "/var/run", "/var/lib/docker"];
+// The disk V19 sent for this release, checked again here: only the slot's own volume, at a plain folder.
+function diskOf(slot, rollout) {
+  const d = rollout?.disk;
+  if (!d || typeof d !== "object" || d.volume !== `v19-disk-${slot}` || !DISK_VOLUME_RE.test(d.volume)) return null;
+  const path = typeof d.mountPath === "string" ? d.mountPath : "";
+  if (path.length > 120 || !MOUNT_PATH_RE.test(path) || path.split("/").some((x) => x === "." || x === "..") || MOUNT_RESERVED.some((r) => path === r || path.startsWith(`${r}/`))) return null;
+  return { volume: d.volume, mountPath: path };
+}
+async function diskMounts(slot, rollout) {
+  const d = diskOf(slot, rollout);
+  if (!d) return {};
+  // Creating a volume that exists is a no-op; the label says whose it is.
+  await docker("POST", "/volumes/create", { Name: d.volume, Labels: { "v19.hosting.disk": slot } }).catch(() => null);
+  return { Mounts: [{ Type: "volume", Source: d.volume, Target: d.mountPath }] };
+}
+
 async function startContainer(slot, rollout, image, index = 0) {
   const limits = limitsOf(rollout);
   const name = copyName(slot, rollout.rolloutId, index, limits.label);
@@ -372,7 +393,7 @@ async function startContainer(slot, rollout, image, index = 0) {
     Image: image,
     Env: envFor(slot, rollout),
     Labels: { "v19.hosting.slot": slot, "v19.hosting.rollout": rollout.rolloutId, "v19.hosting.commit": rollout.commitSha, "v19.hosting.kind": rollout.kind || "release", "v19.hosting.index": String(index), "v19.hosting.limits": limits.label },
-    HostConfig: { NetworkMode: NETWORK, RestartPolicy: { Name: "unless-stopped" }, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } }, ...resources(limits) },
+    HostConfig: { NetworkMode: NETWORK, RestartPolicy: { Name: "unless-stopped" }, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } }, ...resources(limits), ...await diskMounts(slot, rollout) },
   });
   if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`.slice(0, 280));
   const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -710,7 +731,7 @@ async function runPreDeploy(slot, next, image) {
     const created = await docker("POST", `/containers/create?name=${name}`, {
       Image: image, Env: envFor(slot, next), Cmd: ["sh", "-c", command],
       Labels: { "v19.hosting.predeploy": slot, "v19.hosting.rollout": id },
-      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limitsOf(next)) },
+      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limitsOf(next)), ...await diskMounts(slot, next) },
     });
     if (created.status !== 201) return { ok: false, reason: `pre-deploy command could not start: ${created.json?.message ?? created.status}`.slice(0, 280) };
     const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -727,6 +748,34 @@ async function runPreDeploy(slot, next, image) {
     return { ok: true };
   } finally {
     await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+  }
+}
+
+// Stop (not remove) the slot's live copies so the new version gets the disk alone. Jobs are left alone.
+async function pauseLive(slot, id, disk) {
+  const live = (await slotContainers(slot)).filter((c) => !c.Labels?.["v19.hosting.job"] && c.State === "running");
+  if (!live.length) return [];
+  emit(id, "deploy", `This app keeps files in ${disk.mountPath}, so the current version stops before the new one starts (it doesn't answer for a few seconds)`);
+  for (const c of live) await docker("POST", `/containers/${encodeURIComponent(c.Id)}/stop?t=20`).catch(() => null);
+  return live.map((c) => c.Id);
+}
+async function resumeLive(slot, id, ids) {
+  let back = 0;
+  for (const c of ids) { const r = await docker("POST", `/containers/${encodeURIComponent(c)}/start`).catch(() => null); if (r && (r.status === 204 || r.status === 304)) back++; }
+  emit(id, "deploy", back === ids.length ? "Started the previous version again on the same disk" : `Could not start ${ids.length - back} cop${ids.length - back === 1 ? "y" : "ies"} of the previous version again; V19 brings it back on its next check`);
+  log(`${slot}: previous version started again (${back}/${ids.length})`);
+}
+
+// A deleted disk's files: remove the slot's volume once no copy uses it (Docker refuses while one does; tried again next poll).
+const disksGone = new Set();
+async function removeDisks(desired) {
+  const inUse = new Set((desired.slots || []).flatMap((s) => [s.current, s.next, s.canary].filter(Boolean).map((r) => diskOf(s.slot, r)?.volume).filter(Boolean)));
+  for (const v of inUse) disksGone.delete(v);
+  for (const v of Array.isArray(desired.removeDisks) ? desired.removeDisks : []) {
+    if (typeof v !== "string" || !DISK_VOLUME_RE.test(v) || inUse.has(v) || disksGone.has(v)) continue;
+    const res = await docker("DELETE", `/volumes/${encodeURIComponent(v)}`).catch(() => null);
+    if (res && (res.status === 204 || res.status === 404)) { disksGone.add(v); if (res.status === 204) log(`${v}: deleted the disk's files`); }
+    else if (res?.status === 409) log(`${v}: still used by a copy; deleting its files on a later check`);
   }
 }
 
@@ -758,11 +807,15 @@ async function apply(slot, next) {
     if (!outcome.ok) return fail(outcome.reason, outcome.tail);
     if (await cancelled(await report([], { check: [id] }))) return;
   }
-  const count = instancesOf(next), limits = limitsOf(next);
-  emit(id, "deploy", `Starting ${count === 1 ? "the new version" : `${count} copies of the new version`} next to the current one (port ${next.port}${limits.cpu ? `, ${limits.cpu} CPU` : ""}${limits.memoryMb ? `, ${limits.memoryMb} MB memory` : ""} each)`);
+  const disk = diskOf(slot, next);
+  const count = disk ? 1 : instancesOf(next), limits = limitsOf(next);
+  // A persistent disk belongs to one copy at a time: the live version stops first and starts again if the new one fails.
+  const paused = disk ? await pauseLive(slot, id, disk) : [];
+  const resume = async () => { if (paused.length) await resumeLive(slot, id, paused); };
+  emit(id, "deploy", `Starting ${count === 1 ? "the new version" : `${count} copies of the new version`}${disk ? ` with the disk at ${disk.mountPath}` : " next to the current one"} (port ${next.port}${limits.cpu ? `, ${limits.cpu} CPU` : ""}${limits.memoryMb ? `, ${limits.memoryMb} MB memory` : ""} each)`);
   const names = [];
   try { for (let i = 0; i < count; i++) names.push(await startContainer(slot, next, image, i)); }
-  catch (e) { for (const n of names) await removeContainer(n); return fail(e.message); }
+  catch (e) { for (const n of names) await removeContainer(n); await resume(); return fail(e.message); }
   emit(id, "deploy", `Waiting for ${next.healthPath} to answer${count > 1 ? " on every copy" : ""}`);
   const results = await Promise.all(names.map((n) => healthy(n, next)));
   const bad = results.findIndex((h) => !h.ok);
@@ -770,12 +823,13 @@ async function apply(slot, next) {
     const tail = await logTail(names[bad]);
     emit(id, "app", tail);
     for (const n of names) await removeContainer(n);
+    await resume();
     return fail(count > 1 ? `copy ${bad + 1}: ${results[bad].reason}` : results[bad].reason, tail);
   }
   // Last chance before any traffic moves: a deploy cancelled while its copies started stops here.
-  if (await cancelled(await report([], { check: [id] }))) { for (const n of names) await removeContainer(n); return; }
+  if (await cancelled(await report([], { check: [id] }))) { for (const n of names) await removeContainer(n); await resume(); return; }
   const live = running.get(slot);
-  if (next.canaryPercent && live && live.containers.length) {
+  if (next.canaryPercent && !disk && live && live.containers.length) {
     // Gradual rollout: the new copies join the live ones and get a share of requests; nothing is stopped yet.
     emit(id, "deploy", `Health check passed (HTTP ${results[0].status}); sending ${next.canaryPercent}% of traffic to the new version, ${100 - next.canaryPercent}% stays on the live one`);
     const old = live.canary;
@@ -849,6 +903,9 @@ async function reconcile(slot, current) {
     return;
   }
   // Start what is missing, health-checked, before anything is taken away: the app keeps serving throughout.
+  // With a persistent disk the old copy goes first, so two copies never write to the disk at once.
+  const diskFirst = Boolean(diskOf(slot, current)) && start.length > 0;
+  if (diskFirst) for (const c of extra) await removeContainer(c.id);
   const image = current.image;
   if (!copies.length) { try { await pull(image); } catch (e) { log(`${slot}: could not get the current image again: ${e.message}`); return; } }
   for (const i of start) {
@@ -860,7 +917,7 @@ async function reconcile(slot, current) {
   }
   setLive(slot, { containers: keep, port: current.port, healthPath: current.healthPath, domains: current.domains, rolloutId: current.rolloutId, routing: current.routing });
   await routeCaddy().catch((e) => log(`routing failed: ${e.message}`));
-  for (const c of extra) await removeContainer(c.id);
+  if (!diskFirst) for (const c of extra) await removeContainer(c.id);
   const before = lastScale.get(slot);
   const [prevCount, prevLimits] = before ? before.split("|") : [String(copies.filter((c) => c.up).length), copies[0]?.limits ?? NO_LIMITS];
   if (before !== undefined || copies.length) {
@@ -1240,7 +1297,7 @@ async function runJob(slot, current, job, runId) {
     const created = await docker("POST", `/containers/create?name=${name}`, {
       Image: current.image, Env: envFor(slot, current), Cmd: ["sh", "-c", job.command],
       Labels: { "v19.hosting.job": slot, "v19.hosting.job-name": job.name },
-      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limits) },
+      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limits), ...await diskMounts(slot, current) },
     });
     if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`);
     const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -1893,6 +1950,7 @@ async function loop() {
           log(`${slot}: removed (preview closed)`);
         }
       }
+      await removeDisks(desired).catch((e) => log(`disks: ${e.message}`));
       await tendDatabases(desired).catch((e) => log(`databases: ${e.message}`));
       const now = new Date();
       for (const s of desired.slots) {

@@ -66,6 +66,8 @@ const RULES: Record<string, KindRule> = {
   "hosting.auto_deploy_waiting": { category: "deploys", title: "A push is waiting for its checks", tab: "deployments" },
   "hosting.auto_deploy_skipped": { category: "deploys", title: "A push was skipped", tab: "deployments" },
   "hosting.build_filters_changed": { category: "git", title: "Changed which pushes build", tab: "settings" },
+  "hosting.disk_changed": { category: "settings", title: "Changed the persistent disk", tab: "settings" },
+  "hosting.disk_deleted": { category: "settings", title: "Deleted the persistent disk files", tab: "settings" },
   "hosting.pre_deploy_changed": { category: "settings", title: "Changed the pre-deploy command", tab: "settings" },
   "hosting.deploy_hook_used": { category: "deploys", title: "A deploy hook started a deploy", tab: "deployments" },
   "hosting.deploy_hook_refused": { category: "deploys", title: "A deploy hook was refused", tab: "deployments" },
