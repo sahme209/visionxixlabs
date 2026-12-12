@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.21.0";
+const VERSION = "0.22.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -691,6 +691,45 @@ function valid(slot, r) {
 
 const inflight = new Map(); // slot -> rolloutId
 
+const PRE_DEPLOY_MAX_SECONDS = 30 * 60;
+/**
+ * Run a release's pre-deploy command with the new image, the app's variables and secrets and its private network.
+ * Its output goes to the deploy log as app output. Exit 0 is a pass; anything else (or the time limit) fails the
+ * deploy before the new version starts, so the live one keeps serving.
+ */
+async function runPreDeploy(slot, next, image) {
+  const id = next.rolloutId;
+  const command = typeof next.preDeploy.command === "string" ? next.preDeploy.command : "";
+  const seconds = Math.min(Math.max(Number.isInteger(next.preDeploy.timeoutSeconds) ? next.preDeploy.timeoutSeconds : 600, 60), PRE_DEPLOY_MAX_SECONDS);
+  if (!command.trim() || command.length > 1000) return { ok: false, reason: "pre-deploy command could not start: the command V19 sent is not valid" };
+  const name = `${containerName(slot, id)}-predeploy`;
+  const minutes = `${Math.round(seconds / 60)} minute${Math.round(seconds / 60) === 1 ? "" : "s"}`;
+  emit(id, "deploy", `Running the pre-deploy command before the new version starts (up to ${minutes}): ${command.length > 120 ? `${command.slice(0, 117)}...` : command}`);
+  await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+  try {
+    const created = await docker("POST", `/containers/create?name=${name}`, {
+      Image: image, Env: envFor(slot, next), Cmd: ["sh", "-c", command],
+      Labels: { "v19.hosting.predeploy": slot, "v19.hosting.rollout": id },
+      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limitsOf(next)) },
+    });
+    if (created.status !== 201) return { ok: false, reason: `pre-deploy command could not start: ${created.json?.message ?? created.status}`.slice(0, 280) };
+    const started = await docker("POST", `/containers/${created.json.Id}/start`);
+    if (started.status !== 204 && started.status !== 304) return { ok: false, reason: `pre-deploy command could not start: ${started.json?.message ?? started.status}`.slice(0, 280) };
+    const waited = await docker("POST", `/containers/${created.json.Id}/wait`, undefined, { timeoutMs: seconds * 1000 }).catch(() => null);
+    const timedOut = !waited || waited.status !== 200;
+    if (timedOut) await docker("POST", `/containers/${created.json.Id}/kill`).catch(() => null);
+    const tail = await logTail(name);
+    for (const line of tail.split("\n").filter(Boolean).slice(-200)) emit(id, "app", line);
+    if (timedOut) return { ok: false, reason: `pre-deploy command ran past ${minutes}`, tail };
+    const code = waited.json?.StatusCode;
+    if (code !== 0) return { ok: false, reason: `pre-deploy command failed (exit code ${code ?? "unknown"})`, tail };
+    emit(id, "deploy", "Pre-deploy command finished (exit code 0)");
+    return { ok: true };
+  } finally {
+    await docker("DELETE", `/containers/${name}?force=1`).catch(() => null);
+  }
+}
+
 async function apply(slot, next) {
   const id = next.rolloutId;
   const fail = async (reason, tail) => { emit(id, "deploy", `Failed: ${reason}. The previous version keeps serving.`); log(`${slot}: failed (${reason})`); await report([{ rolloutId: id, status: "failed", reason, ...(tail ? { logTail: tail } : {}) }]); };
@@ -713,6 +752,12 @@ async function apply(slot, next) {
     try { await pull(image, id); } catch (e) { return fail(e.message); }
   }
   if (await cancelled(await report([{ rolloutId: id, status: "starting" }]))) return;
+  // The pre-deploy command (migrations): once, in a throwaway container of the new version, before any copy starts.
+  if (next.preDeploy) {
+    const outcome = await runPreDeploy(slot, next, image);
+    if (!outcome.ok) return fail(outcome.reason, outcome.tail);
+    if (await cancelled(await report([], { check: [id] }))) return;
+  }
   const count = instancesOf(next), limits = limitsOf(next);
   emit(id, "deploy", `Starting ${count === 1 ? "the new version" : `${count} copies of the new version`} next to the current one (port ${next.port}${limits.cpu ? `, ${limits.cpu} CPU` : ""}${limits.memoryMb ? `, ${limits.memoryMb} MB memory` : ""} each)`);
   const names = [];

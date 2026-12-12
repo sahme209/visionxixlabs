@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { prisma } from "@/lib/db";
 import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
+import { preDeployFor, preDeployOf } from "@/lib/hosting/hostingPreDeploy";
 import { memberAccessKey, memberAccessSecret, memberSignInOf } from "@/lib/hosting/hostingMemberAccess";
 import { alertOnEvent, alertOnFailedDeploy, alertOnJobRun, alertOnLiveDeploy, alertOnTraffic } from "@/lib/hosting/hostingAlertsStore";
 import { checkReleaseRegressions } from "@/lib/hosting/hostingReleaseHealthStore";
@@ -210,6 +211,8 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   };
   const routingByApp = new Map(routedApps.map((a) => [a.id, { rules: routingOf(a.routing), hash: a.previewPasswordHash, automation: automationAccessOf(a.routing)?.hash ?? null, member: memberFor(a) }]));
   const cacheGenerationByApp = new Map(routedApps.map((a) => [a.id, a.buildCacheGeneration]));
+  // The pre-deploy command follows the app's current setting; only a release about to start receives it.
+  const preDeployByApp = new Map(routedApps.map((a) => [a.id, preDeployOf(a.routing)]));
   const tierById = new Map(envTiers.map((e) => [e.id, e.tier]));
   const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }, domains: string[]) => {
     const app = row.appId ? routingByApp.get(row.appId) : undefined;
@@ -234,7 +237,12 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
       watchLogs: watched,
       routing: routingFor(row, r.domains),
       ...scaleFor(r.slot, row.kind),
+      ...preDeployView(role, row),
     };
+  };
+  const preDeployView = (role: "current" | "next" | "canary", row: { appId: string | null; kind: string }) => {
+    const p = role === "next" && row.appId ? preDeployFor(preDeployByApp.get(row.appId) ?? null, row.kind) : null;
+    return p ? { preDeploy: p } : {};
   };
   // Scaling applies to releases; a preview always runs one copy without limits. Jobs run only where asked.
   const scaleFor = (slot: string, kind: string) => {
