@@ -46,6 +46,8 @@ export const ON_CALL_ERRORS: Record<string, string> = {
   steps_required: "Add 1 to 5 steps.",
   step_delay_invalid: "Each step waits 0 to 1,440 minutes.",
   step_target_invalid: "Each step pages a schedule or a person.",
+  step_targets_too_many: "One step can page at most 5 schedules or people at once.",
+  step_target_repeated: "The same schedule or person is listed twice in one step.",
   step_schedule_unknown: "One step pages a schedule that no longer exists.",
   first_step_not_immediate: "The first step pages right away (0 minutes).",
   step_delays_not_increasing: "Each step must wait longer than the one before it.",
@@ -54,6 +56,8 @@ export const ON_CALL_ERRORS: Record<string, string> = {
   not_found: "That no longer exists. Refresh the page.",
   page_not_found: "That page no longer exists.",
   page_not_yours: "Only someone who was paged, or an owner or admin, can acknowledge it.",
+  no_next_step: "This is already the last step of the escalation policy. Hand it to someone by name instead.",
+  reassign_same_person: "That person is already the one being paged.",
   page_already_handled: "Someone already acknowledged this page, or the incident is closed.",
   migration_pending: "On-call is being set up on this server. Try again in a few minutes.",
   cover_not_participant: "Only people in this rotation, or an owner or admin, can cover its shifts.",
@@ -118,13 +122,14 @@ export function scheduleStrip(s: StripSchedule, nowIso: string): { hours: number
  * or that escalation has run out. Null once the page is acknowledged or closed.
  */
 export function nextStepWords(
-  page: { status: string; nextEscalationAt: string | null; nextStep?: { at: string | null; userId: string | null; scheduleName: string | null } | null },
+  page: { status: string; nextEscalationAt: string | null; nextStep?: { at: string | null; userId: string | null; userIds?: string[]; scheduleName: string | null } | null },
   name: (id: string | null | undefined) => string,
   nowMs: number,
 ): string | null {
   if (page.status !== "triggered") return null;
   if (!page.nextStep?.at) return page.nextEscalationAt ? `Pages again in ${formatCountdown(Date.parse(page.nextEscalationAt) - nowMs)} if nobody acknowledges` : "Escalation has run out. It stays open until someone acknowledges it.";
-  const who = page.nextStep.userId ? name(page.nextStep.userId) : page.nextStep.scheduleName ? `whoever is on call in ${page.nextStep.scheduleName}` : "the next step";
+  const more = (page.nextStep.userIds?.length ?? 1) - 1;
+  const who = page.nextStep.userId ? `${name(page.nextStep.userId)}${more > 0 ? ` and ${more} more` : ""}` : page.nextStep.scheduleName ? `whoever is on call in ${page.nextStep.scheduleName}` : "the next step";
   return `Moves to ${who} in ${formatCountdown(Date.parse(page.nextStep.at) - nowMs)} if nobody acknowledges`;
 }
 

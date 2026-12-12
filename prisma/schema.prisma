@@ -9049,6 +9049,10 @@ model PreviewVisit {
   refused            Json     @default("[]")
   /// { status, sha256, bytes, ms, textFound } from the desktop's plain request beside the window, or null.
   probe              Json?
+  /// What the person said they checked during this look, in their own words (at most 280 characters); null when nothing was said.
+  note               String?
+  /// When the note was last written.
+  noteAt             DateTime?
   createdAt          DateTime @default(now())
 
   @@index([organizationId, createdAt])

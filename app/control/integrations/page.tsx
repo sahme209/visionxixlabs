@@ -64,7 +64,9 @@ function connectionState(value: string): { tone: StatusTone; label: string } {
   }
 }
 
-function IntegrationRow({ icon, name, description, status, details, action }: {
+function IntegrationRow({ icon, name, description, status, details, action, anchor }: {
+  /** The id the Switchboard picture scrolls to. */
+  anchor?: string;
   icon: ReactNode;
   name: string;
   description: string;
@@ -74,7 +76,7 @@ function IntegrationRow({ icon, name, description, status, details, action }: {
 }) {
   const state = status ? connectionState(status) : null;
   return (
-    <article className="relative grid min-w-0 grid-cols-[32px_minmax(0,1fr)_auto] items-start gap-3 rounded-xl px-2 py-3 hover:bg-white/[0.025]">
+    <article id={anchor} className="relative grid min-w-0 scroll-mt-28 grid-cols-[32px_minmax(0,1fr)_auto] items-start gap-3 rounded-xl px-2 py-3 hover:bg-white/[0.025] target:bg-white/[0.04]">
       <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/5 text-zinc-300">{icon}</span>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><h2 className="text-[13px] font-medium text-zinc-100">{name}</h2>{state && <StatusDot tone={state.tone} label={state.label} />}</div>
@@ -187,7 +189,7 @@ export default async function ControlIntegrationsPage() {
           ))}
         </dl>
       )}
-      {!unavailable && <div className="mt-6"><Switchboard connections={plugged} /></div>}
+      {!unavailable && <div className="mt-6"><Switchboard connections={plugged} anchors={Object.fromEntries(plugged.map((c) => [c.provider, signalSet.has(c.provider) ? "signals-heading" : `integration-${c.provider}`]))} /></div>}
       {unavailable && <div role="alert" className="mt-8 border-y border-white/8 py-4 text-sm text-zinc-400">Connection records are temporarily unavailable. No cached state is being shown.</div>}
 
       <div className="mt-6">
@@ -196,8 +198,8 @@ export default async function ControlIntegrationsPage() {
           <section aria-labelledby="source-control-heading">
         <h2 id="source-control-heading" className="sr-only">Source control</h2>
         <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
-          <IntegrationRow icon={ICONS.github} name="GitHub" status={githubStatus} description="Repository context, reviewed code changes, and release workflows." details={github ? `${titleCase(github.repositorySelection)} repository access · Last read-only validation: ${formatTime(github.lastSeenAt)}` : "No GitHub App installation recorded."} action={canManage ? <IntegrationConnectionAction provider="github" label="GitHub" connected={Boolean(github && github.status !== "revoked")} suspended={github?.status === "suspended"} installationRowId={github?.id} /> : undefined} />
-          <IntegrationRow icon={<GitBranch className="h-5 w-5" />} name="V19 Code (Forgejo)" status={forgejoStatus} description="Your own Git server: merge checks against your deploy rules, and standby copies of your GitHub repositories so work continues if GitHub is down." details={forgejo ? `Last check: ${formatTime(forgejo.lastValidatedAt)}` : "No Forgejo or Gitea server connected."} action={canManage ? <Link prefetch={false} href="/control/integrations/forgejo" className="cockpit-btn">{forgejo ? "Manage V19 Code" : "Connect V19 Code"}</Link> : undefined} />
+          <IntegrationRow anchor="integration-github" icon={ICONS.github} name="GitHub" status={githubStatus} description="Repository context, reviewed code changes, and release workflows." details={github ? `${titleCase(github.repositorySelection)} repository access · Last read-only validation: ${formatTime(github.lastSeenAt)}` : "No GitHub App installation recorded."} action={canManage ? <IntegrationConnectionAction provider="github" label="GitHub" connected={Boolean(github && github.status !== "revoked")} suspended={github?.status === "suspended"} installationRowId={github?.id} /> : undefined} />
+          <IntegrationRow anchor="integration-forgejo" icon={<GitBranch className="h-5 w-5" />} name="V19 Code (Forgejo)" status={forgejoStatus} description="Your own Git server: merge checks against your deploy rules, and standby copies of your GitHub repositories so work continues if GitHub is down." details={forgejo ? `Last check: ${formatTime(forgejo.lastValidatedAt)}` : "No Forgejo or Gitea server connected."} action={canManage ? <Link prefetch={false} href="/control/integrations/forgejo" className="cockpit-btn">{forgejo ? "Manage V19 Code" : "Connect V19 Code"}</Link> : undefined} />
           {process.env.GITLAB_WORKSPACE_SETUP_ENABLED === "true" && context.sessionUserId &&
             context.roles.some(role => role === "owner" || role === "admin") && (
               <IntegrationRow icon={<GitBranch className="h-5 w-5" />} name="GitLab"
@@ -214,7 +216,7 @@ export default async function ControlIntegrationsPage() {
           {collaboration.map((connection) => {
             const names = { slack: "Slack", teams: "Microsoft Teams", linear: "Linear" } as const;
             const descriptions = { slack: "Governed release notifications for your workspace.", teams: "Connect your Microsoft tenant for governed collaboration.", linear: "Issue context and approval-governed follow-up." } as const;
-            return <IntegrationRow key={connection.provider} icon={ICONS[connection.provider]} name={names[connection.provider]} status={connection.visibleStatus} description={descriptions[connection.provider]} details={`${connection.scopes.length ? `Granted scopes: ${connection.scopes.join(", ")}` : "No granted scopes recorded"} · ${formatTime(connection.lastValidatedAt)}`} action={canManage ? <IntegrationConnectionAction provider={connection.provider} configured={isCollaborationOAuthConfigured(connection.provider)} label={names[connection.provider]} connected={Boolean(connection.storedStatus && connection.storedStatus !== "revoked")} suspended={connection.storedStatus === "suspended"} /> : undefined} />;
+            return <IntegrationRow key={connection.provider} anchor={`integration-${connection.provider}`} icon={ICONS[connection.provider]} name={names[connection.provider]} status={connection.visibleStatus} description={descriptions[connection.provider]} details={`${connection.scopes.length ? `Granted scopes: ${connection.scopes.join(", ")}` : "No granted scopes recorded"} · ${formatTime(connection.lastValidatedAt)}`} action={canManage ? <IntegrationConnectionAction provider={connection.provider} configured={isCollaborationOAuthConfigured(connection.provider)} label={names[connection.provider]} connected={Boolean(connection.storedStatus && connection.storedStatus !== "revoked")} suspended={connection.storedStatus === "suspended"} /> : undefined} />;
           })}
           <JiraSetupCard key={jiraScopeKey} scopeKey={jiraScopeKey} canManage={!unavailable && canManage && Boolean(context.userId)} />
           <IntegrationRow icon={<Mail className="h-5 w-5" />} name="Outlook" description="Mailbox and calendar context for the consenting user." details="Manage sign-in in settings; current connection status is not shown here. Email actions need their own exact review." action={canManage ? <Link prefetch={false} href="/account/integrations/outlook" className="cockpit-btn">Open Outlook settings</Link> : undefined} />
@@ -235,7 +237,7 @@ export default async function ControlIntegrationsPage() {
         <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
           {CLOUD_PROVIDERS.map((provider) => {
             const row = cloud.find((item) => item.provider === provider);
-            return <IntegrationRow key={provider} icon={ICONS[provider]} name={provider === "gcp" ? "Google Cloud" : provider === "azure" ? "Azure" : "AWS"} status={row?.status ?? "not_connected"} description={provider === "aws" ? "OIDC-backed deployment authorization; no long-lived AWS access key is stored." : "Provider authorization is shown only after backend validation."} details={row ? `Last lifecycle transition: ${formatTime(row.lastTransitionAt)}` : "Setup required. Configure and validate a scoped cloud connection in V19 Agent."} action={canManage ? <Link href="/control/desktop" className="cockpit-btn">Connect in Agent →</Link> : undefined} />;
+            return <IntegrationRow key={provider} anchor={`integration-${provider}`} icon={ICONS[provider]} name={provider === "gcp" ? "Google Cloud" : provider === "azure" ? "Azure" : "AWS"} status={row?.status ?? "not_connected"} description={provider === "aws" ? "OIDC-backed deployment authorization; no long-lived AWS access key is stored." : "Provider authorization is shown only after backend validation."} details={row ? `Last lifecycle transition: ${formatTime(row.lastTransitionAt)}` : "Setup required. Configure and validate a scoped cloud connection in V19 Agent."} action={canManage ? <Link href="/control/desktop" className="cockpit-btn">Connect in Agent →</Link> : undefined} />;
           })}
         </div>
       </section>
@@ -248,7 +250,7 @@ export default async function ControlIntegrationsPage() {
           <div className="mt-6"><section aria-labelledby="automation-heading">
         <h2 id="automation-heading" className="mb-3 text-[13px] font-medium text-zinc-100">Orchestration</h2>
         <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 2xl:grid-cols-3">
-          <IntegrationRow icon={ICONS.airflow} name="Apache Airflow" status={airflow?.status ?? "not_connected"} description="DAG monitoring, dependency checks, and approved automation." details={airflow ? `${typeof airflowMetadata.version === "string" ? `Version ${airflowMetadata.version}` : "Version unavailable"} · ${typeof airflowMetadata.dagCount === "number" ? `${airflowMetadata.dagCount} DAGs` : "DAG count unavailable"} · ${formatTime(airflow.lastValidatedAt)}` : "No validated Airflow connection recorded."} action={<Link href="/control/airflow" className="cockpit-btn">Open Airflow →</Link>} />
+          <IntegrationRow anchor="integration-airflow" icon={ICONS.airflow} name="Apache Airflow" status={airflow?.status ?? "not_connected"} description="DAG monitoring, dependency checks, and approved automation." details={airflow ? `${typeof airflowMetadata.version === "string" ? `Version ${airflowMetadata.version}` : "Version unavailable"} · ${typeof airflowMetadata.dagCount === "number" ? `${airflowMetadata.dagCount} DAGs` : "DAG count unavailable"} · ${formatTime(airflow.lastValidatedAt)}` : "No validated Airflow connection recorded."} action={<Link href="/control/airflow" className="cockpit-btn">Open Airflow →</Link>} />
         </div>
       </section></div>
           </> },

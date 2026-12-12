@@ -11,6 +11,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const ports = vi.hoisted(() => ({ db: null as Client | null }));
 vi.mock("@/lib/db", () => ({ get prisma() { return ports.db; } }));
+// Actions taken through the HTTP handlers send with the real sender; catch those emails here instead of Resend.
+const outbox = vi.hoisted(() => ({ sent: [] as Array<{ to: string; subject: string; text: string }> }));
+vi.mock("resend", () => ({ Resend: class { emails = { send: async (m: { to: string; subject: string; text: string }) => { outbox.sent.push({ to: m.to, subject: m.subject, text: m.text }); return { error: null }; } }; } }));
 
 const url = process.env.V19_ON_CALL_TEST_DATABASE_URL;
 const { PrismaClient } = createRequire(import.meta.url)("../../generated/prisma/client.js") as typeof import("@/lib/prismaClient");
@@ -19,7 +22,7 @@ const org = `ws_oncall_${Date.now().toString(36)}`;
 // Real time: readOnCall reads "who is on call now" from the clock, so the test timeline starts at this minute.
 const T0 = new Date(Math.ceil((Date.now() + 1_000) / 60_000) * 60_000); // just after the policies are created
 const at = (minutes: number) => new Date(T0.getTime() + minutes * 60_000);
-const sent: Array<{ to: string; subject: string; text: string }> = [];
+const sent = outbox.sent;
 const send = async (to: string, email: { subject: string; text: string }) => { sent.push({ to, subject: email.subject, text: email.text }); return true; };
 
 describe.skipIf(!url)("V19 On-call on PostgreSQL", () => {
@@ -28,7 +31,7 @@ describe.skipIf(!url)("V19 On-call on PostgreSQL", () => {
     db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url! }) });
     ports.db = db;
     process.env.ON_CALL_TOKEN_SECRET = "on-call-test-secret-0123456789";
-    delete process.env.RESEND_API_KEY;
+    process.env.RESEND_API_KEY = "re_test_caught_by_the_mock_above";
     const users = [
       { id: `${org}_ana`, email: `ana@${org}.test`, name: "Ana", role: "operator" as const },
       { id: `${org}_ben`, email: `ben@${org}.test`, name: "Ben", role: "operator" as const },
@@ -90,7 +93,7 @@ describe.skipIf(!url)("V19 On-call on PostgreSQL", () => {
     expect(anaData.myPages[0].canAcknowledge).toBe(true);
     expect(anaData.schedules[0].now.userId).toBe(`${org}_ana`);
     // The page says who it moves to next and when.
-    expect((anaRead.body.data as { myPages: Array<{ nextStep: unknown }> }).myPages[0].nextStep).toEqual({ at: at(11).toISOString(), userId: `${org}_ben`, scheduleName: null });
+    expect((anaRead.body.data as { myPages: Array<{ nextStep: unknown }> }).myPages[0].nextStep).toEqual({ at: at(11).toISOString(), userId: `${org}_ben`, userIds: [`${org}_ben`], scheduleName: null });
 
     // Nobody acknowledges: after 10 minutes Ben is paged and told it moved to him.
     const second = await tickOnCall(at(11), send);
@@ -154,7 +157,8 @@ describe.skipIf(!url)("V19 On-call on PostgreSQL", () => {
     // Ben covers the next 4 hours: he is on call now, Ana is the one replaced.
     const covered = await changeOnCall(ben, { action: "cover", scheduleId: schedule.id, endsAt });
     expect(covered.status).toBe(200);
-    expect(covered.body.data).toMatchObject({ replacedUserId: `${org}_ana`, emailed: false });
+    expect(covered.body.data).toMatchObject({ replacedUserId: `${org}_ana`, emailed: true });
+    expect(sent[sent.length - 1]).toMatchObject({ to: `ana@${org}.test`, subject: "[V19 On-call] Ben is covering your shift on Platform" });
     const benRead = (await readOnCall(ben)).body.data as { schedules: Array<{ now: { userId: string; source: string }; rotation: { userId: string }; overrides: Array<{ id: string; userId: string; canRelease: boolean }> }> };
     expect(benRead.schedules[0].now).toMatchObject({ userId: `${org}_ben`, source: "override" });
     expect(benRead.schedules[0].rotation.userId).toBe(`${org}_ana`);
@@ -173,5 +177,78 @@ describe.skipIf(!url)("V19 On-call on PostgreSQL", () => {
     expect(after.schedules[0].now.userId).toBe(`${org}_ana`);
     const audit = await db.auditEvent.findMany({ where: { organizationId: org }, select: { kind: true } });
     expect(audit.map((a) => a.kind)).toEqual(expect.arrayContaining(["on_call.shift_covered", "on_call.cover_released"]));
+  });
+  it("pages several targets in one step, escalates now and hands a page to someone by name", async () => {
+    const { changeOnCall, readOnCall } = await import("../onCallHttp");
+    const { tickOnCall } = await import("../onCallServer");
+    const owner = { organizationId: org, userId: `${org}_own`, isAdmin: true };
+    const ana = { organizationId: org, userId: `${org}_ana`, isAdmin: false };
+    const ben = { organizationId: org, userId: `${org}_ben`, isAdmin: false };
+    const cat = { organizationId: org, userId: `${org}_cat`, isAdmin: false };
+    // Close what the earlier tests left open, so only the new incident pages.
+    await db.deploymentIncident.updateMany({ where: { organizationId: org, status: "open" }, data: { status: "resolved", resolvedAt: new Date() } });
+    await tickOnCall(new Date(), send);
+    const schedule = await db.onCallSchedule.findFirstOrThrow({ where: { organizationId: org } });
+    const policy = await db.onCallEscalationPolicy.findFirstOrThrow({ where: { organizationId: org } });
+    const saved = await changeOnCall(owner, { action: "save_policy", id: policy.id, name: "Production incidents", severities: ["high", "critical"], repeatTimes: 0, steps: [
+      { afterMinutes: 0, target: { kind: "schedule", id: schedule.id }, also: [{ kind: "user", id: `${org}_cat` }] },
+      { afterMinutes: 10, target: { kind: "user", id: `${org}_ben` } },
+      { afterMinutes: 20, target: { kind: "user", id: `${org}_own` } },
+    ] });
+    expect(saved.status).toBe(200);
+    // A schedule named only as an extra target still can't be deleted from under the policy.
+    await changeOnCall(owner, { action: "save_policy", id: policy.id, name: "Production incidents", severities: ["high", "critical"], repeatTimes: 0, steps: [
+      { afterMinutes: 0, target: { kind: "user", id: `${org}_cat` }, also: [{ kind: "schedule", id: schedule.id }] },
+      { afterMinutes: 10, target: { kind: "user", id: `${org}_ben` } },
+      { afterMinutes: 20, target: { kind: "user", id: `${org}_own` } },
+    ] });
+    expect(await changeOnCall(owner, { action: "delete_schedule", id: schedule.id })).toEqual({ status: 409, body: { ok: false, error: "schedule_in_use" } });
+
+    sent.length = 0;
+    const now = new Date();
+    await db.deploymentIncident.create({ data: { id: `${org}_inc3`, organizationId: org, releaseId: `${org}_run`, severity: "high", title: "Checkout is down", reportedByUserId: `${org}_ben`, reportedAt: now } });
+    expect(await tickOnCall(now, send)).toMatchObject({ opened: 1 });
+    // Step 1 pages Cat and whoever is on call in Platform (Ana) at the same moment.
+    expect(sent.map((s) => s.to).sort()).toEqual([`ana@${org}.test`, `cat@${org}.test`]);
+    const page = await db.onCallPage.findFirstOrThrow({ where: { incidentId: `${org}_inc3` } });
+    expect([...page.currentUserIds].sort()).toEqual([`${org}_ana`, `${org}_cat`]);
+
+    // Ben wasn't paged, so he can't send it on. Ana can: step 2 pages Ben now, step 3 keeps its time.
+    expect(await changeOnCall(ben, { action: "escalate_now", pageId: page.id })).toEqual({ status: 403, body: { ok: false, error: "page_not_yours" } });
+    const anaSees = ((await readOnCall(ana)).body.data as { myPages: Array<{ id: string; canEscalate: boolean; canReassign: boolean; nextStep: { userId: string } }> }).myPages.find((p) => p.id === page.id)!;
+    expect(anaSees).toMatchObject({ canEscalate: true, canReassign: true, nextStep: { userId: `${org}_ben` } });
+    const escalated = await changeOnCall(ana, { action: "escalate_now", pageId: page.id });
+    expect(escalated).toMatchObject({ status: 200, body: { ok: true, data: { userIds: [`${org}_ben`] } } });
+    expect(sent[2]).toMatchObject({ to: `ben@${org}.test` });
+    expect(sent[2].text).toContain("Nobody acknowledged this page yet, so it moved to you.");
+    const afterEscalate = await db.onCallPage.findUniqueOrThrow({ where: { id: page.id } });
+    expect(afterEscalate.stepIndex).toBe(1);
+    expect(afterEscalate.nextEscalationAt?.getTime()).toBe(now.getTime() + 20 * 60_000);
+    // A timed pass right after doesn't page step 2 a second time.
+    expect(await tickOnCall(new Date(now.getTime() + 60_000), send)).toMatchObject({ escalated: 0 });
+    expect(sent).toHaveLength(3);
+
+    // Ben hands it to Cat by name: Cat is paged with who handed it over; handing it to her again is refused.
+    expect(await changeOnCall(ben, { action: "reassign", pageId: page.id, toUserId: `${org}_stranger` })).toEqual({ status: 400, body: { ok: false, error: "participant_not_member" } });
+    expect((await changeOnCall(ben, { action: "reassign", pageId: page.id, toUserId: `${org}_cat` })).status).toBe(200);
+    expect(sent[3]).toMatchObject({ to: `cat@${org}.test` });
+    expect(sent[3].text).toContain("Ben handed this page to you.");
+    expect((await db.onCallPage.findUniqueOrThrow({ where: { id: page.id } })).currentUserIds).toEqual([`${org}_cat`]);
+    expect(await changeOnCall(ben, { action: "reassign", pageId: page.id, toUserId: `${org}_cat` })).toEqual({ status: 409, body: { ok: false, error: "reassign_same_person" } });
+
+    // On to the last step, then there is nothing left to escalate to.
+    expect((await changeOnCall(cat, { action: "escalate_now", pageId: page.id })).status).toBe(200);
+    expect(sent[4]).toMatchObject({ to: `owner@${org}.test` });
+    expect(await changeOnCall(cat, { action: "escalate_now", pageId: page.id })).toEqual({ status: 409, body: { ok: false, error: "no_next_step" } });
+    const catSees = ((await readOnCall(cat)).body.data as { pages: Array<{ id: string; canEscalate: boolean }> }).pages.find((p) => p.id === page.id)!;
+    expect(catSees.canEscalate).toBe(false);
+
+    // Acknowledge ends it: nothing can be sent on or handed over afterwards.
+    expect((await changeOnCall(cat, { action: "acknowledge", pageId: page.id })).status).toBe(200);
+    expect(await changeOnCall(cat, { action: "reassign", pageId: page.id, toUserId: `${org}_ben` })).toEqual({ status: 409, body: { ok: false, error: "page_already_handled" } });
+    const kinds = (await db.onCallPageEvent.findMany({ where: { pageId: page.id }, orderBy: { createdAt: "asc" } })).map((e) => e.kind);
+    expect(kinds).toEqual(["triggered", "notified", "escalated", "notified", "reassigned", "notified", "escalated", "notified", "acknowledged"]);
+    const audit = await db.auditEvent.findMany({ where: { organizationId: org }, select: { kind: true } });
+    expect(audit.map((a) => a.kind)).toEqual(expect.arrayContaining(["on_call.page_reassigned"]));
   });
 });

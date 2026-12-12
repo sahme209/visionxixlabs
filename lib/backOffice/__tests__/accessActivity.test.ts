@@ -61,4 +61,21 @@ describe("who tried to get in", () => {
     expect(a.networks).toEqual([{ network: "1.1.1.1", attempts: 1, refused: 0, lastAt: new Date(NOW - 120_000), reasons: [] }]);
     expect(a.truncated).toBe(true);
   });
+
+  it("lists Lock every browser as a change to the lock, and a failed one as needing a look", () => {
+    const at = new Date(Date.UTC(2026, 11, 12, 9));
+    const a = summarizeAccessActivity(
+      [
+        { action: "back_office.locked_everywhere", createdAt: at, metadata: { outcome: "ok", email: "owner@example.com", ip: "203.0.113.5" } },
+        { action: "back_office.passkey_removed", createdAt: at, metadata: { outcome: "ok", othersLocked: true, ip: "203.0.113.5" } },
+        { action: "back_office.locked_everywhere", createdAt: at, metadata: { outcome: "refused", ip: "203.0.113.5" } },
+      ],
+      at.getTime() + 60_000,
+      { visitsTruncated: true },
+    );
+    expect(a.lockChanges.map((e) => e.text)).toEqual(["Every browser was locked by owner@example.com.", "A passkey was removed and every other browser was locked."]);
+    expect(a.needsALook[0].text).toContain("could not be saved");
+    expect(a.truncated).toBe(false);
+    expect(a.visitsTruncated).toBe(true);
+  });
 });

@@ -15,7 +15,7 @@ An approver hands one deploy approval (or, for a few days, the deploys to one en
 | Inside the change window | `evaluateChangeWindow` | wait |
 | No new risk since you looked | Reach snapshot vs now (request hand-off); limits (standing hand-off) | wait |
 
-New risk (a new failed release, a new incident, a different live commit, new customer data labels or secrets, rollback now needs a plan, a bigger diff) **hands back** with the reason, by email. The Agent never rejects.
+New risk (a new failed release, a new incident, a different live commit, new customer data labels or secrets, rollback now needs a plan, a bigger diff, a change review in Reach that got worse or could not run) **hands back** with the reason, by email. The Agent never rejects. A standing hand-off never covers a change that one of Reach's reviews (Kubernetes, dependencies, workflows, Dockerfiles, Terraform) says the policy stops, whatever its limits.
 
 ## Separation of duties
 

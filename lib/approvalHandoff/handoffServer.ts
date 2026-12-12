@@ -101,7 +101,11 @@ export function riskPicture(r: ReachData): RiskPicture {
     apps: r.apps.map((a) => ({ id: a.id, name: a.name, liveCommit: a.liveCommit })),
     customers: r.customers.map((c) => ({ key: c.key, value: c.value })),
     secrets: r.secrets.map((s) => ({ name: s.name })),
-    code: { state: r.code.state, files: r.code.files, rollback: r.code.rollback },
+    code: {
+      state: r.code.state, files: r.code.files, rollback: r.code.rollback,
+      reviews: ([["Kubernetes", r.code.kube], ["dependency", r.code.deps], ["workflow", r.code.workflows], ["Dockerfile", r.code.dockerfiles], ["Terraform", r.code.terraform]] as const).flatMap(([name, report]) => (report ? [{ name, verdict: report.verdict }] : [])),
+      ...(r.code.reviewsFailed?.length ? { reviewsFailed: r.code.reviewsFailed } : {}),
+    },
     history: r.history.map((h) => ({ id: h.id, outcome: h.outcome, incidents: h.incidents.map((i) => ({ title: i.title, reportedAt: i.reportedAt })) })),
   };
 }

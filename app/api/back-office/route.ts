@@ -6,7 +6,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { backOfficeOwner, passkeyRelyingParty, requestFacts } from "@/lib/backOffice/backOfficeGate.server";
 import { cookieName, STEP_UP_COOKIE, stepUpMinutes } from "@/lib/backOffice/backOfficeKernel";
-import { activePasskeys, finishAuthentication, finishRecovery, finishRegistration, passkeyOptions, recoveryAllowed, removePasskey, sendRecoveryCode } from "@/lib/backOffice/stepUp.server";
+import { activePasskeys, finishAuthentication, finishRecovery, finishRegistration, lockEverywhere, passkeyOptions, recoveryAllowed, removePasskey, sendRecoveryCode } from "@/lib/backOffice/stepUp.server";
 
 export const dynamic = "force-dynamic";
 
@@ -72,10 +72,17 @@ export async function POST(req: NextRequest) {
       if (!unlocked) return reply({ ok: false, error: "unlock_first" }, 401);
       const id = str(body.id, 64);
       if (!id) return reply({ ok: false, error: "bad_request" }, 400);
-      const r = await removePasskey(email, id, facts);
-      return r.ok ? reply({ ok: true }) : reply({ ok: false, error: r.error }, 404);
+      const r = await removePasskey(email, id, access.stepUp!.method, facts);
+      if (!r.ok) return reply({ ok: false, error: r.error }, 404);
+      return r.token ? withCookie(r.token) : reply({ ok: true });
     }
-    case "lock": {
+    case "lock":
+    case "lock_everywhere": {
+      // Locking is always allowed to a signed-in owner, unlocked or not: it only ever removes access.
+      if (action === "lock_everywhere") {
+        const r = await lockEverywhere(email, facts);
+        if (!r.ok) return reply({ ok: false, error: r.error }, 503);
+      }
       const res = reply({ ok: true });
       res.cookies.set(cookieName(STEP_UP_COOKIE, facts.secure), "", { httpOnly: true, secure: facts.secure, sameSite: "lax", path: "/", maxAge: 0 });
       return res;

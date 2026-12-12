@@ -122,3 +122,10 @@ it("says when the failing step is a known flaky one in this repository", async (
   show();
   expect(await screen.findByText(line)).toBeTruthy();
 });
+
+it("lists steps that took clearly longer than usual in this repository", async () => {
+  const line = "“Install” took 5m here. It usually takes 42s in this repository (median of the last 8 passing runs).";
+  m.read.mockResolvedValue({ ok: true, data: job({ status: "succeeded", slowSteps: [{ step: "Install", durationMs: 300_000, usualMs: 42_000, line }] }) });
+  show();
+  expect((await screen.findByRole("list", { name: "Steps slower than usual" })).textContent).toBe(line);
+});

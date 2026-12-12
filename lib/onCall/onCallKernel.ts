@@ -15,7 +15,7 @@ import { SEVERITIES, SHIFT_HOURS_CHOICES, isSeverity, type Severity } from "./on
 export { ON_CALL_ERRORS, SEVERITIES, SHIFT_HOURS_CHOICES, describeShiftLength, describeStepDelay, isSeverity, type Severity } from "./onCallPresentation";
 
 export type PageStatus = "triggered" | "acknowledged" | "resolved";
-export type PageEventKind = "triggered" | "notified" | "escalated" | "nobody_on_call" | "acknowledged" | "resolved";
+export type PageEventKind = "triggered" | "notified" | "escalated" | "nobody_on_call" | "acknowledged" | "resolved" | "reassigned";
 
 /** Incident statuses that end paging. */
 export const CLOSED_INCIDENT_STATUSES = new Set(["mitigated", "resolved", "wont_fix"]);
@@ -168,7 +168,12 @@ export function validateCover(raw: Record<string, unknown> | null, ctx: { userId
 }
 
 export type StepTarget = { kind: "schedule" | "user"; id: string };
-export interface PolicyStep { afterMinutes: number; target: StepTarget }
+/** Most people or schedules one step can page at once (the first target plus `also`). */
+export const MAX_STEP_TARGETS = 5;
+/** `target` is the step's first target; `also` holds any others paged at the same moment. */
+export interface PolicyStep { afterMinutes: number; target: StepTarget; also?: StepTarget[] }
+/** Every target a step pages, first one first. */
+export const stepTargets = (step: PolicyStep): StepTarget[] => [step.target, ...(step.also ?? [])];
 export interface PolicyInput { name: string; severities: Severity[]; steps: PolicyStep[]; repeatTimes: number }
 
 export function validatePolicy(raw: Record<string, unknown> | null, known: { scheduleIds: ReadonlySet<string>; memberIds: ReadonlySet<string> }): Valid<PolicyInput> | Invalid {
@@ -181,9 +186,9 @@ export function validatePolicy(raw: Record<string, unknown> | null, known: { sch
   if (!Number.isInteger(repeatTimes) || repeatTimes < 0 || repeatTimes > MAX_REPEATS) return { ok: false, error: "repeat_invalid" };
   const parsed = parseSteps(raw.steps);
   if (!parsed.ok) return parsed;
-  for (const step of parsed.value) {
-    if (step.target.kind === "schedule" && !known.scheduleIds.has(step.target.id)) return { ok: false, error: "step_schedule_unknown" };
-    if (step.target.kind === "user" && !known.memberIds.has(step.target.id)) return { ok: false, error: "participant_not_member" };
+  for (const target of parsed.value.flatMap(stepTargets)) {
+    if (target.kind === "schedule" && !known.scheduleIds.has(target.id)) return { ok: false, error: "step_schedule_unknown" };
+    if (target.kind === "user" && !known.memberIds.has(target.id)) return { ok: false, error: "participant_not_member" };
   }
   return { ok: true, value: { name, severities, steps: parsed.value, repeatTimes } };
 }
@@ -193,11 +198,22 @@ export function parseSteps(raw: unknown): Valid<PolicyStep[]> | Invalid {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_STEPS) return { ok: false, error: "steps_required" };
   const steps: PolicyStep[] = [];
   for (const item of raw) {
-    const s = item as { afterMinutes?: unknown; target?: { kind?: unknown; id?: unknown } } | null;
+    const s = item as { afterMinutes?: unknown; target?: { kind?: unknown; id?: unknown }; also?: unknown } | null;
     const after = Number(s?.afterMinutes);
     if (!Number.isInteger(after) || after < 0 || after > 1440) return { ok: false, error: "step_delay_invalid" };
     if (!s?.target || (s.target.kind !== "schedule" && s.target.kind !== "user") || !isId(s.target.id)) return { ok: false, error: "step_target_invalid" };
-    steps.push({ afterMinutes: after, target: { kind: s.target.kind, id: s.target.id } });
+    const also: StepTarget[] = [];
+    if (s.also !== undefined && s.also !== null) {
+      if (!Array.isArray(s.also) || s.also.length > MAX_STEP_TARGETS - 1) return { ok: false, error: "step_targets_too_many" };
+      const seen = new Set([`${s.target.kind}:${s.target.id}`]);
+      for (const extra of s.also as Array<{ kind?: unknown; id?: unknown } | null>) {
+        if (!extra || (extra.kind !== "schedule" && extra.kind !== "user") || !isId(extra.id)) return { ok: false, error: "step_target_invalid" };
+        if (seen.has(`${extra.kind}:${extra.id}`)) return { ok: false, error: "step_target_repeated" };
+        seen.add(`${extra.kind}:${extra.id}`);
+        also.push({ kind: extra.kind, id: extra.id });
+      }
+    }
+    steps.push({ afterMinutes: after, target: { kind: s.target.kind, id: s.target.id }, ...(also.length ? { also } : {}) });
   }
   if (steps[0].afterMinutes !== 0) return { ok: false, error: "first_step_not_immediate" };
   if (steps.some((step, i) => i > 0 && step.afterMinutes <= steps[i - 1].afterMinutes)) return { ok: false, error: "step_delays_not_increasing" };
@@ -234,6 +250,31 @@ export function resolveTarget(target: StepTarget, schedules: readonly ScheduleSh
   if (!schedule) return null;
   const who = onCallAt(schedule, overrides, at).userId;
   return who && memberIds.has(who) ? who : null;
+}
+
+/** Everyone a step pages right now, each person once (empty when it reaches nobody). */
+export function resolveStep(step: PolicyStep, schedules: readonly ScheduleShape[], overrides: readonly OverrideShape[], memberIds: ReadonlySet<string>, at: Date): string[] {
+  const out: string[] = [];
+  for (const target of stepTargets(step)) {
+    const who = resolveTarget(target, schedules, overrides, memberIds, at);
+    if (who && !out.includes(who)) out.push(who);
+  }
+  return out;
+}
+
+/**
+ * "Escalate now": the step after `currentIndex`, and when the one after that falls due. Later steps keep
+ * their original times (counted from when the page started), so pressing it never delays anyone.
+ * Null when the policy has no step left.
+ */
+export function escalateNowPlan(steps: readonly PolicyStep[], repeatTimes: number, triggeredAt: Date, currentIndex: number): EscalationPlan | null {
+  if (!steps.length) return null;
+  const rounds = 1 + Math.max(0, Math.min(MAX_REPEATS, Math.floor(repeatTimes)));
+  const index = currentIndex + 1;
+  if (index >= steps.length * rounds) return null;
+  const cycle = steps[steps.length - 1].afterMinutes + REPEAT_GAP_MINUTES;
+  const offset = (i: number) => Math.floor(i / steps.length) * cycle + steps[i % steps.length].afterMinutes;
+  return { index, step: steps[index % steps.length], nextEscalationAt: index + 1 < steps.length * rounds ? new Date(triggeredAt.getTime() + offset(index + 1) * MINUTE_MS) : null };
 }
 
 // ---------------------------------------------------------------------------
@@ -293,12 +334,12 @@ export function renderCoverEmail(input: { coverName: string; scheduleName: strin
   return { subject, text, html };
 }
 
-export function renderPageEmail(input: { title: string; severity: string; summary?: string | null; cause: IncidentCause | null; ackUrl: string | null; openUrl: string; escalated: boolean }): { subject: string; text: string; html: string } {
+export function renderPageEmail(input: { title: string; severity: string; summary?: string | null; cause: IncidentCause | null; ackUrl: string | null; openUrl: string; escalated: boolean; lead?: string }): { subject: string; text: string; html: string } {
   const severity = input.severity.toUpperCase();
   const subject = `[V19 On-call] ${severity}: ${input.title}`.slice(0, 200);
   const causeLine = input.cause ? `Linked change: ${input.cause.label}` : "Linked change: not recorded for this incident";
   const links = [safeHttps(input.cause?.pullRequestUrl) && `Pull request: ${input.cause?.pullRequestUrl}`, safeHttps(input.cause?.workflowUrl) && `Workflow run: ${input.cause?.workflowUrl}`].filter(Boolean) as string[];
-  const lead = input.escalated ? "Nobody acknowledged this page yet, so it moved to you." : "You're on call and V19 is paging you.";
+  const lead = input.lead ? input.lead : input.escalated ? "Nobody acknowledged this page yet, so it moved to you." : "You're on call and V19 is paging you.";
   const text = [
     lead, "", `${severity}: ${input.title}`, input.summary ? input.summary : null, causeLine, ...links, "",
     input.ackUrl ? `Acknowledge (stops escalation): ${input.ackUrl}` : "Acknowledge it in the V19 desktop app or the cockpit.",
