@@ -26,7 +26,10 @@ refusals could not be read, a line says so and they are left out instead of bein
 
 ## Where it lives
 
-- **Cockpit, Insights** (`/control/insights`), above "Deployments refused by release gates".
+- **Cockpit, Insights** (`/control/insights`), above "Deployments refused by release gates". Slots booked
+  on the deploy calendar are drawn as bars here too (checked against the viewer's clock; left out when the
+  calendar cannot be read), and a slot's close-up has "See it on the deploy calendar", which opens
+  Governance, Deploy calendar, where slots are cancelled. Booking stays in the desktop app.
 - **Desktop, Deployments, Calendar**, above the list of scheduled changes (route
   `GET /api/desktop/open-water`, any workspace member, read-only).
 

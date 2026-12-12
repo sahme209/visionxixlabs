@@ -7,6 +7,7 @@ import { approverWroteChange, separationRulesFor } from "@/lib/releaseops/indepe
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import { mergeApprovalWouldNotCount } from "@/lib/releaseops/approvalQueue";
 import { roomForHandoffApproval } from "@/lib/approvalHandoff/handoffKernel";
+import { environmentScopeRefusal } from "@/lib/iam/environmentScopeServer";
 
 /**
  * Separation of duties at approval time: where a deploy rule for this GitHub repository and environment
@@ -60,6 +61,12 @@ export async function decideDeployApproval(input: { organizationId: string; user
         const refusal = await import("@/lib/integrations/forgejo/forgejoMergeExceptions").then((m) => m.exceptionApprovalRefusal(organizationId, userId, exception));
         if (refusal) return { ok: false, httpStatus: refusal.error === "approver_wrote_change" ? 403 : 409, error: refusal.error, message: refusal.message };
       }
+    }
+    // A custom role limited to chosen environments decides approvals only for those environments.
+    const target = await prisma.deployApprovalRequest.findFirst({ where: { id, organizationId }, select: { environmentId: true } });
+    if (target) {
+      const outsideRole = await environmentScopeRefusal(organizationId, userId, target.environmentId);
+      if (outsideRole) return { ok: false, httpStatus: outsideRole.status, error: outsideRole.error, message: outsideRole.message };
     }
     type Row = NonNullable<Awaited<ReturnType<typeof prisma.deployApprovalRequest.findFirst>>>;
     type Outcome = { kind: "error"; status: number; error: string } | { kind: "ok"; row: Row; result: string; approvals: number; self: boolean; signer?: string | null };

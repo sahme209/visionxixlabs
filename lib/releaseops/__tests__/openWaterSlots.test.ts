@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildOpenWater, owCloseUp, type OwEnvironment } from "../openWater";
+import { renderOpenWater, type OwH } from "../openWaterRender";
+import { slotFirstWarning } from "../../deployCalendar/calendarPresentation";
+import type { UpcomingSlot } from "../../deployCalendar/calendarKernel";
+
+const h: OwH = (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat().filter(Boolean) });
+type Node = { type: string; props: Record<string, unknown>; children: unknown[] };
+const flat = (node: unknown): Node[] => (node && typeof node === "object" && "type" in (node as object) ? [node as Node, ...(node as Node).children.flatMap(flat)] : []);
 
 const NOW = new Date("2026-12-09T14:40:00Z");
 const FROM = new Date("2026-12-09T00:00:00Z");
@@ -21,5 +28,19 @@ describe("open water: deploy calendar slots", () => {
   });
   it("keeps a slot that is under way and drops one that is over", () => {
     expect(marks.map((m) => m.id).sort()).toEqual(["book:s1", "book:s2"]);
+  });
+  it("leads from a booked slot's close-up to the deploy calendar, and only from a booked slot", () => {
+    let opened = 0;
+    const act = (id: string, onOpenBooked?: () => void) => flat(renderOpenWater(h, scene, { selectedId: id, onSelect: () => undefined, closeUp: owCloseUp(scene, id, NOW, "UTC"), onOpenBooked })).find((n) => n.props.className === "cu-act");
+    expect(act("book:s1")).toBeUndefined();
+    const button = act("book:s1", () => { opened += 1; })!;
+    expect(button.children).toEqual(["See it on the deploy calendar"]);
+    (button.props.onClick as () => void)();
+    expect(opened).toBe(1);
+    const segment = scene.bands[0].segments[0].id;
+    expect(act(segment, () => undefined)).toBeUndefined();
+  });
+  it("gives a slot that fits no warning", () => {
+    expect(slotFirstWarning({ check: { verdict: "clear" } } as unknown as UpcomingSlot)).toBeUndefined();
   });
 });

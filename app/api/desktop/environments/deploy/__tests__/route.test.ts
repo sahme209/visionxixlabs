@@ -59,6 +59,8 @@ vi.mock("@/lib/hosting/hostingStore", () => ({ hostingTargetFor: (...a: unknown[
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({
   resolveRequestDesktopSession: mocks.resolveRequestDesktopSession,
 }));
+const scope = vi.hoisted(() => ({ refusal: vi.fn(async (..._a: unknown[]): Promise<null | { status: 403 | 503; error: string; message: string }> => null) }));
+vi.mock("@/lib/iam/environmentScopeServer", () => ({ environmentScopeRefusal: scope.refusal }));
 vi.mock("@/lib/db", () => ({
   prisma: {
     blockedRelease: { findUnique: mocks.blockedRelease },
@@ -190,6 +192,18 @@ describe("POST /api/desktop/environments/deploy", () => {
     const { POST } = await import("../route");
     const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }));
     expect(res.status).toBe(404);
+  });
+
+  it("refuses an environment the deployer's custom role doesn't cover, emergency bypass included, and an unreadable limit", async () => {
+    mocks.findEnvironment.mockResolvedValue({ id: "env_1", organizationId: "org-1", tier: "prod", tags: [] });
+    const { POST } = await import("../route");
+    scope.refusal.mockResolvedValueOnce({ status: 403, error: "environment_outside_role", message: "Your role doesn't cover this environment." });
+    const res = await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1", emergencyBypass: true, bypassReason: "Outage on checkout, reverting now" }));
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("environment_outside_role");
+    expect(scope.refusal).toHaveBeenCalledWith("org-1", "user-1", "env_1");
+    scope.refusal.mockResolvedValueOnce({ status: 503, error: "role_scope_unavailable", message: "Try again." });
+    expect((await POST(request({ repositoryFullName: "acme/widgets", environmentId: "env_1" }))).status).toBe(503);
   });
 
   it("409s when no deployment target is configured for the environment", async () => {

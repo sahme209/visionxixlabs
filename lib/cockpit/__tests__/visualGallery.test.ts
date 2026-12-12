@@ -62,7 +62,7 @@ it("renders the real cockpit pages in one frame with honest fixture state",async
   {name:"governance",path:"/control/governance",page:()=>Governance(),heading:"Governance"},
   {name:"ai-agents",path:"/control/ai-agents",page:async()=>createElement(AIAgents),heading:"AI & Agents"},
   {name:"audit",path:"/control/audit-security",page:()=>Audit(),heading:"Audit & security"},
-  {name:"airflow",path:"/control/airflow",page:()=>Airflow({}),heading:"Batches"},
+  {name:"airflow",path:"/control/airflow",page:()=>Airflow({}),heading:"Airflow & schedulers"},
  ];
  for(const page of pages){
   fixture.path=page.path;

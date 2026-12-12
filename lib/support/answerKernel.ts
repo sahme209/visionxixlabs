@@ -125,7 +125,7 @@ export function answerQuestion(index: AnswerIndex, question: string, opts: { k1?
     return {
       status: "guarded",
       guard: g.kind,
-      answer: "I can't look up the people in your workspace from public support. In the paired app, select the intended workspace and open Settings → General. Check Owner and Access & roles, then choose View permissions for the member view.",
+      answer: "I can't look up the people in your workspace from public support. In the paired app, select the intended workspace and open Settings → General. Check Owner and Access & roles, then choose View members for the member view.",
       sources: [{ title: "Workspace access in desktop Settings", href: "/docs/settings#desktop-workspace-access", kind: "guide" }],
       confidence: 1,
     };

@@ -22,6 +22,17 @@ describe("Batch provider connections", () => {
     await vi.waitFor(() => expect(m.get).toHaveBeenCalledTimes(6), { timeout: 5000 });
   });
 
+  it("asks for paging only when its box is ticked, and says so on the card", async () => {
+    m.save.mockResolvedValue({ ok: true, data: { provider: "prefect", connected: true, status: "active", inventoryCount: 1, authority: "observation_only", pageOnFailure: true } });
+    render(createElement(BatchProviderConnections));
+    const c = within(card("Prefect"));
+    fireEvent.change(c.getByLabelText("API URL"), { target: { value: "https://api.prefect.cloud/api" } });
+    fireEvent.change(c.getByLabelText("API key"), { target: { value: "pk" } });
+    fireEvent.click(c.getByRole("checkbox", { name: /^Page On-call when a job fails/ }));
+    fireEvent.click(c.getByRole("button", { name: /^Connect / }));
+    await c.findByText("Connected · read-only · pages On-call");
+    expect(m.save).toHaveBeenCalledWith("prefect", { baseUrl: "https://api.prefect.cloud/api", token: "pk", allowActions: false, pageOnFailure: true });
+  });
   it("sends allowActions and the optional Kubernetes CA only when given", async () => {
     m.save.mockResolvedValue({ ok: true, data: { provider: "kubernetes_cronjobs", connected: true, status: "active", inventoryCount: 2, authority: "governed_actions" } });
     render(createElement(BatchProviderConnections));
@@ -30,10 +41,10 @@ describe("Batch provider connections", () => {
     fireEvent.change(c.getByLabelText("Namespace"), { target: { value: "batch" } });
     fireEvent.change(c.getByLabelText("Service account token"), { target: { value: "t" } });
     fireEvent.change(c.getByLabelText(/Cluster CA certificate/), { target: { value: "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----" } });
-    fireEvent.click(c.getByRole("checkbox"));
+    fireEvent.click(c.getByRole("checkbox", { name: /^Allow run now/ }));
     fireEvent.click(c.getByRole("button", { name: /^Connect / }));
     await c.findByText("Connected · actions allowed");
-    expect(m.save).toHaveBeenCalledWith("kubernetes_cronjobs", { baseUrl: "https://k8s.example.com:6443", token: "t", namespace: "batch", ca: "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----", allowActions: true });
+    expect(m.save).toHaveBeenCalledWith("kubernetes_cronjobs", { baseUrl: "https://k8s.example.com:6443", token: "t", namespace: "batch", ca: "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----", allowActions: true, pageOnFailure: false });
   });
 
   it("only enables connect for an https URL and a token, then clears the token", async () => {
@@ -48,7 +59,7 @@ describe("Batch provider connections", () => {
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
     await c.findByText(/Connected\. 4 found/);
-    expect(m.save).toHaveBeenCalledWith("prefect", { baseUrl: "https://api.prefect.cloud/api", token: "pk_secret", allowActions: false });
+    expect(m.save).toHaveBeenCalledWith("prefect", { baseUrl: "https://api.prefect.cloud/api", token: "pk_secret", allowActions: false, pageOnFailure: false });
     expect((c.getByLabelText("API key") as HTMLInputElement).value).toBe("");
     expect(await c.findByText("Connected · read-only")).toBeTruthy();
   });

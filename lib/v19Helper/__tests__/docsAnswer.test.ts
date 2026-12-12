@@ -23,7 +23,7 @@ describe("V19 AI answers the question asked (no model reachable)", () => {
   const cases: [question: string, view: string, mustSay: RegExp][] = [
     ["How do I get something approved and shipped?", "home", /Deployments → Deploy.*approv/i],
     ["What should I set up first?", "home", /Settings → Integrations.*Settings → Environments.*Deployments → Deploy/],
-    ["How do I add a teammate?", "settings", /Settings → Permissions.*Send invitation/],
+    ["How do I add a teammate?", "settings", /Settings → Members.*Send invitation/],
     ["how do i roll back a deploy", "deployment-requests", /last good version.*Prepare rollback/],
     ["Where do I find the audit log?", "changes", /Audit & Security/],
     ["Does V19 work on Windows?", "home", /Microsoft Store/],

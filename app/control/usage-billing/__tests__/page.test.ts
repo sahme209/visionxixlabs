@@ -253,3 +253,20 @@ it("shows an earlier month's receipt when one is picked, and this month's for a 
   expect(io.pastReceipt).not.toHaveBeenCalled();
   expect(within(screen.getByRole("region", { name: /receipt$/ })).getByText("Every charge this month, with where it came from")).toBeTruthy();
 });
+
+it("shows the newest 12 payments with a way to see all of them, and lists every one when asked", async () => {
+  const at = (i: number) => new Date(Date.UTC(2026, 0, 28 - i));
+  const rows = Array.from({ length: 15 }, (_, i) => ({ id: `pay-${i}`, sku: `pack_${i}`, status: "paid", pricePaidCents: 1000, refundedAmountCents: 0, reversedAICreditsCents: 0, deliveredAICreditsCents: 1000, appliedAt: at(i), createdAt: at(i) }));
+  io.purchases.mockImplementation(async (query: { take?: number; select?: { id?: boolean; deliveredAICreditsCents?: boolean } }) => query.select?.deliveredAICreditsCents ? rows.slice(0, query.take) : []);
+  render(await Page({}));
+  let ledger = within(screen.getByRole("region", { name: "Credit transactions" }));
+  expect(ledger.getByText("pack 11")).toBeTruthy();
+  expect(ledger.queryByText("pack 12")).toBeNull();
+  expect(ledger.getByRole("link", { name: "Show all payments" }).getAttribute("href")).toBe("/control/usage-billing?payments=all#transactions-heading");
+  cleanup();
+  render(await Page({ searchParams: Promise.resolve({ payments: "all" }) }));
+  ledger = within(screen.getByRole("region", { name: "Credit transactions" }));
+  expect(ledger.getByText("pack 14")).toBeTruthy();
+  expect(ledger.getByText(/^All 15 payments\./)).toBeTruthy();
+  expect(ledger.getByRole("link", { name: "Show only the newest 12" })).toBeTruthy();
+});

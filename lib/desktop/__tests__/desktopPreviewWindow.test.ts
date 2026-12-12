@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ invoke: vi.fn(), getPreview: vi.fn(), record: vi.fn(), shot: vi.fn(), readShot: vi.fn(), shrink: vi.fn(), pulls: vi.fn(), pull: vi.fn(), handler: null as null | ((event: { payload: Record<string, unknown> }) => void) }));
+const m = vi.hoisted(() => ({ invoke: vi.fn(), getPreview: vi.fn(), record: vi.fn(), shot: vi.fn(), readShot: vi.fn(), shrink: vi.fn(), pulls: vi.fn(), pull: vi.fn(), note: vi.fn(), handler: null as null | ((event: { payload: Record<string, unknown> }) => void) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: m.invoke }));
-vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { getPreview: m.getPreview, recordPreviewVisit: m.record, recordPreviewScreenshot: m.shot, getPreviewScreenshot: m.readShot, listGithubPulls: m.pulls, readGithubPull: m.pull, readRunnerTestJob: async () => ({ ok: true, data: null }) } }));
+vi.mock("../../../desktop/src/lib/desktopClient", () => ({ desktopClient: { getPreview: m.getPreview, recordPreviewVisit: m.record, savePreviewNote: m.note, recordPreviewScreenshot: m.shot, getPreviewScreenshot: m.readShot, listGithubPulls: m.pulls, readGithubPull: m.pull, readRunnerTestJob: async () => ({ ok: true, data: null }) } }));
 vi.mock("../../../desktop/src/lib/previewShot", () => ({ shrinkToJpeg: m.shrink }));
 
 import { PICTURE_SETTLE_MS, applyPreviewEvent, currentPreview, endPreview, openPreview, runAgentPreviewStep, type PreviewSession } from "../../../desktop/src/lib/previewWindow";
@@ -253,6 +253,19 @@ describe("See it running on a deploy approval", () => {
     expect(screen.getByText(/Dana looked at staging\.acme\.com for 2 minutes, 1 page, serving this commit\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "See it running" })).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("shows what each person checked, and lets you say what you checked on your own recent look", async () => {
+    const recent = new Date(Date.now() - 10 * 60_000).toISOString();
+    m.note.mockResolvedValue({ ok: true, data: { visit: visit({ id: "v3", byYou: true, startedAt: recent, note: "checkout totals" }) } });
+    render(createElement(PreviewBeforeApproval, { approval, data: { enabled: true, canManage: false, targets: [target()], visits: [visit({ note: "the mobile menu" }), visit({ id: "v3", byYou: true, startedAt: recent })] }, onRecorded: vi.fn() }));
+    fireEvent.click(screen.getByRole("button", { name: "Show all 2 looks" }));
+    expect(screen.getByText("Dana checked: the mobile menu")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Say what you checked" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "checkout totals" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
+    expect(m.note).toHaveBeenCalledWith("v3", "checkout totals");
+    expect(screen.getByText("You checked: checkout totals")).toBeTruthy();
   });
 
   it("says nobody has seen it yet only where a look is possible", () => {

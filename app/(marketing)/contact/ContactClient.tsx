@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { PageHero } from "@/components/marketing/PageHero";
 import { takeSupportContactDraft } from "@/lib/support/contactDraft";
+import { contactSuggestion, suggestionQuery, SUGGEST_DEBOUNCE_MS, type ContactSuggestion } from "@/lib/support/contactSuggestion";
 
 type Topic = "product" | "download" | "security" | "support" | "press";
 
@@ -67,6 +68,19 @@ export function ContactClient({ intent, initialMessage }: { intent?: ContactInte
     heading?.focus();
   }, []);
   const submitting = state.kind === "submitting";
+  const [suggestion, setSuggestion] = useState<ContactSuggestion | null>(null);
+  const query = suggestionQuery(form.message);
+  useEffect(() => {
+    if (!query || state.kind === "ok") { setSuggestion(null); return; }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      fetch("/api/support/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: query, preview: true }), signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setSuggestion(contactSuggestion(d)))
+        .catch(() => { /* a lookup that fails shows nothing; sending still works */ });
+    }, SUGGEST_DEBOUNCE_MS);
+    return () => { clearTimeout(timer); ctrl.abort(); };
+  }, [query, state.kind]);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -238,6 +252,19 @@ export function ContactClient({ intent, initialMessage }: { intent?: ContactInte
                   placeholder="Tell us the step you were on, what you expected, and the error or behavior you saw. Never include a password, token, or cloud secret."
                 />
               </Field>
+
+              {suggestion ? (
+                <div role="status" aria-live="polite" className="rounded-xl border border-white/10 bg-white/3 px-4 py-3 text-[13px] text-zinc-300">
+                  <p className="text-[12px] font-medium text-white">This might already answer it</p>
+                  <p className="mt-1 leading-relaxed">{suggestion.answer}</p>
+                  {suggestion.links.length ? (
+                    <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                      {suggestion.links.map((l) => <Link key={l.href} href={l.href} className="text-zinc-100 underline underline-offset-4 hover:text-white">{l.title}</Link>)}
+                    </p>
+                  ) : null}
+                  <p className="mt-2 text-[12px] text-zinc-400">Still stuck? Send your message below and V19 Support answers it.</p>
+                </div>
+              ) : null}
 
               <div className="hidden" aria-hidden="true">
                 <label htmlFor="website">Website</label>

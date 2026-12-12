@@ -358,7 +358,9 @@ export interface OnCallPageRead {
   cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
   events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
   /** Who the page moves to if nobody acknowledges, and when; null once escalation has run out. */
-  nextStep?: { at: string | null; userId: string | null; scheduleName: string | null } | null;
+  nextStep?: { at: string | null; userId: string | null; userIds?: string[]; scheduleName: string | null } | null;
+  /** Send it on to the next step now (false on the last step), or hand it to one named member. */
+  canEscalate?: boolean; canReassign?: boolean;
 }
 /** V19 Flags as the desktop app reads them (GET /api/desktop/flags; lib/flags/v19/flagStore.ts FlagView). */
 export interface DesktopFlagFlip {
@@ -402,6 +404,8 @@ export interface PrivilegedAccessData {
   policy: { enabled: boolean; maxMinutes: number; allowedRoles: string[]; breakGlass: boolean; requireTicket: boolean };
   mine: PrivilegedAccessGrantView[]; active: PrivilegedAccessGrantView | null; grants: PrivilegedAccessGrantView[] | null;
   counts: { pending: number; active: number; needsReview: number } | null; me: { userId: string; isAdmin: boolean };
+  /** Owners and admins only: people who hold owner or admin rights all the time. Null when it could not be counted. */
+  standing?: number | null;
 }
 export interface AccessReviewCampaignView {
   id: string; name: string; status: string; dueAt: string | null; overdue: boolean; unusedDays: number; createdAt: string; completedAt: string | null; digest: string | null; signed: boolean; scheduled?: boolean;
@@ -521,6 +525,8 @@ export interface RunnerTestJob {
   stepHistory?: { step: string; flakes: number; windowDays: number; line: string | null } | null;
   /** Steps that took clearly longer here than usual in this repository. null when unreadable or still running; older servers omit it. */
   slowSteps?: Array<{ step: string; durationMs: number; usualMs: number; line: string }> | null;
+  /** The failing tests the log names (for a flaky pass, those of the attempt that failed, with its number). null when the log names none; older servers omit it. */
+  failedTests?: { tests: Array<{ name: string | null; file: string | null }>; more: number; partial: boolean; summary: string; attempt: number | null } | null;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
@@ -1699,8 +1705,8 @@ export class DesktopClient {
   v19BatchRead<T = unknown>(query = ""): Promise<ApiResult<T>> { return this.get(`/api/desktop/v19-batch${query ? `?${query}` : ""}`); }
   v19BatchAction<T = unknown>(body: Record<string, unknown>): Promise<ApiResult<T>> { return this.post("/api/desktop/v19-batch", body); }
   batchConnection(provider: BatchProviderId): Promise<ApiResult<BatchConnectionState>> { return this.get(`/api/desktop/batch/${provider}/connection`); }
-  saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string; ca?: string; allowActions?: boolean }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
-  batchJobs(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; jobs: BatchSchedulerJob[]; actionsEnabled: boolean; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/jobs`); }
+  saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string; ca?: string; allowActions?: boolean; pageOnFailure?: boolean }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
+  batchJobs(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; jobs: BatchSchedulerJob[]; actionsEnabled: boolean; pageOnFailure?: boolean; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/jobs`); }
   batchRuns(provider: BatchProviderId, jobId: string): Promise<ApiResult<{ provider: BatchProviderId; jobId: string; runs: BatchSchedulerRun[]; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/runs?job=${encodeURIComponent(jobId)}`); }
   batchAction(provider: BatchProviderId, input: { jobId: string; action: BatchSchedulerAction; reason: string }): Promise<ApiResult<{ correlationId: string; runId?: string; paused?: boolean }>> { return this.post(`/api/desktop/batch/${provider}/actions`, input); }
   batchEvidence(): Promise<ApiResult<{ entries: BatchEvidenceEntry[] }>> { return this.get(`/api/desktop/batch/evidence`); }
@@ -2169,6 +2175,11 @@ export class DesktopClient {
     return this.post(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}/screenshots`, picture);
   }
 
+  /** Say (or change, or clear with null) what you checked during your own look, within a day of it. */
+  savePreviewNote(visitId: string, note: string | null): Promise<ApiResult<{ visit: PreviewVisitView }>> {
+    return this.patch(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}`, { note });
+  }
+
   /** One picture kept with a preview visit. */
   getPreviewScreenshot(visitId: string, position: number): Promise<ApiResult<{ dataBase64: string; sha256: string; path: string }>> {
     return this.get(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}/screenshots/${position}`);
@@ -2404,6 +2415,16 @@ export class DesktopClient {
   /** "I'll cover": take a schedule's on-call shifts yourself until `endsAt` (from now, or from `startsAt`). */
   coverOnCallShift(scheduleId: string, endsAt: string, startsAt?: string): Promise<ApiResult<{ id: string; replacedUserId: string | null; emailed?: boolean }>> {
     return this.post("/api/desktop/on-call", { action: "cover", scheduleId, endsAt, ...(startsAt ? { startsAt } : {}) });
+  }
+
+  /** Send a page that is paging you on to the next escalation step without waiting. */
+  escalateOnCallPage(pageId: string): Promise<ApiResult<{ userIds: string[] }>> {
+    return this.post("/api/desktop/on-call", { action: "escalate_now", pageId });
+  }
+
+  /** Hand a page that is paging you to one named member. */
+  reassignOnCallPage(pageId: string, toUserId: string): Promise<ApiResult<unknown>> {
+    return this.post("/api/desktop/on-call", { action: "reassign", pageId, toUserId });
   }
 
   /** Hand a shift you covered back to the rotation. */
@@ -3618,7 +3639,7 @@ export interface ReleaseSignalsDto {
 import type { SignalProviderId } from "./signalProviderForms";
 export type { SignalProviderId };
 export interface SignalConnectionState { provider: SignalProviderId; label?: string; connected?: boolean; status: string; settings?: Record<string, string | number>; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
-export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; customCa?: boolean; authority: "observation_only" | "governed_actions" }
+export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; customCa?: boolean; pageOnFailure?: boolean; authority: "observation_only" | "governed_actions" }
 
 /** Whether an environment's change window allows a deployment right now (advisory; the gate runs again at dispatch). */
 export interface DeploymentWindowNow { environment?: string; status: "open" | "outside_window" | "frozen" | "refused_unreadable_rule"; closesAt?: string; freezeReason?: string; until?: string; nextOpen?: string | null }
