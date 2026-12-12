@@ -190,7 +190,7 @@ export async function buildPilotMode(input: BuildPilotModeInput): Promise<PilotM
     item("aws_setup",             "Review AWS read-only setup",           awsLive ? "complete" : "todo", aws?.safeNextAction?.href ?? "/docs/aws-setup", awsLive ? "live" : "preview"),
     item("aws_validate",          "Validate AWS connection",              awsLive ? "complete" : "todo", "/api/aws/validate", awsLive ? "live" : "preview"),
     item("aws_scan_or_preview",   "Run AWS scan (live or preview)",       "in_progress", "/api/aws/scan", awsLive ? "live" : "preview"),
-    item("github_setup",          "Review GitHub setup",                  githubLive ? "complete" : "todo", github?.safeNextAction?.href ?? "/docs/github-setup", githubLive ? "live" : "preview"),
+    item("github_setup",          "Review GitHub setup",                  githubLive ? "complete" : "todo", github?.safeNextAction?.href ?? "/docs/integration-setup#github", githubLive ? "live" : "preview"),
     item("github_sync_or_preview","Run GitHub sync (live or preview)",    "in_progress", "/api/github/sync", githubLive ? "live" : "preview"),
     item("security_scan",         "Run security scanner",                 "in_progress", "/api/security-scan", "live"),
     item("remediation",           "Generate remediation candidate",       "in_progress", "/dashboard/remediation", "preview"),
