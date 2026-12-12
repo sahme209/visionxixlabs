@@ -61,6 +61,17 @@ Jira and ServiceNow stay the default integrations. Teams whose change process li
 - API: POST `action: "reschedule"` `{ id, windowStart, windowEnd, preview? }` on `/api/control|desktop/change-tickets`; with `preview: true` nothing is saved. Rules `rescheduleRefusal`, `rescheduleOutcome` (`ticketKernel.ts`), words `rescheduleHeadline`, `rescheduledText` (`ticketPresentation.ts`).
 - No migration.
 
+## Change tickets from a pipeline (last phase, December 12, 2026)
+
+- **The Harness and Octopus gap.** Their pipelines open a change request and wait for its approval before they deploy. A V19 pipeline now does the same with V19's own tickets: `POST /api/v1/v19-change-tickets` raises one, `GET ?key=V19-n` says whether it may deploy now (`standing`), then `POST /api/v1/deployments` with `changeTicket: "V19-n"` deploys under it.
+- **As the key's owner.** A key with the new `change:tickets` scope acts as its owner, the same person its deploys run as (they must still be a member who can deploy). So the owner can't approve the pipeline's ticket, an approver can't deploy under one they approved, and the key never has admin powers. Every audit entry names the key.
+- **Safe retries.** Raising again with the same title on the same environment while the owner's ticket is still open returns it (`reused: true`). `startsAt: "next"` takes the first free slot in 14 days.
+- `standing` is `{ mayDeployNow, waitingFor: "approval" | "window" | null, final, reason }` (`ticketStanding` in `lib/changeTickets/v19/ticketApi.ts`, pure). `final` means it will never allow a deploy (rejected, withdrawn, closed), so a pipeline stops waiting.
+- `DELETE ?key=V19-n` withdraws the owner's own ticket; never anyone else's.
+- SDKs in TypeScript, Python, Go and Swift (`raiseChangeTicket`, `getChangeTicket`, `listChangeTickets`, `withdrawChangeTicket`); see `sdk/README.md`.
+- Code: route `app/api/v1/v19-change-tickets/route.ts`, request rules `parseApiTicketRequest` (`ticketApi.ts`), server `apiRaiseTicket`, `apiReadTicket`, `apiListTickets`, `apiWithdrawTicket` (`ticketHttp.ts`), reusing `createTicket` and `decide`.
+- No migration. No `vxl` CLI command yet.
+
 ## Where it lives
 
 - Desktop: Tickets → Change requests (V19 change tickets above release plans). The ticket's slot shows in Deployments → Calendar.

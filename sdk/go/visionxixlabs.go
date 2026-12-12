@@ -1020,6 +1020,101 @@ func (c *Client) CancelDeploySlot(ctx context.Context, id string) error {
 	return c.do(ctx, "DELETE", "/api/v1/deploy-slots/"+url.PathEscape(id), nil, nil)
 }
 
+// V19ChangeTicket is a V19 change ticket as /api/v1/v19-change-tickets shows it. Deploy under it with
+// ChangeTicket set to Key once Standing.MayDeployNow is true.
+type V19ChangeTicket struct {
+	ID                string   `json:"id"`
+	Key               string   `json:"key"`
+	Title             string   `json:"title"`
+	Environment       string   `json:"environment"`
+	State             string   `json:"state"`
+	Phase             string   `json:"phase"`
+	Risk              string   `json:"risk"`
+	RiskReasons       []string `json:"riskReasons"`
+	ChangeType        string   `json:"changeType"`
+	RequiredApprovals int      `json:"requiredApprovals"`
+	Approvals         int      `json:"approvals"`
+	WindowStart       string   `json:"windowStart"`
+	WindowEnd         string   `json:"windowEnd"`
+	Yours             bool     `json:"yours"`
+	Standing          struct {
+		MayDeployNow bool    `json:"mayDeployNow"`
+		WaitingFor   *string `json:"waitingFor"`
+		Final        bool    `json:"final"`
+		Reason       string  `json:"reason"`
+	} `json:"standing"`
+	URL string `json:"url"`
+}
+
+// V19ChangeTicketRequest raises a ticket. StartsAt is "now" (empty means now), "next" (the first free
+// slot in 14 days) or an RFC 3339 time; Minutes defaults to 60.
+type V19ChangeTicketRequest struct {
+	Environment     string `json:"environment"`
+	Title           string `json:"title"`
+	StartsAt        string `json:"startsAt,omitempty"`
+	Minutes         int    `json:"minutes,omitempty"`
+	EndsAt          string `json:"endsAt,omitempty"`
+	Summary         string `json:"summary,omitempty"`
+	Repository      string `json:"repository,omitempty"`
+	Commit          string `json:"commit,omitempty"`
+	RollbackPlan    string `json:"rollbackPlan,omitempty"`
+	TestPlan        string `json:"testPlan,omitempty"`
+	ChangeType      string `json:"changeType,omitempty"`
+	StandardChange  string `json:"standardChange,omitempty"`
+	EmergencyReason string `json:"emergencyReason,omitempty"`
+}
+
+// RaiseChangeTicket raises a V19 change ticket as this key's owner, scored and approved like one raised
+// in the apps (the owner can't approve it). The same title again while it is still open returns it
+// with reused true. Required scope: change:tickets.
+func (c *Client) RaiseChangeTicket(ctx context.Context, in V19ChangeTicketRequest) (*V19ChangeTicket, bool, error) {
+	var out struct {
+		Data struct {
+			Ticket V19ChangeTicket `json:"ticket"`
+			Reused bool            `json:"reused"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/v19-change-tickets", in, &out); err != nil {
+		return nil, false, err
+	}
+	return &out.Data.Ticket, out.Data.Reused, nil
+}
+
+// GetChangeTicket reads one ticket and its Standing (may a deploy go out under it now). Required scope: change:tickets.
+func (c *Client) GetChangeTicket(ctx context.Context, key string) (*V19ChangeTicket, error) {
+	var out struct {
+		Data struct {
+			Ticket V19ChangeTicket `json:"ticket"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/v19-change-tickets?"+url.Values{"key": {key}}.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data.Ticket, nil
+}
+
+// ListChangeTickets lists this key owner's open tickets on an environment. Required scope: change:tickets.
+func (c *Client) ListChangeTickets(ctx context.Context, environment string) ([]V19ChangeTicket, error) {
+	var out struct {
+		Data struct {
+			Tickets []V19ChangeTicket `json:"tickets"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "GET", "/api/v1/v19-change-tickets?"+url.Values{"environment": {environment}}.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Data.Tickets, nil
+}
+
+// WithdrawChangeTicket withdraws this key owner's own ticket before it closes. Required scope: change:tickets.
+func (c *Client) WithdrawChangeTicket(ctx context.Context, key, note string) error {
+	q := url.Values{"key": {key}}
+	if note != "" {
+		q.Set("note", note)
+	}
+	return c.do(ctx, "DELETE", "/api/v1/v19-change-tickets?"+q.Encode(), nil, nil)
+}
+
 // AuditStreamInput creates or updates an audit log stream. Kind is splunk_hec (URL, Token), datadog
 // (Site, Token), elastic (URL, API key Token), syslog (URL tls://host:port, CEF, no Token), http (URL, optional bearer Token), or object storage s3, azure_blob or gcs (Config only;
 // the cloud trusts V19's OIDC issuer for the returned Subject, so no key is stored).

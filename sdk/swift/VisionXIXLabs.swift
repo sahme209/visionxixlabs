@@ -267,6 +267,38 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// POST /api/v1/v19-change-tickets — raise a V19 change ticket as this key's owner (they can't approve it).
+    /// `startsAt` is "now", "next" (the first free slot in 14 days) or an ISO 8601 time; `minutes` defaults to 60.
+    /// The same title again while it is still open returns it (`reused`). Scope: `change:tickets`.
+    public func raiseChangeTicket(environment: String, title: String, startsAt: String = "now", minutes: Int? = nil, endsAt: String? = nil, summary: String? = nil, repository: String? = nil, commit: String? = nil, rollbackPlan: String? = nil, testPlan: String? = nil, changeType: String? = nil, standardChange: String? = nil, emergencyReason: String? = nil) async throws -> V19ChangeTicketRaisedResponse {
+        var body: [String: Any] = ["environment": environment, "title": title, "startsAt": startsAt]
+        if let minutes { body["minutes"] = minutes }
+        let optional: [(String, String?)] = [("endsAt", endsAt), ("summary", summary), ("repository", repository), ("commit", commit), ("rollbackPlan", rollbackPlan), ("testPlan", testPlan), ("changeType", changeType), ("standardChange", standardChange), ("emergencyReason", emergencyReason)]
+        for (key, value) in optional { if let value { body[key] = value } }
+        return try await post("/api/v1/v19-change-tickets", body: body)
+    }
+
+    /// GET /api/v1/v19-change-tickets?key= — one ticket and its `standing` (may a deploy go out under it now). Scope: `change:tickets`.
+    public func getChangeTicket(key: String) async throws -> V19ChangeTicketResponse {
+        return try await get("/api/v1/v19-change-tickets", query: ["key": key])
+    }
+
+    /// GET /api/v1/v19-change-tickets?environment= — this key owner's open tickets there. Scope: `change:tickets`.
+    public func listChangeTickets(environment: String) async throws -> V19ChangeTicketListResponse {
+        return try await get("/api/v1/v19-change-tickets", query: ["environment": environment])
+    }
+
+    /// DELETE /api/v1/v19-change-tickets?key= — withdraw this key owner's own ticket before it closes. Scope: `change:tickets`.
+    public func withdrawChangeTicket(key: String, note: String? = nil) async throws -> V19ChangeTicketWithdrawnResponse {
+        var parts = URLComponents(url: baseUrl.appendingPathComponent("/api/v1/v19-change-tickets"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "key", value: key)] + (note.map { [URLQueryItem(name: "note", value: $0)] } ?? [])
+        var req = URLRequest(url: parts.url!)
+        req.httpMethod = "DELETE"
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
+        return try await execute(req)
+    }
+
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
     /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
     /// Apply it only when `decision` is "allowed".
@@ -1075,6 +1107,37 @@ public struct TaggedDeploymentsResponse: Decodable {
     public struct Deployment: Decodable { public let id: String; public let environmentId: String; public let repositoryFullName: String; public let sourceRef: String?; public let sourceCommitSha: String?; public let status: String; public let conclusion: String?; public let tags: [String]; public let createdAt: String; public let completedAt: String? }
     public let ok: Bool
     public let data: [Deployment]
+}
+
+public struct V19ChangeTicket: Decodable {
+    public struct Standing: Decodable { public let mayDeployNow: Bool; public let waitingFor: String?; public let final: Bool; public let reason: String }
+    public let id: String; public let key: String; public let title: String; public let environment: String; public let state: String; public let phase: String
+    public let risk: String; public let riskReasons: [String]; public let changeType: String; public let requiredApprovals: Int; public let approvals: Int
+    public let windowStart: String; public let windowEnd: String; public let yours: Bool; public let standing: Standing; public let url: String
+}
+
+public struct V19ChangeTicketRaisedResponse: Decodable {
+    public struct Data: Decodable { public let ticket: V19ChangeTicket; public let reused: Bool }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct V19ChangeTicketResponse: Decodable {
+    public struct Data: Decodable { public let ticket: V19ChangeTicket }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct V19ChangeTicketListResponse: Decodable {
+    public struct Data: Decodable { public let tickets: [V19ChangeTicket] }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct V19ChangeTicketWithdrawnResponse: Decodable {
+    public struct Data: Decodable { public let state: String }
+    public let ok: Bool
+    public let data: Data
 }
 
 public struct DeploySlot: Decodable {

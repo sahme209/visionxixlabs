@@ -208,6 +208,22 @@ export interface DeploySlotsView {
   openings: Array<{ startsAt: string; endsAt: string }>;
   readAt: string;
 }
+/** A V19 change ticket as /api/v1/v19-change-tickets shows it. Deploy under it with `changeTicket: key` once `standing.mayDeployNow`. */
+export interface V19ChangeTicket {
+  id: string; key: string; title: string; environment: string; state: string;
+  phase: "awaiting_approval" | "scheduled" | "window_open" | "deploying" | "in_review" | "rejected" | "cancelled" | "closed";
+  risk: "low" | "medium" | "high"; riskReasons: string[]; changeType: "normal" | "standard" | "emergency";
+  requiredApprovals: number; approvals: number; windowStart: string; windowEnd: string; yours: boolean;
+  closure?: { outcome: string; closedAt: string; deploymentId: string | null; incidentIds: string[]; summary: string };
+  standing: { mayDeployNow: boolean; waitingFor: "approval" | "window" | null; final: boolean; reason: string };
+  url: string;
+}
+/** Raise a ticket: `startsAt` is "now" (the default), "next" (the first free slot in 14 days) or an ISO time; `minutes` defaults to 60. */
+export interface V19ChangeTicketRequest {
+  environment: string; title: string; startsAt?: "now" | "next" | string; minutes?: number; endsAt?: string;
+  summary?: string; repository?: string; commit?: string; rollbackPlan?: string; testPlan?: string;
+  changeType?: "normal" | "standard" | "emergency"; standardChange?: string; emergencyReason?: string;
+}
 export interface DeploymentAnnotationChange { addTags?: string[]; removeTags?: string[]; note?: { text: string; kind?: DeploymentNote["kind"]; url?: string } }
 export interface TaggedDeployment { id: string; environmentId: string; repositoryFullName: string; sourceRef: string | null; sourceCommitSha: string | null; status: string; conclusion: string | null; tags: string[]; createdAt: string; completedAt: string | null }
 export interface RunbookRunRequest { key: string; environment: string; reason: string; changeTicket?: string; source?: string }
@@ -662,6 +678,32 @@ export class VisionXIXLabs {
   /** DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Required scope: deploy:slots. */
   cancelDeploySlot(id: string): Promise<{ ok: true; data: { id: string; cancelled: true } }> {
     return this.execute("DELETE", `/api/v1/deploy-slots/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * POST /api/v1/v19-change-tickets — raise a V19 change ticket as this key's owner, scored and approved
+   * like one raised in the apps (the owner can't approve it). The same title again while it is still open
+   * returns it (`reused: true`). Required scope: change:tickets.
+   */
+  raiseChangeTicket(request: V19ChangeTicketRequest): Promise<{ ok: true; data: { ticket: V19ChangeTicket; reused: boolean; standardMisfit?: string[] } }> {
+    return this.post("/api/v1/v19-change-tickets", request as unknown as Record<string, unknown>);
+  }
+
+  /** GET /api/v1/v19-change-tickets?key= — one ticket and its `standing` (may a deploy go out under it now). Required scope: change:tickets. */
+  getChangeTicket(key: string): Promise<{ ok: true; data: { ticket: V19ChangeTicket } }> {
+    return this.get(`/api/v1/v19-change-tickets?key=${encodeURIComponent(key)}`);
+  }
+
+  /** GET /api/v1/v19-change-tickets?environment= — this key owner's open tickets there. Required scope: change:tickets. */
+  listChangeTickets(environment: string): Promise<{ ok: true; data: { tickets: V19ChangeTicket[] } }> {
+    return this.get(`/api/v1/v19-change-tickets?environment=${encodeURIComponent(environment)}`);
+  }
+
+  /** DELETE /api/v1/v19-change-tickets?key= — withdraw this key owner's own ticket before it closes. Required scope: change:tickets. */
+  withdrawChangeTicket(key: string, note?: string): Promise<{ ok: true; data: { state: "cancelled" } }> {
+    const q = new URLSearchParams({ key });
+    if (note) q.set("note", note);
+    return this.execute("DELETE", `/api/v1/v19-change-tickets?${q.toString()}`);
   }
 
   /**

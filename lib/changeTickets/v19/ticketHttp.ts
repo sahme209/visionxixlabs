@@ -22,11 +22,12 @@ import {
   standardApprover, standardFit, validateEmergency, validateStandardInput, type ChangeType,
 } from "./changeTypes";
 import { REVIEW_HOURS } from "./ticketKernel";
+import { ticketStanding, type ApiTicketRequest } from "./ticketApi";
 import { resendSendOptions } from "@/lib/email/resendSend";
 import { emailTicketApprovalRequest, emailTicketDecision } from "@/lib/releaseops/releaseEmailNotificationsServer";
 import { shuffleInPlace } from "@/lib/cron/fairOrder";
 
-export interface TicketCaller { organizationId: string; userId: string; isAdmin: boolean }
+export interface TicketCaller { organizationId: string; userId: string; isAdmin: boolean; /** Set when a pipeline acts through an API key: named in every audit entry. */ via?: string }
 export interface TicketHttpOut { status: number; body: Record<string, unknown> }
 
 const DAY = 86_400_000;
@@ -39,8 +40,8 @@ function isMissingTable(err: unknown): boolean {
 }
 const unavailable = (err: unknown) => (isMissingTable(err) ? fail(503, "migration_pending") : fail(503, "change_tickets_unavailable"));
 
-const audit = (c: { organizationId: string; userId: string }, kind: string, subjectId: string, summary: string) =>
-  appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: c.organizationId, kind, subjectKind: "change_ticket", subjectId, summary, actorUserId: c.userId }).catch(() => undefined);
+const audit = (c: { organizationId: string; userId: string; via?: string }, kind: string, subjectId: string, summary: string) =>
+  appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: c.organizationId, kind, subjectKind: "change_ticket", subjectId, summary: c.via ? `${summary} (through ${c.via})` : summary, actorUserId: c.userId }).catch(() => undefined);
 
 /** Emails go out once the response has been sent, so raising or deciding a ticket never waits on the mail provider. */
 function afterResponse(work: () => Promise<unknown>): void {
@@ -666,4 +667,92 @@ async function remindOverdueReviews(now: Date, send: SendEmail): Promise<number>
     /* best-effort: before the round 3 migration there are no emergency tickets */
   }
   return reminded;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Pipelines (/api/v1/v19-change-tickets). The key acts as its owner, so the ticket is theirs: they
+ * can't approve it, and an approver can't deploy with it. Same handlers and rules as the apps.
+ * ---------------------------------------------------------------------------------------------- */
+
+type ApiRow = { id: string; number: number; title: string; environmentId: string; environmentSlug: string; state: string; risk: string; riskReasons: unknown; changeType: string; requiredApprovals: number; approvals: unknown; windowStart: Date; windowEnd: Date; requestedBy: string; closure: unknown; createdAt: Date };
+
+async function apiViews(c: TicketCaller, rows: ApiRow[], now: Date) {
+  const facts = await deployFacts(c.organizationId, rows);
+  return rows.map((t) => {
+    const progress = ticketProgress(t, facts.get(t.number) ?? [], now, parseClosure(t.closure));
+    const approvals = parseApprovals(t.approvals).length;
+    const key = ticketKey(t.number);
+    return {
+      id: t.id, key, title: t.title, environment: t.environmentSlug, state: t.state, phase: progress.phase,
+      risk: t.risk, riskReasons: Array.isArray(t.riskReasons) ? t.riskReasons : [], changeType: parseChangeType(t.changeType),
+      requiredApprovals: t.requiredApprovals, approvals, windowStart: t.windowStart.toISOString(), windowEnd: t.windowEnd.toISOString(),
+      yours: t.requestedBy === c.userId,
+      ...(progress.phase === "closed" ? { closure: closureJson(progress.closure) } : {}),
+      standing: ticketStanding({ key, approvals, requiredApprovals: t.requiredApprovals, windowStart: t.windowStart, windowEnd: t.windowEnd }, progress.phase, now),
+      url: `${appOrigin()}/control/tickets?ticket=${key}`,
+    };
+  });
+}
+
+/** GET ?key=V19-12: one ticket, whoever raised it (any member may read tickets). */
+export async function apiReadTicket(c: TicketCaller, number: number): Promise<TicketHttpOut> {
+  try {
+    const t = await prisma.v19ChangeTicket.findFirst({ where: { organizationId: c.organizationId, number } });
+    if (!t) return fail(404, "ticket_not_found");
+    return done({ ticket: (await apiViews(c, [t], new Date()))[0] });
+  } catch (err) { return unavailable(err); }
+}
+
+/** GET ?environment=production: the key owner's own tickets there that haven't closed, newest first. */
+export async function apiListTickets(c: TicketCaller, environmentSlug: string): Promise<TicketHttpOut> {
+  try {
+    const now = new Date();
+    const env = await prisma.environment.findFirst({ where: { organizationId: c.organizationId, slug: environmentSlug }, select: { id: true } });
+    if (!env) return fail(404, "environment_not_found");
+    const rows = await prisma.v19ChangeTicket.findMany({ where: { organizationId: c.organizationId, environmentId: env.id, requestedBy: c.userId, state: { in: ["awaiting_approval", "approved"] }, closedAt: null, windowEnd: { gt: new Date(now.getTime() - 2 * DAY) } }, orderBy: { createdAt: "desc" }, take: 20 });
+    return done({ tickets: await apiViews(c, rows, now) });
+  } catch (err) { return unavailable(err); }
+}
+
+/**
+ * POST: raise a ticket as the key's owner. Raising again with the same title on that environment
+ * while the owner's ticket is still open returns it (`reused`), so a retried step never raises two.
+ */
+export async function apiRaiseTicket(c: TicketCaller, r: ApiTicketRequest): Promise<TicketHttpOut> {
+  try {
+    const now = new Date();
+    const env = await prisma.environment.findFirst({ where: { organizationId: c.organizationId, slug: r.environment }, select: { id: true } });
+    if (!env) return fail(404, "environment_not_found");
+    const existing = await prisma.v19ChangeTicket.findFirst({ where: { organizationId: c.organizationId, environmentId: env.id, requestedBy: c.userId, title: r.title, state: { in: ["awaiting_approval", "approved"] }, closedAt: null, windowEnd: { gt: now } }, orderBy: { createdAt: "desc" } });
+    if (existing) return done({ ticket: (await apiViews(c, [existing], now))[0], reused: true });
+    let start = r.start === "now" ? now : r.start === "next" ? null : r.start;
+    if (r.start === "next") {
+      const slots = await suggestSlots(c, { environmentId: env.id, minutes: String(r.minutes), days: "14" });
+      const first = slots.status === 200 ? ((slots.body.data as { slots?: Array<{ start: string }> }).slots ?? [])[0] : undefined;
+      if (slots.status !== 200) return slots;
+      if (!first) return fail(409, "no_free_slot");
+      start = new Date(first.start);
+    }
+    const windowStart = start as Date;
+    const created = await createTicket(c, {
+      title: r.title, environmentId: env.id, windowStart: windowStart.toISOString(), windowEnd: new Date(windowStart.getTime() + r.minutes * 60_000).toISOString(),
+      summary: r.summary, repositoryFullName: r.repositoryFullName, commitSha: r.commitSha, rollbackPlan: r.rollbackPlan, testPlan: r.testPlan,
+      changeType: r.changeType, standardChangeId: r.standardChangeId ?? undefined, emergencyReason: r.emergencyReason ?? undefined,
+    });
+    if (created.status !== 200) return created;
+    const made = created.body.data as { id: string; standardMisfit?: string[]; conflicts?: unknown };
+    const row = await prisma.v19ChangeTicket.findFirst({ where: { id: made.id, organizationId: c.organizationId } });
+    if (!row) return fail(503, "change_tickets_unavailable");
+    return { status: 201, body: { ok: true, data: { ticket: (await apiViews(c, [row], now))[0], reused: false, standardMisfit: made.standardMisfit ?? [], conflicts: made.conflicts } } };
+  } catch (err) { return unavailable(err); }
+}
+
+/** DELETE ?key=V19-12: withdraw the key owner's own ticket before it closes. A key never withdraws anyone else's. */
+export async function apiWithdrawTicket(c: TicketCaller, number: number, note: string | null): Promise<TicketHttpOut> {
+  try {
+    const t = await prisma.v19ChangeTicket.findFirst({ where: { organizationId: c.organizationId, number }, select: { id: true, requestedBy: true } });
+    if (!t) return fail(404, "ticket_not_found");
+    if (t.requestedBy !== c.userId) return fail(403, "cannot_cancel");
+    return await decide({ ...c, isAdmin: false }, { id: t.id, action: "cancel", note });
+  } catch (err) { return unavailable(err); }
 }
