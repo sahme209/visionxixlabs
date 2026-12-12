@@ -1,3 +1,4 @@
+import { failedTestsForJob } from "./failedTests";
 import "server-only";
 
 import { prisma } from "@/lib/db";
@@ -72,7 +73,8 @@ async function shape(organizationId: string, job: JobRow) {
   const { pipeline, attempts, ...rest } = job;
   const flaky = flakyVerdict(job);
   const [history, slow] = await Promise.all([stepHistory(organizationId, job, flaky), slowSteps(organizationId, job)]);
-  return { ...rest, pipelineSteps: pipelineStepNames(pipeline), attempts: parseAttempts(attempts), flaky, stepHistory: history, slowSteps: slow };
+  const earlier = parseAttempts(attempts);
+  return { ...rest, pipelineSteps: pipelineStepNames(pipeline), attempts: earlier, flaky, stepHistory: history, slowSteps: slow, failedTests: failedTestsForJob({ status: job.status, logTail: typeof job.logTail === "string" ? job.logTail : null, attempts: earlier }) };
 }
 
 /** One job by id. */

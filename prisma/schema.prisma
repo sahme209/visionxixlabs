@@ -7620,6 +7620,18 @@ model WorkspaceCustomRole {
   @@index([organizationId])
 }
 
+/// The environments a custom role covers (deploy, roll back, approve). No row or an empty list means every environment.
+model WorkspaceCustomRoleScope {
+  roleId          String   @id
+  organizationId  String
+  environmentIds  String[] @default([])
+  updatedBy       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
 /// Just-in-time privileged access (lib/iam/privilegedAccess.ts). A member asks for a higher built-in
 /// role for a limited time; another owner/admin approves it, or break-glass activates it at once for
 /// review afterwards. The elevated role is read from the active grant at request time, so nothing on
@@ -9049,6 +9061,10 @@ model PreviewVisit {
   refused            Json     @default("[]")
   /// { status, sha256, bytes, ms, textFound } from the desktop's plain request beside the window, or null.
   probe              Json?
+  /// What the person said they checked during this look, in their own words (at most 280 characters); null when nothing was said.
+  note               String?
+  /// When the note was last written.
+  noteAt             DateTime?
   createdAt          DateTime @default(now())
 
   @@index([organizationId, createdAt])
@@ -9500,6 +9516,38 @@ model CodeMergeQueueEntry {
 
   @@index([organizationId, repositoryId, state])
   @@index([state, updatedAt])
+}
+
+/// A reaction (GitHub's eight) a V19 person gave on a V19 Code pull request, issue or comment.
+/// Kept in V19 because the server only knows V19's own account.
+model CodeReaction {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// The V19 Code repository (Repository.id).
+  repositoryId   String
+  /// pull:<n> | issue:<n> | comment:<server comment id>
+  subject        String
+  /// +1 | -1 | laugh | hooray | confused | heart | rocket | eyes
+  emoji          String
+  userId         String
+  userName       String
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, repositoryId, subject, userId, emoji])
+  @@index([organizationId, repositoryId, subject])
+}
+
+/// A person's own saved reply, offered in every V19 Code comment box (GitHub saved replies).
+model CodeSavedReply {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  title          String
+  body           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, userId])
 }
 
 /// A deploy process: the ordered steps a deploy runs (lib/deployProcess/processKernel.ts). The steps live in

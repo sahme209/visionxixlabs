@@ -226,7 +226,7 @@ const INTENTS: readonly Intent[] = [
     test: /\b(add|invite)\b.*\b(teammate|team ?mate|member|person|people|colleague|user|someone)\b/i,
     answer: surface => surface === "desktop"
       ? {
-          answer: "Owners and admins invite people from Settings → Permissions: enter their email, choose a role (Operator by default) and choose Send invitation. V19 emails the link, and you can copy it to send yourself.",
+          answer: "Owners and admins invite people from Settings → Members: enter their email, choose a role (Operator by default) and choose Send invitation. V19 emails the link, and you can copy it to send yourself.",
           href: "/docs/members#invite", title: "Invite a teammate", open: "settings",
         }
       : {

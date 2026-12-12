@@ -523,6 +523,8 @@ export interface RunnerTestJob {
   stepHistory?: { step: string; flakes: number; windowDays: number; line: string | null } | null;
   /** Steps that took clearly longer here than usual in this repository. null when unreadable or still running; older servers omit it. */
   slowSteps?: Array<{ step: string; durationMs: number; usualMs: number; line: string }> | null;
+  /** The failing tests the log names (for a flaky pass, those of the attempt that failed, with its number). null when the log names none; older servers omit it. */
+  failedTests?: { tests: Array<{ name: string | null; file: string | null }>; more: number; partial: boolean; summary: string; attempt: number | null } | null;
 }
 
 export function legacyApiError(body: LegacyApiErrorBody, status: number): string {
@@ -1701,8 +1703,8 @@ export class DesktopClient {
   v19BatchRead<T = unknown>(query = ""): Promise<ApiResult<T>> { return this.get(`/api/desktop/v19-batch${query ? `?${query}` : ""}`); }
   v19BatchAction<T = unknown>(body: Record<string, unknown>): Promise<ApiResult<T>> { return this.post("/api/desktop/v19-batch", body); }
   batchConnection(provider: BatchProviderId): Promise<ApiResult<BatchConnectionState>> { return this.get(`/api/desktop/batch/${provider}/connection`); }
-  saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string; ca?: string; allowActions?: boolean }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
-  batchJobs(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; jobs: BatchSchedulerJob[]; actionsEnabled: boolean; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/jobs`); }
+  saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string; ca?: string; allowActions?: boolean; pageOnFailure?: boolean }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
+  batchJobs(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; jobs: BatchSchedulerJob[]; actionsEnabled: boolean; pageOnFailure?: boolean; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/jobs`); }
   batchRuns(provider: BatchProviderId, jobId: string): Promise<ApiResult<{ provider: BatchProviderId; jobId: string; runs: BatchSchedulerRun[]; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/runs?job=${encodeURIComponent(jobId)}`); }
   batchAction(provider: BatchProviderId, input: { jobId: string; action: BatchSchedulerAction; reason: string }): Promise<ApiResult<{ correlationId: string; runId?: string; paused?: boolean }>> { return this.post(`/api/desktop/batch/${provider}/actions`, input); }
   batchEvidence(): Promise<ApiResult<{ entries: BatchEvidenceEntry[] }>> { return this.get(`/api/desktop/batch/evidence`); }
@@ -2169,6 +2171,11 @@ export class DesktopClient {
   /** Files one picture of a page for a visit this person just recorded (only when the workspace keeps pictures). */
   recordPreviewScreenshot(visitId: string, picture: { path: string; takenAt: string; width: number; height: number; dataBase64: string }): Promise<ApiResult<{ screenshot: PreviewScreenshotView }>> {
     return this.post(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}/screenshots`, picture);
+  }
+
+  /** Say (or change, or clear with null) what you checked during your own look, within a day of it. */
+  savePreviewNote(visitId: string, note: string | null): Promise<ApiResult<{ visit: PreviewVisitView }>> {
+    return this.patch(`/api/desktop/preview/visits/${encodeURIComponent(visitId)}`, { note });
   }
 
   /** One picture kept with a preview visit. */
@@ -3630,7 +3637,7 @@ export interface ReleaseSignalsDto {
 import type { SignalProviderId } from "./signalProviderForms";
 export type { SignalProviderId };
 export interface SignalConnectionState { provider: SignalProviderId; label?: string; connected?: boolean; status: string; settings?: Record<string, string | number>; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
-export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; customCa?: boolean; authority: "observation_only" | "governed_actions" }
+export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; customCa?: boolean; pageOnFailure?: boolean; authority: "observation_only" | "governed_actions" }
 
 /** Whether an environment's change window allows a deployment right now (advisory; the gate runs again at dispatch). */
 export interface DeploymentWindowNow { environment?: string; status: "open" | "outside_window" | "frozen" | "refused_unreadable_rule"; closesAt?: string; freezeReason?: string; until?: string; nextOpen?: string | null }

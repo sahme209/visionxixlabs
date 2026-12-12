@@ -38,7 +38,32 @@ export interface CalendarSlot {
   createdAt: string;
 }
 /** A deploy that finished successfully. `startedAt` is when it was sent; `at` when it finished. */
-export interface CalendarDeploy { id: string; environmentId: string; at: string; startedAt?: string; repositoryFullName?: string; by?: string }
+/**
+ * A deploy that went out. `via` is set for deploys V19 didn't start itself: "GitHub Actions", the outside
+ * tool's name (Azure DevOps, GitLab, Harness, Octopus Deploy) or "Agent gateway". Missing for V19 deploys.
+ */
+export interface CalendarDeploy { id: string; environmentId: string; at: string; startedAt?: string; repositoryFullName?: string; by?: string; via?: string }
+
+/** Two records of one deploy: same environment and repository, sent within this long of each other. */
+export const SAME_DEPLOY_MS = 10 * 60_000;
+
+/**
+ * V19's own deploy runs together with the deploys it saw go out another way. One deploy can leave two
+ * records (a pipeline that asks the Agent gateway and is then held by the protection rule; a V19 deploy
+ * whose workflow run GitHub also reports), so an outside record is dropped when a record already kept
+ * has the same environment and repository within ten minutes. V19's own runs are always kept.
+ */
+export function mergeDeploys(own: readonly CalendarDeploy[], outside: readonly CalendarDeploy[]): CalendarDeploy[] {
+  const kept = [...own];
+  const when = (d: CalendarDeploy) => Date.parse(d.startedAt ?? d.at);
+  const ordered = [...outside].sort((a, b) => when(a) - when(b) || a.id.localeCompare(b.id));
+  for (const d of ordered) {
+    const repo = d.repositoryFullName?.toLowerCase();
+    const twin = kept.some((k) => k.environmentId === d.environmentId && Boolean(repo) && k.repositoryFullName?.toLowerCase() === repo && (Math.abs(when(k) - when(d)) <= SAME_DEPLOY_MS || Math.abs(Date.parse(k.at) - Date.parse(d.at)) <= SAME_DEPLOY_MS));
+    if (!twin) kept.push(d);
+  }
+  return kept;
+}
 
 export type FeedsSetting = "on" | "off";
 export type FeedDetail = "full" | "busy";
@@ -212,6 +237,7 @@ export const CALENDAR_ERRORS: Record<string, string> = {
   deploy_calendar_unavailable: "The deploy calendar couldn't be read just now. Try again in a moment.",
   slot_rule_invalid: "Choose an environment and whether it needs a booked slot.",
   deploy_slot_required: "This environment takes deploys only inside your own booked slot. Book one in Deployments → Calendar.",
+  deploy_slot_holds: "This environment takes deploys only in a booked slot, and none that covers this run is open now. It goes on by itself when one opens.",
   deploy_slots_unavailable: "V19 couldn't read the deploy calendar to check your slot, so the deploy didn't go. Try again in a moment.",
 };
 
