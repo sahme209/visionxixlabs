@@ -42,6 +42,8 @@ import { effectiveRole } from "@/lib/iam/privilegedAccess";
 import { DirectoryMatch } from "@/components/cockpit/DirectoryMatch";
 import { LeftBehind } from "@/components/cockpit/LeftBehind";
 import { CustomRoleHealth } from "@/components/cockpit/CustomRoleHealth";
+import { AdminPromotions } from "@/components/cockpit/AdminPromotions";
+import { listPromotions } from "@/lib/iam/adminPromotionServer";
 import { customRoleHealth } from "@/lib/iam/customRoleHealth";
 import { readCustomRoleHealthFacts } from "@/lib/iam/customRoleHealthFacts";
 import { leftBehind } from "@/lib/iam/leftBehind";
@@ -230,6 +232,7 @@ export default async function TeamPage({
   }) : null;
 
   // Left behind: what people who no longer belong still hold. null = couldn't read members, so nothing shown.
+  const adminPromotions = canManage ? await listPromotions(String(ctx.organizationId)).then((p) => p.waiting, () => null) : undefined;
   const leftBehindFacts = canManage ? await readLeftBehindFacts(String(ctx.organizationId)).catch(() => null) : null;
   const leftBehindScene = leftBehindFacts ? leftBehind(leftBehindFacts) : null;
   const tidyCount = (k: string) => { const v = Number(sp[k]); return Number.isInteger(v) && v >= 0 && v < 100000 ? v : 0; };
@@ -331,6 +334,8 @@ export default async function TeamPage({
           invites={invites.map((i) => ({ email: i.email, role: i.role, sentAt: i.sentAt.toISOString(), expiresAt: i.expiresAt.toISOString() }))}
           accessRequests={accessRequests.length} />;
       })()}
+
+      {adminPromotions !== undefined && <AdminPromotions waiting={adminPromotions} viewerId={String(ctx.userId ?? "")} />}
 
       {directory && <DirectoryMatch scene={directory} />}
 

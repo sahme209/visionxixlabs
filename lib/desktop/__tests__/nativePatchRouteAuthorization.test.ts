@@ -10,6 +10,8 @@ vi.mock("../desktopSession", () => ({ resolveActiveSession: m.session, touchDesk
 vi.mock("../desktopCommercialAccess", () => ({ readDesktopCommercialAccess: m.access }));
 vi.mock("@/lib/observability/logger", () => ({ createLogger: () => ({ info: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
+const gate = vi.hoisted(() => ({ fn: vi.fn(async () => ({ kind: "direct", sole: false }) as { kind: string; sole?: boolean; id?: string }) }));
+vi.mock("@/lib/iam/adminPromotionServer", () => ({ gateRoleChange: gate.fn }));
 vi.mock("@/lib/db", () => ({ prisma: {
   orgMembership: { findUnique: m.membership, update: m.memberUpdate }, user: { findUnique: async () => null },
   airflowAutomation: { findFirst: m.automationFind, update: m.automationUpdate },
