@@ -6,6 +6,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { AWS_REQUEST_TIMEOUTS } from "@/lib/aws/awsRequestTimeouts";
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { signDeployToken } from "@/lib/credentials/credentialSigner";
@@ -22,7 +23,7 @@ export interface OffsiteDeps { fetchImpl: typeof fetch; sign: typeof signDeployT
 const defaultDeps: OffsiteDeps = {
   fetchImpl: fetch,
   sign: signDeployToken,
-  presign: (t, creds, key) => getSignedUrl(new S3Client({ region: t.region, credentials: creds }), new PutObjectCommand({ Bucket: t.bucket, Key: key }), { expiresIn: OFFSITE_URL_TTL_SECONDS }),
+  presign: (t, creds, key) => getSignedUrl(new S3Client({ ...AWS_REQUEST_TIMEOUTS, region: t.region, credentials: creds }), new PutObjectCommand({ Bucket: t.bucket, Key: key }), { expiresIn: OFFSITE_URL_TTL_SECONDS }),
   now: () => new Date(),
 };
 
