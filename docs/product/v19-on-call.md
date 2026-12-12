@@ -56,3 +56,7 @@ What leads into it: a deployment incident in Tickets, opened by hand or automati
 - Incidents from outside V19 (PagerDuty/Opsgenie webhooks) don't page through V19 On-call; they keep paging through those tools.
 - Importing schedules from Opsgenie or PagerDuty.
 - Not on the website yet: it is offered beside the existing integrations, not promoted.
+
+## V19 Watch failing releases page On-call (December 12, 2026)
+
+When Watch acts on a failing release (notify or rollback, never a rollback by hand), `syncWatchPages` (Watch cron, `V19_WATCH_PAGES=off`) opens one `wtinc_` incident (sha256 of the Watch action id, reporter `v19_watch`): prod high, staging medium, else low. Guarded production (`guard:strict`) is left to the guard. It resolves when the service reads healthy, never on unknown or a failed read. Noise source `v19_watch`. Pure rules `lib/watch/watchPages.ts`.
