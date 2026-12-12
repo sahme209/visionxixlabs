@@ -193,6 +193,14 @@ const INTENTS: readonly Intent[] = [
     }),
   },
   {
+    id: "aws",
+    test: /\b(connect|link|add|set ?up|deploy to|use)\b.*\b(aws|amazon web services|ecs)\b/i,
+    answer: surface => ({
+      answer: `V19 deploys to AWS through a role you create, never a stored access key. Add the V19 deploy workflow to your repository, create an AWS role that trusts only that GitHub repository (OIDC), then in the desktop app's Settings → Environments give the environment its region, ECS cluster, service and role ARN. Try it on a non-production service first.`,
+      href: "/docs/aws-setup", title: "AWS setup", ...(surface === "desktop" ? { open: "settings" } : {}),
+    }),
+  },
+  {
     id: "rollback",
     test: /\broll(ing)? ?back\b|\brevert\b.*\b(deploy|release)\b|\bundo\b.*\b(deploy|release)\b/i,
     answer: surface => ({
@@ -271,6 +279,48 @@ const INTENTS: readonly Intent[] = [
     answer: surface => ({
       answer: `The V19 Agent is the AI you work with in the desktop app's Agent tab: it reads code and files, researches and prepares changes on its own branches. Anything that changes a real system, like a deploy or a merge, goes through your workspace's approvals, and it can't approve its own request.${surface === "cockpit" ? " Admins choose its models and switches under AI & Agents." : ""}`,
       href: "/docs/agent-gateway", title: "Agent gateway", open: surface === "desktop" ? "agent" : "/control/ai-agents",
+    }),
+  },
+  {
+    id: "reach",
+    test: /\bwhat('s| is| does)\b.*\breach\b|\bwhat this touches\b|\bwhat (does|will|would) (this|the|a) change (touch|reach)\b/i,
+    answer: surface => ({
+      answer: `Reach is the line under every approval that says what the change touches. Open What this touches to see the apps that will run it, who the environment serves, the secrets and live flags there, the code that changed and how recent releases went. V19 reads the changed files and names what's worth a look, but it never says a change is safe, and you still decide. It's under ${surface === "desktop" ? "Deployments → Approvals" : "Governance → Approvals and on the Agent gateway page"}.`,
+      href: "/docs/governance-approvals#reach", title: "See what a change touches before you approve", open: surface === "desktop" ? "deployment-requests" : "/control/governance",
+    }),
+  },
+  {
+    id: "agent_models",
+    test: /\b(which|what) (ai )?models?\b.*\b(agent|use|pick|choose|available)\b|\b(change|switch|pick|choose|set)\b.*\b(the )?(agent'?s? )?model\b/i,
+    answer: surface => ({
+      answer: `${surface === "desktop" ? "Owners and admins choose that in the cockpit in your browser: " : ""}AI agents → Approved model routing sets which models people can pick in the Agent and which one is the default. Use is paid from workspace credits, or from your own key under Bring your own key. Background goals can use a separate, cheaper model from the same approved list.`,
+      href: "/docs/agent-goals#ai-agents-page", title: "The AI agents page in the cockpit", ...(surface === "cockpit" ? { open: "/control/ai-agents" } : {}),
+    }),
+  },
+  {
+    id: "agent_activity",
+    test: /\bwhat (did|has) the (v19 )?agent (do|done)\b|\b(see|check|find|review)\b.*\b(what|everything) the (v19 )?agent (did|has done|changed)\b|\bagent('s)? (activity|history|actions)\b/i,
+    answer: surface => ({
+      answer: surface === "desktop"
+        ? "For one chat, open the Agent tab and look at its Details panel. For everything the Agent did across the workspace, open Audit & security in the cockpit in your browser: each action is recorded there."
+        : "Audit & security keeps every action the Agent took across the workspace. For one chat, the desktop Agent's Details panel shows what it did there.",
+      href: "/docs/agent-goals#ai-agents-page", title: "The AI agents page in the cockpit", open: surface === "desktop" ? "agent" : "/control/audit-security",
+    }),
+  },
+  {
+    id: "app_slow",
+    test: /\b(app|v19|it|page|cockpit|site)\b.*\b(slow|laggy|lagging|sluggish|freez(es|ing)|hang(s|ing)?|not loading)\b|\b(slow|laggy)\b.*\b(app|v19|cockpit)\b/i,
+    answer: surface => ({
+      answer: `First check the V19 status page at /status: if something is degraded there, it's on our side and it says so. ${surface === "desktop" ? "If it's only the desktop app, make sure it's up to date (Update and restart when it offers one) and restart it." : "If it's only this page, reload it, and try another browser to rule out an extension."} If it's still slow, tell V19 Support which page and what you were doing.`,
+      href: "/docs/troubleshooting", title: "Troubleshooting",
+    }),
+  },
+  {
+    id: "jira",
+    test: /\b(connect|link|add|set ?up|use|integrate)\b.*\b(jira|servicenow)\b|\b(jira|servicenow)\b.*\b(connect|integrat|set ?up)/i,
+    answer: surface => ({
+      answer: `${surface === "desktop" ? "That's in the cockpit in your browser: " : ""}Integrations → Jira or ServiceNow. Once connected, their change tickets show under Tickets beside V19's own, and you can start a release draft from one. To make deploys to an environment need an approved Jira ticket, set its change-ticket rule in Governance.`,
+      href: "/docs/change-requests#v19-change-tickets", title: "V19 change tickets", ...(surface === "cockpit" ? { open: "/control/integrations" } : {}),
     }),
   },
   {
