@@ -20,6 +20,7 @@
  * The rollback is audited with both executions and announced to webhook subscribers.
  */
 import "server-only";
+import { environmentScopeRefusal } from "@/lib/iam/environmentScopeServer";
 import { abandonLaneClaim, attachLaneExecution, enterLaneForV19Deploy } from "@/lib/deployLanes/laneStore";
 import { changeTicketGate } from "@/lib/releaseops/changeTicketStore";
 import { archivedTenantOf } from "@/lib/releaseops/archivedTenant";
@@ -89,6 +90,9 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
   if ((chosen.deployMode === "image" || chosen.deployMode === "hosted") && !digest) return refuse("rollback_target_not_pinned", 409);
 
   const { environmentId, repositoryFullName } = chosen;
+  // A custom role limited to chosen environments covers rollbacks too.
+  const outsideRole = await environmentScopeRefusal(organizationId, actorUserId, environmentId);
+  if (outsideRole) return refuse(outsideRole.error, outsideRole.status, { message: outsideRole.message });
   // Rolling back to a commit that has since been blocked would redeploy known-bad code.
   const block = await blockedReleaseFor(organizationId, repositoryFullName, commitSha);
   if (block === undefined) return refuse("blocked_releases_unavailable", 503);

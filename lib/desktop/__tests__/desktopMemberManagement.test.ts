@@ -30,7 +30,7 @@ const show = (who: object = identity) => {
   render(createElement(SettingsView, { identity: who as never }));
   m.readingOverview = false;
   fireEvent.click(screen.getByRole("tab", { name: "Team & security" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Permissions" }));
+  fireEvent.click(screen.getByRole("tab", { name:"Members" }));
 };
 beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); m.list.mockResolvedValue(membersRead()); });
 afterEach(cleanup);

@@ -70,7 +70,7 @@ describe("follow-through and checking it's sorted", () => {
   });
 
   it("asks \"Did that sort it?\" only after a real answer", () => {
-    expect(wantsCheckIn("How do I add a teammate?", { answer: "Open Settings → Permissions." })).toBe(true);
+    expect(wantsCheckIn("How do I add a teammate?", { answer: "Open Settings → Members." })).toBe(true);
     expect(wantsCheckIn("hi", { answer: "Hi!" })).toBe(false);
     expect(wantsCheckIn("thank you", { answer: "You're welcome." })).toBe(false);
     expect(wantsCheckIn("deploy main", { answer: "…", agentTask: "Deploy main" })).toBe(false);
@@ -98,8 +98,8 @@ describe("reading what the person needs", () => {
   });
 
   it("keeps the wrap short: one opener, the answer, one next step", () => {
-    const text = warmAnswer("How do I add a teammate?", "Open Settings → Permissions.", { open: { id: "settings", label: "Settings" } }, home, "desktop");
-    expect(text).toMatch(/^(Sure, here's how\.|Happy to help with that\.|Sure, let's do it\.) Open Settings → Permissions\. I can open Settings for you now\.$/);
+    const text = warmAnswer("How do I add a teammate?", "Open Settings → Members.", { open: { id: "settings", label: "Settings" } }, home, "desktop");
+    expect(text).toMatch(/^(Sure, here's how\.|Happy to help with that\.|Sure, let's do it\.) Open Settings → Members\. I can open Settings for you now\.$/);
     expect(warmAnswer("What is Live truth?", "Live truth compares…", {}, home, "desktop")).toBe("Live truth compares…");
   });
 
