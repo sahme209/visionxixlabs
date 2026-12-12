@@ -168,6 +168,17 @@ pub struct OpenInput {
     session_id: String,
     url: String,
     allowed_hosts: Vec<String>,
+    /// "phone" opens the window at a phone's width (390 x 844); anything else is the normal window.
+    #[serde(default)]
+    size: Option<String>,
+}
+
+/// The window's inner size for a look: a phone's width, or the normal window.
+fn window_size(size: Option<&str>) -> (f64, f64, f64, f64) {
+    match size {
+        Some("phone") => (390.0, 844.0, 320.0, 480.0),
+        _ => (1280.0, 820.0, 480.0, 360.0),
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -248,10 +259,12 @@ pub async fn preview_open(app: AppHandle, input: OpenInput) -> Result<(), String
     let title_app = app.clone();
     let title_session = session_id.clone();
 
+    let (width, height, min_width, min_height) = window_size(input.size.as_deref());
+    let phone = matches!(input.size.as_deref(), Some("phone"));
     let built = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::External(url))
-        .title(format!("{host} · V19 preview"))
-        .inner_size(1280.0, 820.0)
-        .min_inner_size(480.0, 360.0)
+        .title(format!("{host}{} · V19 preview", if phone { " (phone size)" } else { "" }))
+        .inner_size(width, height)
+        .min_inner_size(min_width, min_height)
         // A private session: nothing saved from an earlier visit, nothing kept after this one.
         .incognito(true)
         .on_navigation(move |target| {
@@ -472,6 +485,13 @@ mod tests {
 
     fn check(raw: &str) -> Result<String, Refusal> {
         decide_text(raw, &hosts()).map(|(_, host)| host)
+    }
+
+    #[test]
+    fn phone_size_is_a_phone_width_and_anything_else_is_the_normal_window() {
+        assert_eq!(window_size(Some("phone")).0, 390.0);
+        assert_eq!(window_size(Some("tablet")).0, 1280.0);
+        assert_eq!(window_size(None).0, 1280.0);
     }
 
     #[test]

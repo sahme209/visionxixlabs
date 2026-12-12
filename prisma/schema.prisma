@@ -9138,6 +9138,8 @@ model PreviewVisit {
   note               String?
   /// When the note was last written.
   noteAt             DateTime?
+  /// "phone" when the look was taken in the phone-size window; null for the normal window.
+  size               String?
   createdAt          DateTime @default(now())
 
   @@index([organizationId, createdAt])
