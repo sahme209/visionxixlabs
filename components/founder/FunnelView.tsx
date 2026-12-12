@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { durationWords } from "@/lib/onboarding/timeToFirstDeploy";
 import { STAGE_LABEL, type FunnelFilter, type FunnelReport } from "@/lib/founder/funnelStages";
 import type { TrendSeries } from "@/lib/founder/trends";
 import { TrendCards } from "./TrendCards";
@@ -47,6 +48,12 @@ function Body({ r, trends, filter }: { r: FunnelReport; trends: readonly TrendSe
           );
         })}
       </nav>
+
+      <p className="text-[13px] text-zinc-300">
+        {r.timeToFirstDeploy
+          ? <>Sign-up to first deployment: typically <span className="font-medium text-zinc-50">{durationWords(r.timeToFirstDeploy.ms)}</span>, across {r.timeToFirstDeploy.workspaces} workspace{r.timeToFirstDeploy.workspaces === 1 ? "" : "s"} that deployed.</>
+          : "Sign-up to first deployment: no workspace has deployed yet."}
+      </p>
 
       <section aria-labelledby="steps-heading" className="rounded-2xl border border-white/8 bg-[#0f0f0f] p-5">
         <h2 id="steps-heading" className="text-base font-medium text-zinc-50">Step by step</h2>

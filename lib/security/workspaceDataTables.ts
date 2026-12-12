@@ -62,6 +62,6 @@ export const WORKSPACE_DATA_TABLES: readonly string[] = [
   "WebhookEndpoint", "WorkflowDeploymentTarget", "WorkflowRunRecord", "WorkspaceAIUsageBudget",
   "WorkspaceAgentIdentity", "WorkspaceConnectorPolicy", "WorkspaceCustomRole", "WorkspaceCustomRoleScope", "WorkspaceCustomerKey", "WorkspaceCustomerKeyUse", "WorkspaceEmailDomainPolicy",
   "WorkspaceIncidentWebhook", "WorkspaceMcpServer", "WorkspaceNetworkPolicy", "WorkspacePreviewPolicy",
-  "WorkspaceProfile", "WorkspaceReleaseAutopilot", "WorkspaceRunbook", "WorkspaceSessionPolicy",
+  "WorkspaceProfile", "WorkspaceReleaseAutopilot", "WorkspaceRunbook", "WorkspaceSessionPolicy", "WorkspaceApiKeyPolicy",
   "WorkspaceSignOut", "WorkspaceUsageSummary",
 ];

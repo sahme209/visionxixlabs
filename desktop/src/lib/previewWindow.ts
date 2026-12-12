@@ -15,7 +15,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { AppControlStep } from "../../../lib/axiom/agentRuntime/appControl";
 import {
   PREVIEW_MAX_PAGES, PREVIEW_MAX_REFUSALS, PREVIEW_MAX_SCREENSHOTS, PREVIEW_REFUSAL_LABEL, cleanPreviewPath, decidePreviewNavigation, picturesWords,
-  type PreviewActor, type PreviewPage, type PreviewProbe, type PreviewRefused, type PreviewScreenshotView, type PreviewTarget, type PreviewVisitView,
+  type PreviewActor, type PreviewPage, type PreviewProbe, type PreviewRefused, type PreviewScreenshotView, type PreviewSize, type PreviewTarget, type PreviewVisitView,
 } from "../../../lib/preview/previewKernel";
 import { desktopClient } from "./desktopClient";
 import { shrinkToJpeg } from "./previewShot";
@@ -38,6 +38,8 @@ export interface PreviewSession {
   probe: PreviewProbe | null;
   /** The workspace keeps a picture of each page looked at. */
   keepPictures: boolean;
+  /** The window size of this look. */
+  size: PreviewSize;
   /** Pictures taken so far in this visit. */
   pictures: number;
 }
@@ -142,7 +144,7 @@ async function record(ended: PreviewSession, pictures: PendingPicture[]): Promis
   if (!ended.loaded || ended.pages.length === 0) return { kind: "nothing_seen" };
   const result = await desktopClient.recordPreviewVisit({
     host: ended.host, actor: ended.actor, approvalId: ended.approvalId, pullRequest: ended.pullRequest, gatewayRequestId: ended.gatewayRequestId, agentRunId: ended.agentRunId, startedAt: ended.startedAt, endedAt: nowIso(),
-    seenCommitSha: ended.seenCommitSha, pages: ended.pages, refused: ended.refused, probe: ended.probe,
+    seenCommitSha: ended.seenCommitSha, pages: ended.pages, refused: ended.refused, probe: ended.probe, size: ended.size,
   }).catch(() => ({ ok: false as const, error: "preview_history_unavailable" }));
   if (!result.ok) return { kind: "not_recorded", error: result.error };
   // Pictures are filed one at a time after the visit exists. One that fails is counted, never retried blindly.
@@ -181,6 +183,8 @@ export interface OpenPreviewInput {
   agentRunId?: string | null;
   /** The workspace keeps a picture of each page looked at (from the server's answer, never a local choice). */
   keepPictures?: boolean;
+  /** "phone" opens the window at a phone's width. */
+  size?: PreviewSize;
 }
 
 /** Opens the preview window. Returns a plain-English reason when it cannot. */
@@ -194,7 +198,7 @@ export async function openPreview(input: OpenPreviewInput): Promise<{ ok: true; 
   const next: PreviewSession = {
     sessionId, host: decision.host, label: input.target.label, actor: input.actor ?? "person", approvalId: input.approvalId ?? null, pullRequest: input.pullRequest ?? null, gatewayRequestId: input.gatewayRequestId ?? null, agentRunId: input.agentRunId ?? null,
     seenCommitSha: input.target.liveCommitSha, startedAt: nowIso(), pages: [], refused: [], loaded: false, probe: null,
-    keepPictures: input.keepPictures === true, pictures: 0,
+    keepPictures: input.keepPictures === true, pictures: 0, size: input.size === "phone" ? "phone" : "desktop",
   };
   try {
     const stop = await listen<NativeEvent>("v19-preview", (event) => {
@@ -211,7 +215,7 @@ export async function openPreview(input: OpenPreviewInput): Promise<{ ok: true; 
     lastOutcome = null;
     unlisten = stop;
     changed();
-    await invoke("preview_open", { input: { sessionId, url: decision.url, allowedHosts: [...input.allowedHosts] } });
+    await invoke("preview_open", { input: { sessionId, url: decision.url, allowedHosts: [...input.allowedHosts], ...(next.size === "phone" ? { size: "phone" } : {}) } });
     return { ok: true, sessionId };
   } catch (error) {
     if (session?.sessionId === sessionId) { session = null; if (unlisten) { unlisten(); unlisten = null; } changed(); }

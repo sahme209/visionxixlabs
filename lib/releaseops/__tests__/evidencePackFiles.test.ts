@@ -86,7 +86,7 @@ describe("pictures in the evidence zip", () => {
     const noted = buildReleaseEvidencePack({ organizationId: "org1", repositoryFullName: "acme/web", commitSha: SHA, generatedAt: "2026-12-03T10:00:00.000Z", deployments: [], checkResults: [], auditEvents: [], previewVisits: [{ ...visit, note: "checkout totals with tax" }] });
     expect(noted.pack.timeline.find((t) => t.kind === "preview.visited")!.summary).toMatch(/; checked: checkout totals with tax$/);
     const csv = packCsvFiles(noted.pack)["previews.csv"]!;
-    expect(csv.split(/\r?\n/)[0]).toMatch(/,note$/);
+    expect(csv.split(/\r?\n/)[0]).toMatch(/,note,size$/);
     expect(csv).toContain("checkout totals with tax");
     expect(JSON.parse(evidenceBody(withLook.pack, withLook.digest)).previewVisits[0]).not.toHaveProperty("note");
     expect(noted.digest).not.toBe(withLook.digest);

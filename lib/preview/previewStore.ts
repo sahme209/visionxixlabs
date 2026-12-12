@@ -121,7 +121,7 @@ export async function savePreviewPolicy(input: { organizationId: string; userId:
 
 type VisitRow = {
   id: string; userId: string; actor: string; host: string; approvalId: string | null; pullRequestNumber?: number | null; gatewayRequestId?: string | null; repositoryFullName: string | null; commitSha: string | null; liveCommitSha: string | null;
-  buildMatch: string; buildChanged: boolean; startedAt: Date; seconds: number; pages: unknown; refused: unknown; probe: unknown; note?: string | null;
+  buildMatch: string; buildChanged: boolean; startedAt: Date; seconds: number; pages: unknown; refused: unknown; probe: unknown; note?: string | null; size?: string | null;
 };
 
 const ROUND3_SELECT = { id: true, userId: true, actor: true, host: true, approvalId: true, pullRequestNumber: true, gatewayRequestId: true, repositoryFullName: true, commitSha: true, liveCommitSha: true, buildMatch: true, buildChanged: true, startedAt: true, seconds: true, pages: true, refused: true, probe: true } as const;
@@ -130,13 +130,23 @@ void _pr; void _gw;
 const VISIT_SELECT = { ...ROUND3_SELECT, note: true } as const;
 /** The same select without the note, for the time before the note migration is applied (the note then reads as none). */
 const NOTELESS_SELECT = ROUND3_SELECT as unknown as typeof VISIT_SELECT;
-/** Runs a visit read with the note column, and again without it while that column is not there yet. */
-function withNotes<T>(read: (select: typeof VISIT_SELECT) => Promise<T>): Promise<T> {
-  // Only a missing note column falls back; anything else (including a missing round 3 column) is the caller's to handle.
-  return read(VISIT_SELECT).catch((error: unknown) => {
-    if (!/\bnote(At)?\b/.test(String((error as { message?: unknown })?.message ?? error))) throw error;
-    return read(NOTELESS_SELECT);
-  });
+/** With the window size too (round 9). */
+const SIZED_SELECT = { ...VISIT_SELECT, size: true } as unknown as typeof VISIT_SELECT;
+const errorText = (error: unknown) => String((error as { message?: unknown })?.message ?? error);
+/**
+ * Runs a visit read with the note and size columns, and again without them while those columns are not there yet
+ * (`sized` tells a write whether it may store the size). Only a missing note or size column falls back;
+ * anything else (including a missing round 3 column) is the caller's to handle.
+ */
+async function withNotes<T>(read: (select: typeof VISIT_SELECT, sized: boolean) => Promise<T>): Promise<T> {
+  const noteMissing = (error: unknown) => /\bnote(At)?\b/.test(errorText(error));
+  try { return await read(SIZED_SELECT, true); } catch (error) {
+    // The note came before the size: a missing note means neither is there yet.
+    if (noteMissing(error)) return read(NOTELESS_SELECT, false);
+    if (!/\bsize\b/.test(errorText(error))) throw error;
+  }
+  try { return await read(VISIT_SELECT, false); } catch (error) { if (!noteMissing(error)) throw error; }
+  return read(NOTELESS_SELECT, false);
 }
 
 function visitView(row: VisitRow, names: Map<string, string>, viewerId: string | null, screenshots: PreviewScreenshotView[] = []): PreviewVisitView {
@@ -148,6 +158,7 @@ function visitView(row: VisitRow, names: Map<string, string>, viewerId: string |
     probe: row.probe && typeof row.probe === "object" ? row.probe as PreviewProbe : null,
     screenshots,
     note: row.note ?? null,
+    size: row.size === "phone" ? "phone" : "desktop",
   };
 }
 
@@ -360,13 +371,14 @@ export async function recordPreviewVisit(input: { organizationId: string; userId
   const seconds = visitSeconds(visit.startedAt, visit.endedAt);
   let row: VisitRow;
   try {
-    row = await withNotes((select) => prisma.previewVisit.create({
+    row = await withNotes((select, sized) => prisma.previewVisit.create({
       data: {
         organizationId: input.organizationId, userId: input.userId, actor: visit.actor, agentRunId: visit.actor === "agent" ? visit.agentRunId : null, host: visit.host,
         approvalId: approval?.id ?? null, environmentId: approval?.environmentId ?? target.environmentId, repositoryFullName: approval?.repositoryFullName ?? target.repositoryFullName, commitSha: expected,
         ...(visit.pullRequest ? { pullRequestNumber: visit.pullRequest.number } : {}), ...(gatewayRequest ? { gatewayRequestId: gatewayRequest.id } : {}),
         liveCommitSha: target.liveCommitSha, buildMatch: match, buildChanged, startedAt: new Date(visit.startedAt), endedAt: new Date(visit.endedAt), seconds,
         pages: visit.pages as unknown as Prisma.InputJsonValue, refused: visit.refused as unknown as Prisma.InputJsonValue, ...(visit.probe ? { probe: visit.probe as unknown as Prisma.InputJsonValue } : {}),
+        ...(sized && visit.size === "phone" ? { size: "phone" } : {}),
       },
       select,
     }));
@@ -386,7 +398,7 @@ export async function recordPreviewVisit(input: { organizationId: string; userId
     kind: visit.actor === "agent" ? "preview.agent_visit_recorded" : "preview.visit_recorded",
     subjectKind: approval || gatewayRequest?.environmentId ? "environment" : "workspace", subjectId: approval?.environmentId ?? gatewayRequest?.environmentId ?? input.organizationId,
     summary: `${visitSentence(view)}${forWhat}`.slice(0, 400),
-    detailJson: { visitId: row.id, host: visit.host, approvalId: approval?.id ?? null, pullRequest: visit.pullRequest, gatewayRequestId: gatewayRequest?.id ?? null, commitSha: expected, liveCommitSha: target.liveCommitSha, buildMatch: match, buildChanged, seconds, pages: visit.pages.map((p) => p.path), refused: visit.refused, probe: visit.probe },
+    detailJson: { visitId: row.id, host: visit.host, approvalId: approval?.id ?? null, pullRequest: visit.pullRequest, gatewayRequestId: gatewayRequest?.id ?? null, commitSha: expected, liveCommitSha: target.liveCommitSha, buildMatch: match, buildChanged, seconds, size: visit.size, pages: visit.pages.map((p) => p.path), refused: visit.refused, probe: visit.probe },
   }).catch(() => undefined);
   return { ok: true, visit: { ...view, byYou: true } };
 }

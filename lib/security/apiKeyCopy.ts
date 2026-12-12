@@ -3,6 +3,7 @@
  * so both apps say the same thing. Pure strings: no React, no server or native imports.
  */
 import { MAX_ALLOWED_CIDRS } from "./ipAllowlistLimits";
+import { API_KEY_POLICY_ERRORS } from "./apiKeyWorkspacePolicy";
 
 export const ALLOWED_IPS_LABEL = "Allowed IP ranges (optional)";
 export const ALLOWED_IPS_PLACEHOLDER = "203.0.113.0/24, 2001:db8::/48";
@@ -16,6 +17,7 @@ const API_KEY_ERRORS: Record<string, string> = {
   expiry_invalid: "Keys last between 1 and 90 days.",
   too_many_keys: "This workspace already has 20 active keys. Revoke one first.",
   governance_enrolled_credential_increase: "This workspace is enrolled in Governance, so new keys wait until it is unenrolled. Revoking keys still works.",
+  ...API_KEY_POLICY_ERRORS,
 };
 
 /** What to show when creating a key fails. `entry` is the first allowed-IP value the server refused. */
@@ -33,7 +35,7 @@ export const ROTATION_OVERLAP_CHOICES: ReadonlyArray<{ hours: 0 | 24 | 168; labe
   { hours: 0, label: "Old key stops working now" },
 ];
 
-export const ROTATE_HELP = "Rotate makes a new key with the same name, permissions and IP ranges for the same length of time. Put the new secret where the old one is used before the old key stops working.";
+export const ROTATE_HELP = "Rotate makes a new key with the same name, permissions and IP ranges for the same length of time (shorter if the workspace's key policy asks). Put the new secret where the old one is used before the old key stops working.";
 
 const ROTATE_ERRORS: Record<string, string> = {
   owner_or_admin_required: "Only workspace owners and admins can rotate API keys.",
@@ -45,6 +47,7 @@ const ROTATE_ERRORS: Record<string, string> = {
   key_already_rotated: "That key was already rotated. Use its replacement.",
   too_many_keys: "This workspace already has 20 active keys, so both keys can't overlap. Revoke one first, or rotate with the old key stopping now.",
   governance_enrolled_credential_increase: "This workspace is enrolled in Governance, so the old and new keys can't overlap. Rotate with the old key stopping now.",
+  api_key_policy_unavailable: "V19 couldn't read this workspace's key policy, so nothing changed. Try again shortly.",
 };
 
 /** What to show when a rotation fails. */

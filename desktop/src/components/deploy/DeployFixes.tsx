@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { desktopClient } from "../../lib/desktopClient";
 import { cockpitOrigin } from "../../lib/cockpitOrigin";
+import { API_KEY_POLICY_ERRORS } from "../../../../lib/security/apiKeyWorkspacePolicy";
 import { humanError } from "../../lib/errorMessages";
 import type { EnvironmentListItem } from "./deployShared";
 import { describeRecommendedRule, promotionSourceFor } from "../../../../lib/onboarding/recommendedProductionRule";
@@ -150,7 +151,9 @@ function BuildDigestFix({ environments }: { environments: EnvironmentListItem[] 
   async function createKey() {
     setKey({ working: true, plaintext: null, error: null });
     const result = await desktopClient.createApiKey({ name: "CI build reporting", scopes: ["checks:report"], expiresInDays: REPORTING_KEY_DAYS, env: "live" }).catch(() => null);
-    setKey(result?.ok ? { working: false, plaintext: result.data.apiKey.plaintext, error: null } : { working: false, plaintext: null, error: humanError(result?.error ?? "unavailable", "The key couldn't be created. Owners and admins can create one in Settings → API keys.") });
+    // A workspace key policy (shorter keys, IP ranges on live keys) is said as such: the key is made in Settings → API keys.
+    const policyRefusal = result && !result.ok && (result.error === "expiry_over_workspace_limit" || result.error === "ip_ranges_required") ? `${API_KEY_POLICY_ERRORS[result.error]} Create the key in Settings → API keys.` : null;
+    setKey(result?.ok ? { working: false, plaintext: result.data.apiKey.plaintext, error: null } : { working: false, plaintext: null, error: policyRefusal ?? humanError(result?.error ?? "unavailable", "The key couldn't be created. Owners and admins can create one in Settings → API keys.") });
   }
   const snippet = [
     "- name: Report the build to V19",
