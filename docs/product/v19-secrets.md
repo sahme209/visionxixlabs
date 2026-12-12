@@ -46,6 +46,7 @@ Both screens open on **Needs you**: one line per secret that needs a person, mos
 4. Rotation not finished (workloads still on an older version) → open where they redeploy or rerun (Runs, Hosting, Batches, Runners).
 5. A change waits for approval → open approvals.
 6. Rotation due within 7 days.
+7. Nothing has used it for 30 days or more (December 12): no deployment, app, batch flow or test job received it in the look-back window and the secret is at least that old (`unusedDays` in `secretsKernel.ts`) → delete it, through the same governed change. It is a suggestion, never automatic; the line goes away as soon as a workload reads the secret again.
 
 A secret with a waiting change isn't asked to rotate again. When nothing needs anyone, the screen says so in one line.
 

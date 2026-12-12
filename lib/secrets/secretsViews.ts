@@ -14,6 +14,8 @@ export interface SecretView {
   id: string; name: string; reference: string; environmentId: string; scope: string; tier: string | null; description: string; version: number; fingerprint: string;
   updatedAt: string; lastReadAt: string | null; rotateEveryDays: number | null; rotation: { status: "no_policy" | "ok" | "due_soon" | "overdue"; dueAt: string | null; daysLeft: number | null };
   versions: SecretVersionView[]; consumers: SecretConsumerView[]; rotationComplete: boolean; pending: SecretRequestView | null; reusedInNonProduction: boolean;
+  /** Days since anything last received it, when that is the whole look-back window or longer and the secret is at least that old; otherwise null. */
+  unusedDays?: number | null;
 }
 export interface SecretsOverview {
   enabled: boolean; canManage: boolean; environments: Array<{ id: string; slug: string; name: string; tier: string }>; secrets: SecretView[]; requests: SecretRequestView[];
