@@ -1695,8 +1695,8 @@ export class DesktopClient {
   v19BatchRead<T = unknown>(query = ""): Promise<ApiResult<T>> { return this.get(`/api/desktop/v19-batch${query ? `?${query}` : ""}`); }
   v19BatchAction<T = unknown>(body: Record<string, unknown>): Promise<ApiResult<T>> { return this.post("/api/desktop/v19-batch", body); }
   batchConnection(provider: BatchProviderId): Promise<ApiResult<BatchConnectionState>> { return this.get(`/api/desktop/batch/${provider}/connection`); }
-  saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string; ca?: string; allowActions?: boolean }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
-  batchJobs(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; jobs: BatchSchedulerJob[]; actionsEnabled: boolean; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/jobs`); }
+  saveBatchConnection(provider: BatchProviderId, input: { baseUrl: string; token: string; namespace?: string; ca?: string; allowActions?: boolean; pageOnFailure?: boolean }): Promise<ApiResult<BatchConnectionState>> { return this.put(`/api/desktop/batch/${provider}/connection`, input); }
+  batchJobs(provider: BatchProviderId): Promise<ApiResult<{ provider: BatchProviderId; jobs: BatchSchedulerJob[]; actionsEnabled: boolean; pageOnFailure?: boolean; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/jobs`); }
   batchRuns(provider: BatchProviderId, jobId: string): Promise<ApiResult<{ provider: BatchProviderId; jobId: string; runs: BatchSchedulerRun[]; observedAt: string }>> { return this.get(`/api/desktop/batch/${provider}/runs?job=${encodeURIComponent(jobId)}`); }
   batchAction(provider: BatchProviderId, input: { jobId: string; action: BatchSchedulerAction; reason: string }): Promise<ApiResult<{ correlationId: string; runId?: string; paused?: boolean }>> { return this.post(`/api/desktop/batch/${provider}/actions`, input); }
   batchEvidence(): Promise<ApiResult<{ entries: BatchEvidenceEntry[] }>> { return this.get(`/api/desktop/batch/evidence`); }
@@ -3614,7 +3614,7 @@ export interface ReleaseSignalsDto {
 import type { SignalProviderId } from "./signalProviderForms";
 export type { SignalProviderId };
 export interface SignalConnectionState { provider: SignalProviderId; label?: string; connected?: boolean; status: string; settings?: Record<string, string | number>; inventoryCount?: number | null; lastValidatedAt?: string | null; authority: "observation_only" }
-export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; customCa?: boolean; authority: "observation_only" | "governed_actions" }
+export interface BatchConnectionState { provider: BatchProviderId; label?: string; connected?: boolean; status: string; baseUrl?: string | null; namespace?: string | null; inventoryCount?: number | null; lastValidatedAt?: string | null; customCa?: boolean; pageOnFailure?: boolean; authority: "observation_only" | "governed_actions" }
 
 /** Whether an environment's change window allows a deployment right now (advisory; the gate runs again at dispatch). */
 export interface DeploymentWindowNow { environment?: string; status: "open" | "outside_window" | "frozen" | "refused_unreadable_rule"; closesAt?: string; freezeReason?: string; until?: string; nextOpen?: string | null }

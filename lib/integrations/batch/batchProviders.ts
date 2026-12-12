@@ -29,7 +29,9 @@ export const isBatchProvider = (v: unknown): v is BatchProvider => typeof v === 
 
 export type BatchClient = PrefectClient | DagsterClient | ArgoWorkflowsClient | SchedulerAdapter;
 /** Non-secret metadata saved beside the encrypted credential. */
-export type BatchMetadata = { baseUrl: string; namespace?: string; inventoryCount: number; actionsEnabled?: boolean; customCa?: boolean };
+export type BatchMetadata = { baseUrl: string; namespace?: string; inventoryCount: number; actionsEnabled?: boolean; customCa?: boolean;
+  /** V19 checks this scheduler every 5 minutes and opens an incident (so On-call pages) when a job's latest run failed. */
+  pageOnFailure?: boolean };
 /** What is encrypted: the token and, for Kubernetes, an optional CA bundle. */
 export type BatchSecret = { token: string; ca?: string };
 export type ParsedBatchInput = { baseUrl: string; token: string; namespace?: string; ca?: string };
