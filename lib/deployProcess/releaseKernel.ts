@@ -61,10 +61,10 @@ export const DRIFT_SENTENCE: Record<VariableDrift, string> = {
 
 // ---------- runs ----------
 
-export type RunStatus = "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+export type RunStatus = "running" | "waiting" | "verifying" | "succeeded" | "failed" | "cancelled";
 export const RUN_FINAL: readonly RunStatus[] = ["succeeded", "failed", "cancelled"];
 
-export interface RunPart { stepSlugs: string[]; pauseAfter: { slug: string; name: string; instructions: string; responsibleGroupId: string | null; allowDeployer: boolean } | null }
+export interface RunPart { stepSlugs: string[]; pauseAfter: { slug: string; name: string; instructions: string; responsibleGroupId: string | null; allowDeployer: boolean; verifyMinutes?: number } | null }
 
 export interface RunFacts {
   status: RunStatus;
@@ -78,6 +78,7 @@ export interface RunFacts {
 export type RunMove =
   | { kind: "none" }
   | { kind: "pause"; part: number }
+  | { kind: "verify"; part: number }
   | { kind: "succeed" }
   | { kind: "fail"; reason: "part_failed" | "part_cancelled" };
 
@@ -86,6 +87,7 @@ export function advanceRun(run: RunFacts): RunMove {
   if (run.status !== "running" || !run.execution || run.execution.status !== "completed") return { kind: "none" };
   if (run.execution.conclusion === "success") {
     const part = run.parts[run.part];
+    if (part?.pauseAfter?.verifyMinutes) return { kind: "verify", part: run.part };
     if (part?.pauseAfter) return { kind: "pause", part: run.part };
     return { kind: "succeed" };
   }
@@ -115,9 +117,38 @@ export function runSentence(run: Pick<RunFacts, "status" | "part" | "parts">, en
   const partText = total > 1 ? ` (part ${run.part + 1} of ${total})` : "";
   switch (run.status) {
     case "running": return `Deploying to ${environmentName} on the V19 Runner${partText}.`;
+    case "verifying": return `Checking with V19 Watch in ${environmentName}: ${run.parts[run.part]?.pauseAfter?.name ?? "verification"}.`;
     case "waiting": return `Waiting for a person in ${environmentName}: ${run.parts[run.part]?.pauseAfter?.name ?? "manual intervention"}.`;
     case "succeeded": return `Deployed to ${environmentName}.`;
     case "failed": return `The deploy to ${environmentName} failed${partText}.`;
     default: return `The deploy to ${environmentName} was stopped${partText}.`;
   }
 }
+
+/** What V19 Watch says about the release in that environment, as the lifecycle reads it. */
+export type VerifyWatch = "healthy" | "degraded" | "failing" | "not_watched" | "unknown";
+
+export type VerifyMove =
+  | { kind: "none" }
+  | { kind: "continue" }
+  | { kind: "fail"; reason: "verification_failed" }
+  | { kind: "ask"; reason: "verification_degraded" | "verification_not_watched" | "verification_unknown" };
+
+/**
+ * A verify step: failing at any moment stops the release; healthy once the time is up continues on its own;
+ * anything else once the time is up (degraded, not watched, not known) waits for a person. Not known never passes.
+ */
+export function verifyMove(input: { minutes: number; since: Date; now: Date; watch: VerifyWatch }): VerifyMove {
+  if (input.watch === "failing") return { kind: "fail", reason: "verification_failed" };
+  if (input.now.getTime() - input.since.getTime() < input.minutes * 60_000) return { kind: "none" };
+  if (input.watch === "healthy") return { kind: "continue" };
+  return { kind: "ask", reason: input.watch === "degraded" ? "verification_degraded" : input.watch === "not_watched" ? "verification_not_watched" : "verification_unknown" };
+}
+
+export const VERIFY_REASON_SENTENCE: Record<string, string> = {
+  verification_failed: "V19 Watch said this release is failing, so it stopped. Steps already run are not undone.",
+  verification_degraded: "V19 Watch said degraded when the time was up, so a person decides.",
+  verification_not_watched: "Nothing in V19 Watch watches this there, so a person decides.",
+  verification_unknown: "V19 Watch couldn't say when the time was up, so a person decides.",
+  verified_next_part_held: "V19 Watch said healthy, but the next part didn't start (an approval, freeze or gate), so a person continues it.",
+};

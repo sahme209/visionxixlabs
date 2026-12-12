@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Reach } from "@/components/cockpit/Reach";
 import { reachSeenFor } from "@/lib/reach/reachSeen";
 import { nextStep, type LifecyclePhase, type PhaseProgress } from "@/lib/deployProcess/lifecycleKernel";
-import { DRIFT_SENTENCE, runSentence, type RunPart, type RunStatus, type VariableDrift } from "@/lib/deployProcess/releaseKernel";
+import { DRIFT_SENTENCE, runSentence, VERIFY_REASON_SENTENCE, type RunPart, type RunStatus, type VariableDrift } from "@/lib/deployProcess/releaseKernel";
 
 interface Env { id: string; name: string; tier: string }
 interface Lifecycle { slug: string; name: string; phases: LifecyclePhase[] }
@@ -20,7 +20,7 @@ interface ProcessReleases {
   releases: Array<{ version: string; commitSha: string; sourceRef: string; processVersion: number; createdAt: string; notes: string | null; environmentsReached: number }>;
   suggestedVersion: string; canEdit: boolean;
 }
-interface PartPlan { steps: Array<{ name: string; timeoutMinutes: number; run: string }>; stepSlugs: string[]; secrets: string[]; pauseAfter: { name: string; instructions: string } | null }
+interface PartPlan { steps: Array<{ name: string; timeoutMinutes: number; run: string }>; stepSlugs: string[]; secrets: string[]; pauseAfter: { name: string; instructions: string; verifyMinutes?: number } | null }
 interface EnvPlan { environmentId: string; environment: string; tier: string; may: { ok: true } | { ok: false; message: string }; compiled: { ok: boolean; problems: Array<{ stepSlug: string | null; message: string }>; notes: string[]; parts: PartPlan[]; skipped: Array<{ slug: string; reason: string }> } }
 interface RunRow { id: string; environmentId: string; environment: string; status: RunStatus; part: number; parts: RunPart[]; startedByUserId: string; reason: string | null; createdAt: string }
 interface ReleaseData {
@@ -209,7 +209,7 @@ function ReleaseView({ processSlug, version, onBack, onChanged }: { processSlug:
     if (d) { setData(d); setStale(false); setPlanFor((p) => p ?? d.plans.find((x) => x.may.ok)?.environmentId ?? d.plans[0]?.environmentId ?? null); } else setStale(true);
   }, [processSlug, version]);
   useEffect(() => { void load(); }, [load]);
-  const live = !!data?.runs.some((r) => r.status === "running" || r.status === "waiting");
+  const live = !!data?.runs.some((r) => r.status === "running" || r.status === "waiting" || r.status === "verifying");
   useEffect(() => { if (!live) return; const t = setInterval(() => void load(), 5_000); return () => clearInterval(t); }, [live, load]);
   const plan = useMemo(() => data?.plans.find((p) => p.environmentId === planFor) ?? null, [data, planFor]);
 
@@ -279,7 +279,8 @@ function ReleaseView({ processSlug, version, onBack, onChanged }: { processSlug:
             return (
               <li key={run.id} className={`rounded-xl border p-3 ${run.status === "waiting" ? "border-white/30" : run.status === "failed" ? "border-red-400/40" : "border-white/8"}`}>
                 <p className="text-sm text-zinc-200">{runSentence(run, run.environment)} <span className="text-xs text-zinc-500">Started {ago(run.createdAt)}.</span></p>
-                {run.status === "failed" && <p className="mt-1 text-xs text-zinc-400">Open cockpit Runners → Deploys to see which step failed and its log.</p>}
+                {run.reason && VERIFY_REASON_SENTENCE[run.reason] && <p className="mt-1 text-xs text-zinc-400">{VERIFY_REASON_SENTENCE[run.reason]}</p>}
+                {run.status === "failed" && run.reason !== "verification_failed" && <p className="mt-1 text-xs text-zinc-400">Open cockpit Runners → Deploys to see which step failed and its log.</p>}
                 {pause && (
                   <div className="mt-2 space-y-2">
                     {pause.instructions && <p className="whitespace-pre-wrap rounded-lg bg-black/30 p-2 text-sm text-zinc-300">{pause.instructions}</p>}
@@ -323,7 +324,9 @@ function ReleaseView({ processSlug, version, onBack, onChanged }: { processSlug:
                 </details>
               ))}</div>
               {part.secrets.length > 0 && <p className="mt-1 text-xs text-zinc-500">Reads V19 Secrets: {part.secrets.join(", ")} (names only).</p>}
-              {part.pauseAfter && <p className="mt-2 text-sm text-amber-200">Then waits for a person: {part.pauseAfter.name}.</p>}
+              {part.pauseAfter && (part.pauseAfter.verifyMinutes
+                ? <p className="mt-2 text-sm text-zinc-300">Then V19 Watch must say healthy for {part.pauseAfter.verifyMinutes} minutes: {part.pauseAfter.name}.</p>
+                : <p className="mt-2 text-sm text-amber-200">Then waits for a person: {part.pauseAfter.name}.</p>)}
             </li>
           ))}</ol>
           {plan.compiled.skipped.length > 0 && <p className="mt-2 text-xs text-zinc-500">Not run here: {plan.compiled.skipped.map((s) => s.slug).join(", ")}.</p>}
