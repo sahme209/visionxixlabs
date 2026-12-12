@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ChannelId, ChannelInfo } from "@/lib/founder/marketing/channels";
 import { X_MONTHLY_CAP_CENTS } from "@/lib/founder/marketing/channels";
 import type { MarketingState, QueueItem } from "@/lib/founder/marketing/queue";
+import type { HnPicksState } from "@/lib/founder/marketing/hnPicks";
 import { OWNER_LABEL, type RecurringJob, type WorkOwner } from "@/lib/founder/recurringWork";
 import { BTN_PRIMARY, BTN_SECONDARY } from "./buttons";
 
@@ -37,6 +38,7 @@ export function MarketingAutopilot(props: {
   state: MarketingState; version: number; channels: ChannelView[]; preview: { slot: string; posts: QueueItem[] } | null;
   xPostsThisMonth: number; encryption: boolean; jobs: Record<WorkOwner, RecurringJob[]>; nowIso: string;
   oauthResult?: { tone: "ok" | "error"; text: string } | null;
+  hnPicks?: HnPicksState | null;
 }) {
   const [state, setState] = useState(props.state);
   const [version, setVersion] = useState(props.version);
@@ -130,6 +132,18 @@ export function MarketingAutopilot(props: {
               <span className="flex items-center gap-1.5 text-xs text-zinc-300"><span aria-hidden className={`h-1.5 w-1.5 rounded-full ${STATUS[p.status].dot}`} />{p.result?.url ? <a href={p.result.url} target="_blank" rel="noreferrer" className="underline decoration-white/20 underline-offset-4 hover:decoration-white/60">{STATUS[p.status].label}</a> : STATUS[p.status].label}{p.result?.error && <span className="text-zinc-500">· {p.result.error}</span>}</span>
             </li>
           ))}</ul>
+        )}
+      </section>
+
+      <section aria-labelledby="mk-hn" className={card}>
+        <h2 id="mk-hn" className="text-base font-medium text-zinc-50">Hacker News threads worth joining</h2>
+        <p className="mt-1 text-xs text-zinc-500">Picked each weekday from 7 AM ET by V19 from the free HN search. V19 never posts on Hacker News; comment yourself only where you have something useful to add.</p>
+        {!props.hnPicks?.picks.length ? (
+          <p className="mt-3 text-sm text-zinc-400">{props.hnPicks?.generatedAt ? "No on-topic threads in the last 36 hours." : "The first picks appear after the next weekday run."}</p>
+        ) : (
+          <ol className="mt-3 space-y-2 text-sm">{props.hnPicks.picks.map((p) => (
+            <li key={p.id}><a href={p.hnUrl} target="_blank" rel="noreferrer" className="text-zinc-100 underline decoration-white/20 underline-offset-4 hover:decoration-white/60">{p.title}</a> <span className="text-xs text-zinc-500">· {p.points} points · {p.comments} comments · {p.ageHours}h old</span><p className="text-xs text-zinc-400">{p.angle}</p></li>
+          ))}</ol>
         )}
       </section>
 

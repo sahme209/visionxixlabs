@@ -9,7 +9,7 @@ import "../../../lib/closeUp/closeUp.css";
 import { bfCloseUp, buildBlastField, groupRollouts, type BfChange } from "../../../lib/changes/blastField";
 import { renderBlastField, type BfH } from "../../../lib/changes/blastFieldRender";
 
-export function BlastField({ changes }: { changes: readonly BfChange[] }) {
+export function BlastField({ changes, onOpenStage }: { changes: readonly BfChange[]; /** Shows that stage's row in the list below. */ onOpenStage?: (id: string) => void }) {
   const rollouts = useMemo(() => groupRollouts(changes), [changes]);
   const [picked, setPicked] = useState<string | null>(null);
   const [stage, setStage] = useState<string | null>(null);
@@ -22,5 +22,5 @@ export function BlastField({ changes }: { changes: readonly BfChange[] }) {
   if (!rollout) return null;
   const scene = buildBlastField({ rollout, now });
   const closeUp = stage ? bfCloseUp(scene, stage, now) : null;
-  return renderBlastField(createElement as unknown as BfH, scene, rollout, { rollouts, selectedKey: rollout.key, onSelect: (key) => { setPicked(key); setStage(null); }, pickedStage: closeUp ? stage : null, onPickStage: setStage, closeUp });
+  return renderBlastField(createElement as unknown as BfH, scene, rollout, { rollouts, selectedKey: rollout.key, onSelect: (key) => { setPicked(key); setStage(null); }, pickedStage: closeUp ? stage : null, onPickStage: setStage, closeUp, onOpenStage: onOpenStage ? (id) => { onOpenStage(id); setStage(null); } : undefined });
 }

@@ -38,6 +38,11 @@ describe("Why V19 page data", () => {
     expect(questions.find((q) => q.id === "why-down")?.standing).toBe("partly");
     expect(questions.find((q) => q.id === "why-down")?.a).toMatch(/30 days/);
     expect(questions.find((q) => q.id === "why-go-away")?.a).toMatch(/no escrow agent is signed/);
+    // Data and self-hosting stay partial until a region choice, an audit and a real customer installation exist.
+    expect(questions.find((q) => q.id === "why-data")?.standing).toBe("partly");
+    expect(questions.find((q) => q.id === "why-data")?.a).toMatch(/None of this is audited/);
+    expect(questions.find((q) => q.id === "why-self-host")?.standing).toBe("partly");
+    expect(questions.find((q) => q.id === "why-self-host")?.a).toMatch(/No customer runs it yet/);
     expect(questions.find((q) => q.id === "why-trust")?.a).toMatch(/no SOC 2 report and no third-party penetration test/);
   });
 

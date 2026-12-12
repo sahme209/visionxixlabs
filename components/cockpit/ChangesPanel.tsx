@@ -22,6 +22,12 @@ function focusObserved(id: string, smooth = true) {
   row?.querySelector("input")?.focus({ preventScroll: true });
 }
 
+function focusGoverned(id: string) {
+  const row = document.getElementById(`governed-change-${id}`);
+  row?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  row?.focus({ preventScroll: true });
+}
+
 export function ChangesPanel() {
   const router = useRouter();
   const landed = useRef(false);
@@ -112,11 +118,11 @@ export function ChangesPanel() {
         { id: "governed", label: "Governed changes", count: waiting, content: <>
       <div>
         <h2 id="changes-governed" className="sr-only">Governed changes</h2>
-        {data.changes.length > 0 && <div className="mt-3"><BlastField changes={data.changes} /></div>}
+        {data.changes.length > 0 && <div className="mt-3"><BlastField changes={data.changes} onOpenStage={focusGoverned} /></div>}
         {data.changes.length === 0 ? <p className="cockpit-empty-line mt-2">No changes submitted yet. Your automation submits them with <code>POST /api/v1/changes</code> before applying them.</p> : (
           <ul className="mt-3 space-y-2">
             {data.changes.map((g) => (
-              <li key={g.id} className="rounded-xl border border-white/10 p-4 text-sm">
+              <li key={g.id} id={`governed-change-${g.id}`} tabIndex={-1} className="scroll-mt-28 rounded-xl border border-white/10 p-4 text-sm outline-none focus:border-white/30">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-medium">{g.kind.replace("_", " ")} · {g.target}</span>
                   <span className="text-xs text-zinc-500">{g.environment} · {new Date(g.createdAt).toLocaleString()}</span>

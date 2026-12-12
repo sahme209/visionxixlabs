@@ -46,7 +46,7 @@ const PRACTICES: readonly Practice[] = [
     num: "02",
     title: "Async-first. Calls are a last resort.",
     icon: ChatBubbleLeftRightIcon,
-    body: "Most decisions get written down before they're discussed. Calls happen when async has produced two equally-strong arguments and a human needs to break the tie. We're in three time zones — if a decision requires three calendars, it usually requires rewriting.",
+    body: "Most decisions get written down before they're discussed. Calls happen when async has produced two equally-strong arguments and a human needs to break the tie. If a decision needs a meeting to explain, it usually needs rewriting.",
   },
   {
     num: "03",
@@ -56,9 +56,9 @@ const PRACTICES: readonly Practice[] = [
   },
   {
     num: "04",
-    title: "Approval-only-no-execution. Applied to ourselves too.",
+    title: "Nothing ships on one person's say. Ours included.",
     icon: ShieldCheckIcon,
-    body: "We don't auto-deploy. We don't auto-merge. We don't auto-promote. Every change passes a human gate, the same way the agent does. The discipline applies up the stack — if we wouldn't trust the AI to ship without us, we shouldn't trust ourselves to ship without each other.",
+    body: "Every release of this website and the V19 desktop app goes through V19, with a person's approval before production, the same way the Agent's changes do. The record is public on the proof page. The discipline applies up the stack — if we wouldn't trust the AI to ship without us, we shouldn't trust ourselves to ship without each other.",
   },
   {
     num: "05",
@@ -88,7 +88,7 @@ export default function TeamPage() {
           muted="shipping carefully."
           lead={<>
           We don&apos;t have a headshot grid. We do have six working principles
-          that explain how a small high-trust team ships serious AI-operations
+          that explain how a small high-trust team ships change-safety
           software without breaking it &mdash; or you.
         </>}
         />
@@ -122,7 +122,7 @@ export default function TeamPage() {
           </h3>
           <p className="text-[15px] text-zinc-400 leading-relaxed max-w-xl mb-6">
             When we do, we&apos;ll post here. The bar is: would I trust this
-            person to merge a Terraform plan against my own production account?
+            person to approve a change to our own production?
             That filter keeps the team small.
           </p>
           <Link

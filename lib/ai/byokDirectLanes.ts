@@ -1,15 +1,15 @@
 import "server-only";
 import type { AgentImage } from "@/lib/ai/agentImages";
 import type { GatewayByokCredentials } from "@/lib/ai/workspaceByokPolicy";
-import { anthropicByokHoldCents, anthropicListCostCents, directAnthropicModel } from "@/lib/ai/anthropicByokPricing";
-import { openaiByokHoldCents, openaiListCostCents, directOpenAIModel } from "@/lib/ai/openaiByokPricing";
+import { anthropicByokHoldCents, anthropicListCostCents, anthropicListCostMicroUsd, directAnthropicModel } from "@/lib/ai/anthropicByokPricing";
+import { openaiByokHoldCents, openaiListCostCents, openaiListCostMicroUsd, directOpenAIModel } from "@/lib/ai/openaiByokPricing";
 import { AnthropicByokCallFailed, sendAnthropicByokMessage } from "@/lib/ai/providers/anthropicByokDirect";
 import { OpenAIByokCallFailed, sendOpenAIByokMessage } from "@/lib/ai/providers/openaiByokDirect";
 import type { ByokRejectionKind } from "@/lib/ai/byokKeyHealthKernel";
 
 export type DirectLaneResult = Readonly<{
   text: string; receiptId: string; finishReason: "stop" | "length"; latencyMs: number;
-  promptTokens: number; outputTokens: number; cacheReadTokens: number; listCostCents: number;
+  promptTokens: number; outputTokens: number; cacheReadTokens: number; listCostCents: number; listCostMicroUsd: number;
 }>;
 
 /** One provider's direct own-key lane: same admission, settlement and refusals for both. */
@@ -42,7 +42,7 @@ export function directLaneFor(byok: GatewayByokCredentials | null | undefined, g
           text: r.text, receiptId: r.messageId, finishReason: r.finishReason, latencyMs: r.latencyMs,
           promptTokens: r.usage.inputTokens + r.usage.cacheReadTokens + r.usage.cacheWriteTokens,
           outputTokens: r.usage.outputTokens, cacheReadTokens: r.usage.cacheReadTokens,
-          listCostCents: anthropicListCostCents(anthropic, r.usage),
+          listCostCents: anthropicListCostCents(anthropic, r.usage), listCostMicroUsd: anthropicListCostMicroUsd(anthropic, r.usage),
         };
       },
       keyFailure: error => (error instanceof AnthropicByokCallFailed ? keyKind(error.kind) : undefined),
@@ -59,7 +59,7 @@ export function directLaneFor(byok: GatewayByokCredentials | null | undefined, g
         return {
           text: r.text, receiptId: r.responseId, finishReason: r.finishReason, latencyMs: r.latencyMs,
           promptTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens, cacheReadTokens: r.usage.cachedTokens,
-          listCostCents: openaiListCostCents(openai, r.usage),
+          listCostCents: openaiListCostCents(openai, r.usage), listCostMicroUsd: openaiListCostMicroUsd(openai, r.usage),
         };
       },
       keyFailure: error => (error instanceof OpenAIByokCallFailed ? keyKind(error.kind) : undefined),

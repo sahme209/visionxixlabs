@@ -29,6 +29,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin/auth";
 import { prisma } from "@/lib/db";
+import { recordV19Access } from "@/lib/security/v19Access";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,7 @@ export async function GET(
   if (!endpoint) {
     return NextResponse.json({ ok: false, reason: "endpoint_not_found" }, { status: 404 });
   }
+  await recordV19Access({ organizationId: endpoint.organizationId, by: session.user.email, surface: "webhook_deliveries_viewed", entityRef: `webhook_endpoint:${endpoint.id}` });
 
   // Query params
   const limitRaw = Number(req.nextUrl.searchParams.get("limit"));

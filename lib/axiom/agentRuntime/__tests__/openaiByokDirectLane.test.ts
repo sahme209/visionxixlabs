@@ -37,7 +37,7 @@ describe("own OpenAI key goes straight to OpenAI with a fee-sized hold", () => {
     expect((await governed.extract<{ action: string }>("prompt", "schema", "request:o1")).data).toEqual({ action: "respond", message: "hi" });
     expect(m.send.mock.calls[0][0]).toMatchObject({ apiKey: "sk-synthetic", gatewayModel: MODEL, prompt: "prompt" });
     // 6,000 × $2/M + 4,000 × $0.10/M + 500 × $10/M = 1.74¢ → 2¢.
-    expect(m.record).toHaveBeenCalledWith({ provider: "openai", messageId: "resp_01abc", gatewayModel: MODEL, inputTokens: 10_000, outputTokens: 500, cacheReadTokens: 4_000, listCostCents: 2 });
+    expect(m.record).toHaveBeenCalledWith({ provider: "openai", messageId: "resp_01abc", gatewayModel: MODEL, inputTokens: 10_000, outputTokens: 500, cacheReadTokens: 4_000, listCostCents: 2, listCostMicroUsd: 17_400 });
     expect(m.admission).not.toHaveBeenCalled();
     expect(m.extract).not.toHaveBeenCalled();
   });

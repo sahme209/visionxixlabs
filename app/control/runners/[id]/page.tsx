@@ -4,6 +4,8 @@ import { currentContext } from "@/lib/auth/currentContext";
 import { prisma } from "@/lib/db";
 import { stepFlakes, stepHistoryLine } from "@/lib/ci/flakyReport";
 import { readFlakyReport } from "@/lib/ci/flakyReportServer";
+import { unusualSteps } from "@/lib/ci/stepTrend";
+import { readTrendJobs } from "@/lib/ci/stepTrendServer";
 import { CI_MAX_ATTEMPTS, ciReasonLabel, failedStepName, flakyVerdict, formatDuration, parseAttempts, speedComparison, waitAndRun, waitAndRunLabel } from "@/lib/ci/ciKernel";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +35,10 @@ export default async function RunnerJobPage({ params }: { params: Promise<{ id: 
       .then((report) => stepHistoryLine({ status: job.status, flaky: Boolean(flaky), step: historyStep, flakes: stepFlakes(report, `${job.owner}/${job.name}`, historyStep) }))
       .catch(() => null)
     : null;
+  // Best-effort: unreadable step times leave the lines out rather than saying nothing was slower.
+  const slow = job.status === "queued" || job.status === "running" ? [] : await readTrendJobs(String(context.organizationId), { owner: job.owner, name: job.name })
+    .then(({ jobs }) => unusualSteps(job, jobs))
+    .catch(() => []);
   return (
     <div>
       <p className="text-sm"><Link href="/control/runners" className="text-zinc-400 underline">Runners</Link></p>
@@ -40,6 +46,7 @@ export default async function RunnerJobPage({ params }: { params: Promise<{ id: 
       <p className="mt-2 text-sm text-zinc-400">Commit <span className="font-mono text-zinc-300">{job.commitSha}</span> · {job.status.replace("_", " ")}{job.durationMs ? ` in ${formatDuration(job.durationMs)}` : ""}{reason ? ` · ${reason}` : ""}{job.attempt > 1 ? ` · attempt ${job.attempt} of ${CI_MAX_ATTEMPTS}` : ""}</p>
       {flaky && <p className="mt-1 text-sm text-zinc-200"><span className="cockpit-state-dot" data-tone="red" aria-hidden="true" />{flaky.label}{flaky.failedStep ? `, first in “${flaky.failedStep}”` : ""}. The merge check counts this pass, but the test itself may fail again.</p>}
       {history && <p className="mt-1 text-sm text-zinc-300">{history}</p>}
+      {slow.map((step) => <p key={step.step} className="mt-1 text-sm text-zinc-300">{step.line}</p>)}
       {split && <p className="mt-1 text-sm text-zinc-400">{split}</p>}
       {speed && <p className={`mt-1 text-sm ${speed.faster ? "text-emerald-300" : "text-zinc-300"}`}>{speed.label}{job.githubWorkflow ? ` (GitHub workflow ${job.githubWorkflow})` : ""}</p>}
       {job.statusPosted === "not_posted" && <p className="mt-1 text-sm text-zinc-300">GitHub didn&apos;t accept the v19/tests status. Approve the V19 GitHub App&apos;s Commit statuses permission so the result shows on the pull request.</p>}

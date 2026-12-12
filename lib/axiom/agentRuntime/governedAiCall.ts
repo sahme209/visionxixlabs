@@ -268,7 +268,7 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
     const usage = { promptTokens: result.promptTokens, completionTokens: result.outputTokens, totalTokens: result.promptTokens + result.outputTokens };
     await authority.record({
       provider: lane.provider, messageId: result.receiptId, gatewayModel: lane.gatewayModel, inputTokens: result.promptTokens, outputTokens: result.outputTokens,
-      cacheReadTokens: result.cacheReadTokens, listCostCents: result.listCostCents,
+      cacheReadTokens: result.cacheReadTokens, listCostCents: result.listCostCents, listCostMicroUsd: result.listCostMicroUsd,
     }).catch(() => { throw new AgentStreamInterrupted(); });
     let parsed;
     try {

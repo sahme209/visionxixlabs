@@ -142,7 +142,7 @@ export function ProductionChangesPanel({ active, revision, header, onReviewCount
 
       <PageTabPanel tabsPrefix="production-changes" id="governed" current={section}>
         {data.changes.length === 0 ? <p role="status" className="text-xs text-zinc-400">No governed changes yet. Your automation submits them with POST /api/v1/changes before applying them.</p>
-          : <><div className="mb-3"><BlastField changes={data.changes} /></div><ul className="space-y-2" aria-label="Governed changes">{data.changes.map(g => <li key={g.id} className="rounded-lg border border-white/10 p-3 text-xs">
+          : <><div className="mb-3"><BlastField changes={data.changes} onOpenStage={id => { const row = document.getElementById(`governed-change-${id}`); row?.scrollIntoView?.({ behavior: "smooth", block: "center" }); row?.focus({ preventScroll: true }); }} /></div><ul className="space-y-2" aria-label="Governed changes">{data.changes.map(g => <li key={g.id} id={`governed-change-${g.id}`} tabIndex={-1} className="rounded-lg border border-white/10 p-3 text-xs outline-none focus:border-white/30">
             <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-medium text-zinc-100">{changeKindLabel(g.kind)} · {g.target}</span><span className="text-zinc-500">{g.environment} · {when(g.createdAt)}</span></div>
             <p className="mt-1 text-zinc-300">{g.summary}</p>
             <p className="mt-1"><span className="status-text" data-tone={RISK_TONE[g.risk]}>{g.risk} risk</span> · {g.blastRadiusPercent}% of the fleet · {GOVERNED_CHANGE_STATUS_LABEL[g.status] ?? g.status}{g.blockedReason ? ` (${refusalText(g.blockedReason)})` : ""}{g.emergency ? " · emergency" : ""}{g.agentId ? ` · AI agent ${g.agentId}` : ""}</p>
