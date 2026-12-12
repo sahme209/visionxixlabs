@@ -1,4 +1,5 @@
 import "server-only";
+import { commitFileCountOk, isDeleteEntry } from "@/lib/connectors/github/fileDeletes";
 import {pullRequestProposalReview} from "@/lib/cockpit/pullRequestProposalReview";
 import { isAgentGithubBranchReference } from "@/lib/tauri/agentGithubBranchReview";
 import { captureRestartTarget, type RestartTargetRepo } from "./restartTargetReview";
@@ -116,13 +117,14 @@ export async function prepareProposalArgsForReview(
 
   if (toolName === "commit_github_files") {
     const files = Array.isArray(args.files) ? args.files : [];
-    if (files.length < 2 || files.length > 20) return { ok: false, error: "invalid_multi_file_proposal" };
+    if (!commitFileCountOk(files)) return { ok: false, error: "invalid_multi_file_proposal" };
     const paths = files.map((file) => typeof file === "object" && file !== null && typeof (file as Record<string, unknown>).path === "string" ? (file as Record<string, unknown>).path as string : "");
     if (paths.some((path) => !path) || new Set(paths).size !== paths.length) return { ok: false, error: "invalid_multi_file_proposal" };
     const reviews = [];
-    for (const path of paths) {
+    for (const [index, path] of paths.entries()) {
       const result = await snapshot(path);
       if (!result.ok) return result;
+      if (isDeleteEntry(files[index]) && result.review.baseSha === null) return { ok: false, error: "file_to_delete_not_found" };
       reviews.push(result.review);
     }
     return { ok: true, args: { ...sanitizedArgs, _review: { kind: "github_files", files: reviews } satisfies GithubFilesReviewSnapshot } };

@@ -221,7 +221,7 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
   },
   {
     name: "read_github_checks",
-    description: "Read the CI result for a branch, tag or commit on a tenant-connected GitHub repository: every latest check run with its outcome, and for failed checks the summary and file/line annotations GitHub shows. Use it after committing to a v19/ branch to see whether tests pass, then fix what failed and commit again. Read only; never re-runs anything.",
+    description: "Read the CI result for a branch, tag or commit on a tenant-connected GitHub repository: every latest check run with its outcome, and for failed checks the summary, file/line annotations and, for GitHub Actions jobs, the log lines around the error. Use it after committing to a v19/ branch to see whether tests pass, then fix what failed and commit again. Read only; never re-runs anything.",
     argsSchemaHint: '{ "repositoryFullName": "owner/repo", "ref": "v19/my-change or a commit SHA" }',
     riskLevel: "low",
   },
@@ -281,7 +281,7 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
   },
   {
     name: "commit_github_files",
-    description: "Create one atomic Git commit that creates or updates 2 to 20 files on an existing branch. Use this when a coherent change spans multiple files. Each existing file can use edits instead of complete contents.",
+    description: "Create one atomic Git commit that creates, updates or deletes up to 20 files on an existing branch (2 or more, or 1 delete). Each existing file can use edits instead of complete contents. Delete with { \"path\", \"delete\": true }; rename by deleting the old path and adding the new one.",
     argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "v19/short-description", "files": [{ "path": "path/to/file.ts", "content": "complete contents (new or small files)" }, { "path": "path/to/existing.ts", "edits": [{ "oldText": "exact text that appears once", "newText": "replacement" }] }], "message": "commit message" }',
     riskLevel: "medium",
   },

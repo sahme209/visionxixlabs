@@ -7,7 +7,8 @@ import { FAILURE_LABEL, nextAction, releaseRowVerdict, ROLLBACK_MODE_LABEL, TRIG
 import { durationWords } from "@/lib/watch/watchOutages";
 import { MuteControl, WatchAlerts, type AlertsView, type Outage } from "./WatchAlerts";
 
-type Check = { id: string; name: string; url: string; method: string; expectStatusMin: number; expectStatusMax: number; mustContain: string | null; timeoutMs: number; intervalMinutes: number; enabled: boolean; lastRunAt: string | null; lastOk: boolean | null; recent: Array<{ at: string; ok: boolean; latencyMs: number | null; failure: string | null; statusCode: number | null }>; downSince: string | null; uptime30d: { runs: number; failed: number; percent: number | null } | null };
+type Check = { id: string; name: string; url: string; method: string; expectStatusMin: number; expectStatusMax: number; mustContain: string | null; timeoutMs: number; intervalMinutes: number; enabled: boolean; lastRunAt: string | null; lastOk: boolean | null; recent: Array<{ at: string; ok: boolean; latencyMs: number | null; failure: string | null; statusCode: number | null }>; downSince: string | null; uptime30d: { runs: number; failed: number; percent: number | null } | null;
+  rules?: { maxLatencyMs: number | null; mustNotContain: string | null; jsonPath: string | null; jsonExpect: string | null; certMinDays: number | null } | null; rulesSummary?: string | null; headerNames?: string[]; certDaysLeft?: number | null; rulesKnown?: boolean };
 type ReleaseRow = { executionId: string; commitSha: string | null; liveSince: string | null; runs: number; failed: number; p95Ms: number | null };
 type Service = {
   id: string; name: string; environmentId: string; environmentName: string; repositoryFullName: string; hostingAppId: string | null; rollbackMode: RollbackMode; windowMinutes: number; rollbackBy: string | null; alertsMutedUntil: string | null;
@@ -84,13 +85,65 @@ function ServiceForm({ data, service, prefillAppId, onDone }: { data: Data; serv
   );
 }
 
+const CHECK_SAVE_ERROR: Record<string, string> = {
+  headers_invalid: "Headers need a name and a value (up to 5, no Host, Content-Length or Connection, no line breaks).",
+  max_latency_invalid: "The response-time limit must be 100 to 10,000 ms and below the timeout.",
+  must_not_contain_invalid: "Text that must not appear: up to 100 characters, and not on a HEAD check.",
+  json_invalid: "JSON value: a path like status or checks.db.status, and the value it must have. Not on a HEAD check.",
+  cert_days_invalid: "Certificate days left must be 1 to 90.",
+  rules_not_saved: "The extra checks couldn't be saved just now. Nothing was changed; try again.",
+};
+
+/** The deeper rules, folded away until wanted. Header values are write-only: a saved check shows header names only. */
+function MoreChecks({ check, r, setR }: { check: Check | null; r: RulesForm; setR: (next: RulesForm) => void }) {
+  const set = <K extends keyof RulesForm>(k: K, v: RulesForm[K]) => setR({ ...r, [k]: v });
+  const saved = check?.headerNames ?? [];
+  return (
+    <details className="sm:col-span-3" open={Boolean(check?.rulesSummary)}>
+      <summary className="cursor-pointer text-xs text-zinc-300">More checks: headers, response time, JSON, certificate</summary>
+      <div className="mt-2 grid gap-3 sm:grid-cols-3">
+        <label className="text-xs text-zinc-400">Must answer within (ms)<input type="number" min={100} max={10000} step={50} value={r.maxLatencyMs} onChange={(e) => set("maxLatencyMs", e.target.value)} className={input} placeholder="No limit" /></label>
+        <label className="text-xs text-zinc-400">Page must not contain<input value={r.mustNotContain} onChange={(e) => set("mustNotContain", e.target.value)} className={input} placeholder="for example maintenance" /></label>
+        <label className="text-xs text-zinc-400">Certificate must have at least<span className="mt-1 flex items-center gap-1"><input type="number" min={1} max={90} value={r.certMinDays} onChange={(e) => set("certMinDays", e.target.value)} className={input} placeholder="—" />days left</span></label>
+        <label className="text-xs text-zinc-400">JSON value at<input value={r.jsonPath} onChange={(e) => set("jsonPath", e.target.value)} className={`${input} font-mono`} placeholder="status" spellCheck={false} /></label>
+        <label className="text-xs text-zinc-400">must be<input value={r.jsonExpect} onChange={(e) => set("jsonExpect", e.target.value)} className={`${input} font-mono`} placeholder="ok" spellCheck={false} /></label>
+        <div className="text-xs text-zinc-400 sm:col-span-3">
+          <p>Request headers (up to 5, for example a token your health page needs). Values are stored sealed and never shown again.</p>
+          {saved.length > 0 && !r.replaceHeaders && <p className="mt-1 text-zinc-300">Sends {saved.join(", ")}. <button type="button" onClick={() => setR({ ...r, replaceHeaders: true, headers: [{ name: "", value: "" }] })} className="underline">Replace headers</button></p>}
+          {(saved.length === 0 || r.replaceHeaders) && (
+            <div className="mt-1 grid gap-1">
+              {r.headers.map((h, i) => (
+                <span key={i} className="flex items-center gap-1">
+                  <input aria-label={`Header ${i + 1} name`} value={h.name} onChange={(e) => setR({ ...r, headers: r.headers.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} className={`${input} font-mono`} placeholder="Authorization" spellCheck={false} />
+                  <input aria-label={`Header ${i + 1} value`} type="password" value={h.value} onChange={(e) => setR({ ...r, headers: r.headers.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} className={`${input} font-mono`} placeholder="Value" autoComplete="off" />
+                  <button type="button" onClick={() => setR({ ...r, headers: r.headers.filter((_, j) => j !== i) })} className="underline">Remove</button>
+                </span>
+              ))}
+              {r.headers.length < 5 && <button type="button" onClick={() => setR({ ...r, headers: [...r.headers, { name: "", value: "" }] })} className="justify-self-start underline">Add a header</button>}
+            </div>
+          )}
+        </div>
+      </div>
+    </details>
+  );
+}
+
+type RulesForm = { maxLatencyMs: string; mustNotContain: string; jsonPath: string; jsonExpect: string; certMinDays: string; headers: Array<{ name: string; value: string }>; replaceHeaders: boolean };
+const str = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
+
 function CheckForm({ service, check, onDone }: { service: Service; check: Check | null; onDone: (message?: string) => void }) {
+  const [r, setR] = useState<RulesForm>({ maxLatencyMs: str(check?.rules?.maxLatencyMs), mustNotContain: check?.rules?.mustNotContain ?? "", jsonPath: check?.rules?.jsonPath ?? "", jsonExpect: check?.rules?.jsonExpect ?? "", certMinDays: str(check?.rules?.certMinDays), headers: [], replaceHeaders: false });
   const [f, setF] = useState({ name: check?.name ?? "Home page", url: check?.url ?? "https://", method: check?.method ?? "GET", expectStatusMin: check?.expectStatusMin ?? 200, expectStatusMax: check?.expectStatusMax ?? 399, mustContain: check?.mustContain ?? "", timeoutMs: check?.timeoutMs ?? 5000, intervalMinutes: check?.intervalMinutes ?? 5, enabled: check?.enabled ?? true });
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   async function save() {
-    const e = await post({ action: "save_check", serviceId: service.id, ...(check ? { id: check.id } : {}), ...f, mustContain: f.mustContain || null });
-    if (e) setError(e); else onDone(check ? "Check saved." : "Check added. It runs within five minutes.");
+    const headers = r.headers.filter((h) => h.name.trim() || h.value.trim());
+    // Headers are sent only when typed (or when replacing), so saving the form never wipes headers it can't show.
+    const sendHeaders = !check?.headerNames?.length || r.replaceHeaders;
+    const e = await post({ action: "save_check", serviceId: service.id, ...(check ? { id: check.id } : {}), ...f, mustContain: f.mustContain || null,
+      maxLatencyMs: r.maxLatencyMs || null, mustNotContain: r.mustNotContain || null, jsonPath: r.jsonPath || null, jsonExpect: r.jsonExpect || null, certMinDays: r.certMinDays || null,
+      ...(sendHeaders ? { headers } : {}) });
+    if (e) setError(CHECK_SAVE_ERROR[e] ?? e); else onDone(check ? "Check saved." : "Check added. It runs within five minutes.");
   }
   return (
     <div className="mt-3 grid gap-3 rounded-lg border border-white/10 p-3 sm:grid-cols-3">
@@ -102,6 +155,7 @@ function CheckForm({ service, check, onDone }: { service: Service; check: Check 
       <label className="text-xs text-zinc-400">Run every<select value={f.intervalMinutes} onChange={(e) => set("intervalMinutes", Number(e.target.value))} className={input}><option value={5}>5 minutes</option><option value={15}>15 minutes</option><option value={60}>hour</option></select></label>
       <label className="text-xs text-zinc-400">Timeout (ms)<input type="number" min={1000} max={10000} step={500} value={f.timeoutMs} onChange={(e) => set("timeoutMs", Number(e.target.value))} className={input} /></label>
       <label className="flex items-center gap-2 self-end text-xs text-zinc-300"><input type="checkbox" checked={f.enabled} onChange={(e) => set("enabled", e.target.checked)} />Runs</label>
+      <MoreChecks check={check} r={r} setR={setR} />
       <div className="flex items-center gap-3 sm:col-span-3">
         <button type="button" onClick={() => void save()} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm">{check ? "Save check" : "Add check"}</button>
         <button type="button" onClick={() => onDone()} className="cockpit-btn cockpit-btn-sm">Cancel</button>
@@ -120,7 +174,7 @@ const ago = (iso: string | null, now: number) => {
   const h = Math.round(m / 60);
   return h < 48 ? `${h} h ago` : when(iso);
 };
-const RUN_FAILURE: Record<string, string> = { ran_recently: "It ran less than 30 seconds ago. Give it a moment.", not_found: "That check is gone. The board refreshes now." };
+const RUN_FAILURE: Record<string, string> = { ran_recently: "It ran less than 30 seconds ago. Give it a moment.", not_found: "That check is gone. The board refreshes now.", rules_unreadable: "Its extra checks couldn't be read just now, so it didn't run. Try again." };
 const ROLLBACK_ERROR: Record<string, string> = {
   no_release: "There's no V19 deployment of this repository in the environment to roll back.",
   no_earlier_release: "There's no earlier good release to go back to.",
@@ -144,6 +198,8 @@ function RunStrip({ runs }: { runs: Check["recent"] }) {
   );
 }
 
+const certWords = (days: number) => (days < 0 ? "certificate expired" : days === 0 ? "certificate expires today" : `certificate expires in ${days} ${days === 1 ? "day" : "days"}`);
+
 function CheckRow({ c, s, data, onEdit, onChanged, now }: { c: Check; s: Service; data: Data; onEdit: () => void; onChanged: (message?: string) => void; now: number }) {
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null);
@@ -165,6 +221,8 @@ function CheckRow({ c, s, data, onEdit, onChanged, now }: { c: Check; s: Service
         <span className="mt-0.5 block text-zinc-400">{!c.enabled ? "Paused" : c.lastRunAt === null ? "Runs within five minutes" : `${c.lastOk ? "Passed" : "Failed"} ${ago(c.lastRunAt, now)}`} · every {c.intervalMinutes === 60 ? "hour" : `${c.intervalMinutes} min`}{c.uptime30d?.percent != null ? ` · ${c.uptime30d.percent}% of ${c.uptime30d.runs} runs passed in 30 days` : ""}
           {c.enabled && c.downSince && <span className="ml-2 text-rose-300">Down for {durationWords(now - new Date(c.downSince).getTime())}</span>}
           {result && <span role="status" className={result.ok ? "ml-2 text-emerald-300" : "ml-2 text-rose-300"}>{result.text}</span>}</span>
+        {(c.rulesSummary || c.certDaysLeft != null) && <span className="mt-0.5 block text-zinc-400">{c.rulesSummary ? `Also checks: ${c.rulesSummary}` : ""}{c.rulesSummary && c.certDaysLeft != null ? " · " : ""}{c.certDaysLeft != null && <span className={c.rules?.certMinDays != null && c.certDaysLeft < c.rules.certMinDays ? "text-rose-300" : ""}>{certWords(c.certDaysLeft)}</span>}</span>}
+        {c.rulesKnown === false && <span className="mt-0.5 block text-zinc-400">Its extra checks couldn&apos;t be read just now.</span>}
       </span>
       <span className="flex flex-wrap items-center gap-3 text-zinc-400">
         <RunStrip runs={c.recent} />

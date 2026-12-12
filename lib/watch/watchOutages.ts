@@ -34,6 +34,11 @@ export const FAILURE_WORDS: Record<string, string> = {
   missing_text: "the page did not contain the expected text",
   blocked_address: "its address now points somewhere V19 does not call",
   invalid_url: "its address is not valid",
+  too_slow: "it answered slower than its limit",
+  forbidden_text: "the page contained text that must not appear",
+  json_mismatch: "a JSON value in the answer was not as expected",
+  certificate_expiring: "its certificate expires soon",
+  headers_unreadable: "its saved request headers could not be opened, so it was not sent",
 };
 
 /** "it answered with status 503" or the plain words for the failure. Never a guess: unknown kinds say so. */

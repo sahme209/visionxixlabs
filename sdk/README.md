@@ -137,6 +137,13 @@ CI posts `{repository, commit, source, renderer: "helm"|"kustomize", manifests}`
 values are sealed before storing; limits 2 MB and 2,000 objects. Setup: `docs/product/kubernetes-change-review.md`.
 No SDK method is needed.
 
+## Terraform and OpenTofu plans: `/api/v1/terraform/plans`
+
+CI posts `{repository, commit, root, workspace?, environment?, tool?: "terraform"|"opentofu", plan}` (`plan` is
+`terraform show -json` of a saved plan) with a `change:observe` key and gets `{ok, id, digest, counts, findings,
+replaced}`. Use `deploy/terraform/v19-plan/plan.sh`. V19 keeps addresses, actions and changed attribute names, never
+a value; limits 8 MB and 10,000 resources. Setup: `docs/product/terraform-plan-review.md`. No SDK method is needed.
+
 ## Tell V19 an outside deploy finished: `/api/v1/gates/finished`
 
 Only needed when the gated V19 environment has one deploy at a time on. The pipeline's last step
@@ -361,6 +368,9 @@ deploy's outcome. SDKs: `raiseChangeTicket()` / `getChangeTicket()` / `listChang
 (Python `raise_change_ticket`, `get_change_ticket`, `list_change_tickets`, `withdraw_change_ticket`; Go
 `RaiseChangeTicket`, `GetChangeTicket`, `ListChangeTickets`, `WithdrawChangeTicket`; Swift `raiseChangeTicket`,
 `getChangeTicket`, `listChangeTickets`, `withdrawChangeTicket`).
+
+
+With **One at a time per repository** on the environment, each repository has its own line there: `GET /api/v1/lanes` answers `scope: "repository"` and lists every holder in `holders`, and `--repository` decides which line the pipeline waits in.
 
 ## AI usage export (FinOps)
 

@@ -9,7 +9,7 @@ function entry(over: Partial<Entry> = {}): Entry {
 }
 
 function env(over: Partial<BoardEnvironment> = {}): BoardEnvironment {
-  return { environmentId: "e1", name: "Production", slug: "production", tier: "production", mode: "one_at_a_time", maxHoldMinutes: 60, needsApproval: false, holder: null, queue: [], running: [], overlap: false, sentence: "", ...over };
+  return { environmentId: "e1", name: "Production", slug: "production", tier: "production", mode: "one_at_a_time", maxHoldMinutes: 60, needsApproval: false, holder: null, queue: [], running: [], overlap: false, sentence: "", ...over, holders: over.holders ?? (over.holder ? [over.holder] : []) };
 }
 
 describe("holdGauge", () => {

@@ -90,6 +90,8 @@ export interface PackReachRecord {
   workflows?: string | null;
   /** Dockerfile change review the approver saw, e.g. "look: base-unpinned, runs-as-root". Absent when no Dockerfile changed. */
   dockerfiles?: string | null;
+  /** Terraform plan review line, e.g. "look: data-replaced (1 to replace)"; absent in older packs. */
+  terraformPlan?: string | null;
   /** Terraform change review the approver saw, e.g. "look: open-to-world". Absent when no Terraform file changed. */
   terraform?: string | null;
   /** The commits in the change the approver saw and the tickets their messages name, e.g. "4 commits; tickets PAY-12". */
@@ -287,7 +289,7 @@ export function reachRecordSummary(r: PackReachRecord): string {
   const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
   const parts = [r.apps.length ? plural(r.apps.length, "app") : null, r.customers.length ? plural(r.customers.length, "customer label") : null, r.secrets.length ? plural(r.secrets.length, "secret") : null, r.flags.length ? plural(r.flags.length, "live flag") : null].filter(Boolean);
   const seen = r.seen === "same" ? "the picture they saw" : r.seen === "changed" ? "it had changed since they looked" : "they had not opened it";
-  return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"}${r.kubernetes ? `; Kubernetes review ${r.kubernetes}` : ""}${r.dependencies ? `; dependency review ${r.dependencies}` : ""}${r.workflows ? `; workflow review ${r.workflows}` : ""}${r.dockerfiles ? `; Dockerfile review ${r.dockerfiles}` : ""}${r.terraform ? `; Terraform review ${r.terraform}` : ""}${r.commits ? `; ${r.commits}` : ""} (${seen})`;
+  return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"}${r.kubernetes ? `; Kubernetes review ${r.kubernetes}` : ""}${r.dependencies ? `; dependency review ${r.dependencies}` : ""}${r.workflows ? `; workflow review ${r.workflows}` : ""}${r.dockerfiles ? `; Dockerfile review ${r.dockerfiles}` : ""}${r.terraform ? `; Terraform review ${r.terraform}` : ""}${r.terraformPlan ? `; Terraform plan ${r.terraformPlan}` : ""}${r.commits ? `; ${r.commits}` : ""} (${seen})`;
 }
 
 function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = [], guard: readonly PackGuardRecord[] = [], services: ReleaseServices | null = null, watch: WatchVerification | null = null): PackTimelineEntry[] {

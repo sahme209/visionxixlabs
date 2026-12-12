@@ -39,7 +39,7 @@ export interface UndoFile {
   /** Why it was not checked, or a warning about a file that was. */
   note: string | null;
   /** How it was read. "pattern": a migration written as code, where V19 recognises the framework's own calls only. */
-  readAs?: "sql" | "pattern";
+  readAs?: "sql" | "pattern" | "infra";
   /** The framework a code migration was read as (Rails, Django, ...). */
   framework?: string | null;
   /** An existing migration had lines removed or changed: databases that already ran it will not run the new text. */
@@ -66,6 +66,7 @@ export interface UndoInputFile {
 }
 
 import { isChangelogPath, readCodeMigration } from "./codeMigrations";
+import { isKubernetesPath, isTerraformPath, looksLikeKubernetes, readKubernetesChange, readTerraformChange } from "./infraUndo";
 
 const CODE_EXT = /\.(ts|js|mjs|cjs|rb|py|go|java|kt|cs|php|ex|exs|scala)$/i;
 const MIGRATION_DIR = /(^|\/)(migrations?|migrate|db\/migrate|flyway|liquibase|alembic\/versions|schema_migrations)\//i;
@@ -207,8 +208,24 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** Reads the migration files in a diff and says whether rolling back to `base` would really undo the release. Null when the diff has no migrations. */
 export function checkUndo(input: { files: UndoInputFile[]; base: string | null }): UndoReport | null {
   const migrations = input.files.filter((f) => isMigrationPath(f.path) && f.status !== "removed");
-  if (!migrations.length) return null;
   const files: UndoFile[] = []; const all: UndoFinding[] = [];
+  // Infrastructure a roll back can't put back (./infraUndo.ts): listed only when something is removed or unread.
+  for (const f of input.files) {
+    const tf = isTerraformPath(f.path);
+    const k8s = !tf && isKubernetesPath(f.path) && (f.patch == null ? f.status === "removed" : looksLikeKubernetes(f.patch));
+    if (!tf && !k8s) continue;
+    const tool = tf ? "Terraform" : "Kubernetes";
+    if (f.patch == null) {
+      if (f.status === "removed" || tf) files.push({ path: f.path, state: "not_checked", readAs: "infra", framework: tool, note: `GitHub did not include this ${tool} file's text, so V19 could not see what it removes.`, edited: false, statements: 0 });
+      continue;
+    }
+    const read = tf ? readTerraformChange(f.patch) : readKubernetesChange(f.patch, f.status === "removed");
+    if (read.state === "not_checked") { files.push({ path: f.path, state: "not_checked", readAs: "infra", framework: tool, note: read.note, edited: false, statements: 0 }); continue; }
+    if (!read.ops.length) continue;
+    for (const op of read.ops) all.push({ file: f.path, line: op.line, kind: op.kind, statement: op.statement, object: op.object, why: op.why, saferWay: op.saferWay });
+    files.push({ path: f.path, state: "read", readAs: "infra", framework: tool, note: read.note, edited: false, statements: read.ops.length });
+  }
+  if (!migrations.length && !files.length) return null;
   for (const f of migrations) {
     if (f.patch === null || f.patch === undefined) { files.push({ path: f.path, state: "not_checked", note: "GitHub did not include this file's text (it may be too large), so V19 could not read it.", edited: false, statements: 0 }); continue; }
     const { text, edited } = addedText(f.patch);
@@ -234,6 +251,7 @@ export function checkUndo(input: { files: UndoInputFile[]; base: string | null }
   const unread = files.filter((f) => f.state === "not_checked").length;
   const edited = files.some((f) => f.edited);
   const byPattern = files.some((f) => f.readAs === "pattern");
+  const infra = files.some((f) => f.readAs === "infra" && f.state === "read");
   const base = short(input.base);
   const first = findings[0];
   let verdict: UndoVerdict; let sentence: string;
@@ -248,11 +266,12 @@ export function checkUndo(input: { files: UndoInputFile[]; base: string | null }
     sentence = `After a roll back to ${base}, some of its writes may be refused: ${lower(first.why)}`;
   } else if (counts.unknown > 0 || unread > 0) {
     verdict = counts.safe > 0 || counts.unknown > 0 ? "unclear" : "not_checked";
-    sentence = `V19 could not read ${[counts.unknown ? plural(counts.unknown, "statement") : null, unread ? plural(unread, "migration file") : null].filter(Boolean).join(" and ")}${counts.safe ? `; the rest only add things` : ""}. Check ${counts.unknown + unread === 1 ? "it" : "them"} by hand before relying on Roll back.`;
+    sentence = `V19 could not read ${[counts.unknown ? plural(counts.unknown, "statement") : null, unread ? plural(unread, files.some((f) => f.readAs === "infra" && f.state === "not_checked") ? "file" : "migration file") : null].filter(Boolean).join(" and ")}${counts.safe ? `; the rest only add things` : ""}. Check ${counts.unknown + unread === 1 ? "it" : "them"} by hand before relying on Roll back.`;
   } else {
     verdict = "additive";
     sentence = `The migrations only add things (${plural(counts.safe, "statement")}), so ${base} should still run against the new schema. V19 read the ${byPattern ? "migrations" : "SQL"}; it did not run ${byPattern ? "them" : "it"}.`;
   }
+  if (infra) sentence += " Infrastructure is read from the Terraform and Kubernetes text only; V19 does not run a plan.";
   if (byPattern) sentence += " Migrations written as code are read by pattern, so anything built in helper code is not seen.";
   if (verdict !== "unclear" && verdict !== "not_checked" && (counts.unknown > 0 || unread > 0)) sentence += ` V19 could not read ${plural(counts.unknown + unread, "part")}; check by hand.`;
   if (edited) sentence += " An already-applied migration was edited too.";
