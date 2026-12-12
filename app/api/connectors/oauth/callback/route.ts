@@ -10,6 +10,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { consumeToken } from "@/lib/api/rateLimiter";
+import { emailConnectorMember } from "@/lib/integrations/connectorMarketplace/connectorEmail.server";
 import { recordRequiredAudit } from "@/lib/audit/requiredAudit";
 import { id } from "@/lib/domain/ids";
 import { completeOAuthCallback, type ConnectorRepo } from "@/lib/integrations/connectorMarketplace/connectorService";
@@ -40,6 +41,7 @@ export async function GET(request: NextRequest) {
         organizationId: id.organization(organizationId), actorKind: "external", action: "connector.connect", outcome,
         entityRef: `workspace_mcp_server:${serverId}`, correlationId: id.correlation(`conn_${randomUUID()}`), source: "live", detail: { method: "oauth", ...detail },
       }),
+      notify: emailConnectorMember,
     });
     if (result.ok) return page(`${result.title} is connected`, "You can close this tab and go back to V19. The Agent can use it within the rules your admin set.", 200);
     if (result.error === "oauth_state_unknown" || result.error === "oauth_state_invalid") return page("This sign-in link has expired", "Sign-in links work once, for 10 minutes. Press Connect again in V19.", 400);
