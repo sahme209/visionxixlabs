@@ -1,6 +1,6 @@
 # V19-hosted runners (proposal, switched off)
 
-Status, December 7, 2026: the decision rules and their tests exist (`lib/ci/hostedRunners.ts`). Nothing is offered, started or charged. The prices below are a proposal until the owner approves them, and the feature stays behind `V19_HOSTED_RUNNERS=on` (on top of `V19_PAID_ADDONS=on`). No customer machine has ever been started by V19; do not describe this as live.
+Status, December 12, 2026: the owner approved the prices below (December 7). The decision rules (`lib/ci/hostedRunners.ts`) and the part that starts and removes machines (`lib/ci/hostedRunnerStore.ts`, `lib/ci/hostedRunnerAws.ts`, cron `/api/cron/hosted-runners` every minute) exist with tests. Nothing is offered, started or charged: and the feature stays behind `V19_HOSTED_RUNNERS=on` (on top of `V19_PAID_ADDONS=on`). No customer machine has ever been started by V19; do not describe this as live.
 
 ## What the customer gets
 
@@ -34,10 +34,20 @@ One lone Fast run of 7m 41s is charged 10¢; the machine exists for about 11 min
 
 For reference only, GitHub's list price for Linux Arm runners (their page, November 2026) is 0.8¢ a minute for 4 cores and 1.4¢ for 8, billed in whole minutes.
 
+## How a run goes
+
+Every minute, for each workspace that switched hosted runners on:
+
+1. Each waiting test run gets a hold (the most it can cost) or a refusal with its reason and what to do, stored in `HostedRunCharge`.
+2. Each finished run on the workspace's hosted machine is charged by `chargeForRun`, never more than its hold and never past the monthly limit. A run the machine took in the minute before V19 admitted it is charged only from what the limit has left; V19 carries the rest. A held run that ran on the workspace's own runner is released, not charged.
+3. The machine (`HostedRunnerMachine`, one per workspace, never shared) starts when held runs wait, as a `v19-hosted-runner` server with test jobs on and the runner-only install, and is removed after two idle minutes, after 90 minutes, when the switch goes off, or when AWS reports it gone. The machine also switches itself off after 90 minutes ("terminate on shutdown"), so a lost machine cannot keep costing money.
+
+Audit: `hosted_runner.machine_started`, `hosted_runner.machine_removed`, `hosted_runner.run_charged`. Migration `20261212090000_hosted_runners` (three new tables, additive) must be applied to production before or with the deploy that includes it.
+
 ## Not built yet
 
-- Starting and removing machines from V19 (reuses the V19-run servers launcher, `lib/hosting/managedServerAws.ts`, with the runner-only install).
-- Holding and charging the workspace's prepaid balance.
-- The Runners page: the switch, the price before a run, the monthly limit meter, the charge on each finished run.
+- Holding and charging the workspace's prepaid balance. Until it is connected the cron passes "balance unknown", so every run is refused with "V19 can't read this workspace's balance right now" and nothing runs unpaid.
+- The Runners page: the switch, the price before a run (shown when a run waits for a runner, built with the purchase thread's offer rules), the monthly limit meter, the charge on each finished run.
 - A dependency cache, so the two-minute install is not paid on every new machine.
 - An AWS account sized for customers. Our own account has a $20 monthly limit and cannot carry this.
+- Seen running only in tests: no hosted machine has ever been started. Do not describe it as live.
