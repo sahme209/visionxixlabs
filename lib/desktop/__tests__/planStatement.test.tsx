@@ -108,9 +108,11 @@ it("says what was paid by card under the balance total and opens to each payment
   const see = screen.getAllByRole("button", { name: "See it in cockpit" });
   fireEvent.click(see[0]);
   expect(mocks.open).toHaveBeenLastCalledWith(expect.stringMatching(/\/control\/usage-billing#tx-p1$/));
-  // A payment older than the cockpit's newest rows goes to the list, not to a row that isn't there.
+  // A payment older than the cockpit's newest rows opens the full list at that row.
   fireEvent.click(see[1]);
-  expect(mocks.open).toHaveBeenLastCalledWith(expect.stringMatching(/\/control\/usage-billing#transactions-heading$/));
+  expect(mocks.open).toHaveBeenLastCalledWith(expect.stringMatching(/\/control\/usage-billing\?payments=all#tx-p2$/));
+  fireEvent.click(screen.getByRole("button", { name: "See every payment in cockpit" }));
+  expect(mocks.open).toHaveBeenLastCalledWith(expect.stringMatching(/\/control\/usage-billing\?payments=all#transactions-heading$/));
 });
 
 it("never shows unread card payments as nothing paid, and hides the row on older servers", () => {

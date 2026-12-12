@@ -12,7 +12,7 @@ afterEach(cleanup);
 it("keeps the evidence an auditor asks for together, in the order they ask", () => {
   render(createElement(AuditorEvidenceSections, { canReviewAccess: true }));
   const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-  expect(headings).toEqual(["Export release evidence", "Change-management report", "Regulator evidence pack", "User access review"]);
+  expect(headings).toEqual(["Export release evidence", "Change-management report", "V19 change tickets", "Regulator evidence pack", "User access review"]);
   const release = screen.getByRole("button", { name: "Download evidence pack" }).closest("form")!;
   expect(release.getAttribute("action")).toBe("/api/control/releases/evidence-pack");
   expect(release.getAttribute("method")).toBe("get");

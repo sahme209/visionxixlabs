@@ -9,7 +9,7 @@
 import "server-only";
 import { checkMcpServer, type McpCheckResult } from "@/lib/integrations/mcp/mcpConnectionCheck";
 import { CONNECTOR_CATALOG, findConnector, type ConnectorCatalogEntry } from "./catalog";
-import { DEFAULT_CONNECTOR_MODE, connectorPolicyKey, defaultModeFor, isConnectorMode, type ConnectorMode } from "./connectorPolicy";
+import { DEFAULT_CONNECTOR_MODE, approvedAfterCheck, connectorPolicyKey, defaultModeFor, isConnectorMode, isToolRule, toolRuleOf, type ConnectorMode, type ToolRule } from "./connectorPolicy";
 import {
   authorizationHeader, connectorOAuthRedirectUrl, finishConnectorOAuth, hashState, normalizeToken, openCredential,
   sealCredential, startConnectorOAuth, type StoredCredential,
@@ -21,7 +21,7 @@ export interface ServerRow {
   id: string; organizationId?: string; registryName: string; title: string; remoteUrl: string; transport: string; enabled: boolean;
   catalogId: string | null; authKind: string; credentialCiphertext: string | null; credentialSetAt: Date | null;
   lastCheckAt: Date | null; lastCheckOutcome: string | null; lastCheckDetail: string | null;
-  toolNames: string[]; allowedTools: string[]; readOnlyTools: string[]; createdAt: Date;
+  toolNames: string[]; allowedTools: string[]; readOnlyTools: string[]; askTools?: string[]; createdAt: Date;
 }
 export interface PolicyRow { connectorKey: string; mode: string; requestedByUserId: string | null; requestedAt: Date | null; requestNote: string | null }
 
@@ -50,18 +50,22 @@ export interface ServiceDeps { check?: typeof checkMcpServer; startOAuth?: typeo
 const serverSelect = {
   id: true, organizationId: true, registryName: true, title: true, remoteUrl: true, transport: true, enabled: true, catalogId: true, authKind: true,
   credentialCiphertext: true, credentialSetAt: true, lastCheckAt: true, lastCheckOutcome: true, lastCheckDetail: true,
-  toolNames: true, allowedTools: true, readOnlyTools: true, createdAt: true,
+  toolNames: true, allowedTools: true, readOnlyTools: true, askTools: true, createdAt: true,
 } as const;
 
 export type ConnectorState = "not_connected" | "connected" | "needs_reconnect" | "pending_sign_in" | "blocked";
+/** One tool a connected server lists, with whether it only reads and the admin's rule for it. */
+export interface ToolView { name: string; readOnly: boolean; rule: ToolRule }
+const MAX_TOOL_VIEWS = 200;
 export interface ConnectorView {
   id: string; name: string; publisher: string; category: string; status: string; auth: string; summary: string;
   connection: ConnectorCatalogEntry["connection"];
   state: ConnectorState; mode: ConnectorMode; serverId: string | null; toolCount: number; readOnlyToolCount: number;
   lastCheck: { at: string | null; outcome: string | null; detail: string | null } | null;
+  tools: ToolView[];
   request: { at: string; note: string | null; byYou: boolean } | null;
 }
-export interface CustomServerView { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorView["lastCheck"] }
+export interface CustomServerView { id: string; key: string; title: string; host: string; state: ConnectorState; mode: ConnectorMode; toolCount: number; readOnlyToolCount: number; authKind: string; lastCheck: ConnectorView["lastCheck"]; tools: ToolView[] }
 
 function rowState(row: ServerRow | undefined, mode: ConnectorMode): ConnectorState {
   if (mode === "blocked") return "blocked";
@@ -69,6 +73,7 @@ function rowState(row: ServerRow | undefined, mode: ConnectorMode): ConnectorSta
   if (row.lastCheckOutcome === "pending_sign_in") return "pending_sign_in";
   return row.enabled && row.lastCheckOutcome === "ok" ? "connected" : "needs_reconnect";
 }
+const toolViews = (row: ServerRow | undefined): ToolView[] => row ? row.toolNames.slice(0, MAX_TOOL_VIEWS).map((name) => ({ name, readOnly: row.readOnlyTools.includes(name), rule: toolRuleOf(row, name) })) : [];
 const lastCheck = (row: ServerRow | undefined) => row ? { at: row.lastCheckAt?.toISOString() ?? null, outcome: row.lastCheckOutcome, detail: row.lastCheckDetail } : null;
 const policyMode = (p: PolicyRow | undefined, fallback: ConnectorMode = DEFAULT_CONNECTOR_MODE): ConnectorMode => (p && isConnectorMode(p.mode) ? p.mode : fallback);
 
@@ -84,14 +89,14 @@ export async function listWorkspaceConnectors(repo: ConnectorRepo, ctx: ActorCon
     const row = byCatalog.get(entry.id), policy = byKey.get(entry.id), mode = policyMode(policy);
     return {
       id: entry.id, name: entry.name, publisher: entry.publisher, category: entry.category, status: entry.status, auth: entry.auth, summary: entry.summary, connection: entry.connection,
-      state: rowState(row, mode), mode, serverId: row?.id ?? null, toolCount: row?.toolNames.length ?? 0, readOnlyToolCount: row?.readOnlyTools.length ?? 0, lastCheck: lastCheck(row),
+      state: rowState(row, mode), mode, serverId: row?.id ?? null, toolCount: row?.toolNames.length ?? 0, readOnlyToolCount: row?.readOnlyTools.length ?? 0, lastCheck: lastCheck(row), tools: toolViews(row),
       request: policy?.requestedAt ? { at: policy.requestedAt.toISOString(), note: policy.requestNote, byYou: policy.requestedByUserId === ctx.userId } : null,
     };
   });
   const custom = rows.filter((r) => !r.catalogId).map((r): CustomServerView => {
     const key = connectorPolicyKey(r), mode = policyMode(byKey.get(key), defaultModeFor(r));
     let host = ""; try { host = new URL(r.remoteUrl).host; } catch { /* stored URLs are validated on write */ }
-    return { id: r.id, key, title: r.title, host, state: rowState(r, mode), mode, toolCount: r.toolNames.length, readOnlyToolCount: r.readOnlyTools.length, authKind: r.authKind, lastCheck: lastCheck(r) };
+    return { id: r.id, key, title: r.title, host, state: rowState(r, mode), mode, toolCount: r.toolNames.length, readOnlyToolCount: r.readOnlyTools.length, authKind: r.authKind, lastCheck: lastCheck(r), tools: toolViews(r) };
   });
   return { connectors, custom };
 }
@@ -106,7 +111,7 @@ async function modeFor(repo: ConnectorRepo, organizationId: string, key: string)
   return policyMode((await repo.workspaceConnectorPolicy.findFirst({ where: { organizationId, connectorKey: key } })) ?? undefined);
 }
 
-/** Saves a check result. A passing check enables the server and approves its listed tools. */
+/** Saves a check result. A passing check enables the server and approves its listed tools, except ones an admin switched off. */
 async function storeCheck(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow, result: McpCheckResult, credential: StoredCredential | null, authKind: string) {
   const ok = result.outcome === "ok";
   await repo.workspaceMcpServer.updateMany({
@@ -114,7 +119,7 @@ async function storeCheck(repo: ConnectorRepo, ctx: ActorContext, row: ServerRow
     data: {
       lastCheckAt: new Date(), lastCheckOutcome: result.outcome, lastCheckDetail: result.detail.slice(0, 300), toolNames: result.tools,
       readOnlyTools: result.readOnlyTools ?? [], enabled: ok, authKind,
-      ...(ok ? { allowedTools: result.tools } : {}),
+      ...(ok ? { allowedTools: approvedAfterCheck(row, result.tools), askTools: (row.askTools ?? []).filter((t) => result.tools.includes(t)) } : {}),
       ...(credential ? { credentialCiphertext: await sealCredential(ctx.organizationId, row.id, credential), credentialSetAt: new Date() } : {}),
       oauthStateHash: null,
     },
@@ -231,6 +236,26 @@ export async function setConnectorMode(repo: ConnectorRepo, ctx: ActorContext, i
   }
   await deps.audit("connector.policy_update", `connector:${key}`, { mode });
   return { ok: true, mode };
+}
+
+/**
+ * Sets one tool's rule on a connected server: "on" follows the connector's mode, "ask" makes every call
+ * wait for a person, "off" stops the Agent calling it. Owners and admins only; audited.
+ */
+export async function setToolRule(repo: ConnectorRepo, ctx: ActorContext, input: { serverId: string; tool: unknown; rule: unknown }, deps: ServiceDeps): Promise<{ ok: true; tool: string; rule: ToolRule } | { ok: false; error: string }> {
+  if (!ctx.canManage) return { ok: false, error: "workspace_admin_required" };
+  if (!isToolRule(input.rule)) return { ok: false, error: "rule_invalid" };
+  if (typeof input.tool !== "string" || !input.tool || input.tool.length > 120) return { ok: false, error: "tool_unknown" };
+  const row = await repo.workspaceMcpServer.findFirst({ where: { id: input.serverId, organizationId: ctx.organizationId }, select: serverSelect });
+  if (!row) return { ok: false, error: "connector_not_found" };
+  const tool = input.tool, rule = input.rule;
+  if (!row.toolNames.includes(tool)) return { ok: false, error: "tool_unknown" };
+  // Keep the order of tools that don't change; a tool switched back on goes at the end.
+  const withTool = (list: string[], include: boolean) => (include ? (list.includes(tool) ? list : [...list, tool]) : list.filter((t) => t !== tool));
+  const allowed = withTool(row.allowedTools, rule !== "off"), ask = withTool(row.askTools ?? [], rule === "ask");
+  await repo.workspaceMcpServer.updateMany({ where: { id: row.id, organizationId: ctx.organizationId }, data: { allowedTools: allowed, askTools: ask } });
+  await deps.audit("connector.policy_update", `workspace_mcp_server:${row.id}`, { tool, rule });
+  return { ok: true, tool, rule };
 }
 
 /** A member asks an admin to add a connector. Recorded once per connector until handled. */

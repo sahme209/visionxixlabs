@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({ resolve: vi.fn(), facts: vi.fn(), details: vi.fn(), approvers: vi.fn() }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: mocks.resolve }));
-vi.mock("@/lib/onboarding/firstDeployFacts.server", () => ({ readFirstDeployFacts: mocks.facts, readSetupDetails: mocks.details }));
+vi.mock("@/lib/onboarding/firstDeployFacts.server", () => ({ readFirstDeployFacts: mocks.facts, readSetupDetails: mocks.details, readSignedUpAt: async () => "2026-12-01T10:00:00.000Z" }));
 
 vi.mock("@/lib/onboarding/productionApprovers.server", () => ({ readProductionApprovers: mocks.approvers }));
 vi.mock("server-only", () => ({}));
@@ -38,7 +38,7 @@ describe("GET /api/desktop/setup", () => {
     expect(body.data.steps[0].summary).toBe("GitHub connected as acme, selected repositories.");
     // A pending owner/admin invite is shown, but the step stays to do until it is accepted.
     expect(body.data.steps[3].summary).toMatch(/invitation is waiting to be accepted/);
-    expect(body.data).toMatchObject({ done: 2, total: 4, approverCandidates: [], canLetApprove: true });
+    expect(body.data).toMatchObject({ done: 2, total: 4, approverCandidates: [], canLetApprove: true, signedUpAt: "2026-12-01T10:00:00.000Z" });
   });
 
   it("offers the members who joined as approvers, and lets only an owner act on them", async () => {

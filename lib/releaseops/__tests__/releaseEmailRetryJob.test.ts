@@ -4,12 +4,14 @@ const db = vi.hoisted(() => ({
   rows: vi.fn(async (): Promise<unknown[]> => []),
   approval: vi.fn(async (): Promise<unknown> => null),
   execution: vi.fn(async (): Promise<unknown> => null),
+  ticket: vi.fn(async (_a?: unknown): Promise<unknown> => null),
   close: vi.fn(async () => ({ count: 2 })),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {
   releaseEmailDelivery: { findMany: db.rows, updateMany: db.close },
   deployApprovalRequest: { findFirst: db.approval },
+  v19ChangeTicket: { findFirst: db.ticket },
   deploymentExecution: { findFirst: db.execution },
 } }));
 

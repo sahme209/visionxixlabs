@@ -1,5 +1,5 @@
 /**
- * Settings → Plan & usage as a live statement, the same picture as the cockpit's Usage & billing:
+ * Settings → Usage & billing as a live statement, the same picture as the cockpit's Usage & billing:
  * the AI balance on the left, "This month so far" on the right. Here every statement line opens
  * to what is behind it (the Reservoir picture for AI, the free allowance for production services,
  * each paid service with its end date), and "Add credit" opens in place: pick an amount, pay on
@@ -144,7 +144,7 @@ export function PlanStatement({ usage, statement, allowance, canManage, refresh,
             <div><dt>AI calls</dt><dd>{usage.aiInvocationCount.toLocaleString("en-US")}</dd><p>{statement.ai ? `${statement.ai.pendingCalls.toLocaleString("en-US")} still settling` : "Settlement unavailable"}</p></div>
             <div><dt>Input tokens</dt><dd>{usage.aiInputTokens.toLocaleString("en-US")}</dd></div>
             <div><dt>Output tokens</dt><dd>{usage.aiOutputTokens.toLocaleString("en-US")}</dd></div>
-            <div><dt>Applied paid top-ups</dt><dd>{allowance.available ? money(allowance.addOnCents) : "Unavailable"}</dd><p>Only verified payments add credit</p></div>
+            <div><dt>Credit bought and added</dt><dd>{allowance.available ? money(allowance.addOnCents) : "Unavailable"}</dd><p>Only verified payments add credit</p></div>
           </dl>
         </section>}
         {opened === "services" && <section className="ub-card ub-open" aria-label="Production services this month">
@@ -189,11 +189,12 @@ function CardReceipt({ receipt, month }: { receipt: DesktopCardReceipt; month: s
         {receipt.lines.map((line) => (
           <li key={line.id}>
             <div><p className="ub-line-label">{line.label}</p><p className="ub-note">{line.detail}</p></div>
-            <span className="flex shrink-0 items-start gap-4"><span className="ub-line-amount">{line.amount}</span><OpenInCockpit href={`/control/usage-billing${line.listed ? `#tx-${line.id}` : "#transactions-heading"}`} label="See it" /></span>
+            <span className="flex shrink-0 items-start gap-4"><span className="ub-line-amount">{line.amount}</span><OpenInCockpit href={line.listed ? `/control/usage-billing#tx-${line.id}` : `/control/usage-billing?payments=all#tx-${line.id}`} label="See it" /></span>
           </li>
         ))}
       </ul>}
     {receipt.invoicedCents > 0 && <p className="ub-note mt-3">{moneyText(receipt.invoicedCents)} more was added on invoice and is paid when the invoice is.</p>}
+    {receipt.read && <p className="mt-3 flex justify-end"><OpenInCockpit href="/control/usage-billing?payments=all#transactions-heading" label="See every payment" /></p>}
   </section>;
 }
 

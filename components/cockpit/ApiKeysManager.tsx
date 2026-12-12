@@ -6,6 +6,8 @@ import { API_KEY_SCOPE_GROUPS, API_KEY_SCOPE_LABELS, API_KEY_SCOPE_PRESETS } fro
 import { KeyLifelines } from "@/components/cockpit/KeyLifelines";
 import type { KlNeed } from "@/lib/security/keyLifelines";
 import { scopeUseLine, type KeyScopeUse } from "@/lib/security/keyScopeUse";
+import { ApiKeyPolicy, type ApiKeyPolicyView } from "@/components/cockpit/ApiKeyPolicy";
+import { policyDefaultDays, policyExpiryChoices, policyMaxDays } from "@/lib/security/apiKeyWorkspacePolicy";
 
 const SCOPE_LABEL = new Map<string, string>(API_KEY_SCOPE_LABELS.map((s) => [s.id, s.label]));
 
@@ -26,10 +28,19 @@ export function ApiKeysManager() {
   const [rotating, setRotating] = useState<string | null>(null); const [overlap, setOverlap] = useState<number>(24); const [narrow, setNarrow] = useState(false);
   const [locking, setLocking] = useState<{ id: string; cidrs: string[]; blocked?: string[] | null } | null>(null); const [lockError, setLockError] = useState<string | null>(null);
   const [rotated, setRotated] = useState<{ fromId: string; name: string; plaintext: string; oldEndsAt: string } | null>(null); const [rotateError, setRotateError] = useState<string | null>(null);
+  const [policy, setPolicy] = useState<ApiKeyPolicyView | null | "unavailable">(null);
   const load = useCallback(async () => {
-    const r = await fetch("/api/control/api-keys").then((x) => x.json()).catch(() => null);
+    const [r, p] = await Promise.all([
+      fetch("/api/control/api-keys").then((x) => x.json()).catch(() => null),
+      fetch("/api/control/api-keys/policy").then((x) => x.json()).catch(() => null),
+    ]);
     setKeys(r?.ok ? r.apiKeys : []);
+    setPolicy(p?.ok ? { policy: p.policy, sentence: p.sentence, outsideLine: p.outsideLine ?? null, outside: p.outside ?? null } : "unavailable");
   }, []);
+  // The form offers only lifetimes the workspace's own key policy allows.
+  const keyPolicy = policy && policy !== "unavailable" ? policy.policy : null;
+  const dayChoices = keyPolicy ? policyExpiryChoices(keyPolicy) : [7, 30, 60, 90];
+  useEffect(() => { if (keyPolicy && days > policyMaxDays(keyPolicy)) setDays(policyDefaultDays(keyPolicy)); }, [keyPolicy, days]);
   useEffect(() => { void load(); }, [load]);
 
   async function create() {
@@ -68,6 +79,7 @@ export function ApiKeysManager() {
   const activeCount = keys ? keys.filter((k) => stateOf(k) === "active").length : 0;
   const formOpen = creating || (keys !== null && keys.length === 0 && !secret);
   return (
+    <>
     <section aria-label="Workspace API keys" className="cockpit-keys mt-6 rounded-xl border border-white/8 p-4">
       <header className="cockpit-keys-head">
         <h2 className="text-sm font-medium text-zinc-100">Keys {keys && keys.length > 0 && <span className="cockpit-keys-count">{activeCount} working</span>}</h2>
@@ -82,13 +94,13 @@ export function ApiKeysManager() {
           </div>
           <div className="w-40">
             <label htmlFor="key-days" className="block text-xs text-zinc-400">Expires after</label>
-            <select id="key-days" value={days} onChange={(e) => setDays(Number(e.target.value))} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm">{[7, 30, 60, 90].map((d) => <option key={d} value={d}>{d} days</option>)}</select>
+            <select id="key-days" value={days} onChange={(e) => setDays(Number(e.target.value))} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 text-sm">{dayChoices.map((d) => <option key={d} value={d}>{d} days</option>)}</select>
           </div>
         </div>
         <fieldset className="mt-4"><legend className="text-xs text-zinc-400">Permissions <span className="text-zinc-500">({scopes.length} ticked)</span></legend>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-500">Start from
             {API_KEY_SCOPE_PRESETS.map((preset) => <button key={preset.label} type="button" className="cockpit-keys-preset" onClick={() => setScopes([...preset.scopes])}>{preset.label}</button>)}
-            <button type="button" onClick={() => { setName(RELEASE_AGENT.name); setScopes([...RELEASE_AGENT.scopes]); setDays(RELEASE_AGENT.days); }} className="cockpit-keys-preset">Release agent preset</button>
+            <button type="button" onClick={() => { setName(RELEASE_AGENT.name); setScopes([...RELEASE_AGENT.scopes]); setDays(keyPolicy ? Math.min(RELEASE_AGENT.days, policyMaxDays(keyPolicy)) : RELEASE_AGENT.days); }} className="cockpit-keys-preset">Release agent preset</button>
           </div>
           <p className="mt-2 text-xs text-zinc-500">The release agent preset is for releasing without the desktop app: it deploys as you through every gate (merged pull request, tests, signed build, promotion order, approvals), and you can never approve its deployments yourself. Revoke it here at any time.</p>
           <div className="cockpit-keys-scopes">
@@ -100,6 +112,7 @@ export function ApiKeysManager() {
         <label htmlFor="key-ips" className="mt-4 block text-xs text-zinc-400">{ALLOWED_IPS_LABEL}</label>
         <input id="key-ips" value={allowedIps} onChange={(e) => setAllowedIps(e.target.value)} maxLength={1200} placeholder={ALLOWED_IPS_PLACEHOLDER} aria-describedby="key-ips-help" spellCheck={false} className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-3 py-2 font-mono text-sm" />
         <p id="key-ips-help" className="mt-1 text-xs text-zinc-500">{ALLOWED_IPS_HELP}</p>
+        {keyPolicy?.requireCidrsLive && <p data-key-policy-ranges className="mt-1 text-xs text-zinc-300">This workspace&apos;s key policy needs allowed IP ranges on live keys.</p>}
         {error && <div role="alert" data-tone="red" className="cockpit-notice mt-3"><p>{error}</p></div>}
         <div className="mt-4 flex gap-2">
           <button type="submit" disabled={busy || !name.trim() || scopes.length === 0} className="cockpit-btn cockpit-btn-primary disabled:opacity-50">{busy ? "Creating…" : "Create key"}</button>
@@ -146,6 +159,8 @@ export function ApiKeysManager() {
         })}</ul>}
       {lockError && !locking && <div role="alert" data-tone="red" className="cockpit-notice mt-2"><p>{lockError}</p></div>}
     </section>
+    <ApiKeyPolicy view={policy} onSaved={(v) => setPolicy(v)} />
+    </>
   );
 }
 

@@ -1,5 +1,5 @@
 /**
- * Server read for the desktop app's Settings → Plan & usage statement: the parts of the cockpit's
+ * Server read for the desktop app's Settings → Usage & billing statement: the parts of the cockpit's
  * "This month so far" that /api/desktop/usage-summary did not already carry. Settled AI cost and
  * pending calls, the paid services list (owners and admins only), the credit packs on sale and the
  * card side of the month's receipt (the same lines as the cockpit's "<Month> receipt").

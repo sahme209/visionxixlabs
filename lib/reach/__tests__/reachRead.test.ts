@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   deployApprovalRequest: { findFirst: vi.fn() },
+  deployReleaseRun: { findFirst: vi.fn() },
+  deployRelease: { findFirst: vi.fn() },
   agentGatewayRequest: { findFirst: vi.fn(), findMany: vi.fn() },
   environment: { findFirst: vi.fn() },
   hostingTarget: { findMany: vi.fn() },
@@ -33,6 +35,11 @@ vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({
   resolveTenantScopedToken: token,
   parseRepositoryFullName: (s: string) => { const [owner, repo] = s.split("/"); return owner && repo ? { owner, repo } : null; },
 }));
+
+const forgejoCred = vi.hoisted(() => vi.fn());
+const forgejoClient = vi.hoisted(() => ({ compare: vi.fn(), getCommit: vi.fn(), readRawFile: vi.fn() }));
+vi.mock("@/lib/integrations/forgejo/forgejoConnection", () => ({ loadForgejoCredential: forgejoCred }));
+vi.mock("@/lib/integrations/forgejo/forgejoCodeClient", () => ({ createForgejoCodeClient: () => forgejoClient }));
 
 import { readReach } from "../reachRead";
 import { recordReachDecision } from "../reachStore";
@@ -257,12 +264,13 @@ describe("readReach: Terraform change review", () => {
     const rule = (cidr: string) => `resource "aws_security_group_rule" "in" {\n  type = "ingress"\n  cidr_blocks = ["${cidr}"]\n}\n`;
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       calls.push(url);
-      if (url.includes("/compare/")) return new Response(JSON.stringify({ files: [{ filename: "infra/network.tf", status: "modified" }, { filename: "src/app.ts", status: "modified" }] }), { status: 200 });
+      if (url.includes("/compare/")) return new Response(JSON.stringify({ total_commits: 1, commits: [{ sha: HEAD, commit: { message: "NET-7 open the web port", author: { name: "Dana", date: "2026-12-11T10:00:00Z" } }, author: { login: "dana" } }], files: [{ filename: "infra/network.tf", status: "modified" }, { filename: "src/app.ts", status: "modified" }] }), { status: 200 });
       return new Response(rule(url.includes(`ref=${LIVE}`) ? "10.0.0.0/8" : "0.0.0.0/0"), { status: 200 });
     }));
     const data = await readReach("org_1", { kind: "approval", id: "apr_1" });
     expect(calls.filter((u) => u.includes("/contents/infra/network.tf"))).toHaveLength(2);
     expect(data!.code.terraform).toMatchObject({ verdict: "stop", policy: { changed: [{ rule: "open-to-world", action: "block" }] } });
+    expect(data!.code.commits).toMatchObject({ total: 1, tickets: ["NET-7"], authors: ["dana"] });
     expect(data!.code.reviewsFailed).toBeUndefined();
   });
 });
@@ -309,3 +317,60 @@ describe("readReach for a governed secret or flag change", () => {
   });
 });
 
+
+describe("readReach: V19 Code (Forgejo) changes", () => {
+  beforeEach(() => {
+    db.deployApprovalRequest.findFirst.mockResolvedValue({ id: "apr_f", kind: "merge", environmentId: "env_prod", repositoryFullName: "forgejo:acme/web", commitSha: HEAD, createdAt: T("2026-12-06T10:00:00Z") });
+    forgejoCred.mockResolvedValue({ baseUrl: "https://code.example.com", token: "t" });
+  });
+
+  it("lists the files commit by commit and runs the same reviews on V19 Code", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("GitHub must not be asked"); }));
+    forgejoClient.compare.mockResolvedValue({ totalCommits: 2, commits: [{ sha: "1".repeat(40), message: "PAY-3 rules", authorName: "Lee", authorLogin: "lee", date: null }, { sha: "2".repeat(40), message: "tidy", authorName: "Lee", authorLogin: "lee", date: null }] });
+    forgejoClient.getCommit.mockImplementation(async (sha: string) => sha.startsWith("1")
+      ? { parents: [LIVE], files: [{ path: "infra/network.tf", status: "modified" }, { path: "db/migrations/002_drop.sql", status: "added" }] }
+      : { parents: ["1".repeat(40)], files: [{ path: "src/app.ts", status: "modified" }] });
+    const rule = (cidr: string) => `resource "aws_security_group_rule" "in" {\n  type = "ingress"\n  cidr_blocks = ["${cidr}"]\n}\n`;
+    forgejoClient.readRawFile.mockImplementation(async (ref: string, path: string) => {
+      if (path.endsWith(".sql")) return ref === HEAD ? { text: "ALTER TABLE users DROP COLUMN phone;\n" } : "missing";
+      return { text: rule(ref === LIVE ? "10.0.0.0/8" : "0.0.0.0/0") };
+    });
+    const data = await readReach("org_1", { kind: "approval", id: "apr_f" });
+    expect(data!.code).toMatchObject({ state: "read", base: LIVE, files: 3 });
+    expect(data!.code.terraform).toMatchObject({ verdict: "look" });
+    expect(data!.code.undo).toBeDefined();
+    expect(data!.code.commits).toMatchObject({ total: 2, tickets: ["PAY-3"] });
+    expect(data!.apps.map((a) => a.id)).toEqual(["tgt_web"]);
+  });
+
+  it("says why when V19 Code isn't connected, and never asks GitHub", async () => {
+    forgejoCred.mockResolvedValue(null);
+    const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
+    const data = await readReach("org_1", { kind: "approval", id: "apr_f" });
+    expect(data!.code).toMatchObject({ state: "unavailable", note: "V19 Code isn't connected, so the changed files could not be listed." });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not guess a file list past the commit limit", async () => {
+    forgejoClient.compare.mockResolvedValue({ totalCommits: 41, commits: [] });
+    const data = await readReach("org_1", { kind: "approval", id: "apr_f" });
+    expect(data!.code.note).toMatch(/More than 40 commits/);
+  });
+});
+
+describe("readReach: a release paused for a person", () => {
+  it("compares the release's commit with what ran before the run started", async () => {
+    const started = T("2026-12-12T08:00:00Z");
+    db.deployReleaseRun.findFirst.mockResolvedValue({ id: "run_1", releaseId: "rel_1", environmentId: "env_prod", createdAt: started });
+    db.deployRelease.findFirst.mockResolvedValue({ version: "1.4.0", commitSha: HEAD, repositoryFullName: "acme/web" });
+    db.deploymentExecution.findFirst.mockResolvedValue({ sourceCommitSha: OLD });
+    token.mockResolvedValue({ ok: true, token: "t" });
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => { calls.push(url); return new Response(JSON.stringify({ total_commits: 3, commits: [], files: [{ filename: "src/app.ts", status: "modified" }] }), { status: 200 }); }));
+    const data = await readReach("org_1", { kind: "release_run", id: "run_1" });
+    expect(data!.subject).toMatchObject({ kind: "release_pause", commit: HEAD, summary: "Release 1.4.0" });
+    // Not the hosting app's live commit: the run's own parts may already have deployed the release.
+    expect(calls[0]).toContain(`/compare/${OLD}...${HEAD}`);
+    expect(db.deploymentExecution.findFirst.mock.calls[0][0].where.createdAt).toEqual({ lt: started });
+  });
+});

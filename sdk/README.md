@@ -295,6 +295,38 @@ From a shell step, the `vxl` CLI does the same: `vxl slot book --env production 
 (1 on timeout), `vxl slot status --env production` exits by the same rule, and `vxl slot cancel <id>` gives
 the slot back.
 
+### Raise a V19 change ticket from the pipeline: `/api/v1/v19-change-tickets`
+
+Harness and Octopus pipelines open a change request before they deploy; V19 pipelines do the same with
+V19's own change tickets. A key holding `change:tickets` acts as its owner (the same person its deploys run
+as), so the ticket is theirs: they can't approve it, and an approver can't deploy under one they approved.
+The risk, approvers, freezes, change windows and emergency and standard changes work exactly as in the apps.
+
+```ts
+const raised = await client.raiseChangeTicket({ environment: "production", title: `api@${sha}`, startsAt: "next", minutes: 60, repository: "acme/api", commit: sha, rollbackPlan: "Redeploy the previous release" });
+let ticket = raised.data.ticket;
+while (!ticket.standing.mayDeployNow && !ticket.standing.final) { await sleep(60_000); ticket = (await client.getChangeTicket(ticket.key)).data.ticket; }
+if (ticket.standing.mayDeployNow) await client.createDeployment({ repository: "acme/api", environment: "production", ref: "main", changeTicket: ticket.key }, `api-${sha}`);
+```
+
+- `POST /api/v1/v19-change-tickets` `{ environment, title, startsAt?: "now" | "next" | ISO time, minutes? (default 60) | endsAt?,
+  summary?, repository?, commit?, rollbackPlan?, testPlan?, changeType?: "normal" | "standard" | "emergency", standardChange?, emergencyReason? }`
+  raises it (201). `"next"` is the first free slot in the next 14 days (`no_free_slot` if none). Raising again with the same
+  title on that environment while the owner's ticket is still open returns it with `reused: true` (200), so a retried
+  step never raises two. Unknown fields are refused.
+- `GET /api/v1/v19-change-tickets?key=V19-12` returns the ticket with `standing`: `mayDeployNow`, `waitingFor`
+  (`approval` or `window`), `final` (it will never allow a deploy: rejected, withdrawn or closed) and a `reason` sentence.
+  `?environment=production` lists the owner's open tickets there.
+- `DELETE /api/v1/v19-change-tickets?key=V19-12&note=…` withdraws the owner's own ticket before it closes; a key never
+  withdraws anyone else's.
+
+Approvers are told by email if they switched approval emails on, and the ticket shows in Needs you in the apps.
+Every step is audited, naming the key. A ticket is used once: after a deploy under it, it closes itself from that
+deploy's outcome. SDKs: `raiseChangeTicket()` / `getChangeTicket()` / `listChangeTickets()` / `withdrawChangeTicket()`
+(Python `raise_change_ticket`, `get_change_ticket`, `list_change_tickets`, `withdraw_change_ticket`; Go
+`RaiseChangeTicket`, `GetChangeTicket`, `ListChangeTickets`, `WithdrawChangeTicket`; Swift `raiseChangeTicket`,
+`getChangeTicket`, `listChangeTickets`, `withdrawChangeTicket`).
+
 ## AI usage export (FinOps)
 
 Pull AI usage into your cost tools with a key holding `usage:read`. `view=records` returns 50 calls per
@@ -1556,6 +1588,8 @@ change.blocked                     change.halted               change.bypass_det
 change.watch_silent
 deployment.cancelled               deployment.retried          deployment.error_budget_burn
 deployment.watch_failing
+watch.check_down
+watch.check_recovered
 deployment.succeeded               deployment.failed
 certificate.expiring               certificate.expired         slo.budget_reset
 access.elevation_requested         access.elevation_activated  access.break_glass
@@ -1604,6 +1638,10 @@ budget, risk) all apply. V19 never promotes without that request.
 spending its error budget at least 14.4x too fast within two hours of it:
 `{ deploymentExecutionId, environmentId, environment, repositoryFullName,
 commitSha, services }`. Roll it back.
+
+`watch.check_down` fires when a V19 Watch check failed several runs in a row (two unless the workspace changed it), at any
+time, and `watch.check_recovered` when it passes again. Their data is `{ type: "watch.alert", id, state, service, environment,
+check, host, failure, statusCode, startedAt, resolvedAt, commitSha, summary, url, at }`; the host only, never the full address.
 
 `deployment.watch_failing` fires once per service and deployment when V19 Watch finds a new release failing
 inside its watch window: `{ deploymentExecutionId, environmentId, repositoryFullName, commitSha, serviceId,

@@ -7,3 +7,5 @@ metadata:
 data:
   agent.mjs: |
 {{ .Files.Get "files/agent.mjs" | indent 4 }}
+  admission.mjs: |
+{{ .Files.Get "files/admission.mjs" | indent 4 }}

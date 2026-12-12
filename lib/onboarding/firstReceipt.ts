@@ -3,7 +3,9 @@
  * in the setup guide for two weeks after the first deploy. Pure. Nothing is shown without a full
  * commit, because the evidence pack is keyed by repository and 40-character commit.
  */
-export interface FirstDeploy { repository: string; commit: string | null; environment: string | null; outcome: string; at: string }
+export interface FirstDeploy { repository: string; commit: string | null; environment: string | null; outcome: string; at: string;
+  /** When the workspace's first owner joined; absent when it could not be read (no time is shown then). */
+  signedUpAt?: string | null }
 
 const REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const SHA = /^[0-9a-fA-F]{40}$/;
