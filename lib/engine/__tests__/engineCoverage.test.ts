@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import vercelConfig from "@/vercel.json";
 
-const NOT_WIRED = new Set(["/api/cloud-operator/run-recurring"]);
+// Routes on the schedule that answer only POST. Keep in step with NOT_WIRED in engineOverview.server.ts.
+const NOT_WIRED = new Set<string>();
 
 describe("every scheduled job records its runs", () => {
   const paths = [...new Set((vercelConfig as { crons: Array<{ path: string }> }).crons.map((c) => c.path.split("?")[0]))];

@@ -1,3 +1,7 @@
+## Legacy Cloud Operator recurring job taken off the schedule — December 12, 2026
+
+`/api/cloud-operator/run-recurring` is no longer in `vercel.json` crons. It never ran on schedule (it answers only POST; the scheduler sends GET) and was left unwired on purpose in #1347 because it is legacy and emails customers. Woken up, it would enroll every Cloud Operator lead with AWS linked in daily IAM and weekly infrastructure scans without asking, and email the lead address on critical or high findings; customers' scheduled scans run through `/api/axiom/scheduler/run`, which they opt into. The route still answers an authorized POST by hand and deliberately has no GET. `NOT_WIRED` in `lib/engine/engineOverview.server.ts` is now empty, so the Engine page no longer lists it. Never put it back on the schedule without wiring GET through `withEngineRun` (`lib/engine/__tests__/engineCoverage.test.ts` checks) and deciding who gets enrolled and emailed. Keep `app/api/cloud-operator/run-recurring/__tests__/authority.test.ts` in sync. No migration.
+
 
 ## Self-hosted V19 — Helm chart, safe upgrades, backups, air-gapped — December 9, 2026
 
