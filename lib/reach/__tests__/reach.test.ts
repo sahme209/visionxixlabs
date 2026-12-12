@@ -10,6 +10,7 @@ import { reviewDependencies } from "../../depReview/depReviewKernel";
 import { reviewWorkflows } from "../../workflowReview/workflowReviewKernel";
 import { reviewDockerfiles } from "../../imageReview/imageReviewKernel";
 import { reviewTerraform } from "../../tfReview/tfReviewKernel";
+import { judgeTfPlans, parseTfPlanUpload } from "../../tfPlan/tfPlanKernel";
 
 describe("Reach kernel", () => {
   it("fans out one row per lane and says what it reaches", () => {
@@ -176,6 +177,26 @@ describe("Reach kernel", () => {
     expect(html).toContain("Counted in the files, not from a plan.");
     expect(html).toContain("off: module-unpinned");
     expect(html).toContain("It ran no plan");
+    expect(html).not.toMatch(/\bsafe\b/i);
+  });
+
+  it("shows the Terraform plan CI sent, even when there is no live commit to compare with", () => {
+    const base = reachFixture();
+    const parsed = parseTfPlanUpload({ repository: "acme/infra", commit: "c".repeat(40), root: "envs/prod", plan: { format_version: "1.2", terraform_version: "1.9.5", resource_changes: [
+      { address: "aws_db_instance.main", mode: "managed", type: "aws_db_instance", change: { actions: ["delete", "create"], before: {}, after: {}, replace_paths: [["engine"]] } },
+      { address: "aws_instance.web", mode: "managed", type: "aws_instance", change: { actions: ["create"], before: null, after: {} } },
+    ] } });
+    if (!parsed.ok) throw new Error(parsed.error);
+    const tfPlan = judgeTfPlans({ records: [{ facts: parsed.value, receivedAt: base.readAt, digest: "d".repeat(64) }], environment: null, now: new Date(base.readAt) })!;
+    const scene = buildReach({ data: reachFixture({ code: { state: "unavailable", base: null, files: 0, areas: [], rollback: null, note: "Nothing from this repository runs here yet.", tfPlan } }), width: 900 });
+    expect(scene.nodes.find((n) => n.id === "code:tfplan")).toMatchObject({ label: "Plan: policy says stop", source: "read", tone: "bad", lane: "code" });
+    const close = rhCloseUp(scene, "code:tfplan", new Date(base.readAt), "UTC")!;
+    const html = renderToStaticMarkup(renderReach(createElement as unknown as RhH, scene, { selectedId: "code:tfplan", onSelect: () => undefined, closeUp: close }));
+    expect(html).toContain("Terraform plan review");
+    expect(html).toContain("1 to create, 1 to replace");
+    expect(html).toContain("Replaces a resource that holds data (policy: stop)");
+    expect(html).toContain("aws_db_instance.main (replace: engine forces it)");
+    expect(html).toContain("V19 did not run Terraform");
     expect(html).not.toMatch(/\bsafe\b/i);
   });
 
