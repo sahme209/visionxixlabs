@@ -133,4 +133,17 @@ describe("blast field close-up", () => {
     expect(picks[0]).toBeNull();
     expect(typeof picks[1]).toBe("string");
   });
+  it("leads from a stage's close-up to its own row, saying what the viewer goes there for", async () => {
+    const { bfCloseUp, bfOpenLabel } = await import("@/lib/changes/blastField");
+    expect([bfOpenLabel("refused"), bfOpenLabel("halted"), bfOpenLabel("failed"), bfOpenLabel("waiting"), bfOpenLabel("baking"), bfOpenLabel(undefined)])
+      .toEqual(["See why it was refused", "See what stopped it", "See what stopped it", "See what it waits for", "See this change in the list", "See this change in the list"]);
+    const rollout = one(BF_BAKING); const scene = build(BF_BAKING);
+    const base = { rollouts: [rollout], selectedKey: rollout.key, onSelect: () => undefined, pickedStage: "g1", onPickStage: () => undefined, closeUp: bfCloseUp(scene, "g1", BF_NOW, "UTC") };
+    expect(flat(renderBlastField(h, scene, rollout, base)).some((n) => n.props.className === "cu-act")).toBe(false);
+    const opened: string[] = [];
+    const act = flat(renderBlastField(h, scene, rollout, { ...base, onOpenStage: (id) => opened.push(id) })).find((n) => n.props.className === "cu-act")!;
+    expect(act.children).toEqual(["See why it was refused"]);
+    (act.props.onClick as () => void)();
+    expect(opened).toEqual(["g1"]);
+  });
 });

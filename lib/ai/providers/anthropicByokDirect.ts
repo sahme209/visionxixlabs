@@ -2,7 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { assertOnlineAIDispatch } from "@/lib/ai/installationDispatchMode";
 import { denyIsolatedExternalIO } from "@/lib/billing/isolatedApplication/runtime";
-import { redact } from "@/lib/security/redaction";
+import { safeForModel } from "@/lib/ai/modelInput";
 import type { AgentImage } from "@/lib/ai/agentImages";
 import { ANTHROPIC_BYOK_OUTPUT_TOKENS, directAnthropicModel, type AnthropicUsage } from "@/lib/ai/anthropicByokPricing";
 
@@ -43,7 +43,7 @@ export async function sendAnthropicByokMessage(input: {
   if (!model) throw new AnthropicByokCallFailed("unavailable");
   const started = Date.now();
   const client = new Anthropic({ apiKey: input.apiKey, maxRetries: 0, timeout: 120_000 });
-  const prompt = redact(input.prompt);
+  const prompt = safeForModel(input.prompt);
   const content: Anthropic.ContentBlockParam[] = [
     { type: "text", text: prompt },
     ...(input.images ?? []).map(image => ({ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType, data: image.data } })),
@@ -54,7 +54,7 @@ export async function sendAnthropicByokMessage(input: {
     const stream = client.messages.stream({
       model: model.apiModel,
       max_tokens: ANTHROPIC_BYOK_OUTPUT_TOKENS,
-      system: redact(input.system),
+      system: safeForModel(input.system),
       messages: [{ role: "user", content }],
       ...(model.thinking ? { thinking: { type: model.thinking } } : {}),
       output_config: { effort: model.thinking ? "medium" : "low" },

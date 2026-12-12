@@ -13,12 +13,13 @@ type Schedule = {
   rotation?: { userId: string | null; from: string | null; until: string | null } | null; canCover?: boolean;
   overrides: Array<{ id: string; userId: string; startsAt: string; endsAt: string; canRelease?: boolean }>;
 };
-type Step = { afterMinutes: number; target: { kind: "schedule" | "user"; id: string } };
+type Target = { kind: "schedule" | "user"; id: string };
+type Step = { afterMinutes: number; target: Target; also?: Target[] };
 type Policy = { id: string; name: string; severities: string[]; repeatTimes: number; steps: Step[] };
 type Page = {
   id: string; status: string; stepIndex: number; triggeredAt: string; nextEscalationAt: string | null; currentUserIds: string[];
-  nextStep?: { at: string | null; userId: string | null; scheduleName: string | null } | null;
-  acknowledgedByUserId: string | null; acknowledgedAt: string | null; resolvedAt: string | null; canAcknowledge: boolean;
+  nextStep?: { at: string | null; userId: string | null; userIds?: string[]; scheduleName: string | null } | null;
+  acknowledgedByUserId: string | null; acknowledgedAt: string | null; resolvedAt: string | null; canAcknowledge: boolean; canEscalate?: boolean; canReassign?: boolean;
   incident: { id: string; title: string; severity: string; status: string; summary: string | null; externalUrl: string | null } | null;
   cause: { label: string; pullRequestUrl?: string | null; workflowUrl?: string | null } | null;
   events: Array<{ kind: string; userIds: string[]; channel: string | null; detail: string | null; at: string }>;
@@ -38,7 +39,7 @@ async function post(body: Record<string, unknown>): Promise<string | null> {
 }
 
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-const EVENT_WORDS: Record<string, string> = { triggered: "Page started", notified: "Paged", escalated: "Escalated", nobody_on_call: "Nobody on call", acknowledged: "Acknowledged", resolved: "Closed" };
+const EVENT_WORDS: Record<string, string> = { triggered: "Page started", notified: "Paged", escalated: "Escalated", nobody_on_call: "Nobody on call", acknowledged: "Acknowledged", reassigned: "Handed to", resolved: "Closed" };
 
 export function OnCallPanel({ initialPageId, initialTab }: { initialPageId?: string; initialTab?: string }) {
   const [data, setData] = useState<Data | null>(null);
@@ -62,7 +63,7 @@ export function OnCallPanel({ initialPageId, initialTab }: { initialPageId?: str
     { id: "now", label: "Now", count: open.filter((p) => p.status === "triggered").length, tone: "red" as const, content: <NowSection data={data} name={name} onDone={after} initialPageId={initialPageId} /> },
     { id: "schedules", label: "Schedules", content: <SchedulesSection data={data} name={name} onDone={after} /> },
     { id: "escalation", label: "Escalation", content: <EscalationSection data={data} name={name} onDone={after} /> },
-    { id: "history", label: "History", content: <PageList pages={data.pages.filter((p) => p.status === "resolved")} name={name} empty="No closed pages yet." onDone={after} /> },
+    { id: "history", label: "History", content: <PageList pages={data.pages.filter((p) => p.status === "resolved")} members={data.members} me={data.me} name={name} empty="No closed pages yet." onDone={after} /> },
     { id: "noise", label: "Noise", content: <NoiseSection noise={data.noise} /> },
   ];
   return (
@@ -157,13 +158,13 @@ function NowSection({ data, name, onDone, initialPageId }: Named & { data: Data;
       </section>
       <section aria-labelledby="oncall-open">
         <h2 id="oncall-open" className="text-sm font-medium text-zinc-100">Open pages</h2>
-        <PageList pages={open} name={name} onDone={onDone} highlight={initialPageId} empty={data.policies.length ? "Nothing is paging right now. When a deployment incident opens in Tickets at a severity a policy covers, the person on call is paged here, in the desktop app and by email." : "No escalation policy yet, so incidents don't page anyone. Add one under Escalation."} />
+        <PageList pages={open} members={data.members} me={data.me} name={name} onDone={onDone} highlight={initialPageId} empty={data.policies.length ? "Nothing is paging right now. When a deployment incident opens in Tickets at a severity a policy covers, the person on call is paged here, in the desktop app and by email." : "No escalation policy yet, so incidents don't page anyone. Add one under Escalation."} />
       </section>
     </div>
   );
 }
 
-function PageList({ pages, name, onDone, empty, highlight }: Named & { pages: Page[]; empty: string; highlight?: string }) {
+function PageList({ pages, members, me, name, onDone, empty, highlight }: Named & { pages: Page[]; members: Member[]; me: string; empty: string; highlight?: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const now = useTicking(pages.some((p) => p.status === "triggered"));
   if (!pages.length) return <p className="mt-2 text-sm text-zinc-400">{empty}</p>;
@@ -183,6 +184,11 @@ function PageList({ pages, name, onDone, empty, highlight }: Named & { pages: Pa
             </div>
             <div className="flex shrink-0 gap-2">
               {p.canAcknowledge && <button type="button" disabled={busy === p.id} className="cockpit-btn cockpit-btn-primary cockpit-btn-sm disabled:opacity-50" onClick={async () => { setBusy(p.id); await onDone(await post({ action: "acknowledge", pageId: p.id }), "Acknowledged. The page stops escalating."); setBusy(null); }}>Acknowledge</button>}
+              {p.canEscalate && <button type="button" disabled={busy === p.id} className="cockpit-btn cockpit-btn-sm disabled:opacity-50" onClick={async () => { setBusy(p.id); await onDone(await post({ action: "escalate_now", pageId: p.id }), "Sent on to the next step. It keeps paging until someone acknowledges."); setBusy(null); }}>Escalate now</button>}
+              {p.canReassign && <select aria-label={`Hand the page for ${p.incident?.title ?? "this incident"} to someone`} disabled={busy === p.id} value="" className="rounded-md border border-white/10 bg-black px-2 py-1 text-xs text-zinc-100 disabled:opacity-50" onChange={async (e) => { const to = e.target.value; if (!to) return; setBusy(p.id); await onDone(await post({ action: "reassign", pageId: p.id, toUserId: to }), `Handed to ${name(to)}, who is being paged now.`); setBusy(null); }}>
+                <option value="">Hand to…</option>
+                {members.filter((m) => !(p.currentUserIds.length === 1 && p.currentUserIds[0] === m.id) && m.id !== me).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>}
               <Link href="/control/tickets" className="cockpit-btn cockpit-btn-sm">Open in Tickets</Link>
             </div>
           </div>
@@ -424,6 +430,10 @@ function PolicyForm({ data, initial, onDone, onCancel }: { data: Data; initial?:
             <span className="w-14 text-xs text-zinc-500">Step {i + 1}</span>
             <label className="text-xs text-zinc-400">Minutes after the page starts<input type="number" min={0} max={1440} disabled={i === 0} value={step.afterMinutes} onChange={(e) => setSteps(steps.map((s, j) => (j === i ? { ...s, afterMinutes: Number(e.target.value) } : s)))} className="mt-1 block w-24 rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100 disabled:opacity-60" /></label>
             <label className="text-xs text-zinc-400">Page<select value={`${step.target.kind}:${step.target.id}`} onChange={(e) => { const [kind, id] = e.target.value.split(":"); setSteps(steps.map((s, j) => (j === i ? { ...s, target: { kind: kind as Step["target"]["kind"], id } } : s))); }} className="mt-1 block rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100">{targets.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
+            {(step.also ?? []).map((extra, k) => (
+              <label key={k} className="text-xs text-zinc-400">and at the same time<select value={`${extra.kind}:${extra.id}`} onChange={(e) => { const [kind, id] = e.target.value.split(":"); setSteps(steps.map((s, j) => (j === i ? { ...s, also: e.target.value ? (s.also ?? []).map((x, m) => (m === k ? { kind: kind as Target["kind"], id } : x)) : (s.also ?? []).filter((_, m) => m !== k) } : s))); }} className="mt-1 block rounded-md border border-white/10 bg-black px-2 py-1 text-sm text-zinc-100"><option value="">Nobody else (remove)</option>{targets.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
+            ))}
+            {(step.also?.length ?? 0) < 4 && <button type="button" className="text-xs text-zinc-400 underline hover:text-zinc-100" onClick={() => { const used = new Set([`${step.target.kind}:${step.target.id}`, ...(step.also ?? []).map((x) => `${x.kind}:${x.id}`)]); const free = targets.find((t) => !used.has(t.value)); if (!free) return; const [kind, id] = free.value.split(":"); setSteps(steps.map((s, j) => (j === i ? { ...s, also: [...(s.also ?? []), { kind: kind as Target["kind"], id }] } : s))); }}>Also page…</button>}
             {i > 0 && <button type="button" className="text-xs text-zinc-400 hover:text-zinc-100" onClick={() => setSteps(steps.filter((_, j) => j !== i))}>Remove</button>}
           </li>
         ))}
@@ -454,7 +464,7 @@ function EscalationSection({ data, name, onDone }: Named & { data: Data }) {
             {data.canManage && editing !== p.id && <div className="flex gap-2"><button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setEditing(p.id)}>Edit</button><button type="button" className="cockpit-btn cockpit-btn-sm cockpit-btn-danger" onClick={async () => { if (window.confirm(`Delete the policy "${p.name}"? Incidents it covers will stop paging.`)) await onDone(await post({ action: "delete_policy", id: p.id }), "Escalation policy deleted."); }}>Delete</button></div>}
           </div>
           {editing === p.id ? <PolicyForm data={data} initial={p} onDone={onDone} onCancel={() => setEditing(null)} /> : (
-            <ol className="mt-2 space-y-0.5 text-xs text-zinc-300">{p.steps.map((s, i) => <li key={i}>{i + 1}. {describeStepDelay(s.afterMinutes)}: page {target(s.target)}</li>)}</ol>
+            <ol className="mt-2 space-y-0.5 text-xs text-zinc-300">{p.steps.map((s, i) => <li key={i}>{i + 1}. {describeStepDelay(s.afterMinutes)}: page {[s.target, ...(s.also ?? [])].map(target).join(" and ")}</li>)}</ol>
           )}
         </section>
       ))}

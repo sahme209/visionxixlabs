@@ -26,15 +26,15 @@ step by step, to the second.
 | Picture | Marks that open | Steps |
 | --- | --- | --- |
 | Borrowed time | each loan | asked, approved, given back or taken back, review; button: your next step (give back, cancel, review, decide, end) |
-| Open water | each deploy, refusal, booked change and each open, closed or frozen stretch | deploy started and finished; refusal with reason; everything inside a window, in order (the last 12 when there are more); Book a slot here on an open window that has not ended (desktop calendar) |
+| Open water | each deploy, refusal, booked change and each open, closed or frozen stretch | deploy started and finished; refusal with reason; everything inside a window, in order (the last 12 when there are more); Book a slot here on an open window that has not ended (desktop calendar); See it on the deploy calendar on a booked slot (cockpit) |
 | Reservoir | each day | first AI call, busiest hour, last AI call (UTC) |
 | Runway | each test run | asked, taken by a runner, finished; each step with its reported time; Run tests again on a failed, timed-out or stopped run (roles that may apply changes) |
 | Recovery | each incident | reported, owner set, every written update, mitigated, resolved; Work on this incident opens its actions in the list when it is not closed |
 | Cover | each repository and environment pair | each rule created and last changed; the nine controls, required or not; Add a rule here opens the form for that pair (owners and admins) |
 | Ground truth | each change seen in the cloud and each deployment or governed change on the rail | asked in V19, applied or refused, seen in the cloud and by which identity, reviewed or review still owed; a loose change keeps its Review this change button |
-| Gravity | each waiting thing (dot) | started waiting, with who asked when that is recorded; when it expires by itself; the wait so far and its place in line; Open it goes to the thing |
-| Switchboard | each plugged-in tool | connected, last checked or last read, suspended or revoked, each only when that time is stored |
-| Blast field | each stage (row or ring) | asked, applied, when its bake ends; a refusal with its reason; a halt says no time was recorded |
+| Gravity | each waiting thing (dot) | started waiting, with who asked when that is recorded; when it expires by itself; the wait so far and its place in line; the button is named after where it takes you (Decide this approval, Open the failed run, Review this change) |
+| Switchboard | each plugged-in tool | connected, last checked or last read, suspended or revoked, each only when that time is stored; the button goes to that tool's own row (Reconnect it, Check this connection, Go to its settings) |
+| Blast field | each stage (row or ring) | asked, applied, when its bake ends; a refusal with its reason; a halt says no time was recorded; the button goes to that stage's row in the list (See why it was refused, See what stopped it, See what it waits for, See this change in the list) |
 | Custody thread | each step of the thread | every check result one by one; a gate key by key (asked, each key turned, approval used); each deploy attempt from start to end; the seal with its full hash and signing key |
 
 On Ground truth the change shown by default keeps its one-line summary; the close-up opens for a mark

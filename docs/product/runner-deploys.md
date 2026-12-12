@@ -124,6 +124,31 @@ file limits (`readStoredPipeline`), fixing rollbacks of deploys with many variab
 
 - Migration `20261209130000_runner_deploy_rollouts` must be applied to production with the deploy (without it
   runner deploy reads fail).
+
+## When a step fails: stop, or pause and ask (December 12)
+
+Octopus's guided failure and Harness's failure strategies, per runner target. In desktop Settings → Environments →
+Deploy with a V19 Runner, "When a step fails" is **Stop the deploy** (default, as before) or **Pause and ask
+someone** (`RunnerDeployTarget.onFailure = "ask"`, copied onto each job when the deploy starts). With pause, a
+failed or silent server holds the rollout: nothing else is released and the deployment stays open. Runners →
+Deploys puts it first with "Paused: “<step>” failed on <server>" and three answers for roles that may apply
+changes (`POST /api/control/runners` `decide_deploy`, `decideRunnerDeploy`):
+
+- **Retry**: the same server runs the deploy steps again from the first step, with the same stored pipeline and
+  secrets. The earlier attempt is kept on the job (`attempts`: status, failed step, exit code, the last 4 KB of the
+  log). At most 3 attempts per server.
+- **Go on without it** (rollouts only): the server keeps the version it had and the rollout carries on. The deploy
+  counts as gone out only if at least one other server succeeded; a skip that would deploy nowhere is refused.
+  The completion sentence names every skipped server.
+- **Stop**: ends it like a failure; servers not started are not touched. Stop on the row does the same.
+
+Each answer is guarded on the job still waiting, so two people answering at once decide once. A pause nobody
+answers in 24 hours ends as a stop (`runner_deploy.pause_expired`, from the 5-minute sweep), never as a quiet
+success. Audit: `runner_deploy.paused|retried|skipped|stopped|pause_expired`. Steps already run are never undone.
+Pure rules `lib/runnerDeploy/guidedFailure.ts`. Only seen running in automated tests.
+
+- Migration `20261212100000_runner_deploy_guided_failure` must be applied to production with the deploy (without
+  it runner deploy reads fail).
 - Demo step: `18r4`.
 - Migration `20261209100000_runner_deploys` must be applied to production with the deploy. Without it, deploys to
   every other target keep working (a missing table means no runner target), but runner targets can't be saved.

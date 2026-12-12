@@ -21,6 +21,9 @@ const ERRORS: Record<string, string> = {
   authenticator_code_required: "Also enter the current code from your authenticator app.",
   recovery_off: "Recovery by email is switched off (BACK_OFFICE_RECOVERY=off). Use your passkey.",
   email_failed: "The code email couldn't be sent. Try again in a minute.",
+  lock_failed: "Other browsers could not be locked just now. Try again; until it works, an unlock elsewhere runs out on its own.",
+  not_found: "The back office locked again or your sign-in ended. Reload the page.",
+  bad_response: "The server didn't answer properly. Reload the page.",
 };
 
 const toB64url = (buf: ArrayBuffer | null) => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : null);
@@ -45,6 +48,7 @@ export function BackOfficeLock({ mode }: { mode: "unlock" | "manage" }) {
   const [code, setCode] = useState("");
   const [authCode, setAuthCode] = useState("");
   const [label, setLabel] = useState("");
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const load = useCallback(() => call("status").then((r) => {
     if (r.ok) setStatus(r as unknown as Status);
@@ -92,10 +96,25 @@ export function BackOfficeLock({ mode }: { mode: "unlock" | "manage" }) {
 
   const remove = (id: string) => run(async () => {
     const r = await call("passkey_remove", { id });
-    if (r.ok) await load(); else setError(message(r.error));
+    setRemoving(null);
+    if (r.ok) { setNote("Passkey removed. Every other browser was locked; this one stays open."); await load(); } else setError(message(r.error));
   });
 
   const lock = () => run(async () => { await call("lock"); window.location.reload(); });
+
+  const lockEverywhere = () => run(async () => {
+    const r = await call("lock_everywhere");
+    if (r.ok) window.location.reload(); else setError(message(r.error));
+  });
+
+  // When the unlock runs out, say so at once instead of letting the next click fail.
+  const expiresAtMs = mode === "manage" ? status?.expiresAtMs ?? null : null;
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (expiresAtMs === null) return;
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, expiresAtMs - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [expiresAtMs]);
 
   const hasPasskey = (status?.passkeys.length ?? 0) > 0;
 
@@ -143,7 +162,14 @@ export function BackOfficeLock({ mode }: { mode: "unlock" | "manage" }) {
             {status.passkeys.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 rounded-lg border border-white/10 px-3 py-2 text-sm">
                 <span><span className="text-white">{p.label}</span><span className="block text-xs text-zinc-500">Added {new Date(p.createdAt).toLocaleDateString()} · {p.lastUsedAt ? `last used ${new Date(p.lastUsedAt).toLocaleString()}` : "not used yet"}</span></span>
-                <button type="button" disabled={busy} onClick={() => remove(p.id)} className="h-8 rounded-md border border-white/15 px-2.5 text-xs text-zinc-200 disabled:opacity-60">Remove</button>
+                {removing === p.id ? (
+                  <span className="flex shrink-0 items-center gap-2">
+                    <button type="button" disabled={busy} onClick={() => remove(p.id)} className="h-8 rounded-md bg-white px-2.5 text-xs font-medium text-black disabled:opacity-60">Remove it</button>
+                    <button type="button" disabled={busy} onClick={() => setRemoving(null)} className="h-8 rounded-md border border-white/15 px-2.5 text-xs text-zinc-200 disabled:opacity-60">Keep</button>
+                  </span>
+                ) : (
+                  <button type="button" disabled={busy} aria-label={`Remove passkey ${p.label}`} onClick={() => setRemoving(p.id)} className="h-8 shrink-0 rounded-md border border-white/15 px-2.5 text-xs text-zinc-200 disabled:opacity-60">Remove</button>
+                )}
               </li>
             ))}
             {status.passkeys.length === 0 && <li className="rounded-lg border border-dashed border-white/15 px-3 py-3 text-sm text-zinc-400">No passkey yet. Add one now: until you do, the back office unlocks with an emailed code.</li>}
@@ -152,7 +178,29 @@ export function BackOfficeLock({ mode }: { mode: "unlock" | "manage" }) {
             <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Name, e.g. MacBook Touch ID" maxLength={60} className="h-9 flex-1 rounded-md border border-white/15 bg-transparent px-2 text-sm text-white" />
             <button type="button" disabled={busy} onClick={addPasskey} className="h-9 rounded-md bg-white px-3 text-sm font-medium text-black disabled:opacity-60">Add a passkey</button>
           </div>
-          <button type="button" disabled={busy} onClick={lock} className="h-9 justify-self-start rounded-md border border-white/15 px-3 text-sm text-zinc-200 disabled:opacity-60">Lock now</button>
+          {removing && (
+            <p role="status" className="text-xs text-zinc-400">
+              {status.passkeys.length === 1 ? "This is your only passkey. Without it the back office opens with an emailed code until you add another." : "Any browser unlocked with this passkey is locked at once. This browser stays open."}
+            </p>
+          )}
+          <div className="grid gap-2 border-t border-white/10 pt-4">
+            <p role="status" className="text-sm text-zinc-300">
+              {expired
+                ? "This browser has locked again."
+                : status.expiresAtMs
+                  ? `Unlocked in this browser until ${new Date(status.expiresAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`
+                  : "This browser is locked."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {expired ? (
+                <button type="button" onClick={() => window.location.reload()} className="h-9 rounded-md bg-white px-3 text-sm font-medium text-black">Unlock again</button>
+              ) : (
+                <button type="button" disabled={busy} onClick={lock} className="h-9 rounded-md border border-white/15 px-3 text-sm text-zinc-200 disabled:opacity-60">Lock this browser</button>
+              )}
+              <button type="button" disabled={busy} onClick={lockEverywhere} className="h-9 rounded-md border border-white/15 px-3 text-sm text-zinc-200 disabled:opacity-60">Lock every browser</button>
+            </div>
+            <p className="text-xs text-zinc-500">Lock every browser ends every unlock at once, this one included. Use it if a laptop is lost or something looks wrong.</p>
+          </div>
         </section>
       )}
 

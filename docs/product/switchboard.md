@@ -31,6 +31,10 @@ Click a tool and the picture opens that connection ([close-up](close-up.md)): wh
 when V19 last checked or read it, and when it was suspended or revoked, each to the second and only
 when that time is stored. Beside the steps: the step of the path it works at, whether it tells V19
 things or V19 acts in it, and its state now. A connection with no stored times says so.
+The close-up's button takes the viewer to that tool's own row further down the page, opening its group
+first: "Reconnect it" for a revoked or failed connection, "Check this connection" for one that needs a
+look, otherwise "Go to its settings" (`sbGoToLabel`). Release-signal tools go to the Release signals
+group. The picture changes nothing itself; connecting and reconnecting stay with the row's own button.
 `components/cockpit/Switchboard.tsx` holds which plug is open.
 
 ## Code

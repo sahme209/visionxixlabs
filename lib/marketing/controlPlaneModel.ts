@@ -29,9 +29,9 @@ export const CONTROL_PLANE_LAYERS: readonly ControlPlaneLayer[] = [
   {
     id: "interfaces",
     title: "Interfaces",
-    summary: "Where people and systems talk to Axiom.",
+    summary: "Where people and systems talk to V19.",
     parts: [
-      { title: "Desktop app", detail: "The installed Axiom Agent, where consequential operations are held." },
+      { title: "Desktop app", detail: "The V19 desktop app, where production changes wait for approval." },
       { title: "Web companion", detail: "Sign-in, profile, provider consent and connection context." },
       { title: "API and SDKs", detail: "TypeScript, Swift, Python and Go clients for the same backend." },
     ],

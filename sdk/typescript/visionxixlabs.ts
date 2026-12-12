@@ -1087,9 +1087,10 @@ export class VisionXIXLabs {
    * POST /api/v1/flags/flips — ask to change what a V19 flag serves in one environment, as the key's owner. Each
    * step (e.g. steps [10, 50, 100]) passes the environment's freezes, change window, approvals and staged
    * rollout; one approval covers every step. Turning off returns the flag to its earlier off state. Scope: flags:flip.
+   * Pass `idempotencyKey` (8–255 characters) so a retried request returns the first answer instead of asking twice.
    */
-  requestFlagChange(input: { flagKey: string; environment: string; enabled: boolean; onVariant?: string; offVariant?: string; steps?: number[]; stepMinutes?: number; autoRevert?: boolean; scheduledFor?: string; reason: string }): Promise<{ ok: true; data: V19FlagChange }> {
-    return this.post("/api/v1/flags/flips", input as unknown as Record<string, unknown>);
+  requestFlagChange(input: { flagKey: string; environment: string; enabled: boolean; onVariant?: string; offVariant?: string; steps?: number[]; stepMinutes?: number; autoRevert?: boolean; scheduledFor?: string; reason: string }, idempotencyKey?: string): Promise<{ ok: true; data: V19FlagChange }> {
+    return this.execute("POST", "/api/v1/flags/flips", JSON.stringify(input), idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined);
   }
 
   /**

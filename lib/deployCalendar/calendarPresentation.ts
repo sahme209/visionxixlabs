@@ -3,7 +3,7 @@
  * calendar tab. Pure; safe to import from the desktop app.
  */
 import type { CalendarDeploy, CalendarEnvironment, CalendarPolicy, CalendarSlot, UpcomingSlot } from "./calendarKernel";
-import { calendarTime, clockTime } from "./calendarKernel";
+import { calendarTime, checkSentences, clockTime } from "./calendarKernel";
 import type { OwBooked } from "../releaseops/openWater";
 
 export interface DeployCalendarData {
@@ -17,6 +17,9 @@ export interface DeployCalendarData {
   readAt: string;
   canManage: boolean;
 }
+
+/** The first sentence that needs a look, for the slot's bar on the picture; none when the slot fits. */
+export const slotFirstWarning = (u: UpcomingSlot): string | undefined => (u.check.verdict === "clear" ? undefined : checkSentences(u.check, u.envName, new Date(u.slot.startsAt)).find((s) => !s.startsWith("Inside")));
 
 /** Booked slots as bars on the Open water picture; a slot that needs a look carries its first sentence. */
 export function slotsAsBooked(upcoming: readonly UpcomingSlot[], firstWarning: (u: UpcomingSlot) => string | undefined): OwBooked[] {

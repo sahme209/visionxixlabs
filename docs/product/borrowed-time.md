@@ -26,8 +26,9 @@ counted and stay in History.
 
 - **Cockpit, Privileged access** (`/control/access`), between the summary cards and the tabs. Everyone
   sees their own loans; owners and admins see everyone's and the Always on rail.
-- **Desktop, Settings, Privileged access**, at the top of the panel. No Always on rail there, because the
-  desktop read does not carry the membership count.
+- **Desktop, Settings, Privileged access**, at the top of the panel, with the same Always on rail for
+  owners and admins (`GET /api/desktop/privileged-access` adds `standing`, the count of owner and admin
+  memberships; when it cannot be counted it is null and the rail is left out, never shown as zero).
 - Hidden when time-limited access is turned off for the workspace.
 
 ## Close-up
