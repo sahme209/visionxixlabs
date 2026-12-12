@@ -35,6 +35,7 @@ import { probe } from "@/lib/watch/watchProbe";
 import { muteService, saveAlertSettings, sendTestAlert } from "@/lib/watch/watchOutageStore";
 import { postIncident, readPageIncidents, updateIncident } from "@/lib/watch/watchPageIncidentStore";
 import { deleteHeartbeat, readHeartbeats, rotateHeartbeat, saveHeartbeat } from "@/lib/watch/watchHeartbeatStore";
+import { watchApiStatus } from "@/lib/watch/watchApi";
 import { governedWatchRollback } from "@/lib/watch/watchRollback";
 import { addHostingChecks, deleteMetricCheck, saveMetricCheck } from "@/lib/watch/watchMetricsServer";
 
@@ -70,7 +71,7 @@ export async function POST(req: NextRequest) {
   if (!ctx.canApply) return fail("forbidden_role", 403);
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") return fail("invalid_payload", 400);
-  const done = (r: { ok: true } & Record<string, unknown> | { ok: false; error: string }) => r.ok ? NextResponse.json(r, { headers: noStore }) : fail(r.error, r.error === "not_found" || r.error.endsWith("_not_found") ? 404 : r.error === "incident_not_saved" || r.error === "incidents_not_installed" || r.error === "heartbeats_not_installed" || r.error === "heartbeat_not_saved" ? 503 : r.error === "changed_meanwhile" || r.error === "already_resolved" || r.error === "slug_taken" || r.error === "too_many" || r.error === "too_many_metrics" || r.error === "too_many_heartbeats" ? 409 : r.error === "rollback_owner_required" ? 403 : 400);
+  const done = (r: { ok: true } & Record<string, unknown> | { ok: false; error: string }) => r.ok ? NextResponse.json(r, { headers: noStore }) : fail(r.error, watchApiStatus(r.error));
   try {
     switch (body.action) {
       case "save_service": {

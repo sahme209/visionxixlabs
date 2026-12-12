@@ -434,6 +434,8 @@ export const CLOSED_UNIONS: ReadonlyArray<ClosedUnionSpec> = [
       { value: "audit:streams",     meaning: "Stream the audit log to Splunk HEC, Datadog Logs, an HTTPS endpoint, S3, Azure Blob or GCS (owner or admin key)." },
       { value: "cert:read",         meaning: "Read the certificate library: every tracked certificate and when it expires." },
       { value: "flags:read",        meaning: "Evaluate V19 Flags from an app through OpenFeature (POST /ofrep/v1/evaluate/flags). Read-only." },
+      { value: "watch:read",        meaning: "Read V19 Watch services, checks, heartbeats, status pages and incidents (GET /api/v1/watch). Never alert destinations." },
+      { value: "watch:manage",      meaning: "Manage V19 Watch as the key owner (POST /api/v1/watch): services, checks, heartbeats, status pages, incidents, mutes and Run now. Never a rollback." },
       { value: "flags:flip",        meaning: "Request a V19 Flags change (it passes the environment's freezes, approvals and staged rollout) and report release health signals that can return a flag automatically." },
       { value: "hosting:read",      meaning: "Read V19 Hosting from a terminal or script: apps, releases with health and what changed, runtime and request logs, plain variables per environment, and custom domains with the DNS records they need. Never a secret value." },
       { value: "hosting:variables", meaning: "Add, change or remove one V19 Hosting app variable from a terminal (vxl host env add, rm). Only keys of workspace owners and admins can use it; credential-looking values are refused (they belong in V19 Secrets); changes apply from the next deploy and are audited without the value." },

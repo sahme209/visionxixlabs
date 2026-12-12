@@ -188,6 +188,20 @@ public struct VisionXIXLabs {
         return try await get("/api/v1/watch/signal", query: query)
     }
 
+    /// GET /api/v1/watch — services with their verdict, checks, status pages, page incidents and heartbeats. Scope: `watch:read`.
+    public func getWatch() async throws -> WatchJSON {
+        try await get("/api/v1/watch")
+    }
+
+    /// POST /api/v1/watch — change V19 Watch as the key's owner (who must be allowed to apply changes).
+    /// Actions: save_service, delete_service, save_check, delete_check, save_heartbeat, rotate_heartbeat, delete_heartbeat, save_status_page, delete_status_page, post_incident, update_incident, mute_service, run_check.
+    /// save_heartbeat and rotate_heartbeat return the ping address once. Scope: `watch:manage`.
+    public func manageWatch(action: String, fields: [String: Any] = [:]) async throws -> WatchJSON {
+        var body = fields
+        body["action"] = action
+        return try await post("/api/v1/watch", body: body)
+    }
+
     /// POST /api/v1/environments/{slug}/slo/reset — a fresh budget for a service ("*" for all) after its cause is fixed.
     /// The reason is 10 to 500 characters; once a day per service; audited. Scope: `slo:manage` with an owner or admin key.
     public func resetErrorBudget(environment: String, service: String, reason: String) async throws -> ErrorBudgetResetResponse {
@@ -1332,6 +1346,20 @@ public struct ErrorBudgetResponse: Decodable {
     public struct Data: Decodable { public let environment: String; public let target: Double; public let windowDays: Int; public let gate: Bool; public let verdict: String; public let deploysBlocked: Bool; public let exhausted: [String]; public let fastBurning: [String]; public let services: [Service] }
     public let ok: Bool
     public let data: Data
+}
+
+/// Any JSON value, as returned by the V19 Watch management endpoints.
+public indirect enum WatchJSON: Decodable {
+    case null, bool(Bool), number(Double), string(String), array([WatchJSON]), object([String: WatchJSON])
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .null }
+        else if let v = try? c.decode(Bool.self) { self = .bool(v) }
+        else if let v = try? c.decode(Double.self) { self = .number(v) }
+        else if let v = try? c.decode(String.self) { self = .string(v) }
+        else if let v = try? c.decode([WatchJSON].self) { self = .array(v) }
+        else { self = .object(try c.decode([String: WatchJSON].self)) }
+    }
 }
 
 public struct WatchSignalResponse: Decodable {

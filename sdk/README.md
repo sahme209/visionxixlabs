@@ -794,6 +794,38 @@ last good release as the person who turned it on (approvals, change tickets and 
 
 SDKs: `getWatchSignal()` / `get_watch_signal()` / `GetWatchSignal(ctx)` / `getWatchSignal()` (Swift).
 
+## Manage V19 Watch from code: `/api/v1/watch`
+
+`GET /api/v1/watch` (scope `watch:read`) returns the whole Watch board: services with their verdict, checks,
+per-release history, status pages, page incidents and heartbeats. Heartbeat addresses and alert destinations are
+never returned.
+
+`POST /api/v1/watch` (scope `watch:manage`) takes `{ "action": "...", ...fields }` and acts as the person who made
+the key, who must still be a member allowed to apply changes. Fields and limits are the cockpit's:
+
+| action | fields |
+|---|---|
+| `save_service` | `id?`, `name`, `environmentId`, `repositoryFullName`, `hostingAppId?`, `rollbackMode` (`off` or `notify`), `windowMinutes` |
+| `delete_service` | `id` |
+| `save_check` / `delete_check` | `serviceId`, `id?`, `name`, `url`, `method`, `expectStatusMin`, `expectStatusMax`, `mustContain?`, `timeoutMs`, `intervalMinutes`, `enabled?` |
+| `save_heartbeat` | `serviceId`, `id?`, `name`, `everyMinutes`, `graceMinutes`, `enabled?` (returns the ping address once) |
+| `rotate_heartbeat` / `delete_heartbeat` | `id` |
+| `save_status_page` / `delete_status_page` | `id?`, `slug`, `title`, `serviceIds`, `published` |
+| `post_incident` | `pageId`, `title`, `impact` (`minor`/`major`), `serviceIds`, `state?`, `message` (subscribers are emailed) |
+| `update_incident` | `id`, `state`, `message` |
+| `mute_service` | `serviceId`, `minutes` (0, 60, 240, 1440) |
+| `run_check` | `id` (at most every 30 s; returns the result) |
+
+Not offered through the API: alert destinations, a rollback by hand and `rollbackMode: "rollback"`
+(`rollback_mode_in_cockpit`), because those act with deploy rights. Errors: `forbidden_role`,
+`api_key_owner_not_member`, `invalid_action`, `not_found` (404), `too_many*`/`slug_taken`/`changed_meanwhile`
+(409), `ran_recently` (429).
+
+SDKs: `getWatch()` / `manageWatch(action, fields)` (TS), `get_watch()` / `manage_watch(action, **fields)` (Python),
+`GetWatch(ctx)` / `ManageWatch(ctx, action, fields)` (Go), `getWatch()` / `manageWatch(action:fields:)` (Swift).
+CLI: `vxl watch status` (exits 1 when a service is failing), `vxl watch run <check>`, `vxl watch mute <service>
+--minutes 240`, `vxl watch incident --page <id> --title "…" --message "…"` (or `--update <incident>`).
+
 ## Configuration as code (read)
 
 `GET /api/v1/config` returns the workspace's configuration in one document:

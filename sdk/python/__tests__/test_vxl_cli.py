@@ -1562,3 +1562,56 @@ class HostDeployPackTests(unittest.TestCase):
                 fn = vxl_cli.cmd_host_env_add if argv[2] == "add" else vxl_cli.cmd_host_env_rm
                 fn(parse(argv))
         self.assertEqual(len(calls), 3)
+
+
+class _FakeWatchClient:
+    def __init__(self, services: Any = None, run_ok: bool = True) -> None:
+        self.services = services if services is not None else []
+        self.run_ok = run_ok
+        self.calls: List[Any] = []
+
+    def get_watch(self) -> Dict[str, Any]:
+        return {"ok": True, "data": {"services": self.services}}
+
+    def manage_watch(self, action: str, **fields: Any) -> Dict[str, Any]:
+        self.calls.append((action, fields))
+        if action == "run_check":
+            return {"ok": True, "result": {"ok": self.run_ok, "failure": None if self.run_ok else "status 500"}}
+        return {"ok": True, "id": "inc1"}
+
+
+class TestWatchCommand(unittest.TestCase):
+    def run_cli(self, argv: List[str], client: _FakeWatchClient) -> str:
+        out = StringIO()
+        self.last_exit = None
+        with patch.object(vxl_cli, "make_client", return_value=client), patch("sys.stdout", out), patch("sys.stderr", StringIO()):
+            try:
+                vxl_cli.dispatch(vxl_cli.build_parser().parse_args(argv))
+            except SystemExit as e:
+                self.last_exit = e.code
+        return out.getvalue()
+
+    def test_status_fails_only_when_a_service_is_failing(self) -> None:
+        healthy = _FakeWatchClient([{"id": "s1", "name": "api", "signal": {"verdict": "unknown", "reasons": ["Too few runs"]}, "checks": [{"id": "c1", "name": "home"}]}])
+        out = self.run_cli(["watch", "status"], healthy)
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_OK)
+        self.assertIn("UNKNOWN", out)
+        self.assertIn("check c1", out)
+        self.run_cli(["watch", "status"], _FakeWatchClient([{"id": "s1", "name": "api", "signal": {"verdict": "failing"}}]))
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_COMMAND_FAILED)
+
+    def test_run_exits_by_the_check_result(self) -> None:
+        client = _FakeWatchClient(run_ok=False)
+        out = self.run_cli(["watch", "run", "c1"], client)
+        self.assertEqual(client.calls, [("run_check", {"id": "c1"})])
+        self.assertIn("FAILED", out)
+        self.assertEqual(self.last_exit, vxl_cli.EXIT_COMMAND_FAILED)
+
+    def test_mute_and_incident_send_the_cockpit_fields(self) -> None:
+        client = _FakeWatchClient()
+        self.run_cli(["watch", "mute", "s1", "--minutes", "240"], client)
+        self.run_cli(["watch", "incident", "--page", "p1", "--title", "Slow checkout", "--impact", "major", "--service", "s1", "--message", "Looking into it"], client)
+        self.run_cli(["watch", "incident", "--update", "inc1", "--state", "resolved", "--message", "Fixed"], client)
+        self.assertEqual(client.calls[0], ("mute_service", {"serviceId": "s1", "minutes": 240}))
+        self.assertEqual(client.calls[1], ("post_incident", {"pageId": "p1", "title": "Slow checkout", "impact": "major", "serviceIds": ["s1"], "message": "Looking into it"}))
+        self.assertEqual(client.calls[2], ("update_incident", {"id": "inc1", "state": "resolved", "message": "Fixed"}))

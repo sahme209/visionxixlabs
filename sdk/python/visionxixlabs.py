@@ -269,6 +269,18 @@ class VisionXIXLabs:
         query = {k: v for k, v in {"service": service, "environment": environment, "repository": repository}.items() if v}
         return self._get("/api/v1/watch/signal" + (("?" + urlencode(query)) if query else ""))
 
+    def get_watch(self) -> Dict[str, Any]:
+        """GET /api/v1/watch — services with their verdict, checks, status pages, page incidents and heartbeats. Scope: watch:read."""
+        return self._get("/api/v1/watch")
+
+    def manage_watch(self, action: str, **fields: Any) -> Dict[str, Any]:
+        """POST /api/v1/watch — change V19 Watch as the key's owner (who must be allowed to apply changes).
+
+        Actions: save_service, delete_service, save_check, delete_check, save_heartbeat, rotate_heartbeat, delete_heartbeat, save_status_page, delete_status_page, post_incident, update_incident, mute_service, run_check. Fields as in cockpit Watch.
+        save_heartbeat and rotate_heartbeat return the ping address once. Scope: watch:manage.
+        """
+        return self._post("/api/v1/watch", {**fields, "action": action})
+
     def reset_error_budget(self, environment: str, service: str, reason: str) -> Dict[str, Any]:
         """POST /api/v1/environments/{slug}/slo/reset — fresh budget for a service ("*" for all) after its cause is fixed.
 

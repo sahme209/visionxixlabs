@@ -106,6 +106,12 @@ export type ApiKeyScope =
   // V19 Flags: request flag changes (each passes the environment's gates) and report release health signals
   | "flags:flip"
   | "flags:*"
+  // V19 Watch from code: read services, checks, heartbeats and status pages (watch:read); add, change or remove them,
+  // run a check now, post status page incidents and mute alerts (watch:manage, as the key owner, who must be allowed
+  // to apply changes). Never alert destinations, never a rollback.
+  | "watch:read"
+  | "watch:manage"
+  | "watch:*"
   // V19 Hosting from the terminal: apps, releases, release health, what changed and logs (read-only; never variable values)
   | "hosting:read"
   // V19 Hosting from the terminal: add, change or remove one app variable (vxl host env add, rm). Keys of owners and
@@ -141,6 +147,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "hosting:read",
   "hosting:variables",
   "flags:read", "flags:flip", "flags:*",
+  "watch:read", "watch:manage", "watch:*",
   "*",
 ]);
 
