@@ -33,3 +33,24 @@ export const API_KEY_SCOPE_LABELS = [
   { id: "flags:flip", label: "Request V19 Flags changes and report health signals (every change still passes its gates)" },
   { id: "badge:manage", label: "Create, rotate or revoke deployment status badges (owners and admins)" },
 ] as const;
+
+type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
+/** The permissions grouped by what the key is for, so a person scans four short lists instead of one long one. Shared by the desktop app and the cockpit. */
+const GROUPED_SCOPES: ReadonlyArray<{ title: string; scopes: readonly ScopeId[] }> = [
+  { title: "AI agents and approvals", scopes: ["governance:request", "governance:read", "runbook:request", "policy:propose"] },
+  { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "deploy:slots", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "hosting:read", "hosting:variables", "badge:manage"] },
+  { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "flags:flip", "flags:read", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
+  { title: "Audit, identity, cost and webhooks", scopes: ["audit:read", "audit:streams", "scim:provision", "usage:read", "webhook:read"] },
+];
+/** Any permission added later without a group still shows, under "Other", rather than silently disappearing. */
+export const API_KEY_SCOPE_GROUPS: ReadonlyArray<{ title: string; scopes: readonly string[] }> = (() => {
+  const grouped = new Set<string>(GROUPED_SCOPES.flatMap((g) => g.scopes));
+  const other = API_KEY_SCOPE_LABELS.map((s) => s.id).filter((id) => !grouped.has(id));
+  return other.length ? [...GROUPED_SCOPES, { title: "Other", scopes: other }] : GROUPED_SCOPES;
+})();
+/** One-click starting points for the most common keys. A person can still tick or untick anything after. */
+export const API_KEY_SCOPE_PRESETS: ReadonlyArray<{ label: string; scopes: readonly ScopeId[] }> = [
+  { label: "Coding agent", scopes: ["governance:read", "governance:request"] },
+  { label: "CI pipeline", scopes: ["governance:read", "deploy:request", "deploy:outputs", "checks:report"] },
+  { label: "SIEM export", scopes: ["audit:read"] },
+];
