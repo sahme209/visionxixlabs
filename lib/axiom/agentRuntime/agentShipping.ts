@@ -19,7 +19,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { hostingOverview } from "@/lib/hosting/hostingApps";
 import { governedAppDeploy, deployOutcome } from "@/lib/hosting/appDeploy";
-import { approvalRequestStatus, findUsableApproval, markApprovalUsed, releaseUnboundApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { approvalRequestStatus, bindApprovalClaim, findUsableApproval, markApprovalUsed, releaseUnboundApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 import { deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { requestApprovalFor } from "@/lib/releaseops/requestDeployApproval";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
@@ -103,8 +103,10 @@ export async function deployHostingAppForAgent(input: { organizationId: string; 
   }
 
   if (agentApprovalId && !(await markApprovalUsed(agentApprovalId, null).catch(() => false))) return { ok: false, error: "approval_already_used" };
-  const response = await governedAppDeploy({ organizationId, userId, appId, input: { environmentId, ref, refKind }, idempotencyKey: input.operationId });
-  const outcome = await deployOutcome(response);
+  const outcome = await governedAppDeploy({ organizationId, userId, appId, input: { environmentId, ref, refKind }, idempotencyKey: input.operationId })
+    .then(deployOutcome)
+    .catch(() => ({ status: 503, ok: false, error: "deploy_unavailable", executionId: null, approvalRequired: false }));
+  if (agentApprovalId) await settleAgentApprovalClaim(organizationId, agentApprovalId, input.operationId, outcome);
   if (outcome.approvalRequired) {
     // The environment's own rule asks for more than the Agent's floor: file it and say who decides.
     return { ok: true, result: { deployed: false, waitingForApproval: true, environment: environment.name, nextStep: "This environment's approval rule needs approvals for this exact commit. Ask an approver to decide it in Deployments → Approvals, then deploy again." } };
@@ -113,6 +115,24 @@ export async function deployHostingAppForAgent(input: { organizationId: string; 
   const url = target.domains[0] ? `https://${target.domains[0]}` : null;
   await auditAgent(organizationId, userId, "agent.deploy_started", app.id, `V19 Agent started a governed deploy of ${app.name} (${ref}) to ${environment.name}`, { environmentId, ref, executionId: outcome.executionId });
   return { ok: true, result: { deployed: true, app: app.name, environment: environment.name, ref, executionId: outcome.executionId, url, nextStep: "The deploy runs on the V19 Hosting server: it builds, starts the new version and checks health before switching traffic. Call list_hosting_apps to see when it is live." } };
+}
+
+/**
+ * The Agent claimed an approval before the governed deploy, which only binds the approvals it claims itself.
+ * A deploy that started records which deployment used it; a deploy refused before it reserved anything (a
+ * freeze, a gate, a busy lane) gives it back, so the person doesn't have to approve the same commit again.
+ * Whether anything was reserved is read from the deploy's own idempotency key; when that read fails the
+ * approval stays used (never handed back for a deploy that may have started).
+ */
+async function settleAgentApprovalClaim(organizationId: string, approvalId: string, operationId: string, outcome: { ok: boolean; executionId: string | null }): Promise<void> {
+  if (outcome.executionId) {
+    await bindApprovalClaim(approvalId, outcome.executionId).catch(() => undefined);
+    return;
+  }
+  if (outcome.ok) return;
+  const reserved = await prisma.deploymentExecution.findFirst({ where: { organizationId, idempotencyKey: operationId }, select: { id: true } }).catch(() => undefined);
+  if (reserved === null) await releaseUnboundApprovalClaim(approvalId).catch(() => undefined);
+  else if (reserved) await bindApprovalClaim(approvalId, reserved.id).catch(() => undefined);
 }
 
 /** The environments a merge into this base branch feeds: branch policies first, else the highest tier. */

@@ -7,6 +7,7 @@ import {
   canonicalJson, changeImpact, diffProcess, environmentsToApprove, hasErrors, readDefinition, validateProcess,
   type EnvironmentFacts, type EnvironmentImpact, type Issue, type ProcessDefinition, type StepChange,
 } from "./processKernel";
+import { looksLikeSecretValue } from "@/lib/releaseops/scopedVariables";
 import { BUILT_IN_TEMPLATES, validateTemplate, type StepTemplate } from "./stepTemplates";
 
 /**
@@ -102,6 +103,11 @@ export type SaveResult =
   | { ok: false; status: 404 | 409 | 422 | 503; error: string; issues?: Issue[]; detail?: string };
 
 /** Save a new version. expectedVersion is the version the editor started from; a newer one in between refuses. */
+/** A process variable whose value looks like a credential is refused, by name only: credentials live in V19 Secrets. */
+export function credentialIssues(def: ProcessDefinition): Issue[] {
+  return (def.variables ?? []).filter((v) => typeof v.value === "string" && looksLikeSecretValue(v.value)).map((v) => ({ level: "error" as const, stepSlug: null, code: "variable_looks_secret", message: `${v.name} looks like a credential. Keep it in V19 Secrets and read it with #{secret.<name>}.` }));
+}
+
 export async function saveProcessVersion(input: { organizationId: string; userId: string; slug: string; expectedVersion: number; definition: ProcessDefinition; note: string | null; now?: Date }): Promise<SaveResult> {
   const now = input.now ?? new Date();
   const process = await prisma.deployProcess.findFirst({ where: { organizationId: input.organizationId, slug: input.slug, archivedAt: null } });
@@ -110,7 +116,7 @@ export async function saveProcessVersion(input: { organizationId: string; userId
   const open = await prisma.deployProcessChange.findFirst({ where: { processId: process.id, status: "awaiting_approval" }, select: { id: true } });
   if (open) return { ok: false, status: 409, error: "change_waiting", detail: "A change to this process is waiting for approval. Withdraw it or wait for the decision." };
   const environments = await environmentFacts(input.organizationId);
-  const issues = validateProcess(input.definition, environments);
+  const issues = [...validateProcess(input.definition, environments), ...credentialIssues(input.definition)];
   if (hasErrors(issues)) return { ok: false, status: 422, error: "process_invalid", issues };
   const note = input.note?.trim().slice(0, 500) || null;
   const current = process.currentVersion ? await prisma.deployProcessVersion.findFirst({ where: { processId: process.id, version: process.currentVersion } }) : null;
