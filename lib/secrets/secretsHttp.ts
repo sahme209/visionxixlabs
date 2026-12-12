@@ -1,6 +1,6 @@
 import "server-only";
 
-import { cancelSecretChange, readSecrets, requestSecretChange, setSecretPolicy, type SecretsCaller, type SecretsResult } from "./secretsStore";
+import { cancelSecretChange, markSecretLeaked, readSecrets, requestSecretChange, setSecretPolicy, type SecretsCaller, type SecretsResult } from "./secretsStore";
 
 /**
  * V19 Secrets over HTTP for signed-in people, shared by the cockpit (/api/control/secrets) and the desktop app
@@ -9,6 +9,7 @@ import { cancelSecretChange, readSecrets, requestSecretChange, setSecretPolicy, 
  *   request  { action: "request", change: "set" | "rollback" | "delete", name, environmentId?, value?, rollbackToVersion?, reason }
  *   cancel   { action: "cancel", requestId }
  *   policy   { action: "policy", id, rotateEveryDays, description? }
+ *   leak     { action: "leak", id, note } marks the current value as leaked; { action: "leak", id, clear: true } takes it back
  * Changing secrets needs the owner or admin role; every change passes the environment's change intake.
  * No action ever returns a value.
  */
@@ -31,6 +32,7 @@ export async function writeSecretsHttp(ctx: SecretsCaller, body: Record<string, 
     case "request": return out(await requestSecretChange(ctx, { action: body.change, name: body.name, environmentId: body.environmentId, value: body.value, rollbackToVersion: body.rollbackToVersion, reason: body.reason }), 201);
     case "cancel": return out(await cancelSecretChange(ctx, body.requestId));
     case "policy": return out(await setSecretPolicy(ctx, { id: body.id, rotateEveryDays: body.rotateEveryDays, description: body.description }));
+    case "leak": return out(await markSecretLeaked(ctx, { id: body.id, note: body.note, clear: body.clear }));
     default: return { status: 422, body: { ok: false, error: "action_invalid" } };
   }
 }

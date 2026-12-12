@@ -29,14 +29,14 @@ files), kept in memory for 10 minutes (1 minute after a failed read).
 - Secrets are never read: the chart grants no permission on them and the report endpoint refuses the kind.
 - Plain env values and ConfigMap values are replaced with SHA-256 fingerprints in the agent, and sealed again on
   the server, so V19 compares them without keeping them.
-- Only a complete read of what V19 approved lets "no manifest" mean "No approved manifest". A Helm template, a
+- Only a complete read of what V19 approved lets "no manifest" mean "No approved manifest". A Helm template without a CI render, a
   file that could not be fetched or parsed, a truncated tree or more than 40 files makes unmatched objects
   "Not checked", and no missing objects are listed.
 - Values the cluster fills in (defaults) and extra entries in named lists (a sidecar an admission webhook adds) are
   not drift. Quantities compare by value (`500m` = `0.5`, `1Gi` = `1024Mi`).
 - A cluster whose agent has been quiet for 3 minutes is shown as of its last report, never as current.
-- Never say V19 manages the cluster or that an object is safe. Only tested in automated tests; never claim a live
-  cluster run until one is observed.
+- Never say V19 manages the cluster or that an object is safe. Proven in a throwaway kind cluster in CI (not a
+  customer cluster); never claim a customer cluster run until one is observed.
 
 ## Pieces
 

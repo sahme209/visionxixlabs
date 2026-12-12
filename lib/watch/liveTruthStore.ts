@@ -142,3 +142,22 @@ export async function readLiveTruth(organizationId: string, now = new Date()): P
     };
   }));
 }
+
+/**
+ * What the service for one repository in one environment says it serves, for views that reason from "what V19
+ * deployed" (Compare environments, the rollback note). Null when no Watch service has a version address there:
+ * then there is nothing to say, and callers say nothing rather than guess. Reads stored readings only.
+ */
+export async function servingNow(organizationId: string, environmentId: string, repository: string, now = new Date()): Promise<{ service: string; truth: LiveTruth } | null> {
+  const plain = repository.replace(/^github:/, "");
+  const services = await prisma.watchService.findMany({ where: { organizationId, environmentId, repositoryFullName: { in: [plain, `github:${plain}`] } }, orderBy: { createdAt: "asc" }, take: 10, select: { id: true, name: true, repositoryFullName: true } });
+  if (!services.length) return null;
+  const source = await prisma.liveTruthSource.findFirst({ where: { organizationId, serviceId: { in: services.map((s) => s.id) } }, select: { serviceId: true } });
+  const service = source ? services.find((s) => s.id === source.serviceId) : null;
+  if (!service) return null;
+  const [{ current, previous }, last] = await Promise.all([
+    releasesAt(organizationId, environmentId, service.repositoryFullName, now),
+    prisma.liveTruthReading.findFirst({ where: { serviceId: service.id }, orderBy: { at: "desc" }, select: { at: true, servedSha: true, failure: true } }),
+  ]);
+  return { service: service.name, truth: liveTruth({ claimed: current, previous, reading: last ? toReading(last) : null, now }) };
+}

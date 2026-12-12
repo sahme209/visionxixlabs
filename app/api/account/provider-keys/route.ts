@@ -8,6 +8,7 @@ import { deleteWorkspaceProviderKey, listWorkspaceProviderKeys, saveWorkspacePro
 import { BYOK, isByokProvider, validByokKey } from "@/lib/ai/workspaceByokPolicy";
 import { readAnthropicByokHealthFacts } from "@/lib/ai/workspaceByokHealth";
 import { byokKeyHealth } from "@/lib/ai/byokKeyHealthKernel";
+import { checkProviderKey } from "@/lib/ai/byokKeyCheck";
 
 export const dynamic = "force-dynamic";
 
@@ -62,10 +63,13 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
   const provider = body?.provider;
   if (!isByokProvider(provider)) return NextResponse.json({ ok: false, error: "provider_not_supported" }, { status: 422 });
   if (!validByokKey(provider, body?.key)) return NextResponse.json({ ok: false, error: "key_format_invalid" }, { status: 422 });
+  // Ask the provider first (free call), so a mistyped or revoked key is caught here, not on the first Agent step.
+  const check = await checkProviderKey(provider, body!.key as string).catch(() => "unknown" as const);
+  if (check === "rejected") return NextResponse.json({ ok: false, error: "key_rejected_by_provider" }, { status: 422 });
   try {
     const saved = await saveWorkspaceProviderKey({ organizationId: ctx.organizationId, provider, key: body!.key as string, actorId: ctx.userId });
     await audit(ctx, "ai.provider_key_stored", provider);
-    return NextResponse.json({ ok: true, data: saved });
+    return NextResponse.json({ ok: true, data: { ...saved, check } });
   } catch (error) {
     // Log only a safe code (never the key or a raw message that could echo it).
     const code = error instanceof Error && /^[a-z][a-z0-9_]{0,63}$/.test(error.message) ? error.message : error instanceof Error ? error.name : "unknown";

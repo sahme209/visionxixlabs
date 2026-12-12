@@ -11,10 +11,11 @@ import { DatabasesSection } from "./DataTabs";
 import { SharedVariablesSection } from "./SharedVariables";
 import { SetupAssist } from "@/components/cockpit/SetupAssist";
 import { attentionHeadline, attentionItems } from "@/lib/hosting/hostingAttention";
+import { biggestUses, diskLevel, parseStorage, storageTotals } from "@/lib/hosting/hostingStorage";
 import { AttentionStrip } from "./AttentionStrip";
 import { Freshness, useLiveRefresh } from "./LiveStatus";
 
-interface Facts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number }
+interface Facts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number; storage?: unknown }
 interface Load { cpuPercent: number; memoryUsedMb: number; memoryTotalMb: number; diskUsedMb: number; diskTotalMb: number }
 export interface OverviewServer { id: string; name: string; status: string; health: string; facts: Facts; lastSeenAt: string | null; enrollmentOpen: boolean; load: Load | null; cpuSeries: number[]; memorySeries: number[] }
 interface AppEnv { targetId: string; environmentId: string; environmentName: string; tier: string; serverName: string; serverHealth: string; url: string | null; running: { commitSha: string; branch: string | null; at: string } | null; last: { status: string; commitSha: string; at: string } | null; canary?: { rolloutId?: string; commitSha: string; percent: number; steps?: number[]; step?: number; byHand?: boolean } | null }
@@ -205,6 +206,7 @@ export function HostingOverview() {
                       <div><p className="hosting-eyebrow">Disk</p><p className="hosting-kpi text-lg">{Math.round(diskPct)}%</p><p className="mb-2 text-[12px] text-zinc-400">{gb(s.load.diskUsedMb)} of {gb(s.load.diskTotalMb)}</p><Meter percent={diskPct} label={`${s.name} disk used`} /></div>
                     </div>
                   ) : <p className="mt-4 text-xs text-zinc-500">Load appears a minute after the agent checks in.</p>}
+                  <DiskUses facts={s.facts} load={s.load} />
                   {install?.serverId === s.id && (
                     <div className="hosting-raised mt-4 p-3">
                       <p className="text-xs text-zinc-300">Run this once on the server. It works for 1 hour, only once, and isn&apos;t shown again:</p>
@@ -239,6 +241,21 @@ export function HostingOverview() {
           </ul>
         </section>
       )}
+    </div>
+  );
+}
+
+/** What uses a server's disk, from the agent's 10-minute count (agent 0.26.0+), with a plain warning when it is low. */
+function DiskUses({ facts, load }: { facts: Facts; load: Load | null }) {
+  const storage = parseStorage(facts.storage);
+  const level = load ? diskLevel(load.diskUsedMb, load.diskTotalMb) : null;
+  if (!storage && level !== "low") return null;
+  const uses = storage ? biggestUses(storageTotals(storage), 4) : [];
+  return (
+    <div className="mt-3" data-fix="disk-uses">
+      {level === "low" && <p className="text-xs text-red-300">Disk space is running low. New deploys and backups can fail when it is full; delete old backups, clear build caches, or give the server a bigger disk.</p>}
+      {uses.length > 0 && <p className="mt-1 text-xs text-zinc-400">Uses: {uses.join(" · ")}. <span className="text-zinc-500">Counted {timeAgo(storage!.at)}.</span></p>}
+      {storage && !uses.length && <p className="mt-1 text-xs text-zinc-500">No images, caches, databases or disks yet. Counted {timeAgo(storage.at)}.</p>}
     </div>
   );
 }

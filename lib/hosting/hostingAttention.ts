@@ -10,6 +10,13 @@
  *
  * A timed gradual rollout is not listed: it moves on its own and rolls back on its own.
  */
+import { biggestUses, parseStorage, storageTotals } from "@/lib/hosting/hostingStorage";
+
+function diskUsesLine(raw: unknown): string {
+  const st = parseStorage(raw);
+  const uses = st ? biggestUses(storageTotals(st)) : [];
+  return uses.length ? `Biggest uses: ${uses.join(", ")}. ` : "";
+}
 
 export type AttentionLevel = "now" | "you" | "soon";
 
@@ -30,6 +37,8 @@ export interface AttentionItem {
 export interface AttentionServer {
   id: string; name: string; health: string; lastSeenAt: string | Date | null; enrollmentOpen?: boolean;
   load: { diskUsedMb: number; diskTotalMb: number } | null;
+  /** The server's facts, whose `storage` (agent 0.26.0+) names what uses the disk. */
+  facts?: { storage?: unknown } | null;
 }
 export interface AttentionEnv {
   targetId: string; environmentName: string; tier: string; serverName: string; serverHealth?: string;
@@ -92,7 +101,7 @@ export function attentionItems(input: { servers: AttentionServer[]; apps: Attent
       const used = s.load.diskUsedMb / s.load.diskTotalMb;
       if (used >= DISK_SOON) items.push({ key: `disk:${s.id}`, level: used >= DISK_NOW ? "now" : "soon", tier: "prod", since: null,
         title: `${s.name}'s disk is ${Math.round(used * 100)}% full`,
-        detail: "New builds and database backups need space. Old images are cleaned on each deploy; remove unused apps or add disk.",
+        detail: `${diskUsesLine(s.facts?.storage)}New builds and database backups need space. Old images are cleaned on each deploy; remove unused apps or add disk.`,
         action: { kind: "link", label: "See the server", href: serverHref(s.id) } });
     }
   }

@@ -59,7 +59,7 @@ export const AGENT_SKILL_CATALOG: readonly AgentSkillDefinition[] = [
     description: "Review GitHub changes for correctness, security, and regressions with file-based evidence.",
     category: "GitHub",
     readOnlyInvocation: true,
-    toolNames: ["list_integrations", "list_github_files", "inspect_github_repository", "search_github_code", "read_github_file"],
+    toolNames: ["list_integrations", "list_github_files", "inspect_github_repository", "search_github_code", "read_github_file", "read_github_pull_request", "read_github_history"],
     instructions: "Verify the GitHub connection and selected repository and branch. Inspect relevant source before reporting findings. Prioritize concrete bugs and security issues, cite exact files and evidence, and distinguish unrun tests from verified results. This skill is read-only: never propose a write or deployment while conducting the review.",
   },
   {
@@ -68,7 +68,7 @@ export const AGENT_SKILL_CATALOG: readonly AgentSkillDefinition[] = [
     description: "Trace a reported bug through repository evidence and identify a focused fix before editing.",
     category: "GitHub",
     readOnlyInvocation: true,
-    toolNames: ["list_integrations", "list_github_files", "inspect_github_repository", "search_github_code", "read_github_file"],
+    toolNames: ["list_integrations", "list_github_files", "inspect_github_repository", "search_github_code", "read_github_file", "read_github_pull_request", "read_github_history"],
     instructions: "Confirm the reported symptom, repository and branch. Read the relevant implementation and tests, trace the failure path, and separate observed facts from hypotheses. Explain the smallest supported fix and a meaningful verification step. This investigation is read-only: do not commit changes, execute commands, or claim a reproduction without execution evidence.",
   },
   {
@@ -85,7 +85,7 @@ export const AGENT_SKILL_CATALOG: readonly AgentSkillDefinition[] = [
     name: "Safe repository change",
     description: "Inspect a GitHub file, preserve unrelated content, commit on a dedicated branch, and open a reviewable pull request.",
     category: "GitHub",
-    toolNames: ["list_integrations", "list_github_files", "search_github_code", "read_github_file", "read_github_checks", "create_github_branch", "commit_github_file", "commit_github_files", "open_github_pull_request", "list_hosting_apps", "merge_github_pull_request", "deploy_hosting_app"],
+    toolNames: ["list_integrations", "list_github_files", "search_github_code", "read_github_file", "read_github_checks", "read_github_pull_request", "read_github_history", "create_github_branch", "commit_github_file", "commit_github_files", "open_github_pull_request", "list_hosting_apps", "merge_github_pull_request", "deploy_hosting_app"],
     instructions: "For repository edits, verify GitHub first, search the repository when the relevant file is not already known, read every target file before changing it, use a dedicated v19/* branch, keep the change narrowly scoped, and finish with a pull request. Never commit directly to the base branch. When asked to ship, read the pull request's checks, merge only through merge_github_pull_request (which waits for a person's approval of the exact commit) and deploy only through deploy_hosting_app.",
   },
   {

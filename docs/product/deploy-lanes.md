@@ -56,6 +56,10 @@ Lanes are off by default, and an environment behaves exactly as before until som
 | Octopus Deploy | Project + environment (+ tenant) | Deployments of the same project to the same environment queue ([superseded tasks](https://octopus.com/docs/tasks/superseded-tasks)) | Task list |
 | **V19 deploy lanes** | V19 environment, across repositories and tools: V19 deploys, GitHub runs, Azure DevOps, GitLab, Harness and Octopus runs | Ordered line, rollbacks first, hold limit | Names, places in line, time held, alerts, timeline |
 
+## Runs that wait for a booked slot
+
+On an environment that takes deploys only in a booked slot (deploy calendar), a GitHub run V19 would clear by itself is passed over while no open slot names its repository: it keeps its place, the next in line goes, and the board says "waiting for a booked slot". It goes on by itself when a slot opens. A GitHub run in a slot that names its repository goes ahead in line like a person in their slot. See `docs/product/deploy-calendar.md`, round 5.
+
 ## Honest limits
 
 - GitHub runs are only held when the V19 App is added as the environment's custom deployment protection rule, and when the environment names match. Runs that skip that rule are not held.
