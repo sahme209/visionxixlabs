@@ -6,7 +6,7 @@ const m = vi.hoisted(() => ({
     releaseSecret: { findMany: vi.fn() }, secretVersion: { findMany: vi.fn() }, v19Flag: { findMany: vi.fn() },
     v19FlagState: { findMany: vi.fn() }, v19FlagFlip: { findMany: vi.fn() },
   },
-  secret: vi.fn(), flip: vi.fn(), audit: vi.fn(), compare: vi.fn(),
+  secret: vi.fn(), flip: vi.fn(), audit: vi.fn(), compare: vi.fn(), serving: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: m.prisma }));
@@ -14,14 +14,16 @@ vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.aud
 vi.mock("@/lib/secrets/secretsStore", () => ({ requestSecretChange: m.secret }));
 vi.mock("@/lib/flags/v19/flagStore", () => ({ requestFlip: m.flip }));
 vi.mock("@/lib/promotionDiff/promotionDiffRead", () => ({ compareCommits: m.compare }));
+vi.mock("@/lib/watch/liveTruthStore", () => ({ servingNow: m.serving }));
 
-import { readRollbackConfig, requestRestores } from "../rollbackConfigStore";
+import { noteUnattendedRollback, readRollbackConfig, requestRestores } from "../rollbackConfigStore";
 
 const LIVE = new Date("2026-12-01T10:00:00Z");
 const SHA = "3f2a91c7d4e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  m.serving.mockResolvedValue(null);
   m.prisma.deploymentExecution.findFirst.mockResolvedValue({ id: "ex1", environmentId: "env1", sourceCommitSha: SHA, deployMode: "workflow", configSnapshot: [["DB_PASSWORD", "secret://v19/db_password"]], completedAt: LIVE, createdAt: LIVE });
   m.prisma.environment.findFirst.mockResolvedValue({ id: "env1", slug: "prod", tags: ["workflow-variables:on"] });
   m.prisma.secretUse.findMany.mockResolvedValue([{ name: "db_password", environmentId: "env1", version: 3, fingerprint: "fp_a" }]);
@@ -97,4 +99,31 @@ it("says not known when GitHub can't compare, and never asks GitHub for a non-Gi
   if (!other.ok) throw new Error("expected ok");
   expect(other.report.migrations?.state).toBe("not_known");
   expect(m.compare).not.toHaveBeenCalled();
+});
+
+it("says when the service answers another commit than V19 deployed, and nothing when Live truth can't be read", async () => {
+  m.prisma.deploymentExecution.findFirst.mockResolvedValue({ id: "ex1", environmentId: "env1", repositoryFullName: "acme/web", sourceCommitSha: SHA, deployMode: "workflow", configSnapshot: null, completedAt: LIVE, createdAt: LIVE });
+  m.serving.mockResolvedValue({ service: "api", truth: { verdict: "serving_other", sentence: "V19 deployed 3f2a91c, but the service answers 9b1c2d3." } });
+  const r = await readRollbackConfig("org1", "ex1", { migrations: true });
+  if (!r.ok) throw new Error("expected ok");
+  expect(m.serving).toHaveBeenCalledWith("org1", "env1", "acme/web");
+  expect(r.report.servingNote).toContain("api: V19 deployed 3f2a91c, but the service answers 9b1c2d3.");
+  m.serving.mockRejectedValue(new Error("down"));
+  const quiet = await readRollbackConfig("org1", "ex1", { migrations: true });
+  if (!quiet.ok) throw new Error("expected ok");
+  expect(quiet.report.servingNote).toBeUndefined();
+});
+
+it("writes down what an unattended rollback leaves, names only, and records nothing when it can't read", async () => {
+  const line = await noteUnattendedRollback({ organizationId: "org1", targetExecutionId: "ex1", rollbackExecutionId: "ex9", by: "v19_watch", actorUserId: "u1" });
+  expect(line).toContain("it leaves secret db_password and flag new-checkout as they are now");
+  const event = m.audit.mock.calls[0][1];
+  expect(event).toMatchObject({ organizationId: "org1", kind: "rollback_config.noted", subjectId: "ex9", actorUserId: "u1" });
+  expect(JSON.stringify(event)).not.toMatch(/fp_a|fp_b|ciphertext/);
+  expect(event.detailJson.by).toBe("v19_watch");
+
+  m.audit.mockClear();
+  m.prisma.deploymentExecution.findFirst.mockRejectedValue(new Error("db down"));
+  expect(await noteUnattendedRollback({ organizationId: "org1", targetExecutionId: "ex1", rollbackExecutionId: null, by: "v19_watch" })).toBeNull();
+  expect(m.audit).not.toHaveBeenCalled();
 });
