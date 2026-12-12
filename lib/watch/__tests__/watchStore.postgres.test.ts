@@ -293,7 +293,7 @@ suite("V19 Watch on PostgreSQL", () => {
     const db = binding.client!;
     process.env.SUPPORT_TOKEN_SECRET ??= "watch-page-test-secret-123";
     const inc = await import("../watchPageIncidentStore");
-    const kernel = await import("../watchPageIncidents");
+    const tokens = await import("../watchPageTokens");
     const ctx = { organizationId: org, userId: "user_owner" };
     const svc = await store.saveService({ ...ctx, canDeploy: true }, null, { name: "Incident API", environmentId: env, repositoryFullName: "acme/incident-api", rollbackMode: "notify", windowMinutes: 30 });
     if (!svc.ok) throw new Error(String(svc.error));
@@ -320,10 +320,10 @@ suite("V19 Watch on PostgreSQL", () => {
 
     // Subscribers: a confirm token for this page confirms; an unsubscribe token stops it; a forged one does nothing.
     const secret = process.env.SUPPORT_TOKEN_SECRET!;
-    expect(await inc.applySubscriptionToken("confirm", kernel.issuePageToken(secret, "confirm", page.id, "dana@example.com"))).toEqual({ result: "confirmed", slug });
+    expect(await inc.applySubscriptionToken("confirm", tokens.issuePageToken(secret, "confirm", page.id, "dana@example.com"))).toEqual({ result: "confirmed", slug });
     expect((await inc.readPageIncidents(org))?.subscribers[page.id]).toBe(1);
-    expect(await inc.applySubscriptionToken("unsubscribe", kernel.issuePageToken(secret, "confirm", page.id, "dana@example.com"))).toEqual({ result: "invalid" });
-    expect(await inc.applySubscriptionToken("unsubscribe", kernel.issuePageToken(secret, "unsubscribe", page.id, "dana@example.com"))).toEqual({ result: "unsubscribed", slug });
+    expect(await inc.applySubscriptionToken("unsubscribe", tokens.issuePageToken(secret, "confirm", page.id, "dana@example.com"))).toEqual({ result: "invalid" });
+    expect(await inc.applySubscriptionToken("unsubscribe", tokens.issuePageToken(secret, "unsubscribe", page.id, "dana@example.com"))).toEqual({ result: "unsubscribed", slug });
     expect((await inc.readPageIncidents(org))?.subscribers[page.id]).toBeUndefined();
 
     expect(await store.deleteStatusPage(ctx, page.id)).toBe(true);

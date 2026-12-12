@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { issuePageToken, verifyPageToken } from "@/lib/watch/watchPageTokens";
 import {
-  decideSubscribe, headlineWithIncidents, incidentAtomFeed, incidentEmailText, issuePageToken, normalizeEmail, publicIncidents, readUpdates, validateIncident, validateUpdate, verifyPageToken, MAX_UPDATES,
+  decideSubscribe, headlineWithIncidents, incidentAtomFeed, incidentEmailText, normalizeEmail, publicIncidents, readUpdates, validateIncident, validateUpdate, MAX_UPDATES,
 } from "../watchPageIncidents";
 
 const now = new Date("2026-12-12T12:00:00Z");

@@ -1,5 +1,5 @@
 /**
- * V19 Watch status page incidents and email subscribers (pure apart from node:crypto).
+ * V19 Watch status page incidents and email subscribers.
  *
  * - An incident is written by a person (never by V19 on its own): a title, an impact, the services it touches
  *   and a timeline of updates, each in one of four states. Resolved is final.
@@ -8,7 +8,6 @@
  *   one page never works on another.
  * - The public view and the Atom feed show only what the person wrote, never addresses, reasons or releases.
  */
-import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const INCIDENT_STATES = ["investigating", "identified", "monitoring", "resolved"] as const;
 export type IncidentState = (typeof INCIDENT_STATES)[number];
@@ -150,29 +149,4 @@ export function decideSubscribe(row: { confirmedAt: Date | null; unsubscribedAt:
   if (row.confirmedAt && !row.unsubscribedAt) return "quiet";
   if (row.confirmSentAt && now.getTime() - row.confirmSentAt.getTime() < CONFIRM_RESEND_MS) return "quiet";
   return "send_confirm";
-}
-
-type TokenKind = "confirm" | "unsubscribe";
-const TTL: Record<TokenKind, number> = { confirm: 7 * 86_400_000, unsubscribe: 10 * 365 * 86_400_000 };
-const mac = (secret: string, kind: TokenKind, body: string) => createHmac("sha256", secret).update(`v19-watch-page:${kind}:${body}`).digest("base64url");
-
-export function issuePageToken(secret: string, kind: TokenKind, pageId: string, email: string, now = new Date()): string {
-  const body = Buffer.from(JSON.stringify({ p: pageId, e: email, exp: now.getTime() + TTL[kind] }), "utf8").toString("base64url");
-  return `${body}.${mac(secret, kind, body)}`;
-}
-
-/** The page and address when the token is authentic, unexpired and of this kind. */
-export function verifyPageToken(secret: string, kind: TokenKind, token: unknown, now = new Date()): { pageId: string; email: string } | null {
-  if (typeof token !== "string" || token.length > 1_000) return null;
-  const [body, sig, extra] = token.split(".");
-  if (!body || !sig || extra !== undefined) return null;
-  const expected = Buffer.from(mac(secret, kind, body));
-  const got = Buffer.from(sig);
-  if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
-  let p: unknown;
-  try { p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")); } catch { return null; }
-  if (!p || typeof p !== "object") return null;
-  const o = p as Record<string, unknown>;
-  if (typeof o.exp !== "number" || o.exp <= now.getTime() || typeof o.p !== "string" || o.p.length > 64 || typeof o.e !== "string" || !normalizeEmail(o.e)) return null;
-  return { pageId: o.p, email: o.e };
 }
