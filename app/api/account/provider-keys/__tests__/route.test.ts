@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 const m = vi.hoisted(() => ({ context: vi.fn(), admin: vi.fn(), origin: vi.fn(), list: vi.fn(), save: vi.fn(), remove: vi.fn(), audit: vi.fn(), health: vi.fn(), check: vi.fn() }));
 vi.mock("@/lib/ai/byokKeyCheck", () => ({ checkProviderKey: m.check }));
-vi.mock("@/lib/ai/workspaceByokHealth", () => ({ readAnthropicByokHealthFacts: m.health }));
+vi.mock("@/lib/ai/workspaceByokHealth", () => ({ readByokHealthFacts: m.health }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: m.context }));
 vi.mock("@/lib/auth/platformAdmin", () => ({ isAdminOrOwner: m.admin }));
 vi.mock("@/lib/auth/requestOrigin", () => ({ isSameOriginRequest: m.origin }));
