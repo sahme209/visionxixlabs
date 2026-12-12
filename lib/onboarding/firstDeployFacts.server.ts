@@ -110,8 +110,12 @@ export async function readFirstDeploy(organizationId: string): Promise<FirstDepl
   try {
     const row = await prisma.deploymentExecution.findFirst({ where: { organizationId, sourceCommitSha: { not: null } }, orderBy: { createdAt: "asc" }, select: { repositoryFullName: true, sourceCommitSha: true, environmentId: true, status: true, conclusion: true, createdAt: true } });
     if (!row) return null;
-    const env = await prisma.environment.findFirst({ where: { organizationId, id: row.environmentId }, select: { name: true } });
-    return { repository: row.repositoryFullName, commit: row.sourceCommitSha, environment: env?.name ?? null, outcome: deploymentOutcomeLabel(row.status, row.conclusion).label, at: row.createdAt.toISOString() };
+    const [env, owner] = await Promise.all([
+      prisma.environment.findFirst({ where: { organizationId, id: row.environmentId }, select: { name: true } }),
+      // Sign-up = the first owner joining (the same "created" the founder funnel uses). Best-effort.
+      prisma.orgMembership.findFirst({ where: { organizationId, role: "owner" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }).catch(() => null),
+    ]);
+    return { repository: row.repositoryFullName, commit: row.sourceCommitSha, environment: env?.name ?? null, outcome: deploymentOutcomeLabel(row.status, row.conclusion).label, at: row.createdAt.toISOString(), signedUpAt: owner?.createdAt.toISOString() ?? null };
   } catch {
     return null;
   }

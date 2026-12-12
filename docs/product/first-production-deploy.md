@@ -33,3 +33,7 @@ Tests: `lib/onboarding/__tests__/recommendedProductionRule.test.ts`, `firstDeplo
 ## Verified end to end (2026-12-07, local server, fresh accounts)
 
 A new company workspace (owner and one invited admin) went from sign-up to a Production deploy using only the desktop app and the steps it shows: GitHub connected, Staging and Production created, the repository registered from Deploy (which added the recommended Production rule), the workflow set in place, a Staging deploy, the build digest reported by CI with the reporting key, Staging redeployed with the digest, approval requested, the invited admin approved, and Production deployed the same build. "Add an approver" stayed open until the admin joined. The digest the workflow rebuilds must match the one CI reported; a different one fails the Staging deploy and the build-once check, as intended.
+
+## Time from sign-up to first deploy
+
+The first-deploy receipt (cockpit Overview and setup guide, desktop Home) says how long the workspace took: "From sign-up to this deploy: 23 minutes." Sign-up is when the workspace's first owner joined, the same moment the founder funnel counts as created. The founder funnel (`/founder/funnel`) shows the median across every workspace that has deployed. Rules live in `lib/onboarding/timeToFirstDeploy.ts` (pure): a time that is missing, unreadable or earlier than sign-up is never shown, and workspaces that have not deployed are left out of the median, never counted as zero.
