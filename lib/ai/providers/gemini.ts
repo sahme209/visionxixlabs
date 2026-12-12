@@ -5,11 +5,13 @@ import { denyIsolatedExternalIO } from "@/lib/billing/isolatedApplication/runtim
  */
 
 import type { GenerateTextOptions, GenerateTextResult } from "./types";
+import { safeOptionsForModel } from "@/lib/ai/modelInput";
 
 export async function generateText(
-  opts: GenerateTextOptions
+  rawOpts: GenerateTextOptions
 ): Promise<GenerateTextResult> {
   denyIsolatedExternalIO();assertOnlineAIDispatch();
+  const opts = safeOptionsForModel(rawOpts);
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new Error("GEMINI_API_KEY not set");
 

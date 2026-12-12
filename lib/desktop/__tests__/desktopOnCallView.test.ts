@@ -3,8 +3,8 @@ import {createElement} from "react";
 import {afterEach, expect, it, vi} from "vitest";
 import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react";
 
-const m = vi.hoisted(() => ({read: vi.fn(), ack: vi.fn(), cover: vi.fn(), release: vi.fn()}));
-vi.mock("../../../desktop/src/lib/desktopClient", () => ({desktopClient: {getOnCall: m.read, acknowledgeOnCallPage: m.ack, coverOnCallShift: m.cover, releaseOnCallCover: m.release}}));
+const m = vi.hoisted(() => ({read: vi.fn(), ack: vi.fn(), cover: vi.fn(), release: vi.fn(), escalate: vi.fn(), reassign: vi.fn()}));
+vi.mock("../../../desktop/src/lib/desktopClient", () => ({desktopClient: {getOnCall: m.read, acknowledgeOnCallPage: m.ack, coverOnCallShift: m.cover, releaseOnCallCover: m.release, escalateOnCallPage: m.escalate, reassignOnCallPage: m.reassign}}));
 vi.mock("../../../desktop/src/lib/cockpitLinks", () => ({openCockpitPage: vi.fn()}));
 
 import {OnCallView} from "../../../desktop/src/views/OnCallView";
@@ -49,6 +49,30 @@ it("puts the page paging you first, with the cause, who it moves to and when, an
   // Shown as acknowledged before the server answers: the paging card is gone.
   await waitFor(() => expect(screen.queryByRole("article", {name: "Deployment to Production failed"})).toBeNull());
   resolveAck({ok: true, data: {}});
+});
+
+it("lets the person paged send it on now or hand it to someone by name", async () => {
+  m.read.mockResolvedValue({ok: true, data: {...data, pages: [{...page, canEscalate: true, canReassign: true}], myPages: [{...page, canEscalate: true, canReassign: true}]}});
+  m.escalate.mockResolvedValue({ok: true, data: {userIds: ["ben"]}});
+  m.reassign.mockResolvedValue({ok: true, data: {}});
+  render(createElement(OnCallView, {active: true, revision: 1}));
+  const pass = await screen.findByRole("group", {name: "Can't take it?"});
+  fireEvent.click(screen.getByRole("button", {name: "Escalate now"}));
+  await waitFor(() => expect(m.escalate).toHaveBeenCalledWith("pg1"));
+  expect(await screen.findByText(/Sent on to Ben Ode\. It still pages you until someone acknowledges\./)).toBeTruthy();
+  // You can't hand a page to yourself: the list has everyone else.
+  const select = screen.getByRole("combobox", {name: "Hand this page to someone"}) as HTMLSelectElement;
+  expect([...select.options].map(o => o.textContent)).toEqual(["Hand to…", "Ben Ode"]);
+  fireEvent.change(select, {target: {value: "ben"}});
+  await waitFor(() => expect(m.reassign).toHaveBeenCalledWith("pg1", "ben"));
+  expect(pass).toBeTruthy();
+});
+
+it("hides Escalate now on the last step", async () => {
+  m.read.mockResolvedValue({ok: true, data: {...data, pages: [{...page, canEscalate: false, canReassign: true}], myPages: [{...page, canEscalate: false, canReassign: true}]}});
+  render(createElement(OnCallView, {active: true, revision: 1}));
+  await screen.findByRole("group", {name: "Can't take it?"});
+  expect(screen.queryByRole("button", {name: "Escalate now"})).toBeNull();
 });
 
 it("draws each schedule as a strip and lets you cover someone else's shift in one click", async () => {

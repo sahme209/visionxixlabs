@@ -102,4 +102,16 @@ describe("switchboard close-up", () => {
     (buttons.find((b) => String(b.props["aria-label"]).startsWith("Datadog"))!.props.onClick as () => void)();
     expect(picks).toEqual(["datadog"]);
   });
+  it("offers the way to a tool's own row only when the page can take the viewer there, in words that fit its state", async () => {
+    const { sbCloseUp, sbGoToLabel } = await import("@/lib/integrations/switchboard");
+    expect([sbGoToLabel("bad"), sbGoToLabel("attention"), sbGoToLabel("ok")]).toEqual(["Reconnect it", "Check this connection", "Go to its settings"]);
+    const scene = buildSwitchboard({ connections: [{ provider: "github", tone: "bad", state: "Revoked" }, ok("datadog")] });
+    const closeUp = sbCloseUp(scene, "github", new Date("2026-12-06T12:00:00Z"), "UTC");
+    expect(flat(renderSwitchboard(h, scene, { selectedId: "github", onSelect: () => undefined, closeUp })).some((n) => n.props.className === "cu-act")).toBe(false);
+    const went: string[] = [];
+    const act = flat(renderSwitchboard(h, scene, { selectedId: "github", onSelect: () => undefined, closeUp, onGoTo: (p) => went.push(p) })).find((n) => n.props.className === "cu-act")!;
+    expect(act.children).toEqual(["Reconnect it"]);
+    (act.props.onClick as () => void)();
+    expect(went).toEqual(["github"]);
+  });
 });

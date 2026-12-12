@@ -9,6 +9,7 @@ import { reviewKubernetes } from "../../kubeReview/kubeReviewKernel";
 import { reviewDependencies } from "../../depReview/depReviewKernel";
 import { reviewWorkflows } from "../../workflowReview/workflowReviewKernel";
 import { reviewDockerfiles } from "../../imageReview/imageReviewKernel";
+import { reviewTerraform } from "../../tfReview/tfReviewKernel";
 
 describe("Reach kernel", () => {
   it("fans out one row per lane and says what it reaches", () => {
@@ -159,6 +160,31 @@ describe("Reach kernel", () => {
     expect(html).toContain("→ node:20<");
     expect(html).toContain("the base image&#x27;s user (not set here)");
     expect(html).toContain("did not look inside the base images");
+  });
+
+  it("shows the Terraform change review in the code lane and says it ran no plan", () => {
+    const base = reachFixture();
+    const sg = (cidr: string) => `resource "aws_security_group" "web" {\n  ingress {\n    from_port = 443\n    to_port = 443\n    cidr_blocks = ["${cidr}"]\n  }\n}\n`;
+    const terraform = reviewTerraform({ files: [{ path: "infra/network.tf", before: sg("10.0.0.0/8"), after: sg("0.0.0.0/0") }], tags: ["tf-off:module-unpinned"] })!;
+    const scene = buildReach({ data: reachFixture({ code: { ...base.code, terraform } }), width: 900 });
+    expect(scene.nodes.find((n) => n.id === "code:terraform")).toMatchObject({ label: "Terraform: worth a look", source: "read", tone: "wait", lane: "code" });
+    expect(scene.sub).toContain("Worth a look: opens a network rule to the whole internet.");
+    const close = rhCloseUp(scene, "code:terraform", new Date(base.readAt), "UTC")!;
+    const html = renderToStaticMarkup(renderReach(createElement as unknown as RhH, scene, { selectedId: "code:terraform", onSelect: () => undefined, closeUp: close }));
+    expect(html).toContain("Terraform change review");
+    expect(html).toContain("lets the whole internet in on port 443");
+    expect(html).toContain("Counted in the files, not from a plan.");
+    expect(html).toContain("off: module-unpinned");
+    expect(html).toContain("It ran no plan");
+    expect(html).not.toMatch(/\bsafe\b/i);
+  });
+
+  it("says which reviews V19 could not run instead of showing nothing", () => {
+    const base = reachFixture();
+    const one = buildReach({ data: reachFixture({ code: { ...base.code, reviewsFailed: ["Dockerfile review"] } }), width: 900 });
+    expect(one.sub).toContain("V19 could not run the Dockerfile review this time; check that part by hand.");
+    const two = buildReach({ data: reachFixture({ code: { ...base.code, reviewsFailed: ["dependency review", "Terraform review"] } }), width: 900 });
+    expect(two.sub).toContain("V19 could not run the dependency review and Terraform review this time; check those parts by hand.");
   });
 
   it("puts the Undo check first in the code lane and says what Roll back won't undo", () => {

@@ -69,6 +69,20 @@ export function OnCallView({ active, revision, subTabs }: { active: boolean; rev
     setNotice(r.ok ? "Acknowledged. Escalation stopped. Resolve the incident in Tickets once it's fixed." : errorText(r.error));
     await load();
   };
+  const escalateNow = async (page: OnCallPageRead) => {
+    setBusy(`escalate:${page.id}`);
+    const r = await desktopClient.escalateOnCallPage(page.id);
+    setBusy(undefined);
+    setNotice(r.ok ? `Sent on to ${r.data.userIds.map(name).join(", ") || "the next step"}. It still pages you until someone acknowledges.` : errorText(r.error));
+    await load();
+  };
+  const reassign = async (page: OnCallPageRead, toUserId: string) => {
+    setBusy(`reassign:${page.id}`);
+    const r = await desktopClient.reassignOnCallPage(page.id, toUserId);
+    setBusy(undefined);
+    setNotice(r.ok ? `Handed to ${name(toUserId)}, who is being paged now. If they don't acknowledge, escalation carries on.` : errorText(r.error));
+    await load();
+  };
   const cover = async (schedule: Schedule, until: string, label: string) => {
     setBusy(`cover:${schedule.id}`);
     const r = await desktopClient.coverOnCallShift(schedule.id, until);
@@ -107,7 +121,7 @@ export function OnCallView({ active, revision, subTabs }: { active: boolean; rev
     {data && <div className="mt-4 space-y-6 overflow-y-auto pb-6">
       {!data.pagingEnabled && <p className="text-xs text-zinc-400">Paging is switched off on this V19 server. Nobody is paged until it's switched back on.</p>}
 
-      {mine.map(page => <PagingHero key={page.id} page={page} name={name} now={clock} busy={busy === page.id} onAcknowledge={acknowledge} />)}
+      {mine.map(page => <PagingHero key={page.id} page={page} name={name} now={clock} busy={busy === page.id} onAcknowledge={acknowledge} members={data.members.filter(m => m.id !== data.me)} acting={busy === `escalate:${page.id}` || busy === `reassign:${page.id}`} onEscalate={escalateNow} onReassign={reassign} />)}
 
       <section aria-labelledby="oncall-now" className="space-y-3">
         <h2 id="oncall-now" className="text-sm font-medium text-zinc-100">Who is on call</h2>
@@ -134,7 +148,10 @@ export function OnCallView({ active, revision, subTabs }: { active: boolean; rev
   </section>;
 }
 
-function PagingHero({ page, name, now, busy, onAcknowledge }: { page: OnCallPageRead; name: (id: string | null | undefined) => string; now: number; busy: boolean; onAcknowledge: (page: OnCallPageRead) => void }) {
+function PagingHero({ page, name, now, busy, onAcknowledge, members, acting, onEscalate, onReassign }: {
+  page: OnCallPageRead; name: (id: string | null | undefined) => string; now: number; busy: boolean; onAcknowledge: (page: OnCallPageRead) => void;
+  members: OnCallData["members"]; acting: boolean; onEscalate: (page: OnCallPageRead) => void; onReassign: (page: OnCallPageRead, toUserId: string) => void;
+}) {
   const started = Date.parse(page.triggeredAt);
   return <article className="oncall-hero" aria-labelledby={`hero-${page.id}`} data-severity={page.incident?.severity ?? "unknown"}>
     <p className="oncall-hero-kicker"><span className="oncall-hero-pulse" aria-hidden="true" />You're being paged · {severityLabel(page.incident?.severity)} · {Number.isFinite(started) ? `started ${formatAgo(now - started)}` : ""}</p>
@@ -145,6 +162,14 @@ function PagingHero({ page, name, now, busy, onAcknowledge }: { page: OnCallPage
       <button type="button" className="btn-primary oncall-hero-ack" disabled={busy} onClick={() => onAcknowledge(page)}>{busy ? "Acknowledging…" : "Acknowledge"}</button>
       <span className="oncall-hero-next">{nextStepWords(page, name, now)}</span>
     </div>
+    {(page.canEscalate || page.canReassign) && <div className="oncall-hero-pass" role="group" aria-label="Can't take it?">
+      <span>Can't take it?</span>
+      {page.canEscalate && <button type="button" className="btn-secondary btn-quiet" disabled={acting || busy} onClick={() => onEscalate(page)}>Escalate now</button>}
+      {page.canReassign && members.length > 0 && <select aria-label="Hand this page to someone" className="oncall-hero-select" disabled={acting || busy} value="" onChange={e => { if (e.target.value) onReassign(page, e.target.value); }}>
+        <option value="">Hand to…</option>
+        {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+      </select>}
+    </div>}
   </article>;
 }
 

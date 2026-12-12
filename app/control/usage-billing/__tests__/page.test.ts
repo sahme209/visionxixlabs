@@ -2,10 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 
-const io = vi.hoisted(() => ({ members: vi.fn(), usage: vi.fn(), settled: vi.fn(), pending: vi.fn(), purchases: vi.fn(), quota: vi.fn(), plan: vi.fn(), holds: vi.fn() }));
+const io = vi.hoisted(() => ({ members: vi.fn(), usage: vi.fn(), settled: vi.fn(), pending: vi.fn(), purchases: vi.fn(), quota: vi.fn(), plan: vi.fn(), holds: vi.fn(), pastReceipt: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/billing/isolatedApplication/scope", () => ({ withIsolatedWorkspaceScope: (_context: unknown, _kind: unknown, operation: () => unknown) => operation() }));
 vi.mock("@/lib/auth/currentContext", () => ({ currentContext: async () => ({ isAuthenticated: true, organizationId: "org_evidence", email: "owner@example.test", roles: ["owner"] }) }));
+vi.mock("@/lib/billing/monthReceiptRead", () => ({ readMonthReceipt: io.pastReceipt }));
 vi.mock("@/lib/auth/platformAdmin", () => ({ isAdminOrOwner: () => true }));
 vi.mock("@/lib/billing/stripeHelper", () => ({ describeStripeStatus: () => ({ mode: "test" }), creditCheckoutMode: () => "test" }));
 vi.mock("@/lib/billing/deploymentQuota", () => ({ checkDeploymentQuota: io.quota }));
@@ -228,4 +229,27 @@ it("distinguishes requested checkout amounts, verified payment, refund and net A
   expect(receipt.getByText("partial topup").closest("li")!.textContent).toContain("$7.50");
   expect(receipt.getByText("unverified topup").closest("li")!.textContent).toContain("payment confirmation unavailable");
   expect(receipt.getByText("Paid by card", { selector: ".ub-total span" }).nextElementSibling!.textContent).toBe("Unavailable");
+});
+
+it("shows an earlier month's receipt when one is picked, and this month's for a month outside the last 12", async () => {
+  const { buildMonthReceipt } = await import("@/lib/billing/monthReceipt");
+  const now = new Date();
+  const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const key = `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}`;
+  const label = prev.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  io.pastReceipt.mockResolvedValue(buildMonthReceipt({ purchases: [{ id: "old-pack", name: "Earlier pack", status: "paid", pricePaidCents: 2500, refundedAmountCents: 0, createdAt: prev, onInvoice: false, confirmed: true }], aiSettledCents: 777, servicesChargedCents: null }));
+  render(await Page({ searchParams: Promise.resolve({ receiptMonth: key }) }));
+  const receipt = within(screen.getByRole("region", { name: `${label} receipt` }));
+  expect(io.pastReceipt).toHaveBeenCalledWith("org_evidence", expect.objectContaining({ key, current: false }));
+  expect(receipt.getByText(`Every charge in ${label}, with where it came from`)).toBeTruthy();
+  // The purchase is older than the transactions listed below, so it links to the list, not to a missing row.
+  expect(receipt.getByText("Earlier pack").closest("a")!.getAttribute("href")).toBe("#transactions-heading");
+  expect(receipt.getByText("Taken from your balance", { selector: ".ub-total span" }).nextElementSibling!.textContent).toBe("Unavailable");
+  expect((receipt.getByLabelText("Month") as HTMLSelectElement).value).toBe(key);
+  expect(receipt.getByRole("link", { name: "Download CSV" }).getAttribute("href")).toBe(`/api/control/month-receipt?month=${key}&format=csv`);
+  cleanup();
+  io.pastReceipt.mockClear();
+  render(await Page({ searchParams: Promise.resolve({ receiptMonth: "2019-01" }) }));
+  expect(io.pastReceipt).not.toHaveBeenCalled();
+  expect(within(screen.getByRole("region", { name: /receipt$/ })).getByText("Every charge this month, with where it came from")).toBeTruthy();
 });

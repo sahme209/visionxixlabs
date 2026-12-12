@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  unusedDays,
   checkReason, checkRotateEveryDays, consumersOf, describeSecretChange, governingEnvironment, maskSecretValues,
   reminderDue, rotationComplete, rotationState, secretChangeContent, secretsEnabled, valuesReusedAcrossTiers,
 } from "../secretsKernel";
@@ -105,5 +106,19 @@ describe("describeSecretChange and masking", () => {
   it("masks longest values first and leaves short ones", () => {
     const a = "placeholder-a", b = "placeholder-a-longer";
     expect(maskSecretValues(`token=${b} other=${a} pin=abc`, [a, b, "abc"])).toBe("token=*** other=*** pin=abc");
+  });
+});
+
+describe("unusedDays", () => {
+  const now = new Date("2026-12-12T00:00:00Z");
+  const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000);
+  it("is null while a workload used it in the window, or the secret is younger than the window", () => {
+    expect(unusedDays({ createdAt: daysAgo(200), lastReadAt: daysAgo(100), recentConsumers: 1 }, now)).toBeNull();
+    expect(unusedDays({ createdAt: daysAgo(10), lastReadAt: null, recentConsumers: 0 }, now)).toBeNull();
+    expect(unusedDays({ createdAt: daysAgo(200), lastReadAt: daysAgo(29), recentConsumers: 0 }, now)).toBeNull();
+  });
+  it("counts from the last read, or from creation when never read", () => {
+    expect(unusedDays({ createdAt: daysAgo(200), lastReadAt: daysAgo(45), recentConsumers: 0 }, now)).toBe(45);
+    expect(unusedDays({ createdAt: daysAgo(30), lastReadAt: null, recentConsumers: 0 }, now)).toBe(30);
   });
 });

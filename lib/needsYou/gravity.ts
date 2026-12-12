@@ -19,6 +19,8 @@ export interface GvSector {
   /** Plain name of this kind of thing, e.g. "Approvals". */
   label: string;
   tone: GvTone;
+  /** What opening one of these does, in the viewer's words ("Decide this approval"). The close-up's button. */
+  action?: string;
 }
 
 export interface GvItem {
@@ -35,10 +37,15 @@ export interface GvItem {
   expiresAt?: string | null;
   /** Other recorded facts about it, shown beside its close-up. */
   facts?: readonly CloseUpFact[];
+  /** What opening this one does, when it differs from its kind's ("Open the failed run"). */
+  action?: string;
 }
 
 /** What one waiting thing opens. Turned into a close-up by gvCloseUp. */
-export interface GvDetail { title: string; kicker: string; tone: CloseUpTone; since: string | null; steps: CloseUpStepInput[]; facts: CloseUpFact[]; rank: number }
+export interface GvDetail { title: string; kicker: string; tone: CloseUpTone; since: string | null; steps: CloseUpStepInput[]; facts: CloseUpFact[]; rank: number; action: string }
+
+/** The button on a close-up when its kind names no action of its own. */
+export const GV_OPEN = "Open it";
 
 export interface GvInput {
   sectors: readonly GvSector[];
@@ -160,7 +167,7 @@ export function buildGravity(input: GvInput): GvScene {
     const steps: CloseUpStepInput[] = [{ at: item.since ?? null, label: "Started waiting", by: item.by, note: item.detail && !(item.by && item.detail.toLowerCase().includes(item.by.toLowerCase())) ? item.detail : undefined, tone: sector.tone === "bad" ? "bad" : "wait" }];
     if (item.expiresAt) steps.push({ at: item.expiresAt, label: "Expires if nobody decides", by: "V19, by itself", planned: true });
     details[item.id] = {
-      title: item.title, kicker: sector.label, tone: sector.tone === "bad" ? "bad" : "wait", since: item.since ?? null, steps, rank: index + 1,
+      title: item.title, kicker: sector.label, tone: sector.tone === "bad" ? "bad" : "wait", since: item.since ?? null, steps, rank: index + 1, action: item.action ?? sector.action ?? GV_OPEN,
       facts: [{ label: "Kind", value: sector.label }, ...(item.facts ?? [])],
     };
   });

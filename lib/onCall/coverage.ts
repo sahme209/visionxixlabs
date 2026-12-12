@@ -5,7 +5,7 @@
  * the schedules, covers (overrides) and memberships as they stand now: a later edit changes the answer, so it is
  * a forecast of the current setup, never a promise that someone will answer.
  */
-import { onCallAt, parseSteps, policyFor, type OverrideShape, type PolicyStep, type ScheduleShape } from "./onCallKernel";
+import { onCallAt, parseSteps, policyFor, stepTargets, type OverrideShape, type PolicyStep, type ScheduleShape } from "./onCallKernel";
 
 export const COVERAGE_DAYS = 14;
 export const COVERAGE_SEVERITIES = ["critical", "high"] as const;
@@ -74,12 +74,21 @@ function changePoints(schedules: readonly ScheduleShape[], overrides: readonly O
 
 /** Who a step reaches at `at`, and the former member a schedule names when it reaches nobody. */
 function stepReach(step: PolicyStep, schedules: readonly ScheduleShape[], overrides: readonly OverrideShape[], memberIds: ReadonlySet<string>, at: Date): { reached: boolean; formerMemberId: string | null } {
-  if (step.target.kind === "user") return { reached: memberIds.has(step.target.id), formerMemberId: memberIds.has(step.target.id) ? null : step.target.id };
-  const schedule = schedules.find((s) => s.id === step.target.id);
-  if (!schedule) return { reached: false, formerMemberId: null };
-  const who = onCallAt(schedule, overrides, at).userId;
-  if (!who) return { reached: false, formerMemberId: null };
-  return memberIds.has(who) ? { reached: true, formerMemberId: null } : { reached: false, formerMemberId: who };
+  let formerMemberId: string | null = null;
+  // A step that pages several targets reaches someone as soon as one of them does.
+  for (const target of stepTargets(step)) {
+    if (target.kind === "user") {
+      if (memberIds.has(target.id)) return { reached: true, formerMemberId: null };
+      formerMemberId ??= target.id;
+      continue;
+    }
+    const schedule = schedules.find((s) => s.id === target.id);
+    const who = schedule ? onCallAt(schedule, overrides, at).userId : null;
+    if (!who) continue;
+    if (memberIds.has(who)) return { reached: true, formerMemberId: null };
+    formerMemberId ??= who;
+  }
+  return { reached: false, formerMemberId };
 }
 
 /**

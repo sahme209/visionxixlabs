@@ -60,6 +60,18 @@ describe("Reach changes: what changed since someone looked", () => {
     ]);
   });
 
+  it("says when the commit under review moved and when a change review now says something else", () => {
+    const before = reachFixture();
+    const review = (verdict: "look" | "stop") => ({ verdict, files: [], findings: [], blocks: { added: 0, changed: 0, removed: 0 }, counts: { block: 0, warn: 0 }, policy: { off: [], changed: [] }, sentence: "" });
+    const withTf = reachFixture({ code: { ...before.code, terraform: review("look") } });
+    const after = reachFixture({ digest: "2".repeat(64), subject: { ...before.subject, commit: "f".repeat(40) }, code: { ...before.code, terraform: review("stop") } });
+    expect(reachChanges(withTf, after, 10)).toEqual([
+      "The commit under review is now fffffff, not " + before.subject.commit!.slice(0, 7) + ".",
+      "The Terraform review now says: policy says stop.",
+    ]);
+    expect(reachChanges(withTf, reachFixture({ digest: "3".repeat(64) }), 10)).toEqual(["The change no longer touches what the Terraform review reads."]);
+  });
+
   it("names a new incident, a flag turned off and changed labels, and caps the list", () => {
     const before = reachFixture();
     const after = reachFixture({
