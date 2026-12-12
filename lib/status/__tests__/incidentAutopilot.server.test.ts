@@ -49,4 +49,29 @@ describe("runIncidentAutopilot", () => {
     await runIncidentAutopilot({ current: down, previousComponents: [{ id: "billing_plane", verdict: "operational" }] });
     expect(m.logAudit).not.toHaveBeenCalled();
   });
+
+  it("records a failed write, never emails, and still runs the other actions", async () => {
+    m.activeMaintenance.mockResolvedValue([]);
+    m.create.mockRejectedValue(new Error("db down"));
+    const actions = await runIncidentAutopilot({ current: down, previousComponents: [{ id: "billing_plane", verdict: "down" }] });
+    expect(actions.map((a) => a.kind)).toEqual(["open"]);
+    expect(m.notify).not.toHaveBeenCalled();
+    expect(m.logAudit).toHaveBeenCalledWith({ action: "status_incident_auto_action_failed", actor: "system", metadata: { kind: "open", step: "write", componentId: "billing_plane" } });
+  });
+
+  it("records a failed notice after the incident was opened, without retrying it", async () => {
+    m.activeMaintenance.mockResolvedValue([]);
+    m.notify.mockRejectedValue(new Error("email down"));
+    await runIncidentAutopilot({ current: down, previousComponents: [{ id: "billing_plane", verdict: "down" }] });
+    expect(m.notify).toHaveBeenCalledTimes(1);
+    expect(m.logAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "status_incident_auto_opened" }));
+    expect(m.logAudit).toHaveBeenCalledWith({ action: "status_incident_auto_action_failed", actor: "system", metadata: { kind: "open", step: "notify", incidentId: "inc_1", componentId: "billing_plane" } });
+  });
+
+  it("still emails subscribers when only the audit record fails", async () => {
+    m.activeMaintenance.mockResolvedValue([]);
+    m.logAudit.mockRejectedValue(new Error("audit down"));
+    await runIncidentAutopilot({ current: down, previousComponents: [{ id: "billing_plane", verdict: "down" }] });
+    expect(m.notify).toHaveBeenCalledWith("inc_1", "opened");
+  });
 });
