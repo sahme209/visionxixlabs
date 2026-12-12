@@ -11,6 +11,8 @@ import { mintApiKeyRecord } from "@/lib/security/mintApiKeyRecord";
 import { decideSelfServiceMint } from "@/lib/security/selfServiceApiKeyPolicy";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { parseAllowedCidrs } from "@/lib/security/ipAllowlist";
+import { checkKeyAgainstPolicy, policyDefaultDays } from "@/lib/security/apiKeyWorkspacePolicy";
+import { readApiKeyWorkspacePolicy } from "@/lib/security/apiKeyWorkspacePolicyServer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,7 +28,9 @@ export async function GET(request: NextRequest): Promise<Response> {
   try {
     const rows = await prisma.apiKey.findMany({ where: { organizationId: principal.organizationId }, orderBy: { createdAt: "desc" }, take: 100,
       select: { id: true, name: true, prefix: true, env: true, scopes: true, createdBy: true, lastUsedAt: true, expiresAt: true, revokedAt: true, rotatedAt: true, createdAt: true, allowedCidrs: true } });
-    return NextResponse.json({ ok: true, data: { apiKeys: rows } }, noStore);
+    // The workspace's own key policy, so the form offers only what the server would accept (null = unread; the server still checks).
+    const policy = await readApiKeyWorkspacePolicy(principal.organizationId);
+    return NextResponse.json({ ok: true, data: { apiKeys: rows, policy } }, noStore);
   } catch {
     return NextResponse.json({ ok: false, error: "api_keys_unavailable" }, { status: 503, ...noStore });
   }
@@ -41,10 +45,16 @@ export async function POST(request: NextRequest): Promise<Response> {
     const user = await prisma.user.findFirst({ where: { id: principal.userId }, select: { email: true } });
     if (!user?.email) return NextResponse.json({ ok: false, error: "owner_or_admin_required" }, { status: 403, ...noStore });
     const activeKeys = await prisma.apiKey.count({ where: { organizationId: principal.organizationId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } });
-    const decision = decideSelfServiceMint({ name: body?.name, scopes: body?.scopes, expiresInDays: body?.expiresInDays, env: body?.env, activeKeys }, now);
+    // The workspace's own policy can only tighten V19's rules; an unread policy makes no key.
+    const policy = await readApiKeyWorkspacePolicy(principal.organizationId);
+    if (!policy) return NextResponse.json({ ok: false, error: "api_key_policy_unavailable" }, { status: 503, ...noStore });
+    const expiresInDays = body?.expiresInDays === undefined ? policyDefaultDays(policy) : body.expiresInDays;
+    const decision = decideSelfServiceMint({ name: body?.name, scopes: body?.scopes, expiresInDays, env: body?.env, activeKeys }, now);
     if (!decision.ok) return NextResponse.json(decision, { status: decision.error === "too_many_keys" ? 409 : 400, ...noStore });
     const cidrs = parseAllowedCidrs(body?.allowedIps);
     if (!cidrs.ok) return NextResponse.json(cidrs, { status: 400, ...noStore });
+    const allowed = checkKeyAgainstPolicy(policy, { days: Math.round((decision.expiresAt.getTime() - now.getTime()) / 86_400_000), env: decision.env, cidrs: cidrs.cidrs });
+    if (!allowed.ok) return NextResponse.json(allowed, { status: 400, ...noStore });
     // Governance M04: a new credential is an increase, so it waits while the workspace is enrolled.
     if (!await workspaceUnenrolled(principal.organizationId)) return NextResponse.json({ ok: false, error: "governance_enrolled_credential_increase" }, { status: 409, ...noStore });
     const result = await mintApiKeyRecord({ organizationId: principal.organizationId, name: decision.name, scopes: decision.scopes, env: decision.env, createdBy: user.email, expiresAt: decision.expiresAt, allowedCidrs: cidrs.cidrs, correlationId: `desktop_apikey_${now.getTime().toString(36)}` });

@@ -1836,7 +1836,7 @@ export class DesktopClient {
   }
 
   /** This workspace's API keys, never their secrets. Owners and admins. */
-  listApiKeys(): Promise<ApiResult<{ apiKeys: WorkspaceApiKey[] }>> {
+  listApiKeys(): Promise<ApiResult<{ apiKeys: WorkspaceApiKey[]; /** The workspace's own key policy; null when unread. */ policy?: { maxDays: number | null; requireCidrsLive: boolean } | null }>> {
     return this.get("/api/desktop/api-keys");
   }
 

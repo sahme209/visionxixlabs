@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({
     apiKey: { findMany: vi.fn(), count: vi.fn(), updateMany: vi.fn() },
     user: { findFirst: vi.fn() },
     agentGatewayRequest: { updateMany: vi.fn() },
+    workspaceApiKeyPolicy: { findUnique: vi.fn() },
   },
 }));
 vi.mock("@/lib/desktop/resolveRequestDesktopSession", () => ({ resolveRequestDesktopSession: m.resolve }));
@@ -28,6 +29,7 @@ beforeEach(() => {
   m.db.apiKey.findMany.mockResolvedValue([{ id: "k1", name: "ci", prefix: "vxl_live_ab", scopes: ["governance:read"] }]);
   m.db.apiKey.updateMany.mockResolvedValue({ count: 1 });
   m.db.agentGatewayRequest.updateMany.mockResolvedValue({ count: 0 });
+  m.db.workspaceApiKeyPolicy.findUnique.mockResolvedValue(null);
   m.mint.mockResolvedValue({ apiKeyId: "k2", prefix: "vxl_live_cd", env: "live", scopes: ["secrets:read"], expiresAt: new Date("2027-01-01"), plaintext: "vxl_live_cd_secret" });
 });
 
@@ -64,6 +66,27 @@ describe("desktop API keys", () => {
     expect((await POST(post({ name: "x", scopes: ["governance:read"], expiresInDays: 30 }))).status).toBe(409);
     m.unenrolled.mockResolvedValueOnce(false);
     expect(await (await POST(post({ name: "x", scopes: ["governance:read"], expiresInDays: 30 }))).json()).toMatchObject({ error: "governance_enrolled_credential_increase" });
+    expect(m.mint).not.toHaveBeenCalled();
+  });
+
+  it("follows the workspace's own key policy: shorter keys and IP ranges on live keys", async () => {
+    const { POST } = await import("../route");
+    m.db.workspaceApiKeyPolicy.findUnique.mockResolvedValue({ maxDays: 14, requireCidrsLive: true });
+    expect(await (await POST(post({ name: "x", scopes: ["governance:read"], expiresInDays: 30, env: "live", allowedIps: "203.0.113.0/24" }))).json()).toMatchObject({ error: "expiry_over_workspace_limit" });
+    expect(await (await POST(post({ name: "x", scopes: ["governance:read"], expiresInDays: 14, env: "live" }))).json()).toMatchObject({ error: "ip_ranges_required" });
+    expect(m.mint).not.toHaveBeenCalled();
+    // No expiry chosen: the policy's limit, not V19's 30 days. A test key needs no ranges.
+    expect((await POST(post({ name: "x", scopes: ["governance:read"], env: "test" }))).status).toBe(201);
+    const expiresAt = (m.mint.mock.calls[0]![0] as { expiresAt: Date }).expiresAt.getTime();
+    expect(expiresAt - Date.now()).toBeLessThanOrEqual(14 * 86_400_000 + 1000);
+  });
+
+  it("makes no key when the key policy can't be read", async () => {
+    const { POST } = await import("../route");
+    m.db.workspaceApiKeyPolicy.findUnique.mockRejectedValue(new Error("db down"));
+    const res = await POST(post({ name: "x", scopes: ["governance:read"], expiresInDays: 7 }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: "api_key_policy_unavailable" });
     expect(m.mint).not.toHaveBeenCalled();
   });
 

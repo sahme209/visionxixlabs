@@ -14,6 +14,8 @@ import { mintApiKeyRecord } from "@/lib/security/mintApiKeyRecord";
 import { decideSelfServiceMint } from "@/lib/security/selfServiceApiKeyPolicy";
 import { workspaceUnenrolled } from "@/lib/governance/intelligence/enrolledRefusal";
 import { parseAllowedCidrs } from "@/lib/security/ipAllowlist";
+import { checkKeyAgainstPolicy, policyDefaultDays } from "@/lib/security/apiKeyWorkspacePolicy";
+import { readApiKeyWorkspacePolicy } from "@/lib/security/apiKeyWorkspacePolicyServer";
 import { keyScopeUse } from "@/lib/security/keyScopeUse";
 import { readKeyScopeCalls } from "@/lib/security/keyScopeUseFacts";
 import { keySources, keySourcesLine } from "@/lib/security/keySources";
@@ -55,10 +57,16 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null) as Record<string, unknown> | null;
   const now = new Date();
   const activeKeys = await prisma.apiKey.count({ where: { organizationId: who.organizationId, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } });
-  const decision = decideSelfServiceMint({ name: body?.name, scopes: body?.scopes, expiresInDays: body?.expiresInDays, env: body?.env, activeKeys }, now);
+  // The workspace's own policy can only tighten V19's rules; an unread policy makes no key.
+  const policy = await readApiKeyWorkspacePolicy(who.organizationId);
+  if (!policy) return NextResponse.json({ ok: false, error: "api_key_policy_unavailable" }, { status: 503, ...noStore });
+  const expiresInDays = body?.expiresInDays === undefined ? policyDefaultDays(policy) : body.expiresInDays;
+  const decision = decideSelfServiceMint({ name: body?.name, scopes: body?.scopes, expiresInDays, env: body?.env, activeKeys }, now);
   if (!decision.ok) return NextResponse.json(decision, { status: decision.error === "too_many_keys" ? 409 : 400 });
   const cidrs = parseAllowedCidrs(body?.allowedIps);
   if (!cidrs.ok) return NextResponse.json(cidrs, { status: 400, ...noStore });
+  const allowed = checkKeyAgainstPolicy(policy, { days: Math.round((decision.expiresAt.getTime() - now.getTime()) / 86_400_000), env: decision.env, cidrs: cidrs.cidrs });
+  if (!allowed.ok) return NextResponse.json(allowed, { status: 400, ...noStore });
   // Governance M04: a new credential is an increase, so it waits while enrolled. Revoking still works.
   if (!await workspaceUnenrolled(who.organizationId)) return NextResponse.json({ ok: false, error: "governance_enrolled_credential_increase" }, { status: 409, ...noStore });
   const result = await mintApiKeyRecord({ organizationId: who.organizationId, name: decision.name, scopes: decision.scopes, env: decision.env, createdBy: who.email, expiresAt: decision.expiresAt, allowedCidrs: cidrs.cidrs, correlationId: `control_apikey_${now.getTime().toString(36)}` });
