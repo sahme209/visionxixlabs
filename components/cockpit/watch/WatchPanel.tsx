@@ -1,5 +1,6 @@
 "use client";
 
+import { PageIncidents, type PageIncidentsData } from "./PageIncidents";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MetricChecks, type MetricCheck } from "./MetricChecks";
@@ -18,7 +19,7 @@ type Service = {
 };
 type Trigger = { id: string; serviceName: string; executionId: string; action: string; outcome: TriggerOutcome; detail: string | null; reasons: string[]; createdAt: string };
 type Page = { id: string; slug: string; title: string; serviceIds: string[]; published: boolean };
-type Data = { canManage: boolean; services: Service[]; statusPages: Page[]; triggers: Trigger[]; environments: Array<{ id: string; name: string; slug: string }>; hostingApps: Array<{ id: string; name: string; repositoryFullName: string }>; alerts: AlertsView | null; outages: Outage[] | null; readAt: string };
+type Data = { canManage: boolean; services: Service[]; statusPages: Page[]; triggers: Trigger[]; environments: Array<{ id: string; name: string; slug: string }>; hostingApps: Array<{ id: string; name: string; repositoryFullName: string }>; alerts: AlertsView | null; outages: Outage[] | null; pageIncidents?: PageIncidentsData; readAt: string };
 
 const TONE: Record<WatchVerdict, string> = { healthy: "text-emerald-300", degraded: "text-zinc-200", failing: "text-rose-300", unknown: "text-zinc-400" };
 const DOT: Record<WatchVerdict, string> = { healthy: "bg-emerald-400", degraded: "bg-zinc-300", failing: "bg-rose-400", unknown: "bg-zinc-500" };
@@ -339,6 +340,7 @@ function StatusPages({ data, onChanged }: { data: Data; onChanged: (message?: st
               <span>{p.title} · {p.published ? <Link href={`/watch/${p.slug}`} className="underline" target="_blank">/watch/{p.slug}</Link> : <span className="text-zinc-400">not published</span>}</span>
               {p.published && <code className="text-xs text-zinc-500">![status]({origin}/watch/{p.slug}/badge.svg)</code>}
               {data.canManage && <span className="flex gap-3 text-xs"><button type="button" onClick={() => setForm({ id: p.id, slug: p.slug, title: p.title, serviceIds: p.serviceIds, published: p.published })} className="underline">Edit</button><button type="button" onClick={async () => { if (confirm(`Remove /watch/${p.slug}?`)) onChanged((await post({ action: "delete_status_page", id: p.id })) ?? "Status page removed."); }} className="underline">Remove</button></span>}
+            <PageIncidents page={p} services={data.services} data={data.pageIncidents === undefined ? { incidents: [], subscribers: {} } : data.pageIncidents} canManage={data.canManage} onChanged={onChanged} />
             </li>
           ))}
         </ul>

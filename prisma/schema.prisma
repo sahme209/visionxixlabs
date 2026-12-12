@@ -9028,6 +9028,44 @@ model WatchStatusPage {
   @@index([organizationId])
 }
 
+/// V19 Watch: an incident a person posted on a status page, with its timeline of updates.
+model WatchPageIncident {
+  id             String    @id @default(cuid())
+  organizationId String
+  pageId         String
+  title          String
+  /// minor | major
+  impact         String
+  /// investigating | identified | monitoring | resolved (the latest update's state)
+  state          String
+  serviceIds     String[]  @default([])
+  /// [{ at, state, body }], oldest first
+  updates        Json      @default("[]")
+  startedAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([pageId, startedAt])
+  @@index([organizationId])
+}
+
+/// V19 Watch: an email address following one status page (double opt-in).
+model WatchPageSubscriber {
+  id             String    @id @default(cuid())
+  organizationId String
+  pageId         String
+  email          String
+  confirmedAt    DateTime?
+  unsubscribedAt DateTime?
+  confirmSentAt  DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([pageId, email])
+  @@index([organizationId])
+}
+
 /// V19 Flags: a feature flag served by V19 (OpenFeature / OFREP). Every change to what a flag serves in an
 /// environment is a governed change (kind feature_flag): freezes, change windows, approvals, staged rollout.
 model V19Flag {
