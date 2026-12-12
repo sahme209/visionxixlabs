@@ -67,6 +67,15 @@ describe("takeStatusSample: the check before this one", () => {
     expect(logAudit).toHaveBeenCalledWith({ action: "status_sample_step_failed", actor: "system", metadata: { steps: ["previous", "autopilot", "follow_ups"], recorded: true } });
   });
 
+  it("records an hour whose reading couldn't be saved, so the uptime gap isn't quiet", async () => {
+    db.statusSample.findFirst.mockResolvedValue(previous(60));
+    db.statusSample.create.mockRejectedValue(new Error("db down"));
+    const out = await takeStatusSample(NOW);
+    expect(out.recorded).toBe(false);
+    expect(out.failedSteps).toEqual(["record"]);
+    expect(logAudit).toHaveBeenCalledWith({ action: "status_sample_step_failed", actor: "system", metadata: { steps: ["record"], recorded: false } });
+  });
+
   it("a failed audit write never fails the sample", async () => {
     autopilot.mockRejectedValue(new Error("db down"));
     logAudit.mockRejectedValue(new Error("audit down"));

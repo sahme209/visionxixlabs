@@ -1,0 +1,80 @@
+name: Kubernetes live acceptance (V19 gates and agent in kind)
+
+# Free, throwaway: a kind cluster on a GitHub-hosted runner with pinned Argo CD and Flagger releases.
+# Runs the shipped Argo CD PreSync gate Job, the shipped Flagger confirm webhooks and the shipped V19
+# Kubernetes agent Helm chart against a V19 stand-in that answers with V19's real gate and agent rules
+# (lib/kubeLive/__tests__/kubernetesLive.live.test.ts). No secrets, cloud accounts or V19 production access.
+on:
+  pull_request:
+    paths:
+      - 'deploy/kubernetes/**'
+      - 'lib/externalGates/kubernetesGate.ts'
+      - 'lib/kubeLive/**'
+      - '.github/workflows/kubernetes-live-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kubernetes-live-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  kind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      ARGOCD_VERSION: v3.6.1
+      FLAGGER_VERSION: v1.45.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Create kind cluster
+        run: |
+          set -euo pipefail
+          kind create cluster --name v19-kube --wait 120s
+          # Pods reach the V19 stand-in on this runner through the kind network's gateway.
+          HOST_IP=$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+          test -n "$HOST_IP"
+          echo "KIND_HOST_IP=$HOST_IP" >> "$GITHUB_ENV"
+      - name: Install Argo CD
+        run: |
+          set -euo pipefail
+          kubectl create namespace argocd
+          kubectl apply -n argocd --server-side -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
+          kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
+          kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+          kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=300s
+      - name: Install Flagger (Kubernetes provider, no service mesh)
+        run: |
+          set -euo pipefail
+          kubectl apply -k "github.com/fluxcd/flagger//kustomize/kubernetes?ref=${FLAGGER_VERSION}"
+          kubectl -n flagger-system rollout status deploy/flagger --timeout=300s
+      - name: Run the gates and the agent against the V19 stand-in
+        env:
+          KUBE_E2E: '1'
+          E2E_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RECEIPT: kubernetes-receipt.json
+        run: npx vitest run lib/kubeLive/__tests__/kubernetesLive.live.test.ts --reporter=verbose
+      - name: Show cluster state on failure
+        if: failure()
+        run: |
+          kubectl get applications -n argocd -o wide || true
+          kubectl get application -n argocd -o yaml | sed -n '/status:/,$p' | head -120 || true
+          kubectl get canary -A || true
+          kubectl -n flagger-system logs deploy/flagger --tail=80 || true
+          kubectl get jobs,pods -A | grep -E 'e2e|v19' || true
+          kubectl -n v19 logs deploy/v19-agent --tail=60 || true
+          for ns in e2e-approved e2e-refused; do kubectl -n "$ns" logs -l job-name --tail=30 --prefix || true; done
+      - name: Keep the receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kubernetes-live-receipt
+          path: kubernetes-receipt.json
+          if-no-files-found: warn
