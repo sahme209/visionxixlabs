@@ -17,7 +17,8 @@ export const runtime = "nodejs";
  * GET: workspace readers see safe connection state (never the credential).
  * PUT: connection managers validate with one bounded read, then save an encrypted credential.
  *      `allowActions: true` lets the governed actions route run, pause or resume jobs;
- *      without it the connection stays read-only.
+ *      without it the connection stays read-only. `pageOnFailure: true` lets the 5-minute
+ *      scheduler watch open an incident when a job's latest run failed.
  * DELETE: connection managers revoke.
  */
 type Ctx = { params: Promise<{ provider: string }> };
@@ -52,7 +53,7 @@ export async function GET(request: NextRequest, ctx: Ctx): Promise<Response> {
     provider, label: BATCH_DESCRIPTORS[provider].label, connectionId: row.id, connectionUpdatedAt: row.updatedAt.toISOString(),
     connected: row.status === "active" && !row.revokedAt, status: row.revokedAt ? "revoked" : row.status,
     baseUrl: m?.baseUrl ?? null, namespace: m?.namespace ?? null, inventoryCount: m?.inventoryCount ?? null, lastValidatedAt: row.lastValidatedAt,
-    customCa: m?.customCa === true, authority: m?.actionsEnabled === true ? "governed_actions" : "observation_only",
+    customCa: m?.customCa === true, pageOnFailure: m?.pageOnFailure === true, authority: m?.actionsEnabled === true ? "governed_actions" : "observation_only",
   } : { provider, label: BATCH_DESCRIPTORS[provider].label, connected: false, status: "not_connected", authority: "observation_only" } }, noStore);
 }
 
@@ -73,11 +74,12 @@ export async function PUT(request: NextRequest, ctx: Ctx): Promise<Response> {
     // Governance M03: a brand-new connection waits while enrolled; reconnecting or disconnecting an existing one still works.
     if (!existing && !await workspaceUnenrolled(organizationId)) return NextResponse.json({ ok: false, error: "governance_enrolled_connection_increase" }, { status: 409 });
     const actionsEnabled = (body as Record<string, unknown>).allowActions === true;
+    const pageOnFailure = (body as Record<string, unknown>).pageOnFailure === true;
     const inventoryCount = await descriptor.probe(input);
     await assertSameManager(request, "PUT", provider, session);
     const connectionId = existing?.id ?? randomUUID();
     const encryptedCredential = await encryptSecretValue(organizationId, JSON.stringify({ token: input.token, ...(input.ca ? { ca: input.ca } : {}) }), connectionCredentialContext({ organizationId, provider, connectionId }));
-    const metadata: BatchMetadata = { baseUrl: input.baseUrl, ...(input.namespace ? { namespace: input.namespace } : {}), inventoryCount, actionsEnabled, ...(input.ca ? { customCa: true } : {}) };
+    const metadata: BatchMetadata = { baseUrl: input.baseUrl, ...(input.namespace ? { namespace: input.namespace } : {}), inventoryCount, actionsEnabled, pageOnFailure, ...(input.ca ? { customCa: true } : {}) };
     const validatedAt = new Date();
     await prisma.$transaction(async (tx) => {
       await assertSameManager(request, "PUT", provider, session);
@@ -90,7 +92,7 @@ export async function PUT(request: NextRequest, ctx: Ctx): Promise<Response> {
         await tx.tenantIntegrationConnection.create({ data: { id: connectionId, organizationId, provider, ...data } });
       }
     });
-    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: `${provider}.connection.validated`, subjectKind: "integration", subjectId: connectionId, summary: `Validated ${descriptor.label} connection (${actionsEnabled ? "governed run, pause and resume allowed" : "read-only"})`, actorUserId: String(session.userId), detailJson: { actionsEnabled } }); } catch { /* best-effort */ }
+    try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: `${provider}.connection.validated`, subjectKind: "integration", subjectId: connectionId, summary: `Validated ${descriptor.label} connection (${actionsEnabled ? "governed run, pause and resume allowed" : "read-only"}${pageOnFailure ? ", pages On-call when a job fails" : ""})`, actorUserId: String(session.userId), detailJson: { actionsEnabled, pageOnFailure } }); } catch { /* best-effort */ }
     return NextResponse.json({ ok: true, data: { provider, connectionId, status: "active", connected: true, lastValidatedAt: validatedAt, ...metadata, authority: actionsEnabled ? "governed_actions" : "observation_only" } }, noStore);
   } catch (error) {
     if (error instanceof ConnectionChanged) return NextResponse.json({ ok: false, error: `${provider}_connection_changed` }, { status: 409 });
