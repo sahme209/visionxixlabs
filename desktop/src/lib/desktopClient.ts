@@ -1,4 +1,5 @@
 import type { SlotData, TicketList, TicketPreview } from "../../../lib/changeTickets/v19/ticketPresentation";
+import type { MemberStart } from "../../../lib/onboarding/memberStart";
 import type { SecretsOverview } from "../../../lib/secrets/secretsViews";
 import type { CiAttempt } from "../../../lib/ci/ciKernel";
 import type { DecisionItem } from "../../../lib/needsYou/otherDecisions";
@@ -3446,7 +3447,7 @@ export class DesktopClient {
   }
 
   /** The setup guide's four steps for this workspace, with the same done states and summaries as the cockpit's /control/setup. */
-  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number; approverCandidates?: Array<{ userId: string; name: string }>; canLetApprove?: boolean }>> {
+  setupProgress(): Promise<ApiResult<{ steps: Array<{ id: "connect" | "environments" | "deploy" | "team"; title?: string; done: boolean; summary: string | null }>; done: number; total: number; approverCandidates?: Array<{ userId: string; name: string }>; canLetApprove?: boolean; member?: MemberStart | null }>> {
     return this.get("/api/desktop/setup");
   }
 
