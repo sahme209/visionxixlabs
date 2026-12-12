@@ -7584,6 +7584,18 @@ model WorkspaceCustomRole {
   @@index([organizationId])
 }
 
+/// The environments a custom role covers (deploy, roll back, approve). No row or an empty list means every environment.
+model WorkspaceCustomRoleScope {
+  roleId          String   @id
+  organizationId  String
+  environmentIds  String[] @default([])
+  updatedBy       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
 /// Just-in-time privileged access (lib/iam/privilegedAccess.ts). A member asks for a higher built-in
 /// role for a limited time; another owner/admin approves it, or break-glass activates it at once for
 /// review afterwards. The elevated role is read from the active grant at request time, so nothing on
