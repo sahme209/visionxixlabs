@@ -143,6 +143,8 @@ export async function emailApprovalRequest(request: { id: string; organizationId
 
 /** The follow-up sent once when a ticket's window is about to open and it still waits: its own delivery key. */
 export const TICKET_SOON_SUFFIX = ":soon";
+/** A moved ticket asks again, once per new window: the delivery key carries the window's start minute. */
+export const ticketMovedSuffix = (windowStart: Date) => `:m${Math.floor(windowStart.getTime() / 60_000)}`;
 
 type TicketForEmail = { id: string; organizationId: string; number: number; title: string; environmentId: string; windowStart: Date; windowEnd: Date; risk: string; requiredApprovals: number; approvals: unknown; emergencyReason: string | null; requestedBy: string };
 const TICKET_EMAIL_SELECT = { id: true, organizationId: true, number: true, title: true, environmentId: true, windowStart: true, windowEnd: true, risk: true, requiredApprovals: true, approvals: true, emergencyReason: true, requestedBy: true } as const;
@@ -153,7 +155,7 @@ const TICKET_EMAIL_SELECT = { id: true, organizationId: true, number: true, titl
  * requester or someone who already approved. Once per person per ticket; `soon` is the single
  * follow-up when its window is about to open.
  */
-export async function emailTicketApprovalRequest(ticket: TicketForEmail, opts: { soon?: boolean; retryUserIds?: readonly string[]; send?: Send } = {}): Promise<{ sent: number; failed: number; queued?: number }> {
+export async function emailTicketApprovalRequest(ticket: TicketForEmail, opts: { soon?: boolean; moved?: boolean; retryUserIds?: readonly string[]; send?: Send } = {}): Promise<{ sent: number; failed: number; queued?: number }> {
   try {
     const [requester, env] = await Promise.all([
       prisma.user.findFirst({ where: { id: ticket.requestedBy }, select: { name: true, email: true } }).catch(() => null),
@@ -168,9 +170,9 @@ export async function emailTicketApprovalRequest(ticket: TicketForEmail, opts: {
       key: `V19-${ticket.number}`, title: ticket.title, environmentName: env.name || env.slug, windowStart: ticket.windowStart, windowEnd: ticket.windowEnd, risk: ticket.risk,
       requiredApprovals: ticket.requiredApprovals, approvalsSoFar: approved.size, emergencyReason: ticket.emergencyReason,
       requesterName: requester?.name || requester?.email || "A workspace member", cockpitUrl: `${cockpitOrigin()}/control/tickets?ticket=V19-${ticket.number}`,
-    }, !!opts.soon);
+    }, opts.moved ? "moved" : !!opts.soon);
     return await sendReleaseEmails({
-      organizationId: ticket.organizationId, event: "approval_requested", environmentId: ticket.environmentId, subjectId: `${ticket.id}${opts.soon ? TICKET_SOON_SUFFIX : ""}`, email, retryUserIds: opts.retryUserIds, send: opts.send,
+      organizationId: ticket.organizationId, event: "approval_requested", environmentId: ticket.environmentId, subjectId: `${ticket.id}${opts.moved ? ticketMovedSuffix(ticket.windowStart) : opts.soon ? TICKET_SOON_SUFFIX : ""}`, email, retryUserIds: opts.retryUserIds, send: opts.send,
       eligible: (m) => m.userId !== ticket.requestedBy && !approved.has(m.userId) && (group ? group.memberUserIds.includes(m.userId) : m.role === "owner" || m.role === "admin"),
     });
   } catch { return { sent: 0, failed: 0 }; /* best-effort */ }
@@ -230,9 +232,14 @@ export async function retryReleaseEmails(now: Date = new Date(), limit = 200): P
           if (request) { await emailApprovalRequest(request, g.userIds); mailed = true; }
           else {
             // The same event also carries V19 change tickets: mail only while one still waits and its window hasn't ended.
-            const soon = subjectId.endsWith(TICKET_SOON_SUFFIX);
-            const ticket = await prisma.v19ChangeTicket.findFirst({ where: { id: soon ? subjectId.slice(0, -TICKET_SOON_SUFFIX.length) : subjectId, organizationId: g.organizationId, state: "awaiting_approval", windowEnd: { gt: now } }, select: TICKET_EMAIL_SELECT });
-            if (ticket) { await emailTicketApprovalRequest(ticket, { soon, retryUserIds: g.userIds }); mailed = true; }
+            const cut = subjectId.indexOf(":");
+            const suffix = cut < 0 ? "" : subjectId.slice(cut);
+            const soon = suffix === TICKET_SOON_SUFFIX;
+            const ticket = await prisma.v19ChangeTicket.findFirst({ where: { id: cut < 0 ? subjectId : subjectId.slice(0, cut), organizationId: g.organizationId, state: "awaiting_approval", windowEnd: { gt: now } }, select: TICKET_EMAIL_SELECT });
+            // A "moved" email is only still true while the ticket has the window it was written for.
+            const moved = !!ticket && suffix !== "" && !soon && suffix === ticketMovedSuffix(ticket.windowStart);
+            if (ticket && suffix !== "" && !soon && !moved) { /* moved again since: the newer email covers it */ } else
+            if (ticket) { await emailTicketApprovalRequest(ticket, { soon, moved, retryUserIds: g.userIds }); mailed = true; }
           }
         } else if (event === "deploy_succeeded" || event === "deploy_failed") {
           const execution = await prisma.deploymentExecution.findFirst({ where: { id: subjectId, organizationId: g.organizationId }, select: { id: true, organizationId: true, environmentId: true, repositoryFullName: true, sourceCommitSha: true, sourceRef: true, workflowUrl: true, conclusion: true } });

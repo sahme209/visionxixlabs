@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
-  fromLocalInput, groupTickets, nextStep, phaseLabel, emergencySummary, needsYouText, previewHeadline, reviewCue, RISK_LABEL, shortTime, ticketError, ticketTrack, timeCue, toLocalInput, trackSummary, typeBadge, windowText,
-  type SlotData, type StandardChangeRow, type TicketList, type TicketPreview, type TicketRow, type TrackStep,
+  fromLocalInput, groupTickets, nextStep, phaseLabel, emergencySummary, needsYouText, previewHeadline, reviewCue, RISK_LABEL, shortTime, ticketError, ticketTrack, timeCue, toLocalInput, trackSummary, rescheduleHeadline, rescheduledText, typeBadge, windowText,
+  type ReschedulePreview, type SlotData, type StandardChangeRow, type TicketList, type TicketPreview, type TicketRow, type TrackStep,
 } from "@/lib/changeTickets/v19/ticketPresentation";
 
 const TRACK_TONE: Record<TrackStep["state"], string> = { done: "bg-zinc-300", current: "bg-sky-400", todo: "bg-white/10", stopped: "bg-red-400", warn: "bg-amber-300" };
@@ -209,9 +209,78 @@ function TicketItem({ t, me, now, lead, expanded, onToggle, onChanged }: { t: Ti
           {closure && <p><span className="text-zinc-500">Closed {shortTime(closure.closedAt)}</span>: {closure.summary}{closure.deploymentId && <> <Link className="underline underline-offset-2" href="/control/runs">See it in Runs</Link></>}</p>}
           {t.review && <p className="whitespace-pre-wrap"><span className="text-zinc-500">Review by {t.review.name}, {shortTime(t.review.at)}</span>: {t.review.note}</p>}
         </div>
+        {t.canReschedule && <div className="md:col-span-2"><MoveWindow t={t} onMoved={onChanged} /></div>}
         {(t.canDecide || t.canCancel || t.canReview) && <label className="block md:col-span-2">{t.canReview ? "Review: what happened, and what should change so it doesn't need an emergency next time" : `Note ${t.canDecide ? "(needed to reject)" : "(optional)"}`}<textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={2} className={field} /></label>}
       </div>}
     </li>
+  );
+}
+
+/**
+ * Move a ticket's window instead of withdrawing it and raising it again. What the move does to its
+ * approval is said before the person presses Move, worked out on the server (nothing saved until then).
+ */
+function MoveWindow({ t, onMoved }: { t: TicketRow; onMoved: (message: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [start, setStart] = useState(() => toLocalInput(t.windowStart));
+  const [minutes, setMinutes] = useState(() => Math.max(15, Math.round((Date.parse(t.windowEnd) - Date.parse(t.windowStart)) / 60_000)));
+  const [slotRead, setSlotRead] = useState<{ key: string; data: SlotData | null }>();
+  const [read, setRead] = useState<{ key: string; data: ReschedulePreview | null; note?: string }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const post = (body: Record<string, unknown>) => call<ReschedulePreview>("POST", "/api/control/change-tickets", body);
+  const windowStart = fromLocalInput(start);
+  const windowEnd = windowStart ? new Date(Date.parse(windowStart) + minutes * 60_000).toISOString() : null;
+  const same = windowStart === t.windowStart && windowEnd === t.windowEnd;
+  const slotKey = `${t.environmentId}|${minutes}`;
+  const key = open && windowStart && windowEnd && !same ? `${windowStart}|${windowEnd}` : null;
+  const slots = slotRead?.key === slotKey ? slotRead.data : null;
+  const preview = read?.key === key ? read.data : null;
+  const note = read?.key === key ? read.note : undefined;
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void call<SlotData>("GET", `/api/control/change-tickets?slots=1&environmentId=${encodeURIComponent(t.environmentId)}&minutes=${minutes}&days=14`).then((r) => { if (live) setSlotRead({ key: slotKey, data: r.ok ? r.data : null }); });
+    return () => { live = false; };
+  }, [open, slotKey, t.environmentId, minutes]);
+  useEffect(() => {
+    if (!key || !windowStart || !windowEnd) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void post({ action: "reschedule", preview: true, id: t.id, windowStart, windowEnd }).then((r) => {
+        if (live) setRead(r.ok ? { key, data: r.data } : { key, data: null, note: ticketError(r.error, "That window couldn't be checked.") });
+      });
+    }, 300);
+    return () => { live = false; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, t.id]);
+  async function move() {
+    if (!windowStart || !windowEnd) { setError("Set a start time."); return; }
+    setBusy(true); setError(undefined);
+    const r = await post({ action: "reschedule", id: t.id, windowStart, windowEnd });
+    setBusy(false);
+    if (!r.ok) { setError(ticketError(r.error, "The window didn't move. Try again.")); return; }
+    setOpen(false);
+    await onMoved(rescheduledText(t.key, r.data, windowStart, windowEnd));
+  }
+  if (!open) return <button type="button" className="cockpit-btn cockpit-btn-sm" onClick={() => setOpen(true)}>Move the window</button>;
+  const chips = slots && !slots.ruleUnreadable ? slots.slots.slice(0, 4) : [];
+  return (
+    <div className="change-ticket-move space-y-2 rounded-md border border-white/10 p-3 md:col-span-2">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="block">New start<input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} className={field} /></label>
+        <label className="block">Length (minutes)<input type="number" min={15} max={4320} step={15} value={minutes} onChange={(e) => setMinutes(Math.max(15, Math.min(4320, Number(e.target.value) || 15)))} className={field} /></label>
+        <button type="button" className="cockpit-btn cockpit-btn-primary cockpit-btn-sm" disabled={busy || same || !windowStart} onClick={() => void move()}>{busy ? "Moving…" : "Move"}</button>
+        <button type="button" className="cockpit-btn cockpit-btn-sm" disabled={busy} onClick={() => { setOpen(false); setError(undefined); }}>Keep the window</button>
+      </div>
+      {chips.length > 0 && <div className="flex flex-wrap items-center gap-2"><span>Free:</span>{chips.map((s) => {
+        const picked = toLocalInput(s.start) === start;
+        return <button key={s.start} type="button" aria-pressed={picked} title={s.failureNote ?? undefined} className={picked ? "cockpit-btn cockpit-btn-primary cockpit-btn-sm" : "cockpit-btn cockpit-btn-sm"} onClick={() => setStart(toLocalInput(s.start))}>{shortTime(s.start)}</button>;
+      })}</div>}
+      <p aria-live="polite" className="text-zinc-300">{same ? "Pick a new start or length." : preview ? rescheduleHeadline(preview) : note ?? "Checking the new window…"}</p>
+      {preview && !same && (preview.conflicts.outsideWindows || preview.conflicts.overlapping.length > 0) && <p>{preview.conflicts.outsideWindows ? "Part of it is outside this environment's change windows. " : ""}{preview.conflicts.overlapping.length > 0 ? `It overlaps ${preview.conflicts.overlapping.join(", ")}.` : ""}</p>}
+      {error && <p role="alert" className="text-red-300">{error}</p>}
+    </div>
   );
 }
 

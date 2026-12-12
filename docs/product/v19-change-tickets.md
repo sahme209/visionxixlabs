@@ -52,13 +52,22 @@ Jira and ServiceNow stay the default integrations. Teams whose change process li
 - Code: `renderTicketApprovalEmail`, `renderTicketDecisionEmail` (`lib/releaseops/releaseEmailNotifications.ts`), `emailTicketApprovalRequest`, `emailTicketDecision` (`releaseEmailNotificationsServer.ts`), called from `ticketHttp.ts`.
 - No migration.
 
+## Move a ticket's window (last phase, December 12, 2026)
+
+- **Move instead of withdraw and raise again.** The requester, an owner or an admin presses Move the window on an open ticket (desktop Tickets → Change requests, cockpit Tickets), picks a new start and length or one of the free slots shown, and sees in one sentence what the move does to its approval before pressing Move. Allowed until a deploy is made under it (`deploy_started` after that) and never on a closed, rejected or withdrawn ticket.
+- **Approvals cover the window they saw.** Approvals are kept only when the new window lies inside the approved one (a shorter change is the same change). Any other move clears them and the ticket waits for approval again; its approvers get one "Window moved, approval needed" email (opt-in like other approval emails). The risk is scored afresh for the new window, so the number of approvers can change.
+- **Kinds stay honest.** An emergency stays within 6 hours. A standard change stays pre-approved while it still fits its standard change, otherwise it becomes a normal change and needs approval.
+- The slot on the deploy calendar moves with the ticket (booked fresh when it had none). Audit `change_ticket.rescheduled` names the old and new windows and whether approvals were cleared.
+- API: POST `action: "reschedule"` `{ id, windowStart, windowEnd, preview? }` on `/api/control|desktop/change-tickets`; with `preview: true` nothing is saved. Rules `rescheduleRefusal`, `rescheduleOutcome` (`ticketKernel.ts`), words `rescheduleHeadline`, `rescheduledText` (`ticketPresentation.ts`).
+- No migration.
+
 ## Where it lives
 
 - Desktop: Tickets → Change requests (V19 change tickets above release plans). The ticket's slot shows in Deployments → Calendar.
 - Cockpit: Tickets (V19 change tickets section, deep links `?ticket=V19-n`, `?new=1&environmentId=&start=`); Governance environment change-ticket rule option "Approved V19 change ticket"; deploy calendar rules in Governance → Deploy calendar.
 - API: `/api/control/change-tickets`, `/api/desktop/change-tickets` (`?slots=1&environmentId=&minutes=&days=` for free slots; POST `action: "preview"` for the risk as typed, nothing saved, `{ incomplete: <reason> }` until the window is valid), cron `/api/cron/v19-change-tickets` hourly.
 - Code: pure kernels `lib/changeTickets/v19/ticketKernel.ts`, `calendarKernel.ts` (booking facts, free slots); server `ticketHttp.ts`; browser-safe `ticketPresentation.ts`; gate `lib/releaseops/changeTicketStore.ts` (`v19TicketGate`).
-- Audit: `change_ticket.raised`, `.approved`, `.rejected`, `.cancelled`, `.closed`, `.reviewed`, `.review_reminded`, `.standard_proposed`, `.standard_approved`, `.standard_retired`.
+- Audit: `change_ticket.raised`, `.approved`, `.rejected`, `.cancelled`, `.closed`, `.reviewed`, `.review_reminded`, `.rescheduled`, `.standard_proposed`, `.standard_approved`, `.standard_retired`.
 - Migration `20261206201000_v19_change_tickets` (table `V19ChangeTicket`, with `deploySlotId`) must be applied to production at the next release, after `20261206193000_deploy_calendar`. Until then the routes answer `migration_pending`.
 
 ## Honest limits

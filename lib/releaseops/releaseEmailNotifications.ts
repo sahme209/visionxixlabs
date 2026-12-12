@@ -105,15 +105,18 @@ export interface TicketEmailFacts {
 
 /**
  * A V19 change ticket waiting for an approver. `soon` is the one follow-up sent when the window is
- * about to open (or has opened) and it is still waiting.
+ * about to open (or has opened) and it is still waiting; "moved" is sent when its window was moved
+ * and it needs approval for the new one.
  */
-export function renderTicketApprovalEmail(t: TicketEmailFacts, soon = false): RenderedEmail {
+export function renderTicketApprovalEmail(t: TicketEmailFacts, mode: boolean | "moved" = false): RenderedEmail {
+  const soon = mode === true, moved = mode === "moved";
   const emergency = !!t.emergencyReason;
   const left = Math.max(1, t.requiredApprovals - t.approvalsSoFar);
-  const subject = soon ? `Still waiting for approval: ${t.key} in ${t.environmentName}` : `${emergency ? "Emergency change needs approval" : "Approval needed"}: ${t.key} in ${t.environmentName}`;
+  const subject = soon ? `Still waiting for approval: ${t.key} in ${t.environmentName}` : moved ? `Window moved, approval needed: ${t.key} in ${t.environmentName}` : `${emergency ? "Emergency change needs approval" : "Approval needed"}: ${t.key} in ${t.environmentName}`;
   return render(subject, [
     soon
       ? `${t.key} "${t.title}" still needs ${left} approval${left === 1 ? "" : "s"}, and its window is ${utcWindowText(t.windowStart, t.windowEnd)}. If nobody approves before the window ends, it closes as not implemented.`
+      : moved ? `${t.key} "${t.title}" for ${t.environmentName} was moved to a new window, so approvals given for the old one no longer count.`
       : `${t.requesterName} raised ${emergency ? "the emergency change" : "the change ticket"} ${t.key} "${t.title}" for ${t.environmentName}.`,
     ...(emergency ? [`What is broken: ${t.emergencyReason!.slice(0, 500)}`] : []),
     ...(soon ? [] : [`Window: ${utcWindowText(t.windowStart, t.windowEnd)}. Risk: ${t.risk}. It needs ${left} approval${left === 1 ? "" : "s"}.`]),
