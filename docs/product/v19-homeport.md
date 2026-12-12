@@ -1140,3 +1140,15 @@ Apps that serve no web traffic (queue consumers, bots, long-lived schedulers), l
 - **Agent 0.27.0**: `workerHealthy` waits 15 s, then requires the container to be running with `RestartCount` 0 (a crashing container under `unless-stopped` shows as running between restarts, so the restart count is what catches it; checked against real Docker). The minute probe of a worker slot checks that every copy runs instead of requesting a path. No proxy route is written for a slot without domains.
 - **Cockpit**: Settings → Background worker panel; refusals explained in plain words.
 - No migration. Demo step 19z37. Tests in `lib/hosting/__tests__/hostingWorker.test.ts`.
+
+## Private networking (December 12, upgrade round BG)
+
+Like Render's private network and Railway's `*.railway.internal`, with environment isolation.
+
+- **Rules** (`lib/hosting/hostingNetwork.ts`, pure): `envNetwork` (`v19-env-<16 hex>`, FNV-1a of the environment id, stable across servers), `PREVIEW_NETWORK` (`v19-previews`), `networkFor(kind, environmentId)`, `privateHost` (`<app slug>.internal`), `privateUrl`, `databaseNetworks`, `serverNetworks`.
+- **Desired state**: each rollout view gets `network` and, for releases, `privateHost`; each database gets `networks` (the environments it serves on that server); the response lists the server's `networks`.
+- **Agent 0.28.0**: `ensureNetwork` creates a labelled bridge network and connects Caddy and the agent to it (so routing and health checks keep working); app copies join their network with the private name as an alias (`NetworkingConfig`), pre-deploy commands and jobs join without the alias; `V19_PRIVATE_HOST` is set for releases. `syncDbNetworks` connects a database to its environments, removes it from others, and takes it off the old shared `v19-hosting` network once no app container is left there. Every 5 minutes `tendNetworks` re-checks Caddy's and the agent's connections and removes networks no app uses. Without `network` (an older V19) everything stays on `v19-hosting`.
+- **Before this round** every container on a server shared `v19-hosting`, so a preview could resolve a production database by name (it still needed the password). Now that path is closed from each environment's next deploy.
+- **Checked on real Docker** (the agent's own functions): same-environment app reached `api.internal` across two copies; another environment and a preview could not resolve it or the app's container name; Caddy and the agent reached it; the database was reachable only from its environment and left the shared network once empty; an unused environment network was removed.
+- **Cockpit**: Settings → Private network shows the address. Only apps on the same server share a network.
+- No migration. Demo step 19z38. Tests in `lib/hosting/__tests__/hostingNetwork.test.ts`.

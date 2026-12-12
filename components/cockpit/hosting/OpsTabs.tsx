@@ -12,6 +12,7 @@ import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, s
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
 import { describeWorker } from "@/lib/hosting/hostingWorker";
+import { privateUrl } from "@/lib/hosting/hostingNetwork";
 import { DEFAULT_DISK_BACKUPS, MAX_DISK_BACKUPS_KEPT, MAX_MOUNT_PATH_LENGTH, checkMountPath, describeDisk, type DiskBackups } from "@/lib/hosting/hostingDisk";
 import { bytesLabel } from "@/lib/hosting/hostingDatabases";
 import { DEFAULT_PRE_DEPLOY_MINUTES, MAX_PRE_DEPLOY_LENGTH, MAX_PRE_DEPLOY_MINUTES, describePreDeploy, validatePreDeploy } from "@/lib/hosting/hostingPreDeploy";
@@ -440,6 +441,20 @@ function CheckGate({ env, canEdit, act, busy }: { env: OpsEnv; canEdit: boolean;
         </p>
       )}
     </div>
+  );
+}
+
+// ---------- Private network (Settings) ----------
+export function PrivateNetworkPanel({ slug, port }: { slug: string; port: number }) {
+  const url = privateUrl(slug, port);
+  if (!url) return null;
+  return (
+    <Panel title="Private network" note="How the app's other services reach this one without going through the internet.">
+      <div data-fix="private_network">
+        <p className="text-sm text-zinc-300">Inside each environment, other apps on the same server reach this one at <span className="hosting-mono">{url}</span> (also in <span className="hosting-mono">V19_PRIVATE_HOST</span>).</p>
+        <p className="mt-1 text-xs text-zinc-400">Each environment has its own network, so the same address works in staging and production and staging can never reach production. Previews, folder deploys and release copies are on a separate network and reach no release and no database. Several copies share the name, so connections spread across them. Apps on different servers use their public addresses. Applies from each environment&apos;s next deploy (servers need agent 0.28.0).</p>
+      </div>
+    </Panel>
   );
 }
 

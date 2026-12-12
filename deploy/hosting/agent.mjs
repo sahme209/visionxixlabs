@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.27.0";
+const VERSION = "0.28.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -375,7 +375,8 @@ function limitsOf(r) { return { label: r.limits?.label || NO_LIMITS, cpu: Number
 const instancesOf = (r) => Math.min(Math.max(Number.isInteger(r.instances) ? r.instances : 1, 1), 10);
 function envFor(slot, rollout) {
   const pairs = [...rollout.config, ...(rollout.secrets || [])].filter((p) => Array.isArray(p) && ENV_KEY_RE.test(p[0]));
-  return [...pairs.map(([k, v]) => `${k}=${v}`), ...slotEnv(slot), `PORT=${rollout.port}`];
+  const host = privateHostOf(rollout);
+  return [...pairs.map(([k, v]) => `${k}=${v}`), ...slotEnv(slot), `PORT=${rollout.port}`, ...(host && netOf(rollout) !== NETWORK ? [`V19_PRIVATE_HOST=${host}`] : [])];
 }
 
 async function slotContainers(slot) {
@@ -391,6 +392,69 @@ async function removeContainer(idOrName) {
 
 function resources(limits) {
   return { ...(limits.cpu ? { NanoCpus: Math.round(limits.cpu * 1e9) } : {}), ...(limits.memoryMb ? { Memory: limits.memoryMb * 1048576, MemorySwap: limits.memoryMb * 1048576 } : {}) };
+}
+
+// ---------- private networking (0.28.0): a network per environment, one for previews ----------
+// V19 sends `network` (v19-env-<16 hex> for a release, v19-previews otherwise) and, for releases, `privateHost`
+// (<app>.internal). Containers join that network, so an environment's apps reach each other by private name and
+// never reach another environment's apps or databases. Caddy and this agent join every such network so they can
+// still route and check health. Without `network` (an older V19) everything stays on the shared v19-hosting network.
+const NET_RE = /^v19-(env-[0-9a-f]{16}|previews)$/;
+const PRIVATE_HOST_RE = /^[a-z0-9][a-z0-9-]{0,47}\.internal$/;
+const networksReady = new Set();
+function netOf(rollout) {
+  return typeof rollout?.network === "string" && NET_RE.test(rollout.network) ? rollout.network : NETWORK;
+}
+function privateHostOf(rollout) {
+  return (rollout?.kind || "release") === "release" && typeof rollout?.privateHost === "string" && PRIVATE_HOST_RE.test(rollout.privateHost) ? rollout.privateHost : null;
+}
+async function ensureNetwork(net) {
+  if (net === NETWORK || networksReady.has(net)) return;
+  const found = await docker("GET", `/networks/${net}`);
+  if (found.status === 404) {
+    const made = await docker("POST", "/networks/create", { Name: net, Driver: "bridge", CheckDuplicate: true, Labels: { "v19.hosting.network": "1" } });
+    if (made.status !== 201 && made.status !== 409) throw new Error(`could not create the ${net} network (${made.status}${made.json?.message ? `: ${made.json.message}` : ""})`);
+  } else if (found.status !== 200) throw new Error(`could not read the ${net} network (${found.status})`);
+  // Caddy routes to the apps on it and this agent checks their health. Already connected answers 403/409.
+  for (const c of RUNNER_ONLY ? [AGENT_HOST] : [CADDY, AGENT_HOST]) {
+    const joined = await docker("POST", `/networks/${net}/connect`, { Container: c });
+    if (joined.status !== 200 && joined.status !== 403 && joined.status !== 409 && !/already exists/.test(joined.json?.message ?? "")) throw new Error(`could not connect ${c} to ${net} (${joined.status})`);
+  }
+  networksReady.add(net);
+}
+/** HostConfig.NetworkMode plus, for a release, its private name on that network. */
+async function networkSpec(rollout, { alias = true } = {}) {
+  const net = netOf(rollout);
+  await ensureNetwork(net);
+  const host = alias && net !== NETWORK ? privateHostOf(rollout) : null;
+  return { net, ...(host ? { NetworkingConfig: { EndpointsConfig: { [net]: { Aliases: [host] } } } } : {}) };
+}
+// Every 5 minutes: check again that Caddy and the agent are on each network (a reinstalled Caddy starts on
+// v19-hosting only), then remove the networks of environments that left this server.
+let networksTendedAt = 0;
+async function tendNetworks(wanted) {
+  if (!Array.isArray(wanted) || Date.now() - networksTendedAt < 5 * 60_000) return;
+  networksTendedAt = Date.now();
+  networksReady.clear();
+  for (const net of wanted) if (typeof net === "string" && NET_RE.test(net)) await ensureNetwork(net).catch((e) => log(`network ${net}: ${e.message}`));
+  await pruneNetworks(wanted);
+}
+// Networks of environments that left this server: removed once no app uses them (Caddy and the agent leave first).
+async function pruneNetworks(wanted) {
+  if (!Array.isArray(wanted)) return;
+  const keep = new Set(wanted.filter((n) => typeof n === "string" && NET_RE.test(n)));
+  const filters = encodeURIComponent(JSON.stringify({ label: ["v19.hosting.network=1"] }));
+  const list = (await docker("GET", `/networks?filters=${filters}`).catch(() => null))?.json;
+  if (!Array.isArray(list)) return;
+  for (const n of list) {
+    if (!NET_RE.test(n.Name) || keep.has(n.Name)) continue;
+    const info = (await docker("GET", `/networks/${n.Name}`).catch(() => null))?.json;
+    const members = Object.values(info?.Containers ?? {}).map((c) => c.Name);
+    if (members.some((m) => m !== CADDY && m !== AGENT_HOST)) continue;
+    for (const m of members) await docker("POST", `/networks/${n.Name}/disconnect`, { Container: m, Force: true }).catch(() => null);
+    const gone = await docker("DELETE", `/networks/${n.Name}`).catch(() => null);
+    if (gone?.status === 204) { networksReady.delete(n.Name); log(`network ${n.Name}: removed (no app uses it any more)`); }
+  }
 }
 
 // ---------- persistent disk: a Docker volume per slot whose files survive deploys ----------
@@ -418,11 +482,13 @@ async function startContainer(slot, rollout, image, index = 0) {
   const limits = limitsOf(rollout);
   const name = copyName(slot, rollout.rolloutId, index, limits.label);
   await removeContainer(name);
+  const net = await networkSpec(rollout);
   const created = await docker("POST", `/containers/create?name=${name}`, {
     Image: image,
     Env: envFor(slot, rollout),
+    ...(net.NetworkingConfig ? { NetworkingConfig: net.NetworkingConfig } : {}),
     Labels: { "v19.hosting.slot": slot, "v19.hosting.rollout": rollout.rolloutId, "v19.hosting.commit": rollout.commitSha, "v19.hosting.kind": rollout.kind || "release", "v19.hosting.index": String(index), "v19.hosting.limits": limits.label },
-    HostConfig: { NetworkMode: NETWORK, RestartPolicy: { Name: "unless-stopped" }, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } }, ...resources(limits), ...await diskMounts(slot, rollout) },
+    HostConfig: { NetworkMode: net.net, RestartPolicy: { Name: "unless-stopped" }, LogConfig: { Type: "json-file", Config: { "max-size": "10m", "max-file": "3" } }, ...resources(limits), ...await diskMounts(slot, rollout) },
   });
   if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`.slice(0, 280));
   const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -777,7 +843,7 @@ async function runPreDeploy(slot, next, image) {
     const created = await docker("POST", `/containers/create?name=${name}`, {
       Image: image, Env: envFor(slot, next), Cmd: ["sh", "-c", command],
       Labels: { "v19.hosting.predeploy": slot, "v19.hosting.rollout": id },
-      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limitsOf(next)), ...await diskMounts(slot, next) },
+      HostConfig: { NetworkMode: (await networkSpec(next, { alias: false })).net, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limitsOf(next)), ...await diskMounts(slot, next) },
     });
     if (created.status !== 201) return { ok: false, reason: `pre-deploy command could not start: ${created.json?.message ?? created.status}`.slice(0, 280) };
     const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -1534,7 +1600,7 @@ async function runJob(slot, current, job, runId) {
     const created = await docker("POST", `/containers/create?name=${name}`, {
       Image: current.image, Env: envFor(slot, current), Cmd: ["sh", "-c", job.command],
       Labels: { "v19.hosting.job": slot, "v19.hosting.job-name": job.name },
-      HostConfig: { NetworkMode: NETWORK, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limits), ...await diskMounts(slot, current) },
+      HostConfig: { NetworkMode: (await networkSpec(current, { alias: false })).net, LogConfig: { Type: "json-file", Config: { "max-size": "5m", "max-file": "1" } }, ...resources(limits), ...await diskMounts(slot, current) },
     });
     if (created.status !== 201) throw new Error(`create failed: ${created.json?.message ?? created.status}`);
     const started = await docker("POST", `/containers/${created.json.Id}/start`);
@@ -1681,9 +1747,39 @@ async function removeDatabase(db) {
   reportDb(db.id, { status: "removed" });
 }
 
+// A database joins only the networks of the environments it serves (V19 sends `networks`). It leaves the old shared
+// network once no app container is left there, so previews and other environments can't reach it by name.
+async function syncDbNetworks(db, info) {
+  if (!Array.isArray(db.networks)) return; // an older V19: leave it where it is
+  const wanted = db.networks.filter((n) => typeof n === "string" && NET_RE.test(n));
+  const name = dbName(db.slug);
+  const on = Object.keys(info?.NetworkSettings?.Networks ?? {});
+  for (const net of wanted) {
+    if (on.includes(net)) continue;
+    await ensureNetwork(net);
+    const r = await docker("POST", `/networks/${net}/connect`, { Container: name });
+    if (r.status === 200) log(`database ${db.slug}: joined ${net}`);
+  }
+  for (const net of on) {
+    if (NET_RE.test(net) && !wanted.includes(net)) {
+      await docker("POST", `/networks/${net}/disconnect`, { Container: name, Force: true }).catch(() => null);
+      log(`database ${db.slug}: left ${net}`);
+    }
+  }
+  if (wanted.length && on.includes(NETWORK)) {
+    const shared = (await docker("GET", `/networks/${NETWORK}`).catch(() => null))?.json;
+    const apps = Object.values(shared?.Containers ?? {}).map((c) => c.Name).filter((n) => n !== CADDY && n !== AGENT_HOST && !n.startsWith("v19-db-"));
+    if (!apps.length) {
+      await docker("POST", `/networks/${NETWORK}/disconnect`, { Container: name, Force: true }).catch(() => null);
+      log(`database ${db.slug}: left the shared ${NETWORK} network (no app uses it any more)`);
+    }
+  }
+}
+
 async function tendDatabase(db) {
   const name = dbName(db.slug);
-  const state = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json?.State;
+  const info = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json;
+  const state = info?.State;
   if (!state) {
     log(`database ${db.slug}: creating ${DB_IMAGE[db.kind]}`);
     reportDb(db.id, { status: "starting" });
@@ -1695,6 +1791,7 @@ async function tendDatabase(db) {
     await docker("POST", `/containers/${name}/start`).catch(() => null);
     return;
   }
+  await syncDbNetworks(db, info).catch((e) => log(`database ${db.slug}: networks: ${e.message}`));
   if (dbReported.get(db.id) !== "running") {
     if (!(await dbReady(db))) return;
     dbReported.set(db.id, "running");
@@ -2189,6 +2286,7 @@ async function loop() {
       }
       await removeDisks(desired).catch((e) => log(`disks: ${e.message}`));
       await tendDatabases(desired).catch((e) => log(`databases: ${e.message}`));
+      await tendNetworks(desired.networks).catch((e) => log(`networks: ${e.message}`));
       await tendDiskBackups(desired).catch((e) => log(`disk backups: ${e.message}`));
       const now = new Date();
       workerSlots = new Set(desired.slots.filter((s) => [s.current, s.next, s.canary].some((r) => r?.worker === true)).map((s) => s.slot));
