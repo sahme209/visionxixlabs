@@ -87,6 +87,22 @@ backup:
     size: 20Gi
     storageClass: ""
     existingClaim: ""
+  # Encrypted off-site copy after each backup (offsite.sh in the rclone image), to any S3-compatible
+  # bucket. Encrypted before it leaves the cluster (rclone crypt); each copy is read back and checked
+  # against the backup's SHA-256 before it counts. The secret holds V19_OFFSITE_PASSPHRASE and, unless
+  # the pod has its own cloud role, V19_OFFSITE_ACCESS_KEY_ID / V19_OFFSITE_SECRET_ACCESS_KEY.
+  offsite:
+    enabled: false
+    existingSecret: ""          # required when enabled
+    bucket: ""
+    prefix: v19
+    endpoint: ""                # empty = AWS S3; e.g. https://minio.example.internal
+    region: us-east-1
+    provider: Other             # AWS, Minio, Ceph, Wasabi, Cloudflare...
+    keepDays: 35
+    image:
+      repository: docker.io/rclone/rclone
+      tag: "1.69.1"
 
 # Network lock. The app refuses outgoing calls outside allowedHosts (V19_EGRESS=locked) and, with
 # networkPolicy.enabled, the cluster enforces it too: pods may reach DNS, the database and the
@@ -133,4 +149,4 @@ metrics:
     labels: {}
   rules:
     enabled: false              # PrometheusRule with V19 alerts
-    backupMaxAgeHours: 26
+    backupMaxAgeHours: 26       # read from kube-state-metrics (kube_cronjob_status_last_successful_time)

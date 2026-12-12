@@ -2609,7 +2609,7 @@ export class DesktopClient {
   }
 
   /** Owners and admins: one deploy at a time on or off for an environment, and the longest hold. Audited. */
-  setDeployLane(environmentId: string, mode: "off" | "one_at_a_time", maxHoldMinutes: number): Promise<ApiResult<{ saved: true }>> {
+  setDeployLane(environmentId: string, mode: "off" | "one_at_a_time" | "one_per_repository", maxHoldMinutes: number): Promise<ApiResult<{ saved: true }>> {
     return this.post("/api/desktop/deploy-lanes/settings", { environmentId, mode, maxHoldMinutes });
   }
 

@@ -14,6 +14,7 @@ import { cronBearerMatches } from "@/lib/cron/cronAuth";
 import { withEngineRun } from "@/lib/engine/engineRun.server";
 import { syncAutoSlo } from "@/lib/slo/autoSamplesServer";
 import { guardPagesEnabled, syncGuardPages } from "@/lib/guard/guardPagesServer";
+import { syncWatchPages, watchPagesEnabled } from "@/lib/watch/watchPagesServer";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,7 +34,9 @@ async function handle(req: NextRequest) {
     const budgets = process.env.V19_AUTO_SLO === "off" ? { skipped: true as const } : await syncAutoSlo().catch(() => ({ unavailable: true as const }));
     // Then production signals on guarded environments open (or resolve) the incidents V19 On-call pages for.
     const guardPages = !guardPagesEnabled() ? { skipped: true as const } : await syncGuardPages().catch(() => ({ unavailable: true as const }));
-    return NextResponse.json({ ...result, budgets, guardPages, ok: true, ranAt: new Date().toISOString() });
+    // Elsewhere, a release Watch acted on pages whoever is on call (guarded production is left to the guard above).
+    const watchPages = !watchPagesEnabled() ? { skipped: true as const } : await syncWatchPages().catch(() => ({ unavailable: true as const }));
+    return NextResponse.json({ ...result, budgets, guardPages, watchPages, ok: true, ranAt: new Date().toISOString() });
   } catch {
     return NextResponse.json({ ok: false, reason: "watch_unavailable" }, { status: 503 });
   }

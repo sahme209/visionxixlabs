@@ -102,3 +102,23 @@ describe("V19 Support answers how-to questions the same way", () => {
     expect(supportDocsAnswer(index, "zebra quokka marmalade").answered).toBe(false);
   });
 });
+
+describe("round 3 gaps get their own answers", () => {
+  const cases: [string, string, RegExp][] = [
+    ["what is reach", "reach", /What this touches/],
+    ["which models can the agent use", "agent_models", /Approved model routing/],
+    ["what did the agent do", "agent_activity", /Audit & security/],
+    ["the app is really slow", "app_slow", /\/status/],
+    ["how do i connect jira", "jira", /Integrations → Jira/],
+    ["how do i deploy to aws", "aws", /role ARN/],
+  ];
+  for (const [q, id, say] of cases) {
+    it(q, () => {
+      for (const surface of ["desktop", "cockpit"] as const) {
+        const a = helperIntentAnswer(q, surface);
+        expect(a?.id).toBe(id);
+        expect(a?.answer).toMatch(say);
+      }
+    });
+  }
+});

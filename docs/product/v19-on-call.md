@@ -61,3 +61,7 @@ What leads into it: a deployment incident in Tickets, opened by hand or automati
 ## V19 Hosting alerts page On-call (December 12, 2026)
 
 Firing V19 Hosting alerts of kind down, error_rate, slow, job_failed and job_missed open one `DeploymentIncident` each (`hsinc_` + sha256 of the alert id, reporter `v19_hosting`, `releaseId` = alert id) from `/api/cron/on-call`, so On-call pages them by policy and severity (prod high, staging medium, else low; slow and job_missed one step lower). They resolve when the alert resolves, never on a failed read; a person's close is never reopened. Notices (crash, out of memory, failed deploy, canary rollback, new error, usage limit) never page. Noise source `v19_hosting`. Switch `V19_HOSTING_PAGES=off`. Pure rules `lib/hosting/hostingPages.ts`, IO `hostingPagesServer.ts`.
+
+## V19 Watch failing releases page On-call (December 12, 2026)
+
+When Watch acts on a failing release (notify or rollback, never a rollback by hand), `syncWatchPages` (Watch cron, `V19_WATCH_PAGES=off`) opens one `wtinc_` incident (sha256 of the Watch action id, reporter `v19_watch`): prod high, staging medium, else low. Guarded production (`guard:strict`) is left to the guard. It resolves when the service reads healthy, never on unknown or a failed read. Noise source `v19_watch`. Pure rules `lib/watch/watchPages.ts`.

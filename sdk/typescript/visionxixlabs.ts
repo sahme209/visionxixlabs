@@ -194,7 +194,7 @@ export interface DeployLaneTurn {
   alreadyHolding: boolean; environment: { slug: string; name: string }; message: string;
 }
 export interface DeployLaneEntry { actor: string; repository: string; ref: string | null; source: string; runKey: string | null; rollback: boolean; position: number | null; minutes: number; yours: boolean }
-export interface DeployLaneView { environment: { slug: string; name: string }; lane: "on" | "off"; maxHoldMinutes: number; holder: DeployLaneEntry | null; waiting: DeployLaneEntry[]; overlap: boolean; sentence: string; readAt: string }
+export interface DeployLaneView { environment: { slug: string; name: string }; lane: "on" | "off"; /** "repository": each repository has its own line (one deploy at a time per repository). */ scope: "environment" | "repository"; maxHoldMinutes: number; holder: DeployLaneEntry | null; /** One holder per repository when scope is "repository"; at most one otherwise. */ holders: DeployLaneEntry[]; waiting: DeployLaneEntry[]; overlap: boolean; sentence: string; readAt: string }
 /** A deploy calendar slot as /api/v1/deploy-slots shows it. A deploy in it may start at `opensAt` (15 minutes early). */
 export interface DeploySlot {
   id: string; environment: string; title: string; repository: string | null; ref: string | null; note: string | null;
