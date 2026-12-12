@@ -23,7 +23,7 @@ const SECTORS: readonly GvSector[] = [
 /** What the close-up's button says for each kind: the place needsYouIntent opens, in plain words. */
 export const NEEDS_YOU_ACTION: Readonly<Record<string, string>> = {
   failed_run: "Open the failed run", approval: "Go to the approvals waiting", decision: "Decide it", ticket: "Open your tickets",
-  page: "Open on-call", coverage: "Open on-call", watch: "Open the runs", guard: "See what the guard needs", change: "Review this change", health: "See what needs fixing",
+  page: "Open on-call", coverage: "Open on-call", watch: "Open the runs", guard: "See what the guard needs", change: "Review this change", health: "Open the audit settings",
 };
 
 /** Where a waiting thing opens: the failed run itself, otherwise the list filtered to what needs you. */
