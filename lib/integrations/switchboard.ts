@@ -174,6 +174,11 @@ const SB_ROLE_WORDS: Record<SbRole, string> = {
 };
 
 /** The close-up for one plugged-in tool: each recorded moment of the connection, and what it does on the path. */
+/** The close-up's button: what the viewer goes to that tool's row to do. */
+export function sbGoToLabel(tone: SbTone): string {
+  return tone === "bad" ? "Reconnect it" : tone === "attention" ? "Check this connection" : "Go to its settings";
+}
+
 export function sbCloseUp(scene: SbScene, provider: string, now: Date, timeZone?: string): CloseUp | null {
   const d = scene.details[provider];
   if (!d) return null;

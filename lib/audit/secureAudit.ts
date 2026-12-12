@@ -176,6 +176,7 @@ export type AuditAction =
   | "v19_access.workspace_viewed"
   | "v19_access.api_key_minted"
   | "v19_access.webhook_endpoint_changed"
+  | "v19_access.setting_changed"
   | "workforce.webhook_event_dispatched"
   | "workforce.webhook_delivered"
   | "workforce.webhook_retry_scheduled"

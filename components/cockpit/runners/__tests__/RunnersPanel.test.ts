@@ -108,3 +108,21 @@ it("lists the repositories and steps that flaked in the last 30 days, and says w
   expect(screen.queryByRole("region", { name: "Flaky tests" })).toBeNull();
   expect(screen.getByText(/Couldn't read flaky tests for the last 30 days/)).toBeTruthy();
 });
+
+it("lists steps that got slower with the added time per run, and says when step times couldn't be read", async () => {
+  const slowSteps = { windowDays: 30, capped: false, measuredSteps: 6, steps: [{ repository: "acme/app", step: "Test", usualMs: 170_000, recentMs: 250_000, addedMs: 80_000, ratio: 1.47, sinceCommit: "abc1234", runs: 17 }] };
+  vi.stubGlobal("fetch", vi.fn(async () => reply({ ok: true, data: { ...data([]).data, slowSteps } })));
+  render(createElement(RunnersPanel));
+  await flush();
+  const region = screen.getByRole("region", { name: "Steps that got slower" });
+  expect(region.textContent).toMatch(/1 of 6 measured steps, passing runs of the last 30 days/);
+  expect(region.textContent).toMatch(/acme\/app · since abc1234/);
+  expect(region.textContent).toContain("“Test” now takes 4m 10s, up from 2m 50s (median of the last 5 passing runs against the 12 before).");
+  expect(region.textContent).toContain("+1m 20s a run");
+  cleanup();
+  vi.stubGlobal("fetch", vi.fn(async () => reply({ ok: true, data: { ...data([]).data, slowSteps: null } })));
+  render(createElement(RunnersPanel));
+  await flush();
+  expect(screen.queryByRole("region", { name: "Steps that got slower" })).toBeNull();
+  expect(screen.getByText(/Couldn't read step times for the last 30 days/)).toBeTruthy();
+});

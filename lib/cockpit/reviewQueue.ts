@@ -30,11 +30,14 @@ export async function readUncheckedSecurityAlerts(organizationId: string, now = 
  * `securityAlerts` is read only when the viewer is an owner or admin of the workspace (they alone can see alerts).
  */
 export async function readReviewQueue(organizationId: string, now = new Date(), opts: { securityAlerts?: boolean } = {}): Promise<CockpitReviewQueue> {
-  const [unexplainedChanges, deployApprovals, settingsChanges, agentActions, gatewayRequests, policyChanges, batchChanges, tickets, standard, accessRequests, releasePauses] = await Promise.all([
+  const [unexplainedChanges, deployApprovals, mergeApprovals, bypassApprovals, settingsChanges, agentActions, gatewayRequests, policyChanges, batchChanges, tickets, standard, accessRequests, releasePauses] = await Promise.all([
     // Same rule as the Changes page and the desktop app (needsReview): not explained by V19 and not yet reviewed.
     count(() => prisma.observedChange.count({ where: { organizationId, explained: false, acknowledgedAt: null } })),
     // Secret, flag and settings changes reuse deploy approvals under a "change:" pseudo-repository; they are counted on their own.
-    count(() => prisma.deployApprovalRequest.count({ where: { organizationId, status: "pending", expiresAt: { gt: now }, NOT: { repositoryFullName: { startsWith: "change:" } } } })),
+    // Deploys, merges (with V19 Code merge-rule exceptions) and emergency bypasses are told apart, so the bell never calls a merge a deploy.
+    count(() => prisma.deployApprovalRequest.count({ where: { organizationId, status: "pending", expiresAt: { gt: now }, kind: { notIn: ["merge", "exception", "bypass", "change"] }, NOT: { repositoryFullName: { startsWith: "change:" } } } })),
+    count(() => prisma.deployApprovalRequest.count({ where: { organizationId, status: "pending", expiresAt: { gt: now }, kind: { in: ["merge", "exception"] }, NOT: { repositoryFullName: { startsWith: "change:" } } } })),
+    count(() => prisma.deployApprovalRequest.count({ where: { organizationId, status: "pending", expiresAt: { gt: now }, kind: "bypass", NOT: { repositoryFullName: { startsWith: "change:" } } } })),
     count(() => prisma.deployApprovalRequest.count({ where: { organizationId, status: "pending", expiresAt: { gt: now }, repositoryFullName: { startsWith: "change:" } } })),
     count(() => prisma.agentActionProposal.count({ where: { organizationId, status: "proposed" } })),
     // Emergency changes made while V19 was unreachable wait here for their after-the-fact review too.
@@ -49,5 +52,5 @@ export async function readReviewQueue(organizationId: string, now = new Date(), 
   // Tickets and standard changes settle on the same page; unknown if either read failed, never a partial count.
   const changeTickets = tickets === undefined || standard === undefined ? undefined : tickets + standard;
   const alerts = opts.securityAlerts ? await readUncheckedSecurityAlerts(organizationId, now) : undefined;
-  return { unexplainedChanges, securityAlerts: alerts?.total, securityAlertsHigh: alerts?.high, deployApprovals, settingsChanges, agentActions, gatewayRequests, policyChanges, batchChanges, changeTickets, accessRequests, releasePauses };
+  return { unexplainedChanges, securityAlerts: alerts?.total, securityAlertsHigh: alerts?.high, deployApprovals, mergeApprovals, bypassApprovals, settingsChanges, agentActions, gatewayRequests, policyChanges, batchChanges, changeTickets, accessRequests, releasePauses };
 }

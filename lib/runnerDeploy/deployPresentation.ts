@@ -4,11 +4,12 @@
  * read it as is.
  */
 import { runnerDeployReasonLabel } from "./runnerDeployKernel";
-import { ROLLOUT_HELD, ROLLOUT_STOPPED_REASON, rolloutSentence } from "./rolloutKernel";
+import { NEEDS_DECISION, ROLLOUT_HELD, ROLLOUT_STOPPED_REASON, rolloutSentence } from "./rolloutKernel";
+import { awaitsDecision, GUIDED_MAX_ATTEMPTS, isSkipped, pauseSentence } from "./guidedFailure";
 
 export type DeployStepView = { name: string; status: string };
 /** One server of a rollout to several servers: its own job, batch and steps. */
-export type DeployServerView = { jobId: string; serverId: string; serverName: string | null; batch: number; status: string; reason: string | null; failedStep: string | null; steps: DeployStepView[] };
+export type DeployServerView = { jobId: string; serverId: string; serverName: string | null; batch: number; status: string; reason: string | null; failedStep: string | null; steps: DeployStepView[]; onFailure?: string | null; decision?: string | null; attempt?: number };
 export type DeployRowInput = {
   id: string;
   repository: string;
@@ -24,9 +25,12 @@ export type DeployRowInput = {
   steps: DeployStepView[];
   /** Set only for a rollout to more than one server. `id`, `steps` and `failedStep` are then the server to look at. */
   servers?: DeployServerView[];
+  /** Set while a failed server waits for a person (guided failure). */
+  paused?: { jobId: string; serverName: string | null; failedStep: string | null; attempt: number } | null;
 };
 
 export type DeployNextAction =
+  | { kind: "decide"; label: string; jobId: string; canRetry: boolean }
   | { kind: "watch"; label: string }
   | { kind: "why_failed"; label: string }
   | { kind: "add_runner"; label: string; href: string }
@@ -40,6 +44,7 @@ const WENT_WRONG = new Set(["failed", "timed_out"]);
 const RECENT_MS = 24 * 60 * 60_000;
 
 function rank(row: DeployRowInput, now: number): number {
+  if (row.status === NEEDS_DECISION) return -1;
   if (row.status === "running") return 0;
   if (row.status === "queued") return 1;
   const at = Date.parse(row.finishedAt ?? row.createdAt);
@@ -58,6 +63,10 @@ const short = (sha: string) => sha.slice(0, 7);
 export function deployHeadline(row: DeployRowInput): string {
   const where = row.environmentName ? ` to ${row.environmentName}` : "";
   const what = row.rollbackOf ? `Rollback of ${row.repository}${where}` : `${row.repository} ${short(row.commitSha)}${where}`;
+  if (row.status === NEEDS_DECISION && row.paused && !(row.servers && row.servers.length > 1)) {
+    const sentence = pauseSentence(row.paused.serverName ?? "the server", row.paused.failedStep, "failed", row.paused.attempt);
+    return `${what}: ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
+  }
   if (row.servers && row.servers.length > 1) {
     const sentence = rolloutSentence(row.servers);
     return `${what}: ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
@@ -79,6 +88,7 @@ export function deployHeadline(row: DeployRowInput): string {
 
 /** The single thing worth doing next, placed on the row itself. */
 export function deployNextAction(row: DeployRowInput): DeployNextAction {
+  if (row.status === NEEDS_DECISION && row.paused) return { kind: "decide", label: "Retry, go on without it, or stop", jobId: row.paused.jobId, canRetry: row.paused.attempt < GUIDED_MAX_ATTEMPTS };
   if (LIVE.has(row.status)) return { kind: "watch", label: "Watch the log" };
   if (row.status === "cancelled" && row.reason === "no_runner_available") return { kind: "add_runner", label: "Check the server", href: "/control/runners#servers" };
   if (WENT_WRONG.has(row.status) || (row.status === "cancelled" && row.reason === "runner_stopped_reporting")) {
@@ -107,7 +117,9 @@ export function stepProgress(steps: readonly DeployStepView[]): string | null {
 export function deploySummary(rows: readonly DeployRowInput[], now: number): string {
   const live = rows.filter((r) => LIVE.has(r.status)).length;
   const wrong = rows.filter((r) => rank(r, now) === 2).length;
+  const paused = rows.filter((r) => r.status === NEEDS_DECISION).length;
   const parts: string[] = [];
+  if (paused) parts.push(`${paused} paused, waiting for you`);
   if (live) parts.push(`${live} in progress`);
   if (wrong) parts.push(`${wrong} went wrong in the last day`);
   if (parts.length === 0) parts.push(rows.length === 0 ? "No deploys yet" : "Nothing needs you");
@@ -126,25 +138,27 @@ export function failedStepLine(log: string, failedStep: string | null): number {
   return lines.findIndex((line) => line.includes(failedStep));
 }
 
-export type ServerTone = "done" | "now" | "failed" | "untouched" | "waiting";
+export type ServerTone = "done" | "now" | "failed" | "untouched" | "waiting" | "paused" | "skipped";
 
 /** How one server of a rollout stands, in one word a person can act on. */
-export function serverTone(server: Pick<DeployServerView, "status" | "reason">): ServerTone {
+export function serverTone(server: Pick<DeployServerView, "status" | "reason" | "onFailure" | "decision">): ServerTone {
   if (server.status === "succeeded") return "done";
+  if (awaitsDecision({ id: "", ...server })) return "paused";
+  if (isSkipped({ id: "", ...server })) return "skipped";
   if (server.status === "running") return "now";
   if (server.status === "cancelled" && server.reason === ROLLOUT_STOPPED_REASON) return "untouched";
   if (server.status === "failed" || server.status === "timed_out" || server.status === "cancelled") return "failed";
   return "waiting";
 }
 
-const SERVER_WORD: Record<ServerTone, string> = { done: "done", now: "running now", failed: "stopped here", untouched: "not touched", waiting: "waiting" };
+const SERVER_WORD: Record<ServerTone, string> = { done: "done", now: "running now", failed: "stopped here", untouched: "not touched", waiting: "waiting", paused: "paused, waiting for you", skipped: "gone on without it" };
 
 /** The rollout's servers by batch, in order, each with its word: where it is, where it stopped, what was never touched. */
 export function rolloutBatchViews(servers: readonly DeployServerView[]): Array<{ batch: number; servers: Array<DeployServerView & { tone: ServerTone; word: string; name: string }> }> {
   const batches = new Map<number, Array<DeployServerView & { tone: ServerTone; word: string; name: string }>>();
   for (const server of servers) {
     const tone = serverTone(server);
-    const word = tone === "waiting" ? (server.status === ROLLOUT_HELD ? "waits for the batch before it" : "waiting for its runner") : tone === "failed" && server.failedStep ? `“${server.failedStep}” failed` : SERVER_WORD[tone];
+    const word = tone === "waiting" ? (server.status === ROLLOUT_HELD ? "waits for the batch before it" : "waiting for its runner") : (tone === "failed" || tone === "paused") && server.failedStep ? `“${server.failedStep}” failed${tone === "paused" ? ", waiting for you" : ""}` : SERVER_WORD[tone];
     batches.set(server.batch, [...(batches.get(server.batch) ?? []), { ...server, tone, word, name: server.serverName ?? "A server" }]);
   }
   return [...batches.entries()].sort((a, b) => a[0] - b[0]).map(([batch, list]) => ({ batch, servers: list }));

@@ -152,3 +152,14 @@ export function maskSecretValues(line: string, values: readonly string[]): strin
   for (const v of [...values].filter((x) => x.length >= 4).sort((a, b) => b.length - a.length)) out = out.split(v).join("***");
   return out;
 }
+
+/**
+ * A secret nothing has received for the whole look-back window (and that has existed at least that long) is
+ * unused: days since its last read, or since it was created when it was never read. Otherwise null.
+ */
+export function unusedDays(input: { createdAt: Date; lastReadAt: Date | null; recentConsumers: number }, now: Date): number | null {
+  if (input.recentConsumers > 0) return null;
+  const since = input.lastReadAt && input.lastReadAt > input.createdAt ? input.lastReadAt : input.createdAt;
+  const days = Math.floor((now.getTime() - since.getTime()) / 86_400_000);
+  return days >= SECRET_USE_LOOKBACK_DAYS ? days : null;
+}

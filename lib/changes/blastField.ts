@@ -167,6 +167,11 @@ export function buildBlastField(input: { rollout: BfRollout; now: Date; size?: n
 }
 
 /** The close-up for one stage of a staged change: each recorded moment, and the moment its bake ends. */
+/** The close-up's button: what the viewer goes to that stage's row for. */
+export function bfOpenLabel(state: BfStageState | undefined): string {
+  return state === "refused" ? "See why it was refused" : state === "halted" || state === "failed" ? "See what stopped it" : state === "waiting" ? "See what it waits for" : "See this change in the list";
+}
+
 export function bfCloseUp(scene: BfScene, stageId: string, now: Date, timeZone?: string): CloseUp | null {
   const d = scene.details[stageId];
   return d ? buildCloseUp({ id: stageId, title: d.title, kicker: d.kicker, tone: d.tone, steps: d.steps, facts: d.facts, now, timeZone }) : null;

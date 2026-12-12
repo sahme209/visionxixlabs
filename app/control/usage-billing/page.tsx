@@ -45,6 +45,7 @@ import { workspaceAIUsageBudgetsEnabled } from "@/lib/billing/workspaceAIUsageBu
 import { buildReservoir } from "@/lib/billing/reservoir";
 import { buildMonthStatement } from "@/lib/billing/monthStatement";
 import { buildMonthReceipt } from "@/lib/billing/monthReceipt";
+import { readMonthReceipt } from "@/lib/billing/monthReceiptRead";
 import { BalanceCard, MeterCard, StatementCard, ReceiptCard } from "@/components/billing/UsageBillingOverview";
 import "@/components/billing/usageBilling.css";
 
@@ -93,7 +94,7 @@ function creditTransactionSummary(transaction: CreditTransaction) {
 
 const BILLING_TABS = new Set(["overview", "usage", "credits", "invoices"]);
 
-export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[]; spendMonth?: string | string[] }> }) {
+export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[]; spendMonth?: string | string[]; receiptMonth?: string | string[] }> }) {
   const params = await searchParams;
   // Billing emails link straight to a tab (?tab=invoices opens the billing portal section).
   const requestedTab = typeof params?.tab === "string" && BILLING_TABS.has(params.tab) ? params.tab : undefined;
@@ -195,7 +196,9 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
     members: unavailable ? null : members,
   });
   const listed = new Set(transactions.map((transaction) => transaction.id));
-  const receipt = buildMonthReceipt({
+  // The receipt is this month's unless the reader picked one of the 12 before it.
+  const pickedReceiptMonth = spendMonth(typeof params?.receiptMonth === "string" ? params.receiptMonth : null, now) ?? spendMonth(null, now)!;
+  const receipt = !pickedReceiptMonth.current && !isolated ? await readMonthReceipt(organizationId, pickedReceiptMonth) : buildMonthReceipt({
     purchases: unavailable ? null : monthPurchases.map((p) => ({ id: p.id, name: findAddOn(p.sku)?.displayName ?? p.sku.replaceAll("_", " "), status: p.status, pricePaidCents: p.pricePaidCents, refundedAmountCents: p.refundedAmountCents, createdAt: p.createdAt, onInvoice: p.sku === CREDIT_INVOICE.sku, confirmed: hasAppliedCreditPayment(p) })),
     aiSettledCents: unavailable ? null : usage.billedCents,
     servicesChargedCents: isolated ? undefined : services ? services.chargedCents : null,
@@ -243,7 +246,7 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       <div><dt>Applied paid top-ups</dt><dd>{allowance.available ? money(allowance.addOnCents) : "Unavailable"}</dd></div>
     </dl>
 
-    <ReceiptCard receipt={receipt} month={monthName} />
+    <ReceiptCard receipt={receipt} month={isolated ? spendMonth(null, now)! : pickedReceiptMonth} choices={isolated ? [] : spendMonthChoices(now)} canDownload={!isolated && context.roles.some((role) => role === "owner" || role === "admin")} />
     <section className="ub-card ub-ledger" aria-labelledby="transactions-heading">
       <header><div><h2 id="transactions-heading" className="ub-title">Credit transactions</h2><p className="ub-note mt-1">Checkout amounts and confirmed payments are shown separately.</p></div>{canManage && <Link href="/control/plans" className="cockpit-btn cockpit-btn-quiet cockpit-btn-sm">Review plans</Link>}</header>
       {unavailable ? <p className="ub-note">Credit transactions are unavailable.</p> : transactions.length === 0 ? <p className="cockpit-empty-line">No credit transactions recorded.</p> : transactions.map((transaction) => (
