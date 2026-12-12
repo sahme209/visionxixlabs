@@ -8902,6 +8902,24 @@ model WatchCheck {
   @@index([enabled, lastRunAt])
 }
 
+/// Deeper rules for a Watch check. Its own table, so checks keep running before the migration. headersSealed holds the
+/// request headers sealed with V19 Secrets encryption; only their names are ever shown.
+model WatchCheckRule {
+  checkId        String    @id
+  organizationId String
+  headersSealed  String?
+  headerNames    String[]  @default([])
+  maxLatencyMs   Int?
+  mustNotContain String?
+  jsonPath       String?
+  jsonExpect     String?
+  certMinDays    Int?
+  certExpiresAt  DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+}
+
 /// One run of a Watch check. executionId is the deployment that was live for the service when it ran.
 model WatchSample {
   id             String   @id @default(cuid())
@@ -9879,5 +9897,33 @@ model KubeRenderedManifest {
   updatedAt      DateTime @updatedAt
 
   @@unique([organizationId, repository, commit, source])
+  @@index([organizationId, createdAt])
+}
+
+/// Terraform plan review: what V19 keeps from a `terraform show -json` plan CI sent (lib/tfPlan). Facts only:
+/// addresses, actions, changed attribute names and rule findings; never the plan or any attribute value.
+model TerraformPlanReview {
+  id             String   @id @default(cuid())
+  organizationId String
+  repository     String
+  /// Full commit SHA, lower case.
+  commit         String
+  /// Folder Terraform ran in, "." for the repository root.
+  root           String
+  /// Terraform workspace, "" for default.
+  workspace      String   @default("")
+  /// V19 environment slug CI named, "" when it named none.
+  environment    String   @default("")
+  /// terraform | opentofu
+  tool           String
+  /// TfPlanFacts as JSON.
+  facts          Json
+  /// SHA-256 of the plan JSON CI sent.
+  digest         String
+  apiKeyId       String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, repository, commit, root, workspace, environment], name: "planScope", map: "TerraformPlanReview_scope_key")
   @@index([organizationId, createdAt])
 }

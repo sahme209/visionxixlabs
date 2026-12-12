@@ -35,7 +35,8 @@ export default function WatchDocsPage() {
 
   <DocSection id="checks" kicker="03" title="Add checks">
    <p>Each service takes up to 10 checks. A check is a GET or HEAD request to a public <code>https://</code> address, with the status range you expect (200 to 399 by default), optional text the page must contain, a timeout of 1 to 10 seconds, and a schedule of every 5, 15 or 60 minutes. Redirects are not followed. Addresses on private networks, localhost, ports other than the standard one and addresses with a user name or password are refused, including names that later resolve to a private address.</p>
-   <p>Checks run from V19&apos;s servers in one US region, so a regional network problem can look like an outage. There are no browser checks or certificate-expiry alerts in Watch yet.</p>
+   <p id="more-checks"><strong>More checks</strong> on the same request, each optional: up to five request headers (for example a token your health page needs; values are stored sealed and only their names are shown again), a response-time limit (a run slower than it fails, even with the right status), text the page must not contain, one JSON value (a path such as <code>status</code> or <code>checks.db.status</code> and the value it must have), and the least number of days the TLS certificate must have left. A run fails on the first rule it breaks, and the board names that rule. A certificate V19 could not read never fails a run by itself, and the board shows the days left when it could. If saved headers can&apos;t be opened, the run is recorded as failed instead of being sent without them.</p>
+   <p>Checks run from V19&apos;s servers in one US region, so a regional network problem can look like an outage. There are no browser checks in Watch yet.</p>
   </DocSection>
 
   <DocSection id="metric-checks" kicker="04" title="Metric checks: compare your own metrics with the release before">

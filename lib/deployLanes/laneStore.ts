@@ -13,7 +13,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import {
-  admitExternalGate, admitPipeline, admitV19Deploy, durationWords, boardEnvironment, externalProviderLabel, buildTimeline, busyMessage, holderOf, isLaneMode, laneStep, matchEnvironment, parseLaneSettings,
+  admitExternalGate, admitPipeline, admitV19Deploy, durationWords, boardEnvironment, externalProviderLabel, buildTimeline, busyMessage, holderOf, isLaneMode, lanesOn, laneKey, sameLine, laneStep, matchEnvironment, parseLaneSettings,
   parseProtectionRuleRequest, parseWorkflowRunCompleted, type LaneClaim, type LaneConflictKind,
   type LaneEndReason, type LaneEventKind, type LaneSettings, type LaneSource, type TimelineEntry, type LaneEventRow, type DeployLaneBoard,
 } from "./laneKernel";
@@ -378,7 +378,7 @@ export async function handleLaneProtectionRequest(payload: unknown, now = new Da
   for (const organizationId of new Set(repos.map((r) => r.organizationId))) {
     const envs = await prisma.environment.findMany({ where: { organizationId }, select: { id: true, slug: true, name: true, laneMode: true } });
     const env = matchEnvironment(envs, req.environment);
-    if (!env || env.laneMode !== "one_at_a_time") continue;
+    if (!env || !isLaneMode(env.laneMode) || !lanesOn(env.laneMode)) continue;
     const label = req.actorLogin ? `@${req.actorLogin}` : "A GitHub run";
     const created = await prisma.$transaction(async (tx) => {
       await lockLane(tx, organizationId, env.id);
@@ -417,8 +417,11 @@ export async function laneAllowsRunApproval(organizationId: string, repositoryFu
   if (!claim) return { ok: true, claimId: null };
   if (claim.state === "turn" || claim.state === "active") return { ok: true, claimId: claim.id };
   const open = await prisma.deployLaneClaim.findMany({ where: { organizationId, environmentId: claim.environmentId, state: { in: OPEN } }, take: 200 }).catch(() => []);
-  const holder = holderOf(open.map(toClaim));
-  const waiting = open.map(toClaim).filter((c) => c.state === "waiting").sort((a, b) => a.requestedAt.getTime() - b.requestedAt.getTime());
+  const envRow = await prisma.environment.findFirst({ where: { id: claim.environmentId, organizationId }, select: { laneMode: true } }).catch(() => null);
+  const mode = envRow && isLaneMode(envRow.laneMode) ? envRow.laneMode : "one_at_a_time";
+  const line = sameLine(open.map(toClaim), mode, repositoryFullName);
+  const holder = holderOf(line);
+  const waiting = line.filter((c) => c.state === "waiting").sort((a, b) => a.requestedAt.getTime() - b.requestedAt.getTime());
   const place = waiting.findIndex((c) => c.id === claim.id) + 1;
   return { ok: false, message: `${holder ? `${holder.actorLabel} is deploying to this environment. ` : ""}This run is ${place > 0 ? `number ${place}` : "waiting"} in line; approve it when it is its turn.` };
 }
@@ -450,11 +453,11 @@ export async function setLaneSettings(input: { organizationId: string; environme
       if (!env) return null;
       if (env.laneMode === parsed.mode && env.laneMaxHoldMinutes === parsed.maxHoldMinutes) return env;
       await tx.environment.update({ where: { id: input.environmentId }, data: { laneMode: parsed.mode, laneMaxHoldMinutes: parsed.maxHoldMinutes } });
-      await logEvent(tx, { organizationId: input.organizationId, environmentId: input.environmentId, kind: "setting_changed", actorLabel: label, detail: parsed.mode === "one_at_a_time" ? `Turned on one deploy at a time (longest hold ${parsed.maxHoldMinutes} min)` : "Turned off one deploy at a time" });
+      await logEvent(tx, { organizationId: input.organizationId, environmentId: input.environmentId, kind: "setting_changed", actorLabel: label, detail: parsed.mode === "off" ? "Turned off one deploy at a time" : `Turned on one deploy at a time${parsed.mode === "one_per_repository" ? " per repository" : ""} (longest hold ${parsed.maxHoldMinutes} min)` });
       return env;
     });
     if (!result) return { ok: false, error: "environment_not_found", status: 404 };
-    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_lane.settings_changed", subjectKind: "environment", subjectId: input.environmentId, summary: `${parsed.mode === "one_at_a_time" ? `Turned on one deploy at a time for ${result.name} (longest hold ${parsed.maxHoldMinutes} min)` : `Turned off one deploy at a time for ${result.name}`}`, actorUserId: input.userId }).catch(() => undefined);
+    await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: input.organizationId, kind: "deploy_lane.settings_changed", subjectKind: "environment", subjectId: input.environmentId, summary: parsed.mode === "off" ? `Turned off one deploy at a time for ${result.name}` : `Turned on one deploy at a time${parsed.mode === "one_per_repository" ? " per repository" : ""} for ${result.name} (longest hold ${parsed.maxHoldMinutes} min)`, actorUserId: input.userId }).catch(() => undefined);
     await advanceLane(input.organizationId, input.environmentId).catch(() => undefined);
     return { ok: true };
   } catch {
@@ -533,7 +536,7 @@ export async function pipelineLaneTurn(input: { organizationId: string; environm
       const rows = await tx.deployLaneClaim.findMany({ where: { organizationId: input.organizationId, environmentId: env.id, state: { in: OPEN } }, take: 200 });
       const slotUsers = (await slotHolders(tx, input.organizationId, env.id, now)).get(env.id);
       const inSlot = Boolean(slotUsers?.has(input.userId));
-      const admission = admitPipeline(rows.map((r) => markInSlot(toClaim(r), slotUsers)), settings, { runKey: input.runKey, isRollback: input.isRollback, inSlot });
+      const admission = admitPipeline(rows.map((r) => markInSlot(toClaim(r), slotUsers)), settings, { runKey: input.runKey, repositoryFullName: input.repositoryFullName, isRollback: input.isRollback, inSlot });
       const base = { organizationId: input.organizationId, environmentId: env.id, actorLabel: label, repositoryFullName: input.repositoryFullName, ref: input.ref };
       const what = `${input.repositoryFullName}${input.ref ? `@${input.ref}` : ""}`;
       if (admission.kind === "go") {
@@ -685,9 +688,14 @@ export async function sweepDeployLanes(now = new Date(), signal?: AbortSignal): 
     if (group.length < 2 || signal?.aborted) continue;
     const [first, ...rest] = group;
     const labels = await labelsFor(group.map((x) => x.triggeredByUserId));
-    const env = await prisma.environment.findFirst({ where: { id: first.environmentId, organizationId: first.organizationId }, select: { name: true } }).catch(() => null);
+    const env = await prisma.environment.findFirst({ where: { id: first.environmentId, organizationId: first.organizationId }, select: { name: true, laneMode: true } }).catch(() => null);
     const envName = env?.name ?? "an environment";
-    for (const other of rest) {
+    const mode = env && isLaneMode(env.laneMode) ? env.laneMode : "off";
+    for (const later of rest) {
+      // One deploy per repository: only two deploys of the same repository overlap.
+      const first = group.find((x) => laneKey(x, mode) === laneKey(later, mode));
+      const other = later;
+      if (!first || first === other) continue;
       const detail = `${labels.get(other.triggeredByUserId) ?? "A workspace member"} started deploying ${other.repositoryFullName} to ${envName} while ${labels.get(first.triggeredByUserId) ?? "a workspace member"}'s deploy of ${first.repositoryFullName} was still running.`;
       const logged = await logEvent(prisma, { organizationId: first.organizationId, environmentId: first.environmentId, kind: "conflict", actorLabel: labels.get(other.triggeredByUserId) ?? "A workspace member", repositoryFullName: other.repositoryFullName, detail, dedupeKey: `overlap:${first.id}:${other.id}` });
       if (!logged) continue; // already raised (unique dedupe key)

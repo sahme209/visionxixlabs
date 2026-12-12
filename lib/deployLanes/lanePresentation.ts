@@ -30,6 +30,7 @@ export function laneStatusWord(env: BoardEnvironment): string {
 }
 
 export function laneModeWord(env: Pick<BoardEnvironment, "mode" | "maxHoldMinutes">): string {
+  if (env.mode === "one_per_repository") return `One at a time per repository · longest hold ${durationWords(env.maxHoldMinutes)}`;
   return env.mode === "one_at_a_time" ? `One at a time · longest hold ${durationWords(env.maxHoldMinutes)}` : "Several at once";
 }
 
@@ -56,7 +57,7 @@ export function releaseLabel(e: Pick<LaneBoardEntry, "mine" | "position">, canMa
 export function boardSummary(board: Pick<LaneBoardData, "environments" | "conflicts">): string {
   const deploying = board.environments.filter((e) => e.holder?.state === "active" || e.running.length).length;
   const waiting = board.environments.reduce((n, e) => n + e.queue.length, 0);
-  const lanes = board.environments.filter((e) => e.mode === "one_at_a_time").length;
+  const lanes = board.environments.filter((e) => e.mode !== "off").length;
   const parts = [
     deploying ? `${deploying} ${deploying === 1 ? "environment" : "environments"} deploying` : "Nothing deploying",
     waiting ? `${waiting} waiting` : null,
@@ -82,6 +83,6 @@ export const LANE_ERRORS: Record<string, string> = {
   environment_not_found: "This environment no longer exists. Refresh.",
   claim_not_found: "That place in line has already ended. Refresh.",
   forbidden: "Only owners and admins can change this.",
-  invalid_lane_mode: "Choose one at a time or several at once.",
+  invalid_lane_mode: "Choose one at a time, one at a time per repository, or several at once.",
   invalid_max_hold: `The longest hold must be between ${MIN_HOLD_MINUTES} and ${MAX_HOLD_MINUTES} minutes.`,
 };
