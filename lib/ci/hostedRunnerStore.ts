@@ -7,8 +7,9 @@ import { installCommand } from "@/lib/hosting/agentRelease";
 import { ENROLLMENT_TTL_MS, hashToken, newEnrollmentToken } from "@/lib/hosting/hostingKernel";
 import { CI_FINAL, parsePipeline, type CiJobStatus } from "./ciKernel";
 import type { HostedMachines } from "./hostedRunnerAws";
+import type { HostedBilling } from "./hostedRunnerBilling";
 import {
-  admitRun, chargeForRun, estimateRun, HOSTED_CI_MEMORY_MB, HOSTED_RUNNERS, HOSTED_SERVER_NAME, hostedBootScript, hostedLaunchToken, hostedSpeed,
+  admitRun, chargeForRun, estimateRun, holdRefusal, HOSTED_CI_MEMORY_MB, HOSTED_RUNNERS, HOSTED_SERVER_NAME, hostedBootScript, hostedLaunchToken, hostedSpeed,
   isHostedSpeed, machineStep, settledCents, type HostedSpeed,
 } from "./hostedRunners";
 
@@ -21,10 +22,10 @@ import {
  *   2. every finished run on the workspace's hosted machine gets its charge;
  *   3. the machine is started when held runs wait, and removed after two idle minutes.
  *
- * Charging the prepaid balance is not connected yet: `readBalance` returns null until it is, and
- * then every run is refused with "V19 can't read this workspace's balance", so nothing runs unpaid.
+ * Money comes from the workspace's prepaid balance (lib/ci/hostedRunnerBilling.ts): a run waits until
+ * its hold is taken from the balance, so nothing runs unpaid, and its charge lands on the statement.
  */
-export interface HostedDeps { machines: HostedMachines | null; readBalance: (organizationId: string) => Promise<number | null> }
+export interface HostedDeps { machines: HostedMachines | null; billing: HostedBilling }
 export interface HostedReconcileResult { workspaces: number; held: number; refused: number; charged: number; started: number; removed: number; errors: number; notConfigured: boolean }
 
 const monthStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -56,19 +57,27 @@ export async function pastRunSeconds(organizationId: string, speed: HostedSpeed,
 
 async function admitWaiting(orgId: string, speed: HostedSpeed, limitCents: number, deps: HostedDeps, now: Date, result: HostedReconcileResult) {
   const def = hostedSpeed(speed);
-  const waiting = await prisma.ciJob.findMany({ where: { organizationId: orgId, status: "queued", cancelRequested: false }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true, owner: true, name: true, pipeline: true } });
+  const waiting = await prisma.ciJob.findMany({ where: { organizationId: orgId, status: { in: ["queued", "running"] }, cancelRequested: false }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true, owner: true, name: true, pipeline: true, status: true } });
   if (!waiting.length) return;
   const existing = new Map((await prisma.hostedRunCharge.findMany({ where: { ciJobId: { in: waiting.map((j) => j.id) } } })).map((c) => [c.ciJobId, c] as const));
-  let balance: number | null = null;
-  try { balance = await deps.readBalance(orgId); } catch { balance = null; }
+  // Holds live five minutes; renew those of runs still waiting or running. A lapsed hold is taken again.
+  const heldIds = waiting.filter((j) => existing.get(j.id)?.status === "held").map((j) => j.id);
+  const alive = await deps.billing.keepAlive(orgId, heldIds, now);
   for (const job of waiting) {
     const row = existing.get(job.id);
-    if (row && row.status !== "refused") continue; // held already
+    if (row?.status === "held" && alive.has(job.id)) continue;
+    if (job.status === "running" && row?.status !== "held") continue; // ran on the workspace's own runner, or already settled
     const parsed = parsePipeline(JSON.stringify(job.pipeline));
     if (!parsed.ok) continue; // the claim route fails it with the reason; nothing to hold
     const estimate = estimateRun(def, parsed.pipeline, await pastRunSeconds(orgId, speed, job.owner, job.name));
+    const mostCents = row?.status === "held" && row.holdCents ? row.holdCents : estimate.mostCents;
     const money = await hostedMoney(orgId, now);
-    const decision = admitRun({ enabled: true, monthlyLimitCents: limitCents, spentThisMonthCents: money.spentCents, heldCents: money.heldCents, balanceCents: balance, mostCents: estimate.mostCents });
+    const heldOthers = money.heldCents - (row?.status === "held" ? row.holdCents ?? 0 : 0);
+    let decision = admitRun({ enabled: true, monthlyLimitCents: limitCents, spentThisMonthCents: money.spentCents, heldCents: heldOthers, balanceCents: "checked_by_hold", mostCents });
+    if (decision.ok) {
+      const hold = await deps.billing.hold(orgId, job.id, decision.holdCents).catch(() => ({ ok: false as const, error: "ai_credit_reservation_unavailable" as const }));
+      if (!hold.ok) decision = holdRefusal(hold.error, decision.holdCents);
+    }
     const data = decision.ok
       ? { status: "held", holdCents: decision.holdCents, reason: null, sentence: estimate.sentence }
       : { status: "refused", holdCents: null, reason: decision.refusal, sentence: `${decision.sentence} ${decision.fix}` };
@@ -77,7 +86,7 @@ async function admitWaiting(orgId: string, speed: HostedSpeed, limitCents: numbe
   }
 }
 
-async function settleFinished(orgId: string, hostServerIds: string[], limitCents: number, now: Date, result: HostedReconcileResult) {
+async function settleFinished(orgId: string, hostServerIds: string[], limitCents: number, deps: HostedDeps, now: Date, result: HostedReconcileResult) {
   // Held runs whose job ended, wherever it ran, and runs our machine took before V19 admitted them.
   const held = await prisma.hostedRunCharge.findMany({ where: { organizationId: orgId, status: { in: ["held", "refused"] } }, take: 200 });
   const heldIds = held.map((c) => c.ciJobId);
@@ -94,7 +103,10 @@ async function settleFinished(orgId: string, hostServerIds: string[], limitCents
     const ranOnOurs = job.serverId !== null && hostServerIds.includes(job.serverId);
     if (!ranOnOurs) {
       // It ran on the workspace's own runner, or never ran: release the hold, nothing to charge.
-      if (row) await prisma.hostedRunCharge.update({ where: { ciJobId: job.id }, data: { status: "free", holdCents: null, cents: 0, reason: "not_on_v19_machine", sentence: "Not charged: it ran on your own runner.", settledAt: now } });
+      if (row) {
+        await deps.billing.release(orgId, job.id, now);
+        await prisma.hostedRunCharge.update({ where: { ciJobId: job.id }, data: { status: "free", holdCents: null, cents: 0, reason: "not_on_v19_machine", sentence: job.serverId ? "Not charged: it ran on your own runner." : "Not charged: it never ran.", settledAt: now } });
+      }
       continue;
     }
     const speed: HostedSpeed = row && isHostedSpeed(row.speed) ? row.speed : "standard";
@@ -103,6 +115,8 @@ async function settleFinished(orgId: string, hostServerIds: string[], limitCents
     const hold = row?.status === "held" ? row.holdCents : null;
     const limitLeft = limitCents - money.spentCents - money.heldCents;
     const cents = settledCents(charge, hold, limitLeft);
+    // The balance first: if the charge can't be written, the run stays held and the next pass tries again.
+    if (!(await deps.billing.settle({ organizationId: orgId, ciJobId: job.id, speed, cents, seconds: charge.seconds, reason: charge.reason, now }))) { result.errors += 1; continue; }
     const data = { status: cents > 0 ? "charged" : "free", holdCents: null, cents, seconds: charge.seconds, reason: charge.reason, sentence: cents === charge.cents ? charge.sentence : `${charge.sentence.replace(/^\S+/, `${cents}¢`)} (capped by the monthly limit)`, settledAt: now };
     await prisma.hostedRunCharge.upsert({ where: { ciJobId: job.id }, create: { ciJobId: job.id, organizationId: orgId, speed, ...data }, update: data });
     if (cents > 0) { result.charged += 1; await audit(orgId, "hosted_runner.run_charged", `ci_job:${job.id}`, { cents, seconds: charge.seconds, reason: charge.reason, speed }); }
@@ -175,7 +189,7 @@ export async function reconcileHostedRunners(deps: HostedDeps, now = new Date())
       const limit = setting?.monthlyLimitCents ?? HOSTED_RUNNERS.defaultMonthlyLimitCents;
       const hostIds = (await prisma.hostedRunnerMachine.findMany({ where: { organizationId: orgId, hostingServerId: { not: null }, OR: [{ removedAt: null }, { removedAt: { gte: monthStart(now) } }] }, select: { hostingServerId: true } }))
         .map((m) => m.hostingServerId).filter((x): x is string => Boolean(x));
-      await settleFinished(orgId, [...new Set(hostIds)], limit, now, result);
+      await settleFinished(orgId, [...new Set(hostIds)], limit, deps, now, result);
       if (enabled) await admitWaiting(orgId, speed, limit, deps, now, result);
       await tendMachine(orgId, speed, enabled, setting?.updatedByUserId ?? "system", deps, now, result);
     } catch {

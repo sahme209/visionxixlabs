@@ -4558,6 +4558,30 @@ model HostingDatabase {
   @@index([serverId])
 }
 
+/// Backups of a V19 Hosting app's persistent disk in one environment on one server (the volume v19-disk-<slot>).
+/// Made when the server first gets the environment's disk; the backups themselves stay on that server.
+model HostingDiskState {
+  id                String    @id @default(cuid())
+  organizationId    String
+  appId             String
+  serverId          String
+  slot              String
+  /// [{ file, sizeBytes, at }] newest first, as the agent last reported them.
+  backups           Json?
+  lastBackupAt      DateTime?
+  lastBackupError   String?
+  backupRequestedAt DateTime?
+  /// { file, requestedAt, byUserId } while a restore waits; {} once the agent reported it.
+  restoreRequest    Json?
+  lastRestoreAt     DateTime?
+  lastRestoreError  String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([serverId, slot])
+  @@index([organizationId, appId])
+}
+
 /// Web analytics for one slot and clock minute, from the HTTPS proxy's access log (no script, no cookies).
 model HostingAnalyticsSample {
   id             String   @id @default(cuid())

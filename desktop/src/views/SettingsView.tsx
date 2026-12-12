@@ -4,6 +4,7 @@ import { UNLABELLED_WORKSPACE } from "../lib/workspaceLabel";
 import { LocalV19AiPanel } from "../components/LocalV19AiPanel";
 import { AgentGuardSetup } from "../components/AgentGuardSetup";
 import { AgentKeyCheck } from "../components/AgentKeyCheck";
+import { ENVIRONMENT_TIER_CHOICES, environmentSlugProblem, slugFromName, tierFromName } from "../../../lib/releaseops/environmentSlug";
 import { parseRolloutWindow, rolloutBatches, rolloutWindowLabel, rolloutWindowText } from "../../../lib/runnerDeploy/rolloutKernel";
 import { humanError, plainError } from "../lib/errorMessages";
 import { useDesktopUsage, type DesktopUsageRead } from "../lib/useDesktopUsage";
@@ -1887,10 +1888,12 @@ function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: ()
   const [created, setCreated] = useState<string | null>(null);
   // The slug follows the display name until the person types their own.
   const [slugTouched, setSlugTouched] = useState(false);
+  // The tier follows what the name says ("EU Production" → prod) until the person picks one.
+  const [tierTouched, setTierTouched] = useState(false);
   // An old failure no longer applies once environments change elsewhere (for example the one-click setup).
   useEffect(() => { setError(null); }, [environmentCount]);
 
-  const slugProblem = slug && !ENVIRONMENT_SLUG.test(slug.trim().toLowerCase()) ? SLUG_RULE : null;
+  const slugProblem = environmentSlugProblem(slug);
   async function submit() {
     setBusy(true); setError(null); setCreated(null);
     try {
@@ -1899,7 +1902,7 @@ function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: ()
       // The service answers an existing slug with the existing environment instead of an error.
       if (!result.data.created) { setError(`An environment with the slug ${result.data.slug} already exists (${result.data.name}). Nothing was changed; choose another slug.`); return; }
       setCreated(`${result.data.name} (${result.data.slug}) was created and is in the list above.`);
-      setSlug(""); setName(""); setSlugTouched(false);
+      setSlug(""); setName(""); setSlugTouched(false); setTier("dev"); setTierTouched(false);
       onCreated();
     } finally {
       setBusy(false);
@@ -1910,12 +1913,12 @@ function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: ()
     <Group label="New environment">
       <div className="px-4 py-3 space-y-3">
         <div className="grid grid-cols-3 gap-3">
-          <LabeledInput label="Display name" placeholder="Staging" value={name} onChange={(v) => { setName(v); setError(null); setCreated(null); if (!slugTouched) setSlug(slugFromName(v)); }} />
+          <LabeledInput label="Display name" placeholder="Staging" value={name} onChange={(v) => { setName(v); setError(null); setCreated(null); if (!slugTouched) setSlug(slugFromName(v)); if (!tierTouched) setTier(tierFromName(v) ?? "dev"); }} />
           <LabeledInput label="Slug" placeholder="staging" value={slug} onChange={(v) => { setSlug(v); setSlugTouched(v !== ""); setError(null); setCreated(null); }} />
           <label className="block">
             <span className="mb-1 block text-[12px] text-zinc-500">Tier</span>
-            <select data-help-id="settings.workspace.environment-tier" value={tier} onChange={(event) => setTier(event.target.value)} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
-              {["dev", "test", "qa", "uat", "stage", "preprod", "prod"].map((t) => <option key={t} value={t}>{t}</option>)}
+            <select data-help-id="settings.workspace.environment-tier" value={tier} onChange={(event) => { setTier(event.target.value); setTierTouched(true); }} className="w-full rounded-lg border border-white/10 bg-black/25 px-3 py-2 text-xs text-zinc-200 outline-hidden focus:border-white/25">
+              {ENVIRONMENT_TIER_CHOICES.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </label>
         </div>
@@ -1932,12 +1935,7 @@ function NewEnvironmentForm({ onCreated, environmentCount = 0 }: { onCreated: ()
   );
 }
 
-const ENVIRONMENT_SLUG = /^[a-z0-9][a-z0-9-]{0,31}$/;
-/** "EU Production" → "eu-production": lowercase letters, digits and single hyphens, at most 32 characters. */
-export function slugFromName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 32).replace(/-+$/, "");
-}
-const SLUG_RULE = "Slugs use lowercase letters, digits and hyphens, start with a letter or digit, and have at most 32 characters (for example prod-eu).";
+export { slugFromName };
 
 /**
  * V19 Hosting: apps this environment runs on the workspace's own rented servers. Read-only here;
