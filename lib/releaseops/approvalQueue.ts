@@ -154,7 +154,7 @@ export async function dismissDeployApproval(input: { organizationId: string; use
     if (done.count !== 1) return { ok: false, httpStatus: 409, error: "request_not_pending" };
     await appendAuditEvent(prisma as unknown as AuditEventRepo, {
       organizationId: input.organizationId, kind: "deploy_approval.dismissed", subjectKind: "environment", subjectId: row.environmentId,
-      summary: `Dismissed the ${row.kind === "merge" ? "merge" : row.kind === "bypass" ? "emergency bypass" : "deploy"} approval request for ${row.repositoryFullName}@${row.commitSha.slice(0, 12)}: ${note.slice(0, 200)}`,
+      summary: `Dismissed the ${row.kind === "merge" ? "merge" : row.kind === "bypass" ? "emergency bypass" : row.kind === "exception" ? "merge rule exception" : "deploy"} approval request for ${row.repositoryFullName}@${row.commitSha.slice(0, 12)}: ${note.slice(0, 200)}`,
       actorUserId: input.userId, detailJson: { requestId: row.id, kind: row.kind, note },
     }).catch(() => undefined);
     return { ok: true, status: "dismissed" };

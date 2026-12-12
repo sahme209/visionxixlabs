@@ -1,0 +1,75 @@
+# Database migrations for this release, as an ordinary Job (works the same with helm, kubectl apply
+# and GitOps tools). Its name carries the release revision, so every upgrade runs a fresh one, while
+# the old pods keep serving. New app pods wait (init container) until it has applied their migrations.
+# With upgrade.backupBeforeMigrate, a verified backup is taken first and migrate.mjs refuses to
+# migrate without it. Rolling mode refuses migrations that would break the running version.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "v19.fullname" . }}-migrate-{{ .Release.Revision }}
+  labels: {{- include "v19.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+spec:
+  backoffLimit: 4
+  ttlSecondsAfterFinished: 604800
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels: {{- include "v19.selector" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: {{ include "v19.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- include "v19.imagePullSecrets" . | nindent 6 }}
+      securityContext: {{- include "v19.podSecurity" (dict "uid" 999) | nindent 8 }}
+      {{- if and .Values.upgrade.backupBeforeMigrate .Values.backup.enabled }}
+      initContainers:
+        - name: backup
+          image: {{ include "v19.postgresImage" (dict "global" .Values.global "image" .Values.backup.image) }}
+          command: ["sh", "/scripts/backup.sh"]
+          envFrom: [{ secretRef: { name: {{ include "v19.secretName" . }} } }]
+          env:
+            - { name: V19_BACKUP_DIR, value: /backups }
+            - { name: V19_BACKUP_KEEP, value: {{ .Values.backup.keep | quote }} }
+            {{- if .Values.postgresql.enabled }}
+            - { name: PGSSLROOTCERT, value: /etc/v19/db-ca/ca.crt }
+            {{- end }}
+          securityContext: {{- include "v19.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: backups, mountPath: /backups }
+            - { name: scripts, mountPath: /scripts }
+            - { name: tmp, mountPath: /tmp }
+            {{- include "v19.dbCaMount" . | nindent 12 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "v19.appImage" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "deploy/self-hosted/migrate.mjs"]
+          envFrom: [{ secretRef: { name: {{ include "v19.secretName" . }} } }]
+          env:
+            {{- include "v19.commonEnv" . | nindent 12 }}
+            - { name: V19_UPGRADE_MODE, value: {{ .Values.upgrade.mode | quote }} }
+            - { name: V19_ALLOW_BREAKING_MIGRATIONS, value: {{ join "," .Values.upgrade.allowBreakingMigrations | quote }} }
+            {{- if and .Values.upgrade.backupBeforeMigrate .Values.backup.enabled }}
+            - { name: V19_BACKUP_DIR, value: /backups }
+            - { name: V19_BACKUP_MAX_AGE_MINUTES, value: {{ .Values.upgrade.backupMaxAgeMinutes | quote }} }
+            {{- end }}
+          securityContext: {{- include "v19.containerSecurity" . | nindent 12 }}
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            {{- if and .Values.upgrade.backupBeforeMigrate .Values.backup.enabled }}
+            - { name: backups, mountPath: /backups, readOnly: true }
+            {{- end }}
+            {{- include "v19.dbCaMount" . | nindent 12 }}
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        {{- if and .Values.upgrade.backupBeforeMigrate .Values.backup.enabled }}
+        - { name: backups, persistentVolumeClaim: { claimName: {{ include "v19.backupClaim" . }} } }
+        - { name: scripts, configMap: { name: {{ include "v19.fullname" . }}-scripts } }
+        {{- end }}
+        {{- include "v19.dbCaVolume" . | nindent 8 }}

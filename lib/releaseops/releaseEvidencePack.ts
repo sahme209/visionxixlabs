@@ -15,6 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import { buildReleaseServices, releaseServiceGaps, runnerTestLine, type ReleaseServices, type ReleaseServicesInput } from "./releaseServices";
+import { comparisonsForTimeline, metricComparisonLine, normalizeWatchVerification, watchActionText, watchVerificationGaps, type WatchVerification } from "./watchVerification";
 
 export const EVIDENCE_PACK_FORMAT = "v19.release-evidence/v3";
 
@@ -114,12 +115,14 @@ export interface ReleaseEvidencePackInput {
   productionGuard?: PackGuardRecord[];
   /** What V19's own services (Runner, Secrets, Flags, Watch, On-call) recorded about this release. Absent = not read. */
   v19Services?: Omit<ReleaseServicesInput, "deployments">;
+  /** V19 Watch metric and log comparisons for this commit's deployments and canaries, and what Watch did. Absent = not read. */
+  watchVerification?: WatchVerification;
 }
 export interface ReleaseEvidencePack {
   format: typeof EVIDENCE_PACK_FORMAT;
   subject: { organizationId: string; repositoryFullName: string; commitSha: string };
   generatedAt: string;
-  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number; artifactDigests: number; supplyChainChecks: number; previewVisits: number; previewPictures: number; reachRecords: number; guardChecks: number };
+  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number; artifactDigests: number; supplyChainChecks: number; previewVisits: number; previewPictures: number; reachRecords: number; guardChecks: number; metricComparisons?: number };
   gaps: string[];
   deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[]; approvals: PackApproval[]; changeTickets: PackChangeTicketRecord[];
   /** Image digests recorded for this commit by deployments and by build-once artifact checks. */
@@ -137,6 +140,12 @@ export interface ReleaseEvidencePack {
    * up here, or could not be read) and what each recorded. Absent from packs exported before it was added.
    */
   v19Services?: ReleaseServices;
+  /**
+   * Each comparison V19 Watch made between this release (or its canary) and the release before, with what was
+   * queried, both windows, both values and the verdict; and what Watch did about a failing release. Absent from
+   * packs exported before it was added.
+   */
+  watchVerification?: WatchVerification;
   /** Everything above in one chronological list. */
   timeline: PackTimelineEntry[];
   auditIntegrity: PackAuditIntegrity | null;
@@ -182,7 +191,8 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   const reach = [...(input.reach ?? [])].sort(by((r) => `${r.recordedAt}\u0000${r.id}`));
   const productionGuard = [...(input.productionGuard ?? [])].sort(by((g) => `${g.at}\u0000${g.environment}\u0000${g.outcome}`));
   const services = input.v19Services ? buildReleaseServices({ ...input.v19Services, deployments: deployments.length }) : null;
-  const timeline = buildTimeline(deployments, checkResults, auditEvents, approvals, changeTickets, previewVisits, reach, productionGuard, services);
+  const watch = input.watchVerification ? normalizeWatchVerification(input.watchVerification) : null;
+  const timeline = buildTimeline(deployments, checkResults, auditEvents, approvals, changeTickets, previewVisits, reach, productionGuard, services, watch);
   const auditIntegrity = input.auditIntegrity ?? null;
   const successful = deployments.filter((d) => d.status === "completed" && d.conclusion === "success");
   const gaps: string[] = [];
@@ -206,6 +216,7 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   const unguarded = guardGapEnvironments(deployments, productionGuard);
   if (unguarded.length) gaps.push(`No production guard check is recorded for the deployment${unguarded.length === 1 ? "" : "s"} to ${unguarded.join(", ")} (the guard was off there, or it was an emergency bypass).`);
   if (services) gaps.push(...releaseServiceGaps(services, successful.length > 0));
+  if (watch) gaps.push(...watchVerificationGaps(watch));
   const pack: ReleaseEvidencePack = {
     format: EVIDENCE_PACK_FORMAT,
     subject: { organizationId: input.organizationId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha.toLowerCase() },
@@ -224,9 +235,11 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
       previewPictures: previewVisits.reduce((n, v) => n + v.pictures.length, 0),
       reachRecords: reach.length,
       guardChecks: productionGuard.length,
+      ...(watch ? { metricComparisons: watch.comparisons.length } : {}),
     },
     gaps, deployments, checkResults, auditEvents, approvals, changeTickets, artifacts, supplyChain, previewVisits, reach, productionGuard, timeline, auditIntegrity,
     ...(services ? { v19Services: services } : {}),
+    ...(watch ? { watchVerification: watch } : {}),
   };
   // The digest covers the evidence, not the generation time, so re-exporting the same records matches.
   // Hashed after a JSON round trip, so the digest is exactly what an auditor recomputes from the file.
@@ -257,8 +270,12 @@ export function reachRecordSummary(r: PackReachRecord): string {
   return `${r.decision === "reject" ? "Rejected" : "Approved"} by ${r.by}: reached ${parts.length ? parts.join(", ") : "nothing on record"}${r.environment ? ` in ${r.environment}` : ""}; ${r.lastTimes ? `${r.lastTimesWentWrong} of the last ${r.lastTimes} releases there went wrong` : "first release on record there"}${r.kubernetes ? `; Kubernetes review ${r.kubernetes}` : ""}${r.dependencies ? `; dependency review ${r.dependencies}` : ""}${r.workflows ? `; workflow review ${r.workflows}` : ""}${r.dockerfiles ? `; Dockerfile review ${r.dockerfiles}` : ""} (${seen})`;
 }
 
-function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = [], guard: readonly PackGuardRecord[] = [], services: ReleaseServices | null = null): PackTimelineEntry[] {
+function buildTimeline(deployments: readonly PackDeployment[], checks: readonly PackCheckResult[], events: readonly PackAuditEvent[], approvals: readonly PackApproval[], tickets: readonly PackChangeTicketRecord[], previews: readonly PackPreviewVisit[] = [], reach: readonly PackReachRecord[] = [], guard: readonly PackGuardRecord[] = [], services: ReleaseServices | null = null, watch: WatchVerification | null = null): PackTimelineEntry[] {
   const t: PackTimelineEntry[] = [];
+  if (watch) {
+    for (const c of comparisonsForTimeline(watch.comparisons)) t.push({ at: c.at, kind: `watch.metric_${c.verdict}`, summary: metricComparisonLine(c), ref: c.deployment ?? c.canaryRollout ?? "" });
+    for (const a of watch.actions) t.push({ at: a.at, kind: `watch.${a.outcome}`, summary: `V19 Watch, ${a.service} in ${a.environment}: ${watchActionText(a)}`, ref: a.deployment });
+  }
   if (services) {
     for (const r of services.runnerTests) if (r.finishedAt) t.push({ at: r.finishedAt, kind: "runner.tested", summary: `V19 Runner: ${runnerTestLine(r)}`, ref: r.jobId });
     for (const f of services.flagFlips) t.push({ at: f.startedAt ?? f.completedAt ?? "", kind: "flag.flipped", summary: `V19 Flags: ${f.flag} turned ${f.turnsOn ? "on" : "off"} in ${f.environment} by ${f.requestedBy} (${f.status})`, ref: f.id });

@@ -50,6 +50,7 @@ export default function WatchDocsPage() {
     <li>When the metric was 0 before, there is no percentage: it only fails once it changes by more than the smallest change you set, so set one for error counts.</li>
    </ul>
    <p>The metric covers the whole service unless your query selects the new version (for example by a version label), so a canary on 10% of traffic moves a whole-service metric less. A first failing comparison is audited as <code>watch.metric_failing</code>. Switch the metric pass off for everyone with <code>V19_WATCH_METRICS=off</code>.</p>
+   <p><strong>In the release evidence pack.</strong> Every comparison is kept with what it compared: the check, the provider, the query as it was then, which way is better, both time windows, both values, the change and the verdict, together with what Watch did about a failing release (told you, started a rollback, waited for approval). The commit&apos;s <Link href="/docs/releaseops#evidence-pack">release evidence pack</Link> lists them under &ldquo;Why it stayed live or was rolled back&rdquo;, in <code>metric-checks.csv</code> and <code>watch-actions.csv</code>, covered by the pack&apos;s signature. A release whose last comparison was much worse, or could not be judged, is listed as a gap. Comparisons made before V19 kept the query and windows say so instead of guessing them.</p>
   </DocSection>
 
   <DocSection id="verdict" kicker="05" title="How the verdict is decided">

@@ -75,20 +75,45 @@ async function claimNotice(id: string, notice: MaintenanceNotice, from: { status
   return res.count === 1;
 }
 
+/** What one 5-minute run did. `unread`: the windows could not be read, so nothing started or completed. */
+export type MaintenanceRun = { started: number; completed: number; reminders: number; noticesFailed: number; unread: boolean };
+
 /**
  * The 5-minute run: starts windows whose time has come, completes ones that are over and sends
  * the one-hour reminder. Best-effort per window; returns what happened.
+ *
+ * A notice is claimed before it is sent, so two runs never send it twice, and it is never sent
+ * again by a later run: some subscribers may already have it. When sending fails after the
+ * claim, the run records `status_maintenance_notice_failed` instead of passing over it in
+ * silence, so the founder automation log says who may not have been told. A failed read of the
+ * windows is recorded as `status_maintenance_unread` and returned as `unread`, never as a run
+ * with nothing to do.
  */
-export async function runMaintenance(now = new Date()): Promise<{ started: number; completed: number; reminders: number }> {
-  const out = { started: 0, completed: 0, reminders: 0 };
+export async function runMaintenance(now = new Date()): Promise<MaintenanceRun> {
+  const out: MaintenanceRun = { started: 0, completed: 0, reminders: 0, noticesFailed: 0, unread: false };
   if (process.env.STATUS_MAINTENANCE === "off") return out;
-  const raw = await prisma.statusMaintenance.findMany({
-    where: { status: { in: ["scheduled", "in_progress"] }, scheduledFor: { lte: new Date(now.getTime() + 2 * 3_600_000) } },
-    select: { id: true, title: true, status: true, components: true, scheduledFor: true, scheduledUntil: true, notices: true },
-    take: 50,
-  });
+  let raw;
+  try {
+    raw = await prisma.statusMaintenance.findMany({
+      where: { status: { in: ["scheduled", "in_progress"] }, scheduledFor: { lte: new Date(now.getTime() + 2 * 3_600_000) } },
+      select: { id: true, title: true, status: true, components: true, scheduledFor: true, scheduledUntil: true, notices: true },
+      // Earliest first, so a long backlog can never keep the window due now out of the run.
+      orderBy: { scheduledFor: "asc" },
+      take: 50,
+    });
+  } catch {
+    out.unread = true;
+    await audit("status_maintenance_unread", {});
+    return out;
+  }
   const rows: MaintenanceRow[] = raw.map((r) => ({ ...r, components: comps(r.components), notices: readNotices(r.notices) }));
   const state = new Map(rows.map((r) => [r.id, { status: r.status, notices: r.notices }]));
+  const send = async (id: string, notice: MaintenanceNotice) => {
+    try { await notifyMaintenance(id, notice, now); } catch {
+      out.noticesFailed++;
+      await audit("status_maintenance_notice_failed", { maintenanceId: id, notice });
+    }
+  };
   for (const a of planMaintenance(rows, now)) {
     const cur = state.get(a.id)!;
     try {
@@ -97,20 +122,20 @@ export async function runMaintenance(now = new Date()): Promise<{ started: numbe
         state.set(a.id, { status: "in_progress", notices: [...cur.notices, "started"] });
         out.started++;
         await audit("status_maintenance_started", { maintenanceId: a.id });
-        await notifyMaintenance(a.id, "started", now);
+        await send(a.id, "started");
       } else if (a.kind === "complete") {
         if (!(await claimNotice(a.id, "completed", cur, { status: "completed", completedAt: now }))) continue;
         state.set(a.id, { status: "completed", notices: [...cur.notices, "completed"] });
         out.completed++;
         await audit("status_maintenance_completed", { maintenanceId: a.id });
-        await notifyMaintenance(a.id, "completed", now);
+        await send(a.id, "completed");
       } else {
         if (!(await claimNotice(a.id, a.notice, cur))) continue;
         state.set(a.id, { status: cur.status, notices: [...cur.notices, a.notice] });
         out.reminders++;
-        await notifyMaintenance(a.id, a.notice, now);
+        await send(a.id, a.notice);
       }
-    } catch { /* best-effort; the next run plans again */ }
+    } catch { /* the claim failed, so nothing changed: the next run plans this window again */ }
   }
   return out;
 }

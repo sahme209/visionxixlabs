@@ -14,6 +14,9 @@ import { V19AccessPanel } from "@/components/cockpit/V19AccessPanel";
 import { AuditTrailHealth } from "@/components/cockpit/AuditTrailHealth";
 import { auditTrailHealth } from "@/lib/audit/auditTrailHealth";
 import { readAuditTrailHealthFacts } from "@/lib/audit/auditTrailHealthFacts";
+import { WorkspaceHealth } from "@/components/cockpit/WorkspaceHealth";
+import { workspaceHealth } from "@/lib/security/workspaceHealth";
+import { readWorkspaceHealthInput } from "@/lib/security/workspaceHealthFacts";
 import { V19_ACCESS_ACTIONS, V19_ACCESS_WINDOW_DAYS, v19AccessRows } from "@/lib/security/v19Access";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +60,8 @@ export default async function AuditSecurityPage() {
     canManage ? readAuditTrailHealthFacts(organizationId, now) : Promise.resolve(null),
   ]);
   const trailScene = trailFacts ? auditTrailHealth(trailFacts, now) : null;
+  // Workspace health (owners and admins): every enterprise check as one line, unread areas said, never clear.
+  const healthScene = canManage ? workspaceHealth(await readWorkspaceHealthInput(organizationId, trailScene, now)) : null;
 
   return (
     <div className="w-full min-w-0">
@@ -75,6 +80,8 @@ export default async function AuditSecurityPage() {
           <div><dt>Desktop sessions signed in</dt><dd>{activeSessions}</dd>{canManage && <a href="#organization-sessions-heading" aria-label="Go to active desktop sessions">→</a>}</div>
         </dl>
       </section>
+
+      {healthScene && <WorkspaceHealth scene={healthScene} />}
 
       {trailScene && <AuditTrailHealth scene={trailScene} />}
 

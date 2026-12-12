@@ -8,6 +8,7 @@ import "server-only";
 
 import { z } from "zod";
 import { readBoundedGithubBody, withGithubAbort } from "@/lib/connectors/github/boundedGithubRead";
+import type { TrialRule } from "./ruleTrials";
 import type { ForgejoCredential } from "./forgejoServer";
 import { CODE_OWNERS_PATHS, ownersForPath, parseCodeOwners } from "./codeOwners";
 import {
@@ -416,6 +417,8 @@ export type PullForApproval = ForgejoOpenPullRequest & { contributorEmails?: rea
 export interface RunMergeChecksOptions {
   /** Environments whose merge approval was given inside V19 for this pull request's head commit. */
   v19ApprovedEnvironments?: (pull: PullForApproval) => Promise<string[]>;
+  /** Exceptions approved inside V19 for this pull request's head commit: environment name → excepted rules. Read only where a rule allows exceptions. */
+  v19Exceptions?: (pull: PullForApproval) => Promise<Record<string, TrialRule[]>>;
   /** Review conversations on the pull request, read only when a matching rule requires them resolved. */
   conversations?: (pull: ForgejoOpenPullRequest) => Promise<ConversationEvidence>;
   /** Where the head commit deployed, read only when a matching rule requires deploys before merging. */
@@ -486,6 +489,10 @@ export async function evaluatePull(
   const v19ApprovedEnvironments = applying.length > 0 && options.v19ApprovedEnvironments
     ? await options.v19ApprovedEnvironments({ ...pull, contributorEmails: contributors?.emails ?? [] })
     : [];
+  // Exceptions only matter where an environment allows them; an unreadable list means none.
+  const exceptions = applying.some((rule) => rule.allowExceptions) && options.v19Exceptions
+    ? await options.v19Exceptions({ ...pull, contributorEmails: contributors?.emails ?? [] }).catch(() => ({}))
+    : {};
   // Without a reader, conversations count as unreadable: the rule never passes by default.
   const conversations = applying.some((rule) => rule.requireResolvedConversations)
     ? options.conversations ? await options.conversations(pull).catch(() => UNREADABLE_CONVERSATIONS) : UNREADABLE_CONVERSATIONS
@@ -526,6 +533,7 @@ export async function evaluatePull(
     codeOwners,
     contributors,
     v19ApprovedEnvironments,
+    exceptions,
     conversations,
     commits: commitEvidenceFrom(contributors),
     deployments,

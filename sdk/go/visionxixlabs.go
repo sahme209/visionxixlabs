@@ -137,6 +137,9 @@ type CheckResultInput struct {
 	// Findings is for security scan checks only; V19 fails a result over the check's critical or high limit.
 	Findings *FindingCounts `json:"findings,omitempty"`
 
+	// Sarif is for security scan checks only, instead of Findings: the scanner's SARIF 2.1.0 log (up to 4 MB). V19 reads the findings itself.
+	Sarif json.RawMessage `json:"sarif,omitempty"`
+
 	// Coverage is for code coverage checks only; V19 fails a result under the check's minimum or past its allowed drop.
 	Coverage *CoverageReport `json:"coverage,omitempty"`
 }
@@ -1815,7 +1818,16 @@ type HostingDeploymentLog struct {
 // DeployHostingFolder deploys a folder (a gzip'd tar without a top folder, at most 50 MB) to the app's preview
 // server at its own HTTPS address. Production still goes through Git and the deploy gates. Scope: deploy:request.
 func (c *Client) DeployHostingFolder(ctx context.Context, app string, archive []byte, message string) (*HostingFolderDeployment, error) {
+	return c.DeployHostingFolderIdempotent(ctx, app, archive, message, "")
+}
+
+// DeployHostingFolderIdempotent is DeployHostingFolder with an Idempotency-Key (8–200 characters, for example
+// the CI run id): a retried upload of the same folder returns the first deployment instead of building it twice.
+func (c *Client) DeployHostingFolderIdempotent(ctx context.Context, app string, archive []byte, message string, idempotencyKey string) (*HostingFolderDeployment, error) {
 	headers := map[string]string{"Content-Type": "application/gzip"}
+	if idempotencyKey != "" {
+		headers["Idempotency-Key"] = idempotencyKey
+	}
 	if message != "" {
 		if len(message) > 120 {
 			message = message[:120]

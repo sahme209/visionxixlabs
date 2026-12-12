@@ -30,7 +30,7 @@ export const WORKSPACE_DATA_TABLES: readonly string[] = [
   "DeployApprovalRequest", "DeployCalendarFeed", "DeployCalendarPolicy", "DeployLaneClaim",
   "DeployLaneEvent", "DeploySlot", "DeploymentBadge", "DeploymentCheck", "DeploymentCheckResult",
   "DeploymentExecution", "DeploymentIncident", "DeploymentIncidentAssignment", "DeploymentIncidentUpdate",
-  "DeploymentRolloutEvent", "DeploymentTarget", "DesktopHandoffRecord", "DriftFinding",
+  "DeployProcess", "DeployProcessChange", "DeployProcessVersion", "DeployStepTemplate", "DeploymentRolloutEvent", "DeploymentTarget", "DesktopHandoffRecord", "DriftFinding",
   "DurableAgentWorkflow", "DurableAgentWorkflowEvent", "EcsReleaseReviewCheckpoint",
   "EcsReleaseReviewDecision", "EcsReleaseReviewPacket", "EngineerApprovalDecision",
   "EngineerApprovalSnapshot", "EnterpriseWorkspace", "Environment", "EvidenceDelivery", "EvidenceSchedule",

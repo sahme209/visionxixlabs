@@ -46,6 +46,15 @@ describe("CustomerListView", () => {
     render(createElement(CustomerListView, { list: customerList([r], "trial", "attention") }));
     expect(screen.getByText("No workspace matches this filter.")).toBeTruthy();
   });
+  it("tags a free workspace with the feature it used most, and leaves payers untagged", () => {
+    const now = new Date("2026-12-05T00:00:00.000Z");
+    const free: CustomerRow = { ...r, organizationId: "org_free_aaa111", band: "healthy", score: 90, reasons: [], paying: false, tier: null, planStatus: null, paid12mCents: 0, lastActiveAt: "2026-12-04T00:00:00.000Z", topFeature: { label: "V19 Secrets", last30: 12 } };
+    const payer: CustomerRow = { ...free, organizationId: "org_pay_bbb222", paying: true, tier: "pro", planStatus: "active" };
+    render(createElement(CustomerListView, { list: customerList([free, payer], "all", "attention", 200, now, true) }));
+    const tags = within(screen.getByRole("table")).getAllByText("uses V19 Secrets");
+    expect(tags).toHaveLength(1);
+    expect(tags[0].getAttribute("title")).toBe("12 uses in the last 30 days");
+  });
   it("marks a payer that stopped a feature, and says unknown rather than none when feature use was not read", () => {
     const now = new Date("2026-12-05T00:00:00.000Z");
     const stopped: CustomerRow = { ...r, planStatus: "active", lastActiveAt: "2026-12-04T00:00:00.000Z", stoppedFeature: { label: "V19 Flags", prev30: 4, lastAt: "2026-10-30T00:00:00.000Z" } };

@@ -19,10 +19,12 @@ it('excludes the real Node driver from Edge instrumentation while retaining it f
   // Only store IO is substituted. Its actual driver dependency is deliberately
   // retained so an unexcluded Edge import reproduces missing Node-core errors.
   writeFileSync(factory,'import {PrismaPg} from "@prisma/adapter-pg"; export async function configureStoresFromEnv(){return {mode:"prisma",wired:{driver:PrismaPg}}}');
+  // The self-hosted egress lock is plain TypeScript with no driver; a stub keeps this compile loader-free.
+  const egress=join(directory,'egress.mjs');writeFileSync(egress,'export function installEgressLock(){return {mode:"open",allow:[]}}');
   async function compile(runtime: 'edge' | 'nodejs') {
    return new Promise<{errors: Array<{message: string}>;driver: boolean}>((resolve,reject)=>{
     const compiler=webpack({mode:'development',target:runtime==='edge'?'webworker':'node',context:root,entry,cache:false,devtool:false,
-     resolve:{modules:[join(root,'node_modules')],alias:{'@/lib/platform/storeFactory$':factory}},output:{path:join(directory,runtime),filename:'bundle.js'},plugins:[new webpack.DefinePlugin({'process.env.NEXT_RUNTIME':JSON.stringify(runtime)})]});
+     resolve:{modules:[join(root,'node_modules')],alias:{'@/lib/platform/storeFactory$':factory,'@/lib/selfHosted/egressLock$':egress}},output:{path:join(directory,runtime),filename:'bundle.js'},plugins:[new webpack.DefinePlugin({'process.env.NEXT_RUNTIME':JSON.stringify(runtime)})]});
     compiler.run((error,stats)=>compiler.close(closeError=>{
      if(error||closeError||!stats){reject(error||closeError||new Error('compiler_result_unavailable'));return}
      const info=stats.toJson({all:false,errors:true,modules:true});

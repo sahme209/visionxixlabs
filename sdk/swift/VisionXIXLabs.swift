@@ -473,12 +473,14 @@ public struct VisionXIXLabs {
 
     /// POST /api/v1/checks/results — report one deployment check run from CI as evidence.
     /// Required scope: `checks:report`. Idempotent on `idempotencyKey`.
-    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil, coverageLinePercent: Double? = nil) async throws -> CheckResultResponse {
+    public func reportCheckResult(checkKey: String, checkVersion: Int, stage: String, status: String, idempotencyKey: String, durationMs: Int? = nil, runUrl: String? = nil, monthlyCostUsd: Double? = nil, findings: (critical: Int, high: Int)? = nil, sarif: [String: Any]? = nil, coverageLinePercent: Double? = nil) async throws -> CheckResultResponse {
         var body: [String: Any] = ["checkKey": checkKey, "checkVersion": checkVersion, "stage": stage, "status": status, "idempotencyKey": idempotencyKey]
         if let durationMs { body["durationMs"] = durationMs }
         if let runUrl { body["runUrl"] = runUrl }
         if let monthlyCostUsd { body["monthlyCostUsd"] = monthlyCostUsd }
         if let findings { body["findings"] = ["critical": findings.critical, "high": findings.high] }
+        // Security scan checks only, instead of findings: the scanner's SARIF 2.1.0 log. V19 reads the findings itself.
+        if let sarif { body["sarif"] = sarif }
         if let coverageLinePercent { body["coverage"] = ["linePercent": coverageLinePercent] }
         return try await post("/api/v1/checks/results", body: body)
     }
@@ -608,8 +610,9 @@ public struct VisionXIXLabs {
     // MARK: - V19 Hosting
 
     /// POST /api/v1/hosting/apps/{app}/deployments — deploy a folder (a gzip'd tar without a top folder, at most
-    /// 50 MB) to the app's preview server at its own HTTPS address. Scope: deploy:request.
-    public func deployHostingFolder(app: String, archive: Data, message: String? = nil) async throws -> HostingFolderDeploymentResponse {
+    /// 50 MB) to the app's preview server at its own HTTPS address. Scope: deploy:request. Pass an `idempotencyKey`
+    /// (8–200 characters, e.g. the CI run id) so a retried upload of the same folder returns the first deployment.
+    public func deployHostingFolder(app: String, archive: Data, message: String? = nil, idempotencyKey: String? = nil) async throws -> HostingFolderDeploymentResponse {
         let escaped = app.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_"))) ?? app
         var req = URLRequest(url: URL(string: "\(baseUrl.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/api/v1/hosting/apps/\(escaped)/deployments")!)
         req.httpMethod = "POST"
@@ -617,6 +620,7 @@ public struct VisionXIXLabs {
         req.setValue("application/gzip", forHTTPHeaderField: "Content-Type")
         req.setValue("VisionXIXLabs-Swift/1.0", forHTTPHeaderField: "User-Agent")
         if let message, !message.isEmpty { req.setValue(String(message.prefix(120)), forHTTPHeaderField: "X-V19-Message") }
+        if let idempotencyKey, !idempotencyKey.isEmpty { req.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key") }
         req.httpBody = archive
         return try await execute(req)
     }

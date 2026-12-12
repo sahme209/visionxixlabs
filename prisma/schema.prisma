@@ -8765,6 +8765,15 @@ model WatchMetricResult {
   baseline        Float?
   changePercent   Float?
   reason          String   @db.Text
+  /// What was compared, as it was at the time (the check may be edited or deleted later). Null on rows from before these were kept.
+  checkName       String?
+  provider        String?
+  query           String?  @db.Text
+  direction       String?
+  currentFrom     DateTime?
+  currentTo       DateTime?
+  baselineFrom    DateTime?
+  baselineTo      DateTime?
 
   @@index([serviceId, executionId, at])
   @@index([canaryRolloutId, at])
@@ -9395,4 +9404,87 @@ model CodeMergeQueueEntry {
 
   @@index([organizationId, repositoryId, state])
   @@index([state, updatedAt])
+}
+
+/// A deploy process: the ordered steps a deploy runs (lib/deployProcess/processKernel.ts). The steps live in
+/// immutable DeployProcessVersion rows; currentVersion names the one in use (0 = no version yet).
+model DeployProcess {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  slug               String
+  name               String
+  description        String?
+  /// owner/name of the repository that deploys with this process, when there is one.
+  repositoryFullName String?
+  currentVersion     Int       @default(0)
+  createdByUserId    String
+  archivedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+}
+
+/// One saved version of a deploy process. Never changed after it is written.
+model DeployProcessVersion {
+  id              String   @id @default(cuid())
+  organizationId  String
+  processId       String
+  version         Int
+  /// { steps: ProcessStep[] }
+  definition      Json
+  /// sha256 of the canonical definition.
+  digest          String
+  note            String?
+  createdByUserId String
+  /// The approved change that produced it, when production had to approve.
+  changeRequestId String?
+  createdAt       DateTime @default(now())
+
+  @@unique([processId, version])
+  @@index([organizationId])
+}
+
+/// A new process version that changes what runs in a production environment: it waits for that environment's
+/// approval (one GovernedChange per such environment, kind deploy_process) before it becomes the current version.
+model DeployProcessChange {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  processId          String
+  baseVersion        Int
+  definition         Json
+  digest             String
+  note               String?
+  requestedBy        String
+  /// awaiting_approval | applied | blocked | superseded | withdrawn
+  status             String    @default("awaiting_approval")
+  /// Production environments whose plan changes; changeIds[i] / approvalRequestIds[i] belong to environmentIds[i] ("" = not yet).
+  environmentIds     String[]  @default([])
+  changeIds          String[]  @default([])
+  approvalRequestIds String[]  @default([])
+  /// [{ environmentSlug, concerns: string[] }]
+  concerns           Json?
+  blockedReason      String?
+  blockedDetail      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  completedAt        DateTime?
+
+  @@index([organizationId, processId])
+  @@index([status])
+}
+
+/// A workspace's own step template, one row per immutable version (lib/deployProcess/stepTemplates.ts).
+model DeployStepTemplate {
+  id              String   @id @default(cuid())
+  organizationId  String
+  templateId      String
+  version         Int
+  definition      Json
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  @@unique([organizationId, templateId, version])
+  @@index([organizationId])
 }

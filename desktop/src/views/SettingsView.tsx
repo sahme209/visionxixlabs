@@ -2137,6 +2137,7 @@ export function RunnerTargetsEditor({ environmentId, repositories }: { environme
   const [busy, setBusy] = useState(false);
   const [repositoryFullName, setRepositoryFullName] = useState("");
   const [serverId, setServerId] = useState("");
+  const [saved, setSaved] = useState<string | null>(null);
   const load = useCallback(() => {
     let live = true;
     Promise.resolve().then(() => desktopClient.listRunnerTargets(environmentId)).then((r) => { if (live) { if (r.ok) setState(r.data); else setError(humanError(r.error, "Runner targets couldn't be loaded.")); } }, () => { if (live) setError("Runner targets couldn't be loaded."); });
@@ -2144,18 +2145,21 @@ export function RunnerTargetsEditor({ environmentId, repositories }: { environme
   }, [environmentId]);
   useEffect(() => load(), [load]);
   async function save() {
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setSaved(null);
     try {
       const r = await desktopClient.saveRunnerTarget({ environmentId, repositoryFullName, serverId });
       if (!r.ok) { setError(humanError(r.error, "The runner target couldn't be saved.")); return; }
+      const server = state?.servers.find((s) => s.id === serverId);
+      setSaved(`Saved. The next deploy of ${repositoryFullName.trim()} here runs on ${server?.name ?? "that server"}${server && !server.ready ? ", once jobs are switched on for it under Runners in the cockpit" : ""}.`);
       setRepositoryFullName(""); setServerId(""); load();
     } finally { setBusy(false); }
   }
   async function remove(repo: string) {
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setSaved(null);
     try {
       const r = await desktopClient.removeRunnerTarget(environmentId, repo);
       if (!r.ok) { setError(humanError(r.error, "The runner target couldn't be removed.")); return; }
+      setSaved(`Removed. ${repo} no longer deploys here on a V19 Runner.`);
       load();
     } finally { setBusy(false); }
   }
@@ -2169,7 +2173,7 @@ export function RunnerTargetsEditor({ environmentId, repositories }: { environme
         <ul className="divide-y divide-white/5 rounded-lg border border-white/8">
           {state.targets.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px] text-zinc-300">
-              <span className="min-w-0 break-all"><span className="text-zinc-100">{t.repositoryFullName}</span> → {serverName(t.serverId)}{state.servers.find((s) => s.id === t.serverId)?.ready === false ? " (jobs switched off)" : ""}</span>
+              <span className="min-w-0 break-all"><span className="text-zinc-100">{t.repositoryFullName}</span> → {serverName(t.serverId)}{state.servers.find((s) => s.id === t.serverId)?.ready === false ? " (jobs switched off: deploys here won't run until they're on, cockpit → Runners)" : ""}</span>
               <button type="button" disabled={busy} onClick={() => void remove(t.repositoryFullName)} className="btn-secondary btn-sm">Remove</button>
             </li>
           ))}
@@ -2190,6 +2194,7 @@ export function RunnerTargetsEditor({ environmentId, repositories }: { environme
         </div>
       )}
       <button type="button" disabled={busy || !repositoryFullName.trim() || !serverId} onClick={() => void save()} className="btn-primary">{busy ? "Saving…" : "Save runner target"}</button>
+      {saved && <p role="status" className="text-[12px] text-zinc-300">{saved}</p>}
       {error && <SettingsNotice text={error} />}
     </section>
   );

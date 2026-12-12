@@ -15,8 +15,8 @@ import { PrometheusReadClient } from "@/lib/integrations/prometheus/prometheusRe
 import { readCloudWatchLogCounts, readCloudWatchMetric } from "@/lib/integrations/cloudalarms/cloudAlarmsReadClient";
 import { loadSignalConnection } from "@/lib/integrations/signals/signalConnection";
 import {
-  canaryMetricProblem, compareMetric, LOG_INGEST_LAG_MINUTES, compareWindows, latestPerCheck, MAX_METRIC_CHECKS_PER_SERVICE, METRIC_CONNECTION, metricCheckDue, metricErrorCode, minuteCounts, parseLogsInsightsCheck, unreadableMetric, validateMetricCheck,
-  type MetricComparison, type MetricProvider, type MetricSubject, type MetricVerdict,
+  canaryMetricProblem, compareMetric, LOG_INGEST_LAG_MINUTES, compareWindows, latestPerCheck, measuredWindows, MAX_METRIC_CHECKS_PER_SERVICE, METRIC_CONNECTION, metricCheckDue, metricErrorCode, minuteCounts, parseLogsInsightsCheck, unreadableMetric, validateMetricCheck,
+  type MetricComparison, type MetricProvider, type MetricSubject, type MetricVerdict, type TimeWindow,
 } from "@/lib/watch/metricVerification";
 import type { MetricLine } from "@/lib/watch/watchKernel";
 
@@ -66,19 +66,40 @@ async function subjectOf(service: ServiceRow, now: Date): Promise<Subject | null
 }
 
 /** Compare one metric check for one subject. Never throws: an unreadable metric is an unknown comparison. */
-export async function compareCheck(check: { name: string; provider: string; query: string; direction: string; warnPercent: number; failPercent: number; minChange: number }, organizationId: string, subject: Pick<Subject, "kind" | "changedAt">, query: MetricQuery, now: Date): Promise<MetricComparison | null> {
-  const windows = compareWindows(now, subject.changedAt);
-  if (!windows) return null;
+export async function compareCheck(check: { name: string; provider: string; query: string; direction: string; warnPercent: number; failPercent: number; minChange: number }, organizationId: string, subject: Pick<Subject, "kind" | "changedAt">, query: MetricQuery, now: Date): Promise<(MetricComparison & { windows: { current: TimeWindow; baseline: TimeWindow } }) | null> {
+  const asked = compareWindows(now, subject.changedAt);
+  if (!asked) return null;
+  // The windows this comparison measured, kept with the result so the release evidence pack can say what was compared.
+  const windows = measuredWindows(check.provider, asked, now);
   const v = validateMetricCheck(check as unknown as Record<string, unknown>);
-  if (!v.ok) return unreadableMetric(check.name, "metric_check_invalid");
+  if (!v.ok) return { ...unreadableMetric(check.name, "metric_check_invalid"), windows };
   try {
     const [current, baseline] = await Promise.all([
-      query({ organizationId, provider: v.value.provider, query: v.value.query, ...windows.current, now }),
-      query({ organizationId, provider: v.value.provider, query: v.value.query, ...windows.baseline, now }),
+      query({ organizationId, provider: v.value.provider, query: v.value.query, ...asked.current, now }),
+      query({ organizationId, provider: v.value.provider, query: v.value.query, ...asked.baseline, now }),
     ]);
-    return compareMetric(v.value, current, baseline, subject.kind);
+    return { ...compareMetric(v.value, current, baseline, subject.kind), windows };
   } catch (err) {
-    return unreadableMetric(check.name, metricErrorCode(err));
+    return { ...unreadableMetric(check.name, metricErrorCode(err)), windows };
+  }
+}
+
+const missingColumn = (err: unknown) => { const code = (err as { code?: string } | null)?.code; return code === "P2021" || code === "P2022"; };
+
+/**
+ * Save one comparison with what it compared (check name, provider, query, direction, both windows). Until the
+ * migration that adds those columns is applied the row is saved without them, so metric checks keep working.
+ */
+export async function saveMetricResult(base: { organizationId: string; serviceId: string; checkId: string; executionId: string | null; canaryRolloutId: string | null; at: Date; verdict: string; current: number | null; baseline: number | null; changePercent: number | null; reason: string }, compared: { checkName: string; provider: string; query: string; direction: string; windows: { current: TimeWindow; baseline: TimeWindow } }): Promise<void> {
+  const data = { ...base, reason: base.reason.slice(0, 1000) };
+  try {
+    await prisma.watchMetricResult.create({ data: {
+      ...data, checkName: compared.checkName.slice(0, 200), provider: compared.provider, query: compared.query.slice(0, 4000), direction: compared.direction,
+      currentFrom: compared.windows.current.from, currentTo: compared.windows.current.to, baselineFrom: compared.windows.baseline.from, baselineTo: compared.windows.baseline.to,
+    } });
+  } catch (err) {
+    if (!missingColumn(err)) throw err;
+    await prisma.watchMetricResult.create({ data });
   }
 }
 
@@ -107,10 +128,10 @@ export async function runMetricChecks(deps: { query?: MetricQuery; clock?: () =>
         if (claimed.count !== 1) return false;
         const result = await compareCheck(check, service.organizationId, subject, query, now);
         if (!result) return false;
-        await prisma.watchMetricResult.create({ data: {
+        await saveMetricResult({
           organizationId: service.organizationId, serviceId: service.id, checkId: check.id, executionId: subject.executionId, canaryRolloutId: subject.canaryRolloutId,
-          at: now, verdict: result.verdict, current: result.current, baseline: result.baseline, changePercent: result.changePercent, reason: result.reason.slice(0, 1000),
-        } });
+          at: now, verdict: result.verdict, current: result.current, baseline: result.baseline, changePercent: result.changePercent, reason: result.reason,
+        }, { checkName: check.name, provider: check.provider, query: check.query, direction: check.direction, windows: result.windows });
         await prisma.watchMetricCheck.update({ where: { id: check.id }, data: { lastVerdict: result.verdict } });
         if (result.verdict === "failing" && check.lastVerdict !== "failing") {
           await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: service.organizationId, kind: "watch.metric_failing", subjectKind: "watch_service", subjectId: service.id, summary: `V19 Watch: ${result.reason}`, actorUserId: null, outcome: "error", detailJson: { checkId: check.id, subject: subject.kind, executionId: subject.executionId, canaryRolloutId: subject.canaryRolloutId, current: result.current, baseline: result.baseline } }).catch(() => undefined);
