@@ -8753,11 +8753,64 @@ model WatchService {
   /// Minutes after a release goes live in which a failing verdict acts (notify or roll back).
   windowMinutes      Int      @default(30)
   rollbackUserId     String?
+  /// Outage alerts for this service stay quiet until then (planned work). Outages are still recorded.
   createdByUserId    String
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   @@index([organizationId])
+}
+
+/// One stretch of a Watch check being down: opened once its newest runs failed the workspace's number of times
+/// in a row, closed by its first good run. Alerts (email, Slack, signed webhook) go out at both ends.
+model WatchOutage {
+  id             String    @id @default(cuid())
+  organizationId String
+  serviceId      String
+  checkId        String
+  /// As it was named then (the check may be renamed or deleted later).
+  checkName      String
+  /// The first failed run of the streak.
+  startedAt      DateTime
+  resolvedAt     DateTime?
+  /// timeout | connection_failed | unexpected_status | missing_text | blocked_address | invalid_url
+  failure        String?
+  statusCode     Int?
+  failedRuns     Int       @default(0)
+  /// The deployment live when it started.
+  executionId    String?
+  /// Where each alert went: "email:2", "slack", "webhook:failed", "muted", "resolved:slack", ...
+  delivered      String[]  @default([])
+  /// recovered | check_removed (closed without a good run because the check was deleted or paused)
+  closedBy       String?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, startedAt])
+  @@index([checkId, resolvedAt])
+  @@index([serviceId, startedAt])
+}
+
+/// Where V19 Watch sends outage alerts for a workspace. Slack and webhook values are sealed like V19 Secrets.
+/// A service whose outage alerts are quiet until a time (planned work). Its own table, so Watch keeps running before the migration.
+model WatchAlertMute {
+  serviceId      String   @id
+  organizationId String
+  until          DateTime
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+}
+
+model WatchAlertSettings {
+  organizationId String   @id
+  /// Email the workspace's owners and admins.
+  email          Boolean  @default(true)
+  slackUrl       String?
+  webhookUrl     String?
+  webhookSecret  String?
+  /// Failed runs in a row before a check counts as down (1 to 5).
+  afterFailures  Int      @default(2)
+  updatedAt      DateTime @updatedAt
 }
 
 /// Live truth: the version address of a V19 Watch service, which says which commit the running service serves.
