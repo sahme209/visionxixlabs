@@ -37,3 +37,11 @@ describe("unchecked security alerts in the bell", () => {
     expect(reviewQueueItems({ securityAlerts: 0, securityAlertsHigh: 0 })).toEqual([]);
   });
 });
+
+
+describe("bell names merges and bypasses apart from deploys", () => {
+  it("never calls a merge or bypass a deploy", () => {
+    const rows = reviewQueueItems({ deployApprovals: 1, mergeApprovals: 2, bypassApprovals: 1 });
+    expect(rows.map((r) => r.label)).toEqual(["1 deploy approval waiting", "1 emergency bypass waiting", "2 merge approvals waiting"]);
+  });
+});
