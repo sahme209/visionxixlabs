@@ -33,7 +33,8 @@ itself. A thing with no recorded start says so. Rows still open the thing direct
 ## Where it lives
 
 - **Desktop, Home**, above the release counts. Parts: Approvals, Failed deploys, Your tickets,
-  Unapproved changes (`NeedsYouItem` in `desktop/src/lib/needsYouCounts.ts` now carries `since` and
+  Unapproved changes and workspace health (workspace health areas that need an owner or admin now
+  open Settings → Audit; `NeedsYouItem` in `desktop/src/lib/needsYouCounts.ts` now carries `since` and
   `detail`). A failed deploy opens that run; the other rows open the list filtered to what needs
   you. Hidden when nothing is waiting.
 - **Cockpit, Overview**, under the summary cards. Parts are the four workspace review queues behind

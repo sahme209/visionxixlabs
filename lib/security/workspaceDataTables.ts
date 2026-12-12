@@ -36,7 +36,7 @@ export const WORKSPACE_DATA_TABLES: readonly string[] = [
   "EngineerApprovalSnapshot", "EnterpriseWorkspace", "Environment", "EvidenceDelivery", "EvidenceSchedule",
   "ExternalDeployGate", "ExternalGateConnection", "KubeCluster", "KubeLiveObject", "KubeRenderedManifest", "FeedDeployTrigger", "FeedbackRecord",
   "GcpGuidedAuthorization", "GitHubInstallation", "GovernedChange", "HelpQueryRecord", "HostedRunCharge", "HostedRunnerMachine", "HostedRunnerSetting", "HostingAlert",
-  "HostingAnalyticsSample", "HostingApp", "HostingDatabase", "HostingErrorGroup", "HostingEvent", "HostingJobRun",
+  "HostingAnalyticsSample", "HostingApp", "HostingDatabase", "HostingDiskState", "HostingErrorGroup", "HostingEvent", "HostingJobRun",
   "HostingFirewallHit", "HostingLogChunk", "HostingMetricSample", "HostingRequestSample", "HostingRollout", "HostingRuntimeLog", "HostingServer", "HostingSharedVariable", "HostingSlotSample",
   "HostingEventSample", "HostingTarget", "HostingUpload", "HostingUsageDay", "HostingVitalSample", "IdempotencyRecord", "ImageFeed", "InboundObservation",
   "InboundWebhookDelivery", "IncidentRecord", "IncidentTriage", "LiveTruthReading", "LiveTruthSource",
