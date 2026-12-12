@@ -93,6 +93,18 @@ From the Harness/Octopus gap audit: V19 itself queries the team's own metrics du
 - **V19 Hosting checks, no setup** (round 17, 2026-12-12): provider `v19_hosting` (`METRIC_CONNECTION` null, no connection) with query `5xx_share` (percent of requests answered 5xx) or `p95_ms`. `readHostingSeries` reads `HostingSlotSample` for every `HostingTarget` of the service's `hostingAppId` in its environment; `hostingMinuteSeries` (pure) adds slots of the same minute together, takes the highest slot p95, and leaves out minutes under `HOSTING_MIN_REQUESTS_PER_MINUTE` (5) or without a p95, so no traffic is unknown, never 0. `HOSTING_CHECK_PRESETS`: Server errors (warn 50, fail 100, `minChange` 1 percentage point) and Slow responses (warn 25, fail 50, `minChange` 100 ms). Cockpit offers "Add V19 Hosting checks" on services linked to an app (`add_hosting_checks` → `addHostingChecks`: only the missing ones, within the 5 limit, audited `watch.metric_check_created` with `oneClick`); saving a `v19_hosting` check, or reading one, needs the link (`hosting_app_not_linked`, unknown when lost). Values read with their unit ("4%, was 1%", "300 ms"). During a canary both versions share the slot, so it judges the whole app, never the canary alone; the canary's own per-version comparison stays. No migration.
 - **Honest limits**: a whole-service metric dilutes a small canary unless the query selects the new version; averages hide short spikes; one comparison per 5 minutes; live calls to each provider not yet observed from production (tested with mocked providers). Migration `20261209100000_watch_metric_checks` must be applied to production with the deploy.
 
+## Deeper checks (last phase, 2026-12-12)
+
+Optional rules per HTTP check, stored in `WatchCheckRule` (own table, so checks keep running before the migration; pure rules `lib/watch/watchCheckRules.ts`, IO `watchCheckRulesStore.ts`):
+
+- **Request headers**: up to 5, sealed together with `encryptSecretValue` (context `watch_check_headers:<ws>:<check>`); only names are read back (`headerNames`). Host, Content-Length, Connection, Transfer-Encoding and other connection headers refused; no line breaks. Saving without `headers` keeps them, `[]` removes them. Headers that can't be opened record the run as failed `headers_unreadable` and send nothing.
+- **Response-time limit** `maxLatencyMs` (100–10,000, below the timeout) → `too_slow`.
+- **Must not contain** → `forbidden_text`; **JSON value** (`jsonPath` dotted, up to 8 parts, array indexes allowed; `jsonExpect` compared as text) → `json_mismatch` (not JSON or path missing also fails). Not on HEAD.
+- **Certificate days left** `certMinDays` (1–90) → `certificate_expiring`, read from the TLS connection (`certValidTo`); kept as `certExpiresAt` for the board. Unreadable never fails a run.
+- Order: status range and text first, then certificate, forbidden text, JSON, response time. The board shows "Also checks: …" and "certificate expires in N days".
+- When the rules of due checks can't be read (anything but a missing table), no check runs that tick rather than run without its rules; Run now says so (`rules_unreadable`). Saving rules that can't be stored refuses `rules_not_saved` and never leaves a half-saved check.
+- Migration `20261212110000_v19_watch_check_rules` should be applied to production with the deploy; without it checks run without deeper rules and saving a check with them is refused.
+
 ## Outages and alerts (last phase, 2026-12-12)
 
 A check that is down tells people at any time, not only after a release.
@@ -107,7 +119,7 @@ A check that is down tells people at any time, not only after a release.
 ## Honest limits
 
 - Checks run from V19's own servers in one US region; a regional network problem can look like an outage.
-- No browser checks, no multi-region quorum, no SSL-expiry alerts here (certificate tracking is separate).
+- No browser checks and no multi-region quorum.
 - Uptime is the share of check runs that passed, not a time-weighted measurement.
 - **V19 Flags auto-revert**: every 5 minutes `/api/cron/v19-flags` judges each flag change with automatic revert on the Watch
   services in its environment, on data since the flag change's first step (`lib/flags/v19/watchBridge.ts`); a failing
