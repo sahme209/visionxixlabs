@@ -15,7 +15,7 @@ import { logAudit } from "@/lib/security/auditLog";
 const KEEP_DAYS = 120;
 
 /** A part of the hourly sample that failed and was recorded, so the run never looks normal. */
-export type StatusSampleStep = "previous" | "autopilot" | "follow_ups";
+export type StatusSampleStep = "previous" | "record" | "autopilot" | "follow_ups";
 
 /**
  * Each part is isolated: a failed read of the previous sample, write or prune never stops
@@ -25,7 +25,8 @@ export type StatusSampleStep = "previous" | "autopilot" | "follow_ups";
  * nothing this hour, because both need two readings in a row. So does one taken too long
  * ago (the hourly sample stopped for a while) or only minutes ago (`previousSampleCounts`):
  * it is not the check just before this one.
- * A failed read of the previous sample, a failed incident autopilot or failed follow-ups is
+ * A failed read of the previous sample, a sample that could not be saved (that hour is missing
+ * from the uptime history), a failed incident autopilot or failed follow-ups is
  * listed in `failedSteps` and recorded once as `status_sample_step_failed`, so the founder
  * automation log shows an hour when V19 could not open, update or resolve incidents instead
  * of a quiet one. A failed prune is not recorded: the next hour prunes the same rows.
@@ -40,7 +41,7 @@ export async function takeStatusSample(now: Date = new Date()): Promise<{ overal
   try {
     await prisma.statusSample.create({ data: { overall: report.overall, componentsJson: report.components.map((c) => ({ id: c.id, verdict: c.verdict })) } });
     recorded = true;
-  } catch { /* reported as recorded: false */ }
+  } catch { failedSteps.push("record"); /* this hour is missing from the uptime history */ }
   let pruned = 0;
   try { pruned = (await prisma.statusSample.deleteMany({ where: { takenAt: { lt: new Date(Date.now() - KEEP_DAYS * 86_400_000) } } })).count; } catch { /* next hour prunes */ }
   let incidents = 0;

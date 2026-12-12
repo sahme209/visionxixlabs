@@ -27,6 +27,8 @@ export function needsYouBadges(view: CustomerView, counts?: NeedsYouCounts): Nee
     label: plural(batch, "batch flow change waiting for your approval", "batch flow changes waiting for your approval"), intent: { view, filter: "v19_batch" } });
   if (view === "settings" && access) badges.push({ key: "access", count: access, tone: "amber",
     label: plural(access, "privileged access request waiting on you", "privileged access requests waiting on you"), intent: { view, filter: "access" } });
+  if (view === "settings" && counts.health) badges.push({ key: "health", count: counts.health, tone: "amber",
+    label: plural(counts.health, "workspace health area that needs you now", "workspace health areas that need you now"), intent: { view, filter: "audit" } });
   if (view === "tickets" && counts.pages) badges.push({ key: "pages", count: counts.pages, tone: "red",
     label: plural(counts.pages, "on-call page waiting on you", "on-call pages waiting on you"), intent: { view, filter: "on_call" } });
   if (view === "tickets" && counts.coverage) badges.push({ key: "coverage", count: counts.coverage, tone: "amber",

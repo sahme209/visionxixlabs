@@ -7,6 +7,7 @@ import { approvalKind, changeApprovalWhat, parseMergeReason, repositoryName } fr
 import { parseExceptionReason } from "../../../lib/integrations/forgejo/exceptionReason";
 import { allDecisions, decisionCount, type DecisionItem, type DecisionQueue } from "../../../lib/needsYou/otherDecisions";
 import { coverageAttention, type CoverageAttention } from "../../../lib/onCall/coverageAttention";
+import { workspaceHealthAttention, type HealthAttention } from "../../../lib/security/workspaceHealthAttention";
 
 /** How long a failed run keeps counting as "needs you" in the sidebar. */
 export const FAILED_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -14,7 +15,7 @@ const REFRESH_MS = 60_000;
 
 /** Something that needs this person, with a stable id so alerts fire once per item. */
 export interface NeedsYouItem {
-  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page" | "watch" | "guard" | "decision" | "coverage"; title: string;
+  id: string; kind: "approval" | "failed_run" | "ticket" | "change" | "page" | "watch" | "guard" | "decision" | "coverage" | "health"; title: string;
   /** For a "decision": which V19 service asks (access, change ticket, batch flow change), so it opens the right page. */
   queue?: DecisionQueue;
   /** When it started waiting, and one short line of context, for the Gravity picture on Home. */
@@ -43,6 +44,8 @@ export interface NeedsYouCounts {
   decisions?: number;
   /** 1 when, as the schedules stand, a critical or high page would reach nobody in the next 14 days. Owners and admins only. */
   coverage?: number;
+  /** Workspace health areas that need someone now (company sign-in, privileged access, audit trail…). Owners and admins only. */
+  health?: number;
   /** The services behind `watch`, for the Deployments "Needs you" rows and their Roll back button. */
   watchServices?: WatchAttention[];
   /** Every counted item, for alerts. Only items from reads that succeeded. */
@@ -81,7 +84,7 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
   if (!canRead) return { items };
   const config = desktopClient.config;
   const canFixGuard = identity.role === "owner" || identity.role === "admin";
-  const [deploy, gateway, runs, tickets, changes, onCall, watch, guard, decisions] = await Promise.all([
+  const [deploy, gateway, runs, tickets, changes, onCall, watch, guard, decisions, health] = await Promise.all([
     settle(() => desktopClient.listDeployApprovalsToDecide()),
     settle(() => desktopClient.listGatewayRequestsToDecide()),
     settle(() => desktopClient.listDeploymentExecutions()),
@@ -91,6 +94,7 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     settle(() => desktopClient.getWatchAttention()),
     canFixGuard ? settle(() => desktopClient.getGuard()) : Promise.resolve(undefined),
     settle(() => desktopClient.getOtherDecisions()),
+    canFixGuard ? settle(() => desktopClient.getWorkspaceHealth()) : Promise.resolve(undefined),
   ]);
   const result: NeedsYouCounts = { items };
   if (deploy?.ok) {
@@ -144,6 +148,11 @@ export async function readNeedsYou(identity: VerifiedDesktopIdentity, signal: Ab
     const lists = { access: decisions.data.access ?? undefined, changeTickets: decisions.data.changeTickets ?? undefined, batch: decisions.data.batch ?? undefined };
     result.decisions = decisionCount(lists);
     allDecisions(lists).forEach(item => items.push(decisionItem(item)));
+  }
+  if (health?.ok) {
+    const areas = workspaceHealthAttention(health.data.scene);
+    result.health = areas.length;
+    areas.forEach(area => items.push(healthItem(area)));
   }
   return result;
 }
@@ -207,9 +216,14 @@ export function coverageItem(gap: CoverageAttention): NeedsYouItem {
     facts: [{ label: "Starts", value: gap.firstFrom.slice(0, 16).replace("T", " ") + " UTC" }, { label: "Stretches", value: String(gap.stretches) }] };
 }
 
+/** A workspace health area that needs someone now. The id carries the number of problems, so it alerts again only when that changes. */
+export function healthItem(area: HealthAttention): NeedsYouItem {
+  return { id: area.id, kind: "health", title: area.title, detail: area.detail, facts: [{ label: "Problems", value: String(area.problems) }] };
+}
+
 /** True once any list behind the bell was read, so "nothing needs you" is said only when it is known. */
-export function needsYouKnown(counts: Pick<NeedsYouCounts, "approvals" | "failedRuns" | "tickets" | "changes" | "pages" | "watch" | "guard" | "decisions">) {
-  return counts.approvals !== undefined || counts.failedRuns !== undefined || counts.tickets !== undefined || counts.changes !== undefined || counts.pages !== undefined || counts.watch !== undefined || counts.guard !== undefined || counts.decisions !== undefined;
+export function needsYouKnown(counts: Pick<NeedsYouCounts, "approvals" | "failedRuns" | "tickets" | "changes" | "pages" | "watch" | "guard" | "decisions"> & Partial<Pick<NeedsYouCounts, "health">>) {
+  return counts.health !== undefined || counts.approvals !== undefined || counts.failedRuns !== undefined || counts.tickets !== undefined || counts.changes !== undefined || counts.pages !== undefined || counts.watch !== undefined || counts.guard !== undefined || counts.decisions !== undefined;
 }
 
 /** Live counts: read on mount, every minute, and when the window regains focus. */
