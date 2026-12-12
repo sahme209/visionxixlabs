@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { reachSeenFor } from "@/lib/reach/reachSeen";
 
 const ERRORS: Record<string, string> = {
   approval_reason_required: "Say why in a few words first. It is kept with your approval.",
@@ -23,7 +24,7 @@ export function PullApprovalDecision({ approvalId }: { approvalId: string }) {
 
   async function decide(decision: "approve" | "reject") {
     setBusy(decision);
-    const res = await fetch(`/api/control/deploy-approvals/${encodeURIComponent(approvalId)}/decide`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision, note }) }).catch(() => null);
+    const res = await fetch(`/api/control/deploy-approvals/${encodeURIComponent(approvalId)}/decide`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision, note, ...(reachSeenFor(approvalId) ? { reachDigest: reachSeenFor(approvalId) } : {}) }) }).catch(() => null);
     const data = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string; message?: string } | null : null;
     setBusy(null);
     if (res?.ok && data?.ok) { router.refresh(); return; }
