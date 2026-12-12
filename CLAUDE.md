@@ -75,7 +75,7 @@ A governed change that needs approval (`submitChange` in `lib/changes/changeInta
 
 ## V19 Batch has its own cockpit page — December 9, 2026
 
-V19 Batch moved out from under Connect → Batches: cockpit `/control/batch` (`app/control/batch/page.tsx`, menu group Build and run after Hosting, icon CalendarClock) renders `V19BatchCockpit`; `/control/airflow?tab=v19` redirects there and the Batches page keeps Airflow and Other schedulers. The bell, command menu and Secrets attention link to `/control/batch`. Desktop still has it under Batches → Run on V19. Keep `/docs/v19-batch#where` and `docs/product/v19-batch.md` in sync. No migration.
+V19 Batch moved out from under Connect → Batches: cockpit `/control/batch` (`app/control/batch/page.tsx`, menu group Build and run after Hosting, icon CalendarClock) renders `V19BatchCockpit`; `/control/airflow?tab=v19` redirects there and the Airflow & schedulers page (was Batches) keeps Airflow and Other schedulers. The bell, command menu and Secrets attention link to `/control/batch`. Desktop still has it under Batches → Run on V19. Keep `/docs/v19-batch#where` and `docs/product/v19-batch.md` in sync. No migration.
 
 ## One ecosystem round 2 — one decision queue — December 9, 2026
 
