@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
-const m = vi.hoisted(() => ({ findMany: vi.fn() }));
-vi.mock("@/lib/db", () => ({ prisma: { approvalHandoff: { findMany: m.findMany } } }));
+const m = vi.hoisted(() => ({ findMany: vi.fn(), requests: vi.fn() }));
+vi.mock("@/lib/db", () => ({ prisma: { approvalHandoff: { findMany: m.findMany }, deployApprovalRequest: { findMany: m.requests } } }));
 
-import { runApprovalHandoffs } from "../handoffServer";
+import { RECHECK_MIN_GAP_MS, recheckHandoffsForCommit, runApprovalHandoffs } from "../handoffServer";
 
 type Row = Parameters<NonNullable<Parameters<typeof runApprovalHandoffs>[1]>["check"] & object>[0];
 const row = (id: string) => ({ id, status: "active" }) as unknown as Row;
 
-beforeEach(() => { m.findMany.mockReset(); delete process.env.V19_APPROVAL_HANDOFFS; });
+beforeEach(() => { m.findMany.mockReset(); m.requests.mockReset(); delete process.env.V19_APPROVAL_HANDOFFS; });
 afterEach(() => { delete process.env.V19_APPROVAL_HANDOFFS; });
 
 describe("runApprovalHandoffs", () => {
@@ -37,5 +37,43 @@ describe("runApprovalHandoffs", () => {
     const result = await runApprovalHandoffs();
     expect(m.findMany).not.toHaveBeenCalled();
     expect(result).toMatchObject({ checked: 0, ran: false, skipped: expect.stringMatching(/^Paused: V19_APPROVAL_HANDOFFS is off/) });
+  });
+});
+
+describe("recheckHandoffsForCommit", () => {
+  const SHA = "a".repeat(40);
+  const now = new Date("2026-12-12T10:00:00Z");
+
+  it("rechecks request and standing hand-offs covering a waiting deploy on that commit", async () => {
+    m.requests.mockResolvedValue([{ id: "req1", organizationId: "org1", environmentId: "env1" }]);
+    m.findMany.mockResolvedValue([row("h1"), row("h2")]);
+    const check = vi.fn(async () => {});
+    const result = await recheckHandoffsForCommit(SHA, now, { check });
+    expect(result).toEqual({ checked: 2, failed: 0, skipped: 0 });
+    expect(m.requests).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ commitSha: SHA, kind: "deploy", status: "pending" }) }));
+    expect(m.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { status: "active", OR: [
+      { scope: "request", requestId: { in: ["req1"] } },
+      { scope: "standing", organizationId: "org1", environmentId: "env1" },
+    ] } }));
+  });
+
+  it("skips a hand-off checked moments ago (a push finishes many checks at once)", async () => {
+    m.requests.mockResolvedValue([{ id: "req1", organizationId: "org1", environmentId: "env1" }]);
+    const recent = { ...row("h1"), lastCheckAt: new Date(now.getTime() - RECHECK_MIN_GAP_MS + 1000) } as unknown as Row;
+    const older = { ...row("h2"), lastCheckAt: new Date(now.getTime() - RECHECK_MIN_GAP_MS - 1000) } as unknown as Row;
+    m.findMany.mockResolvedValue([recent, older]);
+    const check = vi.fn(async () => {});
+    expect(await recheckHandoffsForCommit(SHA, now, { check })).toEqual({ checked: 1, failed: 0, skipped: 1 });
+    expect(check).toHaveBeenCalledWith(older, now);
+  });
+
+  it("reads no hand-offs when no deploy waits on the commit, and nothing at all when switched off", async () => {
+    m.requests.mockResolvedValue([]);
+    expect(await recheckHandoffsForCommit(SHA, now)).toEqual({ checked: 0, failed: 0, skipped: 0 });
+    expect(m.findMany).not.toHaveBeenCalled();
+    process.env.V19_APPROVAL_HANDOFFS = "off";
+    m.requests.mockClear();
+    await recheckHandoffsForCommit(SHA, now);
+    expect(m.requests).not.toHaveBeenCalled();
   });
 });

@@ -49,8 +49,8 @@ V19's edge: the delegation is personal, conditional on live signals (checks, gua
 
 The tool needs no tool tick but is offered only while the workspace's Agent hand-offs switch is on (re-read before each call), never to routine, goal or helper runs. Low risk: it only reads.
 
-## Next ideas
+## Round 3: recheck when checks finish
 
-Re-check immediately when a check result arrives instead of waiting for the 5-minute run.
+When GitHub reports a finished check run, check suite or commit status on a commit, V19 rechecks at once every active hand-off covering a deploy request waiting on that commit (`recheckHandoffsForCommit`, from the GitHub webhook). The checks are the same six; only the timing changes. A hand-off checked in the last 15 seconds is skipped, so a push that finishes many checks rechecks once, and the 5-minute run still catches anything missed. `V19_APPROVAL_HANDOFFS=off` stops this too.
 
 Migration `20261209010000_approval_handoffs` must be applied to production with the deploy (without it the switch reads as off and hand-off reads fail).
