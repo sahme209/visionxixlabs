@@ -65,6 +65,8 @@ export interface PackPreviewVisit {
   /** The HTTP status the address answered to the desktop's plain request, when one was made. */
   answeredStatus: number | null;
   pictures: PackPreviewPicture[];
+  /** What the person said they checked during the look, in their own words. Absent when they wrote nothing. */
+  note?: string;
 }
 /**
  * What a change touched when someone decided its deploy approval (V19 Reach), recorded with the decision:
@@ -263,7 +265,7 @@ export function previewVisitSummary(v: PackPreviewVisit): string {
   const pages = new Set(v.pages.map((p) => p.path)).size;
   const build = v.buildChanged ? "the commit on the address changed during the look" : v.buildMatch === "same" ? "serving this commit" : v.buildMatch === "different" ? `serving a different commit${v.liveCommitSha ? ` (${v.liveCommitSha.slice(0, 12)})` : ""}` : "build not known to V19";
   const who = v.actor === "agent" ? `The V19 Agent (for ${v.by}) checked` : `${v.by} looked at`;
-  return `${who} ${v.host} in the preview window for ${v.seconds}s, ${pages} page${pages === 1 ? "" : "s"}, ${build}${v.answeredStatus !== null ? `, answered ${v.answeredStatus}` : ""}${v.pictures.length ? `, ${v.pictures.length} picture${v.pictures.length === 1 ? "" : "s"} kept` : ""}`;
+  return `${who} ${v.host} in the preview window for ${v.seconds}s, ${pages} page${pages === 1 ? "" : "s"}, ${build}${v.answeredStatus !== null ? `, answered ${v.answeredStatus}` : ""}${v.pictures.length ? `, ${v.pictures.length} picture${v.pictures.length === 1 ? "" : "s"} kept` : ""}${v.note ? `; checked: ${v.note}` : ""}`;
 }
 
 /** One line for a Reach record, the same wherever the pack lists it. */

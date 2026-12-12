@@ -86,11 +86,12 @@ export function azureCompletionRequest(cb: AzureCheckCallback, result: GateResul
  * Maps the V19 decision on the linked request to what Azure should do.
  * "wait" keeps the deployment held: still waiting for a person, or approved
  * but inside a deployment freeze (it passes once the freeze ends) or held by the production guard (it passes once
- * production is healthy again). "production_guard_refuses" (Watch or on-call missing) reports a failure.
+ * production is healthy again) or by the deploy calendar's slot rule (it passes once a slot that covers it is open).
+ * "production_guard_refuses" (Watch or on-call missing) reports a failure.
  */
 export function gateResultFor(view: { status: string; mayProceed: boolean; reason: string }): GateResult | "wait" {
   if (view.mayProceed) return "succeeded";
-  if (view.reason === "awaiting_approval" || view.reason === "deployment_freeze_active" || view.reason === "production_guard_holds") return "wait";
+  if (view.reason === "awaiting_approval" || view.reason === "deployment_freeze_active" || view.reason === "production_guard_holds" || view.reason === "deploy_slot_holds") return "wait";
   return "failed";
 }
 

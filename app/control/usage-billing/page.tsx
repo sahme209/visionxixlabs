@@ -92,9 +92,11 @@ function creditTransactionSummary(transaction: CreditTransaction) {
   return details.join(" · ");
 }
 
+const NEWEST_PAYMENTS = 12;
+const ALL_PAYMENTS = 200;
 const BILLING_TABS = new Set(["overview", "usage", "credits", "invoices"]);
 
-export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[]; spendMonth?: string | string[]; receiptMonth?: string | string[] }> }) {
+export default async function ControlUsageBillingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[]; credit_checkout?: string | string[]; tab?: string | string[]; spendMonth?: string | string[]; receiptMonth?: string | string[]; payments?: string | string[] }> }) {
   const params = await searchParams;
   // Billing emails link straight to a tab (?tab=invoices opens the billing portal section).
   const requestedTab = typeof params?.tab === "string" && BILLING_TABS.has(params.tab) ? params.tab : undefined;
@@ -120,6 +122,10 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
   let members = 0;
   let usage = { calls: 0, inputTokens: 0, outputTokens: 0, billedCents: 0, pendingCalls: 0 };
   let transactions: CreditTransaction[] = [];
+  // Credit transactions shows the newest 12; "Show all payments" lists up to 200.
+  const allPayments = params?.payments === "all";
+  const paymentsShown = allPayments ? ALL_PAYMENTS : NEWEST_PAYMENTS;
+  let morePayments = false;
   let monthPurchases: Array<{ id: string; sku: string; pricePaidCents: number; refundedAmountCents: number | null; status: string; appliedAt: Date | null; createdAt: Date }> = [];
   const isolated = isolatedRuntimeRequested();
   const showWorkspaceBudget = !isolated && workspaceAIUsageBudgetsEnabled() && isTenantAdmin(context.roles);
@@ -156,12 +162,14 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       prisma.usageEvent.aggregate({ where: { organizationId, eventKind: "ai_invocation", createdAt: { gte: period.start } }, _count: { _all: true }, _sum: { inputTokens: true, outputTokens: true } }),
       prisma.usageEvent.aggregate({ where: { organizationId, eventKind: "ai_invocation", billingStatus: "settled", createdAt: { gte: period.start } }, _sum: { billedCents: true } }),
       prisma.usageEvent.count({ where: { organizationId, eventKind: "ai_invocation", billingStatus: "pending", createdAt: { gte: period.start } } }),
-      prisma.addOnPurchase.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: 12, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, deliveredAICreditsCents: true, reversedAICreditsCents: true, status: true, appliedAt: true, createdAt: true } }),
+      prisma.addOnPurchase.findMany({ where: { organizationId }, orderBy: { createdAt: "desc" }, take: paymentsShown + 1, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, deliveredAICreditsCents: true, reversedAICreditsCents: true, status: true, appliedAt: true, createdAt: true } }),
       prisma.addOnPurchase.findMany({ where: { organizationId, createdAt: { gte: period.start } }, orderBy: { createdAt: "asc" }, take: 200, select: { id: true, sku: true, pricePaidCents: true, refundedAmountCents: true, status: true, appliedAt: true, createdAt: true } }),
     ]);
     members = memberCount;
     usage = { calls: usageAggregate._count._all, inputTokens: usageAggregate._sum.inputTokens ?? 0, outputTokens: usageAggregate._sum.outputTokens ?? 0, billedCents: settledAggregate._sum.billedCents ?? 0, pendingCalls };
-    transactions = recentTransactions;
+    // One more than shown is read only to learn whether older payments exist.
+    morePayments = recentTransactions.length > paymentsShown;
+    transactions = recentTransactions.slice(0, paymentsShown);
     monthPurchases = purchasesThisMonth;
   } catch {
     unavailable = true;
@@ -252,6 +260,9 @@ export default async function ControlUsageBillingPage({ searchParams }: { search
       {unavailable ? <p className="ub-note">Credit transactions are unavailable.</p> : transactions.length === 0 ? <p className="cockpit-empty-line">No credit transactions recorded.</p> : transactions.map((transaction) => (
         <div key={transaction.id} id={`tx-${transaction.id}`} className="ub-ledger-row"><div><p>{findAddOn(transaction.sku)?.displayName ?? transaction.sku.replaceAll("_", " ")}</p><p><time dateTime={transaction.createdAt.toISOString()}>{ledgerWhen(transaction.createdAt, now)}</time> · <span className="ub-dot" data-tone={ledgerState(transaction.status, transaction.sku === CREDIT_INVOICE.sku).tone} aria-hidden="true" />{ledgerState(transaction.status, transaction.sku === CREDIT_INVOICE.sku).label}</p></div><p>{creditTransactionSummary(transaction)}</p></div>
       ))}
+      {!unavailable && (morePayments || allPayments) && <p className="ub-note ub-ledger-more">{allPayments
+        ? <>{morePayments ? `Showing the newest ${ALL_PAYMENTS} payments. ` : `All ${transactions.length} ${transactions.length === 1 ? "payment" : "payments"}. `}<Link href="/control/usage-billing#transactions-heading" className="ub-link">Show only the newest {NEWEST_PAYMENTS}</Link></>
+        : <>Showing the newest {NEWEST_PAYMENTS}. <Link href="/control/usage-billing?payments=all#transactions-heading" className="ub-link">Show all payments</Link></>}</p>}
     </section>
   </div>);
 

@@ -23,7 +23,7 @@ export function withSlotGate(tags: unknown, on: boolean): string[] {
   return on ? [...kept, SLOT_GATE_TAG] : kept;
 }
 
-type GateSlot = Pick<CalendarSlot, "id" | "environmentId" | "title" | "startsAt" | "endsAt" | "status" | "bookedBy" | "bookedByUserId">;
+type GateSlot = Pick<CalendarSlot, "id" | "environmentId" | "title" | "startsAt" | "endsAt" | "status" | "bookedBy" | "bookedByUserId"> & { repositoryFullName?: string | null };
 
 /** Booked, on this environment, and open at `now` (15 minutes early grace, up to its end). */
 export function slotOpenAt(slot: GateSlot, environmentId: string, now: Date): boolean {
@@ -76,4 +76,44 @@ export function decideSlotGate(input: { enabled: boolean; environmentId: string;
   else if (othersOpen) message = `${name} takes deploys only in a booked slot, and ${othersOpen.bookedBy} has it booked right now. Book your own time in Deployments → Calendar.`;
   else message = `${name} takes deploys only in a booked slot, and you have none open now. Book one in Deployments → Calendar; a slot can start right away.`;
   return { ok: false, error: "deploy_slot_required", message, ...(yourNextSlot ? { yourNextSlot } : {}), ...(bookedBy ? { bookedBy } : {}) };
+}
+
+/* ── Runs V19 doesn't start itself (round 5) ──────────────────────── */
+
+const sameRepository = (a: string | null | undefined, b: string | null | undefined) => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
+
+/**
+ * The open slot that covers a run nobody in V19 is deploying by hand: a GitHub Actions run held by the
+ * V19 App's protection rule, or an agent's or outside tool's deploy approved on the Agent gateway. Such
+ * a run has no deployer of its own, so it is covered by an open slot that names its repository, or by
+ * the open slot of a person who answers for it (`personIds`: whoever approves it, or the API key's
+ * owner). A slot that names a different repository covers nothing else, even when its owner approves.
+ */
+export function runSlotOpen(slots: readonly GateSlot[], environmentId: string, run: { repositoryFullName: string | null; personIds: readonly (string | null | undefined)[] }, now: Date): GateSlot | null {
+  const people = new Set(run.personIds.filter((id): id is string => Boolean(id)));
+  const open = slots.filter((s) => slotOpenAt(s, environmentId, now)).sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id));
+  return open.find((s) => sameRepository(s.repositoryFullName, run.repositoryFullName))
+    ?? open.find((s) => Boolean(s.bookedByUserId && people.has(s.bookedByUserId)) && (!s.repositoryFullName || !run.repositoryFullName || sameRepository(s.repositoryFullName, run.repositoryFullName)))
+    ?? null;
+}
+
+export type RunSlotGateOutcome =
+  | { ok: true; slotId: string | null }
+  | { ok: false; error: "deploy_slot_required"; message: string; bookedBy?: { label: string; endsAt: string } };
+
+/**
+ * May this run go to the environment now? With the rule off, always. With it on, only while a slot
+ * that covers it is open (see `runSlotOpen`). `what` names the run for the reader ("This GitHub run").
+ * The run is never failed for it: callers hold it and ask again, so it goes as soon as a slot opens.
+ */
+export function decideRunSlotGate(input: { enabled: boolean; environmentId: string; environmentName: string; slots: readonly GateSlot[]; repositoryFullName: string | null; personIds: readonly (string | null | undefined)[]; what: string; now: Date }): RunSlotGateOutcome {
+  if (!input.enabled) return { ok: true, slotId: null };
+  const covering = runSlotOpen(input.slots, input.environmentId, input, input.now);
+  if (covering) return { ok: true, slotId: covering.id };
+  const other = input.slots.filter((s) => slotOpenAt(s, input.environmentId, input.now)).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+  const forWhat = input.repositoryFullName ? `a slot that names ${input.repositoryFullName}` : "a slot";
+  const message = other
+    ? `${input.environmentName} takes deploys only in a booked slot, and ${other.bookedBy} has it booked right now${other.repositoryFullName ? ` for ${other.repositoryFullName}` : ""}. ${input.what} waits until ${forWhat} is open.`
+    : `${input.environmentName} takes deploys only in a booked slot, and none that covers this is open now. ${input.what} waits: book ${forWhat} in Deployments → Calendar and it goes on by itself.`;
+  return { ok: false, error: "deploy_slot_required", message, ...(other ? { bookedBy: { label: other.bookedBy, endsAt: other.endsAt } } : {}) };
 }

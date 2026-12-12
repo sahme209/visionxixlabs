@@ -191,8 +191,8 @@ in the browser with the same secret check as pull requests, before the commit ra
 Blame keeps a line's real author through renames, a range suggestion can only be applied while
 the lines it was written against are unchanged, a delete can't remove a file someone just edited,
 and the board needs no separate project data: it is the issues' own labels and state.
-Still on the server itself for now: boards spanning several repositories, saved replies, and the
-wiki.
+Still on the server itself for now: boards spanning several repositories and the wiki. Saved
+replies moved into V19 on December 12 (see Review requests, reactions and saved replies).
 Demo: `devops_pipeline` steps 18b, 18c, 18d, 18e and 18f.
 
 ## First real repository: CarPilot (December 3, 2026)
@@ -609,6 +609,38 @@ GitHub can require a number of approving reviews and, with rulesets, restrict wh
 - **Where it shows.** `v19/merge-check`, the pull request page's merge checklist (Review with the count, Commit messages and Commit authors with the commits that break them), the compare page's list of what the branch will need, and every merge from V19 (page, merge queue and merge when ready), which runs the same check.
 
 Rules in `lib/integrations/forgejo/commitRules.ts` (pure) and `mergeCheck.ts`; commits read by `listCommitContributors` (`commitFacts`); setting in `commitRulesServer.ts`, `/api/dashboard/forgejo-connection/commit-rules` and `components/cockpit/ForgejoCommitRules.tsx`. Tests: `lib/integrations/forgejo/__tests__/commitRules.test.ts`, `commitRulesServer.test.ts` and the merge approval count cases in `forgejoMergeApprovals.test.ts`. Demo step `18z`. V19 Code (Forgejo/Gitea) only: `loadMergeRules` gives GitHub repositories deploying to the same environment none of the V19 Code-only rules (this also stops the conversation rule from failing GitHub pull requests that V19 can't read conversations for); never claim these rules for GitHub repositories. No migration.
+
+## Review requests, reactions and saved replies (December 12, 2026)
+
+GitHub's review collaboration, in V19 Code.
+
+- **Reviewers card** on every pull request page: one line per reviewer with their deciding answer
+  (an approval or change request wins over a later comment, like GitHub; an answer on an older
+  commit says so), who is still waiting, and which reviewers are code owners. One sentence on top
+  says where the review stands. "Ask someone to review" lists the repository's people (never the
+  author or V19's own account); the × beside a waiting reviewer withdraws the request.
+- **Code owners asked automatically**: when a pull request opens from V19, and for any pull request
+  the merge check run sees opened in the last 15 minutes (not drafts), V19 asks every code owner of
+  a changed file, teams expanded, except the author, V19's account and anyone already asked or who
+  already reviewed. Once per pull request (an unreadable record counts as asked, so never twice).
+  Nobody is asked when the owners can't be read in full: V19 never asks part of the list as if it
+  were all of it. "Ask the code owners (n)" does the same by hand for owners not yet asked.
+- **Reactions**: GitHub's eight (👍 👎 😄 🎉 😕 ❤️ 🚀 👀) under a pull request's or issue's description
+  and every comment. Kept in V19 (`CodeReaction`), because the server only knows V19's own account,
+  so a reaction stored there couldn't say who gave it. Hover shows who reacted. When reactions can't
+  be read the page says so instead of showing none.
+- **Saved replies**: every comment box (pull request, issue, line comment and conversation reply)
+  has Saved replies: insert one, name the current text and save it, or delete one. Each person sees
+  only their own, up to 100 (`CodeSavedReply`); they are deleted with the person's account.
+
+Requests are made on the server with V19's token (it needs write access), so the server notifies
+the people asked. Audit `forgejo.review_requested` (with `auto` and the logins) and
+`forgejo.review_request_removed`. Pure rules `lib/integrations/forgejo/reviewRequests.ts`,
+requests `reviewRequestServer.ts`, reactions and saved replies `collaborationStore.ts`; routes
+`/api/dashboard/forgejo-code/review-request`, `/reaction` and `/saved-replies`. Migration
+`20261212100000_code_review_collaboration` must be applied to production with the deploy (without
+it reactions say they couldn't be loaded and saved replies can't be saved; review requests work).
+Demo: `devops_pipeline` step 18z7.
 
 ## Pull request title and branch name rules (December 12, 2026)
 

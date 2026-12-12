@@ -48,7 +48,7 @@ export const COCKPIT_NAV_GROUPS: CockpitNavGroup[] = [
   { label: "Connect", items: [
     { href: "/control/integrations", label: "Integrations", icon: Plug, goKey: "n", keywords: "connections providers github aws" },
     { href: "/control/plugins", label: "Apps & Skills", icon: LayoutGrid, goKey: "p", keywords: "plugins mcp skills" },
-    { href: "/control/airflow", label: "Batches", icon: Workflow, keywords: "airflow dags batches control-m databricks prefect dagster argo schedulers" },
+    { href: "/control/airflow", label: "Airflow & schedulers", icon: Workflow, keywords: "airflow dags batches control-m databricks prefect dagster argo schedulers" },
     { href: "/control/import", label: "Import", icon: Import, keywords: "harness octopus migrate" },
     { href: "/control/api-keys", label: "API keys", icon: Settings, keywords: "tokens credentials" },
     { href: "/control/webhooks", label: "Webhooks", icon: Webhook, keywords: "events notifications" },
