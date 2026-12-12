@@ -83,6 +83,7 @@ export function ApiKeysManager() {
         {keys && keys.length > 0 && <div className="mt-3"><KeyLifelines keys={keys.map((k) => ({ ...k, narrow: k.scopeUse?.suggestion ? { needed: k.scopeUse.suggestion, unused: k.scopeUse.unused, days: k.scopeUse.days } : null }))} onNeed={(need: KlNeed) => {
           const k = keys.find((x) => x.id === need.keyId);
           if (!k) return;
+          if (need.kind === "swap") { document.getElementById(`key-${k.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
           if (need.kind === "rotate" || need.kind === "narrow") { setRotating(k.id); setNarrow(need.kind === "narrow"); setRotateError(null); document.getElementById(`key-${k.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }
           else if (window.confirm(`Revoke the key "${k.name}"? Anything using it (CI, scripts, agents) stops working immediately. This can't be undone.`)) void revoke(k.id);
         }} /></div>}

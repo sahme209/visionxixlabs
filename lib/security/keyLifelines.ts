@@ -27,7 +27,8 @@ export interface KlRow {
   note: string; detail: string;
 }
 export interface KlTick { x: number; label: string }
-export type KlNeedKind = "rotate" | "revoke" | "narrow";
+/** `swap`: a rotated key that is still being used, so something still holds the old secret. */
+export type KlNeedKind = "rotate" | "swap" | "revoke" | "narrow";
 export interface KlNeed { kind: KlNeedKind; keyId: string; tone: KlTone; title: string; detail: string; action: string }
 
 export interface KlScene {
@@ -67,13 +68,26 @@ function stateOf(k: KlKey, now: number): KlState {
   return k.rotatedAt ? "handed_over" : "live";
 }
 
-/** Keys that need someone, most urgent first: about to stop (rotate), nobody uses them (revoke), then
- *  they hold permissions their calls never needed (narrow). */
+/** Keys that need someone, most urgent first: about to stop (rotate), or rotated but the old secret is
+ *  still in use (swap), soonest end first; then nobody uses them (revoke), then they hold permissions their
+ *  calls never needed (narrow). */
 export function keyNeeds(keys: readonly KlKey[], now: Date, timeZone?: string): KlNeed[] {
   const n = now.getTime();
   const soon: KlNeed[] = []; const idle: KlNeed[] = []; const wide: KlNeed[] = [];
   for (const k of keys) {
-    if (stateOf(k, n) !== "live") continue;
+    const st = stateOf(k, n);
+    if (st === "handed_over") {
+      const used = t(k.lastUsedAt); const rotated = t(k.rotatedAt); const end = t(k.expiresAt);
+      // Used after it was rotated: something still holds the old secret and breaks when the overlap ends.
+      if (Number.isFinite(used) && Number.isFinite(rotated) && used > rotated && Number.isFinite(end)) {
+        const left = end - n;
+        soon.push({ kind: "swap", keyId: k.id, tone: left <= DAY ? "bad" : "wait", action: "Show the key",
+          title: `${k.name} was rotated, but the old secret was used ${ago(n - used)}`,
+          detail: `Something still holds the old secret and stops working on ${day(end, timeZone)}, in ${daysWords(left)}. Put the new secret wherever this key is used, then revoke the old one.` });
+      }
+      continue;
+    }
+    if (st !== "live") continue;
     const end = t(k.expiresAt);
     const left = end - n;
     if (Number.isFinite(end) && left <= EXPIRY_NOTICE_DAYS * DAY) {
@@ -148,7 +162,7 @@ export function buildKeyLifelines(input: KlInput): KlScene {
   const needs = keyNeeds(input.keys, input.now, input.timeZone);
   // A rotated key still works until its overlap ends, so it counts as working.
   const live = input.keys.filter((k) => { const st = stateOf(k, now); return st === "live" || st === "handed_over"; }).length;
-  const soonest = needs.find((n) => n.kind === "rotate");
+  const soonest = needs.find((n) => n.kind === "rotate" || n.kind === "swap");
   const headline = live === 0 ? "No API keys are working right now" : `${live} API ${plural(live, "key works", "keys work")} right now`;
   const sub = needs.length === 0
     ? (live === 0 ? "Make one for a CI pipeline or a coding agent below." : "Every key is in use and none stops within two weeks. Nothing needs you.")

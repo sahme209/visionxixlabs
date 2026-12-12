@@ -3,7 +3,7 @@ import { AREAS, workspaceHealth, type WhsInput, type WhsScene } from "../workspa
 
 const ok = (headline = "Fine"): WhsScene => ({ tone: "ok", headline, needs: [] });
 const all = (over: Partial<WhsInput> = {}): WhsInput => ({
-  sign_in: ok(), privileged_access: ok(), approvers: ok(), audit_trail: ok(), webhooks: ok(), left_behind: ok(),
+  sign_in: ok(), privileged_access: ok(), approvers: ok(), audit_trail: ok(), webhooks: ok(), api_keys: ok(), left_behind: ok(),
   security_alerts: { total: 0, high: 0 }, ...over,
 });
 
