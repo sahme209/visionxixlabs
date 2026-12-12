@@ -120,6 +120,7 @@ jobs:
           $out
           if ($code -ne 1 -or -not ($out -match "does not know the value 'AutoUpdate'")) { throw "check should flag an unknown value (exit $code)" }
           Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\VisionXIXLabs\V19' -Name AutoUpdate
+          exit 0
       - name: Policy script writes a valid policy file
         shell: pwsh
         run: |
