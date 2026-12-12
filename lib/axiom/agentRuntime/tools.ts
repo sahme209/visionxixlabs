@@ -333,6 +333,12 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
     riskLevel: "low",
   },
   {
+    name: "offer_deploy_slot",
+    description: "When the person asks you to book, hold or find time on the deploy calendar (\"hold production for the ledger release tomorrow at 14:00\", \"find me 30 minutes on staging\"), offer the slot. This only checks the time against the environment's change window, freezes and other booked slots, the way the booking does; it never books. The person sees a card and books it with one press. If the time is refused, say why and offer the clear times returned. Times are ISO 8601 with an offset; use \"next\" for the first clear time in two weeks.",
+    argsSchemaHint: '{ "environment": "environment name, e.g. production", "title": "what the slot is for, e.g. ledger v9", "startsAt": "now | next | ISO time with offset (default next)", "minutes": "optional, 5-720, default 30", "repository": "optional owner/name" }',
+    riskLevel: "low",
+  },
+  {
     name: "list_agent_goals",
     description: "List the person's background goals in this workspace: what each is for, whether it is working, waiting for them, done or stopped, its to-do list and its last note. Read only.",
     argsSchemaHint: "{}",

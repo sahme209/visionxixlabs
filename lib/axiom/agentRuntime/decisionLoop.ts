@@ -25,6 +25,7 @@ import { classifyDevSandboxWrite, DEV_SANDBOX_REFUSAL_TEXT, SELF_GATED_SHIPPING_
 import { ROUTINE_TOOLS, ROUTINE_WRITE_TOOLS } from "./routines";
 import { GOAL_START_TOOL, GOAL_TOOLS, GOAL_WRITE_TOOLS } from "./goals";
 import { HANDOFF_OFFER_TOOL } from "@/lib/approvalHandoff/handoffOffer";
+import { SLOT_OFFER_TOOL } from "@/lib/deployCalendar/slotOffer";
 import { SANDBOX_RUN_TOOL } from "@/lib/agentSandbox/sandboxKernel";
 import { MEMORY_TOOLS } from "./agentMemory";
 import { expandAgentFileEdits } from "./fileEditExpansion";
@@ -366,10 +367,10 @@ export async function runDecisionLoop(input: {
   // Goal tools need no tool tick either, but they are offered only where the admin switched background
   // goals on, so a workspace that does not use them pays nothing for their descriptions in each request.
   const unattended = Boolean(input.routineRun || input.goalRun);
-  const baselineTools = [...WEB_RESEARCH_TOOL_NAMES, ...(unattended ? [] : [...ROUTINE_TOOLS, ...MEMORY_TOOLS]), ...(unattended || input.helperRun ? [] : [HELPER_AGENT_TOOL, ...(identity.backgroundGoals ? GOAL_TOOLS : []), ...(identity.approvalHandoffs ? [HANDOFF_OFFER_TOOL] : [])])];
+  const baselineTools = [...WEB_RESEARCH_TOOL_NAMES, ...(unattended ? [] : [...ROUTINE_TOOLS, ...MEMORY_TOOLS]), ...(unattended || input.helperRun ? [] : [HELPER_AGENT_TOOL, ...(identity.backgroundGoals ? GOAL_TOOLS : []), ...(identity.approvalHandoffs ? [HANDOFF_OFFER_TOOL] : []), SLOT_OFFER_TOOL])];
   const scopedToolNames = inspectionTools
     ? profileTools.filter(name => inspectionTools.includes(name) && findTool(name)?.riskLevel === "low" && !ROUTINE_WRITE_TOOLS.has(name) && !GOAL_WRITE_TOOLS.has(name) && name !== SANDBOX_RUN_TOOL)
-    : [...profileTools.filter(name => (!unattended || (!ROUTINE_TOOLS.has(name) && !MEMORY_TOOLS.has(name) && name !== HELPER_AGENT_TOOL)) && (!input.routineRun || name !== SANDBOX_RUN_TOOL) && (!input.helperRun || name !== HELPER_AGENT_TOOL) && ((identity.backgroundGoals && !unattended && !input.helperRun) || !GOAL_TOOLS.has(name)) && ((identity.approvalHandoffs && !unattended && !input.helperRun) || name !== HANDOFF_OFFER_TOOL)), ...baselineTools.filter(name => !profileTools.includes(name))];
+    : [...profileTools.filter(name => (!unattended || (!ROUTINE_TOOLS.has(name) && !MEMORY_TOOLS.has(name) && name !== HELPER_AGENT_TOOL)) && (!input.routineRun || name !== SANDBOX_RUN_TOOL) && (!input.helperRun || name !== HELPER_AGENT_TOOL) && ((identity.backgroundGoals && !unattended && !input.helperRun) || !GOAL_TOOLS.has(name)) && ((identity.approvalHandoffs && !unattended && !input.helperRun) || name !== HANDOFF_OFFER_TOOL) && ((!unattended && !input.helperRun) || name !== SLOT_OFFER_TOOL)), ...baselineTools.filter(name => !profileTools.includes(name))];
   const allowedTools = new Set(scopedToolNames);
   // App control needs the admin switch, a screen from the desktop, and a mode that may act.
   const appControlMode: Exclude<AppControlMode, "off"> | null =
@@ -439,7 +440,7 @@ export async function runDecisionLoop(input: {
       const current = await readWorkspaceAgentIdentity(input.organizationId);
       input.streaming?.abortSignal.throwIfAborted();
       if (!current?.enabled) return { kind: "error", error: "workspace_agent_disabled" };
-      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !ROUTINE_TOOLS.has(name) && !GOAL_TOOLS.has(name) && name !== HELPER_AGENT_TOOL && !MEMORY_TOOLS.has(name) && !(name === HANDOFF_OFFER_TOOL && current.approvalHandoffs) && !current.allowedTools.includes(name));
+      const revoked = (toolName ? [toolName] : scopedToolNames).find(name => !WEB_RESEARCH_TOOL_NAMES.includes(name) && !ROUTINE_TOOLS.has(name) && !GOAL_TOOLS.has(name) && name !== HELPER_AGENT_TOOL && !MEMORY_TOOLS.has(name) && !(name === HANDOFF_OFFER_TOOL && current.approvalHandoffs) && name !== SLOT_OFFER_TOOL && !current.allowedTools.includes(name));
       if (revoked) {
         return { kind: "error", error: "agent_tool_not_allowed", detail: `Tool is no longer approved for this agent identity: ${revoked}` };
       }

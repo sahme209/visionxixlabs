@@ -160,6 +160,12 @@ failed read). Each `opening` and `missed` is recorded first as audit `deploy_cal
 `slot_missed`, so it is never sent twice. The sweep runs every minute with deploy lanes
 (`/api/cron/external-gates`, `lib/deployCalendar/slotSignalsServer.ts`); `V19_SLOT_SIGNALS=off` stops it.
 
-## Not yet
+### Booking from the Agent
 
-- Booking from the Agent.
+Ask the Agent in chat ("hold production for the ledger release tomorrow at 14:00", "find me 30 minutes on
+staging"). Its tool `offer_deploy_slot` (`lib/deployCalendar/slotOffer.ts`, read only) finds the environment
+and checks the time with the same `checkSlot` the booking uses, or finds the first clear time ("next"). A
+refused time comes back with why and up to three clear times. A good time comes back as a card in the chat
+(`desktop/src/components/DeploySlotOfferCard.tsx`) and only the person's press on Book it books the slot,
+through the calendar's own route, where it is checked again under the environment's lock. The Agent can't
+book, move or cancel a slot by itself. Offered in every chat, never in routine, goal or helper runs.

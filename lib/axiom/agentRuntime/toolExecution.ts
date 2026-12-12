@@ -169,6 +169,12 @@ export async function executeReadOnlyTool(
     const { offerApprovalHandoff } = await import("@/lib/approvalHandoff/handoffOfferServer");
     return offerApprovalHandoff({ organizationId, userId: cloudContext.principal.userId }, args);
   }
+  if (toolName === "offer_deploy_slot") {
+    // Read only: it returns an offer the desktop shows as a card; only the person's press books the slot.
+    if (!cloudContext || cloudContext.principal.organizationId !== organizationId) return { ok: false, error: "signed_in_person_required" };
+    const { offerDeploySlot } = await import("@/lib/deployCalendar/slotOfferServer");
+    return offerDeploySlot({ organizationId, userId: cloudContext.principal.userId }, args);
+  }
   if (toolName === "update_plan") {
     const steps = parseAgentPlan(args);
     return steps ? { ok: true, result: { kind: "agent_plan", steps } } : { ok: false, error: "invalid_plan" };
