@@ -12,7 +12,7 @@ import { policyDefaultDays, policyExpiryChoices, policyMaxDays } from "@/lib/sec
 const SCOPE_LABEL = new Map<string, string>(API_KEY_SCOPE_LABELS.map((s) => [s.id, s.label]));
 
 /** A release agent ships through the same gates as a person, as its owner, with no pairing click. */
-const RELEASE_AGENT = { name: "release-agent", scopes: ["deploy:request", "deploy:annotate", "deploy:slots"], days: 90 };
+const RELEASE_AGENT = { name: "release-agent", scopes: ["deploy:request", "deploy:annotate", "deploy:slots", "deploy:lanes"], days: 90 };
 type Key = { id: string; name: string; prefix: string; env: string; scopes: string[]; createdBy: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; rotatedAt?: string | null; createdAt: string; allowedCidrs?: string[]; scopeUse?: KeyScopeUse | null; sources?: KeySourcesView | null };
 /** Where the key was called from (30 days), computed on the server (lib/security/keySources.ts). */
 type KeySourcesView = { days: number; line: string | null; suggestion: string[] | null; restricted: boolean };

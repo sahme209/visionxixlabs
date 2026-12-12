@@ -13,7 +13,7 @@ import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEve
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
 import {
-  admitExternalGate, admitV19Deploy, boardEnvironment, externalProviderLabel, buildTimeline, busyMessage, holderOf, isLaneMode, laneStep, matchEnvironment, parseLaneSettings,
+  admitExternalGate, admitPipeline, admitV19Deploy, durationWords, boardEnvironment, externalProviderLabel, buildTimeline, busyMessage, holderOf, isLaneMode, laneStep, matchEnvironment, parseLaneSettings,
   parseProtectionRuleRequest, parseWorkflowRunCompleted, type LaneClaim, type LaneConflictKind,
   type LaneEndReason, type LaneEventKind, type LaneSettings, type LaneSource, type TimelineEntry, type LaneEventRow, type DeployLaneBoard,
 } from "./laneKernel";
@@ -142,11 +142,11 @@ async function stepLocked(tx: Tx, organizationId: string, environmentId: string,
         await logEvent(tx, { ...base, kind: "conflict", detail: summary });
         post.conflicts.push({ kind: "hold_expired", summary, data: { claimId: row.id, repositoryFullName: row.repositoryFullName, runId: row.runId, actor: row.actorLabel } });
       } else {
-        await logEvent(tx, { ...base, kind: "expired", detail: row.source === "v19_deploy" ? `Did not start within the turn; the next deploy went ahead` : row.source === "external_gate" ? `V19 could not reach ${externalProviderLabel(row.provider)} in time; the next deploy went ahead` : `Was not approved in time; the next deploy went ahead` });
+        await logEvent(tx, { ...base, kind: "expired", detail: row.source === "v19_deploy" ? `Did not start within the turn; the next deploy went ahead` : row.source === "pipeline" ? `Pipeline ${row.runId ?? ""} did not ask again within its turn; the next deploy went ahead` : row.source === "external_gate" ? `V19 could not reach ${externalProviderLabel(row.provider)} in time; the next deploy went ahead` : `Was not approved in time; the next deploy went ahead` });
       }
     } else if (action.kind === "turn") {
       await tx.deployLaneClaim.update({ where: { id: row.id }, data: { state: "turn", turnAt: now } });
-      await logEvent(tx, { ...base, kind: "turn", detail: row.source === "v19_deploy" ? `Got the turn to deploy ${row.repositoryFullName}` : row.source === "external_gate" ? `${externalProviderLabel(row.provider)} run ${row.repositoryFullName}'s turn` : settings.needsApproval ? `Run ${row.runId}'s turn; waiting for an approver` : `Run ${row.runId}'s turn` });
+      await logEvent(tx, { ...base, kind: "turn", detail: row.source === "v19_deploy" ? `Got the turn to deploy ${row.repositoryFullName}` : row.source === "pipeline" ? `Pipeline ${row.runId ?? ""}'s turn to deploy ${row.repositoryFullName}` : row.source === "external_gate" ? `${externalProviderLabel(row.provider)} run ${row.repositoryFullName}'s turn` : settings.needsApproval ? `Run ${row.runId}'s turn; waiting for an approver` : `Run ${row.runId}'s turn` });
       post.turns.push({ claimId: row.id, actorLabel: row.actorLabel, repositoryFullName: row.repositoryFullName, source: row.source as LaneSource });
     } else if (action.kind === "clear") {
       if (row.source === "external_gate") { if (row.externalGateId) post.externalClears.push({ claimId: row.id, gateId: row.externalGateId }); }
@@ -488,6 +488,102 @@ export async function releaseLaneClaim(input: { organizationId: string; claimId:
   if (holding) await raiseConflict(input.organizationId, row.environmentId, envName, "released_by_admin", `${label} released ${row.actorLabel}'s hold on ${envName} by hand. If that deploy is still running, the next one may overlap it.`, { claimId: row.id, repositoryFullName: row.repositoryFullName, runId: row.runId, actor: row.actorLabel, releasedBy: label });
   await advanceLane(input.organizationId, row.environmentId, now).catch(() => undefined);
   return { ok: true };
+}
+
+/* ── Any pipeline (/api/v1/lanes) ──────────────────────────────────── */
+
+export interface PipelineLaneView {
+  status: "go" | "wait";
+  /** null when the environment's lane is off: nothing to release. */
+  claimId: string | null;
+  lane: "on" | "off";
+  /** Place in line while waiting (1 = next), null when going. */
+  position: number | null;
+  ahead: number;
+  holder: { actor: string; repository: string; ref: string | null; source: LaneSource; minutes: number } | null;
+  /** True when this run already held the lane (a retried step): nothing new was recorded. */
+  alreadyHolding: boolean;
+  environment: { slug: string; name: string };
+  message: string;
+}
+
+export type PipelineLaneResult = { ok: true; view: PipelineLaneView } | { ok: false; status: 404 | 503; error: "environment_not_found" | "deploy_lanes_unavailable" | "claim_not_found" };
+
+/**
+ * A pipeline asks for its turn on an environment, naming itself with a run key it can say again. The
+ * same line V19 deploys, GitHub runs and gated outside runs share: it holds the lane when it is free or
+ * its turn came, otherwise it joins once and keeps its place on every retry. It ends its hold with
+ * finishPipelineRun; a pipeline that never says so is ended at the environment's hold limit.
+ */
+export async function pipelineLaneTurn(input: { organizationId: string; environmentSlug: string; userId: string; runKey: string; repositoryFullName: string; ref: string | null; commitSha: string | null; isRollback: boolean; now?: Date }): Promise<PipelineLaneResult> {
+  const now = input.now ?? new Date();
+  try {
+    const env = await prisma.environment.findFirst({ where: { organizationId: input.organizationId, slug: input.environmentSlug }, select: { id: true, slug: true, name: true } });
+    if (!env) return { ok: false, status: 404, error: "environment_not_found" };
+    const label = await memberLabel(input.userId);
+    let stepped: (PostCommit & { environmentName: string }) | null = null;
+    const view = await prisma.$transaction(async (tx): Promise<PipelineLaneView> => {
+      await lockLane(tx, input.organizationId, env.id);
+      stepped = await stepLocked(tx, input.organizationId, env.id, now);
+      const settings = await environmentSettings(tx, input.organizationId, env.id);
+      const environment = { slug: env.slug, name: env.name };
+      if (!settings || settings.mode === "off") {
+        return { status: "go", claimId: null, lane: "off", position: null, ahead: 0, holder: null, alreadyHolding: false, environment, message: `${env.name} allows several deploys at once, so this pipeline may go. V19 still records who deploys there.` };
+      }
+      const rows = await tx.deployLaneClaim.findMany({ where: { organizationId: input.organizationId, environmentId: env.id, state: { in: OPEN } }, take: 200 });
+      const slotUsers = (await slotHolders(tx, input.organizationId, env.id, now)).get(env.id);
+      const inSlot = Boolean(slotUsers?.has(input.userId));
+      const admission = admitPipeline(rows.map((r) => markInSlot(toClaim(r), slotUsers)), settings, { runKey: input.runKey, isRollback: input.isRollback, inSlot });
+      const base = { organizationId: input.organizationId, environmentId: env.id, actorLabel: label, repositoryFullName: input.repositoryFullName, ref: input.ref };
+      const what = `${input.repositoryFullName}${input.ref ? `@${input.ref}` : ""}`;
+      if (admission.kind === "go") {
+        if (admission.alreadyHolding) {
+          return { status: "go", claimId: admission.reuseClaimId, lane: "on", position: null, ahead: 0, holder: null, alreadyHolding: true, environment, message: `This pipeline already holds ${env.name}. Deploy, then tell V19 it finished.` };
+        }
+        const claim = admission.reuseClaimId
+          ? await tx.deployLaneClaim.update({ where: { id: admission.reuseClaimId }, data: { state: "active", startedAt: now, ref: input.ref, commitSha: input.commitSha } })
+          : await tx.deployLaneClaim.create({ data: { ...base, source: "pipeline", state: "active", runId: input.runKey, commitSha: input.commitSha, actorUserId: input.userId, isRollback: input.isRollback, turnAt: now, startedAt: now } });
+        await logEvent(tx, { ...base, claimId: claim.id, runId: input.runKey, kind: "started", detail: `Pipeline ${input.runKey} ${input.isRollback ? "started a rollback of" : "started deploying"} ${what}` });
+        return { status: "go", claimId: claim.id, lane: "on", position: null, ahead: 0, holder: null, alreadyHolding: false, environment, message: `${env.name} is yours. Deploy, then tell V19 it finished; after ${durationWords(settings.maxHoldMinutes)} V19 lets the next deploy go anyway.` };
+      }
+      let claimId = admission.joinClaimId;
+      if (!claimId) {
+        const claim = await tx.deployLaneClaim.create({ data: { ...base, source: "pipeline", state: "waiting", runId: input.runKey, commitSha: input.commitSha, actorUserId: input.userId, isRollback: input.isRollback } });
+        claimId = claim.id;
+        await logEvent(tx, { ...base, claimId, runId: input.runKey, kind: "queued", detail: `Pipeline ${input.runKey} joined the line ${admission.position === 1 ? "as next" : `at place ${admission.position}`}${input.isRollback ? " (rollback, ahead of ordinary deploys)" : inSlot ? " (in its owner's booked slot)" : ""}` });
+      }
+      const h = admission.holder;
+      return {
+        status: "wait", claimId, lane: "on", position: admission.position, ahead: admission.ahead,
+        holder: h ? { actor: h.actorLabel, repository: h.repositoryFullName, ref: h.ref, source: h.source, minutes: Math.max(0, Math.floor((now.getTime() - (h.startedAt ?? h.turnAt ?? h.requestedAt).getTime()) / 60_000)) } : null,
+        alreadyHolding: false, environment,
+        message: busyMessage(env.name, admission, now, inSlot && !input.isRollback, true),
+      };
+    });
+    const post = stepped as (PostCommit & { environmentName: string }) | null;
+    if (post) await runPostCommit(post, input.organizationId, env.id, now).catch(() => undefined);
+    return { ok: true, view };
+  } catch {
+    return { ok: false, status: 503, error: "deploy_lanes_unavailable" };
+  }
+}
+
+/**
+ * A pipeline says it is done (deployed, failed or gave up): its hold ends, or it leaves the line, and the
+ * next deploy gets its turn. Only claims the key's owner made. Saying it twice is fine.
+ */
+export async function finishPipelineRun(input: { organizationId: string; environmentSlug: string; userId: string; runKey: string; result: "succeeded" | "failed" | "cancelled" | null; now?: Date }): Promise<{ ok: true; ended: number } | { ok: false; status: 404 | 503; error: "environment_not_found" | "deploy_lanes_unavailable" }> {
+  const now = input.now ?? new Date();
+  try {
+    const env = await prisma.environment.findFirst({ where: { organizationId: input.organizationId, slug: input.environmentSlug }, select: { id: true } });
+    if (!env) return { ok: false, status: 404, error: "environment_not_found" };
+    const rows = await prisma.deployLaneClaim.findMany({ where: { organizationId: input.organizationId, environmentId: env.id, source: "pipeline", runId: input.runKey, actorUserId: input.userId, state: { in: OPEN } }, select: { id: true } });
+    const outcome = input.result ? ` (${input.result})` : "";
+    await finishClaims({ organizationId: input.organizationId, ids: rows.map((r) => r.id) }, "pipeline_finished", (c) => `Pipeline ${c.runId ?? ""} finished deploying ${c.repositoryFullName}${outcome}; the lane is free`, now);
+    return { ok: true, ended: rows.length };
+  } catch {
+    return { ok: false, status: 503, error: "deploy_lanes_unavailable" };
+  }
 }
 
 /* ── Reads ─────────────────────────────────────────────────────────── */

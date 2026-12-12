@@ -64,7 +64,7 @@ export function AccountNotesCard({ organizationId, initial, version: initialVers
           {entry.tags.length === 0 && <li className="text-sm text-zinc-500">No tags yet.</li>}
           {entry.tags.map((t) => (
             <li key={t} className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] py-0.5 pl-2 pr-1 text-xs text-zinc-200">
-              <span>{t}</span>
+              <a href={`/founder/workspaces?tag=${encodeURIComponent(t)}`} title={`Every workspace tagged ${t}`} className="hover:text-white hover:underline underline-offset-4">{t}</a>
               {!readOnly && <button type="button" disabled={busy} onClick={() => void send({ op: "set_tags", tags: entry.tags.filter((x) => x !== t) }, `Removed ${t}.`)} aria-label={`Remove tag ${t}`} className="rounded px-1 text-zinc-500 hover:text-zinc-100">×</button>}
             </li>
           ))}

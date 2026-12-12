@@ -7,6 +7,7 @@ const db = vi.hoisted(() => ({
   watchTrigger: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
   deploymentExecution: { findMany: vi.fn(), findFirst: vi.fn() },
   watchMetricCheck: { findMany: vi.fn(async () => []), updateMany: vi.fn(), update: vi.fn() },
+  watchCheckRule: { findMany: vi.fn(async () => [] as unknown[]) },
   watchMetricResult: { findMany: vi.fn(async () => []), create: vi.fn(), deleteMany: vi.fn(async () => ({ count: 0 })) },
 }));
 vi.mock("server-only", () => ({}));
@@ -46,5 +47,21 @@ describe("runWatch time budget", () => {
     db.watchSample.create.mockRejectedValueOnce(new Error("db hiccup")).mockResolvedValue({});
     db.watchCheck.update.mockResolvedValue({});
     await expect(store.runWatch({ probe, rollback }, new Date())).resolves.toMatchObject({ pruned: 0 });
+  });
+
+  it("runs no check while its deeper rules can't be read, rather than run it without them", async () => {
+    db.watchCheck.findMany.mockResolvedValueOnce([check("a"), check("b")]);
+    db.watchCheckRule.findMany.mockRejectedValueOnce(new Error("connection reset"));
+    await expect(store.runWatch({ probe, rollback }, new Date())).resolves.toMatchObject({ ran: 0 });
+    expect(db.watchCheck.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("treats a rules table that isn't installed yet as no rules", async () => {
+    db.watchService.findMany.mockResolvedValueOnce([{ id: "svc", organizationId: "org", environmentId: "env", repositoryFullName: "a/b", name: "S" }]);
+    db.watchCheck.findMany.mockResolvedValueOnce([check("a")]);
+    db.watchCheckRule.findMany.mockRejectedValueOnce(Object.assign(new Error("missing"), { code: "P2021" }));
+    db.deploymentExecution.findMany.mockResolvedValue([]);
+    db.watchSample.findMany.mockResolvedValue([]);
+    await expect(store.runWatch({ probe, rollback }, new Date())).resolves.toMatchObject({ ran: 1 });
   });
 });

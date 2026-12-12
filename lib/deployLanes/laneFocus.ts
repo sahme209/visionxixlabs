@@ -27,7 +27,7 @@ export interface HoldGauge {
 export function holdGauge(env: Pick<BoardEnvironment, "holder" | "maxHoldMinutes" | "mode">): HoldGauge | null {
   const h = env.holder;
   if (!h || env.mode !== "one_at_a_time") return null;
-  const isV19Turn = h.state === "turn" && h.source === "v19_deploy";
+  const isV19Turn = h.state === "turn" && (h.source === "v19_deploy" || h.source === "pipeline");
   const limitMinutes = isV19Turn ? V19_TURN_MINUTES : env.maxHoldMinutes;
   const usedMinutes = Math.max(0, h.minutes);
   const fraction = limitMinutes > 0 ? Math.min(1, usedMinutes / limitMinutes) : 1;

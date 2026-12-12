@@ -1,4 +1,5 @@
 import { applyFileEdits, describeFileEditError, parseFileEdits } from "./fileEdits";
+import { normalizeDeleteEntry } from "@/lib/connectors/github/fileDeletes";
 
 type ReadFile = (args: Record<string, unknown>) => Promise<{ ok: true; result: unknown } | { ok: false; error: string }>;
 
@@ -37,6 +38,16 @@ export async function expandAgentFileEdits(toolName: string, args: Record<string
   if (toolName === "commit_github_file") {
     const out = await expandOne(args, args.repositoryFullName, args.branch, readFile);
     return out.ok ? { ok: true, args: out.file } : out;
+  }
+  if (toolName === "commit_github_files" && Array.isArray(args.files) && args.files.some((f) => f && typeof f === "object" && (f as Record<string, unknown>).delete !== undefined)) {
+    const normalized: unknown[] = [];
+    for (const raw of args.files) {
+      if (!raw || typeof raw !== "object") { normalized.push(raw); continue; }
+      const file = normalizeDeleteEntry(raw as Record<string, unknown>);
+      if (!file) return { ok: false, message: `To delete ${typeof (raw as Record<string, unknown>).path === "string" ? (raw as Record<string, unknown>).path : "a file"}, send { "path", "delete": true } with no content or edits.` };
+      normalized.push(file);
+    }
+    args = { ...args, files: normalized };
   }
   if (toolName === "commit_github_files" && Array.isArray(args.files)) {
     if (!args.files.some((f) => f && typeof f === "object" && (f as Record<string, unknown>).edits !== undefined)) return { ok: true, args };

@@ -21,6 +21,7 @@ export const API_KEY_SCOPE_LABELS = [
   { id: "deploy:outputs", label: "Report deployment outputs and read the previous stage's" },
   { id: "deploy:annotate", label: "Tag deployments and add notes" },
   { id: "deploy:slots", label: "Book, read and cancel deploy calendar slots (as the key's owner)" },
+  { id: "deploy:lanes", label: "Wait a turn to deploy and say when it is done (as the key's owner)" },
   { id: "slo:report", label: "Report SLO request counts from monitoring" },
   { id: "slo:manage", label: "Reset an environment's error budget with a reason (owners and admins)" },
   { id: "cert:read", label: "Read certificates and their expiry" },
@@ -39,7 +40,7 @@ type ScopeId = (typeof API_KEY_SCOPE_LABELS)[number]["id"];
 /** The permissions grouped by what the key is for, so a person scans four short lists instead of one long one. Shared by the desktop app and the cockpit. */
 const GROUPED_SCOPES: ReadonlyArray<{ title: string; scopes: readonly ScopeId[] }> = [
   { title: "AI agents and approvals", scopes: ["governance:request", "governance:read", "runbook:request", "policy:propose"] },
-  { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "deploy:slots", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "hosting:read", "hosting:variables", "badge:manage"] },
+  { title: "CI and deployments", scopes: ["deploy:request", "deploy:outputs", "deploy:annotate", "deploy:slots", "deploy:lanes", "checks:report", "pipeline:read", "release_gate:read", "config:read", "secrets:read", "hosting:read", "hosting:variables", "badge:manage"] },
   { title: "Changes, incidents and reliability", scopes: ["change:submit", "change:record", "change:observe", "change:contracts", "change:tickets", "flags:flip", "flags:read", "freeze:start", "slo:report", "slo:manage", "cert:read", "cert:manage"] },
   { title: "Audit, identity, cost and webhooks", scopes: ["audit:read", "audit:streams", "scim:provision", "usage:read", "webhook:read"] },
 ];
