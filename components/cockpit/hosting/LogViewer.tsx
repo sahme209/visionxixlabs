@@ -9,7 +9,7 @@ import { api, RolloutPill } from "./hostingUi";
 
 interface Line { id: string; stream: "build" | "deploy" | "app"; text: string; at: string }
 interface LogsResponse { rollout: { id: string; status: string; reason: string | null; logTail: string | null; logsWatched: boolean }; lines: Line[] }
-const TERMINAL = new Set(["healthy", "failed", "superseded", "removed"]);
+const TERMINAL = new Set(["healthy", "failed", "superseded", "removed", "cancelled"]);
 const STREAMS = [["all", "All"], ["build", "Build"], ["deploy", "Deploy"], ["app", "App"]] as const;
 const ERROR_RE = /\b(error|failed|fatal|panic|exception)\b/i;
 

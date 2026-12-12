@@ -115,7 +115,11 @@ export default function AuditLogsPage() {
    <DocFigure src="/docs/whats-new/2026-12-05/desktop-evidence-schedules.webp" width={1600} height={489} alt="Two evidence schedules in desktop Settings" caption="A quarterly DORA pack also written to a compliance bucket, and a monthly SOX pack kept in V19. Sample data." />
    <p>Pausing and resuming never back-fills missed periods; use <strong>Deliver last period now</strong> for one. Removing a schedule keeps the packs it already delivered. GRC tools can list schedules and download packs with <code>GET /api/v1/compliance/evidence-schedules</code> and an <code>audit:read</code> key. Coverage is measured, not certified; your auditor decides.</p>
   </DocSection>
-  <DocSection id="trail-health" kicker="14" title="Audit trail health">
+  <DocSection id="workspace-health" kicker="14" title="Workspace health">
+   <p>Owners and admins see <strong>Workspace health</strong> at the top of <strong>Audit &amp; security</strong>: one line for each enterprise check that otherwise lives on its own page, so nothing has to be visited page by page. The lines are company sign-in, privileged access, approvers, the audit trail, webhooks, people who left, and security alerts that nobody has checked yet. Areas that need you now come first, then areas worth a look, then areas V19 couldn&apos;t read, then clear ones.</p>
+   <p>Each line repeats what that area&apos;s own health card says and opens it with one press; a clear area opens its page. Nothing is judged again here, and nothing is changed. An area V19 couldn&apos;t read is <strong>Not known right now</strong> and named in the summary; the summary never says every check is clear while one is unknown. Company sign-in that was never set up is shown as not set up, not as a problem.</p>
+  </DocSection>
+  <DocSection id="trail-health" kicker="15" title="Audit trail health">
    <p>Owners and admins see <strong>Audit trail health</strong> at the top of <strong>Audit &amp; security</strong> whenever something needs a look, worst first. It stays hidden when history is sealed, every audit stream is delivering, retention runs as set and scheduled evidence packs arrive, and it changes nothing.</p>
    <ul>
     <li><strong>New audit history isn&apos;t being sealed</strong> when the oldest unsealed event or record is more than 3 hours old. The hourly seal job makes history tamper-evident; nothing is lost while it waits, and the next run that succeeds seals it.</li>
@@ -126,7 +130,7 @@ export default function AuditLogsPage() {
    </ul>
    <p>Each line links to the stream, retention or evidence schedule settings that fix it. If any of these facts can&apos;t be read, the panel is hidden rather than shown as fine.</p>
   </DocSection>
-  <DocSection id="desktop-session-health" kicker="15" title="Desktop session health">
+  <DocSection id="desktop-session-health" kicker="16" title="Desktop session health">
    <p>On the <strong>Desktop sessions</strong> tab, owners and admins see <strong>Desktop session health</strong> above the list whenever a signed-in desktop needs a look. Each session in the list now names its person instead of an internal ID.</p>
    <ul>
     <li><strong>Not a member any more but still signed in</strong> (red): someone who left the workspace, or never accepted, still has desktop sessions here. <strong>Sign them out</strong> signs out each of those devices.</li>

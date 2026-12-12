@@ -75,6 +75,7 @@ const RULES: Record<string, KindRule> = {
   "hosting.canary_promoted": { category: "deploys", title: "Sent all traffic to the new version", tab: "deployments" },
   "hosting.canary_rolled_back": { category: "deploys", title: "Rolled a gradual rollout back", tab: "deployments" },
   "hosting.canary_replaced": { category: "deploys", title: "A newer deploy replaced a rollout", tab: "deployments" },
+  "hosting.deploy_cancelled": { category: "deploys", title: "Cancelled a deploy in progress", tab: "deployments" },
   "hosting.alerts_changed": { category: "health", title: "Changed alerts", tab: "observability" },
   "hosting.alert_test": { category: "health", title: "Sent a test alert", tab: "observability" },
   "hosting.alert_firing": { category: "health", title: "An alert fired", tab: "observability" },
@@ -108,9 +109,10 @@ function rolloutEntry(r: RolloutInput, who: string): ActivityEntry {
     r.status === "failed" ? `Deploy of ${what} to ${env} failed` :
     r.status === "superseded" ? `Deployed ${what} to ${env} (replaced since)` :
     r.status === "removed" ? `Deployed ${what} to ${env} (removed since)` :
+    r.status === "cancelled" ? `Deploy of ${what} to ${env} cancelled` :
     `Deploying ${what} to ${env}`;
-  const tone: ActivityTone = r.status === "healthy" ? "ok" : r.status === "failed" ? "bad" : r.status === "superseded" || r.status === "removed" ? "idle" : "busy";
-  const detail = r.status === "failed" && r.reason ? r.reason : r.branch ? `From ${r.branch}` : null;
+  const tone: ActivityTone = r.status === "healthy" ? "ok" : r.status === "failed" ? "bad" : r.status === "superseded" || r.status === "removed" || r.status === "cancelled" ? "idle" : "busy";
+  const detail = (r.status === "failed" || r.status === "cancelled") && r.reason ? r.reason : r.branch ? `From ${r.branch}` : null;
   return { id: `r_${r.id}`, at: r.createdAt.toISOString(), category: "deploys", tone, title, detail, who, link: { tab: r.kind === "upload" ? "previews" : "deployments", rolloutId: r.id } };
 }
 

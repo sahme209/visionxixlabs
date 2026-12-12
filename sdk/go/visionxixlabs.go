@@ -1818,7 +1818,16 @@ type HostingDeploymentLog struct {
 // DeployHostingFolder deploys a folder (a gzip'd tar without a top folder, at most 50 MB) to the app's preview
 // server at its own HTTPS address. Production still goes through Git and the deploy gates. Scope: deploy:request.
 func (c *Client) DeployHostingFolder(ctx context.Context, app string, archive []byte, message string) (*HostingFolderDeployment, error) {
+	return c.DeployHostingFolderIdempotent(ctx, app, archive, message, "")
+}
+
+// DeployHostingFolderIdempotent is DeployHostingFolder with an Idempotency-Key (8–200 characters, for example
+// the CI run id): a retried upload of the same folder returns the first deployment instead of building it twice.
+func (c *Client) DeployHostingFolderIdempotent(ctx context.Context, app string, archive []byte, message string, idempotencyKey string) (*HostingFolderDeployment, error) {
 	headers := map[string]string{"Content-Type": "application/gzip"}
+	if idempotencyKey != "" {
+		headers["Idempotency-Key"] = idempotencyKey
+	}
 	if message != "" {
 		if len(message) > 120 {
 			message = message[:120]
@@ -1971,7 +1980,7 @@ type HostingReleaseHealth struct {
 	Sentence string  `json:"sentence"`
 }
 
-// HostingRelease is one release of an app. State is live, rolling_out, building, failed, replaced or removed.
+// HostingRelease is one release of an app. State is live, rolling_out, building, failed, replaced, removed or cancelled.
 // StartedBy is a name, never an email address.
 type HostingRelease struct {
 	ID          string `json:"id"`
@@ -2403,6 +2412,31 @@ func (c *Client) RedeployHostingApp(ctx context.Context, app, environment, ref, 
 		body["changeTicket"] = changeTicket
 	}
 	return c.startHostingRelease(ctx, app, body, idempotencyKey)
+}
+
+// HostingReleaseCancel is the answer to CancelHostingRelease: the release is cancelled; Effect says what happens on
+// the server.
+type HostingReleaseCancel struct {
+	ReleaseID string `json:"releaseId"`
+	State     string `json:"state"`
+	Effect    string `json:"effect"`
+}
+
+// CancelHostingRelease cancels a release still in progress (queued, building, downloading its image or starting).
+// The version serving now keeps serving; a build already running finishes first and nothing it built starts. It never
+// starts, approves or rolls back anything. Scope: deploy:request (explicit).
+func (c *Client) CancelHostingRelease(ctx context.Context, app, releaseID, note string) (*HostingReleaseCancel, error) {
+	body := map[string]any{}
+	if note != "" {
+		body["note"] = note
+	}
+	var out struct {
+		Data HostingReleaseCancel `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/hosting/apps/"+url.PathEscape(app)+"/releases/"+url.PathEscape(releaseID)+"/cancel", body, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {

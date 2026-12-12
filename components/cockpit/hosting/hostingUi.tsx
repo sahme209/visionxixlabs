@@ -17,6 +17,7 @@ export const ROLLOUT_STATUS: Record<string, { label: string; tone: Tone }> = {
   failed: { label: "Failed", tone: "bad" },
   superseded: { label: "Replaced", tone: "idle" },
   removed: { label: "Removed", tone: "idle" },
+  cancelled: { label: "Cancelled", tone: "idle" },
 };
 export const SERVER_HEALTH: Record<string, { label: string; tone: Tone }> = {
   online: { label: "Online", tone: "ok" },
