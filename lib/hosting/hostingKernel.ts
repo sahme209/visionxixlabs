@@ -4,6 +4,7 @@
  * A hosting server runs a small agent that PULLS what should run from V19. V19 never logs in to the
  * server and stores only SHA-256 hashes of the enrollment token and the agent's credential.
  */
+import { parseStorage, type ServerStorage } from "@/lib/hosting/hostingStorage";
 import { parseBuildStats, type BuildStats } from "@/lib/hosting/hostingBuildCache";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { IMAGE_REPOSITORY_RE, REPOSITORY_RE } from "@/lib/releaseops/serviceTargets";
@@ -64,7 +65,7 @@ export function validateHostingTarget(raw: Record<string, unknown>): { ok: true;
 }
 
 /** Server facts the agent reports. Anything else is dropped. */
-export interface ServerFacts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number; uptimeSeconds?: number }
+export interface ServerFacts { architecture?: string; os?: string; dockerVersion?: string; agentVersion?: string; publicIp?: string; memoryMb?: number; diskFreeMb?: number; uptimeSeconds?: number; storage?: ServerStorage }
 export function cleanFacts(raw: unknown): ServerFacts {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const text = (v: unknown, re: RegExp) => (typeof v === "string" && re.test(v) ? v : undefined);
@@ -76,6 +77,7 @@ export function cleanFacts(raw: unknown): ServerFacts {
     agentVersion: text(r.agentVersion, /^[0-9A-Za-z.+-]{1,32}$/),
     publicIp: text(r.publicIp, /^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f:]{2,39}$/i),
     memoryMb: num(r.memoryMb), diskFreeMb: num(r.diskFreeMb), uptimeSeconds: num(r.uptimeSeconds),
+    storage: parseStorage(r.storage) ?? undefined,
   };
   return Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== undefined)) as ServerFacts;
 }
@@ -99,7 +101,8 @@ export function redactLogTail(text: string): string {
   return joined.length > MAX_LOG_TAIL_CHARS ? joined.slice(joined.length - MAX_LOG_TAIL_CHARS) : joined;
 }
 
-export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string; builtImageId?: string; buildStats?: BuildStats }
+/** `healthPath`: the path v19.json in the commit set, reported when the release starts (Automatic builds only). */
+export interface RolloutReport { rolloutId: string; status: ReportedStatus; reason?: string; logTail?: string; builtImageId?: string; buildStats?: BuildStats; healthPath?: string }
 export const IMAGE_ID_RE = /^sha256:[0-9a-f]{64}$/;
 export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts | null; rollouts: RolloutReport[] } | { ok: false; error: "invalid_report" } {
   if (!raw || typeof raw !== "object") return { ok: false, error: "invalid_report" };
@@ -118,6 +121,7 @@ export function parseAgentReport(raw: unknown): { ok: true; facts: ServerFacts |
       ...(typeof x.logTail === "string" ? { logTail: redactLogTail(x.logTail) } : {}),
       ...(typeof x.builtImageId === "string" && IMAGE_ID_RE.test(x.builtImageId) ? { builtImageId: x.builtImageId } : {}),
       ...(() => { const stats = parseBuildStats(x.buildStats); return stats ? { buildStats: stats } : {}; })(),
+      ...(typeof x.healthPath === "string" && x.healthPath.length <= 200 && /^\/[A-Za-z0-9._~\/-]*$/.test(x.healthPath) ? { healthPath: x.healthPath } : {}),
     });
   }
   return { ok: true, facts: r.facts === undefined ? null : cleanFacts(r.facts), rollouts };

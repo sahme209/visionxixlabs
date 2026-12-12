@@ -7,6 +7,7 @@ import type { FirewallRuleHits } from "@/lib/hosting/hostingFirewallRules";
 import { randomBytes } from "node:crypto";
 import { BUILD_SKIP_TEXT, NO_BUILD_FILTERS, buildFiltersOf, buildSkip, pushFiles, pushMessage } from "@/lib/hosting/hostingBuildFilters";
 import { prisma } from "@/lib/db";
+import { Prisma } from "@/lib/prismaClient";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { hashToken } from "@/lib/hosting/hostingKernel";
 import {
@@ -21,6 +22,8 @@ import { routingView } from "@/lib/hosting/hostingRoutingStore";
 import { logDrainView } from "@/lib/hosting/hostingLogDrainStore";
 import { describeCanaryPolicy, validateCanaryPolicy } from "@/lib/hosting/hostingCanary";
 import { diskOf } from "@/lib/hosting/hostingDisk";
+import { workerOf } from "@/lib/hosting/hostingWorker";
+import { autoscaleOf, describeAutoscale, validateAutoscale } from "@/lib/hosting/hostingAutoscale";
 import { diskBackupsForApp } from "@/lib/hosting/hostingDiskBackupStore";
 
 type Ctx = { organizationId: string; userId: string };
@@ -80,6 +83,7 @@ export async function appOperations(organizationId: string, appId: string, range
     return {
       targetId: t.id, environmentId: t.environmentId, environmentName: env?.name ?? "Removed environment", tier: env?.tier ?? "dev", slot: t.slot,
       scale: { instances: t.instances, cpuLimit: t.cpuLimit, memoryLimitMb: t.memoryLimitMb },
+      autoscale: autoscaleOf(t.autoscale), autoscaledAt: t.autoscaledAt,
       autoDeploy: t.autoDeployBranch ? {
         branch: t.autoDeployBranch, actsAs: t.autoDeployUserId ? (userById.get(t.autoDeployUserId) ?? "a former member") : null, waitChecks: t.autoDeployWaitChecks,
         checks: t.autoDeployCheckState && t.autoDeployCheckNote ? { state: t.autoDeployCheckState, note: t.autoDeployCheckNote, at: t.autoDeployCheckAt, waitingSha: t.autoDeployPendingSha } : null,
@@ -116,9 +120,30 @@ export async function updateScale(ctx: Ctx, appId: string, targetId: unknown, ra
   const v = parsed.value;
   // A persistent disk belongs to one copy at a time.
   if (v.instances > 1 && diskOf(app.routing)) return { ok: false as const, error: "disk_needs_one_copy" };
+  // With autoscaling on, the copy count stays inside its range; V19 moves it from there.
+  const auto = autoscaleOf(target.autoscale);
+  if (auto) v.instances = Math.min(auto.max, Math.max(auto.min, v.instances));
+  // Memory targets are a share of the memory limit, so the limit stays while one is set.
+  if (auto?.memoryPercent != null && v.memoryLimitMb === null) return { ok: false as const, error: "autoscale_memory_needs_limit" };
   await prisma.hostingTarget.update({ where: { id: target.id }, data: v });
   const limits = [v.cpuLimit !== null ? `${v.cpuLimit} CPU` : null, v.memoryLimitMb !== null ? `${v.memoryLimitMb} MB memory` : null].filter(Boolean).join(", ") || "no limits";
   await audit(ctx, "hosting.app_scaled", app.id, `${app.name} in ${await envName(ctx.organizationId, target.environmentId)}: ${v.instances} ${v.instances === 1 ? "copy" : "copies"}, ${limits} per copy (was ${target.instances})`, { targetId: target.id, ...v, previousInstances: target.instances });
+  return { ok: true as const };
+}
+
+/** Autoscaling for one environment: V19 moves the copy count between min and max from the server's own numbers. */
+export async function setAutoscale(ctx: Ctx, appId: string, targetId: unknown, raw: Record<string, unknown>) {
+  const app = await ownedApp(ctx.organizationId, appId);
+  const target = app ? await ownedTarget(ctx.organizationId, app.id, targetId) : null;
+  if (!app || !target) return { ok: false as const, error: "target_not_found" };
+  const parsed = validateAutoscale(raw, { memoryLimitMb: target.memoryLimitMb, worker: Boolean(workerOf(app.routing)), disk: Boolean(diskOf(app.routing)) });
+  if (!parsed.ok) return parsed;
+  const v = parsed.value;
+  const instances = v ? Math.min(v.max, Math.max(v.min, target.instances)) : target.instances;
+  const moved = await prisma.hostingTarget.updateMany({ where: { id: target.id, updatedAt: target.updatedAt }, data: { autoscale: v ? (v as unknown as Prisma.InputJsonValue) : Prisma.DbNull, instances } });
+  if (moved.count !== 1) return { ok: false as const, error: "routing_changed" };
+  const env = await envName(ctx.organizationId, target.environmentId);
+  await audit(ctx, "hosting.autoscale_changed", app.id, `${app.name} in ${env}: ${describeAutoscale(v)} (was: ${describeAutoscale(autoscaleOf(target.autoscale))})`, { targetId: target.id, autoscale: v, instances });
   return { ok: true as const };
 }
 
@@ -132,6 +157,8 @@ export async function setGradualRollout(ctx: Ctx, appId: string, targetId: unkno
   const v = parsed.value;
   // Two versions can't share a persistent disk, so an app with one deploys all at once.
   if (v.canarySteps.length && diskOf(app.routing)) return { ok: false as const, error: "disk_no_gradual_rollouts" };
+  // A background worker serves no traffic to split, so it deploys all at once.
+  if (v.canarySteps.length && workerOf(app.routing)) return { ok: false as const, error: "worker_no_gradual_rollouts" };
   await prisma.hostingTarget.update({ where: { id: target.id }, data: v });
   const env = await envName(ctx.organizationId, target.environmentId);
   const before = describeCanaryPolicy({ steps: target.canarySteps, stepMinutes: target.canaryStepMinutes, autoRollback: target.canaryAutoRollback });
