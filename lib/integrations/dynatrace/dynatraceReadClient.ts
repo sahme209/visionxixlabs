@@ -47,4 +47,25 @@ export class DynatraceReadClient {
     const q = new URLSearchParams({ problemSelector: 'status("open")', pageSize: "500" });
     return parseProblems(await getJson(`${this.baseUrl}/api/v2/problems?${q}`, { authorization: `Api-Token ${this.token}` }, "dynatrace"));
   }
+  /** One series of a metric selector a minute over a window (Metrics API v2, read-only; the token needs metrics.read). */
+  async metricSeries(selector: string, from: Date, to: Date): Promise<number[]> {
+    if (!selector || selector.length > 1000) throw new Error("dynatrace_query_invalid");
+    const q = new URLSearchParams({ metricSelector: selector, from: String(from.getTime()), to: String(to.getTime()), resolution: "1m" });
+    return parseMetricSeries(await getJson(`${this.baseUrl}/api/v2/metrics/query?${q}`, { authorization: `Api-Token ${this.token}` }, "dynatrace"));
+  }
+}
+
+/**
+ * The one series of a Metrics API v2 answer: one metric, one dimension set. Anything else is refused
+ * (metric_series_count:<n>, so the person adds a :splitBy() or a filter); null points are dropped, never read as 0.
+ */
+export function parseMetricSeries(body: unknown): number[] {
+  if (!isRecord(body) || !Array.isArray(body.result)) throw new Error("dynatrace_response_invalid");
+  if (body.result.length !== 1) throw new Error(`metric_series_count:${Math.min(body.result.length, 9999)}`);
+  const metric = body.result[0];
+  if (!isRecord(metric) || !Array.isArray(metric.data)) throw new Error("dynatrace_response_invalid");
+  if (metric.data.length !== 1) throw new Error(`metric_series_count:${Math.min(metric.data.length, 9999)}`);
+  const series = metric.data[0];
+  if (!isRecord(series) || !Array.isArray(series.values)) throw new Error("dynatrace_response_invalid");
+  return series.values.slice(0, 5_000).flatMap((v) => (typeof v === "number" && Number.isFinite(v) ? [v] : []));
 }

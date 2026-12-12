@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
   repoFind: vi.fn(), serverFind: vi.fn(), jobCount: vi.fn(), jobFindFirst: vi.fn(), jobFindMany: vi.fn(), jobCreate: vi.fn(), jobUpdate: vi.fn(), jobUpdateMany: vi.fn(),
-  token: vi.fn(), audit: vi.fn(), recheck: vi.fn(),
+  token: vi.fn(), audit: vi.fn(), recheck: vi.fn(), hostedMachine: vi.fn(), heldCharges: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: m.repoFind }, hostingServer: { findMany: m.serverFind }, ciJob: { count: m.jobCount, findFirst: m.jobFindFirst, findMany: m.jobFindMany, create: m.jobCreate, update: m.jobUpdate, updateMany: m.jobUpdateMany } } }));
+vi.mock("@/lib/db", () => ({ prisma: { repository: { findMany: m.repoFind }, hostingServer: { findMany: m.serverFind }, hostedRunnerMachine: { findFirst: m.hostedMachine }, hostedRunCharge: { findMany: m.heldCharges }, ciJob: { count: m.jobCount, findFirst: m.jobFindFirst, findMany: m.jobFindMany, create: m.jobCreate, update: m.jobUpdate, updateMany: m.jobUpdateMany } } }));
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({ resolveTenantScopedToken: m.token }));
 vi.mock("@/lib/config/env", () => ({ loadAppEnv: () => ({ appUrl: "https://v19.test" }) }));
 vi.mock("@/lib/releaseops/auditEventResponder", () => ({ appendAuditEvent: m.audit }));
@@ -32,6 +32,7 @@ function github(routes: Record<string, () => Response>) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  m.hostedMachine.mockResolvedValue(null);
   m.token.mockResolvedValue({ ok: true, token: "t" });
   m.audit.mockResolvedValue(undefined);
   m.recheck.mockResolvedValue(undefined);
@@ -181,6 +182,28 @@ describe("claimCiJob", () => {
     expect(claimed).toEqual({ jobId: "job1", commitSha: sha, repository: "acme/web", pipeline, secrets: [] });
     expect(m.jobUpdateMany).toHaveBeenCalledTimes(2);
     expect(m.jobUpdateMany.mock.calls[1]![0].where).toEqual({ id: "job1", status: "queued" });
+  });
+  it("a workspace's own server takes any waiting run", async () => {
+    m.hostedMachine.mockResolvedValue(null);
+    m.jobFindFirst.mockResolvedValue(null);
+    await claimCiJob(server);
+    expect(m.jobFindFirst.mock.calls[0]![0].where.id).toBeUndefined();
+    expect(m.heldCharges).not.toHaveBeenCalled();
+  });
+  it("a machine V19 runs takes only runs already paid for from the balance", async () => {
+    m.hostedMachine.mockResolvedValue({ id: "hm1" });
+    m.heldCharges.mockResolvedValue([{ ciJobId: "job7" }]);
+    m.jobFindFirst.mockResolvedValue(null);
+    await claimCiJob(server);
+    expect(m.heldCharges.mock.calls[0]![0].where).toEqual({ organizationId: "org", status: "held" });
+    expect(m.jobFindFirst.mock.calls[0]![0].where.id).toEqual({ in: ["job7"] });
+  });
+  it("a machine V19 runs takes nothing when no run is paid for", async () => {
+    m.hostedMachine.mockResolvedValue({ id: "hm1" });
+    m.heldCharges.mockResolvedValue([]);
+    m.jobFindFirst.mockResolvedValue(null);
+    expect(await claimCiJob(server)).toBeNull();
+    expect(m.jobFindFirst.mock.calls[0]![0].where.id).toEqual({ in: [] });
   });
 });
 
