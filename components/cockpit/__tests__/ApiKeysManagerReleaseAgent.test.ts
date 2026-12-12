@@ -17,6 +17,6 @@ describe("ApiKeysManager release agent preset", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method === "POST")).toBe(true));
     const post = fetchMock.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === "POST")!;
-    expect(JSON.parse(String((post[1] as RequestInit).body))).toMatchObject({ name: "release-agent", scopes: ["deploy:request", "deploy:annotate", "deploy:slots"], expiresInDays: 90 });
+    expect(JSON.parse(String((post[1] as RequestInit).body))).toMatchObject({ name: "release-agent", scopes: ["deploy:request", "deploy:annotate", "deploy:slots", "deploy:lanes"], expiresInDays: 90 });
   });
 });
