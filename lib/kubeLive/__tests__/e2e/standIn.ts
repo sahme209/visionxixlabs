@@ -17,6 +17,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { spawn } from "node:child_process";
 import { flaggerStatus, kubernetesAnswer, parseFlaggerWebhook, parseKubernetesWaiting, type KubernetesDecision } from "@/lib/externalGates/kubernetesGate";
 import { parseAgentReport, type KubeAgentReport } from "@/lib/kubeLive/kubeLiveKernel";
+import { buildAdmissionPolicy } from "@/lib/kubeLive/admissionPolicy";
+
+/** The one image V19 "approved" for the guarded namespace in the admission guard case. */
+export const ADMISSION_APPROVED_IMAGE = "registry.example.com/shop/web:1.0.0";
+export const ADMISSION_NAMESPACE = "e2e-guarded";
 
 export interface GateAsk {
   at: string;
@@ -149,7 +154,11 @@ export async function startStandIn(opts: { apiKey: string; gitRoot: string; host
       reports.push({ at: new Date().toISOString(), ok: parsed.ok, error: parsed.ok ? null : parsed.error, report: parsed.ok ? parsed.value : null, raw });
       if (!parsed.ok) return json(res, 400, { ok: false, error: parsed.error });
       // The agent waits at least 10 seconds between reports; ask for the shortest so the test is quick.
-      return json(res, 200, { ok: true, clusterId: "e2e", objects: parsed.value.objects.length, intervalSeconds: 10 });
+      // Admission policy from V19's real kernel: one approved Deployment in the guarded namespace plus what runs.
+      const admission = parsed.value.wantsAdmission
+        ? buildAdmissionPolicy([{ kind: "Deployment", namespace: ADMISSION_NAMESPACE, spec: { template: { spec: { containers: [{ name: "web", image: ADMISSION_APPROVED_IMAGE }] } } } }], parsed.value.objects, "complete", new Date())
+        : undefined;
+      return json(res, 200, { ok: true, clusterId: "e2e", objects: parsed.value.objects.length, intervalSeconds: 10, ...(admission ? { admission } : {}) });
     }
     if (path === "/api/v1/kubernetes/rendered") {
       if (!authorized(req)) return json(res, 401, { ok: false, error: "invalid_api_key" });
