@@ -22,7 +22,7 @@ spec:
 const secret = `apiVersion: v1
 kind: Secret
 metadata: { name: db, namespace: shop }
-data: { password: c3VwZXJzZWNyZXQ= }
+data: { password: dummyFakeValue00 }
 stringData: { token: plain-token-value }
 `;
 
@@ -35,7 +35,7 @@ describe("render uploads from CI", () => {
     expect(r.value.source).toBe("deploy/chart");
     expect(r.value.objects).toBe(2);
     expect(r.value.sealedSecretValues).toBe(2);
-    expect(r.value.manifests).not.toContain("c3VwZXJzZWNyZXQ=");
+    expect(r.value.manifests).not.toContain("dummyFakeValue00");
     expect(r.value.manifests).not.toContain("plain-token-value");
     expect(r.value.manifests).toMatch(/password: sha256:[0-9a-f]{64}/);
     expect(r.value.digest).toMatch(/^[0-9a-f]{64}$/);
