@@ -55,7 +55,7 @@ export default function WhyPage() {
               <li key={s} className="flex items-center gap-2 text-sm text-zinc-300">
                 <span className="text-zinc-200"><StandingMark standing={s} /></span>
                 <span className="tabular-nums font-medium text-zinc-100">{counts[s]}</span>
-                <span className="text-zinc-400">{WHY_STANDING_LABEL[s].toLowerCase()}</span>
+                <span className="text-zinc-400">{WHY_STANDING_LABEL[s]}</span>
               </li>
             ))}
           </ul>

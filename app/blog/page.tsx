@@ -11,7 +11,7 @@ import Link from "next/link";
 import { Navigation } from "@/components/Navigation";
 import { PageHero } from "@/components/marketing/PageHero";
 import { Footer } from "@/components/Footer";
-import { getAllPosts, listCategories } from "@/lib/blog/posts";
+import { getAllPosts } from "@/lib/blog/posts";
 
 export const metadata: Metadata = {
   title: "Blog | Vision XIX Labs",
@@ -34,7 +34,35 @@ export default function BlogIndex() {
   const all = getAllPosts();
   const featured = all.find((p) => p.featured) ?? all[0];
   const rest = all.filter((p) => p.slug !== featured.slug);
-  const categories = listCategories();
+  const current = rest.filter((p) => !p.archived);
+  const archive = rest.filter((p) => p.archived);
+  const postCard = (post: (typeof all)[number]) => (
+    <Link
+      href={`/blog/${post.slug}`}
+      className="group block h-full rounded-xl border border-white/6 bg-white/1.5 p-6 hover:border-white/20 hover:bg-white/2.5 transition-all"
+    >
+      <div className="flex flex-wrap items-center gap-3 mb-3 text-xs">
+        <span className={CAT_TONE[post.category] ?? "text-zinc-400"}>{post.category}</span>
+        <span className="text-zinc-700">·</span>
+        <span className="text-zinc-400">{fmtDate(post.publishedAt)}</span>
+      </div>
+      <h3 className="text-xl font-bold tracking-[-0.03em] leading-snug mb-3 group-hover:text-white transition-colors">
+        {post.title}
+      </h3>
+      <p className="text-sm text-zinc-400 leading-relaxed mb-4 line-clamp-3">
+        {post.excerpt}
+      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-[11px] font-bold text-white">
+            {post.author.name.split(" ").map((s) => s[0]).join("").slice(0, 2)}
+          </div>
+          <span className="text-zinc-400">{post.author.name}</span>
+        </div>
+        <span className="text-zinc-400">{post.readMinutes} min</span>
+      </div>
+    </Link>
+  );
 
   return (
     <div className="axiom-canvas min-h-screen text-white relative">
@@ -45,13 +73,13 @@ export default function BlogIndex() {
           eyebrow="Blog"
           title="Product and engineering"
           muted="notes from V19."
-          lead="Writing on change safety, plus archived notes from May 2026, when V19 was called Axiom. For current product changes, see What’s new."
+          lead="Writing on change safety: what went wrong in well-known outages and what each change needed. For product changes, see What’s new."
           actions={<Link href="/changelog" className="public-feature-action">What&rsquo;s new</Link>}
         />
         <div className="h-12 sm:h-16" aria-hidden="true" />
 
         {/* Featured */}
-        <section className="mb-20">
+        <section className="mb-12">
           <Link
             href={`/blog/${featured.slug}`}
             className="group block relative rounded-xl border border-white/[0.07] bg-[var(--public-surface)] p-8 md:p-12 overflow-hidden hover:border-white/20 transition-all"
@@ -59,7 +87,7 @@ export default function BlogIndex() {
 
             <div className="relative grid lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-7">
-                <div className="flex flex-wrap items-center gap-3 mb-4 text-xs font-mono uppercase tracking-[0.18em]">
+                <div className="flex flex-wrap items-center gap-3 mb-4 text-xs">
                   <span className={CAT_TONE[featured.category] ?? "text-zinc-400"}>{featured.category}</span>
                   <span className="text-zinc-700">·</span>
                   <span className="text-zinc-400">{fmtDate(featured.publishedAt)}</span>
@@ -80,27 +108,13 @@ export default function BlogIndex() {
               <div className="lg:col-span-5">
                 <div className="rounded-xl border border-white/8 bg-axiom-bg-elev/60 p-6 relative overflow-hidden">
                   <div className="relative">
-                    <div className="flex items-center gap-3 mb-4">
+                    <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-sm font-bold">
                         {featured.author.name.split(" ").map((s) => s[0]).join("").slice(0, 2)}
                       </div>
                       <div>
                         <p className="text-sm font-semibold text-white">{featured.author.name}</p>
                         <p className="text-xs text-zinc-400">{featured.author.role}</p>
-                      </div>
-                    </div>
-                    <div className="space-y-1.5 text-xs font-mono text-zinc-400">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span>slug</span>
-                        <span className="min-w-0 break-words text-zinc-300">{featured.slug}</span>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span>category</span>
-                        <span className={CAT_TONE[featured.category]}>{featured.category}</span>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span>published</span>
-                        <span className="text-zinc-300">{fmtDate(featured.publishedAt)}</span>
                       </div>
                     </div>
                   </div>
@@ -110,49 +124,30 @@ export default function BlogIndex() {
           </Link>
         </section>
 
-        {/* Category tabs */}
-        <section className="mb-10">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center px-3 py-1.5 rounded-full bg-white/10 border border-white/20 text-zinc-300 text-xs font-semibold">All posts</span>
-            {categories.map((cat) => (
-              <span key={cat} className="inline-flex items-center px-3 py-1.5 rounded-full border border-white/6 bg-white/2 text-zinc-400 text-xs font-medium">
-                {cat}
-              </span>
+        {current.length > 0 && (
+          <section className="grid md:grid-cols-2 gap-5">
+            {current.map((post, i) => (
+              <div key={post.slug} className={current.length % 2 === 1 && i === current.length - 1 ? "md:col-span-2" : undefined}>{postCard(post)}</div>
             ))}
-          </div>
-        </section>
+          </section>
+        )}
 
-        {/* Remaining posts grid */}
-        <section className="grid md:grid-cols-2 gap-5">
-          {rest.map((post) => (
-            <Link
-              key={post.slug}
-              href={`/blog/${post.slug}`}
-              className="group block rounded-xl border border-white/6 bg-white/1.5 p-6 hover:border-white/20 hover:bg-white/2.5 transition-all"
-            >
-              <div className="flex flex-wrap items-center gap-3 mb-3 text-xs font-mono uppercase tracking-[0.18em]">
-                <span className={CAT_TONE[post.category] ?? "text-zinc-400"}>{post.category}</span>
-                <span className="text-zinc-700">·</span>
-                <span className="text-zinc-400">{fmtDate(post.publishedAt)}</span>
-              </div>
-              <h3 className="text-xl font-bold tracking-[-0.03em] leading-snug mb-3 group-hover:text-white transition-colors">
-                {post.title}
-              </h3>
-              <p className="text-sm text-zinc-400 leading-relaxed mb-4 line-clamp-3">
-                {post.excerpt}
-              </p>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-[11px] font-bold text-white">
-                    {post.author.name.split(" ").map((s) => s[0]).join("").slice(0, 2)}
-                  </div>
-                  <span className="text-zinc-400">{post.author.name}</span>
-                </div>
-                <span className="text-zinc-400 font-mono">{post.readMinutes} min</span>
-              </div>
-            </Link>
-          ))}
-        </section>
+        {archive.length > 0 && (
+          <details className="craft-blog-archive mt-12">
+            <summary>
+              <span>Archive from May 2026, when V19 was called Axiom</span>
+              <span className="craft-blog-archive-count">{archive.length} posts</span>
+            </summary>
+            <p className="mt-4 max-w-2xl text-sm leading-6 text-zinc-400">
+              Kept for the record. The product, its name and what it claims have changed since, and each post says so at the top.
+            </p>
+            <div className="mt-6 grid md:grid-cols-2 gap-5">
+              {archive.map((post, i) => (
+                <div key={post.slug} className={archive.length % 2 === 1 && i === archive.length - 1 ? "md:col-span-2" : undefined}>{postCard(post)}</div>
+              ))}
+            </div>
+          </details>
+        )}
       </main>
 
       <Footer />
