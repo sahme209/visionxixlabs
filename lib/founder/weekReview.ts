@@ -30,9 +30,12 @@ export type Tone = "good" | "bad" | "neutral";
 export interface WeekRow { key: WeekMetric; label: string; group: string; money: boolean; thisWeek: number; lastWeek: number; changePct: number | null; tone: Tone }
 export interface WeekReview { from: string; to: string; rows: WeekRow[]; highlights: string[] }
 
+/** How the founder's notes of the last 30 days turned out, from outreachOutcomes; null when not read. */
+export interface NotesWorked { notes: number; worked: number }
+
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
 
-export function weekReview(thisWeek: WeekCounts, lastWeek: WeekCounts, now: Date): WeekReview {
+export function weekReview(thisWeek: WeekCounts, lastWeek: WeekCounts, now: Date, notesWorked?: NotesWorked | null): WeekReview {
   const rows: WeekRow[] = METRICS.map((m) => {
     const a = Math.max(0, thisWeek[m.key] ?? 0), b = Math.max(0, lastWeek[m.key] ?? 0);
     const changePct = b > 0 ? Math.round(((a - b) / b) * 100) : null;
@@ -46,6 +49,7 @@ export function weekReview(thisWeek: WeekCounts, lastWeek: WeekCounts, now: Date
   if (v("netCents").thisWeek !== v("netCents").lastWeek) highlights.push(`Net money in was ${usd(v("netCents").thisWeek)}, ${v("netCents").thisWeek > v("netCents").lastWeek ? "up" : "down"} from ${usd(v("netCents").lastWeek)}.`);
   if (v("newWorkspaces").thisWeek > 0) highlights.push(`${v("newWorkspaces").thisWeek} new workspace${v("newWorkspaces").thisWeek === 1 ? "" : "s"} signed up.`);
   if (v("accountsReached").thisWeek > 0) highlights.push(`You reached out to ${v("accountsReached").thisWeek} account${v("accountsReached").thisWeek === 1 ? "" : "s"}.`);
+  if (notesWorked && notesWorked.notes > 0) highlights.push(notesLine(notesWorked));
   if (v("passedToYou").thisWeek > 0) highlights.push(`V19 Support passed ${v("passedToYou").thisWeek} conversation${v("passedToYou").thisWeek === 1 ? "" : "s"} to you.`);
   const failed = v("failedDeployments"), runs = v("deployments");
   if (runs.thisWeek >= 3 && failed.thisWeek / runs.thisWeek >= 0.3) highlights.push(`${Math.round((failed.thisWeek / runs.thisWeek) * 100)}% of customer deployments failed.`);
@@ -54,4 +58,12 @@ export function weekReview(thisWeek: WeekCounts, lastWeek: WeekCounts, now: Date
   if (v("incidentsOpened").thisWeek > 0) highlights.push(`${v("incidentsOpened").thisWeek} customer incident${v("incidentsOpened").thisWeek === 1 ? " was" : "s were"} opened.`);
   if (highlights.length === 0) highlights.push("A quiet week: no new paying workspaces, sign-ups, escalations or incidents.");
   return { from: new Date(now.getTime() - 7 * 86_400_000).toISOString(), to: now.toISOString(), rows, highlights };
+}
+
+/** One plain line on whether personal notes are working; facts from the records, never a cause. */
+export function notesLine({ notes, worked }: NotesWorked): string {
+  const accounts = `${notes} account${notes === 1 ? "" : "s"} you reached in the last 30 days`;
+  if (notes === 1) return `The account you reached in the last 30 days ${worked ? "came back, paid or stopped cancelling since your note" : "has not come back, paid or stopped cancelling yet"}.`;
+  if (worked === 0) return `None of the ${accounts} has come back, paid or stopped cancelling yet.`;
+  return `${worked} of the ${accounts} came back, paid or stopped cancelling since your note.`;
 }

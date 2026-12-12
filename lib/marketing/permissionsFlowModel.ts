@@ -67,7 +67,7 @@ export const PERMISSIONS_FLOW_STAGES: readonly PipeFlowStage[] = [
     title: "Cloud role",
     summary: "For AWS ECS, your own GitHub workflow assumes your configured role.",
     parts: [
-      { title: "Tenant workflow", detail: "Axiom dispatches the workflow in your repository." },
+      { title: "Tenant workflow", detail: "V19 dispatches the workflow in your repository." },
       { title: "OIDC role", detail: "GitHub Actions OIDC assumes the environment's AWS role." },
       { title: "Two limits", detail: "Constrained by both the GitHub trust subject and the role policy." },
     ],
