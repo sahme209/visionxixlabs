@@ -1,11 +1,13 @@
 import { call, isRecord, isoTime, type SchedulerTransport } from "../schedulerHttp";
-import { guarded, JOB_LIMIT, newestFirst, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
+import { guarded, stoppableRun, JOB_LIMIT, newestFirst, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
 
 /**
  * Kubernetes CronJobs, one namespace, through the Kubernetes API with a
  * namespaced service-account token. Run now creates a Job from the CronJob's
  * own job template (what `kubectl create job --from=cronjob/<name>` does),
- * owned by the CronJob; pause/resume set `spec.suspend`. V19 never sends an
+ * owned by the CronJob; pause/resume set `spec.suspend`. Stop suspends one
+ * running Job the CronJob owns (Kubernetes then ends its pods; the Job object
+ * stays, marked Suspended, so its history is kept). V19 never sends an
  * image, command or spec of its own.
  */
 const LABEL = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
@@ -97,5 +99,16 @@ export class KubernetesCronJobScheduler implements SchedulerAdapter {
     const spec = isRecord(body) && isRecord(body.spec) ? body.spec : {};
     if ((spec.suspend === true) !== paused) throw new Error("kubernetes_pause_outcome_unknown");
     return { paused };
+  }
+
+  async cancel(jobId: string, runId: string) {
+    this.name(jobId);
+    if (!DNS.test(runId) || runId.length > 63) throw new Error("kubernetes_selection_invalid");
+    await stoppableRun(this, jobId, runId, "kubernetes");
+    await guarded(this.guard, "kubernetes");
+    const body = await this.req("PATCH", `jobs/${runId}`, { spec: { suspend: true } }, "application/merge-patch+json");
+    const meta = isRecord(body) && isRecord(body.metadata) ? body.metadata : {}; const spec = isRecord(body) && isRecord(body.spec) ? body.spec : {};
+    if (meta.name !== runId || spec.suspend !== true) throw new Error("kubernetes_cancel_outcome_unknown");
+    return { runId, stopping: true as const };
   }
 }

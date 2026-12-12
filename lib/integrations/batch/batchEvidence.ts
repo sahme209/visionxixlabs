@@ -13,7 +13,7 @@ export type BatchEvidenceEntry = {
   provider: string;
   providerLabel: string;
   jobId: string;
-  action: "trigger" | "pause" | "resume";
+  action: "trigger" | "pause" | "resume" | "cancel";
   reason: string | null;
   actor: string | null;
   status: "requested" | "completed" | "failed" | "refused" | "unknown";
@@ -47,7 +47,7 @@ export async function readBatchEvidence(repo: BatchEvidenceRepo, organizationId:
     // Rows are newest first, so group[0] is the latest step of this action.
     const latest = group[0]; const requested = group.find((r) => r.kind.endsWith(".requested")) ?? group[group.length - 1];
     const d = { ...obj(requested.detailJson), ...obj(latest.detailJson) };
-    const action = d.action === "pause" || d.action === "resume" ? d.action : "trigger";
+    const action = d.action === "pause" || d.action === "resume" || d.action === "cancel" ? d.action : "trigger";
     const step = latest.kind.split(".").pop();
     const status: BatchEvidenceEntry["status"] = step === "completed" ? "completed" : step === "refused" ? "refused" : step === "failed" ? (d.outcomeUnknown === true ? "unknown" : "failed") : "requested";
     entries.push({ id: key, at: requested.createdAt.toISOString(), provider: text(d.provider, 40) ?? "", providerLabel: text(d.providerLabel, 60) ?? "", jobId: text(d.jobId) ?? "", action, reason: text(d.reason, 500), actor: requested.actorUserId, status, runId: text(d.runId, 120), errorCode: text(d.errorCode, 80) });
