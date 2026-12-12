@@ -281,7 +281,7 @@ export const TOOL_REGISTRY: readonly ToolDefinition[] = [
   },
   {
     name: "commit_github_files",
-    description: "Create one atomic Git commit that creates or updates 2 to 20 files on an existing branch. Use this when a coherent change spans multiple files. Each existing file can use edits instead of complete contents.",
+    description: "Create one atomic Git commit that creates, updates or deletes up to 20 files on an existing branch (2 or more, or 1 delete). Each existing file can use edits instead of complete contents. Delete with { \"path\", \"delete\": true }; rename by deleting the old path and adding the new one.",
     argsSchemaHint: '{ "repositoryFullName": "owner/repo", "branch": "v19/short-description", "files": [{ "path": "path/to/file.ts", "content": "complete contents (new or small files)" }, { "path": "path/to/existing.ts", "edits": [{ "oldText": "exact text that appears once", "newText": "replacement" }] }], "message": "commit message" }',
     riskLevel: "medium",
   },

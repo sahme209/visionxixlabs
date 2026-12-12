@@ -17,6 +17,7 @@ import "server-only";
 import { readBoundedGithubBody, withGithubAbort, type GithubReadBudget } from "./boundedGithubRead";
 import type { RepoHardeningFacts } from "@/lib/releaseops/repoHardeningGate";
 import { jobLogTail } from "./jobLogTail";
+import { commitFileCountOk } from "./fileDeletes";
 import { commitListDigest, compareDigest, pullDigest, pullListDigest, DIGEST_LIMITS, type CommitSummary as AgentCommitSummary, type CompareDigest, type PullDigest, type PullSummary } from "./repositoryReadDigests";
 
 const GITHUB_API = "https://api.github.com";
@@ -419,16 +420,18 @@ export interface CommitFilesInput extends GithubMutationAuthority {
   owner: string;
   repo: string;
   branch: string;
-  files: Array<{ path: string; content: string; expectedSha: string | null }>;
+  /** `delete: true` removes an existing file (content must be ""); a rename is a delete plus an add. */
+  files: Array<{ path: string; content: string; expectedSha: string | null; delete?: boolean }>;
   message: string;
   installationToken: string;
 }
 
-/** Creates one atomic Git commit containing multiple reviewed UTF-8 files. */
+/** Creates one atomic Git commit containing multiple reviewed UTF-8 files, and deletes of reviewed files. */
 export async function commitFiles(input: CommitFilesInput): Promise<GithubWriteResult<{ sha: string; htmlUrl: string; fileCount: number }>> {
   if(typeof input.beforeWrite!=="function")return{ok:false,error:"github_write_authority_unavailable"};
   if (!input.branch || input.branch.length > 240 || /[\0\r\n]/.test(input.branch)) return { ok: false, error: "invalid_branch_name" };
-  if (!input.message.trim() || input.files.length < 2 || input.files.length > 20) return { ok: false, error: "invalid_multi_file_commit" };
+  if (!input.message.trim() || !commitFileCountOk(input.files)) return { ok: false, error: "invalid_multi_file_commit" };
+  if (input.files.some((file) => file.delete === true && (file.expectedSha === null || file.content !== ""))) return { ok: false, error: "invalid_multi_file_commit" };
   const paths = new Set<string>();
   let totalBytes = 0;
   for (const file of input.files) {
@@ -480,8 +483,10 @@ export async function commitFiles(input: CommitFilesInput): Promise<GithubWriteR
   };
   let wroteObject = false;
   const writeFailure = (error:string) => ({ok:false as const,error:wroteObject && error==="github_write_authority_unavailable"?"action_outcome_unknown":error});
-  const treeEntries: Array<{ path: string; mode: "100644"; type: "blob"; sha: string }> = [];
+  const treeEntries: Array<{ path: string; mode: "100644"; type: "blob"; sha: string | null }> = [];
   for (const file of input.files) {
+    // A null sha removes the path from the tree; existence was checked against the parent above.
+    if (file.delete === true) { treeEntries.push({ path: file.path, mode: "100644", type: "blob", sha: null }); continue; }
     const blob = await effect<{ sha?: unknown }>(`${basePath}/git/blobs`, "POST", { content: Buffer.from(file.content, "utf8").toString("base64"), encoding: "base64" });
     if (!blob.ok || typeof blob.data.sha !== "string") return writeFailure(blob.ok ? "github_blob_unavailable" : blob.error);
     wroteObject = true;
