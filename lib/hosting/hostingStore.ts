@@ -11,6 +11,7 @@ import { AUTO_DOCKERFILE, autoBuildContext } from "@/lib/hosting/zeroConfig";
 import { agentRouting, automationAccessOf, routingOf } from "@/lib/hosting/hostingRouting";
 import { preDeployFor, preDeployOf } from "@/lib/hosting/hostingPreDeploy";
 import { diskFor, diskOf, disksToRemove, instancesWithDisk } from "@/lib/hosting/hostingDisk";
+import { isWorkerRelease, workerOf } from "@/lib/hosting/hostingWorker";
 import { applyDiskReports, desiredDiskBackups } from "@/lib/hosting/hostingDiskBackupStore";
 import type { DiskReport } from "@/lib/hosting/hostingDiskBackups";
 import { memberAccessKey, memberAccessSecret, memberSignInOf } from "@/lib/hosting/hostingMemberAccess";
@@ -219,6 +220,9 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
   const preDeployByApp = new Map(routedApps.map((a) => [a.id, preDeployOf(a.routing)]));
   // The persistent disk: mounted into releases (and their pre-deploy command and jobs) of the slot's own volume.
   const diskByApp = new Map(routedApps.map((a) => [a.id, diskOf(a.routing)]));
+  // Background workers: releases run without any address or routing, healthy once they keep running (agent 0.27.0).
+  const workerByApp = new Map(routedApps.map((a) => [a.id, workerOf(a.routing)]));
+  const isWorker = (row: { appId: string | null; kind: string } | null) => Boolean(row?.appId && isWorkerRelease(workerByApp.get(row.appId) ?? null, row.kind));
   const removeDisks = disksToRemove(routedApps.map((a) => ({ routing: a.routing, slots: targets.filter((t) => t.appId === a.id).map((t) => t.slot) })), now);
   const tierById = new Map(envTiers.map((e) => [e.id, e.tier]));
   const routingFor = (row: { appId: string | null; kind: string; environmentId: string | null }, domains: string[]) => {
@@ -232,7 +236,8 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     const row = byId.get(r.id)!;
     const watched = Boolean(row.logsWatchedUntil && row.logsWatchedUntil.getTime() > now.getTime());
     if (watched || role === "next") fast = true;
-    const host = defaultHost(r.slot, publicIp);
+    const worker = isWorker(row);
+    const host = worker ? null : defaultHost(r.slot, publicIp);
     const needsBuild = row.buildMode === "dockerfile" && !row.builtImageId;
     return {
       rolloutId: r.id, kind: row.kind, commitSha: r.commitSha, port: r.port, healthPath: r.healthPath,
@@ -240,11 +245,12 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
       ...(row.buildMode === "dockerfile" && row.dockerfilePath === AUTO_DOCKERFILE ? { repoConfig: true } : {}),
       image: row.builtImageId ?? r.image,
       ...(needsBuild ? { build: { tag: buildImageTag(r.slot, r.commitSha), dockerfile: row.dockerfilePath ?? "Dockerfile", sourcePath: `/api/hosting/agent/source?rollout=${encodeURIComponent(r.id)}`, cacheGeneration: (row.appId ? cacheGenerationByApp.get(row.appId) : undefined) ?? 0 } } : {}),
-      domains: [...new Set([...(host ? [host] : []), ...r.domains])],
+      domains: worker ? [] : [...new Set([...(host ? [host] : []), ...r.domains])],
+      ...(worker ? { worker: true } : {}),
       config: configPairs(r.config),
       secrets: [...await secretsFor(server.organizationId, { id: r.id, slot: r.slot, appId: row.appId, environmentId: row.environmentId }).catch(() => []), ...databaseEnv(row)],
       watchLogs: watched,
-      routing: routingFor(row, r.domains),
+      routing: worker ? { redirects: [], headers: [], basicAuth: null } : routingFor(row, r.domains),
       ...scaleFor(r.slot, row.kind, row.appId),
       ...preDeployView(role, row),
       ...diskView(r.slot, row),
@@ -279,7 +285,7 @@ export async function readDesiredState(server: HostingServerRow, now = new Date(
     const canary = canaryRow ? { ...(await view(s.canary, "canary"))!, canaryPercent: canaryPercent(canaryRow.canarySteps, canaryRow.canaryStep) } : null;
     const nextView = await view(s.next, "next");
     // Two versions can't share a persistent disk: with one, a release replaces the live version all at once.
-    const next = nextView && nextRow?.canaryState === "running" && nextRow.canarySteps.length && s.current && !hasDisk(nextRow) ? { ...nextView, canaryPercent: canaryPercent(nextRow.canarySteps, 0) } : nextView;
+    const next = nextView && nextRow?.canaryState === "running" && nextRow.canarySteps.length && s.current && !hasDisk(nextRow) && !isWorker(nextRow) ? { ...nextView, canaryPercent: canaryPercent(nextRow.canarySteps, 0) } : nextView;
     slotsView.push({ slot: s.slot, current: await view(s.current, "current"), canary, next, jobs, jobRequests: requested });
   }
   if (dbState.databases.some((d) => d.backup.token || d.restore) || dbState.removeDatabases.length) fast = true;

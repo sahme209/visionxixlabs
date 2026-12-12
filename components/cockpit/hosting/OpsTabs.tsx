@@ -11,6 +11,7 @@ import { DEFAULT_URL_STYLE, describeUrlStyle, type TrailingSlash, type UrlStyle 
 import { describeCron, describeLimits, MAX_VARIABLES_PER_SCOPE, PREVIEW_SCOPE, scopeLabel } from "@/lib/hosting/hostingOps";
 import { parseEnvPaste, planPaste, problemText } from "@/lib/hosting/hostingEnvPaste";
 import { durationLabel } from "@/lib/hosting/hostingDisplay";
+import { describeWorker } from "@/lib/hosting/hostingWorker";
 import { DEFAULT_DISK_BACKUPS, MAX_DISK_BACKUPS_KEPT, MAX_MOUNT_PATH_LENGTH, checkMountPath, describeDisk, type DiskBackups } from "@/lib/hosting/hostingDisk";
 import { bytesLabel } from "@/lib/hosting/hostingDatabases";
 import { DEFAULT_PRE_DEPLOY_MINUTES, MAX_PRE_DEPLOY_LENGTH, MAX_PRE_DEPLOY_MINUTES, describePreDeploy, validatePreDeploy } from "@/lib/hosting/hostingPreDeploy";
@@ -53,6 +54,7 @@ export interface DiskBackupEnv {
 }
 
 export interface RoutingView {
+  worker?: { since: string } | null;
   redirects: Array<{ from: string; to: string; status: number }>; rewrites?: Array<{ from: string; to: string }>;
   domainRedirects?: Array<{ from: string; to: string; status: number }>; domains?: string[]; headers: Array<{ path: string; name: string; value: string }>;
   protect: "previews" | "non_production"; passwordSet: boolean; firewall: { blockIps: string[]; allowIps: string[]; rules?: FirewallRule[]; managed?: ManagedRuleSets; rateLimits?: RateLimitRule[] };
@@ -438,6 +440,22 @@ function CheckGate({ env, canEdit, act, busy }: { env: OpsEnv; canEdit: boolean;
         </p>
       )}
     </div>
+  );
+}
+
+// ---------- Background worker (Settings) ----------
+export function WorkerPanel({ ops, act, busy }: { ops: Ops | null; act: OpsAction; busy: boolean }) {
+  const worker = ops?.routing?.worker ?? null;
+  if (!ops) return null;
+  const toggle = () => void act({ action: "worker", on: !worker }, worker ? "Saved. The next deploy of each environment answers on its addresses again." : "Saved. The next deploy of each environment runs without a web address.");
+  return (
+    <Panel title="Background worker" note="For apps that don't serve web pages: queue consumers, bots, schedulers that keep a connection open." actions={ops.canEdit ? <button type="button" className="hosting-btn" disabled={busy} onClick={toggle}>{worker ? "Make it a web service" : "Run as a background worker"}</button> : undefined}>
+      <div data-fix="worker">
+        <p className="text-sm text-zinc-300">This app runs as a {describeWorker(worker)}.</p>
+        <p className="mt-1 text-xs text-zinc-400">A worker gets no address and nothing reaches it from outside. A release is healthy once every copy keeps running for 15 seconds without exiting or restarting; after that the server checks that the copies are still running. Several copies share the work. Variables, secrets, databases, the disk and jobs work as usual. Previews, folder deploys, release copies, custom domains and gradual rollouts need an address or split traffic, so a worker has none of them.</p>
+        {worker && <p className="mt-1 text-xs text-zinc-400">A worker since {new Date(worker.since).toLocaleString()}.</p>}
+      </div>
+    </Panel>
   );
 }
 

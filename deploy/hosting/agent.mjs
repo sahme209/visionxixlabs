@@ -67,7 +67,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const VERSION = "0.26.0";
+const VERSION = "0.27.0";
 const V19_URL = (process.env.V19_URL || "https://visionxixlabs.com").replace(/\/+$/, "");
 const DATA = process.env.V19_HOSTING_DATA || "/data";
 const NETWORK = "v19-hosting";
@@ -430,7 +430,24 @@ async function startContainer(slot, rollout, image, index = 0) {
   return name;
 }
 
+// Background workers (no web address, like Render's background workers): V19 sends `worker: true` and no domains, so
+// the proxy never routes to them. A worker is healthy once it has kept running for WORKER_SETTLE_MS without exiting or
+// restarting; afterwards the minute check asks Docker whether every copy still runs instead of requesting a path.
+const WORKER_SETTLE_MS = 15_000;
+let workerSlots = new Set();
+async function workerHealthy(name, rollout) {
+  emit(rollout.rolloutId, "deploy", `Background worker: checking that it keeps running for ${WORKER_SETTLE_MS / 1000} seconds`);
+  await sleep(WORKER_SETTLE_MS);
+  const info = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json;
+  const st = info?.State;
+  if (!st) return { ok: false, reason: "the worker could not be checked" };
+  if (!st.Running) return { ok: false, reason: `the app exited (code ${st.ExitCode})` };
+  if ((info.RestartCount ?? 0) > 0) return { ok: false, reason: `the worker restarted ${info.RestartCount} time${info.RestartCount === 1 ? "" : "s"} while starting` };
+  return { ok: true, status: "running" };
+}
+
 async function healthy(name, rollout) {
+  if (rollout.worker === true) return workerHealthy(name, rollout);
   const deadline = Date.now() + HEALTH_TIMEOUT_MS;
   let last = "no answer", tries = 0, answeringBadSince = null;
   while (Date.now() < deadline) {
@@ -1029,7 +1046,7 @@ async function apply(slot, next) {
   const names = [];
   try { for (let i = 0; i < count; i++) names.push(await startContainer(slot, next, image, i)); }
   catch (e) { for (const n of names) await removeContainer(n); await resume(); return fail(e.message); }
-  emit(id, "deploy", `Waiting for ${next.healthPath} to answer${count > 1 ? " on every copy" : ""}`);
+  if (next.worker !== true) emit(id, "deploy", `Waiting for ${next.healthPath} to answer${count > 1 ? " on every copy" : ""}`);
   const results = await Promise.all(names.map((n) => healthy(n, next)));
   const bad = results.findIndex((h) => !h.ok);
   if (bad !== -1) {
@@ -1053,7 +1070,7 @@ async function apply(slot, next) {
     log(`${slot}: ${id} is rolling out gradually (${next.canaryPercent}%)`);
     return;
   }
-  emit(id, "deploy", `Health check passed (HTTP ${results[0].status}); switching traffic`);
+  emit(id, "deploy", next.worker === true ? "The worker keeps running; stopping the previous version" : `Health check passed (HTTP ${results[0].status}); switching traffic`);
   running.set(slot, { containers: names, port: next.port, healthPath: next.healthPath, domains: next.domains, rolloutId: id, routing: next.routing });
   liveRollout.set(slot, id);
   try { await routeCaddy(); } catch (e) { log(`routing failed: ${e.message}`); }
@@ -1246,6 +1263,13 @@ async function inspectCopies() {
 }
 
 async function probe(slot, r) {
+  if (workerSlots.has(slot)) {
+    for (const name of r.containers) {
+      const st = (await docker("GET", `/containers/${name}/json`).catch(() => null))?.json?.State;
+      if (!st?.Running) return { ok: false, ms: null, status: null };
+    }
+    return { ok: true, ms: null, status: null };
+  }
   const started = Date.now();
   try {
     const res = await fetch(`http://${r.containers[0]}:${r.port}${r.healthPath || "/"}`, { signal: AbortSignal.timeout(10_000), redirect: "manual" });
@@ -2167,6 +2191,7 @@ async function loop() {
       await tendDatabases(desired).catch((e) => log(`databases: ${e.message}`));
       await tendDiskBackups(desired).catch((e) => log(`disk backups: ${e.message}`));
       const now = new Date();
+      workerSlots = new Set(desired.slots.filter((s) => [s.current, s.next, s.canary].some((r) => r?.worker === true)).map((s) => s.slot));
       for (const s of desired.slots) {
         // A canary V19 rolled back or a newer deploy replaced stops taking traffic before anything else happens.
         if (!inflight.has(s.slot) && running.get(s.slot)?.canary && (!s.canary || s.canary.rolloutId !== running.get(s.slot).canary.rolloutId)) {

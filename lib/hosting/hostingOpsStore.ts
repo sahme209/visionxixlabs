@@ -21,6 +21,7 @@ import { routingView } from "@/lib/hosting/hostingRoutingStore";
 import { logDrainView } from "@/lib/hosting/hostingLogDrainStore";
 import { describeCanaryPolicy, validateCanaryPolicy } from "@/lib/hosting/hostingCanary";
 import { diskOf } from "@/lib/hosting/hostingDisk";
+import { workerOf } from "@/lib/hosting/hostingWorker";
 import { diskBackupsForApp } from "@/lib/hosting/hostingDiskBackupStore";
 
 type Ctx = { organizationId: string; userId: string };
@@ -132,6 +133,8 @@ export async function setGradualRollout(ctx: Ctx, appId: string, targetId: unkno
   const v = parsed.value;
   // Two versions can't share a persistent disk, so an app with one deploys all at once.
   if (v.canarySteps.length && diskOf(app.routing)) return { ok: false as const, error: "disk_no_gradual_rollouts" };
+  // A background worker serves no traffic to split, so it deploys all at once.
+  if (v.canarySteps.length && workerOf(app.routing)) return { ok: false as const, error: "worker_no_gradual_rollouts" };
   await prisma.hostingTarget.update({ where: { id: target.id }, data: v });
   const env = await envName(ctx.organizationId, target.environmentId);
   const before = describeCanaryPolicy({ steps: target.canarySteps, stepMinutes: target.canaryStepMinutes, autoRollback: target.canaryAutoRollback });

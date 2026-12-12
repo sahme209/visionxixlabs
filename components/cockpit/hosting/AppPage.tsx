@@ -38,7 +38,7 @@ import type { BuildStats } from "@/lib/hosting/hostingBuildCache";
 import { copySource, type MatrixCell, type VariableMatrix } from "@/lib/hosting/hostingVariableMatrix";
 import { CanaryPanel, GradualRolloutCard, type CanaryView, type GradualRollout } from "./CanaryPanel";
 import { WatchForApp } from "@/components/cockpit/watch/WatchForApp";
-import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, DiskPanel, PreDeployPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
+import { AlertsPanel, LogDrainPanel, RoutingPanel, AppVariablesPanel, AutomationPanel, DiskPanel, PreDeployPanel, WorkerPanel, JobsTab, ObservabilityTab, OpsStrip, ScalingTab, type Ops, type OpsAction, type Range } from "./OpsTabs";
 
 interface Rollout {
   id: string; kind: string; environmentId: string | null; slot: string; status: string; reason: string | null; commitSha: string; branch: string | null; buildMode: string; builtImageId: string | null; image: string;
@@ -338,7 +338,7 @@ export function AppPage({ appId, initialTab, initialDeployRef, notice, initialRo
           }}
           onDeploy={(environmentId) => { const env = data.environments.find((e) => e.environmentId === environmentId); if (env) setDeploy({ environmentId, ref: env.current?.branch ?? "main", changeTicket: "", stabilityReason: "" }); }} extra={<AppVariablesPanel ops={ops} act={opsAction} busy={busy} environments={data.environments} shared={data.sharedVariables ?? []} />} />}
         {tab === "metrics" && <MetricsTab data={data} />}
-        {tab === "settings" && <Settings key={JSON.stringify(data.app)} focusField={focusField} onFocused={() => setFocusField(null)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><PreDeployPanel ops={ops} act={opsAction} busy={busy} /><DiskPanel ops={ops} act={opsAction} busy={busy} appName={data.app.name} /><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
+        {tab === "settings" && <Settings key={JSON.stringify(data.app)} focusField={focusField} onFocused={() => setFocusField(null)} onNotice={(text) => setMessage({ text, tone: "ok" })} data={data} servers={servers} busy={busy} save={settings} automation={<><WorkerPanel ops={ops} act={opsAction} busy={busy} /><PreDeployPanel ops={ops} act={opsAction} busy={busy} /><DiskPanel ops={ops} act={opsAction} busy={busy} appName={data.app.name} /><RoutingPanel ops={ops} act={opsAction} busy={busy} /><AlertsPanel ops={ops} act={opsAction} busy={busy} /><LogDrainPanel ops={ops} act={opsAction} busy={busy} /><AutomationPanel ops={ops} act={opsAction} busy={busy} /></>} onDeleted={() => router.push("/control/hosting")} />}
       </div>
 
       {deploy && (

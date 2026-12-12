@@ -1129,3 +1129,14 @@ Like Render's daily disk snapshots: each environment's persistent disk is copied
 - **Alert**: new kind `disk_low`, rule `diskLow` (on by default, Settings → Alerts). `alertOnServerDisk` runs after each metrics report: one firing alert per app, on its first environment on that server its alerts watch; resolves on every app when the disk is back to ok. Summary names the biggest uses. Nothing is deleted.
 - **Cockpit**: the server card lists what uses the disk and when it was counted, with a plain warning when it is low; Needs you's disk item names the biggest uses.
 - No migration. Demo step 19z36. Tests in `lib/hosting/__tests__/hostingStorage.test.ts`; the agent's count was checked against real Docker (a 5 MB file in a `v19-disk-…` volume read as 5 MB, a foreign volume left out).
+
+## Background workers (December 12, upgrade round BF)
+
+Apps that serve no web traffic (queue consumers, bots, long-lived schedulers), like Render's background workers.
+
+- **Setting**: `routing.worker = { since, by }` (`lib/hosting/hostingWorker.ts`, pure: `workerOf`, `validateWorker`, `workerJson`, `isWorkerRelease`). Saved by `setWorker` (`hostingRoutingStore.ts`, compare-and-swap on `updatedAt`, audit `hosting.worker_changed`), ops action `worker { on }` (owners and admins). Turning it on is refused while an environment has a custom domain (`worker_has_domains`), pull request previews are on (`worker_previews_on`), branch previews are set (`worker_branch_previews_on`), an environment rolls out gradually (`worker_no_gradual_rollouts`) or a canary runs (`worker_canary_running`). Saving routing rules keeps the setting.
+- **While on**: `placeApp` refuses custom domains, `setGradualRollout` and `setBranchPreviews` refuse, pull request and branch preview deliveries are skipped (`worker_no_previews`), folder deploys and release copies are refused (`worker_no_address`).
+- **Desired state**: a worker release gets `worker: true`, no domains (not even the server address), empty routing and never a canary share.
+- **Agent 0.27.0**: `workerHealthy` waits 15 s, then requires the container to be running with `RestartCount` 0 (a crashing container under `unless-stopped` shows as running between restarts, so the restart count is what catches it; checked against real Docker). The minute probe of a worker slot checks that every copy runs instead of requesting a path. No proxy route is written for a slot without domains.
+- **Cockpit**: Settings → Background worker panel; refusals explained in plain words.
+- No migration. Demo step 19z37. Tests in `lib/hosting/__tests__/hostingWorker.test.ts`.
