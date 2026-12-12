@@ -64,6 +64,26 @@ services:
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
 
+  # Encrypted off-site copies (opt in: `docker compose --profile offsite up -d`). Every 15 minutes it
+  # copies the newest backup not yet off-site, reads it back and checks its SHA-256 (offsite.sh).
+  # Set V19_OFFSITE_BUCKET, V19_OFFSITE_PASSPHRASE and the bucket's keys/endpoint in .env.
+  offsite:
+    image: rclone/rclone:1.69.1
+    profiles: ["offsite"]
+    env_file: .env
+    environment:
+      V19_BACKUP_DIR: /backups
+      HOME: /tmp
+    volumes:
+      - v19-backups:/backups
+      - ./offsite.sh:/scripts/offsite.sh:ro
+    entrypoint: ["sh", "-c", "while true; do sh /scripts/offsite.sh || echo 'off-site copy failed'; sleep 900; done"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    restart: unless-stopped
+
   migrate:
     image: ${V19_IMAGE:-v19-self-hosted:local}
     build:

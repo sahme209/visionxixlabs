@@ -20,6 +20,8 @@ export interface MetricsFacts {
   /** Newest successful backup manifest the server can see (V19_BACKUP_DIR), seconds since epoch. */
   readonly lastBackupAt: number | null;
   readonly lastBackupBytes: number | null;
+  /** Newest off-site copy that was read back and matched (offsite.sh receipts), seconds since epoch. */
+  readonly lastOffsiteAt?: number | null;
 }
 
 type Sample = { labels?: Record<string, string>; value: number };
@@ -66,6 +68,9 @@ export function renderMetrics(f: MetricsFacts): string {
     out.push(family("v19_backup_last_success_timestamp_seconds", "gauge", "When the newest intact backup was taken.", [{ value: f.lastBackupAt }]));
     if (f.lastBackupBytes !== null) out.push(family("v19_backup_last_size_bytes", "gauge", "Size of the newest intact backup.", [{ value: f.lastBackupBytes }]));
   }
+  if (f.lastOffsiteAt !== null && f.lastOffsiteAt !== undefined) {
+    out.push(family("v19_backup_offsite_last_success_timestamp_seconds", "gauge", "When the newest off-site copy was read back and matched its backup.", [{ value: f.lastOffsiteAt }]));
+  }
   return out.join("\n") + "\n";
 }
 
@@ -79,6 +84,21 @@ export function newestBackup(manifests: ReadonlyArray<unknown>): { at: number; b
     if (!Number.isFinite(at)) continue;
     const bytes = typeof rec.bytes === "number" && rec.bytes >= 0 ? rec.bytes : null;
     if (!best || at / 1000 > best.at) best = { at: Math.floor(at / 1000), bytes };
+  }
+  return best;
+}
+
+/** Newest off-site receipt from offsite.sh (`<name>.offsite.json` with `verifiedAt`), seconds since epoch. */
+export function newestOffsite(receipts: ReadonlyArray<unknown>): number | null {
+  let best: number | null = null;
+  for (const r of receipts) {
+    if (!r || typeof r !== "object") continue;
+    const rec = r as Record<string, unknown>;
+    if (rec.format !== "v19.offsite/1") continue;
+    const at = typeof rec.verifiedAt === "string" ? Date.parse(rec.verifiedAt) : NaN;
+    if (!Number.isFinite(at)) continue;
+    const s = Math.floor(at / 1000);
+    if (best === null || s > best) best = s;
   }
   return best;
 }

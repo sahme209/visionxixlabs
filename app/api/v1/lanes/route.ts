@@ -63,9 +63,11 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     ok: true,
     data: {
       environment: { slug: env.slug, name: env.name },
-      lane: env.mode === "one_at_a_time" ? "on" : "off",
+      lane: env.mode === "off" ? "off" : "on",
+      scope: env.mode === "one_per_repository" ? "repository" : "environment",
       maxHoldMinutes: env.maxHoldMinutes,
       holder: env.holder ? entry(env.holder) : null,
+      holders: env.holders.map(entry),
       waiting: env.queue.map(entry),
       overlap: env.overlap,
       sentence: env.sentence,

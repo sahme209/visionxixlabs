@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { migrationSummary, readiness } from "@/lib/selfHosted/health";
 import { egressReport } from "@/lib/selfHosted/egressLock";
-import { newestBackup, renderMetrics } from "@/lib/selfHosted/metrics";
+import { newestBackup, newestOffsite, renderMetrics } from "@/lib/selfHosted/metrics";
 
 export const dynamic = "force-dynamic";
 
@@ -31,12 +31,12 @@ function migrationsInImage(): string[] | null {
   }
 }
 
-function backupManifests(): unknown[] | null {
+function backupManifests(pattern: RegExp = /^v19-\d{8}T\d{6}Z\.json$/): unknown[] | null {
   const dir = process.env.V19_BACKUP_DIR;
   if (!dir) return null;
   try {
     return readdirSync(dir)
-      .filter((n) => /^v19-\d{8}T\d{6}Z\.json$/.test(n))
+      .filter((n) => pattern.test(n))
       .slice(-50)
       .map((n) => {
         try {
@@ -77,6 +77,7 @@ export async function GET(req: NextRequest) {
   const egress = egressReport();
   const manifests = backupManifests();
   const backup = manifests ? newestBackup(manifests) : null;
+  const offsite = backupManifests(/^v19-\d{8}T\d{6}Z\.offsite\.json$/);
   const mem = process.memoryUsage();
   const body = renderMetrics({
     version: process.env.V19_VERSION ?? null,
@@ -91,6 +92,7 @@ export async function GET(req: NextRequest) {
     egressRefused: egress.mode === "locked" ? egress.blocked.reduce((n, b) => n + b.count, 0) : null,
     lastBackupAt: backup?.at ?? null,
     lastBackupBytes: backup?.bytes ?? null,
+    lastOffsiteAt: offsite ? newestOffsite(offsite) : null,
   });
   return new NextResponse(body, { headers: { "content-type": "text/plain; version=0.0.4; charset=utf-8", "cache-control": "no-store" } });
 }

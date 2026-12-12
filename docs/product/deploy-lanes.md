@@ -11,7 +11,7 @@ Teams that deploy through GitHub Actions have two common complaints:
 
 ## What V19 does
 
-Each V19 environment has a **lane**. An owner or admin switches it to **One at a time** and sets a hold limit. The limit is 15 minutes to 8 hours in the UI, and the API allows 5 to 720 minutes.
+Each V19 environment has a **lane**. An owner or admin switches it to **One at a time** and sets a hold limit. **One at a time per repository** gives each repository its own line in that environment instead: different services deploy side by side, and two deploys of the same repository never overlap (like Harness's per-service resource constraint). The board then shows one holder per repository, places in line count within each repository, and an overlap alert is raised only for two deploys of the same repository. The limit is 15 minutes to 8 hours in the UI, and the API allows 5 to 720 minutes.
 
 - **V19 deploys and rollbacks** go through the lane. Suppose someone already holds it. A second deploy is then refused with a sentence such as: "Dana is deploying acme/web@main (12 min) to Production. You're 2nd in line." The person keeps their place if they try again.
 - **Rollbacks go first.** They queue ahead of ordinary deploys but behind other rollbacks.
@@ -55,7 +55,7 @@ Lanes are off by default, and an environment behaves exactly as before until som
 | GitHub Actions concurrency groups | One repository | 1 running + 1 pending by default; a newer pending run cancels the older one. `queue: max` allows up to 100 queued runs ([changelog, May 2026](https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues)) | No holder/waiter view documented ([docs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)) |
 | Harness resource constraints | Service + infrastructure, on by default | Conflicting stages queue | Count of queued executions on hover ([docs](https://developer.harness.io/docs/continuous-delivery/manage-deployments/deployment-resource-constraints)) |
 | Octopus Deploy | Project + environment (+ tenant) | Deployments of the same project to the same environment queue ([superseded tasks](https://octopus.com/docs/tasks/superseded-tasks)) | Task list |
-| **V19 deploy lanes** | V19 environment, across repositories and tools: V19 deploys, GitHub runs, Azure DevOps, GitLab, Harness and Octopus runs, and any pipeline through `/api/v1/lanes` | Ordered line, rollbacks first, hold limit | Names, places in line, time held, alerts, timeline |
+| **V19 deploy lanes** | V19 environment, or each repository in it (your choice), across tools: V19 deploys, GitHub runs, Azure DevOps, GitLab, Harness and Octopus runs, and any pipeline through `/api/v1/lanes` | Ordered line, rollbacks first, hold limit | Names, places in line, time held, alerts, timeline |
 
 ## Runs that wait for a booked slot
 
