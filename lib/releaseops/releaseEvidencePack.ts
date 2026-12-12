@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { buildReleaseServices, releaseServiceGaps, runnerTestLine, type ReleaseServices, type ReleaseServicesInput } from "./releaseServices";
 import { comparisonsForTimeline, metricComparisonLine, normalizeWatchVerification, watchActionText, watchVerificationGaps, type WatchVerification } from "./watchVerification";
 
+import { slotEvidenceGaps, type PackSlotRecord } from "@/lib/deployCalendar/slotEvidence";
 export const EVIDENCE_PACK_FORMAT = "v19.release-evidence/v3";
 
 export interface PackDeployment {
@@ -127,12 +128,14 @@ export interface ReleaseEvidencePackInput {
   v19Services?: Omit<ReleaseServicesInput, "deployments">;
   /** V19 Watch metric and log comparisons for this commit's deployments and canaries, and what Watch did. Absent = not read. */
   watchVerification?: WatchVerification;
+  /** Each successful deployment matched with a booked deploy calendar slot. Absent = not read. */
+  deploySlots?: PackSlotRecord[];
 }
 export interface ReleaseEvidencePack {
   format: typeof EVIDENCE_PACK_FORMAT;
   subject: { organizationId: string; repositoryFullName: string; commitSha: string };
   generatedAt: string;
-  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number; artifactDigests: number; supplyChainChecks: number; previewVisits: number; previewPictures: number; reachRecords: number; guardChecks: number; metricComparisons?: number };
+  summary: { deployments: number; successfulDeployments: number; environmentsReached: string[]; checksPassed: number; checksFailed: number; auditEvents: number; approvals: number; artifactDigests: number; supplyChainChecks: number; previewVisits: number; previewPictures: number; reachRecords: number; guardChecks: number; metricComparisons?: number; deploySlots?: { onTime: number; late: number; withoutSlot: number } };
   gaps: string[];
   deployments: PackDeployment[]; checkResults: PackCheckResult[]; auditEvents: PackAuditEvent[]; approvals: PackApproval[]; changeTickets: PackChangeTicketRecord[];
   /** Image digests recorded for this commit by deployments and by build-once artifact checks. */
@@ -156,6 +159,11 @@ export interface ReleaseEvidencePack {
    * packs exported before it was added.
    */
   watchVerification?: WatchVerification;
+  /**
+   * Planned vs what happened: each successful deployment and the booked deploy calendar slot it went out in
+   * (on time, late, or without one). Absent from packs exported before it was added.
+   */
+  deploySlots?: PackSlotRecord[];
   /** Everything above in one chronological list. */
   timeline: PackTimelineEntry[];
   auditIntegrity: PackAuditIntegrity | null;
@@ -227,6 +235,8 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
   if (unguarded.length) gaps.push(`No production guard check is recorded for the deployment${unguarded.length === 1 ? "" : "s"} to ${unguarded.join(", ")} (the guard was off there, or it was an emergency bypass).`);
   if (services) gaps.push(...releaseServiceGaps(services, successful.length > 0));
   if (watch) gaps.push(...watchVerificationGaps(watch));
+  const deploySlots = input.deploySlots ? [...input.deploySlots].sort(by((r) => `${r.sentAt}\u0000${r.deploymentId}`)) : null;
+  if (deploySlots) gaps.push(...slotEvidenceGaps(deploySlots));
   const pack: ReleaseEvidencePack = {
     format: EVIDENCE_PACK_FORMAT,
     subject: { organizationId: input.organizationId, repositoryFullName: input.repositoryFullName, commitSha: input.commitSha.toLowerCase() },
@@ -246,10 +256,12 @@ export function buildReleaseEvidencePack(input: ReleaseEvidencePackInput): { pac
       reachRecords: reach.length,
       guardChecks: productionGuard.length,
       ...(watch ? { metricComparisons: watch.comparisons.length } : {}),
+      ...(deploySlots ? { deploySlots: { onTime: deploySlots.filter((r) => r.outcome === "on_time").length, late: deploySlots.filter((r) => r.outcome === "late").length, withoutSlot: deploySlots.filter((r) => r.outcome === "no_slot").length } } : {}),
     },
     gaps, deployments, checkResults, auditEvents, approvals, changeTickets, artifacts, supplyChain, previewVisits, reach, productionGuard, timeline, auditIntegrity,
     ...(services ? { v19Services: services } : {}),
     ...(watch ? { watchVerification: watch } : {}),
+    ...(deploySlots ? { deploySlots } : {}),
   };
   // The digest covers the evidence, not the generation time, so re-exporting the same records matches.
   // Hashed after a JSON round trip, so the digest is exactly what an auditor recomputes from the file.

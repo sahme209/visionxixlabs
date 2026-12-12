@@ -22,7 +22,7 @@ A month grid of free-text events solves none of these, because it doesn't know t
 - **In your own calendar.** Each person makes a private subscription link (iCalendar) for Google Calendar, Outlook or Apple Calendar: every booked slot and freeze, refreshed about every 15 minutes. Only the SHA-256 of the link is stored. It stops when the person stops it, makes a new one or leaves the workspace, or when an admin stops it or turns subscriptions off. With "busy" detail, subscribed calendars show only "Deploy booked · Production" and "Freeze · Production".
 - **Right now first.** The top of the calendar lists the few things that matter in the next hours, most urgent first, each with its one action: your slot the gate would now refuse ("Find a new time"), your slot that ended without a deploy (it still counts as late for 2 hours) and your open slot ("Deploy now"), whose slot is open on which environment, slots starting within 2 hours, and freezes now or within a day. Times are relative and move on with the clock between reads. Pure rule: `calendarNow` in `lib/deployCalendar/calendarNow.ts`.
 - **Pick a clear time.** The booking form offers up to four clear times for the chosen environment and length, at least 3 hours apart, found with the same `checkSlot` the booking uses (`suggestOpenings`), so a suggestion never brings a warning or refusal. Typing a time still works and is still checked live.
-- **Move a slot.** "Find a new time" opens the form filled from your slot; the new slot is booked first and the old one is cancelled only after, so you never lose the time you had.
+- **Move a slot.** "Find a new time" opens the form filled from your slot and moves the slot itself (round 6): it keeps its place on the record and any link to it, and the server checks the new time like a booking.
 - **On the Deploy screen.** Deploy shows one line for the selected environment: your open slot (the deploy counts as on time), someone else's open slot (you can still deploy; it is recorded without a slot), or a slot starting within 2 hours; the environment card says "Your slot" or "Booked". "Deploy now" from the calendar opens Deploy on that environment.
 - **A slot is a plan, not a permission.** It never lets a deploy past the release gate, and a deploy without a slot is not refused (it is recorded as unplanned).
 
@@ -119,8 +119,57 @@ Honest limit: V19 can only list a run it heard of. A GitHub run shows when the V
 environment's protection rule and one deploy at a time is on, or when it asked the Agent gateway; a
 pipeline that touches neither is not seen.
 
-## Not yet
+## Round 6 (December 12): release trains, and a slot that keeps up with the plan
 
-- Booking from the Agent.
-- Repeating slots, changing a slot in place and handing it to a teammate.
-- Reminders and webhooks for slots.
+Harness and Octopus have no calendar a person books; teams that run release trains keep them in a shared
+calendar or a spreadsheet and re-enter them every week. Four additions close that:
+
+| What | How it works |
+|---|---|
+| **Repeating slots** | The booking form has "Repeats" (every day, every weekday, every week, every two weeks) and how many slots (2 to 26). Each slot is an ordinary slot checked on its own under the same lock; one the gate would refuse (closed, frozen, or an overlap the workspace refuses) is left out and named, the rest are booked. The first slot must be bookable. The time of day stays the same on the booker's wall clock when the clocks change (`seriesOccurrences` in `slotSeries.ts`); slots past the 90-day limit are left out and counted. All slots share `DeploySlot.seriesId`; audit `deploy_calendar.series_booked`. The form says, before booking, how many slots it would make and how many would be left out. |
+| **Cancel the rest of a train** | "Cancel this and the later ones" cancels that slot and the later slots of its series that haven't started (only your own, unless you are an owner or admin); audit `deploy_calendar.series_cancelled`. Slots that already ran stay. |
+| **Change a slot** | "Change" on a slot you have (owners and admins: anyone's) edits what it's for, its repository, note and time in place. A new time is checked like a booking, leaving the slot itself out of the overlap check (`changeSlot`). A slot that has started keeps its start; its end can move. The slot keeps its id; audit `deploy_calendar.slot_changed` keeps what it was before. |
+| **Hand it to a teammate** | "Hand over" gives the slot to another accepted member. It is theirs from then on, so with the "needs a booked slot" rule on it is their deploy that goes through in it, not the giver's (`handOverSlot`, audit `deploy_calendar.slot_handed_over` with who gave it). Owners and admins can also do this in the cockpit when someone is out. |
+| **End it early** | "Done, end it now" on an open slot ends it at once and gives the time left back (`freeSlot`, audit `deploy_calendar.slot_freed`). The slot stays on the record with its real end. |
+
+A slot a V19 change ticket booked follows its ticket: its time and owner can't be changed from the
+calendar (`slot_in_ticket`). Pure rules in `lib/deployCalendar/slotSeries.ts` (`parseRepeat`,
+`seriesOccurrences`, `parseSlotChange`, `slotActions`); routes `/api/desktop/deploy-calendar/slots/change`,
+`/hand-over`, `/free`, cancel with `series: true`, and `/api/control/deploy-calendar/slots/hand-over`.
+
+Migration `20261212120000_deploy_slot_series` (one nullable column and an index) must be applied to
+production before or with the deploy: the calendar reads the column on every slot.
+
+Honest limits: a series is a set of slots made once, not a rule that keeps making them, so a train is
+booked up to 26 slots and 90 days at a time. Pipelines can't change or end a slot through the API yet.
+
+### Pipelines change and end their slots
+
+`PATCH /api/v1/deploy-slots/{id}` changes a slot the key's owner booked, in place: title, repository, ref,
+note, start, end or `minutes`. A new time is checked like a booking; once the slot has started only its
+end can move. `{ "end": "now" }` ends an open slot when the deploy is done and gives the rest back. SDKs:
+`changeDeploySlot` / `endDeploySlot` in all four languages, and `vxl slot change <id>` / `vxl slot done <id>`.
+
+### Reminders and webhooks
+
+When a slot opens (15 minutes before it starts) the person who holds it gets one email, unless a pipeline
+booked it or it was booked within 30 minutes of opening. Webhooks `deploy_slot.booked`, `changed`,
+`cancelled`, `opening` and `missed` tell other tools; `missed` fires once when a slot ended and no deploy
+went out in it or in the 2 hours after (the same matching as planned against what happened, and never on a
+failed read). Each `opening` and `missed` is recorded first as audit `deploy_calendar.slot_opening` /
+`slot_missed`, so it is never sent twice. The sweep runs every minute with deploy lanes
+(`/api/cron/external-gates`, `lib/deployCalendar/slotSignalsServer.ts`); `V19_SLOT_SIGNALS=off` stops it.
+
+### Booking from the Agent
+
+Ask the Agent in chat ("hold production for the ledger release tomorrow at 14:00", "find me 30 minutes on
+staging"). Its tool `offer_deploy_slot` (`lib/deployCalendar/slotOffer.ts`, read only) finds the environment
+and checks the time with the same `checkSlot` the booking uses, or finds the first clear time ("next"). A
+refused time comes back with why and up to three clear times. A good time comes back as a card in the chat
+(`desktop/src/components/DeploySlotOfferCard.tsx`) and only the person's press on Book it books the slot,
+through the calendar's own route, where it is checked again under the environment's lock. The Agent can't
+book, move or cancel a slot by itself. Offered in every chat, never in routine, goal or helper runs.
+
+## Planned and what happened in the release evidence pack (December 12)
+
+The release evidence pack (still `v3`) gains `deploySlots`: each successful deployment of the commit with the booked slot it went out in, matched by the calendar's own `reconcile` (on time, late with minutes, or without a slot), whether the environment needs a slot now, and whether it was a rollback. `summary.deploySlots` counts them, `VERIFY.md` has one line and the zip has `deploy-slots.csv`. A deployment without a slot to an environment that needs one is a gap (a rollback or an emergency bypass, which the slot rule never holds). Only this commit's V19 deployments are matched, so a slot another commit used can still show here. Reading the calendar is not best-effort: the export fails rather than sign a wrong "without a slot". Absent from older packs. Code: `lib/deployCalendar/slotEvidence.ts` (pure), `slotsForEvidence` in `calendarStore.ts`.

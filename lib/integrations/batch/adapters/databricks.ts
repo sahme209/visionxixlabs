@@ -1,12 +1,13 @@
 import { call, isRecord, isoTime, str, type SchedulerTransport } from "../schedulerHttp";
-import { guarded, JOB_LIMIT, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
+import { guarded, stoppableRun, JOB_LIMIT, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
 
 /**
  * Databricks Jobs (Jobs API 2.2, AWS, Azure or GCP workspace). Run now is
  * `jobs/run-now` with no parameter overrides; pause/resume flip `pause_status`
  * on the job's existing schedule, file-arrival trigger or continuous setting,
  * re-sending the rest of that block unchanged (Databricks does not merge
- * nested fields). Never reads notebook output, logs or parameters.
+ * nested fields). Stop is `jobs/runs/cancel` on one active run of the job.
+ * Never reads notebook output, logs or parameters.
  */
 const ID = /^[1-9][0-9]{0,18}$/;
 const LIFE: Record<string, NormalizedRunState> = { QUEUED: "queued", PENDING: "queued", BLOCKED: "queued", WAITING_FOR_RETRY: "queued", RUNNING: "running", TERMINATING: "running" };
@@ -84,5 +85,16 @@ export class DatabricksScheduler implements SchedulerAdapter {
     const block = isRecord(after) && isRecord(after.settings) && isRecord(after.settings[p.key]) ? after.settings[p.key] as Record<string, unknown> : {};
     if ((block.pause_status === "PAUSED") !== paused) throw new Error("databricks_pause_outcome_unknown");
     return { paused };
+  }
+
+  async cancel(jobId: string, runId: string) {
+    this.id(jobId);
+    if (!ID.test(runId)) throw new Error("databricks_selection_invalid");
+    await stoppableRun(this, jobId, runId, "databricks");
+    await guarded(this.guard, "databricks");
+    // Databricks answers {} and cancels asynchronously; the run shows TERMINATING, then CANCELED.
+    const body = await this.req("POST", "runs/cancel", { run_id: Number(runId) });
+    if (!isRecord(body)) throw new Error("databricks_cancel_outcome_unknown");
+    return { runId, stopping: true as const };
   }
 }

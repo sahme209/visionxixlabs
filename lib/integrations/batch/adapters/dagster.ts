@@ -1,11 +1,12 @@
 import { call, isRecord, isoTime, type SchedulerTransport } from "../schedulerHttp";
-import { guarded, RECENT_RUN_LIMIT, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
+import { guarded, stoppableRun, RECENT_RUN_LIMIT, RUN_LIMIT, withLatestRuns, type NormalizedRunState, type SchedulerAdapter, type SchedulerJob, type SchedulerRun, type WriteGuard } from "../schedulerTypes";
 
 /**
  * Dagster (Dagster+ or self-hosted). Fixed GraphQL documents only: callers
  * never send their own GraphQL. A job id is `location::repository::job`.
  * Run now = launchRun with empty run config; pause/resume stop or start the
- * job's schedule, and only when the job has exactly one schedule.
+ * job's schedule, and only when the job has exactly one schedule. Stop =
+ * terminateRun on one of the job's runs that hasn't finished.
  */
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}$/;
 const STATES: Record<string, NormalizedRunState> = { QUEUED: "queued", NOT_STARTED: "queued", MANAGED: "queued", STARTING: "running", STARTED: "running", CANCELING: "running", SUCCESS: "succeeded", FAILURE: "failed", CANCELED: "cancelled" };
@@ -16,6 +17,7 @@ export const DAGSTER_DOCUMENTS = Object.freeze({
   launch: "mutation V19Launch($params: ExecutionParams!) { launchRun(executionParams: $params) { __typename ... on LaunchRunSuccess { run { runId jobName } } } }",
   start: "mutation V19Start($selector: ScheduleSelector!) { startSchedule(scheduleSelector: $selector) { __typename ... on ScheduleStateResult { scheduleState { status } } } }",
   stop: "mutation V19Stop($id: String!) { stopRunningSchedule(id: $id) { __typename ... on ScheduleStateResult { scheduleState { status } } } }",
+  terminate: "mutation V19Terminate($runId: String!) { terminateRun(runId: $runId) { __typename ... on TerminateRunSuccess { run { runId } } } }",
 });
 
 type Ref = { location: string; repository: string; job: string };
@@ -124,5 +126,18 @@ export class DagsterScheduler implements SchedulerAdapter {
     const status = isRecord(result) && isRecord(result.scheduleState) ? result.scheduleState.status : null;
     if (status !== (paused ? "STOPPED" : "RUNNING")) throw new Error("dagster_pause_outcome_unknown");
     return { paused };
+  }
+
+  async cancel(jobId: string, runId: string) {
+    DagsterScheduler.parseId(jobId);
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(runId)) throw new Error("dagster_selection_invalid");
+    await stoppableRun(this, jobId, runId, "dagster");
+    await guarded(this.guard, "dagster");
+    const data = await this.gql("terminate", { runId });
+    const result = isRecord(data.terminateRun) ? data.terminateRun : {};
+    const run = isRecord(result.run) ? result.run : {};
+    if (result.__typename !== "TerminateRunSuccess") throw new Error(typeof result.__typename === "string" ? "dagster_cancel_refused" : "dagster_cancel_outcome_unknown");
+    if (run.runId !== runId) throw new Error("dagster_cancel_outcome_unknown");
+    return { runId, stopping: true as const };
   }
 }

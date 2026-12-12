@@ -10,6 +10,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/releaseops/releaseServicesRead", () => ({ readReleaseServices: vi.fn(async () => ({ runnerTests: [], secretsRead: [], flagFlips: [], watch: [], incidents: [], unreadable: [], setUp: { runner: false, secrets: false, flags: false, watch: false, onCall: false } })) }));
 // V19 Watch comparisons have their own tests (watchVerification*); here nothing was compared.
 vi.mock("@/lib/releaseops/watchVerificationRead", () => ({ readWatchVerification: vi.fn(async () => ({ comparisons: [], actions: [], readable: true })) }));
+vi.mock("@/lib/deployCalendar/calendarStore", () => ({ slotsForEvidence: vi.fn(async () => ({ slots: [], slotRequired: new Set<string>() })) }));
 vi.mock("@/lib/credentials/credentialSigner", () => ({ signDeployToken: m.sign }));
 import { GET } from "../route";
 
