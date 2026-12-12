@@ -3,6 +3,7 @@
 import { matchesPattern } from "@/lib/releaseops/branchValidationEvaluator";
 import { MESSAGE_RULE_TEXT, type CommitMessageRule } from "./commitRules";
 import { targetLabel } from "./deployRule";
+import { TITLE_RULE_MUST, TITLE_RULE_TEXT, type TitleRule } from "./nameRules";
 import { combineFileRules, fileRulesLine, hasFileRules } from "./fileRules";
 import { REASON_TEXT, type MergeCheckReason, type MergeCheckRule, type MergeCheckVerdict } from "./mergeCheck";
 import { enforcedRule, REASON_TRIAL_RULE, trialOnlyRules, type TrialRule } from "./ruleTrials";
@@ -16,6 +17,8 @@ const LINE_RULE: Record<string, TrialRule> = {
   Commits: "commits",
   "Commit messages": "commits",
   "Commit authors": "commits",
+  Title: "names",
+  "Branch name": "names",
   Deploys: "deployed",
   Files: "files",
   Secrets: "secrets",
@@ -97,6 +100,20 @@ export function requirementsFor(data: { rules: readonly MergeCheckRule[]; verdic
         : { label: "Commit authors", state: "ok", detail: `Every author and committer uses ${domains.join(", ")}` });
     }
   }
+  const titleRules = [...new Set(applying.map((rule) => rule.titleRule ?? null).filter((rule): rule is TitleRule => rule !== null))].sort();
+  if (titleRules.length > 0) {
+    const wanted = titleRules.map((rule) => TITLE_RULE_TEXT[rule]).join(" and ");
+    items.push(has("pull_title_rule")
+      ? { label: "Title", state: "failed", detail: `The title must ${titleRules.map((rule) => TITLE_RULE_MUST[rule]).join(" and ")}. Edit the title; V19 checks again within 5 minutes` }
+      : { label: "Title", state: "ok", detail: `The title ${wanted}` });
+  }
+  const branchLists = applying.map((rule) => [...(rule.branchPatterns ?? [])]).filter((list) => list.length > 0);
+  if (branchLists.length > 0) {
+    const allowed = branchLists.map((list) => list.join(" or ")).join("; and ");
+    items.push(has("branch_name_unverifiable") ? { label: "Branch name", state: "failed", detail: REASON_TEXT.branch_name_unverifiable }
+      : has("branch_name_rule") ? { label: "Branch name", state: "failed", detail: `The branch name must match ${(verdict.branchPatternsMissed ?? branchLists).map((list) => list.join(" or ")).join("; and ")}. A branch can't be renamed on an open pull request: push it under a matching name and open a new one` }
+      : { label: "Branch name", state: "ok", detail: `The branch name matches ${allowed}` });
+  }
   const deployTargets = [...new Set(applying.flatMap((rule) => rule.requiredDeployments ?? []))];
   if (deployTargets.length > 0) {
     const names = Object.assign({}, ...applying.map((rule) => rule.deployTargetNames ?? {})) as Record<string, string>;
@@ -159,6 +176,10 @@ export interface MergePlan {
   approvals: number;
   commitMessage: CommitMessageRule | null;
   authorDomains: string[];
+  /** The pull request title rules that apply (every one must hold). */
+  titleRules: TitleRule[];
+  /** Branch name patterns, one list per environment; the branch must match a pattern of each. */
+  branchPatterns: string[][];
   /** Where the head commit must have deployed first, as display labels. */
   deployFirst: string[];
   /** The file rules as one line ("2 protected paths · no .exe · files up to 5 MB"), or null when off. */
@@ -188,6 +209,8 @@ export function mergePlanFor(rules: readonly MergeCheckRule[], targetBranch: str
     approvals: Math.max(1, ...applying.map((rule) => rule.requiredApprovals ?? 1)),
     commitMessage: applying.map((rule) => rule.commitMessage ?? null).find((rule): rule is CommitMessageRule => rule !== null) ?? null,
     authorDomains: [...new Set(applying.flatMap((rule) => rule.authorDomains ?? []))].sort(),
+    titleRules: [...new Set(applying.map((rule) => rule.titleRule ?? null).filter((rule): rule is TitleRule => rule !== null))].sort(),
+    branchPatterns: applying.map((rule) => [...(rule.branchPatterns ?? [])]).filter((list) => list.length > 0),
     deployFirst: [...new Set(applying.flatMap((rule) => (rule.requiredDeployments ?? []).map((target) => targetLabel(target, rule.deployTargetNames))))],
     fileRules: (() => {
       const combined = combineFileRules(applying.map((rule) => rule.fileRules ?? { paths: [], extensions: [], maxFileKb: null }));
