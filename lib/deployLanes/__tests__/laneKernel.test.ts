@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   admitExternalGate, admitV19Deploy, boardEnvironment, externalProviderLabel, holderSentence, buildTimeline, busyMessage, durationWords, holdDeadline, laneOrder, laneStep,
-  matchEnvironment, ordinal, parseLaneSettings, parseProtectionRuleRequest, parseWorkflowRunCompleted,
+  matchEnvironment, ordinal, parseLaneSettings, parseProtectionRuleRequest, parseWorkflowRunCompleted, runFinishedWell,
   type LaneClaim, type LaneSettings,
 } from "../laneKernel";
 
@@ -290,5 +290,39 @@ describe("outside pipelines (external_gate)", () => {
     const env = boardEnvironment({ environmentId: "env", name: "Prod", slug: "prod", tier: "prod", settings: ON, claims: [ext({ id: "e", state: "active", startedAt: at(0), provider: "gitlab", actorLabel: "GitLab" })], running: [], viewerUserId: null, now: at(3) });
     expect(env.holder).toMatchObject({ source: "external_gate", provider: "gitlab" });
     expect(env.sentence).toBe("GitLab is deploying contoso · web · run 4821 (3 min).");
+  });
+});
+
+describe("runs waiting for a booked slot (deploy calendar round 5)", () => {
+  it("passes over a held run and gives the turn to the next one in line", () => {
+    const held = claim({ id: "held", source: "github_run", runId: "9", slotHeld: true, requestedAt: at(0) });
+    const next = claim({ id: "next", requestedAt: at(1) });
+    expect(laneStep([held, next], ON, at(2))).toEqual([{ kind: "turn", claimId: "next" }]);
+  });
+
+  it("does nothing while the only run in line is held, and goes on once a slot covers it", () => {
+    const run = claim({ id: "run", source: "github_run", runId: "9", slotHeld: true });
+    expect(laneStep([run], ON, at(2))).toEqual([]);
+    expect(laneStep([{ ...run, slotHeld: false }], ON, at(3))).toEqual([{ kind: "turn", claimId: "run" }, { kind: "clear", claimId: "run" }]);
+  });
+
+  it("does not clear a run whose slot closed after it got its turn", () => {
+    const run = claim({ id: "run", source: "github_run", runId: "9", state: "turn", turnAt: at(0), slotHeld: true });
+    expect(laneStep([run], ON, at(5))).toEqual([]);
+    expect(laneStep([{ ...run, slotHeld: false }], ON, at(5))).toEqual([{ kind: "clear", claimId: "run" }]);
+  });
+
+  it("shows the held run on the board", () => {
+    const env = boardEnvironment({ environmentId: "e", name: "Production", slug: "production", tier: "production", settings: ON, claims: [claim({ id: "run", source: "github_run", runId: "9", slotHeld: true })], running: [], viewerUserId: null, now: at(2) });
+    expect(env.queue[0].slotHeld).toBe(true);
+  });
+
+  it("reads whether a finished run succeeded only from V19's own wording", () => {
+    expect(runFinishedWell("acme/api run 77 finished; the lane is free")).toBe(true);
+    expect(runFinishedWell("Octopus Deploy run Release 41 finished in Octopus Deploy; the lane is free")).toBe(true);
+    expect(runFinishedWell("acme/api run 77 ended (failure); the lane is free")).toBe(false);
+    expect(runFinishedWell("GitLab run x ended in GitLab (failed); the lane is free")).toBe(false);
+    expect(runFinishedWell("Harness run x failed in Harness; the lane is free")).toBe(false);
+    expect(runFinishedWell(null)).toBe(false);
   });
 });

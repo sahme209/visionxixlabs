@@ -418,8 +418,8 @@ describe("POST /api/desktop/agent/conversations/[id]/messages", () => {
   it.each([
     {skillId: "airflow-diagnostics", tools: ["list_airflow_dags", "read_airflow_runs", "read_airflow_tasks"]},
     {skillId: "batch-diagnostics", tools: ["list_prefect_flows", "read_prefect_flow_runs", "read_prefect_task_runs", "list_dagster_jobs", "read_dagster_runs", "list_argo_templates", "list_argo_workflows"]},
-    {skillId: "repository-code-review", tools: ["list_integrations", "list_github_files", "inspect_github_repository", "search_github_code", "read_github_file"]},
-    {skillId: "debugging-investigation", tools: ["list_integrations", "list_github_files", "inspect_github_repository", "search_github_code", "read_github_file"]},
+    {skillId: "repository-code-review", tools: ["list_integrations", "list_github_files", "inspect_github_repository", "search_github_code", "read_github_file", "read_github_pull_request", "read_github_history"]},
+    {skillId: "debugging-investigation", tools: ["list_integrations", "list_github_files", "inspect_github_repository", "search_github_code", "read_github_file", "read_github_pull_request", "read_github_history"]},
     {skillId: "terraform-review", tools: ["list_integrations", "list_github_files", "search_github_code", "read_github_file"]},
   ])("keeps the $skillId invocation within its observation tools", async ({skillId, tools}) => {
     mocks.findManySkills.mockResolvedValue([{skillId, status: "enabled"}]);

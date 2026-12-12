@@ -17,6 +17,7 @@ const ERRORS: Record<string, string> = {
   key_format_invalid: "That doesn't look like a key for this provider. Check you copied the whole key.",
   provider_not_supported: "That provider isn't supported yet.",
   invalid_request_origin: "Reload the page and try again.",
+  key_rejected_by_provider: "The provider turned this key down, so it wasn't saved. Check it's active and copied in full.",
 };
 
 export function timeAgo(iso: string, now: number = Date.now()): string {
@@ -83,7 +84,9 @@ export function ProviderKeysPanel() {
     setBusy(null);
     if (!body?.ok) { setMessage({ kind: "error", text: ERRORS[body?.error] ?? "The key could not be saved. Try again." }); return; }
     setDrafts((d) => ({ ...d, [provider]: "" }));
-    setMessage({ kind: "ok", text: `${LABEL[provider]} key saved. Calls on ${LABEL[provider]} models now run on your key.` });
+    setMessage({ kind: "ok", text: body.data?.check === "accepted"
+      ? `${LABEL[provider]} accepted the key and it's saved. Calls on ${LABEL[provider]} models now run on it.`
+      : `${LABEL[provider]} key saved. V19 couldn't reach ${LABEL[provider]} to check it just now; the first call will.` });
     await load();
   }
 
@@ -141,7 +144,7 @@ export function ProviderKeysPanel() {
                   className="mt-1 w-full rounded-md border border-white/10 bg-transparent px-3 py-2 text-xs text-zinc-100" />
                 <div className="mt-3 flex flex-wrap gap-3">
                   <button type="button" disabled={busy !== null || !drafts[provider].trim()} onClick={() => void save(provider)}
-                    className="cockpit-btn disabled:opacity-50">{busy === provider ? "Saving…" : "Save key"}</button>
+                    className="cockpit-btn disabled:opacity-50">{busy === provider ? `Checking with ${LABEL[provider]}…` : "Save key"}</button>
                   {saved && <button type="button" disabled={busy !== null} onClick={() => void remove(provider)}
                     className="cockpit-btn cockpit-btn-quiet disabled:opacity-50">Remove key</button>}
                 </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  unusedDays,
+  unusedDays, leakStatus, checkLeakNote,
   checkReason, checkRotateEveryDays, consumersOf, describeSecretChange, governingEnvironment, maskSecretValues,
   reminderDue, rotationComplete, rotationState, secretChangeContent, secretsEnabled, valuesReusedAcrossTiers,
 } from "../secretsKernel";
@@ -120,5 +120,20 @@ describe("unusedDays", () => {
   it("counts from the last read, or from creation when never read", () => {
     expect(unusedDays({ createdAt: daysAgo(200), lastReadAt: daysAgo(45), recentConsumers: 0 }, now)).toBe(45);
     expect(unusedDays({ createdAt: daysAgo(30), lastReadAt: null, recentConsumers: 0 }, now)).toBe(30);
+  });
+});
+
+describe("leakStatus", () => {
+  it("is null when nothing was marked", () => {
+    expect(leakStatus({ version: 3, leakedVersion: null }, [{ version: 1 }])).toBeNull();
+  });
+  it("is live while the current version is exposed, running while a workload holds one, then contained", () => {
+    expect(leakStatus({ version: 2, leakedVersion: 2 }, [{ version: 2 }, { version: 1 }])).toEqual({ status: "live", exposedWorkloads: 2 });
+    expect(leakStatus({ version: 3, leakedVersion: 2 }, [{ version: 2 }, { version: 3 }])).toEqual({ status: "running", exposedWorkloads: 1 });
+    expect(leakStatus({ version: 3, leakedVersion: 2 }, [{ version: 3 }])).toEqual({ status: "contained", exposedWorkloads: 0 });
+  });
+  it("needs a note that says what happened", () => {
+    expect(checkLeakNote("oops")).toEqual({ ok: false, error: "leak_note_required" });
+    expect(checkLeakNote("  Pasted into a public issue  ")).toEqual({ ok: true, value: "Pasted into a public issue" });
   });
 });

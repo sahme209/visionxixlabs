@@ -130,7 +130,7 @@ rules:
     ] })!;
     expect(r.verdict).toBe("not_checked");
     expect(r.files.map((f) => f.state)).toEqual(["not_checked", "not_checked", "not_checked"]);
-    expect(r.files[0].note).toContain("helm template");
+    expect(r.files[0].note).toContain("V19 render step");
     expect(r.sentence).toBe("V19 could not read the Kubernetes files in this change; check them by hand.");
   });
 

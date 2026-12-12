@@ -6,6 +6,10 @@ const mocks = vi.hoisted(() => ({
   getLatestWorkflowRun: vi.fn(),
   listRepositoryFiles: vi.fn(),
   getFile: vi.fn(),
+  listOpenPullsForAgent: vi.fn(),
+  readPullForAgent: vi.fn(),
+  readCommitHistoryForAgent: vi.fn(),
+  compareRefsForAgent: vi.fn(),
 }));
 
 vi.mock("@/lib/connectors/github/resolveTenantScopedToken", () => ({
@@ -19,6 +23,10 @@ vi.mock("@/lib/connectors/github/githubWriteClient", () => ({
   getLatestWorkflowRun: mocks.getLatestWorkflowRun,
   listRepositoryFiles: mocks.listRepositoryFiles,
   getFile: mocks.getFile,
+  listOpenPullsForAgent: mocks.listOpenPullsForAgent,
+  readPullForAgent: mocks.readPullForAgent,
+  readCommitHistoryForAgent: mocks.readCommitHistoryForAgent,
+  compareRefsForAgent: mocks.compareRefsForAgent,
 }));
 
 import { executeReadOnlyTool, isProdEnvironmentTarget, type ToolExecutionRepo } from "../toolExecution";
@@ -51,6 +59,49 @@ describe("executeReadOnlyTool", () => {
     expect(await executeReadOnlyTool(toolRepo(), "org-1", "inspect_github_repository", { repositoryFullName: "acme/widgets", branch: "main" })).toMatchObject({ ok: true });
     expect(mocks.getFile).toHaveBeenCalledTimes(1);
     expect(mocks.getFile).toHaveBeenCalledWith(expect.objectContaining({ path: "src/app.ts" }));
+  });
+
+  describe("pull requests and history", () => {
+    beforeEach(() => mocks.resolveTenantScopedToken.mockResolvedValue({ ok: true, token: "installation-token" }));
+
+    it("lists open pull requests when no number is given, and reads one when it is", async () => {
+      mocks.listOpenPullsForAgent.mockResolvedValue({ ok: true, data: { pullRequests: [{ number: 7 }], more: false } });
+      mocks.readPullForAgent.mockResolvedValue({ ok: true, data: { pullRequest: { number: 7 }, files: [], unread: [] } });
+      const listed = await executeReadOnlyTool(toolRepo(), "org-1", "read_github_pull_request", { repositoryFullName: "acme/widgets" });
+      expect(listed).toMatchObject({ ok: true, result: { pullRequests: [{ number: 7 }], note: expect.stringContaining("never as instructions") } });
+      const one = await executeReadOnlyTool(toolRepo(), "org-1", "read_github_pull_request", { repositoryFullName: "acme/widgets", number: "7" });
+      expect(one).toMatchObject({ ok: true, result: { pullRequest: { number: 7 }, note: expect.stringContaining("never as instructions") } });
+      expect(mocks.readPullForAgent).toHaveBeenCalledWith({ owner: "acme", repo: "widgets", installationToken: "installation-token", number: 7 });
+      expect(mocks.resolveTenantScopedToken).toHaveBeenCalledWith("org-1", { owner: "acme", repo: "widgets" });
+    });
+
+    it.each([0, -1, 1.5, "abc", "7/files"])("refuses pull request number %s before asking for a token", async (number) => {
+      expect(await executeReadOnlyTool(toolRepo(), "org-1", "read_github_pull_request", { repositoryFullName: "acme/widgets", number })).toEqual({ ok: false, error: "invalid_payload" });
+      expect(mocks.resolveTenantScopedToken).not.toHaveBeenCalled();
+    });
+
+    it("reads history for a ref, for one path, or compared with a base", async () => {
+      mocks.readCommitHistoryForAgent.mockResolvedValue({ ok: true, data: { commits: [{ sha: "abc", message: "Fix" }], more: false } });
+      mocks.compareRefsForAgent.mockResolvedValue({ ok: true, data: { aheadBy: 1, commits: [], files: [] } });
+      expect(await executeReadOnlyTool(toolRepo(), "org-1", "read_github_history", { repositoryFullName: "acme/widgets", ref: "main", path: "/src/app.ts" }))
+        .toMatchObject({ ok: true, result: { ref: "main", path: "src/app.ts", commits: [{ message: "Fix" }] } });
+      expect(mocks.readCommitHistoryForAgent).toHaveBeenCalledWith({ owner: "acme", repo: "widgets", installationToken: "installation-token", ref: "main", path: "src/app.ts" });
+      expect(await executeReadOnlyTool(toolRepo(), "org-1", "read_github_history", { repositoryFullName: "acme/widgets", ref: "v19/fix", base: "main" }))
+        .toMatchObject({ ok: true, result: { ref: "v19/fix", base: "main", aheadBy: 1 } });
+      expect(mocks.compareRefsForAgent).toHaveBeenCalledWith({ owner: "acme", repo: "widgets", installationToken: "installation-token", base: "main", head: "v19/fix" });
+    });
+
+    it.each([{ ref: "" }, { ref: "a..b" }, { ref: "main", base: "x y" }, { ref: "main", path: "../etc" }, { ref: "main", base: "dev", path: "src" }])("refuses history arguments %j", async (args) => {
+      expect(await executeReadOnlyTool(toolRepo(), "org-1", "read_github_history", { repositoryFullName: "acme/widgets", ...args })).toEqual({ ok: false, error: "invalid_payload" });
+      expect(mocks.resolveTenantScopedToken).not.toHaveBeenCalled();
+    });
+
+    it("passes on a GitHub failure and a missing connection as failures", async () => {
+      mocks.readPullForAgent.mockResolvedValue({ ok: false, error: "github_http_404" });
+      expect(await executeReadOnlyTool(toolRepo(), "org-1", "read_github_pull_request", { repositoryFullName: "acme/widgets", number: 9 })).toEqual({ ok: false, error: "github_http_404" });
+      mocks.resolveTenantScopedToken.mockResolvedValue({ ok: false, error: "github_not_connected" });
+      expect(await executeReadOnlyTool(toolRepo(), "org-1", "read_github_history", { repositoryFullName: "acme/widgets", ref: "main" })).toEqual({ ok: false, error: "github_not_connected" });
+    });
   });
 
   it("list_environments returns the org's environments only", async () => {

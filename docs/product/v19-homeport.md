@@ -1112,3 +1112,51 @@ Like Render's daily disk snapshots: each environment's persistent disk is copied
 - **Cockpit**: under the disk, each environment shows its last backup (or why there is none), Back up now, and a table of backups with size, time and Restore (confirmed). Ops actions `disk_backup { targetId }` and `disk_restore { targetId, file }` (owners and admins; `disk_off`, `disk_not_on_server_yet`, `backup_not_found`, `restore_in_progress`). Audit `hosting.disk_backup_requested|disk_backup_failed|disk_restore_requested|disk_restored|disk_restore_failed` in Activity.
 - **Honest limits**: backups are taken while the app runs (keep a SQLite database's own backup, e.g. from a job) and stay on the same server, so they don't survive losing the server. Deleting the disk's files deletes its backups (`removeDisks` lists both volumes; the state rows go).
 - Migration `20261212100000_hosting_disk_backups` must be applied to production with the deploy (without it no backups are sent and the cockpit shows none; deploys and the disk itself keep working). No `/api/v1` change. Demo step `19z34`. Tests in `lib/hosting/__tests__/hostingDiskBackups.test.ts` and `hostingDisk.test.ts`.
+
+## Deploy settings in v19.json (December 12, upgrade round BD)
+
+- **What**: an Automatic build's `v19.json` can set `preDeployCommand` (string, or `null` for none in that commit), `preDeployTimeoutMinutes` (1–30, default 10, only beside a command) and `healthCheckPath` (same path rule as Settings), like Render's blueprint. Rules in `lib/hosting/hostingRepoConfig.ts` (`parseRepoConfig` → `config.deploy`, `deployKeys`, `deployLabelValue` / `deployFromLabel`, `fromFileLabel` now also names "pre-deploy command" and "health check path").
+- **How it travels**: `zeroConfig.ts` appends `LABEL v19.deploy="<base64 JSON>"` as the last line of the generated Dockerfile (`withDeployLabel`, also on an app's own Dockerfile found by Automatic mode), so the setting belongs to the exact build: a rollback to that image uses that commit's values.
+- **Server**: `readDesiredState` sends `repoConfig: true` only for Automatic builds (`dockerfilePath === AUTO_DOCKERFILE`), so a pulled CI image's own labels never steer a deploy. A rollout report may carry `healthPath` (validated in `parseAgentReport`); the store saves it on the rollout before it finishes, so probes after a restart and failure explanations use the file's path.
+- **Agent 0.25.0**: after the build or pull, `withFileSettings` reads the label; a damaged label is ignored as a whole and said in the log. `preDeploy` from the file applies to releases only (previews never run one); `healthCheckPath` replaces the path waited for. The log says "From v19.json in this commit: …".
+- **Kept in Settings, said by name**: `disk`, `instances`/`scaling`, `domains` (and `releaseCommand`/`preDeploy`/`healthPath` point at the right key). A disk changes what the server keeps and deleting it can't be undone, so it stays reviewed and audited.
+- No migration. Demo step 19z35. Tests in `lib/hosting/__tests__/hostingRepoConfig.test.ts`; the agent's reader was checked against the TypeScript writer, and the label against a real `docker build`.
+
+## Server disk space and a low-space alert (December 12, upgrade round BE)
+
+- **Agent 0.26.0**: `readStorage` asks Docker's `GET /system/df` every 10 minutes (120 s limit) and sends `facts.storage = { at, volumes: [{ name, sizeMb }], imagesMb (LayersSize), imagesUnusedMb (own layers of images no container uses), buildCacheMb (not shared) }`. Only volumes named `v19-disk-…` / `v19-db-…` (and their `-backups`) are listed. An unreadable count keeps the last one, which carries its own time.
+- **Rules** (`lib/hosting/hostingStorage.ts`, pure): `parseStorage` (also used by `cleanFacts`), `volumeOwner`, `storageTotals`, `biggestUses`, `slotDiskUsage`, `diskLevel` (low at ≥90% or <2 GB free, ok under 85% with ≥3 GB free, in between keeps the state).
+- **Alert**: new kind `disk_low`, rule `diskLow` (on by default, Settings → Alerts). `alertOnServerDisk` runs after each metrics report: one firing alert per app, on its first environment on that server its alerts watch; resolves on every app when the disk is back to ok. Summary names the biggest uses. Nothing is deleted.
+- **Cockpit**: the server card lists what uses the disk and when it was counted, with a plain warning when it is low; Needs you's disk item names the biggest uses.
+- No migration. Demo step 19z36. Tests in `lib/hosting/__tests__/hostingStorage.test.ts`; the agent's count was checked against real Docker (a 5 MB file in a `v19-disk-…` volume read as 5 MB, a foreign volume left out).
+
+## Background workers (December 12, upgrade round BF)
+
+Apps that serve no web traffic (queue consumers, bots, long-lived schedulers), like Render's background workers.
+
+- **Setting**: `routing.worker = { since, by }` (`lib/hosting/hostingWorker.ts`, pure: `workerOf`, `validateWorker`, `workerJson`, `isWorkerRelease`). Saved by `setWorker` (`hostingRoutingStore.ts`, compare-and-swap on `updatedAt`, audit `hosting.worker_changed`), ops action `worker { on }` (owners and admins). Turning it on is refused while an environment has a custom domain (`worker_has_domains`), pull request previews are on (`worker_previews_on`), branch previews are set (`worker_branch_previews_on`), an environment rolls out gradually (`worker_no_gradual_rollouts`) or a canary runs (`worker_canary_running`). Saving routing rules keeps the setting.
+- **While on**: `placeApp` refuses custom domains, `setGradualRollout` and `setBranchPreviews` refuse, pull request and branch preview deliveries are skipped (`worker_no_previews`), folder deploys and release copies are refused (`worker_no_address`).
+- **Desired state**: a worker release gets `worker: true`, no domains (not even the server address), empty routing and never a canary share.
+- **Agent 0.27.0**: `workerHealthy` waits 15 s, then requires the container to be running with `RestartCount` 0 (a crashing container under `unless-stopped` shows as running between restarts, so the restart count is what catches it; checked against real Docker). The minute probe of a worker slot checks that every copy runs instead of requesting a path. No proxy route is written for a slot without domains.
+- **Cockpit**: Settings → Background worker panel; refusals explained in plain words.
+- No migration. Demo step 19z37. Tests in `lib/hosting/__tests__/hostingWorker.test.ts`.
+
+## Private networking (December 12, upgrade round BG)
+
+Like Render's private network and Railway's `*.railway.internal`, with environment isolation.
+
+- **Rules** (`lib/hosting/hostingNetwork.ts`, pure): `envNetwork` (`v19-env-<16 hex>`, FNV-1a of the environment id, stable across servers), `PREVIEW_NETWORK` (`v19-previews`), `networkFor(kind, environmentId)`, `privateHost` (`<app slug>.internal`), `privateUrl`, `databaseNetworks`, `serverNetworks`.
+- **Desired state**: each rollout view gets `network` and, for releases, `privateHost`; each database gets `networks` (the environments it serves on that server); the response lists the server's `networks`.
+- **Agent 0.28.0**: `ensureNetwork` creates a labelled bridge network and connects Caddy and the agent to it (so routing and health checks keep working); app copies join their network with the private name as an alias (`NetworkingConfig`), pre-deploy commands and jobs join without the alias; `V19_PRIVATE_HOST` is set for releases. `syncDbNetworks` connects a database to its environments, removes it from others, and takes it off the old shared `v19-hosting` network once no app container is left there. Every 5 minutes `tendNetworks` re-checks Caddy's and the agent's connections and removes networks no app uses. Without `network` (an older V19) everything stays on `v19-hosting`.
+- **Before this round** every container on a server shared `v19-hosting`, so a preview could resolve a production database by name (it still needed the password). Now that path is closed from each environment's next deploy.
+- **Checked on real Docker** (the agent's own functions): same-environment app reached `api.internal` across two copies; another environment and a preview could not resolve it or the app's container name; Caddy and the agent reached it; the database was reachable only from its environment and left the shared network once empty; an unused environment network was removed.
+- **Cockpit**: Settings → Private network shows the address. Only apps on the same server share a network.
+- No migration. Demo step 19z38. Tests in `lib/hosting/__tests__/hostingNetwork.test.ts`.
+
+## Autoscaling (December 12, upgrade round BH)
+
+- **What**: per environment, `HostingTarget.autoscale` `{min, max, cpuPercent, memoryPercent, p95Ms, requestsPerCopy}` (at least one target; memory needs a memory limit; a worker can't use traffic targets; never with a persistent disk). Cockpit Scaling → Autoscaling; ops action `autoscale`, audit `hosting.autoscale_changed`.
+- **Rules** (`lib/hosting/hostingAutoscale.ts`, pure): clamp into range first; up when a signal is over target in each of the last 3 minutes, to `ceil(copies × worst ratio)` (at least one more, at most max), 3-minute cooldown; down one copy when every signal stayed under 60% of target for 10 minutes judged with one copy fewer, 10-minute cooldown; minutes without numbers never count as quiet; nothing during a deploy or gradual rollout.
+- **Where**: `autoscaleServer` (`hostingAutoscaleStore.ts`) runs in `readDesiredState` when the server checks in (each environment at most once a minute), from `HostingMetricSample.apps` (CPU and memory per environment) and `HostingSlotSample` (requests, p95); it updates `instances` with compare-and-swap and audits `hosting.autoscaled` with the reason. A manual scale stays inside the range. No agent change (the agent already follows `instances`).
+- Like Render's autoscaling (CPU/memory) and Heroku's (response time). Not claimed: scale to zero, scaling across servers.
+- Migration `20261212110000_hosting_autoscale` must be applied to production with the deploy. Demo step 19z39. Tests in `lib/hosting/__tests__/hostingAutoscale.test.ts`.

@@ -9,10 +9,11 @@ import { cleanFacts } from "@/lib/hosting/hostingKernel";
 import { buildImageTag, buildsOnServer, defaultHost } from "@/lib/hosting/hostingPlatform";
 import { devVariables, rolloutDockerfile } from "@/lib/hosting/hostingApps";
 import { releaseAddressEndsAt, releaseAddressesToRetire, releaseAddressPlan, releaseAddressSlot, type ReleaseAddressError } from "@/lib/hosting/hostingReleaseAddress";
+import { workerOf } from "@/lib/hosting/hostingWorker";
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export type OpenReleaseError = ReleaseAddressError | "app_not_found";
+export type OpenReleaseError = ReleaseAddressError | "app_not_found" | "worker_no_address";
 export type OpenReleaseResult = { ok: true; url: string | null; slot: string; endsAt: string; reused: boolean } | { ok: false; error: OpenReleaseError };
 
 /**
@@ -24,6 +25,8 @@ export async function openReleaseAddress(ctx: { organizationId: string; userId: 
   if (typeof releaseId !== "string" || !ID_RE.test(releaseId)) return { ok: false, error: "release_not_found" };
   const app = await prisma.hostingApp.findFirst({ where: { id: appId, organizationId: ctx.organizationId } });
   if (!app) return { ok: false, error: "app_not_found" };
+  // A release copy runs at its own address; a background worker has none (and a second copy would do its work twice).
+  if (workerOf(app.routing)) return { ok: false, error: "worker_no_address" };
   const release = await prisma.hostingRollout.findFirst({ where: { id: releaseId, appId: app.id, organizationId: ctx.organizationId }, select: { id: true, kind: true, status: true, serverId: true, image: true, builtImageId: true, buildMode: true, dockerfilePath: true, commitSha: true, branch: true, environmentId: true } });
   const plan = releaseAddressPlan(release, { buildsOnServer: buildsOnServer(app.buildMode), previewServerId: app.previewServerId });
   if (!plan.ok || !release) return { ok: false, error: plan.ok ? "release_not_found" : plan.error };

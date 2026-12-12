@@ -41,8 +41,9 @@ environment's longest hold runs out.
 
 ## Honest limits
 
-- Covered by automated tests (`lib/externalGates/__tests__/kubernetesGate*.test.ts`); the manifests parse as YAML. Not
-  yet run in a live Argo CD, Argo Rollouts or Flagger cluster. Say so; never claim it has been.
+- Covered by automated tests (`lib/externalGates/__tests__/kubernetesGate*.test.ts`); and proven in a throwaway
+  kind cluster in CI with real Argo CD and Flagger (not a customer cluster; Argo Rollouts not yet run). Never claim a
+  customer cluster run.
 - Flagger cannot send headers, so its key travels in the Canary's webhook `metadata.v19_api_key`: anyone who can read
   the Canary can read it. Use a key with only `governance:request`, templated from a Secret.
 - The cluster name is the team's own label; V19 does not verify which cluster is asking.
