@@ -50,6 +50,8 @@ const ERRORS: Record<string, string> = {
   gate_not_in_run: "That gate does not belong to this run.",
   v19_not_protection_rule: "GitHub only accepts V19's answer once the V19 App is a deployment protection rule on this environment.",
   environment_busy: "Another deploy holds this environment. Approve this run when it's its turn.",
+  deploy_slot_required: "This environment takes deploys only in a booked slot, and no open slot covers this run. Book one that names this repository, or your own, in the desktop app (Deployments → Calendar), then approve.",
+  deploy_slots_unavailable: "V19 couldn't read the deploy calendar to check for a booked slot, so the run wasn't approved. Try again in a moment.",
   run_still_running: "The run is still going. Cancel it first, or wait for it to finish.",
   run_already_finished: "The run already finished. The map has been refreshed.",
   v19_cannot_control_runs: "GitHub refused. The V19 GitHub App needs Actions read and write access on this repository.",

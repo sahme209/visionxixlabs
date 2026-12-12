@@ -30,6 +30,16 @@ export function slotWhen(slot: Pick<CalendarSlot, "startsAt" | "endsAt">, timeZo
   return `${calendarTime(slot.startsAt, timeZone)} to ${sameDay ? clockTime(slot.endsAt, timeZone) : calendarTime(slot.endsAt, timeZone)}`;
 }
 
+/** " · through GitHub Actions" for a deploy V19 didn't start itself; empty for V19's own deploys. */
+export function deployVia(deploy: Pick<CalendarDeploy, "via"> | undefined): string {
+  return deploy?.via ? ` · through ${deploy.via}` : "";
+}
+
+/** One deploy that matched no slot: "acme/api · Production · Thu 10 Dec, 14:05 · @dana · through GitHub Actions". */
+export function unplannedLine(deploy: CalendarDeploy, environmentName: string, timeZone?: string): string {
+  return `${deploy.repositoryFullName ?? "A deploy"} · ${environmentName} · ${calendarTime(deploy.startedAt ?? deploy.at, timeZone)}${deploy.by ? ` · ${deploy.by}` : ""}${deployVia(deploy)}`;
+}
+
 export const POLICY_WORDS = {
   feeds: { on: "Members can subscribe in their own calendar", off: "Calendar subscriptions are off" },
   feedDetail: { full: "Subscribed calendars show titles, repositories and who booked", busy: "Subscribed calendars show only that an environment is booked" },

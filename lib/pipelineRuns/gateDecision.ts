@@ -20,10 +20,12 @@ import { resolveTenantScopedToken, parseRepositoryFullName } from "@/lib/connect
 import { listWorkspaceGithubRepositories } from "./githubRunReader";
 import { gatewayRequestRunId } from "./runGraph";
 import { laneAllowsRunApproval, markRunApproved } from "@/lib/deployLanes/laneStore";
+import { matchEnvironment } from "@/lib/deployLanes/laneKernel";
+import { runSlotGate } from "@/lib/deployCalendar/calendarStore";
 
 export type GateDecisionError =
   | "invalid_decision" | "invalid_gate" | "invalid_repository" | "repository_not_in_workspace" | "note_required"
-  | "gate_not_in_run" | "github_not_connected" | "github_token_unavailable" | "v19_not_protection_rule" | "github_unavailable" | "environment_busy"
+  | "gate_not_in_run" | "github_not_connected" | "github_token_unavailable" | "v19_not_protection_rule" | "github_unavailable" | "environment_busy" | "deploy_slot_required" | "deploy_slots_unavailable"
   | string;
 
 export interface GateDecisionInput {
@@ -70,6 +72,21 @@ export async function decidePipelineGate(input: GateDecisionInput): Promise<Gate
     // Deploy lane: with one deploy at a time on, only the run whose turn it is may be approved.
     const lane = input.decision === "approve" ? await laneAllowsRunApproval(input.organizationId, input.repository, input.runId, gate.environment) : { ok: true as const, claimId: null };
     if (!lane.ok) return { ok: false, error: "environment_busy", status: 409, message: lane.message };
+    // Deploy calendar: when the matching V19 environment takes deploys only in a booked slot, the run may be
+    // approved only while an open slot covers it (one naming this repository, or the approver's own). Rejecting
+    // is always allowed. Unreadable refuses rather than lets it through.
+    if (input.decision === "approve") {
+      const envs = await prisma.environment.findMany({ where: { organizationId: input.organizationId }, select: { id: true, slug: true, name: true }, take: 200 }).catch(() => null);
+      if (!envs) return { ok: false, error: "deploy_slots_unavailable", status: 503, message: "V19 couldn't read the environments to check for a booked slot, so the run wasn't approved. Try again in a moment." };
+      const env = matchEnvironment(envs, gate.environment);
+      if (env) {
+        const slot = await runSlotGate({ organizationId: input.organizationId, environmentId: env.id, repositoryFullName: input.repository, personIds: [input.userId], what: "This run" });
+        if (!slot.ok) {
+          await audit(input.organizationId, "deploy_calendar.run_held", subject, `Run ${input.runId} to ${env.name} was not approved from the run map: ${slot.message}`, input.userId);
+          return { ok: false, error: slot.error, status: slot.error === "deploy_slots_unavailable" ? 503 : 409, message: slot.message };
+        }
+      }
+    }
     const token = await resolveTenantScopedToken(input.organizationId, parsed);
     if (!token.ok) return { ok: false, error: token.error, status: 409 };
     const settingsUrl = `https://github.com/${parsed.owner}/${parsed.repo}/settings/environments`;

@@ -14,7 +14,7 @@ import {
   type CalendarEnvironment, type CalendarSlot, type UpcomingSlot,
 } from "../../../lib/deployCalendar/calendarKernel";
 import { calendarNow, type NowItem } from "../../../lib/deployCalendar/calendarNow";
-import { POLICY_WORDS, slotsAsBooked, slotWhen, type DeployCalendarData } from "../../../lib/deployCalendar/calendarPresentation";
+import { POLICY_WORDS, deployVia, slotsAsBooked, slotWhen, unplannedLine, type DeployCalendarData } from "../../../lib/deployCalendar/calendarPresentation";
 import { desktopClient } from "../lib/desktopClient";
 import { CALENDAR_BOOK_EVENT, takePendingCalendarBooking } from "../lib/deploymentEvents";
 import { humanError } from "../lib/errorMessages";
@@ -151,13 +151,14 @@ export function DeployCalendar({ footer, changeRequests = [], onDeploy }: {
             {past.map((x) => {
               const env = data.environments.find((e) => e.id === x.slot.environmentId)?.name ?? "A removed environment";
               const detail = x.outcome === "late" && x.lateByMs ? `, ${spanWords(x.lateByMs)} after the slot` : x.deploy ? `, ${calendarTime(x.deploy.startedAt ?? x.deploy.at)}` : "";
-              return <li key={x.slot.id}><Dot tone={OUTCOME_TONE[x.outcome]} label={`${OUTCOME_WORD[x.outcome]}${detail}`} /><span>{x.slot.title} · {env} · {slotWhen(x.slot)} · {x.slot.bookedBy}</span></li>;
+              const via = deployVia(x.deploy);
+              return <li key={x.slot.id}><Dot tone={OUTCOME_TONE[x.outcome]} label={`${OUTCOME_WORD[x.outcome]}${detail}${via}`} /><span>{x.slot.title} · {env} · {slotWhen(x.slot)} · {x.slot.bookedBy}</span></li>;
             })}
           </ul>
           {unplanned.length > 0 && (
             <details className="dc-unplanned">
               <summary>{unplanned.length} {unplanned.length === 1 ? "deploy" : "deploys"} went out without a slot</summary>
-              <ul className="dc-record">{unplanned.slice(0, 50).map((d) => <li key={d.id}><span>{d.repositoryFullName ?? "A deploy"} · {data.environments.find((e) => e.id === d.environmentId)?.name ?? "A removed environment"} · {calendarTime(d.startedAt ?? d.at)}{d.by ? ` · ${d.by}` : ""}</span></li>)}</ul>
+              <ul className="dc-record">{unplanned.slice(0, 50).map((d) => <li key={d.id}><span>{unplannedLine(d, data.environments.find((e) => e.id === d.environmentId)?.name ?? "A removed environment")}</span></li>)}</ul>
             </details>
           )}
         </div>
@@ -266,7 +267,7 @@ function BookSlot({ data, now, replacing, preset, environmentId: askedEnvironmen
           </div>}
         </div>
       )}
-      {env?.slotRequired && <p className="dl-sentence" data-testid="dc-slot-required">{env.name} takes deploys only inside your own booked slot: from 15 minutes before it starts until it ends.</p>}
+      {env?.slotRequired && <p className="dl-sentence" data-testid="dc-slot-required">{env.name} takes deploys only inside your own booked slot: from 15 minutes before it starts until it ends. Name the repository and a GitHub or outside pipeline run of it goes on in that slot too.</p>}
       <label><span>Note for the team <span className="dl-muted">(optional)</span></span><input maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Database migration first; rollback plan in the change request" /></label>
       <div aria-live="polite" className="dc-check" data-verdict={inPast ? "refuse" : check?.verdict ?? "clear"}>
         {inPast ? <p>That time has already passed.</p> : sentences.map((s) => <p key={s}>{s}</p>)}

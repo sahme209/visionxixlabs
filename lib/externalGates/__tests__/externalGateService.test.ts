@@ -81,6 +81,22 @@ describe("settleGate", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("deploy calendar round 5: waits for a booked slot, says why on the gate and audits the hold once", async () => {
+    m.getRequest.mockResolvedValue({ status: "approved", mayProceed: false, reason: "deploy_slot_holds", slot: { message: "Production takes deploys only in a booked slot, and none that covers this is open now." } });
+    const fetchImpl = vi.fn();
+    expect(await settleGate(gateRow() as never, now, fetchImpl)).toBe("waiting");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(m.updateMany.mock.calls.at(-1)![0].data).toMatchObject({ lastError: "deploy_slot_holds" });
+    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "deploy_calendar.external_held", summary: expect.stringContaining("none that covers this is open now") }));
+    m.audit.mockClear();
+    expect(await settleGate(gateRow({ lastError: "deploy_slot_holds" }) as never, now, fetchImpl)).toBe("waiting");
+    expect(m.audit).not.toHaveBeenCalled();
+    // The slot opened but a person still has to decide: the hold note is cleared.
+    m.getRequest.mockResolvedValue({ status: "pending", mayProceed: false, reason: "awaiting_approval" });
+    expect(await settleGate(gateRow({ lastError: "deploy_slot_holds" }) as never, now, fetchImpl)).toBe("waiting");
+    expect(m.updateMany.mock.calls.at(-1)![0].data).toMatchObject({ lastError: null });
+  });
+
   it("production guard round 3: holds while the guard holds, says why on the gate and audits the hold once", async () => {
     m.getRequest.mockResolvedValue({ status: "approved", mayProceed: false, reason: "production_guard_holds", guard: { message: "Watch says web is failing.", rules: [] } });
     const fetchImpl = vi.fn();
