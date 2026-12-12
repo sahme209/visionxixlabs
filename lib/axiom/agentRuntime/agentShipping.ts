@@ -19,7 +19,7 @@ import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import { hostingOverview } from "@/lib/hosting/hostingApps";
 import { governedAppDeploy, deployOutcome } from "@/lib/hosting/appDeploy";
-import { approvalRequestStatus, findUsableApproval, markApprovalUsed, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
+import { approvalRequestStatus, findUsableApproval, markApprovalUsed, releaseUnboundApprovalClaim, requiredApprovalsFor } from "@/lib/releaseops/deployApprovals";
 import { deployApprovalsRequired } from "@/lib/releaseops/deployRisk";
 import { requestApprovalFor } from "@/lib/releaseops/requestDeployApproval";
 import { parseRepositoryFullName, resolveTenantScopedToken } from "@/lib/connectors/github/resolveTenantScopedToken";
@@ -171,7 +171,7 @@ export async function mergePullRequestForAgent(input: { organizationId: string; 
   const merged = await mergePullRequest({ owner: parsed.owner, repo: parsed.repo, pullRequestNumber: number, expectedHeadSha: pr.headSha, method, installationToken: token.token, beforeWrite });
   if (!merged.ok) {
     // Only a definite refusal gives the approval back; an unknown outcome keeps it used.
-    if (merged.error !== "action_outcome_unknown") await prisma.deployApprovalRequest.updateMany({ where: { id: usable.id, status: "used", usedByExecutionId: null }, data: { status: "approved", usedAt: null } }).catch(() => undefined);
+    if (merged.error !== "action_outcome_unknown") await releaseUnboundApprovalClaim(usable.id).catch(() => undefined);
     return { ok: false, error: merged.error };
   }
   await auditAgent(organizationId, userId, "agent.merge_executed", subject, `V19 Agent merged ${repositoryFullName}#${number} at ${pr.headSha.slice(0, 12)} into ${pr.baseRef}${usable.selfApproved ? " (self-approved in a one-person workspace)" : ""}`, { pullRequestNumber: number, commitSha: pr.headSha, mergeCommitSha: merged.data.sha, approvalId: usable.id, method });

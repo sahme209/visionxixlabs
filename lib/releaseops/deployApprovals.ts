@@ -135,6 +135,11 @@ export async function releaseApprovalClaim(id: string, executionId: string): Pro
   await prisma.deployApprovalRequest.updateMany({ where: { id, status: "used", usedByExecutionId: executionId }, data: { status: "approved", usedAt: null, usedByExecutionId: null } });
 }
 
+/** Give back an approval claimed with no deployment (a governed change or merge) when its write did not land. */
+export async function releaseUnboundApprovalClaim(id: string): Promise<void> {
+  await prisma.deployApprovalRequest.updateMany({ where: { id, status: "used", usedByExecutionId: null }, data: { status: "approved", usedAt: null } });
+}
+
 /**
  * Two-person emergency bypass. An emergency production bypass needs a second owner or admin to agree,
  * for exactly this commit, environment and requester, within the last hour. Workspaces with a single
