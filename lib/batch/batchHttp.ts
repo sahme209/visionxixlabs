@@ -35,7 +35,7 @@ export async function writeBatch(actor: BatchActor, body: Record<string, unknown
       case "propose": return out(await proposeBatchChange(actor, { flowId: body.flowId ?? undefined, definition: body.definition, reason: body.reason }));
       case "decide": { const changeId = id("changeId"); return changeId ? out(await decideBatchChange(actor, { changeId, decision: body.decision, note: body.note })) : bad("change_not_found", 404); }
       case "pause": case "resume": { const flowId = id("flowId"); return flowId ? out(await setBatchFlowPaused(actor, flowId, body.action === "pause")) : bad("flow_not_found", 404); }
-      case "run": { const flowId = id("flowId"); return flowId ? out(await runBatchFlowNow(actor, flowId)) : bad("flow_not_found", 404); }
+      case "run": { const flowId = id("flowId"); return flowId ? out(await runBatchFlowNow(actor, flowId, new Date(), body.params)) : bad("flow_not_found", 404); }
       case "backfill": { const flowId = id("flowId"); return flowId ? out(await backfillBatchFlow(actor, flowId, { from: body.from, to: body.to, reason: body.reason })) : bad("flow_not_found", 404); }
       case "missed": { const flowId = id("flowId"); return flowId ? out(await decideMissedRuns(actor, flowId, body.decision)) : bad("flow_not_found", 404); }
       case "cancel": { const runId = id("runId"); return runId ? out(await cancelBatchRun(actor, runId)) : bad("run_not_found", 404); }

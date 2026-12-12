@@ -61,3 +61,63 @@ it("lists missed schedule times with Run them and Leave them", async () => {
   await waitFor(() => expect(a.act).toHaveBeenCalledWith({ action: "missed", flowId: "f1", decision: "run" }));
   expect(await screen.findByText(/as backfill runs \(no SLA\)/)).toBeTruthy();
 });
+
+function richApi() {
+  const rich = { ...flow, recentRuns: [], definition: { ...flow.definition, timezone: "America/New_York", params: { REGION: "us" }, secrets: ["warehouse-password"], tasks: [
+    { name: "file-ready", command: "test -f /data/in.csv", dependsOn: [], retries: 0, retryDelaySeconds: 60, timeoutMinutes: 5, waitFor: { everySeconds: 30, timeoutMinutes: 120 } },
+    { name: "load", command: "python load.py", dependsOn: ["file-ready"], retries: 0, retryDelaySeconds: 60, timeoutMinutes: 30, image: "ghcr.io/acme/load:2", serverId: "s2" },
+    { name: "cleanup", command: "rm -rf /tmp/work", dependsOn: ["load"], retries: 0, retryDelaySeconds: 60, timeoutMinutes: 30, runWhen: "all_done" },
+  ] } };
+  const act = vi.fn(async (_body: Record<string, unknown>) => ({ ok: true as const, data: { runId: "r9", flowId: "f1" } }));
+  const read = vi.fn(async (q: string) => {
+    if (q === "") return { ok: true as const, data: { ...overview([]), servers: [{ id: "s1", name: "box", online: true }, { id: "s2", name: "gpu-box", online: true }], flows: [rich] } };
+    if (q.startsWith("flow=")) return { ok: true as const, data: { flow: { id: "f1", definitionDigest: "d" }, runs: [], changes: [] } };
+    return { ok: true as const, data: { run: { id: "r9", status: "running", trigger: "manual", logicalDate: iso(0), slaMissed: false, startedAt: iso(90_000), finishedAt: null, createdAt: iso(90_000), params: { REGION: "eu" } }, tasks: [
+      { id: "t1", taskName: "file-ready", status: "queued", attempt: 3, exitCode: 1, logTail: "", attempts: [{ attempt: 1, status: "not_yet", exitCode: 1, reason: null, startedAt: iso(90_000), finishedAt: iso(89_000) }, { attempt: 3, status: "not_yet", exitCode: 1, reason: null, startedAt: iso(20_000), finishedAt: iso(19_000) }], notBefore: iso(-25_000) },
+      { id: "t2", taskName: "load", status: "waiting", attempt: 0, exitCode: null, logTail: "", attempts: [], notBefore: null },
+      { id: "t3", taskName: "cleanup", status: "skipped", attempt: 0, exitCode: null, logTail: "", attempts: [], notBefore: null, outputs: { rows: "42" } },
+    ] } };
+  });
+  return { surface: "desktop" as const, read, act } as unknown as V19BatchApi & { act: typeof act };
+}
+
+it("shows a task's waiting rule, clean-up rule, own image and server, and the schedule's time zone", async () => {
+  render(createElement(V19BatchPanel, { api: richApi() }));
+  fireEvent.click(await screen.findByRole("button", { name: /nightly-ledger/ }));
+  const tasks = await screen.findByLabelText("Task dependencies");
+  expect(tasks.textContent).toMatch(/waits up to 2 h, checks every 30s/);
+  expect(tasks.textContent).toMatch(/ghcr\.io\/acme\/load:2 · on gpu-box/);
+  expect(tasks.textContent).toMatch(/clean-up: runs whatever happened/);
+  expect(screen.getByLabelText("Flow nightly-ledger").textContent).toMatch(/0 2 \* \* \* America\/New_York/);
+  expect(screen.getByLabelText("Flow nightly-ledger").textContent).toMatch(/box \+ 1 more server/);
+});
+
+it("asks for the run settings the approved version allows before starting a run", async () => {
+  const a = richApi();
+  render(createElement(V19BatchPanel, { api: a }));
+  fireEvent.click(await screen.findByRole("button", { name: /nightly-ledger/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+  expect(a.act).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("REGION"), { target: { value: "eu" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start run" }));
+  await waitFor(() => expect(a.act).toHaveBeenCalledWith({ action: "run", flowId: "f1", params: { REGION: "eu" } }));
+  const run = await screen.findByLabelText("Run details");
+  expect(run.textContent).toMatch(/not ready yet, checks again in a moment/);
+  expect(run.textContent).toMatch(/Started with REGION=eu/);
+  expect(run.textContent).toMatch(/Skipped/);
+});
+
+it("keeps every new field when a change is proposed from the form", async () => {
+  const a = richApi();
+  render(createElement(V19BatchPanel, { api: a }));
+  fireEvent.click(await screen.findByRole("button", { name: /nightly-ledger/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Propose a change" }));
+  fireEvent.change(screen.getByLabelText("Why this change"), { target: { value: "No change, same again" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+  await waitFor(() => expect(a.act).toHaveBeenCalled());
+  const sent = a.act.mock.calls[0]![0] as { definition: { timezone: string; params: unknown; secrets: unknown; tasks: Array<Record<string, unknown>> } };
+  expect(sent.definition).toMatchObject({ timezone: "America/New_York", params: { REGION: "us" }, secrets: ["warehouse-password"] });
+  expect(sent.definition.tasks[0]).toMatchObject({ name: "file-ready", waitFor: { everySeconds: 30, timeoutMinutes: 120 }, image: null, serverId: null, runWhen: null });
+  expect(sent.definition.tasks[1]).toMatchObject({ image: "ghcr.io/acme/load:2", serverId: "s2", waitFor: null });
+  expect(sent.definition.tasks[2]).toMatchObject({ runWhen: "all_done" });
+});

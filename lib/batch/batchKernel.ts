@@ -30,6 +30,19 @@ const CREDENTIAL_KEY_RE = /(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|C
 const IMAGE_RE = /^(?:[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})?\/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(?:@sha256:[0-9a-f]{64})?$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SECRET_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,62}$/;
+const PARAM_KEY_RE = /^[A-Z][A-Z0-9_]{0,31}$/;
+const OUTPUT_NAME_RE = /^[a-z][a-z0-9_]{0,31}$/;
+
+export const BATCH_MAX_PARAMS = 10;
+export const BATCH_MAX_PARAM_CHARS = 200;
+export const BATCH_MAX_OUTPUTS = 10;
+export const BATCH_MAX_OUTPUT_CHARS = 500;
+export const BATCH_MIN_WAIT_EVERY_SECONDS = 15;
+export const BATCH_MAX_WAIT_EVERY_SECONDS = 3600;
+export const BATCH_MAX_WAIT_MINUTES = 24 * 60;
+
+/** When a task with upstream tasks runs: after they all succeeded (default), whatever happened, or only after a failure. */
+export type TaskRunWhen = "all_done" | "any_failed";
 
 export interface BatchTask {
   name: string;
@@ -38,6 +51,18 @@ export interface BatchTask {
   retries: number;
   retryDelaySeconds: number;
   timeoutMinutes: number;
+  /** This task's own image; omitted = the flow's image (so older definitions keep their digest). */
+  image?: string;
+  /** This task's own server; omitted = the flow's server. Lets one flow spread its tasks over several servers. */
+  serverId?: string;
+  /**
+   * A task that waits for something outside V19 (a file, a table row, an API): its command is a check that V19 runs
+   * again every `everySeconds` until it exits 0, for at most `timeoutMinutes` from its first try. A check that exits
+   * non-zero means "not yet", never a failure; only the window running out fails the task.
+   */
+  waitFor?: { everySeconds: number; timeoutMinutes: number };
+  /** Omitted = runs when every upstream task succeeded. "all_done" = clean-up; "any_failed" = only after a failure. */
+  runWhen?: TaskRunWhen;
 }
 
 export interface BatchDefinition {
@@ -66,6 +91,13 @@ export interface BatchDefinition {
    * newest missed times, oldest first. Times missed while the flow was paused are never run by themselves.
    */
   catchUp?: "all";
+  /** IANA time zone the schedule is read in (for example "America/New_York"). Omitted = UTC. */
+  timezone?: string;
+  /**
+   * Run settings: names with their default values. A person starting a run by hand (or through the API) may give
+   * other values for these names only; tasks read them as V19_PARAM_<NAME>. Omitted when empty.
+   */
+  params?: Record<string, string>;
   tasks: BatchTask[];
 }
 
@@ -78,7 +110,9 @@ export type BatchDefinitionError =
   | "image_invalid" | "sla_invalid" | "max_active_runs_invalid" | "env_invalid" | "env_credential_named"
   | "tasks_required" | "too_many_tasks" | "task_name_invalid" | "task_name_duplicate" | "task_command_invalid"
   | "task_retries_invalid" | "task_retry_delay_invalid" | "task_timeout_invalid" | "dependency_unknown"
-  | "dependency_self" | "dependency_cycle" | "secrets_invalid" | "after_invalid" | "after_self" | "catch_up_invalid";
+  | "dependency_self" | "dependency_cycle" | "secrets_invalid" | "after_invalid" | "after_self" | "catch_up_invalid"
+  | "task_image_invalid" | "task_server_invalid" | "task_wait_invalid" | "task_wait_with_retries" | "task_run_when_invalid"
+  | "task_run_when_needs_dependency" | "timezone_invalid" | "params_invalid" | "params_credential_named";
 
 function int(value: unknown, fallback: number, lo: number, hi: number): number | null {
   if (value === undefined || value === null) return fallback;
@@ -166,7 +200,34 @@ export function parseDefinition(raw: unknown): Parsed {
     if (!Array.isArray(deps) || deps.some((d) => typeof d !== "string")) return { ok: false, error: "dependency_unknown", detail: taskName };
     const dependsOn = [...new Set((deps as string[]).map((d) => d.trim()))];
     if (dependsOn.includes(taskName)) return { ok: false, error: "dependency_self", detail: taskName };
-    tasks.push({ name: taskName, command, dependsOn, retries, retryDelaySeconds, timeoutMinutes });
+    let taskImage: string | undefined;
+    if (t.image !== undefined && t.image !== null && String(t.image).trim() !== "") {
+      const value = typeof t.image === "string" ? t.image.trim() : "";
+      if (!value || value.length > 255 || !IMAGE_RE.test(value)) return { ok: false, error: "task_image_invalid", detail: taskName };
+      if (value !== image) taskImage = value;
+    }
+    let taskServer: string | undefined;
+    if (t.serverId !== undefined && t.serverId !== null && t.serverId !== "") {
+      if (typeof t.serverId !== "string" || !ID_RE.test(t.serverId)) return { ok: false, error: "task_server_invalid", detail: taskName };
+      if (t.serverId !== input.serverId) taskServer = t.serverId;
+    }
+    let waitFor: BatchTask["waitFor"];
+    if (t.waitFor !== undefined && t.waitFor !== null) {
+      const w = t.waitFor as Record<string, unknown>;
+      if (typeof w !== "object" || Array.isArray(w)) return { ok: false, error: "task_wait_invalid", detail: taskName };
+      const everySeconds = int(w.everySeconds, 60, BATCH_MIN_WAIT_EVERY_SECONDS, BATCH_MAX_WAIT_EVERY_SECONDS);
+      const waitMinutes = int(w.timeoutMinutes, 60, 1, BATCH_MAX_WAIT_MINUTES);
+      if (everySeconds === null || waitMinutes === null) return { ok: false, error: "task_wait_invalid", detail: taskName };
+      if (retries > 0) return { ok: false, error: "task_wait_with_retries", detail: taskName };
+      waitFor = { everySeconds, timeoutMinutes: waitMinutes };
+    }
+    let runWhen: TaskRunWhen | undefined;
+    if (t.runWhen !== undefined && t.runWhen !== null && t.runWhen !== "" && t.runWhen !== "all_succeeded") {
+      if (t.runWhen !== "all_done" && t.runWhen !== "any_failed") return { ok: false, error: "task_run_when_invalid", detail: taskName };
+      if (!dependsOn.length) return { ok: false, error: "task_run_when_needs_dependency", detail: taskName };
+      runWhen = t.runWhen;
+    }
+    tasks.push({ name: taskName, command, dependsOn, retries, retryDelaySeconds, timeoutMinutes, ...(taskImage ? { image: taskImage } : {}), ...(taskServer ? { serverId: taskServer } : {}), ...(waitFor ? { waitFor } : {}), ...(runWhen ? { runWhen } : {}) });
   }
   for (const task of tasks) for (const dep of task.dependsOn) if (!names.has(dep)) return { ok: false, error: "dependency_unknown", detail: `${task.name} → ${dep}` };
   if (!topologicalLevels(tasks)) return { ok: false, error: "dependency_cycle" };
@@ -175,7 +236,24 @@ export function parseDefinition(raw: unknown): Parsed {
     if (input.catchUp !== "all") return { ok: false, error: "catch_up_invalid" };
     catchUp = "all";
   }
-  return { ok: true, definition: { name, serverId: input.serverId, environmentId, schedule, image, slaMinutes, maxActiveRuns, env, ...(secrets.length ? { secrets: secrets.sort() } : {}), ...(after.length ? { after: after.sort() } : {}), ...(catchUp ? { catchUp } : {}), tasks } };
+  let timezone: string | undefined;
+  if (input.timezone !== undefined && input.timezone !== null && String(input.timezone).trim() !== "") {
+    const zone = typeof input.timezone === "string" ? input.timezone.trim() : "";
+    if (!zone || zone.length > 64 || !validTimeZone(zone)) return { ok: false, error: "timezone_invalid" };
+    if (zone !== "UTC" && zone !== "Etc/UTC") timezone = zone;
+  }
+  const params: Record<string, string> = {};
+  if (input.params !== undefined && input.params !== null) {
+    if (typeof input.params !== "object" || Array.isArray(input.params)) return { ok: false, error: "params_invalid" };
+    const entries = Object.entries(input.params as Record<string, unknown>);
+    if (entries.length > BATCH_MAX_PARAMS) return { ok: false, error: "params_invalid" };
+    for (const [key, value] of entries) {
+      if (!PARAM_KEY_RE.test(key) || typeof value !== "string" || value.length > BATCH_MAX_PARAM_CHARS || /[\u0000\n\r]/.test(value)) return { ok: false, error: "params_invalid", detail: key };
+      if (CREDENTIAL_KEY_RE.test(key)) return { ok: false, error: "params_credential_named", detail: key };
+      params[key] = value;
+    }
+  }
+  return { ok: true, definition: { name, serverId: input.serverId, environmentId, schedule, image, slaMinutes, maxActiveRuns, env, ...(secrets.length ? { secrets: secrets.sort() } : {}), ...(after.length ? { after: after.sort() } : {}), ...(catchUp ? { catchUp } : {}), ...(timezone ? { timezone } : {}), ...(Object.keys(params).length ? { params } : {}), tasks } };
 }
 
 /** Tasks grouped into levels (each level only depends on earlier ones), or null when there is a cycle. */
@@ -204,11 +282,13 @@ export function canonicalJson(value: unknown): string {
 export function sha256(text: string): string { return createHash("sha256").update(text).digest("hex"); }
 export function definitionDigest(definition: BatchDefinition): string { return sha256(canonicalJson(definition)); }
 
-export interface ChangeLine { kind: "created" | "task_added" | "task_removed" | "task_changed" | "schedule" | "image" | "server" | "environment" | "sla" | "env" | "secrets" | "max_active_runs" | "after" | "catch_up"; detail: string }
+export interface ChangeLine { kind: "created" | "task_added" | "task_removed" | "task_changed" | "schedule" | "image" | "server" | "environment" | "sla" | "env" | "secrets" | "max_active_runs" | "after" | "catch_up" | "timezone" | "params"; detail: string }
+
+const TASK_FIELD_WORDS: Record<string, string> = { serverId: "server", waitFor: "waiting rule", runWhen: "when it runs" };
 
 /** What a change does against the current approved definition, for the reviewer. */
 export function summarizeChange(before: BatchDefinition | null, after: BatchDefinition): ChangeLine[] {
-  if (!before) return [{ kind: "created", detail: `New flow with ${after.tasks.length} task${after.tasks.length === 1 ? "" : "s"}${after.schedule ? `, schedule ${after.schedule} UTC` : after.after?.length ? "" : ", started by hand"}${after.after?.length ? `, runs after ${after.after.join(", ")}` : ""}` }];
+  if (!before) return [{ kind: "created", detail: `New flow with ${after.tasks.length} task${after.tasks.length === 1 ? "" : "s"}${after.schedule ? `, schedule ${after.schedule} ${after.timezone ?? "UTC"}` : after.after?.length ? "" : ", started by hand"}${after.after?.length ? `, runs after ${after.after.join(", ")}` : ""}` }];
   const lines: ChangeLine[] = [];
   const old = new Map(before.tasks.map((t) => [t.name, t]));
   const now = new Map(after.tasks.map((t) => [t.name, t]));
@@ -217,8 +297,8 @@ export function summarizeChange(before: BatchDefinition | null, after: BatchDefi
   for (const t of after.tasks) {
     const o = old.get(t.name);
     if (!o) continue;
-    const fields = (["command", "dependsOn", "retries", "retryDelaySeconds", "timeoutMinutes"] as const).filter((f) => canonicalJson(o[f]) !== canonicalJson(t[f]));
-    if (fields.length) lines.push({ kind: "task_changed", detail: `${t.name}: ${fields.join(", ")}` });
+    const fields = (["command", "dependsOn", "retries", "retryDelaySeconds", "timeoutMinutes", "image", "serverId", "waitFor", "runWhen"] as const).filter((f) => canonicalJson(o[f]) !== canonicalJson(t[f]));
+    if (fields.length) lines.push({ kind: "task_changed", detail: `${t.name}: ${fields.map((f) => TASK_FIELD_WORDS[f] ?? f).join(", ")}` });
   }
   if (before.schedule !== after.schedule) lines.push({ kind: "schedule", detail: `${before.schedule ?? "by hand"} → ${after.schedule ?? "by hand"}` });
   if (before.image !== after.image) lines.push({ kind: "image", detail: `${before.image} → ${after.image}` });
@@ -235,6 +315,10 @@ export function summarizeChange(before: BatchDefinition | null, after: BatchDefi
   const beforeAfter = before.after ?? [], afterAfter = after.after ?? [];
   if (canonicalJson(beforeAfter) !== canonicalJson(afterAfter)) lines.push({ kind: "after", detail: `Runs after ${beforeAfter.join(", ") || "nothing"} → ${afterAfter.join(", ") || "nothing"}` });
   if ((before.catchUp ?? "latest") !== (after.catchUp ?? "latest")) lines.push({ kind: "catch_up", detail: `Missed schedule times: ${catchUpWords(before.catchUp)} → ${catchUpWords(after.catchUp)}` });
+  if ((before.timezone ?? "UTC") !== (after.timezone ?? "UTC")) lines.push({ kind: "timezone", detail: `Schedule time zone: ${before.timezone ?? "UTC"} → ${after.timezone ?? "UTC"}` });
+  const beforeParams = before.params ?? {}, afterParams = after.params ?? {};
+  const changedParams = [...new Set([...Object.keys(beforeParams), ...Object.keys(afterParams)])].filter((k) => beforeParams[k] !== afterParams[k]).sort();
+  if (changedParams.length) lines.push({ kind: "params", detail: `Run settings: ${changedParams.join(", ")}` });
   return lines;
 }
 
@@ -279,20 +363,67 @@ export function downstreamToStart(
 
 // ---------- scheduling ----------
 
+export function validTimeZone(zone: string): boolean {
+  try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); return true; } catch { return false; }
+}
+
+const zoneFormats = new Map<string, Intl.DateTimeFormat>();
+/** A zone's wall clock at an instant, as a Date whose UTC fields hold the local date and time. */
+function wallClock(zone: string, ms: number): number {
+  let f = zoneFormats.get(zone);
+  if (!f) { f = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }); zoneFormats.set(zone, f); }
+  const p: Record<string, number> = {};
+  for (const part of f.formatToParts(new Date(ms))) if (part.type !== "literal") p[part.type] = Number(part.value);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+}
+
+/**
+ * Does the schedule run at this minute? In UTC unless the flow names a time zone; then the cron fields are read on
+ * that zone's wall clock. Clock changes: a time in the hour that is skipped in spring does not run that day, and a
+ * time in the hour that repeats in autumn runs once (the first time), unless the schedule runs every hour anyway.
+ */
+function scheduleMatcher(schedule: string, timezone?: string): ((ms: number) => boolean) | null {
+  const spec = parseCron(schedule);
+  if (!spec) return null;
+  const at = new Date(0);
+  if (!timezone) return (ms) => { at.setTime(ms); return cronMatches(spec, at); };
+  const everyHour = spec.hour.size === 24;
+  // Zone offsets only change on quarter-hour boundaries, so one lookup serves each quarter hour.
+  let quarter = NaN, offset = 0;
+  const local = (ms: number) => { const q = Math.floor(ms / 900_000); if (q !== quarter) { quarter = q; offset = wallClock(timezone, q * 900_000) - q * 900_000; } return ms + offset; };
+  return (ms) => {
+    const wall = local(ms);
+    at.setTime(wall);
+    if (!cronMatches(spec, at)) return false;
+    // The same wall-clock minute an hour ago means the clock went back: this is the repeat.
+    return everyHour || wallClock(timezone, ms - 3_600_000) !== wall;
+  };
+}
+
+/** The next schedule time strictly after `from` (within a year), in the schedule's time zone, or null. */
+export function nextScheduleTime(schedule: string, from: Date, timezone?: string): Date | null {
+  if (!timezone) return nextCronRun(schedule, from);
+  const matches = scheduleMatcher(schedule, timezone);
+  if (!matches) return null;
+  let t = Math.floor(from.getTime() / 60_000) * 60_000 + 60_000;
+  for (let i = 0; i < 366 * 24 * 60; i++, t += 60_000) if (matches(t)) return new Date(t);
+  return null;
+}
+
 /** The next schedule time after `from`, or null (no schedule). */
-export function nextScheduledRun(definition: Pick<BatchDefinition, "schedule">, from: Date): Date | null {
-  return definition.schedule ? nextCronRun(definition.schedule, from) : null;
+export function nextScheduledRun(definition: Pick<BatchDefinition, "schedule" | "timezone">, from: Date): Date | null {
+  return definition.schedule ? nextScheduleTime(definition.schedule, from, definition.timezone) : null;
 }
 
 /**
  * Schedule times in [from, to] for a backfill, oldest first, at most `limit`. `from` itself counts when it matches.
  * Returns null when the range holds more than `limit` times, so the caller can say so instead of silently cutting.
  */
-export function backfillTimes(schedule: string, from: Date, to: Date, limit = BATCH_MAX_BACKFILL_RUNS): Date[] | null {
+export function backfillTimes(schedule: string, from: Date, to: Date, limit = BATCH_MAX_BACKFILL_RUNS, timezone?: string): Date[] | null {
   const out: Date[] = [];
   let cursor = new Date(Math.floor(from.getTime() / 60_000) * 60_000 - 60_000);
   for (;;) {
-    const next = nextCronRun(schedule, cursor);
+    const next = nextScheduleTime(schedule, cursor, timezone);
     if (!next || next.getTime() > to.getTime()) return out;
     if (out.length === limit) return null;
     out.push(next);
@@ -315,19 +446,17 @@ export interface DueTimes { run: Date[]; missed: MissedWindow | null }
  * rest as one missed window. Looks back at most BATCH_MISSED_SCAN_MINUTES; anything older is counted as "at least",
  * never guessed. `keep` 1 = run only the latest, BATCH_MAX_CATCH_UP_RUNS = catch up, 0 = run none (after a pause).
  */
-export function dueScheduleTimes(schedule: string, from: Date, now: Date, keep: number): DueTimes {
-  const spec = parseCron(schedule);
+export function dueScheduleTimes(schedule: string, from: Date, now: Date, keep: number, timezone?: string): DueTimes {
+  const matches = scheduleMatcher(schedule, timezone);
   const first = Math.ceil(from.getTime() / 60_000) * 60_000;
   const last = Math.floor(now.getTime() / 60_000) * 60_000;
-  if (!spec || first > last) return { run: [], missed: null };
+  if (!matches || first > last) return { run: [], missed: null };
   const start = Math.max(first, last - (BATCH_MISSED_SCAN_MINUTES - 1) * 60_000);
   const scanCut = start > first;
   let count = 0, oldest: number | null = null;
   const tail: number[] = []; // newest keep+1 times
-  const at = new Date(start);
   for (let t = start; t <= last; t += 60_000) {
-    at.setTime(t);
-    if (!cronMatches(spec, at)) continue;
+    if (!matches(t)) continue;
     count++;
     if (oldest === null) oldest = t;
     tail.push(t);
@@ -353,8 +482,8 @@ export function slaDueAt(definition: Pick<BatchDefinition, "slaMinutes">, logica
 
 // ---------- task state ----------
 
-export type TaskStatus = "waiting" | "queued" | "running" | "succeeded" | "failed" | "upstream_failed" | "cancelled";
-export const TASK_FINAL: readonly TaskStatus[] = ["succeeded", "failed", "upstream_failed", "cancelled"];
+export type TaskStatus = "waiting" | "queued" | "running" | "succeeded" | "failed" | "upstream_failed" | "cancelled" | "skipped";
+export const TASK_FINAL: readonly TaskStatus[] = ["succeeded", "failed", "upstream_failed", "cancelled", "skipped"];
 export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
 export interface TaskState { name: string; status: TaskStatus }
@@ -365,19 +494,29 @@ export function initialTaskStates(definition: Pick<BatchDefinition, "tasks">): T
 }
 
 /**
- * After a task reached a final state: which waiting tasks become queued (all upstream succeeded) and which become
- * upstream_failed (some upstream failed, was cancelled or upstream-failed). Applied until nothing changes.
+ * After a task reached a final state: what each waiting task becomes. Applied until nothing changes.
+ * - Default: queued when every upstream succeeded; upstream_failed when one failed, was cancelled or upstream-failed;
+ *   skipped when none failed but one was skipped (nothing for it to work on).
+ * - runWhen "all_done" (clean-up): queued once every upstream is final, whatever happened.
+ * - runWhen "any_failed" (on failure): once every upstream is final, queued if one failed, else skipped.
  */
 export function propagate(definition: Pick<BatchDefinition, "tasks">, states: readonly TaskState[]): TaskState[] {
   const status = new Map(states.map((s) => [s.name, s.status]));
+  const bad = (u: TaskStatus | undefined) => u === "failed" || u === "upstream_failed" || u === "cancelled";
   let changed = true;
   while (changed) {
     changed = false;
     for (const task of definition.tasks) {
       if (status.get(task.name) !== "waiting") continue;
       const ups = task.dependsOn.map((d) => status.get(d));
-      if (ups.some((u) => u === "failed" || u === "upstream_failed" || u === "cancelled")) { status.set(task.name, "upstream_failed"); changed = true; }
-      else if (ups.every((u) => u === "succeeded")) { status.set(task.name, "queued"); changed = true; }
+      const allFinal = ups.every((u) => u !== undefined && TASK_FINAL.includes(u));
+      let next: TaskStatus | null = null;
+      if (task.runWhen === "all_done") next = allFinal ? "queued" : null;
+      else if (task.runWhen === "any_failed") next = allFinal ? (ups.some(bad) ? "queued" : "skipped") : null;
+      else if (ups.some(bad)) next = "upstream_failed";
+      else if (ups.every((u) => u === "succeeded")) next = "queued";
+      else if (allFinal) next = "skipped";
+      if (next) { status.set(task.name, next); changed = true; }
     }
   }
   return states.map((s) => ({ name: s.name, status: status.get(s.name) ?? s.status }));
@@ -415,6 +554,91 @@ export function afterFailedAttempt(task: Pick<BatchTask, "retries" | "retryDelay
   return { status: "queued", notBefore: new Date(now.getTime() + delay * 1000) };
 }
 
+/**
+ * A waiting task's check said "not yet" (or was lost): check again after `everySeconds` while the window, counted
+ * from its first try, is still open; when it closes the task fails. Never counts against retries.
+ */
+export function afterWaitAttempt(wait: NonNullable<BatchTask["waitFor"]>, firstStartedAt: Date, now: Date): { status: "queued"; notBefore: Date } | { status: "failed" } {
+  const notBefore = new Date(now.getTime() + wait.everySeconds * 1000);
+  return notBefore.getTime() <= firstStartedAt.getTime() + wait.timeoutMinutes * 60_000 ? { status: "queued", notBefore } : { status: "failed" };
+}
+
+/**
+ * Keep a task's attempt list short however long it waits: of a run of "not yet" checks only the first and the
+ * latest are kept (their attempt numbers say how many there were).
+ */
+export function recordAttempt(attempts: readonly AttemptRecord[], record: AttemptRecord): AttemptRecord[] {
+  const n = attempts.length;
+  if (record.status === "not_yet" && n >= 2 && attempts[n - 1].status === "not_yet" && attempts[n - 2].status === "not_yet") return [...attempts.slice(0, n - 1), record];
+  return [...attempts, record];
+}
+
+// ---------- run settings and values passed between tasks ----------
+
+/** The settings a run uses: the flow's defaults with a person's values for declared names only. */
+export function runParams(definition: Pick<BatchDefinition, "params">, given: unknown): { ok: true; params: Record<string, string>; overrides: Record<string, string> } | { ok: false; error: "params_invalid" | "params_unknown"; detail?: string } {
+  const defaults = definition.params ?? {};
+  const overrides: Record<string, string> = {};
+  if (given !== undefined && given !== null) {
+    if (typeof given !== "object" || Array.isArray(given)) return { ok: false, error: "params_invalid" };
+    for (const [key, value] of Object.entries(given as Record<string, unknown>)) {
+      if (!(key in defaults)) return { ok: false, error: "params_unknown", detail: key.slice(0, 40) };
+      if (typeof value !== "string" || value.length > BATCH_MAX_PARAM_CHARS || /[\u0000\n\r]/.test(value)) return { ok: false, error: "params_invalid", detail: key };
+      if (value !== defaults[key]) overrides[key] = value;
+    }
+  }
+  return { ok: true, params: { ...defaults, ...overrides }, overrides };
+}
+
+/** Stored run overrides, read back safely (only declared names, only strings). */
+export function storedOverrides(definition: Pick<BatchDefinition, "params">, raw: unknown): Record<string, string> {
+  const r = runParams(definition, raw && typeof raw === "object" && !Array.isArray(raw) ? Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([k]) => k in (definition.params ?? {}))) : null);
+  return r.ok ? r.overrides : {};
+}
+
+/**
+ * Values a task hands to the tasks after it: lines it prints as `##v19-output name=value` (the last one per name
+ * wins; at most BATCH_MAX_OUTPUTS names). Read from the final attempt's output only.
+ */
+export function parseTaskOutputs(log: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of log.split("\n")) {
+    const m = /^##v19-output ([a-z][a-z0-9_]{0,31})=(.*)$/.exec(line.replace(/\r$/, ""));
+    if (!m || !OUTPUT_NAME_RE.test(m[1])) continue;
+    if (!(m[1] in out) && Object.keys(out).length >= BATCH_MAX_OUTPUTS) continue;
+    out[m[1]] = m[2].slice(0, BATCH_MAX_OUTPUT_CHARS);
+  }
+  return out;
+}
+
+export function outputsOf(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([k, v]) => OUTPUT_NAME_RE.test(k) && typeof v === "string").slice(0, BATCH_MAX_OUTPUTS)) as Record<string, string>;
+}
+
+/** The environment name a downstream task reads another task's value by: V19_OUT_<TASK>_<NAME>. */
+export function outputEnvKey(task: string, name: string): string {
+  return `V19_OUT_${task.toUpperCase().replace(/-/g, "_")}_${name.toUpperCase()}`;
+}
+
+/** The tasks a task can read values from: everything upstream of it, direct or not. */
+export function upstreamOf(definition: Pick<BatchDefinition, "tasks">, taskName: string): string[] {
+  const byName = new Map(definition.tasks.map((t) => [t.name, t]));
+  const seen = new Set<string>();
+  const walk = (n: string) => { for (const d of byName.get(n)?.dependsOn ?? []) if (!seen.has(d)) { seen.add(d); walk(d); } };
+  walk(taskName);
+  return [...seen].sort();
+}
+
+// ---------- which server and image a task uses ----------
+
+export const taskServerId = (definition: Pick<BatchDefinition, "serverId">, task: Pick<BatchTask, "serverId">): string => task.serverId ?? definition.serverId;
+export const taskImage = (definition: Pick<BatchDefinition, "image">, task: Pick<BatchTask, "image">): string => task.image ?? definition.image;
+/** Every server a flow's tasks run on (the flow's own first). */
+export function definitionServers(definition: Pick<BatchDefinition, "serverId" | "tasks">): string[] {
+  return [...new Set([definition.serverId, ...definition.tasks.map((t) => taskServerId(definition, t))])];
+}
+
 export function appendTail(previous: string | null, text: string, limit = BATCH_LOG_TAIL_CHARS): string {
   const joined = `${previous ?? ""}${text}`;
   return joined.length > limit ? joined.slice(joined.length - limit) : joined;
@@ -435,7 +659,7 @@ export interface AttentionItem {
  * A failure is dropped as soon as a newer run of that flow exists, so nothing stale is shown.
  */
 export function attentionItems(input: {
-  flows: Array<{ id: string; name: string; status: string; serverId: string | null; schedule: string | null; missed?: MissedWindow | null }>;
+  flows: Array<{ id: string; name: string; status: string; serverId: string | null; /** every server its tasks run on */ serverIds?: string[]; schedule: string | null; missed?: MissedWindow | null }>;
   runs: Array<{ id: string; flowId: string; status: string; slaMissed: boolean; createdAt: Date; finishedAt: Date | null; retryOfRunId: string | null }>;
   changes: Array<{ id: string; flowId: string; flowName: string; createdAt: Date; mine: boolean }>;
   serversOnline: Record<string, boolean>;
@@ -447,7 +671,7 @@ export function attentionItems(input: {
     const latest = runs[0];
     if (latest && latest.status === "failed" && !retried.has(latest.id)) out.push({ kind: "failed", flowId: f.id, flowName: f.name, runId: latest.id, since: (latest.finishedAt ?? latest.createdAt).toISOString() });
     for (const r of runs) if ((r.status === "running" || r.status === "queued") && r.slaMissed) out.push({ kind: "late", flowId: f.id, flowName: f.name, runId: r.id, since: r.createdAt.toISOString() });
-    if (f.status === "active" && f.schedule && (!f.serverId || input.serversOnline[f.serverId] === false)) out.push({ kind: "server_offline", flowId: f.id, flowName: f.name, since: "" });
+    if (f.status === "active" && f.schedule && (!f.serverId || (f.serverIds ?? [f.serverId]).some((id) => input.serversOnline[id] === false))) out.push({ kind: "server_offline", flowId: f.id, flowName: f.name, since: "" });
     if (f.status !== "draft" && f.missed && f.missed.count > 0) out.push({ kind: "missed_runs", flowId: f.id, flowName: f.name, since: f.missed.to.toISOString(), missed: { from: f.missed.from.toISOString(), to: f.missed.to.toISOString(), count: f.missed.count, atLeast: f.missed.atLeast } });
   }
   for (const c of input.changes) out.push({ kind: "approval", flowId: c.flowId, flowName: c.flowName, changeId: c.id, since: c.createdAt.toISOString(), mine: c.mine });
@@ -464,7 +688,9 @@ export interface RunEvidenceInput {
   approvedChangeId: string | null; approvedByUserId: string | null; selfApproved: boolean;
   trigger: string; logicalDate: string; status: RunStatus; slaMissed: boolean;
   serverId: string | null;
-  tasks: Array<{ name: string; status: string; attempts: AttemptRecord[] }>;
+  tasks: Array<{ name: string; status: string; attempts: AttemptRecord[]; /** set only when the task handed values on */ outputs?: Record<string, string>; /** set only when it ran on another server than the flow's */ serverId?: string }>;
+  /** Set only when the run was started with settings other than the flow's defaults. */
+  params?: Record<string, string>;
   /** Set only on a retry-from-failure run: the finished run it re-ran (so older records keep their digest). */
   retryOfRunId?: string;
   /** Set only on a run started because upstream flows succeeded: the upstream run that completed the set. */
