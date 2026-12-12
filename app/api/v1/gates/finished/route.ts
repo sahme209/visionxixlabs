@@ -9,6 +9,7 @@
  * Body: {"provider": "azure_devops", "planId": "$(System.PlanId)", "result"?: "succeeded" | "failed"}
  *       {"provider": "harness", "executionId", "orgIdentifier", "projectIdentifier", "result"?}
  *       {"provider": "octopus", "taskId", "spaceId", "result"?}
+ *       {"provider": "terraform", <the same body CI asked /api/v1/gates/terraform with>, "result"?}
  * Authorization: Bearer <V19 key with governance:request> (the same key the gate uses).
  */
 import { NextResponse, type NextRequest } from "next/server";

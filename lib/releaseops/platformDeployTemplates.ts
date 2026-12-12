@@ -511,6 +511,10 @@ ${reportOutputs("the stack", `aws cloudformation describe-stacks --stack-name "$
           DIR: ${path}
           TF_IN_AUTOMATION: "1"
           TF_INPUT: "0"
+          EXECUTION: \${{ inputs.v19_execution }}
+          V19_PLAN_KEY: \${{ secrets.V19_PLAN_KEY }}
+          V19_URL: \${{ vars.V19_URL || 'https://visionxixlabs.com' }}
+          V19_APPROVAL_WAIT_MINUTES: \${{ vars.V19_APPROVAL_WAIT_MINUTES || '60' }}
         run: |
           cd "$DIR"
           BACKEND=(); VARS=()
@@ -529,6 +533,34 @@ ${reportOutputs("the stack", `aws cloudformation describe-stacks --stack-name "$
             echo '\`\`\`'
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$CODE" -eq 0 ]; then echo "No changes."; exit 0; fi
+          if [ -n "$V19_PLAN_KEY" ]; then
+            # Send the plan to V19, wait until a person approves this exact plan, and apply only that plan file.
+            [ -n "$DEPLOY_ENVIRONMENT" ] || { echo "V19 approves a plan for one environment: set the V19 environment."; exit 1; }
+            WORKSPACE=$(terraform workspace show 2>/dev/null || echo default)
+            terraform show -json v19.tfplan > "$RUNNER_TEMP/v19-plan.json"
+            SENT=$(sha256sum "$RUNNER_TEMP/v19-plan.json" | cut -d' ' -f1)
+            jq -n --arg repository "$GITHUB_REPOSITORY" --arg commit "$DEPLOY_COMMIT" --arg root "$DIR" --arg workspace "$WORKSPACE" --arg environment "$DEPLOY_ENVIRONMENT" \\
+              --slurpfile plan "$RUNNER_TEMP/v19-plan.json" '{repository: $repository, commit: $commit, root: $root, workspace: $workspace, environment: $environment, tool: "terraform", plan: $plan[0]}' > "$RUNNER_TEMP/v19-upload.json"
+            DIGEST=$(curl -fsS --max-time 60 -X POST -H "Authorization: Bearer $V19_PLAN_KEY" -H 'Content-Type: application/json' --data @"$RUNNER_TEMP/v19-upload.json" "$V19_URL/api/v1/terraform/plans" | jq -r '.digest // empty')
+            [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || { echo "V19 did not keep the plan, so it can't be approved. Nothing was applied."; exit 1; }
+            jq -n --arg repository "$GITHUB_REPOSITORY" --arg commit "$DEPLOY_COMMIT" --arg root "$DIR" --arg workspace "$WORKSPACE" --arg environment "$DEPLOY_ENVIRONMENT" \\
+              --arg planDigest "$DIGEST" --arg execution "$EXECUTION" '{repository: $repository, commit: $commit, root: $root, workspace: $workspace, environment: $environment, planDigest: $planDigest, execution: $execution}' > "$RUNNER_TEMP/v19-ask.json"
+            DEADLINE=$(( $(date +%s) + 60 * V19_APPROVAL_WAIT_MINUTES ))
+            while :; do
+              ANSWER=$(curl -fsS --max-time 30 -X POST -H "Authorization: Bearer $V19_PLAN_KEY" -H 'Content-Type: application/json' --data @"$RUNNER_TEMP/v19-ask.json" "$V19_URL/api/v1/gates/terraform" || echo '{}')
+              DECISION=$(echo "$ANSWER" | jq -r '.decision // "unknown"')
+              echo "V19: $(echo "$ANSWER" | jq -r '.message // "no answer"')"
+              [ "$DECISION" = "approved" ] && break
+              [ "$DECISION" = "refused" ] && { echo "Nothing was applied."; exit 1; }
+              [ "$(date +%s)" -lt "$DEADLINE" ] || { echo "No decision in $V19_APPROVAL_WAIT_MINUTES minutes. Nothing was applied."; exit 1; }
+              sleep "$(echo "$ANSWER" | jq -r '.retryAfterSeconds // 15')"
+            done
+            terraform show -json v19.tfplan > "$RUNNER_TEMP/v19-plan-again.json"
+            [ "$(sha256sum "$RUNNER_TEMP/v19-plan-again.json" | cut -d' ' -f1)" = "$SENT" ] || { echo "The plan file changed after it was sent. Nothing was applied."; exit 1; }
+            echo "### V19 approved plan \${DIGEST:0:12}; applying exactly that plan" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No V19_PLAN_KEY secret, so the plan is applied without a plan approval in V19 (add a key with change:observe and governance:request to ask first)."
+          fi
           terraform apply -input=false -lock-timeout=5m v19.tfplan
 ${reportOutputs("Terraform", `(cd "${path}" && terraform output -json) \\
             | jq -c '{outputs: (with_entries(select(.value.sensitive != true)) | map_values(.value | if type == "string" then . else tojson end))}'`)}`, `terraform-${name}`);

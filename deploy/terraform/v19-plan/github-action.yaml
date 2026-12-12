@@ -34,3 +34,13 @@ jobs:
           V19_ENVIRONMENT: ${{ matrix.environment }}
           V19_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: bash deploy/terraform/v19-plan/plan.sh infra v19.tfplan
+
+# To have a person approve each plan in V19 before it applies, give the key governance:request too and add, on main:
+#      - name: Wait for V19 to approve this exact plan
+#        if: github.event_name == 'push'
+#        env: { same as above, plus V19_APPROVAL_WAIT_MINUTES: "60" }
+#        run: bash deploy/terraform/v19-plan/approve.sh infra v19.tfplan
+#      - name: Apply exactly that plan
+#        if: github.event_name == 'push'
+#        working-directory: infra
+#        run: terraform apply -input=false v19.tfplan
