@@ -42,7 +42,7 @@ describe("own Anthropic key goes straight to Anthropic with a fee-sized hold", (
     expect(hold).toBe(1);
     expect(m.send.mock.calls[0][0]).toMatchObject({ apiKey: "sk-ant-synthetic", gatewayModel: MODEL, prompt: "prompt" });
     // 10,000 × $2/M + 500 × $10/M = 2.5¢ list, rounded up to 3¢.
-    expect(m.record).toHaveBeenCalledWith({ messageId: "msg_01abc", gatewayModel: MODEL, inputTokens: 10_000, outputTokens: 500, cacheReadTokens: 0, listCostCents: 3 });
+    expect(m.record).toHaveBeenCalledWith({ provider: "anthropic", messageId: "msg_01abc", gatewayModel: MODEL, inputTokens: 10_000, outputTokens: 500, cacheReadTokens: 0, listCostCents: 3 });
     expect(m.admission).not.toHaveBeenCalled();
     expect(m.extract).not.toHaveBeenCalled();
   });
@@ -68,7 +68,7 @@ describe("own Anthropic key goes straight to Anthropic with a fee-sized hold", (
     expect(m.admission).not.toHaveBeenCalled();
     expect(m.extract).not.toHaveBeenCalled();
     expect(m.record).not.toHaveBeenCalled();
-    expect(m.rejected).toHaveBeenCalledWith({ organizationId: "org", userId: "actor", correlationId: "request:d3", kind: "auth" });
+    expect(m.rejected).toHaveBeenCalledWith({ organizationId: "org", userId: "actor", correlationId: "request:d3", kind: "auth", provider: "anthropic" });
   });
 
   it("refuses with the credit message when even the fee can't be held", async () => {

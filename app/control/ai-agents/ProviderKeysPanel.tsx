@@ -33,16 +33,17 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
 const money = (cents: number) => (cents >= 100 || cents === 0 ? `$${(cents / 100).toFixed(2)}` : `${cents}¢`);
 
 /** The key's health in plain words, worst news first. Null when there is nothing to say. */
-export function healthLine(health: KeyHealth | null | undefined, now: number = Date.now()): { tone: "urgent" | "ok" | "quiet"; text: string; usage?: string } | null {
+export function healthLine(health: KeyHealth | null | undefined, now: number = Date.now(), provider: Provider = "anthropic"): { tone: "urgent" | "ok" | "quiet"; text: string; usage?: string } | null {
   if (health === undefined) return null;
+  const name = LABEL[provider];
   if (health === null) return { tone: "quiet", text: "Key health can't be read right now. The key is still used." };
   const usage = health.steps30d > 0
-    ? `${health.steps30d} Agent ${health.steps30d === 1 ? "step" : "steps"} in 30 days · ${money(health.providerListCents30d)} billed by Anthropic · ${money(health.v19FeeCents30d)} V19 fee`
+    ? `${health.steps30d} Agent ${health.steps30d === 1 ? "step" : "steps"} in 30 days · ${money(health.providerListCents30d)} billed by ${name} · ${money(health.v19FeeCents30d)} V19 fee`
     : undefined;
   if (health.status === "rejected") {
     return health.kind === "auth"
-      ? { tone: "urgent", text: `Anthropic rejected this key ${timeAgo(health.at, now)}. Agent steps stop until you replace it.`, usage }
-      : { tone: "urgent", text: `Anthropic rate-limited this key ${timeAgo(health.at, now)}. Agent steps stop until the limit resets or you raise it with Anthropic.`, usage };
+      ? { tone: "urgent", text: `${name} rejected this key ${timeAgo(health.at, now)}. Agent steps stop until you replace it.`, usage }
+      : { tone: "urgent", text: `${name} rate-limited this key ${timeAgo(health.at, now)}. Agent steps stop until the limit resets or you raise it with ${name}.`, usage };
   }
   if (health.status === "working") return { tone: "ok", text: `Working · last Agent step ${timeAgo(health.lastUsedAt, now)}`, usage };
   return { tone: "quiet", text: "Saved · no Agent step has used it yet", usage };
@@ -105,8 +106,8 @@ export function ProviderKeysPanel() {
         Use your company&apos;s own Anthropic or OpenAI contract. Calls on that provider&apos;s models run on your key and your provider bills you directly.
         The first $50 of own-key usage each month has no fee; after that V19 charges {percent}% of the provider&apos;s list price from your prepaid balance. Your balance still needs to cover a call at the normal rate before it starts.
         If your provider rejects the key, the call runs on V19&apos;s keys and is billed at the normal credit rate.
-        With an Anthropic key, Agent steps go straight to Anthropic: only the fee is held, and a rejected key stops the step instead of using V19&apos;s keys.
-        The Anthropic card shows whether those Agent steps work and what they cost; other calls on the key aren&apos;t counted there.
+        Agent steps on Anthropic and OpenAI models go straight to that provider on your key: only the fee is held, and a rejected key stops the step instead of using V19&apos;s keys.
+        Each card shows whether those Agent steps work and what they cost; other calls on the key aren&apos;t counted there.
       </p>
       {unavailable && <p role="alert" className="mt-4 text-xs text-amber-300">{unavailable}</p>}
       {message && <p role={message.kind === "error" ? "alert" : "status"} className={`mt-4 text-xs ${message.kind === "error" ? "text-red-300" : "text-zinc-200"}`}>{message.text}</p>}
@@ -115,7 +116,7 @@ export function ProviderKeysPanel() {
           {(["anthropic", "openai"] as const).map((provider) => {
             const saved = keys.find((k) => k.provider === provider);
             const inputId = `byok-${provider}`;
-            const line = saved ? healthLine(health[provider]) : null;
+            const line = saved ? healthLine(health[provider], Date.now(), provider) : null;
             return (
               <div key={provider} className={`rounded-lg border p-4 ${line?.tone === "urgent" ? "border-red-400/40" : "border-white/8"}`}>
                 {line?.tone === "urgent" && (

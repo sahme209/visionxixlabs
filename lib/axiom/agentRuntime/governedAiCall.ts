@@ -28,8 +28,7 @@ import { AICreditAdmissionRefusal } from "@/lib/billing/aiCreditAdmissionRefusal
 import { AgentStreamInterrupted } from "@/lib/ai/streamedDecisionMessage";
 import { readWorkspaceByokCredentials } from "@/lib/ai/workspaceByok";
 import { admitByokDirectExtract, consumeByokDirectAdmission } from "@/lib/billing/governedExtractAdmission";
-import { anthropicByokHoldCents, anthropicListCostCents, directAnthropicModel } from "@/lib/ai/anthropicByokPricing";
-import { AnthropicByokCallFailed, sendAnthropicByokMessage } from "@/lib/ai/providers/anthropicByokDirect";
+import { directLaneFor, type DirectLane } from "@/lib/ai/byokDirectLanes";
 import { recordByokKeyRejected } from "@/lib/ai/workspaceByokHealth";
 import { parseGatewayStructuredResponse } from "@/lib/ai/providers/VercelGatewayProvider";
 import { firstJsonObjectText } from "@/lib/ai/firstJsonObject";
@@ -156,13 +155,12 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
       // A denial cannot create an admission or a credit hold.
       await streaming?.beforeAdmission?.();
       streaming?.abortSignal.throwIfAborted();
-      // Own Anthropic key: call Anthropic directly and hold only the 10% fee.
+      // Own Anthropic or OpenAI key: call the provider directly and hold only the 10% fee.
       // Anything this lane can't serve keeps the Gateway path below unchanged.
-      const anthropicKey = byok?.anthropic?.[0]?.apiKey;
-      const directModel = anthropicKey && process.env.AXIOM_BYOK_ANTHROPIC_DIRECT !== "off" ? directAnthropicModel(current.effectiveModel) : undefined;
-      if (anthropicKey && directModel && current.effectiveModel) {
+      const lane = directLaneFor(byok, current.effectiveModel);
+      if (lane && current.effectiveModel) {
         note.lane = "agent_chat_own_key"; note.model = current.effectiveModel;
-        const direct = await extractDirect<T>(anthropicKey, current.effectiveModel, directModel, text, schemaHint, correlationId, images, note);
+        const direct = await extractDirect<T>(lane, text, schemaHint, correlationId, images, note);
         if (direct) return direct;
         note.lane = "agent_chat";
         await streaming?.beforeAdmission?.();
@@ -232,10 +230,10 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
     },
   };
 
-  /** One decision step on the workspace's own Anthropic key, or undefined when its ledger can't use the direct lane. */
-  async function extractDirect<T>(apiKey: string, gatewayModel: string, directModel: NonNullable<ReturnType<typeof directAnthropicModel>>, text: string, schemaHint: string, correlationId: string, images: readonly AgentImage[] | undefined, note: AgentCallNote): Promise<{ data: T; usage?: AITextResponse["usage"] } | undefined> {
+  /** One decision step on the workspace's own provider key, or undefined when its ledger can't use the direct lane. */
+  async function extractDirect<T>(lane: DirectLane, text: string, schemaHint: string, correlationId: string, images: readonly AgentImage[] | undefined, note: AgentCallNote): Promise<{ data: T; usage?: AITextResponse["usage"] } | undefined> {
     const system = `Return valid JSON only: one JSON object and nothing before or after it (no sentence, no code fence). The required shape is: ${schemaHint}`;
-    const hold = anthropicByokHoldCents(directModel, Buffer.byteLength(text) + Buffer.byteLength(system), images?.length ?? 0);
+    const hold = lane.holdCents(Buffer.byteLength(text) + Buffer.byteLength(system), images?.length ?? 0);
     const admission = await admitByokDirectExtract({ organizationId, userId, correlationId }, hold, streaming?.abortSignal).catch((error: unknown) => {
       if (error instanceof Error && error.name === "AbortError") throw error;
       if (error instanceof AICreditAdmissionRefusal) {
@@ -250,8 +248,8 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
     let draft = "";
     streaming?.onDraft("");
     note.sent = true;
-    const result = await sendAnthropicByokMessage({
-      apiKey, gatewayModel, prompt: text, system, images, abortSignal: streaming?.abortSignal,
+    const result = await lane.send({
+      prompt: text, system, images, abortSignal: streaming?.abortSignal,
       ...(streaming ? { onText: (raw: string) => {
         const next = streamedDecisionMessage(raw);
         if (next !== draft && next.startsWith(draft)) { draft = next; streaming.onDraft(draft); }
@@ -260,22 +258,23 @@ export async function resolveGovernedAiCall(organizationId: string, preferredPro
       if (error instanceof Error && error.name === "AbortError") throw error;
       // A rejected or rate-limited customer key is the customer's to fix; it is never retried on V19's keys.
       // The rejection is noted so the key's card can show it first (best-effort, never the key).
-      if (error instanceof AnthropicByokCallFailed && (error.kind === "auth" || error.kind === "rate_limited")) {
-        await recordByokKeyRejected({ organizationId, userId, correlationId, kind: error.kind });
+      const kind = lane.keyFailure(error);
+      if (kind) {
+        await recordByokKeyRejected({ organizationId, userId, correlationId, kind, provider: lane.provider });
         throw new GovernedAiCallRefusal("workspace_ai_byok_key_failed");
       }
       throw new AgentStreamInterrupted();
     });
-    const usage = { promptTokens: result.usage.inputTokens + result.usage.cacheReadTokens + result.usage.cacheWriteTokens, completionTokens: result.usage.outputTokens, totalTokens: result.usage.inputTokens + result.usage.cacheReadTokens + result.usage.cacheWriteTokens + result.usage.outputTokens };
+    const usage = { promptTokens: result.promptTokens, completionTokens: result.outputTokens, totalTokens: result.promptTokens + result.outputTokens };
     await authority.record({
-      messageId: result.messageId, gatewayModel, inputTokens: usage.promptTokens, outputTokens: result.usage.outputTokens,
-      cacheReadTokens: result.usage.cacheReadTokens, listCostCents: anthropicListCostCents(directModel, result.usage),
+      provider: lane.provider, messageId: result.receiptId, gatewayModel: lane.gatewayModel, inputTokens: result.promptTokens, outputTokens: result.outputTokens,
+      cacheReadTokens: result.cacheReadTokens, listCostCents: result.listCostCents,
     }).catch(() => { throw new AgentStreamInterrupted(); });
     let parsed;
     try {
-      // No JSON output mode on this lane: accept the first whole object if Claude adds a sentence or fence around it.
+      // Accept the first whole object if the model adds a sentence or fence around it.
       const replyJson = firstJsonObjectText(result.text) ?? result.text;
-      parsed = parseGatewayStructuredResponse<T>({ text: replyJson, provider: "vercel_gateway", model: gatewayModel, latencyMs: result.latencyMs, finishReason: result.finishReason, usage });
+      parsed = parseGatewayStructuredResponse<T>({ text: replyJson, provider: "vercel_gateway", model: lane.gatewayModel, latencyMs: result.latencyMs, finishReason: result.finishReason, usage });
     } catch { throw new AccountedDecisionMalformed(usage); }
     return { data: parsed.data, usage };
   }

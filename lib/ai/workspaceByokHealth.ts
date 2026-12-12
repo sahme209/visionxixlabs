@@ -14,7 +14,8 @@ type Repo = Pick<typeof prisma, "usageEvent" | "secureAuditRecord">;
  * Best-effort: a failed audit write never changes the step's own refusal.
  * The record carries the reason only, never the key or the provider's message.
  */
-export async function recordByokKeyRejected(input: { organizationId: string; userId?: string; correlationId: string; kind: ByokRejectionKind }): Promise<void> {
+export async function recordByokKeyRejected(input: { organizationId: string; userId?: string; correlationId: string; kind: ByokRejectionKind; provider?: "anthropic" | "openai" }): Promise<void> {
+  const provider = input.provider ?? "anthropic";
   try {
     await recordAudit({
       organizationId: idFactory.organization(input.organizationId),
@@ -22,24 +23,24 @@ export async function recordByokKeyRejected(input: { organizationId: string; use
       actorKind: input.userId ? "user" : "system",
       action: "ai.provider_key_rejected",
       outcome: "failure",
-      entityRef: "workspace_provider_key:anthropic",
+      entityRef: `workspace_provider_key:${provider}`,
       correlationId: idFactory.correlation(input.correlationId),
       source: "live",
-      detail: { provider: "anthropic", kind: input.kind },
-      errorCode: `anthropic_byok_${input.kind}`,
+      detail: { provider, kind: input.kind },
+      errorCode: `${provider}_byok_${input.kind}`,
     });
   } catch { /* best-effort */ }
 }
 
-/** Facts for the Anthropic key's health line. Never reads or returns the key. */
-export async function readAnthropicByokHealthFacts(organizationId: string, keyUpdatedAt: string, now: Date = new Date(), repo: Repo = prisma): Promise<ByokHealthFacts> {
+/** Facts for a stored key's health line. Never reads or returns the key. */
+export async function readByokHealthFacts(organizationId: string, provider: "anthropic" | "openai", keyUpdatedAt: string, now: Date = new Date(), repo: Repo = prisma): Promise<ByokHealthFacts> {
   const since = new Date(now.getTime() - 30 * DAY_MS);
-  const where = { organizationId, provider: "anthropic_byok" };
+  const where = { organizationId, provider: `${provider}_byok` };
   const [last, recent, rejection] = await Promise.all([
     repo.usageEvent.findFirst({ where, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
     repo.usageEvent.findMany({ where: { ...where, createdAt: { gte: since } }, select: { billedCents: true, metadata: true }, take: 5000 }),
     repo.secureAuditRecord.findFirst({
-      where: { organizationId, action: "ai.provider_key_rejected" },
+      where: { organizationId, action: "ai.provider_key_rejected", entityRef: `workspace_provider_key:${provider}` },
       orderBy: { occurredAt: "desc" },
       select: { occurredAt: true, detail: true },
     }),
@@ -60,4 +61,9 @@ export async function readAnthropicByokHealthFacts(organizationId: string, keyUp
     providerListCents30d,
     v19FeeCents30d,
   };
+}
+
+/** Kept for callers of the first version. */
+export function readAnthropicByokHealthFacts(organizationId: string, keyUpdatedAt: string, now: Date = new Date(), repo: Repo = prisma): Promise<ByokHealthFacts> {
+  return readByokHealthFacts(organizationId, "anthropic", keyUpdatedAt, now, repo);
 }
