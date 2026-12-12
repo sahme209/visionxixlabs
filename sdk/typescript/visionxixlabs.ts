@@ -187,6 +187,14 @@ export interface AuditStream { name: string; kind: AuditStreamKind; url: string;
 export interface DeploymentOutputs { id: string; environmentId: string; outputs: Record<string, string>; promotedFrom: { id: string; environmentId: string; outputs: Record<string, string> } | null }
 export interface DeploymentNote { id: string; kind: "note" | "incident" | "verification" | "rollback_reason"; text: string; url: string | null; at: string; apiKeyId: string | null; userId: string | null }
 export interface DeploymentAnnotations { id: string; environmentId?: string; tags: string[]; notes: DeploymentNote[] }
+/** A pipeline's answer from /api/v1/lanes: "go" (deploy, then finish) or "wait" (ask again with the same runKey). */
+export interface DeployLaneTurn {
+  status: "go" | "wait"; claimId: string | null; lane: "on" | "off"; position: number | null; ahead: number;
+  holder: { actor: string; repository: string; ref: string | null; source: string; minutes: number } | null;
+  alreadyHolding: boolean; environment: { slug: string; name: string }; message: string;
+}
+export interface DeployLaneEntry { actor: string; repository: string; ref: string | null; source: string; runKey: string | null; rollback: boolean; position: number | null; minutes: number; yours: boolean }
+export interface DeployLaneView { environment: { slug: string; name: string }; lane: "on" | "off"; maxHoldMinutes: number; holder: DeployLaneEntry | null; waiting: DeployLaneEntry[]; overlap: boolean; sentence: string; readAt: string }
 /** A deploy calendar slot as /api/v1/deploy-slots shows it. A deploy in it may start at `opensAt` (15 minutes early). */
 export interface DeploySlot {
   id: string; environment: string; title: string; repository: string | null; ref: string | null; note: string | null;
@@ -662,6 +670,25 @@ export class VisionXIXLabs {
   /** DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Required scope: deploy:slots. */
   cancelDeploySlot(id: string): Promise<{ ok: true; data: { id: string; cancelled: true } }> {
     return this.execute("DELETE", `/api/v1/deploy-slots/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * POST /api/v1/lanes — ask for this run's turn on an environment that runs one deploy at a time, in the
+   * same line as V19 and GitHub deploys. "go": deploy, then finishDeployLane. "wait": ask again with the
+   * same runKey every 10 to 30 seconds to keep the place. Required scope: deploy:lanes.
+   */
+  claimDeployLane(req: { environment: string; runKey: string; repository: string; ref?: string; commit?: string; rollback?: boolean }): Promise<{ ok: true; data: DeployLaneTurn }> {
+    return this.post("/api/v1/lanes", req as unknown as Record<string, unknown>);
+  }
+
+  /** POST /api/v1/lanes/finished — this run is done; its hold ends and the next deploy goes. Safe to call twice. Required scope: deploy:lanes. */
+  finishDeployLane(req: { environment: string; runKey: string; result?: "succeeded" | "failed" | "cancelled" }): Promise<{ ok: true; data: { ended: number } }> {
+    return this.post("/api/v1/lanes/finished", req as unknown as Record<string, unknown>);
+  }
+
+  /** GET /api/v1/lanes?environment= — who holds an environment now and who waits, in order. Required scope: deploy:lanes. */
+  getDeployLane(environment: string): Promise<{ ok: true; data: DeployLaneView }> {
+    return this.get<{ ok: true; data: DeployLaneView }>(`/api/v1/lanes?${new URLSearchParams({ environment }).toString()}`);
   }
 
   /**

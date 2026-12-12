@@ -34,7 +34,7 @@ export function laneModeWord(env: Pick<BoardEnvironment, "mode" | "maxHoldMinute
 }
 
 export function entrySource(e: Pick<LaneBoardEntry, "source" | "runId" | "isRollback" | "inSlot"> & { provider?: string | null }): string {
-  const base = e.source === "github_run" ? `GitHub run${e.runId ? ` ${e.runId}` : ""}` : e.source === "external_gate" ? `${externalProviderLabel(e.provider)} run` : "V19 deploy";
+  const base = e.source === "github_run" ? `GitHub run${e.runId ? ` ${e.runId}` : ""}` : e.source === "external_gate" ? `${externalProviderLabel(e.provider)} run` : e.source === "pipeline" ? `Pipeline${e.runId ? ` ${e.runId.length > 40 ? `${e.runId.slice(0, 39)}…` : e.runId}` : ""}` : "V19 deploy";
   return e.isRollback ? `${base} · rollback` : e.inSlot ? `${base} · in their booked slot` : base;
 }
 

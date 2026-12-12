@@ -987,6 +987,61 @@ type DeploySlotBooked struct {
 	Reused   bool       `json:"reused"`
 }
 
+// DeployLaneRequest asks for a run's turn on an environment that runs one deploy at a time. RunKey names
+// the run and must be the same on every retry (a CI run id).
+type DeployLaneRequest struct {
+	Environment string `json:"environment"`
+	RunKey      string `json:"runKey"`
+	Repository  string `json:"repository,omitempty"`
+	Ref         string `json:"ref,omitempty"`
+	Commit      string `json:"commit,omitempty"`
+	Rollback    bool   `json:"rollback,omitempty"`
+	Result      string `json:"result,omitempty"`
+}
+
+// DeployLaneTurn is V19's answer: Status "go" (deploy, then FinishDeployLane) or "wait" (ask again).
+type DeployLaneTurn struct {
+	Status         string `json:"status"`
+	ClaimID        string `json:"claimId"`
+	Lane           string `json:"lane"`
+	Position       *int   `json:"position"`
+	Ahead          int    `json:"ahead"`
+	AlreadyHolding bool   `json:"alreadyHolding"`
+	Message        string `json:"message"`
+	Holder         *struct {
+		Actor      string `json:"actor"`
+		Repository string `json:"repository"`
+		Minutes    int    `json:"minutes"`
+	} `json:"holder"`
+}
+
+// ClaimDeployLane asks for this run's turn, in the same line as V19 and GitHub deploys. Required
+// scope: deploy:lanes.
+func (c *Client) ClaimDeployLane(ctx context.Context, in DeployLaneRequest) (*DeployLaneTurn, error) {
+	in.Result = ""
+	var out struct {
+		Data DeployLaneTurn `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/lanes", in, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+// FinishDeployLane says the run is done (result: succeeded, failed, cancelled or ""): its hold ends
+// and the next deploy goes. Returns how many places it ended. Required scope: deploy:lanes.
+func (c *Client) FinishDeployLane(ctx context.Context, environment, runKey, result string) (int, error) {
+	var out struct {
+		Data struct {
+			Ended int `json:"ended"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, "POST", "/api/v1/lanes/finished", DeployLaneRequest{Environment: environment, RunKey: runKey, Result: result}, &out); err != nil {
+		return 0, err
+	}
+	return out.Data.Ended, nil
+}
+
 // GetDeploySlots reads where this key's owner stands on an environment now, the booked slots in the
 // next 7 days and up to three clear times of minutes (0 means 30). Required scope: deploy:slots.
 func (c *Client) GetDeploySlots(ctx context.Context, environment string, minutes int) (*DeploySlotsView, error) {

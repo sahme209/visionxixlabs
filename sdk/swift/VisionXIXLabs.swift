@@ -267,6 +267,23 @@ public struct VisionXIXLabs {
         return try await execute(req)
     }
 
+    /// POST /api/v1/lanes — ask for this run's turn on an environment that runs one deploy at a time.
+    /// `status` "go": deploy, then `finishDeployLane`. "wait": ask again with the same `runKey`. Scope: `deploy:lanes`.
+    public func claimDeployLane(environment: String, runKey: String, repository: String, ref: String? = nil, commit: String? = nil, rollback: Bool = false) async throws -> DeployLaneTurnResponse {
+        var body: [String: Any] = ["environment": environment, "runKey": runKey, "repository": repository]
+        if let ref { body["ref"] = ref }
+        if let commit { body["commit"] = commit }
+        if rollback { body["rollback"] = true }
+        return try await post("/api/v1/lanes", body: body)
+    }
+
+    /// POST /api/v1/lanes/finished — this run is done; its hold ends and the next deploy goes. Scope: `deploy:lanes`.
+    public func finishDeployLane(environment: String, runKey: String, result: String? = nil) async throws -> DeployLaneFinishedResponse {
+        var body: [String: Any] = ["environment": environment, "runKey": runKey]
+        if let result { body["result"] = result }
+        return try await post("/api/v1/lanes/finished", body: body)
+    }
+
     /// POST /api/v1/changes — submit a non-code change (config, flag, policy, database, IAM, network,
     /// infrastructure) for the same gates as a deployment. Required scope: `change:submit`.
     /// Apply it only when `decision` is "allowed".
@@ -1100,6 +1117,19 @@ public struct DeploySlotBookedResponse: Decodable {
 
 public struct DeploySlotCancelledResponse: Decodable {
     public struct Data: Decodable { public let id: String; public let cancelled: Bool }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeployLaneTurnResponse: Decodable {
+    public struct Holder: Decodable { public let actor: String; public let repository: String; public let ref: String?; public let source: String; public let minutes: Int }
+    public struct Data: Decodable { public let status: String; public let claimId: String?; public let lane: String; public let position: Int?; public let ahead: Int; public let holder: Holder?; public let alreadyHolding: Bool; public let message: String }
+    public let ok: Bool
+    public let data: Data
+}
+
+public struct DeployLaneFinishedResponse: Decodable {
+    public struct Data: Decodable { public let ended: Int }
     public let ok: Bool
     public let data: Data
 }

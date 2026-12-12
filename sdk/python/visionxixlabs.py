@@ -352,6 +352,35 @@ class VisionXIXLabs:
         """DELETE /api/v1/deploy-slots/{id} — cancel a slot this key's owner booked, before it ends. Scope: deploy:slots."""
         return self._execute("DELETE", f"/api/v1/deploy-slots/{quote(slot_id, safe='')}", None)
 
+    def claim_deploy_lane(
+        self, environment: str, run_key: str, repository: str, ref: Optional[str] = None,
+        commit: Optional[str] = None, rollback: bool = False,
+    ) -> Dict[str, Any]:
+        """POST /api/v1/lanes — ask for this run's turn on an environment that runs one deploy at a time.
+        data.status is "go" (deploy now, then finish_deploy_lane) or "wait" (ask again with the same run_key to
+        keep the place; data.position, data.ahead, data.holder). Asking again while holding returns go with
+        data.alreadyHolding. Scope: deploy:lanes."""
+        body: Dict[str, Any] = {"environment": environment, "runKey": run_key, "repository": repository}
+        if ref is not None:
+            body["ref"] = ref
+        if commit is not None:
+            body["commit"] = commit
+        if rollback:
+            body["rollback"] = True
+        return self._post("/api/v1/lanes", body)
+
+    def finish_deploy_lane(self, environment: str, run_key: str, result: Optional[str] = None) -> Dict[str, Any]:
+        """POST /api/v1/lanes/finished — this run is done (result: succeeded, failed or cancelled); its hold ends
+        or it leaves the line, and the next deploy gets its turn. Safe to call twice. Scope: deploy:lanes."""
+        body: Dict[str, Any] = {"environment": environment, "runKey": run_key}
+        if result is not None:
+            body["result"] = result
+        return self._post("/api/v1/lanes/finished", body)
+
+    def get_deploy_lane(self, environment: str) -> Dict[str, Any]:
+        """GET /api/v1/lanes?environment= — who holds an environment now and who waits, in order. Scope: deploy:lanes."""
+        return self._get(f"/api/v1/lanes?{urlencode({'environment': environment})}")
+
     def submit_change(
         self, environment: str, kind: str, target: str, summary: str, content_hash: str,
         blast_radius_percent: int, idempotency_key: Optional[str] = None, **options: Any

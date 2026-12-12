@@ -79,6 +79,8 @@ export type ApiKeyScope =
   | "deploy:annotate"
   // Deploy calendar: a pipeline books, reads and cancels deploy slots as the key's owner
   | "deploy:slots"
+  // Deploy lanes: a pipeline waits its turn on an environment and says when it is done, as the key's owner
+  | "deploy:lanes"
   | "deploy:*"
   // Service-level objectives: monitoring reports hourly good/total request counts per service
   | "slo:report"
@@ -127,7 +129,7 @@ const VALID_SCOPES: ReadonlySet<string> = new Set<ApiKeyScope>([
   "scim:provision", "scim:*",
   "audit:read", "audit:streams", "audit:*",
   "change:record", "change:submit", "change:observe", "change:contracts", "change:*",
-  "deploy:request", "deploy:outputs", "deploy:annotate", "deploy:slots", "deploy:*",
+  "deploy:request", "deploy:outputs", "deploy:annotate", "deploy:slots", "deploy:lanes", "deploy:*",
   "slo:report", "slo:manage", "slo:*",
   "cert:read", "cert:manage", "cert:*",
   "badge:manage",

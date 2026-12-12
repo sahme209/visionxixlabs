@@ -288,6 +288,36 @@ From a shell step, the `vxl` CLI does the same: `vxl slot book --env production 
 (1 on timeout), `vxl slot status --env production` exits by the same rule, and `vxl slot cancel <id>` gives
 the slot back.
 
+### Wait your turn from any pipeline: `/api/v1/lanes`
+
+When an environment runs one deploy at a time (deploy lanes), V19 deploys, GitHub runs behind the V19
+App and gated Azure DevOps, GitLab, Harness and Octopus runs already wait in one line. Any other pipeline
+(Jenkins, CircleCI, Buildkite, a script) joins the same line with a key holding `deploy:lanes`, as the
+key's owner, naming its run with a `runKey` it can say again on a retry.
+
+```sh
+vxl lane wait --env production --run "$BUILD_TAG" --repository acme/api --ref "$GIT_COMMIT" --timeout 60
+./deploy.sh; status=$?
+vxl lane done --env production --run "$BUILD_TAG" --result "$([ $status -eq 0 ] && echo succeeded || echo failed)"
+```
+
+- `POST /api/v1/lanes` `{ environment, runKey, repository, ref?, commit?, rollback? }` answers `status: "go"`
+  (the lane is this run's, or the lane is off) or `status: "wait"` with `position`, `ahead`, `holder` and a
+  sentence. Ask again with the same `runKey` every 10 to 30 seconds to keep the place; when the run's turn
+  comes it has 15 minutes to ask again and take it. Asking while holding returns go with
+  `alreadyHolding: true`. Rollbacks wait only behind other rollbacks; a run in its owner's open booked slot
+  goes ahead of runs without one. `503 deploy_lanes_unavailable` means V19 could not tell who else is
+  deploying: do not deploy until it answers.
+- `POST /api/v1/lanes/finished` `{ environment, runKey, result?: "succeeded" | "failed" | "cancelled" }`
+  ends the run's hold (or takes it out of the line) and the next deploy gets its turn. Only runs the key's
+  owner put in line; saying it twice answers `ended: 0`. Without it the hold lasts until the environment's
+  hold limit, which raises a `deploy_lane.conflict`.
+- `GET /api/v1/lanes?environment=production` shows who holds the environment and who waits, in order.
+
+SDKs: `claimDeployLane()` / `finishDeployLane()` / `getDeployLane()` (Python `claim_deploy_lane`,
+`finish_deploy_lane`, `get_deploy_lane`; Go `ClaimDeployLane`, `FinishDeployLane`; Swift `claimDeployLane`,
+`finishDeployLane`). CLI: `vxl lane wait` (exit 0 on the turn, 1 on timeout), `vxl lane done`, `vxl lane status`.
+
 ## AI usage export (FinOps)
 
 Pull AI usage into your cost tools with a key holding `usage:read`. `view=records` returns 50 calls per
@@ -1562,7 +1592,7 @@ security.alert_raised              deploy_lane.turn            deploy_lane.confl
 
 `deploy_lane.turn` and `deploy_lane.conflict` come from deploy lanes (one deploy at a time per
 environment). `deploy_lane.turn` fires when it is a deploy's turn: `{ environmentId, environment,
-claimId, actor, repositoryFullName, source ("v19_deploy" | "github_run" | "external_gate") }`. `deploy_lane.conflict`
+claimId, actor, repositoryFullName, source ("v19_deploy" | "github_run" | "external_gate" | "pipeline") }`. `deploy_lane.conflict`
 fires when deploys may have run over each other: `{ environmentId, environment, conflict ("overlap"
 | "hold_expired" | "released_by_admin"), summary, ... }` (`executionIds` for an overlap; `claimId`,
 `repositoryFullName`, `runId`, `actor` otherwise). An overlap is raised once per pair of V19 deploys.

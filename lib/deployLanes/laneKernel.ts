@@ -15,9 +15,14 @@ export const LANE_MODES: readonly LaneMode[] = ["off", "one_at_a_time"];
 /**
  * v19_deploy: a deploy started in V19. github_run: a GitHub Actions run held by the V19 App's protection
  * rule. external_gate: an Azure DevOps, GitLab, Harness or Octopus Deploy run waiting on its V19 gate,
- * already approved in V19 and waiting only for the environment to be free.
+ * already approved in V19 and waiting only for the environment to be free. pipeline: any other pipeline
+ * or script (Jenkins, CircleCI, Buildkite, a shell step) that asks for its turn through /api/v1/lanes
+ * with its own run key, and says when it is done.
  */
-export type LaneSource = "v19_deploy" | "github_run" | "external_gate";
+export type LaneSource = "v19_deploy" | "github_run" | "external_gate" | "pipeline";
+
+/** Sources that start themselves when their turn comes (they ask again), so their turn is short. */
+function startsItself(c: Pick<LaneClaim, "source">): boolean { return c.source === "v19_deploy" || c.source === "pipeline"; }
 
 /** The outside tools that gate deploys through V19 (lib/externalGates). */
 export type ExternalGateProvider = "azure_devops" | "gitlab" | "harness" | "octopus";
@@ -31,14 +36,14 @@ export const HOLDING_STATES: readonly LaneClaimState[] = ["turn", "active"];
 
 export type LaneEndReason =
   | "run_completed" | "deploy_completed" | "hold_expired" | "turn_expired"
-  | "released_by_admin" | "cancelled_by_requester" | "lane_switched_off" | "dispatch_failed";
+  | "released_by_admin" | "cancelled_by_requester" | "lane_switched_off" | "dispatch_failed" | "pipeline_finished";
 
 export type LaneEventKind =
   | "queued" | "turn" | "cleared" | "started" | "finished" | "expired" | "released" | "cancelled" | "conflict" | "setting_changed";
 
 export type LaneConflictKind = "overlap" | "hold_expired" | "released_by_admin";
 
-/** A V19 deploy whose turn came must start within this many minutes, or the next one goes. */
+/** A V19 deploy or pipeline whose turn came must start within this many minutes, or the next one goes. */
 export const V19_TURN_MINUTES = 15;
 export const MIN_HOLD_MINUTES = 5;
 export const MAX_HOLD_MINUTES = 720;
@@ -108,7 +113,7 @@ export function holderOf<T extends LaneClaim>(claims: readonly T[]): T | null {
 export function holdDeadline(c: LaneClaim, settings: Pick<LaneSettings, "maxHoldMinutes">): Date | null {
   if (c.state === "active") return c.startedAt ? new Date(c.startedAt.getTime() + settings.maxHoldMinutes * 60_000) : null;
   if (c.state === "turn") {
-    const minutes = c.source === "v19_deploy" ? V19_TURN_MINUTES : settings.maxHoldMinutes;
+    const minutes = startsItself(c) ? V19_TURN_MINUTES : settings.maxHoldMinutes;
     return c.turnAt ? new Date(c.turnAt.getTime() + minutes * 60_000) : null;
   }
   return null;
@@ -193,6 +198,61 @@ export function admitV19Deploy(claims: readonly LaneClaim[], settings: Pick<Lane
   return { kind: "wait", joinClaimId: null, holder, position: ahead + 1, ahead: ahead + (holder ? 1 : 0) };
 }
 
+/** Run keys a pipeline names itself with: its CI run id or any string it can say again on a retry. */
+export const RUN_KEY = /^[A-Za-z0-9][A-Za-z0-9._:/#@+-]{0,199}$/;
+
+export type PipelineAdmission =
+  | { kind: "go"; reuseClaimId: string | null; alreadyHolding: boolean }
+  | { kind: "wait"; joinClaimId: string | null; holder: LaneClaim | null; position: number; ahead: number };
+
+/**
+ * May a pipeline (its run key on this environment) deploy now? The same line as a V19 deploy: yes with
+ * the lane off, when it already holds the lane (a retried step), when its turn came, or when the lane is
+ * free with nobody ahead. Otherwise it joins once and keeps its place on every retry.
+ */
+export function admitPipeline(claims: readonly LaneClaim[], settings: Pick<LaneSettings, "mode">, who: { runKey: string; isRollback: boolean; inSlot?: boolean }): PipelineAdmission {
+  if (settings.mode === "off") return { kind: "go", reuseClaimId: null, alreadyHolding: false };
+  const open = laneOrder(claims);
+  const mine = open.find((c) => c.source === "pipeline" && c.runId === who.runKey);
+  if (mine?.state === "active") return { kind: "go", reuseClaimId: mine.id, alreadyHolding: true };
+  if (mine?.state === "turn") return { kind: "go", reuseClaimId: mine.id, alreadyHolding: false };
+  const holder = open.find(isHolding) ?? null;
+  const waiting = open.filter((c) => c.state === "waiting");
+  const goesBefore = (c: LaneClaim) => (who.isRollback ? c.isRollback : who.inSlot ? c.isRollback || Boolean(c.inSlot) : true);
+  if (!holder && !mine && waiting.filter(goesBefore).length === 0) return { kind: "go", reuseClaimId: null, alreadyHolding: false };
+  if (mine) {
+    const idx = waiting.indexOf(mine);
+    return { kind: "wait", joinClaimId: mine.id, holder, position: idx + 1, ahead: idx + (holder ? 1 : 0) };
+  }
+  const ahead = waiting.filter(goesBefore).length;
+  return { kind: "wait", joinClaimId: null, holder, position: ahead + 1, ahead: ahead + (holder ? 1 : 0) };
+}
+
+export interface PipelineLaneRequest { environment: string; runKey: string; repository: string; ref: string | null; commit: string | null; rollback: boolean }
+
+const ENV_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const PIPELINE_FIELDS = new Set(["environment", "runKey", "repository", "ref", "commit", "rollback", "result"]);
+
+/** Validate a pipeline's lane request (POST /api/v1/lanes and /api/v1/lanes/finished). */
+export function parsePipelineLaneRequest(body: unknown, opts: { finished?: boolean } = {}): { ok: true; value: PipelineLaneRequest & { result: "succeeded" | "failed" | "cancelled" | null } } | { ok: false; detail: string } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, detail: "The body is a JSON object." };
+  const b = body as Record<string, unknown>;
+  const extra = Object.keys(b).find((k) => !PIPELINE_FIELDS.has(k));
+  if (extra) return { ok: false, detail: `Unknown field: ${extra}.` };
+  if (typeof b.environment !== "string" || !ENV_SLUG.test(b.environment)) return { ok: false, detail: "environment is an environment slug, such as production." };
+  if (typeof b.runKey !== "string" || !RUN_KEY.test(b.runKey)) return { ok: false, detail: "runKey names this run, up to 200 letters, digits and . _ : / # @ + -, the same on every retry (for example your CI run id)." };
+  const text = (k: string, max: number): string | null | false => (b[k] === undefined || b[k] === null ? null : typeof b[k] === "string" && (b[k] as string).trim() && (b[k] as string).length <= max ? (b[k] as string).trim() : false);
+  const repository = text("repository", 200);
+  if (repository === false || (!opts.finished && !repository)) return { ok: false, detail: "repository is what you deploy, such as acme/api (up to 200 characters)." };
+  const ref = text("ref", 200);
+  if (ref === false) return { ok: false, detail: "ref is a branch, tag or version, up to 200 characters." };
+  const commit = text("commit", 64);
+  if (commit === false || (commit && !/^[0-9a-f]{7,64}$/i.test(commit))) return { ok: false, detail: "commit is a hexadecimal commit id." };
+  if (b.rollback !== undefined && typeof b.rollback !== "boolean") return { ok: false, detail: "rollback is true or false." };
+  if (b.result !== undefined && !(opts.finished && (b.result === "succeeded" || b.result === "failed" || b.result === "cancelled"))) return { ok: false, detail: opts.finished ? "result is succeeded, failed or cancelled." : "result goes to /api/v1/lanes/finished." };
+  return { ok: true, value: { environment: b.environment, runKey: b.runKey, repository: repository ?? "", ref, commit, rollback: b.rollback === true, result: (b.result as "succeeded" | "failed" | "cancelled" | undefined) ?? null } };
+}
+
 export type ExternalGateAdmission =
   | { kind: "go"; claimId: string | null }
   | { kind: "join" }
@@ -237,14 +297,18 @@ export function holderSentence(holder: Pick<LaneClaim, "state" | "actorLabel" | 
   if (holder.state === "active") return `${holder.actorLabel} is deploying ${what}${holder.startedAt ? ` (${durationWords(minutesSince(holder.startedAt, now))})` : ""}`;
   if (holder.source === "github_run") return `It is ${holder.actorLabel}'s turn to deploy ${what}; waiting for approval`;
   if (holder.source === "external_gate") return `It is ${holder.actorLabel}'s turn to deploy ${what}; V19 is telling ${externalProviderLabel(holder.provider)} it may go`;
+  if (holder.source === "pipeline") return `It is ${holder.actorLabel}'s turn to deploy ${what}; waiting for their pipeline to start`;
   return `It is ${holder.actorLabel}'s turn to deploy ${what}`;
 }
 
 /** The refusal a V19 deploy gets while the lane is busy. */
-export function busyMessage(environmentName: string, admission: Extract<V19Admission, { kind: "wait" }>, now: Date, inSlot = false): string {
+export function busyMessage(environmentName: string, admission: Extract<V19Admission | PipelineAdmission, { kind: "wait" }>, now: Date, inSlot = false, pipeline = false): string {
   const lead = admission.holder ? `${holderSentence(admission.holder, now)} to ${environmentName}.` : `Others are already in line for ${environmentName}.`;
   const slot = inSlot ? " You're in your booked slot, so only rollbacks and other slot holders go before you." : "";
-  return `${lead} You're ${ordinal(admission.position)} in line.${slot} V19 lets you deploy when it's your turn (you then have ${V19_TURN_MINUTES} minutes to start).`;
+  const next = pipeline
+    ? `Ask again to keep your place; when it's your turn, ask again within ${V19_TURN_MINUTES} minutes to take it.`
+    : `V19 lets you deploy when it's your turn (you then have ${V19_TURN_MINUTES} minutes to start).`;
+  return `${lead} You're ${ordinal(admission.position)} in line.${slot} ${next}`;
 }
 
 /* ── Board ─────────────────────────────────────────────────────────── */

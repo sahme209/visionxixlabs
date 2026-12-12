@@ -30,6 +30,7 @@ Each V19 environment has a **lane**. An owner or admin switches it to **One at a
     | Octopus Deploy | `{"provider": "octopus", "taskId": "#{Octopus.Task.Id}", "spaceId": "#{Octopus.Space.Id}"}` |
 
     `result` is optional (`succeeded` or `failed`). It shows in the timeline and the audit log. Either way, the lane is freed.
+- **Any other pipeline** (Jenkins, CircleCI, Buildkite, Bitbucket Pipelines, a shell script) waits in the same line through `POST /api/v1/lanes` with an API key holding `deploy:lanes`, acting as the key's owner. It names its run with a `runKey` (its CI run id). The answer is `go`, or `wait` with its place in line. The pipeline asks again with the same key to keep its place, and when its turn comes it has 15 minutes to ask again and take it. When it is done it posts to `/api/v1/lanes/finished`. From a shell, `vxl lane wait` and `vxl lane done` do this (see [the SDK guide](../../sdk/README.md)). It shows on the board as "Pipeline <run key>". This is the same idea as a Harness Queue step, except the line is shared with every other way of deploying to that environment.
 - **Hold limit:** a hold that runs past its limit is ended and the next person goes. An admin can also release a hold by hand. Anyone can leave the line.
 - **Conflict alerts:** an alert is raised as audit `deploy_lane.conflict` and webhook `deploy_lane.conflict` in three cases:
   - two V19 deploys run on one environment at once
@@ -54,7 +55,7 @@ Lanes are off by default, and an environment behaves exactly as before until som
 | GitHub Actions concurrency groups | One repository | 1 running + 1 pending by default; a newer pending run cancels the older one. `queue: max` allows up to 100 queued runs ([changelog, May 2026](https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues)) | No holder/waiter view documented ([docs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)) |
 | Harness resource constraints | Service + infrastructure, on by default | Conflicting stages queue | Count of queued executions on hover ([docs](https://developer.harness.io/docs/continuous-delivery/manage-deployments/deployment-resource-constraints)) |
 | Octopus Deploy | Project + environment (+ tenant) | Deployments of the same project to the same environment queue ([superseded tasks](https://octopus.com/docs/tasks/superseded-tasks)) | Task list |
-| **V19 deploy lanes** | V19 environment, across repositories and tools: V19 deploys, GitHub runs, Azure DevOps, GitLab, Harness and Octopus runs | Ordered line, rollbacks first, hold limit | Names, places in line, time held, alerts, timeline |
+| **V19 deploy lanes** | V19 environment, across repositories and tools: V19 deploys, GitHub runs, Azure DevOps, GitLab, Harness and Octopus runs, and any pipeline through `/api/v1/lanes` | Ordered line, rollbacks first, hold limit | Names, places in line, time held, alerts, timeline |
 
 ## Honest limits
 
@@ -63,6 +64,7 @@ Lanes are off by default, and an environment behaves exactly as before until som
 - Not yet tested against a live GitHub repository with the protection rule. The logic is covered by unit tests and the full related test suite.
 - Outside runs (Azure DevOps, GitLab, Harness, Octopus) join the lane only through a V19 gate that names a V19 environment. A gate that names only a class such as `production` is not held. Like the gates themselves (see [native deploy gating](native-deploy-gating.md)), this is unit-tested but has not been run against those live tools yet.
 - For Azure DevOps, Harness and Octopus, V19 only knows the deploy ended if the pipeline calls `/api/v1/gates/finished`. Without it, the hold limit decides.
+- A pipeline using `/api/v1/lanes` is held only because it asks: V19 cannot stop a pipeline that skips the call. Its hold ends when it calls `/api/v1/lanes/finished`, or at the hold limit.
 - While a run waits its turn, its tool keeps waiting on its gate. An Azure DevOps job token lasts 47 hours, and Harness and Octopus gates last 72 hours. A run still in line after that gives its place back and stays held in the tool until someone acts there.
 
 ## Where it lives
@@ -72,7 +74,7 @@ Lanes are off by default, and an environment behaves exactly as before until som
 - HTTP: `lib/deployLanes/laneHttp.ts`.
 - Shared words: `lib/deployLanes/lanePresentation.ts`.
 - What needs the viewer, lane order, hold gauge and freshness: `lib/deployLanes/laneFocus.ts` (pure, shared by both boards).
-- Routes: `/api/control/deploy-lanes` and `/api/desktop/deploy-lanes`, each with `/timeline`, `/settings` and `/release`.
+- Routes: `/api/control/deploy-lanes` and `/api/desktop/deploy-lanes`, each with `/timeline`, `/settings` and `/release`. Pipelines: `/api/v1/lanes` and `/api/v1/lanes/finished`.
 - Sweep: runs inside the every-minute `/api/cron/external-gates` cron.
 - Outside runs: `lib/externalGates/externalGateService.ts` asks the lane before reporting an approval (`externalGateLaneTurn`). `POST /api/v1/gates/finished` ends a hold.
 - Migrations: `20261206130000_deploy_lanes`, `20261206160000_deploy_lane_external_gates`.
