@@ -53,7 +53,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       {{- include "v19.imagePullSecrets" . | nindent 6 }}
-      securityContext: {{- include "v19.podSecurity" (dict "uid" 999) | nindent 8 }}
+      securityContext: {{- include "v19.podSecurity" (dict "uid" 999 "openshift" .Values.openshift.enabled) | nindent 8 }}
       initContainers:
         # PostgreSQL wants its key owned by its own user with no group or world access.
         - name: tls-files

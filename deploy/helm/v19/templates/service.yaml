@@ -2,7 +2,9 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "v19.fullname" . }}
-  labels: {{- include "v19.labels" . | nindent 4 }}
+  labels:
+    {{- include "v19.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
 spec:
   type: {{ .Values.service.type }}
   selector: {{- include "v19.selector" . | nindent 4 }}

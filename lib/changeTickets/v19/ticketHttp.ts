@@ -7,12 +7,13 @@
  */
 import "server-only";
 
+import { after } from "next/server";
 import { Resend } from "resend";
 
 import { prisma } from "@/lib/db";
 import { appendAuditEvent, type AuditEventRepo } from "@/lib/releaseops/auditEventResponder";
 import {
-  assessRisk, canCancel, closureJson, decideTicket, parseApprovals, parseClosure, ticketKey, ticketProgress, validateTicketInput,
+  assessRisk, canCancel, closureJson, decideTicket, parseApprovals, parseClosure, rescheduleOutcome, rescheduleRefusal, ticketKey, ticketProgress, validateTicketInput,
   type Closure, type Progress, type TicketDeployFact, type ValidTicketInput,
 } from "./ticketKernel";
 import { bookingFacts, environmentSpans, findSlots, OPEN_STATES } from "./calendarKernel";
@@ -21,10 +22,13 @@ import {
   standardApprover, standardFit, validateEmergency, validateStandardInput, type ChangeType,
 } from "./changeTypes";
 import { REVIEW_HOURS } from "./ticketKernel";
+import { ticketStanding, type ApiTicketRequest } from "./ticketApi";
+import { ticketMetrics, ticketsCsv } from "./changeMetrics";
 import { resendSendOptions } from "@/lib/email/resendSend";
+import { emailTicketApprovalRequest, emailTicketDecision } from "@/lib/releaseops/releaseEmailNotificationsServer";
 import { shuffleInPlace } from "@/lib/cron/fairOrder";
 
-export interface TicketCaller { organizationId: string; userId: string; isAdmin: boolean }
+export interface TicketCaller { organizationId: string; userId: string; isAdmin: boolean; /** Set when a pipeline acts through an API key: named in every audit entry. */ via?: string }
 export interface TicketHttpOut { status: number; body: Record<string, unknown> }
 
 const DAY = 86_400_000;
@@ -37,8 +41,14 @@ function isMissingTable(err: unknown): boolean {
 }
 const unavailable = (err: unknown) => (isMissingTable(err) ? fail(503, "migration_pending") : fail(503, "change_tickets_unavailable"));
 
-const audit = (c: { organizationId: string; userId: string }, kind: string, subjectId: string, summary: string) =>
-  appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: c.organizationId, kind, subjectKind: "change_ticket", subjectId, summary, actorUserId: c.userId }).catch(() => undefined);
+const audit = (c: { organizationId: string; userId: string; via?: string }, kind: string, subjectId: string, summary: string) =>
+  appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId: c.organizationId, kind, subjectKind: "change_ticket", subjectId, summary: c.via ? `${summary} (through ${c.via})` : summary, actorUserId: c.userId }).catch(() => undefined);
+
+/** Emails go out once the response has been sent, so raising or deciding a ticket never waits on the mail provider. */
+function afterResponse(work: () => Promise<unknown>): void {
+  const run = () => work().then(() => undefined, () => undefined);
+  try { after(run); } catch { void run(); }
+}
 
 async function memberNames(organizationId: string): Promise<Map<string, string>> {
   const rows = await prisma.orgMembership.findMany({ where: { organizationId, acceptedAt: { not: null } }, select: { userId: true }, take: 500 });
@@ -98,6 +108,52 @@ async function standardChanges(organizationId: string): Promise<StandardRow[]> {
 }
 
 /** Tickets with a window in the last 60 days or later, newest window first. */
+/** The ticket list reaches 60 days back by window, so 30 days by raising is always complete (up to its 200 rows). */
+const METRICS_DAYS = 30;
+const EXPORT_MAX_DAYS = 400;
+
+/** Every ticket raised between two dates as CSV, for an auditor. Owners and admins; at most 5,000 rows, said in the header. */
+export async function exportTickets(c: TicketCaller, q: { from?: string | null; to?: string | null }): Promise<{ ok: true; csv: string; rows: number; capped: boolean } | { ok: false; status: number; error: string }> {
+  if (!c.isAdmin) return { ok: false, status: 403, error: "owner_or_admin_required" };
+  // A plain date for "to" includes that whole day.
+  const to = q.to ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(q.to) ? Date.parse(q.to) + DAY : q.to) : new Date();
+  const from = q.from ? new Date(q.from) : new Date(to.getTime() - 90 * DAY);
+  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from >= to || to.getTime() - from.getTime() > EXPORT_MAX_DAYS * DAY) return { ok: false, status: 400, error: "invalid_range" };
+  try {
+    const [rows, environments, names, standards] = await Promise.all([
+      prisma.v19ChangeTicket.findMany({ where: { organizationId: c.organizationId, createdAt: { gte: from, lt: to } }, orderBy: { number: "asc" }, take: 5001 }),
+      prisma.environment.findMany({ where: { organizationId: c.organizationId }, select: { id: true, name: true } }),
+      memberNames(c.organizationId),
+      standardChanges(c.organizationId),
+    ]);
+    const capped = rows.length > 5000;
+    const kept = rows.slice(0, 5000);
+    const envName = new Map(environments.map((e) => [e.id, e.name]));
+    const standardName = new Map(standards.map((sc) => [sc.id, sc.name]));
+    const person = (id: string) => isStandardApprover(id) ? `Standard change "${standardName.get(id.slice("standard:".length)) ?? "retired"}"` : names.get(id) ?? "Former member";
+    const csv = ticketsCsv(kept.map((t) => {
+      const closure = parseClosure(t.closure);
+      const review = parseReview(t.review);
+      return {
+        key: ticketKey(t.number), title: t.title, environment: envName.get(t.environmentId) ?? t.environmentSlug, changeType: t.changeType, risk: t.risk,
+        riskReasons: Array.isArray(t.riskReasons) ? t.riskReasons.map(String) : [], requestedBy: person(t.requestedBy), raisedAt: t.createdAt.toISOString(),
+        windowStart: t.windowStart.toISOString(), windowEnd: t.windowEnd.toISOString(), requiredApprovals: t.requiredApprovals,
+        approvals: parseApprovals(t.approvals).map((a) => ({ name: person(a.userId), at: a.at })), state: t.state,
+        decidedBy: t.decidedBy ? person(t.decidedBy) : null, decisionNote: t.decisionNote,
+        outcome: closure?.outcome ?? null, closedAt: closure ? closure.closedAt.toISOString() : null,
+        deploymentId: closure?.deploymentId ?? null, incidentIds: closure?.incidentIds ?? [],
+        emergencyReason: t.emergencyReason, review: review ? { name: person(review.userId), at: review.at, note: review.note } : null,
+        standardChange: t.standardChangeId ? standardName.get(t.standardChangeId) ?? "retired" : null,
+        repository: t.repositoryFullName, commit: t.commitSha, rollbackPlan: t.rollbackPlan,
+      };
+    }));
+    await audit(c, "change_ticket.exported", c.organizationId, `Exported ${kept.length} V19 change tickets raised ${from.toISOString().slice(0, 10)} to ${to.toISOString().slice(0, 10)}`);
+    return { ok: true, csv: capped ? `# First 5000 tickets only; narrow the dates for the rest\r\n${csv}` : csv, rows: kept.length, capped };
+  } catch {
+    return { ok: false, status: 503, error: "change_tickets_unavailable" };
+  }
+}
+
 export async function readTickets(c: TicketCaller): Promise<TicketHttpOut> {
   try {
     const now = new Date();
@@ -133,12 +189,17 @@ export async function readTickets(c: TicketCaller): Promise<TicketHttpOut> {
         decidedBy: t.decidedBy ? names.get(t.decidedBy) ?? "Former member" : null, decisionNote: t.decisionNote,
         progress: progressJson(progress), createdAt: t.createdAt.toISOString(),
         canDecide, canCancel: canCancel(t, c) && progress.phase !== "closed",
+        canReschedule: canCancel(t, c) && (progress.phase === "awaiting_approval" || progress.phase === "scheduled" || progress.phase === "window_open"),
       };
     });
     return done({
       now: now.toISOString(), me: c.userId,
       environments: environments.map((e) => ({ id: e.id, name: e.name, slug: e.slug, production: e.tier === "prod", requiresV19Ticket: (e.changeTicketRule as { provider?: string } | null)?.provider === "v19" })),
       tickets, needsYou: tickets.filter((t) => t.canDecide || t.canReview).length,
+      metrics: ticketMetrics(rows.map((t, i) => ({
+        number: t.number, state: t.state, changeType: t.changeType, createdAt: t.createdAt, closure: parseClosure(t.closure),
+        approvals: parseApprovals(t.approvals), reviewOverdue: !!tickets[i]!.reviewDueAt && Date.parse(tickets[i]!.reviewDueAt!) < now.getTime(),
+      })), now, METRICS_DAYS),
       isAdmin: c.isAdmin,
       standardChanges: standards.filter((sc) => c.isAdmin || sc.state === "active").map((sc) => ({
         id: sc.id, name: sc.name, description: sc.description, environmentId: sc.environmentId, environmentName: envName.get(sc.environmentId) ?? "Removed environment",
@@ -195,6 +256,17 @@ async function cancelCalendarSlot(c: TicketCaller, slotId: string | null) {
   } catch { /* best-effort */ }
 }
 
+/** Moves the ticket's slot with its window; books one when the ticket had none. Best effort. */
+async function moveCalendarSlot(c: TicketCaller, slotId: string | null, t: Parameters<typeof bookCalendarSlot>[1]) {
+  try {
+    if (slotId) {
+      const r = await prisma.deploySlot.updateMany({ where: { id: slotId, organizationId: c.organizationId, status: "booked" }, data: { startsAt: t.windowStart, endsAt: t.windowEnd } });
+      if (r.count === 1) return;
+    }
+  } catch { /* fall through to a fresh booking */ }
+  await bookCalendarSlot(c, t);
+}
+
 async function recentHistory(organizationId: string, environmentId: string, days: number) {
   return prisma.deploymentExecution.findMany({
     where: { organizationId, environmentId, status: "completed", createdAt: { gt: new Date(Date.now() - days * DAY) } },
@@ -203,11 +275,11 @@ async function recentHistory(organizationId: string, environmentId: string, days
 }
 
 /** Risk for a ticket as typed: the same facts and rules whether it is previewed or raised. */
-async function scoreTicket(c: TicketCaller, input: ValidTicketInput) {
+async function scoreTicket(c: TicketCaller, input: ValidTicketInput, excludeTicketId?: string) {
   const env = await prisma.environment.findFirst({ where: { id: input.environmentId, organizationId: c.organizationId }, select: { id: true, name: true, slug: true, tier: true, changeWindowRuleJson: true } });
   if (!env) return null;
   const s = { start: input.windowStart.getTime(), end: input.windowEnd.getTime() };
-  const [booked, history] = await Promise.all([openBookings(c.organizationId, env.id), recentHistory(c.organizationId, env.id, 30)]);
+  const [booked, history] = await Promise.all([openBookings(c.organizationId, env.id, excludeTicketId), recentHistory(c.organizationId, env.id, 30)]);
   const spans = environmentSpans(env.changeWindowRuleJson, s.start - DAY, Math.ceil((s.end - s.start) / DAY) + 2);
   const facts = bookingFacts(s, spans, booked);
   const risk = assessRisk({
@@ -322,6 +394,10 @@ export async function createTicket(c: TicketCaller, rawBody: Record<string, unkn
     const how = ct.preApproved ? `standard change "${ct.preApproved.name}", pre-approved`
       : `${ct.changeType === "emergency" ? "emergency, " : ""}${risk.risk} risk, ${ct.requiredApprovals} approval${ct.requiredApprovals === 1 ? "" : "s"} needed`;
     await audit(c, "change_ticket.raised", created.id, `Raised ${key} "${input.title}" for ${env.name} (${how})`);
+    if (!ct.preApproved) {
+      const raised = { id: created.id, organizationId: c.organizationId, number: created.number, title: input.title, environmentId: env.id, windowStart: input.windowStart, windowEnd: input.windowEnd, risk: risk.risk, requiredApprovals: ct.requiredApprovals, approvals: [], emergencyReason: ct.emergencyReason, requestedBy: c.userId };
+      afterResponse(() => emailTicketApprovalRequest(raised));
+    }
     return done({ id: created.id, key, risk: risk.risk, riskReasons: ct.reasons, requiredApprovals: ct.requiredApprovals, changeType: ct.changeType, preApproved: !!ct.preApproved, standardMisfit: ct.standardMisfit, conflicts: { freeze: facts.freeze, outsideWindows: facts.outsideWindows, overlapping: facts.overlapping.map((o) => o.key) } });
   } catch (err) {
     return unavailable(err);
@@ -365,9 +441,67 @@ export async function decide(c: TicketCaller, body: Record<string, unknown> | nu
     });
     if (r.count !== 1) return fail(409, "ticket_changed");
     if (result.state === "rejected") await cancelCalendarSlot(c, t.deploySlotId);
+    if (result.state !== "awaiting_approval") afterResponse(() => emailTicketDecision(t, { approved: result.state === "approved", decidedBy: c.userId, note: note?.trim() || null }));
     const summary = action === "reject" ? `Rejected ${key} "${t.title}"` : result.state === "approved" ? `Approved ${key} "${t.title}"; it is ready to deploy in its window` : `Approved ${key} "${t.title}" (${result.approvals.length} of ${t.requiredApprovals})`;
     await audit(c, action === "reject" ? "change_ticket.rejected" : "change_ticket.approved", t.id, summary);
     return done({ state: result.state, approvals: result.approvals.length });
+  } catch (err) {
+    return unavailable(err);
+  }
+}
+
+/**
+ * Moves a ticket's window instead of withdrawing it and raising it again. The risk is scored afresh
+ * for the new window, the slot on the deploy calendar moves with it, and approvals are kept only when
+ * the new window lies inside the approved one (`rescheduleOutcome`). A standard change stays
+ * pre-approved while it still fits; when it no longer does it becomes a normal change.
+ */
+export async function rescheduleTicket(c: TicketCaller, body: Record<string, unknown> | null): Promise<TicketHttpOut> {
+  const id = typeof body?.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(body.id) ? body.id : null;
+  if (!id) return fail(400, "invalid_payload");
+  const preview = body?.preview === true;
+  try {
+    const now = new Date();
+    const t = await prisma.v19ChangeTicket.findFirst({ where: { id, organizationId: c.organizationId } });
+    if (!t) return fail(404, "ticket_not_found");
+    const key = ticketKey(t.number);
+    const v = validateTicketInput({ title: t.title, summary: t.summary, environmentId: t.environmentId, windowStart: body?.windowStart, windowEnd: body?.windowEnd, repositoryFullName: t.repositoryFullName, commitSha: t.commitSha, rollbackPlan: t.rollbackPlan, testPlan: t.testPlan }, now);
+    if (!v.ok) return fail(400, v.error);
+    const input = v.value;
+    const progress = ticketProgress(t, (await deployFacts(c.organizationId, [t])).get(t.number) ?? [], now, parseClosure(t.closure));
+    const refusal = rescheduleRefusal(t, progress.phase, input, c);
+    if (refusal) return fail(refusal === "cannot_reschedule" ? 403 : 409, refusal);
+    const scored = await scoreTicket(c, input, t.id);
+    if (!scored) return fail(404, "environment_not_found");
+    const { env, facts, risk } = scored;
+    const conflicts = { freeze: facts.freeze, outsideWindows: facts.outsideWindows, overlapping: facts.overlapping.length };
+    const was = parseChangeType(t.changeType);
+    const typed = await applyChangeType(c, { changeType: was, emergencyReason: t.emergencyReason, standardChangeId: t.standardChangeId }, input, conflicts, risk);
+    if (!typed.ok) return fail(typed.status, typed.error);
+    const ct = typed.value;
+    const before = parseApprovals(t.approvals);
+    const outcome = ct.preApproved
+      ? { state: "approved" as const, approvals: before.filter((a) => isStandardApprover(a.userId)), approvalsCleared: 0 }
+      : rescheduleOutcome({ windowStart: t.windowStart, windowEnd: t.windowEnd, approvals: before.filter((a) => !isStandardApprover(a.userId)) }, { ...input, requiredApprovals: ct.requiredApprovals });
+    const answer = { key, state: outcome.state, risk: risk.risk, riskReasons: ct.reasons, requiredApprovals: ct.requiredApprovals, changeType: ct.changeType, approvalsKept: outcome.approvals.length, approvalsCleared: outcome.approvalsCleared, standardMisfit: ct.standardMisfit, conflicts: { freeze: facts.freeze, outsideWindows: facts.outsideWindows, overlapping: facts.overlapping.map((o) => o.key) } };
+    if (preview) return done(answer);
+    const r = await prisma.v19ChangeTicket.updateMany({
+      where: { id, organizationId: c.organizationId, updatedAt: t.updatedAt, state: { in: ["awaiting_approval", "approved"] } },
+      data: {
+        windowStart: input.windowStart, windowEnd: input.windowEnd, risk: risk.risk, riskReasons: ct.reasons, requiredApprovals: ct.requiredApprovals,
+        state: outcome.state, approvals: outcome.approvals as unknown as object[], changeType: ct.changeType, standardChangeId: ct.preApproved?.id ?? null,
+        ...(outcome.state === "awaiting_approval" ? { decidedBy: null, decisionNote: null } : {}),
+      },
+    });
+    if (r.count !== 1) return fail(409, "ticket_changed");
+    await moveCalendarSlot(c, t.deploySlotId, { id: t.id, key, title: t.title, environmentId: env.id, windowStart: input.windowStart, windowEnd: input.windowEnd, repositoryFullName: t.repositoryFullName, commitSha: t.commitSha });
+    const again = outcome.state === "awaiting_approval" && t.state === "approved";
+    await audit(c, "change_ticket.rescheduled", t.id, `Moved ${key} "${t.title}" from ${t.windowStart.toISOString()}–${t.windowEnd.toISOString()} to ${input.windowStart.toISOString()}–${input.windowEnd.toISOString()} (${risk.risk} risk${outcome.approvalsCleared ? `; ${outcome.approvalsCleared} approval${outcome.approvalsCleared === 1 ? "" : "s"} cleared, it needs approval again` : outcome.state === "approved" ? "; still approved" : ""})`);
+    if (outcome.state === "awaiting_approval") {
+      const moved = { id: t.id, organizationId: c.organizationId, number: t.number, title: t.title, environmentId: env.id, windowStart: input.windowStart, windowEnd: input.windowEnd, risk: risk.risk, requiredApprovals: ct.requiredApprovals, approvals: outcome.approvals, emergencyReason: t.emergencyReason, requestedBy: t.requestedBy };
+      afterResponse(() => emailTicketApprovalRequest(moved, { moved: true }));
+    }
+    return done({ ...answer, needsApprovalAgain: again });
   } catch (err) {
     return unavailable(err);
   }
@@ -442,8 +576,8 @@ const SWEEP_READ = 150;
 export async function sweepTickets(
   now: Date,
   send: SendEmail = resendSend,
-  opts: { clock?: () => number; budgetMs?: number } = {},
-): Promise<{ closed: number; reminded: number; deferredWorkspaces: number }> {
+  opts: { clock?: () => number; budgetMs?: number; nudgeSend?: SendEmail } = {},
+): Promise<{ closed: number; reminded: number; nudged: number; deferredWorkspaces: number }> {
   const clock = opts.clock ?? Date.now;
   const deadline = clock() + (opts.budgetMs ?? SWEEP_BUDGET_MS);
   const where = { closedAt: null, state: { in: ["awaiting_approval", "approved"] }, windowStart: { lt: now } };
@@ -479,7 +613,36 @@ export async function sweepTickets(
       }
     }
   }
-  return { closed, reminded: await remindOverdueReviews(now, send), deferredWorkspaces };
+  return { closed, reminded: await remindOverdueReviews(now, send), nudged: await nudgeWaitingApprovals(now, opts.nudgeSend), deferredWorkspaces };
+}
+
+/* ---------- Still waiting for approval as the window opens: one follow-up ---------- */
+
+/** A ticket raised at least this long ago gets the follow-up; a newer one was only just announced. */
+export const NUDGE_MIN_AGE_MS = 3_600_000;
+/** The follow-up goes out when the window opens within this long, or is already open. */
+export const NUDGE_LEAD_MS = 2 * 3_600_000;
+
+/**
+ * Tickets still waiting for approval whose window is about to open (or is open) get one follow-up
+ * to the same subscribed approvers. The delivery record makes it once per person per ticket, so
+ * running every hour never repeats it. Best-effort: never fails the sweep.
+ */
+async function nudgeWaitingApprovals(now: Date, send?: SendEmail): Promise<number> {
+  let nudged = 0;
+  try {
+    const waiting = await prisma.v19ChangeTicket.findMany({
+      where: { state: "awaiting_approval", closedAt: null, windowStart: { lte: new Date(now.getTime() + NUDGE_LEAD_MS) }, windowEnd: { gt: now }, createdAt: { lt: new Date(now.getTime() - NUDGE_MIN_AGE_MS) } },
+      orderBy: { windowStart: "asc" }, take: 100,
+    });
+    for (const t of waiting) {
+      const r = await emailTicketApprovalRequest(t, { soon: true, send });
+      if (r.sent > 0) nudged += 1;
+    }
+  } catch {
+    /* best-effort */
+  }
+  return nudged;
 }
 
 /* ---------- Overdue emergency reviews: one reminder each ---------- */
@@ -555,4 +718,92 @@ async function remindOverdueReviews(now: Date, send: SendEmail): Promise<number>
     /* best-effort: before the round 3 migration there are no emergency tickets */
   }
   return reminded;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Pipelines (/api/v1/v19-change-tickets). The key acts as its owner, so the ticket is theirs: they
+ * can't approve it, and an approver can't deploy with it. Same handlers and rules as the apps.
+ * ---------------------------------------------------------------------------------------------- */
+
+type ApiRow = { id: string; number: number; title: string; environmentId: string; environmentSlug: string; state: string; risk: string; riskReasons: unknown; changeType: string; requiredApprovals: number; approvals: unknown; windowStart: Date; windowEnd: Date; requestedBy: string; closure: unknown; createdAt: Date };
+
+async function apiViews(c: TicketCaller, rows: ApiRow[], now: Date) {
+  const facts = await deployFacts(c.organizationId, rows);
+  return rows.map((t) => {
+    const progress = ticketProgress(t, facts.get(t.number) ?? [], now, parseClosure(t.closure));
+    const approvals = parseApprovals(t.approvals).length;
+    const key = ticketKey(t.number);
+    return {
+      id: t.id, key, title: t.title, environment: t.environmentSlug, state: t.state, phase: progress.phase,
+      risk: t.risk, riskReasons: Array.isArray(t.riskReasons) ? t.riskReasons : [], changeType: parseChangeType(t.changeType),
+      requiredApprovals: t.requiredApprovals, approvals, windowStart: t.windowStart.toISOString(), windowEnd: t.windowEnd.toISOString(),
+      yours: t.requestedBy === c.userId,
+      ...(progress.phase === "closed" ? { closure: closureJson(progress.closure) } : {}),
+      standing: ticketStanding({ key, approvals, requiredApprovals: t.requiredApprovals, windowStart: t.windowStart, windowEnd: t.windowEnd }, progress.phase, now),
+      url: `${appOrigin()}/control/tickets?ticket=${key}`,
+    };
+  });
+}
+
+/** GET ?key=V19-12: one ticket, whoever raised it (any member may read tickets). */
+export async function apiReadTicket(c: TicketCaller, number: number): Promise<TicketHttpOut> {
+  try {
+    const t = await prisma.v19ChangeTicket.findFirst({ where: { organizationId: c.organizationId, number } });
+    if (!t) return fail(404, "ticket_not_found");
+    return done({ ticket: (await apiViews(c, [t], new Date()))[0] });
+  } catch (err) { return unavailable(err); }
+}
+
+/** GET ?environment=production: the key owner's own tickets there that haven't closed, newest first. */
+export async function apiListTickets(c: TicketCaller, environmentSlug: string): Promise<TicketHttpOut> {
+  try {
+    const now = new Date();
+    const env = await prisma.environment.findFirst({ where: { organizationId: c.organizationId, slug: environmentSlug }, select: { id: true } });
+    if (!env) return fail(404, "environment_not_found");
+    const rows = await prisma.v19ChangeTicket.findMany({ where: { organizationId: c.organizationId, environmentId: env.id, requestedBy: c.userId, state: { in: ["awaiting_approval", "approved"] }, closedAt: null, windowEnd: { gt: new Date(now.getTime() - 2 * DAY) } }, orderBy: { createdAt: "desc" }, take: 20 });
+    return done({ tickets: await apiViews(c, rows, now) });
+  } catch (err) { return unavailable(err); }
+}
+
+/**
+ * POST: raise a ticket as the key's owner. Raising again with the same title on that environment
+ * while the owner's ticket is still open returns it (`reused`), so a retried step never raises two.
+ */
+export async function apiRaiseTicket(c: TicketCaller, r: ApiTicketRequest): Promise<TicketHttpOut> {
+  try {
+    const now = new Date();
+    const env = await prisma.environment.findFirst({ where: { organizationId: c.organizationId, slug: r.environment }, select: { id: true } });
+    if (!env) return fail(404, "environment_not_found");
+    const existing = await prisma.v19ChangeTicket.findFirst({ where: { organizationId: c.organizationId, environmentId: env.id, requestedBy: c.userId, title: r.title, state: { in: ["awaiting_approval", "approved"] }, closedAt: null, windowEnd: { gt: now } }, orderBy: { createdAt: "desc" } });
+    if (existing) return done({ ticket: (await apiViews(c, [existing], now))[0], reused: true });
+    let start = r.start === "now" ? now : r.start === "next" ? null : r.start;
+    if (r.start === "next") {
+      const slots = await suggestSlots(c, { environmentId: env.id, minutes: String(r.minutes), days: "14" });
+      const first = slots.status === 200 ? ((slots.body.data as { slots?: Array<{ start: string }> }).slots ?? [])[0] : undefined;
+      if (slots.status !== 200) return slots;
+      if (!first) return fail(409, "no_free_slot");
+      start = new Date(first.start);
+    }
+    const windowStart = start as Date;
+    const created = await createTicket(c, {
+      title: r.title, environmentId: env.id, windowStart: windowStart.toISOString(), windowEnd: new Date(windowStart.getTime() + r.minutes * 60_000).toISOString(),
+      summary: r.summary, repositoryFullName: r.repositoryFullName, commitSha: r.commitSha, rollbackPlan: r.rollbackPlan, testPlan: r.testPlan,
+      changeType: r.changeType, standardChangeId: r.standardChangeId ?? undefined, emergencyReason: r.emergencyReason ?? undefined,
+    });
+    if (created.status !== 200) return created;
+    const made = created.body.data as { id: string; standardMisfit?: string[]; conflicts?: unknown };
+    const row = await prisma.v19ChangeTicket.findFirst({ where: { id: made.id, organizationId: c.organizationId } });
+    if (!row) return fail(503, "change_tickets_unavailable");
+    return { status: 201, body: { ok: true, data: { ticket: (await apiViews(c, [row], now))[0], reused: false, standardMisfit: made.standardMisfit ?? [], conflicts: made.conflicts } } };
+  } catch (err) { return unavailable(err); }
+}
+
+/** DELETE ?key=V19-12: withdraw the key owner's own ticket before it closes. A key never withdraws anyone else's. */
+export async function apiWithdrawTicket(c: TicketCaller, number: number, note: string | null): Promise<TicketHttpOut> {
+  try {
+    const t = await prisma.v19ChangeTicket.findFirst({ where: { organizationId: c.organizationId, number }, select: { id: true, requestedBy: true } });
+    if (!t) return fail(404, "ticket_not_found");
+    if (t.requestedBy !== c.userId) return fail(403, "cannot_cancel");
+    return await decide({ ...c, isAdmin: false }, { id: t.id, action: "cancel", note });
+  } catch (err) { return unavailable(err); }
 }
