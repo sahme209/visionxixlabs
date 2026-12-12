@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerList, customerListCsv, daysQuiet, fallingUse, isGoneQuiet, parseFilter, parseSort, stoppedAFeature, withStoppedFeatures, type CustomerRow } from "../customerList";
+import { customerList, customerListCsv, daysQuiet, fallingUse, isGoneQuiet, parseFilter, parseSort, stoppedAFeature, withStoppedFeatures, withTags, type CustomerRow } from "../customerList";
 import type { WorkspaceFeatures, WorkspaceFeatureUse } from "../featureAdoption";
 
 const row = (id: string, o: Partial<CustomerRow>): CustomerRow => ({
@@ -53,7 +53,7 @@ describe("customerList", () => {
     expect(fallingUse(list[0], NOW)).toMatchObject({ changePct: -80, falling: true });
     expect(fallingUse(list[3], NOW)).toBeNull();
     const csv = customerListCsv(l).trimEnd().split("\r\n");
-    expect(csv[1]).toContain(",12,60,,,2026-12-04,");
+    expect(csv[1]).toContain(",12,60,,,,2026-12-04,");
   });
 
   it("finds paying, still-active workspaces that stopped a feature, and names it in the CSV", () => {
@@ -77,10 +77,10 @@ describe("customerList", () => {
     const l = customerList(withF, "feature_stopped", "paid", 200, NOW, true);
     expect(l.rows.map((r) => r.organizationId)).toEqual(["org_stop"]);
     expect(l).toMatchObject({ featuresRead: true, counts: { feature_stopped: 1 } });
-    expect(customerListCsv(l).split("\r\n")[1]).toContain(",V19 Secrets,,2026-12-04,");
+    expect(customerListCsv(l).split("\r\n")[1]).toContain(",V19 Secrets,,,2026-12-04,");
     expect(withF[1].topFeature).toEqual({ label: "V19 Secrets", last30: 2 });
     expect(withF[0].topFeature).toBeUndefined();
-    expect(customerListCsv(customerList(withF, "all", "paid", 200, NOW, true))).toContain(",,V19 Secrets,2026-12-04,");
+    expect(customerListCsv(customerList(withF, "all", "paid", 200, NOW, true))).toContain(",V19 Secrets,,,2026-12-04,");
     expect(customerList(list, "feature_stopped", "paid", 200, NOW).featuresRead).toBe(false);
   });
 
@@ -95,10 +95,30 @@ describe("customerList", () => {
   it("exports the same rows as CSV, quoting commas and neutralising formula-looking text", () => {
     const csv = customerListCsv(customerList([...rows, row("org_e", { reasons: ["=HYPERLINK(1)", "Quiet, 40 days"] })], "all", "paid"));
     const lines = csv.trimEnd().split("\r\n");
-    expect(lines[0]).toBe("Workspace id,Health,Score,Why,Plan,Plan status,Paying,Members,\"Paid, 12 months (USD)\",\"Deployments, 30 days\",\"AI calls, 30 days\",\"Activity, last 28 days\",\"Activity, 28 days before\",Stopped feature,\"Most used feature, 30 days\",Last active,Joined");
-    expect(lines[1]).toBe("org_b,Healthy,90,,pro,active,yes,1,200.00,0,0,,,,,2026-12-01,2026-01-01");
-    expect(lines).toContain("org_c,New,,,pro,trialing,no,1,0.00,0,0,,,,,never,2026-11-28");
+    expect(lines[0]).toBe("Workspace id,Health,Score,Why,Plan,Plan status,Paying,Members,\"Paid, 12 months (USD)\",\"Deployments, 30 days\",\"AI calls, 30 days\",\"Activity, last 28 days\",\"Activity, 28 days before\",Stopped feature,\"Most used feature, 30 days\",Tags,Last active,Joined");
+    expect(lines[1]).toBe("org_b,Healthy,90,,pro,active,yes,1,200.00,0,0,,,,,,2026-12-01,2026-01-01");
+    expect(lines).toContain("org_c,New,,,pro,trialing,no,1,0.00,0,0,,,,,,never,2026-11-28");
     expect(lines.find((l) => l.startsWith("org_e"))).toContain("\"'=HYPERLINK(1); Quiet, 40 days\"");
     expect(lines).toHaveLength(6);
+  });
+});
+
+describe("tags", () => {
+  const now = new Date("2026-12-12T00:00:00Z");
+  const base = [row("ws_a", {}), row("ws_b", {}), row("ws_c", {})];
+  const tagged = withTags(base, { ws_a: { tags: ["design-partner", "bank"] }, ws_b: { tags: ["bank"] } });
+  it("puts each account's tags on its row and none on others", () => {
+    expect(tagged.map((r) => r.tags)).toEqual([["design-partner", "bank"], ["bank"], []]);
+  });
+  it("narrows the list to one tag on top of the filter, and keeps the counts", () => {
+    const l = customerList(tagged, "all", "newest", 200, now, false, { tag: "bank", tags: [{ tag: "bank", accounts: 2 }] });
+    expect(l.rows.map((r) => r.organizationId).sort()).toEqual(["ws_a", "ws_b"]);
+    expect(l.tag).toBe("bank");
+    expect(l.counts.all).toBe(3);
+  });
+  it("puts tags in the CSV", () => {
+    const csv = customerListCsv(customerList(tagged, "all", "newest", 200, now, false, { tag: "design-partner" }));
+    expect(csv.split("\r\n")[0]).toContain("Tags");
+    expect(csv).toContain("design-partner bank");
   });
 });
