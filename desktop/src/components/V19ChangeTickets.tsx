@@ -9,13 +9,14 @@
  * An emergency waiting on you comes first, and once it has been deployed someone other than the
  * requester writes its review here.
  */
+import { metricsLine } from "../../../lib/changeTickets/v19/changeMetrics";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { desktopClient } from "../lib/desktopClient";
 import { Notice } from "./Notice";
 import {
   canDeployUnder, fromLocalInput, groupTickets, nextStep, phaseLabel, emergencySummary, needsYouText, previewHeadline, reviewCue, RISK_LABEL, shortTime, ticketError, ticketTrack, timeCue,
-  toLocalInput, trackSummary, typeBadge, windowText,
-  type SlotData, type TicketList, type TicketPreview, type TicketRow, type TrackStep,
+  toLocalInput, trackSummary, rescheduleHeadline, rescheduledText, typeBadge, windowText,
+  type ReschedulePreview, type SlotData, type TicketList, type TicketPreview, type TicketRow, type TrackStep,
 } from "../../../lib/changeTickets/v19/ticketPresentation";
 
 const RISK_DOT: Record<string, string> = { low: "bg-emerald-400", medium: "bg-sky-400", high: "bg-red-400" };
@@ -59,6 +60,7 @@ export function V19ChangeTickets({ active, prefill, onDeployUnder }: { active: b
   const firstDecision = lanes.find((l) => l.lane === "needs_you")?.tickets[0]?.id;
   const needsYou = list ? needsYouText(list.needsYou) : null;
   const emergencies = list ? emergencySummary(list.tickets, now) : null;
+  const record = list?.metrics ? metricsLine(list.metrics) : null;
   return (
     <section aria-labelledby="v19-change-tickets-title" className="glass-card space-y-3 p-4">
       <div className="flex items-start justify-between gap-3">
@@ -66,6 +68,7 @@ export function V19ChangeTickets({ active, prefill, onDeployUnder }: { active: b
           <h2 id="v19-change-tickets-title" className="text-sm font-semibold text-zinc-100">Change tickets{needsYou && <span className="ml-2 text-xs font-normal text-zinc-400">{needsYou}</span>}</h2>
           <p className="mt-1 text-xs text-zinc-400">Short V19 tickets for one environment and window.{readAt > 0 && <span className="change-ticket-fresh"> Up to date {now - readAt < 60_000 ? "just now" : `${Math.round((now - readAt) / 60_000)} min ago`}.</span>}</p>
           {emergencies && <p className={`mt-1 text-xs ${emergencies.overdue ? "text-red-300" : "text-zinc-400"}`}>{emergencies.text}</p>}
+          {record && <p className={`mt-1 text-xs ${record.tone === "red" ? "text-red-300" : "text-zinc-400"}`}>{record.text}</p>}
           <details className="craft-how"><summary>How it works</summary><p>Someone other than you approves; deploy under it by entering its number, or with Deploy under it once its window opens. It closes itself from what the deploy did. A standard change your owners approved once is approved as soon as you raise it, if it fits. An emergency needs one approver and a review after it goes out; a freeze still stops it (use break-glass for that). Release plans below hold the full plan when you need one.</p></details>
         </div>
         {!open && <button type="button" className="btn-secondary btn-sm" disabled={!list} onClick={() => setOpen(true)}>New change ticket</button>}
@@ -166,9 +169,78 @@ function Item({ t, me, now, lead, expanded, onToggle, onChanged, onDeployUnder }
           {t.review && <p className="whitespace-pre-wrap"><span className="text-zinc-500">Review by {t.review.name}, {shortTime(t.review.at)}: </span><span className="text-zinc-300">{t.review.note}</span></p>}
           {t.canCancel && deployable && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void act("cancel")}>Withdraw</button>}
         </div>
+        {t.canReschedule && <div className="md:col-span-2"><MoveWindow t={t} onMoved={onChanged} /></div>}
         {(t.canDecide || t.canCancel || t.canReview) && <label className="block md:col-span-2">{t.canReview ? "Review: what happened, and what should change so it doesn't need an emergency next time" : `Note${t.canDecide ? " (needed to reject)" : ""}`}<textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} className={input} /></label>}
       </div>}
     </li>
+  );
+}
+
+/**
+ * Move a ticket's window instead of withdrawing it and raising it again. What the move does to its
+ * approval is said before the person presses Move, worked out on the server (nothing saved until then).
+ */
+function MoveWindow({ t, onMoved }: { t: TicketRow; onMoved: (message: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [start, setStart] = useState(() => toLocalInput(t.windowStart));
+  const [minutes, setMinutes] = useState(() => Math.max(15, Math.round((Date.parse(t.windowEnd) - Date.parse(t.windowStart)) / 60_000)));
+  const [slotRead, setSlotRead] = useState<{ key: string; data: SlotData | null }>();
+  const [read, setRead] = useState<{ key: string; data: ReschedulePreview | null; note?: string }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const post = (body: Record<string, unknown>) => desktopClient.changeTicketAction(body) as Promise<{ ok: true; data: ReschedulePreview } | { ok: false; error?: string }>;
+  const windowStart = fromLocalInput(start);
+  const windowEnd = windowStart ? new Date(Date.parse(windowStart) + minutes * 60_000).toISOString() : null;
+  const same = windowStart === t.windowStart && windowEnd === t.windowEnd;
+  const slotKey = `${t.environmentId}|${minutes}`;
+  const key = open && windowStart && windowEnd && !same ? `${windowStart}|${windowEnd}` : null;
+  const slots = slotRead?.key === slotKey ? slotRead.data : null;
+  const preview = read?.key === key ? read.data : null;
+  const note = read?.key === key ? read.note : undefined;
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void desktopClient.getChangeSlots(t.environmentId, minutes).then((r) => { if (live) setSlotRead({ key: slotKey, data: r.ok ? r.data : null }); });
+    return () => { live = false; };
+  }, [open, slotKey, t.environmentId, minutes]);
+  useEffect(() => {
+    if (!key || !windowStart || !windowEnd) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void post({ action: "reschedule", preview: true, id: t.id, windowStart, windowEnd }).then((r) => {
+        if (live) setRead(r.ok ? { key, data: r.data } : { key, data: null, note: ticketError(r.error, "That window couldn't be checked.") });
+      });
+    }, 300);
+    return () => { live = false; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, t.id]);
+  async function move() {
+    if (!windowStart || !windowEnd) { setError("Set a start time."); return; }
+    setBusy(true); setError(undefined);
+    const r = await post({ action: "reschedule", id: t.id, windowStart, windowEnd });
+    setBusy(false);
+    if (!r.ok) { setError(ticketError(r.error, "The window didn't move. Try again.")); return; }
+    setOpen(false);
+    await onMoved(rescheduledText(t.key, r.data, windowStart, windowEnd));
+  }
+  if (!open) return <button type="button" className="btn-secondary btn-sm" onClick={() => setOpen(true)}>Move the window</button>;
+  const chips = slots && !slots.ruleUnreadable ? slots.slots.slice(0, 4) : [];
+  return (
+    <div className="change-ticket-move space-y-2 rounded-md border border-white/10 p-3 md:col-span-2">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="block">New start<input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} className={input} /></label>
+        <label className="block">Length (minutes)<input type="number" min={15} max={4320} step={15} value={minutes} onChange={(e) => setMinutes(Math.max(15, Math.min(4320, Number(e.target.value) || 15)))} className={input} /></label>
+        <button type="button" className="btn-primary btn-sm" disabled={busy || same || !windowStart} onClick={() => void move()}>{busy ? "Moving…" : "Move"}</button>
+        <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => { setOpen(false); setError(undefined); }}>Keep the window</button>
+      </div>
+      {chips.length > 0 && <div className="flex flex-wrap items-center gap-2"><span>Free:</span>{chips.map((s) => {
+        const picked = toLocalInput(s.start) === start;
+        return <button key={s.start} type="button" aria-pressed={picked} title={s.failureNote ?? undefined} className={picked ? "btn-primary btn-sm" : "btn-secondary btn-sm"} onClick={() => setStart(toLocalInput(s.start))}>{shortTime(s.start)}</button>;
+      })}</div>}
+      <p aria-live="polite" className="text-zinc-300">{same ? "Pick a new start or length." : preview ? rescheduleHeadline(preview) : note ?? "Checking the new window…"}</p>
+      {preview && !same && (preview.conflicts.outsideWindows || preview.conflicts.overlapping.length > 0) && <p>{preview.conflicts.outsideWindows ? "Part of it is outside this environment's change windows. " : ""}{preview.conflicts.overlapping.length > 0 ? `It overlaps ${preview.conflicts.overlapping.join(", ")}.` : ""}</p>}
+      {error && <p role="alert" className="text-red-300">{error}</p>}
+    </div>
   );
 }
 
