@@ -36,6 +36,8 @@ const REVIEW_TARGET: Record<CockpitReviewItem["key"], string> = {
   unexplainedChanges: "/control/changes#review",
   securityAlerts: "/control/settings?section=security#security-alerts",
   deployApprovals: "/control/governance#deploy-approvals-heading",
+  mergeApprovals: "/control/governance#deploy-approvals-heading",
+  bypassApprovals: "/control/governance#deploy-approvals-heading",
   settingsChanges: "/control/governance#deploy-approvals-heading",
   accessRequests: "/control/access?tab=decide",
   changeTickets: "/control/tickets",
