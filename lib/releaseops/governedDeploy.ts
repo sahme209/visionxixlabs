@@ -79,7 +79,7 @@ import { checkLegacyEcsPromotionRequirement, evaluateDeploymentPolicy, type Depl
 import { checkSeparation } from "@/lib/releaseops/independentApprovalGate";
 import { describeAgents } from "@/lib/releaseops/agentAuthorship";
 import { runnerTargetFor, readDeployProcessAt, startRunnerDeploy } from "@/lib/runnerDeploy/runnerDeployStore";
-import { DEPLOY_PROCESS_PATH, deployPipeline, deployProcessMessage } from "@/lib/runnerDeploy/runnerDeployKernel";
+import { DEPLOY_PROCESS_PATH, deployPipeline, deployProcessMessage, runnerServersNotReadyMessage } from "@/lib/runnerDeploy/runnerDeployKernel";
 import type { CiPipeline } from "@/lib/ci/ciKernel";
 import {
   releaseDeploymentDispatch,
@@ -251,7 +251,7 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
   const runnerLookup = imageTarget || workflowTarget || hostedTarget ? { ok: true as const, row: null } : await runnerTargetFor(organizationId, environmentId, repositoryFullName).then((row) => ({ ok: true as const, row }), () => ({ ok: false as const }));
   if (!runnerLookup.ok) return NextResponse.json({ ok: false, error: "runner_targets_unavailable" }, { status: 503 });
   const runnerTarget = runnerLookup.row;
-  if (runnerTarget && !runnerTarget.serverReady) return NextResponse.json({ ok: false, error: "runner_server_not_ready", message: `The V19 Runner server ${runnerTarget.serverName} for this environment is not connected or has jobs switched off (cockpit → Runners). Nothing was deployed.` }, { status: 409 });
+  if (runnerTarget && !runnerTarget.serverReady) return NextResponse.json({ ok: false, error: "runner_server_not_ready", message: `${runnerServersNotReadyMessage(runnerTarget.notReady)} Nothing was deployed.` }, { status: 409 });
   const defaultTarget = imageTarget || workflowTarget || hostedTarget || runnerTarget ? null : await prisma.deploymentTarget.findUnique({ where: { environmentId } });
   if (!imageTarget && !workflowTarget && !hostedTarget && !runnerTarget && (!defaultTarget || defaultTarget.organizationId !== organizationId)) {
     return NextResponse.json({ ok: false, error: "deployment_target_not_configured" }, { status: 409 });
@@ -673,9 +673,9 @@ export async function runGovernedDeploy(request: NextRequest, session: GovernedD
     try {
       await appendAuditEvent(prisma as unknown as AuditEventRepo, {
         organizationId, kind: "release.deploy_triggered", subjectKind: "environment", subjectId: environmentId,
-        summary: `Sent ${repositoryFullName}@${sourceRef} (commit ${policy.sourceCommitSha.slice(0, 12)}, ${built.pipeline.steps.length} step${built.pipeline.steps.length === 1 ? "" : "s"} from ${processRelease ? `deploy process release ${processRelease.releaseVersion}${processRelease.segment ? `, part ${processRelease.segment + 1}` : ""}` : DEPLOY_PROCESS_PATH}) to the V19 Runner on ${runnerTarget.serverName} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${built.skipped.length ? `. Variables left out (not valid environment names): ${built.skipped.slice(0, 10).join(", ")}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}${deploySlotId ? ". In the deployer's booked slot" : ""}`,
+        summary: `Sent ${repositoryFullName}@${sourceRef} (commit ${policy.sourceCommitSha.slice(0, 12)}, ${built.pipeline.steps.length} step${built.pipeline.steps.length === 1 ? "" : "s"} from ${processRelease ? `deploy process release ${processRelease.releaseVersion}${processRelease.segment ? `, part ${processRelease.segment + 1}` : ""}` : DEPLOY_PROCESS_PATH}) to the V19 Runner on ${runnerTarget.serverName}${runnerTarget.servers.length > 1 ? ` (${runnerTarget.rolloutLabel.charAt(0).toLowerCase()}${runnerTarget.rolloutLabel.slice(1)})` : ""} for ${environment.slug} from ${viaLabel(session)}${policy.policyId ? ` under branch policy ${policy.policyId}` : ""}${built.skipped.length ? `. Variables left out (not valid environment names): ${built.skipped.slice(0, 10).join(", ")}` : ""}${releaseRequestId ? `. Carries out release request ${releaseRequestId}` : ""}${deploySlotId ? ". In the deployer's booked slot" : ""}`,
         actorUserId: String(session.userId),
-        detailJson: { runnerJobId: jobId, serverId: runnerTarget.serverId, ...(processRelease ? { processRelease: { releaseId: processRelease.releaseId, segment: processRelease.segment } } : {}), steps: built.pipeline.steps.map((step) => step.name), image: built.pipeline.image, ...(deploySlotId ? { deploySlotId } : {}) },
+        detailJson: { runnerJobId: jobId, serverId: runnerTarget.serverId, serverIds: runnerTarget.servers.map((server) => server.id), rolloutWindow: runnerTarget.rolloutWindow, ...(processRelease ? { processRelease: { releaseId: processRelease.releaseId, segment: processRelease.segment } } : {}), steps: built.pipeline.steps.map((step) => step.name), image: built.pipeline.image, ...(deploySlotId ? { deploySlotId } : {}) },
       });
     } catch { /* best-effort */ }
     if (emergencyBypass) {

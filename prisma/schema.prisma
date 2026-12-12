@@ -3970,7 +3970,12 @@ model RunnerDeployTarget {
   environmentId      String
   /// owner/name, lowercase.
   repositoryFullName String
+  /// The first server; with `serverIds` empty it is the only one.
   serverId           String
+  /// Every server the deploy goes to, in rollout order (first = serverId). Empty = only serverId.
+  serverIds          String[] @default([])
+  /// Rolling window (lib/runnerDeploy/rolloutKernel.ts): null = all at once, "1".."20" servers or "10%".."100%".
+  rolloutWindow      String?
   createdByUserId    String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -3984,14 +3989,19 @@ model RunnerDeployTarget {
 model RunnerDeployJob {
   id                String    @id @default(cuid())
   organizationId    String
-  executionId       String    @unique
+  /// One deploy to N servers is N jobs with the same execution, one per server.
+  executionId       String
   targetId          String
   serverId          String
+  /// Rollout batch, from 0. A later batch waits as "held" until every job of the batches before it succeeded.
+  batch             Int       @default(0)
+  /// When the job became claimable (its batch was released); null = at creation.
+  queuedAt          DateTime?
   environmentId     String
   owner             String
   name              String
   commitSha         String
-  /// queued | running | succeeded | failed | cancelled | timed_out
+  /// held | queued | running | succeeded | failed | cancelled | timed_out
   status            String    @default("queued")
   /// A CiPipeline (lib/ci/ciKernel.ts): `.v19/deploy.json` at the commit plus the environment's variables.
   pipeline          Json
@@ -4013,6 +4023,7 @@ model RunnerDeployJob {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  @@unique([executionId, serverId])
   @@index([organizationId, createdAt])
   @@index([serverId, status, createdAt])
   @@index([status, leaseExpiresAt])

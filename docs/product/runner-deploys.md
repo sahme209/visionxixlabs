@@ -84,6 +84,18 @@ lifecycles).
 - Wiring: `lib/releaseops/governedDeploy.ts`, `governedRollback.ts`, `deploymentEvidence.ts`.
 - Tests: `lib/runnerDeploy/__tests__`, `app/api/desktop/environments/runner-targets/__tests__` and the runner cases in
   `app/api/desktop/environments/deploy/__tests__/route.test.ts`.
+## Rolling deploys across several servers
+
+A target can name up to 20 servers in order plus a rolling window: all at once, a count (1–20) or a share (10%–100%,
+rounded up). Pure rules in `lib/runnerDeploy/rolloutKernel.ts`. One `RunnerDeployJob` per server for the same
+execution (`held` until its batch is released). Each batch must succeed before the next starts; a failure or a
+person's Stop ends the rollout and the servers never started are cancelled `rollout_stopped` and listed as not touched.
+Steps get `V19_SERVER`, `V19_SERVERS` and `V19_BATCH`. A deploy is refused up front while any server is not ready.
+Stored pipelines are read back without the
+file limits (`readStoredPipeline`), fixing rollbacks of deploys with many variables.
+
+- Migration `20261209130000_runner_deploy_rollouts` must be applied to production with the deploy (without it
+  runner deploy reads fail).
 - Demo step: `18r4`.
 - Migration `20261209100000_runner_deploys` must be applied to production with the deploy. Without it, deploys to
   every other target keep working (a missing table means no runner target), but runner targets can't be saved.

@@ -40,8 +40,7 @@ import { serializeDeploymentExecution } from "@/lib/releaseops/deploymentExecuti
 import { deploymentEvidence } from "@/lib/releaseops/deploymentEvidence";
 import { hostingTargetFor, startHostedRollout } from "@/lib/hosting/hostingStore";
 import { runnerTargetFor, startRunnerDeploy } from "@/lib/runnerDeploy/runnerDeployStore";
-import { deployPipeline } from "@/lib/runnerDeploy/runnerDeployKernel";
-import { parsePipeline } from "@/lib/ci/ciKernel";
+import { deployPipeline, readStoredPipeline } from "@/lib/runnerDeploy/runnerDeployKernel";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatchWebhookEvent";
 import { encodeWorkflowVariables, recordDeploymentConfigSnapshot, resolveDeploymentVariables, snapshotVariables, workflowVariablesEnabled, type ConfigSnapshotRepo } from "@/lib/releaseops/deploymentConfigSnapshot";
 import type { ResolvedVariable } from "@/lib/releaseops/scopedVariables";
@@ -138,7 +137,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
     workflow: chosen.deployMode === "workflow" ? await prisma.workflowDeploymentTarget.findUnique({ where: key }) : null,
     hosted: chosen.deployMode === "hosted" ? await hostingTargetFor(organizationId, environmentId, repositoryFullName) : null,
     runner: chosen.deployMode === "runner" ? await runnerTargetFor(organizationId, environmentId, repositoryFullName) : null,
-    runnerJob: chosen.deployMode === "runner" ? await prisma.runnerDeployJob.findUnique({ where: { executionId: chosen.id }, select: { pipeline: true, organizationId: true } }) : null,
+    runnerJob: chosen.deployMode === "runner" ? await prisma.runnerDeployJob.findFirst({ where: { executionId: chosen.id }, orderBy: [{ batch: "asc" }, { createdAt: "asc" }], select: { pipeline: true, organizationId: true } }) : null,
   })).catch(() => ({ ok: false as const }));
   if (!lookup.ok) return refuse("deployment_targets_unavailable", 503);
   const imageTarget = lookup.image && lookup.image.organizationId === organizationId ? lookup.image : null;
@@ -149,7 +148,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
   if (runnerTarget && !runnerTarget.serverReady) return refuse("runner_server_not_ready", 409);
   // A runner rollback runs exactly the steps and settings the chosen deployment ran, recorded when it was sent:
   // never today's .v19/deploy.json. Without that record there is nothing exact to restore.
-  const recordedRunner = runnerTarget && lookup.runnerJob && lookup.runnerJob.organizationId === organizationId ? parsePipeline(JSON.stringify(lookup.runnerJob.pipeline)) : null;
+  const recordedRunner = runnerTarget && lookup.runnerJob && lookup.runnerJob.organizationId === organizationId ? readStoredPipeline(lookup.runnerJob.pipeline) : null;
   if (runnerTarget && !recordedRunner?.ok) return refuse("rollback_target_not_pinned", 409);
   if (hostedTarget && hostedTarget.serverStatus !== "active") return refuse("hosting_server_not_connected", 409);
   // A server-built app rolls back to the exact image the server built for that deployment (sha256 image ID).
@@ -247,7 +246,7 @@ export async function runGovernedRollback(request: NextRequest, session: Governe
       if (usableApproval) await releaseApprovalClaim(usableApproval.id, reservation.reservation.id).catch(() => undefined);
       return refuse("runner_deploys_unavailable", 503);
     }
-    const summary = `Rolled ${repositoryFullName} in ${environment.slug} back to deployment ${chosen.id} (${commitSha}) on the V19 Runner ${runnerTarget.serverName}, with the exact steps and settings it ran, replacing ${latest.id}.`;
+    const summary = `Rolled ${repositoryFullName} in ${environment.slug} back to deployment ${chosen.id} (${commitSha}) on the V19 Runner ${runnerTarget.serverName}${runnerTarget.servers.length > 1 ? ` (${runnerTarget.rolloutLabel.charAt(0).toLowerCase()}${runnerTarget.rolloutLabel.slice(1)})` : ""}, with the exact steps and settings it ran, replacing ${latest.id}.`;
     try { await appendAuditEvent(prisma as unknown as AuditEventRepo, { organizationId, kind: "release.rollback_triggered", subjectKind: "environment", subjectId: environmentId, summary, actorUserId, detailJson: { rollbackExecutionId: reservation.reservation.id, rolledBackTo: chosen.id, replaced: latest.id, commitSha, repositoryFullName, runner: true, runnerJobId: jobId } }); } catch { /* best-effort */ }
     try { await dispatchWebhookEvent({ organizationId, eventKind: "deployment.rolled_back", data: { environmentId, repositoryFullName, executionId: reservation.reservation.id, rolledBackTo: chosen.id, replaced: latest.id, commitSha, digest }, fireImmediately: true }); } catch { /* best-effort */ }
     let execution = null;
