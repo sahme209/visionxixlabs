@@ -138,6 +138,40 @@ jobs:
           # A second restore into the now non-empty database is refused.
           ! docker compose run --rm --no-deps -e DATABASE_URL="postgresql://v19:$pw@127.0.0.1:5432/v19restore" --entrypoint sh backup /scripts/restore.sh "$newest"
 
+      - name: Encrypted off-site copy to an S3-compatible bucket (rclone serve s3), fetched back and restored
+        run: |
+          set -euo pipefail
+          db=$(docker compose ps -q db)
+          vol=$(docker volume ls -q | grep 'v19-backups$')
+          # rclone's own S3 server stands in for the bucket (MinIO no longer publishes images on Docker Hub).
+          s3dir=$(mktemp -d); mkdir "$s3dir/v19-ci"; chmod -R 777 "$s3dir"
+          docker run -d --name s3 --network "container:$db" -v "$s3dir:/data" rclone/rclone:1.69.1 serve s3 /data --addr 127.0.0.1:9000
+          for i in $(seq 1 30); do docker run --rm --network "container:$db" curlimages/curl:8.11.1 -sS -o /dev/null http://127.0.0.1:9000/ && break; sleep 1; done
+          offsite() { docker run --rm --network "container:$db" -v "$vol:/backups" -v "$PWD/offsite.sh:/scripts/offsite.sh:ro" \
+            -e V19_BACKUP_DIR=/backups -e HOME=/tmp -e V19_OFFSITE_BUCKET=v19-ci -e V19_OFFSITE_ENDPOINT=http://127.0.0.1:9000 \
+            -e V19_OFFSITE_PROVIDER=Rclone -e V19_OFFSITE_ACCESS_KEY_ID=ci -e V19_OFFSITE_SECRET_ACCESS_KEY=ci-secret-123 \
+            -e V19_OFFSITE_PASSPHRASE="${PASS:-correct horse battery staple}" --entrypoint sh rclone/rclone:1.69.1 /scripts/offsite.sh "$@"; }
+          offsite | tee /dev/stderr | grep -q "Off-site and read back"
+          offsite | grep -q "Already off-site"
+          newest=$(offsite list | tail -1); echo "off-site: $newest"
+          docker run --rm -v "$vol:/backups" alpine:3.22 test -f "/backups/$newest.offsite.json"
+          # The bucket holds no readable names and no readable dump.
+          find "$s3dir/v19-ci" -type f | tee /dev/stderr | { ! grep -q 'v19-2'; }
+          test -n "$(find "$s3dir/v19-ci" -type f)"
+          ! grep -raq PGDMP "$s3dir/v19-ci"
+          # A wrong passphrase brings nothing back.
+          ! PASS="wrong passphrase" offsite fetch "$newest"
+          # Lose the local copy, fetch it back, restore it.
+          docker run --rm -v "$vol:/backups" alpine:3.22 rm "/backups/$newest.dump" "/backups/$newest.json"
+          offsite fetch "$newest" | tee /dev/stderr | grep -q "Fetched $newest"
+          docker compose exec -T db createdb -U v19 v19offsite
+          pw=$(grep ^POSTGRES_PASSWORD= .env | cut -d= -f2-)
+          docker compose run --rm --no-deps -e DATABASE_URL="postgresql://v19:$pw@127.0.0.1:5432/v19offsite" --entrypoint sh backup /scripts/restore.sh "/backups/$newest.json"
+          a=$(docker compose exec -T db psql -U v19 -d v19 -Atc 'select count(*) from "_prisma_migrations"')
+          b=$(docker compose exec -T db psql -U v19 -d v19offsite -Atc 'select count(*) from "_prisma_migrations"')
+          echo "migrations: live $a, restored from off-site $b"; test "$a" = "$b"
+          docker rm -f s3
+
       - name: Air-gapped bundle, loaded and run with no route out
         run: |
           set -euo pipefail
@@ -183,6 +217,11 @@ jobs:
           ! grep -E 'runAsUser|runAsGroup|fsGroup' /tmp/os.yaml
           for k in Route ServiceMonitor PrometheusRule; do grep -q "^kind: $k$" /tmp/os.yaml; done
           grep -q 'value: "on"' /tmp/os.yaml
+          # Off-site copies: backup first (init container), then the encrypted copy; refused without a secret.
+          helm template t . --set app.publicUrl=http://v19.local --set postgresql.enabled=true --set postgresql.password=x \
+            --set backup.offsite.enabled=true --set backup.offsite.existingSecret=v19-offsite --set backup.offsite.bucket=b > /tmp/off.yaml
+          grep -q 'command: \["sh", "/scripts/offsite.sh"\]' /tmp/off.yaml
+          ! helm template t . --set app.publicUrl=http://v19.local --set postgresql.enabled=true --set postgresql.password=x --set backup.offsite.enabled=true
           cat > /tmp/ci-values.yaml <<EOF
           image: { repository: v19-self-hosted, tag: local, pullPolicy: Never }
           app: { publicUrl: "http://v19.local", replicas: 2 }

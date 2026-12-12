@@ -52,3 +52,23 @@ describe("newestBackup", () => {
     expect(newestBackup([{}, "x"])).toBeNull();
   });
 });
+
+describe("off-site copies", () => {
+  it("takes the newest read-back receipt and ignores anything else", async () => {
+    const { newestOffsite } = await import("../metrics");
+    expect(newestOffsite([
+      { format: "v19.offsite/1", verifiedAt: "2026-12-11T02:20:00Z" },
+      { format: "v19.offsite/1", verifiedAt: "2026-12-12T02:20:00Z" },
+      { format: "v19.backup/1", createdAt: "2026-12-13T02:20:00Z" },
+      { format: "v19.offsite/1", verifiedAt: "garbage" },
+      null,
+    ])).toBe(Date.parse("2026-12-12T02:20:00Z") / 1000);
+    expect(newestOffsite([])).toBeNull();
+  });
+  it("writes the off-site gauge only when known", async () => {
+    const { renderMetrics } = await import("../metrics");
+    const base = { version: "1", uptimeSeconds: 1, residentBytes: 1, heapUsedBytes: 1, databaseUp: true, databaseLatencySeconds: null, ready: true, migrations: null, egressLocked: false, egressRefused: null, lastBackupAt: null, lastBackupBytes: null };
+    expect(renderMetrics({ ...base, lastOffsiteAt: null })).not.toContain("offsite");
+    expect(renderMetrics({ ...base, lastOffsiteAt: 1765505000 })).toContain("v19_backup_offsite_last_success_timestamp_seconds 1765505000");
+  });
+});

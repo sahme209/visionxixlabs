@@ -133,18 +133,21 @@ function ReleaseButton({ claimId, label, holderWord, ctx, done, confirm = true }
 
 /** The lane at a glance: the holder's time against its limit, then who is behind them. */
 function LaneTrack({ env }: { env: BoardEnvironment }) {
-  const gauge = holdGauge(env);
-  if (env.mode !== "one_at_a_time" || (!env.holder && env.queue.length === 0)) return null;
+  if (env.mode === "off" || (!env.holder && env.queue.length === 0)) return null;
   const shown = env.queue.slice(0, 4);
   return (
     <div className="dl-track">
-      {env.holder && gauge && (
-        <div className="dl-gauge" data-tone={gauge.tone}>
-          <span className="dl-gauge-who">{env.holder.mine ? "You" : env.holder.actorLabel}</span>
-          <span className="dl-gauge-bar" role="meter" aria-label={`${env.name} hold`} aria-valuemin={0} aria-valuemax={gauge.limitMinutes} aria-valuenow={gauge.usedMinutes} aria-valuetext={gauge.words}><span style={{ width: `${Math.round(gauge.fraction * 100)}%` }} /></span>
-          <span className="dl-gauge-words">{gauge.words}</span>
-        </div>
-      )}
+      {env.holders.map((h) => {
+        const gauge = holdGauge({ ...env, holder: h, holders: [h] });
+        if (!gauge) return null;
+        return (
+          <div key={h.claimId} className="dl-gauge" data-tone={gauge.tone}>
+            <span className="dl-gauge-who">{h.mine ? "You" : h.actorLabel}{env.mode === "one_per_repository" ? ` · ${h.repositoryFullName.split("/").pop()}` : ""}</span>
+            <span className="dl-gauge-bar" role="meter" aria-label={`${env.name} hold${env.mode === "one_per_repository" ? ` for ${h.repositoryFullName}` : ""}`} aria-valuemin={0} aria-valuemax={gauge.limitMinutes} aria-valuenow={gauge.usedMinutes} aria-valuetext={gauge.words}><span style={{ width: `${Math.round(gauge.fraction * 100)}%` }} /></span>
+            <span className="dl-gauge-words">{gauge.words}</span>
+          </div>
+        );
+      })}
       {shown.length > 0 && (
         <ol className="dl-next" aria-label={`Waiting for ${env.name}`}>
           <li className="dl-next-label">Next</li>
@@ -165,7 +168,7 @@ function LaneRow({ env, ctx, expanded, onToggle }: { env: BoardEnvironment; ctx:
           <p className="dl-env">{env.name}<span className="dl-tier">{env.tier}</span><Dot tone={laneTone(env)} label={laneStatusWord(env)} /></p>
           <p className="dl-sentence">{env.sentence}</p>
           <LaneTrack env={env} />
-          <p className="dl-mode">{laneModeWord(env)}{env.mode === "one_at_a_time" && env.needsApproval ? " · GitHub runs wait for an approver on their turn" : ""}</p>
+          <p className="dl-mode">{laneModeWord(env)}{env.mode !== "off" && env.needsApproval ? " · GitHub runs wait for an approver on their turn" : ""}</p>
         </div>
         <button type="button" className="btn-secondary btn-sm" aria-expanded={expanded} aria-controls={panelId} onClick={onToggle}>{expanded ? "Close" : env.queue.length ? `Line (${env.queue.length}) and timeline` : "Timeline and settings"}</button>
       </div>
@@ -175,9 +178,9 @@ function LaneRow({ env, ctx, expanded, onToggle }: { env: BoardEnvironment; ctx:
           {!env.holder && env.queue.length === 0 && env.running.length === 0
             ? <p className="dl-muted">Nobody holds {env.name} and nobody is waiting.</p>
             : <ol className="dl-line">
-              {env.holder && <LaneEntry entry={env.holder} ctx={ctx} />}
+              {env.holders.map((h) => <LaneEntry key={h.claimId} entry={h} ctx={ctx} />)}
               {env.queue.map((q) => <LaneEntry key={q.claimId} entry={q} ctx={ctx} />)}
-              {env.running.filter(() => !env.holder || env.holder.state !== "active" || env.running.length > 1).map((r) => <li key={r.executionId}><span><strong>{r.actorLabel}</strong> · {r.repositoryFullName}{r.ref ? `@${r.ref}` : ""} · V19 deploy running {r.minutes} min</span>{env.overlap && <Dot tone="failed" label="At the same time" />}</li>)}
+              {env.running.filter(() => env.overlap || !env.holders.some((h) => h.state === "active")).map((r) => <li key={r.executionId}><span><strong>{r.actorLabel}</strong> · {r.repositoryFullName}{r.ref ? `@${r.ref}` : ""} · V19 deploy running {r.minutes} min</span>{env.overlap && <Dot tone="failed" label="At the same time" />}</li>)}
             </ol>}
           {ctx.canManage && <LaneSettings env={env} ctx={ctx} />}
         </div>
@@ -207,10 +210,11 @@ function LaneSettings({ env, ctx }: { env: BoardEnvironment; ctx: Ctx }) {
   const changed = mode !== env.mode || hold !== env.maxHoldMinutes;
   const holds = HOLD_CHOICES.includes(env.maxHoldMinutes) ? HOLD_CHOICES : [...HOLD_CHOICES, env.maxHoldMinutes].sort((a, b) => a - b);
   return (
-    <form className="dl-settings" onSubmit={(e) => { e.preventDefault(); void ctx.act(key, () => desktopClient.setDeployLane(env.environmentId, mode, hold), mode === "one_at_a_time" ? `${env.name} now runs one deploy at a time.` : `${env.name} allows several deploys at once.`); }}>
+    <form className="dl-settings" onSubmit={(e) => { e.preventDefault(); void ctx.act(key, () => desktopClient.setDeployLane(env.environmentId, mode, hold), mode === "one_at_a_time" ? `${env.name} now runs one deploy at a time.` : mode === "one_per_repository" ? `${env.name} now runs one deploy at a time per repository.` : `${env.name} allows several deploys at once.`); }}>
       <fieldset>
         <legend>Deploys to {env.name}</legend>
         <label><input type="radio" name={`dl-mode-${env.environmentId}`} checked={mode === "one_at_a_time"} onChange={() => setMode("one_at_a_time")} /><span><strong>One at a time.</strong> Others wait their turn in the order they asked; rollbacks go first in line. GitHub runs join the line when the V19 App is this environment's deployment protection rule.</span></label>
+        <label><input type="radio" name={`dl-mode-${env.environmentId}`} checked={mode === "one_per_repository"} onChange={() => setMode("one_per_repository")} /><span><strong>One at a time per repository.</strong> Each repository gets its own line, so different services deploy side by side while two deploys of the same repository never overlap.</span></label>
         <label><input type="radio" name={`dl-mode-${env.environmentId}`} checked={mode === "off"} onChange={() => setMode("off")} /><span><strong>Several at once.</strong> V19 still shows who is deploying and raises a conflict when two V19 deploys run together.</span></label>
       </fieldset>
       <label className="dl-hold">Longest a deploy may hold it

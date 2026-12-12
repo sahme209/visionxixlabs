@@ -9,8 +9,30 @@
  * No I/O.
  */
 
-export type LaneMode = "off" | "one_at_a_time";
-export const LANE_MODES: readonly LaneMode[] = ["off", "one_at_a_time"];
+/**
+ * off: several deploys at once. one_at_a_time: one deploy on the whole environment at a time.
+ * one_per_repository: each repository (or outside pipeline) has its own line on the environment, so two
+ * different services may deploy at once but never two deploys of the same one (Harness's default scope).
+ */
+export type LaneMode = "off" | "one_at_a_time" | "one_per_repository";
+export const LANE_MODES: readonly LaneMode[] = ["off", "one_at_a_time", "one_per_repository"];
+
+/** Which line a claim waits in: the whole environment, or its repository's own line. */
+export function laneKey(c: Pick<LaneClaim, "repositoryFullName">, mode: LaneMode): string {
+  return mode === "one_per_repository" ? c.repositoryFullName.trim().toLowerCase() : "*";
+}
+
+/** Only the claims in the same line as `repositoryFullName` (all of them unless the lane is per repository). */
+/** True when the environment makes deploys take turns (whole environment or per repository). */
+export function lanesOn(mode: LaneMode): boolean {
+  return mode !== "off";
+}
+
+export function sameLine<T extends LaneClaim>(claims: readonly T[], mode: LaneMode, repositoryFullName: string): T[] {
+  if (mode !== "one_per_repository") return claims.slice();
+  const key = laneKey({ repositoryFullName }, mode);
+  return claims.filter((c) => laneKey(c, mode) === key);
+}
 
 /**
  * v19_deploy: a deploy started in V19. github_run: a GitHub Actions run held by the V19 App's protection
@@ -143,6 +165,11 @@ export type LaneAction =
  * on its turn, whatever the environment's approval rule.
  */
 export function laneStep(claims: readonly LaneClaim[], settings: LaneSettings, now: Date): LaneAction[] {
+  if (settings.mode === "one_per_repository") {
+    const groups = new Map<string, LaneClaim[]>();
+    for (const c of claims) groups.set(laneKey(c, settings.mode), [...(groups.get(laneKey(c, settings.mode)) ?? []), c]);
+    return [...groups.values()].flatMap((g) => laneStep(g, { ...settings, mode: "one_at_a_time" }, now));
+  }
   const open = laneOrder(claims);
   if (settings.mode === "off") {
     // Switched off: nobody waits any more. Holders finish on their own; waiting GitHub runs go back to
@@ -184,7 +211,7 @@ export type V19Admission =
  */
 export function admitV19Deploy(claims: readonly LaneClaim[], settings: Pick<LaneSettings, "mode">, who: { userId: string; repositoryFullName: string; isRollback: boolean; inSlot?: boolean }): V19Admission {
   if (settings.mode === "off") return { kind: "go", reuseClaimId: null };
-  const open = laneOrder(claims);
+  const open = laneOrder(sameLine(claims, settings.mode, who.repositoryFullName));
   const mine = open.find((c) => c.source === "v19_deploy" && c.actorUserId === who.userId && c.repositoryFullName === who.repositoryFullName && (c.state === "turn" || c.state === "waiting"));
   if (mine?.state === "turn") return { kind: "go", reuseClaimId: mine.id };
   const holder = open.find(isHolding) ?? null;
@@ -216,9 +243,9 @@ export type PipelineAdmission =
  * the lane off, when it already holds the lane (a retried step), when its turn came, or when the lane is
  * free with nobody ahead. Otherwise it joins once and keeps its place on every retry.
  */
-export function admitPipeline(claims: readonly LaneClaim[], settings: Pick<LaneSettings, "mode">, who: { runKey: string; isRollback: boolean; inSlot?: boolean }): PipelineAdmission {
+export function admitPipeline(claims: readonly LaneClaim[], settings: Pick<LaneSettings, "mode">, who: { runKey: string; repositoryFullName: string; isRollback: boolean; inSlot?: boolean }): PipelineAdmission {
   if (settings.mode === "off") return { kind: "go", reuseClaimId: null, alreadyHolding: false };
-  const open = laneOrder(claims);
+  const open = laneOrder(sameLine(claims, settings.mode, who.repositoryFullName));
   const mine = open.find((c) => c.source === "pipeline" && c.runId === who.runKey);
   if (mine?.state === "active") return { kind: "go", reuseClaimId: mine.id, alreadyHolding: true };
   if (mine?.state === "turn") return { kind: "go", reuseClaimId: mine.id, alreadyHolding: false };
@@ -270,10 +297,11 @@ export type ExternalGateAdmission =
  */
 export function admitExternalGate(claims: readonly LaneClaim[], settings: Pick<LaneSettings, "mode">, gateId: string): ExternalGateAdmission {
   if (settings.mode === "off") return { kind: "go", claimId: null };
-  const open = laneOrder(claims);
-  const mine = open.find((c) => c.source === "external_gate" && c.externalGateId === gateId);
+  const all = laneOrder(claims);
+  const mine = all.find((c) => c.source === "external_gate" && c.externalGateId === gateId);
   if (!mine) return { kind: "join" };
   if (isHolding(mine)) return { kind: "go", claimId: mine.id };
+  const open = laneOrder(sameLine(all, settings.mode, mine.repositoryFullName));
   const waiting = open.filter((c) => c.state === "waiting");
   return { kind: "wait", claimId: mine.id, position: waiting.indexOf(mine) + 1, holder: open.find(isHolding) ?? null };
 }
@@ -358,7 +386,11 @@ export interface LaneBoardEnvironment {
   mode: LaneMode;
   maxHoldMinutes: number;
   needsApproval: boolean;
+  /** The first holder (the only one unless the lane runs one deploy per repository). */
   holder: LaneBoardEntry | null;
+  /** Every holder: one per repository in "one_per_repository" mode, at most one otherwise. */
+  holders: LaneBoardEntry[];
+  /** Waiting entries; `position` counts within the entry's own line (its repository when per repository). */
   queue: LaneBoardEntry[];
   /** V19 deploys still running here (with the lane off, more than one is an overlap). */
   running: Array<RunningDeploy & { minutes: number }>;
@@ -369,30 +401,45 @@ export interface LaneBoardEnvironment {
 
 export function boardEnvironment(input: { environmentId: string; name: string; slug: string; tier: string; settings: LaneSettings; claims: readonly LaneClaim[]; running: readonly RunningDeploy[]; viewerUserId: string | null; now: Date }): LaneBoardEnvironment {
   const { now, viewerUserId } = input;
+  const mode = input.settings.mode;
   const ordered = laneOrder(input.claims);
-  const holderClaim = ordered.find(isHolding) ?? null;
+  const holderClaims = mode === "one_per_repository" ? ordered.filter(isHolding) : ordered.filter(isHolding).slice(0, 1);
+  const holderClaim = holderClaims[0] ?? null;
   const entry = (c: LaneClaim, position: number | null): LaneBoardEntry => ({
     claimId: c.id, state: c.state, source: c.source, actorLabel: c.actorLabel, repositoryFullName: c.repositoryFullName, ref: c.ref, runId: c.runId, provider: c.provider ?? null, isRollback: c.isRollback,
     position, inSlot: Boolean(c.inSlot), slotHeld: Boolean(c.slotHeld), minutes: minutesSince(position === null ? (c.startedAt ?? c.turnAt ?? c.requestedAt) : c.requestedAt, now),
     mine: Boolean(viewerUserId && c.actorUserId === viewerUserId),
   });
-  const queue = ordered.filter((c) => c.state === "waiting").map((c, i) => entry(c, i + 1));
-  const holder = holderClaim ? entry(holderClaim, null) : null;
-  // A running V19 deploy that is not the lane holder's own run is running beside it.
+  const seen = new Map<string, number>();
+  const queue = ordered.filter((c) => c.state === "waiting").map((c) => {
+    const key = laneKey(c, mode);
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return entry(c, n);
+  });
+  const holders = holderClaims.map((c) => entry(c, null));
+  const holder = holders[0] ?? null;
+  // A running V19 deploy that no holder owns is running beside it (per repository: only in the same repository).
   const running = input.running.map((r) => ({ ...r, minutes: minutesSince(r.startedAt, now) }));
-  const unclaimed = running.filter((r) => !holderClaim || holderClaim.executionId !== r.executionId);
-  const overlap = running.length > 1 || (Boolean(holderClaim && holderClaim.state === "active") && unclaimed.length > 0);
+  const ownedBy = new Set(holderClaims.map((c) => c.executionId).filter(Boolean));
+  const unclaimed = running.filter((r) => !ownedBy.has(r.executionId));
+  const keyOf = (repo: string) => laneKey({ repositoryFullName: repo }, mode);
+  const runningKeys = running.map((r) => keyOf(r.repositoryFullName));
+  const activeKeys = new Set(holderClaims.filter((c) => c.state === "active").map((c) => laneKey(c, mode)));
+  const overlap = runningKeys.some((k, i) => runningKeys.indexOf(k) !== i) || unclaimed.some((r) => activeKeys.has(keyOf(r.repositoryFullName)));
   const name = input.name;
   let sentence: string;
-  if (holderClaim) sentence = `${holderSentence(holderClaim, now)}.`;
+  if (holderClaims.length > 1) sentence = `${holderClaims.length} repositories are deploying, one each: ${holderClaims.map((c) => `${c.actorLabel} (${c.repositoryFullName})`).join(", ")}.`;
+  else if (holderClaim) sentence = `${holderSentence(holderClaim, now)}.`;
   else if (running.length === 1) sentence = `${running[0].actorLabel} is deploying ${running[0].repositoryFullName}${running[0].ref ? `@${running[0].ref}` : ""} (${durationWords(running[0].minutes)}).`;
   else if (running.length > 1) sentence = `${running.length} deploys are running at once: ${running.map((r) => r.actorLabel).join(", ")}.`;
   else sentence = `Nobody is deploying to ${name}.`;
   const mineWaiting = queue.find((q) => q.mine);
-  if (mineWaiting) sentence += ` You're ${ordinal(mineWaiting.position ?? 1)} in line.`;
-  else if (holder?.mine && holder.state === "turn" && holder.source === "v19_deploy") sentence = `It's your turn to deploy to ${name}. Start within ${V19_TURN_MINUTES} minutes or the next person goes.`;
+  const myTurn = holders.find((h) => h.mine && h.state === "turn" && h.source === "v19_deploy");
+  if (mineWaiting) sentence += ` You're ${ordinal(mineWaiting.position ?? 1)} in line${mode === "one_per_repository" ? ` for ${mineWaiting.repositoryFullName}` : ""}.`;
+  else if (myTurn) sentence = `It's your turn to deploy to ${name}. Start within ${V19_TURN_MINUTES} minutes or the next person goes.`;
   else if (queue.length) sentence += ` ${queue.length} waiting.`;
-  return { environmentId: input.environmentId, name, slug: input.slug, tier: input.tier, mode: input.settings.mode, maxHoldMinutes: input.settings.maxHoldMinutes, needsApproval: input.settings.needsApproval, holder, queue, running, overlap, sentence };
+  return { environmentId: input.environmentId, name, slug: input.slug, tier: input.tier, mode, maxHoldMinutes: input.settings.maxHoldMinutes, needsApproval: input.settings.needsApproval, holder, holders, queue, running, overlap, sentence };
 }
 
 /** What the board endpoints return (cockpit and desktop). */
