@@ -6,6 +6,7 @@
  */
 import "server-only";
 import { V19_AI_MODEL_ID } from "@/lib/ai/v19ai/v19AiModelSlot";
+import { safeForModel } from "@/lib/ai/modelInput";
 
 const TIMEOUT_MS = 20_000;
 
@@ -19,7 +20,7 @@ export async function polishWithV19Ai(prompt: { system: string; user: string }):
       method: "POST",
       signal: controller.signal,
       headers: { "Content-Type": "application/json", ...(process.env.V19_SUPPORT_AI_KEY ? { Authorization: `Bearer ${process.env.V19_SUPPORT_AI_KEY}` } : {}) },
-      body: JSON.stringify({ model: process.env.V19_SUPPORT_AI_MODEL || V19_AI_MODEL_ID, temperature: 0.4, max_tokens: 600, messages: [{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }] }),
+      body: JSON.stringify({ model: process.env.V19_SUPPORT_AI_MODEL || V19_AI_MODEL_ID, temperature: 0.4, max_tokens: 600, messages: [{ role: "system", content: safeForModel(prompt.system) }, { role: "user", content: safeForModel(prompt.user) }] }),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };

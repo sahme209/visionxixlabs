@@ -6,6 +6,7 @@
  */
 import "server-only";
 import { V19_AI_MODEL_ID } from "@/lib/ai/v19ai/v19AiModelSlot";
+import { safeForModel } from "@/lib/ai/modelInput";
 import { answerQuestion, buildIndex, guard, type AnswerIndex } from "@/lib/support/answerKernel";
 import { knowledgeEntries } from "@/lib/support/knowledgeBase";
 import { buildHelperPrompt, helperPageFor, helperQuestionError, parseHelperReply, readOnScreen, type HelperPage, type HelperReply, type HelperSurface, type HelperTurn } from "./helperKernel";
@@ -82,7 +83,7 @@ async function answerHelperOnServer(input: { surface: HelperSurface; page: Helpe
         method: "POST", signal: AbortSignal.timeout(25_000),
         headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
         body: JSON.stringify({ model: env.V19_AI_MODEL || V19_AI_MODEL_ID, temperature: 0.2, max_tokens: 500, response_format: { type: "json_object" },
-          messages: [{ role: "system", content: prompt.system }, { role: "user", content: prompt.user }] }),
+          messages: [{ role: "system", content: safeForModel(prompt.system) }, { role: "user", content: safeForModel(prompt.user) }] }),
       });
       if (res.ok) {
         const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
