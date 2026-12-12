@@ -356,6 +356,9 @@ deploy's outcome. SDKs: `raiseChangeTicket()` / `getChangeTicket()` / `listChang
 `RaiseChangeTicket`, `GetChangeTicket`, `ListChangeTickets`, `WithdrawChangeTicket`; Swift `raiseChangeTicket`,
 `getChangeTicket`, `listChangeTickets`, `withdrawChangeTicket`).
 
+
+With **One at a time per repository** on the environment, each repository has its own line there: `GET /api/v1/lanes` answers `scope: "repository"` and lists every holder in `holders`, and `--repository` decides which line the pipeline waits in.
+
 ## AI usage export (FinOps)
 
 Pull AI usage into your cost tools with a key holding `usage:read`. `view=records` returns 50 calls per

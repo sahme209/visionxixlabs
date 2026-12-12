@@ -24,11 +24,21 @@ export interface HoldGauge {
 }
 
 /** How much of the holder's time is used: a V19 turn against its 15 minutes, any other hold against the limit. */
-export function holdGauge(env: Pick<BoardEnvironment, "holder" | "maxHoldMinutes" | "mode">): HoldGauge | null {
-  const h = env.holder;
-  if (!h || env.mode !== "one_at_a_time") return null;
+export function holdGauge(env: Pick<BoardEnvironment, "holder" | "maxHoldMinutes" | "mode"> & { holders?: BoardEnvironment["holders"] }): HoldGauge | null {
+  if (env.mode === "off") return null;
+  // One deploy per repository: show the hold closest to its limit.
+  const all = env.holders?.length ? env.holders : env.holder ? [env.holder] : [];
+  let best: HoldGauge | null = null;
+  for (const h of all) {
+    const g = gaugeFor(h, env.maxHoldMinutes);
+    if (!best || g.fraction > best.fraction) best = g;
+  }
+  return best;
+}
+
+function gaugeFor(h: NonNullable<BoardEnvironment["holder"]>, maxHoldMinutes: number): HoldGauge {
   const isV19Turn = h.state === "turn" && (h.source === "v19_deploy" || h.source === "pipeline");
-  const limitMinutes = isV19Turn ? V19_TURN_MINUTES : env.maxHoldMinutes;
+  const limitMinutes = isV19Turn ? V19_TURN_MINUTES : maxHoldMinutes;
   const usedMinutes = Math.max(0, h.minutes);
   const fraction = limitMinutes > 0 ? Math.min(1, usedMinutes / limitMinutes) : 1;
   const minutesLeft = Math.max(0, limitMinutes - usedMinutes);
@@ -60,27 +70,31 @@ const RANK: Record<FocusKind, number> = { your_turn: 0, overlap: 1, near_limit: 
 export function whatNeedsYou(board: Pick<LaneBoardData, "environments" | "canManage">): FocusItem[] {
   const items: FocusItem[] = [];
   for (const env of board.environments) {
-    const h = env.holder;
-    const gauge = holdGauge(env);
-    if (h?.mine && h.state === "turn" && h.source === "v19_deploy") {
-      items.push({ id: `turn:${h.claimId}`, kind: "your_turn", environmentId: env.environmentId, tone: "attention", title: `Your turn on ${env.name}`,
-        detail: `Deploy ${h.repositoryFullName}${h.ref ? `@${h.ref}` : ""} now: ${gauge ? gauge.words : `you have ${V19_TURN_MINUTES} minutes to start`}, then the next person goes.`, releaseClaimId: null });
+    const holders = env.holders?.length ? env.holders : env.holder ? [env.holder] : [];
+    for (const h of holders) {
+      const gauge = env.mode === "off" ? null : gaugeFor(h, env.maxHoldMinutes);
+      if (h.mine && h.state === "turn" && h.source === "v19_deploy") {
+        items.push({ id: `turn:${h.claimId}`, kind: "your_turn", environmentId: env.environmentId, tone: "attention", title: `Your turn on ${env.name}`,
+          detail: `Deploy ${h.repositoryFullName}${h.ref ? `@${h.ref}` : ""} now: ${gauge ? gauge.words : `you have ${V19_TURN_MINUTES} minutes to start`}, then the next person goes.`, releaseClaimId: null });
+      }
+      if (h.state === "active" && gauge && gauge.fraction >= NEAR_LIMIT_FRACTION) {
+        const over = gauge.fraction >= 1;
+        items.push({ id: `limit:${h.claimId}`, kind: "near_limit", environmentId: env.environmentId, tone: over ? "failed" : "attention",
+          title: over ? `${env.name} hold is at its limit` : `${env.name} hold is nearly up`,
+          detail: `${h.mine ? "Your" : `${h.actorLabel}'s`} deploy of ${h.repositoryFullName} has held it for ${durationWords(gauge.usedMinutes)} of its ${durationWords(gauge.limitMinutes)}. ${over ? "V19 lets the next deploy go on its next check." : `V19 lets the next deploy go in ${durationWords(gauge.minutesLeft)}.`}${h.mine ? " If it finished, nothing to do." : " Check it is still really running."}`,
+          releaseClaimId: board.canManage && !h.mine ? h.claimId : null });
+      }
     }
     if (env.overlap) {
       const who = env.running.map((r) => r.actorLabel);
       items.push({ id: `overlap:${env.environmentId}`, kind: "overlap", environmentId: env.environmentId, tone: "failed", title: `Two deploys at once on ${env.name}`,
         detail: `${who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who[who.length - 1]}` : "Several people"} are deploying together. Check neither overwrote the other${env.mode === "off" ? ", and consider one at a time" : ""}.`, releaseClaimId: null });
     }
-    if (h && h.state === "active" && gauge && gauge.fraction >= NEAR_LIMIT_FRACTION) {
-      const over = gauge.fraction >= 1;
-      items.push({ id: `limit:${h.claimId}`, kind: "near_limit", environmentId: env.environmentId, tone: over ? "failed" : "attention",
-        title: over ? `${env.name} hold is at its limit` : `${env.name} hold is nearly up`,
-        detail: `${h.mine ? "Your" : `${h.actorLabel}'s`} deploy of ${h.repositoryFullName} has held it for ${durationWords(gauge.usedMinutes)} of its ${durationWords(gauge.limitMinutes)}. ${over ? "V19 lets the next deploy go on its next check." : `V19 lets the next deploy go in ${durationWords(gauge.minutesLeft)}.`}${h.mine ? " If it finished, nothing to do." : " Check it is still really running."}`,
-        releaseClaimId: board.canManage && !h.mine ? h.claimId : null });
-    }
     const mine = env.queue.find((q) => q.mine);
     if (mine && mine.position !== null) {
-      items.push({ id: `line:${mine.claimId}`, kind: "in_line", environmentId: env.environmentId, tone: "running", title: `You're ${ordinal(mine.position)} in line for ${env.name}`,
+      const h = env.mode === "one_per_repository" ? holders.find((x) => x.repositoryFullName.toLowerCase() === mine.repositoryFullName.toLowerCase()) ?? null : holders[0] ?? null;
+      const gauge = h && env.mode !== "off" ? gaugeFor(h, env.maxHoldMinutes) : null;
+      items.push({ id: `line:${mine.claimId}`, kind: "in_line", environmentId: env.environmentId, tone: "running", title: `You're ${ordinal(mine.position)} in line for ${env.mode === "one_per_repository" ? `${mine.repositoryFullName} on ` : ""}${env.name}`,
         detail: `${h ? `${h.mine ? "You hold it" : `${h.actorLabel} holds it`}${gauge && h.state === "active" ? ` (${durationWords(gauge.usedMinutes)} so far)` : ""}. ` : ""}V19 tells you when it's your turn.`, releaseClaimId: null });
     }
   }
@@ -91,13 +105,13 @@ export function whatNeedsYou(board: Pick<LaneBoardData, "environments" | "canMan
 export function orderEnvironments<T extends BoardEnvironment>(envs: readonly T[]): T[] {
   const rank = (e: BoardEnvironment) => {
     if (e.overlap) return 0;
-    if (e.holder?.mine && e.holder.state === "turn") return 1;
+    if ((e.holders?.length ? e.holders : e.holder ? [e.holder] : []).some((h) => h.mine && h.state === "turn")) return 1;
     const g = holdGauge(e);
     if (g && g.fraction >= NEAR_LIMIT_FRACTION) return 2;
     if (e.queue.some((q) => q.mine)) return 3;
     if (e.holder || e.running.length) return 4;
     if (e.queue.length) return 5;
-    return e.mode === "one_at_a_time" ? 6 : 7;
+    return e.mode !== "off" ? 6 : 7;
   };
   return envs.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i).map((x) => x.e);
 }
