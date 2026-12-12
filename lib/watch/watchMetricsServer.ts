@@ -15,7 +15,7 @@ import { PrometheusReadClient } from "@/lib/integrations/prometheus/prometheusRe
 import { readCloudWatchLogCounts, readCloudWatchMetric } from "@/lib/integrations/cloudalarms/cloudAlarmsReadClient";
 import { loadSignalConnection } from "@/lib/integrations/signals/signalConnection";
 import {
-  canaryMetricProblem, compareMetric, LOG_INGEST_LAG_MINUTES, compareWindows, latestPerCheck, measuredWindows, MAX_METRIC_CHECKS_PER_SERVICE, METRIC_CONNECTION, metricCheckDue, metricErrorCode, minuteCounts, parseLogsInsightsCheck, unreadableMetric, validateMetricCheck,
+  canaryMetricProblem, compareMetric, hostingMinuteSeries, HOSTING_CHECK_PRESETS, type HostingQuery, LOG_INGEST_LAG_MINUTES, compareWindows, latestPerCheck, measuredWindows, MAX_METRIC_CHECKS_PER_SERVICE, METRIC_CONNECTION, metricCheckDue, metricErrorCode, minuteCounts, parseLogsInsightsCheck, unreadableMetric, validateMetricCheck,
   type MetricComparison, type MetricProvider, type MetricSubject, type MetricVerdict, type TimeWindow,
 } from "@/lib/watch/metricVerification";
 import type { MetricLine } from "@/lib/watch/watchKernel";
@@ -23,11 +23,29 @@ import type { MetricLine } from "@/lib/watch/watchKernel";
 type Ctx = { organizationId: string; userId: string };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export type MetricQuery = (input: { organizationId: string; provider: MetricProvider; query: string; from: Date; to: Date; now: Date }) => Promise<number[]>;
+/** Where a V19 Hosting check reads its traffic: the service's own Hosting app in the service's environment. */
+export type HostingScope = { appId: string; environmentId: string };
+export type MetricQuery = (input: { organizationId: string; provider: MetricProvider; query: string; from: Date; to: Date; now: Date; hosting?: HostingScope | null }) => Promise<number[]>;
 
-/** Run one query through the workspace's connection for that provider. */
-export const queryMetricSeries: MetricQuery = async ({ organizationId, provider, query, from, to, now }) => {
-  const c = await loadSignalConnection(organizationId, METRIC_CONNECTION[provider]).catch(() => { throw new Error("metric_provider_not_connected"); });
+/**
+ * A V19 Hosting check's series: the per-minute samples the server agent records for every slot serving the app in that
+ * environment. No outside connection: V19 serves the traffic itself. A canary's slot carries both versions, so this
+ * judges the whole app during a gradual rollout, never the canary alone.
+ */
+export async function readHostingSeries(organizationId: string, scope: HostingScope | null | undefined, query: HostingQuery, from: Date, to: Date): Promise<number[]> {
+  if (!scope) throw new Error("hosting_app_not_linked");
+  const targets = await prisma.hostingTarget.findMany({ where: { organizationId, appId: scope.appId, environmentId: scope.environmentId }, select: { serverId: true, slot: true } });
+  if (!targets.length || to <= from) return [];
+  const samples = await prisma.hostingSlotSample.findMany({ where: { organizationId, OR: targets, at: { gt: from, lte: to } }, select: { at: true, requests: true, status5xx: true, p95Ms: true }, take: 20_000 });
+  return hostingMinuteSeries(samples, query);
+}
+
+/** Run one query through the workspace's connection for that provider (V19 Hosting reads V19's own records). */
+export const queryMetricSeries: MetricQuery = async ({ organizationId, provider, query, from, to, now, hosting }) => {
+  if (provider === "v19_hosting") return readHostingSeries(organizationId, hosting, query as HostingQuery, from, to);
+  const connection = METRIC_CONNECTION[provider];
+  if (!connection) throw new Error("metric_provider_not_connected");
+  const c = await loadSignalConnection(organizationId, connection).catch(() => { throw new Error("metric_provider_not_connected"); });
   // Logs arrive late: the last LOG_INGEST_LAG_MINUTES before now are left out, or they would look like fewer errors.
   const counted = { from, to: new Date(Math.min(to.getTime(), now.getTime() - LOG_INGEST_LAG_MINUTES * 60_000)) };
   if (provider === "datadog_logs") return minuteCounts(await new DatadogReadClient(c.settings.site as DatadogSite, c.secret.apiKey, c.secret.appKey).countLogs(query, from, to), counted);
@@ -66,7 +84,7 @@ async function subjectOf(service: ServiceRow, now: Date): Promise<Subject | null
 }
 
 /** Compare one metric check for one subject. Never throws: an unreadable metric is an unknown comparison. */
-export async function compareCheck(check: { name: string; provider: string; query: string; direction: string; warnPercent: number; failPercent: number; minChange: number }, organizationId: string, subject: Pick<Subject, "kind" | "changedAt">, query: MetricQuery, now: Date): Promise<(MetricComparison & { windows: { current: TimeWindow; baseline: TimeWindow } }) | null> {
+export async function compareCheck(check: { name: string; provider: string; query: string; direction: string; warnPercent: number; failPercent: number; minChange: number }, organizationId: string, subject: Pick<Subject, "kind" | "changedAt">, query: MetricQuery, now: Date, hosting: HostingScope | null = null): Promise<(MetricComparison & { windows: { current: TimeWindow; baseline: TimeWindow } }) | null> {
   const asked = compareWindows(now, subject.changedAt);
   if (!asked) return null;
   // The windows this comparison measured, kept with the result so the release evidence pack can say what was compared.
@@ -75,8 +93,8 @@ export async function compareCheck(check: { name: string; provider: string; quer
   if (!v.ok) return { ...unreadableMetric(check.name, "metric_check_invalid"), windows };
   try {
     const [current, baseline] = await Promise.all([
-      query({ organizationId, provider: v.value.provider, query: v.value.query, ...asked.current, now }),
-      query({ organizationId, provider: v.value.provider, query: v.value.query, ...asked.baseline, now }),
+      query({ organizationId, provider: v.value.provider, query: v.value.query, ...asked.current, now, hosting }),
+      query({ organizationId, provider: v.value.provider, query: v.value.query, ...asked.baseline, now, hosting }),
     ]);
     return { ...compareMetric(v.value, current, baseline, subject.kind), windows };
   } catch (err) {
@@ -126,7 +144,8 @@ export async function runMetricChecks(deps: { query?: MetricQuery; clock?: () =>
         // Claim the run first, so an overlapping run (or a retried cron) never queries twice.
         const claimed = await prisma.watchMetricCheck.updateMany({ where: { id: check.id, lastRunAt: check.lastRunAt }, data: { lastRunAt: now } });
         if (claimed.count !== 1) return false;
-        const result = await compareCheck(check, service.organizationId, subject, query, now);
+        const hosting = service.hostingAppId ? { appId: service.hostingAppId, environmentId: service.environmentId } : null;
+        const result = await compareCheck(check, service.organizationId, subject, query, now, hosting);
         if (!result) return false;
         await saveMetricResult({
           organizationId: service.organizationId, serviceId: service.id, checkId: check.id, executionId: subject.executionId, canaryRolloutId: subject.canaryRolloutId,
@@ -198,10 +217,11 @@ async function audit(ctx: Ctx, kind: string, serviceId: string, summary: string,
 
 export async function saveMetricCheck(ctx: Ctx, serviceId: string, id: string | null, raw: Record<string, unknown>): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   if (!ID_RE.test(serviceId)) return { ok: false, error: "not_found" };
-  const service = await prisma.watchService.findFirst({ where: { id: serviceId, organizationId: ctx.organizationId }, select: { id: true, name: true } });
+  const service = await prisma.watchService.findFirst({ where: { id: serviceId, organizationId: ctx.organizationId }, select: { id: true, name: true, hostingAppId: true } });
   if (!service) return { ok: false, error: "not_found" };
   const v = validateMetricCheck(raw);
   if (!v.ok) return v;
+  if (v.value.provider === "v19_hosting" && !service.hostingAppId) return { ok: false, error: "hosting_app_not_linked" };
   const enabled = raw.enabled === undefined ? true : raw.enabled === true;
   const detail = { provider: v.value.provider, direction: v.value.direction, warnPercent: v.value.warnPercent, failPercent: v.value.failPercent, minChange: v.value.minChange, enabled };
   if (id) {
@@ -215,6 +235,26 @@ export async function saveMetricCheck(ctx: Ctx, serviceId: string, id: string | 
   const created = await prisma.watchMetricCheck.create({ data: { ...v.value, enabled, organizationId: ctx.organizationId, serviceId } });
   await audit(ctx, "watch.metric_check_created", serviceId, `Added the V19 Watch metric check ${v.value.name} to ${service.name} (fails when ${v.value.failPercent}% worse)`, detail);
   return { ok: true, id: created.id };
+}
+
+/**
+ * Add the V19 Hosting checks (server errors, slow responses) a service doesn't have yet, in one press. Needs the
+ * service linked to a V19 Hosting app; respects the per-service limit; returns how many were added.
+ */
+export async function addHostingChecks(ctx: Ctx, serviceId: string): Promise<{ ok: true; added: number } | { ok: false; error: string }> {
+  if (!ID_RE.test(serviceId)) return { ok: false, error: "not_found" };
+  const service = await prisma.watchService.findFirst({ where: { id: serviceId, organizationId: ctx.organizationId }, select: { id: true, name: true, hostingAppId: true } });
+  if (!service) return { ok: false, error: "not_found" };
+  if (!service.hostingAppId) return { ok: false, error: "hosting_app_not_linked" };
+  const existing = await prisma.watchMetricCheck.findMany({ where: { serviceId }, select: { provider: true, query: true } });
+  const missing = HOSTING_CHECK_PRESETS.filter((p) => !existing.some((e) => e.provider === p.provider && e.query === p.query));
+  if (!missing.length) return { ok: true, added: 0 };
+  if (existing.length + missing.length > MAX_METRIC_CHECKS_PER_SERVICE) return { ok: false, error: "too_many_metrics" };
+  for (const preset of missing) {
+    await prisma.watchMetricCheck.create({ data: { ...preset, enabled: true, organizationId: ctx.organizationId, serviceId } });
+    await audit(ctx, "watch.metric_check_created", serviceId, `Added the V19 Watch metric check ${preset.name} to ${service.name} (fails when ${preset.failPercent}% worse)`, { provider: preset.provider, query: preset.query, direction: preset.direction, warnPercent: preset.warnPercent, failPercent: preset.failPercent, minChange: preset.minChange, enabled: true, oneClick: true });
+  }
+  return { ok: true, added: missing.length };
 }
 
 export async function deleteMetricCheck(ctx: Ctx, serviceId: string, id: string): Promise<boolean> {
